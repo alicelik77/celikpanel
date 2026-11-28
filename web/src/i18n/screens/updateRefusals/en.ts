@@ -36,6 +36,9 @@ export const enUpdateRefusalsScreens = {
     // The agent did not answer: the result of a start is not known, so the page follows it.
     'err.PANEL_UPDATE_AGENT_UNAVAILABLE': 'The panel could not reach its update service on this server (CelikPanel’s agent). If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
     'err.PANEL_UPDATE_TIMEOUT': 'The panel’s update service on this server (CelikPanel’s agent) did not answer in time. If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
+    // alpha.151 (boot ordering): the check on a server that has not finished starting.
+    'err.PANEL_UPDATE_UNAVAILABLE.host_starting': 'This server has not finished starting (systemd still reports it as starting), so the update cannot be checked or started; nothing was changed. Nobody needs to act while it starts: press Check for updates again once it has started. If it stays like this, the server’s administrator runs systemctl list-jobs on the server to see what the boot is waiting for.',
+    'err.PANEL_UPDATE_UNAVAILABLE.host_boot_cycle': 'This server has not finished starting: at this boot systemd found an ordering loop and dropped the start of {units}, so the boot cannot end and the update cannot be checked or started; nothing was changed. The server’s administrator runs this on the server: {command}. The boot then finishes; press Check for updates again.',
 } as const;
 
 export type UpdateRefusalsScreenKey = keyof typeof enUpdateRefusalsScreens;

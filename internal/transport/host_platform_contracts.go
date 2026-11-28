@@ -12,3 +12,9 @@ type HostPlatformResponse struct {
 	VersionID      string `json:"version_id"`
 	Architecture   string `json:"architecture"`
 }
+
+// HostBootCycleMarker (alpha.151) follows the HostPlatform refusal of a host
+// that is still starting when this boot's journal shows start jobs systemd
+// deleted to break an ordering cycle; the units, separated by spaces, follow
+// it to the end of the message. An earlier Agent never sends it.
+const HostBootCycleMarker = "this boot's journal: systemd deleted the start of these units to break an ordering cycle:"

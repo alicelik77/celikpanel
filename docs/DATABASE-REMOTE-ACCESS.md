@@ -117,6 +117,16 @@ never changed (the rule is reported as a conflict).
    nothing restarted, the filter stays loaded); a text the owner changed is
    never overwritten, and when it keeps the default dependencies the Security
    page's "Open to the outside" card and Problems now say what to add.
+   A server that is already half-started for this reason (`systemctl
+   is-system-running` keeps saying `starting`; the journal of this boot,
+   `journalctl -b -p warning _PID=1`, has a line "Job <unit>/start deleted to
+   break ordering cycle") cannot check for or start the panel's update. The
+   server's administrator starts the unit that line names, which is what the
+   boot had left to do: `sudo systemctl start cloud-init-network.service` on
+   the lab's Debian 13 (on Ubuntu 24.04 the unit is `cloud-init.service`).
+   The boot then finishes and the update can be installed; it corrects the
+   timer by itself. From alpha.151 on, "Check for updates" names the unit
+   and the command itself.
 2. The panel firewall (`celikpanel_fw`, default drop) gets the engine's port
    among its open ports only while the Agent's last answer has rules in force
    there, its filter holds the port and is proven loaded (probed every

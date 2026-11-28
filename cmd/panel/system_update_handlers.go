@@ -602,9 +602,14 @@ func (p *Panel) handlePanelUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		p.updateDiscovery.NoteChecked(now)
 	}
 	if failure != nil {
-		if failure.agent {
+		switch {
+		case failure.agent:
 			writePanelUpdateAgentFailure(w, failure.err)
-		} else {
+		case failure.starting:
+			// alpha.151: the server has not finished starting; the words
+			// say so, and name the boot's ordering cycle when there is one.
+			writePanelUpdateHostStarting(w, failure.err, failure.bootCycle)
+		default:
 			writePanelUpdateUnavailable(w, failure.err)
 		}
 		return
