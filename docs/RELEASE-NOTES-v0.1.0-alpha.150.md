@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.150.tr.md)
 
+> **Published** on 2026-11-28 (UTC): release commit `147d8971f`, GitHub pre-release at 22:00:02Z, download portal at about 22:04Z (public check 27/27).
+
 **A security release with corrections.** A site's scheduled tasks now run
 inside the site's own limits, and the last ways for a site's own code to
 keep jobs running outside them are closed. After the update every site
