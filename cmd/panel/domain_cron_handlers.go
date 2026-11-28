@@ -67,16 +67,18 @@ func (p *Panel) handleDomainCronJobs(w http.ResponseWriter, r *http.Request) {
 	// burada iddia edilmez, agent tarafından yeniden türetilip kanıtlanır.
 	// SiteUsername tek yönlü değildir; tek başına bir kullanıcı adı hangi
 	// kiracıyı kastettiğini söyleyemez.
-	tenant := transport.CronTenant{
-		SubscriptionID: domain.SubscriptionID,
-		DomainID:       domain.ID,
-		Domain:         domain.Name,
-	}
+	// S4 R2b: the site and its slice travel too; the Agent decides from its
+	// own files whether the site's tasks run as timers or in cron.
+	tenant := p.cronTenantFor(r.Context(), domain.SubscriptionID, domain.ID, domain.Name)
 
 	switch r.Method {
 	case "GET":
-		p.handleListCronJobs(w, tenant)
+		p.handleListCronJobs(w, r, tenant)
 	case "POST":
+		if r.URL.Query().Get("keep") != "" {
+			p.handleKeepCronLine(w, r, tenant)
+			return
+		}
 		p.handleAddCronJob(w, r, tenant)
 	case "PUT":
 		p.handleUpdateCronJob(w, r, tenant)
@@ -87,7 +89,7 @@ func (p *Panel) handleDomainCronJobs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (p *Panel) handleListCronJobs(w http.ResponseWriter, tenant transport.CronTenant) {
+func (p *Panel) handleListCronJobs(w http.ResponseWriter, r *http.Request, tenant transport.CronTenant) {
 	var resp transport.ListCronJobsResponse
 
 	err := p.callAgent("Agent.ListCronJobs", &transport.ListCronJobsRequest{CronTenant: tenant}, &resp)
@@ -100,6 +102,16 @@ func (p *Panel) handleListCronJobs(w http.ResponseWriter, tenant transport.CronT
 	// Liste ile okunduğu crontab'ın sürümü birlikte gider.
 	if resp.Jobs == nil {
 		resp.Jobs = []transport.CronJob{}
+	}
+	// S4 R1: this site's lines not made in CelikPanel, for the
+	// administrator's Problems now; a removal clears it here.
+	p.noteSiteCrontabOutside(context.Background(), tenant.DomainID, resp.OutsideLines)
+	// S4 R2b: a crontab that came back for a moved site is the server
+	// owner's; only the administrator reads its lines (a customer cannot act
+	// on it).
+	if caller := currentCaller(r); caller == nil || !caller.hasAccountRole(roleAdmin) {
+		resp.Reappeared = nil
+		resp.LeftUnits = nil
 	}
 
 	json.NewEncoder(w).Encode(resp)
@@ -127,6 +139,10 @@ func (p *Panel) handleAddCronJob(w http.ResponseWriter, r *http.Request, tenant 
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	// alpha.150 lab W2: one line per task, refused with words.
+	if refuseCronLineBreak(w, req.Schedule, req.Command, req.Comment) {
 		return
 	}
 	if !requireCronVersion(w, req.Version) {
@@ -171,6 +187,9 @@ func (p *Panel) handleUpdateCronJob(w http.ResponseWriter, r *http.Request, tena
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if refuseCronLineBreak(w, req.Schedule, req.Command, req.Comment) {
 		return
 	}
 	if !requireCronVersion(w, req.Version) {
@@ -232,5 +251,42 @@ func (p *Panel) handleDeleteCronJob(w http.ResponseWriter, r *http.Request, tena
 		return
 	}
 
+	json.NewEncoder(w).Encode(map[string]bool{"success": true})
+}
+
+// handleKeepCronLine is the administrator's Keep on a line not made in
+// CelikPanel (S4 R1 fix round): POST ?keep=<id>&version=<version>. The
+// server owner's own lines (@reboot, MAILTO=, PATH= and the like) then stop
+// being a warning. A customer may only delete such a line: the site's own
+// code may have planted it. Audited.
+// Yöneticinin "Kalsın"ı; müşteri yalnız silebilir.
+func (p *Panel) handleKeepCronLine(w http.ResponseWriter, r *http.Request, tenant transport.CronTenant) {
+	caller := currentCaller(r)
+	if caller == nil || !caller.hasAccountRole(roleAdmin) {
+		writeClientError(w, http.StatusForbidden, "only the administrator keeps a line not made in CelikPanel")
+		return
+	}
+	id := r.URL.Query().Get("keep")
+	version := r.URL.Query().Get("version")
+	if !requireCronVersion(w, version) {
+		return
+	}
+	var success bool
+	err := p.callAgentContext(r.Context(), "Agent.KeepCronLineV1", &transport.KeepCronLineRequest{
+		CronTenant: tenant,
+		ID:         id,
+		Version:    version,
+	}, &success)
+	details := map[string]any{"domain": tenant.Domain, "line": id}
+	if err != nil {
+		p.auditDetailed(r, "cron.line.keep.failed", "domain", tenant.DomainID, details)
+		writeCronAgentError(w, err, cronReasonWrite)
+		return
+	}
+	if !success {
+		writeAgentError(w, nil, "keeping the line was not completed")
+		return
+	}
+	p.auditDetailed(r, "cron.line.keep", "domain", tenant.DomainID, details)
 	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }

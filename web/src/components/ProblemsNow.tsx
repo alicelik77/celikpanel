@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Bell, CheckCircle2, XCircle } from 'lucide-react';
 import { Link } from '../router';
 import { useI18n } from '../i18n';
@@ -7,11 +7,15 @@ import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { readServiceActionNote } from '../lib/serviceActionNote';
 import { componentName } from '../lib/componentName';
 import { sizeWord } from './kit/words';
-import { invalidate, useInvalidation, useRemote } from '../lib/remote';
+import { invalidate, readRemote, useInvalidation, useRemote } from '../lib/remote';
 import { startVisibleReads } from '../lib/visibleReads';
 import { Button } from './ui';
 import { isServiceActionOutcome, ServiceActionNotice } from './ServiceActionNotice';
 import { showToast } from './Toast';
+import { confirmAction, followOperation } from '../lib/confirmAction';
+import { autoMoveLineKey, autoMoveReasonKey, siteStoppedLines, sitesStoppedTitle, unappliedKey, unappliedVars, withSiteLimitsLane, type SiteStoppedItem } from '../i18n/siteLimitsLane';
+import { useDbLimitsWords, type DbLimitsSay } from '../i18n/dbLimits';
+import type { DbLimitsWordKey } from '../i18n/dbLimitsWords/en';
 
 // "Problems now" (alpha.126, Monitoring stage 1; D-024). One list at the top
 // of Monitoring and on the Dashboard, computed on the server only from what
@@ -48,13 +52,59 @@ export type ProblemKind =
     | 'name_overlap'
     | 'name_server_reserved'
     | 'node_port_reserved'
+    | 'tool_account_failed'
+    | 'tool_account_owner_config'
+    | 'stock_pool_in_use'
+    | 'stock_pool_owner_changed'
+    | 'site_crontab_outside'
+    | 'site_at_jobs'
+    | 'at_allow_lists_sites'
+    | 'at_directory_accounts'
+    | 'at_not_closed'
+    | 'tool_down'
+    | 'stock_pool_not_put_back'
+    | 'stock_pool_failed'
+    | 'stock_pool_unknown'
+    | 'stock_pool_owner_restored'
+    | 'at_owner_removed'
+    | 'site_crontab_unreadable'
     | 'postgresql_databases_open'
     | 'mail_signing'
     | 'mail_autoresponder_foreign'
     | 'postgresql_databases_unreadable'
     | 'webmail_address_kept'
     | 'webmail_address_refused'
-    | 'webmail_cannot_send';
+    | 'webmail_cannot_send'
+    | 'service_operation_unsettled'
+    | 'site_memory_repeated'
+    | 'site_tasks_repeated'
+    | 'disk_limits_counted'
+    | 'site_limits_unsupported'
+    | 'site_limits_unapplied'
+    | 'site_memory_default'
+    | 'site_move_kept'
+    | 'database_limits_unapplied'
+    | 'site_auto_move_failed'
+    | 'site_auto_move_unread'
+    | 'cron_allow_lists_sites'
+    | 'cron_not_closed'
+    | 'cron_owner_removed'
+    | 'site_crontab_returned'
+    | 'site_crontab_by_site'
+    | 'site_tasks_held'
+    | 'site_lingering'
+    | 'linger_owner_removed'
+    | 'linger_not_closed'
+    | 'site_user_manager_open';
+
+// S4 R1 second fix round: the administrator's "close it again" runs on the
+// panel; the window follows it with reads only.
+const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
+// Third fix round: the panel keeps the last result with its time, also over
+// a restart; one a restart cut is "unknown".
+type RecloseStatus = { target?: string; version?: string; running?: boolean; closed?: boolean; unknown?: boolean; error_kind?: string; error?: string; at?: string };
+const RECLOSE_POLL_MS = 2000;
+const RECLOSE_FOLLOW_MS = 25 * 60 * 1000;
 
 const KINDS: readonly ProblemKind[] = [
     'service_stopped', 'disk_full', 'certificate_expired', 'certificate_renewal_failed', 'certificate_expiring',
@@ -64,6 +114,14 @@ const KINDS: readonly ProblemKind[] = [
     // Security release (20 November 2026): names and Node.js ports held
     // before the one name rule.
     'name_overlap', 'name_server_reserved', 'node_port_reserved',
+    // S4 R1: the tools' own accounts and the distribution's PHP-FPM pool.
+    'tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed',
+    // S4 R1: jobs a site's own code can make outside CelikPanel.
+    'site_crontab_outside', 'site_at_jobs', 'at_allow_lists_sites', 'at_directory_accounts', 'at_not_closed',
+    // S4 R1 fix round: a tool that does not answer, the stock pool's other
+    // states, the server owner's undo and an unreadable crontab.
+    'tool_down', 'stock_pool_not_put_back', 'stock_pool_failed', 'stock_pool_unknown', 'stock_pool_owner_restored',
+    'at_owner_removed', 'site_crontab_unreadable',
     // 20 Nov 2026 (S1b): PostgreSQL databases every account can enter.
     'postgresql_databases_open',
     // 20 Nov 2026: mail signed only for the sender's own domain.
@@ -76,9 +134,59 @@ const KINDS: readonly ProblemKind[] = [
     // alpha.144: webmail's address still in its earlier form (owner's file,
     // or a rewrite nginx's test put back).
     'webmail_address_kept', 'webmail_address_refused',
+    // alpha.145 lab, D1: a server change whose end the panel could not record.
+    'service_operation_unsettled',
+    // S4 R2a: a site that keeps reaching its limits; disk limits counted, not enforced.
+    'site_memory_repeated', 'site_tasks_repeated', 'disk_limits_counted',
+    // alpha.150 (D-048): sites are moved into their limits by themselves; a
+    // site whose move did not bring it inside, with Try again.
+    'site_auto_move_failed',
+    // alpha.150 fix round G2: the panel could not read the sites for an hour.
+    'site_auto_move_unread',
+    // S4 R2a: this server cannot enforce a site's limits at all.
+    'site_limits_unsupported',
+    // S4 R2a second fix round: a change of limits that did not reach every
+    // site; a default memory limit fixed for the server's earlier memory.
+    'site_limits_unapplied', 'site_memory_default',
+    // S4 R2a third fix round: a move whose put-back did not complete.
+    'site_move_kept',
+    // alpha.149: database users the database limits did not reach.
+    'database_limits_unapplied',
     // alpha.145: webmail's configuration still sends without encryption.
     'webmail_cannot_send',
+    // S4 R2b: cron.allow, a crontab that came back, lingering.
+    'cron_allow_lists_sites', 'cron_not_closed', 'cron_owner_removed', 'site_crontab_returned',
+    // S4 R2b fix round: a crontab the site's own code can have made; tasks
+    // held for want of the site's limits file.
+    'site_crontab_by_site', 'site_tasks_held',
+    'site_lingering', 'linger_owner_removed', 'linger_not_closed',
+    // S4 R2b second fix round: site accounts whose own service manager can
+    // start (a move that could not be settled is site_move_kept, alpha.150).
+    'site_user_manager_open',
 ];
+// alpha.149: Apply again for those users; the panel runs it apart from the page.
+const DB_LIMITS_URL = '/api/v1/metrics/database-limits/apply';
+// The outcomes the panel tells apart (review of PR #370, finding 7).
+const DB_LIMITS_STATES = ['agent', 'prerequisite', 'connection', 'refused', 'failed', 'unknown'];
+// The reason codes a line words (finding 15); the journal holds the detail.
+const DB_LIMITS_REASONS = ['agent_unreachable', 'server_not_running', 'connection_refused', 'refused_privileged', 'refused_member', 'refused_not_recorded',
+    'refused_absent', 'engine_refused', 'result_unknown', 'not_known_yet', 'server_record_unreadable', 'record_unreadable'];
+
+/** The database limits line's title, body and reason (their own words, ../i18n/dbLimits.ts). */
+export function dbLimitsLine(problem: { name?: string; reason?: string; value: number; subject?: string }, say: DbLimitsSay): { title: string; body: string; why: string } {
+    const state = DB_LIMITS_STATES.includes(problem.name ?? '') ? problem.name : 'failed';
+    const reason = DB_LIMITS_REASONS.includes(problem.reason ?? '') ? problem.reason : '';
+    return {
+        title: problem.reason === 'record_unreadable' ? say('pnow.database_limits_unapplied.title_record')
+            : say('pnow.database_limits_unapplied.title', { value: problem.value, domain: problem.subject ?? '' }),
+        body: say(`pnow.database_limits_unapplied.${state}` as DbLimitsWordKey),
+        why: reason ? say('pnow.database_limits_unapplied.why', { reason: say(`pnow.database_limits_unapplied.reason.${reason}` as DbLimitsWordKey) }) : '',
+    };
+}
+// The doors the administrator may close again after the server owner undid them.
+// The action of a site's default memory limit fixed for the server's earlier memory (S4 R2a).
+const SITE_MEMORY_DEFAULT_URL = '/api/v1/rights/site-memory-default';
+const RECLOSE = ['at', 'stock_pool', 'cron', 'linger'];
 const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names'] as const;
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
@@ -86,13 +194,19 @@ export function problemVars(
     problem: { kind: string; subject?: string; name?: string; value: number },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
-    return {
+    const vars: Record<string, string | number> = {
         name: componentName({ id: problem.subject ?? '', name: problem.name }, t),
         domain: problem.subject ?? '',
         other: problem.name ?? '',
         days: Math.max(problem.value, 0),
         value: problem.kind === 'disk_full' || problem.kind.endsWith('_sustained') ? t('monitoring.pct', { n: Math.round(problem.value) }) : problem.value,
     };
+    // alpha.149 (lab O3): a change of limits that did not reach every site names
+    // its reason by code, in the page's words; a reason this page has no words for
+    // (an earlier release's text) is the general sentence pointing to the journal.
+    // Fix round (F9): each site by its own reason.
+    if (problem.kind === 'site_limits_unapplied') Object.assign(vars, unappliedVars(problem, t as (key: string, values?: Record<string, string | number>) => string));
+    return vars;
 }
 
 // 21 Nov 2026: mail signing is worded per state, each with its concrete step
@@ -103,7 +217,7 @@ export function problemVars(
 const MAIL_SIGNING_STATES = ['conf_kept', 'port25_kept', 'port25_variable', 'port25_variable_own', 'submit_open', 'unsupported', 'failed', 'unknown'];
 
 /** The catalogue key of a problem's body. */
-export function problemBodyKey(problem: { kind: string; name?: string; subject?: string; value?: number }): TranslationKey {
+export function problemBodyKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
     if (problem.kind === 'mail_signing') {
         return `pnow.mail_signing.${MAIL_SIGNING_STATES.includes(problem.name ?? '') ? problem.name : 'unknown'}` as TranslationKey;
     }
@@ -128,6 +242,17 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'webmail_cannot_send' && problem.subject === 'rewrite_failed') return 'pnow.webmail_cannot_send.body_rewrite_failed' as TranslationKey;
     // alpha.145: CelikPanel's text is named only when it lies beside the configuration.
     if (problem.kind === 'webmail_cannot_send' && !(problem.name ?? '').endsWith('.celikpanel-pending')) return 'pnow.webmail_cannot_send.body_no_text' as TranslationKey;
+    // alpha.149 (lab D6): a program put back with its earlier file that does not run is named.
+    if (problem.kind === 'site_move_kept' && problem.name) return 'pnow.site_move_kept.body_stopped' as TranslationKey;
+    // alpha.150: a kept record of a site's scheduled tasks says how they run now, when the agent knows it.
+    if (problem.kind === 'site_move_kept' && ['tasks_none', 'tasks_timers', 'tasks_cron'].includes(problem.reason ?? '')) return `pnow.site_move_kept.body_${problem.reason}` as TranslationKey;
+    // alpha.149 (lab O3; fix round F9): each site by its own reason; "not known" never "earlier limits"; one site in the singular.
+    if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'body') as TranslationKey;
+    // alpha.150 fix round G2: a site outside again; the sites that could not be read, by why.
+    if (problem.kind === 'site_auto_move_failed' && problem.name === 'outside') return 'pnow.site_auto_move_failed.body_outside' as TranslationKey;
+    if (problem.kind === 'site_auto_move_unread' && problem.reason === 'sites') return 'pnow.site_auto_move_unread.body_sites' as TranslationKey;
+    // Second review (N3): the panel's own record of the moves cannot be read.
+    if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
@@ -136,6 +261,9 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
+    // alpha.149 (lab O3; fix round F9).
+    if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
+    if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;
@@ -160,7 +288,14 @@ export interface Problem {
     value: number;
     since?: string;
     observed_at?: string;
-    action: { kind: 'start_service' | 'open'; to?: string };
+    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move'; to?: string };
+    /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
+    domain_id?: number;
+    /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
+    part?: string;
+    put_back?: boolean;
+    /** alpha.149 (database_limits_unapplied): the stored reason as a code. */
+    reason?: string;
     /** alpha.135 (disk_full): what deletions left, which can be deleted now. */
     holding_count?: number;
     holding_bytes?: number;
@@ -170,6 +305,14 @@ export interface ProblemsReport {
     checked_at: string;
     problems: Problem[];
     unknown: { source: (typeof SOURCES)[number]; reason: (typeof REASONS)[number] }[];
+    /** alpha.150 (D-048): the panel moving sites into their limits by itself (one calm line, nobody acts). */
+    site_move_progress?: { done: number; total: number; waiting?: string };
+}
+
+function decodeMoveProgress(raw: unknown): ProblemsReport['site_move_progress'] {
+    const p = raw as { done?: unknown; total?: unknown; waiting?: unknown } | null;
+    return p && typeof p === 'object' && typeof p.done === 'number' && typeof p.total === 'number' && p.total > 0
+        ? { done: p.done, total: p.total, waiting: typeof p.waiting === 'string' ? p.waiting : undefined } : undefined;
 }
 
 // A problem of a kind this screen has no words for is left out rather than
@@ -180,12 +323,16 @@ export function decodeProblems(raw: unknown): ProblemsReport {
     const problems = body.problems.filter((p): p is Problem => (
         !!p && typeof p === 'object' && KINDS.includes(p.kind) && typeof p.key === 'string'
         && (p.severity === 'warning' || p.severity === 'critical') && typeof p.value === 'number'
-        && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/') : p.action.kind === 'start_service' && typeof p.unit === 'string')
+        && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/')
+            : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
+            : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
+                : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
+                    : p.action.kind === 'start_service' && typeof p.unit === 'string')
     ));
     const unknown = body.unknown.filter((u): u is ProblemsReport['unknown'][number] => (
         !!u && SOURCES.includes(u.source) && REASONS.includes(u.reason)
     ));
-    return { checked_at: typeof body.checked_at === 'string' ? body.checked_at : '', problems, unknown };
+    return { checked_at: typeof body.checked_at === 'string' ? body.checked_at : '', problems, unknown, site_move_progress: decodeMoveProgress(body.site_move_progress) };
 }
 
 export function ProblemsNow({
@@ -200,7 +347,9 @@ export function ProblemsNow({
     /** Dashboard: nothing while reading, when clear or when the list cannot be read. */
     quiet?: boolean;
 }) {
-    const { t, locale } = useI18n();
+    const { t: screenT, locale } = useI18n();
+    // alpha.149: the site limits lane's words (route-scoped) before the screen catalogue.
+    const t = withSiteLimitsLane(locale, screenT);
     const handle = useRemote(PROBLEMS_URL, decodeProblems);
     const reread = handle.retry;
     useEffect(() => {
@@ -213,6 +362,20 @@ export function ProblemsNow({
     const [starting, setStarting] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<ApiError | null>(null);
     const [failed, setFailed] = useState<{ key: string; text: string } | null>(null);
+    // The last close-again's result when it did not close the door (failed,
+    // or cut by a panel restart): read once when a line offers it (reads only).
+    const [lastReclose, setLastReclose] = useState<RecloseStatus | null>(null);
+    const listed = handle.remote.state === 'known' ? handle.remote.value : handle.remote.state === 'unknown' ? handle.remote.previous?.value : undefined;
+    const offersReclose = (listed?.problems ?? []).some((p: Problem) => p.action.kind === 'reclose');
+    // alpha.149 (finding 18): the database limits' words come with such a line.
+    const dbWords = useDbLimitsWords((listed?.problems ?? []).some((p: Problem) => p.kind === 'database_limits_unapplied'));
+    const readLastReclose = useCallback(async () => {
+        const read = await readRemote(RECLOSE_URL, (raw) => raw as RecloseStatus);
+        if (read.state === 'known') setLastReclose(read.value);
+    }, []);
+    useEffect(() => {
+        if (offersReclose) void readLastReclose();
+    }, [offersReclose, readLastReclose]);
 
     const clock = (iso?: string) => {
         if (!iso) return '';
@@ -267,6 +430,165 @@ export function ProblemsNow({
         }
     };
 
+    // S4 R1 fix round: close again what the server owner undid, after the
+    // panel's own question; the window shows the work, then the list reads
+    // itself again. Nothing is sent twice. Second fix round: the panel runs it
+    // apart from this page (202), so leaving the page neither cancels nor
+    // half-does it; this window follows it until it ends, and a second press
+    // while it runs follows the same run.
+    const reclose = async (problem: Problem) => {
+        const vars = problemVars(problem, t);
+        const target = problem.action.to ?? '';
+        const version = target === 'stock_pool' ? problem.name ?? '' : '';
+        await confirmAction({
+            title: t(`pnow.${problem.kind}.title` as TranslationKey, vars),
+            message: t(`pnow.${problem.kind}.confirm` as TranslationKey, vars),
+            confirmLabel: t(`pnow.${problem.kind}.action` as TranslationKey),
+            progressTitle: t('pnow.reclose.progress'),
+            action: async (report) => {
+                report.steps([{ id: 'reclose', label: t('pnow.reclose.step'), state: 'running', since: Date.now() }]);
+                const unknown = { state: 'unknown' as const, reason: t('pnow.unknownResult', { name: vars.name ?? '' }) };
+                try {
+                    const response = await fetch(RECLOSE_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ target, version }),
+                    });
+                    if (!response.ok) {
+                        return { state: 'failed', title: t('pnow.reclose.failed'), reason: apiErrorText(await readApiError(response), t, 'pnow.reclose.failed') };
+                    }
+                    let status: RecloseStatus;
+                    try {
+                        status = await response.json() as RecloseStatus;
+                    } catch {
+                        return unknown;
+                    }
+                    // Follow the run (reads only) until it ends; the answer
+                    // stays on the panel if this page is left. A read that
+                    // fails is tried again; when the run's end cannot be read
+                    // the result is said as not known.
+                    const until = Date.now() + RECLOSE_FOLLOW_MS;
+                    let lastRead: 'known' | 'unknown' = 'known';
+                    while (status?.running && Date.now() < until) {
+                        await new Promise((resolve) => setTimeout(resolve, RECLOSE_POLL_MS));
+                        const again = await readRemote(RECLOSE_URL, (raw) => raw as RecloseStatus);
+                        lastRead = again.state;
+                        if (again.state === 'known') status = again.value;
+                    }
+                    if (lastRead === 'unknown' || status?.running || status?.unknown || status?.target !== target || (status?.version ?? '') !== version) return unknown;
+                    if (status.error) return { state: 'failed', title: t('pnow.reclose.failed'), reason: t('pnow.reclose.notRun', { reason: status.error }) };
+                    return status.closed ? { state: 'done', message: t('pnow.reclose.done') } : { state: 'blocked', reason: t('pnow.reclose.still') };
+                } catch {
+                    return unknown;
+                } finally {
+                    void handle.retry();
+                    void readLastReclose();
+                }
+            },
+        });
+    };
+
+    // S4 R2a second fix round: a site's default memory limit fixed for the
+    // server's earlier memory. The server's preview first (the sites whose
+    // programs use more than the new default, as for any lowered limit), the
+    // panel's own question with that list, then the apply with the list's
+    // token: a list that changed meanwhile is refused and asked again.
+    const applyDefault = async (problem: Problem) => {
+        const vars = problemVars(problem, t);
+        const send = (body: Record<string, unknown>) => fetch(SITE_MEMORY_DEFAULT_URL, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        let preview: { sites_stopped?: string[]; sites_stopped_count?: number; stopped_token?: string; sites_stopped_items?: SiteStoppedItem[] } = {};
+        try {
+            const response = await send({ action: 'preview' });
+            if (!response.ok) {
+                setFailed({ key: problem.key, text: apiErrorText(await readApiError(response), t, 'pnow.site_memory_default.failed') });
+                return;
+            }
+            preview = ((await response.json()) as { preview?: typeof preview }).preview ?? {};
+        } catch {
+            showToast('warning', t('pnow.unknownResult', { name: vars.name ?? '' }));
+            return;
+        }
+        const stopped = preview.sites_stopped_count ?? 0;
+        await confirmAction({
+            title: t('pnow.site_memory_default.title', vars),
+            // alpha.149 (lab CHECK 2): each site's line in the page's own words.
+            message: [t('pnow.site_memory_default.confirm', vars), stopped > 0 ? sitesStoppedTitle(stopped, t) : '', ...siteStoppedLines(preview, t)].filter(Boolean).join('\n'),
+            confirmLabel: t('pnow.site_memory_default.action'),
+            progressTitle: t('pnow.site_memory_default.step'),
+            action: async (report) => {
+                report.steps([{ id: 'apply', label: t('pnow.site_memory_default.step'), state: 'running', since: Date.now() }]);
+                try {
+                    const response = await send({ action: 'apply', confirm_stopped: preview.stopped_token ?? '' });
+                    if (!response.ok) {
+                        return { state: 'failed', title: t('pnow.site_memory_default.failed'), reason: apiErrorText(await readApiError(response), t, 'pnow.site_memory_default.failed') };
+                    }
+                    return { state: 'done', message: t('pnow.site_memory_default.done') };
+                } catch {
+                    return { state: 'unknown', reason: t('pnow.unknownResult', { name: vars.name ?? '' }) };
+                } finally {
+                    void handle.retry();
+                }
+            },
+        });
+    };
+
+    // alpha.149: Apply again for database users the limits did not reach. The
+    // panel runs it apart from this page (202); this window follows it with
+    // reads only, and a second press while it runs follows the same run.
+    const applyDbLimits = async (problem: Problem) => {
+        const say = dbWords.say;
+        const title = dbLimitsLine(problem, say).title;
+        await followOperation({
+            progressTitle: say('pnow.database_limits_unapplied.action'),
+            action: async (report) => {
+                report.steps([{ id: 'apply', label: say('pnow.database_limits_unapplied.step'), state: 'running', since: Date.now() }]);
+                const unknown = { state: 'unknown' as const, reason: say('pnow.database_limits_unapplied.unknown') };
+                type Run = { id?: string; running?: boolean; not_applied?: number };
+                try {
+                    const response = await fetch(DB_LIMITS_URL, { method: 'POST' });
+                    if (!response.ok) return { state: 'failed', title, reason: apiErrorText(await readApiError(response), t, 'pnow.reclose.failed') };
+                    let run = await response.json() as Run;
+                    const started = run.id ?? '';
+                    const until = Date.now() + RECLOSE_FOLLOW_MS;
+                    while (run.running && Date.now() < until) {
+                        await new Promise((resolve) => setTimeout(resolve, RECLOSE_POLL_MS));
+                        const again = await readRemote(DB_LIMITS_URL, (raw) => raw as Run);
+                        if (again.state === 'known') run = again.value;
+                    }
+                    // A run this window no longer sees (the panel restarted,
+                    // finding 6) is never said to be done: not known yet.
+                    if (!started || (run.id ?? '') !== started) return { state: 'unknown', reason: say('pnow.database_limits_unapplied.notKnownYet') };
+                    if (run.running) return unknown;
+                    return (run.not_applied ?? 0) === 0 ? { state: 'done', message: say('pnow.database_limits_unapplied.done') }
+                        : { state: 'failed', title, reason: say('pnow.database_limits_unapplied.still', { n: run.not_applied ?? 0 }) };
+                } catch {
+                    return unknown;
+                } finally {
+                    void handle.retry();
+                }
+            },
+        });
+    };
+
+    // alpha.150 (D-048): Try again for a site whose move did not bring it inside: the site's own
+    // move, in the panel's own question and window (the site card's module, fetched on the press).
+    const retryMove = async (problem: Problem) => {
+        setFailed(null);
+        setStarting(problem.key);
+        try {
+            const { retrySiteMove } = await import('./SiteLimitsCard');
+            if (await retrySiteMove(problem.domain_id ?? 0, t) === 'unread') setFailed({ key: problem.key, text: t('slim.unreadLimits') });
+        } catch {
+            setFailed({ key: problem.key, text: t('slim.move.unknown') });
+        } finally {
+            setStarting(null);
+            void handle.retry();
+            invalidate('domains');
+        }
+    };
+
     const remote = handle.remote;
     if (remote.state === 'loading') {
         return quiet ? null : <p className="mb-4 text-sm text-fg-muted" data-problems-now="checking">{t('pnow.checking')}</p>;
@@ -282,9 +604,19 @@ export function ProblemsNow({
             </div>
         );
     }
-    const problems = report.problems.filter((p) => !omit.includes(p.kind));
+    // The database limits line waits for its own words (finding 18).
+    const problems = report.problems.filter((p) => !omit.includes(p.kind) && (p.kind !== 'database_limits_unapplied' || dbWords.ready));
     const unknown = report.unknown.filter((u) => !(omit.includes('service_stopped') && u.source === 'services'));
+    // alpha.150 (D-048): one calm line while the panel moves sites into their limits by itself;
+    // it reads again with the list and goes when the run ends. Nobody acts on it.
+    const progress = report.site_move_progress;
+    const moving = progress && (
+        <p className="mb-2 text-sm text-fg-muted" role="status" data-problems-now-moving="">
+            {t(autoMoveLineKey(progress.waiting) as TranslationKey, { done: progress.done, total: progress.total })}
+        </p>
+    );
     if (problems.length === 0 && unknown.length === 0 && !outcome) {
+        if (moving) return <div className="mb-4">{moving}</div>;
         if (quiet) return null;
         return (
             <p className="mb-4 flex items-center gap-2 text-sm text-fg-muted" data-problems-now="none">
@@ -293,10 +625,11 @@ export function ProblemsNow({
             </p>
         );
     }
-    if (problems.length === 0 && quiet && !outcome) return null;
+    if (problems.length === 0 && quiet && !outcome) return moving ? <div className="mb-4">{moving}</div> : null;
 
     return (
         <section className="mb-4" aria-labelledby="problems-now-title" data-problems-now={problems.length > 0 ? 'problems' : 'clear'}>
+            {moving}
             {problems.length > 0 && (
                 <>
                     <h2 id="problems-now-title" className="mb-2 text-sm font-semibold text-fg">{t('pnow.title')}</h2>
@@ -305,6 +638,7 @@ export function ProblemsNow({
                             const critical = problem.severity === 'critical';
                             const Icon = critical ? XCircle : AlertTriangle;
                             const vars = problemVars(problem, t);
+                            const dbLine = problem.kind === 'database_limits_unapplied' ? dbLimitsLine(problem, dbWords.say) : null;
                             const when = problem.since
                                 ? t('pnow.since', { time: clock(problem.since) })
                                 : problem.kind === 'service_stopped' && problem.observed_at ? t('pnow.seen', { time: clock(problem.observed_at) }) : '';
@@ -316,14 +650,29 @@ export function ProblemsNow({
                                     <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${critical ? 'text-danger' : 'text-warning'}`} aria-hidden="true" />
                                     <div className="min-w-0 flex-1">
                                         <p className="text-sm font-semibold text-fg">
-                                            {t(problemTitleKey(problem), vars)}
+                                            {dbLine ? dbLine.title : t(problemTitleKey(problem), vars)}
                                             {when && <span className="ml-2 text-xs font-normal text-fg-subtle">{when}</span>}
                                         </p>
-                                        <p className="mt-1 text-sm leading-6 text-fg-muted">{t(problemBodyKey(problem), vars)}</p>
+                                        <p className="mt-1 text-sm leading-6 text-fg-muted">{dbLine ? dbLine.body : t(problemBodyKey(problem), vars)}</p>
+                                        {dbLine?.why && <p className="mt-1 text-sm leading-6 text-fg" data-problem-db-limits-why="">{dbLine.why}</p>}
+                                        {problem.kind === 'site_auto_move_failed' && (
+                                            <p className="mt-1 text-sm leading-6 text-fg" data-problem-auto-move-why={problem.name ?? ''}>
+                                                {t(autoMoveReasonKey({ state: problem.name, reason: problem.reason, part: problem.part, put_back: problem.put_back }) as TranslationKey)}
+                                            </p>
+                                        )}
                                         {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 && (
                                             <p className="mt-1 text-sm leading-6 text-fg" data-problem-holding="">{t('holding.disk', { size: sizeWord(problem.holding_bytes ?? 0, locale) })}</p>
                                         )}
                                         {failed?.key === problem.key && <p className="mt-1 text-sm text-danger" role="alert">{failed.text}</p>}
+                                        {problem.action.kind === 'reclose' && lastReclose && !lastReclose.running && (lastReclose.error || lastReclose.unknown)
+                                            && lastReclose.target === problem.action.to
+                                            && (lastReclose.version ?? '') === (problem.action.to === 'stock_pool' ? problem.name ?? '' : '') && (
+                                            <p className="mt-1 text-sm text-fg" data-problem-reclose-last="">
+                                                {lastReclose.error
+                                                    ? `${t('pnow.reclose.lastFailed', { time: clock(lastReclose.at) })} ${t('pnow.reclose.notRun', { reason: lastReclose.error })}`
+                                                    : t('pnow.reclose.unknown', { time: clock(lastReclose.at) })}
+                                            </p>
+                                        )}
                                     </div>
                                     {problem.action.kind === 'start_service' ? (
                                         <Button
@@ -334,6 +683,22 @@ export function ProblemsNow({
                                             onClick={() => void start(problem)}
                                         >
                                             {t('pnow.service_stopped.action')}
+                                        </Button>
+                                    ) : problem.action.kind === 'retry_move' ? (
+                                        <Button className="shrink-0 self-start" loading={starting === problem.key} disabled={starting !== null} onClick={() => void retryMove(problem)} data-problem-retry-move="">
+                                            {t('pnow.site_auto_move_failed.action')}
+                                        </Button>
+                                    ) : problem.action.kind === 'apply_default' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void applyDefault(problem)} data-problem-apply-default="">
+                                            {t('pnow.site_memory_default.action')}
+                                        </Button>
+                                    ) : problem.action.kind === 'apply_db_limits' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void applyDbLimits(problem)} data-problem-apply-db-limits="">
+                                            {dbWords.say('pnow.database_limits_unapplied.action')}
+                                        </Button>
+                                    ) : problem.action.kind === 'reclose' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void reclose(problem)} data-problem-reclose="">
+                                            {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">

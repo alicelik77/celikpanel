@@ -1,0 +1,44 @@
+{
+  "agent_unavailable": {
+    "body": {
+      "code": "PANEL_UPDATE_AGENT_UNAVAILABLE",
+      "error": "the update service is temporarily unavailable"
+    },
+    "status": 502
+  },
+  "invalid_confirmation_build": {
+    "body": {
+      "code": "PANEL_UPDATE_INVALID_CONFIRMATION",
+      "error": "the exact discovered update must be confirmed"
+    },
+    "status": 400
+  },
+  "request_conflict": {
+    "body": {
+      "code": "PANEL_UPDATE_REQUEST_CONFLICT",
+      "error": "request_id belongs to a different update"
+    },
+    "status": 409
+  },
+  "start_refused_found_failed": {
+    "body": {
+      "code": "PANEL_UPDATE_START_REFUSED",
+      "error": "the update service did not accept this request"
+    },
+    "status": 409
+  },
+  "status_unavailable": {
+    "body": {
+      "code": "PANEL_UPDATE_STATUS_UNAVAILABLE",
+      "error": "the existing update request could not be verified"
+    },
+    "status": 503
+  },
+  "unavailable_build_pair": {
+    "body": {
+      "code": "PANEL_UPDATE_UNAVAILABLE",
+      "error": "secure panel updates are unavailable for this build pair"
+    },
+    "status": 503
+  }
+}

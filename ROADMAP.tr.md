@@ -1,6 +1,6 @@
 # CelikPanel Yol Haritası
 
-*Son güncelleme: 23 Kasım 2026 · [English](ROADMAP.md)*
+*Son güncelleme: 25 Kasım 2026 · [English](ROADMAP.md)*
 
 ---
 
@@ -76,17 +76,36 @@ bu bölümde öyle yazılır.
 
 ### Neredeyiz
 
-- **Son sürüm:** v0.1.0-alpha.146 (satır 69), 23 Kasım 2026'da yayımlandı,
-  kendi küçük sürümü olarak yeni herkese açık site: panelin ve ajanın
-  kodunda hiçbir şey değişmez, şema değişikliği yok (81 olarak kalır). Site,
-  Türkçe ve İngilizce bir teknik bilgi sayfasıdır; alpha.141'den itibaren
-  sürümlere göre değişiklikler ve numaralı vakalarla bir bilinen sorunlar
-  sayfası, sorun bildirme yoluyla. Bir laboratuvar denemesi (23 Kasım 2026):
-  ağır hata yok (iki deneme sunucusu panelin kendi sayfasından güncellendi;
-  yeni site iki dilde, masaüstü ve telefon genişliğinde denetlendi); üye
-  giriş sayfaları yayımda canlı sitede salt-okur denetlendi; denenmeyenler:
-  sayfadaki komutla sıfırdan kurulum, Arch Linux'ta hiçbir şey
-  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.146.tr.md)).
+- **Son sürüm:** v0.1.0-alpha.150 (satır 73), 28 Kasım 2026'da yayımlandı:
+  düzeltmeler içeren bir güvenlik sürümü. Müşteri ayırma R2b: bir sitenin zamanlanmış görevleri sitenin
+  kendi sınırlarının içinde ve posta engelinin altında yerel systemd
+  zamanlayıcıları olarak çalışır; bir sitenin hesabı artık kendi crontab'ını
+  kuramaz, kendisi için "lingering"i açamaz ve bir SFTP girişinde kendi
+  hizmet yöneticisini başlatamaz. Sahibin 27 Kasım 2026 emriyle (D-048)
+  güncellemeden sonra her site, önce görevleri sonra çalışan programlarıyla
+  (her biri bir kez yeniden başlatılır), tek tek ve kendiliğinden
+  sınırlarının içine alınır; alpha.148 ve alpha.149'un düğmeleri kaldırıldı,
+  bir eylem yalnız taşınamayan bir sitenin yanında sunulur. Bu sürüme
+  güncelleme sırasında sunucunun yeniden başlatılması artık güncellemeyi
+  yarım bırakmaz. Güncelleme sayfası, bir reddin başlığı ve bir veritabanı
+  silmenin yanıtı için küçük düzeltmeler. Şema değişikliği yok (81 kalır).
+  Bir laboratuvar denemesi (28 Kasım 2026, bir Debian 13 ve bir Ubuntu
+  24.04 deneme sunucusu; ikisi de programları ve zamanlanmış görevleri
+  sınırlarının dışında çalışan sitelerle alpha.149'dan başladı ve panelin
+  kendi sayfasından birkaç kez güncellendi): güncelleme hiçbir sitenin
+  programını yeniden başlatmadı; taşımalar güncellenen panel açıldıktan
+  yaklaşık beş dakika sonra tek tek başladı, çalışan her program bir kez
+  yeniden başlatıldı ve birkaç saniye içinde geri geldi, ikinci bir
+  güncelleme hiçbir şeyi taşımadı; zamanlanmış görevler güncellemeler
+  boyunca ve ajan ya da panel durmuşken her dakika çalıştı, hiçbiri kaçmadı
+  ve hiçbiri iki kez çalışmadı; başarısız bir güncelleme ve öldürülen bir
+  güncelleyici kendiliğinden geri döndü; laboratuvarın karşılaştıkları
+  sürüm notlarının bilinen sınırlarındadır
+  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.150.tr.md)).
+- **Sahibin 23 Kasım 2026'da ürünle ilgili kararları:** herkese açık site ve
+  sürüm notları ürünün ne olduğunu ve ne yaptığını söyler, iç soruları ya da
+  süreci asla söylemez, ürünün sınırlarını sade sözlerle yazar; lisans
+  koşulları D-047'de değiştirildiği gibidir (`docs/DECISIONS.tr.md`).
 - **Sahip, site hakkında, 23 Kasım 2026:** teknik bilgi sayfası tasarımını
   onayladı ve "yayınla" dedi; düzeltilen bir sorunun düzeltildi olarak
   göründüğü bir hata bildirimi bölümü ve sürümlere göre değişiklik listesi
@@ -100,7 +119,10 @@ bu bölümde öyle yazılır.
   R2b (PR #353) kendi dallarında yapıldı ve incelendi; her biri bağımsız
   incelemelerinden ve kendi laboratuvar denemesinden sonra kendi sürümü
   olarak, birer birer çıkar ve her biri sahibe sade sözlerle anlatılır
-  (her güncellemeyi kendisi kurar); R3 ve R4 tasarlandı, yapılmadı. İlk betadan
+  (her güncellemeyi kendisi kurar); R3 ve R4 tasarlandı, yapılmadı. R1
+  alpha.147'de yayımlandı; R2a alpha.148'de yayımlandı; bir düzeltme turu olan alpha.149 yayımlandı;
+  D-048'in kendiliğinden taşımasıyla birlikte sürüm PR'ı #376'ya katılan R2b
+  (PR #353) alpha.150'de yayımlandı. İlk betadan
   önceki bilinen güvenlik açıklarının tek listesi aşağıda tutulur
   ("alpha.145'ten sonraki plan").
 - **Sahibin sunucuları:** son salt-okur doğrulamada (22 Kasım 2026)
@@ -116,7 +138,18 @@ bu bölümde öyle yazılır.
   alpha.145'te düzeltildi. alpha.145 aynı çiftte bir denemeden geçti (23
   Kasım 2026): ağır hata yok; karşılaştığı sınır bilinen sınır olarak
   yazıldı. alpha.146 (site) aynı çiftte bir denemeden geçti (23 Kasım
-  2026): ağır hata yok. alpha.141'in
+  2026): ağır hata yok. alpha.147 aynı çiftte bir denemeden geçti (24
+  Kasım 2026): ağır hata yok; karşılaştıkları bilinen sınır olarak
+  yazıldı. alpha.148 aynı çiftte bir denemeden geçti (25 Kasım 2026):
+  sınırlar, taşıma ve giriş çerezi düzeltmeleri çalıştı; karşılaştıkları
+  bilinen sınır olarak yazıldı. alpha.149 aynı çiftte bir denemeden geçti
+  (26 Kasım 2026): güncellemeler, başarısız bir güncellemenin geri dönüşü,
+  veritabanı retleri ve sınırları ve taşıma çalıştı; karşılaştıkları
+  bilinen sınır olarak yazıldı. alpha.150 aynı çiftte bir denemeden geçti
+  (28 Kasım 2026): güncellemeler, her sitenin kendiliğinden sınırlarının
+  içine taşınması, güncellemeler ve duruşlar boyunca zamanlanmış görevler
+  ve başarısız bir güncellemenin geri dönüşü çalıştı; karşılaştıkları
+  bilinen sınır olarak yazıldı. alpha.141'in
   bulguları taşınanlar listesinde; şablonları SQL_ASCII olan bir
   PostgreSQL sunucusu hâlâ denetlenmedi (hiçbir laboratuvar sunucusunda
   yok). Hiçbir denemenin bakmadığı işler sürüm notlarında yazılı.
@@ -395,6 +428,140 @@ sertifika durumu, başka bir ad için zincir reddi (yalnız ad denetimi), Ubuntu
 "yeniden yazılamadı" satırının ekranı, yeniden kurulum kanıtı, Geri al penceresinin "bilinmiyor"
 sonucu, Arch Linux. Hiçbir P0 işi kapanmadı.
 
+**alpha.147 — Müşteri ayırma R1; uzun değişiklikler artık "sürüyor" diye kalmıyor; site başına sınırlara hazırlık (24 Kasım 2026'da yayımlandı)**
+Sürüm PR'ı PR #348'dir (`security/s4-r1-side-doors`); içine PR #358 (site dilimleri için ileriye
+uyumluluk) ve PR #366 (takılan işlem düzeltmesi) birleştirildi; R1 dört, diğer ikisi ikişer bağımsız
+incelemeden geçti. Bkz. satır 70.
+1. Güvenlik, müşteri ayırma R1: phpMyAdmin, phpPgAdmin ve web postası kendi sistem hesaplarıyla
+   çalışır (`celikpanel-<araç>`, kendi PHP-FPM havuzu, kendi veri klasörü); panelin yan kapılar adımı
+   ilk açılıştan sonra onları Yönet penceresinin doğrulanmış taşımasıyla taşır, başarısızlıkta geri
+   koyar; web postasının ağacı her site hesabına kapalı, onun hesabı tek bir erişim listesi
+   girdisiyle geçer (erişim listesi olmayan dosya sisteminde web postası web hesabında kalır ve Şu
+   anki sorunlar nedenini söyler); `at`, CelikPanel'in olmadığı yerde yazdığı bir `/etc/at.allow` ile
+   site hesaplarına kapalı; panel dışında eklenen crontab satırları işaretlenir, agent onları
+   tutulana kadar değiştirmez ya da etkinleştirmez; dağıtımın `www` havuzu yalnız dokunulmamışsa,
+   yanında başka bir havuz varsa ve bir web sunucusunun yüklediği hiçbir şey kullanmıyorsa kapatılır
+   (başka web sunucuları ve Apache'nin `.htaccess` izinleri onu açık tutar); sahibin geri alması
+   geçerlidir, her biri için tek bir "yeniden kapat" eylemi vardır. Debian ve Ubuntu; Arch Linux'ta
+   araçlar ve havuz olduğu gibi kalır.
+2. Düzeltme (PR #366): sonunu panelin kaydedemediği uzun bir değişikliği çalışan panelin kendisi
+   sonuçlandırır (web postası güncellemesi ya da adresi yalnız okunur, yarıda kalan kurulum bir kez
+   daha baştan çalıştırılır); tek bir geç yanıt artık bir değişikliği durdurmaz; sonuçlanamayan,
+   agent denetimi ve panelin yeniden başlatılmasıyla anılır.
+3. Arka planda (PR #358): bu sürüm, site başına sınırları getiren sürümden geri dönülebilecek güvenli
+   bir sürümdür (posta engeli yardımcısının yer sırası, sınır satırları korunur, birimin dilim satırı
+   korunur).
+
+Laboratuvar denetimi: 24 Kasım 2026'da Debian 13 ve Ubuntu 24.04 çiftinde bitti, ağır hata yok;
+neyin denetlendiği, neyin denetlenmediği ve laboratuvarın karşılaştıkları sürüm notlarında. Hiçbir P0 işi kapanmadı.
+
+**alpha.148 — Müşteri ayırma R2a: bir sitenin programları kendi sınırlarının içinde; giriş çerezleri (25 Kasım 2026'da yayımlandı)**
+Sürüm PR'ı PR #349'dur (`security/s4-r2a-site-slice`), yayımlanmış alpha.147 üzerinde; üç bağımsız
+incelemeden ve üç düzeltme turundan geçti. PR #368 (giriş çerezleri) ona birleştirildi ve yayından
+sonra kapatılır. Bkz. satır 71.
+1. Güvenlik, müşteri ayırma R2a: bir sitenin programları (yüklenen
+   programlar, Python uygulamaları, Node.js uygulaması, hizmet uygulamaları, bunların kurulum, derleme
+   ve dağıtım adımları) sitenin kendi systemd dilimi `celiksite_<kimlik>.slice` içinde çalışır; dilimin
+   bellek (takas yok), işlem ve işlemci sınırları hepsini birlikte sınırlar; plan anahtarları
+   `site.memory_mb`, `site.tasks`, `site.cpu_percent` (varsayılan 512 işlem, %200, bellek 3072 MB ile
+   sunucu belleğinin %75'inden küçük olanı, ilk açılışta sabitlenir; bayi sunucunun varsayılanıyla
+   sınırlı); çalışan bir program yöneticinin taşımasına kadar çalıştığı yerde kalır (program başına
+   bir yeniden başlatma; yarıda kalan bir taşımayı bitiren ya da geri koyan bir günlük); kullanımın
+   altına düşürülen bir sınır ancak durduracağı sitelerin listesiyle kaydedilir; "yürürlükte" ancak
+   çekirdeğin tuttuğudur; sahibin dilim değişiklikleri ve ek dosyaları korunur (D-031), dilimler panel
+   olmadan çalışır (D-022).
+2. Veritabanı kullanıcıları: isteğe bağlı `db.statement_seconds` ve `db.idle_in_transaction_seconds`
+   (kullanıcının oturumunun değiştirebildiği varsayılanlar) ve `db.temp_file_mb` (PostgreSQL). Bu
+   sürümde bir sitenin sınır konduğunda var olan MariaDB kullanıcılarına ulaşırlar; sonradan
+   oluşturulan bir kullanıcı onları planın veritabanı anahtarlarının bir sonraki değişikliğinde alır;
+   sitelerin PostgreSQL kullanıcılarına ulaşmazlar (laboratuvar ve kod, 25 Kasım 2026).
+3. Bu sürümde bir sitenin sınırlarının içinde olmayanlar: PHP-FPM havuzu (R3), zamanlanmış görevleri ve
+   açık kalan kullanıcı yöneticileri (R2b) ve güncellemeden önce çalışan programlar, taşınana kadar.
+4. Güvenlik, giriş çerezleri (güvenlik şeridi A1, PR #368; iki bağımsız incelemeden ve iki düzeltme
+   turundan sonra sürüm PR'ına birleştirildi): HTTPS üzerinden `__Host-` çerez adları; böylece aynı alan
+   adı altında başka bir ana makine adındaki bir web sitesi panelin girişini artık koyamaz,
+   gölgeleyemez ya da değiştiremez; iki kez gönderilen bir ad reddedilir (başka bir web sitesinin
+   bütün alan adı için koyduğu çerez tarayıcıda kalır, panel onu yok sayar); oturumu açık bir
+   tarayıcıdan başka bir siteden gelen `/api/` isteği reddedilir; "Farklı giriş yap"tan sonra çıkış
+   ya da "Farklı giriş yap" oturumunun başka bir yolla sona ermesi tarayıcıda yönetici girişi
+   bırakmaz; `/dbtool/` aracısı panelin çerezlerini ya da `Authorization` başlığını iletmez; giriş
+   sayfası iki kez gönderilen bir girişin ve güncellemeden önceki bir girişle yeni açılan bir sayfanın
+   nedenini söyler; yöneticinin güncellemeden önceki oturumu
+   güncelleme sayfasında taşınır, öteki herkes bir kez yeniden giriş yapar. Panelin kendi ana makine
+   adındaki bütün hizmetler, bağlantı noktası ne olursa olsun, onun çerezlerini paylaşır.
+
+Laboratuvar denetimi: 25 Kasım 2026'da Debian 13 ve Ubuntu 24.04 çiftinde bitti (laboratuvar etiketi
+156, baş `83d6e043c`); neyin denendiği, neyin denenmediği ve laboratuvarın karşılaştıkları sürüm
+notlarındadır. Ondan çıkan sonraki işler: veritabanı sınırlarının sitelerin PostgreSQL kullanıcılarına ve
+bir planın sınırı konduktan sonra oluşturulan kullanıcılara ulaşması; geri konduktan sonra çalışmayan
+bir programı taşımanın doğru söylemesi; kartın ve taşıma penceresinin nedenlerinin sayfanın dilinde
+olması; güncelleme sırasında açık olan sayfalar için giriş nedeni. Hiçbir P0 işi kapanmadı.
+
+**alpha.149 — Ajan veritabanı sunucusunun yönetici hesaplarını reddeder; veritabanı sınırları PostgreSQL'e ulaşır; taşıma doğruyu söyler (26 Kasım 2026'da yayımlandı)**
+Yayımlanmış alpha.148 üzerinde yeni özellik içermeyen bir düzeltme turu: sürüm PR'ına
+(`release/v0.1.0-alpha.149`) birleştirme commit'leriyle katılan üç şerit: PR #372
+(`fix/a149-agent-wait`), PR #371 (`fix/a149-limits`) ve PR #370 (`fix/a149-db-limits`); her biri kendi
+bağımsız incelemelerinden ve düzeltme turlarından sonra; üç PR yayından sonra kapatılır. Bkz. satır 72.
+1. Güvenlik (burada kapanan daha eski bir bulgu): hiçbir ajan çağrısı, panelin adını verdiği bir
+   veritabanı hesabını (parola, kilit, silme, yetki geri alma, sınırlar, nesnelerin sahibi ve alıcısı
+   olarak bir veritabanının sahibi) ajan onu kendisi sıradan bulmadıkça değiştirmez; yazmadan önce ve
+   yazmanın kendi işleminde (PostgreSQL) ya da bileşik ifadesinde (MariaDB 10.1+) yeniden okunur;
+   yönetici yetkisi taşımadığı sürece `celikpanel_admin` tek sahip istisnasıdır; hiçbir ajan çağrısı bir
+   sistem veritabanını silmez, boşaltmaz, içine yüklemez, vermez ya da açmaz; bir MariaDB veritabanı
+   başka bir ana makinedeki aynı adlı bir hesabın yanında yapılmaz. PostgreSQL 16+'da gerçek bir sınır;
+   MariaDB'de ve PostgreSQL 15 ya da öncesinde yanlışlıklara karşı bir koruma. MariaDB'nin yerindeki
+   yerel bir MySQL yönetilmez (`unsupported_engine`). `celikpanel_admin`'in sahibi olduğu bir veritabanında
+   nesneleri olan eklenmiş bir PostgreSQL kullanıcısı kaldırılmaz (`owns_objects`; panelin hesabına REASSIGN
+   yok; yönetici önce onları verir).
+2. Veritabanı sınırları: veritabanı kullanıcısı oluşturan her yol için tek işlev; PostgreSQL sınırları
+   kayıtlı, sıradan site rollerine dar ajan çağrısı `SetPostgreSQLRoleLimitsV1` ile; sahibin değerleri
+   korunur (PostgreSQL bağlantı sınırı dahil); sonuçlar Şu anki sorunlar'da nedenine göre (tür 47),
+   Yeniden uygula ve sınırlı bir saatlik turla.
+3. Site başına sınırlar: geri koyma doğrulanır (bir program ancak başlama beklemesinden sonra, yerinde,
+   portları varsa dinlerken çalışıyor sayılır); ajanın açılışı bir müşterinin programını hiçbir zaman
+   beklemez (tek bir 15 s sınırı altında en çok dört systemd çağrısı); bir durum okuması tutulan
+   kayıtları yalnız okuyarak çözer; her basışa tek süre sınırı; panelden başlatılan durmuş bir program
+   diliminde başlar; Ubuntu 24.04 işlem sınırı tepesi; nedenine göre uygulanmamış satırı; taşıma
+   sırasında güncelleme ve güncelleme sırasında taşıma yok (eskimiş bir güncelleme kaydı 31 dakika
+   sonra reddetmeyi bırakır).
+4. Güncellemeler: güncellemenin ve kurtarmasının beş ajan açılış beklemesi 10–14 s yerine yaklaşık bir
+   dakikadır (200 × 0,3 s, 300 × 0,2 s); sınırdan sonraki güvenli duruş değişmedi.
+
+Laboratuvar denetimi: 26 Kasım 2026'da Debian 13 ve Ubuntu 24.04 çiftinde bitti (laboratuvar etiketleri
+158 ile 160 arası, baş `578b98e6f`); neyin denendiği, neyin denenmediği ve laboratuvarın karşılaştıkları
+sürüm notlarındadır. Hiçbir P0 işi kapanmadı.
+
+**alpha.150 — Müşteri ayırma R2b: bir sitenin zamanlanmış görevleri sınırlarının içinde; her site kendiliğinden sınırlarının içinde; yeniden başlatmaya dayanan bir güncelleme (28 Kasım 2026'da yayımlandı)**
+Yayımlanmış alpha.149 üzerinde düzeltmeler içeren bir güvenlik sürümü; sürüm PR'ı #376'da
+(`release/v0.1.0-alpha.150`) birleşti: PR #374 (`fix/a150-reboot-finalize`) ve PR #353
+(`security/s4-r2b-tasks`) birleştirme commit'leriyle, ardından birleşmiş dalın üzerinde kurulan
+kendiliğinden taşıma (D-048); her bölüm kendi bağımsız incelemelerinden ve düzeltme turlarından
+sonra. PR #353 ve #374 yayımdan sonra kapatılır. Bkz. satır 73.
+1. Güvenlik, R2b: bir sitenin crontab'ı, sitenin diliminde SMTP engelinin altında
+   `celikcron-<id>-<n>` zamanlayıcı ve hizmet çiftlerine dönüşür (`NoNewPrivileges=yes`, dilim dosyası
+   yokken bekletilir); tek taşıma kaydı altında (sürüm 3, bir görevler bölümü) günlüklü geri koyma ve
+   geri almayla taşınır, cron ve zamanlayıcılar asla birlikte açık olmaz, ajanın açılışında en çok
+   dört systemd çağrısı; `/etc/cron.allow` (sahibin kendi dosyası korunur), polkit "lingering"
+   kuralı ve `user@<uid>.service` maskeleri bir sitenin kendi işleri için son kapıları kapatır;
+   sitelerin programları ve görevleri için gönderim istisnası yalnız gönderim hizmeti CelikPanel'in
+   kendisininse.
+2. Kendiliğinden taşıma (sahip, 27 Kasım 2026; D-048): panelin bir işçisi hâlâ sınırlarının dışında
+   olan her siteyi, önce görevleri sonra programlarıyla, tek tek, her sürümde site başına bir kez
+   taşır; kapısı, bir sürüm işlemi işareti varken ajanın reddi, sunucunun değişiklik kilidi, ajanın
+   güncelleme kaydı ve ilk beş dakikalık beklemedir; taşınamayan bir site Tekrar dene ile tek bir Şu
+   anki sorunlar satırıdır ve kendiliğinden yeniden denenmez (sürümler arasında da); bir çalışma
+   sırasında güncelleme yapılabilir; "Sınırların içine taşı" ve "Hepsini taşı" düğmeleri kaldırıldı.
+3. Güncellemeler: `service-states.boot-id` açılış kaydı, güncellemenin, bekleyen tamamlanmasının ve
+   bekleyen dönüşünün gerçek bir açılışın güvenlik duvarı geri yüklemesini kabul etmesini (üç betikte
+   aynı kural) ve yeniden başlatmadan sonra kaydedilmiş bir süreç karşılaştırmasını atlamasını sağlar;
+   öldürülen bir güncelleyicinin kaydı işleminin başlayıp başlamadığını söyler.
+4. Düzeltmeler: başlamadan reddedilen bir güncellemeden sonra güncelleme sayfası; bir reddin yönetici
+   başlığı; kullanıcıları reddedilen bir veritabanı silme; taşımanın yanıtı tek sade sözcükle.
+
+Laboratuvar denetimi: 28 Kasım 2026'da Debian 13 ve Ubuntu 24.04 çiftinde bitti (laboratuvar etiketleri
+161 ile 174 arası, sonuncusu baş `262bae383`); neyin denendiği, neyin denenmediği ve laboratuvarın
+karşılaştıkları sürüm notlarındadır. Hiçbir P0 işi kapanmadı.
+
 **alpha.145'ten sonraki plan (sahip, 22 ve 23 Kasım 2026)**
 Sahip 22 Kasım'da sunucularına riskli hiçbir değişikliğin gönderilmemesini, 23 Kasım'da üründe
 bilinen güvenlik açığı olmamasını ve ilk betanın bir an önce çıkmasını istedi. Aşağıdakiler için söz
@@ -413,8 +580,23 @@ verilen bir sürüm numarası ya da tarih yoktur.
 - **İlk betadan önce bilinen güvenlik açıklarının tek listesi (açık).** İlk beta bilinen güvenlik
   açığı olmadan çıkar; bu liste önce kapanır ya da her maddesi sahibe anlatılır. Her biri nerede
   planlandığıyla:
-  - müşteri ayırma dilimleri R1, R2a, R2b — yapıldı, her biri kendi sürümü olarak planlandı; R3, R4 —
-    planlanmadı (tasarlandı, yapılmadı);
+  - müşteri ayırma dilimleri: R1 — alpha.147'de yayımlandı; R2a (PR #349) — alpha.148'de yayımlandı; R2b
+    (PR #353) — alpha.150'de yayımlandı (sürüm PR'ı #376'ya katıldı); R3, R4 — tasarlandı, yapılmadı;
+  - var olan sitelerin ancak yöneticinin basmasıyla sınırlarının içine girmesi (kimsenin basmadığı bir
+    sunucuda hiçbiri girmemişti) — alpha.150'de yayımlandı (D-048: her site kendiliğinden);
+  - panelin ajanının, panelin sözüyle bir veritabanı yönetici hesabını değiştirmesi, kaldırılan bir
+    kullanıcının nesnelerini yönetici bir sahibe ya da panelin kendi veritabanı hesabına vermesi ya da bir
+    sistem veritabanını silmesi — alpha.149'da yayımlandı
+    (PR #370, sürüm PR'ına katıldı);
+  - aynı alan adı altında başka bir ana makine adındaki bir web sitesinin koyabildiği, gölgeleyebildiği
+    ya da değiştirebildiği giriş çerezleri; "Farklı giriş yap" ve "Çıkış yap"tan (ya da oturumun başka
+    bir yolla sona ermesinden) sonra tarayıcıda kalan yönetici girişi; veritabanı araçlarına iletilen
+    panel girişi — alpha.148'de yayımlandı (PR #368, PR #349'a birleştirildi);
+  - çerez tek başına yetmez: girişin çerezinden fazlasına bağlanması, böylece panelin kendi ana makine
+    adındaki (hangi bağlantı noktasında olursa olsun) bir hizmet onu kullanamaz ya da değiştiremez —
+    tasarlandı, yapılmadı;
+  - veritabanı araçları, panelin ana makine adını paylaşmayan kendi kökenlerinde — tasarlandı,
+    yapılmadı;
   - sahiplerinin haklarıyla PostgreSQL sunucu taşıması — şerit açık, planlanmadı;
   - diğer hesapların okuyabildiği posta arama dosyaları — planlanmadı;
   - yedek hedefi denemesi (birinin adına bir hedefe ulaşmak) — planlanmadı;
@@ -2771,6 +2953,10 @@ kabul işi açık kalır.
 | 67 | `v0.1.0-alpha.144` sürüm incelemesi. **Yayımlandı, 22 Kasım 2026 (sürüm commit'i `99e65fc3d`; ön sürüm 22:55:55Z; portal yaklaşık 22:59Z, dış denetim 27/27).** Küçük bir sürüm (sahip, 22 Kasım 2026: sunucularına riskli hiçbir değişiklik gönderilmez; kum havuzu dilimleri R1, R2a ve R2b, PR #348, #349 ve #353, onun onayını bekler ve bu sürümde yoktur), yayımlanmış alpha.143 üzerinde bir şerit: `fix/a144-lab-corrections` (PR #355, sürüm PR'ı), bağımsız salt-okur bir incelemeden sonra düzeltildi. (1) Güvenlik: web postasının kendi adresi (`celikpanel-webmail-origin-<host>.conf`, kökü Roundcube'un `public_html`'i, alpha.110'dan beri) bir eklentinin klasöründeki PHP olmayan her dosyayı veriyordu (bir eklentinin `config.inc.php.bak`'ı, doldurulmuş bir `config.inc.php.dist`, `.sql`, `.log`, `.ini`, `.yml`, `composer.json`) ve her eklentinin PHP dosyasını doğrudan çalıştırıyordu; Roundcube'un `program/include` ve `program/localization` klasörlerine ulaşılamıyordu. Artık PHP yalnız `= /index.php` için çalışır; `/plugins/`, `/skins/` ve `/program/` altında yalnız Roundcube sayfalarının yüklediği durağan türler (ve `/skins/` altındaki `.html`) verilir; nokta dosyaları ve yedek, döküm, günlük ve ayar adları her yerde reddedilir; geri kalan her şey 404 yanıtı verir. Aracı, CelikPanel'in önceki biçimini ilk açılışında, RPC hizmetinden önce bir kez yeniden yazar (yaz → `nginx -t` → yeniden yükle, başarısızlıkta önceki dosya bayt bayt geri konur); sahibin düzenlediği dosya korunur, yanına `<dosya>.celikpanel-pending` konur; korunan bir dosya ya da geri alınan bir yeniden yazma (nginx denetiminin adlandırdığı dosyayla) kendiliğinden kalkan bir "Şu anki sorunlar" satırıdır (`webmail_address_kept`, `webmail_address_refused`, `Agent.WebmailAddressFormsV1` ile okunur). Unix soketli web postası sunucusuna ağdan ulaşılamaz ve değişmedi. (2) alpha.143 laboratuvarının altı bulgusu: posta kutusu oluşturma, otomatik yanıt kaydı ve yöneticinin PostgreSQL kapatma, geri alma ve Yeniden oku işlemleri istek kimliği korumasının işlem adımı yollarıdır (D-029; ayrılmış, kendi sınırına dek, kimlik başına bir kez; saklanan özet parolayı dışarıda bırakır), böylece sayfadan ayrılmak artık satırı olmayan bir posta kutusu ya da kaybolmuş diye kaydedilen bir kapatma bırakmaz; aracının "zaten var" yanıtı `MAIL_ACCOUNT_ON_SERVER_ONLY`'dir (409): müşteriye yöneticiye sorması söylenir, yönetici yalnız CelikPanel'in kendi biçimindeki ve içinde posta olmayan bir kutuyu alabilir (`POST …/mail/accounts/adopt`, yalnız yönetici; derlemeye bağlı ve salt-okur `Agent.MailboxOnServerV1` iki satırı posta kilidi altında okur ve klasördeki iletileri sayar), posta kilidi altında var olan bir satıra yeniden bakılır, parolası her zaman parola adımıyla değiştirilir (`MAIL_ACCOUNT_ADOPT_REFUSED`: `gone`, `incomplete`, `elsewhere`, `mail_found`, `folder_unknown`; denetim kaydı `mail.account.adopt`); başarısız kapatmanın penceresi "Yapılmadı — hiçbir şey değiştirilmedi" adımında biter ve nedeni, tırnak içindeki iletiden önce nedenin türünü söyler (`in_use`, `timeout`, `connection`, `rights`, `missing`, `refused`; sunucunun İngilizce iletisinden eşlenir); takma ad ve sertifika retleri EN/TR metinlerle kodlandı, durum kodları değişmedi (`ALIAS_INVALID`, `ALIAS_CONFLICT`, `ALIAS_NOT_FOUND`, `ALIAS_CERTIFICATE_REISSUE_FAILED`, `ALIAS_CERTIFICATE_NOT_COVERING`, `HSTS_REMOVAL_BLOCKED`, `SSL_NO_ACTIVE_CERTIFICATE`); tek veritabanı "Şu anki sorunlar"da ve uyarı postasında tekil söylenir. (3) Trafik günlükleri: root aracısı `/var/log/celikpanel` klasörünü `UMask=0027` altında 0700 ya da 0750 oluşturuyordu; bu yüzden nginx'in çalışan süreçleri (`www-data`, `celikpanel` grubunun dışında) her gece döndürmesinden sonra günlüklerini yeniden açamıyor (çalışan süreç ve günlük başına bir `[emerg] … Permission denied`) ve bir sonraki yeniden yüklemeye dek döndürülen `.log.1`'e yazmayı sürdürüyordu: trafik eksik sayılıyordu. Aracının açılışındaki bir kezlik düzeltme (makbuz `log-root-modes-v2.done`) klasörü 0711 (0700'den) ya da 0751 (0750'den), `traffic` klasörünü sahibi root ve grubu web sunucusunun grubu olan 0710 (0755'ten) yapar; böylece yalnız web sunucusunun çalışan süreçleri geçer ve hiçbir sitenin hesabı başka bir sitenin trafik günlüğünü açamaz (web sunucusunun ortak hesabıyla hâlâ çalışan programlar — henüz kendi hesabına taşınmamış Node.js siteleri, açıksa dağıtımın varsayılan PHP havuzu — onları okuyabilir: zaman ve bayt sayıları, adres yok; her sitenin sunulan dosyalarını zaten okurlar); diğerlerinin okuyabildiği trafik günlükleri 0640 olur, bir sitenin ilk günlüğü web sunucusu açmadan önce 0640 oluşturulur ve döndürme dosyası (yönetilen metin, sahibin değiştirdiği korunur) her yeni günlüğü web sunucusunun hesabı için 0640 oluşturur; web sunucusunun hesabına yalnız klasörü ya da ilk günlüğü oluştururken bakılır ve bakılamazsa sitenin trafik ayarı olduğu gibi kalır; sertifika aracının klasörü 0700 kalır; başka her kip (sahibi ve grubuyla), grubu ne web sunucusunun ne root'un ne de celikpanel'in olan 0710 kipli bir `traffic` klasörü, bir bağlantı ya da başka bir sahip korunur ve günlükte adlandırılır; yeni kurulumlar günlük klasörünü 0711, trafik klasörünü o grupla 0710 yapar. Yeniden yükleme yapılmaz: güncellemeden sonraki ilk geceden itibaren çalışan süreçler yol üzerinden yeniden açar. (4) Yeni, küçük: bu sunucunun aynı hesap için tuttuğu bir bölgenin (sahibin aboneliklerinin en uzun üst düzey alan adı, DNS yerel) içindeki takma ad o bölgede sitenin A/AAAA kayıtlarını alır, bölgeyle yayımlanır (ikincil sunucuya bölgenin aktarımıyla), sertifika yeniden verilirken verilmeden önce, takma ad eklenmezse geri çekilir; yalnız CelikPanel'in eklediği not edilir (`panel_settings` `alias_dns_v1:<takma ad>`, aynı işlemde) ve kaldırılır, alan adı silindiğinde de, kendi DNS kipi ne olursa olsun, abonelik devrinden sonra da, bölge şu an takma adın alan adının şu anki hesabına aitken (başka hesabın bölgesinde hiçbir şey kaldırılmaz, not temizlenir ve Panel'in günlüğü kaydı adlandırır); DNS kipi okunamayan bekleyen bölge işaretini sonraki tura saklar; CelikPanel'in eklemediği herhangi bir adres kaydı olan ad `kept` yanıtını verir ve hiçbir şey yazılmaz; bitmeyen bir yayın bölgeyi bekliyor diye işaretler, saatlik tur onu yayımlar, takma ad satırı bunu söyler ve alan adı silmesi asla bunda durmaz. Önceki hiçbir sürüm takma ad için DNS yayımlamadı; kendi başına bölge olan takma ad almaz (sahibin kararı); önceden oluşturulan takma adlar kaydını yeniden eklenince alır. Sürüm sırası 143 → 144; şema 081'de kalır (göç yok). Laboratuvar denemesi (bir deneme, 22 Kasım 2026 UTC 19:02'den yaklaşık 20:30'a, PowerDNS'li Debian 13 ana ve BIND'li Ubuntu 24.04 yedek; ikisi de alpha.143 durumundan panelin kendi sayfasıyla `6ed1f94a0`'a, yalnız laboratuvara ait alpha.152 etiketiyle güncellendi; web postası adresli ilk deneme, adres güncellemeden önce sayfadan verildi): ağır hata yok. İki güncelleme de kendiliğinden (her biri yaklaşık 1,5 dk), şema adımı yok, yeni hatalı birim yok, her birinde bir panel ve bir aracı; ana sunucuda nginx bir kez yeniden yüklendi ve bir site ile web postası boyunca her saniye yanıt verdi; yedek sunucu yeniden yüklenmedi. Güncellemeden önce (alpha.143'ün kodu) adres, konan `plugins/archive/config.inc.php.bak` ve metin dosyasını içerikleriyle ve `composer.json`'ı verdi, `plugins/archive/archive.php`'yi PHP-FPM'e verdi; sonra günlük "rewritten in the current form" dedi, bunlar, `config.inc.php.dist`, `composer.json`, `.sql`, `.log` ve `.md` 404, `.htaccess`, `.env` ve `.git/config` 403 yanıtı verir; `app.min.js`, stil dosyaları, resimler, `blank.tiff`, bir temanın sayfası ve `index.php` 200 verir; web postası tarayıcıda müşteri olarak baştan sona kullanıldı (oturum açma, listeleme, iki eki de indirilen PDF ve metin ekli bir ileti, düzenleyici, kaydedilip geri okunan bir ayar, arşiv eklentisinin ayarları, kişiler): 0 yanıt ≥ 400, 0 başarısız istek, 0 konsol hatası; sahibin düzenlediği adres dosyası yanında `.celikpanel-pending` ile birebir korundu ve tek `webmail_address_kept` satırı (TR, EN), sahip metni dosyanın yerine alıp nginx'i yeniden yükleyince kendiliğinden kalktı; başka bir `conf.d` dosyası bozukken önceki dosya birebir geri kondu, siteler ve web postası yanıt vermeyi sürdürdü ve `webmail_address_refused` satırı o dosyayı adlandırdı. Posta: sayfadan hemen ayrılırken oluşturulan posta kutusu ve kaydedilen otomatik yanıtın satırları var (kutu oturum açar); `MAIL_ACCOUNT_ON_SERVER_ONLY` müşteriye açıkça söylendi (TR, EN); yöneticinin alması yeni bir parola koydu (yenisi oturum açar, eskisi reddedilir); içinde ileti olan kutu reddedildi (`mail_found`), parolası değiştirilmedi ve iletisi korundu; başka bir hesabın alan adı üzerinden alma 404, başka bir alan adının adresi 400 yanıtı verir. Takma adlar: ilk bakışta iki sunucudan yanıt, kaldırınca ikisinde NXDOMAIN; müşterinin kendi A kaydı olan ad korundu (hiçbir şey eklenmedi, not yok) ve söylendi; geçersiz ve yinelenen adlar Türkçe reddedildi; yedek sunucuya ulaşılamazken takma ad bekliyor diye işaretlendi ve sunucu döndükten yaklaşık 15 sn sonra yayımlandı. PostgreSQL: sayfası bırakılan kapatma gerçek sonucunu gösterdi; sahibin kilidine takılan ve sayfası aracı yanıt vermeden bırakılan kapatma "kapatılamadı … hiçbir şey değişmedi" sonucunu nedenin türü ve sunucunun iletisiyle gösterdi, yeniden gönderilmedi; sayfadan Geri al hakları geri verdi; başarısız kapatma (kayıtlı bir rol silinmişken) "Yapılmadı — hiçbir şey değiştirilmedi" adımında bitti, tür `missing`, sunucu iletisi tırnak içinde (TR, EN). Trafik günlükleri: `/var/log/celikpanel` 0750 → 0751, `traffic` 0755 → 0710 root:www-data, certbot 0700 korundu, günlükte tek blok, makbuz `log-root-modes-v2.done`, döndürme dosyası bir kez `create 0640 www-data www-data` olarak yeniden yazıldı; yedek sunucuda grubunu laboratuvarın elle koyduğu 0710 kipli `traffic` klasörü korundu ve adlandırıldı; yeni bir sitenin ilk günlüğü 0640 www-data; başka bir sitenin hesabı, zorla yapılan bir döndürmeden önce ve sonra günlüğü okuyamadı ve klasörü listeleyemedi; sonra yeni `[emerg]` satırı yok ve yeni istekler yeni dosyada. Laboratuvarın sayfanın yolundan ayrıldığı yerler: web postası ağacına konan dosyalar, adres dosyasının ve başka bir nginx dosyasının sahip biçiminde düzenlenmesi ve aracının yeniden başlatılması, panel durmuşken iki posta kutusunun panel satırlarını silen tek yazma (alpha.143'ün kodunda sayfadan ayrılan iki deneme açığı yeniden üretmemişti), veritabanı yöneticisinin adımı (eski durum hakları, silinen kayıtlı rol) ve sahibin kilidi, elle konan klasör grubu, zorla döndürme, ulaşılamaz yapılan yedek sunucu, sunucuda teslim edilen deneme iletileri, API'den gönderilen hesaplar arası iki alma reddi. Denetlenmeyenler: tekil "Şu anki sorunlar" satırı (izlenen veritabanları açık sayılmaz; yalnız test), sayfası bırakılan Geri al ve Yeniden oku, döndürmeden sonraki trafik rakamı, yedek sunucuya ulaşılamazken silinen alan adı, abonelik devrinden sonra takma ad kaldırma (istek ve onay akışı), sertifikalı takma ad ve Türkçe sertifika ve HSTS retleri, Günlükler sayfası, yedek sunucuda web postası, veritabanı web araçları, 17 dışındaki ya da İngilizce olmayan iletili PostgreSQL, SQL_ASCII şablonlar. Bulunanlar (hiçbiri güvenlik ya da veri kaybı değil), alpha.145'e planlandı: web postası gönderemiyor (Roundcube'un `smtp_host` değeri `tls://` olmadan `localhost:587`, gönderim hizmeti ise AUTH'u yalnız STARTTLS'den sonra sunuyor; aynı metin alpha.143'te de var; hangi sürümden beri olduğu belirlenmedi); bir takma ad satırı kayıt yayımlandıktan sonra saatlik tura dek (yaklaşık 29 dk) "yayımlanmayı bekliyor" dedi, bu arada bölgenin bildirimi değişikliği yeniden yapmayı söylüyordu; başarısız kapatmanın penceresi "Tamamlanmadı"nın üstünde sürmekte olan başlığını tutuyor. Açık: PostgreSQL başarısızlık türleri İngilizce ileti metninden eşlenir (SQLSTATE sonra); tarayıcının isteğini hâlâ bir aracı değişikliğine geçiren diğer işleyiciler (PR #355'te listeli, "6c"); güncellemeden sonraki ilk gece hâlâ eski dosya tanıtıcılarıyla geçer; Unix soketli web postası sunucusu önceki konumlarını korur. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.144.tr.md). | Yayımlandı |
 | 68 | `v0.1.0-alpha.145` sürüm incelemesi. **Yayımlandı, 23 Kasım 2026 (sürüm commit'i `2584a566e`; ön sürüm 08:56:20Z; portal yaklaşık 09:00Z, dış denetim 27/27).** Küçük bir sürüm (sahip, 23 Kasım 2026: "üründe bilinen güvenlik açığı olmamalı", "ilk beta bir an önce"; müşteri ayırma dilimleri R1, R2a, R2b, PR #348, #349 ve #353, ilk betadan önce zorunludur ve kendi sürümleri olarak birer birer çıkar; bu sürümde yoktur), yayımlanmış alpha.144 üzerinde bir şerit: `fix/a145-webmail-send` (PR #357, sürüm PR'ı), iki bağımsız salt-okur incelemeden sonra düzeltildi (ikincisi yeni yerel kapı dosyasını gerçek bir nginx üzerinde çalıştırdı). (1) Güvenlik: web postasının yerel kapısı (`/run/celikpanel-webmail.sock`; nginx onu `/run` altında 0666 açar, bu yüzden sunucudaki her hesap bağlanabiliyordu; ağ değil) alpha.13'ten beri (alpha.1–12'de 127.0.0.1'de) Roundcube'un `public_html` altındaki her dosyayı (bağlı `plugins`/`skins` ve `program/`: eklenti ayarlarının artık kopyaları, nokta dosyaları, `composer.json`, SQL dosyaları) veriyor ve oradaki her `.php` dosyasını çalıştırıyordu; artık kapalı bir liste: `= /webmail/`, `= /webmail/index.php` (tek PHP), `/webmail/skins/` altındaki stil dosyaları, CelikPanel'in PHP denetimi; gerisi 404. Çağıranlar (Panel'in hazırlık denetimi, Agent'ın PHP aracı kanıtı: denetim, sayfa ve stil dosyası) yalnız bunlara ihtiyaç duyar. Agent'ın ilk açılışında `applyWebmailNginxMutation` ile düzeltilir (`nginx -t`, tek yeniden yükleme, hata olursa önceki dosya geri konur, açılış sürer); sahibin değiştirdiği dosya yanında `.celikpanel-pending` ve Şu anki sorunlar'da tek satırla korunur (adressiz adres türleri). (2) Web postası gönderebilir: Roundcube 1.6 STARTTLS'i yalnız `tls://` adı için başlatır (`rcube_smtp.php` 97–99, 163–171, 196); panel `localhost:587` yazıyordu ve gönderim hizmeti şifreleme istiyor (alpha.1'den beri: hiç çalışmadı). Artık `tls://127.0.0.1:587`, yalnız 127.0.0.1 anahtarlı `smtp_conn_options` ile (orada zincir ve ad denetlenmez; başka her ad tam denetimi korur). Önceki metin ilk açılışta yeniden yazılır (kip, sahip, `des_key` korunur); sahibin değiştirdiği yapılandırma `config.inc.php.celikpanel-pending` ve Şu anki sorunlar'da tek satır `webmail_cannot_send` ile korunur (iki satır aynen; CelikPanel'in yeniden yazamadığı kendi metni: neden ve yeniden başlatma, asla elle düzenleme); web postası gönderemezken Webmail profili tamam sayılmaz. (3) Takma adın beklemesi bölgesinin bekletilen ya da bekleyen yayını tamamlanınca biter; bölgenin uyarısı kayıtların kendiliğinden yayımlanacağını söyler; PostgreSQL kapatma penceresinin başlığı sonucu söyler. Şema değişikliği yok (81'de kalır); yalnız ekleme alanlar. Laboratuvar denetimi: tek deneme, 23 Kasım 2026, ağır hata yok (alpha.145 bölümüne bakın). Açık: web postası gönderemezken Webmail kartı Onar'ı yine sunar; "gönderemiyor" okuması sahibin kendi sertifika seçeneklerini ve `/* */` yorumlarını atlar; sokete ileten sahibin kendi bloğu yalnız oturum açma sayfasını ve stil dosyalarını alır; alpha.144'e dönüşte iki yeni metin sahibin değiştirdiği sayılır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.145.tr.md). | Yayımlandı |
 | 69 | `v0.1.0-alpha.146` sürüm incelemesi. **Yayımlandı, 23 Kasım 2026 (sürüm commit'i `8917ed407`; ön sürüm 13:27:13Z; portal yaklaşık 13:31Z, dış denetim 27/27).** Kendi küçük sürümü olarak yeni herkese açık site (sahip, 23 Kasım 2026: teknik bilgi sayfası tasarımı onaylandı, "yayınla"; düzeltilen sorunların düzeltildi göründüğü bir hata bildirimi bölümü; sürümlere göre değişiklikler), yayımlanmış alpha.145 üzerinde tek yol: `site/datasheet` (PR #359, sürüm PR'ı), sitedeki her ifadenin bağımsız doğruluk incelemesinden sonra. Sitenin üreticisi (`site/`, Go, PHP yok) sayfaları `download-portal/` içine yazar: ana sayfa (gerçek bir ekranın yanında özellik listesi), kurulum, sistemler, lisans, sürümler, alpha.141'den itibaren sürümlere göre değişiklikler (`site/changelog/<sürüm>.json`) ve bilinen sorunlar (`site/problems.json`, CP-2026-1'den 17'ye kadar vakalar, kendi sözlerimizle, durumları ve onları düzelten sürüm, sorun bildirme yolu); her sayı, testlerin denetlediği alıntılanmış bir ifadeyle bir depo satırına dayanır. Panelin ve ajanın kodunda hiçbir şey değişmez; site dışında yalnız portalın hazırlanması, yayımlanması ve dışarıdan denetimi (`deploy/build-download-portal.sh`, `promote-download-portal.py`, `verify-download-portal-public.py`), bunların sözleşme testleri ve sürüm sabitlemeleri farklıdır. Şema değişikliği yok (81 olarak kalır). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.146.tr.md). | Yayımlandı |
+| 70 | `v0.1.0-alpha.147` sürüm incelemesi. **Yayımlandı, 24 Kasım 2026 (sürüm commit'i `eef8fe894`; ön sürüm 04:31:04Z; portal yaklaşık 04:35Z, dış denetim 27/27).** Sürüm PR'ına iki başka parça birleştirilmiş müşteri ayırma R1 (PR #348, dal `security/s4-r1-side-doors`): PR #358, site dilimleri için ileriye uyumluluk, ve PR #366, takılan işlem düzeltmesi; yayımlanmış alpha.146 üzerinde. R1: veritabanı araçları ve web postası kendi sistem hesaplarında ve PHP-FPM havuzlarında (web postasının ağacı tek bir erişim listesi girdisiyle her site hesabına kapalı), `at` site hesaplarına kapalı, panel dışında eklenen crontab satırları görünür ve tutulana kadar değiştirilemez, dağıtımın kullanılmayan `www` havuzu sahibin geri alması gözetilerek kapalı; dört bağımsız incelemeden ve dört düzeltme turundan sonra. PR #366: çalışan panel yarıda kalan bir işlemin kaydını kendisi sonuçlandırır; yenileme kuralı son yanıtlanan yenilemeden sayar ve tek başına değişikliklere de uygulanır. PR #358: site başına sınırlar sürümünden geri dönülecek sürüm. Şema değişikliği yok (81 olarak kalır). Laboratuvar denemesi 24 Kasım 2026'da bitti, ağır hata yok (neyin denetlendiği ve denetlenmediği: sürüm notları). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.147.tr.md). | Yayımlandı |
+| 71 | `v0.1.0-alpha.148` sürüm incelemesi. **Yayımlandı, 25 Kasım 2026 (sürüm commit'i `0c07d0281`; ön sürüm 21:34:14Z; portal yaklaşık 21:38Z, dış denetim 27/27).** Yayımlanmış alpha.147 üzerinde müşteri ayırma R2a (PR #349, dal `security/s4-r2a-site-slice`): bir sitenin programları (yüklenen programlar, Python uygulamaları, Node.js uygulaması, hizmet uygulamaları ve adımları; PHP-FPM havuzu ve zamanlanmış görevleri değil), sitenin kendi systemd dilimi `celiksite_<kimlik>.slice` içinde, hepsi için birlikte bellek, işlem ve işlemci sınırlarıyla çalışır (plan anahtarları `site.*`, ilk açılışta sabitlenen ve sunucunun belleğine bağlı bir bellek varsayılanı, sunucunun varsayılanıyla sınırlı bayi); çalışan programlar yöneticinin taşımasıyla girer (her biri bir kez yeniden başlar; yarıda kalan bir taşımayı bitiren ya da geri koyan bir günlükle); kullanımın altına düşürülen bir sınır ancak durduracağı sitelerin listesiyle kaydedilir; kart "yürürlükte" sözünü yalnız çekirdeğin kendi değerlerinden söyler; veritabanı kullanıcıları için isteğe bağlı süre ve geçici dosya sınırları (`db.*`); bunlar bu sürümde bir sitenin sınır konduğunda var olan MariaDB kullanıcılarına ulaşır, sitelerin PostgreSQL kullanıcılarına ulaşmaz; posta engeli yardımcısının yer sırası main'in alpha.147'den beri taşıdığı sıradır. Üç bağımsız incelemeden ve üç düzeltme turundan sonra. Bir sitenin sınırlarının içinde olmayanlar: PHP'si (R3), zamanlanmış görevleri ve açık kalan kullanıcı yöneticileri (R2b). Sürüm PR'ına birleştirilen ikinci bölüm: güvenlik şeridi A1, giriş çerezleri (PR #368, dal `security/signin-cookies`, iki bağımsız incelemeden ve iki düzeltme turundan sonra): HTTPS üzerinden `__Host-` adlı giriş çerezleri, böylece aynı alan adı altında başka bir ana makine adındaki bir web sitesi onları artık koyamaz, gölgeleyemez ya da değiştiremez; iki kez gönderilen bir çerez adı reddedilir (başka bir web sitesinin bütün alan adı için koyduğu çerez tarayıcıda kalır, panel onu yok sayar); oturumu açık bir tarayıcıdan başka bir siteden gelen `/api/` isteği reddedilir (fetch metadata); "Farklı giriş yap"tan sonra "Çıkış yap" ya da "Farklı giriş yap" oturumunun başka bir yolla sona ermesi tarayıcıda operatör girişi bırakmaz; `/dbtool/` aracısı panelin çerezlerini ya da `Authorization` başlığını iletmez ve hiçbir aracın onları koymasına ya da silmesine izin vermez; yöneticinin güncellemeden önceki oturumu 24 saat içinde güncelleme sayfasının kendi `/api/` istekleriyle bir kez taşınır, öteki herkes bir kez yeniden giriş yapar. Şema değişikliği yok (81 olarak kalır; tek bir `panel_settings` satırı). Laboratuvar denemesi 25 Kasım 2026'da bitti (etiket 156, baş `83d6e043c`, Debian 13 ve Ubuntu 24.04): iki güncelleme de yönetici oturumu açıkken kendiliğinden bitti ve bir müşterinin hiçbir şeyi yeniden başlatılmadı; sınırlar bir müşterinin kendi programına karşı, panel durdurulmuşken ve yeniden başlatmadan sonra da tuttu; taşıma, sahibin elle komutları ve giriş çerezi düzeltmeleri çalıştı; notlar yalnız laboratuvarın doğruladığını ya da kodun kesinleştirdiğini söyler (denenmeyenler ve bilinen sınırlar: sürüm notları). Sonraki işler: veritabanı sınırlarının sitelerin PostgreSQL kullanıcılarına ve bir planın sınırı konduktan sonra oluşturulan kullanıcılara ulaşması; geri konduktan sonra çalışmayan bir programı taşımanın doğru söylemesi; kartın nedenlerinin sayfanın dilinde olması; güncelleme sırasında açık olan sayfalar için giriş nedeni. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.148.tr.md). | Yayımlandı |
+| 72 | `v0.1.0-alpha.149` sürüm incelemesi. **Yayımlandı, 26 Kasım 2026 (sürüm commit'i `c04064161`; ön sürüm 14:21:27Z; portal yaklaşık 14:26Z, dış denetim 27/27).** Yayımlanmış alpha.148 üzerinde bir düzeltme turu (yeni özellik yok); `release/v0.1.0-alpha.149` sürüm PR'ında birleştirme commit'leriyle katılan üç şerit: PR #372 (`fix/a149-agent-wait`), PR #371 (`fix/a149-limits`) ve PR #370 (`fix/a149-db-limits`), her biri bağımsız incelemelerden ve düzeltme turlarından sonra. (1) Güvenlik, daha eski bir bulgu: hiçbir ajan çağrısı, panelin adını verdiği bir veritabanı hesabını değiştirmez, bir veritabanının sahibini de nesnelerin sahibi ve alıcısı olarak kullanmaz, ajan onu sıradan bir hesap bulmadıkça (PostgreSQL'de süper kullanıcı, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS yok, `pg_*` ya da yetkili üyelik yok; MariaDB'de genel yetki, rol, PROXY ya da `mysql` üzerinde yetki yok); önce ve yazmanın işleminde ya da bileşik ifadesinde yeniden okunur; yetkisiz olduğu sürece `celikpanel_admin` tek sahip istisnası; sistem veritabanları hiçbir zaman silinmez, boşaltılmaz, içine yüklenmez, verilmez, açılmaz ya da kapatılmaz; bir MariaDB veritabanı başka bir ana makinedeki aynı adlı bir hesabın yanında hiçbir zaman yapılmaz; retler kod olarak (`DATABASE_ACCOUNT_REFUSED`), TR ve EN sözlerle; MariaDB'nin yerindeki yerel bir MySQL `unsupported_engine` yanıtını alır; `celikpanel_admin`'in sahibi olduğu bir veritabanında nesneleri olan eklenmiş bir PostgreSQL kullanıcısı kaldırılmaz (`owns_objects`, panelin hesabına REASSIGN yok). PostgreSQL 16+'da gerçek bir sınır, MariaDB'de ve PostgreSQL 15 ya da öncesinde yanlışlıklara karşı bir koruma. (2) Planın veritabanı sınırları veritabanı kullanıcısı oluşturan her yola ve `SetPostgreSQLRoleLimitsV1` ile (PostgreSQL süper kullanıcısı olarak, yalnız kayıtlı, üyeliği olmayan sıradan site rollerine, dört sınırlı ayar) sitelerin PostgreSQL kullanıcılarına ulaşır; sahibin değerleri panelin kaydıyla korunur (PostgreSQL bağlantı sınırı dahil; önceki sürümlerin yazdığı bir sınır bir sonraki değişikliği izler); sonuçlar Şu anki sorunlar'da nedenine göre (tür 47, `db_limits_unapplied_v1`), Yeniden uygula ve saatlik sınırlı bir çalışmayla. (3) alpha.148 laboratuvarından sonra site başına sınırlar: doğrulanan geri koyma; ajanın açılışı sınırlı (en çok dört systemd çağrısı, 15 s) ve hiçbir programı beklemez; tutulan kayıtların dilim kilidi altında yalnız okuyarak çözülmesi; her basışa tek süre sınırı; durmuş bir programın diliminin içinde başlatılması; Ubuntu 24.04 tepesi; nedenine göre uygulanmamış satırı; taşıma sırasında güncelleme ve güncelleme sırasında taşıma yok. (4) Güncellemenin ve kurtarmasının beş ajan açılış beklemesi yaklaşık bir dakika. Sürüm sırası 148 → 149; şema 81 olarak kalır (göç yok). Laboratuvar denemesi 26 Kasım 2026'da bitti (etiketler 158 ile 160 arası, baş `578b98e6f`, Debian 13 ve Ubuntu 24.04): iki güncelleme de, ajan başlangıçta 20 sn bekletildiğinde de, yönetici oturumu açıkken kendiliğinden bitti ve bir müşterinin hiçbir şeyi yeniden başlamadı; başarısız bir güncelleme ikisinde de kendiliğinden alpha.148'e döndü; 70 sn bekletilen bir ajan güvenle durduruldu ve sahibin kurtarma komutu güncellemeyi bitirdi; MariaDB 11.8/10.11 ve PostgreSQL 16/17'deki retler, sahibin değerleri korunarak PostgreSQL kullanıcılarına ulaşan sınırlar, nesne sahibi eklenmiş bir kullanıcının reddedilen kaldırılması, durmuş bir programın diliminin içinde başlaması ve taşımanın doğru yanıtı çalıştı (denenmeyenler ve bilinen sınırlar, aralarında güvenlik duvarı kuralları ilk kaydedildiğinden beri yeniden başlatılmamış bir sunucuda güncelleme sırasında sunucunun yeniden başlatılması: sürüm notları). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.149.tr.md). | Yayımlandı |
+| 73 | `v0.1.0-alpha.150` sürüm incelemesi. **Yayımlandı, 28 Kasım 2026 (sürüm commit'i `147d8971f`; ön sürüm 22:00:02Z; portal yaklaşık 22:04Z, dış denetim 27/27).** Yayımlanmış alpha.149 üzerinde düzeltmeler içeren bir güvenlik sürümü; sürüm PR'ı #376'da (`release/v0.1.0-alpha.150`) birleşti: PR #374 (`fix/a150-reboot-finalize`) ve PR #353 (`security/s4-r2b-tasks`) birleştirme commit'leriyle, ardından birleşmiş dal üzerinde kendiliğinden taşıma (D-048); her biri bağımsız incelemelerden ve düzeltme turlarından sonra. (1) Güvenlik, müşteri ayırma R2b: bir sitenin zamanlanmış görevleri sitenin diliminde SMTP engelinin altında yerel `celikcron-<id>-<n>` zamanlayıcıları olarak, tek taşıma kaydı (sürüm 3) altında günlüklü geri koyma ve geri almayla taşınır; `/etc/cron.allow`, polkit "lingering" kuralı ve `user@<uid>.service` maskeleri bir site hesabının kendi crontab'ını, "lingering"ini ve SFTP hizmet yöneticisini kapatır; sahibin kendi dosyaları korunur (D-022). (2) Güncellemeden sonra her site kendiliğinden sınırlarının içinde (sahip, 27 Kasım 2026, D-048): panelin bir işçisi, önce görevler sonra programlar, tek tek, her sürümde site başına bir kez; kapısı bir sürüm işlemi işareti varken ajanın reddidir; taşınamayan bir site Tekrar dene ile tek bir Şu anki sorunlar satırıdır; düğmeler kaldırıldı. (3) Güncelleme, bekleyen tamamlanması ve bekleyen dönüşü sunucunun yeniden başlatılmasından sonra biter (`service-states.boot-id`; gerçek bir açılışın güvenlik duvarı geri yüklemesi kabul edilir, başka hiçbir şey). (4) Güncelleme sayfası, bir reddin başlığı, bir veritabanı silmenin yanıtı ve taşımanın sözcüğü için düzeltmeler. Sürüm sırası 149 → 150; şema 81 kalır (geçiş yok). Laboratuvar denemesi 28 Kasım 2026'da bitti (etiketler 161 ile 174 arası, sonuncusu baş `262bae383`, Debian 13 ve Ubuntu 24.04, ikisi de programları ve zamanlanmış görevleri sınırlarının dışında çalışan sitelerle alpha.149'dan başladı): güncellemeler yaklaşık bir ile bir buçuk dakika sürdü ve hiçbir sitenin programını yeniden başlatmadı; taşımalar güncellenen panel açıldıktan yaklaşık beş dakika sonra, tek tek ve yaklaşık 20 sn arayla başladı, çalışan her program bir kez yeniden başlatıldı ve birkaç saniye içinde geri geldi, ikinci bir güncelleme hiçbir şeyi taşımadı; bir taşıma sırasında basılan güncelleme nedenini bir saniye içinde gösterdi; zamanlanmış görevler güncellemeler boyunca, ajan bir saatten uzun süre durmuşken ve panel ile ajanı durmuşken her dakika çalıştı, hiçbiri kaçmadı ve hiçbiri iki kez çalışmadı; başarısız bir güncelleme basıştan yaklaşık 80 ile 90 sn sonra, öldürülen bir güncelleyici öldürülmesinden yaklaşık yarım dakika sonra kendiliğinden geri döndü (denenmeyenler ve bilinen sınırlar: sürüm notları). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.150.tr.md). | Yayımlandı |
 
 **Açık iş (alpha.95, 17 Ekim 2026): her bileşen için kurulu paket sürümünü okumak.** Bileşen taraması bir sürümü yalnız PHP-FPM ve Node.js için doldurur (çalışma ortamı örneklerinden). Agent'ın birim başına ikili yoklaması bir paket sürümü değildir, birkaç birim için güvenilmezdir ve birimi olmayan araçları kapsamaz; bu yüzden Bileşenler satırları sürümü yalnız bilindiği yerde söyler. Gerçek yanıt yeni bir Agent RPC'si ya da genişletilmiş `dpkg`/`pacman` sorguları ister; henüz hiçbir sürümün parçası değildir ([D-034 değişikliği](docs/DECISIONS.tr.md)). **Güncelleme 2026-10-21: v0.1.0-alpha.97 adayı için kaynakta uygulandı** ([D-036](docs/DECISIONS.tr.md)): bileşen taraması başına paket veritabanının salt-okur bir Agent sorgusu, Bileşenler satırlarında ve her bileşen sayfasında gösterilir; bilinmeyen, bilinmeyen olarak kalır. **Hâlâ açık:** hiçbir kurulu sunucuda ölçülmedi; açık iş ancak sahip Boston ve Frankfurt'ta gerçek sürümleri gördüğünde kapanır. **Güncelleme 2026-10-22: Boston ölçüldü.** Sahibin ekran görüntüsü, Boston'un alpha.97'de olduğunu ve Bileşenler'de gerçek sürümlerin göründüğünü gösterir (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): D-036'nın kurulu bir sunucudaki ilk ölçümü. **Bundan sonra hâlâ açık:** Frankfurt'un alpha.97 durumu bildirilmedi, bu yüzden açık iş kapanmaz; tek bir sunucunun tek bir ekran görüntüsü de her bileşenin, meşgul bir paket yöneticisinin ya da korunan bir okumanın denetimi değildir. **Güncelleme 22 Ekim 2026 (alpha.98):** sahip Frankfurt'un alpha.98'de olduğunu bildirdi, ama Bileşenler'deki sürümlerini bildirmedi; bu yüzden açık iş açık kalır. **Güncelleme 22 Ekim 2026 (alpha.100; alpha.101 adayıyla kaydedildi):** sahibin Frankfurt ekranı Bileşenler'de paket sürümlerini gösterdi; phpMyAdmin'in kısa biçimi "5.2.2-really…" okunuyordu, çünkü Debian'daki bir "really" sürümü gerçekte dağıtılan sürüme kısaltılmıyordu. Bu, v0.1.0-alpha.101 adayı için kaynakta düzeltildi ([D-036 notu](docs/DECISIONS.tr.md)). Açık iş açık kalır: düzeltilmiş kısa biçim henüz hiçbir kurulu sunucuda görülmedi.
 

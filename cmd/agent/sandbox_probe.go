@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -79,13 +81,16 @@ var (
 	sandboxUnitDir   = unitDir
 )
 
-func sandboxNativeFiles() ([]sandboxNativeFile, error) {
+// sandboxNativeFiles are the sandbox's native files; submission writes the
+// SMTP block with the exception for this server's own submission services
+// (S4 R2b fix round: only while they are CelikPanel's own, site_tasks_mail.go).
+func sandboxNativeFiles(submission bool) ([]sandboxNativeFile, error) {
 	dir, err := sandboxUnitDir()
 	if err != nil {
 		return nil, err
 	}
 	return []sandboxNativeFile{
-		{Kind: "sandbox_egress", Path: filepath.Join(sandboxEgressDir, filepath.Base(sitesandbox.EgressFile)), Body: sitesandbox.EgressRuleset()},
+		{Kind: "sandbox_egress", Path: filepath.Join(sandboxEgressDir, filepath.Base(sitesandbox.EgressFile)), Body: sitesandbox.EgressRulesetWith(submission)},
 		{Kind: "sandbox_egress_guard", Path: filepath.Join(sandboxEgressDir, filepath.Base(sitesandbox.EgressGuardScript)), Body: sitesandbox.EgressGuardScriptText()},
 		{Kind: "sandbox_egress_unit", Path: filepath.Join(dir, sitesandbox.EgressGuardUnit), Body: sitesandbox.EgressGuardServiceText()},
 		{Kind: "sandbox_egress_timer", Path: filepath.Join(dir, sitesandbox.EgressGuardTimer), Body: sitesandbox.EgressGuardTimerText()},
@@ -109,26 +114,78 @@ type sandboxLedgerEntry struct {
 	WrittenAt    string `json:"written_at"`
 }
 
+// sandboxLedgerMu is the ONE lock of the ledger file (S4 R2a review 12):
+// every change is a read-modify-write of the file under it, so a writer never
+// drops another writer's entry.
+var sandboxLedgerMu sync.Mutex
+
+// readSandboxLedger is the ledger for a read that writes nothing (a status
+// read): a file that cannot be read reads as no entries. Every path that
+// writes or moves a file uses loadSandboxLedger instead.
 func readSandboxLedger() map[string]sandboxLedgerEntry {
-	ledger := map[string]sandboxLedgerEntry{}
-	if raw, err := os.ReadFile(sandboxLedgerPath); err == nil {
-		_ = json.Unmarshal(raw, &ledger)
+	ledger, err := loadSandboxLedger()
+	if err != nil {
+		return map[string]sandboxLedgerEntry{}
 	}
 	return ledger
 }
 
-func writeSandboxLedger(ledger map[string]sandboxLedgerEntry) error {
-	if err := os.MkdirAll(filepath.Dir(sandboxLedgerPath), 0o700); err != nil {
+// loadSandboxLedger reads the ledger for a write (S4 R2a second fix round,
+// review B4): no file is an empty ledger; a file that cannot be read or is
+// not the ledger's JSON is an error, never an empty ledger, so nothing is
+// written or moved aside on that reading and the caller reports it.
+func loadSandboxLedger() (map[string]sandboxLedgerEntry, error) {
+	ledger := map[string]sandboxLedgerEntry{}
+	raw, err := os.ReadFile(sandboxLedgerPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return ledger, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &ledger)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the Agent's record of its files (%s) could not be read: %v; nothing was written. The server owner checks or removes that file", sandboxLedgerPath, err)
+	}
+	return ledger, nil
+}
+
+// updateSandboxLedger changes the ledger file under its lock: change gets
+// the file's current entries and reports whether it changed them. A ledger
+// that cannot be read is never written over.
+func updateSandboxLedger(change func(map[string]sandboxLedgerEntry) bool) error {
+	sandboxLedgerMu.Lock()
+	defer sandboxLedgerMu.Unlock()
+	ledger, err := loadSandboxLedger()
+	if err != nil {
 		return err
 	}
+	if !change(ledger) {
+		return nil
+	}
+	return writeSandboxLedger(ledger)
+}
+
+// setSandboxLedgerEntry records one file's digest.
+func setSandboxLedgerEntry(path, kind, digest string) error {
+	return updateSandboxLedger(func(l map[string]sandboxLedgerEntry) bool {
+		if l[path].RenderSHA256 == digest && l[path].Kind == kind {
+			return false
+		}
+		l[path] = sandboxLedgerEntry{Kind: kind, RenderSHA256: digest, WrittenAt: time.Now().UTC().Format(time.RFC3339)}
+		return true
+	})
+}
+
+// writeSandboxLedger writes the whole file; only updateSandboxLedger calls
+// it, under sandboxLedgerMu.
+func writeSandboxLedger(ledger map[string]sandboxLedgerEntry) error {
 	raw, err := json.MarshalIndent(ledger, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(sandboxLedgerPath+".tmp", raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(sandboxLedgerPath+".tmp", sandboxLedgerPath)
+	// Synced before and after the rename (review B4): a crash leaves the
+	// earlier ledger or the new one, never an empty file.
+	return writePrivateFile(sandboxLedgerPath, raw)
 }
 
 var sandboxEgressMu sync.Mutex
@@ -144,7 +201,8 @@ func ensureSandboxEgress(caps sitesandbox.Caps) error {
 	}
 	sandboxEgressMu.Lock()
 	defer sandboxEgressMu.Unlock()
-	files, err := sandboxNativeFiles()
+	submission, why := siteSubmissionStateNow()
+	files, err := sandboxNativeFiles(submission == transport.MailSubmissionOurs)
 	if err != nil {
 		return err
 	}
@@ -152,7 +210,8 @@ func ensureSandboxEgress(caps sitesandbox.Caps) error {
 		return fmt.Errorf("the sandbox folder %s: %v", sandboxEgressDir, err)
 	}
 	ledger := readSandboxLedger()
-	changed := false
+	changed, rules, ownerFile := false, false, ""
+	record := map[string]sandboxLedgerEntry{}
 	for _, f := range files {
 		result, err := services.ApplyManagedSiteFile(f.managed(ledger[f.Path].RenderSHA256), nil, nil)
 		if err != nil {
@@ -161,28 +220,64 @@ func ensureSandboxEgress(caps sitesandbox.Caps) error {
 		switch result.Outcome {
 		case transport.SiteFileOutcomeWritten, transport.SiteFileOutcomeRecreated, transport.SiteFileOutcomeTaken:
 			changed = true
-			ledger[f.Path] = sandboxLedgerEntry{Kind: f.Kind, RenderSHA256: result.RenderSHA256, WrittenAt: time.Now().UTC().Format(time.RFC3339)}
+			rules = rules || f.Kind == "sandbox_egress"
+			record[f.Path] = sandboxLedgerEntry{Kind: f.Kind, RenderSHA256: result.RenderSHA256}
 		case transport.SiteFileOutcomeUnchanged:
 			if ledger[f.Path].RenderSHA256 != result.RenderSHA256 {
-				ledger[f.Path] = sandboxLedgerEntry{Kind: f.Kind, RenderSHA256: result.RenderSHA256, WrittenAt: time.Now().UTC().Format(time.RFC3339)}
+				record[f.Path] = sandboxLedgerEntry{Kind: f.Kind, RenderSHA256: result.RenderSHA256}
 				changed = true
 			}
 		case transport.SiteFileOutcomeKept:
 			log.Printf("site sandbox: %s was changed on this server and is kept (%s); CelikPanel's text is in %s", f.Path, result.State, result.PendingPath)
+			if f.Kind == "sandbox_egress" {
+				ownerFile = f.Path
+			}
 		default:
 			return fmt.Errorf("%s could not be written (%s %s): %s", f.Path, result.Outcome, result.Reason, result.Detail)
 		}
 	}
 	if changed {
-		if err := writeSandboxLedger(ledger); err != nil {
-			log.Printf("site sandbox: record the native files: %v", err)
+		for path, entry := range record {
+			if err := setSandboxLedgerEntry(path, entry.Kind, entry.RenderSHA256); err != nil {
+				log.Printf("site sandbox: record the native files: %v", err)
+			}
 		}
 		if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 			return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 		}
 	}
+	// A changed rule set (S4 R2b: the submission exception added or taken
+	// away) reaches the running table at once; loading the file again is
+	// atomic and keeps the set's members (EgressRuleset).
+	if rules {
+		if err := sandboxReloadEgress(); err != nil {
+			return err
+		}
+	}
+	// The record says what decides (second fix round): the server owner's
+	// kept file decides, not what CelikPanel would have written.
+	if ownerFile != "" {
+		submission, why = transport.MailSubmissionOwnerFile, ownerFile+" was changed on this server and is kept; whether sites reach this server's submission ports is what that file says"
+	}
+	recordMailSubmission(submission, why)
 	if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", sitesandbox.EgressGuardTimer)...); err != nil {
 		return fmt.Errorf("start %s: %v: %s", sitesandbox.EgressGuardTimer, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// siteSubmissionStateNow is siteSubmissionState (a test seam).
+var siteSubmissionStateNow = siteSubmissionState
+
+// sandboxReloadEgress loads the SMTP block's file again (a test seam). The
+// launch names nft literally (fix round: no computed launch passes the
+// launch guard by its file name alone).
+var sandboxReloadEgress = func() error {
+	path := filepath.Join(sandboxEgressDir, filepath.Base(sitesandbox.EgressFile))
+	cmd := exec.Command("/usr/sbin/nft", "-f", path)
+	cmd.Env = []string{}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("nft -f %s: %v: %s", path, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -236,7 +331,7 @@ func (a *Agent) SandboxCapsV1(_ *transport.Empty, resp *transport.SandboxCapsRes
 	}
 	resp.Generation = sitesandbox.Generation
 	resp.SMTPRejects = -1
-	if files, err := sandboxNativeFiles(); err == nil {
+	if files, err := sandboxNativeFiles(recordedMailSubmission() == transport.MailSubmissionOurs); err == nil {
 		result, _, _ := services.InspectManagedSiteFile(files[0].managed(readSandboxLedger()[files[0].Path].RenderSHA256))
 		resp.EgressFile = result.State
 	}
@@ -283,6 +378,8 @@ func serviceAppSandboxProof(ctx context.Context, sc serviceAppContext, req *tran
 	}
 	unit := serviceapps.UnitName(req.Target.InstallID) + ".service"
 	profile := serviceapps.SandboxProfile(unit, sc.layout, sc.account.Name, sc.account.Group, limits, limits.MemoryMB, req.Port, aux, caps)
+	// S4 R2a: the unit may run in its site's slice.
+	profile.SiteID = sc.siteID
 	result := sandboxProof(ctx, unit, profile, caps, &listen)
 	return &transport.SandboxProof{OK: result.OK, Code: result.Code, Detail: result.Detail}
 }

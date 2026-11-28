@@ -1,6 +1,6 @@
 import { prepareRecoveryShell } from '../lib/recoveryShell';
 import { systemUpdateFailureMessage, systemUpdatePackageManagerBusy, systemUpdateRecoveryPreparationUnconfirmed } from '../lib/systemUpdateFailure';
-import { failedUpdateGuidance, SYSTEM_UPDATE_UNKNOWN_OUTCOME_LIMIT_MS, type OutcomeText, type SystemUpdateOutcomeTone } from '../lib/systemUpdateOutcome';
+import { failedUpdateGuidance, systemUpdateFailureClosable, systemUpdateWithinLimit, type OutcomeText, type SystemUpdateOutcomeTone } from '../lib/systemUpdateOutcome';
 import { isPreflightStop, parseRecoveryObservation, reconcileRecoveryObservation, UPDATE_MARKER_KEY, type RecoveryFailureCode, type RecoveryObservation } from '../lib/recoveryObservation';
 import {
     createContext,
@@ -176,7 +176,9 @@ type PollOutcome =
     | { kind: 'auth'; message: string }
     | { kind: 'not-found'; message: string }
     | { kind: 'succeeded'; operation: UpdateStatus }
-    | { kind: 'failed'; message: string; operation?: UpdateStatus };
+    // receipt (abandon only, alpha.150 fourth fix round): the server's negative
+    // receipt, so nothing exists for this request and a later copy is refused.
+    | { kind: 'failed'; message: string; operation?: UpdateStatus; receipt?: boolean };
 
 type SystemUpdateStartResult =
     | { kind: 'accepted' | 'adopted' }
@@ -597,6 +599,12 @@ async function pollExact(marker: UpdateMarker, t: Translate): Promise<PollOutcom
             if (response.status === 401 || response.status === 403) {
                 return { kind: 'auth', message: systemUpdateResponseHint(response.status, t) };
             }
+            // The server answered: it could not read its own records. Its own
+            // words, and not "restarting" (fifth fix round, review 2).
+            const apiError = response.status === 503 ? await readApiError(response) : null;
+            if (apiError?.code === 'PANEL_UPDATE_STATUS_UNAVAILABLE') {
+                return { kind: 'retry', message: apiErrorText({ ...apiError, reason: 'reading' }, t), disconnected: false };
+            }
             return {
                 kind: 'retry',
                 message: systemUpdateResponseHint(response.status, t),
@@ -658,14 +666,15 @@ async function abandonExact(marker: UpdateMarker, t: Translate): Promise<PollOut
                 disconnected: response.status >= 500,
             };
         }
-        const payload = decodeUpdateStatus(await response.json());
+        const raw = await response.json();
+        const payload = decodeUpdateStatus(raw);
         if (!payload?.found || payload.request_id !== marker.request_id || !payload.target
             || !sameUpdateTarget(payload.target, marker.target)) {
             return { kind: 'retry', message: t('panelUpdate.invalidResponse'), disconnected: false };
         }
         if (payload.status === 'succeeded') return { kind: 'succeeded', operation: payload };
         if (payload.status === 'failed') {
-            return { kind: 'failed', message: payload.summary || t('panelUpdate.notAccepted'), operation: payload };
+            return { kind: 'failed', message: payload.summary || t('panelUpdate.notAccepted'), operation: payload, receipt: raw.abandoned === true };
         }
         return {
             kind: 'retry',
@@ -1165,6 +1174,31 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
         return result.result !== null;
     }, [adoptCanonicalSnapshot, reconcileCanonicalRecord, tabOwnerID]);
 
+    // The exact request this document dispatched was refused before anything
+    // started: its active record goes (a carried reload stays). true when it
+    // was this record that went.
+    const withdrawRefusedStart = useCallback(async (
+        exactMarker: UpdateMarker,
+        dispatchFence: DispatchFence,
+    ): Promise<boolean> => {
+        const result = await transactStoredRecord<boolean>(
+            dispatchFence.owner,
+            (current) => current?.phase === 'active'
+                && markerMatches(current.marker, exactMarker)
+                && current.dispatch_owner === dispatchFence.owner
+                && current.dispatch_attempted_at === dispatchFence.attemptedAt
+                ? { kind: 'write', record: current.required_reload ? reloadRecord(current.required_reload) : null, result: true }
+                : { kind: 'keep', result: false },
+            false,
+        );
+        if (result.kind !== 'committed') {
+            await reconcileCanonicalRecord();
+            return false;
+        }
+        adoptCanonicalSnapshot(result.snapshot);
+        return result.result;
+    }, [adoptCanonicalSnapshot, reconcileCanonicalRecord]);
+
     const postAuthorizedStartUnlocked = useCallback(async (
         exactMarker: UpdateMarker,
         dispatchFence: DispatchFence,
@@ -1234,25 +1268,49 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 return { kind: 'accepted' };
             }
             const apiError = await readApiError(response);
-            const responseMessage = apiError.code
+            let responseMessage = apiError.code
                 ? apiErrorText(apiError, t)
                 : systemUpdateResponseHint(response.status, t);
             const immutableCode = apiError.code === 'PANEL_UPDATE_INVALID_REQUEST'
                 || apiError.code === 'PANEL_UPDATE_INVALID_CONFIRMATION'
                 || apiError.code === 'PANEL_UPDATE_TARGET_CHANGED'
                 || apiError.code === 'PANEL_UPDATE_START_REFUSED'
-                || apiError.code === 'PANEL_UPDATE_UNAVAILABLE';
+                || apiError.code === 'PANEL_UPDATE_UNAVAILABLE'
+                || apiError.code === 'PANEL_UPDATE_STATUS_UNAVAILABLE';
             const immutableStatus = response.status === 400 || response.status === 401
                 || response.status === 403 || response.status === 404 || response.status === 405
                 || response.status === 409 || response.status === 413 || response.status === 415
                 || response.status === 422 || response.status === 429;
             if (immutableCode || immutableStatus) {
+                // A refusal whose reason is not known when it is given (the
+                // server could not read its records) has words of its own for
+                // after the receipt: "checked".
                 const failure = response.status === 401 && !apiError.code
                     ? t('panelUpdate.sessionExpiredBeforeStart')
-                    : responseMessage;
-                if (await commitTerminal(exactMarker, 'failed', failure, dispatchFence)) {
+                    : apiError.code ? apiErrorText({ ...apiError, reason: apiError.reason || 'checked' }, t) : responseMessage;
+                // alpha.150 lab D5: each of these answers is the Panel's
+                // refusal (a site being moved, a busy server, a changed
+                // target, an invalid or unauthorised request). This browser's
+                // record goes, so nothing locks the page and no "result not
+                // known" notice follows; the update card says the refusal's
+                // own words and Start stays usable. Fourth fix round: only
+                // what is proven not started. A refusal given before the
+                // request id is looked up (a malformed request, 401/403) is;
+                // for every other one a resent copy of this same POST may have
+                // started it, so the exact abandon is asked once, and only its
+                // negative receipt (nothing exists, a later copy is refused)
+                // withdraws. An attempt that exists, a refused abandon or no
+                // answer keeps this request followed, as an unanswered start.
+                // Yalniz baslamadigi kanitlanan ret geri cekilir: once makbuz.
+                if ((response.status === 401 || response.status === 403
+                    || /^PANEL_UPDATE_INVALID_(REQUEST|CONFIRMATION)$/.test(apiError.code ?? '')
+                    || (await abandonExact(exactMarker, t) as { receipt?: boolean }).receipt)
+                    && await withdrawRefusedStart(exactMarker, dispatchFence)) {
                     return { kind: 'failed', message: failure };
                 }
+                // PANEL_UPDATE_STATUS_UNAVAILABLE is the server's own unknown
+                // result and its words say what the page does now.
+                if (apiError.code !== 'PANEL_UPDATE_STATUS_UNAVAILABLE') responseMessage = t('panelUpdate.ambiguous');
             }
             if (markerMatches(markerRef.current, exactMarker)) {
                 setView((current) => ({
@@ -1274,7 +1332,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
         } finally {
             window.clearTimeout(timeout);
         }
-    }, [adoptCanonicalSnapshot, commitTerminal, readMemory, reconcileCanonicalRecord, t]);
+    }, [adoptCanonicalSnapshot, commitTerminal, readMemory, reconcileCanonicalRecord, t, withdrawRefusedStart]);
 
     const postAuthorizedStart = useCallback(async (
         exactMarker: UpdateMarker,
@@ -1377,7 +1435,10 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 }
                 return { kind: 'wait' };
             }
-            const recovered = await recoverNotFoundCanonical(exactMarker, abandoned.message);
+            // The receipt's summary is the agent's English record line; the
+            // ending gets the product's own words (fifth fix round, review 1).
+            const ending = (abandoned as { receipt?: boolean }).receipt ? t('panelUpdate.notAccepted') : abandoned.message;
+            const recovered = await recoverNotFoundCanonical(exactMarker, ending);
             if (recovered.kind !== 'wait') clearNotFoundObservation(exactMarker);
             return recovered;
         };
@@ -2129,8 +2190,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 reading: !observed?.settled,
                 // Read on every render (the recovery reads re-render): an
                 // unreadable outcome becomes the owner's to look at after its limit.
-                withinLimit: displayedTerminal.completedAt !== undefined
-                    && Date.now() - displayedTerminal.completedAt < SYSTEM_UPDATE_UNKNOWN_OUTCOME_LIMIT_MS,
+                withinLimit: systemUpdateWithinLimit(displayedTerminal.completedAt, Date.now()),
                 locale,
             });
         })()
@@ -2148,8 +2208,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
     // A failure the owner must read and close; everything the server still
     // handles by itself keeps the calm view without a close button.
     const failureTone: SystemUpdateOutcomeTone | null = failureGuidance?.tone ?? null;
-    const realFailure = displayedTerminal?.kind === 'failed'
-        && (failureTone === 'danger' || failureTone === 'warning' || failureTone === 'neutral');
+    const realFailure = displayedTerminal?.kind === 'failed' && systemUpdateFailureClosable(failureTone);
     // Boston 2026-10-23: while this notice was open the update card showed
     // neither the offer nor the earlier attempt, because the card hid both
     // whenever the update lock was held. A request that ended unchanged or

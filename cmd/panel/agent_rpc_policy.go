@@ -171,6 +171,8 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SiteVisitorStatsV1 Agent.ServerIPAddressesV1
 		Agent.DeletionHoldingInventoryV1 Agent.LeftMailFoldersV1
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
+		Agent.ReadSideDoorsV1
+		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -184,6 +186,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstallRoundcube Agent.InstallService Agent.RemoveRoundcube Agent.UninstallService
 		Agent.BindPHPToolV1 Agent.ProvePHPToolV1 Agent.ConfineRepoV1 Agent.WriteVendorUpdateOriginsV1 Agent.SetOSUpdatesModeV1 Agent.EnableVendorLaneV1 Agent.InstallJailToolsV1
 		Agent.UpdateRoundcubeV1 Agent.MoveAppFilesOwnerV1 Agent.EnableWebmailAddressV1 Agent.RemoveWebmailAddressV1
+		Agent.CloseSideDoorsV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityServiceLifecycle, `
 		Agent.EnsureNginxReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
@@ -218,6 +221,8 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SetRuntimeAppSuspensionV1
 		Agent.NodeSiteInstallV1 Agent.NodeSiteEnvV1 Agent.SitePageCacheClearV1 Agent.SiteLogRetentionV1
 		Agent.GitDeployKeyV1 Agent.GitDeployV1
+		Agent.ApplySiteSlicesV1 Agent.MoveSiteSliceV1
+		Agent.MoveSiteTasksV1 Agent.UndoSiteTasksMoveV1 Agent.RebuildSiteTaskSourceV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityCertificate, `
 		Agent.DeleteCertLineage Agent.InstallCustomCertificate Agent.IssueLetsEncryptCertificate
@@ -253,7 +258,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MalwareQuarantineV1 Agent.MalwareRestoreV1 Agent.MalwareDeleteQuarantinedV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityCron, `
-		Agent.AddCronJob Agent.DeleteCronJob Agent.UpdateCronJob
+		Agent.AddCronJob Agent.DeleteCronJob Agent.UpdateCronJob Agent.KeepCronLineV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityBackup, `
 		Agent.CreateBackup Agent.DeleteBackup Agent.ExtractCpmoveFiles Agent.RestoreBackup
@@ -275,6 +280,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.DatabaseExportV1 Agent.DatabaseImportUploadV1 Agent.DatabaseImportSafetyV1
 		Agent.DatabaseImportV1 Agent.DatabaseCopyV1 Agent.DatabaseCheckV1
 		Agent.CreateDatabaseAccessUserV1 Agent.RemoveDatabaseAccessUserV1
+		Agent.SetPostgreSQLRoleLimitsV1
 		Agent.RemoveDroppedDatabaseRightsV1 Agent.DatabaseGrantFormConvertV1
 		Agent.ApplyDatabaseRemoteV1 Agent.DropDatabaseOnceV1
 		Agent.PostgreSQLPublicAccessCloseV1 Agent.PostgreSQLPublicAccessUndoV1
@@ -448,6 +454,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.RetireSiteCertificateLineagesV1": agentRPCMutationTimeout,
 	"Agent.DeleteBackup":                    agentRPCMutationTimeout,
 	"Agent.DeleteCronJob":                   agentRPCMutationTimeout,
+	"Agent.KeepCronLineV1":                  agentRPCMutationTimeout,
 	"Agent.DeleteFileOrDir":                 agentRPCMutationTimeout,
 	"Agent.DeleteMailAccount":               agentRPCMutationTimeout,
 	"Agent.DeleteMailDomain":                agentRPCMutationTimeout,
@@ -492,6 +499,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.RotateDatabaseUserPasswordV1": agentRPCMutationTimeout,
 	// alpha.129: a database's added users.
 	"Agent.CreateDatabaseAccessUserV1": agentRPCMutationTimeout,
+	// alpha.149: one site role's limits (one psql run).
+	"Agent.SetPostgreSQLRoleLimitsV1":  agentRPCStandardReadTimeout,
 	"Agent.RemoveDatabaseAccessUserV1": agentRPCMutationTimeout,
 	// alpha.134: the rights naming a deleted database, from every grantee.
 	"Agent.RemoveDroppedDatabaseRightsV1": agentRPCMutationTimeout,
@@ -598,6 +607,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.SetupVPN":                    agentRPCDeploymentTimeout,
 	"Agent.UninstallService":            agentRPCDeploymentTimeout,
 	"Agent.BindPHPToolV1":               agentRPCDeploymentTimeout,
+	"Agent.CloseSideDoorsV1":            agentRPCDeploymentTimeout,
 	"Agent.ProvePHPToolV1":              agentRPCDeploymentTimeout,
 	"Agent.ConfineRepoV1":               agentRPCDeploymentTimeout,
 	"Agent.WriteVendorUpdateOriginsV1":  agentRPCDeploymentTimeout,
@@ -606,6 +616,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.OSUpdatesStatusV1":           agentRPCNetworkReadTimeout,
 	"Agent.RoundcubeUpdateCheckV1":      agentRPCNetworkReadTimeout,
 	"Agent.WebmailProofV1":              agentRPCNetworkReadTimeout,
+	"Agent.ReadSideDoorsV1":             agentRPCNetworkReadTimeout,
 	"Agent.WebmailAddressStatusV1":      agentRPCNetworkReadTimeout,
 	"Agent.EnableWebmailAddressV1":      agentRPCDeploymentTimeout,
 	"Agent.RemoveWebmailAddressV1":      agentRPCDeploymentTimeout,
@@ -701,6 +712,16 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.GitDeployStatusV1":        agentRPCStandardReadTimeout,
 	"Agent.NodeSiteInstallStatusV1":  agentRPCStandardReadTimeout,
 	"Agent.RuntimeAppBuildAdvanceV1": agentRPCDatabaseTimeout,
+	// S4 R2a: the site's slice (a move restarts each of up to 64 units once
+	// and waits up to 20 seconds for each, with its put-back).
+	"Agent.SiteSlicesStatusV1": agentRPCStandardReadTimeout,
+	"Agent.ApplySiteSlicesV1":  agentRPCMutationTimeout,
+	"Agent.MoveSiteSliceV1":    agentRPCDeploymentTimeout,
+	// S4 R2b: a site's tasks (the move writes and checks up to 500 timers).
+	"Agent.MoveSiteTasksV1":         agentRPCDeploymentTimeout,
+	"Agent.UndoSiteTasksMoveV1":     agentRPCDeploymentTimeout,
+	"Agent.SiteTasksMovedV1":        agentRPCStandardReadTimeout,
+	"Agent.RebuildSiteTaskSourceV1": agentRPCMutationTimeout,
 
 	// alpha.128 ops: server maintenance (G29 reboot, G31 certificate requests;
 	// an RSA 4096 key can take a few seconds to make).

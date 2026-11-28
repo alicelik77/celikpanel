@@ -63,9 +63,9 @@
 <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../assets/shots/domain-tr-dark-phone.webp" width="780" height="1688">
 <source media="(max-width: 640px)" srcset="../assets/shots/domain-tr-light-phone.webp" width="780" height="1688">
 <source media="(prefers-color-scheme: dark)" srcset="../assets/shots/domain-tr-dark.webp 1280w, ../assets/shots/domain-tr-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="../assets/shots/domain-tr-light.webp" srcset="../assets/shots/domain-tr-light.webp 1280w, ../assets/shots/domain-tr-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="example.com alan adının Genel Bakış sekmesi: bağlı, DNS bu sunucudan sunuluyor; ad sunucuları ve çözüldüğü adres; sertifika 78 gün daha geçerli; posta gönderimi ve kimlik doğrulaması tamam; son yedek bugün." decoding="async">
+<img src="../assets/shots/domain-tr-light.webp" srcset="../assets/shots/domain-tr-light.webp 1280w, ../assets/shots/domain-tr-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="magaza.celikpanel.net alan adının Genel Bakış sekmesi: bağlı, DNS bu sunucudan sunuluyor; ad sunucuları ve çözüldüğü adres; sertifika 78 gün daha geçerli; posta gönderimi ve kimlik doğrulaması tamam; son yedek bugün." decoding="async">
 </picture>
-<figcaption><b>Şekil 1.</b> Bir alan adının genel bakışı. Gerçek panel, örnek veriler; ekran 19 Kasım 2026’da, alpha.141’den önce alındı; güncel sürümde ayrıntılar farklı olabilir.</figcaption>
+<figcaption><b>Şekil 1.</b> Bir alan adının genel bakışı. Gerçek panel, örnek veriler; ekran 28 Kasım 2026’da alındı.</figcaption>
 </figure>
 </div>
 </div>
@@ -139,7 +139,7 @@ sh celikpanel-install.sh</code></pre>
 <div>
 <div class="table">
 <table class="stack">
-<caption>Tablo 3 · Hesaplar arası ayırma, 0.1.0-alpha.145’e kadarki sürüm notlarına göre</caption>
+<caption>Tablo 3 · Hesaplar arası ayırma, 0.1.0-alpha.148’e kadarki sürüm notlarına göre</caption>
 <thead><tr><th scope="col">Önlem</th><th scope="col">Durum</th><th scope="col">İlk sürüm</th></tr></thead>
 <tbody>
 <tr><td data-k="Önlem">Her sitenin kendi sistem hesabı vardır; sitenin PHP’si bu hesapla çalışır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.82 ya da öncesi</td></tr>
@@ -151,9 +151,13 @@ sh celikpanel-install.sh</code></pre>
 <tr><td data-k="Önlem">PostgreSQL veritabanları başka hesaplara kapalıdır: yeniler baştan; eskiler, başka bir hesabın kullandığı görülmeyen bir günün ardından panel tarafından, aksi hâlde yönetici PostgreSQL sayfasında kapattığında</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.143</td></tr>
 <tr><td data-k="Önlem">Giden posta yalnız gönderenin kendi alan adı için imzalanır (Arch Linux hariç: oradaki OpenDKIM imzayı girişe bağlayamıyor)</td><td data-k="Durum"><span class="tag ok">Var, Arch Linux hariç</span></td><td class="v" data-k="İlk sürüm">alpha.143</td></tr>
 <tr><td data-k="Önlem">Web postanın sunucudaki yerel kapısı yalnız CelikPanel’in kendi denetimlerine cevap verir, Roundcube’un dosyalarını isteyen başka hesaplara değil</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.145</td></tr>
+<tr><td data-k="Önlem">phpMyAdmin, phpPgAdmin ve web postası, her siteyi okuyabilen web sunucusu hesabıyla değil, kendi sistem hesaplarıyla çalışır (web postası erişim listelerini destekleyen bir dosya sistemi ister; yoksa web sunucusu hesabında kalır ve panel bunu söyler)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
+<tr><td data-k="Önlem">Site hesapları at ile iş zamanlayamaz (sahibin yazdığı bir at.allow korunur ve andığı site hesapları yöneticiye gösterilir); panel dışında eklenen crontab satırları yönetici için işaretlenir</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
+<tr><td data-k="Önlem">Dağıtımın web sunucusu hesabıyla çalışan ortak PHP havuzu, hiçbir şey kullanmıyorsa kapatılır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
+<tr><td data-k="Önlem">Bir sitenin programları (Node.js uygulaması, Python uygulamaları, yüklenen programlar, hizmet uygulamaları ve bunların kurulum, derleme ve dağıtım adımları) tek bir bellek, işlem ve işlemci sınırını paylaşır; sitenin PHP’si kendi sınırlarını korur, zamanlanmış görevleri bu sınırın içinde değildir; önceden çalışan programlar yönetici siteyi taşıyınca bu sınıra girer</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.148</td></tr>
 <tr><td data-k="Önlem">Posta kutusu, alan adı ve hosting hesabı başına giden posta sınırları (isteğe bağlı; yönetici açana kadar kapalı)</td><td data-k="Durum"><span class="tag no">İsteğe bağlı</span></td><td class="v" data-k="İlk sürüm">alpha.128</td></tr>
 <tr><td data-k="Önlem">PHP’nin ve zamanlanmış görevlerin sitenin kendi kum havuzunda çalışması</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Her hesabın bütün programları için işlemci ve bellek sınırı (bugün: site başına PHP belleği, çalışma süresi ve işlem sayısı)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
+<tr><td data-k="Önlem">Bütün bir barındırma hesabı için, sitelerinin PHP’si ve zamanlanmış görevleri de içinde, işlemci ve bellek sınırı (bugün: her sitenin programlarının kendi sınırları var; PHP’de site başına bellek, çalışma süresi ve işlem sayısı)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
 <tr><td data-k="Önlem">Başka hangi sitelerin olduğunu gizleme: hesap adları ve işlemler bir site hesabına hâlâ görünür</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
 <tr><td data-k="Önlem">Her site için ayrı web sunucusu grubu (bugün web sunucusunun grubu her sitenin klasörünü okuyabilir; aradaki engel bağlantı kuralıdır)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
 <tr><td data-k="Önlem">Posta adres listelerinin diğer hesaplardan gizlenmesi</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>

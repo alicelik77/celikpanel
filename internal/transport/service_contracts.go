@@ -152,6 +152,11 @@ const (
 	HostMutationReasonHostLock        = "host_lock_busy"
 	HostMutationReasonPackageManager  = "package_manager_active"
 	HostMutationReasonStateUnverified = "state_unverified"
+	// HostMutationReasonSiteMove (alpha.149, lab D5): a site's programs are
+	// being moved into their limits; the panel's own update is not started
+	// until the move's window has ended (its agent would be stopped in the
+	// middle of the move).
+	HostMutationReasonSiteMove = "site_move_running"
 )
 
 // HostMutationReadinessResponse is an advisory, read-only snapshot for
@@ -588,6 +593,13 @@ type ConfigureWebmailResponse struct {
 	Configured bool   `json:"configured"`
 	Present    bool   `json:"present"`
 	Error      string `json:"error,omitempty"`
+	// ToolProblems (S4 R1 fix round): webmail could not be given its own
+	// account and runs under the web server's account (kind
+	// "own_account_failed"); said as a warning by the screen. A database
+	// tool that could not get it while its version's stock pool is off is
+	// left out of the configuration (kind "own_account_not_served", second
+	// fix round); webmail is then refused instead.
+	ToolProblems []PHPToolProblem `json:"tool_problems,omitempty"`
 }
 
 type InstalledRepoPackagesRequest struct {

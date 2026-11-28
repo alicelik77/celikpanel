@@ -21,11 +21,13 @@ import (
 
 const siteMutationLockStripeCount = 256
 
-var siteMutationLockStripes [siteMutationLockStripeCount]sync.Mutex
+// siteMutationLocks: one lock per site (S4 R2a review B10: not striped, so
+// a site being moved never makes an unrelated site's change wait).
+var siteMutationLocks perIDMutex
 var siteUsernameLockStripes [siteMutationLockStripeCount]sync.Mutex
 
 func siteMutationMutex(siteID int) *sync.Mutex {
-	return &siteMutationLockStripes[uint(siteID)%siteMutationLockStripeCount]
+	return siteMutationLocks.of(siteID)
 }
 
 func siteUsernameMutex(username string) *sync.Mutex {
@@ -81,6 +83,21 @@ type siteLifecycleOps struct {
 	removeSiteLogs      func(string, int) error
 	removeChallengeRoot func(int, int) error
 	measureBackups      func(int, int) *transport.KeptBackups
+	// S4 R2a: the site's slice file (CelikPanel's unchanged one removed, an
+	// owner's edit and drop-ins moved aside and returned). Nil skips it.
+	removeSiteSlice func(int) ([]string, error)
+	// S4 R2b: a new site's task file (its tasks run as timers from the
+	// start) and a deleted site's timers and task files. Nil skips each.
+	createSiteTasks func(siteID int, domain, username string, slice *transport.SiteSlice) error
+	removeSiteTasks func(int) ([]string, error)
+	// S4 R2b second fix round: the site accounts' own service managers
+	// masked (a new account's written, a deleted account's removed;
+	// side_doors_user_manager.go). Nil skips it.
+	syncUserManagers func() error
+	// S4 R2a second fix round (review B4): an earlier installation's slice
+	// file and drop-in folder of the new site's id, moved aside together
+	// before anything of the new site exists. Nil skips it.
+	setAsideSiteSlice func(int) ([]string, error)
 }
 
 func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
@@ -125,9 +142,14 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			}
 			return file.Close()
 		},
-		applyLayout:    applyHostingLayout,
-		applyVhost:     a.nginxGen.ApplyVhost,
-		applySiteVhost: a.nginxGen.ApplyManagedVhost,
+		removeSiteSlice:   removeSiteSlice,
+		setAsideSiteSlice: setAsideEarlierSiteSlice,
+		createSiteTasks:   createSiteTasks,
+		removeSiteTasks:   removeSiteTasks,
+		syncUserManagers:  syncSiteUserManagers,
+		applyLayout:       applyHostingLayout,
+		applyVhost:        a.nginxGen.ApplyVhost,
+		applySiteVhost:    a.nginxGen.ApplyManagedVhost,
 		removeVhost: func(domain string) error {
 			backup, err := a.nginxGen.RemoveSiteVhost(domain)
 			if backup != "" {
@@ -436,6 +458,23 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		failCreateSite(reply, req.Domain, "site identity preflight", lookupErr, nil)
 		return nil
 	}
+	// S4 R2a: nothing of this site exists yet (its home and account are
+	// new), so a limits file or drop-in folder of its id that the Agent's
+	// ledger does not know is an earlier installation's: moved aside, never
+	// inherited (site_slices.go). Where such a file is there and could not
+	// be classified or moved aside, the site is refused here with the file
+	// and the reason (third fix round), before anything of it is made: the
+	// new customer's site never starts with an earlier site's limits.
+	if ops.setAsideSiteSlice != nil {
+		if _, err := ops.setAsideSiteSlice(req.SiteID); err != nil {
+			log.Printf("CreateSite %s: refused: an earlier site's limits file is in the way: %v", req.Domain, err)
+			reply.Success = false
+			reply.ErrorMessage = "site provisioning refused: an earlier site's limits file of the same number is on the server and could not be set aside"
+			reply.ErrorCode = transport.SiteConfigExists
+			reply.ErrorDetail = err.Error()
+			return nil
+		}
+	}
 	// The web server and the site users must be able to reach the hosting
 	// base. An owner's directory that blocks them refuses the site here,
 	// before any change; missing parents are created at 0755 root:root.
@@ -627,6 +666,22 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 
 	reply.PHPSocket = socket
 	reply.Success = true
+	// S4 R2b: a new site runs its tasks as timers in its limits from the
+	// start (its empty task file). A failure here leaves it in cron, as
+	// before; it is logged and the administrator's move takes it later.
+	if ops.createSiteTasks != nil {
+		if err := ops.createSiteTasks(req.SiteID, req.Domain, req.Username, req.Slice); err != nil {
+			log.Printf("CreateSite %s: the task file was not written (the site keeps cron until it is moved): %v", req.Domain, err)
+		}
+	}
+	// Second fix round: the account's own service manager does not start at
+	// an SFTP login; a failure is logged and shown by the side doors step
+	// after the next Panel start, which writes it again.
+	if ops.syncUserManagers != nil {
+		if err := ops.syncUserManagers(); err != nil {
+			log.Printf("CreateSite %s: %v", req.Domain, err)
+		}
+	}
 	return nil
 }
 
@@ -724,6 +779,20 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// 2. Supervised app unit (node projects) — harmless when absent.
 	keepFailure("application unit", ops.removeAppUnit(req.SiteID))
 
+	// 2b. S4 R2a: the site's slice goes with it (a later site with the same
+	// id never inherits it); an owner's edit is moved aside, not lost.
+	if ops.removeSiteSlice != nil {
+		aside, err := ops.removeSiteSlice(req.SiteID)
+		keepFailure("site limits file", err)
+		resp.SliceFilesAside = aside
+	}
+	// 2c. S4 R2b: the site's timers and task files.
+	if ops.removeSiteTasks != nil {
+		aside, err := ops.removeSiteTasks(req.SiteID)
+		keepFailure("scheduled tasks", err)
+		resp.SliceFilesAside = append(resp.SliceFilesAside, aside...)
+	}
+
 	// 3. PHP-FPM pool for this site.
 	if req.PHPVersion != "" {
 		keepFailure("PHP-FPM pool", ops.deletePool(req.SiteID, req.PHPVersion))
@@ -785,6 +854,13 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		keepFailure("system user", removeSiteUser(ops, username, cleanHome))
 		if ops.forgetAccess != nil {
 			ops.forgetAccess(username)
+		}
+	}
+	// 4b. S4 R2b second fix round: the deleted account's service manager
+	// mask goes with it (its uid may later be any account's).
+	if ops.syncUserManagers != nil {
+		if err := ops.syncUserManagers(); err != nil {
+			log.Printf("DeleteSite %s: %v", req.Domain, err)
 		}
 	}
 

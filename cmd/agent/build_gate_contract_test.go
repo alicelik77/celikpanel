@@ -275,6 +275,15 @@ func protectedBuildGateOperations() []buildGateOperation {
 			},
 		},
 		{
+			// alpha.149: a site database role's limits, as the superuser.
+			name: "SetPostgreSQLRoleLimitsV1",
+			run: func(expected string) string {
+				var response transport.PostgreSQLRoleLimitsResponse
+				_ = agent.SetPostgreSQLRoleLimitsV1(&transport.PostgreSQLRoleLimitsRequest{ExpectedBuildCommit: expected}, &response)
+				return response.Error
+			},
+		},
+		{
 			// alpha.129: a database's added users.
 			name: "CreateDatabaseAccessUserV1",
 			run: func(expected string) string {
@@ -788,6 +797,34 @@ func protectedBuildGateOperations() []buildGateOperation {
 		{name: "SetMailPasswordIfUnchangedV1", run: func(expected string) string {
 			var response transport.SetMailPasswordIfUnchangedResponse
 			_ = agent.SetMailPasswordIfUnchangedV1(&transport.SetMailPasswordIfUnchangedRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		// S4 R2a: a site's slice limits and the administrator's move into them.
+		{name: "ApplySiteSlicesV1", run: func(expected string) string {
+			var response transport.ApplySiteSlicesResponse
+			_ = agent.ApplySiteSlicesV1(&transport.ApplySiteSlicesRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		{name: "MoveSiteSliceV1", run: func(expected string) string {
+			var response transport.MoveSiteSliceResponse
+			_ = agent.MoveSiteSliceV1(&transport.MoveSiteSliceRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		// S4 R2b: a site's crontab moved into timers, and back.
+		{name: "MoveSiteTasksV1", run: func(expected string) string {
+			var response transport.SiteTasksMoveResponse
+			_ = agent.MoveSiteTasksV1(&transport.SiteTasksMoveRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		{name: "UndoSiteTasksMoveV1", run: func(expected string) string {
+			var response transport.SiteTasksMoveResponse
+			_ = agent.UndoSiteTasksMoveV1(&transport.SiteTasksMoveRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		// Fix round: a missing task file rebuilt from the last rendered copy.
+		{name: "RebuildSiteTaskSourceV1", run: func(expected string) string {
+			var response transport.SiteTaskSourceResponse
+			_ = agent.RebuildSiteTaskSourceV1(&transport.SiteTasksMoveRequest{ExpectedBuildCommit: expected}, &response)
 			return response.Error
 		}},
 	}

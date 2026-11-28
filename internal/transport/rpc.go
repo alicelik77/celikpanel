@@ -83,6 +83,10 @@ type CreateDatabaseResponse struct {
 	// Refusal, ifadenin gidecegi PostgreSQL kumesi onu alamadigi icin hicbir
 	// sey calismadiginda doludur: dogrulanmis onkosul, motor hatasi degil.
 	Refusal *DatabaseClusterRefusal `json:"refusal,omitempty"`
+	// AccountRefused (alpha.149, security): a resumed operation's user is an
+	// administrator account, or what it holds could not be read
+	// (DatabaseAccountRefused*); nothing was changed. Additive.
+	AccountRefused string `json:"account_refused,omitempty"`
 }
 
 // DatabaseClusterRefusal says why a PostgreSQL cluster cannot take a
@@ -123,6 +127,10 @@ type DeleteDatabaseResponse struct {
 	Error   string `json:"error,omitempty"`
 	// Refusal: as CreateDatabaseResponse.Refusal (alpha.127).
 	Refusal *DatabaseClusterRefusal `json:"refusal,omitempty"`
+	// AccountRefused (alpha.149, security): the named user is an
+	// administrator account, or what it holds could not be read
+	// (DatabaseAccountRefused*); nothing was changed. Additive.
+	AccountRefused string `json:"account_refused,omitempty"`
 }
 
 type ChangeDatabasePasswordRequest struct {
@@ -162,6 +170,11 @@ type CreateSiteRequest struct {
 	// PHPLimits (alpha.128) are the site's limits: the new pool's process
 	// count is created within them instead of the fixed default (5).
 	PHPLimits SitePHPLimits `json:",omitempty"`
+	// Slice (S4 R2b fix round) is the new site's slice with its limits: its
+	// limits file is put in place with the site, before any task of it can
+	// be switched on. Nil from an older Panel (the first task's save then
+	// brings it).
+	Slice *SiteSlice `json:",omitempty"`
 }
 
 // CreateSiteResponse contains results of site creation

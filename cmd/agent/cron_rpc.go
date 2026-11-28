@@ -18,6 +18,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitecron"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -50,10 +51,94 @@ func (a *Agent) ListCronJobs(req *ListCronJobsRequest, resp *ListCronJobsRespons
 	if err != nil {
 		return err
 	}
+	// S4 R2b: a site whose tasks run as timers is read from its task file.
+	if target, moved, err := movedSiteTaskTarget(req.CronTenant, username); err != nil {
+		return err
+	} else if moved {
+		return listSiteTasks(target, resp)
+	}
 	if err := requireCronInstalled(); err != nil {
 		return err
 	}
 	return listCronJobsFor(username, resp)
+}
+
+// cronStore is where a site's tasks are read from and written to: the
+// account's crontab, or (S4 R2b) a moved site's task file, whose write also
+// renders its timers. Only the crontab gets MAILTO="" and the marking of
+// lines not made in CelikPanel: a task file is root's own.
+type cronStore struct {
+	read    func() (string, error)
+	write   func(before, after string, authored []string) error
+	crontab bool
+	// resolve (fix round) decides the store under cronMu: a change queued
+	// behind a move then writes where the site's tasks are after it, never
+	// a crontab for a moved account.
+	resolve func() (cronStore, error)
+}
+
+// resolved is the store to use; the caller holds cronMu.
+func (s cronStore) resolved() (cronStore, error) {
+	if s.resolve == nil {
+		return s, nil
+	}
+	return s.resolve()
+}
+
+func crontabStore(username string) cronStore {
+	return cronStore{
+		read: func() (string, error) { return readCrontab(username) },
+		write: func(before, after string, authored []string) error {
+			return setSiteCrontab(username, before, after, authored)
+		},
+		crontab: true,
+	}
+}
+
+// movedSiteTaskTarget: the tenant's site runs its tasks as timers; its
+// target then.
+func movedSiteTaskTarget(tenant transport.CronTenant, username string) (siteTaskTarget, bool, error) {
+	if tenant.SiteID < 1 || !siteTasksMoved(tenant.SiteID) {
+		return siteTaskTarget{}, false, nil
+	}
+	target, err := siteTaskTargetFor(tenant, username)
+	if err != nil {
+		return siteTaskTarget{}, false, err
+	}
+	return target, true, nil
+}
+
+// cronStoreFor is the tenant's store: a moved site's task file, or the
+// account's crontab (cron must then be installed). It is decided under
+// cronMu, when the change runs (resolve).
+func cronStoreFor(tenant transport.CronTenant, username string) (cronStore, error) {
+	decide := func() (cronStore, error) {
+		target, moved, err := movedSiteTaskTarget(tenant, username)
+		if err != nil {
+			return cronStore{}, err
+		}
+		if moved {
+			return siteTaskStore(target), nil
+		}
+		if err := requireCronInstalled(); err != nil {
+			return cronStore{}, err
+		}
+		return crontabStore(username), nil
+	}
+	if _, err := decide(); err != nil {
+		return cronStore{}, err
+	}
+	return cronStore{resolve: decide}, nil
+}
+
+// cronCommandFits: cron runs the command (fix round: cron 3.0pl1 refuses a
+// command of MAX_COMMAND-1 bytes or more; a task is saved only as cron
+// would run it).
+func cronCommandFits(command string) error {
+	if !sitecron.CommandFits(strings.TrimLeft(command, " \t")) {
+		return errors.New(transport.CronCommandTooLong)
+	}
+	return nil
 }
 
 // listCronJobsFor reads the proven user's crontab into resp.
@@ -72,7 +157,79 @@ func listCronJobsFor(username string, resp *ListCronJobsResponse) error {
 		resp.Jobs = []CronJob{}
 	}
 	resp.Version = cronVersion(content)
+	markCronOutside(username, content, resp)
 	return nil
+}
+
+// markCronOutside marks the tasks CelikPanel did not make (enabled or paused)
+// and lists the other lines it did not make (site_crontab_record.go). The
+// rows of parseCrontab follow the task lines in order, so each row is marked
+// by its own line: of two identical lines, the one the record accounts for
+// stays unmarked and only the other is marked.
+func markCronOutside(username, content string, resp *ListCronJobsResponse) {
+	classes := cronClassifyLines(username, content)
+	row := 0
+	for _, class := range classes {
+		if _, _, isJob := cronJobText(class.Line); isJob {
+			if class.Outside && row < len(resp.Jobs) {
+				resp.Jobs[row].OutsidePanel = true
+			}
+			row++
+			continue
+		}
+		if class.Outside {
+			resp.OtherLines = append(resp.OtherLines, transport.CronOtherLine{ID: cronOtherLineID(class.Line), Line: class.Line})
+		}
+	}
+	for _, class := range classes {
+		if class.Outside {
+			resp.OutsideLines++
+		}
+	}
+}
+
+// cronOtherLineID names a line that is not a task by its exact bytes; it
+// cannot equal a task's ID for the same text.
+func cronOtherLineID(line string) string {
+	return generateCronID("other:" + line)
+}
+
+// cronOutsideLineID is the ID a list shows for a line not made in
+// CelikPanel: a task's ID, or the other line's.
+func cronOutsideLineID(line string) string {
+	if text, _, isJob := cronJobText(line); isJob {
+		return generateCronID(text)
+	}
+	return cronOtherLineID(line)
+}
+
+// cronOutsideOtherLine finds the line with this ID among the lines not made
+// in CelikPanel that are not tasks. Identical lines are one line twice:
+// removing either leaves the same crontab, so the last is removed.
+func cronOutsideOtherLine(username, content string, lines []string, id string) (int, error) {
+	allowed := false
+	for _, line := range cronOutsideLines(username, content) {
+		if _, _, isJob := cronJobText(line); !isJob && cronOtherLineID(line) == id {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return -1, fmt.Errorf("cron line not found: %s", id)
+	}
+	var found []int
+	for i, line := range lines {
+		if !cronRecordedLine(line) || cronOtherLineID(line) != id {
+			continue
+		}
+		if _, _, isJob := cronJobText(line); isJob {
+			continue
+		}
+		found = append(found, i)
+	}
+	if len(found) == 0 {
+		return -1, fmt.Errorf("cron line not found: %s", id)
+	}
+	return found[len(found)-1], nil
 }
 
 // AddCronJob adds a new cron job
@@ -81,10 +238,11 @@ func (a *Agent) AddCronJob(req *AddCronJobRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	if err := requireCronInstalled(); err != nil {
+	store, err := cronStoreFor(req.CronTenant, username)
+	if err != nil {
 		return err
 	}
-	if err := addCronJobFor(username, req); err != nil {
+	if err := addCronJobIn(store, username, req); err != nil {
 		return err
 	}
 	*resp = true
@@ -94,6 +252,10 @@ func (a *Agent) AddCronJob(req *AddCronJobRequest, resp *bool) error {
 // addCronJobFor appends one job to the proven user's crontab.
 // addCronJobFor, kanıtlanmış kullanıcının crontab'ına bir görev ekler.
 func addCronJobFor(username string, req *AddCronJobRequest) error {
+	return addCronJobIn(crontabStore(username), username, req)
+}
+
+func addCronJobIn(store cronStore, username string, req *AddCronJobRequest) error {
 	if err := rejectCrontabInjection(map[string]string{
 		"schedule": req.Schedule,
 		"command":  req.Command,
@@ -106,13 +268,20 @@ func addCronJobFor(username string, req *AddCronJobRequest) error {
 	if !isValidCronSchedule(req.Schedule) {
 		return fmt.Errorf("invalid cron schedule: %s", req.Schedule)
 	}
+	if err := cronCommandFits(req.Command); err != nil {
+		return err
+	}
 
 	cronMu.Lock()
 	defer cronMu.Unlock()
+	store, err := store.resolved()
+	if err != nil {
+		return err
+	}
 
 	// The pre-image: never append to a crontab that was not read.
 	// Ön görüntü: okunmamış bir crontab'a asla ekleme yapılmaz.
-	existing, err := readCrontabForChange(username, req.Version)
+	existing, err := readForChange(store, req.Version)
 	if err != nil {
 		return err
 	}
@@ -122,7 +291,7 @@ func addCronJobFor(username string, req *AddCronJobRequest) error {
 	// not tell them apart.
 	// Aynı zamanlama ve komut ikinci kez eklenmez: komutu iki kez çalıştırır ve
 	// iki satır tek kimliği paylaşır.
-	wanted := strings.Join(strings.Fields(req.Schedule+" "+req.Command), " ")
+	wanted := strings.Join(sitecron.SplitFields(req.Schedule+" "+req.Command), " ")
 	for _, job := range parseCrontab(existing) {
 		if job.Schedule+" "+job.Command == wanted {
 			return errors.New(transport.CronJobDuplicate)
@@ -137,14 +306,19 @@ func addCronJobFor(username string, req *AddCronJobRequest) error {
 		newEntry = fmt.Sprintf("%s %s", req.Schedule, req.Command)
 	}
 
-	// Append new entry
-	newCrontab := existing
+	// Append new entry (the undo's paused notes are not written back: fix
+	// round 4, N7)
+	newCrontab := withoutCronPausedNotes(existing)
 	if newCrontab != "" && !strings.HasSuffix(newCrontab, "\n") {
 		newCrontab += "\n"
 	}
 	newCrontab += newEntry + "\n"
 
-	return setCrontab(username, withSiteCronMailto(username, newCrontab))
+	written, header := newCrontab, []string(nil)
+	if store.crontab {
+		written, header = withSiteCronMailtoLines(username, newCrontab)
+	}
+	return store.write(existing, written, append(header, cronSplitLines(newEntry)...))
 }
 
 // UpdateCronJob updates an existing cron job
@@ -153,10 +327,11 @@ func (a *Agent) UpdateCronJob(req *UpdateCronJobRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	if err := requireCronInstalled(); err != nil {
+	store, err := cronStoreFor(req.CronTenant, username)
+	if err != nil {
 		return err
 	}
-	if err := updateCronJobFor(username, req); err != nil {
+	if err := updateCronJobIn(store, username, req); err != nil {
 		return err
 	}
 	*resp = true
@@ -166,6 +341,10 @@ func (a *Agent) UpdateCronJob(req *UpdateCronJobRequest, resp *bool) error {
 // updateCronJobFor rewrites one job in the proven user's crontab.
 // updateCronJobFor, kanıtlanmış kullanıcının crontab'ında bir görevi yeniden yazar.
 func updateCronJobFor(username string, req *UpdateCronJobRequest) error {
+	return updateCronJobIn(crontabStore(username), username, req)
+}
+
+func updateCronJobIn(store cronStore, username string, req *UpdateCronJobRequest) error {
 	if err := rejectCrontabInjection(map[string]string{
 		"schedule": req.Schedule,
 		"command":  req.Command,
@@ -178,15 +357,25 @@ func updateCronJobFor(username string, req *UpdateCronJobRequest) error {
 	if !isValidCronSchedule(req.Schedule) {
 		return fmt.Errorf("invalid cron schedule: %s", req.Schedule)
 	}
+	if err := cronCommandFits(req.Command); err != nil {
+		return err
+	}
 
 	cronMu.Lock()
 	defer cronMu.Unlock()
-
-	existing, err := readCrontabForChange(username, req.Version)
+	store, err := store.resolved()
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(existing, "\n")
+
+	existing, err := readForChange(store, req.Version)
+	if err != nil {
+		return err
+	}
+	// The undo's paused notes are not written back (fix round 4, N7): a
+	// resumed task keeps none, and the description above one stays the
+	// task's.
+	lines := strings.Split(withoutCronPausedNotes(existing), "\n")
 
 	// The job is the one line whose own text is this ID, enabled or disabled.
 	// Nothing else in the crontab is rewritten.
@@ -194,6 +383,13 @@ func updateCronJobFor(username string, req *UpdateCronJobRequest) error {
 	index, err := cronJobLine(lines, req.ID)
 	if err != nil {
 		return err
+	}
+	// S4 R1, second fix round (B9): a line not made in CelikPanel is not
+	// edited or enabled, whoever asks (the screen offers neither): editing
+	// it would make it CelikPanel's. The administrator keeps it first
+	// (KeepCronLineV1); anyone may delete it.
+	if cronLineOutsideAt(username, existing, lines, index) {
+		return errors.New(transport.CronJobOutsidePanel)
 	}
 	wanted := strings.Join(strings.Fields(req.Schedule+" "+req.Command), " ")
 	for i, line := range lines {
@@ -223,7 +419,11 @@ func updateCronJobFor(username string, req *UpdateCronJobRequest) error {
 		lines = append(lines[:index], append([]string{"# " + req.Comment}, lines[index:]...)...)
 	}
 
-	return setCrontab(username, withSiteCronMailto(username, strings.Join(lines, "\n")))
+	written, header := strings.Join(lines, "\n"), []string(nil)
+	if store.crontab {
+		written, header = withSiteCronMailtoLines(username, written)
+	}
+	return store.write(existing, written, append(header, newLine))
 }
 
 // DeleteCronJob deletes a cron job
@@ -232,10 +432,11 @@ func (a *Agent) DeleteCronJob(req *DeleteCronJobRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	if err := requireCronInstalled(); err != nil {
+	store, err := cronStoreFor(req.CronTenant, username)
+	if err != nil {
 		return err
 	}
-	if err := deleteCronJobFor(username, req); err != nil {
+	if err := deleteCronJobIn(store, username, req); err != nil {
 		return err
 	}
 	*resp = true
@@ -245,14 +446,22 @@ func (a *Agent) DeleteCronJob(req *DeleteCronJobRequest, resp *bool) error {
 // deleteCronJobFor removes one job from the proven user's crontab.
 // deleteCronJobFor, kanıtlanmış kullanıcının crontab'ından bir görevi çıkarır.
 func deleteCronJobFor(username string, req *DeleteCronJobRequest) error {
+	return deleteCronJobIn(crontabStore(username), username, req)
+}
+
+func deleteCronJobIn(store cronStore, username string, req *DeleteCronJobRequest) error {
 	cronMu.Lock()
 	defer cronMu.Unlock()
-
-	existing, err := readCrontabForChange(username, req.Version)
+	store, err := store.resolved()
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(existing, "\n")
+
+	existing, err := readForChange(store, req.Version)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(withoutCronPausedNotes(existing), "\n") // fix round 4, N7: not written back
 
 	// Exactly the job's own line goes, enabled or disabled. The line above it
 	// stays whatever it is: it may be the owner's comment or another, disabled
@@ -262,21 +471,40 @@ func deleteCronJobFor(username string, req *DeleteCronJobRequest) error {
 	// Yalnız görevin kendi satırı gider. Üstündeki satır ne ise kalır: sahibin
 	// yorumu ya da başka, devre dışı bir görev olabilir.
 	index, err := cronJobLine(lines, req.ID)
-	if err != nil {
+	if err != nil && err.Error() == transport.CronJobAmbiguous {
+		// S4 R1 fix round: the same line standing twice, byte for byte (a
+		// task and a copy planted beside it), is one line twice: removing
+		// either leaves the same crontab, so the last one goes.
+		if last, identical := cronIdenticalJobLines(lines, req.ID); identical {
+			index, err = last, nil
+		}
+	}
+	if err != nil && !store.crontab {
 		return err
+	}
+	if err != nil {
+		// A line not made in CelikPanel that is not a task (an @reboot line,
+		// an environment setting) is removed by its own ID, the way a task is.
+		other, otherErr := cronOutsideOtherLine(username, existing, lines, req.ID)
+		if otherErr != nil {
+			return err
+		}
+		index = other
 	}
 	lines = append(lines[:index], lines[index+1:]...)
 
-	return setCrontab(username, strings.Join(lines, "\n"))
+	return store.write(existing, strings.Join(lines, "\n"), nil)
 }
 
 // cronJobText returns the job a crontab line holds: the line itself, or for a
 // job the Panel disabled the text after `# DISABLED:`. A blank line, an
-// environment assignment and an ordinary comment are not jobs.
+// environment assignment and an ordinary comment are not jobs. Only blanks
+// and tabs are trimmed (S4 R1 fix round): a trailing carriage return is part
+// of the line cron runs, so such a line is a different task with its own ID.
 // cronJobText, bir crontab satırının tuttuğu görevi döndürür: satırın kendisi
 // ya da Panel'in devre dışı bıraktığı görevde `# DISABLED:` sonrasındaki metin.
 func cronJobText(line string) (text string, disabled, ok bool) {
-	trimmed := strings.TrimSpace(line)
+	trimmed := strings.Trim(line, " \t")
 	if trimmed == "" {
 		return "", false, false
 	}
@@ -285,7 +513,10 @@ func cronJobText(line string) (text string, disabled, ok bool) {
 		if !isDisabled {
 			return "", false, false
 		}
-		trimmed, disabled = strings.TrimSpace(rest), true
+		trimmed, disabled = strings.Trim(rest, " \t"), true
+	}
+	if strings.TrimSpace(trimmed) == "" {
+		return "", false, false
 	}
 	if parseCronLine(trimmed) == nil {
 		return "", false, false
@@ -318,6 +549,43 @@ func cronJobLine(lines []string, id string) (int, error) {
 	return found, nil
 }
 
+// cronLineOutsideAt: the line at index is one CelikPanel does not account
+// for (site_crontab_record.go).
+func cronLineOutsideAt(username, content string, lines []string, index int) bool {
+	classes := cronClassifyLines(username, content)
+	recorded := 0
+	for i, line := range lines {
+		if !cronRecordedLine(line) {
+			continue
+		}
+		if i == index {
+			return recorded < len(classes) && classes[recorded].Outside
+		}
+		recorded++
+	}
+	return false
+}
+
+// cronIdenticalJobLines: every line that is the job with this ID has the same
+// bytes; it returns the last of them.
+func cronIdenticalJobLines(lines []string, id string) (int, bool) {
+	last, first := -1, ""
+	for i, line := range lines {
+		text, _, ok := cronJobText(line)
+		if !ok || generateCronID(text) != id {
+			continue
+		}
+		if last >= 0 && line != first {
+			return -1, false
+		}
+		if last < 0 {
+			first = line
+		}
+		last = i
+	}
+	return last, last >= 0
+}
+
 // cronPlainCommentAt reports whether the line is an ordinary comment: not a
 // blank line, not a job and not a job the Panel disabled.
 // cronPlainCommentAt, satırın sıradan bir yorum olup olmadığını bildirir.
@@ -335,14 +603,48 @@ func cronPlainCommentAt(lines []string, index int) bool {
 
 // Helper functions
 
+// cronPausedNote is the one fixed comment the undo of a site's move writes
+// above a task it puts back paused because its timer was switched off on the
+// server (alpha.150 fix round 4, N7). The panel's own crontab reader drops
+// it - it never becomes a task's description and never pushes one out - and
+// every save on the Scheduled tasks screen leaves it out, so it does not stay
+// once the task is resumed there and does not pile up over move and undo.
+// The screen shows such a task with its ordinary "paused" state.
+const cronPausedNote = "# CelikPanel: the task below stays paused, as its timer was switched off on the server."
+
+// withoutCronPausedNotes is the content without cronPausedNote lines (the
+// rest byte for byte).
+func withoutCronPausedNotes(content string) string {
+	if !strings.Contains(content, cronPausedNote) {
+		return content
+	}
+	lines := strings.Split(content, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		if line != cronPausedNote {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
+
 func parseCrontab(content string) []CronJob {
 	var jobs []CronJob
 	lines := strings.Split(content, "\n")
 	var currentComment string
 
 	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
+		// Blanks and tabs only: a carriage return stays part of the line, as
+		// in cronJobText (S4 R1 fix round).
+		trimmed := strings.Trim(line, " \t")
+		if strings.TrimSpace(trimmed) == "" {
+			continue
+		}
+
+		// The undo's fixed note above a task it put back paused (fix round
+		// 4, N7): not a description, and the description above it stays the
+		// task's.
+		if line == cronPausedNote {
 			continue
 		}
 
@@ -387,8 +689,9 @@ func parseCrontab(content string) []CronJob {
 
 func parseCronLine(line string) []string {
 	// Cron format: min hour dom month dow command
-	// Need to extract first 5 fields and the rest is command
-	fields := strings.Fields(line)
+	// Need to extract first 5 fields and the rest is command. Fields are
+	// split at ASCII spaces and tabs only, as cron splits them.
+	fields := sitecron.SplitFields(line)
 	if len(fields) < 6 {
 		return nil
 	}
@@ -508,7 +811,13 @@ func rejectCrontabInjection(fields map[string]string) error {
 }
 
 func isValidCronSchedule(schedule string) bool {
-	fields := strings.Fields(schedule)
+	// Only ASCII spaces and tabs separate fields, as in cron (fix round): a
+	// no-break space or another Unicode blank is part of a field, so the
+	// field is refused here exactly as crontab would refuse the line.
+	if strings.ContainsAny(schedule, "\r\n\x00") {
+		return false
+	}
+	fields := sitecron.SplitFields(schedule)
 	if len(fields) != 5 {
 		return false
 	}
@@ -656,7 +965,12 @@ func cronVersion(content string) string {
 // istek hangi crontab'dan kurulduğunu söylemezse ya da o artık sunucudaki
 // crontab değilse reddeder.
 func readCrontabForChange(username, version string) (string, error) {
-	existing, err := readCrontab(username)
+	return readForChange(crontabStore(username), version)
+}
+
+// readForChange is readCrontabForChange for any store.
+func readForChange(store cronStore, version string) (string, error) {
+	existing, err := store.read()
 	if err != nil {
 		return "", err
 	}
@@ -722,4 +1036,51 @@ var cronInstallCrontab = func(username, content string) error {
 		return fmt.Errorf("crontab: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// KeepCronLineV1 is the administrator's Keep on a line not made in
+// CelikPanel (S4 R1 fix round, 21 Nov 2026): the line is added to CelikPanel's
+// record of the site's crontab, so it is no longer listed or marked. The
+// crontab itself is not changed. The Panel offers it to the administrator
+// only; a customer may only delete such a line.
+// Yöneticinin "Kalsın"ı: satır kayda eklenir; crontab değişmez.
+func (a *Agent) KeepCronLineV1(req *transport.KeepCronLineRequest, resp *bool) error {
+	username, err := cronTenantUser(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	// A moved site's task file is root's own: it has no line to keep.
+	if _, moved, err := movedSiteTaskTarget(req.CronTenant, username); err != nil {
+		return err
+	} else if moved {
+		return fmt.Errorf("cron line not found: %s", req.ID)
+	}
+	if err := requireCronInstalled(); err != nil {
+		return err
+	}
+	if err := keepCronLineFor(username, req.ID, req.Version); err != nil {
+		return err
+	}
+	*resp = true
+	return nil
+}
+
+// keepCronLineFor adds the first line not made in CelikPanel with this ID to
+// the record of the crontab read at version.
+func keepCronLineFor(username, id, version string) error {
+	if !validSiteCrontabRecordName(username) {
+		return errors.New("not a site account name")
+	}
+	cronMu.Lock()
+	defer cronMu.Unlock()
+	existing, err := readCrontabForChange(username, version)
+	if err != nil {
+		return err
+	}
+	for _, line := range cronOutsideLines(username, existing) {
+		if cronOutsideLineID(line) == id {
+			return writeSiteCrontabRecord(username, siteCrontabRecordAfter(username, existing, existing, []string{line}))
+		}
+	}
+	return fmt.Errorf("cron line not found: %s", id)
 }

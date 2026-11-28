@@ -37,16 +37,30 @@ import (
 
 var systemdUserMode = os.Getenv("CELIKPANEL_SYSTEMD_USER") == "1"
 
-const appUnitMutationLockStripes = 256
+// perIDMutex holds one mutex per id, made on first use (S4 R2a second fix
+// round, review B10): a program's or a site's lock is its own, never shared
+// with another id that happens to fall in the same stripe, so a long step of
+// one program (the move's restart and start wait) holds only that program's
+// changes, never another site's. A mutex is a few bytes; ids are bounded by
+// the panel's own rows.
+type perIDMutex struct{ locks sync.Map }
 
-var appUnitMutationLocks [appUnitMutationLockStripes]sync.Mutex
+func (p *perIDMutex) of(id int) *sync.Mutex {
+	if m, ok := p.locks.Load(id); ok {
+		return m.(*sync.Mutex)
+	}
+	m, _ := p.locks.LoadOrStore(id, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+var appUnitMutationLocks perIDMutex
 
 // net/rpc cannot cancel a method that was already dispatched. If the panel
 // times out and starts compensation, the original method may therefore still
 // be running. Serializing mutations for the same site makes the compensation
 // deterministically run after that original method, rather than racing it.
 func lockAppUnitMutation(siteID int) func() {
-	lock := &appUnitMutationLocks[siteID%appUnitMutationLockStripes]
+	lock := appUnitMutationLocks.of(siteID)
 	lock.Lock()
 	return lock.Unlock
 }
@@ -320,6 +334,10 @@ func (a *Agent) ApplyAppUnit(req *AppApplyRequest, resp *AppApplyResponse) error
 			return nil
 		}
 		file.Body = plan.body
+		if plan.params.InSlice {
+			// S4 R2a: the site's slice is in place before the unit names it.
+			ensureSiteSlice(siteSliceFor(req.Slice, req.SiteID))
+		}
 		if plan.move {
 			wasServing = nodeSiteServing(name+".service", req.Port)
 		}
@@ -506,6 +524,11 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 		// A sandboxed unit stops being restarted after five starts in five
 		// minutes (alpha.127); a start pressed afterwards is a new attempt.
 		_, _ = appUnitSystemctl(systemctlArgs("reset-failed", name)...)
+		// alpha.149 (lab O2): a program that does not run starts inside its
+		// site's limits (site_slice_start.go); a running one is not moved.
+		if req.Slice != nil && req.Slice.SiteID == req.SiteID {
+			siteUnitIntoSliceBeforeStart(name, req.Slice)
+		}
 	}
 	if out, err := exec.Command("systemctl", systemctlArgs(req.Action, name)...).CombinedOutput(); err != nil {
 		resp.Error = fmt.Sprintf("%v: %s", err, strings.TrimSpace(string(out)))

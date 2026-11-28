@@ -69,9 +69,12 @@ type monitoringProblem struct {
 	Severity string `json:"severity"`
 	// Actor: administrator (acts in the panel) or server_owner (acts on the
 	// server; the panel cannot do it for them).
-	Actor      string                  `json:"actor"`
-	Subject    string                  `json:"subject,omitempty"`
-	Name       string                  `json:"name,omitempty"`
+	Actor   string `json:"actor"`
+	Subject string `json:"subject,omitempty"`
+	Name    string `json:"name,omitempty"`
+	// Reason (alpha.149, database_limits_unapplied): the stored reason as a
+	// code the screen words; the journal holds the detail.
+	Reason     string                  `json:"reason,omitempty"`
 	Unit       string                  `json:"unit,omitempty"`
 	Value      float64                 `json:"value"`
 	Since      string                  `json:"since,omitempty"`
@@ -82,6 +85,15 @@ type monitoringProblem struct {
 	// (Maintenance; deletion_holding.go). Absent when there is nothing.
 	HoldingCount int   `json:"holding_count,omitempty"`
 	HoldingBytes int64 `json:"holding_bytes,omitempty"`
+	// DomainID (alpha.150, site_auto_move_failed only): the site's domain,
+	// for its Try again (the site's own move, POST
+	// /api/v1/domains/{id}/site-limits/move).
+	DomainID int `json:"domain_id,omitempty"`
+	// Part and PutBack (alpha.150 fix round G5, site_auto_move_failed only):
+	// which part of the move ended it and whether that part put the site
+	// back as it was, so that the words say only what is known.
+	Part    string `json:"part,omitempty"`
+	PutBack bool   `json:"put_back,omitempty"`
 }
 
 type monitoringUnknown struct {
@@ -96,6 +108,10 @@ type monitoringProblemsReport struct {
 	CheckedAt string              `json:"checked_at"`
 	Problems  []monitoringProblem `json:"problems"`
 	Unknown   []monitoringUnknown `json:"unknown"`
+	// SiteMoveProgress (alpha.150, D-048): while the panel moves sites into
+	// their limits by itself, how many of this run are settled. Not a
+	// problem (nobody acts, no alert): the screen shows one calm line.
+	SiteMoveProgress *siteAutoMoveProgress `json:"site_move_progress,omitempty"`
 }
 
 var problemKindOrder = map[string]int{
@@ -127,6 +143,72 @@ var problemKindOrder = map[string]int{
 	"webmail_address_refused": 20,
 	// alpha.145: webmail's configuration that still cannot send.
 	"webmail_cannot_send": 21,
+	// S4 R1: the tools' accounts and the stock PHP-FPM pool.
+	"tool_account_failed":       22,
+	"tool_account_owner_config": 23,
+	"stock_pool_in_use":         24,
+	"stock_pool_owner_changed":  25,
+	// S4 R1: jobs a site's own code can make.
+	"site_crontab_outside":  26,
+	"site_at_jobs":          27,
+	"at_allow_lists_sites":  28,
+	"at_directory_accounts": 29,
+	"at_not_closed":         30,
+	// S4 R1 fix round.
+	"tool_down":                 31,
+	"stock_pool_not_put_back":   32,
+	"stock_pool_failed":         33,
+	"stock_pool_unknown":        34,
+	"stock_pool_owner_restored": 35,
+	"at_owner_removed":          36,
+	"site_crontab_unreadable":   37,
+	// alpha.145 lab, D1: a server change whose end the panel could not
+	// record; every other server change waits for it.
+	"service_operation_unsettled": 38,
+	// S4 R2a: a site that keeps reaching its limits; disk limits counted
+	// but not enforced (site_limits_view.go).
+	"site_memory_repeated": 39,
+	"site_tasks_repeated":  40,
+	"disk_limits_counted":  41,
+	// S4 R2a: sites whose programs still run outside their limits (a to-do of
+	// alpha.148 and alpha.149). Since alpha.150 they are moved by themselves
+	// (D-048) and no line is made; the kind stays known for an alert an
+	// earlier release opened.
+	"site_programs_outside": 42,
+	// S4 R2a review: this host cannot enforce a site's limits at all.
+	"site_limits_unsupported": 43,
+	// S4 R2a second fix round: a change of limits that did not reach every
+	// site; a default memory limit fixed for the host's earlier memory.
+	"site_limits_unapplied": 44,
+	"site_memory_default":   45,
+	// S4 R2a third fix round: a move whose put-back did not complete (a
+	// program may be stopped; no site is moved until it is settled).
+	"site_move_kept": 46,
+	// alpha.149: database users the database limits did not reach.
+	"database_limits_unapplied": 47,
+	// alpha.150 (D-048): a site whose move into its limits (the panel's own,
+	// or the administrator's Try again) did not bring it inside
+	// (site_auto_move.go). It replaces the to-do of sites outside their
+	// limits: those are moved by themselves.
+	"site_auto_move_failed": 48,
+	// S4 R2b: cron.allow, crontabs that came back, lingering (site_tasks.go).
+	"cron_allow_lists_sites": 49,
+	"cron_not_closed":        50,
+	"cron_owner_removed":     51,
+	"site_crontab_returned":  52,
+	"site_lingering":         53,
+	"linger_owner_removed":   54,
+	"linger_not_closed":      55,
+	// S4 R2b fix round: a crontab the site's own code can have made; moved
+	// sites whose timers are held for want of their limits file.
+	"site_crontab_by_site": 56,
+	"site_tasks_held":      57,
+	// S4 R2b second fix round: site accounts whose own service manager can
+	// still start at an SFTP login.
+	"site_user_manager_open": 58,
+	// alpha.150 fix round G2: the worker that moves sites into their limits
+	// has not been able to read the sites for an hour.
+	"site_auto_move_unread": 59,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -185,6 +267,10 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// Security release (20 November 2026): names and Node.js ports an
 	// existing installation holds that the one name rule refuses today.
 	add(p.namespaceProblems(ctx))
+	// S4 R1: what the side doors step left for someone (side_doors.go).
+	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
+	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
+	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other
 	// accounts, from the last round (postgresql_public_access.go).
 	add(pgPublicProblems(ctx, db), nil)
@@ -197,6 +283,17 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// alpha.144: webmail's address that still gives out plugin files
 	// (webmail_address_problem.go).
 	add(p.webmailAddressProblems(ctx), nil)
+	// alpha.145 lab, D1: a server change whose end this panel process could
+	// not record (service_operation_settle.go).
+	add(p.serviceOperationUnsettledProblems(ctx), nil)
+	// S4 R2a: the sites' limits and the disk's (site_limits_view.go).
+	add(p.siteLimitProblems(ctx, now), nil)
+	add(diskEnforcementProblems(p.setting(ctx, settingHostingProjectQuota)), nil)
+	// alpha.149: database users a plan's database limits did not reach
+	// (database_limits_problems.go).
+	add(p.databaseLimitsProblems(ctx), nil)
+	// alpha.150 (D-048): the panel moving sites into their limits by itself.
+	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {
 		a, b := report.Problems[i], report.Problems[j]
 		if (a.Severity == "critical") != (b.Severity == "critical") {

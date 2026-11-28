@@ -1,6 +1,6 @@
 # CelikPanel Roadmap
 
-*Last updated: November 23, 2026 · [Türkçe](ROADMAP.tr.md)*
+*Last updated: November 25, 2026 · [Türkçe](ROADMAP.tr.md)*
 
 ---
 
@@ -76,17 +76,34 @@ back, it moves to the next one and is written down here.
 
 ### Where we are
 
-- **Latest release:** v0.1.0-alpha.146 (row 69), published on 23 November
-  2026, the new public website as its own small release: nothing in the
-  panel's or the agent's code changes, no schema change (stays 81). The
-  site is a datasheet in Turkish and English, with a changelog by version
-  from alpha.141 and a known-problems page with numbered cases and how to
-  report a problem. One lab run (23 November 2026): no hard failure (both
-  test servers updated through the panel's own page; the new site checked
-  in both languages at desktop and phone width); the member sign-in pages
-  were checked read-only on the live site at publication; not checked: a
-  fresh install with the page's command, nothing on Arch Linux
-  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.146.md)).
+- **Latest release:** v0.1.0-alpha.150 (row 73), published on 28 November
+  2026: a security release with corrections. Customer separation R2b: a site's scheduled tasks run as
+  native systemd timers inside the site's own limits and under the mail
+  block, and a site's account can no longer install its own crontab, switch
+  lingering on for itself or start its own service manager at an SFTP login.
+  After the owner's order of 27 November 2026 (D-048) every site goes inside
+  its limits by itself after the update, its tasks first and then its
+  running programs (each restarted once), one site at a time; the buttons
+  of alpha.148 and alpha.149 are gone, and an action is offered only next to
+  a site that could not be moved. A restart of the server during an update
+  to this release no longer leaves the update unfinished. Small corrections
+  of the update page, a refusal's heading and a database deletion's answer.
+  No schema change (stays 81). One lab run (28 November 2026, a Debian 13
+  and an Ubuntu 24.04 lab server, both started from alpha.149 with sites
+  whose programs and scheduled tasks ran outside their limits, and updated
+  several times through the panel's own page): the update restarted no
+  site's program; the moves began about five minutes after the updated
+  panel had started, one site at a time, each running program restarted
+  once and back within seconds, and a second update moved nothing;
+  scheduled tasks ran every minute across the updates and with the agent or
+  the panel stopped, none missed and none run twice; a failed update and a
+  killed updater returned by themselves; what the lab met is in the release
+  notes' known limits
+  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.150.md)).
+- **The owner's decisions of 23 November 2026 about the product:** the
+  public site and the release notes state what the product is and does,
+  never open internal questions or process, and product limits in plain
+  words; the licence terms as amended in D-047 (`docs/DECISIONS.md`).
 - **The owner on the website, 23 November 2026:** he approved the datasheet
   design and said "yayınla" (publish); he asked for a bug-report section in
   which a fixed problem is shown as fixed, and for a changelog by version.
@@ -101,7 +118,10 @@ back, it moves to the next one and is written down here.
   (PR #353) are built and reviewed on their branches and go out one by one,
   each as its own release after its independent reviews and its own lab
   run, each explained to the owner in plain words (he installs every update
-  himself); R3 and R4 are designed and not built. One list of known security
+  himself); R3 and R4 are designed and not built. R1 is published in
+  alpha.147; R2a is published in alpha.148; alpha.149, a fix round, is published; R2b (PR #353),
+  joined in the release PR #376 with the automatic move of D-048, is
+  published in alpha.150. One list of known security
   gaps before the first beta is kept below ("The plan after alpha.145").
 - **The owner's servers:** Frankfurt and Boston ran alpha.144 at the last
   read-only check (22 November 2026). Only the owner updates them, from the
@@ -117,7 +137,17 @@ back, it moves to the next one and is written down here.
   alpha.145 had one lab run on the same pair (23 November 2026): no hard
   failure; the limit it met is kept as a known limit. alpha.146 (the
   website) had one lab run on the same pair (23 November 2026): no hard
-  failure.
+  failure. alpha.147 had one lab run on the same pair (24 November 2026):
+  no hard failure; what it met is kept as known limits. alpha.148 had one
+  lab run on the same pair (25 November 2026): the limits, the move and the
+  sign-in cookie fixes worked; what it met is kept as known limits.
+  alpha.149 had one lab run on the same pair (26 November 2026): the
+  updates, the return of a failed update, the database refusals and limits
+  and the move worked; what it met is kept as known limits.
+  alpha.150 had one lab run on the same pair (28 November 2026): the
+  updates, every site's move into its limits by itself, the scheduled tasks
+  across updates and stops, and the return of a failed update worked; what
+  it met is kept as known limits.
   alpha.141's findings are in
   the carried-over list; a PostgreSQL server with SQL_ASCII
   templates is still not checked (no lab server has one). What no run
@@ -380,6 +410,133 @@ sending on the Ubuntu server (no mail service there), the Webmail card while it 
 wait on the slow-backup path, the screen of the "could not be rewritten" line, the reinstall proof,
 the Undo window's "not known" outcome, Arch Linux. No P0 item is closed.
 
+**alpha.147 — Customer separation R1; longer changes no longer left "in progress"; prepared for per-site limits (Published 24 November 2026)**
+The release PR is PR #348 (`security/s4-r1-side-doors`), with PR #358 (forward compatibility for the
+site slices) and PR #366 (the stuck-operation fix) merged into it; R1 went through four independent
+reviews, the other two through two each. See row 70.
+1. Security, customer separation R1: phpMyAdmin, phpPgAdmin and webmail run under their own system
+   accounts (`celikpanel-<tool>`, own PHP-FPM pool, own data folder), moved by the panel's side doors
+   step after its first start by the verified Manage-window move, put back on failure; webmail's tree
+   closed to every site account, its account through one access-control-list entry (no file system
+   with access-control lists: webmail stays on the web account and Problems now says why); `at`
+   closed to site accounts by an `/etc/at.allow` CelikPanel writes where none exists; crontab lines
+   made outside the panel marked, the agent refusing to edit or enable them until kept; the
+   distribution's `www` pool switched off only when untouched, beside another pool, and unused by
+   anything a web server loads (other web servers and Apache's `.htaccess` overrides keep it on);
+   the owner's undo stands, with one "close it again" action each. Debian and Ubuntu; on Arch Linux
+   the tools and the pool stay as they were.
+2. Correction (PR #366): a longer change whose end the panel could not record is settled by the
+   running panel itself (a webmail update or address only read, an interrupted install run once more
+   from its start); one late answer no longer stops a change; what cannot be settled is named with
+   the agent check and the panel restart.
+3. Under the hood (PR #358): this release is a safe one to come back to from the release that brings
+   per-site limits (the mail-block helper's place order, limits rows kept, a unit's slice line kept).
+
+Lab check: finished on 24 November 2026 on the Debian 13 and Ubuntu 24.04 pair, with no hard failure;
+what was checked, what was not and what the lab met are in the release notes. No P0 item is closed.
+
+**alpha.148 — Customer separation R2a: a site's programs inside limits of their own; sign-in cookies (Published 25 November 2026)**
+The release PR is PR #349 (`security/s4-r2a-site-slice`), on the published alpha.147; it went through
+three independent reviews and three fix rounds. PR #368 (sign-in cookies) is merged into it and is
+closed after publication. See row 71.
+1. Security, customer separation R2a: a site's programs (uploaded programs,
+   Python apps, the Node.js application, service apps, their install, build and deploy steps) run in
+   the site's own systemd slice `celiksite_<id>.slice`, whose memory (no swap), process and processor
+   limits bound them together; plan keys `site.memory_mb`, `site.tasks`, `site.cpu_percent` (default
+   512 processes, 200 %, memory the smaller of 3072 MB and 75 % of the host's, fixed at the first
+   start; a reseller bounded by the server's default); a running program stays where it runs until the
+   administrator's move (one restart per program, a journal that finishes or puts back an interrupted
+   move); a lowered limit below use is saved only with the list of sites it stops; "in force" is what
+   the kernel holds; the owner's slice edits and drop-ins kept (D-031), the slices working without the
+   panel (D-022).
+2. Database users: optional `db.statement_seconds` and `db.idle_in_transaction_seconds` (defaults the
+   user's session can change) and `db.temp_file_mb` (PostgreSQL). In this release they reach a site's
+   MariaDB users that exist when the limit is set; a user created later gets them at the next change
+   of the plan's database keys; they do not reach the PostgreSQL users of sites (lab and code,
+   25 November 2026).
+3. Not inside a site's limits in this release: its PHP-FPM pool (R3), its scheduled tasks and lingering
+   user managers (R2b), and programs that ran before the update until they are moved.
+4. Security, sign-in cookies (security lane A1, PR #368, merged into the release PR after two
+   independent reviews and two fix rounds): `__Host-` cookie names over HTTPS, so a website on another
+   host name under the same domain can no longer set, shadow or replace the panel's sign-in; a name
+   sent twice refused (a cookie another website set for the whole domain stays in the browser, ignored
+   by the panel); a signed-in browser's `/api/` request from another site refused;
+   "Log in as" then "Sign out", or a "Log in as" session ending any other way, leaves no operator
+   sign-in in the browser; the `/dbtool/` proxy passes on none of the panel's cookies or
+   `Authorization`; the sign-in page gives the reason for a sign-in sent twice and for a page opened
+   fresh with a sign-in from before the update; an administrator's pre-update session is carried over
+   on the update page, everyone else signs in once. Every service on the panel's own host name shares
+   its cookies, whatever the port.
+
+Lab check: finished on 25 November 2026 on the Debian 13 and Ubuntu 24.04 pair (lab label 156, head
+`83d6e043c`); what was checked, what was not and what the lab met are in the release notes. Work that
+follows from it: the database limits for the PostgreSQL users of sites and for users created after a
+plan's limit was set; the move saying truthfully when a program is not running after it was put back;
+the card's and the move window's reasons in the page's language; the sign-in reason for pages that were
+open during an update. No P0 item is closed.
+
+**alpha.149 — The agent refuses the database server's administrator accounts; database limits reach PostgreSQL; the move says what is true (Published 26 November 2026)**
+A fix round on the published alpha.148, no new feature: three lanes joined with merge commits into the
+release PR (`release/v0.1.0-alpha.149`): PR #372 (`fix/a149-agent-wait`), PR #371 (`fix/a149-limits`)
+and PR #370 (`fix/a149-db-limits`), each after its own independent reviews and fix rounds; the three
+PRs are closed after publication. See row 72.
+1. Security (an older finding, closed here): no agent call changes a database account the panel names
+   (password, lock, drop, revoke, limits, a database's owner as owner and recipient of objects) unless
+   the agent itself finds it ordinary, read before the write and again in the write's own transaction
+   (PostgreSQL) or compound statement (MariaDB 10.1+); `celikpanel_admin` is the one owner exception
+   while it holds no administrator rights; no agent call drops, empties, loads into, grants or opens a
+   system database; a MariaDB database is not made beside an account of the same name on another host.
+   A real boundary on PostgreSQL 16+; on MariaDB and PostgreSQL 15 or older a guard against mistakes.
+   A local MySQL in MariaDB's place is not managed (`unsupported_engine`). An added PostgreSQL user that
+   owns objects in a database owned by `celikpanel_admin` is not removed (`owns_objects`; no REASSIGN to
+   the panel's account; the administrator hands them over first).
+2. Database limits: one function for every path that creates a database user; PostgreSQL limits through
+   the narrow agent call `SetPostgreSQLRoleLimitsV1` on recorded, ordinary site roles; the owner's
+   values kept (the PostgreSQL connection limit included); outcomes by reason in Problems now (kind 47)
+   with Apply again and a bounded hourly round.
+3. Per-site limits: a put-back is verified (a program counts as running only after its start wait, in
+   place, listening when it had ports); the agent's start never waits for a customer's program (at most
+   four systemd calls under one 15 s bound); a status read settles kept records by reading only; one
+   deadline per press; a stopped program started from the panel starts in its slice; the Ubuntu 24.04
+   process-limit peak; the unapplied line by reason; no update during a move and no move during an
+   update (a stale update record stops refusing after 31 minutes).
+4. Updates: the five agent-start waits of the update and its recovery are about a minute (200 × 0.3 s,
+   300 × 0.2 s) instead of 10 to 14 s; the fail-closed result after the bound is unchanged.
+
+Lab check: finished on 26 November 2026 on the Debian 13 and Ubuntu 24.04 pair (lab labels 158 to 160,
+head `578b98e6f`); what was checked, what was not and what the lab met are in the release notes. No P0
+item is closed.
+
+**alpha.150 — Customer separation R2b: a site's scheduled tasks inside its limits; every site inside its limits by itself; an update that survives a restart (Published 28 November 2026)**
+A security release with corrections on the published alpha.149, joined in the release PR #376
+(`release/v0.1.0-alpha.150`): PR #374 (`fix/a150-reboot-finalize`) and PR #353
+(`security/s4-r2b-tasks`) with merge commits, then the automatic move (D-048) built on the joined
+branch; each part after its own independent reviews and fix rounds. PRs #353 and #374 are closed after
+publication. See row 73.
+1. Security, R2b: a site's crontab becomes `celikcron-<id>-<n>` timer and service pairs in the site's
+   slice under the SMTP block (`NoNewPrivileges=yes`, held without the slice file), moved under the
+   one move record (version 3, a tasks part) with a journaled put-back and undo, never both cron and
+   timers, at most four systemd calls at the agent's start; `/etc/cron.allow` (the owner's own file
+   kept), the polkit lingering rule and `user@<uid>.service` masks close the last doors for a site's
+   own jobs; the submission exception for the sites' programs and tasks only where the submission
+   service is CelikPanel's own.
+2. The automatic move (owner, 27 November 2026; D-048): a panel worker moves every site still outside
+   its limits, tasks then programs, one at a time, once per site per version; its gate is the agent's
+   refusal while any release-transaction marker exists, the server's change lock, the agent's update
+   record and a five-minute first wait; a failed site is one Problems now line with Try again and is
+   not tried again by itself (also across versions); the update stays possible during a run; the
+   "Move into the limits" and "Move all" buttons are removed.
+3. Updates: the boot record `service-states.boot-id` lets the update, its pending completion and its
+   pending return accept the firewall restore of a real boot (same rule in the three scripts), and
+   skip a saved process comparison after a restart; a killed updater's record says whether its
+   transaction began.
+4. Corrections: the update page after an update refused before it started; the administrator heading
+   of a refusal; a database deletion whose users were refused; the move's answer in one plain word.
+
+Lab check: finished on 28 November 2026 on the Debian 13 and Ubuntu 24.04 pair (lab labels 161 to 174,
+the last at head `262bae383`); what was checked, what was not and what the lab met are in the release
+notes. No P0 item is closed.
+
 **The plan after alpha.145 (owner, 22 and 23 November 2026)**
 The owner asked on 22 November that no risky change be pushed to his servers, and on 23 November
 that the product have no known security hole and that the first beta come as soon as possible.
@@ -397,8 +554,23 @@ What follows has no promised release number or date.
 - **One list of known security gaps before the first beta (open).** The first beta ships with no
   known security gap; this list is closed or each item explained to the owner first. Each with
   where it is planned:
-  - the customer-separation slices R1, R2a, R2b — built, each planned as its own release; R3, R4 —
-    not scheduled (designed, not built);
+  - the customer-separation slices: R1 — published in alpha.147; R2a (PR #349) — published in
+    alpha.148; R2b (PR #353) — published in alpha.150 (joined in the release PR #376); R3, R4 —
+    designed, not built;
+  - existing sites inside their limits only after the administrator's press (no site was, on a
+    server where nobody pressed) — published in alpha.150 (D-048: every site by itself);
+  - the panel's agent changing a database administrator account, handing a removed user's objects to
+    an administrator owner or to the panel's own database account, or dropping a system database on the
+    panel's word — published in alpha.149
+    (PR #370, joined into the release PR);
+  - sign-in cookies a website on another host name under the same domain could set, shadow or
+    replace; the operator's sign-in left in the browser after "Log in as" and "Sign out" (or the
+    session ending any other way); the panel's sign-in passed to the database tools — published in
+    alpha.148 (PR #368, merged into PR #349);
+  - the cookie alone is not enough: a sign-in bound to more than its cookie, so that a service on the
+    panel's own host name (any port) cannot use or replace it — designed, not built;
+  - the database tools on an origin of their own, not sharing the panel's host name — designed, not
+    built;
   - the PostgreSQL server move with its owners' rights — lane open, not scheduled;
   - mail lookup files readable by other accounts — not scheduled;
   - the backup destination test (reaching a destination on someone's behalf) — not scheduled;
@@ -2790,6 +2962,10 @@ above and below stays open.
 | 67 | Release review of `v0.1.0-alpha.144`. **Published 2026-11-22 (release commit `99e65fc3d`; pre-release at 22:55:55Z; portal at about 22:59Z, public check 27/27).** A small release (owner, 22 November 2026: no risky change pushed to his servers; the sandbox slices R1, R2a and R2b, PRs #348, #349 and #353, wait for his approval and are not in it), one lane on the published alpha.143: `fix/a144-lab-corrections` (PR #355, the release PR), corrected after an independent read-only review. (1) Security: webmail's own address (`celikpanel-webmail-origin-<host>.conf`, root Roundcube's `public_html`, since alpha.110) gave out every non-PHP file of a plugin's folder (a plugin's `config.inc.php.bak`, a filled-in `config.inc.php.dist`, `.sql`, `.log`, `.ini`, `.yml`, `composer.json`) and ran every plugin's PHP file directly; Roundcube's `program/include` and `program/localization` were not reachable. Now PHP runs only for `= /index.php`; under `/plugins/`, `/skins/` and `/program/` only the static types Roundcube's pages load (and `.html` under `/skins/`) are served; dot-files and backup, dump, log and settings names are refused everywhere; everything else answers 404. The Agent rewrites CelikPanel's earlier form once at its first start, before RPC serving (write → `nginx -t` → reload, the earlier file put back byte for byte on failure); an owner-edited file is kept with `<file>.celikpanel-pending` beside it; a kept file or a rewrite put back (the file nginx's test named) is a Problems now line (`webmail_address_kept`, `webmail_address_refused`, read through `Agent.WebmailAddressFormsV1`) that goes by itself. The Unix-socket webmail server is not reachable from the network and is unchanged. (2) The alpha.143 lab's six findings: mailbox creation, the out-of-office save and the administrator's PostgreSQL close, undo and Read again are operation-step routes of the request-identity guard (D-029; detached, to their own limit, once per identity; the stored digest leaves the password out), so leaving the page no longer leaves a mailbox without its row or a close recorded as lost; the Agent's "already exists" answer is `MAIL_ACCOUNT_ON_SERVER_ONLY` (409): a customer is told to ask the administrator, the administrator may adopt (`POST …/mail/accounts/adopt`, administrator only; `Agent.MailboxOnServerV1`, build-gated and read-only, reads the two lines under the mail lock and counts the messages in the folder) only a mailbox in CelikPanel's own form that holds no mail, looking for an existing row again under the mail lock, always replacing its password through the password step (`MAIL_ACCOUNT_ADOPT_REFUSED`: `gone`, `incomplete`, `elsewhere`, `mail_found`, `folder_unknown`; audit `mail.account.adopt`); a failed close's window ends on "Not done — nothing was changed" and its reason names the kind of cause (`in_use`, `timeout`, `connection`, `rights`, `missing`, `refused`, matched on the server's English message) before the quoted message; the alias and certificate refusals are coded with EN/TR texts, statuses unchanged (`ALIAS_INVALID`, `ALIAS_CONFLICT`, `ALIAS_NOT_FOUND`, `ALIAS_CERTIFICATE_REISSUE_FAILED`, `ALIAS_CERTIFICATE_NOT_COVERING`, `HSTS_REMOVAL_BLOCKED`, `SSL_NO_ACTIVE_CERTIFICATE`); one database is said in the singular in Problems now and the alert mail. (3) Traffic logs: the root Agent made `/var/log/celikpanel` 0700 or 0750 under `UMask=0027`, so nginx's workers (`www-data`, outside group `celikpanel`) could not reopen their logs after each nightly rotation (one `[emerg] … Permission denied` per worker and log) and kept writing into the rotated `.log.1` until the next reload: traffic under-counted. A one-time correction at the Agent's start (receipt `log-root-modes-v2.done`) makes the folder 0711 (from 0700) or 0751 (from 0750) and its `traffic` folder 0710 owned by root and the web server's group (from 0755), so only the web server's workers pass and no site account can open another site's traffic log (programs that still run as the web server's shared account — Node.js sites not yet moved into their own account, the distribution's default PHP pool where it is on — can read them: time and byte counts, no addresses, as they already read every site's served files); traffic logs readable by others go to 0640, a site's first log is made 0640 before the web server opens it, and the rotation file (managed text, an owner-edited one kept) makes each new log 0640 for the web server's account; the web server's account is looked up only to make the folder or a first log, and a failed lookup leaves a site's traffic setting as it was; the certificate tool's folder stays 0700; any other mode (with its owner and group), a `traffic` folder at 0710 whose group is neither the web server's nor root's or celikpanel's, a link or another owner is kept and named in the journal; new installations make the log folder 0711 and the traffic folder 0710 with that group. No reload is made: from the first night after the update the workers reopen by path. (4) New, small: an alias inside a zone this server keeps for the same account (the longest top-level domain of the owner's subscriptions, DNS local) gets the site's A/AAAA in that zone, published with it (the secondary by the zone's transfer), before issuance when a certificate is reissued and withdrawn if the alias is not added; only what CelikPanel added is noted (`panel_settings` `alias_dns_v1:<alias>`, same transaction) and removed, also when the domain is deleted whatever its own DNS mode and after a subscription transfer, while the zone belongs now to the account of the alias's domain now (in another account's zone nothing is removed, the note is cleared and the Panel's log names the record); a waiting zone whose DNS mode cannot be read keeps its mark for the next round; a name with any address record CelikPanel did not add answers `kept` and nothing is written; a publication that does not finish marks the zone waiting, the hourly round publishes it, the alias row says so and a domain deletion never stops on it. No release before published DNS for an alias; an alias that is a zone of its own gets none (owner's decision); aliases made before get their record when added again. Release sequence 143 → 144; schema stays 081 (no migration). Lab check (one run, 22 November 2026 UTC 19:02 to about 20:30, a Debian 13 PowerDNS main and an Ubuntu 24.04 BIND backup, both from the alpha.143 state updated through the panel's own page to `6ed1f94a0` under the lab-only label alpha.152; the first run with a webmail address, given through the page before the update): no hard failure. Both updates by themselves (about 1.5 min each), no schema step, no new failed unit, one panel and one agent each; on the main server nginx reloaded once and a site and webmail answered every second throughout; the backup server not reloaded. Before the update (alpha.143's code) the address gave out a planted `plugins/archive/config.inc.php.bak` and text file with their content and `composer.json`, and handed `plugins/archive/archive.php` to PHP-FPM; after it the journal said "rewritten in the current form", those, `config.inc.php.dist`, `composer.json`, `.sql`, `.log` and `.md` answer 404, `.htaccess`, `.env` and `.git/config` 403, while `app.min.js`, style sheets, images, `blank.tiff`, a skin's page and `index.php` answer 200; webmail walked through in a browser as a customer (sign in, list, a message with a PDF and a text attachment both downloaded, the editor, a setting saved and read back, the archive plugin's settings, contacts) with 0 responses ≥ 400, 0 failed requests and 0 console errors; an owner-edited address file kept byte for byte with `.celikpanel-pending` beside it and one `webmail_address_kept` line (TR, EN) that went by itself once the owner moved the text over it and reloaded nginx; with another `conf.d` file broken the earlier file was put back byte for byte, sites and webmail kept answering, and the `webmail_address_refused` line named that file. Mail: a mailbox created and an out-of-office reply saved with the page left at once have their rows (the mailbox signs in); `MAIL_ACCOUNT_ON_SERVER_ONLY` said plainly to a customer (TR, EN); the administrator's adoption set a new password (the new one signs in, the old one is refused); a mailbox holding a message refused (`mail_found`), its password not replaced and its message kept; adoption through another account's domain answers 404, another domain's address 400. Aliases: answered from both servers at the first look and NXDOMAIN on both after removal; a name with the customer's own A record kept (nothing added, no note) and said so; invalid and duplicate names refused in Turkish; with the backup unreachable the alias was marked waiting and published about 15 s after it came back. PostgreSQL: a close with the page left showed its real result; a close held by the owner's lock with the page left before the Agent answered showed "not closed … nothing changed" with the kind of cause and the server's message, not sent again; Undo through the page gave the rights back; a failed close (a recorded role dropped) ended on "Not done — nothing was changed", kind `missing`, server message quoted (TR, EN). Traffic logs: `/var/log/celikpanel` 0750 → 0751, `traffic` 0755 → 0710 root:www-data, certbot 0700 kept, one journal block, receipt `log-root-modes-v2.done`, the rotation file rewritten once to `create 0640 www-data www-data`; on the backup a `traffic` folder at 0710 with a group the lab set by hand kept and named; a new site's first log 0640 www-data; another site's account refused reading the log and listing the folder before and after a forced rotation; after it no new `[emerg]` line and new requests in the new file. Where the lab left the page's path: planted files in the webmail tree, the owner-style edits of the address file and of another nginx file with Agent restarts, one write with the panel stopped that removed two mailboxes' panel rows (two page-leaving tries on alpha.143's code had not reproduced the gap), the database administrator's step (old-state rights, a recorded role dropped) and the owner's lock, the hand-set folder group, the forced rotation, the backup made unreachable, test messages handed over on the server, the two cross-account adoption refusals through the API. Not checked: the singular Problems now line (watched databases do not count as open; test only), Undo and Read again with the page left, the traffic figure after the rotation, a domain deleted with the backup unreachable, alias removal after a subscription transfer (request-and-approval flow), an alias with a certificate and the TR certificate and HSTS refusals, the Logs page, webmail on the backup, the database web tools, PostgreSQL other than 17 or with non-English messages, SQL_ASCII templates. Found, none security or data loss, planned for alpha.145: webmail cannot send (Roundcube's `smtp_host` `localhost:587` without `tls://`, while submission offers AUTH only after STARTTLS; the same text in alpha.143; since which release not established); an alias row kept "waiting to be published" until the hourly round (about 29 min) after the record was published, while the zone's notice said to make the change again; a failed close's window keeps its in-progress title above "Not completed". Open: PostgreSQL failure kinds matched on English message text (SQLSTATE later); the other handlers that still pass the browser's request into an Agent change (listed in PR #355, "6c"); the first night after the update still runs on the old file descriptors; the Unix-socket webmail server keeps its earlier locations. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.144.md). | Published |
 | 68 | Release review of `v0.1.0-alpha.145`. **Published 2026-11-23 (release commit `2584a566e`; pre-release at 08:56:20Z; portal at about 09:00Z, public check 27/27).** A small release (owner, 23 November 2026: "the product must have no known security hole", "the first beta as soon as possible"; the customer-separation slices R1, R2a, R2b, PRs #348, #349 and #353, are required before the first beta and go out one by one as their own releases; they are not in this one), one lane on the published alpha.144: `fix/a145-webmail-send` (PR #357, the release PR), corrected after two independent read-only reviews (the second ran the new local-door file on a real nginx). (1) Security: webmail's local door (`/run/celikpanel-webmail.sock`, which nginx makes 0666 under `/run`, so every account of the server could connect; not the network) gave out every file under Roundcube's `public_html` (the linked `plugins`/`skins` and `program/`: leftover copies of plugin settings, dot-files, `composer.json`, SQL files) and ran any `.php` there, since alpha.13 (alpha.1–12 on 127.0.0.1); now a closed list: `= /webmail/`, `= /webmail/index.php` (the only PHP), style sheets under `/webmail/skins/`, CelikPanel's PHP check; everything else 404. The callers (the Panel's readiness check, the Agent's PHP-tool proof: the check, the page and its style sheet) need only those. Corrected at the agent's first start through `applyWebmailNginxMutation` (`nginx -t`, one reload, the earlier file put back on failure, the start goes on); an owner-edited file kept with `.celikpanel-pending` beside it and one Problems now line (the address kinds with no address). (2) Webmail can send: Roundcube 1.6 starts STARTTLS only for a `tls://` host (`rcube_smtp.php` 97–99, 163–171, 196) while the panel wrote `localhost:587` and submission requires encryption (since alpha.1: never worked). Now `tls://127.0.0.1:587` with `smtp_conn_options` keyed to 127.0.0.1 only (chain and name not checked there; any other host keeps the full check). The earlier text is rewritten at the first start (mode, owner, `des_key` kept); an owner-edited configuration kept with `config.inc.php.celikpanel-pending` and one Problems now line `webmail_cannot_send` (the two lines literally; CelikPanel's own text that cannot be rewritten: the cause and a restart, never a hand edit); the Webmail profile is not complete while it cannot send. (3) An alias's wait ends when its zone's held or pending publication completes; the zone's notice says the records are published by themselves; a PostgreSQL close's window title says the outcome. No schema change (stays 81); additive fields only. Lab check: one run, 23 November 2026, no hard failure (see the alpha.145 block). Open: the Webmail card still offers Repair while it cannot send; the "cannot send" reading skips an owner's own certificate options and `/* */` comments; an owner's own block proxying to the socket gets only the sign-in page and style sheets; going back to alpha.144 treats both new texts as owner-edited. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.145.md). | Published |
 | 69 | Release review of `v0.1.0-alpha.146`. **Published 2026-11-23 (release commit `8917ed407`; pre-release at 13:27:13Z; portal at about 13:31Z, public check 27/27).** The new public website as its own small release (owner, 23 November 2026: the datasheet design approved, "yayınla"; a bug-report section where fixed problems show as fixed; a changelog by version), one lane on the published alpha.145: `site/datasheet` (PR #359, the release PR), after an independent truth review of every statement on the site. The site's generator (`site/`, Go, no PHP) writes the pages into `download-portal/`: home (a specification list beside a real screen), install, systems, licence, releases, the changelog by version from alpha.141 (`site/changelog/<version>.json`) and known problems (`site/problems.json`, cases CP-2026-1 to 17 in our own words, their state and the release that fixed them, how to report a problem); every number cites a repository line with a quoted phrase the tests check. Nothing in the panel's or the agent's code changes; outside the site only the portal's build, publication and outside check (`deploy/build-download-portal.sh`, `promote-download-portal.py`, `verify-download-portal-public.py`), their contract tests and the version pins differ. No schema change (stays 81). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.146.md). | Published |
+| 70 | Release review of `v0.1.0-alpha.147`. **Published 2026-11-24 (release commit `eef8fe894`; pre-release at 04:31:04Z; portal at about 04:35Z, public check 27/27).** Customer separation R1 with two other parts merged into its release PR (PR #348, branch `security/s4-r1-side-doors`): PR #358, forward compatibility for the site slices, and PR #366, the stuck-operation fix, on the published alpha.146. R1: the database tools and webmail under their own system accounts and PHP-FPM pools (webmail's tree closed to every site account by one access-control-list entry), `at` closed to site accounts, crontab lines made outside the panel shown and refused for edit until kept, the distribution's unused `www` pool switched off with the owner's undo respected; after four independent reviews and four fix rounds. PR #366: the running panel settles an interrupted operation's row itself, the renewal rule counts from the last answered renewal and governs standalone changes. PR #358: the release to come back to from the per-site-limits release. No schema change (stays 81). Lab run finished on 24 November 2026 with no hard failure (what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.147.md). | Published |
+| 71 | Release review of `v0.1.0-alpha.148`. **Published 2026-11-25 (release commit `0c07d0281`; pre-release at 21:34:14Z; portal at about 21:38Z, public check 27/27).** Customer separation R2a (PR #349, branch `security/s4-r2a-site-slice`) on the published alpha.147: a site's programs (uploaded programs, Python apps, the Node.js application, service apps and their steps; not its PHP-FPM pool or scheduled tasks) run in the site's own systemd slice `celiksite_<id>.slice` with memory, process and processor limits for all of them together (plan keys `site.*`, a host-bound memory default fixed at the first start, a reseller bounded by the server's default); running programs join at the administrator's move (one restart each, with a journal that finishes or puts back an interrupted move); a limit lowered below use is saved only with the list of sites it stops; the card says "in force" only from the kernel's own values; optional time and temporary-file limits for database users (`db.*`), which in this release reach a site's MariaDB users that exist when the limit is set and not the PostgreSQL users of sites; the mail-block helper's place order is the one main carries since alpha.147. After three independent reviews and three fix rounds. Not inside a site's limits: its PHP (R3), its scheduled tasks and lingering user managers (R2b). Second part, merged into the release PR: security lane A1, sign-in cookies (PR #368, branch `security/signin-cookies`, after two independent reviews and two fix rounds): the sign-in cookies under `__Host-` names over HTTPS, so a website on another host name under the same domain can no longer set, shadow or replace them; a cookie name sent twice refused (a cookie another website set for the whole domain stays in the browser, ignored by the panel); a signed-in browser's `/api/` request from another site refused (fetch metadata); "Log in as" followed by "Sign out", or a "Log in as" session ending any other way, leaves no operator sign-in in the browser; the `/dbtool/` proxy passes on none of the panel's cookies or `Authorization` and lets no tool set or clear them; an administrator's pre-update session carried over once on the update page's own `/api/` requests within 24 hours, everyone else signs in once. No schema change (stays 81; one `panel_settings` row). Lab run finished on 25 November 2026 (label 156, head `83d6e043c`, Debian 13 and Ubuntu 24.04): both updates ended by themselves with the administrator signed in and nothing of a customer restarted; the limits held against a customer's own program, also with the panel stopped and after a reboot; the move, the owner's by-hand commands and the sign-in cookie fixes worked; the notes say only what the lab confirmed or the code makes certain (what was not checked and the known limits: the release notes). Work that follows: the database limits for the PostgreSQL users of sites and for users created after a plan's limit was set; the move saying truthfully when a program is not running after it was put back; the card's reasons in the page's language; the sign-in reason for pages that were open during an update. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.148.md). | Published |
+| 72 | Release review of `v0.1.0-alpha.149`. **Published 2026-11-26 (release commit `c04064161`; pre-release at 14:21:27Z; portal at about 14:26Z, public check 27/27).** A fix round on the published alpha.148 (no new feature), three lanes joined with merge commits in the release PR `release/v0.1.0-alpha.149`: PR #372 (`fix/a149-agent-wait`), PR #371 (`fix/a149-limits`) and PR #370 (`fix/a149-db-limits`), each after independent reviews and fix rounds. (1) Security, an older finding: no agent call changes a database account the panel names, nor uses a database's owner as owner and recipient of objects, unless the agent finds it an ordinary account (no superuser, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS, no `pg_*` or privileged membership on PostgreSQL; no global privilege, role, PROXY or right on `mysql` on MariaDB), read first and again in the write's transaction or compound statement; `celikpanel_admin` the one owner exception while unprivileged; system databases never dropped, emptied, loaded into, granted, opened or closed; a MariaDB database never made beside a same-named account on another host; refusals as codes (`DATABASE_ACCOUNT_REFUSED`) worded in TR and EN; a local MySQL in MariaDB's place answered `unsupported_engine`; an added PostgreSQL user owning objects in a database `celikpanel_admin` owns is not removed (`owns_objects`, no REASSIGN to the panel's account). A real boundary on PostgreSQL 16+, a guard against mistakes on MariaDB and PostgreSQL 15 or older. (2) The plan's database limits reach every database-user creating path and, through `SetPostgreSQLRoleLimitsV1` (as the PostgreSQL superuser, only recorded ordinary site roles with no membership, four bounded settings), the PostgreSQL users of sites; the owner's values kept by the panel's record (the PostgreSQL connection limit included; a limit earlier releases wrote follows the next change); outcomes by reason in Problems now (kind 47, `db_limits_unapplied_v1`) with Apply again and an hourly bounded run. (3) Per-site limits after alpha.148's lab: a verified put-back; the agent's start bounded (at most four systemd calls, 15 s) and never waiting for a program; read-only settling of kept records under the slice lock; one deadline per press; Start of a stopped program inside its slice; the Ubuntu 24.04 peak; the unapplied line by reason; no update during a move and no move during an update. (4) The five agent-start waits of the update and its recovery about a minute. Release sequence 148 → 149; schema stays 81 (no migration). Lab run finished on 26 November 2026 (labels 158 to 160, head `578b98e6f`, Debian 13 and Ubuntu 24.04): both updates ended by themselves with the administrator signed in, also with the agent held back 20 s at its start, and nothing of a customer restarted; a failed update returned to alpha.148 by itself on both; an agent held back 70 s was stopped safely and the owner's recovery command finished the update; the refusals on MariaDB 11.8/10.11 and PostgreSQL 16/17, the limits on PostgreSQL users with the owner's values kept, the refused removal of an added user owning objects, a stopped program started inside its slice and the move's truthful answer worked (what was not checked and the known limits, among them a server restart during an update on a server not restarted since its firewall rules were first saved: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.149.md). | Published |
+| 73 | Release review of `v0.1.0-alpha.150`. **Published 2026-11-28 (release commit `147d8971f`; pre-release at 22:00:02Z; portal at about 22:04Z, public check 27/27).** A security release with corrections on the published alpha.149, joined in the release PR #376 (`release/v0.1.0-alpha.150`): PR #374 (`fix/a150-reboot-finalize`) and PR #353 (`security/s4-r2b-tasks`) with merge commits, then the automatic move (D-048) on the joined branch, each after independent reviews and fix rounds. (1) Security, customer separation R2b: a site's scheduled tasks as native `celikcron-<id>-<n>` timers in the site's slice under the SMTP block, moved under the one move record (version 3) with a journaled put-back and undo; `/etc/cron.allow`, the polkit lingering rule and `user@<uid>.service` masks close a site account's own crontab, lingering and SFTP service manager; the owner's own files kept (D-022). (2) Every site inside its limits by itself after the update (owner, 27 November 2026, D-048): a panel worker, tasks then programs, one site at a time, once per site per version, gated by the agent's refusal while a release-transaction marker exists; a failed site is one Problems now line with Try again; the buttons removed. (3) The update, its pending completion and its pending return finish after a restart of the server (`service-states.boot-id`; the firewall restore of a real boot accepted, nothing else). (4) Corrections of the update page, a refusal's heading, a database deletion's answer and the move's word. Release sequence 149 → 150; schema stays 81 (no migration). Lab run finished on 28 November 2026 (labels 161 to 174, the last at head `262bae383`, Debian 13 and Ubuntu 24.04, both started from alpha.149 with sites whose programs and scheduled tasks ran outside their limits): the updates took about one to one and a half minutes and restarted no site's program; the moves began about five minutes after the updated panel had started, one site at a time about 20 s apart, each running program restarted once and back within seconds, and a second update moved nothing; an update pressed during a move gave its reason within a second; scheduled tasks ran every minute across the updates, with the agent stopped for more than an hour and with the panel and its agent stopped, none missed and none run twice; a failed update returned by itself about 80 to 90 s after the press, a killed updater about half a minute after it was killed (what was not checked and the known limits: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.150.md). | Published |
 
 **Open item (alpha.95, 2026-10-17): read installed package versions for every component.** The component scan fills a version only for PHP-FPM and Node.js (from runtime instances). The Agent's per-unit binary probe is not a package version, is unreliable for several units and does not cover tools without a unit, so the Components rows say a version only where it is known. A real answer needs a new Agent RPC or extended `dpkg`/`pacman` queries; it is not part of any release yet ([D-034 amendment](docs/DECISIONS.md)). **Update 2026-10-21: implemented in source for the v0.1.0-alpha.97 candidate** ([D-036](docs/DECISIONS.md)): a read-only Agent query of the package database per component scan, shown on the Components rows and every component page; unknown stays unknown. **Still open:** measured on no installed server; the item is closed only when the owner sees real versions on Boston and Frankfurt. **Update 2026-10-22: Boston measured.** The owner's screenshot shows Boston on alpha.97 with real versions on Components (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): the first measurement of D-036 on an installed server. **Still open after that:** Frankfurt's alpha.97 state was not reported, so the item is not closed; one screenshot of one server is also not a check of every component, of a busy package manager or of a kept reading. **Update 2026-10-22 (alpha.98):** the owner reported Frankfurt on alpha.98, but not its Components versions, so the item stays open. **Update 2026-10-22 (alpha.100, recorded with the alpha.101 candidate):** the owner's Frankfurt screen showed package versions on Components; phpMyAdmin's short form read "5.2.2-really…", because a Debian "really" version was not shortened to the version actually shipped. That is corrected in source for the v0.1.0-alpha.101 candidate ([D-036 note](docs/DECISIONS.md)). The item stays open: the corrected short form is seen on no installed server yet.
 

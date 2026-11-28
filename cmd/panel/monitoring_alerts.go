@@ -557,6 +557,56 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "node_port_reserved":
 		return fmt.Sprintf("The Node.js site %s sends its visitors to port %s, which a service of this server uses. Open the domain and save its Node.js settings again: the site gets a free port, and its program must listen on that port.", subject, n),
 			fmt.Sprintf("%s Node.js sitesi ziyaretçilerini bu sunucunun bir hizmetinin kullandığı %s numaralı porta gönderiyor. Alan adını açıp Node.js ayarlarını yeniden kaydedin: site boş bir port alır; programı o portu dinlemelidir.", subject, n)
+	// S4 R1 (side_doors.go).
+	case "tool_account_failed":
+		return fmt.Sprintf("%s still runs under the web server's account, which can read every site. Open it under Components and choose its PHP version again to move it to its own account.", name),
+			fmt.Sprintf("%s hâlâ her siteyi okuyabilen web sunucusu hesabıyla çalışıyor. Bileşenler'de açıp PHP sürümünü yeniden seçerek kendi hesabına taşıyın.", name)
+	case "tool_account_owner_config":
+		return fmt.Sprintf("%s still runs under the web server's account because %s was changed on the server; CelikPanel keeps it.", name, subject),
+			fmt.Sprintf("%s, %s sunucuda değiştirildiği için hâlâ web sunucusu hesabıyla çalışıyor; CelikPanel dosyayı korur.", name, subject)
+	case "stock_pool_in_use", "stock_pool_owner_changed":
+		return fmt.Sprintf("The distribution's PHP %s pool, which runs as the web server's account, is kept on: Monitoring says why.", name),
+			fmt.Sprintf("Web sunucusu hesabıyla çalışan dağıtımın PHP %s havuzu açık bırakıldı; nedeni İzleme'de.", name)
+	// S4 R1 (side_doors_jobs.go).
+	case "site_crontab_outside":
+		return fmt.Sprintf("%s scheduled task lines were added outside CelikPanel (%s); the sites' task limits were not checked for them. Each site's Scheduled tasks list marks them.", n, subject),
+			fmt.Sprintf("CelikPanel dışında %s zamanlanmış görev satırı eklendi (%s); sitelerin görev sınırları onlar için denetlenmedi. Her sitenin Zamanlanmış görevler listesi onları işaretler.", n, subject)
+	case "site_at_jobs":
+		return fmt.Sprintf("%s at jobs of website accounts, made outside CelikPanel, are waiting to run: %s. Monitoring says how to remove them.", n, subject),
+			fmt.Sprintf("Web sitesi hesaplarının CelikPanel dışında kurulmuş %s at işi çalışmayı bekliyor: %s. Nasıl kaldırılacağı İzleme'de.", n, subject)
+	case "at_allow_lists_sites":
+		return fmt.Sprintf("/etc/at.allow on this server lets website accounts use at: %s.", subject),
+			fmt.Sprintf("Bu sunucudaki /etc/at.allow web sitesi hesaplarının at kullanmasına izin veriyor: %s.", subject)
+	case "at_directory_accounts":
+		return "Website accounts can still use at on this server: its accounts come from a directory service, so CelikPanel did not write /etc/at.allow.",
+			"Bu sunucuda web sitesi hesapları hâlâ at kullanabiliyor: hesaplar bir dizin hizmetinden geldiği için CelikPanel /etc/at.allow dosyasını yazmadı."
+	// S4 R1 fix round (side_doors.go, side_doors_jobs.go).
+	case "tool_down":
+		return fmt.Sprintf("%s does not answer on PHP %s. Open it under Components and choose its PHP version again; Monitoring says why.", name, subject),
+			fmt.Sprintf("%s PHP %s üzerinde yanıt vermiyor. Bileşenler'de açıp PHP sürümünü yeniden seçin; nedeni İzleme'de.", name, subject)
+	case "stock_pool_not_put_back":
+		return fmt.Sprintf("The distribution's PHP %s pool could not be put back after turning it off failed. Monitoring says how to put it back.", name),
+			fmt.Sprintf("Dağıtımın PHP %s havuzu kapatılamadı ve geri de konamadı. Nasıl geri konacağı İzleme'de.", name)
+	case "stock_pool_unknown":
+		// Second fix round (B10): it may not be readable at all; "still on"
+		// is not said.
+		return fmt.Sprintf("What the distribution's PHP %s pool is could not be read, so CelikPanel changed nothing: Monitoring says why.", name),
+			fmt.Sprintf("Dağıtımın PHP %s havuzunun durumu okunamadı; CelikPanel hiçbir şeyi değiştirmedi. Nedeni İzleme'de.", name)
+	case "stock_pool_failed":
+		return fmt.Sprintf("The distribution's PHP %s pool, which runs as the web server's account, is still on: Monitoring says why.", name),
+			fmt.Sprintf("Web sunucusu hesabıyla çalışan dağıtımın PHP %s havuzu hâlâ açık; nedeni İzleme'de.", name)
+	case "stock_pool_owner_restored":
+		return fmt.Sprintf("The distribution's PHP %s pool was put back on the server and runs as the web server's account. Monitoring offers to turn it off again.", name),
+			fmt.Sprintf("Dağıtımın PHP %s havuzu sunucuda geri açıldı ve web sunucusu hesabıyla çalışıyor. İzleme yeniden kapatmayı önerir.", name)
+	case "at_owner_removed":
+		return "/etc/at.allow was deleted on this server, so website accounts can use at again. Monitoring offers to close it again.",
+			"Bu sunucuda /etc/at.allow silindi; web sitesi hesapları yeniden at kullanabiliyor. İzleme yeniden kapatmayı önerir."
+	case "site_crontab_unreadable":
+		return fmt.Sprintf("The crontab of %s could not be read, so lines added to it outside CelikPanel cannot be seen. Monitoring says why.", subject),
+			fmt.Sprintf("%s crontab'ı okunamadı; CelikPanel dışında eklenen satırları görülemiyor. Nedeni İzleme'de.", subject)
+	case "at_not_closed":
+		return "Website accounts can still use at on this server: CelikPanel could not write /etc/at.allow. It tries again at the panel's next start.",
+			"Bu sunucuda web sitesi hesapları hâlâ at kullanabiliyor: CelikPanel /etc/at.allow dosyasını yazamadı. Panelin bir sonraki başlangıcında yeniden dener."
 	case "postgresql_databases_open":
 		if item.value == 1 {
 			// alpha.144 (alpha.143 lab): one database, in the singular.
@@ -635,6 +685,134 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// 22 Nov 2026 (B3): item.name is the mailbox.
 		return fmt.Sprintf("The out-of-office reply of %s still answers from an address that is no longer this mailbox's own, and CelikPanel could not change it on the server. Open Monitoring: it says the step; CelikPanel tries again every hour.", item.name),
 			fmt.Sprintf("%s kutusunun otomatik yanıtı hâlâ artık bu kutunun olmayan bir adresten yanıt veriyor ve CelikPanel bunu sunucuda değiştiremedi. İzleme'yi açın: yapılacak adımı söyler; CelikPanel her saat yeniden dener.", item.name)
+	// S4 R2a (site_limits_view.go).
+	case "site_tasks_repeated":
+		return fmt.Sprintf("The programs of %s keep reaching their process limit (%s times in a day). The site's page says what its plan allows.", subject, n),
+			fmt.Sprintf("%s sitesinin programları işlem sınırına tekrar tekrar ulaşıyor (bir günde %s kez). Sitenin sayfası planın neye izin verdiğini söyler.", subject, n)
+	case "site_memory_repeated":
+		return fmt.Sprintf("The programs of %s keep using all their memory (%s times in a day). The site's page says what its plan allows.", subject, n),
+			fmt.Sprintf("%s sitesinin programları belleğin tamamını tekrar tekrar kullanıyor (bir günde %s kez). Sitenin sayfası planın neye izin verdiğini söyler.", subject, n)
+	case "site_programs_outside":
+		// An alert alpha.148 or alpha.149 opened; since alpha.150 the panel
+		// moves the sites by itself (D-048).
+		return fmt.Sprintf("The programs of %s sites ran outside their limits (%s). The panel moves them into their limits by itself; you do not need to do anything.", n, subject),
+			fmt.Sprintf("%s sitenin programları sınırlarının dışında çalışıyordu (%s). Panel onları kendiliğinden sınırlarının içine alır; bir şey yapmanız gerekmiyor.", n, subject)
+	// alpha.150 (site_auto_move.go, D-048).
+	case "site_auto_move_failed":
+		// Fix round G2: also a site that is outside its limits again.
+		return fmt.Sprintf("%s runs outside its limits and is not moved into them by itself again. Problems now says why and offers Try again.", subject),
+			fmt.Sprintf("%s sınırlarının dışında çalışıyor ve kendiliğinden yeniden içine alınmıyor. Nedeni Şu anki sorunlar'da, \"Tekrar dene\" ile.", subject)
+	case "site_auto_move_unread":
+		// Second review (N2, N3): the words follow the line's reason, as
+		// Problems now does (item.name: agent, sites or record).
+		switch item.name {
+		case "sites":
+			return "The panel could not read its own list of sites for an hour, so the sites outside their limits are not moved into them yet. The administrator reads the panel's journal (sudo journalctl -u celikpanel-panel); the panel keeps reading and goes on by itself.",
+				"Panel bir saattir kendi site listesini okuyamadı; bu yüzden sınırlarının dışındaki siteler henüz içine alınmıyor. Yönetici panelin günlüğünü okur (sudo journalctl -u celikpanel-panel); panel okumayı sürdürür ve kendiliğinden devam eder."
+		case "record":
+			return "The panel cannot read its own record of the sites' moves into their limits, so no site is moved into its limits by itself; nothing was changed. The administrator reads the panel's journal (sudo journalctl -u celikpanel-panel). Problems now says the rest.",
+				"Panel sitelerin sınırlarına taşınmasıyla ilgili kendi kaydını okuyamıyor; bu yüzden hiçbir site kendiliğinden sınırlarının içine alınmıyor, hiçbir şey değiştirilmedi. Yönetici panelin günlüğünü okur (sudo journalctl -u celikpanel-panel). Gerisi Şu anki sorunlar'da."
+		}
+		return "The sites could not be read for an hour, so the ones outside their limits are not moved into them yet. The administrator checks CelikPanel's Agent (sudo systemctl status celikpanel-agent); the panel keeps reading and goes on by itself.",
+			"Siteler bir saattir okunamadı; bu yüzden sınırlarının dışındakiler henüz içine alınmıyor. Yönetici CelikPanel Agent'ı denetler (sudo systemctl status celikpanel-agent); panel okumayı sürdürür ve kendiliğinden devam eder."
+	case "cron_allow_lists_sites":
+		return fmt.Sprintf("The server owner's %s lets the accounts of sites whose tasks run in their limits use cron again (%s). Monitoring says what to change.", name, subject),
+			fmt.Sprintf("Sunucu sahibinin %s dosyası, görevleri sınırları içinde çalışan sitelerin hesaplarına yeniden cron izni veriyor (%s). Neyin değişeceği İzleme'de.", name, subject)
+	case "cron_not_closed":
+		return "The accounts of sites whose tasks run in their limits can still install their own cron jobs: CelikPanel did not write /etc/cron.allow. Monitoring says why.",
+			"Görevleri sınırları içinde çalışan sitelerin hesapları hâlâ kendi cron işlerini kurabiliyor: CelikPanel /etc/cron.allow dosyasını yazmadı. Nedeni İzleme'de."
+	case "cron_owner_removed":
+		return "/etc/cron.allow was deleted on this server, so the accounts of sites whose tasks run in their limits can use cron again. Monitoring offers to close it again.",
+			"Bu sunucuda /etc/cron.allow silindi; görevleri sınırları içinde çalışan sitelerin hesapları yeniden cron kullanabiliyor. İzleme yeniden kapatmayı önerir."
+	case "site_crontab_returned":
+		return fmt.Sprintf("A crontab was made again for sites whose tasks run in their limits (%s); its lines run outside the limits. Monitoring says what to do.", subject),
+			fmt.Sprintf("Görevleri sınırları içinde çalışan siteler için yeniden crontab yapılmış (%s); satırları sınırların dışında çalışıyor. Ne yapılacağı İzleme'de.", subject)
+	case "site_crontab_by_site":
+		return fmt.Sprintf("A crontab exists again for sites whose tasks run in their limits (%s) and runs outside them; cron let these accounts in, so the sites' own code can have made it. Monitoring says what to do.", subject),
+			fmt.Sprintf("Görevleri sınırları içinde çalışan siteler için yeniden crontab var (%s) ve sınırların dışında çalışıyor; cron bu hesaplara izin verdi, yani sitenin kendi kodu yapmış olabilir. Ne yapılacağı İzleme'de.", subject)
+	case "site_tasks_held":
+		return fmt.Sprintf("The scheduled tasks of %s sites are held: their limits file is not in place (%s), and they do not run until it is back. Monitoring says what to do.", n, subject),
+			fmt.Sprintf("%s sitenin zamanlanmış görevleri bekletiliyor: sınır dosyaları yerinde değil (%s); dosya geri gelene kadar çalışmazlar. Ne yapılacağı İzleme'de.", n, subject)
+	case "site_user_manager_open":
+		return fmt.Sprintf("Site accounts can still start their own service manager by signing in with SFTP, outside their limits (%s). Monitoring gives the command that closes it.", subject),
+			fmt.Sprintf("Site hesapları SFTP ile girince kendi hizmet yöneticilerini hâlâ sınırlarının dışında başlatabiliyor (%s). Bunu kapatan komut İzleme'de.", subject)
+	case "site_lingering":
+		return fmt.Sprintf("Site accounts keep their own programs running outside their limits (lingering: %s). Monitoring gives the command that ends it.", subject),
+			fmt.Sprintf("Site hesapları kendi programlarını sınırlarının dışında çalışır tutuyor (kalıcı oturum: %s). Bunu bitiren komut İzleme'de.", subject)
+	case "linger_owner_removed":
+		return "CelikPanel's lingering rule was deleted on this server, so site accounts can keep their own programs running again. Monitoring offers to close it again.",
+			"CelikPanel'in kalıcı oturum kuralı bu sunucuda silindi; site hesapları yeniden kendi programlarını çalışır tutabiliyor. İzleme yeniden kapatmayı önerir."
+	case "linger_not_closed":
+		return "Site accounts can still keep their own programs running (lingering): CelikPanel's polkit rule is not in place. Monitoring says why.",
+			"Site hesapları hâlâ kendi programlarını çalışır tutabiliyor (kalıcı oturum): CelikPanel'in polkit kuralı yerinde değil. Nedeni İzleme'de."
+	case "site_limits_unsupported":
+		return "This server cannot enforce the limits of sites' programs (missing: " + subject + "). Monitoring says what that means.",
+			"Bu sunucu sitelerin programlarının sınırlarını uygulayamıyor (eksik: " + subject + "). Ne anlama geldiği İzleme'de."
+	case "site_limits_unapplied":
+		// alpha.149 (lab O3; fix round F9): each site by its own reason; only
+		// the sites known to lack the limits are said to keep the earlier ones.
+		lacking, unknown := siteLimitApplyCounts(item.name, int(item.value))
+		sites := func(k int) (string, string) {
+			if k == 1 {
+				return "1 site", "1 site"
+			}
+			return strconv.Itoa(k) + " sites", strconv.Itoa(k) + " site"
+		}
+		lackEN, lackTR := sites(lacking)
+		unknownEN, unknownTR := sites(unknown)
+		switch {
+		case lacking == 0:
+			return fmt.Sprintf("After a change of limits (%s), it is not known whether the new limits reached %s. CelikPanel checks again every hour. Monitoring says why.", subject, unknownEN),
+				fmt.Sprintf("Bir sınır değişikliğinden (%s) sonra yeni sınırların %s için ulaşıp ulaşmadığı bilinmiyor. CelikPanel her saat yeniden denetler. Nedeni İzleme'de.", subject, unknownTR)
+		case unknown == 0:
+			return fmt.Sprintf("A change of limits (%s) did not reach %s yet; the earlier limits still hold there. CelikPanel tries again every hour. Monitoring says why.", subject, lackEN),
+				fmt.Sprintf("Bir sınır değişikliği (%s) henüz %s için geçerli değil; orada önceki sınırlar sürüyor. CelikPanel her saat yeniden dener. Nedeni İzleme'de.", subject, lackTR)
+		}
+		return fmt.Sprintf("After a change of limits (%s), the earlier limits still hold for %s, and for %s it is not known whether the new ones arrived. CelikPanel tries again every hour. Monitoring says why.", subject, lackEN, unknownEN),
+			fmt.Sprintf("Bir sınır değişikliğinden (%s) sonra %s için önceki sınırlar sürüyor, %s için yenilerinin ulaşıp ulaşmadığı bilinmiyor. CelikPanel her saat yeniden dener. Nedeni İzleme'de.", subject, lackTR, unknownTR)
+	case "database_limits_unapplied":
+		// alpha.149: item.name is the kind of outcome, item.subject the first users.
+		// alpha.149 (review of PR #370, findings 7 and 17): worded by what is
+		// actually known.
+		switch item.name {
+		case dbLimitAgent:
+			return fmt.Sprintf("The database limits did not reach %s database users (%s): CelikPanel's Agent did not answer, so nothing was sent. The administrator checks the Agent; then Apply again in Monitoring (the hourly round also tries again).", n, subject),
+				fmt.Sprintf("Veritabanı sınırları %s veritabanı kullanıcısına ulaşmadı (%s): CelikPanel Agent yanıt vermedi, hiçbir şey gönderilmedi. Yönetici Agent'ı denetler; sonra İzleme'de Yeniden uygula (saatlik tur da yeniden dener).", n, subject)
+		case dbLimitPrerequisite:
+			return fmt.Sprintf("The database limits did not reach %s database users (%s): their database server is not running, so nothing was changed. The server owner starts it; then Apply again in Monitoring (the hourly round also tries again).", n, subject),
+				fmt.Sprintf("Veritabanı sınırları %s veritabanı kullanıcısına ulaşmadı (%s): veritabanı sunucuları çalışmıyor, hiçbir şey değişmedi. Sunucu sahibi onu başlatır; sonra İzleme'de Yeniden uygula (saatlik tur da yeniden dener).", n, subject)
+		case dbLimitConnection:
+			return fmt.Sprintf("The database limits did not reach %s database users (%s): their database server is running but refused the connection, so nothing was changed. The administrator checks it; then Apply again in Monitoring.", n, subject),
+				fmt.Sprintf("Veritabanı sınırları %s veritabanı kullanıcısına ulaşmadı (%s): veritabanı sunucuları çalışıyor ama bağlantıyı reddetti, hiçbir şey değişmedi. Yönetici denetler; sonra İzleme'de Yeniden uygula.", n, subject)
+		case dbLimitRefused:
+			return fmt.Sprintf("The database limits did not reach %s database users (%s): CelikPanel's Agent did not change them, because they are not ordinary site database users; nothing was changed. The server's administrator decides about these accounts.", n, subject),
+				fmt.Sprintf("Veritabanı sınırları %s veritabanı kullanıcısına ulaşmadı (%s): CelikPanel Agent onları değiştirmedi, çünkü sıradan site veritabanı kullanıcıları değiller; hiçbir şey değişmedi. Bu hesaplar hakkında sunucunun yöneticisi karar verir.", n, subject)
+		case dbLimitUnknown:
+			return fmt.Sprintf("Whether the database limits reached %s database users is not known (%s). Monitoring offers Apply again; the line stays until the values are read back.", n, subject),
+				fmt.Sprintf("Veritabanı sınırlarının %s veritabanı kullanıcısına ulaşıp ulaşmadığı bilinmiyor (%s). İzleme Yeniden uygula'yı sunar; değerler geri okunana kadar satır kalır.", n, subject)
+		}
+		return fmt.Sprintf("The database limits did not reach %s database users (%s): the database server refused a limit, which was not written. Monitoring says why and offers Apply again.", n, subject),
+			fmt.Sprintf("Veritabanı sınırları %s veritabanı kullanıcısına ulaşmadı (%s): veritabanı sunucusu bir sınırı reddetti, o sınır yazılmadı. Nedeni İzleme'de; Yeniden uygula oradadır.", n, subject)
+	case "site_move_kept":
+		if item.name != "" {
+			// alpha.149 (lab D6): item.name names the programs that were put
+			// back with their earlier file but do not run.
+			return fmt.Sprintf("After a move of %s into its limits did not finish, %s is not running: it was put back where it ran but did not start again. The server's administrator reads its log (sudo journalctl -u with its name), then presses Try again on the site's page or starts it. Nothing else was changed; no site is moved until it is settled.", subject, item.name),
+				fmt.Sprintf("%s sitesinin sınırlarına taşınması bitmedi ve %s çalışmıyor: çalıştığı yere geri kondu ama yeniden başlamadı. Sunucunun yöneticisi günlüğünü okur (adıyla sudo journalctl -u), sonra sitenin sayfasında Tekrar dene'ye basar ya da programı başlatır. Başka hiçbir şey değiştirilmedi; bu çözülene kadar hiçbir site taşınmaz.", subject, item.name)
+		}
+		return fmt.Sprintf("A move of %s into its limits did not finish: a program may be stopped, and no site is moved until it is settled. The site's page names the program and has Try again.", subject),
+			fmt.Sprintf("%s sitesinin sınırlarına taşınması bitmedi: bir program durmuş olabilir; bu çözülene kadar hiçbir site taşınmaz. Sitenin sayfası programı söyler ve Tekrar dene düğmesini sunar.", subject)
+	case "site_memory_default":
+		return "The server's memory changed: the default memory limit of a site is still the one set for the earlier memory. Monitoring offers the new default after a preview.",
+			"Sunucunun belleği değişti: bir sitenin varsayılan bellek sınırı hâlâ önceki belleğe göre konan sınır. İzleme yeni varsayılanı önizlemeyle sunar."
+	case "disk_limits_counted":
+		return "Disk limits are counted, not enforced: the hosting file system has no project quotas. Monitoring says what that means.",
+			"Disk sınırları sayılıyor ama dosya sistemi tarafından uygulanmıyor: barındırma dosya sisteminde proje kotası yok. Ne anlama geldiği İzleme'de."
+	case "service_operation_unsettled":
+		// alpha.145 lab, D1: the panel's web process restarts; its start
+		// records what the change did.
+		return "The panel could not record the end of a server change, so other component and setup changes are refused. The server owner first checks the server agent (sudo systemctl status celikpanel-agent; starts it if it is stopped), then runs sudo systemctl restart celikpanel-panel: only the panel's web process restarts (websites, mail and DNS keep running). At its start the panel reads what was done: a webmail update or address is only read; an install, removal or mail profile is run once more from its start.",
+			"Panel bir sunucu değişikliğinin sonunu kaydedemedi; bu yüzden diğer bileşen ve kurulum değişiklikleri reddediliyor. Sunucu sahibi önce sunucu ajanını denetler (sudo systemctl status celikpanel-agent; durmuşsa başlatır), sonra sudo systemctl restart celikpanel-panel komutunu çalıştırır: yalnız panelin web işlemi yeniden başlar (web siteleri, posta ve DNS çalışmayı sürdürür). Panel açılışta yapılanı okur: web postası güncellemesi ya da adresi yalnız okunur; kurulum, kaldırma ya da posta profili baştan bir kez daha çalıştırılır."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

@@ -702,6 +702,10 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.audit(r, "domain.create", "domain", result.DomainID)
+	// alpha.150 (D-048): a new site is inside its limits from its first
+	// start; one its account's cron files kept in cron (a cron.allow that
+	// could not be written) is moved by the panel's worker.
+	p.pokeSiteAutoMove()
 	// 22 Nov 2026 (B2): a reply of another account that still names this
 	// name (left from before it was deleted elsewhere) is rewritten now.
 	p.reconcileAutoresponderAddressesAfter(context.WithoutCancel(r.Context()), "domain_added")
@@ -1113,6 +1117,13 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			pending(domainDeletionStageSite,
 				p.recordDomainDeletionStageFailure(ctx, domainID, domain.Name, domainDeletionStageSite, err, false))
 			return
+		}
+		// S4 R2a: a limits file of the site the server owner had changed is
+		// moved aside, not removed; the audit log names where it is.
+		if len(agentResp.SliceFilesAside) > 0 {
+			p.auditDetailed(r, "site.limits_file_aside", "domain", domainID, map[string]any{
+				"site": domain.Name, "files": agentResp.SliceFilesAside,
+			})
 		}
 		// alpha.135: the domain's backups on this server join the holding
 		// list (30 days); remote backup targets are never touched.

@@ -1,0 +1,49 @@
+{
+  "attempt_exists": {
+    "body": {
+      "created_at": "2026-11-28T11:59:00Z",
+      "found": true,
+      "request_id": "fedcba9876543210fedcba9876543210",
+      "status": "queued",
+      "target": {
+        "arch": "amd64",
+        "archive_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "archive_size": "1048576",
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "os": "linux",
+        "sequence": "14",
+        "version": "v0.1.0-alpha.14"
+      },
+      "updated_at": "2026-11-28T11:59:00Z"
+    },
+    "status": 200
+  },
+  "busy": {
+    "body": {
+      "code": "PANEL_UPDATE_BUSY",
+      "error": "another server operation is active"
+    },
+    "status": 409
+  },
+  "receipt": {
+    "body": {
+      "abandoned": true,
+      "created_at": "2026-11-28T12:00:00Z",
+      "found": true,
+      "request_id": "0123456789abcdef0123456789abcdef",
+      "status": "failed",
+      "summary": "system update start was authoritatively abandoned before acceptance",
+      "target": {
+        "arch": "amd64",
+        "archive_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "archive_size": "1048576",
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "os": "linux",
+        "sequence": "14",
+        "version": "v0.1.0-alpha.14"
+      },
+      "updated_at": "2026-11-28T12:00:00Z"
+    },
+    "status": 200
+  }
+}

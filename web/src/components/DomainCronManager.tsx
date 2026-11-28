@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
     Clock, Plus, Trash2, Edit2, RefreshCw,
-    Play, Pause, Save, X, Info, AlertTriangle,
+    Play, Pause, Save, X, Info, AlertTriangle, Check,
 } from 'lucide-react';
 import { showToast } from './Toast';
 import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
@@ -14,6 +14,10 @@ import { confirmAction } from '../lib/confirmAction';
 import { AdminInstallLink } from './AdminInstallLink';
 import { useLeaveGuard } from './kit/save/leaveGuard';
 import { useSaveWords } from './kit/save/words';
+import { useAuth } from '../auth/AuthContext';
+import { formatDateTime } from '../lib/dateFormat';
+import { decodeTaskLines, decodeTaskRun, TASK_STATES, type TaskLine, type TaskRun, type TaskState } from '../lib/siteTasks';
+import { newMoveRequestID } from '../lib/siteLimits';
 
 interface CronJob {
     id: string;
@@ -21,6 +25,30 @@ interface CronJob {
     command: string;
     enabled: boolean;
     comment: string;
+    /** S4 R1: the line was not made in CelikPanel. */
+    outside_panel?: boolean;
+    /** S4 R2b (a site whose tasks run as timers): the task's state and last run. */
+    task_state?: TaskState;
+    reason?: string;
+    run?: TaskRun;
+}
+
+/** S4 R2b: what the list says about a site whose tasks run as timers. */
+interface TimersFacts {
+    /** crontab_again (second fix round): the file is gone and the account has a crontab: the tasks run from it. */
+    source: 'ours' | 'owner' | 'missing' | 'crontab_again';
+    /** The timer files left behind (administrator only). */
+    leftUnits: string[];
+    notRun: TaskLine[];
+    reappeared: string[];
+    /** Fix round: the account could have installed that crontab itself. */
+    bySite: boolean;
+}
+
+/** S4 R1: a crontab line not made in CelikPanel that is not a task. */
+interface CronOtherLine {
+    id: string;
+    line: string;
 }
 
 interface DomainCronManagerProps {
@@ -47,6 +75,9 @@ const schedulePresets: { labelKey: TranslationKey; value: string }[] = [
 // that names no cause.
 // Sunucunun kendisinin doğruladığı okunamayan-crontab nedenleri. Her biri
 // sunucu sahibinin koyduğu bir kuraldır, bozulan bir şey değil.
+// alpha.150: the rebuild takes the move's claim; these refusals wait for the update or the move.
+const REBUILD_BUSY: readonly string[] = ['update_running', 'update_unreadable', 'update_finishing', 'another_move'];
+
 const unreadableCauses: Record<string, TranslationKey> = {
     cron_allow: 'cron.unknown.cron_allow',
     cron_deny: 'cron.unknown.cron_deny',
@@ -59,8 +90,12 @@ const unreadableCauses: Record<string, TranslationKey> = {
 // görevlerini ekle, düzenle, etkinleştir/devre dışı bırak ve sil; insan-okur
 // hazır kalıplarla.
 export function DomainCronManager({ domainId, readOnly = false }: DomainCronManagerProps) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const say = useSaveWords();
+    // S4 R1 fix round: only the administrator keeps a line not made in
+    // CelikPanel; a customer may only delete it.
+    const { role } = useAuth();
+    const canKeep = role === 'admin' && !readOnly;
     const [jobs, setJobs] = useState<CronJob[]>([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
@@ -97,6 +132,13 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
     // loaded. The form keeps what was typed; the notice says how to go on.
     // Sunucu, liste yüklendikten sonra crontab değiştiği için reddetti.
     const [stale, setStale] = useState(false);
+    // S4 R1 (21 Nov 2026): lines of the crontab not made in CelikPanel that
+    // are not tasks (an @reboot line, a setting for every task). Tasks not
+    // made in CelikPanel carry their own mark in the list.
+    // CelikPanel'de yapılmamış ve görev olmayan crontab satırları.
+    const [otherLines, setOtherLines] = useState<CronOtherLine[]>([]);
+    // S4 R2b: the site's tasks run as timers inside its own limits (null: in cron).
+    const [timers, setTimers] = useState<TimersFacts | null>(null);
 
     // refused reads the coded API error once. A stale change becomes the
     // on-screen reload notice and the cron-missing answer the on-screen
@@ -113,19 +155,96 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
         showToast('error', text);
     };
 
+    // S4 R2b fix round: the task file is missing while the site's timers
+    // remain. The administrator rebuilds it from what CelikPanel last made
+    // the timers from; the panel's own window shows first what it will hold.
+    const rebuildSource = async () => {
+        const url = `/api/v1/domains/${domainId}/site-limits/tasks-source`;
+        const read = await readCurrent<{ outcome?: string; crontab?: string; error?: string; refusal?: string; left_units?: string[] }>(url);
+        if (read.state !== 'known') {
+            showToast('error', read.state === 'unknown' ? apiErrorText(read.error, t) : t('stasks.rebuild.unknown'));
+            return;
+        }
+        const preview = read.value;
+        // Second fix round: the account has a crontab, so the tasks run from it;
+        // a rebuild would run every task twice and is refused.
+        if (preview.refusal === 'crontab_exists') {
+            showToast('error', t('stasks.source.crontab', { units: (preview.left_units ?? []).join(', ') || 'celikcron-*' }));
+            return;
+        }
+        if (REBUILD_BUSY.includes(preview.refusal ?? '')) {
+            showToast('error', t('stasks.rebuild.busy'));
+            return;
+        }
+        // alpha.150 fix round (F7): a move of this site was not settled (its card has Try again).
+        if (preview.refusal === 'kept_earlier') {
+            showToast('error', t('stasks.rebuild.kept'));
+            return;
+        }
+        if (preview.outcome !== 'preview') {
+            showToast('error', preview.error || t('stasks.rebuild.unknown'));
+            return;
+        }
+        await confirmAction({
+            title: t('stasks.rebuild.confirm'),
+            message: `${t('stasks.rebuild.body')}\n\n${preview.crontab || t('stasks.rebuild.empty')}`,
+            confirmLabel: t('stasks.rebuild.button'),
+            progressTitle: t('stasks.rebuild.button'),
+            action: async (report) => {
+                report.steps([{ id: 'rebuild', label: t('stasks.rebuild.button'), state: 'running', since: Date.now() }]);
+                try {
+                    const sent = await fetch(url, {
+                        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ request_id: newMoveRequestID() }),
+                    });
+                    if (!sent.ok) return { state: 'failed', reason: apiErrorText(await readApiError(sent), t) };
+                    const answer = await sent.json() as { outcome?: string; error?: string; refusal?: string };
+                    if (answer.outcome === 'rebuilt') return { state: 'done', message: t('stasks.rebuild.done') };
+                    // alpha.150: refused while the panel's update runs or a site is being moved.
+                    if (REBUILD_BUSY.includes(answer.refusal ?? '')) return { state: 'blocked', reason: t('stasks.rebuild.busy') };
+                    if (answer.refusal === 'kept_earlier') return { state: 'blocked', reason: t('stasks.rebuild.kept') };
+                    // Fourth fix round: an agent of another build (code build), in the page's words.
+                    if (answer.refusal === 'build') return { state: 'blocked', reason: t('stasks.rebuild.build') };
+                    if (answer.outcome === 'refused') return { state: 'blocked', reason: answer.error || '' };
+                    return { state: 'unknown', reason: answer.error || t('stasks.rebuild.unknown') };
+                } catch {
+                    return { state: 'unknown', reason: t('stasks.rebuild.unknown') };
+                }
+            },
+        });
+        void loadJobs();
+    };
+
     useEffect(() => {
         loadJobs();
     }, [domainId]);
 
     const loadJobs = async () => {
         setLoading(true);
-        const next = await readCurrent<{ jobs?: CronJob[] | null; version?: string }>(`/api/v1/domains/${domainId}/cron`);
+        const next = await readCurrent<{
+            jobs?: CronJob[] | null; version?: string; other_lines?: CronOtherLine[] | null;
+            timers?: boolean; source?: string; not_run?: unknown; reappeared?: unknown; reappeared_by_site?: unknown; left_units?: unknown;
+        }>(`/api/v1/domains/${domainId}/cron`);
         const missing = next.state === 'unknown' && next.error.code === 'CRON_NOT_INSTALLED';
         // The list is proven empty only by an answer that carries it: `jobs` as a
         // list, or the `null` the server writes for a list with no rows.
         // Liste, ancak onu taşıyan yanıtla boş sayılır.
         const list = next.state === 'known' && (next.value.jobs === null || Array.isArray(next.value.jobs)) ? next.value.jobs ?? [] : null;
-        setJobs(list ?? []);
+        setJobs((list ?? []).map((job) => ({
+            ...job,
+            task_state: TASK_STATES.includes(job.task_state as TaskState) ? job.task_state : undefined,
+            run: decodeTaskRun(job.run),
+        })));
+        setTimers(list && next.state === 'known' && next.value.timers === true ? {
+            source: next.value.source === 'owner' || next.value.source === 'missing' || next.value.source === 'crontab_again' ? next.value.source : 'ours',
+            leftUnits: Array.isArray(next.value.left_units) ? next.value.left_units.filter((u): u is string => typeof u === 'string') : [],
+            notRun: decodeTaskLines(next.value.not_run),
+            reappeared: Array.isArray(next.value.reappeared) ? next.value.reappeared.filter((l): l is string => typeof l === 'string') : [],
+            bySite: next.value.reappeared_by_site === true,
+        } : null);
+        setOtherLines(list && next.state === 'known' && Array.isArray(next.value.other_lines)
+            ? next.value.other_lines.filter((o) => !!o && typeof o.id === 'string' && typeof o.line === 'string')
+            : []);
         setListed(list ? { value: list, observedAt: Date.now() } : null);
         setVersion(next.state === 'known' && list ? next.value.version || '' : '');
         setBlocked(missing ? apiErrorText(next.error, t) : '');
@@ -220,13 +339,18 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
         }
     };
 
-    const deleteJob = async (job: CronJob) => {
+    const deleteJob = (job: CronJob) => removeLine(job.id, job.command, 'cron.deleteConfirm', 'cron.deleted');
+
+    // A task, or a line not made in CelikPanel that is not a task, goes the
+    // same way: by its ID, against the crontab the list was read from.
+    // Görev de, CelikPanel'de yapılmamış görev dışı satır da aynı yoldan gider.
+    const removeLine = async (id: string, text: string, confirmKey: TranslationKey, doneKey: TranslationKey) => {
         if (readOnly) return;
-        await confirmAction({ message: `${t('cron.deleteConfirm')}\n${job.command}`, confirmLabel: t('common.delete'), tone: 'danger',
+        await confirmAction({ message: `${t(confirmKey)}\n${text}`, confirmLabel: t('common.delete'), tone: 'danger',
             action: async () => {
                 try {
                     const res = await fetch(
-                        `/api/v1/domains/${domainId}/cron?id=${encodeURIComponent(job.id)}&version=${encodeURIComponent(version)}`,
+                        `/api/v1/domains/${domainId}/cron?id=${encodeURIComponent(id)}&version=${encodeURIComponent(version)}`,
                         { method: 'DELETE' },
                     );
                     if (!res.ok) {
@@ -235,10 +359,39 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                     }
                     const data = await res.json();
                     if (!data.success) throw new Error();
-                    showToast('success', t('cron.deleted'));
+                    showToast('success', t(doneKey));
                     loadJobs();
                 } catch {
                     showToast('error', t('common.error'));
+                }
+            },
+        });
+    };
+
+    // The administrator's Keep (S4 R1 fix round): the line stays in the
+    // crontab and is added to CelikPanel's record, so it is no longer marked.
+    // Asked in the panel's own window; the list reads itself again after.
+    // Yöneticinin "Kalsın"ı; satır kayda eklenir, liste kendiliğinden yenilenir.
+    const keepLine = async (id: string, text: string) => {
+        if (!canKeep) return;
+        await confirmAction({ message: `${t('cron.outside.keepConfirm')}\n${text}`, confirmLabel: t('cron.outside.keep'),
+            action: async () => {
+                try {
+                    const res = await fetch(
+                        `/api/v1/domains/${domainId}/cron?keep=${encodeURIComponent(id)}&version=${encodeURIComponent(version)}`,
+                        { method: 'POST' },
+                    );
+                    if (!res.ok) {
+                        await refused(res);
+                        return;
+                    }
+                    const data = await res.json();
+                    if (!data.success) throw new Error();
+                    showToast('success', t('cron.outside.kept'));
+                } catch {
+                    showToast('error', t('common.error'));
+                } finally {
+                    loadJobs();
                 }
             },
         });
@@ -388,6 +541,59 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
 
                 {stale && <StaleNotice textKey="cron.stale" actionKey="cron.reload" onReload={loadJobs} busy={loading} />}
 
+                {/* S4 R2b: a site whose tasks run as timers inside its limits:
+                    how a task that runs long behaves, whose task file it is,
+                    and what does not run, before the list.
+                    Görevler sitenin sınırları içinde zamanlayıcı olarak çalışır. */}
+                {!loading && !unknown && timers && (
+                    <div className="mb-3 space-y-2" data-cron-timers={timers.source}>
+                        <p className="flex items-start gap-2 text-sm text-fg-muted">
+                            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 max-w-[75ch]">{t('stasks.timers')} {t('stasks.differences')}</span>
+                        </p>
+                        {timers.source !== 'ours' && (
+                            <p className="flex items-start gap-2 rounded-lg border border-warning-mark/50 bg-warning-mark/20 p-3 text-sm text-fg" data-cron-source={timers.source}>
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                                <span className="min-w-0 max-w-[75ch]">{timers.source === 'crontab_again'
+                                    ? t('stasks.source.crontab', { units: timers.leftUnits.join(', ') || 'celikcron-*' })
+                                    : t(timers.source === 'owner' ? 'stasks.source.owner' : 'stasks.source.missing')}</span>
+                                {timers.source === 'missing' && role === 'admin' && !readOnly && (
+                                    <Button className="shrink-0" onClick={() => void rebuildSource()} data-cron-rebuild="">{t('stasks.rebuild.button')}</Button>
+                                )}
+                            </p>
+                        )}
+                        {timers.reappeared.length > 0 && (
+                            <div className="rounded-lg border border-warning-mark/50 bg-warning-mark/20 p-3 text-sm text-fg" data-cron-returned={timers.bySite ? 'site' : 'owner'}>
+                                <p>{t(timers.bySite ? 'stasks.reappearedSite' : 'stasks.reappeared', { n: timers.reappeared.length })}</p>
+                                <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-xs">{timers.reappeared.join('\n')}</pre>
+                            </div>
+                        )}
+                        {timers.notRun.length > 0 && (
+                            <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm text-fg" data-cron-not-run="">
+                                <p>{t('stasks.notRun')}</p>
+                                <ul className="mt-1 space-y-1">
+                                    {timers.notRun.map((line) => (
+                                        <li key={line.line} className="text-xs">
+                                            <code className="break-all">{line.line}: {line.text}</code>
+                                            {' '}— {t(`stasks.reason.${line.reason}` as TranslationKey)}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* S4 R1: lines not made in CelikPanel are said before the
+                    list, with what to do; each carries its mark below.
+                    CelikPanel'de yapılmamış satırlar listeden önce söylenir. */}
+                {!loading && !unknown && (otherLines.length > 0 || jobs.some((job) => job.outside_panel)) && (
+                    <div data-cron-outside-notice="" className="mb-3 flex items-start gap-2 rounded-lg border border-warning-mark/50 bg-warning-mark/20 p-3 text-sm leading-relaxed text-fg">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                        <p className="min-w-0 max-w-[75ch] break-words">{t('cron.outside.notice')}</p>
+                    </div>
+                )}
+
                 {/* Reading and "could not read" come before any list: neither
                     is "no scheduled tasks".
                     Okunuyor ve "okunamadı", her listeden önce gelir. */}
@@ -399,9 +605,9 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                     <KnownEmpty of={listed} icon={Clock} title={t('cron.empty')} hint={t('cron.emptyHint')} />
                 ) : (
                     <div className="space-y-2">
-                        {jobs.map((job) => (
+                        {jobs.map((job, index) => (
                             <div
-                                key={job.id}
+                                key={`${job.id}:${index}`}
                                 className={`rounded-xl border border-border bg-surface p-4 ${job.enabled ? '' : 'opacity-60'}`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -419,10 +625,48 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                                                     {t('cron.disabledBadge')}
                                                 </span>
                                             )}
+                                            {job.outside_panel && (
+                                                <span data-cron-outside="" className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">
+                                                    {t('cron.outside.badge')}
+                                                </span>
+                                            )}
+                                            {timers && job.enabled && job.task_state && job.task_state !== 'scheduled' && (
+                                                <span data-cron-task-state={job.task_state} className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">
+                                                    {t(`stasks.state.${job.task_state}` as TranslationKey)}
+                                                    {job.reason ? ` — ${t(`stasks.reason.${job.reason}` as TranslationKey)}` : ''}
+                                                </span>
+                                            )}
                                         </div>
+                                        {timers && job.enabled && job.run && <TaskRunLine run={job.run} locale={locale} />}
                                     </div>
 
-                                    {!readOnly && (
+                                    {/* A task not made in CelikPanel, enabled or paused, is
+                                        only removed here; the administrator may keep it.
+                                        CelikPanel'de yapılmamış görev yalnız kaldırılır; yönetici tutabilir. */}
+                                    {!readOnly && job.outside_panel && (
+                                        <div className="flex items-center gap-0.5">
+                                            {canKeep && (
+                                                <button
+                                                    onClick={() => void keepLine(job.id, job.command)}
+                                                    title={t('cron.outside.keep')}
+                                                    aria-label={t('cron.outside.keep')}
+                                                    data-cron-keep=""
+                                                    className="rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-fg"
+                                                >
+                                                    <Check className="h-4 w-4" />
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => deleteJob(job)}
+                                                title={t('cron.delete')}
+                                                aria-label={t('cron.delete')}
+                                                className="rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-danger"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                    )}
+                                    {!readOnly && !job.outside_panel && (
                                         <div className="flex items-center gap-0.5">
                                             <button
                                                 onClick={() => toggleJob(job)}
@@ -452,12 +696,84 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                         ))}
                     </div>
                 )}
+
+                {!loading && !unknown && otherLines.length > 0 && (
+                    <div className="mt-4" data-cron-other-lines="">
+                        <h4 className="text-sm font-semibold text-fg">{t('cron.outside.otherTitle')}</h4>
+                        <p className="mb-2 mt-1 text-xs text-fg-muted">{t('cron.outside.otherHint')}</p>
+                        <div className="space-y-2">
+                            {otherLines.map((other, index) => (
+                                <div key={`${other.id}:${index}`} className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface p-4">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="break-all font-mono text-sm text-fg">{other.line}</p>
+                                        <span className="mt-2 inline-block rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
+                                            {t('cron.outside.badge')}
+                                        </span>
+                                    </div>
+                                    {!readOnly && (
+                                        <div className="flex items-center gap-0.5">
+                                            {canKeep && (
+                                                <button
+                                                    onClick={() => void keepLine(other.id, other.line)}
+                                                    title={t('cron.outside.keep')}
+                                                    aria-label={t('cron.outside.keep')}
+                                                    data-cron-keep=""
+                                                    className="rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-fg"
+                                                >
+                                                    <Check className="h-4 w-4" />
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => void removeLine(other.id, other.line, 'cron.outside.deleteConfirm', 'cron.outside.deleted')}
+                                                title={t('cron.delete')}
+                                                aria-label={t('cron.delete')}
+                                                className="rounded-md p-2 text-fg-muted hover:bg-surface-2 hover:text-danger"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </section>
 
             <p className="flex items-start gap-2 text-xs text-fg-subtle">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {t('cron.formatNote')}
             </p>
+        </div>
+    );
+}
+
+// S4 R2b: a task's last run (when, how long, how it ended), when it runs
+// next, and the last lines it wrote, kept closed until asked for.
+// Görevin son çalışması, sonraki çalışması ve yazdığı son satırlar.
+function TaskRunLine({ run, locale }: { run: TaskRun; locale: string }) {
+    const { t } = useI18n();
+    const time = run.started_at ? formatDateTime(run.started_at, locale as 'en' | 'tr') : '';
+    const seconds = run.seconds !== undefined ? (run.seconds < 10 ? run.seconds.toFixed(1) : String(Math.round(run.seconds))) : '0';
+    const said = run.state === 'never' ? t('stasks.run.never')
+        : run.state === 'running' ? t('stasks.run.running', { time })
+            : run.state === 'succeeded' ? t('stasks.run.succeeded', { time, seconds })
+                : run.state === 'failed' ? t('stasks.run.failed', { time, seconds, status: run.exit_status ?? 0, result: run.result ?? '' })
+                    // Second fix round: systemd skipped it (the site's limits file was missing); not a failure.
+                    : run.state === 'skipped' ? t('stasks.run.skipped', { time })
+                        : t('stasks.run.unknown', { time });
+    return (
+        <div className="mt-2 text-xs text-fg-muted" data-cron-run={run.state}>
+            <p className={run.state === 'failed' ? 'text-danger' : run.state === 'skipped' ? 'text-warning' : undefined}>
+                {said}
+                {run.next_at && <> {t('stasks.next', { time: formatDateTime(run.next_at, locale as 'en' | 'tr') })}</>}
+            </p>
+            {(run.output ?? []).length > 0 && (
+                <details className="mt-1">
+                    <summary className="cursor-pointer text-fg-subtle">{t('stasks.output')}</summary>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 font-mono text-[11px] text-fg">{(run.output ?? []).join('\n')}</pre>
+                </details>
+            )}
         </div>
     );
 }

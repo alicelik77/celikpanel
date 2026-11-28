@@ -310,8 +310,10 @@ const screenPartBudgets = {
   // of "mailDatabases" when the plain reasons of a refused save took it over
   // its ceiling (Turkish 46.04 / 12.83 KiB; 34.27 / 9.82 KiB after). A new
   // part, set with at least 25% headroom from its Turkish file: 11.81 / 3.70
-  // KiB.
-  dbConfig: kib(17.5, 5.5),
+  // KiB. Raised with alpha.150 (who acts when a database deletion's users
+  // were refused, err.DATABASE_DELETE_USERS_LEFT.refused*) to keep 25%
+  // headroom over 19.79 / 5.27 KiB.
+  dbConfig: kib(25, 6.75),
   // v0.1.0-alpha.130: a removed PostgreSQL version's leftover cluster and its
   // "Archive and remove", and the PostgreSQL page's cluster choice
   // (pgc.leftover., pgc.pick., opstep.pgLeftover.), split out of
@@ -373,10 +375,75 @@ const screenPartBudgets = {
   // as "errors" is full; set with at least 25% headroom from its Turkish
   // file: 1.78 / 0.75 KiB.
   nameRule: kib(2.5, 1.1),
+  // 20 Nov 2026 (S4 R1): the Problems now lines of the side doors step
+  // (pnow.tool_account_*, pnow.stock_pool_*). A new part, as the monitoring
+  // part is nearly full; set with at least 25% headroom from its Turkish
+  // file.
+  sideDoors: kib(2.6, 1.05),
+  // 21 Nov 2026 (S4 R1): jobs a site's own code can make outside CelikPanel
+  // (pnow.site_crontab_outside, pnow.site_at_jobs, pnow.at_*, cron.outside.*,
+  // the at.allow audit words). A new part beside sideDoors, which has no
+  // room; set with at least 25% headroom from its Turkish file.
+  siteJobs: kib(5.2, 1.85),
+  // 21 Nov 2026 (S4 R1 fix round): the side doors step's further lines (a
+  // tool that does not answer, the stock pool not put back, failed or
+  // unreadable, the server owner's undo and its "close it again", a crontab
+  // that cannot be read), the administrator's Keep and a tool without its
+  // own account at its install. A new part beside sideDoors and siteJobs,
+  // which have no room; set with at least 25% headroom from its Turkish
+  // file: 5.23 / 1.78 KiB.
+  sideDoorsUndo: kib(7, 2.4),
   // 20 Nov 2026 (security lane S1b): the PostgreSQL databases every account
   // of the server can enter, closing them and the undo (pgpub.). A new part;
   // set with at least 25% headroom from its Turkish file.
   pgPublic: kib(6, 2.6),
+  // 21 Nov 2026 (S4 R2a): the limits of a site's programs together on the
+  // domain's Overview, the plan keys of those limits and of the database
+  // users' time limits, the administrator's move into the limits and the
+  // Problems now lines of a site that keeps reaching them and of disk limits
+  // that are counted, not enforced (slim., limits.key.site.*, pnow.). A new
+  // part, so no existing part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  siteLimits: kib(9, 3.1),
+  // 22 Nov 2026 (S4 R2a second fix round): the limit in force on a site's
+  // card, a move that ran out of time, the preview of a lowered site limit
+  // (moved here from siteLimits) and the Problems now lines of a limit change
+  // that did not reach every site and of a default memory limit set for the
+  // server's earlier memory (slim.applied, slim.move.timeUp,
+  // limits.preview.sitesStopped, pnow.site_limits_unapplied.*,
+  // pnow.site_memory_default.*). A new part beside siteLimits, which has no
+  // room; set with at least 25% headroom from its Turkish file: 1.65 / 0.74
+  // KiB.
+  siteLimitsApply: kib(2.3, 1.0),
+  // alpha.149 fix round B: only the audit list's name of Apply again, which
+  // the audit lists of every screen read; the rest of this lane's words are
+  // fetched with the screens that show them (src/i18n/dbLimitsWords, below;
+  // review of PR #370, finding 18). Lowered from 2.5 / 1.0 KiB; no other
+  // part's budget is raised.
+  dbLimits: kib(0.6, 0.5),
+  // 22 Nov 2026 (S4 R2b): a site's scheduled tasks inside its limits - each
+  // task's last run on the Scheduled tasks screen (stasks.), the
+  // administrator's move of the crontab and its undo (slim.tasks.), "Move all"
+  // (moveall.) and the Problems now lines of cron.allow, crontabs that came
+  // back and lingering (pnow.). A new part, so no existing part's budget is
+  // raised; set with at least 25% headroom from its Turkish file.
+  // alpha.150 fix round 4 (fourth review N3): raised from 16 to 17 KiB raw
+  // (gzip unchanged) for the card's two ways out of a kept tasks record
+  // whose account has a crontab that is not the recorded one; the way back
+  // by hand moved to siteTasksProblems first, and that part has no room for
+  // these words either. Only this part's ceiling; the entry file is unchanged.
+  siteTasks: kib(17, 5.2),
+  // alpha.150: split out of siteTasks and problemsNow when their words filled
+  // them (the Problems now lines of sites' tasks and their side doors, pnow.,
+  // and "Move all", moveall.). A new part, so no existing part's budget is
+  // raised; set with at least 25% headroom from its Turkish file (6.98 / 2.10
+  // KiB when it was made).
+  siteTasksProblems: kib(8.75, 2.65),
+  // alpha.150 fourth fix round: the panel update's own refusals and unknown results
+  // (err.PANEL_UPDATE_*), split out of "errors" when its Turkish file filled it. A new part,
+  // so no existing part's budget is raised; set with at least 25% headroom from its Turkish
+  // file when it was made (1.74 / 0.70 KiB with its first five keys; room for the words of the update start's other answers).
+  updateRefusals: kib(12, 4.2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
@@ -393,6 +460,12 @@ const namedChunkBudgets = {
     [`src/i18n/screens/${part}/en.ts`, limit],
     [`src/i18n/screens/${part}/tr.ts`, limit],
   ])),
+  // alpha.149 (review of PR #370, finding 18): the database limits' words,
+  // fetched only by Problems now when it has such a line and by a plan's
+  // editor when a database limit changes (src/i18n/dbLimits.ts); their own
+  // chunk per language, held to the async ceiling like the help texts.
+  'src/i18n/dbLimitsWords/en.ts': budgets.async,
+  'src/i18n/dbLimitsWords/tr.ts': budgets.async,
   // The help texts are fetched when a help drawer is opened. As a static part
   // of every page that carries the Help button they had brought the Settings
   // route to 0.29 KiB of its limit (2026-10-09).

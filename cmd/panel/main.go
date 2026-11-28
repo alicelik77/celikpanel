@@ -88,9 +88,13 @@ type Panel struct {
 	users         repositories.UserRepository
 	secrets       *secrets.Box
 	secureCookies bool
-	loginLimiter  *rateLimiter
-	demoMode      bool
-	startupGate   *panelHTTPStartupGate
+	// signinCookieNamesSince is when this installation first ran a panel
+	// that sets the __Host- sign-in cookie names (signin_cookies.go); zero
+	// when unknown, which carries no plain-named session over.
+	signinCookieNamesSince time.Time
+	loginLimiter           *rateLimiter
+	demoMode               bool
+	startupGate            *panelHTTPStartupGate
 	// Screens' last-known DNS proofs (alpha.127, display_checks.go).
 	displayChecks displayChecks
 	// Site disk measurements run once per site (alpha.127, domain_usage_handlers.go).
@@ -365,6 +369,22 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 	case "php/settings":
 		// alpha.128: the site's own PHP values within the plan's ceilings.
 		match.kind, match.methods = "php-settings", []string{http.MethodGet, http.MethodPut}
+	case "site-limits":
+		// S4 R2a: the site's limits and when it reached them (read only).
+		match.kind, match.methods = "site-limits", []string{http.MethodGet}
+	case "site-limits/move":
+		// S4 R2a: the administrator's move of the site's programs into its limits.
+		match.kind, match.methods = "site-limits-move", []string{http.MethodPost}
+	case "site-limits/preview":
+		// S4 R2b: what the move would make of the site's crontab (read only).
+		match.kind, match.methods = "site-limits-preview", []string{http.MethodGet}
+	case "site-limits/tasks-undo":
+		// S4 R2b: the administrator's "Put the tasks back into cron".
+		match.kind, match.methods = "site-limits-tasks-undo", []string{http.MethodPost}
+	case "site-limits/tasks-source":
+		// S4 R2b fix round: a missing task file rebuilt (GET says what it
+		// would contain).
+		match.kind, match.methods = "site-limits-tasks-source", []string{http.MethodGet, http.MethodPost}
 	case "general":
 		match.kind, match.methods = "general", getPost
 	case "aliases":
@@ -633,6 +653,16 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainPHPPool(w, r)
 	case "php-settings":
 		p.handleDomainPHPLimits(w, r, match.domainID)
+	case "site-limits":
+		p.handleDomainSiteLimits(w, r, match.domainID)
+	case "site-limits-move":
+		p.handleDomainSiteLimitsMove(w, r, match.domainID)
+	case "site-limits-preview":
+		p.handleDomainSiteLimitsPreview(w, r, match.domainID)
+	case "site-limits-tasks-undo":
+		p.handleDomainSiteTasksUndo(w, r, match.domainID)
+	case "site-limits-tasks-source":
+		p.handleDomainSiteTaskSource(w, r, match.domainID)
 	case "general":
 		p.handleDomainGeneralSettings(w, r)
 	case "aliases":
@@ -1256,6 +1286,8 @@ func main() {
 	panel.orchestrator.SetSiteServerNames(panel.managedSiteHostnames)
 	// alpha.128: a new site's pool starts within its plan's process limit.
 	panel.orchestrator.SetSitePHPLimits(panel.sitePHPLimits)
+	// S4 R2b fix round: a new site's limits file comes with it.
+	panel.orchestrator.SetSiteSlice(panel.siteSliceForSubscription)
 
 	// Development demo accounts (gated behind --demo).
 	// Geliştirme demo hesapları (--demo bayrağının arkasında).
@@ -1272,6 +1304,10 @@ func main() {
 	} else if n == 0 {
 		log.Fatal("No users exist. Create the first admin with:  ./bin/panel --create-admin")
 	}
+	// Before any request: when this installation first ran the __Host-
+	// sign-in cookie names, so the transition is counted from one moment
+	// that a restart does not move (signin_cookies.go).
+	panel.loadSigninCookieNamesSince(context.Background())
 
 	// Bind and serve TLS before durable mutation recovery. Certificate
 	// activation restarts the panel and then verifies the published leaf over
@@ -1593,6 +1629,19 @@ func main() {
 	// alpha.130: a removed PostgreSQL major's cluster that holds only what
 	// initdb made is removed once after the start (postgresql_leftovers.go).
 	panel.startPGLeftoverCleanup()
+	// S4 R1: the tools to their own accounts and the untouched stock PHP-FPM
+	// pool off, once after the start (side_doors.go).
+	panel.startSideDoorsClose()
+	// alpha.150 (D-048): every site still outside its limits is moved into
+	// them by the panel itself, some minutes after the start, after the side
+	// doors step, never during the panel's update (site_auto_move.go).
+	panel.startSiteAutoMove()
+	// S4 R2a second fix round: a site's default memory limit is fixed when
+	// first computed (never moved by a later change of the host's memory),
+	// and the sites a change of limits did not reach are written again every
+	// hour (site_limits.go).
+	panel.freezeSiteMemoryDefault(context.Background())
+	panel.startSiteLimitApplyRound()
 
 	// Purge expired sessions on startup and then hourly.
 	// Başlangıçta ve sonra saatlik olarak süresi dolmuş oturumları temizle.
@@ -1614,6 +1663,9 @@ func main() {
 			}
 			// alpha.144: alias records whose zone's publication waited.
 			panel.republishAliasZones(context.Background())
+			// alpha.149: database users the database limits did not reach
+			// are tried again (one bounded run, never two at once).
+			panel.retryDBLimitsRound(context.Background())
 		}
 	}()
 
@@ -1758,6 +1810,12 @@ func main() {
 	http.HandleFunc("/api/v1/metrics/alerts", panel.handleMonitoringAlerts)
 	http.HandleFunc("/api/v1/metrics/alerts/settings", panel.handleMonitoringAlertSettings)
 	http.HandleFunc("/api/v1/metrics/alerts/seen", panel.handleMonitoringAlertsSeen)
+	// S4 R1 fix round: the administrator closes again what the server owner
+	// undid (side_doors.go); administrator only through the prefix.
+	http.HandleFunc("/api/v1/metrics/side-doors/reclose", panel.handleSideDoorsReClose)
+	// alpha.149: Apply again for database users the limits did not reach
+	// (database_limits_problems.go); administrator only through the prefix.
+	http.HandleFunc("/api/v1/metrics/database-limits/apply", panel.handleDatabaseLimitsApply)
 	// History needs a historian: sample for as long as the panel lives.
 	// Geçmiş, tarihçi ister: panel yaşadıkça örnekle.
 	panel.startMetricsSampler()

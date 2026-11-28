@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -54,7 +53,7 @@ var (
 	runtimeAppStateRoot = filepath.Join(hostingpath.ServiceMutationStateRoot(), "runtime-apps")
 	runtimeAppEnvDir    = siteruntime.EnvDir
 	runtimeAppOperation = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{7,63}$`)
-	runtimeAppLocks     [64]sync.Mutex
+	runtimeAppLocks     perIDMutex
 	// runtimeAppHostArch is this server's ELF machine.
 	runtimeAppHostArch = siteruntime.MachineFor(runtime.GOARCH)
 	// runtimeAppCgroupRoot is where a unit's cgroup files are read.
@@ -69,7 +68,7 @@ var (
 )
 
 func lockRuntimeApp(appID int) func() {
-	lock := &runtimeAppLocks[uint(appID)%uint(len(runtimeAppLocks))]
+	lock := runtimeAppLocks.of(appID)
 	lock.Lock()
 	return lock.Unlock
 }
@@ -291,11 +290,19 @@ func runtimeAppUnitParams(rc runtimeAppContext, target transport.RuntimeAppTarge
 	if spec.Level == string(sitesandbox.LevelReduced) {
 		level = sitesandbox.LevelReduced
 	}
+	slice := siteSliceFor(target.Slice, target.SiteID)
 	return siteruntime.UnitParams{
 		AppID: target.AppID, Kind: rc.kind, Domain: target.Domain, User: rc.account.Name, Group: rc.account.Group,
 		Layout: rc.layout, Entry: spec.Entry, Args: spec.Args, Port: spec.Port,
 		Limits: siteruntime.Limits{MemoryMB: spec.Limits.MemoryMB, CPUPercent: spec.Limits.CPUPercent, Tasks: spec.Limits.TasksMax},
 		Level:  level, Caps: caps, DropInDir: path + ".d", Python: runtimePythonUnit(spec),
+		// S4 R2a: into the site's slice when it does not run now (or already
+		// runs there); a running app moves with its site. A slice the file
+		// names is kept, also when where it runs cannot be read
+		// (site_slice_keep.go).
+		SiteID: target.SiteID, InSlice: siteUnitInSlice(siteruntime.UnitName(target.AppID), slice, false, func() bool {
+			return unitFileKeepsSiteSlice(path, target.SiteID)
+		}),
 	}, nil
 }
 
@@ -383,6 +390,9 @@ func (a *Agent) RuntimeAppRenderV1(req *transport.RuntimeAppRenderRequest, resp 
 		runtimeStep(step, transport.RuntimeAppUnknown, "sandbox_egress", err.Error())
 		return nil
 	}
+	if params.InSlice {
+		ensureSiteSlice(siteSliceFor(req.Target.Slice, req.Target.SiteID))
+	}
 	managed, err := runtimeAppManagedUnit(req.Target.AppID, body)
 	if err != nil {
 		runtimeStep(step, transport.RuntimeAppUnknown, "unit_dir", err.Error())
@@ -447,6 +457,11 @@ func (a *Agent) RuntimeAppControlV1(req *transport.RuntimeAppControlRequest, res
 	if req.Action != "stop" && runtimeAppUnitFileState(req.Target.AppID) == transport.SiteFileAbsent {
 		runtimeStep(resp, transport.RuntimeAppPrerequisite, "unit_missing", "the app's unit is not on the server; deploy the app again")
 		return nil
+	}
+	// alpha.149 (lab O2): a program that does not run starts inside its
+	// site's limits (site_slice_start.go); a running one is not moved.
+	if req.Action != "stop" {
+		siteUnitIntoSliceBeforeStart(name, req.Target.Slice)
 	}
 	// A stop of a unit systemd does not know (an app that was never
 	// deployed, or whose unit is gone): nothing of it runs, so the stop is
@@ -551,7 +566,7 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	caps := sandboxCaps(ctx)
 	assessment := sitesandbox.Assess(caps)
 	resp.Level, resp.Gaps = string(assessment.Level), gapNames(assessment)
-	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts")...)
+	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup")...)
 	if err != nil {
 		resp.Error = "systemd could not be read: " + strings.TrimSpace(string(out))
 		return nil
@@ -569,10 +584,16 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	if mem, err := strconv.ParseInt(props["MemoryCurrent"], 10, 64); err == nil && mem > 0 {
 		resp.MemoryMB = mem / (1 << 20)
 	}
-	if raw, err := os.ReadFile(filepath.Join(runtimeAppCgroupRoot, name, "memory.events")); err == nil {
+	// The unit's own cgroup: the system slice, or its site's slice once it
+	// was moved there (S4 R2a).
+	cgroupDir := filepath.Join(runtimeAppCgroupRoot, name)
+	if siteID, ok := sitesandbox.UnitControlGroupAllowed(props["ControlGroup"], name); ok && siteID > 0 {
+		cgroupDir = filepath.Join(filepath.Dir(runtimeAppCgroupRoot), sitesandbox.SliceName(siteID), name)
+	}
+	if raw, err := os.ReadFile(filepath.Join(cgroupDir, "memory.events")); err == nil {
 		resp.OOMKills = parseCgroupCount(string(raw), "oom_kill")
 	}
-	if raw, err := os.ReadFile(filepath.Join(runtimeAppCgroupRoot, name, "pids.events")); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(cgroupDir, "pids.events")); err == nil {
 		resp.PidsMax = parseCgroupCount(string(raw), "max")
 	}
 	var rc runtimeAppContext

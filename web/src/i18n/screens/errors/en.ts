@@ -243,6 +243,9 @@ export const enErrorsScreens = {
     'err.DATABASE_NAME_TOO_LONG.length': 'The database name {name} is too long by {over}. Choose a shorter name. Nothing was changed.',
     'err.DATABASE_CREATE_LEFT_OVER': 'Creating {name} stopped, and CelikPanel could not take back what it had made: {left}. These are not in CelikPanel\'s list, and the same name is refused until they are removed. The server\'s administrator removes them on the database server; meanwhile choose another name.',
     'err.DATABASE_CREATE_LEFT_OVER.administrator': 'Creating {name} stopped, and CelikPanel could not take back what it had made: {left}. These are not in CelikPanel\'s list, and the same name is refused until they are removed. Remove them on the database server, or choose another name.',
+    // alpha.150 fourth fix round: the sign-in check before a request (every request may get it; the
+    // update's start among them) in the page's own words.
+    'err.AUTH_STATUS_UNAVAILABLE': 'The panel could not check your sign-in just now, so this request did not go ahead. Try again in a moment; if it stays, the administrator reads the panel’s journal (sudo journalctl -u celikpanel-panel).',
 } as const;
 
 export type ErrorsScreenKey = keyof typeof enErrorsScreens;

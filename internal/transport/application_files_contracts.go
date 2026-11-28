@@ -37,6 +37,10 @@ type AppApplyRequest struct {
 	// change nothing about whether the application runs (a stopped
 	// application moved by the administrator stays stopped).
 	NoStart bool `json:"no_start,omitempty"`
+	// Slice (S4 R2a, additive): the site's slice and its limits. A unit
+	// that is not running (or SandboxMove's restart) goes into it; a
+	// running unit stays where it runs until the site is moved.
+	Slice *SiteSlice `json:"slice,omitempty"`
 }
 
 type AppApplyResponse struct {
@@ -76,6 +80,9 @@ type NodeSandboxResult struct {
 type AppControlRequest struct {
 	SiteID int    `json:"site_id"`
 	Action string `json:"action"`
+	// Slice (alpha.149, additive): the site's slice and its limits; a start
+	// of a unit that does not run writes it into the slice first.
+	Slice *SiteSlice `json:"slice,omitempty"`
 }
 
 type AppStatusResponse struct {
@@ -109,6 +116,8 @@ type NodeSiteInstallRequest struct {
 	// Script (alpha.128, additive): run only this package.json script
 	// (npm run <script>) in the same sandbox, no install.
 	Script string `json:"script,omitempty"`
+	// Slice (S4 R2a, additive): the step runs in the site's slice.
+	Slice *SiteSlice `json:"slice,omitempty"`
 }
 
 // NodeSiteInstallStatusRequest reads a site's install step (read-only).
@@ -236,6 +245,10 @@ const (
 	// Crontab'ın iki satırı aynı görevdir; bir değişikliğin hangisini
 	// kastettiği bilinemez.
 	CronJobAmbiguous = "two lines of the crontab are the same cron job; nothing was changed"
+	// S4 R1, second fix round: the task is a line not made in CelikPanel;
+	// it is not edited or enabled until the administrator keeps it.
+	// CelikPanel'de yapılmamış satır, yönetici tutmadan değiştirilmez.
+	CronJobOutsidePanel = "the cron job is a line not made in CelikPanel; it is kept or deleted, not changed; nothing was changed"
 )
 
 // Cron RPC contracts.
@@ -245,6 +258,25 @@ type CronJob struct {
 	Command  string `json:"command"`
 	Enabled  bool   `json:"enabled"`
 	Comment  string `json:"comment,omitempty"`
+	// OutsidePanel: the line was not made in CelikPanel (S4 R1, 21 Nov 2026):
+	// a program of the site or someone on the server added it to the crontab.
+	// Additive on the wire.
+	OutsidePanel bool `json:"outside_panel,omitempty"`
+	// S4 R2b: for a site whose tasks run as timers, the task's unit, its
+	// state (SiteTask*), why it does not run (Reason, a sitecron code), when
+	// it runs next and its last run.
+	Unit      string       `json:"unit,omitempty"`
+	TaskState string       `json:"task_state,omitempty"`
+	Reason    string       `json:"reason,omitempty"`
+	Run       *SiteTaskRun `json:"run,omitempty"`
+}
+
+// CronOtherLine is a crontab line not made in CelikPanel that is not a task
+// (an @reboot or @daily line, an environment setting). It is removed by its
+// ID like a task.
+type CronOtherLine struct {
+	ID   string `json:"id"`
+	Line string `json:"line"`
 }
 
 type ListCronJobsRequest struct {
@@ -258,6 +290,29 @@ type ListCronJobsResponse struct {
 	// Version, Jobs'un okunduğu crontab baytlarını tanımlar. Her değişiklik
 	// onu geri taşır. Tel üzerinde eklemelidir.
 	Version string `json:"version,omitempty"`
+	// OtherLines and OutsideLines (S4 R1): the lines not made in CelikPanel
+	// that are not tasks, and how many lines in all were not made in it.
+	OtherLines   []CronOtherLine `json:"other_lines,omitempty"`
+	OutsideLines int             `json:"outside_lines,omitempty"`
+	// S4 R2b: Timers - the site's tasks run as systemd timers in its own
+	// limits (its task file is the source, cron is not used). Source says
+	// whose text the task file holds (SiteTasksSource*); NotRun are its lines
+	// that do not run; Reappeared (the administrator's only) are the lines of
+	// a crontab that came back for the site's account (the server owner's,
+	// running outside the site's limits).
+	Timers     bool           `json:"timers,omitempty"`
+	Source     string         `json:"source,omitempty"`
+	NotRun     []SiteTaskLine `json:"not_run,omitempty"`
+	Reappeared []string       `json:"reappeared,omitempty"`
+	// ReappearedBySite (S4 R2b fix round): the account could have installed
+	// that crontab itself (cron's access files let it in at some point since
+	// its tasks moved), so the site's own code can have made it; false: only
+	// root could have (the server owner's).
+	ReappearedBySite bool `json:"reappeared_by_site,omitempty"`
+	// LeftUnits (S4 R2b second fix round; the administrator's only): with
+	// Source "crontab_again", the site's timer files the server owner
+	// removes (the tasks run from the crontab).
+	LeftUnits []string `json:"left_units,omitempty"`
 }
 
 // CronTenant identifies WHOSE crontab an operation targets. It carries the
@@ -289,6 +344,14 @@ type CronTenant struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
 	Domain         string `json:"domain"`
+	// SiteID (S4 R2b) names the site's task file and timers
+	// (celikcron-<site id>-<n>); the account is still proved from Domain and
+	// the home. 0 from an older Panel: the crontab is used.
+	SiteID int `json:"site_id,omitempty"`
+	// Site is the site's slice with its limits, put in place before the
+	// first timer of the site is written (nil: left to the next limits
+	// change).
+	Site *SiteSlice `json:"site,omitempty"`
 }
 
 type AddCronJobRequest struct {
@@ -313,6 +376,15 @@ type DeleteCronJobRequest struct {
 	CronTenant
 	ID      string `json:"id"`
 	Version string `json:"version,omitempty"`
+}
+
+// KeepCronLineRequest (S4 R1 fix round): the administrator keeps a line not
+// made in CelikPanel (ID as the list shows it, of the crontab read at
+// Version); it is added to CelikPanel's record and no longer listed.
+type KeepCronLineRequest struct {
+	CronTenant
+	ID      string `json:"id"`
+	Version string `json:"version"`
 }
 
 // File manager RPC contracts.

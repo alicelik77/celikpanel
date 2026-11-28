@@ -37,8 +37,11 @@ import (
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
 	"github.com/alicelik/celikpanel/internal/mailrenewalkit"
+	"github.com/alicelik/celikpanel/internal/nodesite"
 	"github.com/alicelik/celikpanel/internal/pdnsmanagedconf"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitecron"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -133,6 +136,7 @@ func TestRenderDistroConfigMatrix(t *testing.T) {
 	h := newMatrixHost(t)
 	t.Run("nginx", func(t *testing.T) { renderMatrixNginx(t, h) })
 	t.Run("roundcube", func(t *testing.T) { renderMatrixRoundcube(t, h) })
+	t.Run("phptools", func(t *testing.T) { renderMatrixPHPToolPools(t, h) })
 	t.Run("postfix", func(t *testing.T) { renderMatrixPostfix(t, h) })
 	t.Run("dovecot", func(t *testing.T) { renderMatrixDovecot(t, h) })
 	t.Run("opendkim", func(t *testing.T) { renderMatrixOpenDKIM(t, h) })
@@ -580,6 +584,37 @@ func renderMatrixRoundcube(t *testing.T, h *matrixHost) {
 		Validator: "php-lint", Source: src, Target: target}
 	c2.File(target, []byte(strings.ReplaceAll(string(with), webmailBaseDir, old)), 0o640)
 	h.write(t, c2)
+}
+
+// ------------------------------------------------------------- phptools ---
+
+// renderMatrixPHPToolPools: the database tools' and webmail's own pools (S4
+// R1, php_tool_pool.go), sealed as ApplyManagedSiteFile writes them, all
+// three at once on the release's PHP-FPM; and phpMyAdmin's conf.d file.
+func renderMatrixPHPToolPools(t *testing.T, h *matrixHost) {
+	source := "cmd/agent/php_tool_pool.go phpToolPoolBody"
+	if h.family != "apt" || h.phpVersion == "" {
+		h.notApplicable(t, "php-fpm.tool-pools", "php-fpm", "database tools and webmail pools under their own accounts", source,
+			"this release runs one unversioned PHP-FPM; the tools stay in its stock pool")
+		return
+	}
+	webServer := webServerGroup()
+	if webServer == "" {
+		webServer = "www-data"
+	}
+	c := &configmatrix.Case{ID: "php-fpm.tool-pools", Program: "php-fpm",
+		Variant: "webmail, phpMyAdmin and phpPgAdmin pools under their own accounts", Validator: "php-fpm",
+		Source: source, Target: phpToolPoolPath(phpToolWebmail, h.phpVersion),
+		Extra: map[string]string{"PHP_VERSION": h.phpVersion,
+			"USERS": strings.Join([]string{phpToolAccount(phpToolWebmail), phpToolAccount(phpToolPHPMyAdmin), phpToolAccount(phpToolPHPPgAdmin)}, " ")}}
+	for _, tool := range []string{phpToolWebmail, phpToolPHPMyAdmin, phpToolPHPPgAdmin} {
+		c.File(phpToolPoolPath(tool, h.phpVersion), []byte(services.SealManagedTextWith(services.ManagedHeaderPrefixINI, phpToolPoolBody(tool, h.phpVersion, webServer))), 0o644)
+	}
+	h.write(t, c)
+	conf := &configmatrix.Case{ID: "phpmyadmin.own-account", Program: "phpmyadmin", Variant: "conf.d file of its own account",
+		Validator: "php-lint", Source: "cmd/agent/php_tool_pool.go renderPHPMyAdminOwnAccountConf", Target: phpMyAdminOwnAccountConf}
+	conf.File(phpMyAdminOwnAccountConf, []byte(renderPHPMyAdminOwnAccountConf(strings.Repeat("aB3", 10)+"xy")), 0o640)
+	h.write(t, conf)
 }
 
 // -------------------------------------------------------------- postfix ---
@@ -1467,6 +1502,106 @@ func renderMatrixSystemd(t *testing.T, h *matrixHost) {
 		c.File(f.Path, []byte(data), 0o644)
 		h.write(t, c)
 	}
+	renderMatrixSiteSlice(t, h, dir)
+}
+
+// renderMatrixSiteSlice (S4 R2a): a site's slice, and a sandboxed Node.js
+// application placed in it with its bind unit's template, as the Agent
+// writes them (systemd 255's directive set, which every supported release
+// accepts).
+func renderMatrixSiteSlice(t *testing.T, h *matrixHost, dir string) {
+	slice := &transport.SiteSlice{SiteID: 42, Domain: "example.test", MemoryMB: 1024, Tasks: 256, CPUPercent: 150}
+	managed, err := siteSliceManaged(slice, transport.SiteFileTriggerCreate, "")
+	if err != nil {
+		h.renderFailure(t, "systemd.site-slice", "systemd", "a site's slice", "internal/sitesandbox/slice.go SliceUnitText via cmd/agent/site_slices.go siteSliceManaged", err)
+		return
+	}
+	sliceText := []byte(services.SealManagedTextWith(managed.HeaderPrefix, managed.Body))
+	sliceTarget := filepath.Join(dir, sitesandbox.SliceName(42))
+	c := &configmatrix.Case{ID: "systemd.site-slice", Program: "systemd", Variant: "a site's slice with its limits",
+		Validator: "systemd-unit", Source: "internal/sitesandbox/slice.go SliceUnitText via cmd/agent/site_slices.go siteSliceManaged", Target: sliceTarget}
+	c.File(sliceTarget, sliceText, 0o644)
+	h.write(t, c)
+
+	caps := sitesandbox.Caps{SystemdVersion: 255, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}
+	unit, err := nodesite.RenderUnit(nodesite.Params{SiteID: 42, Domain: "example.test", User: "example_test", Group: "example_test",
+		AppDir: "/var/www/celikpanel/subscriptions/7/sites/19/public_html", Port: 3001, NodeVersion: "22.11.0", Command: "node server.js",
+		Caps: caps, DropInDir: filepath.Join(dir, "celikapp-42.service.d"), InSlice: true})
+	if err != nil {
+		h.renderFailure(t, "systemd.site-unit-in-slice", "systemd", "a Node.js application in its site's slice", "internal/nodesite/nodesite.go RenderUnit", err)
+		return
+	}
+	target := filepath.Join(dir, "celikapp-42.service")
+	c = &configmatrix.Case{ID: "systemd.site-unit-in-slice", Program: "systemd", Variant: "a sandboxed Node.js application in its site's slice",
+		Validator: "systemd-unit", Source: "internal/nodesite/nodesite.go RenderUnit (InSlice)", Target: target}
+	c.File(target, []byte(services.SealManagedTextWith(services.ManagedHeaderPrefixHash, unit)), 0o644)
+	c.File(sliceTarget, sliceText, 0o644)
+	c.File(filepath.Join(dir, sitesandbox.BindTemplate), []byte(sitesandbox.BindTemplateText()), 0o644)
+	h.write(t, c)
+	renderMatrixSiteTasks(t, h, dir, sliceTarget, sliceText)
+}
+
+// renderMatrixSiteTasks (S4 R2b): a site's scheduled task as the Agent
+// writes it (its service in the site's slice, with the SMTP block's helper
+// and the address rule, and its timer with cron's OR of the two day fields),
+// checked by systemd-analyze verify; the SMTP block's rule set by nft -c;
+// the lingering rule by the release's own polkitd.
+func renderMatrixSiteTasks(t *testing.T, h *matrixHost, dir, sliceTarget string, sliceText []byte) {
+	spec, err := sitecron.Translate("0 12 1 * 1")
+	source := "internal/sitecron/render.go ServiceText/TimerText via cmd/agent/site_tasks.go applySiteTimers"
+	if err != nil {
+		h.renderFailure(t, "systemd.site-task", "systemd", "a site's scheduled task", source, err)
+		return
+	}
+	u := sitecron.Unit{SiteID: 42, N: 1, TaskID: "0123456789abcdef", Domain: "example.test", Account: "example_test", Group: "example_test",
+		Home: "/var/www/celikpanel/subscriptions/7/sites/19", Shell: "/bin/sh", HasEnv: true, HasInput: true, Spec: spec, Line: 3, Egress: true, BPF: true,
+		SliceFile: sliceTarget}
+	service, err := sitecron.ServiceText(u)
+	if err == nil {
+		var timer string
+		if timer, err = sitecron.TimerText(u); err == nil {
+			serviceTarget := filepath.Join(dir, sitecron.UnitBase(42, 1)+".service")
+			timerTarget := filepath.Join(dir, sitecron.UnitBase(42, 1)+".timer")
+			serviceText := []byte(services.SealManagedTextWith(services.ManagedHeaderPrefixHash, service))
+			timerText := []byte(services.SealManagedTextWith(services.ManagedHeaderPrefixHash, timer))
+			c := &configmatrix.Case{ID: "systemd.site-task-service", Program: "systemd", Variant: "a site's scheduled task in its slice",
+				Validator: "systemd-unit", Source: source, Target: serviceTarget}
+			c.File(serviceTarget, serviceText, 0o644)
+			c.File(sliceTarget, sliceText, 0o644)
+			h.write(t, c)
+			c = &configmatrix.Case{ID: "systemd.site-task-timer", Program: "systemd", Variant: "a site's scheduled task's timer (cron's OR of the day fields)",
+				Validator: "systemd-unit", Source: source, Target: timerTarget}
+			c.File(timerTarget, timerText, 0o644)
+			c.File(serviceTarget, serviceText, 0o644)
+			c.File(sliceTarget, sliceText, 0o644)
+			h.write(t, c)
+		}
+	}
+	if err != nil {
+		h.renderFailure(t, "systemd.site-task", "systemd", "a site's scheduled task", source, err)
+	}
+
+	// Both forms the Agent may write: with the submission exception (the
+	// listeners on 465/587 are CelikPanel's own) and without it.
+	c := &configmatrix.Case{ID: "nftables.sandbox-egress", Program: "nftables", Variant: "the site sandbox's SMTP block (submission to this server allowed)",
+		Validator: "nftables", Source: "internal/sitesandbox/egress.go EgressRulesetWith(true)", Target: "/run/celikpanel-matrix/egress.nft"}
+	c.File(c.Target, []byte(sitesandbox.EgressRulesetWith(true)), 0o600)
+	h.write(t, c)
+	c = &configmatrix.Case{ID: "nftables.sandbox-egress-closed", Program: "nftables", Variant: "the site sandbox's SMTP block (no mail port open)",
+		Validator: "nftables", Source: "internal/sitesandbox/egress.go EgressRulesetWith(false)", Target: "/run/celikpanel-matrix/egress-closed.nft"}
+	c.File(c.Target, []byte(sitesandbox.EgressRulesetWith(false)), 0o600)
+	h.write(t, c)
+
+	ruleSource := "cmd/agent/side_doors_cron.go lingerRuleText"
+	if h.release == "ubuntu-22.04" {
+		h.notApplicable(t, "polkit.linger-rule", "polkit", "the lingering rule", ruleSource, "polkit 0.105 on this release reads no rules files (it uses .pkla files); the Agent reports lingering as open there")
+		return
+	}
+	target := filepath.Join("/etc/polkit-1/rules.d", lingerRuleName)
+	c = &configmatrix.Case{ID: "polkit.linger-rule", Program: "polkit", Variant: "the lingering rule (administrator groups sudo, admin)",
+		Validator: "polkit-rules", Source: ruleSource, Target: target}
+	c.File(target, []byte(services.SealManagedTextWith(polkitRulesHead, lingerRuleText([]string{"sudo", "admin"}))), 0o644)
+	h.write(t, c)
 }
 
 // ---------------------------------------------------------------- hooks ---

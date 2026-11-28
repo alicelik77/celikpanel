@@ -48,6 +48,91 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.150" aria-labelledby="h-v0.1.0-alpha.150">
+<header><span class="num">2026-11-28</span><h2 id="h-v0.1.0-alpha.150">v0.1.0-alpha.150</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.150</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Bir sitenin zamanlanmış görevleri standart systemd zamanlayıcıları olarak sitenin kendi sınırlarının içinde ve programlarıyla aynı posta engelinin altında çalışır; bir sitenin hesabı artık kendi crontab’ını kuramaz, kendisi için “lingering”i açamaz ve bir SFTP girişinde kendi hizmet yöneticisini başlatamaz.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-31">CP-2026-31</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Güncellemeden sonra her site, önce zamanlanmış görevleri sonra çalışan programlarıyla, tek tek ve kendiliğinden sınırlarının içine alınır; basılacak bir şey yoktur, taşınamayan bir site Şu anki sorunlar’da nedeni, kimin yapacağı ve Tekrar dene ile gösterilir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-32">CP-2026-32</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bu sürüme güncelleme sırasında sunucunun yeniden başlatılması artık güncellemeyi yarım bırakmaz: sunucu yeniden açıldıktan sonra güncelleme kendiliğinden tamamlanır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-33">CP-2026-33</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Başlamadan reddedilen bir güncellemeden sonra güncelleme sayfası artık kilitli kalmaz: reddin nedeni hemen görünür, hiçbir şey kilitlenmez ve Güncelle’ye yeniden basılabilir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-34">CP-2026-34</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Kullanıcısı veritabanı sunucusunda kalan bir veritabanını silmek, yeniden basmanın işe yaramayacağı yerde Sil’e yeniden basmayı istemek yerine hangi kullanıcıların neden kaldığını ve kimin yapacağını söyler.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-35">CP-2026-35</a></td></tr>
+<tr><th scope="row">Kaldırıldı</th><td data-k="Değişiklik">“Sınırların içine taşı” ve “Hepsini taşı” düğmeleri kaldırıldı.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Yumuşak bir yeniden başlatma (systemctl soft-reboot) yeniden başlatma sayılmaz: son aşamasındaki bir güncelleme o zaman yarım kalır; güncelleme sayfası bittiğini söyleyene kadar sunucuyu bu yolla yeniden başlatmayın.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Bir sitenin PHP’si (PHP-FPM havuzu ve bir PHP betiğinin başlattıkları) sitenin sınırlarının dışında çalışır.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.150.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.150</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.149" aria-labelledby="h-v0.1.0-alpha.149">
+<header><span class="num">2026-11-26</span><h2 id="h-v0.1.0-alpha.149">v0.1.0-alpha.149</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.149</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Panelin ajanı bir veritabanı hesabını değiştirmeden önce veritabanı sunucusunun kendisine sorar ve yönetici yetkisi olan bir hesabı reddeder; veritabanı sunucusunun kendi sistem veritabanlarından birini hiçbir zaman silmez ya da boşaltmaz. Panelin siteler için yaptığı veritabanı kullanıcıları için hiçbir şey değişmez.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-24">CP-2026-24</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Bir PostgreSQL veritabanına eklenmiş bir kullanıcıyı kaldırmak, o kullanıcının yaptıklarını artık panelin kendi veritabanı hesabına vermez; böyle bir kullanıcı orada nesneleri olduğu sürece kaldırılmaz, sunucunun yöneticisi önce bunları veritabanının kendi kullanıcısına verir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-30">CP-2026-30</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Planın veritabanı sınırları sitelerin PostgreSQL kullanıcılarına ve yeni oluşturulan her veritabanı kullanıcısına ulaşır; sunucu sahibinin kendi değerleri korunur, Şu anki sorunlar sınırların ulaşmadığı bir kullanıcıyı Yeniden uygula ile birlikte adıyla söyler.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-25">CP-2026-25</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Sınırların içine taşıma tamamlanmadığında, çalıştığı yerde yeniden başlamayan bir program Tekrar dene ile birlikte çalışmıyor olarak bildirilir; taşımanın penceresi ve nedenleri sayfanın dilindedir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-26">CP-2026-26</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Panelden başlatılan durmuş bir program sitesinin sınırlarının içinde başlar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir site sınırlarının içine taşınırken güncelleme başlamaz, güncelleme çalışırken hiçbir site taşınmaz; güncelleme panelin ajanına açılması için yaklaşık bir dakika verir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-27">CP-2026-27</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">MariaDB’nin yerinde çalışan yerel bir MySQL sunucusu yönetilmez: veritabanı hesaplarını sunucunun yöneticisi sunucunun kendisinde değiştirir.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.149.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.149</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.148" aria-labelledby="h-v0.1.0-alpha.148">
+<header><span class="num">2026-11-25</span><h2 id="h-v0.1.0-alpha.148">v0.1.0-alpha.148</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.148</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Her sitenin programları (yüklenen programlar, Python uygulamaları, Node.js uygulaması, hizmet uygulamaları ve bunların kurulum, derleme ve dağıtım adımları) kendilerine ait tek bir bellek, işlem ve işlemci sınırının içinde çalışır; böylece birlikte artık sunucunun tamamını öteki müşterilerden alamazlar; sitenin PHP’si kendi sınırlarını korur, zamanlanmış görevleri bu sınırların içinde değildir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-21">CP-2026-21</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Panelin giriş çerezleri, tarayıcının yalnız panelin kendi ana makine adı için sakladığı adları taşır; böylece aynı alan adı altında başka bir ana makine adındaki bir web sitesi panelin girişini artık koyamaz, gölgeleyemez ya da değiştiremez; panelin adresi üzerinden ulaşılan veritabanı araçları artık onu almaz.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-22">CP-2026-22</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">“Farklı giriş yap”tan sonra çıkış yapmak yöneticinin o tarayıcıdaki kendi oturumunu da kapatır; orada sonradan giriş yapan hiç kimse o oturuma dönemez; bir “Farklı giriş yap” oturumu başka bir yolla sona erdiğinde tarayıcı yöneticinin girişini artık saklamaz.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-23">CP-2026-23</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Planlar, bayi planları ve hesaplar bir sitenin belleğini, işlem sayısını ve işlemcisini belirler; ayar yoksa bir site 512 işlem, iki işlemci çekirdeği ve 3072 MB ile sunucu belleğinin %75’inden küçük olanını alır. Bir sınırı sitenin kullandığının altına düşürmek önce o siteyi listeler.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Güncellemeden önce çalışan programlar, yönetici siteyi taşıyana kadar sitesinin sınırlarının dışında kalır; taşıma sitenin çalışan her programını bir kez yeniden başlatır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Bir sitenin PHP’si ve zamanlanmış görevleri sitenin sınırlarının dışındadır; PHP site başına kendi sınırlarını korur.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Güncelleme sırasında oturumu açık olan bayiler, müşteriler ve ekip üyeleri bir kez yeniden giriş yapar. Panelin kendi ana makine adındaki bütün hizmetler, bağlantı noktası ne olursa olsun, onun çerezlerini paylaşır; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.148.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.148</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.147" aria-labelledby="h-v0.1.0-alpha.147">
+<header><span class="num">2026-11-24</span><h2 id="h-v0.1.0-alpha.147">v0.1.0-alpha.147</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.147</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">phpMyAdmin, phpPgAdmin ve web posta, her siteyi okuyabilen web sunucusunun ortak hesabı yerine kendi sistem hesaplarıyla çalışır; web posta bunun için erişim listelerini destekleyen bir dosya sistemi ister.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-18">CP-2026-18</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Site hesapları artık sistemin at komutuyla iş zamanlayamaz; sahibin yazdığı bir at.allow korunur ve andığı site hesapları yöneticiye gösterilir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-19">CP-2026-19</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Dağıtımın web sunucusu hesabıyla çalışan ortak PHP havuzu, hiçbir şey kullanmıyorsa kapatılır; bir şey hâlâ kullanıyorsa açık tutulur ve Şu anki sorunlar neyin kullandığını söyler.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-20">CP-2026-20</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Uzun süren bir değişiklik, panel ajanıyla bağlantısını bir an kaybettiğinde artık “sürüyor” diye kalmaz: panel sunucunun ne yaptığını okur ve sonucu kendisi kaydeder.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-17">CP-2026-17</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir sitenin panel dışında eklediği crontab satırları Zamanlanmış görevler listesinde işaretlenir; silinebilir, yönetici onları tutabilir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Arch Linux’ta araçlar web sunucusu hesabında kalır ve PHP havuzu kapatılmaz; at ve site crontab’ları her sistemde ele alınır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Bir site hesabı kendi crontab’ına hâlâ satır ekleyebilir; satırlar görünür, silinebilir ve yönetici tarafından tutulabilir.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.147.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.147</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.146" aria-labelledby="h-v0.1.0-alpha.146">
 <header><span class="num">2026-11-23</span><h2 id="h-v0.1.0-alpha.146">v0.1.0-alpha.146</h2></header>
 <div>
