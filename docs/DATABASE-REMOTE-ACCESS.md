@@ -106,6 +106,17 @@ never changed (the rule is reported as a conflict).
    at priority -10, loopback is accepted, listed addresses are accepted for
    the engine's port, every other packet to that port is dropped. A drop is
    final in nftables, so this restricts the port whatever other filter exists.
+   Since alpha.151 the timer has `DefaultDependencies=no` (with
+   `Conflicts=shutdown.target`, `Before=shutdown.target`): a timer is ordered
+   before its service and by default after `sysinit.target`, and with the
+   service before `network-pre.target` that was an ordering cycle on cloud
+   images whose `sysinit.target` waits for the network (cloud-init on
+   systemd-networkd); systemd then deleted a boot job (alpha.150 lab: the
+   server stayed "starting"). The Agent replaces the timer file at its start
+   when it is byte for byte CelikPanel's earlier text (one `daemon-reload`,
+   nothing restarted, the filter stays loaded); a text the owner changed is
+   never overwritten, and when it keeps the default dependencies the Security
+   page's "Open to the outside" card and Problems now say what to add.
 2. The panel firewall (`celikpanel_fw`, default drop) gets the engine's port
    among its open ports only while the Agent's last answer has rules in force
    there, its filter holds the port and is proven loaded (probed every

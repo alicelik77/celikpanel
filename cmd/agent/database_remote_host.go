@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/netip"
 	"os"
@@ -163,6 +164,13 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 		path, text string
 		mode       os.FileMode
 	}{{files.guardPath, guard, 0o700}, {files.unitPath, unit, 0o644}, {files.timerPath, dbremote.NFTTimer(), 0o644}} {
+		// alpha.151: a timer the server's owner changed is not overwritten
+		// (D-022); CelikPanel's current or earlier text is. The status read
+		// says when the owner's text keeps the boot ordering cycle.
+		if f.path == files.timerPath && databaseRemoteTimerIsOwners(f.path) {
+			log.Printf("database remote access: %s was changed outside CelikPanel; it is left as it is", f.path)
+			continue
+		}
 		wrote, err := writeIfChanged(f.path, f.text, f.mode)
 		if err != nil {
 			return err

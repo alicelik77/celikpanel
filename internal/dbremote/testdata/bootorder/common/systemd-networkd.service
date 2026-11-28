@@ -1,0 +1,10 @@
+# Stand-in (ordering only): systemd 257 systemd-networkd.service.
+[Unit]
+Description=Network Configuration
+DefaultDependencies=no
+After=systemd-networkd.socket systemd-udevd.service network-pre.target systemd-sysusers.service systemd-sysctl.service
+Before=network.target multi-user.target shutdown.target initrd-switch-root.target
+Conflicts=shutdown.target initrd-switch-root.target
+Wants=systemd-networkd.socket network.target
+[Install]
+WantedBy=multi-user.target

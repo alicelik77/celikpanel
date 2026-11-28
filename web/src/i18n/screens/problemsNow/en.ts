@@ -103,6 +103,10 @@ export const enProblemsNowScreens = {
     'pnow.site_limits_unapplied.body': 'After a change of limits ({domain}), {value} sites still have their earlier limits ({other}). CelikPanel tries again every hour; this line goes away when every site has the new ones.',
     'pnow.site_limits_unapplied.action': 'Open Plans',
     // S4 R2a third fix round: a move into a site's limits whose put-back did not complete.
+    // alpha.151: the remote database filter's timer the server's owner changed.
+    'pnow.database_remote_filter_timer.title': 'This server can stay half-started after a restart',
+    'pnow.database_remote_filter_timer.body': 'The timer of the database ports’ address filter ({domain}) was changed on the server outside CelikPanel and keeps systemd’s default order, which is an ordering loop at boot on cloud servers: after a restart the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds. The administrator adds DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target under [Unit] in that file on the server and runs sudo systemctl daemon-reload. CelikPanel leaves the file as it is; this line goes away by itself within a minute of the change.',
+    'pnow.database_remote_filter_timer.action': 'Open Security',
 } as const;
 
 export type ProblemsNowScreenKey = keyof typeof enProblemsNowScreens;

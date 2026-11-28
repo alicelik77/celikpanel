@@ -41,6 +41,12 @@ export const trDbServer: Record<DbServerKey, string> = {
     'dbsv.firewall.next': 'Bu sayfanın üstünden güvenlik duvarını yeniden açın. Neden geri konmadığı Ayrıntı’da yazar.',
     'dbsv.firewall.go': 'Güvenlik duvarına git',
 
+    // alpha.151: sahibin değiştirdiği süzgeç zamanlayıcısı açılışta döngü kurar.
+    'dbsv.timer.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',
+    'dbsv.timer.why': 'Veritabanı portlarının adres süzgecinin zamanlayıcısı ({file}) sunucuda CelikPanel dışında değiştirilmiş ve systemd’nin varsayılan sırasını koruyor: sistemin erken açılışından sonra başlıyor, hizmeti ise ağdan önce başlıyor. Bulut sunucularda bu bir sıralama döngüsüdür: bir sonraki yeniden başlatmada systemd bir başlatma işini düşürür; sunucu “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz) ya da veritabanı portları ilk 30 saniye adres süzgeci olmadan kalır.',
+    'dbsv.timer.next': 'Sunucuda o dosyanın [Unit] bölümüne şu üç satırı ekleyin: DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target; sonra sudo systemctl daemon-reload çalıştırın.',
+    'dbsv.timer.then': 'CelikPanel dosyanıza dokunmaz. Bu not değişiklikten sonra bir dakika içinde kendiliğinden kalkar; bir sonraki yeniden başlatma da olağan biçimde tamamlanır.',
+
     'dbsv.onTitle': 'Dışarıdan bağlantılar açılsın mı?',
     'dbsv.onMessage': 'Henüz hiçbir şey açılmaz: bir veritabanına yalnız onun için bir adres listelendikten sonra ve yalnız o adresten ulaşılır.',
     'dbsv.onKept': 'Müşterisi adres listeleyene dek her veritabanı kapalı kalır.',

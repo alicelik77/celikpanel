@@ -904,6 +904,10 @@ func main() {
 	startPanelCertificateActivationReconciler(mutationManager)
 	// alpha.130 (D6): the panel firewall comes back after `nft flush ruleset`.
 	startPanelFirewallFlushGuard()
+	// alpha.151: the remote database filter's guard timer in CelikPanel's
+	// earlier text gets the corrected one (no boot ordering cycle), once
+	// systemd answers and the panel's update has finished.
+	startDatabaseRemoteTimerUpgrade()
 
 	for {
 		conn, err := listener.Accept()

@@ -89,4 +89,8 @@ export const trProblemsNowScreens: Record<ProblemsNowScreenKey, string> = {
     'pnow.site_limits_unapplied.title': 'Yeni site sınırları henüz {value} siteye ulaşmadı',
     'pnow.site_limits_unapplied.body': '{value} sitede ({domain}) değişikliğinden önceki sınırlar sürüyor ({other}). Panel saatte bir yeniden dener; hepsi alınca satır gider.',
     'pnow.site_limits_unapplied.action': 'Planları aç',
+    // alpha.151: sahibin değiştirdiği uzak veritabanı süzgeci zamanlayıcısı.
+    'pnow.database_remote_filter_timer.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',
+    'pnow.database_remote_filter_timer.body': 'Veritabanı portlarının adres süzgecinin zamanlayıcısı ({domain}) sunucuda CelikPanel dışında değiştirilmiş ve systemd’nin varsayılan sırasını koruyor; bu, bulut sunucularda açılışta bir sıralama döngüsüdür: yeniden başlatmadan sonra sunucu “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz) ya da veritabanı portları ilk 30 saniye adres süzgeci olmadan kalır. Yönetici sunucuda o dosyanın [Unit] bölümüne DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target satırlarını ekler ve sudo systemctl daemon-reload çalıştırır. CelikPanel dosyaya dokunmaz; bu satır değişiklikten sonra bir dakika içinde kendiliğinden kalkar.',
+    'pnow.database_remote_filter_timer.action': 'Güvenliği aç',
 };

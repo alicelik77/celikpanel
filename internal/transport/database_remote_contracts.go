@@ -178,4 +178,22 @@ type DatabaseRemoteResponse struct {
 	// clean apply, "" when none; Targets' Active then are the rules in
 	// force by the Agent's record.
 	AppliedDigest string
+	// FilterTimer (alpha.151, status): the address filter's guard timer
+	// (/etc/systemd/system/celikpanel-database-remote-firewall.timer) as
+	// the Agent found it: "" no file, or CelikPanel's current text, or a
+	// text that turns off the default dependencies;
+	// DatabaseRemoteFilterTimerEarlier an earlier release's text (the
+	// Agent replaces it at its start); DatabaseRemoteFilterTimerOwnerChanged
+	// a text the server's owner changed that still keeps the default
+	// dependencies (left as it is: the server can stay half-started after a
+	// restart); DatabaseRemoteFilterTimerUnreadable the file could not be
+	// read. An earlier Agent sends nothing here.
+	FilterTimer string
 }
+
+// The FilterTimer states the panel words (alpha.151).
+const (
+	DatabaseRemoteFilterTimerEarlier      = "earlier"
+	DatabaseRemoteFilterTimerOwnerChanged = "owner_changed"
+	DatabaseRemoteFilterTimerUnreadable   = "unreadable"
+)

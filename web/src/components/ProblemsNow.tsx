@@ -95,7 +95,8 @@ export type ProblemKind =
     | 'site_lingering'
     | 'linger_owner_removed'
     | 'linger_not_closed'
-    | 'site_user_manager_open';
+    | 'site_user_manager_open'
+    | 'database_remote_filter_timer';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -163,6 +164,9 @@ const KINDS: readonly ProblemKind[] = [
     // S4 R2b second fix round: site accounts whose own service manager can
     // start (a move that could not be settled is site_move_kept, alpha.150).
     'site_user_manager_open',
+    // alpha.151: the remote database filter's timer the server's owner changed
+    // keeps the boot ordering cycle.
+    'database_remote_filter_timer',
 ];
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
 const DB_LIMITS_URL = '/api/v1/metrics/database-limits/apply';

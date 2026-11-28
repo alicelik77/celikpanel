@@ -52,6 +52,13 @@ export const enDbServer = {
     'dbsv.firewall.next': 'Turn the firewall on again at the top of this page. Details says why it was not put back.',
     'dbsv.firewall.go': 'Go to the firewall',
 
+    // alpha.151: the address filter's timer the server's owner changed keeps
+    // the boot ordering cycle.
+    'dbsv.timer.title': 'This server can stay half-started after a restart',
+    'dbsv.timer.why': 'The timer of the database ports’ address filter ({file}) was changed on the server outside CelikPanel and keeps systemd’s default order: it starts after the system’s early start, while its service starts before the network. On cloud servers that is an ordering loop: at the next restart systemd drops a start job, and the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds.',
+    'dbsv.timer.next': 'On the server, add these three lines under [Unit] in that file: DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target; then run sudo systemctl daemon-reload.',
+    'dbsv.timer.then': 'CelikPanel leaves your file as it is. This note goes away by itself within a minute of the change; the next restart then finishes normally.',
+
     // Saving the switch.
     'dbsv.onTitle': 'Turn on connections from outside?',
     'dbsv.onMessage': 'Nothing opens yet: a database is reachable only after an address is listed for it, and only from that address.',
