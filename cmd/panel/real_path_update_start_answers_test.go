@@ -3,8 +3,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -73,4 +78,76 @@ func TestTheUpdatesStartAnswersAfterTheLookupOnTheRealPath(t *testing.T) {
 		pages[c.name] = map[string]any{"status": recorder.Code, "body": answer}
 	}
 	panelRealPathFixture(t, "panel-update-start-answers.json", pages)
+}
+
+// updateStartAnswerFuncs are the functions whose answers the update's start
+// can give: the handler and the helpers it calls to answer.
+var updateStartAnswerFuncs = map[string]bool{
+	"handlePanelUpdateStart": true, "requirePanelUpdateAdmin": true, "writePanelUpdateUnavailable": true,
+	"writePanelUpdateAgentFailure": true, "refusePanelUpdateForSiteMove": true,
+	"writePanelUpdateSiteMoveRunning": true, "writePanelUpdateSiteAutoMoveRunning": true,
+	"writePanelUpdateStartHostBusy": true,
+}
+
+// TestEveryCodeTheUpdatesStartCanAnswer (alpha.150 fourth fix round, review
+// finding 4): the codes the update's start can answer, read from the
+// handler's source, are kept in panel-update-start-codes.json; the web test
+// (update-start-words-a150.test.mjs) checks that each has a sentence in both
+// languages. A new helper that answers, or a new code, fails here until the
+// list and the words follow. Besides the literals: HOST_MUTATION_BUSY with the
+// package manager's reason (writePanelUpdateStartHostBusy, through
+// classifyHostMutationError), and the sign-in check in front of every
+// request (requireAuth: AUTH_REQUIRED, AUTH_STATUS_UNAVAILABLE). Answers
+// without a code (405, the same-origin 403, the startup gate's 503) are
+// worded by the page from their status.
+func TestEveryCodeTheUpdatesStartCanAnswer(t *testing.T) {
+	files := token.NewFileSet()
+	parsed, err := parser.ParseFile(files, "system_update_handlers.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes := map[string]bool{
+		transport.HostMutationBusy: true, errCodeAuthRequired: true, errCodeAuthStatusUnavailable: true,
+	}
+	codePattern := regexp.MustCompile(`^"[A-Z][A-Z0-9_]+"$`)
+	for _, decl := range parsed.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || !updateStartAnswerFuncs[fn.Name.Name] {
+			continue
+		}
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			switch n := node.(type) {
+			case *ast.BasicLit:
+				if n.Kind == token.STRING && codePattern.MatchString(n.Value) {
+					codes[strings.Trim(n.Value, `"`)] = true
+				}
+			case *ast.CallExpr:
+				// Every call that writes an answer is one of the listed helpers.
+				name := ""
+				switch callee := n.Fun.(type) {
+				case *ast.Ident:
+					name = callee.Name
+				case *ast.SelectorExpr:
+					name = callee.Sel.Name
+				}
+				if fn.Name.Name == "handlePanelUpdateStart" && (strings.HasPrefix(name, "write") || strings.HasPrefix(name, "refuse")) &&
+					!updateStartAnswerFuncs[name] && name != "writeCodedError" && name != "WriteHeader" && name != "Write" {
+					t.Errorf("the start answers through %s, which this test does not read", name)
+				}
+			}
+			return true
+		})
+	}
+	if transport.HostMutationBusy != "HOST_MUTATION_BUSY" {
+		t.Fatalf("the host's busy code is %q", transport.HostMutationBusy)
+	}
+	list := make([]string, 0, len(codes))
+	for code := range codes {
+		list = append(list, code)
+	}
+	sort.Strings(list)
+	panelRealPathFixture(t, "panel-update-start-codes.json", map[string]any{
+		"codes":   list,
+		"refined": map[string][]string{transport.HostMutationBusy: {transport.HostMutationReasonPackageManager}},
+	})
 }

@@ -23,6 +23,16 @@ export const enUpdateRefusalsScreens = {
     // server's negative receipt proved nothing was started.
     'err.PANEL_UPDATE_STATUS_UNAVAILABLE': 'The server could not check whether this update request already exists: its update service could not read its own records. Nothing is known to have started. This page keeps reading this request’s state and shows its result here; do not start another update meanwhile. If it stays like this for several minutes, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
     'err.PANEL_UPDATE_STATUS_UNAVAILABLE.checked': 'The server could not check at first whether this update request already existed; it has since confirmed that nothing was started for it and that it cannot start later. Start the update again. If the same answer comes back, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    // Fourth fix round (review finding 4): every answer of the update's start has words of its own in
+    // both languages (web/tests/update-start-words-a150.test.mjs reads the list the panel's handler can
+    // give, kept by cmd/panel real_path_update_start_answers_test.go). Before the lookup:
+    'err.PANEL_UPDATE_INVALID_REQUEST': 'The panel could not read this update request, so nothing was started. Reload this page, check for updates again, then start the update.',
+    'err.PANEL_UPDATE_INVALID_CONFIRMATION': 'The update this page asked for is not exactly the one the panel found, or this panel changed after this page read it, so nothing was started. Check for updates again, then start the update.',
+    // After the lookup (a request id that belongs to another update: the page makes a new one per press).
+    'err.PANEL_UPDATE_REQUEST_CONFLICT': 'This update request’s identity already belongs to another update on this server, so nothing new was started. Check for updates again, then start the update; the page makes a new request for it.',
+    // The agent did not answer: the result of a start is not known, so the page follows it.
+    'err.PANEL_UPDATE_AGENT_UNAVAILABLE': 'The panel could not reach its update service on this server (CelikPanel’s agent). If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
+    'err.PANEL_UPDATE_TIMEOUT': 'The panel’s update service on this server (CelikPanel’s agent) did not answer in time. If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
 } as const;
 
 export type UpdateRefusalsScreenKey = keyof typeof enUpdateRefusalsScreens;

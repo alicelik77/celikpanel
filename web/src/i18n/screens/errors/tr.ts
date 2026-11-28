@@ -233,4 +233,5 @@ export const trErrorsScreens: Record<ErrorsScreenKey, string> = {
     'err.DATABASE_NAME_TOO_LONG.length': '{name} veritabanı adı çok uzun. En az {over} karakter daha kısa bir ad seçin. Hiçbir şey değiştirilmedi.',
     'err.DATABASE_CREATE_LEFT_OVER': '{name} oluşturulurken iş yarıda kaldı ve CelikPanel yaptığını geri alamadı: {left}. Bunlar CelikPanel\'in listesinde yok; kaldırılana kadar aynı ad kullanılamaz. Sunucu yöneticisi bunları veritabanı sunucusundan kaldırır; o zamana kadar başka bir ad seçin.',
     'err.DATABASE_CREATE_LEFT_OVER.administrator': '{name} oluşturulurken iş yarıda kaldı ve CelikPanel yaptığını geri alamadı: {left}. Bunlar CelikPanel\'in listesinde yok; kaldırılana kadar aynı ad kullanılamaz. Bunları veritabanı sunucusundan kaldırın ya da başka bir ad seçin.',
+    'err.AUTH_STATUS_UNAVAILABLE': 'Panel oturumunuzu şu an denetleyemedi; bu yüzden bu istek ilerlemedi. Biraz sonra yeniden deneyin; böyle kalırsa yönetici panelin günlüğünü okur (sudo journalctl -u celikpanel-panel).',
 };
