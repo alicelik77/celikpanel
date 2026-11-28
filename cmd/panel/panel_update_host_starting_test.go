@@ -66,8 +66,8 @@ func TestTheUpdateCheckSaysTheServerHasNotFinishedStarting(t *testing.T) {
 	}{
 		{"the boot's ordering cycle (the lab)", starting + "; " + transport.HostBootCycleMarker + " cloud-init-network.service", panelUpdateReasonHostBootCycle, "sudo systemctl start cloud-init-network.service"},
 		{"two deleted jobs", starting + "; " + transport.HostBootCycleMarker + " cloud-init.service systemd-networkd.service", panelUpdateReasonHostBootCycle, "sudo systemctl start cloud-init.service systemd-networkd.service"},
-		{"still starting, no cycle seen", starting, panelUpdateReasonHostStarting, ""},
-		{"a unit name that is not safe", starting + "; " + transport.HostBootCycleMarker + " $(reboot).service", panelUpdateReasonHostStarting, ""},
+		{"still starting, no cycle seen", starting, "", ""},
+		{"a unit name that is not safe", starting + "; " + transport.HostBootCycleMarker + " $(reboot).service", "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			panel, agent := startingHostPanel(t, c.hostErr)
@@ -80,7 +80,7 @@ func TestTheUpdateCheckSaysTheServerHasNotFinishedStarting(t *testing.T) {
 			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if recorder.Code != http.StatusServiceUnavailable || body.Code != "PANEL_UPDATE_UNAVAILABLE" || body.Reason != c.reason || body.Vars["command"] != c.command {
+			if recorder.Code != http.StatusServiceUnavailable || body.Code != panelUpdateHostStartingCode || body.Reason != c.reason || body.Vars["command"] != c.command {
 				t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
 			}
 			if agent.checkCalls != 0 || agent.startCalls != 0 {

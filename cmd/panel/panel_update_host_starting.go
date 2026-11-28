@@ -33,7 +33,10 @@ import (
 // tamamlayan tek komutu söyler.
 
 const (
-	panelUpdateReasonHostStarting  = "host_starting"
+	// panelUpdateHostStartingCode is a code of its own (a screen part's
+	// words), not a reason of PANEL_UPDATE_UNAVAILABLE, whose words the shell
+	// must have before any screen loads.
+	panelUpdateHostStartingCode    = "PANEL_UPDATE_HOST_STARTING"
 	panelUpdateReasonHostBootCycle = "host_boot_cycle"
 )
 
@@ -68,17 +71,17 @@ func panelUpdateHostStarting(err error) (bool, []string) {
 	return true, units
 }
 
-// writePanelUpdateHostStarting answers the check with the code the page
-// already words (PANEL_UPDATE_UNAVAILABLE) and a reason that refines it; an
-// older page shows the code's sentence.
+// writePanelUpdateHostStarting answers the check with
+// PANEL_UPDATE_HOST_STARTING, refined by host_boot_cycle when the journal
+// named the deleted start jobs; until the screen's words are loaded the page
+// shows the English sentence below.
 func writePanelUpdateHostStarting(w http.ResponseWriter, err error, units []string) {
 	if err != nil {
 		log.Printf("[panel-update] unavailable while the server is starting: %v", err)
 	}
 	body := apiErrorBody{
-		Error:  "this server has not finished starting (systemd still reports it as starting), so the update cannot be checked or started; nothing was changed. Check for updates again once the server has started",
-		Code:   "PANEL_UPDATE_UNAVAILABLE",
-		Reason: panelUpdateReasonHostStarting,
+		Error: "this server has not finished starting (systemd still reports it as starting), so the update cannot be checked or started; nothing was changed. Check for updates again once the server has started",
+		Code:  panelUpdateHostStartingCode,
 	}
 	if len(units) > 0 {
 		names := strings.Join(units, " ")

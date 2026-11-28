@@ -13,8 +13,8 @@ import { enScreens, trScreens } from './locale-catalogue.mjs';
 const sayFrom = (catalogue) => (key, vars) => String(catalogue[key] ?? key).replace(/\{(\w+)\}/g, (all, name) => vars && vars[name] !== undefined ? String(vars[name]) : all);
 const say = { en: sayFrom({ ...en, ...enScreens }), tr: sayFrom({ ...tr, ...trScreens }) };
 // The answers the Panel's handler writes (panel_update_host_starting_test.go).
-const cycle = { code: 'PANEL_UPDATE_UNAVAILABLE', reason: 'host_boot_cycle', message: 'this server has not finished starting: …', vars: { units: 'cloud-init-network.service', command: 'sudo systemctl start cloud-init-network.service' } };
-const starting = { code: 'PANEL_UPDATE_UNAVAILABLE', reason: 'host_starting', message: 'this server has not finished starting …' };
+const cycle = { code: 'PANEL_UPDATE_HOST_STARTING', reason: 'host_boot_cycle', message: 'this server has not finished starting: …', vars: { units: 'cloud-init-network.service', command: 'sudo systemctl start cloud-init-network.service' } };
+const starting = { code: 'PANEL_UPDATE_HOST_STARTING', message: 'this server has not finished starting …' };
 
 for (const locale of ['en', 'tr']) {
     test(`the check's refusal names a boot that cannot end and its command (${locale})`, () => {
