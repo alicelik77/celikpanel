@@ -1437,10 +1437,8 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
             }
             // The receipt's summary is the agent's English record line; the
             // ending gets the product's own words (fifth fix round, review 1).
-            const recovered = await recoverNotFoundCanonical(
-                exactMarker,
-                (abandoned as { receipt?: boolean }).receipt ? t('panelUpdate.notAccepted') : abandoned.message,
-            );
+            const ending = (abandoned as { receipt?: boolean }).receipt ? t('panelUpdate.notAccepted') : abandoned.message;
+            const recovered = await recoverNotFoundCanonical(exactMarker, ending);
             if (recovered.kind !== 'wait') clearNotFoundObservation(exactMarker);
             return recovered;
         };

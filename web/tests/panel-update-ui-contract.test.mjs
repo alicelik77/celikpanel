@@ -370,7 +370,8 @@ test('multi-tab ownership and browser lifecycle remain fail closed', () => {
     const exactRecheck = recovery.indexOf('const verified = await pollExact(exactMarker, t)');
     const authoritativeAbandon = recovery.indexOf('const abandoned = await abandonExact(exactMarker, t)');
     const failedReceipt = recovery.indexOf("abandoned.kind !== 'failed' || !abandoned.operation?.found");
-    const canonicalCAS = recovery.indexOf('recoverNotFoundCanonical(exactMarker, abandoned.message)');
+    // alpha.150 fifth fix round: the receipt's ending keeps the product's words.
+    const canonicalCAS = recovery.indexOf('recoverNotFoundCanonical(exactMarker, ending)');
     assert.ok(observationDecision >= 0 && graceGate > observationDecision
         && exactRecheck > graceGate && authoritativeAbandon > exactRecheck
         && failedReceipt > authoritativeAbandon && canonicalCAS > failedReceipt,
