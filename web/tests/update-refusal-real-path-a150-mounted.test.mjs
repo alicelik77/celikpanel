@@ -273,6 +273,50 @@ test('the receipt is the typed mark of the Panel\'s real abandon; an attempt tha
     assert.deepEqual(Object.keys(preLookup).sort(), ['admin_only', 'invalid_confirmation', 'invalid_request']);
 });
 
+// Fourth fix round (review finding 2): the server's own unknown result goes through the abandon
+// like every other refusal, and has words of its own in both languages.
+const answers = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-start-answers.json', import.meta.url), 'utf8'));
+for (const locale of ['en', 'tr']) {
+    test(`PANEL_UPDATE_STATUS_UNAVAILABLE is withdrawn only on the receipt, with its own words (${locale})`, async () => {
+        globalThis.__refusalStrings = catalogues[locale];
+        const sayHere = locale === 'en' ? say : sayTR;
+        const answer = answers.status_unavailable;
+        assert.equal(answer.status, 503);
+        assert.equal(answer.body.code, 'PANEL_UPDATE_STATUS_UNAVAILABLE');
+        try {
+            let { renderer, server } = await mount(answerOf(answer));
+            try {
+                let result;
+                await act(async () => { result = await globalThis.__context.start(panelMarker(abandons.receipt.body)); });
+                assert.equal(abandonCalls(server), 1);
+                assert.equal(result.kind, 'failed');
+                assert.equal(result.message, sayHere('err.PANEL_UPDATE_STATUS_UNAVAILABLE.checked'), 'after the receipt: nothing was started');
+                assert.notEqual(result.message, answer.body.error);
+                assert.equal(canonical.snapshot.record, null);
+                assert.equal(globalThis.__context.active, false);
+            } finally { await act(async () => renderer.unmount()); }
+            ({ renderer, server } = await mount(answerOf(answer), () => Promise.reject(new TypeError('network'))));
+            try {
+                const marker = panelMarker(abandons.receipt.body);
+                server.lastID = marker.request_id;
+                server.target = marker.target;
+                // Its status read does not answer either: the start's words stay on the screen.
+                server.reads.length = 0;
+                const statusless = globalThis.fetch;
+                globalThis.fetch = async (url, options) => String(url).startsWith('/api/v1/panel/update/status?')
+                    ? new Promise(() => {}) : statusless(url, options);
+                let result;
+                await act(async () => { result = await globalThis.__context.start(marker); });
+                assert.equal(result.kind, 'accepted', 'kept: not known');
+                assert.equal(canonical.snapshot.record?.phase, 'active');
+                assert.equal(globalThis.__context.active, true);
+                await settle(100);
+                assert.ok(JSON.stringify(renderer.toJSON()).includes(sayHere('err.PANEL_UPDATE_STATUS_UNAVAILABLE').slice(0, 60)), 'the page shows its own words while it follows');
+            } finally { await act(async () => renderer.unmount()); }
+        } finally { globalThis.__refusalStrings = catalogues.en; }
+    });
+}
+
 test('an unanswered start keeps the update followed (its result is not known)', async () => {
     const { renderer, server } = await mount(() => Promise.reject(new TypeError('network')));
     try {

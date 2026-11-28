@@ -1276,9 +1276,12 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 || response.status === 409 || response.status === 413 || response.status === 415
                 || response.status === 422 || response.status === 429;
             if (immutableCode || immutableStatus) {
+                // A refusal whose reason is not known when it is given (the
+                // server could not read its records) has words of its own for
+                // after the receipt: "checked".
                 const failure = response.status === 401 && !apiError.code
                     ? t('panelUpdate.sessionExpiredBeforeStart')
-                    : responseMessage;
+                    : apiError.code ? apiErrorText({ ...apiError, reason: apiError.reason || 'checked' }, t) : responseMessage;
                 // alpha.150 lab D5: each of these answers is the Panel's
                 // refusal (a site being moved, a busy server, a changed
                 // target, an invalid or unauthorised request). This browser's
@@ -1299,7 +1302,9 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                     && await withdrawRefusedStart(exactMarker, dispatchFence)) {
                     return { kind: 'failed', message: failure };
                 }
-                responseMessage = t('panelUpdate.ambiguous');
+                // PANEL_UPDATE_STATUS_UNAVAILABLE is the server's own unknown
+                // result and its words say what the page does now.
+                if (apiError.code !== 'PANEL_UPDATE_STATUS_UNAVAILABLE') responseMessage = t('panelUpdate.ambiguous');
             }
             if (markerMatches(markerRef.current, exactMarker)) {
                 setView((current) => ({

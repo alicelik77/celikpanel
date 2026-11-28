@@ -108,6 +108,7 @@ import type { SiteLimitsApplyScreenKey } from './screens/siteLimitsApply/en';
 import type { DbLimitsScreenKey } from './screens/dbLimits/en';
 import type { SiteTasksScreenKey } from './screens/siteTasks/en';
 import type { SiteTasksProblemsScreenKey } from './screens/siteTasksProblems/en';
+import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -643,5 +644,6 @@ export type ScreenKey =
     | SiteLimitsApplyScreenKey
     | DbLimitsScreenKey
     | SiteTasksScreenKey
-    | SiteTasksProblemsScreenKey;
+    | SiteTasksProblemsScreenKey
+    | UpdateRefusalsScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

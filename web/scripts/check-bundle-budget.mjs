@@ -439,6 +439,11 @@ const screenPartBudgets = {
   // raised; set with at least 25% headroom from its Turkish file (6.98 / 2.10
   // KiB when it was made).
   siteTasksProblems: kib(8.75, 2.65),
+  // alpha.150 fourth fix round: the panel update's own refusals and unknown results
+  // (err.PANEL_UPDATE_*), split out of "errors" when its Turkish file filled it. A new part,
+  // so no existing part's budget is raised; set with at least 25% headroom from its Turkish
+  // file when it was made (1.74 / 0.70 KiB with its first five keys; room for the words of the update start's other answers).
+  updateRefusals: kib(12, 4.2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
