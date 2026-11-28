@@ -13,6 +13,9 @@ import { enSiteTasksScreens } from '../src/i18n/screens/siteTasks/en.ts';
 import { trSiteTasksScreens } from '../src/i18n/screens/siteTasks/tr.ts';
 import { enErrorsScreens } from '../src/i18n/screens/errors/en.ts';
 import { trErrorsScreens } from '../src/i18n/screens/errors/tr.ts';
+// The update's refusal words live in the part split out of errors (alpha.150 fourth fix round).
+import { enUpdateRefusalsScreens } from '../src/i18n/screens/updateRefusals/en.ts';
+import { trUpdateRefusalsScreens } from '../src/i18n/screens/updateRefusals/tr.ts';
 import { decodeSiteLimits, followsAutoMove } from '../src/lib/siteLimits.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -112,9 +115,9 @@ test('Problems now: a site outside again, and the sites that could not be read (
 });
 
 test('the update refused during the worker’s move says when it ends and what to do (G3)', () => {
-  assert.match(enErrorsScreens['err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING'], /One site[\s\S]*within about 12 minutes[\s\S]*no other site meanwhile[\s\S]*Start the update again then/);
-  assert.match(trErrorsScreens['err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING'], /bir site[\s\S]*12 dakika[\s\S]*başka site başlatmaz[\s\S]*yeniden başlatın/);
-  assert.match(enErrorsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /Wait until it has finished/, 'an administrator’s own press keeps its words');
+  assert.match(enUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING'], /One site[\s\S]*within about 12 minutes[\s\S]*no other site meanwhile[\s\S]*Start the update again then/);
+  assert.match(trUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING'], /bir site[\s\S]*12 dakika[\s\S]*başka site başlatmaz[\s\S]*yeniden başlatın/);
+  assert.match(enUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /Wait until it has finished/, 'an administrator’s own press keeps its words');
 });
 
 test('the update gate’s unreadable folder is not promised to end in 31 minutes (G1)', () => {
