@@ -120,3 +120,39 @@ test('a call that got no answer keeps "the result is not known"', async () => {
         assert.equal(unreadable.state, 'unknown', 'an answer that is not an answer stays unknown');
     }
 });
+
+// Fourth fix round (review finding 5): the tasks part of the press moved the site's scheduled
+// tasks, then the programs' part was refused for a reason that clears by itself. The window says
+// that the tasks were moved and the programs not, and why; never "nothing was moved", never a stop.
+const tasksMoved = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-move-tasks-moved-refused.json', import.meta.url), 'utf8'));
+const moveView = { ...view, tasks: { moved: false } };
+for (const [name, body] of Object.entries(tasksMoved)) {
+    for (const locale of ['en', 'tr']) {
+        test(`tasks moved, programs refused, says what is true (${name}, ${locale})`, async () => {
+            globalThis.__end = undefined;
+            globalThis.fetch = async (url) => String(url).endsWith('/site-limits/preview')
+                ? new Response(JSON.stringify({ outcome: 'preview', rows: [] }), { status: 200 })
+                : new Response(JSON.stringify(body), { status: 200 });
+            await moveSiteIntoLimits(7, moveView, sayIn(locale), { id: 'move-0123456789abcdef01234567' });
+            const end = globalThis.__end;
+            const say = sayIn(locale);
+            assert.equal(moveRefusedBeforeAnything(decodeMoveAnswer(body), body.tasks), false, 'the tasks moved: not refused before anything');
+            assert.equal(end.state, 'failed', 'not a stop that changed nothing');
+            const why = say(`slim.tasksOnly.${body.reason.code}`);
+            assert.notEqual(why, `slim.tasksOnly.${body.reason.code}`, 'the reason has words');
+            assert.ok(end.reason.startsWith(say('slim.tasksOnly', { why })), end.reason);
+            assert.doesNotMatch(end.reason, locale === 'en' ? /[Nn]othing (new )?was (moved|changed)/ : /[Hh]içbir şey (taşınmadı|değiştirilmedi)/);
+            if (body.tasks.outcome === 'crontab_back') assert.ok(end.reason.includes(say('slim.tasks.done.back')), 'the crontab that came back is named');
+        });
+    }
+}
+
+test('every reason the programs can be refused for after the tasks moved has words in both languages', () => {
+    for (const code of ['another_move', 'site_busy', 'kept_earlier', 'unsupported', 'update_running', 'update_unreadable', 'update_finishing', 'build', 'other']) {
+        for (const locale of ['en', 'tr']) {
+            const key = `slim.tasksOnly.${code}`;
+            assert.notEqual(sayIn(locale)(key), key, `${key} (${locale})`);
+            assert.doesNotMatch(sayIn(locale)(key), /[Nn]othing (new )?was (moved|changed)|[Hh]içbir şey (taşınmadı|değiştirilmedi)/, key);
+        }
+    }
+});

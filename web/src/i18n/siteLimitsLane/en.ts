@@ -118,6 +118,19 @@ export const enSiteLimitsLane = {
     'slim.why.build': 'CelikPanel’s agent runs a different build from the panel, so nothing was moved. Run the panel’s update again so that both match, then press Try again.',
     'pnow.site_auto_move_unread.title_record': 'Sites are not yet inside their limits: the panel cannot read its own record of the moves',
     'pnow.site_auto_move_unread.body_record': 'The panel’s own record of the sites’ moves into their limits (or of the sites whose tasks were put back on purpose) cannot be read, so no site is moved into its limits by itself, and the sites outside their limits are not named here one by one. Nothing was changed. The administrator reads the panel’s journal: sudo journalctl -u celikpanel-panel. Once the record can be read, this line goes and the sites outside their limits are shown here with Try again.',
+    // alpha.150 fourth fix round (review finding 5): the site's scheduled tasks moved, then the programs'
+    // part of the same press was refused for a reason that clears by itself. {why} is one of
+    // slim.tasksOnly.<code>; none of them says that nothing was moved.
+    'slim.tasksOnly': 'The site’s scheduled tasks were moved into its limits; its programs were not: {why}',
+    'slim.tasksOnly.another_move': 'another move into a site’s limits is running. Press Try again when it has finished.',
+    'slim.tasksOnly.site_busy': 'the site is being changed right now (for example deleted). Read its page again in a minute.',
+    'slim.tasksOnly.kept_earlier': 'an earlier move could not be put back completely. That site’s card names each program left and the next step.',
+    'slim.tasksOnly.unsupported': 'this server cannot hold a site’s limits.',
+    'slim.tasksOnly.update_running': 'the panel’s update is in progress. Press Try again after the update has finished.',
+    'slim.tasksOnly.update_unreadable': 'it is not known whether the panel’s update is in progress, because one of its records could not be read. The agent’s journal names it (sudo journalctl -u celikpanel-agent). An update request’s record that cannot be read ends by itself at the latest 31 minutes after it last changed; the update’s own folder, once it can be read. Then press Try again.',
+    'slim.tasksOnly.update_finishing': 'the panel’s update is installed, but its last step, turning automatic certificate renewal (Certbot) back on, has not finished. The server repeats that step by itself, up to three times; if it does not finish, the administrator reads the recovery journal: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Press Try again once it is done.',
+    'slim.tasksOnly.build': 'CelikPanel’s agent runs a different build from the panel. That happens while the panel’s update is being installed and ends by itself when the update finishes; if it stays, the administrator reads the recovery journal: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Then press Try again.',
+    'slim.tasksOnly.other': 'the agent did not run that part. Its journal says why (sudo journalctl -u celikpanel-agent).',
 } as const;
 
 export type SiteLimitsLaneKey = keyof typeof enSiteLimitsLane;

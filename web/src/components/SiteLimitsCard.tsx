@@ -10,7 +10,7 @@ import { readRemote, useRemote } from '../lib/remote';
 import { startVisibleReads } from '../lib/visibleReads';
 import { unitText, whoText } from '../lib/settingLimits';
 import {
-    appliedOf, dbOwnerByOrigin, decodeMoveAnswer, decodeSiteLimits, eventAtSiteLimit, eventKey, followsAutoMove, keptUnits, limitOf, lowerUnits, MOVE_WAIT_SECONDS, moveReasonWords, moveRefusedBeforeAnything, moveSteps, moveWhyKey,
+    appliedOf, dbOwnerByOrigin, decodeMoveAnswer, decodeSiteLimits, eventAtSiteLimit, eventKey, followsAutoMove, keptUnits, limitOf, lowerUnits, MOVE_WAIT_SECONDS, moveReasonWords, moveRefusedBeforeAnything, moveSteps, moveWhyKey, tasksMovedBy, tasksOnlyWhyKey,
     newMoveRequestID, notMovedReason, putBackSplit, type DbOwnerSetting, type MoveReason, type SiteLimitKey, type SiteLimitValue, type SiteLimitsView,
 } from '../lib/siteLimits';
 import {
@@ -513,10 +513,16 @@ export async function moveSiteIntoLimits(domainId: number, view: SiteLimitsView,
             if (tasksAnswer?.refusal === KEPT_MOVE) return { state: 'blocked', reason: t('slim.why.kept_earlier') };
             if (tasksAnswer?.outcome === 'unknown') return { state: 'unknown', reason: tasksAnswer.error || t('slim.move.unknown') };
             if (!answer.done) {
+                // Fourth fix round (review finding 5): the tasks moved and then the programs' part was
+                // refused for a reason that clears by itself: the tasks were moved, the programs not, and why.
+                if (tasksMovedBy(tasksAnswer) && moveRefusedBeforeAnything(answer)) {
+                    return { state: 'failed', reason: [t('slim.tasksOnly', { why: t(tasksOnlyWhyKey(answer.reason) as SiteLimitsLaneKey) }),
+                        tasksAnswer?.outcome === 'crontab_back' ? tasksResult(tasksAnswer) : ''].filter(Boolean).join(' ') };
+                }
                 const why = answer.kept ? t('slim.why.kept_earlier') : t(moveWhyKey(answer.reason) as SiteLimitsLaneKey);
                 // alpha.150 lab D6: a refusal before anything changed is a stop with its own words, and
                 // a tasks part refused for the same reason does not say it twice.
-                return { state: moveRefusedBeforeAnything(answer) ? 'blocked' : 'failed', reason: [...new Set([why, tasksResult(tasksAnswer)])].filter(Boolean).join(' ') };
+                return { state: moveRefusedBeforeAnything(answer, tasksAnswer) ? 'blocked' : 'failed', reason: [...new Set([why, tasksResult(tasksAnswer)])].filter(Boolean).join(' ') };
             }
             if (!tasksOK) return { state: tasksAnswer?.outcome === 'stayed' ? 'blocked' : 'failed', reason: tasksResult(tasksAnswer) };
             return { state: 'done', message: [units.length > 0 ? t('slim.move.done') : '', tasksResult(tasksAnswer), notMoved.length > 0 ? t('slim.move.notMoved', { list: notMoved.join('; ') }) : ''].filter(Boolean).join(' ') };

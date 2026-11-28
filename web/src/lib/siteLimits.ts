@@ -263,10 +263,22 @@ export function moveWhyKey(reason: MoveReason | undefined): string {
  * lab D6): another move, the site being changed, a kept record, the panel's update, a record of it
  * that cannot be read, an agent of another build, a server that cannot hold limits. The window says
  * it as a stop with its own words ("nothing was moved"), never as a failure or an unknown result.
+ * Fourth fix round (review finding 5): only when the tasks part of the same press did not move the
+ * site's scheduled tasks either (tasks: that part's answer, when there was one).
  */
-export function moveRefusedBeforeAnything(answer: MoveAnswer): boolean {
+export function moveRefusedBeforeAnything(answer: MoveAnswer, tasks?: { outcome?: string }): boolean {
     return !answer.done && !answer.rolled_back && !answer.time_up && answer.units.length === 0
-        && !!answer.reason && WHYS.includes(answer.reason.code);
+        && !!answer.reason && WHYS.includes(answer.reason.code) && !tasksMovedBy(tasks);
+}
+
+/** The tasks part of a press moved the site's scheduled tasks into its limits (crontab_back: moved, and a crontab exists again). */
+export function tasksMovedBy(tasks?: { outcome?: string }): boolean {
+    return tasks?.outcome === 'moved' || tasks?.outcome === 'crontab_back';
+}
+
+/** The words of why the programs' part did not run after the tasks moved (they never say "nothing was moved"). */
+export function tasksOnlyWhyKey(reason: MoveReason | undefined): string {
+    return reason && WHYS.includes(reason.code) ? `slim.tasksOnly.${reason.code}` : 'slim.tasksOnly.other';
 }
 
 export interface MoveAnswer {
