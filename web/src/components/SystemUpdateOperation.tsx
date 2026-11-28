@@ -297,14 +297,16 @@ function decodeUpdateStatus(payload: unknown): UpdateStatus | null {
     if (value.status !== 'queued' && value.status !== 'running'
         && value.status !== 'succeeded' && value.status !== 'failed') return null;
     if (!validUpdateTarget(value.target)) return null;
-    if (value.summary !== undefined && !validSummary(value.summary)) return null;
+    // alpha.151 (alpha.150 lab D13): a summary that fails the check (longer
+    // than 240 characters, a path, an address) is dropped, never shown and
+    // never a reason to refuse the answer; the status and phase decide.
     const plan = decodeSystemUpdatePlan(value.plan);
     return {
         found: true,
         request_id: value.request_id,
         status: value.status,
         target: value.target,
-        ...(value.summary ? { summary: value.summary } : {}),
+        ...(value.summary && validSummary(value.summary) ? { summary: value.summary } : {}),
         ...(decodeSystemUpdatePhase(value.phase) ? { phase: 'verifying' as const } : {}),
         ...(plan ? { plan } : {}),
     };

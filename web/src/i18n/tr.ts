@@ -365,7 +365,7 @@ export const tr: Record<ShellKey, string> = {
     'panelUpdate.outcome.checkingTitle': 'Güncellemenin sonucu kontrol ediliyor',
     'panelUpdate.details': 'Ayrıntılar',
     'panelUpdate.outcome.cause.generic': 'Neden: güncelleme tamamlanmadan başarısız oldu; sunucu daha belirli bir neden kaydetmedi.',
-    'panelUpdate.outcome.rolledBackNext': 'Sunucuda yapmanız gereken bir şey yok. Düzeltilmiş bir sürüm yayımlanana kadar {target} güncellemesini yeniden başlatmayın. Sunucunun iletisi bu sunucudaki bir sorunu belirtiyorsa önce onu giderin.',
+    'panelUpdate.outcome.rolledBackNext': 'Sunucuda yapmanız gereken bir şey yok ve güncelleme yeniden başlatılabilir: aynı güncellemeyi çalıştırır; sonuç yalnız neden bu sunucudaysa ve giderildiyse değişir.',
     'panelUpdate.outcome.rolledBackResume': 'Hiçbir işlem kendiliğinden sürmez: sunucu {previous} sürümünü çalıştırmaya devam eder. Daha yeni bir sürüm yayımlandığında “Güncellemeleri denetle” onu gösterir.',
     'panelUpdate.outcome.followsRecovery': 'Bu bildirim, sunucunun bu güncelleme için tuttuğu kurtarma kaydını izler ve kendiliğinden yenilenir. Hiçbir işlem başlatmaz.',
     'panelUpdate.outcome.unknownResult': 'Sunucu bu güncelleme için henüz kurtarma sonucu bildirmedi; bu yüzden şu an hangi sürümü çalıştırdığı bilinmiyor. Bu bildirim kendiliğinden yeniden kontrol eder; bir sonuç görünene kadar başka güncelleme başlatmayın.',
