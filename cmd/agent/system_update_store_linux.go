@@ -1029,7 +1029,10 @@ func systemUpdateResolvedAttempts(states []*systemUpdateState) []string {
 	}
 	var ids []string
 	for _, state := range states {
-		if state == nil || state.active() || !systemUpdateRequestRE.MatchString(state.RequestID) {
+		// An abandon receipt is not an attempt: no worker unit was ever
+		// launched for its id, so there is no unit to ask systemd about
+		// (alpha.150 fifth fix round, review finding 4).
+		if state == nil || state.active() || systemUpdateStateIsAbandonReceipt(state) || !systemUpdateRequestRE.MatchString(state.RequestID) {
 			continue
 		}
 		created, err := time.Parse(time.RFC3339Nano, state.CreatedAt)

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -160,6 +161,64 @@ func TestSystemUpdateClearsTheUnitOfAnAttemptThatStoppedUnchanged(t *testing.T) 
 	receipt.Status, receipt.Error = systemUpdateFailed, systemUpdateAbandonedError
 	if systemUpdateStoppedUnchanged(receipt) {
 		t.Fatal("an abandon receipt was taken for an unchanged stop")
+	}
+}
+
+// alpha.150 fifth fix round (review finding 4): each refused press leaves an
+// abandon receipt, and a receipt never had a worker unit. With many receipts
+// and one finished real attempt in the store, only the real attempt's unit is
+// asked about, and it is still cleared: at Agent start and at the first status
+// read after the success. Every receipt's record is kept.
+func TestSystemUpdateUnitClearingSkipsAbandonReceipts(t *testing.T) {
+	root := linuxSystemUpdateTestRoot(t)
+	const receipts = 12
+	var kept []*systemUpdateState
+	for index := 0; index < receipts; index++ {
+		receipt := linuxSystemUpdateTestState(fmt.Sprintf("%032x", index+1))
+		receipt.Status, receipt.Error = systemUpdateFailed, systemUpdateAbandonedError
+		receipt.CreatedAt, receipt.UpdatedAt = "2026-11-01T10:00:00Z", "2026-11-01T10:00:00Z"
+		if err := writeSystemUpdateState(root, receipt, nil); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, receipt)
+	}
+	update := linuxSystemUpdateTestState(strings.Repeat("f", 32))
+	update.Status, update.CreatedAt, update.UpdatedAt = systemUpdateSucceeded, "2026-11-01T11:00:00Z", "2026-11-01T11:00:00Z"
+	if err := writeSystemUpdateState(root, update, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	backend := newLinuxSystemUpdateBackend()
+	backend.stateRoot = root
+	backend.floorPath = filepath.Join(root, "missing-floor")
+	backend.now = func() time.Time { return time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC) }
+	backend.installedBuild = func(context.Context) (string, string, error) { return "v1.2.2", strings.Repeat("c", 40), nil }
+	backend.unitState = func(context.Context, string) (systemUpdateUnitState, error) { return systemUpdateUnitInactive, nil }
+	backend.observe = nil
+	var asked []string
+	backend.resetFailedUnit = func(_ context.Context, id string) error { asked = append(asked, id); return nil }
+
+	// Agent start.
+	if err := backend.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{update.RequestID}; !reflect.DeepEqual(asked, want) {
+		t.Fatalf("Agent start asked about %v, want only the real attempt %v", asked, want)
+	}
+	// The first status read after the success (a fresh process).
+	backend.clearedAfter = ""
+	asked = nil
+	if _, err := backend.Status(context.Background(), update.RequestID); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{update.RequestID}; !reflect.DeepEqual(asked, want) {
+		t.Fatalf("the status read asked about %v, want only the real attempt %v", asked, want)
+	}
+	for _, receipt := range kept {
+		loaded, err := readSystemUpdateState(root, receipt.RequestID)
+		if err != nil || !systemUpdateStateIsAbandonReceipt(loaded) {
+			t.Fatalf("the receipt %s changed: %v %v", receipt.RequestID, loaded, err)
+		}
 	}
 }
 
