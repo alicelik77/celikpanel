@@ -1,0 +1,41 @@
+// SCREEN catalogue part "updateRefusals" (alpha.150 fourth fix round, split out of "errors" when
+// its Turkish file filled it): the words of the panel update's own refusals and unknown results
+// that the update card and the update tracker show once the screens are loaded
+// (err.PANEL_UPDATE_*; the codes the shell must show before any screen loads stay in ../../en.ts).
+// One part of the screen copy; ../../index.tsx fetches every part in
+// parallel and no screen renders before all of them have arrived. apiErrorText
+// never shows a key it cannot resolve: until this part is here it says the
+// server's own sentence.
+//
+// EKRAN katalogu parçası "updateRefusals": panel güncellemesinin kendi retlerinin ve
+// bilinmeyen sonuçlarının sözleri ("errors" parçasından ayrıldı).
+
+export const enUpdateRefusalsScreens = {
+    'err.PANEL_UPDATE_SITE_MOVE_RUNNING': 'A site is being moved into its limits or its scheduled tasks are being changed, so the update was not started: it would stop the panel’s agent in the middle of that. Wait until it has finished, then start the update again.',
+    // alpha.150 fix round G3: the panel's own worker is moving one site; its move's bound, then the update again.
+    'err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING': 'One site is being moved into its limits right now, so the update was not started: it would stop the panel’s agent in the middle of that move. That move ends within about 12 minutes, and the panel starts no other site meanwhile. Start the update again then.',
+    // alpha.150 lab D5: the update service's own refusal before anything started. Fourth fix round
+    // (review finding 3): another browser's update may be running (the agent's refusal is not typed),
+    // so the sentence says to wait for it first; every path of it logs its reason in the panel's journal.
+    'err.PANEL_UPDATE_START_REFUSED': 'The update service on this server did not accept this update, so nothing was started. If another update is running (for example one started from another browser), wait until it has finished. Then check for updates again and start the update; if it is refused again, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    // alpha.150 fourth fix round: the server's own unknown result of the start (it could not read
+    // whether this request already exists); the page keeps following it. ".checked": shown once the
+    // server's negative receipt proved nothing was started.
+    'err.PANEL_UPDATE_STATUS_UNAVAILABLE': 'The server could not check whether this update request already exists: its update service could not read its own records. Nothing is known to have started. This page keeps reading this request’s state and shows its result here; do not start another update meanwhile. If it stays like this for several minutes, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    'err.PANEL_UPDATE_STATUS_UNAVAILABLE.checked': 'The server could not check at first whether this update request already existed; it has since confirmed that nothing was started for it and that it cannot start later. Start the update again. If the same answer comes back, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    // Fifth fix round (review finding 2): the same answer to the status read of a request the page
+    // follows. The start may have been accepted before, so this one does not say nothing started.
+    'err.PANEL_UPDATE_STATUS_UNAVAILABLE.reading': 'The server could not read this update request’s state just now: its update service could not read its own records. This page keeps reading it and shows its result here; do not start another update meanwhile. If it stays like this for several minutes, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    // Fourth fix round (review finding 4): every answer of the update's start has words of its own in
+    // both languages (web/tests/update-start-words-a150.test.mjs reads the list the panel's handler can
+    // give, kept by cmd/panel real_path_update_start_answers_test.go). Before the lookup:
+    'err.PANEL_UPDATE_INVALID_REQUEST': 'The panel could not read this update request, so nothing was started. Reload this page, check for updates again, then start the update.',
+    'err.PANEL_UPDATE_INVALID_CONFIRMATION': 'The update this page asked for is not exactly the one the panel found, or this panel changed after this page read it, so nothing was started. Check for updates again, then start the update.',
+    // After the lookup (a request id that belongs to another update: the page makes a new one per press).
+    'err.PANEL_UPDATE_REQUEST_CONFLICT': 'This update request’s identity already belongs to another update on this server, so nothing new was started. Check for updates again, then start the update; the page makes a new request for it.',
+    // The agent did not answer: the result of a start is not known, so the page follows it.
+    'err.PANEL_UPDATE_AGENT_UNAVAILABLE': 'The panel could not reach its update service on this server (CelikPanel’s agent). If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
+    'err.PANEL_UPDATE_TIMEOUT': 'The panel’s update service on this server (CelikPanel’s agent) did not answer in time. If an update was being started, it is not known whether it began: this page keeps reading its state and shows its result here. Otherwise check again in a minute. If it stays, the administrator reads the agent’s journal (sudo journalctl -u celikpanel-agent).',
+} as const;
+
+export type UpdateRefusalsScreenKey = keyof typeof enUpdateRefusalsScreens;

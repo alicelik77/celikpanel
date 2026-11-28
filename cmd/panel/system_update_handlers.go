@@ -120,6 +120,13 @@ type panelUpdateStatusResponse struct {
 	// record that was not found. Older pages ignore it.
 	// Plan eklemelidir: adimlarin durumu, anlari ve sunucuda olculen sureleri.
 	Plan *panelUpdatePlan `json:"plan,omitempty"`
+	// Abandoned is additive (alpha.150 fourth fix round), set only on the
+	// abandon's answer: true when it is the agent's negative receipt (nothing
+	// exists for this request id, and a later start with it is refused), not
+	// an attempt that ran. The page withdraws a refused start only then.
+	// Older pages ignore it.
+	// Abandoned: yanıt ajanın olumsuz makbuzudur; sayfa reddi yalnız o zaman geri çeker.
+	Abandoned bool `json:"abandoned,omitempty"`
 }
 
 // panelUpdateStatusPhase reads the one phase the status can show beside
@@ -517,10 +524,35 @@ func writePanelUpdateAgentFailure(w http.ResponseWriter, err error) {
 // Paket yöneticisi etkin diye reddedilen başlatma, diğer değişikliklerle aynı
 // kodu, nedeni ve cümleyi alır; yalnız agent'ın tipli nedeni bunu seçer.
 // writePanelUpdateSiteMoveRunning: the update was not started because a
-// site's programs are being moved into their limits (alpha.149, lab D5).
+// site is being moved into its limits (alpha.149, lab D5) or its scheduled
+// tasks are being changed (alpha.150: their move, undo and rebuild hold the
+// same claim).
 func writePanelUpdateSiteMoveRunning(w http.ResponseWriter) {
 	writeCodedError(w, http.StatusConflict, "PANEL_UPDATE_SITE_MOVE_RUNNING",
-		"a site's programs are being moved into their limits; the update was not started. Wait until the move's window has finished, then press the update again", "")
+		"a site is being moved into its limits or its scheduled tasks are being changed; the update was not started. Wait until that has finished, then press the update again", "")
+}
+
+// writePanelUpdateSiteAutoMoveRunning (alpha.150 fix round G3): the update
+// was not started because the panel's own worker is moving one site into its
+// limits. That move ends within the panel's wait for one move
+// (hostingMutationTimeout, 12 minutes: the bound, not a guess); the worker
+// starts no other site meanwhile (siteAutoMoveUpdateHold); the administrator
+// presses the update again then. Nothing here starts the update.
+func writePanelUpdateSiteAutoMoveRunning(w http.ResponseWriter) {
+	writeCodedError(w, http.StatusConflict, "PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING",
+		fmt.Sprintf("one site is being moved into its limits right now, so the update was not started; that move ends within about %d minutes, and the panel starts no other site meanwhile. Press the update again then", int(hostingMutationTimeout/time.Minute)), "")
+}
+
+// refusePanelUpdateForSiteMove answers an update refused because a site is
+// being moved; when the panel's own worker moves it, the worker holds its
+// next site for the update (G3). Only this refusal records that.
+func refusePanelUpdateForSiteMove(w http.ResponseWriter) {
+	if siteMoveBusyByWorker() {
+		noteSiteAutoUpdateWanted()
+		writePanelUpdateSiteAutoMoveRunning(w)
+		return
+	}
+	writePanelUpdateSiteMoveRunning(w)
 }
 
 func writePanelUpdateStartHostBusy(w http.ResponseWriter, reply transport.SystemUpdateStartResponse) bool {
@@ -627,6 +659,9 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if existing.Status == "failed" {
+			// alpha.150 fourth fix round (review finding 3): the refusal's words
+			// send the administrator to this journal, so the reason is here too.
+			log.Printf("[panel-update] start refused: request %s already ended as failed: %s", request.RequestID, sanitizePanelUpdateSummary(existing.Error))
 			writeCodedError(w, http.StatusConflict, "PANEL_UPDATE_START_REFUSED", "the update service did not accept this request", "")
 			return
 		}
@@ -650,7 +685,7 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 	// move). Nothing is started; pressing update again after the move's
 	// window has ended starts it. The agent refuses it too.
 	if siteMoveBusy() {
-		writePanelUpdateSiteMoveRunning(w)
+		refusePanelUpdateForSiteMove(w)
 		return
 	}
 	if !p.serviceMutationMu.TryLock() {
@@ -698,7 +733,7 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 		(reply.Status != "queued" && reply.Status != "running") {
 		log.Printf("[panel-update] agent refused start: %s", sanitizePanelUpdateSummary(reply.Error))
 		if reply.Reason == transport.HostMutationReasonSiteMove {
-			writePanelUpdateSiteMoveRunning(w)
+			refusePanelUpdateForSiteMove(w)
 			return
 		}
 		if writePanelUpdateStartHostBusy(w, reply) {
@@ -710,6 +745,8 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 	// The scheduled update check and the deferred startup mail work stay
 	// away from an admitted update.
 	p.rememberAdmittedPanelUpdate(request.RequestID, panelUpdateNow())
+	// alpha.150 fix round G3: from here on the update's own gate holds the worker.
+	noteSiteAutoUpdateAdmitted()
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(panelUpdateStartResponse{
 		Accepted: true, RequestID: request.RequestID, Status: reply.Status, Target: request.panelUpdateTarget,
@@ -774,8 +811,9 @@ func (p *Panel) handlePanelUpdateAbandon(w http.ResponseWriter, r *http.Request)
 	_ = json.NewEncoder(w).Encode(panelUpdateStatusResponse{
 		Found: true, RequestID: request.RequestID, Status: reply.Status, Target: &target,
 		CreatedAt: reply.CreatedAt, UpdatedAt: reply.UpdatedAt,
-		Summary: sanitizePanelUpdateSummary(reply.Error),
-		Phase:   panelUpdateStatusPhase(reply.Status, target),
+		Summary:   sanitizePanelUpdateSummary(reply.Error),
+		Phase:     panelUpdateStatusPhase(reply.Status, target),
+		Abandoned: reply.Status == "failed" && reply.Error == transport.SystemUpdateAbandonedError,
 	})
 }
 

@@ -1,0 +1,52 @@
+{
+  "kept_tasks_none": {
+    "admin": true,
+    "applies": "outside",
+    "domain": "customer.matrix.test",
+    "events": [],
+    "known": true,
+    "limits": [
+      {
+        "key": "site.memory_mb",
+        "set_by": "server_default_bound",
+        "value": 3072
+      },
+      {
+        "key": "site.tasks",
+        "set_by": "server_default_bound",
+        "value": 512
+      },
+      {
+        "key": "site.cpu_percent",
+        "set_by": "server_default_bound",
+        "value": 200
+      }
+    ],
+    "move_interrupted": {
+      "at": "2026-11-28T11:30:00Z",
+      "kept": true,
+      "tasks": "unknown",
+      "tasks_account": "customer_test",
+      "tasks_running": "none",
+      "tasks_site": 1,
+      "tasks_step": "crontab_emptied",
+      "units": {}
+    },
+    "needs_move": 1,
+    "slice": "celiksite_1.slice",
+    "slice_file": "managed_unchanged",
+    "tasks": {
+      "moved": true,
+      "recovery": "2026-11-28T11:30:00Z unknown"
+    },
+    "units": [
+      {
+        "kind": "node",
+        "label": "Node.js",
+        "lower": true,
+        "placement": "outside",
+        "unit": "celikapp-1.service"
+      }
+    ]
+  }
+}

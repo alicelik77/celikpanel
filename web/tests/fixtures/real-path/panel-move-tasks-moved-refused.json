@@ -1,0 +1,46 @@
+{
+  "another_move_crontab_back": {
+    "done": false,
+    "error": "another move into a site's limits is running; nothing was changed",
+    "reason": {
+      "code": "another_move"
+    },
+    "tasks": {
+      "outcome": "crontab_back"
+    },
+    "units": []
+  },
+  "build": {
+    "done": false,
+    "error": "panel/agent build mismatch (panel aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, agent unknown); finish the paired upgrade before moving a site into its limits",
+    "reason": {
+      "code": "build"
+    },
+    "tasks": {
+      "outcome": "moved"
+    },
+    "units": []
+  },
+  "site_busy": {
+    "done": false,
+    "error": "the site is being changed right now (for example deleted); nothing was moved. Read its page again in a minute",
+    "reason": {
+      "code": "site_busy"
+    },
+    "tasks": {
+      "outcome": "moved"
+    },
+    "units": []
+  },
+  "update_running": {
+    "done": false,
+    "error": "the panel's update is in progress; nothing was moved. Move the site after the update has finished",
+    "reason": {
+      "code": "update_running"
+    },
+    "tasks": {
+      "outcome": "moved"
+    },
+    "units": []
+  }
+}

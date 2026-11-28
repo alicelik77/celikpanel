@@ -1,0 +1,23 @@
+{
+  "admin_only": {
+    "body": {
+      "code": "ADMIN_ONLY",
+      "error": "administrator access is required"
+    },
+    "status": 403
+  },
+  "invalid_confirmation": {
+    "body": {
+      "code": "PANEL_UPDATE_INVALID_CONFIRMATION",
+      "error": "the exact discovered update must be confirmed"
+    },
+    "status": 400
+  },
+  "invalid_request": {
+    "body": {
+      "code": "PANEL_UPDATE_INVALID_REQUEST",
+      "error": "invalid update confirmation"
+    },
+    "status": 400
+  }
+}

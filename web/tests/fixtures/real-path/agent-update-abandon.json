@@ -1,0 +1,36 @@
+{
+  "attempt_exists": {
+    "found": true,
+    "request_id": "fedcba9876543210fedcba9876543210",
+    "status": "queued",
+    "target_version": "v0.1.0-alpha.14",
+    "target_commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "target_sequence": "14",
+    "target_os": "linux",
+    "target_arch": "amd64",
+    "target_archive_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "target_archive_size": "1048576",
+    "created_at": "2026-11-28T11:59:00Z",
+    "updated_at": "2026-11-28T11:59:00Z"
+  },
+  "late_start": {
+    "accepted": false,
+    "status": "failed",
+    "error": "system update start was authoritatively abandoned before acceptance"
+  },
+  "receipt": {
+    "found": true,
+    "request_id": "0123456789abcdef0123456789abcdef",
+    "status": "failed",
+    "target_version": "v0.1.0-alpha.14",
+    "target_commit": "dddddddddddddddddddddddddddddddddddddddd",
+    "target_sequence": "14",
+    "target_os": "linux",
+    "target_arch": "amd64",
+    "target_archive_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "target_archive_size": "1048576",
+    "created_at": "2026-11-28T12:00:00Z",
+    "updated_at": "2026-11-28T12:00:00Z",
+    "error": "system update start was authoritatively abandoned before acceptance"
+  }
+}

@@ -20,7 +20,7 @@ const (
 	systemUpdateRunning        = "running"
 	systemUpdateSucceeded      = "succeeded"
 	systemUpdateFailed         = "failed"
-	systemUpdateAbandonedError = "system update start was authoritatively abandoned before acceptance"
+	systemUpdateAbandonedError = transport.SystemUpdateAbandonedError
 	systemUpdateLaunchGrace    = 30 * time.Second
 	// The transient worker and its OnFailure recovery service are independently
 	// bounded to 15 minutes. Keep the reviewed request active across both
@@ -163,11 +163,20 @@ func newSystemUpdateService(fetcher systemUpdateManifestFetcher, backend systemU
 // Host readiness is an observation, not a property of the cached RPC service.
 // Probe once at each admission boundary; never memoize either success or failure.
 func (service *systemUpdateService) supportError() error {
-	if service == nil || service.fetcher == nil || service.backend == nil || service.os != "linux" || (service.arch != "amd64" && service.arch != "arm64") {
-		return errors.New("system updates are supported only on Linux amd64 and arm64")
+	if err := service.structuralSupportError(); err != nil {
+		return err
 	}
 	if service.hostPolicyCheck != nil {
 		return service.hostPolicyCheck()
+	}
+	return nil
+}
+
+// structuralSupportError is the part of supportError that does not observe
+// the host: a service with its parts, on Linux amd64 or arm64.
+func (service *systemUpdateService) structuralSupportError() error {
+	if service == nil || service.fetcher == nil || service.backend == nil || service.os != "linux" || (service.arch != "amd64" && service.arch != "arm64") {
+		return errors.New("system updates are supported only on Linux amd64 and arm64")
 	}
 	return nil
 }
@@ -276,8 +285,17 @@ func (service *systemUpdateService) start(ctx context.Context, request *transpor
 	return transport.SystemUpdateStartResponse{Accepted: true, Status: queued.Status}, nil
 }
 
+// abandon checks only the structural support, not the host policy (alpha.150
+// fifth fix round): the negative receipt is a record in this Agent's own
+// request store that starts nothing and touches nothing of the host; it only
+// fences this one request id. A start refused while the host is still starting
+// or its package-manager policy cannot be verified can then still be closed by
+// its receipt, so the page that sent it is not held until the host changes.
+// check and start keep the host policy check. An attempt that exists is still
+// returned unchanged, under the same store locks.
+// Vazgeçme makbuzu yalnız Agent'ın kendi kaydıdır; sunucu politikasına bakmaz.
 func (service *systemUpdateService) abandon(ctx context.Context, request *transport.SystemUpdateAbandonRequest) (transport.SystemUpdateStatusResponse, error) {
-	if err := service.supportError(); err != nil {
+	if err := service.structuralSupportError(); err != nil {
 		return transport.SystemUpdateStatusResponse{}, err
 	}
 	if err := validateSystemUpdateStartRequest(request); err != nil {
@@ -417,7 +435,9 @@ func (a *Agent) StartSystemUpdate(request *transport.SystemUpdateStartRequest, r
 	siteMoveUpdateGate.Lock()
 	defer siteMoveUpdateGate.Unlock()
 	if siteMoveInFlight.Load() {
-		reply.Error = "a site's programs are being moved into their limits; the update was not started. Wait until the move's window has finished, then press the update again"
+		// alpha.150 fix round: the claim is also held while a site's scheduled
+		// tasks are moved, put back or their task file rebuilt.
+		reply.Error = "a site is being moved into its limits or its scheduled tasks are being changed; the update was not started. Wait until that has finished, then press the update again"
 		reply.Reason = transport.HostMutationReasonSiteMove
 		return nil
 	}

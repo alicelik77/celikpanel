@@ -1,0 +1,16 @@
+{
+  "not_found": {
+    "body": {
+      "found": false,
+      "request_id": "0123456789abcdef0123456789abcdef"
+    },
+    "status": 200
+  },
+  "store_unreadable": {
+    "body": {
+      "code": "PANEL_UPDATE_STATUS_UNAVAILABLE",
+      "error": "the update status is temporarily unavailable"
+    },
+    "status": 503
+  }
+}

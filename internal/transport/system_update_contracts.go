@@ -60,6 +60,14 @@ type SystemUpdateStartResponse struct {
 // that an authorized start was never accepted.
 type SystemUpdateAbandonRequest = SystemUpdateStartRequest
 
+// SystemUpdateAbandonedError is the Error of the agent's durable negative
+// receipt (status failed): nothing exists for that request id and a later
+// start with it is refused. alpha.150 fourth fix round: the panel reads it to
+// tell the browser that an abandon answered with the receipt, not with an
+// attempt that ran.
+// Olumsuz makbuzun hata metni: bu kimlikle hiçbir şey yok, sonraki başlatma reddedilir.
+const SystemUpdateAbandonedError = "system update start was authoritatively abandoned before acceptance"
+
 type SystemUpdateStatusRequest struct {
 	RequestID string `json:"request_id"`
 }

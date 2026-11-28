@@ -110,7 +110,6 @@ export const trErrorsScreens: Record<ErrorsScreenKey, string> = {
     'err.SERVICE_UNINSTALL_PARTIAL': 'Servis durduruldu veya devre dışı bırakıldı ancak paket kaldırma tamamlanmadı. Güncel durumu yeniden tarandı; tekrar denemeden önce bileşeni inceleyin.',
     'err.WEBMAIL_UNINSTALL_PARTIAL': 'Roundcube artık algılanmıyor ancak kaldırma temizliği ve sonlandırması tam olarak doğrulanamadı. Güvenle tamamlamak için bu penceredeki Web posta temizliğini tekrar dene düğmesini kullanın.',
     'err.SERVICE_STATE_REFRESH_FAILED': 'İşlemin sonucu ve servisin güncel durumu doğrulanamadı; sayfa ikisini de varsaymıyor. CelikPanel, Panel, Bileşenler sayfası ya da bir bileşenin sayfası açıkken bileşenleri kendiliğinden yeniden denetler; o denetimden sonra bu sayfayı yeniden açın.',
-    'err.PANEL_UPDATE_SITE_MOVE_RUNNING': 'Bir sitenin programları sınırlarına taşınıyor; bu yüzden güncelleme başlatılmadı: panelin ajanını taşımanın ortasında durdururdu. Taşımanın penceresi bitene kadar bekleyin, sonra güncellemeyi yeniden başlatın.',
     'err.firewall_sync_failed': 'Servis değişti ancak etkin güvenlik duvarı politikası senkronlanamadı.',
     'err.firewall_sync_host_busy': 'Servis değişti ancak sunucu meşgul kaldı (başka bir değişiklik ya da paket yöneticisi); bu yüzden güvenlik duvarı güncellenmedi ve onun için hiçbir şey başlatılmadı. Siz, sunucu sahibi: diğer değişikliğin bitmesini bekleyin, sonra bu işlemi yeniden çalıştırın (sunucu kurulumunda: Düzeltilmiş planı incele); bu, güvenlik duvarını günceller.',
     'err.mail_profile_confirmation_required': 'Başlatmadan önce posta profili planını inceleyip onaylayın.',
@@ -234,4 +233,5 @@ export const trErrorsScreens: Record<ErrorsScreenKey, string> = {
     'err.DATABASE_NAME_TOO_LONG.length': '{name} veritabanı adı çok uzun. En az {over} karakter daha kısa bir ad seçin. Hiçbir şey değiştirilmedi.',
     'err.DATABASE_CREATE_LEFT_OVER': '{name} oluşturulurken iş yarıda kaldı ve CelikPanel yaptığını geri alamadı: {left}. Bunlar CelikPanel\'in listesinde yok; kaldırılana kadar aynı ad kullanılamaz. Sunucu yöneticisi bunları veritabanı sunucusundan kaldırır; o zamana kadar başka bir ad seçin.',
     'err.DATABASE_CREATE_LEFT_OVER.administrator': '{name} oluşturulurken iş yarıda kaldı ve CelikPanel yaptığını geri alamadı: {left}. Bunlar CelikPanel\'in listesinde yok; kaldırılana kadar aynı ad kullanılamaz. Bunları veritabanı sunucusundan kaldırın ya da başka bir ad seçin.',
+    'err.AUTH_STATUS_UNAVAILABLE': 'Panel oturumunuzu şu an denetleyemedi; bu yüzden bu istek ilerlemedi. Biraz sonra yeniden deneyin; böyle kalırsa yönetici panelin günlüğünü okur (sudo journalctl -u celikpanel-panel).',
 };

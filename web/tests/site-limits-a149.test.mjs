@@ -15,6 +15,9 @@ import { siteLimitsLaneTranslation, siteStoppedLines, sitesStoppedTitle, unappli
 import { enRightsScreens } from '../src/i18n/screens/rights/en.ts';
 import { enErrorsScreens } from '../src/i18n/screens/errors/en.ts';
 import { trErrorsScreens } from '../src/i18n/screens/errors/tr.ts';
+// The update's refusal words live in the part split out of errors (alpha.150 fourth fix round).
+import { enUpdateRefusalsScreens } from '../src/i18n/screens/updateRefusals/en.ts';
+import { trUpdateRefusalsScreens } from '../src/i18n/screens/updateRefusals/tr.ts';
 import { enSetupScreens } from '../src/i18n/screens/setup/en.ts';
 import { trSetupScreens } from '../src/i18n/screens/setup/tr.ts';
 import { decodeMoveAnswer, decodeSiteLimits, keptUnits, moveReasonWords, moveWhyKey } from '../src/lib/siteLimits.ts';
@@ -173,8 +176,10 @@ test('fix round: put-back words are true (W1–W4), the peak says only what is k
 });
 
 test('an update is not started during a move, and the page says what to do', () => {
-  assert.match(enErrorsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /being moved[\s\S]*Wait until the move’s window has finished[\s\S]*again/);
-  assert.match(trErrorsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /taşınıyor[\s\S]*bekleyin[\s\S]*yeniden/);
+  // alpha.150 (R2b fix round): the claim is also a site's scheduled tasks being changed.
+  assert.match(enUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /being moved[\s\S]*scheduled tasks are being changed[\s\S]*Wait until it has finished[\s\S]*again/);
+  assert.doesNotMatch(enUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /programs/);
+  assert.match(trUpdateRefusalsScreens['err.PANEL_UPDATE_SITE_MOVE_RUNNING'], /taşınıyor[\s\S]*zamanlanmış görevleri değiştiriliyor[\s\S]*bekleyin[\s\S]*yeniden/);
 });
 
 test('the duplicate sign-in says what is true: neither is used, a whole-domain cookie stays and is ignored', () => {
