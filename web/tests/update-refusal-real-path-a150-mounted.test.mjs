@@ -98,7 +98,8 @@ const i18nURL = moduleURL(`const fill = (text, vars) => String(text).replace(/\\
 const t = (key, vars) => fill(globalThis.__refusalStrings[key] ?? key, vars);
 const value = { t, locale: 'en', screensReady: true, screensFailed: false };
 export function useI18n() { return value; }`);
-const operationURL = compileURL('../src/components/SystemUpdateOperation.tsx', [
+const operationReplacements = (extra = []) => [
+    ...extra,
     from('react/jsx-runtime', jsxRuntimeURL),
     from('react', reactURL),
     from('react-dom', moduleURL('export function flushSync(fn) { return fn(); }')),
@@ -120,11 +121,21 @@ const operationURL = compileURL('../src/components/SystemUpdateOperation.tsx', [
     from('../lib/systemUpdateSteps', compileURL('../src/lib/systemUpdateSteps.ts')),
     from('./SystemUpdateSteps', moduleURL('export function SystemUpdateSteps() { return null; } export function systemUpdateStepsAnnouncement() { return ""; }')),
     from('./BuildCommit', moduleURL('export function BuildCommit() { return null; }')),
-]);
+];
+const operationURL = compileURL('../src/components/SystemUpdateOperation.tsx', operationReplacements());
 const { SystemUpdateOperationProvider, useSystemUpdateOperation } = await import(operationURL);
+// Fifth fix round: the same provider with the not-found grace at 0, so the follow path's end
+// (the not-found recovery's abandon) is reached within the test; nothing else differs.
+const shortGrace = await import(compileURL('../src/components/SystemUpdateOperation.tsx',
+    operationReplacements([[/const NOT_FOUND_GRACE_MS = 120000;/, 'const NOT_FOUND_GRACE_MS = 0;']])));
 const { publishSystemUpdateAuthentication } = await import(authURL);
 const { apiErrorText } = await import(apiErrorURL);
 function Probe() { globalThis.__context = useSystemUpdateOperation(); return null; }
+function ShortGraceProbe() { globalThis.__context = shortGrace.useSystemUpdateOperation(); return null; }
+const providers = {
+    ordinary: [SystemUpdateOperationProvider, Probe],
+    shortGrace: [shortGrace.SystemUpdateOperationProvider, ShortGraceProbe],
+};
 const sayFrom = (catalogue) => (key, vars) => String(catalogue[key] ?? key).replace(/\{(\w+)\}/g, (all, name) => vars && vars[name] !== undefined ? String(vars[name]) : all);
 const say = sayFrom(catalogues.en);
 const sayTR = sayFrom(catalogues.tr);
@@ -144,7 +155,8 @@ const panelMarker = (body) => ({ marker_version: 1, request_id: body.request_id,
 const answerOf = ({ status, body }) => () => new Response(JSON.stringify(body), { status });
 const abandonCalls = (server) => server.reads.filter(([url, method]) => url === '/api/v1/panel/update/abandon' && method === 'POST').length;
 
-async function mount(answer, abandon = answerOf(abandons.receipt)) {
+async function mount(answer, abandon = answerOf(abandons.receipt), which = 'ordinary') {
+    const [Provider, ProviderProbe] = providers[which];
     localStorage.clear();
     sessionStorage.clear();
     canonical.snapshot = null;
@@ -162,7 +174,7 @@ async function mount(answer, abandon = answerOf(abandons.receipt)) {
     const createNodeMock = () => ({ isConnected: true, inert: false, focus() {}, setAttribute() {}, removeAttribute() {} });
     let renderer;
     await act(async () => {
-        renderer = TestRenderer.create(React.createElement(SystemUpdateOperationProvider, null, React.createElement('main', null, 'page'), React.createElement(Probe)), { createNodeMock });
+        renderer = TestRenderer.create(React.createElement(Provider, null, React.createElement('main', null, 'page'), React.createElement(ProviderProbe)), { createNodeMock });
     });
     await settle(200);
     return { renderer, server };
@@ -325,6 +337,47 @@ for (const locale of ['en', 'tr']) {
                 assert.ok(!shown.includes(sayHere('panelUpdate.restarting').slice(0, 40)), 'not "may be restarting"');
                 assert.ok(!shown.includes(sayHere('panelUpdate.tracking.restarting').slice(0, 40)), 'not the restart line');
                 assert.ok(!shown.includes(unreadable.body.error), 'not the server’s English');
+            } finally { await act(async () => renderer.unmount()); }
+        } finally { globalThis.__refusalStrings = catalogues.en; }
+    });
+}
+
+// Fifth fix round (review finding 1): a refused start whose abandon got no answer is followed; the
+// real status read says nothing exists (panel-update-status.json not_found), and the not-found
+// recovery's abandon then returns the real receipt. The ending says the product's own words, never
+// the agent's English receipt line, in both languages.
+for (const locale of ['en', 'tr']) {
+    test(`the follow path's end after the receipt says the product's words (${locale})`, async () => {
+        globalThis.__refusalStrings = catalogues[locale];
+        const sayHere = locale === 'en' ? say : sayTR;
+        const notFound = statusAnswers.not_found;
+        assert.equal(notFound.status, 200);
+        assert.equal(notFound.body.found, false);
+        const receiptLine = abandons.receipt.body.summary;
+        assert.match(receiptLine, /authoritatively abandoned/, 'the receipt carries the agent’s English line');
+        try {
+            const { renderer, server } = await mount(answerOf(refusals.site_auto_move_running), () => Promise.reject(new TypeError('network')), 'shortGrace');
+            try {
+                const marker = panelMarker(abandons.receipt.body);
+                assert.equal(notFound.body.request_id, marker.request_id);
+                const ordinary = globalThis.fetch;
+                globalThis.fetch = async (url, options) => String(url).startsWith('/api/v1/panel/update/status?')
+                    ? (server.reads.push([String(url), 'GET']), answerOf(notFound)()) : ordinary(url, options);
+                let result;
+                await act(async () => { result = await globalThis.__context.start(marker); });
+                assert.equal(result.kind, 'accepted', 'followed: the first abandon got no answer');
+                assert.equal(canonical.snapshot.record?.phase, 'active');
+                // The server answers the abandon again: the receipt.
+                server.abandon = answerOf(abandons.receipt);
+                await settle(2_000);
+                assert.ok(abandonCalls(server) >= 2, 'the not-found recovery asked the abandon');
+                const record = canonical.snapshot.record;
+                assert.equal(record?.phase, 'terminal', 'the follow path ended');
+                assert.equal(record?.outcome, 'failed');
+                assert.equal(record?.message, sayHere('panelUpdate.notAccepted'), 'the product’s own words are kept');
+                const shown = JSON.stringify(renderer.toJSON());
+                assert.ok(shown.includes(sayHere('panelUpdate.notAccepted').slice(0, 50)), 'shown in the page’s language');
+                assert.ok(!shown.includes(receiptLine), 'never the agent’s English receipt line');
             } finally { await act(async () => renderer.unmount()); }
         } finally { globalThis.__refusalStrings = catalogues.en; }
     });
