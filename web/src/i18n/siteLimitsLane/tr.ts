@@ -117,4 +117,6 @@ export const trSiteLimitsLane: Record<SiteLimitsLaneKey, string> = {
     'slim.tasksOnly.update_finishing': 'panelin güncellemesi kuruldu, ancak son adımı olan otomatik sertifika yenilemeyi (Certbot) yeniden açma bitmedi. Sunucu bu adımı kendiliğinden en çok üç kez yineler; bitmezse yönetici kurtarma günlüğünü okur: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Adım bitince Tekrar dene’ye basın.',
     'slim.tasksOnly.build': 'CelikPanel’in ajanı panelden farklı bir derlemeyle çalışıyor. Bu, panelin güncellemesi sırasında bir an için olağandır ve güncelleme bitince kendiliğinden geçer; böyle kalırsa yönetici kurtarma günlüğünü okur: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Sonra Tekrar dene’ye basın.',
     'slim.tasksOnly.other': 'ajan o kısmı çalıştırmadı. Nedeni ajanın günlüğünde (sudo journalctl -u celikpanel-agent).',
+    'slim.tasks.recoveryKept': 'Sitenin zamanlanmış görevlerinin bir taşınması yarıda kesildi ({time}). Kaydı tutuluyor ve görevler şu an çalışmıyor; bitirmek için yukarıdaki Tekrar dene’ye basın.',
+    'slim.tasks.recoveryKeptOther': 'Sitenin zamanlanmış görevlerinin bir taşınması yarıda kesildi ({time}). Kaydı tutuluyor; görevlerin şu an nasıl çalıştığı yukarıda yazıyor. Bitirmek için yukarıdaki Tekrar dene’ye basın.',
 };

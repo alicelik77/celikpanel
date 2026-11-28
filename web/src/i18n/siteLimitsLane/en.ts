@@ -131,6 +131,10 @@ export const enSiteLimitsLane = {
     'slim.tasksOnly.update_finishing': 'the panel’s update is installed, but its last step, turning automatic certificate renewal (Certbot) back on, has not finished. The server repeats that step by itself, up to three times; if it does not finish, the administrator reads the recovery journal: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Press Try again once it is done.',
     'slim.tasksOnly.build': 'CelikPanel’s agent runs a different build from the panel. That is normal for a moment during the panel’s update and ends by itself when the update finishes; if it stays, the administrator reads the recovery journal: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50. Then press Try again.',
     'slim.tasksOnly.other': 'the agent did not run that part. Its journal says why (sudo journalctl -u celikpanel-agent).',
+    // alpha.150 fourth fix round (lab D9): the card's Scheduled tasks part while a record of a tasks
+    // move is kept; never the agent's raw outcome. Kept: the agent knows the tasks do not run (none).
+    'slim.tasks.recoveryKept': 'A move of the site’s scheduled tasks was interrupted ({time}). Its record is kept and the tasks do not run now; press Try again above to finish it.',
+    'slim.tasks.recoveryKeptOther': 'A move of the site’s scheduled tasks was interrupted ({time}). Its record is kept; how the tasks run now is said above. Press Try again above to finish it.',
 } as const;
 
 export type SiteLimitsLaneKey = keyof typeof enSiteLimitsLane;

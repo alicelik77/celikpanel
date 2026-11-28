@@ -14,7 +14,7 @@ import {
     newMoveRequestID, notMovedReason, putBackSplit, type DbOwnerSetting, type MoveReason, type SiteLimitKey, type SiteLimitValue, type SiteLimitsView,
 } from '../lib/siteLimits';
 import {
-    decodeTasksAnswer, keptCronBackKey, keptTasksRunningKey, lineList, movedTaskCount, privilegedList, readTasksPreview, tasksAnswerKey, unresolvedSteps, KEPT_MOVE, type TasksAnswer,
+    decodeTasksAnswer, keptCronBackKey, keptTasksRunningKey, lineList, movedTaskCount, privilegedList, readTasksPreview, tasksAnswerKey, tasksPartKeys, unresolvedSteps, KEPT_MOVE, type TasksAnswer,
 } from '../lib/siteTasks';
 import { Button, Checking, CouldNotCheck } from './ui';
 
@@ -280,6 +280,7 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
         }
     };
     const kept = keptUnits(view);
+    const tasksPart = tasks ? tasksPartKeys(tasks, view.move_interrupted) : { state: '', recovery: '' };
 
     return (
         <div className="mt-4 border-t border-border pt-3" data-site-limits-admin="">
@@ -335,7 +336,8 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
             {tasks && (
                 <div className="mt-3" data-site-limits-tasks={tasks.unknown ? 'unknown' : tasks.moved ? 'moved' : 'cron'}>
                     <h3 className="text-xs font-semibold text-fg">{t('slim.tasks.title')}</h3>
-                    <p className="mt-1 text-sm text-fg-muted">{t(tasks.unknown ? 'slim.tasks.unknown' : tasks.moved ? 'slim.tasks.moved' : 'slim.tasks.cron')}</p>
+                    {/* Fourth fix round (lab D9): never "run inside these limits" while a tasks record is kept. */}
+                    {tasksPart.state && <p className="mt-1 text-sm text-fg-muted">{t(tasksPart.state as TranslationKey)}</p>}
                     {(tasks.reappeared ?? 0) > 0 && (
                         <p className="mt-1 text-sm text-warning" data-site-limits-tasks-returned={tasks.by_site ? 'site' : 'owner'}>
                             {t(tasks.by_site ? 'slim.tasks.reappearedSite' : 'slim.tasks.reappeared', { n: tasks.reappeared ?? 0 })}
@@ -346,8 +348,8 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
                             {t(tasks.mail_submission === 'owner' ? 'slim.tasks.mailOwner' : tasks.mail_submission === 'owner_file' ? 'slim.tasks.mailOwnerFile' : 'slim.tasks.mailAbsent')}
                         </p>
                     )}
-                    {tasks.recovery && (
-                        <p className="mt-1 text-sm text-warning">{t('slim.tasks.recovery', { time: formatDateTime(tasks.recovery.split(' ')[0], locale), outcome: tasks.recovery.split(' ').slice(1).join(' ') })}</p>
+                    {tasks.recovery && tasksPart.recovery && (
+                        <p className="mt-1 text-sm text-warning" data-site-limits-tasks-recovery={tasksPart.recovery}>{t(tasksPart.recovery as TranslationKey, { time: formatDateTime(tasks.recovery.split(' ')[0], locale), outcome: tasks.recovery.split(' ').slice(1).join(' ') })}</p>
                     )}
                     {tasks.moved && (
                         <Button className="mt-2" icon={Undo2} loading={working} disabled={working || view.busy === true} onClick={() => void undo()} data-site-tasks-undo="">

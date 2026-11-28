@@ -178,6 +178,25 @@ export function keptTasksRunningKey(running: string | undefined): string {
     return running === 'none' || running === 'timers' || running === 'cron' ? `slim.tasks.running.${running}` : '';
 }
 
+/**
+ * The site card's Scheduled tasks part (alpha.150 fourth fix round, lab D9): while a record of a
+ * tasks move is kept, it never says that the tasks run inside the limits (the kept part above says
+ * how they run now), and the interrupted move is said in words, never as the agent's raw outcome
+ * ("unknown"): the record is kept, and the tasks do not run when the agent knows that (running
+ * "none"), with Try again above as the next step. '' leaves the sentence out.
+ */
+export function tasksPartKeys(
+    tasks: { unknown?: boolean; moved?: boolean; recovery?: string },
+    interrupted: { kept?: boolean; tasks?: string; tasks_running?: string } | undefined,
+): { state: string; recovery: string } {
+    const kept = !!interrupted?.kept && !!interrupted.tasks;
+    return {
+        state: tasks.unknown ? 'slim.tasks.unknown' : tasks.moved ? (kept ? '' : 'slim.tasks.moved') : 'slim.tasks.cron',
+        recovery: !tasks.recovery ? '' : !kept ? 'slim.tasks.recovery'
+            : interrupted?.tasks_running === 'none' ? 'slim.tasks.recoveryKept' : 'slim.tasks.recoveryKeptOther',
+    };
+}
+
 /** The tasks that become timers in a preview (not settings, not paused ones). */
 export function movedTaskCount(answer: TasksAnswer): number {
     return answer.rows.filter((r) => !!r.unit).length;
