@@ -659,6 +659,9 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if existing.Status == "failed" {
+			// alpha.150 fourth fix round (review finding 3): the refusal's words
+			// send the administrator to this journal, so the reason is here too.
+			log.Printf("[panel-update] start refused: request %s already ended as failed: %s", request.RequestID, sanitizePanelUpdateSummary(existing.Error))
 			writeCodedError(w, http.StatusConflict, "PANEL_UPDATE_START_REFUSED", "the update service did not accept this request", "")
 			return
 		}

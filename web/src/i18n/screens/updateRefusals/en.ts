@@ -14,8 +14,10 @@ export const enUpdateRefusalsScreens = {
     'err.PANEL_UPDATE_SITE_MOVE_RUNNING': 'A site is being moved into its limits or its scheduled tasks are being changed, so the update was not started: it would stop the panel’s agent in the middle of that. Wait until it has finished, then start the update again.',
     // alpha.150 fix round G3: the panel's own worker is moving one site; its move's bound, then the update again.
     'err.PANEL_UPDATE_SITE_AUTO_MOVE_RUNNING': 'One site is being moved into its limits right now, so the update was not started: it would stop the panel’s agent in the middle of that move. That move ends within about 12 minutes, and the panel starts no other site meanwhile. Start the update again then.',
-    // alpha.150 lab D5: the update service's own refusal before anything started.
-    'err.PANEL_UPDATE_START_REFUSED': 'The update service on this server did not accept this update, so nothing was started. The administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel), checks for updates again and starts the update again.',
+    // alpha.150 lab D5: the update service's own refusal before anything started. Fourth fix round
+    // (review finding 3): another browser's update may be running (the agent's refusal is not typed),
+    // so the sentence says to wait for it first; every path of it logs its reason in the panel's journal.
+    'err.PANEL_UPDATE_START_REFUSED': 'The update service on this server did not accept this update, so nothing was started. If another update is running (for example one started from another browser), wait until it has finished. Then check for updates again and start the update; if it is refused again, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
     // alpha.150 fourth fix round: the server's own unknown result of the start (it could not read
     // whether this request already exists); the page keeps following it. ".checked": shown once the
     // server's negative receipt proved nothing was started.
