@@ -131,21 +131,30 @@ const sayTR = sayFrom(catalogues.tr);
 
 // Exactly what the Panel's real handler answered (cmd/panel/real_path_refusals_test.go).
 const refusals = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-start-refusals.json', import.meta.url), 'utf8'));
+// Fourth fix round: the Panel's real abandon (cmd/panel/real_path_update_abandon_test.go, from the
+// Agent's real store in agent-update-abandon.json) and the start's refusals before the lookup.
+const abandons = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-abandon.json', import.meta.url), 'utf8'));
+const preLookup = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-start-prelookup.json', import.meta.url), 'utf8'));
 const settle = async (ms) => { const end = Date.now() + ms; while (Date.now() < end) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); };
 const target = { version: 'v0.1.0-alpha.163', commit: 'd'.repeat(40), sequence: '163', os: 'linux', arch: 'amd64', archive_sha256: 'e'.repeat(64), archive_size: '123456' };
 let counter = 0;
 const newMarker = () => ({ marker_version: 1, request_id: (++counter).toString(16).padStart(32, '0'), current_version: 'v0.1.0-alpha.162', current_commit: 'c'.repeat(40), target, created_at: Date.now() });
+// The request the panel tests sent (the identity in the kept abandon answers).
+const panelMarker = (body) => ({ marker_version: 1, request_id: body.request_id, current_version: 'v0.1.0-alpha.13', current_commit: 'c'.repeat(40), target: body.target, created_at: Date.now() });
+const answerOf = ({ status, body }) => () => new Response(JSON.stringify(body), { status });
+const abandonCalls = (server) => server.reads.filter(([url, method]) => url === '/api/v1/panel/update/abandon' && method === 'POST').length;
 
-async function mount(answer) {
+async function mount(answer, abandon = answerOf(abandons.receipt)) {
     localStorage.clear();
     sessionStorage.clear();
     canonical.snapshot = null;
-    const server = { reads: [], answer };
+    const server = { reads: [], answer, abandon, target };
     globalThis.fetch = async (url, options) => {
         server.reads.push([String(url), options?.method ?? 'GET']);
         if (String(url) === '/api/v1/panel/update/start') return server.answer();
+        if (String(url) === '/api/v1/panel/update/abandon') return server.abandon();
         if (String(url).startsWith('/api/v1/panel/update/status?')) {
-            return new Response(JSON.stringify({ found: true, request_id: server.lastID, status: 'running', target }), { status: 200 });
+            return new Response(JSON.stringify({ found: true, request_id: server.lastID, status: 'running', target: server.target }), { status: 200 });
         }
         return new Response('{}', { status: 404 });
     };
@@ -172,7 +181,7 @@ for (const [name, answer] of Object.entries(refusals)) {
     test(`a refused start says its own words and locks nothing (${name})`, async () => {
         const { renderer, server } = await mount(() => new Response(JSON.stringify(answer.body), { status: answer.status }));
         try {
-            const marker = newMarker();
+            const marker = panelMarker(abandons.receipt.body);
             const started = Date.now();
             let result;
             await act(async () => { result = await globalThis.__context.start(marker); });
@@ -188,6 +197,8 @@ for (const [name, answer] of Object.entries(refusals)) {
             assert.equal(globalThis.__context.tracking, null, 'no update is followed');
             assert.ok(!server.reads.some(([url]) => url.startsWith('/api/v1/recovery/status')), 'no recovery record is read for a refusal');
             assert.equal(server.reads.filter(([url]) => url === '/api/v1/panel/update/start').length, 1, 'one start request');
+            // Fourth fix round: withdrawn only on the server's negative receipt, asked once.
+            assert.equal(abandonCalls(server), 1, 'the exact abandon is asked once before the record goes');
             // The move ended: the next press starts the update.
             server.answer = () => new Response(JSON.stringify({ accepted: true, request_id: server.lastID, status: 'queued', target }), { status: 202 });
             const next = newMarker();
@@ -206,6 +217,60 @@ test('the refusal’s words exist in both languages and say what the lab expecte
     assert.match(catalogues.en[`err.${code}`], /being moved into its limits[\s\S]*was not started[\s\S]*within about 12 minutes[\s\S]*Start the update again then/);
     assert.match(catalogues.tr[`err.${code}`], /sınırlarının içine alınıyor[\s\S]*başlatılmadı[\s\S]*12 dakika[\s\S]*yeniden başlatın/);
     assert.match(refusals.site_auto_move_running.body.error, /within about 12 minutes/);
+});
+
+// Fourth fix round (review finding 1): a resent copy of the same POST may have started the update
+// while this copy was refused. Without the server's receipt the request stays followed.
+const keptCases = {
+    'an attempt of this request exists (the abandon returns it unchanged)': { abandon: answerOf(abandons.attempt_exists), marker: panelMarker(abandons.attempt_exists.body) },
+    'the abandon is refused while another operation holds the server (BUSY)': { abandon: answerOf(abandons.busy), marker: panelMarker(abandons.receipt.body) },
+    'the abandon gets no answer': { abandon: () => Promise.reject(new TypeError('network')), marker: panelMarker(abandons.receipt.body) },
+};
+for (const [name, { abandon, marker }] of Object.entries(keptCases)) {
+    test(`a refused start stays followed, nothing unlocked, when ${name}`, async () => {
+        const answer = refusals.site_auto_move_running;
+        const { renderer, server } = await mount(answerOf(answer), abandon);
+        try {
+            server.lastID = marker.request_id;
+            server.target = marker.target;
+            let result;
+            await act(async () => { result = await globalThis.__context.start(marker); });
+            assert.equal(result.kind, 'accepted', 'not said as a refusal or as failed');
+            assert.equal(abandonCalls(server), 1, 'the exact abandon was asked once');
+            assert.equal(canonical.snapshot.record?.phase, 'active', 'the record is kept');
+            assert.equal(canonical.snapshot.record?.marker.request_id, marker.request_id);
+            assert.equal(globalThis.__context.active, true, 'still locked: the update may be running');
+            await settle(300);
+            assert.ok(server.reads.some(([url]) => url.startsWith('/api/v1/panel/update/status?request_id=' + marker.request_id)), 'the request is followed');
+            assert.equal(canonical.snapshot.record?.phase, 'active', 'never "failed"');
+            assert.equal(server.reads.filter(([url]) => url === '/api/v1/panel/update/start').length, 1, 'never posted again');
+        } finally { await act(async () => renderer.unmount()); }
+    });
+}
+
+const preLookupCases = { ...preLookup, session_expired: { status: 401, body: {} } };
+for (const [name, answer] of Object.entries(preLookupCases)) {
+    test(`a refusal given before the request id is looked up is withdrawn without an abandon (${name})`, async () => {
+        const { renderer, server } = await mount(answerOf(answer));
+        try {
+            let result;
+            await act(async () => { result = await globalThis.__context.start(newMarker()); });
+            assert.equal(result.kind, 'failed');
+            assert.equal(canonical.snapshot.record, null, 'withdrawn');
+            assert.equal(globalThis.__context.active, false, 'nothing is locked');
+            assert.equal(abandonCalls(server), 0, 'no abandon is asked');
+        } finally { await act(async () => renderer.unmount()); }
+    });
+}
+
+test('the receipt is the typed mark of the Panel\'s real abandon; an attempt that exists is not', () => {
+    assert.equal(abandons.receipt.status, 200);
+    assert.equal(abandons.receipt.body.abandoned, true);
+    assert.equal(abandons.receipt.body.status, 'failed');
+    assert.equal(abandons.attempt_exists.body.abandoned, undefined);
+    assert.equal(abandons.attempt_exists.body.status, 'queued');
+    assert.equal(abandons.busy.status, 409);
+    assert.deepEqual(Object.keys(preLookup).sort(), ['admin_only', 'invalid_confirmation', 'invalid_request']);
 });
 
 test('an unanswered start keeps the update followed (its result is not known)', async () => {

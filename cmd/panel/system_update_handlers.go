@@ -120,6 +120,13 @@ type panelUpdateStatusResponse struct {
 	// record that was not found. Older pages ignore it.
 	// Plan eklemelidir: adimlarin durumu, anlari ve sunucuda olculen sureleri.
 	Plan *panelUpdatePlan `json:"plan,omitempty"`
+	// Abandoned is additive (alpha.150 fourth fix round), set only on the
+	// abandon's answer: true when it is the agent's negative receipt (nothing
+	// exists for this request id, and a later start with it is refused), not
+	// an attempt that ran. The page withdraws a refused start only then.
+	// Older pages ignore it.
+	// Abandoned: yanıt ajanın olumsuz makbuzudur; sayfa reddi yalnız o zaman geri çeker.
+	Abandoned bool `json:"abandoned,omitempty"`
 }
 
 // panelUpdateStatusPhase reads the one phase the status can show beside
@@ -801,8 +808,9 @@ func (p *Panel) handlePanelUpdateAbandon(w http.ResponseWriter, r *http.Request)
 	_ = json.NewEncoder(w).Encode(panelUpdateStatusResponse{
 		Found: true, RequestID: request.RequestID, Status: reply.Status, Target: &target,
 		CreatedAt: reply.CreatedAt, UpdatedAt: reply.UpdatedAt,
-		Summary: sanitizePanelUpdateSummary(reply.Error),
-		Phase:   panelUpdateStatusPhase(reply.Status, target),
+		Summary:   sanitizePanelUpdateSummary(reply.Error),
+		Phase:     panelUpdateStatusPhase(reply.Status, target),
+		Abandoned: reply.Status == "failed" && reply.Error == transport.SystemUpdateAbandonedError,
 	})
 }
 

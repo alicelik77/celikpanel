@@ -176,7 +176,9 @@ type PollOutcome =
     | { kind: 'auth'; message: string }
     | { kind: 'not-found'; message: string }
     | { kind: 'succeeded'; operation: UpdateStatus }
-    | { kind: 'failed'; message: string; operation?: UpdateStatus };
+    // receipt (abandon only, alpha.150 fourth fix round): the server's negative
+    // receipt, so nothing exists for this request and a later copy is refused.
+    | { kind: 'failed'; message: string; operation?: UpdateStatus; receipt?: boolean };
 
 type SystemUpdateStartResult =
     | { kind: 'accepted' | 'adopted' }
@@ -658,14 +660,15 @@ async function abandonExact(marker: UpdateMarker, t: Translate): Promise<PollOut
                 disconnected: response.status >= 500,
             };
         }
-        const payload = decodeUpdateStatus(await response.json());
+        const raw = await response.json();
+        const payload = decodeUpdateStatus(raw);
         if (!payload?.found || payload.request_id !== marker.request_id || !payload.target
             || !sameUpdateTarget(payload.target, marker.target)) {
             return { kind: 'retry', message: t('panelUpdate.invalidResponse'), disconnected: false };
         }
         if (payload.status === 'succeeded') return { kind: 'succeeded', operation: payload };
         if (payload.status === 'failed') {
-            return { kind: 'failed', message: payload.summary || t('panelUpdate.notAccepted'), operation: payload };
+            return { kind: 'failed', message: payload.summary || t('panelUpdate.notAccepted'), operation: payload, receipt: raw.abandoned === true };
         }
         return {
             kind: 'retry',
@@ -1259,7 +1262,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 return { kind: 'accepted' };
             }
             const apiError = await readApiError(response);
-            const responseMessage = apiError.code
+            let responseMessage = apiError.code
                 ? apiErrorText(apiError, t)
                 : systemUpdateResponseHint(response.status, t);
             const immutableCode = apiError.code === 'PANEL_UPDATE_INVALID_REQUEST'
@@ -1277,16 +1280,26 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                     ? t('panelUpdate.sessionExpiredBeforeStart')
                     : responseMessage;
                 // alpha.150 lab D5: each of these answers is the Panel's
-                // refusal before anything was started (a site being moved, a
-                // busy server, a changed target, an invalid or unauthorised
-                // request); no update record exists for it. This browser's
+                // refusal (a site being moved, a busy server, a changed
+                // target, an invalid or unauthorised request). This browser's
                 // record goes, so nothing locks the page and no "result not
                 // known" notice follows; the update card says the refusal's
-                // own words and Start stays usable.
-                // Hicbir sey baslamadan gelen ret: kayit silinir, kart nedeni soyler.
-                if (await withdrawRefusedStart(exactMarker, dispatchFence)) {
+                // own words and Start stays usable. Fourth fix round: only
+                // what is proven not started. A refusal given before the
+                // request id is looked up (a malformed request, 401/403) is;
+                // for every other one a resent copy of this same POST may have
+                // started it, so the exact abandon is asked once, and only its
+                // negative receipt (nothing exists, a later copy is refused)
+                // withdraws. An attempt that exists, a refused abandon or no
+                // answer keeps this request followed, as an unanswered start.
+                // Yalniz baslamadigi kanitlanan ret geri cekilir: once makbuz.
+                if ((response.status === 401 || response.status === 403
+                    || /^PANEL_UPDATE_INVALID_(REQUEST|CONFIRMATION)$/.test(apiError.code ?? '')
+                    || (await abandonExact(exactMarker, t) as { receipt?: boolean }).receipt)
+                    && await withdrawRefusedStart(exactMarker, dispatchFence)) {
                     return { kind: 'failed', message: failure };
                 }
+                responseMessage = t('panelUpdate.ambiguous');
             }
             if (markerMatches(markerRef.current, exactMarker)) {
                 setView((current) => ({

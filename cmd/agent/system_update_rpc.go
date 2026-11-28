@@ -20,7 +20,7 @@ const (
 	systemUpdateRunning        = "running"
 	systemUpdateSucceeded      = "succeeded"
 	systemUpdateFailed         = "failed"
-	systemUpdateAbandonedError = "system update start was authoritatively abandoned before acceptance"
+	systemUpdateAbandonedError = transport.SystemUpdateAbandonedError
 	systemUpdateLaunchGrace    = 30 * time.Second
 	// The transient worker and its OnFailure recovery service are independently
 	// bounded to 15 minutes. Keep the reviewed request active across both
