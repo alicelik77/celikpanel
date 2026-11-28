@@ -6,7 +6,8 @@
 //
 // The real card (SiteLimitsCard) is rendered with exactly the JSON the panel's real handler sent for
 // that state (fixtures/real-path/panel-site-limits-kept-tasks.json, kept by cmd/panel
-// real_path_kept_tasks_card_test.go), in both languages.
+// real_path_kept_tasks_card_test.go), in both languages. The Agent's answers behind that JSON are
+// built by hand at the agent seam there, shaped after the lab's state.
 //
 // Tutulan görev kaydında kart kendisiyle çelişmez.
 import assert from 'node:assert/strict';

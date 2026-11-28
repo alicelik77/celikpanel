@@ -8,15 +8,20 @@ import (
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
-// TestTasksMovedThenProgramsRefusedReachesThePageOnTheRealPath (alpha.150
-// fourth fix round, review finding 5): a press whose tasks part moved the
-// site's scheduled tasks and whose programs' part the Agent then refused for
-// a reason that clears by itself (its kept real answers,
-// agent-move-refusals.json) reaches the page with both parts; the JSON is
-// kept in panel-move-tasks-moved-refused.json and the web test checks that
-// the window says the tasks were moved and the programs were not, and why,
-// never "nothing was moved".
-func TestTasksMovedThenProgramsRefusedReachesThePageOnTheRealPath(t *testing.T) {
+// TestTasksMovedThenProgramsRefusedReachesThePageThroughTheRealHandler
+// (alpha.150 fourth fix round, review finding 5): a press whose tasks part
+// moved the site's scheduled tasks and whose programs' part the Agent then
+// refused for a reason that clears by itself reaches the page with both
+// parts; the JSON is kept in panel-move-tasks-moved-refused.json and the web
+// test checks that the window says the tasks were moved and the programs were
+// not, and why, never "nothing was moved".
+//
+// What is real and what is not (fifth fix round, review finding 8): the
+// programs' refusals are the Agent's kept real answers
+// (agent-move-refusals.json); the tasks part's Agent answer is built by hand
+// at the agent seam (SiteTasksMoveResponse{Outcome: ...} below, only its
+// outcome); the panel's handler and the JSON it writes are real.
+func TestTasksMovedThenProgramsRefusedReachesThePageThroughTheRealHandler(t *testing.T) {
 	useHostMemory(t, 8192)
 	f := newRightsFixture(t)
 	f.exec(t, `INSERT INTO sites (domain_id, document_root, project_type) VALUES (9902, '/srv/node', 'node')`)
@@ -33,7 +38,7 @@ func TestTasksMovedThenProgramsRefusedReachesThePageOnTheRealPath(t *testing.T) 
 	pages := map[string]any{}
 	for i, c := range cases {
 		agent.slice = refusals[c.code]
-		agent.tasks = transport.SiteTasksMoveResponse{Outcome: c.tasks}
+		agent.tasks = transport.SiteTasksMoveResponse{Outcome: c.tasks} // agent answer built by hand
 		agent.sliceCalls = 0
 		w := siteLimitsCall(t, f, handler, authzMatrixAdminID, http.MethodPost, "/api/v1/domains/9902/site-limits/move",
 			`{"request_id":"realpath-tasksmoved-`+itoa(i)+`"}`)
