@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.150.md)
 
+> **Yayımlandı**, 28 Kasım 2026 (UTC): sürüm commit'i `147d8971f`, GitHub ön sürümü 22:00:02Z, indirme portalı yaklaşık 22:04Z (dış denetim 27/27).
+
 **Düzeltmeler içeren bir güvenlik sürümü.** Bir sitenin zamanlanmış
 görevleri artık sitenin kendi sınırlarının içinde çalışır; bir sitenin
 kendi kodunun bu sınırların dışında iş çalıştırabildiği son yollar

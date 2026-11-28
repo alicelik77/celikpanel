@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.150",
-  "published": "",
+  "published": "2026-11-28",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:7",
     "says": "A security release with corrections."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-31",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:38",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:40",
         "says": "Now each scheduled task is a standard systemd timer"
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-32",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:63",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:65",
         "says": "Every site goes inside its limits by itself."
       }
     },
@@ -38,7 +38,7 @@
         "tr": "“Sınırların içine taşı” ve “Hepsini taşı” düğmeleri kaldırıldı."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:78",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:80",
         "says": "The buttons \"Move into the limits\" and \"Move them all\" are gone."
       }
     },
@@ -50,7 +50,7 @@
       },
       "case": "CP-2026-33",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:151",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:153",
         "says": "Now the update finishes by itself after such a restart."
       }
     },
@@ -62,7 +62,7 @@
       },
       "case": "CP-2026-34",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:194",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:196",
         "says": "The update page after an update that was refused before it started"
       }
     },
@@ -74,7 +74,7 @@
       },
       "case": "CP-2026-35",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:208",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:210",
         "says": "Deleting a database whose user was left on the database server"
       }
     },
@@ -85,7 +85,7 @@
         "tr": "Yumuşak bir yeniden başlatma (systemctl soft-reboot) yeniden başlatma sayılmaz: son aşamasındaki bir güncelleme o zaman yarım kalır; güncelleme sayfası bittiğini söyleyene kadar sunucuyu bu yolla yeniden başlatmayın."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:329",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:331",
         "says": "A soft restart is not recognised as a restart."
       }
     },
@@ -96,7 +96,7 @@
         "tr": "Bir sitenin PHP’si (PHP-FPM havuzu ve bir PHP betiğinin başlattıkları) sitenin sınırlarının dışında çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:334",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:336",
         "says": "A site's PHP runs outside its limits."
       }
     }
