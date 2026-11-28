@@ -56,9 +56,10 @@ günceller.**
   SFTP girişinde kendi hizmet yöneticisini başlatamaz (giriş yine çalışır).
   Bunlar bir sitenin kendi kodunun sınırlarının dışında iş çalıştırabildiği
   yollardı. Bir görevin içinde ek yetki isteyen programlar bu yetkiyi almaz
-  (`sudo`, `crontab`, `at` ve sunucunun `sendmail` komutu, dolayısıyla komut
-  satırından çağrılan PHP `mail()` de): bir görev postayı bir posta
-  kutusunun adı ve parolasıyla SMTP üzerinden gönderir. `CRON_TZ=`,
+  (`sudo`, `crontab`, `at`). Sunucunun `sendmail` komutu, dolayısıyla PHP
+  `mail()` da, CelikPanel'in posta ayarlarının yerinde olduğu sunucularda
+  alpha.125'ten beri bir sitenin hesabına kapalıdır; bir görev postayı bir
+  posta kutusunun adı ve parolasıyla SMTP üzerinden gönderir. `CRON_TZ=`,
   `RANDOM_DELAY=`, `START_HOURS_RANGE=` ya da Go çalışma ortamının bir
   ayarını (`GOGC` ve benzerleri) koyan bir görev satırı kaydedilirken
   reddedilir, çünkü bir zamanlayıcı onun anlamını koruyamaz; saat görevin
@@ -99,8 +100,10 @@ günceller.**
   satırı (adresli `MAILTO=`, yukarıdaki ayarlar, tanımadıkları bir zamanlama
   biçimi) ya da CelikPanel'de yapılmamış ve yöneticinin benimsemediği bir
   satır, sitenin bütün crontab'ını cron'da tutar: programları sınırlarının
-  içine girer; kartı satırı, kimin yapacağını ve satır değiştiğinde
-  kullanılacak **Tekrar dene**'yi gösterir. Sahibin CelikPanel'in
+  içine girer ve kartı "bir satır tüm crontab’ı orada tutuyor ve sitenin
+  Zamanlanmış görevler ekranı onu gösteriyor. O satır değişince Tekrar
+  dene’ye basın." der. Satırın kendisini bir taşımanın penceresi gösterir
+  ("Zamanlanmış görevler cron’da kaldı: …"). Sahibin CelikPanel'in
   `cron.allow` dosyasını ya da "lingering" kuralını silmesi geçerli kalır
   (**Şu anki sorunlar**, **Yeniden kapat** ile); sahibin elle düzenlediği
   bir görev dosyası korunur ve uygulanır, sahibin kapattığı bir
@@ -125,6 +128,16 @@ günceller.**
   onu izler. Panel olmadan sahip, saati
   `/etc/systemd/system/celikcron-<site no>-<n>.timer` dosyasında, komutu
   `/etc/celikpanel-cron/<site no>.d/<n>.sh` dosyasında değiştirir, sonra
+  `sudo systemctl daemon-reload` çalıştırır. Böyle bir dosya bundan sonra
+  sahibindir: Zamanlanmış görevler ekranındaki sonraki bir kayıt onu korur ve
+  CelikPanel'in sürümünü yanına `<dosya>.celikpanel-pending` olarak koyar;
+  ajanın günlüğü de bunu söyler (`site tasks: <file> was changed on this
+  server and is kept; CelikPanel's text is in <file>.celikpanel-pending`).
+  Ekran sahibin komutunu değil, CelikPanel'in kendi komutunu göstermeyi
+  sürdürür; zamanlayıcı dosyasını sahibin değiştirdiği bir görev "Dosyası
+  sunucuda değiştirildi ve korunuyor" olarak işaretlenir. CelikPanel'in
+  sürümüne dönmek için sahip onu dosyanın üstüne kopyalar
+  (`sudo cp <dosya>.celikpanel-pending <dosya>`) ve
   `sudo systemctl daemon-reload` çalıştırır.
 - **Yönetici bir sitenin görevlerini cron'a geri koyabilir:** sitenin
   kartındaki "Görevleri cron’a geri koy" ile; böyle bir site, yönetici onu
@@ -153,18 +166,48 @@ günceller.**
 - **Bu, bu sürüme ve sonrakilere yapılan güncellemeler için geçerlidir.**
   Daha önceki bir sürüme yapılan ve bu şekilde bir yeniden başlatmanın yarım
   bıraktığı bir güncellemeyi bu sürüm bitirmez.
-
-OPEN: önceki bir sürüme yapılan böyle bir güncellemeyi bitirmek için sunucu
-sahibinin adımları buraya yalnız laboratuvarda denendikten sonra eklenir.
+- **Daha önceki bir sürüme yapılan böyle bir güncellemeyi bitirmek için**
+  (alpha.149 ya da öncesi) sunucu sahibi root olarak sunucunun kendisinde
+  çalışır. Aynı adımlar, sürerken güvenlik duvarı kuralları elle başlatılmış
+  olan bu sürüme bir güncellemeyi de bitirir. Adımlar yalnız kurtarmanın
+  satırları 1. adımdaki işareti gösterdiğinde geçerlidir; bu işaret olmadan
+  bu sürüme yapılan bir güncelleme kendiliğinden biter ve bunların hiçbirine
+  gerek duymaz. Bu sırada panel ve ajanı durmuştur; barındırılan siteler,
+  posta ve DNS çalışmaya devam eder. Şu sırayla:
+  1. Kurtarmanın kendi satırlarını okuyun:
+     `sudo journalctl -o cat -u celikpanel-release-recovery.service | grep -e 'service became active' -e 'same-snapshot retry' | sort -u`.
+     Satırlar
+     `!! saved inactive-like service became active: celikpanel-firewall-restore.service`
+     diyorsa durum budur. Üçüncü denemesinden sonra, birkaç dakika içinde,
+     kurtarma durur ve 5. adımın komutunu güncellemenin anlık görüntüsünün
+     adıyla birlikte yazar:
+     `sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot <name>`.
+  2. İkinci bir root oturumu açın ve sonuna kadar açık tutun.
+  3. Güvenlik duvarı kurallarının yüklü olduğunu denetleyin:
+     `sudo nft list table inet celikpanel_fw` tabloyu yazar.
+  4. `sudo systemctl stop celikpanel-firewall-restore.service`. Bu yalnız
+     birimin, kuralların uygulandığına dair kaydını bitirir; kurallar yüklü
+     kalır (3. adımın komutu aynı tabloyu yazar) ve yeni bir SSH girişi yine
+     çalışır. Devam etmeden önce ikisini de denetleyin.
+  5. Kurtarmanın 1. adımda yazdığı komutu çalıştırın. Komut
+     `Recovery dispatch admitted` yanıtını verir ve yaklaşık yarım dakika
+     sonra `Previous pending update finalized from verified snapshot` der;
+     panel ve ajanı yeniden çalışır.
+  Sunucunun bir sonraki yeniden başlatılmasında güvenlik duvarı kuralları
+  eskisi gibi yeniden uygulanır; başka bir şey yapmak gerekmez.
 
 ## Düzeltmeler
 
 - **Başlamadan reddedilen bir güncellemeden sonra güncelleme sayfası**
-  artık kilitli kalmaz: iki dakika geçtiğinde ve hiçbir kurtarma devralmamışsa
-  bildirim kırmızıya döner ve kapatılabilir; kapatmak hiçbir şey başlatmaz.
-  Sayfayı yenilemek ya da ikinci bir sekme iki dakikayı yeniden başlatmaz.
-  İşi başlamış bir güncelleme, kurtarma hâlâ başlayabilecekken bildirimini
-  eskisi gibi açık tutar.
+  artık kilitli kalmaz: reddin kendi nedeni hemen görünür, hiçbir şey
+  kilitlenmez ve o neden ortadan kalkınca **Güncelle**'ye yeniden
+  basılabilir. Sayfa, yalnız sunucu reddedilen isteğin hiçbir şey
+  başlatmadığını doğrulayamadığında onun yerine o isteği izler: gezinmeyi
+  kilitler ve gezinme için "İki dakika sonra kendiliğinden açılır" der;
+  sunucu hiçbir şeyin başlamadığını doğruladığında sayfa
+  "Güncelleme kabul edilmedi;
+  güncellemeleri yeniden denetleyin." der. İşi başlamış bir güncelleme,
+  kurtarma hâlâ başlayabilecekken bildirimini eskisi gibi açık tutar.
 - **Bir reddin başlığı kimin yapacağını söyler.** Bir veritabanı
   kullanıcısını kaldırmak ya da parolasını değiştirmek, kararı sunucunun
   yöneticisine ait bir nedenle reddedildiğinde, yöneticinin penceresi
@@ -211,9 +254,13 @@ sahibinin adımları buraya yalnız laboratuvarda denendikten sonra eklenir.
     çevrilir ve boşaltılır, hesap cron'dan çıkar: bundan sonra `crontab -e`
     ve `crontab -l` onun için reddedilir (crontab'ı olmayan bir site için
     de). Görevler saatlerini korur; bir görevin vakti tam taşıma dakikasına
-    denk gelirse bir çalışması kaçabilir, hiçbiri iki kez çalışmaz. Bundan
-    sonra bir görevin çıktısı çalışmasıyla birlikte sistemin günlüğünde
-    tutulur (daha önce de postayla gönderilmiyordu) ve bir görevin içinde
+    denk gelirse bir çalışması kaçabilir, hiçbiri iki kez çalışmaz. Cron'un
+    site için önceden başlattığı ve taşıma anında hâlâ çalışan şey (bir görev
+    ya da bir görevin çalışır bıraktığı bir süreç) durdurulmaz: bitene kadar
+    sitenin sınırlarının dışında çalışmaya devam eder (bkz. "Bilinen
+    sınırlar"). Bundan sonra bir görevin çıktısı çalışmasıyla birlikte
+    sistemin günlüğünde tutulur (daha önce de postayla gönderilmiyordu) ve
+    bir görevin içinde
     "Güvenlik" bölümünde sayılan farklar geçerlidir (ek yetki yok, posta bir
     posta kutusu girişiyle SMTP üzerinden).
   - **Sonra çalışan programları** (yüklenen programlar, Python
@@ -318,6 +365,13 @@ sahibinin adımları buraya yalnız laboratuvarda denendikten sonra eklenir.
   (`systemctl kill celikcron-<id>-<n>.service`), görev kaldırıldıktan sonra
   da, sitenin sınırlarının içinde çalışmaya devam eder; cron altında da
   çalışmaya devam ediyordu, sınırların dışında.
+- **Bir sitenin görevleri taşındığında cron'un önceden başlattığı şey** (o
+  anda hâlâ çalışan bir görev ya da böyle bir görevin çalışır bıraktığı bir
+  süreç), bitene ya da sunucu yeniden başlayana kadar, posta engeli de dahil
+  sitenin sınırlarının dışında çalışmaya devam eder.
+  `systemctl status cron.service` bu süreçleri listeler (sunucunun cron'u
+  cronie ise `cronie.service`); sunucu sahibi birini
+  `sudo kill <süreç numarası>` ile bitirebilir.
 - **Aynı saniyede vakti gelen çok sayıda görev birlikte başlar**, cron
   altında olduğu gibi.
 - **Bir görevin içinde sunucu sahibinin oturum başına sınırları**
@@ -346,12 +400,50 @@ sahibinin adımları buraya yalnız laboratuvarda denendikten sonra eklenir.
   konan panel veritabanı** o başarısızlığı bilmez: o site kendiliğinden bir
   kez daha denenir, yani programları bir kez daha yeniden başlatılıp geri
   konur.
+- **Bir güncellemeyi başlatan tarayıcı onun nasıl başarısız olduğunu
+  göstermeyebilir.** Bir güncelleme, sunucunun uzun ya da içinde bir dosya
+  yolu geçen sözlerle anlattığı bir biçimde başarısız olduğunda (örneğin
+  güncelleyici öldürüldüğünde) sunucu kendiliğinden önceki sürümüne döner,
+  ama güncellemeyi başlatan tarayıcı, sayfa yenilendikten sonra da, bir
+  **Güncelle** düğmesi olmadan "… güncellemesinin durumu şu an okunamadı"
+  demeyi sürdürebilir. Sunucunun durumu doğrudur. Sahip paneli başka bir
+  tarayıcıda ya da gizli bir pencerede açar (orada ne olduğu görünür ve
+  güncelleme yeniden sunulur) ya da ilk tarayıcıda panelin saklanan site
+  verilerini temizler.
 - alpha.149'un açık listesi, bu sürümün kapatmadığı yerde açık kalır
   ([alpha.149 sürüm notları](RELEASE-NOTES-v0.1.0-alpha.149.tr.md)).
 
 ## Laboratuvarda denenenler
 
-OPEN: laboratuvar çalışmasından sonra doldurulur.
+Laboratuvar denetimi bitti: deneme sunucusu çiftinde, bir Debian 13
+sunucusunda (PostgreSQL 17, MariaDB 11.8) ve bir Ubuntu 24.04 sunucusunda
+(MariaDB 10.11), 28 Kasım 2026'da UTC yaklaşık 05:30 ile 18:35 arasında
+bir çalışma. İki sunucu da alpha.149'un koduyla, programları ve
+zamanlanmış görevleri sınırlarının dışında çalışan sitelerle başladı ve
+panelin kendi güncelleme sayfasından bu sürümün derlemelerine birkaç kez
+güncellendi. Aşağıdaki sayılar ölçüldüğü gibidir; laboratuvarın
+karşılaştıkları "Bilinen sınırlar" bölümündedir.
+
+- **Güncellemenin kendisi** basıştan bitişine kadar yaklaşık bir ile bir
+  buçuk dakika sürdü ve hiçbir sitenin programını yeniden başlatmadı: her
+  program kendi sürecini korudu.
+- **Sınırların içine taşımalar** güncellenen panel açıldıktan yaklaşık beş
+  dakika sonra, tek tek ve yaklaşık 20 saniye arayla başladı. Çalışan her
+  program bir kez yeniden başlatıldı; sağlıklı bir program birkaç saniye
+  içinde geri geldi (sitesinin dışarıdan iki üç saniyede bir yapılan
+  denetimi başarısız bir yanıt görmedi). İkinci bir güncelleme hiçbir şeyi
+  taşımadı ve yeniden başlatmadı.
+- **Bir site taşınırken Güncelle'ye basıldığında** neden bir saniye
+  içinde göründü, hiçbir şey kilitlenmedi ve o taşımadan sonraki basış
+  güncellemeyi başlattı.
+- **Zamanlanmış görevler** güncellemeler boyunca, panelin ajanı bir
+  saatten uzun süre durmuşken ve panel ile ajanı durmuşken her dakika
+  çalıştı: hiçbiri kaçmadı, hiçbiri iki kez çalışmadı.
+- **Başarısız olan bir güncelleme kendiliğinden geri döndü:** açılış
+  denetimini geçemeyecek biçimde yapılmış bir sürümle basıştan yaklaşık 80
+  ile 90 saniye sonra; güncelleme sırasında güncelleyici öldürüldüğünde,
+  öldürülmesinden yaklaşık yarım dakika sonra. Bir müşterinin hiçbir şeyi
+  değişmedi.
 
 ## Kanıt
 

@@ -52,10 +52,11 @@ screen.**
   administrator's password), or start a service manager of its own at an
   SFTP login (the login still works). These were the ways a site's own
   code could run jobs outside its limits. Inside a task, programs that
-  need extra rights do not get them (`sudo`, `crontab`, `at`, and the
-  server's `sendmail` command, so also PHP's `mail()` called from a
-  command-line script): a task sends mail by SMTP with a mailbox's name and
-  password. A task line that sets `CRON_TZ=`, `RANDOM_DELAY=`,
+  need extra rights do not get them (`sudo`, `crontab`, `at`). The
+  server's `sendmail` command, and with it PHP's `mail()`, has been refused
+  to a site's account since alpha.125 where CelikPanel's mail settings are
+  in place; a task sends mail by SMTP with a mailbox's name and password.
+  A task line that sets `CRON_TZ=`, `RANDOM_DELAY=`,
   `START_HOURS_RANGE=` or a setting of the Go runtime (`GOGC` and the
   like) is refused when it is saved, because a timer could not keep its
   meaning; the time goes into the task's own schedule instead.
@@ -95,9 +96,11 @@ screen.**
   cannot reproduce (`MAILTO=` with an address, the settings above, a form
   of the schedule they do not know), or a line not made in CelikPanel that
   the administrator has not kept, keeps the site's whole crontab in cron:
-  its programs go inside the limits, and its card names the line, who acts
-  and **Try again** for once it is changed. The owner's deletion of
-  CelikPanel's `cron.allow` or of its lingering rule stands (**Problems
+  its programs go inside the limits, and its card says that "a line keeps
+  the whole crontab there, and the site’s Scheduled tasks screen names it.
+  Once that line is changed, press Try again." The window of a move names
+  the line itself ("The scheduled tasks stayed in cron: …"). The owner's
+  deletion of CelikPanel's `cron.allow` or of its lingering rule stands (**Problems
   now**, with **Close it again**); a task file the owner edits by hand is
   kept and applied, and a timer the owner switched off stays off.
 - **For a customer who used these ways until now.** Lines a customer
@@ -118,6 +121,15 @@ screen.**
   next save or start of the panel. Without the panel, the owner changes
   the time in `/etc/systemd/system/celikcron-<site id>-<n>.timer` and the
   command in `/etc/celikpanel-cron/<site id>.d/<n>.sh`, then runs
+  `sudo systemctl daemon-reload`. Such a file is the owner's from then on:
+  a later save on the Scheduled tasks screen keeps it and puts CelikPanel's
+  version beside it as `<file>.celikpanel-pending`, and the agent's journal
+  says so (`site tasks: <file> was changed on this server and is kept;
+  CelikPanel's text is in <file>.celikpanel-pending`). The screen goes on
+  showing CelikPanel's own command, not the owner's; a task whose timer
+  file the owner changed is marked "Its file was changed on the server and
+  is kept". To go back to CelikPanel's version, the owner copies it over
+  the file (`sudo cp <file>.celikpanel-pending <file>`) and runs
   `sudo systemctl daemon-reload`.
 - **The administrator can put a site's tasks back into cron** with "Put
   the tasks back into cron" on the site's card; such a site is then left
@@ -145,18 +157,47 @@ screen.**
 - **This holds for updates to this release and later.** An update to an
   earlier release that a restart left unfinished in this way is not
   finished by this release.
-
-OPEN: the server owner's steps to finish such an update to an earlier
-release are added here only once they have been checked in the lab.
+- **To finish such an update to an earlier release** (alpha.149 or
+  before), the server's owner works on the server itself, as root. The
+  same steps finish an update to this release during which the firewall
+  rules were started by hand. They apply only where the recovery's lines
+  show the sign in step 1; an update to this release without that sign
+  finishes by itself and needs none of this. The panel and its agent are
+  stopped meanwhile; hosted sites, mail and DNS keep running. In this
+  order:
+  1. Read the recovery's own lines:
+     `sudo journalctl -o cat -u celikpanel-release-recovery.service | grep -e 'service became active' -e 'same-snapshot retry' | sort -u`.
+     This is the case when they say
+     `!! saved inactive-like service became active: celikpanel-firewall-restore.service`.
+     After its third attempt, a few minutes later, the recovery pauses
+     and prints the command for step 5 with the update's snapshot name in
+     it:
+     `sudo /usr/libexec/celikpanel/recovery recover --retry --snapshot <name>`.
+  2. Open a second root session and keep it open until the end.
+  3. Check that the firewall rules are loaded:
+     `sudo nft list table inet celikpanel_fw` prints the table.
+  4. `sudo systemctl stop celikpanel-firewall-restore.service`. This only
+     ends the unit's record that the rules were applied; the rules stay
+     loaded (the command of step 3 prints the same table) and a new SSH
+     login still works. Check both before going on.
+  5. Run the command the recovery printed in step 1. It answers
+     `Recovery dispatch admitted` and, about half a minute later,
+     `Previous pending update finalized from verified snapshot`; the panel
+     and its agent run again.
+  At the server's next restart the firewall rules are applied again as
+  before; nothing else has to be done.
 
 ## Corrections
 
 - **The update page after an update that was refused before it started**
-  no longer stays locked: once two minutes have passed and no recovery has
-  taken over, the notice turns red and can be closed; closing it starts
-  nothing. A reload or a second tab does not start the two minutes again.
-  An update whose work had begun keeps its notice open, as before, while
-  the recovery may still start.
+  no longer stays locked: the refusal's own reason appears at once,
+  nothing is locked, and **Update** can be pressed again once that reason
+  has passed. Only where the server cannot confirm that the refused
+  request started nothing does the page follow that request instead: it
+  locks navigation and says that it "unlocks by itself after two minutes";
+  once the server confirms that nothing started, the page says "The update
+  was not accepted; check again." An update whose work had begun keeps its
+  notice open, as before, while the recovery may still start.
 - **The heading of a refusal names who must act.** When removing a
   database user or changing its password is refused for a reason that the
   server's administrator decides, the administrator's window says "Waiting
@@ -203,7 +244,10 @@ release are added here only once they have been checked in the lab.
     `crontab -e` and `crontab -l` are refused for it from then on (also for
     a site without a crontab). The tasks keep their times; one run can be
     missed if a task is due in the very minute of the move, and none runs
-    twice. From then on a task's output is kept with its run in the
+    twice. What cron had already started for the site and is still running
+    at the move (a task, or a process a task left running) is not stopped:
+    it keeps running outside the site's limits until it ends (see "Known
+    limits"). From then on a task's output is kept with its run in the
     system's journal (it was not mailed before either), and inside a task
     the differences listed under "Security" apply (no extra rights, mail by
     SMTP with a mailbox's login).
@@ -302,6 +346,12 @@ release are added here only once they have been checked in the lab.
   limits until the administrator ends it (`systemctl kill
   celikcron-<id>-<n>.service`), also after the task was removed; under
   cron it kept running too, outside the limits.
+- **What cron had already started when a site's tasks were moved** (a task
+  still running at that moment, or a process such a task left running)
+  keeps running outside the site's limits, mail block included, until it
+  ends or the server restarts. `systemctl status cron.service` lists such
+  processes (`cronie.service` where the server's cron is cronie); the
+  server's owner can end one with `sudo kill <process number>`.
 - **Many tasks due in the same second start together,** as under cron.
 - **Inside a task, the server owner's per-login limits**
   (`/etc/security/limits.conf`) do not apply; the site's limits do.
@@ -329,12 +379,46 @@ release are added here only once they have been checked in the lab.
 - **A panel database put back from a copy made before a site's move
   failed** no longer knows of that failure: that site is tried once more by
   itself, so its programs are restarted and put back one more time.
+- **The browser that started an update may not show how it failed.** When
+  an update fails in a way the server describes at length or with a file
+  path in it (for example when the updater is killed), the server returns
+  to the release it ran before by itself, but the browser that started the
+  update can keep saying that "the state of the update … could not be read
+  just now", without an **Update** button, also after a reload. The
+  server's state is right. The owner opens the panel in another browser or
+  in a private window, which shows what happened and offers the update
+  again, or clears the panel's stored site data in the first browser.
 - The open list of alpha.149 stays open where this release does not close
   it ([alpha.149 release notes](RELEASE-NOTES-v0.1.0-alpha.149.md)).
 
 ## Checked in the lab
 
-OPEN: filled in after the lab run.
+Lab check finished: one run on the pair of test servers, a Debian 13
+server (PostgreSQL 17, MariaDB 11.8) and an Ubuntu 24.04 server (MariaDB
+10.11), on 28 November 2026, between about 05:30 and 18:35 UTC. Both
+servers started from alpha.149's code, with sites whose programs and
+scheduled tasks ran outside their limits, and were updated several times
+through the panel's own update page to builds of this release. The figures
+below are as measured; what the lab met is in "Known limits".
+
+- **The update itself** took about one to one and a half minutes from the
+  press until it had finished and restarted no site's program: every
+  program kept its process.
+- **The moves into the limits** began about five minutes after the
+  updated panel had started, one site at a time, about 20 seconds apart.
+  Each running program was restarted once; a healthy program was back
+  within seconds (an outside check of its site every two to three seconds
+  saw no failed answer). A second update moved and restarted nothing.
+- **Update pressed while a site was being moved:** the reason appeared
+  within a second, nothing was locked, and the press after that move
+  started the update.
+- **Scheduled tasks** ran every minute across the updates, with the
+  panel's agent stopped for more than an hour, and with the panel and its
+  agent stopped: none was missed and none ran twice.
+- **An update that fails returned by itself:** with a release made to fail
+  its start check, about 80 to 90 seconds after the press; with the
+  updater killed during the update, about half a minute after it was
+  killed. Nothing of a customer's was changed.
 
 ## Evidence
 
