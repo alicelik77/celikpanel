@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostplatform"
+	"github.com/alicelik/celikpanel/internal/recoveryobs"
 	"github.com/alicelik/celikpanel/internal/transport"
 	"golang.org/x/sys/unix"
 )
@@ -53,6 +54,10 @@ type linuxSystemUpdateBackend struct {
 	now            func() time.Time
 	writeFault     func(string) error
 	observe        func(*systemUpdateState, string, string, string)
+	// ownRecovery reads one request's own native recovery record
+	// (alpha.151, D14): a failed request is promoted only by evidence of its
+	// own. nil, or an unavailable record, keeps the earlier rule.
+	ownRecovery func(string) recoveryobs.Status
 	// resetFailedUnit clears systemd's failed mark of one finished
 	// attempt's own transient unit (alpha.124); nil does nothing.
 	resetFailedUnit func(context.Context, string) error
@@ -194,6 +199,12 @@ func newLinuxSystemUpdateBackend() *linuxSystemUpdateBackend {
 		if backend.stateRoot == systemUpdateStateRoot {
 			writeSystemUpdateObservation(state, phase, proof, reason, backend.now())
 		}
+	}
+	backend.ownRecovery = func(requestID string) recoveryobs.Status {
+		if backend.stateRoot != systemUpdateStateRoot {
+			return recoveryobs.Status{}
+		}
+		return recoveryobs.Read(requestID)
 	}
 	return backend
 }
@@ -1180,6 +1191,31 @@ func systemUpdateRootExistsForReconcile(root string) (bool, error) {
 	return true, validateRootOwnedStateDirectory(clean, info)
 }
 
+// failedAttemptEnded reports whether a failed request has ended for good by
+// evidence of its own (alpha.151, D14), so no later state of the server may
+// rewrite it: its own recovery record says the server was returned
+// (recovered, rollback_verified) or that recovery stopped for the owner
+// (recovery_required), or its own updater line says it stopped before
+// changing anything. A failed request whose recovery is still running, or
+// whose record is unavailable, keeps the earlier rule: OnFailure recovery may
+// finish this exact request forward and its proof promotes it (alpha.124).
+// Başarısız isteğin kendi kaydı bittiğini söylüyorsa sonraki bir istek onu
+// yeniden yazamaz.
+func (backend *linuxSystemUpdateBackend) failedAttemptEnded(state *systemUpdateState) bool {
+	if state == nil || state.Status != systemUpdateFailed {
+		return false
+	}
+	if systemUpdateStoppedUnchanged(state) {
+		return true
+	}
+	if backend.ownRecovery == nil {
+		return false
+	}
+	record := backend.ownRecovery(state.RequestID)
+	return record.Observation == "known" && record.RequestID == state.RequestID &&
+		(record.Phase == "recovered" || record.Phase == "recovery_required")
+}
+
 func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Context, state *systemUpdateState) (*systemUpdateState, error) {
 	if systemUpdateStateIsAbandonReceipt(state) {
 		return state, nil
@@ -1215,6 +1251,16 @@ func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Contex
 	exactTarget := identityErr == nil && floorErr == nil &&
 		version == state.TargetVersion && commit == state.TargetCommit &&
 		floor != nil && floor.Sequence == state.TargetSequence && floor.Version == state.TargetVersion
+	if exactTarget && backend.failedAttemptEnded(state) {
+		// alpha.151 (alpha.150 lab D14): this request ended - its recovery
+		// returned the server to the release it ran before, or recovery
+		// stopped and needs the owner, or the updater stopped before
+		// changing anything. The exact target is installed now because a
+		// LATER request installed it; that result is not this request's, and
+		// its own result stays as it is (persisted evidence, D-025). Nothing
+		// is written, and its recovery is not waited for.
+		return state, nil
+	}
 	if exactTarget {
 		// Target bytes and the monotonic floor are visible before the updater has
 		// removed its durable marker and proved the recovery foundation and both
