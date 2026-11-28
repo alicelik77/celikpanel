@@ -93,8 +93,8 @@ günceller.**
   güncellemeden sonra kendiliğinden sürer.
 - **Sunucu sahibinin kendi yapılandırması korunur (algılanır, üzerine
   yazılmaz).** Sunucu sahibinin birimini değiştirdiği ya da bir ek dosyayla
-  (drop-in) yerleştirdiği bir program taşınmaz; sitesinin kartı onu ve kimin
-  yapacağını söyler. Sahibin kendi `/etc/cron.allow` dosyası bayt bayt
+  (drop-in) yerleştirdiği bir program taşınmaz; sitesinin kartı onu adıyla
+  gösterir. Sahibin kendi `/etc/cron.allow` dosyası bayt bayt
   korunur: adını taşıdığı bir hesap cron'da kalır, sitesinin kartı bunu ve
   kimin yapacağını söyler. Zamanlayıcıların aynen yapamadığı bir crontab
   satırı (adresli `MAILTO=`, yukarıdaki ayarlar, tanımadıkları bir zamanlama
@@ -103,7 +103,9 @@ günceller.**
   içine girer ve kartı "bir satır tüm crontab’ı orada tutuyor ve sitenin
   Zamanlanmış görevler ekranı onu gösteriyor. O satır değişince Tekrar
   dene’ye basın." der. Satırın kendisini bir taşımanın penceresi gösterir
-  ("Zamanlanmış görevler cron’da kaldı: …"). Sahibin CelikPanel'in
+  ("Zamanlanmış görevler cron’da kaldı: …"). Panel her güncellemeden
+  sonra böyle bir sitenin görevlerini kendiliğinden bir kez daha dener;
+  bunun için hiçbir program yeniden başlatılmaz. Sahibin CelikPanel'in
   `cron.allow` dosyasını ya da "lingering" kuralını silmesi geçerli kalır
   (**Şu anki sorunlar**, **Yeniden kapat** ile); sahibin elle düzenlediği
   bir görev dosyası korunur ve uygulanır, sahibin kapattığı bir

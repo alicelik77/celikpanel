@@ -90,7 +90,7 @@ screen.**
   the moves carry on by themselves after it.
 - **What the server owner's own configuration keeps (it is detected, not
   overwritten).** A program whose unit the server owner changed or placed
-  with a drop-in is not moved; its site's card names it and who acts. The
+  with a drop-in is not moved; its site's card names it. The
   owner's own `/etc/cron.allow` is kept byte for byte: an account it names
   keeps cron, and its site's card says so and who acts. A crontab line that the timers
   cannot reproduce (`MAILTO=` with an address, the settings above, a form
@@ -99,7 +99,9 @@ screen.**
   its programs go inside the limits, and its card says that "a line keeps
   the whole crontab there, and the site’s Scheduled tasks screen names it.
   Once that line is changed, press Try again." The window of a move names
-  the line itself ("The scheduled tasks stayed in cron: …"). The owner's
+  the line itself ("The scheduled tasks stayed in cron: …"). After every
+  update the panel tries such a site's tasks once more by itself; no
+  program is restarted for that. The owner's
   deletion of CelikPanel's `cron.allow` or of its lingering rule stands (**Problems
   now**, with **Close it again**); a task file the owner edits by hand is
   kept and applied, and a timer the owner switched off stays off.

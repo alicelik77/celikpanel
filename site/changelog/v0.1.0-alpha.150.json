@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-32",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:63",
         "says": "Every site goes inside its limits by itself."
       }
     },
@@ -38,7 +38,7 @@
         "tr": "“Sınırların içine taşı” ve “Hepsini taşı” düğmeleri kaldırıldı."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:77",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:78",
         "says": "The buttons \"Move into the limits\" and \"Move them all\" are gone."
       }
     },
@@ -50,19 +50,19 @@
       },
       "case": "CP-2026-33",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:137",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:151",
         "says": "Now the update finishes by itself after such a restart."
       }
     },
     {
       "kind": "fixed",
       "text": {
-        "en": "The update page no longer stays locked after an update that was refused before it started: after two minutes the notice can be closed, and closing it starts nothing.",
-        "tr": "Başlamadan reddedilen bir güncellemeden sonra güncelleme sayfası artık kilitli kalmaz: iki dakika sonra bildirim kapatılabilir ve kapatmak hiçbir şey başlatmaz."
+        "en": "The update page no longer stays locked after an update that was refused before it started: the reason for the refusal appears at once, nothing is locked, and Update can be pressed again.",
+        "tr": "Başlamadan reddedilen bir güncellemeden sonra güncelleme sayfası artık kilitli kalmaz: reddin nedeni hemen görünür, hiçbir şey kilitlenmez ve Güncelle’ye yeniden basılabilir."
       },
       "case": "CP-2026-34",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:154",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:194",
         "says": "The update page after an update that was refused before it started"
       }
     },
@@ -74,7 +74,7 @@
       },
       "case": "CP-2026-35",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:165",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:208",
         "says": "Deleting a database whose user was left on the database server"
       }
     },
@@ -85,7 +85,7 @@
         "tr": "Yumuşak bir yeniden başlatma (systemctl soft-reboot) yeniden başlatma sayılmaz: son aşamasındaki bir güncelleme o zaman yarım kalır; güncelleme sayfası bittiğini söyleyene kadar sunucuyu bu yolla yeniden başlatmayın."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:283",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:329",
         "says": "A soft restart is not recognised as a restart."
       }
     },
@@ -96,7 +96,7 @@
         "tr": "Bir sitenin PHP’si (PHP-FPM havuzu ve bir PHP betiğinin başlattıkları) sitenin sınırlarının dışında çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:288",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:334",
         "says": "A site's PHP runs outside its limits."
       }
     }

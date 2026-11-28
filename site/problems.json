@@ -683,11 +683,11 @@
           "says": "and each such site's Overview offers **Move into the limits**."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:62",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:63",
           "says": "Every site goes inside its limits by itself."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:77",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:78",
           "says": "The buttons \"Move into the limits\" and \"Move them all\" are gone."
         }
       ]
@@ -707,7 +707,7 @@
           "says": "Restarting the server while an update is in progress."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:137",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:151",
           "says": "Now the update finishes by itself after such a restart."
         }
       ]
@@ -727,7 +727,7 @@
           "says": "An update page left open through an update that was refused before it"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:154",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:194",
           "says": "The update page after an update that was refused before it started"
         }
       ]
@@ -743,7 +743,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:165",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:208",
           "says": "Deleting a database whose user was left on the database server"
         }
       ]
