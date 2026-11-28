@@ -23,6 +23,9 @@ export const enUpdateRefusalsScreens = {
     // server's negative receipt proved nothing was started.
     'err.PANEL_UPDATE_STATUS_UNAVAILABLE': 'The server could not check whether this update request already exists: its update service could not read its own records. Nothing is known to have started. This page keeps reading this request’s state and shows its result here; do not start another update meanwhile. If it stays like this for several minutes, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
     'err.PANEL_UPDATE_STATUS_UNAVAILABLE.checked': 'The server could not check at first whether this update request already existed; it has since confirmed that nothing was started for it and that it cannot start later. Start the update again. If the same answer comes back, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
+    // Fifth fix round (review finding 2): the same answer to the status read of a request the page
+    // follows. The start may have been accepted before, so this one does not say nothing started.
+    'err.PANEL_UPDATE_STATUS_UNAVAILABLE.reading': 'The server could not read this update request’s state just now: its update service could not read its own records. This page keeps reading it and shows its result here; do not start another update meanwhile. If it stays like this for several minutes, the administrator reads why in the panel’s journal (sudo journalctl -u celikpanel-panel).',
     // Fourth fix round (review finding 4): every answer of the update's start has words of its own in
     // both languages (web/tests/update-start-words-a150.test.mjs reads the list the panel's handler can
     // give, kept by cmd/panel real_path_update_start_answers_test.go). Before the lookup:

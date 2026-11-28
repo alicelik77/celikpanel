@@ -276,6 +276,9 @@ test('the receipt is the typed mark of the Panel\'s real abandon; an attempt tha
 // Fourth fix round (review finding 2): the server's own unknown result goes through the abandon
 // like every other refusal, and has words of its own in both languages.
 const answers = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-start-answers.json', import.meta.url), 'utf8'));
+// Fifth fix round: the Panel's real status read (cmd/panel/real_path_update_status_test.go, from the
+// Agent's real store in agent-update-status.json).
+const statusAnswers = JSON.parse(readFileSync(new URL('./fixtures/real-path/panel-update-status.json', import.meta.url), 'utf8'));
 for (const locale of ['en', 'tr']) {
     test(`PANEL_UPDATE_STATUS_UNAVAILABLE is withdrawn only on the receipt, with its own words (${locale})`, async () => {
         globalThis.__refusalStrings = catalogues[locale];
@@ -300,18 +303,28 @@ for (const locale of ['en', 'tr']) {
                 const marker = panelMarker(abandons.receipt.body);
                 server.lastID = marker.request_id;
                 server.target = marker.target;
-                // Its status read does not answer either: the start's words stay on the screen.
+                // Fifth fix round (review finding 2): its status read gets the real handler's answer
+                // for the same unreadable store (panel-update-status.json), not a hang.
                 server.reads.length = 0;
+                const unreadable = statusAnswers.store_unreadable;
+                assert.equal(unreadable.status, 503);
+                assert.equal(unreadable.body.code, 'PANEL_UPDATE_STATUS_UNAVAILABLE');
                 const statusless = globalThis.fetch;
                 globalThis.fetch = async (url, options) => String(url).startsWith('/api/v1/panel/update/status?')
-                    ? new Promise(() => {}) : statusless(url, options);
+                    ? (server.reads.push([String(url), 'GET']), answerOf(unreadable)()) : statusless(url, options);
                 let result;
                 await act(async () => { result = await globalThis.__context.start(marker); });
                 assert.equal(result.kind, 'accepted', 'kept: not known');
                 assert.equal(canonical.snapshot.record?.phase, 'active');
                 assert.equal(globalThis.__context.active, true);
-                await settle(100);
-                assert.ok(JSON.stringify(renderer.toJSON()).includes(sayHere('err.PANEL_UPDATE_STATUS_UNAVAILABLE').slice(0, 60)), 'the page shows its own words while it follows');
+                await settle(2_000);
+                assert.ok(server.reads.filter(([url]) => url.startsWith('/api/v1/panel/update/status?')).length >= 2, 'the status was read while it follows');
+                const shown = JSON.stringify(renderer.toJSON());
+                assert.ok(shown.includes(sayHere('err.PANEL_UPDATE_STATUS_UNAVAILABLE.reading').slice(0, 60)), 'the code’s own words while it follows');
+                assert.notEqual(globalThis.__context.tracking?.phase, 'restarting', 'not drawn as a restart');
+                assert.ok(!shown.includes(sayHere('panelUpdate.restarting').slice(0, 40)), 'not "may be restarting"');
+                assert.ok(!shown.includes(sayHere('panelUpdate.tracking.restarting').slice(0, 40)), 'not the restart line');
+                assert.ok(!shown.includes(unreadable.body.error), 'not the server’s English');
             } finally { await act(async () => renderer.unmount()); }
         } finally { globalThis.__refusalStrings = catalogues.en; }
     });

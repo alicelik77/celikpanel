@@ -599,6 +599,12 @@ async function pollExact(marker: UpdateMarker, t: Translate): Promise<PollOutcom
             if (response.status === 401 || response.status === 403) {
                 return { kind: 'auth', message: systemUpdateResponseHint(response.status, t) };
             }
+            // The server answered: it could not read its own records. Its own
+            // words, and not "restarting" (fifth fix round, review 2).
+            const apiError = response.status === 503 ? await readApiError(response) : null;
+            if (apiError?.code === 'PANEL_UPDATE_STATUS_UNAVAILABLE') {
+                return { kind: 'retry', message: apiErrorText({ ...apiError, reason: 'reading' }, t), disconnected: false };
+            }
             return {
                 kind: 'retry',
                 message: systemUpdateResponseHint(response.status, t),

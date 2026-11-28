@@ -1,0 +1,9 @@
+{
+  "not_found": {
+    "found": false
+  },
+  "store_unreadable": {
+    "found": false,
+    "error": "system update state identity is invalid"
+  }
+}
