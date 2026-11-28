@@ -275,4 +275,8 @@ export const trSecurityScreens: Record<SecurityScreenKey, string> = {
     'securityPage.f2b.notChecked': 'Bu sunucuda henüz bakılmadı. Denetimi Bileşenler sayfası yapar.',
     'securityPage.f2b.manage': "Fail2ban'ı yönet",
     'securityPage.f2b.openComponents': "Bileşenler'i aç",
+    // alpha.151: sahibin değiştirdiği uzak veritabanı süzgeci zamanlayıcısı (Şu anki sorunlar).
+    'pnow.database_remote_filter_timer.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',
+    'pnow.database_remote_filter_timer.body': 'Veritabanı portlarının adres süzgecinin zamanlayıcısı ({domain}) sunucuda CelikPanel dışında değiştirilmiş ve systemd’nin varsayılan sırasını koruyor; bu, bulut sunucularda açılışta bir sıralama döngüsüdür: yeniden başlatmadan sonra sunucu “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz) ya da veritabanı portları ilk 30 saniye adres süzgeci olmadan kalır. Yönetici sunucuda o dosyanın [Unit] bölümüne DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target satırlarını ekler ve sudo systemctl daemon-reload çalıştırır. CelikPanel dosyaya dokunmaz; bu satır değişiklikten sonra bir dakika içinde kendiliğinden kalkar.',
+    'pnow.database_remote_filter_timer.action': 'Güvenliği aç',
 };

@@ -1,6 +1,7 @@
 // SCREEN catalogue part "security": Security audit, firewall, Fail2ban and VPN (monitoring moved to its own part in alpha.126).
 // Key prefixes kept here: securityAudit., firewall., f2b., vpn.,
-// securityPage. (the Security page, v0.1.0-alpha.98)
+// securityPage. (the Security page, v0.1.0-alpha.98),
+// pnow.database_remote_filter_timer. (alpha.151, Problems now)
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived. A new key
 // goes into the part that holds its prefix; how to split a part that grows
@@ -282,6 +283,11 @@ export const enSecurityScreens = {
     'securityPage.f2b.notChecked': 'Not checked yet on this server. The Components page runs the check.',
     'securityPage.f2b.manage': 'Manage Fail2ban',
     'securityPage.f2b.openComponents': 'Open Components',
+    // alpha.151: Problems now's line for the remote database filter's timer the
+    // server's owner changed (problemsNow has no room; the line opens the Security page).
+    'pnow.database_remote_filter_timer.title': 'This server can stay half-started after a restart',
+    'pnow.database_remote_filter_timer.body': 'The timer of the database ports’ address filter ({domain}) was changed on the server outside CelikPanel and keeps systemd’s default order, which is an ordering loop at boot on cloud servers: after a restart the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds. The administrator adds DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target under [Unit] in that file on the server and runs sudo systemctl daemon-reload. CelikPanel leaves the file as it is; this line goes away by itself within a minute of the change.',
+    'pnow.database_remote_filter_timer.action': 'Open Security',
 } as const;
 
 export type SecurityScreenKey = keyof typeof enSecurityScreens;

@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { enProblemsNowScreens } from '../src/i18n/screens/problemsNow/en.ts';
-import { trProblemsNowScreens } from '../src/i18n/screens/problemsNow/tr.ts';
+// The line's words live in the security part (problemsNow has no room left).
+import { enSecurityScreens as enProblemsNowScreens } from '../src/i18n/screens/security/en.ts';
+import { trSecurityScreens as trProblemsNowScreens } from '../src/i18n/screens/security/tr.ts';
 import { enDbServer } from '../src/i18n/dbServer/en.ts';
 import { trDbServer } from '../src/i18n/dbServer/tr.ts';
 
