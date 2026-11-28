@@ -52,8 +52,12 @@ test('an agent of another build is not called "the update is being installed" (N
   ]) {
     assert.equal(got, want);
     for (const lane of [enSiteLimitsLane, trSiteLimitsLane]) assert.ok(lane[want], `${want} in both languages`);
-    assert.match(enSiteLimitsLane[want], /different build from the panel[\s\S]*update again so that both match/);
-    assert.match(trSiteLimitsLane[want], /farklı bir derlemeyle[\s\S]*güncellemesini yeniden çalıştır/);
+    // Fourth fix round (review finding 6): the update's start is refused for such a pair, so the
+    // words no longer say to run it again; they say it ends by itself when the update finishes and
+    // name the recovery journal (build-words-a150-fix4.test.mjs). Still never "being installed".
+    assert.match(enSiteLimitsLane[want], /different build from the panel[\s\S]*ends by itself when the (panel’s )?update finishes/);
+    assert.match(trSiteLimitsLane[want], /farklı bir derlemeyle[\s\S]*güncellemes?i? bitince kendiliğinden geçer/);
+    assert.doesNotMatch(enSiteLimitsLane[want], /being installed/);
   }
 });
 

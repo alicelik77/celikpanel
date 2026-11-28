@@ -1454,7 +1454,9 @@ func (a *Agent) RebuildSiteTaskSourceV1(req *transport.SiteTasksMoveRequest, res
 	*resp = transport.SiteTaskSourceResponse{Outcome: transport.SiteTasksRefused}
 	if req != nil && !req.Preview {
 		if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "rebuilding a site's task file"); err != nil {
-			resp.Error = err.Error()
+			// alpha.150 fourth fix round: coded as the move and the undo code it,
+			// so the screen words it instead of showing the agent's English.
+			resp.Refusal, resp.Error = "build", err.Error()
 			return nil
 		}
 	}

@@ -203,6 +203,8 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                     // alpha.150: refused while the panel's update runs or a site is being moved.
                     if (REBUILD_BUSY.includes(answer.refusal ?? '')) return { state: 'blocked', reason: t('stasks.rebuild.busy') };
                     if (answer.refusal === 'kept_earlier') return { state: 'blocked', reason: t('stasks.rebuild.kept') };
+                    // Fourth fix round: an agent of another build (code build), in the page's words.
+                    if (answer.refusal === 'build') return { state: 'blocked', reason: t('stasks.rebuild.build') };
                     if (answer.outcome === 'refused') return { state: 'blocked', reason: answer.error || '' };
                     return { state: 'unknown', reason: answer.error || t('stasks.rebuild.unknown') };
                 } catch {

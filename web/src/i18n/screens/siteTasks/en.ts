@@ -24,6 +24,8 @@ export const enSiteTasksScreens = {
     'stasks.rebuild.done': 'The task file is back; changes on this screen work again.',
     'stasks.rebuild.busy': 'Nothing was rebuilt: the panel’s update is in progress, or a site is being moved into its limits. Press Rebuild again when that has finished.',
     'stasks.rebuild.kept': 'A move on this server into a site’s limits did not finish; Problems now and that site’s card on its Overview name it with Try again. Nothing was changed: the task file is rebuilt once that is settled.',
+    // alpha.150 fourth fix round: the rebuild refused because the agent runs another build (code build).
+    'stasks.rebuild.build': 'Nothing was rebuilt: CelikPanel’s agent runs a different build from the panel. That is normal for a moment during the panel’s update and ends by itself when the update finishes; press Rebuild again then. If it stays, the administrator reads the recovery journal: sudo journalctl -u celikpanel-release-recovery.service --no-pager -n 50.',
     'stasks.rebuild.unknown': 'What happened is not known. Read this page again.',
     'stasks.reappeared': 'A crontab was made again for this site’s account ({n} lines). Only root could make it (the server owner), and it runs outside the site’s limits:',
     'stasks.reappearedSite': 'A crontab exists again for this site’s account ({n} lines) and runs outside the site’s limits. Cron let this account in, so the site’s own code can have made it:',
