@@ -516,3 +516,35 @@ func TestAnAuditValueThatDoesNotParseKeepsTheOrderPage(t *testing.T) {
 		t.Fatalf("the order page: %d %s", status, page)
 	}
 }
+
+// 7c. The later-year queries consider only orders of the same mode as the order going back: a
+// paid order of the other mode is never a "later paid year" of a test payment (nor the reverse).
+// A test-mode year used half-way and refunded, with only a live-mode paid year after it: the test
+// year goes back as when no later year stands (its whole term off the end), and the live row's
+// term is not moved. Before the fix the live row counted as a later year of the test payment:
+// only the unused half went back and the live term was moved.
+func TestLaterYearsAreOfTheSameMode(t *testing.T) {
+	f := newStore(t)
+	f.h.now = f.expires(f.licence.ID) + 86400
+	o := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+	o = must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", paid(o, "pi_1")))
+	live := "CPC" + f.licence.ID + "1a2b3c4d5e6f"
+	if _, err := f.s.DB().Exec("INSERT INTO store_orders(id,member_id,license_id,kind,amount_minor,currency,live,state,provider,provider_ref,granted_from,granted_to,created,expires,updated) VALUES(?,?,?,'renewal',9900,'USD',1,'paid','stripe','cs_live_x',?,?,?,?,?)",
+		live, f.member, f.licence.ID, o.GrantedTo, o.GrantedTo+365*86400, f.h.now, f.h.now+3600, f.h.now); err != nil {
+		t.Fatal(err)
+	}
+	end := o.GrantedTo + 365*86400 // the live year's end, as its payment would have set it
+	if _, err := f.s.DB().Exec("UPDATE licenses SET expires=? WHERE id=?", end, f.licence.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.h.now = o.GrantedFrom + (o.GrantedTo-o.GrantedFrom)/2
+	refund := paid(o, "pi_1")
+	refund.Outcome, refund.RefundedMinor = payment.OutcomeRefunded, o.AmountMinor
+	must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", refund))
+	if f.expires(f.licence.ID) != end-(o.GrantedTo-o.GrantedFrom) || len(usedTimeMatters(t, f.s)) != 0 {
+		t.Fatalf("the test year went back as if the live row were a later year of it: ends %s", moment(f.expires(f.licence.ID)))
+	}
+	if got := must(f.s.GetOrder(live)); got.GrantedFrom != o.GrantedTo {
+		t.Fatalf("the live row's term moved: %s", moment(got.GrantedFrom))
+	}
+}

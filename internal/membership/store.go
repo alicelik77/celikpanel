@@ -1162,9 +1162,11 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(expires,0) FROM licenses WHERE id=?", o.LicenseID).Scan(&expires); err != nil {
 			return "", err
 		}
+		// Later paid years of the SAME mode only (third fix round after the review, 7c): test money
+		// never stands for live time, nor the reverse.
 		var later int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=?",
-			o.LicenseID, o.ID, o.GrantedTo).Scan(&later); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND live=? AND granted_from>=?",
+			o.LicenseID, o.ID, boolInt(o.Live), o.GrantedTo).Scan(&later); err != nil {
 			return "", err
 		}
 		if later > 0 {
@@ -1280,8 +1282,8 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	// cost" -- still finds the last year whose payment stands inside the licence's end). Each
 	// moved order leaves its own trace in the same transaction (second fix round after the
 	// review, 3): which order, its old and new term, and because of which order.
-	rows, err := tx.QueryContext(ctx, "SELECT id,granted_from,granted_to FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=? ORDER BY granted_from,id",
-		o.LicenseID, o.ID, o.GrantedTo)
+	rows, err := tx.QueryContext(ctx, "SELECT id,granted_from,granted_to FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND live=? AND granted_from>=? ORDER BY granted_from,id",
+		o.LicenseID, o.ID, boolInt(o.Live), o.GrantedTo)
 	if err != nil {
 		return "", err
 	}
