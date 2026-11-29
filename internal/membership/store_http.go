@@ -559,7 +559,17 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			return s.openAttention(ctx, tx, o.ID, actor, AttentionUnconfirmed, "could not be settled by reconciliation")
 		})
 	}
+	// Fifth round, 9: once a day the account's recent disputes are read in one bounded list, so a
+	// dispute whose notification was lost, thin or unreadable is learnt also on an order no longer
+	// asked about; its order is confirmed as a notification would have had it confirmed. Sixth round,
+	// 4: the list is worked BEFORE the ordinary due orders, so the run's cap cannot starve it.
+	if lister, ok := provider.(payment.DisputeLister); ok && usable {
+		s.reconcileDisputes(ctx, lister, confirmer, config, actor, now, &report, &asked, &mine, seen, fail)
+	}
 	for _, o := range due {
+		if seen[o.ID] {
+			continue // confirmed by the dispute list above
+		}
 		if o.ProviderRef == "" || !usable || o.Provider != config.PaymentProvider {
 			if (o.State == OrderCreated || o.State == OrderPending) && o.Expires <= now && o.ProviderRef == "" {
 				if err := s.ExpireOrder(o.ID, actor, false); err != nil {
@@ -625,12 +635,6 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			report.Expired++
 		}
 	}
-	// Fifth round, 9: once a day the account's recent disputes are read in one bounded list, so a
-	// dispute whose notification was lost, thin or unreadable is learnt also on an order no longer
-	// asked about; its order is confirmed as a notification would have had it confirmed.
-	if lister, ok := provider.(payment.DisputeLister); ok && usable {
-		s.reconcileDisputes(ctx, lister, confirmer, config, actor, now, &report, &asked, &mine, seen, fail)
-	}
 	// The receipts this run claimed, then those still owed from earlier (claimed more than ten
 	// minutes ago by a request whose mail failed); each once.
 	owed, err := s.ReceiptsOwed(600)
@@ -676,15 +680,28 @@ func (s *Service) reconcileDisputes(ctx context.Context, lister payment.DisputeL
 		report.DisputeList = "the provider's list of disputes could not be read (" + err.Error() + "); nothing changed; the next run reads it again"
 		return
 	}
+	// The list is marked read only when it was read completely (sixth round, 4): no more pages,
+	// nothing left by the run's cap, no dispute that could not be looked up. Otherwise the next run
+	// reads it again.
+	complete := !more
+	var lines []string
 	if more {
-		report.DisputeList = "the provider lists more disputes since " + time.Unix(since, 0).UTC().Format("2006-01-02") +
-			" than one run reads (500); those read were confirmed; the next run reads the list again; look at the disputes in the provider's Dashboard"
+		lines = append(lines, "the provider lists more disputes since "+time.Unix(since, 0).UTC().Format("2006-01-02")+
+			" than one run reads (500); those read were confirmed; the next run reads the list again; look at the disputes in the provider's Dashboard")
 	}
+	defer func() { report.DisputeList = strings.Join(lines, "; ") }()
+	lookupFailed := false
 	for _, ref := range refs {
 		// A dispute the store already knows is followed by the daily question about its order (an
 		// open one) or is over: nothing new to learn from the list.
 		var known int
-		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes WHERE provider=? AND dispute_id=?", config.PaymentProvider, ref.ID).Scan(&known); err != nil || known > 0 {
+		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes WHERE provider=? AND dispute_id=?", config.PaymentProvider, ref.ID).Scan(&known); err != nil {
+			if !lookupFailed {
+				lines = append(lines, "a dispute the provider lists could not be looked up in the store ("+err.Error()+"); the next run reads the list again")
+			}
+			complete, lookupFailed = false, true
+			continue
+		} else if known > 0 {
 			continue
 		}
 		var o Order
@@ -705,11 +722,12 @@ func (s *Service) reconcileDisputes(ctx context.Context, lister payment.DisputeL
 		if seen[o.ID] || o.ProviderRef == "" {
 			continue
 		}
-		seen[o.ID] = true
 		if *asked >= ReconcileCap {
 			report.Left++
+			complete = false // left for the next run, which reads the list again
 			continue
 		}
+		seen[o.ID] = true
 		*asked++
 		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
 		if errors.Is(err, payment.ErrProviderUnavailable) || errors.Is(err, payment.ErrProviderBusy) || ctx.Err() != nil {
@@ -731,7 +749,7 @@ func (s *Service) reconcileDisputes(ctx context.Context, lister payment.DisputeL
 			*mine = append(*mine, applied)
 		}
 	}
-	if !more {
+	if complete {
 		_, _ = s.db.ExecContext(ctx, "INSERT INTO store_meta(key,value) VALUES('disputes_listed',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", strconv.FormatInt(now, 10))
 	}
 }

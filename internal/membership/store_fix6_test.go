@@ -221,3 +221,96 @@ func TestADisputeFirstSeenLostFreezes(t *testing.T) {
 		})
 	}
 }
+
+// oldDispute makes the fifth site's order old (far outside the recheck window, no matter open) and
+// gives its payment an open dispute whose notification never came; it answers the reconcile.
+func (site *fifthSite) oldDispute(t *testing.T) func() ReconcileReport {
+	t.Helper()
+	config := must(LoadConfig(site.dir))
+	site.at(site.s.Now() + RecheckWindow + 10*86400)
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputed, site.stripe.sessions[site.session].disputeList = true, disputeList(t, openDispute(t, site.session, "needs_response", ""))
+	site.stripe.mu.Unlock()
+	if site.s.dueOrdersHas(t, site.order.ID) {
+		t.Fatal("the old order is asked about by itself")
+	}
+	return func() ReconcileReport {
+		t.Helper()
+		return must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	}
+}
+
+// listedAt is when the daily list was last marked read (0: never).
+func listedAt(t *testing.T, s *Service) string {
+	t.Helper()
+	var value string
+	_ = s.DB().QueryRow("SELECT value FROM store_meta WHERE key='disputes_listed'").Scan(&value)
+	return value
+}
+
+// 4. The daily list never marks itself read when it was not. The run's cap reached before the
+// dispute's order was asked: the list is not marked read, and the next run -- the same day -- reads
+// it again and freezes the member then. Before the fix the list was marked read and the dispute was
+// not learnt for a day at least (never, if the cap was reached every day).
+func TestTheDailyListIsReadAgainWhenTheCapLeftSome(t *testing.T) {
+	site := newFifthSite(t)
+	reconcile := site.oldDispute(t)
+	saved := ReconcileCap
+	t.Cleanup(func() { ReconcileCap = saved })
+	ReconcileCap = 0
+	if r := reconcile(); site.frozenBy(t) != "" || r.Left != 1 || listedAt(t, site.s) != "" {
+		t.Fatalf("the cap reached: frozen by %q, %+v, listed %q", site.frozenBy(t), r, listedAt(t, site.s))
+	}
+	ReconcileCap = saved
+	site.at(site.s.Now() + 60)
+	if r := reconcile(); site.frozenBy(t) != "system" || r.Confirmed != 1 || listedAt(t, site.s) == "" {
+		t.Fatalf("the next run: frozen by %q, %+v", site.frozenBy(t), r)
+	}
+}
+
+// 4. The dispute list is worked BEFORE the ordinary due orders: with a cap of one and an open order
+// that is due on every run, the dispute's order is still asked the first time. Before the fix the
+// open order took the cap first, every run.
+func TestTheDailyListComesBeforeTheDueOrders(t *testing.T) {
+	site := newFifthSite(t)
+	reconcile := site.oldDispute(t)
+	open := must(site.s.CreateOrder(site.member, site.second.ID, ChargingTest))
+	if err := site.s.AttachCheckout(open.ID, "stripe", "cs_test_due"); err != nil {
+		t.Fatal(err)
+	}
+	site.stripe.mu.Lock()
+	site.stripe.sessions["cs_test_due"] = &fakeSession{id: "cs_test_due", order: open.ID, licence: site.second.ID, amount: open.AmountMinor, status: "open"}
+	site.stripe.mu.Unlock()
+	site.at(site.s.Now() + 601)
+	if !site.s.dueOrdersHas(t, open.ID) {
+		t.Fatal("the open order is not due")
+	}
+	saved := ReconcileCap
+	t.Cleanup(func() { ReconcileCap = saved })
+	ReconcileCap = 1
+	if r := reconcile(); site.frozenBy(t) != "system" || r.Left != 1 {
+		t.Fatalf("cap 1: frozen by %q, %+v", site.frozenBy(t), r)
+	}
+}
+
+// 4. A dispute the store could not look up is not silently passed over: the run says so in the
+// operator's line, the list is not marked read, and the next run reads it again. Before the fix the
+// failed lookup was a silent `continue` and the list was marked read.
+func TestAFailedLookupLeavesTheListUnread(t *testing.T) {
+	site := newFifthSite(t)
+	reconcile := site.oldDispute(t)
+	if _, err := site.s.DB().Exec("ALTER TABLE store_disputes RENAME TO store_disputes_away"); err != nil {
+		t.Fatal(err)
+	}
+	r := reconcile()
+	if _, err := site.s.DB().Exec("ALTER TABLE store_disputes_away RENAME TO store_disputes"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r.DisputeList, "could not be looked up in the store") || listedAt(t, site.s) != "" || site.frozenBy(t) != "" {
+		t.Fatalf("a failed lookup: %q, listed %q", r.DisputeList, listedAt(t, site.s))
+	}
+	site.at(site.s.Now() + 60)
+	if r := reconcile(); site.frozenBy(t) != "system" || listedAt(t, site.s) == "" {
+		t.Fatalf("the next run: frozen by %q, %+v", site.frozenBy(t), r)
+	}
+}
