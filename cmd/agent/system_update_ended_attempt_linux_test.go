@@ -167,7 +167,9 @@ func slowProofAttempt(t *testing.T, later *systemUpdateState) *endedAttemptHost 
 	host := endedAttemptStore(t, running, false)
 	host.publishObserved()
 	host.backend.now = func() time.Time { return time.Date(2026, 8, 12, 12, 40, 0, 0, time.UTC) }
-	host.backend.finalProof = func(context.Context, *systemUpdateState) error { return errors.New("the coordinators are not proven yet") }
+	host.backend.finalProof = func(context.Context, *systemUpdateState) error {
+		return errors.New("the coordinators are not proven yet")
+	}
 	got, err := host.backend.Status(context.Background(), endedAttemptID)
 	if err != nil {
 		t.Fatal(err)
@@ -253,9 +255,9 @@ func TestARequestWithTheAgentsOwnIncompleteRecordIsNotRewrittenByALaterOne(t *te
 // a request whose own record says it ended keeps its result.
 func TestAnEndedRequestByItsOwnRecordIsNotRewritten(t *testing.T) {
 	for name, record := range map[string]recoveryobs.Status{
-		"returned":                      {Observation: "known", RequestID: endedAttemptID, Phase: "recovered", TerminalProof: "rollback_verified", Reason: "rollback_verified"},
-		"the recovery failed":           {Observation: "known", RequestID: endedAttemptID, Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_failed"},
-		"the recovery's pause pending":  {Observation: "known", RequestID: endedAttemptID, Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_failed", AutomaticRecovery: "pause_pending"},
+		"returned":                     {Observation: "known", RequestID: endedAttemptID, Phase: "recovered", TerminalProof: "rollback_verified", Reason: "rollback_verified"},
+		"the recovery failed":          {Observation: "known", RequestID: endedAttemptID, Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_failed"},
+		"the recovery's pause pending": {Observation: "known", RequestID: endedAttemptID, Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_failed", AutomaticRecovery: "pause_pending"},
 		"paused at its retry limit":    {Observation: "known", RequestID: endedAttemptID, Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_incomplete", AutomaticRecovery: "paused_retry_limit"},
 	} {
 		t.Run(name, func(t *testing.T) {
