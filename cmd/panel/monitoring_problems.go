@@ -213,6 +213,10 @@ var problemKindOrder = map[string]int{
 	// changed, which keeps the boot ordering cycle
 	// (database_remote_filter_timer.go).
 	"database_remote_filter_timer": 60,
+	// alpha.151 fix round: CelikPanel's earlier text the Agent could not
+	// correct, and a timer file that cannot be read.
+	"database_remote_filter_timer_uncorrected": 61,
+	"database_remote_filter_timer_unreadable":  62,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

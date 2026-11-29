@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/dbremote"
@@ -31,11 +32,30 @@ import (
 //     timer's run and the databases are not touched, so the filter is never
 //     unloaded. The corrected ordering is what systemd uses at the next boot
 //     (the reload only makes the running manager read the same text);
-//   - it waits while the panel's own update has not finished (the moves'
-//     gate, siteMoveUpdateState) and while systemd does not answer; a boot
-//     that stays "starting" (the very fault this corrects) is waited for
-//     dbRemoteTimerStartingGrace, then the file is corrected anyway so the
-//     next boot does not repeat it;
+//   - it waits while the panel's own update can still return the server to
+//     the release it ran before (the moves' gate, siteMoveUpdateState:
+//     "update_running" and "update_unreadable"), and while systemd does not
+//     answer; a boot that stays "starting" (the very fault this corrects) is
+//     waited for dbRemoteTimerStartingGrace, then the file is corrected
+//     anyway so the next boot does not repeat it. It does not wait on
+//     "update_finishing" (fix round, review finding 4): only an update's
+//     scheduler-restore.pending is left, the update is installed and
+//     complete, and the recovery runner only repeats turning Certbot's
+//     renewal back on, forward (release-recovery-runner.sh,
+//     update:scheduler -> ACTION=update); that marker can linger while the
+//     owner's Certbot scheduler cannot be switched on, and nothing of it
+//     can return the server;
+//   - it does not give up while the file is CelikPanel's earlier text or
+//     cannot be read (fix round, review finding 4): a write that fails (a
+//     full or read-only /etc) is tried again, at once every
+//     dbRemoteTimerUpgradeInterval while it waits for the update or the
+//     boot during the first dbRemoteTimerUpgradeWindow, then (and after a
+//     failed write) every dbRemoteTimerSlowInterval for as long as the Agent
+//     runs; each try begins with one read of the file and ends there when
+//     the file is no longer the earlier text. The status read says when the
+//     earlier text is still there after a failed write or after
+//     dbRemoteTimerUncorrectedAfter (FilterTimer "uncorrected"), so the
+//     administrator is told;
 //   - it holds the remote access lock and the filter's lock, so it never
 //     interleaves with an apply or the guard script, and it never starts an
 //     apply. Safe at every start: the second start finds the current text.
@@ -43,12 +63,20 @@ import (
 // Uzak erişim süzgecinin zamanlayıcısı güncellemeden sonra kendiliğinden
 // düzeltilir: yalnız CelikPanel'in önceki metniyle bayt bayt aynı dosya
 // değişir, sahibin değiştirdiği dosyaya dokunulmaz; süzgeç hiç kaldırılmaz.
+// Yazılamazsa vazgeçmez, yavaşça yeniden dener ve yönetici bilgilendirilir.
 
 var (
-	// dbRemoteTimerUpgradeWindow bounds the wait of one Agent start; the
-	// update's request records stop counting after 31 minutes by themselves.
+	// dbRemoteTimerUpgradeWindow is how long the step tries at the fast
+	// pace while it waits for the update or the boot; the update's request
+	// records stop counting after 31 minutes by themselves.
 	dbRemoteTimerUpgradeWindow   = 45 * time.Minute
 	dbRemoteTimerUpgradeInterval = 10 * time.Second
+	// dbRemoteTimerSlowInterval is the pace after the first window and
+	// after a write that failed, for as long as the Agent runs.
+	dbRemoteTimerSlowInterval = 10 * time.Minute
+	// dbRemoteTimerUncorrectedAfter: the earlier text still there this long
+	// after this Agent first saw it is said to the administrator.
+	dbRemoteTimerUncorrectedAfter = time.Hour
 	// dbRemoteTimerStartingGrace: how long a boot that still says
 	// "starting" is waited for before the file is corrected anyway.
 	dbRemoteTimerStartingGrace = 3 * time.Minute
@@ -60,43 +88,147 @@ var (
 		out, _ := databaseRemoteRun("systemctl", []string{"is-system-running"}, "")
 		return strings.TrimSpace(firstLine(string(out)))
 	}
-	dbRemoteTimerUpgradeOnce sync.Once
+	dbRemoteTimerNow = time.Now
+	// dbRemoteTimerWrite writes the corrected file atomically (tests make it fail).
+	dbRemoteTimerWrite = secureWriteConfig
+	// dbRemoteTimerLoop: whether the Agent's start has run the step, and
+	// whether its loop runs now.
+	dbRemoteTimerLoop struct{ started, running atomic.Bool }
+	// dbRemoteTimerProgress is what this Agent knows of its correction, for
+	// the status read: since when it has seen CelikPanel's earlier text, and
+	// whether its last write of the corrected text failed.
+	dbRemoteTimerProgress struct {
+		mu           sync.Mutex
+		earlierSince time.Time
+		writeFailed  bool
+	}
 )
 
-// startDatabaseRemoteTimerUpgrade runs the step once per Agent process, in
-// the background: the Agent's socket does not wait for it.
-func startDatabaseRemoteTimerUpgrade() {
-	dbRemoteTimerUpgradeOnce.Do(func() {
-		go runDatabaseRemoteTimerUpgrade(time.Now(), time.Sleep)
-	})
+// noteDatabaseRemoteTimer records what was found of the file: earlier says
+// whether it is CelikPanel's earlier text; failed is the outcome of a write
+// of the corrected text (nil when none was tried). It answers whether the
+// administrator is to be told.
+func noteDatabaseRemoteTimer(earlier bool, failed *bool) bool {
+	p := &dbRemoteTimerProgress
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !earlier {
+		p.earlierSince, p.writeFailed = time.Time{}, false
+		return false
+	}
+	now := dbRemoteTimerNow()
+	if p.earlierSince.IsZero() {
+		p.earlierSince = now
+	}
+	if failed != nil {
+		p.writeFailed = *failed
+	}
+	return p.writeFailed || now.Sub(p.earlierSince) >= dbRemoteTimerUncorrectedAfter
 }
 
-// runDatabaseRemoteTimerUpgrade repeats the attempt until it is decided or
-// the window closes.
-func runDatabaseRemoteTimerUpgrade(started time.Time, sleep func(time.Duration)) {
-	logged := ""
+// startDatabaseRemoteTimerUpgrade runs the step at the Agent's start, in the
+// background: the Agent's socket does not wait for it.
+func startDatabaseRemoteTimerUpgrade() {
+	dbRemoteTimerLoop.started.Store(true)
+	resumeDatabaseRemoteTimerUpgrade()
+}
+
+// resumeDatabaseRemoteTimerUpgrade runs the step again when it is not
+// running: the status read calls it whenever it finds the earlier text or an
+// unreadable file, so the step tries again by itself whatever happened since
+// it last ended. One loop at a time; nothing before the Agent's start
+// (tests never start it).
+func resumeDatabaseRemoteTimerUpgrade() {
+	if !dbRemoteTimerLoop.started.Load() || !dbRemoteTimerLoop.running.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer dbRemoteTimerLoop.running.Store(false)
+		runDatabaseRemoteTimerUpgrade(time.Now(), time.Now, func(d time.Duration) bool {
+			time.Sleep(d)
+			return true
+		})
+	}()
+}
+
+// runDatabaseRemoteTimerUpgrade repeats the attempt until it is decided:
+// at the fast pace while it waits during the first window, then (and after a
+// write that failed) at the slow pace, for as long as the Agent runs. sleep
+// answers false only in tests, to end the loop.
+func runDatabaseRemoteTimerUpgrade(started time.Time, now func() time.Time, sleep func(time.Duration) bool) {
+	logged, failedLogged, slow := "", "", false
 	for {
-		decided, waiting := upgradeDatabaseRemoteTimerAttempt(time.Since(started))
+		decided, waiting, failure := upgradeDatabaseRemoteTimerAttempt(now().Sub(started))
 		if decided {
 			return
 		}
-		if waiting != logged {
+		if failure != "" && failure != failedLogged {
+			log.Printf("database remote access: the corrected filter timer could not be written to %s (%s); the earlier text stays, and CelikPanel tries again every %s (the panel tells the administrator)",
+				databaseRemoteFilterFiles.timerPath, failure, dbRemoteTimerSlowInterval)
+			failedLogged = failure
+		}
+		if waiting != "" && waiting != logged {
 			log.Printf("database remote access: the filter's timer is checked once %s", waiting)
 			logged = waiting
 		}
-		if time.Since(started) >= dbRemoteTimerUpgradeWindow {
-			log.Printf("database remote access: the filter's timer was not checked within %s (%s); the next Agent start tries again", dbRemoteTimerUpgradeWindow, waiting)
+		if !slow && (failure != "" || now().Sub(started) >= dbRemoteTimerUpgradeWindow) {
+			if failure == "" {
+				log.Printf("database remote access: the filter's timer was not corrected within %s (%s); CelikPanel keeps trying every %s", dbRemoteTimerUpgradeWindow, waiting, dbRemoteTimerSlowInterval)
+			}
+			slow = true
+		}
+		pace := dbRemoteTimerUpgradeInterval
+		if slow {
+			pace = dbRemoteTimerSlowInterval
+		}
+		if !sleep(pace) {
 			return
 		}
-		sleep(dbRemoteTimerUpgradeInterval)
 	}
 }
 
+// The timer file as the step and the status read find it.
+const (
+	dbRemoteTimerAbsent     = "absent"
+	dbRemoteTimerUnreadable = "unreadable"
+)
+
+// readDatabaseRemoteTimer is one read of the timer file: its class
+// (dbremote.ClassifyNFTTimer's, or dbRemoteTimerAbsent, or
+// dbRemoteTimerUnreadable with the error).
+func readDatabaseRemoteTimer() (string, error) {
+	raw, err := os.ReadFile(databaseRemoteFilterFiles.timerPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return dbRemoteTimerAbsent, nil
+	}
+	if err != nil {
+		return dbRemoteTimerUnreadable, err
+	}
+	return dbremote.ClassifyNFTTimer(raw), nil
+}
+
 // upgradeDatabaseRemoteTimerAttempt is one attempt: decided when there is
-// nothing more to do this start, else what it waits for.
-func upgradeDatabaseRemoteTimerAttempt(waited time.Duration) (decided bool, waiting string) {
-	if state := dbRemoteTimerUpdateState(); state != "" {
-		return false, "the panel's update has finished (" + state + ")"
+// nothing more to do, else what it waits for (waiting) or why the corrected
+// text could not be written (failure). It begins with one read of the file.
+func upgradeDatabaseRemoteTimerAttempt(waited time.Duration) (decided bool, waiting, failure string) {
+	path := databaseRemoteFilterFiles.timerPath
+	switch class, err := readDatabaseRemoteTimer(); class {
+	case dbremote.NFTTimerEarlier:
+		noteDatabaseRemoteTimer(true, nil)
+	case dbRemoteTimerUnreadable:
+		noteDatabaseRemoteTimer(false, nil)
+		return false, "the file can be read (" + err.Error() + ")", ""
+	default:
+		noteDatabaseRemoteTimer(false, nil)
+		if class == dbremote.NFTTimerOwnerCycle {
+			log.Printf("database remote access: %s was changed outside CelikPanel and still keeps its default dependencies; it is left as it is (the panel shows what to do)", path)
+		}
+		return true, "", ""
+	}
+	// Only while the update can still return the server (update_running,
+	// update_unreadable); not on update_finishing, which is complete.
+	if state := dbRemoteTimerUpdateState(); state != "" && state != "update_finishing" {
+		return false, "the panel's update has finished (" + state + ")", ""
 	}
 	switch state := dbRemoteTimerSystemdState(); {
 	case state == "running" || state == "degraded":
@@ -107,61 +239,54 @@ func upgradeDatabaseRemoteTimerAttempt(waited time.Duration) (decided bool, wait
 		if state == "" {
 			state = "no answer"
 		}
-		return false, "systemd has finished starting (now: " + state + ")"
+		return false, "systemd has finished starting (now: " + state + ")", ""
 	}
 	databaseRemoteMu.Lock()
 	defer databaseRemoteMu.Unlock()
 	unlock, err := databaseRemoteLockFilter()
 	if err != nil {
-		return false, "the filter's lock is free (" + err.Error() + ")"
+		return false, "the filter's lock is free (" + err.Error() + ")", ""
 	}
 	defer unlock()
-	path := databaseRemoteFilterFiles.timerPath
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return true, ""
+	// Again under the locks: an apply may have written the file meanwhile.
+	if class, _ := readDatabaseRemoteTimer(); class != dbremote.NFTTimerEarlier {
+		noteDatabaseRemoteTimer(false, nil)
+		return class != dbRemoteTimerUnreadable, "", ""
 	}
-	if err != nil {
-		log.Printf("database remote access: the filter's timer %s could not be read (%v); it is left as it is", path, err)
-		return true, ""
+	if err := dbRemoteTimerWrite(path, []byte(dbremote.NFTTimer()), 0o644); err != nil {
+		failed := true
+		noteDatabaseRemoteTimer(true, &failed)
+		return false, "", err.Error()
 	}
-	switch dbremote.ClassifyNFTTimer(raw) {
-	case dbremote.NFTTimerEarlier:
-	case dbremote.NFTTimerOwnerCycle:
-		log.Printf("database remote access: %s was changed outside CelikPanel and still keeps its default dependencies; it is left as it is (the panel shows what to do)", path)
-		return true, ""
-	default:
-		return true, ""
-	}
-	if err := secureWriteConfig(path, []byte(dbremote.NFTTimer()), 0o644); err != nil {
-		log.Printf("database remote access: the corrected filter timer could not be written to %s (%v); the earlier text stays until the next Agent start", path, err)
-		return true, ""
-	}
+	noteDatabaseRemoteTimer(false, nil)
 	if out, err := databaseRemoteRun("systemctl", []string{"daemon-reload"}, ""); err != nil {
 		log.Printf("database remote access: %s was corrected, but systemctl daemon-reload failed (%s); systemd uses the corrected text at the next boot", path, firstLine(string(out)))
-		return true, ""
+		return true, "", ""
 	}
 	log.Printf("database remote access: %s was CelikPanel's earlier text and is corrected (no default dependencies, so no ordering cycle at boot); nothing was restarted and the filter stayed loaded", path)
-	return true, ""
+	return true, "", ""
 }
 
 // databaseRemoteFilterTimerState is the status read's word for the timer
 // file (transport.DatabaseRemoteResponse FilterTimer). The caller holds
 // databaseRemoteMu. It reads only.
 func databaseRemoteFilterTimerState() string {
-	raw, err := os.ReadFile(databaseRemoteFilterFiles.timerPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return ""
-	}
-	if err != nil {
-		return transport.DatabaseRemoteFilterTimerUnreadable
-	}
-	switch dbremote.ClassifyNFTTimer(raw) {
+	switch class, _ := readDatabaseRemoteTimer(); class {
 	case dbremote.NFTTimerEarlier:
+		resumeDatabaseRemoteTimerUpgrade()
+		if noteDatabaseRemoteTimer(true, nil) {
+			return transport.DatabaseRemoteFilterTimerUncorrected
+		}
 		return transport.DatabaseRemoteFilterTimerEarlier
+	case dbRemoteTimerUnreadable:
+		resumeDatabaseRemoteTimerUpgrade()
+		noteDatabaseRemoteTimer(false, nil)
+		return transport.DatabaseRemoteFilterTimerUnreadable
 	case dbremote.NFTTimerOwnerCycle:
+		noteDatabaseRemoteTimer(false, nil)
 		return transport.DatabaseRemoteFilterTimerOwnerChanged
 	}
+	noteDatabaseRemoteTimer(false, nil)
 	return ""
 }
 

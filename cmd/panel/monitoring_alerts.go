@@ -817,6 +817,14 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "database_remote_filter_timer":
 		return fmt.Sprintf("This server can stay half-started after a restart: the remote database filter's timer %s was changed outside CelikPanel and keeps an ordering loop at boot. Security, Open to the outside, says the three lines to add.", subject),
 			fmt.Sprintf("Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir: uzak veritabanı süzgecinin zamanlayıcısı %s CelikPanel dışında değiştirilmiş ve açılışta bir sıralama döngüsü kuruyor. Eklenecek üç satır Güvenlik, Dışarıya açık olanlar bölümünde.", subject)
+	// alpha.151 fix round (database_remote_filter_timer.go): CelikPanel could
+	// not correct its own earlier timer, or the file cannot be read.
+	case "database_remote_filter_timer_uncorrected":
+		return fmt.Sprintf("This server can stay half-started after a restart: CelikPanel could not correct its own file %s (the remote database filter's timer) by itself. The administrator reads why in the agent's journal (sudo journalctl -u celikpanel-agent | grep 'database remote access'), for example a full disk, and removes that cause; or adds DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target under [Unit] in that file and runs sudo systemctl daemon-reload. CelikPanel tries again by itself every ten minutes.", subject),
+			fmt.Sprintf("Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir: CelikPanel kendi dosyasını (%s, uzak veritabanı süzgecinin zamanlayıcısı) kendiliğinden düzeltemedi. Yönetici nedenini ajanın günlüğünde okur (sudo journalctl -u celikpanel-agent | grep 'database remote access'), örneğin dolu bir disk, ve o nedeni giderir; ya da o dosyanın [Unit] bölümüne DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target satırlarını ekleyip sudo systemctl daemon-reload çalıştırır. CelikPanel her on dakikada bir kendiliğinden yeniden dener.", subject)
+	case "database_remote_filter_timer_unreadable":
+		return fmt.Sprintf("This server may stay half-started after a restart: the agent could not read the remote database filter's timer %s, so it is not known whether it closes an ordering loop at boot. The administrator reads why in the agent's journal (sudo journalctl -u celikpanel-agent | grep 'database remote access') and makes it a readable file again. The agent reads it again by itself every minute.", subject),
+			fmt.Sprintf("Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir: ajan uzak veritabanı süzgecinin zamanlayıcısını (%s) okuyamadı; bu yüzden açılışta bir sıralama döngüsü kurup kurmadığı bilinmiyor. Yönetici nedenini ajanın günlüğünde okur (sudo journalctl -u celikpanel-agent | grep 'database remote access') ve dosyayı yeniden okunabilir yapar. Ajan onu her dakika kendiliğinden yeniden okur.", subject)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

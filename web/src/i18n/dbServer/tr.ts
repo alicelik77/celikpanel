@@ -46,6 +46,16 @@ export const trDbServer: Record<DbServerKey, string> = {
     'dbsv.timer.why': 'Veritabanı portlarının adres süzgecinin zamanlayıcısı ({file}) sunucuda CelikPanel dışında değiştirilmiş ve systemd’nin varsayılan sırasını koruyor: sistemin erken açılışından sonra başlıyor, hizmeti ise ağdan önce başlıyor. Bulut sunucularda bu bir sıralama döngüsüdür: bir sonraki yeniden başlatmada systemd bir başlatma işini düşürür; sunucu “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz) ya da veritabanı portları ilk 30 saniye adres süzgeci olmadan kalır.',
     'dbsv.timer.next': 'Sunucuda o dosyanın [Unit] bölümüne şu üç satırı ekleyin: DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target; sonra sudo systemctl daemon-reload çalıştırın.',
     'dbsv.timer.then': 'CelikPanel dosyanıza dokunmaz. Bu not değişiklikten sonra bir dakika içinde kendiliğinden kalkar; bir sonraki yeniden başlatma da olağan biçimde tamamlanır.',
+    // alpha.151 düzeltme turu: CelikPanel önceki zamanlayıcı metnini kendiliğinden düzeltemedi.
+    'dbsv.timer.uncorrected.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',
+    'dbsv.timer.uncorrected.why': 'CelikPanel, veritabanı portlarının adres süzgecinin zamanlayıcısı olan kendi dosyasını ({file}) kendiliğinden düzeltemedi: düzeltilmiş metin yazılamadı ya da ajan onu bulduktan bir saat sonra önceki metin hâlâ duruyor. Bu zamanlayıcı sistemin erken açılışından sonra başlıyor, hizmeti ise ağdan önce başlıyor; bulut sunucularda bu, bir sonraki yeniden başlatmada sunucuyu “açılıyor” durumunda bırakabilen bir sıralama döngüsüdür (panelin güncellemesi o zaman çalışamaz).',
+    'dbsv.timer.uncorrected.next': 'Sunucuda nedeni ajanın günlüğünde okuyun (sudo journalctl -u celikpanel-agent | grep \'database remote access\'), örneğin dolu bir disk, ve o nedeni giderin. Ya da o dosyanın [Unit] bölümüne şu üç satırı ekleyin: DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target; sonra sudo systemctl daemon-reload çalıştırın.',
+    'dbsv.timer.uncorrected.then': 'CelikPanel her on dakikada bir kendiliğinden yeniden dener. Bu not dosya düzeldikten sonra bir dakika içinde kalkar.',
+    // alpha.151 düzeltme turu: zamanlayıcı dosyası okunamıyor.
+    'dbsv.timer.unreadable.title': 'Süzgecin zamanlayıcısı okunamıyor',
+    'dbsv.timer.unreadable.why': 'Ajan veritabanı portlarının adres süzgecinin zamanlayıcısını ({file}) okuyamadı; bu yüzden açılışta bir sıralama döngüsü kurup kurmadığı bilinmiyor: bulut sunucularda sunucu bir sonraki yeniden başlatmada “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz).',
+    'dbsv.timer.unreadable.next': 'Sunucuda nedeni ajanın günlüğünde okuyun (sudo journalctl -u celikpanel-agent | grep \'database remote access\') ve dosyayı yeniden okunabilir yapın.',
+    'dbsv.timer.unreadable.then': 'Ajan onu her dakika kendiliğinden yeniden okur. Bu not dosya okunabilir olduktan sonra bir dakika içinde kalkar.',
 
     'dbsv.onTitle': 'Dışarıdan bağlantılar açılsın mı?',
     'dbsv.onMessage': 'Henüz hiçbir şey açılmaz: bir veritabanına yalnız onun için bir adres listelendikten sonra ve yalnız o adresten ulaşılır.',

@@ -17,8 +17,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('the Problems now line is a known kind with words in both languages', () => {
   const problems = read('../src/components/ProblemsNow.tsx');
   // In the kind type and in the list of kinds this screen words (the plain title and body keys).
-  assert.match(problems, /\| 'database_remote_filter_timer';/);
-  assert.match(problems, /\n {4}'database_remote_filter_timer',\n\];/);
+  assert.match(problems, /\| 'database_remote_filter_timer'\n/);
+  assert.match(problems, /\n {4}'database_remote_filter_timer',\n/);
   for (const key of ['pnow.database_remote_filter_timer.title', 'pnow.database_remote_filter_timer.body', 'pnow.database_remote_filter_timer.action']) {
     assert.ok(enProblemsNowScreens[key], key);
     assert.ok(trProblemsNowScreens[key], key);
@@ -38,14 +38,41 @@ test('the Problems now line is a known kind with words in both languages', () =>
   assert.doesNotMatch(read('../src/i18n/en.ts'), /database_remote_filter_timer|dbsv\.timer/);
 });
 
-test('the Security card says it once, only for an owner-changed timer', () => {
+test('the Security card says it once, for an owner-changed, an uncorrected or an unreadable timer', () => {
   for (const words of [enDbServer, trDbServer]) {
-    for (const key of ['dbsv.timer.title', 'dbsv.timer.why', 'dbsv.timer.next', 'dbsv.timer.then']) assert.ok(words[key], key);
-    assert.match(words['dbsv.timer.why'], /\{file\}/);
+    for (const prefix of ['dbsv.timer', 'dbsv.timer.uncorrected', 'dbsv.timer.unreadable']) {
+      for (const part of ['title', 'why', 'next', 'then']) assert.ok(words[`${prefix}.${part}`], `${prefix}.${part}`);
+      assert.match(words[`${prefix}.why`], /\{file\}/);
+    }
     assert.match(words['dbsv.timer.next'], /DefaultDependencies=no[\s\S]*sudo systemctl daemon-reload/);
+    // Fix round (review finding 4c): what is wrong, the cause in the agent's journal, the three lines, how it continues.
+    assert.match(words['dbsv.timer.uncorrected.next'], /journalctl -u celikpanel-agent[\s\S]*DefaultDependencies=no[\s\S]*Conflicts=shutdown\.target[\s\S]*Before=shutdown\.target[\s\S]*sudo systemctl daemon-reload/);
+    assert.match(words['dbsv.timer.unreadable.next'], /journalctl -u celikpanel-agent/);
   }
+  assert.match(enDbServer['dbsv.timer.uncorrected.then'], /tries again by itself every ten minutes[\s\S]*within a minute/);
+  assert.match(trDbServer['dbsv.timer.uncorrected.then'], /her on dakikada bir kendiliğinden yeniden dener[\s\S]*bir dakika içinde/);
   const panel = read('../src/components/DatabaseRemoteServerPanel.tsx');
   assert.match(panel, /filterTimer: str\(v\.filter_timer\),/);
-  assert.match(panel, /known\.filterTimer === 'owner_changed' && \(/);
+  assert.match(panel, /state === 'owner_changed' \? 'dbsv\.timer' : state === 'uncorrected' \|\| state === 'unreadable' \? `dbsv\.timer\.\$\{state\}` : ''/);
   assert.match(panel, /\/etc\/systemd\/system\/celikpanel-database-remote-firewall\.timer/);
+});
+
+test('the uncorrected and unreadable timer are Problems now lines of their own, in both languages', () => {
+  const problems = read('../src/components/ProblemsNow.tsx');
+  for (const kind of ['database_remote_filter_timer_uncorrected', 'database_remote_filter_timer_unreadable']) {
+    assert.match(problems, new RegExp(`\\| '${kind}'`));
+    assert.match(problems, new RegExp(`\\n {4}'${kind}',\\n`));
+    for (const part of ['title', 'body', 'action']) {
+      assert.ok(enProblemsNowScreens[`pnow.${kind}.${part}`], `${kind}.${part}`);
+      assert.ok(trProblemsNowScreens[`pnow.${kind}.${part}`], `${kind}.${part}`);
+    }
+    for (const body of [enProblemsNowScreens[`pnow.${kind}.body`], trProblemsNowScreens[`pnow.${kind}.body`]]) {
+      assert.match(body, /\{domain\}/);
+      assert.match(body, /journalctl -u celikpanel-agent/);
+    }
+  }
+  assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer_uncorrected.body'], /could not correct its own file[\s\S]*The administrator reads why[\s\S]*DefaultDependencies=no[\s\S]*every ten minutes[\s\S]*within a minute/);
+  assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_uncorrected.body'], /kendiliğinden düzeltemedi[\s\S]*Yönetici nedenini[\s\S]*DefaultDependencies=no[\s\S]*her on dakikada bir[\s\S]*bir dakika içinde/);
+  assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /could not read[\s\S]*not known[\s\S]*every minute/);
+  assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /okuyamadı[\s\S]*bilinmiyor[\s\S]*her dakika/);
 });

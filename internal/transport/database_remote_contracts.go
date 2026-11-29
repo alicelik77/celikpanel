@@ -187,7 +187,11 @@ type DatabaseRemoteResponse struct {
 	// a text the server's owner changed that still keeps the default
 	// dependencies (left as it is: the server can stay half-started after a
 	// restart); DatabaseRemoteFilterTimerUnreadable the file could not be
-	// read. An earlier Agent sends nothing here.
+	// read; DatabaseRemoteFilterTimerUncorrected (fix round) CelikPanel's
+	// earlier text is still there after a write of the corrected one failed
+	// or an hour after this Agent first saw it (it keeps trying). An earlier
+	// Agent sends nothing here; a panel that does not know a word shows no
+	// line for it.
 	FilterTimer string
 }
 
@@ -196,4 +200,5 @@ const (
 	DatabaseRemoteFilterTimerEarlier      = "earlier"
 	DatabaseRemoteFilterTimerOwnerChanged = "owner_changed"
 	DatabaseRemoteFilterTimerUnreadable   = "unreadable"
+	DatabaseRemoteFilterTimerUncorrected  = "uncorrected"
 )

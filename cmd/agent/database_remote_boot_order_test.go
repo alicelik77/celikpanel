@@ -3,9 +3,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -27,11 +29,27 @@ func timerUpgradeHost(t *testing.T, update, systemd string) *fakeNFT {
 	if err := os.WriteFile(databaseRemoteFilterFiles.nftPath, []byte("# the filter as it is loaded\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	oldUpdate, oldSystemd := dbRemoteTimerUpdateState, dbRemoteTimerSystemdState
+	oldUpdate, oldSystemd, oldNow := dbRemoteTimerUpdateState, dbRemoteTimerSystemdState, dbRemoteTimerNow
 	dbRemoteTimerUpdateState = func() string { return update }
 	dbRemoteTimerSystemdState = func() string { return systemd }
-	t.Cleanup(func() { dbRemoteTimerUpdateState, dbRemoteTimerSystemdState = oldUpdate, oldSystemd })
+	resetTimerProgress := func() {
+		dbRemoteTimerProgress.mu.Lock()
+		dbRemoteTimerProgress.earlierSince, dbRemoteTimerProgress.writeFailed = time.Time{}, false
+		dbRemoteTimerProgress.mu.Unlock()
+	}
+	resetTimerProgress()
+	t.Cleanup(func() {
+		dbRemoteTimerUpdateState, dbRemoteTimerSystemdState, dbRemoteTimerNow = oldUpdate, oldSystemd, oldNow
+		resetTimerProgress()
+	})
 	return host
+}
+
+func timerStatus(t *testing.T) string {
+	t.Helper()
+	var resp transport.DatabaseRemoteResponse
+	_ = (&Agent{}).DatabaseRemoteStatusV1(&transport.DatabaseRemoteStatusRequest{}, &resp)
+	return resp.FilterTimer
 }
 
 func writeTimer(t *testing.T, text string) {
@@ -77,7 +95,7 @@ func TestTheAgentsStartCorrectsEveryEarlierFilterTimer(t *testing.T) {
 		t.Run(fmt.Sprintf("earlier-%d", i), func(t *testing.T) {
 			host := timerUpgradeHost(t, "", "running")
 			writeTimer(t, earlier)
-			decided, waiting := upgradeDatabaseRemoteTimerAttempt(0)
+			decided, waiting, _ := upgradeDatabaseRemoteTimerAttempt(0)
 			if !decided || waiting != "" {
 				t.Fatalf("not decided: %q", waiting)
 			}
@@ -101,7 +119,7 @@ func TestTheAgentsStartCorrectsEveryEarlierFilterTimer(t *testing.T) {
 			// Safe at every start: the next start finds the current text and
 			// does nothing.
 			host.calls = nil
-			if decided, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
+			if decided, _, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
 				t.Fatal("not decided at the second start")
 			}
 			requireFilterUntouched(t, host)
@@ -122,7 +140,7 @@ func TestTheAgentsStartLeavesAnOwnersTimerAndSaysSo(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			host := timerUpgradeHost(t, "", "running")
 			writeTimer(t, c.text)
-			if decided, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
+			if decided, _, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
 				t.Fatal("not decided")
 			}
 			if readTimer(t) != c.text {
@@ -148,7 +166,7 @@ func TestTheAgentsStartLeavesAnOwnersTimerAndSaysSo(t *testing.T) {
 func TestTheAgentsStartWithNoTimerOrTheCurrentOneDoesNothing(t *testing.T) {
 	t.Run("no file", func(t *testing.T) {
 		host := timerUpgradeHost(t, "", "running")
-		if decided, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
+		if decided, _, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
 			t.Fatal("not decided")
 		}
 		if _, err := os.Stat(databaseRemoteFilterFiles.timerPath); !os.IsNotExist(err) {
@@ -164,7 +182,7 @@ func TestTheAgentsStartWithNoTimerOrTheCurrentOneDoesNothing(t *testing.T) {
 	t.Run("current", func(t *testing.T) {
 		host := timerUpgradeHost(t, "", "degraded")
 		writeTimer(t, dbremote.NFTTimer())
-		if decided, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
+		if decided, _, _ := upgradeDatabaseRemoteTimerAttempt(0); !decided {
 			t.Fatal("not decided")
 		}
 		requireFilterUntouched(t, host)
@@ -184,13 +202,12 @@ func TestTheAgentsStartWaitsForSystemdAndTheUpdate(t *testing.T) {
 		{"systemd stopping", "", "stopping", time.Hour},
 		{"systemd starting, still within the grace", "", "starting", time.Minute},
 		{"the update is running", "update_running", "running", 0},
-		{"the update is finishing", "update_finishing", "running", 0},
 		{"the update's record cannot be read", "update_unreadable", "running", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			host := timerUpgradeHost(t, c.update, c.systemd)
 			writeTimer(t, dbremote.NFTTimerAlpha129)
-			decided, waiting := upgradeDatabaseRemoteTimerAttempt(c.waited)
+			decided, waiting, _ := upgradeDatabaseRemoteTimerAttempt(c.waited)
 			if decided || waiting == "" {
 				t.Fatalf("decided %v, waiting %q", decided, waiting)
 			}
@@ -209,37 +226,179 @@ func TestTheAgentsStartWaitsForSystemdAndTheUpdate(t *testing.T) {
 	// the grace, for the next boot.
 	host := timerUpgradeHost(t, "", "starting")
 	writeTimer(t, dbremote.NFTTimerAlpha129)
-	if decided, _ := upgradeDatabaseRemoteTimerAttempt(dbRemoteTimerStartingGrace); !decided || readTimer(t) != dbremote.NFTTimer() {
+	if decided, _, _ := upgradeDatabaseRemoteTimerAttempt(dbRemoteTimerStartingGrace); !decided || readTimer(t) != dbremote.NFTTimer() {
 		t.Fatal("a boot that stays starting was not corrected after the grace")
 	}
 	requireFilterUntouched(t, host, "systemctl daemon-reload")
 }
 
+// TestTheTimerIsCorrectedWhileOnlyTheRenewalStepOfTheUpdateIsLeft (fix
+// round, review finding 4b): "update_finishing" is an update that is
+// installed and complete; only turning Certbot's renewal back on is
+// repeated, forward, and that marker can linger. It cannot return the
+// server, so the step does not wait for it.
+func TestTheTimerIsCorrectedWhileOnlyTheRenewalStepOfTheUpdateIsLeft(t *testing.T) {
+	host := timerUpgradeHost(t, "update_finishing", "running")
+	writeTimer(t, dbremote.NFTTimerAlpha129)
+	if decided, waiting, failure := upgradeDatabaseRemoteTimerAttempt(0); !decided || waiting != "" || failure != "" {
+		t.Fatalf("decided %v, waiting %q, failure %q", decided, waiting, failure)
+	}
+	if readTimer(t) != dbremote.NFTTimer() {
+		t.Fatal("not corrected while only the renewal step was left")
+	}
+	requireFilterUntouched(t, host, "systemctl daemon-reload")
+}
+
+// timerClock is the loop's clock, moved by its sleeps.
+type timerClock struct {
+	at     time.Time
+	sleeps []time.Duration
+}
+
+func (c *timerClock) now() time.Time { return c.at }
+
 // TestTheTimerUpgradeRunsUntilDecided: the start-up loop waits out the update
-// and then corrects the file once; a window that closes leaves it.
+// and then corrects the file once; after the first window it keeps trying at
+// the slow pace and corrects the file when the update has finished.
 func TestTheTimerUpgradeRunsUntilDecided(t *testing.T) {
 	host := timerUpgradeHost(t, "update_running", "running")
 	writeTimer(t, dbremote.NFTTimerAlpha129)
-	sleeps := 0
-	runDatabaseRemoteTimerUpgrade(time.Now(), func(time.Duration) {
-		sleeps++
-		if sleeps == 3 {
+	clock := &timerClock{at: time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)}
+	started := clock.at
+	runDatabaseRemoteTimerUpgrade(started, clock.now, func(d time.Duration) bool {
+		clock.sleeps = append(clock.sleeps, d)
+		clock.at = clock.at.Add(d)
+		if len(clock.sleeps) == 3 {
 			dbRemoteTimerUpdateState = func() string { return "" }
 		}
+		return len(clock.sleeps) < 10
 	})
-	if sleeps != 3 || readTimer(t) != dbremote.NFTTimer() {
-		t.Fatalf("sleeps %d, timer corrected %v", sleeps, readTimer(t) == dbremote.NFTTimer())
+	if len(clock.sleeps) != 3 || readTimer(t) != dbremote.NFTTimer() {
+		t.Fatalf("sleeps %v, timer corrected %v", clock.sleeps, readTimer(t) == dbremote.NFTTimer())
 	}
 	requireFilterUntouched(t, host, "systemctl daemon-reload")
 
-	old := dbRemoteTimerUpgradeWindow
-	dbRemoteTimerUpgradeWindow = 0
-	t.Cleanup(func() { dbRemoteTimerUpgradeWindow = old })
+	// The window closes while the update still runs: the loop does not give
+	// up, it tries every ten minutes, and corrects the file once the update
+	// has finished.
 	dbRemoteTimerUpdateState = func() string { return "update_running" }
 	writeTimer(t, dbremote.NFTTimerAlpha129)
-	runDatabaseRemoteTimerUpgrade(time.Now(), func(time.Duration) { t.Fatal("slept after the window closed") })
+	clock = &timerClock{at: started}
+	runDatabaseRemoteTimerUpgrade(started, clock.now, func(d time.Duration) bool {
+		clock.sleeps = append(clock.sleeps, d)
+		clock.at = clock.at.Add(d)
+		if clock.at.Sub(started) >= 3*time.Hour {
+			dbRemoteTimerUpdateState = func() string { return "" }
+		}
+		return len(clock.sleeps) < 1000
+	})
+	if readTimer(t) != dbremote.NFTTimer() {
+		t.Fatal("the loop gave up before the update finished")
+	}
+	fast := int(dbRemoteTimerUpgradeWindow / dbRemoteTimerUpgradeInterval)
+	for i, d := range clock.sleeps {
+		want := dbRemoteTimerUpgradeInterval
+		if i >= fast {
+			want = dbRemoteTimerSlowInterval
+		}
+		if d != want {
+			t.Fatalf("sleep %d was %s, want %s (%d fast)", i, d, want, fast)
+		}
+	}
+	if last := clock.sleeps[len(clock.sleeps)-1]; last != 10*time.Minute {
+		t.Fatalf("the slow pace is %s", last)
+	}
+}
+
+// TestAFailedCorrectionIsTriedAgainAndTheAdministratorIsTold (fix round,
+// review finding 4a/4c): a write that fails (a full or read-only /etc) is
+// not the end: the status read says "uncorrected" at once, the loop tries
+// again at the slow pace, and the file is corrected by itself once the cause
+// is gone; the word goes away with it.
+func TestAFailedCorrectionIsTriedAgainAndTheAdministratorIsTold(t *testing.T) {
+	host := timerUpgradeHost(t, "", "running")
+	writeTimer(t, dbremote.NFTTimerAlpha129)
+	full := true
+	oldWrite := dbRemoteTimerWrite
+	dbRemoteTimerWrite = func(path string, data []byte, mode os.FileMode) error {
+		if full {
+			return errors.New("write " + filepath.Base(path) + ": no space left on device")
+		}
+		return oldWrite(path, data, mode)
+	}
+	t.Cleanup(func() { dbRemoteTimerWrite = oldWrite })
+	if timerStatus(t) != transport.DatabaseRemoteFilterTimerEarlier {
+		t.Fatal("before any attempt the earlier text is only earlier")
+	}
+	decided, waiting, failure := upgradeDatabaseRemoteTimerAttempt(0)
+	if decided || waiting != "" || failure == "" {
+		t.Fatalf("a failed write: decided %v, waiting %q, failure %q", decided, waiting, failure)
+	}
 	if readTimer(t) != dbremote.NFTTimerAlpha129 {
-		t.Fatal("written after the window closed")
+		t.Fatal("the earlier text was not kept")
+	}
+	if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerUncorrected {
+		t.Fatalf("status after a failed write %q", got)
+	}
+	// The loop goes to the slow pace at once and heals when the cause is
+	// gone.
+	clock := &timerClock{at: time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)}
+	runDatabaseRemoteTimerUpgrade(clock.at, clock.now, func(d time.Duration) bool {
+		clock.sleeps = append(clock.sleeps, d)
+		clock.at = clock.at.Add(d)
+		if len(clock.sleeps) == 2 {
+			full = false
+		}
+		return len(clock.sleeps) < 10
+	})
+	if len(clock.sleeps) != 2 || clock.sleeps[0] != dbRemoteTimerSlowInterval || clock.sleeps[1] != dbRemoteTimerSlowInterval {
+		t.Fatalf("sleeps %v", clock.sleeps)
+	}
+	if readTimer(t) != dbremote.NFTTimer() {
+		t.Fatal("not corrected once the folder could be written")
+	}
+	if got := timerStatus(t); got != "" {
+		t.Fatalf("status after the correction %q", got)
+	}
+	// Besides the reload only the status reads' listing of the filter.
+	requireFilterUntouched(t, host, "systemctl daemon-reload", "/usr/sbin/nft list chain inet celikpanel_dbremote input")
+}
+
+// TestTheEarlierTextAfterAnHourIsSaid: the earlier text still there an hour
+// after this Agent first saw it (an update that never finishes, a boot that
+// never answers) is "uncorrected" too.
+func TestTheEarlierTextAfterAnHourIsSaid(t *testing.T) {
+	timerUpgradeHost(t, "update_running", "running")
+	writeTimer(t, dbremote.NFTTimerAlpha129)
+	at := time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)
+	dbRemoteTimerNow = func() time.Time { return at }
+	if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerEarlier {
+		t.Fatalf("at first %q", got)
+	}
+	at = at.Add(59 * time.Minute)
+	if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerEarlier {
+		t.Fatalf("after 59 minutes %q", got)
+	}
+	at = at.Add(time.Minute)
+	if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerUncorrected {
+		t.Fatalf("after an hour %q", got)
+	}
+}
+
+// TestAnUnreadableTimerIsTriedAgainAndSaid: a file that cannot be read is
+// not decided (the step reads it again), and the status read says so.
+func TestAnUnreadableTimerIsTriedAgainAndSaid(t *testing.T) {
+	host := timerUpgradeHost(t, "", "running")
+	if err := os.Mkdir(databaseRemoteFilterFiles.timerPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	decided, waiting, failure := upgradeDatabaseRemoteTimerAttempt(0)
+	if decided || waiting == "" || failure != "" {
+		t.Fatalf("decided %v, waiting %q, failure %q", decided, waiting, failure)
+	}
+	requireFilterUntouched(t, host)
+	if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerUnreadable {
+		t.Fatalf("status %q", got)
 	}
 }
 
