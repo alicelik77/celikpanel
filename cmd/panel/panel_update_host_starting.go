@@ -85,11 +85,17 @@ func writePanelUpdateHostStarting(w http.ResponseWriter, err error, units []stri
 		Code:  panelUpdateHostStartingCode,
 	}
 	if len(units) > 0 {
+		// Second fix round (review finding 3): only what is known. When the
+		// deleted start is the filter's own service or timer the boot ends
+		// by itself; when it is cloud-init's it does not. So the words say
+		// that the update waits for the end of the boot and that the
+		// administrator runs the command if the boot has not finished by
+		// itself within a few minutes, never that it cannot end.
 		names := strings.Join(units, " ")
 		command := "sudo systemctl start -- " + names
 		body.Error = "this server has not finished starting: at this boot systemd deleted the start of " + names +
-			" to break an ordering cycle, so the boot cannot end and the update cannot be checked or started; nothing was changed. " +
-			"The server's administrator runs " + command + " on the server; the boot then finishes and the update can be checked again"
+			" to break an ordering cycle, so the update cannot be checked or started until the server has finished starting; nothing was changed. " +
+			"If it has not finished by itself within a few minutes, the server's administrator runs " + command + " on the server; then check for updates again"
 		body.Reason = panelUpdateReasonHostBootCycle
 		body.Vars = map[string]string{"units": names, "command": command}
 	}

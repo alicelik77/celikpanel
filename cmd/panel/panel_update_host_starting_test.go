@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/rpc"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -85,6 +86,14 @@ func TestTheUpdateCheckSaysTheServerHasNotFinishedStarting(t *testing.T) {
 			}
 			if recorder.Code != http.StatusServiceUnavailable || body.Code != panelUpdateHostStartingCode || body.Reason != c.reason || body.Vars["command"] != c.command {
 				t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+			}
+			// Second fix round (review finding 3): a boot whose dropped start
+			// is the filter's own service or timer ends by itself, so the
+			// words never say it cannot end.
+			if c.reason != "" && (strings.Contains(body.Error, "cannot end") ||
+				!strings.Contains(body.Error, "until the server has finished starting") ||
+				!strings.Contains(body.Error, "If it has not finished by itself within a few minutes, the server's administrator runs "+c.command)) {
+				t.Fatalf("the words: %s", body.Error)
 			}
 			if agent.checkCalls != 0 || agent.startCalls != 0 {
 				t.Fatalf("the Agent was asked to check (%d) or start (%d)", agent.checkCalls, agent.startCalls)
