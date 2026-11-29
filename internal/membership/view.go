@@ -218,6 +218,9 @@ func (p *page) home(b *strings.Builder) {
 			`</p><code id="license-key">` + htmlEscape(p.issued.Key) + `</code><button type="button" data-copy="license-key">` + p.t("Anahtarı kopyala", "Copy key") +
 			`</button><span id="copy-status" role="status"></span></section>`)
 	}
+	if p.store.frozen() {
+		b.WriteString(p.frozenNotice())
+	}
 	if p.store != nil && p.store.charged {
 		p.chargedSummary(b)
 	} else {
@@ -242,6 +245,9 @@ func (p *page) home(b *strings.Builder) {
 			state = p.t("Süresi doldu", "Expired")
 		} else if nullTruthy(l.ServerID.Valid, l.ServerID.String) {
 			state = p.t("Aktif", "Active")
+		}
+		if p.store.frozen() && !(p.store.revoked[l.ID]) {
+			state = p.t("Donduruldu", "Frozen")
 		}
 		b.WriteString(`<article class="member-license"><div><h2>` + htmlEscape(hostname) + `</h2><p><span class="member-state">` + state + `</span> <code>…` + htmlEscape(l.KeySuffix) + `</code></p>`)
 		if nullTruthy(l.ServerIP.Valid, l.ServerIP.String) {
@@ -272,7 +278,7 @@ func (p *page) home(b *strings.Builder) {
 			replace = p.t("Anahtarı değiştir", "Replace key")
 		}
 		b.WriteString(`<a href="?action=rotate&amp;id=` + htmlEscape(l.ID) + `">` + replace + `</a>`)
-		if expires && l.Expires.Int64 <= p.now+30*86400 && !(p.store != nil && p.store.charged) {
+		if expires && l.Expires.Int64 <= p.now+30*86400 && !(p.store != nil && p.store.charged) && !p.store.frozen() {
 			b.WriteString(`<a href="?action=renew&amp;id=` + htmlEscape(l.ID) + `">` + p.t("Ücretsiz yenile", "Renew for free") + `</a>`)
 		}
 		b.WriteString(`<a href="?action=remove&amp;id=` + htmlEscape(l.ID) + `">` + p.t("Lisansı kaldır", "Remove license") + `</a></div>`)

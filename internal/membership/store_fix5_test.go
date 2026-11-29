@@ -693,3 +693,70 @@ func TestAskModeWonMovedOnAndRefund(t *testing.T) {
 		t.Fatal("the same mode again was accepted")
 	}
 }
+
+// 5. The member's pages, EN and TR, in plain words: the account home's notice (why; that the servers
+// and what they host keep running; what the member can do), the licence card's line and state, the
+// order's page; no "Buy" or "Renew" while frozen, and the renewal page answers with the refusal. A
+// lost dispute's notice no longer tells the member to withdraw it; the operator's freeze says
+// CelikPanel froze it. Before the fix the pages said nothing of a freeze.
+func TestTheFrozenMembersPages(t *testing.T) {
+	site := newFifthSite(t)
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_pages_open", "charge.dispute.created", open)
+	words := map[string]struct{ why, common, act, card, state string }{
+		"en": {"Your account is frozen because your bank reported a dispute on one of your payments.",
+			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed, and nothing can be bought or renewed. The servers and everything they host (sites, mail, DNS) keep running.",
+			"You can withdraw the dispute at your bank, or write to us through the contact route in the website's Support section. <a href=\"/#destek\">Support</a>",
+			"Frozen with your account: this license cannot be used for now; the server and its sites, mail and DNS keep running.", ">Frozen</span>"},
+		"tr": {"Bankanız ödemelerinizden biri için itiraz bildirdiği için hesabınız donduruldu.",
+			"Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır, satın alma ya da yenileme yapılamaz. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
+			"İtirazı bankanızdan geri çekebilir ya da websitesinin Destek bölümündeki iletişim yolundan bize yazabilirsiniz. <a href=\"/#destek\">Destek</a>",
+			"Hesabınızla birlikte donduruldu: bu lisans şu an kullanılamaz; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.", ">Donduruldu</span>"},
+	}
+	for lang, w := range words {
+		_, _, home := site.page(http.MethodGet, "lang="+lang, nil)
+		notice := w.why + " " + w.common + " " + w.act
+		if !strings.Contains(home, notice) || strings.Count(home, w.card) != 2 || strings.Count(home, w.state) != 2 ||
+			strings.Contains(home, "action=buy") || strings.Contains(home, "action=renew") {
+			t.Fatalf("%s: the home page of a frozen member:\n%s\nwant %s", lang, home, notice)
+		}
+		_, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang="+lang, nil)
+		if !strings.Contains(order, notice) {
+			t.Fatalf("%s: the order page:\n%s", lang, order)
+		}
+		_, _, renew := site.page(http.MethodGet, "action=renew&id="+site.second.ID+"&lang="+lang, nil)
+		if !strings.Contains(renew, map[string]string{"en": "Your account is frozen, so nothing can be bought or renewed now.", "tr": "Hesabınız donduruldu; bu yüzden şu an satın alma ya da yenileme yapılamaz."}[lang]) {
+			t.Fatalf("%s: the renewal page:\n%s", lang, renew)
+		}
+	}
+	// Lost: no withdrawing any more.
+	lost := disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_pages_lost", "charge.dispute.closed", lost)
+	for lang, want := range map[string]string{
+		"en": "Your account is frozen because a payment was taken back through a dispute at your bank. " + words["en"].common + " Write to us through the contact route in the website's Support section.",
+		"tr": "Ödemelerinizden biri bankanızdaki bir itirazla geri alındığı için hesabınız donduruldu. " + words["tr"].common + " Websitesinin Destek bölümündeki iletişim yolundan bize yazın.",
+	} {
+		if _, _, home := site.page(http.MethodGet, "lang="+lang, nil); !strings.Contains(home, want) || strings.Contains(home, "withdraw") {
+			t.Fatalf("%s: after the loss:\n%s", lang, home)
+		}
+	}
+	// The operator's freeze.
+	if err := site.s.FreezeByHand("operator:test", "checking", site.member); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{
+		"en": "Your account was frozen by CelikPanel. " + words["en"].common + " Write to us",
+		"tr": "Hesabınız CelikPanel tarafından donduruldu. " + words["tr"].common + " Websitesinin Destek",
+	} {
+		if _, _, home := site.page(http.MethodGet, "lang="+lang, nil); !strings.Contains(home, want) {
+			t.Fatalf("%s: the operator's freeze:\n%s", lang, home)
+		}
+	}
+	// Lifted: the pages are as before.
+	if err := site.s.Unfreeze("operator:test", "settled", site.member); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, home := site.page(http.MethodGet, "lang=en", nil); strings.Contains(home, "frozen") || strings.Contains(home, "Frozen") {
+		t.Fatalf("after the unfreeze:\n%s", home)
+	}
+}

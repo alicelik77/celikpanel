@@ -684,6 +684,9 @@ func (x *exchange) storePage(service *Service, config Config, member *Member, li
 	}
 	store.trialID, store.trialEnds, store.trialUsed = trialID, trialEnds, trialUsed
 	store.trialRefused = trialID != "" && service.TrialRefused(trialID)
+	if store.freeze, err = service.MemberFreeze(member.ID); err != nil {
+		return nil, err
+	}
 	orders, err := service.Orders(member.ID)
 	if err != nil {
 		return nil, err

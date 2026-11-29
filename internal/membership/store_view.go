@@ -45,6 +45,42 @@ type storePage struct {
 	termMoved bool
 	// looking: the operator has an open "unconfirmed" matter for the order page's open order.
 	looking bool
+	// freeze: the member is frozen (fifth round): the pages say why, what keeps running and what the
+	// member can do; nothing is offered to buy or renew.
+	freeze *Freeze
+}
+
+// frozen says whether the signed-in member is frozen (nil-safe).
+func (s *storePage) frozen() bool { return s != nil && s.freeze != nil }
+
+// frozenNotice is the account's notice while it is frozen (the home page and an order's page): why,
+// that the servers keep running, and what the member can do -- withdraw the dispute at the bank
+// while one is open, or write to us through the contact the pages already give.
+func (p *page) frozenNotice() string {
+	f := p.store.freeze
+	why := p.t("Bankanız ödemelerinizden biri için itiraz bildirdiği için hesabınız donduruldu.",
+		"Your account is frozen because your bank reported a dispute on one of your payments.")
+	act := p.t("İtirazı bankanızdan geri çekebilir ya da websitesinin Destek bölümündeki iletişim yolundan bize yazabilirsiniz.",
+		"You can withdraw the dispute at your bank, or write to us through the contact route in the website's Support section.")
+	switch {
+	case f.ByOperator:
+		why = p.t("Hesabınız CelikPanel tarafından donduruldu.", "Your account was frozen by CelikPanel.")
+		act = p.t("Websitesinin Destek bölümündeki iletişim yolundan bize yazın.", "Write to us through the contact route in the website's Support section.")
+	case f.Open == 0 && f.Lost > 0:
+		why = p.t("Ödemelerinizden biri bankanızdaki bir itirazla geri alındığı için hesabınız donduruldu.",
+			"Your account is frozen because a payment was taken back through a dispute at your bank.")
+		act = p.t("Websitesinin Destek bölümündeki iletişim yolundan bize yazın.", "Write to us through the contact route in the website's Support section.")
+	}
+	return `<p class="member-notice member-error" role="alert">` + why + " " +
+		p.t("Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır, satın alma ya da yenileme yapılamaz. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
+			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed, and nothing can be bought or renewed. The servers and everything they host (sites, mail, DNS) keep running.") +
+		" " + act + ` <a href="/#destek">` + p.t("Destek", "Support") + `</a></p>` + "\n"
+}
+
+// frozenState is the licence card's line while the account is frozen.
+func (p *page) frozenState() string {
+	return p.t("Hesabınızla birlikte donduruldu: bu lisans şu an kullanılamaz; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+		"Frozen with your account: this license cannot be used for now; the server and its sites, mail and DNS keep running.")
 }
 
 func money(minor int64, currency string) string {
@@ -106,6 +142,10 @@ func (p *page) licenceStore(b *strings.Builder, l License) {
 	if p.store.revoked[l.ID] {
 		b.WriteString(`<p class="member-state">` + p.revokedState() + `</p>`)
 		return
+	}
+	if p.store.frozen() {
+		b.WriteString(`<p class="member-state">` + p.frozenState() + `</p>`)
+		return // nothing is offered to buy or renew while frozen
 	}
 	if !p.store.charged {
 		return
@@ -324,6 +364,10 @@ func (p *page) orderPage(b *strings.Builder) {
 		}
 	}
 	b.WriteString(`<p class="member-notice" role="status"><strong>` + state + `</strong> ` + htmlEscape(next) + `</p>` + "\n")
+	if p.store.frozen() {
+		b.WriteString(p.frozenNotice())
+		after = "" // no payment is started or continued while frozen
+	}
 	b.WriteString(after)
 	b.WriteString(`<a href="/account/">` + p.t("Lisanslarıma dön", "Back to licenses") + `</a>` + "\n")
 }

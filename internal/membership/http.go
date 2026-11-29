@@ -550,6 +550,9 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 		if store, err = x.storePage(service, config, member, licenses); err != nil {
 			return err
 		}
+		if action == "renew" && store.frozen() {
+			action, errorCode = "home", string(ErrAccountFrozen) // no renewal while frozen (fifth round)
+		}
 		if action == "renew" && store.charged {
 			action, errorCode = "home", string(ErrRenewalIsBought) // no free renewal page for it
 		}
