@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/payment"
 )
 
 // disputeOn sets a session's dispute list at the fake provider and sends the dispute's event (the
@@ -312,5 +314,110 @@ func TestAFailedLookupLeavesTheListUnread(t *testing.T) {
 	site.at(site.s.Now() + 60)
 	if r := reconcile(); site.frozenBy(t) != "system" || listedAt(t, site.s) == "" {
 		t.Fatalf("the next run: frozen by %q, %+v", site.frozenBy(t), r)
+	}
+}
+
+// auditCount counts the store log's rows of an action about an order.
+func auditCount(t *testing.T, s *Service, orderID, action string) int {
+	t.Helper()
+	n := 0
+	for _, l := range must(s.Audit(orderID)) {
+		if l.Action == action {
+			n++
+		}
+	}
+	return n
+}
+
+// 5a. In "ask", a proposal the operator attended is not opened again by the next daily confirmation
+// while the plan is the same: no new matter, no new log line. A changed plan -- another dispute on
+// the payment -- proposes again. Before the fix every daily confirmation opened it again.
+func TestAnAttendedProposalIsNotOpenedAgain(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	open := openDispute(t, site.session, "needs_response", "")
+	site.dispute(t, "evt_fix6_attend_open", "charge.dispute.created", open)
+	if _, err := site.s.Attend("operator:test", site.order.ID, AttentionProposal, "leave it; the customer will withdraw it"); err != nil {
+		t.Fatal(err)
+	}
+	proposed, opened := auditCount(t, site.s, site.order.ID, "proposed"), auditCount(t, site.s, site.order.ID, "attention_opened")
+	site.daily(t)
+	if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; p != "" || auditCount(t, site.s, site.order.ID, "proposed") != proposed ||
+		auditCount(t, site.s, site.order.ID, "attention_opened") != opened {
+		t.Fatalf("the daily confirmation opened the attended proposal again: %q", p)
+	}
+	site.dispute(t, "evt_fix6_attend_second", "charge.dispute.created", openDispute(t, site.session, "needs_response", sixthOther), open)
+	if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; !strings.HasPrefix(p, "proposed: freeze this member") {
+		t.Fatalf("a new dispute did not propose again: %q", p)
+	}
+}
+
+// 5b. "auto" freezing a member closes an open proposal for the same thing: the system has done it.
+// Before the fix the proposal stayed open beside the freeze, and `apply` would have frozen again.
+func TestAutoFreezingClosesTheOpenProposal(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	site.dispute(t, "evt_fix6_switch_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; site.frozenBy(t) != "" || p == "" {
+		t.Fatalf("ask: %q", p)
+	}
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAuto, "by itself again"); err != nil {
+		t.Fatal(err)
+	}
+	site.daily(t)
+	if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; site.frozenBy(t) != "system" || p != "" {
+		t.Fatalf("auto froze (%q) and the proposal is %q", site.frozenBy(t), p)
+	}
+}
+
+// 5c. `apply` checks inside its transaction that the proposal is still open as it read it: a
+// proposal attended between the reading and the transaction is not carried out. Before the fix it
+// was.
+func TestApplyChecksTheProposalInsideItsTransaction(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	site.dispute(t, "evt_fix6_race_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	var key string
+	if err := site.s.DB().QueryRow("SELECT p.action FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.state='open'", site.order.ID).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	config := must(LoadConfig(site.dir))
+	provider, _ := site.handler.Payments.WebhookProvider("stripe")
+	o := must(site.s.GetOrder(site.order.ID))
+	fact, err := provider.(payment.Confirmer).Confirm(t.Context(), config.PaymentCredentials, o.ProviderRef, o.Expected())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Meanwhile the operator attends it.
+	if _, err := site.s.Attend("operator:test", site.order.ID, AttentionProposal, "decided otherwise"); err != nil {
+		t.Fatal(err)
+	}
+	var applied string
+	if _, err := site.s.applyFact(o.ID, "stripe", "operator:test", fact, &key, "looked at it", &applied); err == nil || site.frozenBy(t) != "" {
+		t.Fatalf("an attended proposal was applied: %v (frozen by %q)", err, site.frozenBy(t))
+	}
+}
+
+// 5d. The operator's freeze over the system's rewrites the freeze's open matter: it no longer says it
+// is lifted by itself. Before the fix the matter still said so.
+func TestTheOperatorsFreezeRewritesTheMatter(t *testing.T) {
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix6_take_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	if words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]; !strings.Contains(words, "it is lifted by itself if") {
+		t.Fatalf("the system's matter: %q", words)
+	}
+	if err := site.s.FreezeByHand("operator:test", "card testing from this account", site.member); err != nil {
+		t.Fatal(err)
+	}
+	words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]
+	if strings.Contains(words, "it is lifted by itself") || !strings.Contains(words, "then frozen by the operator on "+day(site.s.Now())+": card testing from this account") ||
+		!strings.Contains(words, "only membership unfreeze") {
+		t.Fatalf("the matter after the operator's freeze: %q", words)
 	}
 }

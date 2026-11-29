@@ -22,6 +22,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -176,11 +177,25 @@ type bankPlan struct {
 	lostNote bool   // the system's freeze stays: a dispute it answers was lost (said once)
 	status   string // the status of the dispute that freezes
 	answer   []string
+	ids      []string // every dispute of the fact the operator's unfreeze does not hold (sixth round, 5a)
 	f        *Freeze
 }
 
-// key is the plan in a fixed form: a stored proposal is applied only while the plan is the same.
+// key is the plan in a fixed form: a stored proposal is applied only while the plan is the same,
+// and an attended one is not proposed again while it is. The disputes it is about are part of it
+// (sixth round, 5a), so a new dispute on the payment is a changed plan.
 func (p bankPlan) key() string {
+	action := p.action()
+	if action == "" || len(p.ids) == 0 {
+		return action
+	}
+	ids := append([]string(nil), p.ids...)
+	sort.Strings(ids)
+	return action + "|" + strings.Join(ids, ",")
+}
+
+// action is the plan's actions alone, in a fixed form.
+func (p bankPlan) action() string {
 	var parts []string
 	if p.reverse != "" {
 		parts = append(parts, "reverse:"+p.reverse)
@@ -263,6 +278,7 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		} else if held {
 			continue
 		}
+		plan.ids = append(plan.ids, d.ID)
 		switch {
 		case freezes(d.Status): // an inquiry is neither counted nor answered (sixth round, 1)
 			open++
@@ -460,6 +476,20 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 		return err
 	}
 	key := plan.key()
+	if errors.Is(err, sql.ErrNoRows) && key != "" {
+		// No proposal open: one the operator attended (or that was carried out or withdrawn) for this
+		// same plan is not opened again by the next confirmation -- no new matter, no new log line
+		// (sixth round, 5a). A changed plan (the dispute moved on, or another dispute) proposes again.
+		var last string
+		err := tx.QueryRowContext(ctx, "SELECT p.action FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? ORDER BY a.id DESC LIMIT 1",
+			o.ID, AttentionProposal).Scan(&last)
+		switch {
+		case err == nil && last == key:
+			return nil
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+	}
 	switch {
 	case key == current:
 		return nil
@@ -482,6 +512,43 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 	}
 	return s.audit(ctx, tx, actor, "proposed", o.ID, current, key, plan.words())
 }
+
+// closeFreezeProposals closes, when the "auto" mode has frozen the member, the open proposals for
+// that freeze (sixth round, 5b): this order's, and any other order's of the member that proposes
+// only to freeze. A proposal that also proposes something else on another order stays.
+func (s *Service) closeFreezeProposals(ctx context.Context, tx *sql.Tx, o *Order, actor string) error {
+	rows, err := tx.QueryContext(ctx, "SELECT a.order_id,COALESCE(p.action,'') FROM store_attention a LEFT JOIN store_proposals p ON p.attention_id=a.id JOIN store_orders x ON x.id=a.order_id "+
+		"WHERE x.member_id=? AND a.kind=? AND a.state='open'", o.Member, AttentionProposal)
+	if err != nil {
+		return err
+	}
+	var orders []string
+	for rows.Next() {
+		var order, action string
+		if err := rows.Scan(&order, &action); err != nil {
+			rows.Close()
+			return err
+		}
+		if order == o.ID || strings.SplitN(action, "|", 2)[0] == "freeze" {
+			orders = append(orders, order)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, order := range orders {
+		if err := s.closeAttention(ctx, tx, order, actor, AttentionProposal, "done by itself: the member was frozen (bank disputes are handled by itself now)"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// errProposalGone: the operator's `apply` found, inside its transaction, that the proposal it read
+// is no longer open as it was (attended, carried out or changed meanwhile): nothing is applied
+// (sixth round, 5c).
+var errProposalGone = errors.New("membership: the proposal is no longer open as it was read (attended, carried out or changed meanwhile): nothing was applied")
 
 // ErrMovedOn: the operator's `apply` found the dispute's state moved on since the proposal; nothing
 // was applied, and the matter now says what the current facts call for.
@@ -617,7 +684,20 @@ func (s *Service) FreezeByHand(actor, reason string, member int64) error {
 			if _, err := tx.ExecContext(ctx, "UPDATE store_freezes SET by_operator=1,actor=?,reason=? WHERE id=? AND lifted IS NULL", actor, reason, f.ID); err != nil {
 				return err
 			}
-			return s.audit(ctx, tx, actor, "member_frozen", memberActor(member), "frozen by the system", "frozen by the operator", reason)
+			if err := s.audit(ctx, tx, actor, "member_frozen", memberActor(member), "frozen by the system", "frozen by the operator", reason); err != nil {
+				return err
+			}
+			// The freeze's open matter no longer says "it is lifted by itself" (sixth round, 5d): the
+			// operator's freeze is lifted only by the operator.
+			if f.OrderID == "" {
+				return nil
+			}
+			var open int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=? AND state='open'", f.OrderID, AttentionFrozen).Scan(&open); err != nil || open == 0 {
+				return err
+			}
+			return s.openAttention(ctx, tx, f.OrderID, actor, AttentionFrozen, "account frozen by itself on "+day(f.At)+" ("+FreezeDisputed+"), then frozen by the operator on "+day(now)+": "+reason+
+				"; it is no longer lifted by itself: only membership unfreeze -operator NAME -email ADDRESS -reason TEXT lifts it")
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,at) VALUES(?,1,?,?,?)", member, actor, reason, now); err != nil {
 			return err

@@ -890,6 +890,19 @@ func (s *Service) applyFact(orderID, provider, actor string, fact payment.Fact, 
 			return err
 		}
 		defer func() { out = o }()
+		if expect != nil {
+			// The operator's `apply` read the proposal before asking the provider: it is carried out
+			// only if it is still open, as read, inside this transaction (sixth round, 5c).
+			var open string
+			err := tx.QueryRowContext(ctx, "SELECT p.action FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? AND a.state='open'",
+				o.ID, AttentionProposal).Scan(&open)
+			switch {
+			case errors.Is(err, sql.ErrNoRows) || (err == nil && open != *expect):
+				return errProposalGone
+			case err != nil:
+				return err
+			}
+		}
 		now := s.Now()
 		switch fact.Outcome {
 		case payment.OutcomeMismatch:
@@ -1007,7 +1020,15 @@ func (s *Service) applyFact(orderID, provider, actor string, fact payment.Fact, 
 			}
 			return s.audit(ctx, tx, actor, "proposal_applied", o.ID, *expect, "applied", reason)
 		case mode == DisputeModeAuto:
-			return s.execBank(ctx, tx, &o, provider, actor, fact, plan, now)
+			if err := s.execBank(ctx, tx, &o, provider, actor, fact, plan, now); err != nil {
+				return err
+			}
+			if plan.freeze {
+				// A proposal still open from the "ask" mode for the same thing is closed: the system
+				// has done it by itself (sixth round, 5b).
+				return s.closeFreezeProposals(ctx, tx, &o, actor)
+			}
+			return nil
 		}
 		return s.propose(ctx, tx, &o, actor, plan, now)
 	})
