@@ -1,6 +1,6 @@
 {
  "account_country": "AE",
- "account_name": "Example sandbox",
+ "account_name": "Enixzkl khuthuu",
  "account_tax_ids": null,
  "amount_due": 0,
  "amount_overpaid": 0,
@@ -24,11 +24,11 @@
  "created": 1795908319,
  "currency": "usd",
  "custom_fields": null,
- "customer": "cus_ViLhs6M8KzbXtj",
+ "customer": "cus_WgVxo8I9HzvIbb",
  "customer_account": null,
  "customer_address": null,
  "customer_email": "payer@example.com",
- "customer_name": "Test Payer",
+ "customer_name": "Afqp Pawxz",
  "customer_phone": null,
  "customer_shipping": null,
  "customer_tax_exempt": "none",
@@ -44,7 +44,7 @@
  "footer": null,
  "from_invoice": null,
  "hosted_invoice_url": "<link removed>",
- "id": "in_1Ugv1JD08RSx94QW28FLepBn",
+ "id": "in_8Qok2EB18SLu48JD14QLudCi",
  "invoice_pdf": "<link removed>",
  "issuer": {
   "type": "self"
@@ -60,8 +60,8 @@
     "discount_amounts": [],
     "discountable": true,
     "discounts": [],
-    "id": "il_1Ugv1JD08RSx94QW17XiK9dr",
-    "invoice": "in_1Ugv1JD08RSx94QW28FLepBn",
+    "id": "il_2Tsl1DL09TOb97BH54UsR6ra",
+    "invoice": "in_8Qok2EB18SLu48JD14QLudCi",
     "livemode": false,
     "metadata": {
      "trial": "celikpanel-trial1"
@@ -76,8 +76,8 @@
       "proration_details": {
        "credited_items": null
       },
-      "subscription": "sub_1Ugv1KD08RSx94QWtnViCYqN",
-      "subscription_item": "si_ViLijFkWiagWoc"
+      "subscription": "sub_6Auv5AI46TKc13KAwrEgNAuP",
+      "subscription_item": "si_GtHqaZeKaocAgj"
      },
      "type": "subscription_item_details"
     },
@@ -88,8 +88,8 @@
     "pretax_credit_amounts": [],
     "pricing": {
      "price_details": {
-      "price": "price_1UguzcD08RSx94QWbqLp5C5x",
-      "product": "prod_ViLg9H5KuItSHq"
+      "price": "price_7IqrlxL11YKg85JIoePa2A9t",
+      "product": "prod_GtGz7T7JcLqVZk"
      },
      "type": "price_details",
      "unit_amount_decimal": "0"
@@ -103,12 +103,12 @@
   "has_more": false,
   "object": "list",
   "total_count": 1,
-  "url": "/v1/invoices/in_1Ugv1JD08RSx94QW28FLepBn/lines"
+  "url": "/v1/invoices/in_8Qok2EB18SLu48JD14QLudCi/lines"
  },
  "livemode": false,
  "metadata": {},
  "next_payment_attempt": null,
- "number": "JD0GROVB-0001",
+ "number": "LS7YFEUK-7555",
  "object": "invoice",
  "on_behalf_of": null,
  "parent": {
@@ -117,7 +117,7 @@
    "metadata": {
     "trial": "celikpanel-trial1"
    },
-   "subscription": "sub_1Ugv1KD08RSx94QWtnViCYqN"
+   "subscription": "sub_6Auv5AI46TKc13KAwrEgNAuP"
   },
   "type": "subscription_details"
  },
@@ -166,7 +166,7 @@
  },
  "subtotal": 0,
  "subtotal_excluding_tax": 0,
- "test_clock": "clock_1UguzcD08RSx94QWsMb0Ic2T",
+ "test_clock": "clock_6RqexsT38EUr81SFrIz9Ir9H",
  "total": 0,
  "total_discount_amounts": [],
  "total_excluding_tax": 0,

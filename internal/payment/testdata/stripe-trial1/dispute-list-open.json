@@ -3,7 +3,7 @@
  "data": [
   {
    "amount": 9900,
-   "balance_transaction": "txn_1Ugv38D08RSx94QWGGPJ542e",
+   "balance_transaction": "txn_2Xbk46M60DAw30SDEZZK893l",
    "balance_transactions": [
     {
      "amount": -36360,
@@ -11,7 +11,7 @@
      "balance_type": "payments",
      "created": 1795908538,
      "currency": "aed",
-     "description": "Chargeback withdrawal for ch_3Ugv37D08RSx94QW1s7omegX",
+     "description": "Chargeback withdrawal for ch_2Hat68S13IFx22IF7f5zeyyY",
      "exchange_rate": null,
      "fee": 6300,
      "fee_details": [
@@ -30,16 +30,16 @@
        "type": "stripe_fee"
       }
      ],
-     "id": "txn_1Ugv38D08RSx94QWGGPJ542e",
+     "id": "txn_2Xbk46M60DAw30SDEZZK893l",
      "net": -42660,
      "object": "balance_transaction",
      "reporting_category": "dispute",
-     "source": "du_1Ugv38D08RSx94QWf33ULlxZ",
+     "source": "du_8Sor38U16UNf93PHy78USzhC",
      "status": "available",
      "type": "adjustment"
     }
    ],
-   "charge": "ch_3Ugv37D08RSx94QW1s7omegX",
+   "charge": "ch_2Hat68S13IFx22IF7f5zeyyY",
    "created": 1795908538,
    "currency": "usd",
    "enhanced_eligibility_types": [],
@@ -52,7 +52,7 @@
     "cancellation_rebuttal": null,
     "customer_communication": null,
     "customer_email_address": "payer@example.com",
-    "customer_name": "Test Payer",
+    "customer_name": "Afqp Pawxz",
     "customer_purchase_ip": "192.0.2.10",
     "customer_signature": null,
     "duplicate_charge_documentation": null,
@@ -82,13 +82,13 @@
     "submission_count": 0,
     "submission_method": "not_submitted"
    },
-   "id": "du_1Ugv38D08RSx94QWf33ULlxZ",
+   "id": "du_8Sor38U16UNf93PHy78USzhC",
    "intended_submission_method": "prefer_manual",
    "is_charge_refundable": false,
    "livemode": false,
    "metadata": {},
    "object": "dispute",
-   "payment_intent": "pi_3Ugv37D08RSx94QW1yjvRWVh",
+   "payment_intent": "pi_2Sfs76X73JYy71MJ7oakHQMg",
    "payment_method_details": {
     "card": {
      "brand": "visa",

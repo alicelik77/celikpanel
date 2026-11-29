@@ -24,9 +24,9 @@ import (
 const (
 	trialDisputeOrder   = "CPC9d3bf2f34307d3bc599247c5db600056dfa3de12f801"
 	trialDisputeLicence = "9d3bf2f34307d3bc599247c5db600056"
-	trialDisputeIntent  = "pi_3Ugv37D08RSx94QW1yjvRWVh"
-	trialDisputeCharge  = "ch_3Ugv37D08RSx94QW1s7omegX"
-	trialDisputeID      = "du_1Ugv38D08RSx94QWf33ULlxZ"
+	trialDisputeIntent  = "pi_2Sfs76X73JYy71MJ7oakHQMg"
+	trialDisputeCharge  = "ch_2Hat68S13IFx22IF7f5zeyyY"
+	trialDisputeID      = "du_8Sor38U16UNf93PHy78USzhC"
 )
 
 // trialAnswer is one of the trial's answers as Stripe sent it (scrubbed).
@@ -168,9 +168,9 @@ func TestTrialAnswersMatchTheParsers(t *testing.T) {
 	credentials := stripeCredentials(t)
 	// Checkout Sessions: open after a declined card, ended by the API, paid after 3-D Secure.
 	const paidOrder, paidLicence = "CPC7770921577f4c1d97a55db537b563f9f1fe36643a719", "7770921577f4c1d97a55db537b563f9f"
-	const paidSession, paidIntent, paidCharge = "cs_test_a0klgI9VGIMAx427Oz3cdEZseAR9wvGwOHMuonCyySKe7TMc2GSWgBzYmn", "pi_3UguxlD08RSx94QW0WbGKgTK", "ch_3UguxlD08RSx94QW03CcKJwV"
+	const paidSession, paidIntent, paidCharge = "cs_test_c3yfiH6QDKWWt572Ch8pbAAyhVH5ojVvFSUzdaHczMWz3IDr8CJYyGkTpo", "pi_3LutssY77YJl01EB8YcNToDI", "ch_6FjqroP85UQh82UO11CqYCqR"
 	const expiredOrder, expiredLicence = "CPCe330565fe8b79dbb83619bd150d5d385a5791db2494a", "e330565fe8b79dbb83619bd150d5d385"
-	const expiredSession = "cs_test_a0B0M8IrwB46DHIheyGBRtQNBcBjdnwisyyvRJ1iS93a9MhFolA5GCBkjp"
+	const expiredSession = "cs_test_f4L6F0JvgA94IEXrexKLQdZLCsYakpcfugvsDB1eX97i7ZkSjaP0GNFyvj"
 	paid := Expected{Kind: OrderOneTime, Order: paidOrder, LicenseID: paidLicence, AmountMinor: 9900, Currency: "USD"}
 	session := "session-open-after-decline.json"
 	fake.on(http.MethodGet, "/v1/checkout/sessions/"+paidSession, func(recordedRequest) (int, string) { return 200, trialAnswer(t, session) })
@@ -201,8 +201,17 @@ func TestTrialAnswersMatchTheParsers(t *testing.T) {
 		t.Fatalf("Session on the ended one: %+v %v", s, err)
 	}
 	// A refund's event (refund.updated carries the refund object).
+	var refund struct {
+		ID            string `json:"id"`
+		PaymentIntent string `json:"payment_intent"`
+		Charge        string `json:"charge"`
+	}
+	if err := json.Unmarshal([]byte(trialAnswer(t, "refund.json")), &refund); err != nil {
+		t.Fatal(err)
+	}
 	event, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_refund", "refund.updated", trialAnswer(t, "refund.json")), true)
-	if err != nil || event.Kind != EventRefund || !strings.HasPrefix(event.Refund, "re_3U") || !strings.HasPrefix(event.Reference, "pi_3U") || !strings.HasPrefix(event.Charge, "ch_3U") {
+	if err != nil || event.Kind != EventRefund || !strings.HasPrefix(refund.ID, "re_") || event.Refund != refund.ID ||
+		!strings.HasPrefix(refund.PaymentIntent, "pi_") || event.Reference != refund.PaymentIntent || !strings.HasPrefix(refund.Charge, "ch_") || event.Charge != refund.Charge {
 		t.Fatalf("refund.updated: %+v %v", event, err)
 	}
 	// A renewal invoice paid by its PaymentIntent and the $0 creation invoice. The trial's
@@ -211,26 +220,26 @@ func TestTrialAnswersMatchTheParsers(t *testing.T) {
 	withOurs := func(o map[string]any) {
 		o["metadata"] = map[string]any{"license_id": licenseID, "order": renewalOrderID}
 	}
-	fake.on(http.MethodGet, "/v1/subscriptions/sub_1Ugv1KD08RSx94QWtnViCYqN", func(recordedRequest) (int, string) {
+	fake.on(http.MethodGet, "/v1/subscriptions/sub_6Auv5AI46TKc13KAwrEgNAuP", func(recordedRequest) (int, string) {
 		return 200, trialEdited(t, "subscription.json", withOurs)
 	})
-	fake.on(http.MethodGet, "/v1/invoices/in_1Ugv2WD08RSx94QWrB3JC1VF", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
-	fake.on(http.MethodGet, "/v1/invoices/in_1Ugv1JD08RSx94QW28FLepBn", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-setup.json") })
+	fake.on(http.MethodGet, "/v1/invoices/in_8Zbc0ZC06QTp37YKsE6AZ0SX", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
+	fake.on(http.MethodGet, "/v1/invoices/in_8Qok2EB18SLu48JD14QLudCi", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-setup.json") })
 	fake.on(http.MethodGet, "/v1/invoice_payments", strictInvoicePayments(t))
-	fake.on(http.MethodGet, "/v1/payment_intents/pi_3Ugv2YD08RSx94QW1uiJ82rv", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
-	fake.on(http.MethodGet, "/v1/charges/ch_3Ugv2YD08RSx94QW1SAMPPxs", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/payment_intents/pi_4Enq6JY44JSz83MJ3jsU16yw", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/charges/ch_0Vap1MI40FJo50AE0PFJLPuf", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
 	renewal := Expected{Kind: OrderRenewalInvoice, Order: renewalOrderID, LicenseID: licenseID, AmountMinor: 9900, Currency: "USD"}
-	for _, reference := range []string{"in_1Ugv2WD08RSx94QWrB3JC1VF", "pi_3Ugv2YD08RSx94QW1uiJ82rv", "ch_3Ugv2YD08RSx94QW1SAMPPxs"} {
+	for _, reference := range []string{"in_8Zbc0ZC06QTp37YKsE6AZ0SX", "pi_4Enq6JY44JSz83MJ3jsU16yw", "ch_0Vap1MI40FJo50AE0PFJLPuf"} {
 		fact, err := provider.Confirm(context.Background(), credentials, reference, renewal)
-		if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != "pi_3Ugv2YD08RSx94QW1uiJ82rv" ||
-			fact.Subscription != "sub_1Ugv1KD08RSx94QWtnViCYqN" || fact.Customer != "cus_ViLhs6M8KzbXtj" {
+		if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != "pi_4Enq6JY44JSz83MJ3jsU16yw" ||
+			fact.Subscription != "sub_6Auv5AI46TKc13KAwrEgNAuP" || fact.Customer != "cus_WgVxo8I9HzvIbb" {
 			t.Fatalf("the renewal through %s: %+v %v", reference, fact, err)
 		}
 	}
-	if fact, err := provider.Confirm(context.Background(), credentials, "in_1Ugv1JD08RSx94QW28FLepBn", renewal); err != nil || fact.Outcome != OutcomeNothingCharged || fact.Kind != OrderSetupInvoice {
+	if fact, err := provider.Confirm(context.Background(), credentials, "in_8Qok2EB18SLu48JD14QLudCi", renewal); err != nil || fact.Outcome != OutcomeNothingCharged || fact.Kind != OrderSetupInvoice {
 		t.Fatalf("the $0 creation invoice: %+v %v", fact, err)
 	}
-	if fact, err := provider.ConfirmRenewal(context.Background(), credentials, "sub_1Ugv1KD08RSx94QWtnViCYqN", licenseID, false); err != nil || fact.Mismatch || !fact.Active || fact.Customer != "cus_ViLhs6M8KzbXtj" {
+	if fact, err := provider.ConfirmRenewal(context.Background(), credentials, "sub_6Auv5AI46TKc13KAwrEgNAuP", licenseID, false); err != nil || fact.Mismatch || !fact.Active || fact.Customer != "cus_WgVxo8I9HzvIbb" {
 		t.Fatalf("the subscription: %+v %v", fact, err)
 	}
 }
@@ -243,23 +252,23 @@ func TestTrialARenewalsInvoiceIsFoundOnlyByDocumentedFilters(t *testing.T) {
 	fake := newFakeServer(t)
 	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
 	const renewalOrderID = "CPS" + licenseID + "abcdefabcdef"
-	fake.on(http.MethodGet, "/v1/subscriptions/sub_1Ugv1KD08RSx94QWtnViCYqN", func(recordedRequest) (int, string) {
+	fake.on(http.MethodGet, "/v1/subscriptions/sub_6Auv5AI46TKc13KAwrEgNAuP", func(recordedRequest) (int, string) {
 		return 200, trialEdited(t, "subscription.json", func(o map[string]any) {
 			o["metadata"] = map[string]any{"license_id": licenseID, "order": renewalOrderID}
 		})
 	})
-	fake.on(http.MethodGet, "/v1/invoices/in_1Ugv2WD08RSx94QWrB3JC1VF", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
+	fake.on(http.MethodGet, "/v1/invoices/in_8Zbc0ZC06QTp37YKsE6AZ0SX", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
 	fake.on(http.MethodGet, "/v1/invoice_payments", strictInvoicePayments(t))
-	fake.on(http.MethodGet, "/v1/payment_intents/pi_3Ugv2YD08RSx94QW1uiJ82rv", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
-	fake.on(http.MethodGet, "/v1/charges/ch_3Ugv2YD08RSx94QW1SAMPPxs", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/payment_intents/pi_4Enq6JY44JSz83MJ3jsU16yw", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/charges/ch_0Vap1MI40FJo50AE0PFJLPuf", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
 	// The same charge as if it had been made without a PaymentIntent.
-	const lone = "ch_3Ugv2YD08RSx94QW1SAMPlone"
+	const lone = "ch_2Nqj3YO63ZSz92QP0OAAFtcxt"
 	fake.on(http.MethodGet, "/v1/charges/"+lone, func(recordedRequest) (int, string) {
 		return 200, trialEdited(t, "charge-of-renewal.json", func(o map[string]any) { o["id"], o["payment_intent"] = lone, nil })
 	})
 	renewal := Expected{Kind: OrderRenewalInvoice, Order: renewalOrderID, LicenseID: licenseID, AmountMinor: 9900, Currency: "USD"}
-	fact, err := provider.Confirm(context.Background(), stripeCredentials(t), "pi_3Ugv2YD08RSx94QW1uiJ82rv", renewal)
-	if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != "pi_3Ugv2YD08RSx94QW1uiJ82rv" {
+	fact, err := provider.Confirm(context.Background(), stripeCredentials(t), "pi_4Enq6JY44JSz83MJ3jsU16yw", renewal)
+	if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != "pi_4Enq6JY44JSz83MJ3jsU16yw" {
 		t.Fatalf("the renewal through its PaymentIntent: %+v %v", fact, err)
 	}
 	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), lone, renewal); !errors.Is(err, ErrUnexpectedState) {
@@ -291,9 +300,9 @@ func strictInvoicePayments(t *testing.T) func(recordedRequest) (int, string) {
 			return 400, `{"error":{"type":"invalid_request_error","param":"payment[type]"}}`
 		}
 		switch {
-		case query.Get("invoice") == "in_1Ugv2WD08RSx94QWrB3JC1VF":
+		case query.Get("invoice") == "in_8Zbc0ZC06QTp37YKsE6AZ0SX":
 			return 200, trialAnswer(t, "invoice-payments-by-invoice.json")
-		case query.Get("payment[payment_intent]") == "pi_3Ugv2YD08RSx94QW1uiJ82rv":
+		case query.Get("payment[payment_intent]") == "pi_4Enq6JY44JSz83MJ3jsU16yw":
 			return 200, trialAnswer(t, "invoice-payments-by-intent.json")
 		}
 		return 200, `{"object":"list","data":[],"has_more":false,"url":"/v1/invoice_payments"}`
@@ -337,7 +346,7 @@ func TestEveryDisputeOfAPaymentIsRead(t *testing.T) {
 		return 200, pages[1]
 	})
 	expected := Expected{Kind: OrderOneTime, Order: trialDisputeOrder, LicenseID: trialDisputeLicence, AmountMinor: 9900, Currency: "USD"}
-	const one, two = "du_1Ugv38D08RSx94QWf33ULlxZ", "du_1Ugv38D08RSx94QWf33ULlx2"
+	const one, two = "du_8Sor38U16UNf93PHy78USzhC", "du_7Ezg57T19HBe07QIp95RBoi6"
 	for _, c := range []struct {
 		name    string
 		pages   []string
@@ -387,9 +396,9 @@ func TestARenewalInvoicesPaymentIsTheOneThatPaid(t *testing.T) {
 	fake := newFakeServer(t)
 	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
 	const renewalOrderID = "CPS" + licenseID + "abcdefabcdef"
-	const invoice, paidIntent, paidCharge = "in_1Ugv2WD08RSx94QWrB3JC1VF", "pi_3Ugv2YD08RSx94QW1uiJ82rv", "ch_3Ugv2YD08RSx94QW1SAMPPxs"
-	const failedIntent = "pi_3Ugv2YD08RSx94QW1uiJfail"
-	fake.on(http.MethodGet, "/v1/subscriptions/sub_1Ugv1KD08RSx94QWtnViCYqN", func(recordedRequest) (int, string) {
+	const invoice, paidIntent, paidCharge = "in_8Zbc0ZC06QTp37YKsE6AZ0SX", "pi_4Enq6JY44JSz83MJ3jsU16yw", "ch_0Vap1MI40FJo50AE0PFJLPuf"
+	const failedIntent = "pi_4Uad0DO64NUc01KS0kaZikou"
+	fake.on(http.MethodGet, "/v1/subscriptions/sub_6Auv5AI46TKc13KAwrEgNAuP", func(recordedRequest) (int, string) {
 		return 200, trialEdited(t, "subscription.json", func(o map[string]any) {
 			o["metadata"] = map[string]any{"license_id": licenseID, "order": renewalOrderID}
 		})
@@ -411,7 +420,7 @@ func TestARenewalInvoicesPaymentIsTheOneThatPaid(t *testing.T) {
 		for k, v := range paid {
 			failed[k] = v
 		}
-		failed["id"], failed["status"], failed["amount_paid"], failed["is_default"] = "inpay_1Ugv2XD08RSx94QWfailed1", status, 0, false
+		failed["id"], failed["status"], failed["amount_paid"], failed["is_default"] = "inpay_2Esj3MO75MRg99OHczheai0", status, 0, false
 		failed["payment"] = map[string]any{"type": "payment_intent", "payment_intent": failedIntent}
 		failed["status_transitions"] = map[string]any{"canceled_at": nil, "paid_at": nil}
 		return failed

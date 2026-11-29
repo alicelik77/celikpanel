@@ -23,9 +23,9 @@ import (
 
 // The trial's dispute (step 14), as its fixtures name it.
 const (
-	trialDisputeIntent = "pi_3Ugv37D08RSx94QW1yjvRWVh"
-	trialDisputeCharge = "ch_3Ugv37D08RSx94QW1s7omegX"
-	trialDisputeID     = "du_1Ugv38D08RSx94QWf33ULlxZ"
+	trialDisputeIntent = "pi_2Sfs76X73JYy71MJ7oakHQMg"
+	trialDisputeCharge = "ch_2Hat68S13IFx22IF7f5zeyyY"
+	trialDisputeID     = "du_8Sor38U16UNf93PHy78USzhC"
 )
 
 // trialAnswer is one of the trial's answers (scrubbed), with the trial's payment ids replaced by
@@ -189,7 +189,7 @@ func trialRefundEvent(t *testing.T, id, session string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	object := strings.NewReplacer("pi_3UguvdD08RSx94QW1pP14law", "pi_"+session, "ch_3UguvdD08RSx94QW1TXh88Ss", "ch_"+session).Replace(string(raw))
+	object := strings.NewReplacer("pi_6HtdvdF93RSq43XS9pT36mnn", "pi_"+session, "ch_3XjavnI34JRo55HF3ZCy19Et", "ch_"+session).Replace(string(raw))
 	return `{"id":"` + id + `","object":"event","api_version":"2025-03-31.basil","livemode":false,"type":"refund.updated","data":{"object":` + object + `}}`
 }
 

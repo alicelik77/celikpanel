@@ -21,7 +21,7 @@
   "background_color": "#ffffff",
   "border_style": "rounded",
   "button_color": "#0074d4",
-  "display_name": "Example sandbox",
+  "display_name": "Enixzkl khuthuu",
   "font_family": "default",
   "icon": null,
   "logo": null
@@ -62,7 +62,7 @@
  "customer_email": "payer@example.com",
  "discounts": [],
  "expires_at": 1795991102,
- "id": "cs_test_a0B0M8IrwB46DHIheyGBRtQNBcBjdnwisyyvRJ1iS93a9MhFolA5GCBkjp",
+ "id": "cs_test_f4L6F0JvgA94IEXrexKLQdZLCsYakpcfugvsDB1eX97i7ZkSjaP0GNFyvj",
  "integration_identifier": null,
  "invoice": null,
  "invoice_creation": {
