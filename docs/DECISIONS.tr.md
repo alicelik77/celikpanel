@@ -307,6 +307,9 @@ bununla çelişirse bu değişiklik geçerlidir.
    tarihleri ve kayıtları değişmez; yani dondurma geri alınabilir. Her dondurmaya bir denetim
    satırı ve işletmeci için tek bir konu. Doğrulanmamış ya da okunamayan hiçbir şey kimseyi
    dondurmaz (ince ya da okunamayan bildirim, doğrulanamayan sipariş, tutarı okunamayan itiraz).
+   Bir soruşturma (bankanın, henüz itiraz yokken bir ödeme hakkında soru sorması; bizden para
+   çıkmamıştır) kimseyi dondurmaz, bir dondurmayı sürdürmez ve işletmecinin kaldırmasında
+   tutulmaz: işletmecinin konusu olarak kalır; gerçek bir itiraza dönüştüğünde o itiraz dondurur.
 2. **İtirazın sonu.** Üyenin açık itirazı kalmadığında: hiçbiri kaybedilmediyse (kazanıldı,
    geri çekildi, lehimize kapandı) sistemin yaptığı dondurma kendiliğinden kalkar; tamamı ya
    da bir kısmı kaybedildiyse üye donuk kalır ve kaybedilen ödemenin geri alınması eskisi gibi

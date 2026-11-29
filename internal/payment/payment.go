@@ -360,6 +360,15 @@ func DisputeOpen(status string) bool {
 	return true
 }
 
+// DisputeInquiry says whether a dispute's status is an inquiry's (Stripe: the warning_ statuses --
+// "An inquiry that requires a response", "An inquiry under review after evidence submission", "An
+// inquiry closed without becoming a formal dispute"; docs.stripe.com/api/disputes/object and
+// /disputes/how-disputes-work, read 29 November 2026): the bank asks about a payment and no money has
+// left the account yet (CelikPanel, sixth round, 1).
+func DisputeInquiry(status string) bool {
+	return strings.HasPrefix(status, "warning_")
+}
+
 // DisputeRef is one dispute of the account as the provider's list shows it (CelikPanel, fifth
 // round, 9): only identifiers; what it means is learnt by confirming its payment's order.
 type DisputeRef struct {

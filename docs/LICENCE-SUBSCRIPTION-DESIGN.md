@@ -106,6 +106,10 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   holds gets its receipt and the panel opens by itself. One audit row and one operator
 >   matter (`account_frozen`) per freeze. A thin or unreadable notification, an unconfirmed
 >   order or a dispute whose amount cannot be read freezes nobody (the `unconfirmed` matter).
+>   An inquiry (`warning_needs_response`, `warning_under_review`: the bank asks, no money has
+>   left us) freezes nobody, keeps no freeze and is not held by an unfreeze; it stays the
+>   operator's `dispute` matter, and when it becomes a real dispute (its own id or a new one)
+>   that dispute freezes (sixth round, 1).
 > - *The end:* when no dispute of the member is open, none lost lifts the system's freeze by
 >   itself; one lost (in full or in part) keeps the member frozen, with the lost payment's
 >   reversal applied as before; the matter says either and stays for the operator.

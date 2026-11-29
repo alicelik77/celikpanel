@@ -41,6 +41,18 @@ const FreezeDisputed = "a payment was disputed"
 // closedDisputes are the statuses payment.DisputeOpen calls final, for SQL.
 const closedDisputes = "('lost','won','warning_closed','prevented')"
 
+// freezingOpen is, for SQL over store_disputes d, a dispute that is open and is not an inquiry: the
+// disputes that freeze a member and keep a freeze (sixth round, 1). An inquiry (warning_*) is the
+// bank asking about a payment; no money has left us, so it stays what it was before the fifth round:
+// an operator matter. It never freezes, never keeps a freeze and is never held by an unfreeze, so
+// that the inquiry, once it becomes a real dispute (under its own id or a new one), still freezes.
+const freezingOpen = "d.status NOT IN " + closedDisputes + " AND substr(d.status,1,8)<>'warning_'"
+
+// freezes says whether a dispute's status freezes a member: open, and not an inquiry.
+func freezes(status string) bool {
+	return payment.DisputeOpen(status) && !payment.DisputeInquiry(status)
+}
+
 // Freeze is one open freeze of a member.
 type Freeze struct {
 	ID         int64
@@ -57,7 +69,7 @@ type Freeze struct {
 }
 
 const freezeColumns = "f.id,f.member_id,COALESCE((SELECT email FROM members m WHERE m.id=f.member_id),''),f.by_operator,f.actor,f.reason,COALESCE(f.order_id,''),f.at,COALESCE(f.lost_noted,0)," +
-	"(SELECT COUNT(*) FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id WHERE fd.freeze_id=f.id AND d.status NOT IN " + closedDisputes + ")," +
+	"(SELECT COUNT(*) FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id WHERE fd.freeze_id=f.id AND " + freezingOpen + ")," +
 	"(SELECT COUNT(*) FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id WHERE fd.freeze_id=f.id AND d.status='lost')"
 
 func scanFreeze(scan func(...any) error) (Freeze, error) {
@@ -245,7 +257,7 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 			continue
 		}
 		switch {
-		case payment.DisputeOpen(d.Status):
+		case freezes(d.Status): // an inquiry is neither counted nor answered (sixth round, 1)
 			open++
 			plan.answer = append(plan.answer, d.ID)
 			if plan.status == "" {
@@ -278,7 +290,7 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		return plan, err
 	}
 	var stillOpen int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes+
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND "+freezingOpen+
 		" AND NOT EXISTS (SELECT 1 FROM store_freeze_holds h WHERE h.member_id=d.member_id AND h.provider=d.provider AND h.dispute_id=d.dispute_id)", o.Member).Scan(&stillOpen); err != nil {
 		return plan, err
 	}
@@ -608,7 +620,7 @@ func (s *Service) Unfreeze(actor, reason string, member int64) error {
 		now := s.Now()
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO store_freeze_holds(member_id,provider,dispute_id,freeze_id,at,actor) "+
 			"SELECT ?,provider,dispute_id,?,?,? FROM (SELECT provider,dispute_id FROM store_freeze_disputes WHERE freeze_id=? "+
-			"UNION SELECT provider,dispute_id FROM store_disputes WHERE member_id=? AND status NOT IN "+closedDisputes+")",
+			"UNION SELECT d.provider,d.dispute_id FROM store_disputes d WHERE d.member_id=? AND "+freezingOpen+")",
 			member, f.ID, now, actor, f.ID, member); err != nil {
 			return err
 		}

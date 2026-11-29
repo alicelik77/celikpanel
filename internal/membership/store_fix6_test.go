@@ -1,0 +1,134 @@
+package membership
+
+// The sixth round, after the review of the fifth: the owner's rule -- "when the money comes the
+// system works, when the money goes back it stops, and the operator can always step in" -- made
+// exact where the review found it was not. Each test fails without its fix.
+
+import (
+	"strings"
+	"testing"
+)
+
+// disputeOn sets a session's dispute list at the fake provider and sends the dispute's event (the
+// fifth round's site.dispute, for any session of the site).
+func (site *fifthSite) disputeOn(t *testing.T, session, eventID, kind string, objects ...map[string]any) {
+	t.Helper()
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed, site.stripe.sessions[session].disputeList = true, disputeList(t, objects...)
+	site.stripe.mu.Unlock()
+	if status, body := site.event(trialDisputeEvent(t, eventID, kind, disputeList(t, objects[0])), site.webhook); status != 200 {
+		t.Fatalf("%s: %d %s", kind, status, body)
+	}
+}
+
+// openDispute is the trial's open dispute of a session, with its status (and id, when given).
+func openDispute(t *testing.T, session, status, id string) map[string]any {
+	t.Helper()
+	return disputeObject(t, "dispute-list-open.json", session, func(o map[string]any) {
+		o["status"] = status
+		if id != "" {
+			o["id"] = id
+		}
+	})
+}
+
+const (
+	sixthOther   = "du_6Ixth0ther0Dispute0Id0000"
+	sixthInquiry = "du_6Ixth1nquiry0Dispute0Id00"
+)
+
+// 1. An inquiry freezes nobody (no money has left us): alone it is the operator's matter, as before
+// the fifth round, and nobody is frozen -- in "auto" and in "ask" (no proposal either). When the
+// same inquiry becomes a real dispute (the same id), the member is frozen then (proposed, in "ask").
+// Before the fix an inquiry froze the member.
+func TestAnInquiryFreezesNobody(t *testing.T) {
+	for _, mode := range []string{DisputeModeAuto, DisputeModeAsk} {
+		t.Run(mode, func(t *testing.T) {
+			site := newFifthSite(t)
+			if mode == DisputeModeAsk {
+				if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			site.dispute(t, "evt_fix6_inquiry_"+mode, "charge.dispute.created", openDispute(t, site.session, "warning_needs_response", ""))
+			if by := site.frozenBy(t); by != "" {
+				t.Fatalf("an inquiry froze the member (%s)", by)
+			}
+			for id := range site.panels {
+				if err := site.refresh(id); err != nil {
+					t.Fatalf("a panel during an inquiry: %v", err)
+				}
+			}
+			matters := openMatters(t, site.s, site.order.ID)
+			if matters[AttentionDispute] != "warning_needs_response" || matters[AttentionFrozen] != "" || matters[AttentionProposal] != "" {
+				t.Fatalf("the matters of an inquiry: %q", matters)
+			}
+			site.unchanged(t, "an inquiry")
+			// The same inquiry becomes a dispute.
+			site.dispute(t, "evt_fix6_escalated_"+mode, "charge.dispute.updated", openDispute(t, site.session, "needs_response", ""))
+			switch mode {
+			case DisputeModeAuto:
+				if by := site.frozenBy(t); by != "system" {
+					t.Fatalf("the inquiry became a dispute: frozen by %q", by)
+				}
+			default:
+				if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; site.frozenBy(t) != "" || !strings.HasPrefix(p, "proposed: freeze this member") {
+					t.Fatalf("ask: the inquiry became a dispute: frozen by %q, %q", site.frozenBy(t), p)
+				}
+			}
+		})
+	}
+}
+
+// 1. An inquiry is never held by the operator's unfreeze: the member frozen by a dispute while an
+// inquiry of the same payment is open, unfrozen by the operator; the inquiry then becomes a real
+// dispute under its own id and freezes the member again; and an inquiry followed by a NEW dispute id
+// freezes. Before the fix the unfreeze held the inquiry, so its dispute never froze the member.
+func TestAnInquiryIsNotHeldAndItsDisputeFreezes(t *testing.T) {
+	site := newFifthSite(t)
+	open := openDispute(t, site.session, "needs_response", "")
+	site.dispute(t, "evt_fix6_hold_open", "charge.dispute.created", open, openDispute(t, site.session, "warning_needs_response", sixthInquiry))
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen by the dispute")
+	}
+	if err := site.s.Unfreeze("operator:test", "we wait for the bank", site.member); err != nil {
+		t.Fatal(err)
+	}
+	site.dispute(t, "evt_fix6_hold_escalated", "charge.dispute.updated", openDispute(t, site.session, "needs_response", sixthInquiry), open)
+	if by := site.frozenBy(t); by != "system" {
+		t.Fatalf("the inquiry became a dispute after the unfreeze: frozen by %q", by)
+	}
+
+	// An inquiry, closed without escalation, and a new dispute id on the payment.
+	other := newFifthSite(t)
+	inquiry := openDispute(t, other.session, "warning_needs_response", sixthInquiry)
+	other.dispute(t, "evt_fix6_new_inquiry", "charge.dispute.created", inquiry)
+	if other.frozenBy(t) != "" {
+		t.Fatal("an inquiry froze the member")
+	}
+	other.dispute(t, "evt_fix6_new_dispute", "charge.dispute.created", openDispute(t, other.session, "needs_response", sixthOther), openDispute(t, other.session, "warning_closed", sixthInquiry))
+	if by := other.frozenBy(t); by != "system" {
+		t.Fatalf("a new dispute after an inquiry: frozen by %q", by)
+	}
+}
+
+// 1. A won dispute lifts the freeze although an inquiry on ANOTHER payment of the member is still
+// open: the inquiry keeps nobody frozen. Before the fix the inquiry counted as "still open" and the
+// member stayed frozen.
+func TestAWonDisputeLiftsBesideAnInquiry(t *testing.T) {
+	site := newFifthSite(t)
+	session2, order2 := site.paidThroughThePage()
+	site.dispute(t, "evt_fix6_beside_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	site.disputeOn(t, session2, "evt_fix6_beside_inquiry", "charge.dispute.created", openDispute(t, session2, "warning_needs_response", sixthInquiry))
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen")
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.dispute(t, "evt_fix6_beside_won", "charge.dispute.closed", won)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("a won dispute beside another payment's inquiry: frozen by %q", by)
+	}
+	if m := openMatters(t, site.s, order2.ID); m[AttentionDispute] != "warning_needs_response" {
+		t.Fatalf("the inquiry's matter: %q", m)
+	}
+}

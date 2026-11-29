@@ -315,6 +315,9 @@ an earlier line of this record disagrees, this amendment prevails.
    dates and records do not change, so a freeze is reversible. An audit row and one
    operator matter per freeze. Nothing unverified or unread freezes anybody (a thin or
    unreadable notification, an unconfirmed order, a dispute whose amount cannot be read).
+   An inquiry (the bank asking about a payment before any dispute; no money has left us)
+   freezes nobody, keeps no freeze and is not held by an unfreeze: it stays the operator's
+   matter, and once it becomes a real dispute, that dispute freezes.
 2. **The end of the dispute.** When no dispute of the member is open any more: none lost
    (won, withdrawn, closed in our favour) -- the freeze the system made is lifted by itself;
    lost in full or in part -- the member stays frozen, and the lost payment's reversal is
