@@ -602,9 +602,14 @@ func (p *Panel) handlePanelUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		p.updateDiscovery.NoteChecked(now)
 	}
 	if failure != nil {
-		if failure.agent {
+		switch {
+		case failure.agent:
 			writePanelUpdateAgentFailure(w, failure.err)
-		} else {
+		case failure.starting:
+			// alpha.151: the server has not finished starting; the words
+			// say so, and name the boot's ordering cycle when there is one.
+			writePanelUpdateHostStarting(w, failure.err, failure.bootCycle)
+		default:
 			writePanelUpdateUnavailable(w, failure.err)
 		}
 		return
@@ -701,6 +706,27 @@ func (p *Panel) handlePanelUpdateStart(w http.ResponseWriter, r *http.Request) {
 	if active != nil {
 		writeCodedError(w, http.StatusConflict, "PANEL_UPDATE_BUSY", "another server operation is active", "")
 		return
+	}
+	// alpha.151 fix round (review finding 8): on a server that has not
+	// finished starting, the start's own pre-dispatch check (the host's
+	// identity, which the Agent refuses while systemd says starting) is made
+	// here, before anything is sent, and answered as the definite refusal it
+	// is: PANEL_UPDATE_HOST_STARTING, with the units and the command when the
+	// boot's journal names them. It is certain that no start of this request
+	// was sent: this exact request id was not found above, and a panel
+	// process that cannot verify the host has never sent any host mutation
+	// (the verified identity is kept for the process's life once read); the
+	// Agent's own start refuses too while the host is starting. Before, the
+	// read-only check refused with "the discovered update changed", and the
+	// page then asked for the abandon, which is refused before dispatch on
+	// such a host. Every other refusal of the identity goes on as before (the
+	// start is then refused at its own dispatch, 502). The RPC policy is not
+	// changed.
+	if err := p.authorizeAgentRPCContext(r.Context(), "Agent.StartSystemUpdate"); err != nil {
+		if starting, units := panelUpdateHostStarting(err); starting {
+			writePanelUpdateHostStarting(w, err, units)
+			return
+		}
 	}
 	var discovered transport.SystemUpdateCheckResponse
 	if err := p.callAgentContext(r.Context(), "Agent.CheckSystemUpdate", &transport.Empty{}, &discovered); err != nil {

@@ -1,0 +1,10 @@
+# Stand-in (ordering only): systemd 257 systemd-networkd-wait-online.service.
+[Unit]
+Description=Wait for Network to be Configured
+DefaultDependencies=no
+Conflicts=shutdown.target
+BindsTo=systemd-networkd.service
+After=systemd-networkd.service
+Before=network-online.target shutdown.target
+[Install]
+WantedBy=network-online.target

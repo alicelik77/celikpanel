@@ -106,6 +106,60 @@ never changed (the rule is reported as a conflict).
    at priority -10, loopback is accepted, listed addresses are accepted for
    the engine's port, every other packet to that port is dropped. A drop is
    final in nftables, so this restricts the port whatever other filter exists.
+   Since alpha.151 the timer has `DefaultDependencies=no` (with
+   `Conflicts=shutdown.target`, `Before=shutdown.target`): a timer is ordered
+   before its service and by default after `sysinit.target`, and with the
+   service before `network-pre.target` that was an ordering cycle on cloud
+   images whose `sysinit.target` waits for the network (cloud-init on
+   systemd-networkd); systemd then deleted a boot job (alpha.150 lab: the
+   server stayed "starting"). The Agent replaces the timer file at its start
+   when it is byte for byte CelikPanel's earlier text (one `daemon-reload`,
+   nothing restarted, the filter stays loaded), and keeps trying every ten
+   minutes while it cannot (a full or read-only `/etc`): after a failed write,
+   or an hour after it first found the earlier text, the Security page's card
+   and Problems now say so and name the Agent's journal; a text the owner changed is
+   never overwritten, and when it keeps the default dependencies the Security
+   page's "Open to the outside" card and Problems now say what to add.
+   An owner's text is safe only when, under `[Unit]`, it turns the default
+   dependencies off (`DefaultDependencies=no`, the three lines above as they
+   are) and holds no `After=` line and no line ending in a backslash (systemd
+   joins such a line with the next one); anything else shows the line.
+   Drop-ins (`*.conf`) in `/etc/systemd/system` are read with the file, in
+   systemd's order: the timer's own `celikpanel-database-remote-firewall.timer.d/`
+   and its name's prefix folders `celikpanel-database-remote-.timer.d/`,
+   `celikpanel-database-.timer.d/` and `celikpanel-.timer.d/` (a name in a
+   more specific folder hides the same name in a less specific one), applied
+   in the order of the file names, the last `DefaultDependencies` assignment
+   counting; a drop-in with an `After=` or a line ending in a backslash shows
+   the line. Drop-ins elsewhere (`/run/systemd/system`,
+   `/usr/lib/systemd/system`, the top-level `timer.d/` of every timer) are
+   not read, and a drop-in folder or file that cannot be read shows the
+   line. A timer the owner masked (the file a symlink to `/dev/null`, or
+   empty) is the owner's decision: no line, it is neither replaced nor started,
+   and an apply goes on without it; the owner then loses only the 30-second
+   guard, so the filter is loaded at boot by its service and by each apply but
+   not again by itself after another program replaces the ruleset.
+   A server that is already half-started for this reason (`systemctl
+   is-system-running` keeps saying `starting`; this boot's journal has a
+   line "Job <unit>/start deleted to break ordering cycle", shown by
+   `sudo journalctl -b --no-pager | grep -e 'ordering cycle'`: systemd
+   computes the boot's order before the journal runs, so the line was written
+   to the kernel's log and is in the journal as `systemd[1]` without the
+   `_PID` field) cannot check for or start the panel's update. On a server
+   whose journald forwards to the kernel log (`ForwardToKMsg=yes` in
+   `journald.conf`), journald does not import the service manager's records
+   from the kernel log (systemd's `src/journal/journald-kmsg.c` keeps only
+   the kernel's own records then), so the journal does not hold these lines
+   and "Check for updates" cannot name the unit; they are then only in the
+   kernel's log buffer, shown by `sudo dmesg | grep -e 'ordering cycle'`
+   while the buffer still holds them. The
+   server's administrator starts the unit that line names, which is what the
+   boot had left to do: `sudo systemctl start cloud-init-network.service` on
+   the lab's Debian 13 (on the lab's Ubuntu 24.04 the start left out was
+   `cloud-init.service` and the boot finished by itself all the same).
+   The boot then finishes and the update can be installed; it corrects the
+   timer by itself. From alpha.151 on, "Check for updates" names the unit
+   and the command itself.
 2. The panel firewall (`celikpanel_fw`, default drop) gets the engine's port
    among its open ports only while the Agent's last answer has rules in force
    there, its filter holds the port and is proven loaded (probed every

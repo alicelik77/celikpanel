@@ -127,6 +127,13 @@ type panelUpdateDiscoveryFailure struct {
 	agent  bool // writePanelUpdateAgentFailure; otherwise writePanelUpdateUnavailable
 	reason string
 	err    error
+	// starting and bootCycle (alpha.151, boot ordering): the host's identity
+	// could not be read because systemd still reports the server as
+	// starting, and the start jobs this boot's journal says systemd deleted
+	// to break an ordering cycle (panel_update_host_starting.go). They only
+	// choose the refusal's words; the stored reason stays not_supported.
+	starting  bool
+	bootCycle []string
 }
 
 // discoverPanelUpdate is the one discovery path, shared by the button's
@@ -152,7 +159,9 @@ func (p *Panel) discoverPanelUpdate(ctx context.Context) (panelUpdateCheckRespon
 		if errors.Is(err, context.DeadlineExceeded) {
 			reason = panelUpdateReasonTimeout
 		}
-		return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{reason: reason, err: err}
+		failure := &panelUpdateDiscoveryFailure{reason: reason, err: err}
+		failure.starting, failure.bootCycle = panelUpdateHostStarting(err)
+		return panelUpdateCheckResponse{}, failure
 	}
 	var reply transport.SystemUpdateCheckResponse
 	if err := p.callAgentContext(ctx, "Agent.CheckSystemUpdate", &transport.Empty{}, &reply); err != nil {

@@ -1,6 +1,6 @@
 format=celikpanel-release-sequence-policy-v1
-version=v0.1.0-alpha.150
-current=150
-previous=149
-previous_version=v0.1.0-alpha.149
-previous_commit=c04064161e1ccf138124c7f77afbfbab4e8772ea
+version=v0.1.0-alpha.151
+current=151
+previous=150
+previous_version=v0.1.0-alpha.150
+previous_commit=147d8971fe91090d6aad9a0ea9cd090412bbc806

@@ -1,0 +1,6 @@
+# Stand-in (ordering only).
+[Unit]
+Description=Local File Systems
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=local-fs-pre.target

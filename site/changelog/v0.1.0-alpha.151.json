@@ -1,0 +1,70 @@
+{
+  "version": "v0.1.0-alpha.151",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:5",
+    "says": "A correction of an outage and of a security gap at boot"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "On servers with remote access to their databases, a restart no longer leaves the server half-started or the database ports without their address filter at boot: CelikPanel corrects its own timer file by itself after the update, without restarting anything.",
+        "tr": "Veritabanlarına dışarıdan erişimi olan sunucularda yeniden başlatma artık sunucuyu yarı açılmış, veritabanı portlarını da açılışta adres süzgeci olmadan bırakmaz: CelikPanel güncellemeden sonra kendi zamanlayıcı dosyasını hiçbir şeyi yeniden başlatmadan kendiliğinden düzeltir."
+      },
+      "case": "CP-2026-36",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:55",
+        "says": "What this release does.** Within about a minute of the update's"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A timer file the server’s owner changed is left as it is; the administrator reads one line in Problems now with the three lines to add.",
+        "tr": "Sunucu sahibinin değiştirdiği bir zamanlayıcı dosyasına dokunulmaz; yönetici Şu anki sorunlar’da eklenecek üç satırı veren tek bir satır görür."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:63",
+        "says": "A timer file the server's owner changed is not replaced."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "After an update that was returned to the earlier version, the page of the browser that pressed Update ends by itself on “Update not completed; previous version restored”, and the update can be started again.",
+        "tr": "Önceki sürüme döndürülen bir güncellemeden sonra Güncelle’ye basan tarayıcının sayfası kendiliğinden “Güncelleme tamamlanmadı; önceki sürüm geri yüklendi” bildiriminde durur ve güncelleme yeniden başlatılabilir."
+      },
+      "case": "CP-2026-37",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:114",
+        "says": "After an update that was not completed and was returned to the"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "An update request that was returned is no longer recorded as succeeded when a later update to the same version succeeds.",
+        "tr": "Geri döndürülen bir güncelleme isteği, aynı sürüme yapılan sonraki bir güncelleme başarılı olduğunda artık başarılı olarak kaydedilmez."
+      },
+      "case": "CP-2026-38",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:122",
+        "says": "An update request that was returned is no longer recorded as"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a server that has not finished starting, Check for updates and Update say so, name the start the boot left out when its journal shows it, and give the command that lets the boot finish.",
+        "tr": "Açılışını tamamlamamış bir sunucuda Güncellemeleri denetle ve Güncelle bunu söyler; günlük gösteriyorsa açılışın atladığı başlatmayı adıyla belirtir ve açılışı tamamlayan komutu verir."
+      },
+      "case": "CP-2026-39",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:127",
+        "says": "On a server that has not finished starting,** **Check for updates**"
+      }
+    }
+  ]
+}

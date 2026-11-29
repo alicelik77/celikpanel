@@ -747,6 +747,78 @@
           "says": "Deleting a database whose user was left on the database server"
         }
       ]
+    },
+    {
+      "id": "CP-2026-36",
+      "opened": "2026-11-28",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.151",
+      "summary": {
+        "en": "On cloud servers with remote access to their databases, the timer that keeps the database ports’ address filter loaded closed a loop in the boot order: after a restart the server could stay “starting”, so that the panel refused its start-up steps and the check for updates, or the database ports were without their address filter for up to 30 seconds.",
+        "tr": "Veritabanlarına dışarıdan erişimi olan bulut sunucularda, veritabanı portlarının adres süzgecini yüklü tutan zamanlayıcı açılış sırasında bir döngü oluşturuyordu: yeniden başlatmadan sonra sunucu “açılıyor” durumunda kalabiliyor ve panel açılış adımlarını ve güncelleme denetimini reddediyordu ya da veritabanı portları 30 saniyeye kadar adres süzgeci olmadan kalıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:39",
+          "says": "What happened.** For the address filter of the database ports"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:55",
+          "says": "What this release does.** Within about a minute of the update's"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-37",
+      "opened": "2026-11-28",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.151",
+      "summary": {
+        "en": "After an update whose updater stopped and which was returned to the earlier version by itself, the browser that pressed Update could keep saying that the state of the update could not be read, without an Update button, also after a reload.",
+        "tr": "Güncelleyicisi duran ve kendiliğinden önceki sürüme döndürülen bir güncellemeden sonra, Güncelle’ye basan tarayıcı sayfa yenilendikten sonra da, Güncelle düğmesi olmadan, güncellemenin durumunun okunamadığını söylemeyi sürdürebiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:386",
+          "says": "The browser that started an update may not show how it failed."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:114",
+          "says": "After an update that was not completed and was returned to the"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-38",
+      "opened": "2026-11-28",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.151",
+      "summary": {
+        "en": "An update request that was returned to the earlier version was later recorded as succeeded when a later update to the same version succeeded.",
+        "tr": "Önceki sürüme döndürülen bir güncelleme isteği, aynı sürüme yapılan sonraki bir güncelleme başarılı olduğunda sonradan başarılı olarak kaydediliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:122",
+          "says": "An update request that was returned is no longer recorded as"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-39",
+      "opened": "2026-11-28",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.151",
+      "summary": {
+        "en": "On a server that had not finished starting, Check for updates said that signed-update trust was unavailable instead of saying that the server had not finished starting and what lets it finish.",
+        "tr": "Açılışını tamamlamamış bir sunucuda Güncellemeleri denetle, sunucunun açılışını tamamlamadığını ve onu neyin tamamlayacağını söylemek yerine imzalı güncelleme güveninin kullanılamadığını söylüyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:127",
+          "says": "On a server that has not finished starting,** **Check for updates**"
+        }
+      ]
     }
   ]
 }

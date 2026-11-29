@@ -297,14 +297,16 @@ function decodeUpdateStatus(payload: unknown): UpdateStatus | null {
     if (value.status !== 'queued' && value.status !== 'running'
         && value.status !== 'succeeded' && value.status !== 'failed') return null;
     if (!validUpdateTarget(value.target)) return null;
-    if (value.summary !== undefined && !validSummary(value.summary)) return null;
+    // alpha.151 (alpha.150 lab D13): a summary that fails the check (longer
+    // than 240 characters, a path, an address) is dropped, never shown and
+    // never a reason to refuse the answer; the status and phase decide.
     const plan = decodeSystemUpdatePlan(value.plan);
     return {
         found: true,
         request_id: value.request_id,
         status: value.status,
         target: value.target,
-        ...(value.summary ? { summary: value.summary } : {}),
+        ...(value.summary && validSummary(value.summary) ? { summary: value.summary } : {}),
         ...(decodeSystemUpdatePhase(value.phase) ? { phase: 'verifying' as const } : {}),
         ...(plan ? { plan } : {}),
     };
@@ -1276,7 +1278,8 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 || apiError.code === 'PANEL_UPDATE_TARGET_CHANGED'
                 || apiError.code === 'PANEL_UPDATE_START_REFUSED'
                 || apiError.code === 'PANEL_UPDATE_UNAVAILABLE'
-                || apiError.code === 'PANEL_UPDATE_STATUS_UNAVAILABLE';
+                || apiError.code === 'PANEL_UPDATE_STATUS_UNAVAILABLE'
+                || apiError.code === 'PANEL_UPDATE_HOST_STARTING';
             const immutableStatus = response.status === 400 || response.status === 401
                 || response.status === 403 || response.status === 404 || response.status === 405
                 || response.status === 409 || response.status === 413 || response.status === 415
@@ -1302,8 +1305,12 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
                 // withdraws. An attempt that exists, a refused abandon or no
                 // answer keeps this request followed, as an unanswered start.
                 // Yalniz baslamadigi kanitlanan ret geri cekilir: once makbuz.
+                // alpha.151 fix round: PANEL_UPDATE_HOST_STARTING is given
+                // before anything is sent while the server has not finished
+                // starting, when no start of any request can run (the abandon
+                // is refused there before dispatch too).
                 if ((response.status === 401 || response.status === 403
-                    || /^PANEL_UPDATE_INVALID_(REQUEST|CONFIRMATION)$/.test(apiError.code ?? '')
+                    || /^PANEL_UPDATE_(INVALID_(REQUEST|CONFIRMATION)|HOST_STARTING)$/.test(apiError.code ?? '')
                     || (await abandonExact(exactMarker, t) as { receipt?: boolean }).receipt)
                     && await withdrawRefusedStart(exactMarker, dispatchFence)) {
                     return { kind: 'failed', message: failure };

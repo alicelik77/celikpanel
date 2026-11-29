@@ -162,11 +162,30 @@ func NFTUnit(nftProgram string) (string, error) {
 }
 
 // NFTTimer renders the guard's timer.
+//
+// alpha.151 (boot ordering): the timer turns off its default dependencies.
+// A timer is ordered before the service it starts, and by default after
+// sysinit.target; the service runs before network-pre.target. Where
+// sysinit.target is itself ordered after the network (cloud-init on
+// systemd-networkd: cloud-init-network.service is after
+// systemd-networkd-wait-online.service and before sysinit.target), that
+// closed an ordering cycle and systemd deleted a job of the boot to break
+// it (the alpha.150 lab: cloud-init's, and the server stayed "starting").
+// Without default dependencies nothing orders the timer after anything; it
+// is stopped at shutdown like any early-boot unit (systemd.timer(5)).
+//
+// Zamanlayıcı varsayılan bağımlılıkları kapatır: açılışta sıralama döngüsü
+// kurmaz; hizmet yine ağdan önce süzgeci yükler.
 func NFTTimer() string {
 	return "# CelikPanel: remote database access (docs/DATABASE-REMOTE-ACCESS.md).\n" +
 		"# Keeps the database port filter loaded. Removed with the last rule.\n" +
+		"# No default dependencies: its service runs before the network at boot, and a\n" +
+		"# timer ordered after sysinit.target would close an ordering cycle there.\n" +
 		"[Unit]\n" +
 		"Description=CelikPanel remote database access filter guard\n" +
+		"DefaultDependencies=no\n" +
+		"Conflicts=shutdown.target\n" +
+		"Before=shutdown.target\n" +
 		"\n" +
 		"[Timer]\n" +
 		"OnBootSec=" + nftGuardIntervalS + "\n" +
@@ -177,3 +196,133 @@ func NFTTimer() string {
 		"[Install]\n" +
 		"WantedBy=timers.target\n"
 }
+
+// NFTTimerAlpha129 is the timer's text as alpha.129 to alpha.150 wrote it
+// (internal/dbremote/nft.go of 667dba6ba, unchanged until alpha.151): with
+// default dependencies, so after sysinit.target. It is the only earlier
+// rendering: the function took no argument and its text never changed.
+const NFTTimerAlpha129 = "# CelikPanel: remote database access (docs/DATABASE-REMOTE-ACCESS.md).\n" +
+	"# Keeps the database port filter loaded. Removed with the last rule.\n" +
+	"[Unit]\n" +
+	"Description=CelikPanel remote database access filter guard\n" +
+	"\n" +
+	"[Timer]\n" +
+	"OnBootSec=30s\n" +
+	"OnUnitActiveSec=30s\n" +
+	"AccuracySec=5s\n" +
+	"Unit=celikpanel-database-remote-firewall.service\n" +
+	"\n" +
+	"[Install]\n" +
+	"WantedBy=timers.target\n"
+
+// NFTTimerEarlierRenderings are every text an earlier CelikPanel wrote to
+// NFTTimerPath. Only a file byte-identical to one of them is CelikPanel's to
+// replace by itself; any other text is the owner's (D-022).
+func NFTTimerEarlierRenderings() []string { return []string{NFTTimerAlpha129} }
+
+// The timer file as it was found (ClassifyNFTTimer).
+const (
+	// NFTTimerCurrent: this release's text.
+	NFTTimerCurrent = "current"
+	// NFTTimerEarlier: an earlier release's text, unchanged; CelikPanel
+	// replaces it.
+	NFTTimerEarlier = "earlier"
+	// NFTTimerOwnerSafe: another text that turns off the default
+	// dependencies (the owner's own correction) and holds no After= and no
+	// line ending in a backslash (UnitMayOrderAfter); left alone, no problem.
+	NFTTimerOwnerSafe = "owner_safe"
+	// NFTTimerOwnerCycle: another text (the owner changed it) that keeps the
+	// default dependencies: left alone, and the administrator is told.
+	NFTTimerOwnerCycle = "owner_cycle"
+)
+
+// ClassifyNFTTimer says whose text the timer file holds. An empty text (an
+// empty file, or a symlink to /dev/null read through) is NFTTimerMasked.
+func ClassifyNFTTimer(text []byte) string {
+	if len(text) == 0 {
+		return NFTTimerMasked
+	}
+	s := string(text)
+	if s == NFTTimer() {
+		return NFTTimerCurrent
+	}
+	for _, earlier := range NFTTimerEarlierRenderings() {
+		if s == earlier {
+			return NFTTimerEarlier
+		}
+	}
+	if UnitTurnsOffDefaultDependencies(s) && !UnitMayOrderAfter(s) {
+		return NFTTimerOwnerSafe
+	}
+	return NFTTimerOwnerCycle
+}
+
+// UnitTurnsOffDefaultDependencies reads whether a unit file's [Unit] section
+// sets DefaultDependencies to false (the last assignment counts, as in
+// systemd). Drop-in files are not read here (UnitDefaultDependencies).
+func UnitTurnsOffDefaultDependencies(text string) bool {
+	set, off := UnitDefaultDependencies(text)
+	return set && off
+}
+
+// UnitMayOrderAfter reads whether an owner's unit text or drop-in may still
+// order the timer after something although its default dependencies are
+// off, or may be read by systemd otherwise than here (second fix round,
+// review finding 2): it holds an After= assignment (in any section, with any
+// value: an After= that names sysinit.target, or anything ordered after the
+// network, closes the cycle again), or a line ending in a backslash, which
+// systemd joins with the next line (src/shared/conf-parser.c config_parse:
+// "Description=x \" followed by "DefaultDependencies=no" is one Description
+// for systemd). Either makes the text "may close the cycle", so this can
+// fail only towards showing the line. A comment ending in a backslash counts
+// too (systemd skips it), on the same side.
+func UnitMayOrderAfter(text string) bool {
+	for _, raw := range strings.Split(text, "\n") {
+		if strings.HasSuffix(strings.TrimRight(raw, " \t\r"), "\\") {
+			return true
+		}
+		line := strings.TrimSpace(raw)
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if key, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "After" {
+			return true
+		}
+	}
+	return false
+}
+
+// UnitDefaultDependencies reads the last DefaultDependencies assignment of a
+// unit file's or a drop-in's [Unit] section: set when there is one, off when
+// it is false. A value that is not a boolean counts as on (the line rather
+// than silence; systemd would ignore it and keep the earlier value).
+func UnitDefaultDependencies(text string) (set, off bool) {
+	section := ""
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = line
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || section != "[Unit]" || strings.TrimSpace(key) != "DefaultDependencies" {
+			continue
+		}
+		set = true
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "no", "false", "0", "off", "n", "f":
+			off = true
+		default:
+			off = false
+		}
+	}
+	return set, off
+}
+
+// NFTTimerMasked: the timer file is a symlink to /dev/null or empty, which
+// systemd loads as "masked" (systemd.unit(5)): the server's owner switched
+// the guard off; it closes no cycle and is left as it is (D-022).
+const NFTTimerMasked = "masked"

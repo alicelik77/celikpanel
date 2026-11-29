@@ -1,0 +1,7 @@
+# Stand-in (ordering only): systemd 257 sysinit.target.
+[Unit]
+Description=System Initialization
+Wants=local-fs.target swap.target
+After=local-fs.target swap.target emergency.service emergency.target
+Conflicts=emergency.service emergency.target
+Before=emergency.service emergency.target

@@ -209,6 +209,14 @@ var problemKindOrder = map[string]int{
 	// alpha.150 fix round G2: the worker that moves sites into their limits
 	// has not been able to read the sites for an hour.
 	"site_auto_move_unread": 59,
+	// alpha.151: the remote database filter's timer the server's owner
+	// changed, which keeps the boot ordering cycle
+	// (database_remote_filter_timer.go).
+	"database_remote_filter_timer": 60,
+	// alpha.151 fix round: CelikPanel's earlier text the Agent could not
+	// correct, and a timer file that cannot be read.
+	"database_remote_filter_timer_uncorrected": 61,
+	"database_remote_filter_timer_unreadable":  62,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -292,6 +300,9 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// alpha.149: database users a plan's database limits did not reach
 	// (database_limits_problems.go).
 	add(p.databaseLimitsProblems(ctx), nil)
+	// alpha.151: the remote database filter's timer an owner changed
+	// (database_remote_filter_timer.go).
+	add(databaseRemoteFilterTimerProblems(), nil)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

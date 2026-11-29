@@ -1,0 +1,12 @@
+# Stand-in (ordering only): cloud-init 25.1 cloud-init-network.service as the
+# alpha.150 lab Debian 13 image carries it (a2-A-cloudinit.txt: the cycle
+# runs through systemd-networkd-wait-online.service to sysinit.target).
+[Unit]
+Description=Cloud-init: Network Stage
+DefaultDependencies=no
+Wants=cloud-init-local.service sshd-keygen.service sshd.service
+After=cloud-init-local.service systemd-networkd-wait-online.service networking.service
+Before=network-online.target sshd-keygen.service sshd.service systemd-user-sessions.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+[Install]
+WantedBy=cloud-init.target
