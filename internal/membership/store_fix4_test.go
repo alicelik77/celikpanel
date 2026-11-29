@@ -6,6 +6,8 @@ package membership
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -202,5 +204,67 @@ func TestThePartialLossMatterSaysWhatToCheck(t *testing.T) {
 	site.stripe.mu.Unlock()
 	if sent != 0 {
 		t.Fatalf("%d refunds reached the provider", sent)
+	}
+}
+
+// 3a. A paid order's page on a licence that was REMOVED says what this payment covered (its
+// term), as the refunded page's not-found case says what happened to its own time. Before the
+// fix it said "Paid." with nothing after it.
+func TestAPaidOrderOfARemovedLicenceSaysWhatItCovered(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, order := site.paidThroughThePage()
+	site.page(http.MethodPost, "action=remove&lang=en", url.Values{"id": {site.licence.ID}, "password": {"buyer-password-1234"}})
+	if len(must(site.s.Licenses(site.member))) != 0 {
+		t.Fatal("the licence was not removed")
+	}
+	for lang, want := range map[string]string{
+		"en": "Paid.</strong> This payment covered its term, " + day(order.GrantedFrom) + " – " + day(order.GrantedTo) + ".</p>",
+		"tr": "Ödendi.</strong> Bu ödeme " + day(order.GrantedFrom) + " – " + day(order.GrantedTo) + " dönemini karşıladı.</p>",
+	} {
+		if status, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang="+lang, nil); status != 200 || !strings.Contains(page, want) {
+			t.Fatalf("%s: %d %s\nwant %s", lang, status, page, want)
+		}
+	}
+}
+
+// 3b. An order's page says what the licence card of the home page says for a lapsed and for a
+// revoked licence: the refunded page's "your license ended on DATE" goes on with the card's
+// sentence (what stays running, what the member can do), and the paid page of a revoked licence
+// is the card's sentence. Before the fix the refunded page stopped at the date and the paid page
+// had a sentence of its own.
+func TestAnOrdersPageSaysWhatTheLicenceCardSays(t *testing.T) {
+	const licenceID = "0123456789abcdef0123456789abcdef"
+	const now = int64(1900000000)
+	lapsed := now - 5*86400
+	licence := License{ID: licenceID}
+	licence.Expires.Valid, licence.Expires.Int64 = true, lapsed
+	card := func(lang string, revoked bool) string {
+		p := &page{lang: lang, now: now, store: &storePage{charged: true, revoked: map[string]bool{licenceID: revoked}}}
+		var b strings.Builder
+		p.licenceStore(&b, licence)
+		return b.String()
+	}
+	words := map[string]struct{ lapsed, revoked, took string }{
+		"en": {"The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.",
+			"This license's payment was reversed; the license has ended.", "The payment went back to you and the time it bought was taken back"},
+		"tr": {"O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+			"Bu lisansın ödemesi geri alındı; lisans sona erdi.", "Ödeme size geri döndü ve aldığı süre geri alındı"},
+	}
+	for lang, w := range words {
+		// The card says these sentences.
+		if !strings.Contains(card(lang, false), w.lapsed) || !strings.Contains(card(lang, true), w.revoked) {
+			t.Fatalf("%s: the card: %s / %s", lang, card(lang, false), card(lang, true))
+		}
+		ended := map[string]string{"en": "; your license ended on " + day(lapsed) + ". ", "tr": "; lisansınız " + day(lapsed) + " tarihinde sona erdi. "}[lang]
+		refunded := Order{ID: "CPC" + licenceID + "abcdefabcdef", LicenseID: licenceID, State: OrderRefunded, AmountMinor: 9900, Currency: "USD",
+			GrantedFrom: now - 400*86400, GrantedTo: now - 35*86400, Created: now - 400*86400}
+		if got := renderOrder(lang, now, refunded, licence, storePage{}); !strings.Contains(got, htmlEscape(w.took+ended+w.lapsed)) {
+			t.Errorf("%s: the refunded page of a lapsed licence:\n%s\nwant %s", lang, got, w.took+ended+w.lapsed)
+		}
+		paid := refunded
+		paid.State = OrderPaid
+		if got := renderOrder(lang, now, paid, licence, storePage{revoked: map[string]bool{licenceID: true}}); !strings.Contains(got, "</strong> "+htmlEscape(w.revoked)+"</p>") {
+			t.Errorf("%s: the paid page of a revoked licence:\n%s\nwant %s", lang, got, w.revoked)
+		}
 	}
 }

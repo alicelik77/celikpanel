@@ -288,8 +288,9 @@ func TestAPaidOrdersPageSaysTheLicencesRealState(t *testing.T) {
 	if revoked, _, _ := other.s.LicenceRevocation(other.licence.ID); !revoked || must(other.s.GetOrder(b.ID)).State != OrderPaid {
 		t.Fatalf("the set-up: revoked %v, the later order %s", revoked, must(other.s.GetOrder(b.ID)).State)
 	}
-	expect(pageOf(other, b, "en"), []string{"Paid.</strong> This license has ended because a payment on it was reversed."}, []string{"runs until", "receives the new date"})
-	expect(pageOf(other, b, "tr"), []string{"Ödendi.</strong> Bu lisanstaki bir ödeme geri alındığı için lisans sona erdi."}, []string{"kadar geçerli", "yeni tarihi"})
+	// (Fourth fix round, 3b: the licence card's own sentence for a revoked licence.)
+	expect(pageOf(other, b, "en"), []string{"Paid.</strong> " + htmlEscape("This license's payment was reversed; the license has ended.")}, []string{"runs until", "receives the new date"})
+	expect(pageOf(other, b, "tr"), []string{"Ödendi.</strong> Bu lisansın ödemesi geri alındı; lisans sona erdi."}, []string{"kadar geçerli", "yeni tarihi"})
 }
 
 // 4. A verified notification the adapter does not read is never only a log line. (a) Each one

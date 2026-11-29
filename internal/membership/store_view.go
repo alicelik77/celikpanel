@@ -104,7 +104,7 @@ func (p *page) licenceStore(b *strings.Builder, l License) {
 		return
 	}
 	if p.store.revoked[l.ID] {
-		b.WriteString(`<p class="member-state">` + p.t("Bu lisansın ödemesi geri alındı; lisans sona erdi.", "This license's payment was reversed; the license has ended.") + `</p>`)
+		b.WriteString(`<p class="member-state">` + p.revokedState() + `</p>`)
 		return
 	}
 	if !p.store.charged {
@@ -123,8 +123,7 @@ func (p *page) licenceStore(b *strings.Builder, l License) {
 				"That server already used a trial, so the trial does not start there. Buy a year to use this license on it.") + `</p>`)
 		}
 	case end <= p.now:
-		b.WriteString(`<p class="member-state">` + p.t(day(end)+" tarihinde sona erdi. O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
-			"Ended on "+day(end)+". The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.") + `</p>`)
+		b.WriteString(`<p class="member-state">` + p.t(day(end)+" tarihinde sona erdi. ", "Ended on "+day(end)+". ") + p.lapsedState() + `</p>`)
 	case end-p.now < 30*86400:
 		left := strconv.FormatInt((end-p.now)/86400, 10)
 		if quoted && q.Locked {
@@ -243,14 +242,19 @@ func (p *page) orderPage(b *strings.Builder) {
 			}
 			switch end := l.Expires.Int64; {
 			case p.store.revoked[l.ID]:
-				next = p.t("Bu lisanstaki bir ödeme geri alındığı için lisans sona erdi.", "This license has ended because a payment on it was reversed.")
+				next = p.revokedState() // the licence card's own sentence (fourth fix round, 3b)
 			case end <= p.now:
-				next = p.t("Lisansınız "+day(end)+" tarihinde sona erdi. O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
-					"Your license ended on "+day(end)+". The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.")
+				next = p.t("Lisansınız "+day(end)+" tarihinde sona erdi. ", "Your license ended on "+day(end)+". ") + p.lapsedState()
 			default:
 				next = p.t("Lisansınız "+day(end)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
 					"Your license runs until "+day(end)+". Your server receives the new date at its next license check.")
 			}
+		}
+		if next == "" && o.GrantedFrom != 0 {
+			// The licence was removed (fourth fix round, 3a): what this payment covered, as the
+			// refunded page says what happened to its own time.
+			next = p.t("Bu ödeme "+day(o.GrantedFrom)+" – "+day(o.GrantedTo)+" dönemini karşıladı.",
+				"This payment covered its term, "+day(o.GrantedFrom)+" – "+day(o.GrantedTo)+".")
 		}
 		if p.store.termMoved {
 			next = strings.TrimSpace(next + " " + p.t("Bu lisanstaki önceki bir ödeme geri alındığı için bu ödemenin süresi öne çekildi.",
@@ -311,7 +315,8 @@ func (p *page) orderPage(b *strings.Builder) {
 		case p.store.revoked[o.LicenseID]:
 			next = p.t(tookTR+"; lisans sona erdi.", took+"; the license has ended.")
 		case ended:
-			next = p.t(tookTR+"; lisansınız "+day(end)+" tarihinde sona erdi.", took+"; your license ended on "+day(end)+".")
+			// Then the licence card's own sentence for an ended licence (fourth fix round, 3b).
+			next = p.t(tookTR+"; lisansınız "+day(end)+" tarihinde sona erdi. ", took+"; your license ended on "+day(end)+". ") + p.lapsedState()
 		case p.store.takenKnown && p.store.takenBack == 0:
 			next = p.t(tookTR+"; lisansınız "+day(end)+" tarihine kadar geçerli.", took+"; your license runs until "+day(end)+".")
 		default:
@@ -321,6 +326,19 @@ func (p *page) orderPage(b *strings.Builder) {
 	b.WriteString(`<p class="member-notice" role="status"><strong>` + state + `</strong> ` + htmlEscape(next) + `</p>` + "\n")
 	b.WriteString(after)
 	b.WriteString(`<a href="/account/">` + p.t("Lisanslarıma dön", "Back to licenses") + `</a>` + "\n")
+}
+
+// lapsedState and revokedState are the licence card's own sentences for a licence that ended
+// (what stays running, what the member can do) and for one ended because a payment was
+// reversed; an order's page says the same in those states (fourth fix round, 3b), so the two
+// places agree.
+func (p *page) lapsedState() string {
+	return p.t("O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+		"The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.")
+}
+
+func (p *page) revokedState() string {
+	return p.t("Bu lisansın ödemesi geri alındı; lisans sona erdi.", "This license's payment was reversed; the license has ended.")
 }
 
 // continueForm is "Continue to payment" for a licence's open order: the buy action returns the
