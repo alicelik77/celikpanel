@@ -46,3 +46,32 @@ func TestFreezeAndUnfreezeCommands(t *testing.T) {
 		t.Fatalf("check-db after: %d %s", code, out)
 	}
 }
+
+// 8. dispute-mode auto|ask with a reason; orders -attention and check-db say the mode. Before the fix
+// there was no such command.
+func TestDisputeModeCommand(t *testing.T) {
+	f := newFixture(t, "https://account.example")
+	env := []string{"CELIKPANEL_MEMBERSHIP_PRIVATE=" + f.dir}
+	key := " -test-signing-public-key " + hex.EncodeToString(f.public)
+	if code, _, _ := run(t, env, "migrate-store -operator test"+key, nil); code != 0 {
+		t.Fatal("migrate-store")
+	}
+	if code, out, _ := run(t, env, "check-db"+key, nil); code != 0 || !strings.Contains(out, "bank disputes: handled by itself") {
+		t.Fatalf("check-db, the default: %d %s", code, out)
+	}
+	if code, _, stderr := run(t, env, "dispute-mode maybe -operator test -reason x"+key, nil); code != 1 || !strings.Contains(stderr, "say auto or ask") {
+		t.Fatalf("dispute-mode maybe: %d %s", code, stderr)
+	}
+	if code, out, stderr := run(t, env, "dispute-mode ask -operator test -reason decide"+key, nil); code != 0 || !strings.Contains(out, "bank disputes: the operator is asked") {
+		t.Fatalf("dispute-mode ask: %d %s %s", code, out, stderr)
+	}
+	if code, out, _ := run(t, env, "orders -attention"+key, nil); code != 0 || !strings.Contains(out, "for the operator: bank disputes: the operator is asked") {
+		t.Fatalf("orders -attention: %d %s", code, out)
+	}
+	if code, out, _ := run(t, env, "check-db"+key, nil); code != 0 || !strings.Contains(out, "bank disputes: the operator is asked") {
+		t.Fatalf("check-db, ask: %d %s", code, out)
+	}
+	if code, _, stderr := run(t, env, "apply -operator test -order CPCnone -reason x"+key, nil); code != 1 || stderr == "" {
+		t.Fatalf("apply of no order: %d %s", code, stderr)
+	}
+}

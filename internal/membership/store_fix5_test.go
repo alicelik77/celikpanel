@@ -118,7 +118,7 @@ func withoutFreezeMatters(list []AttentionEntry) []AttentionEntry {
 }
 
 // fifthTables are the store's tables of version 3 (fifth round, 7).
-var fifthTables = []string{"store_disputes", "store_freezes", "store_freeze_disputes", "store_freeze_holds"}
+var fifthTables = []string{"store_disputes", "store_freezes", "store_freeze_disputes", "store_freeze_holds", "store_proposals"}
 
 func tableExists(t *testing.T, s *Service, name string) bool {
 	t.Helper()
@@ -130,7 +130,7 @@ func tableExists(t *testing.T, s *Service, name string) bool {
 }
 
 // 7. The store's version 3: a version 2 file (S2 to the fourth fix round: version 3's file without
-// its four tables) is brought to it by migrate-store, its rows kept, the step in the log; a store
+// its five tables) is brought to it by migrate-store, its rows kept, the step in the log; a store
 // of a version this program does not know is refused as "not set up" and its migration changes
 // nothing -- what an earlier head of this branch does with a version 3 file (its code refuses any
 // version but its own the same way). Before the fix the store stayed at version 2 with no place for
@@ -568,4 +568,128 @@ func TestOurOwnRefundFreezesNobody(t *testing.T) {
 			t.Fatalf("our refund froze the member: %+v", frozen)
 		}
 	})
+}
+
+// apply is the operator's `membership apply` of the order's proposal.
+func (site *fifthSite) apply(t *testing.T) (string, error) {
+	t.Helper()
+	return site.s.ApplyProposal(t.Context(), site.handler.Payments, must(LoadConfig(site.dir)), "operator:test", site.order.ID, "looked at it")
+}
+
+// 8. The switch "by itself / ask me" (the owner: "otomatik / bana sor"). In "ask", a bank's dispute
+// changes no member and no licence by itself -- not at its opening, not when it is won, not when it
+// is lost (the lost payment's reversal is not applied either); the fact is recorded and the matter
+// carries the proposed action. `apply` does exactly what "auto" would have done, each time. The mode
+// change has its audit row. Before the fix there was no such switch.
+func TestAskModeProposesAndApplyDoesWhatAutoDoes(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "the owner wants to decide"); err != nil {
+		t.Fatal(err)
+	}
+	modeLogged := false
+	for _, l := range must(site.s.Audit("store")) {
+		modeLogged = modeLogged || (l.Action == "dispute_mode" && l.Before == "auto" && l.After == "ask" && l.Why == "the owner wants to decide")
+	}
+	if !modeLogged || must(site.s.DisputeMode()) != DisputeModeAsk {
+		t.Fatal("the mode change is not in the log")
+	}
+	proposal := func() string { t.Helper(); return openMatters(t, site.s, site.order.ID)[AttentionProposal] }
+	// Open: nothing changes; proposed: freeze.
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_ask_open", "charge.dispute.created", open)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("ask: an open dispute froze the member (%s)", by)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != nil {
+			t.Fatalf("ask: a panel was refused: %v", err)
+		}
+	}
+	site.unchanged(t, "ask, open")
+	if p := proposal(); !strings.HasPrefix(p, "proposed: freeze this member (a payment was disputed: needs_response) -- membership apply") {
+		t.Fatalf("ask: the proposal: %q", p)
+	}
+	site.dispute(t, "evt_fix5_ask_open_again", "charge.dispute.updated", open) // the same plan: no new line
+	if words, err := site.apply(t); err != nil || site.frozenBy(t) != "system" || !strings.HasPrefix(words, "freeze this member") {
+		t.Fatalf("apply the freeze: %q %v (frozen by %q)", words, err, site.frozenBy(t))
+	}
+	if matters := openMatters(t, site.s, site.order.ID); matters[AttentionProposal] != "" || !strings.HasPrefix(matters[AttentionFrozen], "account frozen by itself: a payment was disputed") {
+		t.Fatalf("after apply: %q", matters)
+	}
+	// Lost: the order stays paid, the licence's end and the freeze as they are; proposed: the
+	// reversal and the freeze kept. Applied: exactly the reversal "auto" makes.
+	end := site.expires()
+	lost := disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_ask_lost", "charge.dispute.closed", lost)
+	if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderPaid || site.expires() != end || site.frozenBy(t) != "system" {
+		t.Fatalf("ask: a lost dispute changed the order (%s) or the licence", got.State)
+	}
+	if p := proposal(); !strings.HasPrefix(p, "proposed: take back the lost payment's term (reversed) and keep the member frozen (a dispute it waited for was lost)") {
+		t.Fatalf("ask: the lost dispute's proposal: %q", p)
+	}
+	if _, err := site.apply(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != site.order.PreviousExpires || site.frozenBy(t) != "system" {
+		t.Fatalf("apply the reversal: order %s, end %d want %d", got.State, site.expires(), site.order.PreviousExpires)
+	}
+	if words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]; !strings.Contains(words, "the account stays frozen") {
+		t.Fatalf("the freeze's matter after apply: %q", words)
+	}
+	applied := 0
+	for _, l := range must(site.s.Audit(site.order.ID)) {
+		if l.Action == "proposal_applied" && l.Actor == "operator:test" && l.Why == "looked at it" {
+			applied++
+		}
+	}
+	if applied != 2 {
+		t.Fatalf("%d applications in the log", applied)
+	}
+}
+
+// 8. In "ask", a won dispute lifts nothing by itself (proposed: lift); `apply` after the dispute's
+// state moved on applies nothing and says why; `attend` closes a proposal without applying; a
+// refund is applied at once as in "auto". Changing the mode changes nothing that already happened.
+func TestAskModeWonMovedOnAndRefund(t *testing.T) {
+	site := newFifthSite(t)
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_ask2_open", "charge.dispute.created", open) // auto: frozen
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	if site.frozenBy(t) != "system" {
+		t.Fatal("the mode change lifted a freeze")
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.dispute(t, "evt_fix5_ask2_won", "charge.dispute.closed", won)
+	if site.frozenBy(t) != "system" || !strings.HasPrefix(openMatters(t, site.s, site.order.ID)[AttentionProposal], "proposed: lift the freeze") {
+		t.Fatalf("ask: a won dispute: frozen by %q, %q", site.frozenBy(t), openMatters(t, site.s, site.order.ID))
+	}
+	// The provider now shows a new dispute open (no notification yet): the proposal has moved on.
+	second := disputeObject(t, "dispute-list-open.json", site.session, func(o map[string]any) { o["id"] = "du_7Ezg57T19HBe07QIp95RBoi6" })
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputeList = disputeList(t, second, won)
+	site.stripe.mu.Unlock()
+	_, err := site.apply(t)
+	if _, moved := err.(ErrMovedOn); !moved || !strings.Contains(err.Error(), "nothing was applied") || site.frozenBy(t) != "system" {
+		t.Fatalf("apply after the dispute moved on: %v (frozen by %q)", err, site.frozenBy(t))
+	}
+	if _, err := site.s.Attend("operator:test", site.order.ID, AttentionProposal, "leave it frozen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.apply(t); err == nil || !strings.Contains(err.Error(), "no proposal is open") {
+		t.Fatalf("apply after attend: %v", err)
+	}
+	// Our own refund: applied at once in "ask" too, no proposal.
+	refunds := newFifthSite(t)
+	if err := refunds.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	refunds.refundedAtStripe(refunds.session)
+	if got := must(refunds.s.GetOrder(refunds.order.ID)); got.State != OrderRefunded || refunds.expires() != refunds.order.PreviousExpires || openMatters(t, refunds.s, refunds.order.ID)[AttentionProposal] != "" {
+		t.Fatalf("ask: our refund: %s", got.State)
+	}
+	if err := refunds.s.SetDisputeMode("operator:test", DisputeModeAsk, "again"); err == nil {
+		t.Fatal("the same mode again was accepted")
+	}
 }

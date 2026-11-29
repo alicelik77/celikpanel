@@ -149,52 +149,173 @@ func (s *Service) recordDisputes(ctx context.Context, tx *sql.Tx, o *Order, prov
 	return nil
 }
 
-// disputeFreeze is the owner's rule applied to a confirmed fact, in the transaction that records
-// it: a dispute OPEN on any payment of a member freezes the member (fifth round, 1).
-func (s *Service) disputeFreeze(ctx context.Context, tx *sql.Tx, o *Order, provider, actor string, fact payment.Fact, now int64) error {
+// bankPlan is what a bank's dispute, as a confirmed fact shows it now, calls for (fifth round, 1, 2
+// and 8). It is computed once, by planBank; in the "auto" mode it is carried out in the same
+// transaction (execBank), in "ask" it is stored as the operator's proposal and nothing of the member
+// or a licence changes (propose); the operator's `apply` carries out the same plan computed again.
+type bankPlan struct {
+	reverse  string // "reversed" or "partly": the lost payment's taking-back not applied yet; "" none
+	freeze   bool   // freeze the member (a dispute open, no freeze)
+	lift     bool   // lift the system's freeze (no dispute open, none it answers lost)
+	lostNote bool   // the system's freeze stays: a dispute it answers was lost (said once)
+	status   string // the status of the dispute that freezes
+	answer   []string
+	f        *Freeze
+}
+
+// key is the plan in a fixed form: a stored proposal is applied only while the plan is the same.
+func (p bankPlan) key() string {
+	var parts []string
+	if p.reverse != "" {
+		parts = append(parts, "reverse:"+p.reverse)
+	}
+	if p.freeze {
+		parts = append(parts, "freeze")
+	}
+	if p.lift {
+		parts = append(parts, "lift")
+	}
+	if p.lostNote {
+		parts = append(parts, "keep")
+	}
+	return strings.Join(parts, ";")
+}
+
+// words is the plan in the operator's words ("" when it calls for nothing).
+func (p bankPlan) words() string {
+	var parts []string
+	if p.reverse != "" {
+		parts = append(parts, "take back the lost payment's term ("+p.reverse+")")
+	}
+	if p.freeze {
+		parts = append(parts, "freeze this member ("+FreezeDisputed+": "+p.status+")")
+	}
+	if p.lift {
+		parts = append(parts, "lift the freeze (every dispute it waited for closed in our favour)")
+	}
+	if p.lostNote {
+		parts = append(parts, "keep the member frozen (a dispute it waited for was lost)")
+	}
+	return strings.Join(parts, " and ")
+}
+
+// bankCaused says whether a fact's outcome is a bank's doing (a lost dispute's taking-back): the
+// dispute mode covers it. A payment's grant and our own refunds are applied in both modes.
+func bankCaused(fact payment.Fact) bool {
+	return fact.Outcome == payment.OutcomeReversed || (fact.Outcome == payment.OutcomePartlyRefunded && fact.DisputeLostMinor > 0)
+}
+
+// planBank computes what the fact's disputes call for, from the store as it is (the disputes are
+// recorded first; an open freeze's list of the disputes it answers is kept, in both modes).
+func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, actor string, fact payment.Fact, now int64) (bankPlan, error) {
+	var plan bankPlan
+	if bankCaused(fact) {
+		switch {
+		case fact.Outcome == payment.OutcomeReversed && o.State != OrderRefunded:
+			plan.reverse = "reversed"
+		case fact.Outcome == payment.OutcomePartlyRefunded:
+			var listed int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=? AND detail=?", o.ID, AttentionPartRefund, partialDetail(fact)).Scan(&listed); err != nil {
+				return plan, err
+			}
+			if listed == 0 {
+				plan.reverse = "partly"
+			}
+		}
+	}
 	if len(fact.Disputes) == 0 {
-		return nil
+		return plan, nil
 	}
 	if err := s.recordDisputes(ctx, tx, o, provider, actor, fact, now); err != nil {
-		return err
+		return plan, err
 	}
 	f, err := s.openFreeze(ctx, tx, o.Member)
 	if err != nil {
-		return err
+		return plan, err
 	}
 	// open: the disputes that freeze; answer: those an open freeze answers -- the open ones and the
 	// lost ones (a dispute lost in part while another is open keeps the member frozen when the other
 	// closes).
-	var open, answer []string
-	status := ""
+	open := 0
 	for _, d := range fact.Disputes {
 		// A dispute the operator's unfreeze held never freezes this member again (fifth round, 3).
 		if held, err := s.held(ctx, tx, o.Member, provider, d.ID); err != nil {
-			return err
+			return plan, err
 		} else if held {
 			continue
 		}
 		switch {
 		case payment.DisputeOpen(d.Status):
-			open, answer = append(open, d.ID), append(answer, d.ID)
-			if status == "" {
-				status = d.Status
+			open++
+			plan.answer = append(plan.answer, d.ID)
+			if plan.status == "" {
+				plan.status = d.Status
 			}
 		case d.Status == "lost":
-			answer = append(answer, d.ID)
+			plan.answer = append(plan.answer, d.ID)
 		}
 	}
-	if f == nil && len(open) > 0 {
+	if f == nil {
+		plan.freeze = open > 0
+		return plan, nil
+	}
+	// The disputes an open freeze (also the operator's) answers: every dispute of the member that is
+	// open or lost while it lasts.
+	for _, id := range plan.answer {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO store_freeze_disputes(freeze_id,provider,dispute_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", f.ID, provider, id); err != nil {
+			return plan, err
+		}
+	}
+	if open > 0 || f.ByOperator {
+		return plan, nil
+	}
+	// The end of the disputes a freeze the system made waits for (fifth round, 2). While a dispute
+	// of the member is still open the freeze stays. When none is: if none of the disputes it answers
+	// was lost (won, withdrawn, closed in our favour), it is lifted; if one was lost, in full or in
+	// part, the member stays frozen (the lost payment's reversal applied as for any lost dispute, so
+	// the records are true if the operator lifts it later). The operator's freeze is never lifted here.
+	if plan.f, err = s.openFreeze(ctx, tx, o.Member); err != nil { // its counts as they are now
+		return plan, err
+	}
+	var stillOpen int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes+
+		" AND NOT EXISTS (SELECT 1 FROM store_freeze_holds h WHERE h.member_id=d.member_id AND h.provider=d.provider AND h.dispute_id=d.dispute_id)", o.Member).Scan(&stillOpen); err != nil {
+		return plan, err
+	}
+	switch {
+	case stillOpen > 0:
+	case plan.f.Lost > 0:
+		plan.lostNote = plan.f.LostNoted == 0 // said once; a later confirmation of the loss adds nothing
+	default:
+		plan.lift = true
+	}
+	return plan, nil
+}
+
+// execBank carries out a plan in the same transaction: the lost payment's taking-back exactly as
+// before this round, the freeze, its lifting or its staying -- each in the log, and the freeze's one
+// matter saying so.
+func (s *Service) execBank(ctx context.Context, tx *sql.Tx, o *Order, provider, actor string, fact payment.Fact, plan bankPlan, now int64) error {
+	if plan.reverse != "" {
+		if err := s.applyOutcome(ctx, tx, o, actor, fact, now); err != nil {
+			return err
+		}
+	}
+	if plan.freeze {
 		result, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,order_id,at) VALUES(?,0,?,?,?,?)", o.Member, actor, FreezeDisputed, o.ID, now)
 		if err != nil {
 			return err
 		}
 		id, _ := result.LastInsertId()
-		f = &Freeze{ID: id, Member: o.Member, OrderID: o.ID, At: now}
+		for _, d := range plan.answer {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO store_freeze_disputes(freeze_id,provider,dispute_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", id, provider, d); err != nil {
+				return err
+			}
+		}
 		if err := s.audit(ctx, tx, actor, "member_frozen", memberActor(o.Member), "", "frozen by the system", FreezeDisputed+" (order "+o.ID+")"); err != nil {
 			return err
 		}
-		words, err := s.frozenWords(ctx, tx, o, status, now)
+		words, err := s.frozenWords(ctx, tx, o, plan.status, now)
 		if err != nil {
 			return err
 		}
@@ -202,72 +323,182 @@ func (s *Service) disputeFreeze(ctx context.Context, tx *sql.Tx, o *Order, provi
 			return err
 		}
 	}
-	if f == nil {
-		return nil // no freeze, and nothing open to freeze on
-	}
-	// The disputes this freeze answers (an open freeze, also the operator's, answers every dispute
-	// of the member that is open or lost while it lasts).
-	for _, id := range answer {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO store_freeze_disputes(freeze_id,provider,dispute_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", f.ID, provider, id); err != nil {
-			return err
-		}
-	}
-	if len(open) > 0 {
-		return nil
-	}
-	if f, err = s.openFreeze(ctx, tx, o.Member); err != nil { // its counts as they are now
-		return err
-	}
-	return s.disputesEnded(ctx, tx, f, actor, now)
-}
-
-// disputesEnded is the end of the disputes a freeze the system made waits for (fifth round, 2).
-// While a dispute of the member is still open the freeze stays. When none is: if none of the
-// disputes it answers was lost (won, withdrawn, closed in our favour), it is lifted by itself in
-// this transaction -- the licences are as they were, their dates unchanged; if one was lost, in full
-// or in part, the member stays frozen (the lost payment's reversal was applied as for any lost
-// dispute, so the records are true if the operator lifts it later). Either way the freeze's matter
-// says so, once, and stays for the operator. The operator's own freeze is never lifted here.
-func (s *Service) disputesEnded(ctx context.Context, tx *sql.Tx, f *Freeze, actor string, now int64) error {
-	if f == nil || f.ByOperator {
-		return nil
-	}
-	var open int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes+
-		" AND NOT EXISTS (SELECT 1 FROM store_freeze_holds h WHERE h.member_id=d.member_id AND h.provider=d.provider AND h.dispute_id=d.dispute_id)", f.Member).Scan(&open); err != nil {
-		return err
-	}
-	if open > 0 {
-		return nil
-	}
-	since := day(f.At)
-	if f.Lost > 0 {
-		if f.LostNoted != 0 {
-			return nil // said once; the daily confirmation of a lost dispute adds nothing
-		}
+	f := plan.f
+	switch {
+	case plan.lostNote:
 		if _, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lost_noted=? WHERE id=? AND lost_noted IS NULL", now, f.ID); err != nil {
 			return err
 		}
 		if err := s.audit(ctx, tx, actor, "member_stays_frozen", memberActor(f.Member), "frozen by the system", "frozen by the system", "a dispute it waited for was lost"); err != nil {
 			return err
 		}
-		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+since+": "+FreezeDisputed+"; a dispute was lost, and the lost payment's reversal was applied "+
+		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+day(f.At)+": "+FreezeDisputed+"; a dispute was lost, and the lost payment's reversal was applied "+
 			"as for any lost dispute (its own matters say what it took); the account stays frozen. You can leave it frozen; lift the freeze "+
 			"(membership unfreeze -operator NAME -email ADDRESS -reason TEXT); or, if you decide so, refund another paid term not used yet "+
 			"(membership refund -operator NAME -order ORDER -reason TEXT)")
+	case plan.lift:
+		result, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lifted=?,lifted_by=?,lift_reason=? WHERE id=? AND lifted IS NULL", now, actor, "every dispute it waited for closed in our favour", f.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return errors.New("membership: the freeze changed meanwhile")
+		}
+		if err := s.audit(ctx, tx, actor, "member_unfrozen", memberActor(f.Member), "frozen by the system", "not frozen", "every dispute it waited for closed in our favour"); err != nil {
+			return err
+		}
+		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+day(f.At)+" ("+FreezeDisputed+") and unfrozen by itself on "+day(now)+
+			": every dispute it waited for closed in our favour; the licences are as they were (dates unchanged; their time ran on)")
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lifted=?,lifted_by=?,lift_reason=? WHERE id=? AND lifted IS NULL", now, actor, "every dispute it waited for closed in our favour", f.ID)
+	return nil
+}
+
+// AttentionProposal is the operator's matter in the "ask" mode (fifth round, 8): what a bank's
+// dispute calls for, proposed; `membership apply` carries it out, `membership attend` closes it.
+const AttentionProposal = "dispute_proposal"
+
+// Dispute modes (fifth round, 8; the owner, 29 November 2026: "otomatik / bana sor anahtarı iyi
+// fikir" -- "a switch automatic / ask me is a good idea").
+const (
+	DisputeModeAuto = "auto" // the system acts by itself on what a bank does (the default)
+	DisputeModeAsk  = "ask"  // the system proposes; the operator applies or attends
+)
+
+// disputeMode is the store's setting ("auto" when it was never set).
+func disputeMode(ctx context.Context, q querier) (string, error) {
+	var mode string
+	err := q.QueryRowContext(ctx, "SELECT value FROM store_meta WHERE key='dispute_mode'").Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) || mode != DisputeModeAsk {
+		return DisputeModeAuto, nil
+	}
+	return mode, err
+}
+
+// DisputeMode is the store's dispute mode.
+func (s *Service) DisputeMode() (string, error) {
+	if !s.StoreReady() {
+		return "", ErrStoreNotReady
+	}
+	return disputeMode(context.Background(), s.db)
+}
+
+// SetDisputeMode is the operator's switch, with a reason and an audit row holding the earlier and
+// the new value. It changes nothing that already happened: proposals stay proposals, freezes stay.
+func (s *Service) SetDisputeMode(actor, mode, reason string) error {
+	if strings.TrimSpace(reason) == "" || (mode != DisputeModeAuto && mode != DisputeModeAsk) {
+		return ErrInvalidRequest
+	}
+	if !s.StoreReady() {
+		return ErrStoreNotReady
+	}
+	ctx := context.Background()
+	return s.atomic(func(tx *sql.Tx) error {
+		before, err := disputeMode(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if before == mode {
+			return errors.New("membership: bank disputes are already handled in the " + mode + " mode")
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO store_meta(key,value) VALUES('dispute_mode',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", mode); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, actor, "dispute_mode", "store", before, mode, reason)
+	})
+}
+
+// DisputeModeLine says the mode in the operator's words.
+func DisputeModeLine(mode string) string {
+	if mode == DisputeModeAsk {
+		return "bank disputes: the operator is asked (each is proposed; membership apply carries out a proposal)"
+	}
+	return "bank disputes: handled by itself (membership dispute-mode ask makes the system propose instead)"
+}
+
+// propose stores a plan as the order's proposal (the "ask" mode, or an `apply` whose plan moved on):
+// the matter says it; the same plan again changes nothing; a plan that calls for nothing closes an
+// open proposal ("moved on").
+func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor string, plan bankPlan, now int64) error {
+	var current string
+	var attention int64
+	err := tx.QueryRowContext(ctx, "SELECT a.id,COALESCE(p.action,'') FROM store_attention a LEFT JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? AND a.state='open'",
+		o.ID, AttentionProposal).Scan(&attention, &current)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	key := plan.key()
+	switch {
+	case key == current:
+		return nil
+	case key == "":
+		if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, "the dispute moved on: nothing to propose now"); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, actor, "proposal_withdrawn", o.ID, current, "", "the dispute moved on")
+	}
+	if err := s.openAttention(ctx, tx, o.ID, actor, AttentionProposal, "proposed: "+plan.words()+
+		" -- membership apply -operator NAME -order "+o.ID+" -reason TEXT carries it out (checked again with the provider first); membership attend closes it without applying"); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM store_attention WHERE order_id=? AND kind=? AND state='open'", o.ID, AttentionProposal).Scan(&attention); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO store_proposals(attention_id,order_id,action,updated) VALUES(?,?,?,?) ON CONFLICT(attention_id) DO UPDATE SET action=excluded.action,updated=excluded.updated",
+		attention, o.ID, key, now); err != nil {
+		return err
+	}
+	return s.audit(ctx, tx, actor, "proposed", o.ID, current, key, plan.words())
+}
+
+// ErrMovedOn: the operator's `apply` found the dispute's state moved on since the proposal; nothing
+// was applied, and the matter now says what the current facts call for.
+type ErrMovedOn struct{ Now string }
+
+func (e ErrMovedOn) Error() string {
+	if e.Now == "" {
+		return "the dispute's state has moved on since the proposal: nothing is to be done now; nothing was applied"
+	}
+	return "the dispute's state has moved on since the proposal: it now calls for: " + e.Now + "; nothing was applied (the matter says the new proposal)"
+}
+
+// ApplyProposal is the operator's `apply` (fifth round, 8): the order's open proposal, carried out
+// exactly as the "auto" mode would have done it, after the provider is asked again; if the dispute's
+// state moved on, nothing is applied and it says so. Audited with the operator's name and reason.
+func (s *Service) ApplyProposal(ctx context.Context, registry *payment.Registry, config Config, actor, orderID, reason string) (string, error) {
+	if strings.TrimSpace(reason) == "" {
+		return "", ErrInvalidRequest
+	}
+	if !s.StoreReady() {
+		return "", ErrStoreNotReady
+	}
+	o, err := s.GetOrder(orderID)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if n, _ := result.RowsAffected(); n != 1 {
-		return errors.New("membership: the freeze changed meanwhile")
+	var key string
+	if err := s.db.QueryRowContext(ctx, "SELECT p.action FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? AND a.state='open'",
+		orderID, AttentionProposal).Scan(&key); errors.Is(err, sql.ErrNoRows) {
+		return "", errors.New("membership: no proposal is open for order " + orderID)
+	} else if err != nil {
+		return "", err
 	}
-	if err := s.audit(ctx, tx, actor, "member_unfrozen", memberActor(f.Member), "frozen by the system", "not frozen", "every dispute it waited for closed in our favour"); err != nil {
-		return err
+	provider, _ := registry.WebhookProvider(o.Provider)
+	confirmer, ok := provider.(payment.Confirmer)
+	if !ok || o.ProviderRef == "" || config.PaymentProvider != o.Provider || PaymentState(registry, config) != PaymentReady {
+		return "", errors.New("membership: the payment provider cannot be asked: nothing was applied")
 	}
-	return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+since+" ("+FreezeDisputed+") and unfrozen by itself on "+day(now)+
-		": every dispute it waited for closed in our favour; the licences are as they were (dates unchanged; their time ran on)")
+	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+	if err != nil {
+		return "", errors.New("membership: the provider could not confirm the payment (" + err.Error() + "): nothing was applied")
+	}
+	switch fact.Outcome {
+	case payment.OutcomePaid, payment.OutcomeRefunded, payment.OutcomePartlyRefunded, payment.OutcomeReversed:
+	default:
+		return "", ErrMovedOn{Now: "nothing (the provider shows " + string(fact.Outcome) + ")"}
+	}
+	var applied string
+	_, err = s.applyFact(o.ID, o.Provider, actor, fact, &key, reason, &applied)
+	return applied, err
 }
 
 // freezeMatter says a freeze's news in its matter (the order whose dispute made it): the open entry

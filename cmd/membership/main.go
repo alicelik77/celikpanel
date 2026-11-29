@@ -80,15 +80,22 @@ func main() {
 		os.Exit(runMigrateStore(os.Args[2:]))
 	case "reconcile":
 		os.Exit(runReconcile(os.Args[2:]))
-	case "order", "orders", "test-account", "price", "extend", "refund", "grant", "reinstate", "attend", "freeze", "unfreeze":
+	case "order", "orders", "test-account", "price", "extend", "refund", "grant", "reinstate", "attend", "freeze", "unfreeze", "apply":
 		os.Exit(runOperator(os.Args[1], os.Args[2:]))
+	case "dispute-mode":
+		// dispute-mode auto|ask -operator NAME -reason TEXT: the mode is the first word.
+		args := os.Args[2:]
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			args = append([]string{"-mode", args[0]}, args[1:]...)
+		}
+		os.Exit(runOperator("dispute-mode", args))
 	}
 	usage()
 	os.Exit(2)
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: membership cgi | serve [-listen 127.0.0.1:8379] [-test-signing-public-key HEX] | check-db [-for-php] [-test-signing-public-key HEX] | public-key [-test-signing-public-key HEX] | migrate-store -operator NAME [-test-signing-public-key HEX] | reconcile -operator NAME | order -id ORDER | orders [-pending] [-mismatch] [-attention] | test-account -operator NAME -email ADDRESS -on|-off -reason TEXT | price -operator NAME -amount 99.00 [-from YYYY-MM-DD] -reason TEXT | extend -operator NAME -licence ID -days N -reason TEXT | refund -operator NAME -order ORDER -reason TEXT | grant -operator NAME -order ORDER -reason TEXT | reinstate -operator NAME -licence ID -reason TEXT (for a revocation applied to the wrong licence or by our fault; gives no time back) | attend -operator NAME -order ORDER [-kind KIND] -reason TEXT | freeze -operator NAME -email ADDRESS -reason TEXT (every licence of the member refused to its panel; nothing bought or renewed) | unfreeze -operator NAME -email ADDRESS -reason TEXT (lifts any freeze; the disputes open now never freeze this member again) (each also [-test-signing-public-key HEX])")
+	fmt.Fprintln(os.Stderr, "usage: membership cgi | serve [-listen 127.0.0.1:8379] [-test-signing-public-key HEX] | check-db [-for-php] [-test-signing-public-key HEX] | public-key [-test-signing-public-key HEX] | migrate-store -operator NAME [-test-signing-public-key HEX] | reconcile -operator NAME | order -id ORDER | orders [-pending] [-mismatch] [-attention] | test-account -operator NAME -email ADDRESS -on|-off -reason TEXT | price -operator NAME -amount 99.00 [-from YYYY-MM-DD] -reason TEXT | extend -operator NAME -licence ID -days N -reason TEXT | refund -operator NAME -order ORDER -reason TEXT | grant -operator NAME -order ORDER -reason TEXT | reinstate -operator NAME -licence ID -reason TEXT (for a revocation applied to the wrong licence or by our fault; gives no time back) | attend -operator NAME -order ORDER [-kind KIND] -reason TEXT | freeze -operator NAME -email ADDRESS -reason TEXT (every licence of the member refused to its panel; nothing bought or renewed) | unfreeze -operator NAME -email ADDRESS -reason TEXT (lifts any freeze; the disputes open now never freeze this member again) | dispute-mode auto|ask -operator NAME -reason TEXT (auto: the system acts by itself on a bank dispute; ask: it proposes) | apply -operator NAME -order ORDER -reason TEXT (carries out the order's proposal, checked again with the provider first) (each also [-test-signing-public-key HEX])")
 }
 
 // privateDir is named explicitly, never derived from where the program sits: a guess
@@ -387,6 +394,7 @@ func runOperator(command string, args []string) int {
 	licence := flags.String("licence", "", "the licence id")
 	days := flags.Int("days", 0, "days to add")
 	kind := flags.String("kind", "", "attend: only this kind of matter (default: all of the order's)")
+	mode := flags.String("mode", "", "dispute-mode: auto or ask")
 	if flags.Parse(args) != nil {
 		return 2
 	}
@@ -522,6 +530,22 @@ func runOperator(command string, args []string) int {
 			return fail(err)
 		}
 		fmt.Printf("member %d unfrozen: each panel gets its licence again at its next check; the disputes open now never freeze this member again, a new one does\n", member)
+	case "dispute-mode":
+		if err := service.SetDisputeMode(actor, *mode, *reason); err != nil {
+			if errors.Is(err, membership.ErrInvalidRequest) {
+				return fail(errors.New("say auto or ask: membership dispute-mode auto|ask -operator NAME -reason TEXT"))
+			}
+			return fail(err)
+		}
+		fmt.Println(membership.DisputeModeLine(*mode) + "; nothing that already happened changes: proposals stay proposals, freezes stay")
+	case "apply":
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		words, err := service.ApplyProposal(ctx, payment.DefaultRegistry(), config, actor, *orderID, *reason)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Printf("order %s: applied: %s\n", *orderID, words)
 	case "attend":
 		n, err := service.Attend(actor, *orderID, *kind, *reason)
 		if err != nil {
@@ -598,6 +622,9 @@ func printOrder(o membership.Order) {
 // notifications that could not be read (third fix round after the review, 4).
 func printAttention(service *membership.Service, list []membership.AttentionEntry) {
 	now := time.Now().Unix()
+	if mode, err := service.DisputeMode(); err == nil {
+		fmt.Println("for the operator: " + membership.DisputeModeLine(mode))
+	}
 	for _, a := range list {
 		fmt.Printf("for the operator: order %s (%s), %s, open %d days: %s\n", a.Order.ID, a.Order.State, a.Kind, (now-a.Opened)/86400, a.Detail)
 	}

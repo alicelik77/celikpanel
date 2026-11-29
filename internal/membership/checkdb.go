@@ -60,7 +60,9 @@ type DBReport struct {
 	Frozen, FrozenByOperator int
 	// FrozenLines say, for each, who froze and since when and why -- no member, address or id
 	// (fifth round, 3); `membership orders -attention` names the members.
-	FrozenLines              []string
+	FrozenLines []string
+	// DisputeMode is the store's setting for bank disputes (fifth round, 8): auto or ask.
+	DisputeMode              string
 	Charging                 ChargingMode
 	Payment, PaymentProvider string
 	UnknownColumns           []string
@@ -116,6 +118,9 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 		}
 		if r.StoreVersion >= 3 { // freezes exist from store version 3 (fifth round)
 			if err := db.QueryRowContext(ctx, "SELECT COUNT(*),COALESCE(SUM(by_operator),0) FROM store_freezes WHERE lifted IS NULL").Scan(&r.Frozen, &r.FrozenByOperator); err != nil {
+				return r, err
+			}
+			if r.DisputeMode, err = disputeMode(ctx, db); err != nil {
 				return r, err
 			}
 			rows, err := db.QueryContext(ctx, "SELECT by_operator,at FROM store_freezes WHERE lifted IS NULL ORDER BY at,id")
@@ -260,6 +265,7 @@ func (r DBReport) Print(w io.Writer) {
 		if r.StoreVersion >= 3 {
 			fmt.Fprintf(w, "members frozen now: %d (by the system for a disputed payment %d, by the operator %d); their licences are refused to their panels\n",
 				r.Frozen, r.Frozen-r.FrozenByOperator, r.FrozenByOperator)
+			fmt.Fprintln(w, DisputeModeLine(r.DisputeMode))
 			for _, line := range r.FrozenLines {
 				fmt.Fprintln(w, "  "+line)
 			}

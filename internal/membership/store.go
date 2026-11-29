@@ -154,6 +154,7 @@ func storeSchema() []string {
 		"CREATE TABLE IF NOT EXISTS store_freezes (\n id INTEGER PRIMARY KEY, member_id INTEGER NOT NULL REFERENCES members(id),\n by_operator INTEGER NOT NULL CHECK(by_operator IN (0,1)), actor TEXT NOT NULL, reason TEXT NOT NULL,\n order_id TEXT REFERENCES store_orders(id), at INTEGER NOT NULL, lost_noted INTEGER,\n lifted INTEGER, lifted_by TEXT, lift_reason TEXT\n)",
 		"CREATE UNIQUE INDEX IF NOT EXISTS store_freezes_open ON store_freezes(member_id) WHERE lifted IS NULL",
 		"CREATE TABLE IF NOT EXISTS store_freeze_disputes (\n freeze_id INTEGER NOT NULL REFERENCES store_freezes(id), provider TEXT NOT NULL, dispute_id TEXT NOT NULL,\n PRIMARY KEY(freeze_id, provider, dispute_id)\n)",
+		"CREATE TABLE IF NOT EXISTS store_proposals (\n attention_id INTEGER PRIMARY KEY REFERENCES store_attention(id), order_id TEXT NOT NULL REFERENCES store_orders(id),\n action TEXT NOT NULL, updated INTEGER NOT NULL\n)",
 		"CREATE TABLE IF NOT EXISTS store_freeze_holds (\n member_id INTEGER NOT NULL REFERENCES members(id), provider TEXT NOT NULL, dispute_id TEXT NOT NULL,\n freeze_id INTEGER NOT NULL REFERENCES store_freezes(id), at INTEGER NOT NULL, actor TEXT NOT NULL,\n PRIMARY KEY(member_id, provider, dispute_id)\n)",
 	}
 }
@@ -870,11 +871,19 @@ func (s *Service) ExpireOrder(orderID, actor string, force bool) error {
 // payment id); a refunded fact ends a first year (revoked, the generation raised); a
 // mismatch marks the order for the operator and grants nothing.
 func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) (Order, error) {
+	return s.applyFact(orderID, provider, actor, fact, nil, "", nil)
+}
+
+// applyFact is ApplyFact; expect is the operator's `apply` of the stored proposal of that plan (fifth
+// round, 8): it is carried out only while the facts call for the same plan, and applied receives its
+// words.
+func (s *Service) applyFact(orderID, provider, actor string, fact payment.Fact, expect *string, reason string, applied *string) (Order, error) {
 	if !s.StoreReady() {
 		return Order{}, ErrStoreNotReady
 	}
 	ctx := context.Background()
 	var out Order
+	moved, movedOn := "", false // an `apply` whose plan moved on, and what the facts call for now
 	err := s.atomic(func(tx *sql.Tx) error {
 		o, err := s.orderTx(ctx, tx, orderID)
 		if err != nil {
@@ -965,13 +974,46 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 				return err
 			}
 		}
-		if err := s.applyOutcome(ctx, tx, &o, actor, fact, now); err != nil {
+		// A payment's grant and our own refunds (the operator's, or one made in the provider's
+		// Dashboard) are applied as before, in both dispute modes (fifth round, 4 and 8).
+		if !bankCaused(fact) {
+			if err := s.applyOutcome(ctx, tx, &o, actor, fact, now); err != nil {
+				return err
+			}
+		}
+		// What a bank's dispute calls for (the owner's rule, fifth round): computed once, then
+		// carried out in this same transaction ("auto") or stored as the operator's proposal ("ask").
+		plan, err := s.planBank(ctx, tx, &o, provider, actor, fact, now)
+		if err != nil {
 			return err
 		}
-		// The owner's rule (fifth round): a dispute open on a payment freezes its member, in this
-		// same transaction, after the payment's own outcome is applied as before.
-		return s.disputeFreeze(ctx, tx, &o, provider, actor, fact, now)
+		mode, err := disputeMode(ctx, tx)
+		if err != nil {
+			return err
+		}
+		switch {
+		case expect != nil && plan.key() != *expect:
+			moved, movedOn = plan.words(), true
+			return s.propose(ctx, tx, &o, actor, plan, now)
+		case expect != nil:
+			if err := s.execBank(ctx, tx, &o, provider, actor, fact, plan, now); err != nil {
+				return err
+			}
+			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, "applied by the operator: "+reason); err != nil {
+				return err
+			}
+			if applied != nil {
+				*applied = plan.words()
+			}
+			return s.audit(ctx, tx, actor, "proposal_applied", o.ID, *expect, "applied", reason)
+		case mode == DisputeModeAuto:
+			return s.execBank(ctx, tx, &o, provider, actor, fact, plan, now)
+		}
+		return s.propose(ctx, tx, &o, actor, plan, now)
 	})
+	if err == nil && movedOn {
+		return out, ErrMovedOn{Now: moved}
+	}
 	return out, err
 }
 
@@ -985,20 +1027,7 @@ func (s *Service) applyOutcome(ctx context.Context, tx *sql.Tx, o *Order, actor 
 		}
 		return s.grantYear(ctx, tx, o, actor, now, false)
 	case payment.OutcomePartlyRefunded:
-		detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
-		// A disputed amount "can differ, usually because of currency fluctuation or because only
-		// part of the order is disputed" (Stripe's dispute object): a whole-order dispute lost for
-		// a little less than was paid is listed here, so the operator is told what to check
-		// (fourth fix round, 2); no tolerance is applied.
-		const check = "; a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
-		switch {
-		case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
-			detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
-				strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged" + check
-		case fact.DisputeLostMinor > 0:
-			detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged" + check
-		}
-		return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, detail)
+		return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, partialDetail(fact))
 	case payment.OutcomeReversed:
 		// The dispute's matter closes with what was really taken (third fix round after the
 		// review, 1b): with a later paid year standing, that may be part of its term or nothing.
@@ -1011,6 +1040,24 @@ func (s *Service) applyOutcome(ctx context.Context, tx *sql.Tx, o *Order, actor 
 		_, err := s.completeRefund(ctx, tx, o, actor, now, WhyRefunded)
 		return err
 	}
+}
+
+// partialDetail is the operator's matter of a payment partly given or taken back.
+func partialDetail(fact payment.Fact) string {
+	detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
+	// A disputed amount "can differ, usually because of currency fluctuation or because only
+	// part of the order is disputed" (Stripe's dispute object): a whole-order dispute lost for
+	// a little less than was paid is listed here, so the operator is told what to check
+	// (fourth fix round, 2); no tolerance is applied.
+	const check = "; a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
+	switch {
+	case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
+		detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
+			strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged" + check
+	case fact.DisputeLostMinor > 0:
+		detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged" + check
+	}
+	return detail
 }
 
 // DisputeClosed says whether a dispute's status is final and leaves the payment with us (won,
