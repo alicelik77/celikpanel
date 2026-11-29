@@ -116,6 +116,18 @@ test('a proof in a same-origin /api/ answer is kept and sent; a wrong form or an
   assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
 });
 
+// The page stores only proofs of its FORM; the panel's form is pinned on the Go
+// side (signinProofPageForm in cmd/panel/signin_proof_test.go, which checks every
+// proof the server issues). The two are read from their sources here, so they
+// cannot drift apart silently.
+test('the page accepts exactly the form of proof the panel issues', () => {
+  const page = source('../src/auth/sessionProof.ts').match(/^const FORM = \/(.+)\/;$/m)?.[1];
+  const panel = source('../../cmd/panel/signin_proof_test.go').match(/^const signinProofPageForm = `([^`]+)`$/m)?.[1];
+  assert.ok(page, 'FORM is found in sessionProof.ts');
+  assert.ok(panel, 'signinProofPageForm is found in signin_proof_test.go');
+  assert.equal(page, panel, 'the page\'s FORM and the form the panel\'s test pins are the same');
+});
+
 test('a 401 never deletes the proof; this page\'s own sign-out does', async () => {
   let answer = () => problem(401, 'SIGNIN_PROOF_MISMATCH');
   const storage = memoryStorage();

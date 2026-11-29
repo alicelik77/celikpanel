@@ -15,7 +15,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -382,8 +384,39 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 	}
 }
 
+// signinProofPageForm is the only form of proof the panel's page accepts and
+// stores: FORM in web/src/auth/sessionProof.ts. A proof of another form is
+// dropped by the page, which then sends "absent" and is refused. The web test
+// (web/tests/session-proof.test.mjs) reads this line and compares it with
+// FORM, so the two cannot drift apart silently.
+const signinProofPageForm = `^[0-9a-f]{64}$`
+
+// requirePageForm: the proof has the form the page stores.
+func requirePageForm(t *testing.T, site, proof string) {
+	t.Helper()
+	if !regexp.MustCompile(signinProofPageForm).MatchString(proof) {
+		t.Fatalf("%s: the proof does not have the form the page accepts (%s), so the page would drop it", site, signinProofPageForm)
+	}
+}
+
+// Every proof the server makes has the page's form (first review, point 2);
+// issuedProof checks the same for every site that hands one out.
+func TestSigninProofHasThePagesForm(t *testing.T) {
+	f := newProofFixture(t)
+	for id, token := range f.tokens {
+		requirePageForm(t, "session "+strconv.Itoa(id), f.panel.signinProof(token))
+	}
+	for i := 0; i < 64; i++ {
+		token, err := f.panel.sessions.Create(context.Background(), signinCustomerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requirePageForm(t, "a new session", f.panel.signinProof(token))
+	}
+}
+
 // issuedProof: the answer sets the session cookie under name with a value and
-// carries exactly that session's proof, uncached.
+// carries exactly that session's proof, uncached, in the page's form.
 func issuedProof(t *testing.T, p *Panel, site string, recorder *httptest.ResponseRecorder, name string) string {
 	t.Helper()
 	var token string
@@ -398,6 +431,7 @@ func issuedProof(t *testing.T, p *Panel, site string, recorder *httptest.Respons
 	if got := recorder.Header().Values(signinProofHeader); len(got) != 1 || got[0] != p.signinProof(token) {
 		t.Fatalf("%s: the proof header is not the new session's proof", site)
 	}
+	requirePageForm(t, site, recorder.Header().Get(signinProofHeader))
 	if recorder.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%s: Cache-Control = %q", site, recorder.Header().Get("Cache-Control"))
 	}
