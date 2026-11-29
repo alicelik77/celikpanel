@@ -621,6 +621,12 @@ func (s *Service) CreateOrder(member int64, licenseID string, mode ChargingMode)
 		if !test {
 			return ErrNotATestAccount
 		}
+		// A frozen member starts no checkout (fifth round), not even on an order still open.
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			return ErrAccountFrozen
+		}
 		l, err := scanRow(tx.QueryRowContext(ctx, "SELECT "+rowColumns+" FROM licenses WHERE id=? AND member_id=? AND removed IS NULL", licenseID, member))
 		if err != nil {
 			return err
@@ -758,6 +764,11 @@ func (s *Service) QuoteFor(member int64, licenseID string) (Quote, error) {
 	}
 	if l.Revoked {
 		return Quote{}, ErrLicenseRevoked
+	}
+	if frozen, err := s.memberFrozen(ctx, s.db, member); err != nil {
+		return Quote{}, err
+	} else if frozen {
+		return Quote{}, ErrAccountFrozen // nothing is offered to buy while the member is frozen
 	}
 	return s.quote(ctx, s.db, l, s.Now(), false)
 }
@@ -954,41 +965,52 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 				return err
 			}
 		}
-		switch fact.Outcome {
-		case payment.OutcomePaid:
-			if o.State == OrderPaid || o.State == OrderRefunded || o.State == OrderMismatch {
-				return nil // granted once; a replay changes nothing
-			}
-			return s.grantYear(ctx, tx, &o, actor, now, false)
-		case payment.OutcomePartlyRefunded:
-			detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
-			// A disputed amount "can differ, usually because of currency fluctuation or because only
-			// part of the order is disputed" (Stripe's dispute object): a whole-order dispute lost for
-			// a little less than was paid is listed here, so the operator is told what to check
-			// (fourth fix round, 2); no tolerance is applied.
-			const check = "; a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
-			switch {
-			case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
-				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
-					strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged" + check
-			case fact.DisputeLostMinor > 0:
-				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged" + check
-			}
-			return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, detail)
-		case payment.OutcomeReversed:
-			// The dispute's matter closes with what was really taken (third fix round after the
-			// review, 1b): with a later paid year standing, that may be part of its term or nothing.
-			took, err := s.completeRefund(ctx, tx, &o, actor, now, WhyDisputeLost)
-			if err != nil {
-				return err
-			}
-			return s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, WhyDisputeLost+": "+took)
-		default: // refunded in full
-			_, err := s.completeRefund(ctx, tx, &o, actor, now, WhyRefunded)
+		if err := s.applyOutcome(ctx, tx, &o, actor, fact, now); err != nil {
 			return err
 		}
+		// The owner's rule (fifth round): a dispute open on a payment freezes its member, in this
+		// same transaction, after the payment's own outcome is applied as before.
+		return s.disputeFreeze(ctx, tx, &o, provider, actor, fact, now)
 	})
 	return out, err
+}
+
+// applyOutcome applies a confirmed payment fact's outcome to its order: a year granted, a partial
+// taking-back listed, a reversal or a refund completed.
+func (s *Service) applyOutcome(ctx context.Context, tx *sql.Tx, o *Order, actor string, fact payment.Fact, now int64) error {
+	switch fact.Outcome {
+	case payment.OutcomePaid:
+		if o.State == OrderPaid || o.State == OrderRefunded || o.State == OrderMismatch {
+			return nil // granted once; a replay changes nothing
+		}
+		return s.grantYear(ctx, tx, o, actor, now, false)
+	case payment.OutcomePartlyRefunded:
+		detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
+		// A disputed amount "can differ, usually because of currency fluctuation or because only
+		// part of the order is disputed" (Stripe's dispute object): a whole-order dispute lost for
+		// a little less than was paid is listed here, so the operator is told what to check
+		// (fourth fix round, 2); no tolerance is applied.
+		const check = "; a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
+		switch {
+		case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
+			detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
+				strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged" + check
+		case fact.DisputeLostMinor > 0:
+			detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged" + check
+		}
+		return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, detail)
+	case payment.OutcomeReversed:
+		// The dispute's matter closes with what was really taken (third fix round after the
+		// review, 1b): with a later paid year standing, that may be part of its term or nothing.
+		took, err := s.completeRefund(ctx, tx, o, actor, now, WhyDisputeLost)
+		if err != nil {
+			return err
+		}
+		return s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, WhyDisputeLost+": "+took)
+	default: // refunded in full
+		_, err := s.completeRefund(ctx, tx, o, actor, now, WhyRefunded)
+		return err
+	}
 }
 
 // DisputeClosed says whether a dispute's status is final and leaves the payment with us (won,

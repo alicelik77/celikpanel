@@ -365,7 +365,7 @@ func TestAVerifiedDisputeIsNeverDroppedAsAForgery(t *testing.T) {
 	if seen, _ := site.s.EventSeen("stripe", "evt_review2_dp"); !seen {
 		t.Fatal("the dp_ dispute's event was not recorded")
 	}
-	attention := must(site.s.AttentionOrders())
+	attention := withoutFreezeMatters(must(site.s.AttentionOrders()))
 	if len(attention) != 1 || attention[0].Order.ID != order.ID || attention[0].Kind != AttentionDispute {
 		t.Fatalf("the operator is not shown the dp_ dispute: %+v", attention)
 	}

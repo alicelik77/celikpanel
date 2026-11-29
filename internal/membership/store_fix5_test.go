@@ -5,9 +5,115 @@ package membership
 // Each test fails without its fix.
 
 import (
+	"net/http"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// fifthSite is a store site whose member has two licences, each bound to its server, and a paid
+// year on the first (through the pages, the trial fixture's shape).
+type fifthSite struct {
+	*storeSite
+	session string
+	order   Order
+	second  Issued
+	panels  map[string]Envelope // licence id -> the receipt its panel holds
+	servers map[string]string   // licence id -> its server
+	before  map[string]string
+}
+
+// licenceRows is every licence row as it stands: binding, address, dates, generation, key, marks.
+func licenceRows(t *testing.T, s *Service) map[string]string {
+	t.Helper()
+	rows, err := s.DB().Query("SELECT id,COALESCE(server_id,'')||'|'||COALESCE(server_ip,'')||'|'||COALESCE(activated,0)||'|'||COALESCE(expires,0)||'|'||generation||'|'||key_hash||'|'||COALESCE(removed,0)||'|'||COALESCE(revoked,0) FROM licenses")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, row string
+		if err := rows.Scan(&id, &row); err != nil {
+			t.Fatal(err)
+		}
+		out[id] = row
+	}
+	return out
+}
+
+func newFifthSite(t *testing.T) *fifthSite {
+	t.Helper()
+	site := &fifthSite{storeSite: newStoreSite(t, "test", "test"), panels: map[string]Envelope{}, servers: map[string]string{}}
+	site.session, site.order = site.paidThroughThePage()
+	site.second = must(site.s.Issue(site.member))
+	for i, l := range []Issued{site.licence, site.second} {
+		server, ip := strings.Repeat(string(rune('a'+i)), 64), []string{"8.8.8.8", "8.8.4.4"}[i]
+		site.servers[l.ID] = server
+		site.panels[l.ID] = must(site.s.Activate(l.Key, server, "host"+string(rune('a'+i))+".example.com", ip))
+	}
+	site.before = licenceRows(t, site.s)
+	return site
+}
+
+// refresh is each panel's check: its own licence, server and token.
+func (site *fifthSite) refresh(id string) error {
+	ip := "8.8.8.8"
+	if id == site.second.ID {
+		ip = "8.8.4.4"
+	}
+	_, err := site.s.Refresh(id, site.servers[id], site.panels[id].ActivationToken, ip)
+	return err
+}
+
+// unchanged: no licence row of the member changed (dates, bindings, generations, keys).
+func (site *fifthSite) unchanged(t *testing.T, when string) {
+	t.Helper()
+	after := licenceRows(t, site.s)
+	for id, was := range site.before {
+		if after[id] != was {
+			t.Fatalf("%s: a licence row changed:\n%s\n%s", when, was, after[id])
+		}
+	}
+}
+
+// dispute sets the payment's dispute list at the fake provider and sends the dispute's event.
+func (site *fifthSite) dispute(t *testing.T, eventID, kind string, objects ...map[string]any) {
+	t.Helper()
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputed, site.stripe.sessions[site.session].disputeList = true, disputeList(t, objects...)
+	site.stripe.mu.Unlock()
+	if status, body := site.event(trialDisputeEvent(t, eventID, kind, disputeList(t, objects[0])), site.webhook); status != 200 {
+		t.Fatalf("%s: %d %s", kind, status, body)
+	}
+}
+
+// frozenBy says who froze the member now ("" when not frozen).
+func (site *fifthSite) frozenBy(t *testing.T) string {
+	t.Helper()
+	f := must(site.s.MemberFreeze(site.member))
+	switch {
+	case f == nil:
+		return ""
+	case f.ByOperator:
+		return "operator"
+	}
+	return "system"
+}
+
+// withoutFreezeMatters leaves out the freeze's own matter: earlier rounds' tests of an open
+// dispute look at the dispute's matter, and an open dispute now also freezes its member (the
+// freeze's matter is this round's tests' own).
+func withoutFreezeMatters(list []AttentionEntry) []AttentionEntry {
+	var out []AttentionEntry
+	for _, a := range list {
+		if a.Kind != AttentionFrozen {
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 // fifthTables are the store's tables of version 3 (fifth round, 7).
 var fifthTables = []string{"store_disputes", "store_freezes", "store_freeze_disputes", "store_freeze_holds"}
@@ -79,4 +185,114 @@ func TestTheStoreMigratesFromVersion2(t *testing.T) {
 	if _, err := s.CreateOrder(f.member, f.licence.ID, ChargingTest); err != ErrStoreNotReady {
 		t.Fatalf("an order on a store of another version: %v", err)
 	}
+}
+
+// 1. A bank dispute freezes the MEMBER by itself, in the transaction that records the confirmed
+// fact (the trial's open dispute): both licences are refused to their panels (refresh:
+// invalid_activation; activation: invalid_license), no checkout or renewal starts, nothing of the
+// licences changes, the log has the freeze and the operator has ONE matter -- also after the same
+// notification again and a second dispute. Before the fix the open dispute changed nothing for the
+// member ("while it is open the licence runs").
+func TestAnOpenDisputeFreezesTheMember(t *testing.T) {
+	site := newFifthSite(t)
+	for id := range site.panels {
+		if err := site.refresh(id); err != nil {
+			t.Fatalf("before the dispute: %v", err)
+		}
+	}
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_open", "charge.dispute.created", open)
+	if by := site.frozenBy(t); by != "system" {
+		t.Fatalf("frozen by %q", by)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != ErrInvalidActivation {
+			t.Fatalf("a frozen member's panel refreshed: %v", err)
+		}
+	}
+	if _, err := site.s.Activate(site.second.Key, site.servers[site.second.ID], "hostb.example.com", "8.8.4.4"); err != ErrInvalidLicense {
+		t.Fatalf("a frozen member's licence activated: %v", err)
+	}
+	// No checkout, no renewal, nothing offered to buy.
+	posts := site.stripe.posts
+	if status, _, page := site.page(http.MethodPost, "action=buy&lang=en", url.Values{"id": {site.licence.ID}}); status != 200 || !strings.Contains(page, "Your account is frozen, so nothing can be bought or renewed now.") || site.stripe.posts != posts {
+		t.Fatalf("a frozen member's checkout: %d (%d checkouts made)\n%s", status, site.stripe.posts-posts, page)
+	}
+	if _, err := site.s.CreateOrder(site.member, site.second.ID, ChargingTest); err != ErrAccountFrozen {
+		t.Fatalf("an order of a frozen member: %v", err)
+	}
+	if _, err := site.s.QuoteFor(site.member, site.licence.ID); err != ErrAccountFrozen {
+		t.Fatalf("a quote for a frozen member: %v", err)
+	}
+	if err := site.s.Renew(site.member, site.second.ID, "buyer-password-1234"); err != ErrAccountFrozen {
+		t.Fatalf("a free renewal of a frozen member: %v", err)
+	}
+	site.unchanged(t, "frozen")
+	// The log and the operator's one matter.
+	frozenLogged := 0
+	for _, l := range must(site.s.Audit(memberActor(site.member))) {
+		if l.Action == "member_frozen" {
+			frozenLogged++
+		}
+	}
+	matters := openMatters(t, site.s, site.order.ID)
+	words := matters[AttentionFrozen]
+	if frozenLogged != 1 || !strings.HasPrefix(words, "account frozen by itself: a payment was disputed (dispute needs_response); this payment's term: ") ||
+		!strings.Contains(words, "the member has 2 licences, each refused to its panel") || matters[AttentionDispute] != "needs_response" {
+		t.Fatalf("the log (%d) and the matters: %q", frozenLogged, matters)
+	}
+	// The same notification again, and a second dispute: still one freeze and one matter.
+	site.dispute(t, "evt_fix5_open_again", "charge.dispute.updated", open)
+	second := disputeObject(t, "dispute-list-open.json", site.session, func(o map[string]any) { o["id"] = "du_7Ezg57T19HBe07QIp95RBoi6" })
+	site.dispute(t, "evt_fix5_second", "charge.dispute.created", second, open)
+	var freezes, matterRows, answers int
+	if err := site.s.DB().QueryRow("SELECT (SELECT COUNT(*) FROM store_freezes),(SELECT COUNT(*) FROM store_attention WHERE kind=?),(SELECT COUNT(*) FROM store_freeze_disputes)", AttentionFrozen).Scan(&freezes, &matterRows, &answers); err != nil ||
+		freezes != 1 || matterRows != 1 || answers != 2 {
+		t.Fatalf("freezes %d, matters %d, disputes it answers %d (%v)", freezes, matterRows, answers, err)
+	}
+	site.unchanged(t, "frozen, notified again")
+	report := must(CheckDB(filepath.Join(site.dir, "members.sqlite"), must(LoadConfig(site.dir)).SigningKey, site.s.Now()))
+	if report.Frozen != 1 || report.FrozenByOperator != 0 || !report.PHPMustNotServe() {
+		t.Fatalf("check-db: %+v", report)
+	}
+}
+
+// 1. Nothing unverified or unread freezes anybody: a thin notification, a notification in a shape
+// the adapter does not read, and an open dispute whose amount cannot be read (an unexpected state:
+// the "unconfirmed" matter) leave the member unfrozen, the panels answered and checkout open. Before
+// the fix's last part an open dispute without its amount was confirmed and would freeze.
+func TestNothingUnreadFreezesAnybody(t *testing.T) {
+	site := newFifthSite(t)
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputed, site.stripe.sessions[site.session].disputeList = true, disputeList(t, open)
+	site.stripe.mu.Unlock()
+	thin := `{"id":"evt_test_fix5thin","object":"v2.core.event","type":"v1.charge.dispute.created","livemode":false,` +
+		`"created":"2026-11-29T13:00:28.435Z","context":null,"reason":null,"related_object":{"id":"du_8Sor38U16UNf93PHy78USzhC","type":"dispute","url":"/v1/disputes/du_8Sor38U16UNf93PHy78USzhC"}}`
+	unread := strings.Replace(disputeList(t, open), `"id":"du_`, `"id":"dq_`, 1)
+	for name, body := range map[string]string{"thin": thin, "unread": trialDisputeEvent(t, "evt_fix5_unread", "charge.dispute.created", unread)} {
+		if status, answer := site.event(body, site.webhook); status != 200 {
+			t.Fatalf("%s: %d %s", name, status, answer)
+		}
+		if by := site.frozenBy(t); by != "" {
+			t.Fatalf("a %s notification froze the member", name)
+		}
+	}
+	noAmount := disputeObject(t, "dispute-list-open.json", site.session, func(o map[string]any) { delete(o, "amount") })
+	site.dispute(t, "evt_fix5_noamount", "charge.dispute.created", noAmount)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatal("a dispute whose amount cannot be read froze the member")
+	}
+	if matters := openMatters(t, site.s, site.order.ID); matters[AttentionUnconfirmed] == "" || matters[AttentionFrozen] != "" {
+		t.Fatalf("the operator's matters: %q", matters)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != nil {
+			t.Fatalf("an unfrozen member's panel: %v", err)
+		}
+	}
+	if _, err := site.s.QuoteFor(site.member, site.licence.ID); err != nil {
+		t.Fatalf("checkout of an unfrozen member: %v", err)
+	}
+	site.unchanged(t, "not frozen")
 }

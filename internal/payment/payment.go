@@ -328,13 +328,36 @@ type Fact struct {
 	// DisputeLostMinor (CelikPanel, third fix round after the review, 6) is what the payment's lost
 	// disputes took back, added up: below the paid amount the outcome is OutcomePartlyRefunded.
 	DisputeLostMinor int64
-	PaymentIntent    string
-	Subscription     string
-	Customer         string
+	// Disputes (CelikPanel, fifth round, 1) are every dispute of the payment as the provider lists
+	// it now: its id, its own status and its amount. A store freezes a member on an open one and
+	// tells one dispute from another by its id; each was read with a readable amount.
+	Disputes      []Dispute
+	PaymentIntent string
+	Subscription  string
+	Customer      string
 	// CheckoutOpen (CelikPanel, fix round after the first test-mode trial): the provider's
 	// checkout is still open and nothing arrived -- the payer has not paid (a declined card, the
 	// payer went back); it can still be paid on the same checkout. Only with OutcomeNotPaid.
 	CheckoutOpen bool
+}
+
+// Dispute is one dispute of a payment (CelikPanel, fifth round): the provider's id, its status
+// (Stripe: warning_needs_response, warning_under_review, warning_closed, needs_response,
+// under_review, won, lost, prevented) and its disputed amount in the payment's currency.
+type Dispute struct {
+	ID          string
+	Status      string
+	AmountMinor int64
+}
+
+// DisputeOpen says whether a dispute's status is not final: neither lost nor closed in our favour
+// (won, an inquiry closed, a prevented one).
+func DisputeOpen(status string) bool {
+	switch status {
+	case "", "lost", "won", "warning_closed", "prevented":
+		return false
+	}
+	return true
 }
 
 // Confirmer reads the provider's current object and checks it against the order.

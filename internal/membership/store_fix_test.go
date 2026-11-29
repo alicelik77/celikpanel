@@ -29,12 +29,14 @@ func TestALostDisputeIsApplied(t *testing.T) {
 	if must(site.s.GetOrder(order.ID)).State != OrderPaid {
 		t.Fatal("not paid")
 	}
-	// An open dispute: nothing changes, the operator sees it.
+	// An open dispute: the licence's dates do not change, the operator sees it (it also freezes the
+	// member: the fifth round's own tests).
 	site.stripe.mu.Lock()
 	site.stripe.sessions[session].disputed, site.stripe.sessions[session].dispute = true, "needs_response"
 	site.stripe.mu.Unlock()
 	clock += 86400
 	report := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	report.Attention = withoutFreezeMatters(report.Attention)
 	if revoked, _, _ := site.s.LicenceRevocation(site.licence.ID); revoked || len(report.Attention) != 1 || report.Attention[0].Kind != AttentionDispute || report.Attention[0].Detail != "needs_response" {
 		t.Fatalf("an open dispute: %+v", report.Attention)
 	}
@@ -51,7 +53,7 @@ func TestALostDisputeIsApplied(t *testing.T) {
 	// It takes back exactly the time this payment gave: the free year that was still running
 	// stays, the licence is not ended; the dispute leaves the attention list by itself.
 	if revoked, _, _ := site.s.LicenceRevocation(site.licence.ID); revoked || report.Refunded != 1 || must(site.s.GetOrder(order.ID)).State != OrderRefunded ||
-		site.expires() != freeEnd || len(report.Attention) != 0 {
+		site.expires() != freeEnd || len(withoutFreezeMatters(report.Attention)) != 0 {
 		t.Fatalf("a lost dispute: %+v, expires %d want %d", report, site.expires(), freeEnd)
 	}
 }

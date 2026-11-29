@@ -472,7 +472,7 @@ func TestTheTrialsDisputeReachesTheOperatorAndALostOneEndsTheYear(t *testing.T) 
 	if !strings.Contains(page, "Paid.") || site.expires() != anniversary(freeEnd) {
 		t.Fatalf("the return page of a disputed payment: %s", page)
 	}
-	attention := must(site.s.AttentionOrders())
+	attention := withoutFreezeMatters(must(site.s.AttentionOrders()))
 	if len(attention) != 1 || attention[0].Order.ID != order.ID || attention[0].Kind != AttentionDispute || attention[0].Detail != "needs_response" {
 		t.Fatalf("the operator is not shown the dispute: %+v", attention)
 	}
@@ -495,7 +495,7 @@ func TestTheTrialsDisputeReachesTheOperatorAndALostOneEndsTheYear(t *testing.T) 
 	if got := must(site.s.GetOrder(order.ID)); got.State != OrderRefunded || site.expires() != freeEnd {
 		t.Fatalf("a lost dispute: order %s, expires %d, want %d", got.State, site.expires(), freeEnd)
 	}
-	if attention := must(site.s.AttentionOrders()); len(attention) != 0 {
+	if attention := withoutFreezeMatters(must(site.s.AttentionOrders())); len(attention) != 0 {
 		t.Fatalf("the lost dispute stays open for the operator: %+v", attention)
 	}
 	_, _, page = site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)

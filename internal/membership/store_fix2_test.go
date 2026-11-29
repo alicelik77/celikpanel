@@ -168,7 +168,7 @@ func TestReconciliationDisputesFailuresAndOwedReceipts(t *testing.T) {
 	site.stripe.mu.Lock()
 	site.stripe.sessions[session].dispute = "won"
 	site.stripe.mu.Unlock()
-	if r := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test")); r.Confirmed != 1 || len(r.Attention) != 0 {
+	if r := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test")); r.Confirmed != 1 || len(withoutFreezeMatters(r.Attention)) != 0 {
 		t.Fatalf("a won dispute: %+v", r)
 	}
 	clock += 86400

@@ -900,6 +900,11 @@ func (s *Service) Renew(member int64, id, password string) error {
 		if err != nil {
 			return err
 		}
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			return ErrAccountFrozen // no renewal while the member is frozen (fifth round)
+		}
 		now := s.Now()
 		if !l.Expires.Valid || l.Expires.Int64 == 0 || l.Expires.Int64 > now+30*86400 {
 			return ErrRenewalNotDue
@@ -1022,6 +1027,13 @@ func (s *Service) Activate(key, server, hostname, observedIP string) (Envelope, 
 		if l.Revoked {
 			return ErrInvalidLicense // a refunded licence never binds again
 		}
+		// A frozen member's licence does not bind while the freeze lasts (fifth round); nothing of
+		// it changes.
+		if frozen, err := s.memberFrozen(ctx, tx, l.Member); err != nil {
+			return err
+		} else if frozen {
+			return ErrInvalidLicense
+		}
 		if ok, err := s.trialServer(ctx, tx, l.ID, server); err != nil {
 			return err
 		} else if !ok {
@@ -1098,6 +1110,15 @@ func (s *Service) Refresh(id, server, token, observedIP string) (Envelope, error
 			if s.tokenAhead(l, id, server, token) {
 				return ErrDatabaseBehind // a deliberate difference from PHP (which answers 400 here)
 			}
+			return ErrInvalidActivation
+		}
+		// A frozen member's licence is refused to its own panel (fifth round): invalid_activation,
+		// the explicit rejection a panel already knows (its screens close; hosted services run on).
+		// The binding, the generation and the dates stay as they are, so the same token is answered
+		// with a receipt again at the panel's first check after the freeze is lifted.
+		if frozen, err := s.memberFrozen(ctx, tx, l.Member); err != nil {
+			return err
+		} else if frozen {
 			return ErrInvalidActivation
 		}
 		if l.ServerIP.Valid && !hmac.Equal([]byte(l.ServerIP.String), []byte(ip)) {

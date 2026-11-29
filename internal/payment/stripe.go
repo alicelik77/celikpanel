@@ -831,6 +831,7 @@ type orderState struct {
 	disputeStatus string
 	// disputeLostMinor is what the lost disputes of the payment took, added up.
 	disputeLostMinor int64
+	disputes         []Dispute
 	order            string
 	license          string
 	paymentID        string
@@ -1071,6 +1072,17 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 				}
 				state.disputeLostMinor += *d.Amount
 			}
+			// CelikPanel (fifth round, 1): an open dispute freezes the member, so one whose amount
+			// cannot be read freezes nobody: the payment is an unexpected state for the operator (the
+			// store's "unconfirmed" matter), as a lost one without its amount already is.
+			if DisputeOpen(d.Status) && (d.Amount == nil || *d.Amount <= 0 || !strings.EqualFold(d.Currency, state.currency)) {
+				return orderState{}, ErrUnexpectedState
+			}
+			amount := int64(0)
+			if d.Amount != nil {
+				amount = *d.Amount
+			}
+			state.disputes = append(state.disputes, Dispute{ID: d.ID, Status: d.Status, AmountMinor: amount})
 			all = append(all, d.Status)
 			after = d.ID
 		}
@@ -1281,7 +1293,7 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 	fact := Fact{Status: state.status, Kind: state.kind, Reference: reference, Order: state.order, LicenseID: state.license,
 		PaidMinor: state.paidMinor, Currency: state.currency, RefundedMinor: state.refundedMinor, Disputed: state.disputed, DisputeStatus: state.disputeStatus,
 		PaymentID: state.paymentID, PaymentIntent: state.paymentIntent, Subscription: state.subscription, Customer: state.customer,
-		Live: state.live, CheckoutOpen: state.checkoutOpen, DisputeLostMinor: state.disputeLostMinor}
+		Live: state.live, CheckoutOpen: state.checkoutOpen, DisputeLostMinor: state.disputeLostMinor, Disputes: state.disputes}
 	mismatch := func(what string) (Fact, error) {
 		fact.Outcome, fact.Mismatch, fact.CheckoutOpen = OutcomeMismatch, what, false
 		return fact, nil
