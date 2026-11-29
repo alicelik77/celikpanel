@@ -43,11 +43,12 @@ updates installed panels, from the panel's own update screen.**
   start. On such cloud images the early start itself waits for the
   network, so the order closed a loop, and systemd breaks such a loop by
   leaving one start out. Which one varies from boot to boot:
-  - **the start of the network's setup (cloud-init) was left out:** the
-    server stayed "starting" for good. The sites' programs and scheduled
-    tasks kept running, and no service had failed. The panel, however,
-    refused its own start-up steps, the moves of sites into their limits
-    and the check for updates;
+  - **the start of the network's setup (cloud-init) was left out:** on
+    Debian 13 the server then stayed "starting" for good. The sites'
+    programs and scheduled tasks kept running, and no service had failed.
+    The panel, however, refused its own start-up steps, the moves of sites
+    into their limits and the check for updates. On Ubuntu 24.04 the
+    server finished starting all the same;
   - **or the filter's own start was left out:** the server started, but
     the database ports were without their address filter until the timer
     first ran, up to 30 seconds after the start.
@@ -77,7 +78,10 @@ updates installed panels, from the panel's own update screen.**
 - **A timer the server's owner masked stays masked.** The owner then does
   without its 30-second guard: the filter is loaded at boot by its service
   and at every change of the rules, but it is not loaded again by itself
-  after another program replaces the server's firewall rules.
+  after another program replaces the server's firewall rules. Masking the
+  timer while it runs makes systemd mark it as failed, so the system
+  reads `degraded` until
+  `sudo systemctl reset-failed celikpanel-database-remote-firewall.timer`.
 - **If CelikPanel cannot write its file** (for example on a full disk), the
   earlier text stays and CelikPanel tries again every ten minutes. After a
   failed write, or when the earlier text is still there an hour after the
@@ -88,17 +92,18 @@ updates installed panels, from the panel's own update screen.**
 
 ## If the server was restarted on alpha.150 or earlier and has not finished starting
 
-**OPEN (confirmed or removed after the lab):** such a server cannot check
-for or install the update until its start has finished. The server's
-administrator works on the server itself:
+Such a server cannot check for or install the update until its start has
+finished. This was seen on Debian 13; on Ubuntu 24.04 the lab's server
+finished starting by itself at every restart. The server's administrator
+works on the server itself:
 
 1. `systemctl is-system-running` answers `starting`.
 2. `sudo journalctl -b --no-pager | grep -e 'ordering cycle'` shows a line
    "Job <unit>/start deleted to break ordering cycle"; `<unit>` is the start
-   that was left out.
-3. Start it: `sudo systemctl start -- <unit>`. On Debian 13 the unit is
-   `cloud-init-network.service`, on Ubuntu 24.04 `cloud-init.service`. This
-   is what the boot had left to do; the server then finishes starting.
+   that was left out. On Debian 13 it is `cloud-init-network.service`.
+3. Start it: `sudo systemctl start -- <unit>`. This is what the boot had
+   left to do; in the lab the server had finished starting five seconds
+   later.
 4. In the panel, press **Check for updates** and install this release.
 
 A server that started normally on alpha.150 needs none of this: install
@@ -114,9 +119,11 @@ this release before its next restart.
   update … could not be read just now", without an **Update** button, also
   after a reload. The server's own message is still not shown on the page
   where it holds file paths.
-- **An update request that was returned keeps saying so** after a later
-  update to the same version succeeds. Before, the later success rewrote
-  the earlier request as succeeded.
+- **An update request that was returned is no longer recorded as
+  succeeded** when a later update to the same version succeeds: it stays
+  a request that failed, and the server's recovery record keeps saying
+  that the server was returned. Before, the later success rewrote the
+  earlier request as succeeded.
 - **On a server that has not finished starting,** **Check for updates**
   and **Update** now say that the server has not finished starting and
   that nothing was changed. When the boot's journal names the start that
@@ -207,6 +214,12 @@ this release before its next restart.
   whose journal service forwards to the kernel log (`ForwardToKMsg=yes`):
   the lines are then only in the kernel's log
   (`sudo dmesg | grep -e 'ordering cycle'`).
+- **A page left open across the restart of a server that has not finished
+  starting** can still show "The server is ready for the update." and an
+  enabled **Update** button above the answer that the server has not
+  finished starting. Pressing it changes nothing; a newly opened page
+  shows "Server changes are temporarily unavailable." and no enabled
+  button.
 - **The other files of the filter** (its service, its guard script and its
   rule file) are CelikPanel's own: a change of the rules writes them anew,
   and removing the last rule removes them, whatever they hold. Removing the
@@ -221,7 +234,63 @@ this release before its next restart.
 
 ## Checked in the lab
 
-**OPEN** (filled in after the lab).
+Lab check finished: one run on the pair of test servers, a Debian 13
+server (PostgreSQL 17, MariaDB 11.8) and an Ubuntu 24.04 server (MariaDB
+10.11), on 29 November 2026, between about 05:45 and 07:35 UTC. Both
+servers started on alpha.150 with one address listed for a database and
+the earlier timer text, and were updated through the panel's own update
+page to builds of this release. Throughout, an outside check tried the
+database ports every second from an address that is not listed. The
+figures below are as measured; what the lab met is in "Known limits".
+
+- **On alpha.150, before the update.** Debian 13, three restarts: two
+  left the server "starting" (the start of `cloud-init-network.service`
+  was left out), and one left out the filter's own start: the database
+  port answered the unlisted address for 22 seconds. Ubuntu 24.04, six
+  restarts: none left the server "starting"; one left out the filter's
+  own start (21 seconds), and five left out `cloud-init.service`, after
+  which the server had finished starting within about ten seconds.
+- **The way out of a half-started server** (Debian 13, on alpha.150):
+  `sudo systemctl start -- cloud-init-network.service` returned at once,
+  the server had finished starting five seconds later, and **Check for
+  updates** then offered the release.
+- **The update** took 70 to 76 seconds from the press until the page said
+  it had finished. The timer file was corrected about ten seconds after
+  the updated agent had started. Nothing was restarted, the filter's
+  rules stayed loaded as they were, and the unlisted address was not
+  answered.
+- **Restarts after the update:** seven in all on the two servers. No
+  start was left out; the filter was loaded about 3.5 to 4.3 seconds into
+  the start, before the network's service started (at about 5 to 7
+  seconds); each server had finished starting within 12 to 20 seconds.
+  Over the whole run the unlisted address was answered only in the two
+  alpha.150 restarts named above.
+- **A half-started server on this release** (Debian 13, the earlier text
+  put back by hand): the agent corrected the file about three minutes
+  into that start. **Check for updates** and **Update** said that the
+  server had not finished starting, named `cloud-init-network.service`
+  and gave the command. After the command the same page started the
+  update, which completed.
+- **A timer file changed by hand** stayed as it was on both servers, with
+  one line for the administrator; a reseller and a customer saw none. The
+  line went 16 and 38 seconds after the three lines were added. **A
+  masked timer** stayed masked on both, and a change of the rules was
+  applied. **Removing the last rule** (Debian 13) left the owner's file
+  in place, stopped and switched off.
+- **A timer file that could not be written** (made unchangeable for the
+  test, on both servers): the administrator's line appeared, and the
+  command it gives showed the cause. After the cause was removed, the
+  next try, ten minutes after the failed one, corrected the file, and
+  the line went within a minute.
+- **An update whose updater was killed** returned to the version before
+  it by itself half a minute later, on both servers. The page of the
+  browser that pressed **Update** ended by itself on "Update not
+  completed; previous version restored"; the update was started again
+  from the same browser and completed.
+- **Going back:** an update from alpha.150 to a release made to fail
+  returned to alpha.150 by itself and left the timer file untouched.
+  alpha.150's own change of the rules wrote the earlier text back over a
+  corrected file, as "Going back to alpha.150" says.
 
 ## Evidence
 

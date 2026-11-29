@@ -46,11 +46,12 @@ kendi güncelleme ekranından günceller.**
   kendisi ağı beklediği için bu sıra bir döngü oluşturuyordu; systemd de
   böyle bir döngüyü başlatmalardan birini atlayarak kırar. Hangisinin
   atlandığı açılıştan açılışa değişir:
-  - **ağın kurulumunun (cloud-init) başlatması atlanırsa** sunucu sürekli
-    "açılıyor" durumunda kalıyordu. Sitelerin programları ve zamanlanmış
-    görevleri çalışmayı sürdürdü, hiçbir hizmet hata vermedi. Ama panel
-    kendi açılış adımlarını, sitelerin sınırlarının içine taşınmasını ve
-    güncelleme denetimini reddediyordu;
+  - **ağın kurulumunun (cloud-init) başlatması atlanırsa** Debian 13'te
+    sunucu sürekli "açılıyor" durumunda kalıyordu. Sitelerin programları
+    ve zamanlanmış görevleri çalışmayı sürdürdü, hiçbir hizmet hata
+    vermedi. Ama panel kendi açılış adımlarını, sitelerin sınırlarının
+    içine taşınmasını ve güncelleme denetimini reddediyordu. Ubuntu
+    24.04'te sunucu açılışını yine de tamamladı;
   - **ya da süzgecin kendi başlatması atlanırsa** sunucu açılıyor, ama
     veritabanı portları zamanlayıcı ilk kez çalışana kadar, yani açılıştan
     sonra 30 saniyeye kadar, adres süzgeci olmadan kalıyordu.
@@ -83,7 +84,10 @@ kendi güncelleme ekranından günceller.**
   zaman 30 saniyelik korumadan vazgeçmiş olur: süzgeci açılışta hizmeti ve
   kuralların her değişikliği yükler, ama başka bir program sunucunun
   güvenlik duvarı kurallarını değiştirdiğinde süzgeç kendiliğinden yeniden
-  yüklenmez.
+  yüklenmez. Zamanlayıcı çalışırken maskelenirse systemd onu hatalı sayar;
+  sistem de
+  `sudo systemctl reset-failed celikpanel-database-remote-firewall.timer`
+  çalıştırılana kadar `degraded` görünür.
 - **CelikPanel dosyasını yazamazsa** (örneğin disk doluysa) önceki metin
   kalır ve CelikPanel on dakikada bir yeniden dener. Yazma başarısız
   olduğunda ya da ajan önceki metni bulduktan bir saat sonra metin hâlâ
@@ -94,18 +98,19 @@ kendi güncelleme ekranından günceller.**
 
 ## Sunucu alpha.150 ya da öncesinde yeniden başlatıldıysa ve açılışını tamamlamadıysa
 
-**AÇIK (laboratuvardan sonra doğrulanacak ya da çıkarılacak):** böyle bir
-sunucu, açılışı tamamlanana kadar güncellemeyi denetleyemez ve kuramaz.
+Böyle bir sunucu, açılışı tamamlanana kadar güncellemeyi denetleyemez ve
+kuramaz. Bu durum Debian 13'te görüldü; Ubuntu 24.04'te laboratuvarın
+sunucusu her yeniden başlatmada açılışını kendiliğinden tamamladı.
 Sunucunun yöneticisi sunucunun kendisinde çalışır:
 
 1. `systemctl is-system-running` komutu `starting` yanıtını verir.
 2. `sudo journalctl -b --no-pager | grep -e 'ordering cycle'` komutu
    "Job <birim>/start deleted to break ordering cycle" satırını gösterir;
-   `<birim>`, atlanan başlatmadır.
-3. Onu başlatın: `sudo systemctl start -- <birim>`. Debian 13'te birim
-   `cloud-init-network.service`, Ubuntu 24.04'te `cloud-init.service`
-   olur. Açılışın yapmadan bıraktığı iş budur; sunucu bundan sonra
-   açılışını tamamlar.
+   `<birim>`, atlanan başlatmadır. Debian 13'te bu
+   `cloud-init-network.service` olur.
+3. Onu başlatın: `sudo systemctl start -- <birim>`. Açılışın yapmadan
+   bıraktığı iş budur; laboratuvarda sunucu beş saniye sonra açılışını
+   tamamlamıştı.
 4. Panelde **Güncellemeleri denetle**'ye basın ve bu sürümü kurun.
 
 alpha.150'de olağan biçimde açılmış bir sunucunun bunlara ihtiyacı yoktur:
@@ -121,10 +126,11 @@ bu sürümü bir sonraki yeniden başlatmadan önce kurun.
   da, bir **Güncelle** düğmesi olmadan "… güncellemesinin durumu şu an
   okunamadı" demeyi sürdürebiliyordu. Sunucunun kendi iletisi, içinde dosya
   yolları geçtiğinde sayfada yine gösterilmez.
-- **Geri döndürülen bir güncelleme isteği** aynı sürüme yapılan sonraki bir
-  güncelleme başarılı olduğunda da geri döndürüldüğünü söylemeyi sürdürür.
-  Önceden sonraki başarı, önceki isteği de başarılı olarak yeniden
-  yazıyordu.
+- **Geri döndürülen bir güncelleme isteği**, aynı sürüme yapılan sonraki
+  bir güncelleme başarılı olduğunda artık başarılı olarak kaydedilmez:
+  başarısız olmuş bir istek olarak kalır, sunucunun kurtarma kaydı da
+  sunucunun geri döndürüldüğünü söylemeyi sürdürür. Önceden sonraki
+  başarı, önceki isteği de başarılı olarak yeniden yazıyordu.
 - **Açılışını tamamlamamış bir sunucuda** **Güncellemeleri denetle** ve
   **Güncelle** artık sunucunun açılışını tamamlamadığını ve hiçbir şeyin
   değişmediğini söyler. Açılışın günlüğü systemd'nin atladığı başlatmayı
@@ -222,6 +228,13 @@ bu sürümü bir sonraki yeniden başlatmadan önce kurun.
   ileten (`ForwardToKMsg=yes`) bir sunucuda durum budur: satırlar o zaman
   yalnız çekirdeğin günlüğündedir
   (`sudo dmesg | grep -e 'ordering cycle'`).
+- **Açılışını tamamlamamış bir sunucunun yeniden başlatılmasından önce
+  açık bırakılmış bir sayfa**, sunucunun açılışını tamamlamadığını
+  söyleyen yanıtın üstünde "Sunucu güncellemeye hazır." satırını ve
+  basılabilir bir **Güncelle** düğmesini göstermeyi sürdürebilir. Düğmeye
+  basmak hiçbir şeyi değiştirmez; yeni açılan bir sayfa sunucuda
+  değişikliklerin geçici olarak yapılamadığını söyler ve düğmesi
+  basılamaz.
 - **Süzgecin öbür dosyaları** (hizmeti, koruma betiği ve kural dosyası)
   CelikPanel'indir: kuralların bir değişikliği onları yeniden yazar, son
   kuralın kaldırılması da içlerinde ne olursa olsun onları kaldırır. Son
@@ -237,7 +250,67 @@ bu sürümü bir sonraki yeniden başlatmadan önce kurun.
 
 ## Laboratuvarda denenenler
 
-**AÇIK** (laboratuvardan sonra doldurulacak).
+Laboratuvar denetimi bitti: deneme sunucusu çiftinde, bir Debian 13
+sunucusunda (PostgreSQL 17, MariaDB 11.8) ve bir Ubuntu 24.04 sunucusunda
+(MariaDB 10.11), 29 Kasım 2026'da UTC yaklaşık 05:45 ile 07:35 arasında
+bir çalışma. İki sunucu da alpha.150 ile, bir veritabanı için listelenmiş
+bir adres ve önceki zamanlayıcı metniyle başladı ve panelin kendi
+güncelleme sayfasından bu sürümün derlemelerine güncellendi. Çalışma
+boyunca dışarıdan bir denetim, veritabanı portlarını listelenmemiş bir
+adresten saniyede bir denedi. Aşağıdaki sayılar ölçüldüğü gibidir;
+laboratuvarın karşılaştıkları "Bilinen sınırlar" bölümündedir.
+
+- **alpha.150'de, güncellemeden önce.** Debian 13, üç yeniden başlatma:
+  ikisi sunucuyu "açılıyor" durumunda bıraktı
+  (`cloud-init-network.service` başlatması atlandı), biri süzgecin kendi
+  başlatmasını atladı: veritabanı portu listelenmemiş adrese 22 saniye
+  boyunca yanıt verdi. Ubuntu 24.04, altı yeniden başlatma: hiçbiri
+  sunucuyu "açılıyor" durumunda bırakmadı; biri süzgecin kendi
+  başlatmasını atladı (21 saniye), beşi `cloud-init.service` başlatmasını
+  atladı ve sunucu yaklaşık on saniye içinde açılışını tamamladı.
+- **Yarı açılmış bir sunucudan çıkış yolu** (Debian 13, alpha.150'de):
+  `sudo systemctl start -- cloud-init-network.service` hemen döndü, sunucu
+  beş saniye sonra açılışını tamamlamıştı ve **Güncellemeleri denetle**
+  bundan sonra sürümü sundu.
+- **Güncelleme**, düğmeye basılmasından sayfanın bittiğini söylemesine
+  kadar 70 ile 76 saniye sürdü. Zamanlayıcı dosyası, güncellenmiş ajan
+  başladıktan yaklaşık on saniye sonra düzeltildi. Hiçbir şey yeniden
+  başlatılmadı, süzgecin kuralları olduğu gibi yüklü kaldı ve
+  listelenmemiş adrese yanıt verilmedi.
+- **Güncellemeden sonraki yeniden başlatmalar:** iki sunucuda toplam
+  yedi. Hiçbir başlatma atlanmadı; süzgeç açılışın yaklaşık 3,5 ile 4,3.
+  saniyeleri arasında, ağın hizmeti başlamadan önce (yaklaşık 5 ile 7.
+  saniyeler) yüklendi; her sunucu 12 ile 20 saniye içinde açılışını
+  tamamladı. Bütün çalışma boyunca listelenmemiş adrese yalnız yukarıda
+  anılan iki alpha.150 yeniden başlatmasında yanıt verildi.
+- **Bu sürümde yarı açılmış bir sunucu** (Debian 13, önceki metin elle
+  geri konarak): ajan dosyayı o açılışın yaklaşık üçüncü dakikasında
+  düzeltti. **Güncellemeleri denetle** ve **Güncelle** sunucunun
+  açılışını tamamlamadığını söyledi, `cloud-init-network.service` adını
+  ve komutu verdi. Komuttan sonra aynı sayfa güncellemeyi başlattı ve
+  güncelleme tamamlandı.
+- **Elle değiştirilmiş bir zamanlayıcı dosyası** iki sunucuda da olduğu
+  gibi kaldı; yönetici tek bir satır gördü, bayi ve müşteri hiçbir satır
+  görmedi. Satır, üç satır eklendikten 16 ve 38 saniye sonra kalktı.
+  **Maskelenmiş bir zamanlayıcı** iki sunucuda da maskeli kaldı ve
+  kurallardaki bir değişiklik uygulandı. **Son kuralın kaldırılması**
+  (Debian 13) sahibin dosyasını yerinde, durdurulmuş ve kapatılmış olarak
+  bıraktı.
+- **Yazılamayan bir zamanlayıcı dosyası** (deneme için değiştirilemez
+  yapıldı, iki sunucuda): yöneticinin satırı göründü, satırın verdiği
+  komut da nedeni gösterdi. Neden kaldırıldıktan sonra, başarısız
+  denemeden on dakika sonraki deneme dosyayı düzeltti ve satır bir
+  dakika içinde kalktı.
+- **Güncelleyicisi öldürülen bir güncelleme**, iki sunucuda da yarım
+  dakika sonra kendiliğinden önceki sürüme döndü. **Güncelle**'ye basan
+  tarayıcının sayfası kendiliğinden "Güncelleme tamamlanmadı; önceki
+  sürüm geri yüklendi" bildiriminde durdu; güncelleme aynı tarayıcıdan
+  yeniden başlatıldı ve tamamlandı.
+- **Geri dönmek:** alpha.150'den, başarısız olacak biçimde hazırlanmış
+  bir sürüme yapılan güncelleme kendiliğinden alpha.150'ye döndü ve
+  zamanlayıcı dosyasına dokunmadı. alpha.150'nin kendi kural değişikliği
+  ise düzeltilmiş bir dosyanın üstüne önceki metni geri yazdı;
+  "alpha.150'ye dönmek" bölümünde anlatıldığı gibi.
 
 ## Kanıt
 

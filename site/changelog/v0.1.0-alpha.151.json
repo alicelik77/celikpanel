@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-36",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:54",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:55",
         "says": "What this release does.** Within about a minute of the update's"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Sunucu sahibinin değiştirdiği bir zamanlayıcı dosyasına dokunulmaz; yönetici Şu anki sorunlar’da eklenecek üç satırı veren tek bir satır görür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:63",
         "says": "A timer file the server's owner changed is not replaced."
       }
     },
@@ -38,20 +38,20 @@
       },
       "case": "CP-2026-37",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:109",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:114",
         "says": "After an update that was not completed and was returned to the"
       }
     },
     {
       "kind": "fixed",
       "text": {
-        "en": "An update request that was returned keeps saying so after a later update to the same version succeeds.",
-        "tr": "Geri döndürülen bir güncelleme isteği, aynı sürüme yapılan sonraki bir güncelleme başarılı olduğunda da geri döndürüldüğünü söyler."
+        "en": "An update request that was returned is no longer recorded as succeeded when a later update to the same version succeeds.",
+        "tr": "Geri döndürülen bir güncelleme isteği, aynı sürüme yapılan sonraki bir güncelleme başarılı olduğunda artık başarılı olarak kaydedilmez."
       },
       "case": "CP-2026-38",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:117",
-        "says": "An update request that was returned keeps saying so"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:122",
+        "says": "An update request that was returned is no longer recorded as"
       }
     },
     {
@@ -62,7 +62,7 @@
       },
       "case": "CP-2026-39",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:120",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:127",
         "says": "On a server that has not finished starting,** **Check for updates**"
       }
     }

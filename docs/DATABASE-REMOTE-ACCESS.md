@@ -155,7 +155,8 @@ never changed (the rule is reported as a conflict).
    while the buffer still holds them. The
    server's administrator starts the unit that line names, which is what the
    boot had left to do: `sudo systemctl start cloud-init-network.service` on
-   the lab's Debian 13 (on Ubuntu 24.04 the unit is `cloud-init.service`).
+   the lab's Debian 13 (on the lab's Ubuntu 24.04 the start left out was
+   `cloud-init.service` and the boot finished by itself all the same).
    The boot then finishes and the update can be installed; it corrects the
    timer by itself. From alpha.151 on, "Check for updates" names the unit
    and the command itself.
