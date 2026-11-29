@@ -5,12 +5,19 @@ package membership
 // fixtures in internal/payment/testdata/stripe-trial1), and fails without its fix.
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
+	"mime"
+	"mime/quotedprintable"
 	"net/http"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The trial's dispute (step 14), as its fixtures name it.
@@ -337,6 +344,73 @@ func TestReconciliationMailsTheReceiptOfWhatItConfirmed(t *testing.T) {
 	}
 	if len(mails) != 1 || !strings.Contains(mails[0], order.ID) {
 		t.Fatalf("mails: %q", mails)
+	}
+}
+
+// decodedMail reads a mail as a mail program does: the headers, the subject's encoded words and
+// the quoted-printable body.
+func decodedMail(t *testing.T, raw []byte) (string, string) {
+	t.Helper()
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message.Header.Get("Content-Type") != "text/plain; charset=UTF-8" || message.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+		t.Fatalf("the mail's encoding: %v", message.Header)
+	}
+	subject, err := new(mime.WordDecoder).DecodeHeader(message.Header.Get("Subject"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(quotedprintable.NewReader(message.Body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return subject, string(body)
+}
+
+// 7. The receipt's Turkish is real Turkish (the trial's stored mails read "Odeme alindi",
+// "Siparis", "Ilk yil", "vergi faturasi degildir"): the text had lost the letters, not the mail's
+// encoding. Decoded as a mail program decodes it, the stored mail says each Turkish sentence
+// with its letters. The service's two other mails (verification, password reset) are PHP's own
+// words, written by http.php without Turkish letters; they stay byte-equal with PHP, and decode
+// to exactly those words.
+func TestTheReceiptMailIsRealTurkish(t *testing.T) {
+	var sent [][]byte
+	capture := func(_ context.Context, message []byte) error { sent = append(sent, message); return nil }
+	mailer := Mailer{Sender: "noreply@example.com", Sendmail: capture}
+	o := Order{ID: "CPC" + strings.Repeat("ab", 22), LicenseID: strings.Repeat("c", 24) + "12345678", Kind: KindFirstYear, AmountMinor: 9900, Currency: "USD",
+		GrantedFrom: time.Date(2026, 12, 28, 23, 12, 58, 0, time.UTC).Unix(), GrantedTo: time.Date(2027, 12, 28, 23, 12, 58, 0, time.UTC).Unix()}
+	subject, body := ReceiptMail(o, time.Date(2026, 11, 28, 23, 20, 5, 0, time.UTC).Unix())
+	if err := mailer.Send("buyer@example.com", subject, body); err != nil {
+		t.Fatal(err)
+	}
+	gotSubject, gotBody := decodedMail(t, sent[0])
+	if gotSubject != "CelikPanel receipt / Makbuz "+o.ID {
+		t.Fatalf("the subject: %q", gotSubject)
+	}
+	for _, sentence := range []string{"Payment received / Ödeme alındı", "Order / Sipariş: " + o.ID, "For / Ne için: First year / İlk yıl, 2026-12-28 - 2027-12-28 (UTC)",
+		"Paid on / Ödeme tarihi (UTC): 2026-11-28", "Test mode: no real money was taken. / Deneme kipi: gerçek para alınmadı.",
+		"This receipt is not a tax invoice. / Bu makbuz bir vergi faturası değildir."} {
+		if !strings.Contains(gotBody, sentence+"\r\n") {
+			t.Fatalf("the decoded receipt lacks %q:\n%s", sentence, gotBody)
+		}
+	}
+	// The other mails, decoded: PHP's words exactly (http.php).
+	handler := &Handler{Mailer: func(Config) Mailer { return mailer }}
+	send := handler.sender(Config{Origin: "https://account.example", Sender: "noreply@example.com"})
+	for purpose, want := range map[string][2]string{
+		"verify": {"CelikPanel email verification / E-posta dogrulama", "Confirm your email / E-postanizi dogrulayin:"},
+		"reset":  {"CelikPanel password reset / Parola yenileme", "Reset your password / Parolanizi yenileyin:"},
+	} {
+		if err := send("buyer@example.com", purpose, strings.Repeat("0", 64)); err != nil {
+			t.Fatal(err)
+		}
+		gotSubject, gotBody := decodedMail(t, sent[len(sent)-1])
+		if gotSubject != want[0] || !strings.Contains(gotBody, want[1]+"\r\n") ||
+			!strings.Contains(gotBody, "30 dakika gecerlidir. Istegi siz yapmadiysaniz bu e-postayi yok sayin.\r\n") {
+			t.Fatalf("%s: %q\n%s", purpose, gotSubject, gotBody)
+		}
 	}
 }
 

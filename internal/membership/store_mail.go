@@ -24,24 +24,26 @@ func (s *Service) VerifiedEmail(member int64) (string, error) {
 	return email, err
 }
 
-// ReceiptMail is the subject and body of an order's receipt (bilingual, ASCII like the
-// service's other mails).
+// ReceiptMail is the subject and body of an order's receipt, bilingual. Its Turkish is real
+// Turkish (fix round after the first test-mode trial, 7: the text had been written without
+// diacritics, like the verification and reset mails ported from PHP, whose words stay PHP's).
+// The mail is UTF-8 with a quoted-printable body (Mailer.message), so nothing is lost on the way.
 func ReceiptMail(o Order, paidAt int64) (string, string) {
-	what := "First year / Ilk yil"
+	what := "First year / İlk yıl"
 	if o.Kind == KindRenewal {
 		what = "Renewal / Yenileme"
 	}
 	var b strings.Builder
-	b.WriteString("CelikPanel\n\nPayment received / Odeme alindi\n\n")
-	b.WriteString("Order / Siparis: " + o.ID + "\n")
+	b.WriteString("CelikPanel\n\nPayment received / Ödeme alındı\n\n")
+	b.WriteString("Order / Sipariş: " + o.ID + "\n")
 	b.WriteString("Amount / Tutar: " + money(o.AmountMinor, o.Currency) + "\n")
 	b.WriteString("License / Lisans: ..." + o.LicenseID[len(o.LicenseID)-8:] + "\n")
-	b.WriteString("For / Ne icin: " + what + ", " + day(o.GrantedFrom) + " - " + day(o.GrantedTo) + " (UTC)\n")
-	b.WriteString("Paid on / Odeme tarihi (UTC): " + day(paidAt) + "\n\n")
+	b.WriteString("For / Ne için: " + what + ", " + day(o.GrantedFrom) + " - " + day(o.GrantedTo) + " (UTC)\n")
+	b.WriteString("Paid on / Ödeme tarihi (UTC): " + day(paidAt) + "\n\n")
 	if !o.Live {
-		b.WriteString("Test mode: no real money was taken. / Deneme kipi: gercek para alinmadi.\n")
+		b.WriteString("Test mode: no real money was taken. / Deneme kipi: gerçek para alınmadı.\n")
 	}
-	b.WriteString("This receipt is not a tax invoice. / Bu makbuz bir vergi faturasi degildir.\n")
+	b.WriteString("This receipt is not a tax invoice. / Bu makbuz bir vergi faturası değildir.\n")
 	return "CelikPanel receipt / Makbuz " + o.ID, b.String()
 }
 
