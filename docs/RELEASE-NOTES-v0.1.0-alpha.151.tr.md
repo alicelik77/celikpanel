@@ -75,8 +75,10 @@ kendi güncelleme ekranından günceller.**
   ```
 
   ardından `sudo systemctl daemon-reload` çalıştırılır. Satır değişiklikten
-  sonra bir dakika içinde kalkar. Sırasını sahibin zaten düzelttiği bir
-  dosya satır göstermez.
+  sonra bir dakika içinde kalkar. Sahibin zaten düzelttiği bir dosya satır
+  göstermez: varsayılan bağımlılıkları kapatan, hiçbir `After=` satırı ve
+  ters eğik çizgiyle sürdürülen hiçbir satır içermeyen dosya (ek dosyaları
+  dahil).
 - **Sunucu sahibinin maskelediği bir zamanlayıcı maskeli kalır.** Sahip o
   zaman 30 saniyelik korumadan vazgeçmiş olur: süzgeci açılışta hizmeti ve
   kuralların her değişikliği yükler, ama başka bir program sunucunun
@@ -126,7 +128,8 @@ bu sürümü bir sonraki yeniden başlatmadan önce kurun.
 - **Açılışını tamamlamamış bir sunucuda** **Güncellemeleri denetle** ve
   **Güncelle** artık sunucunun açılışını tamamlamadığını ve hiçbir şeyin
   değişmediğini söyler. Açılışın günlüğü systemd'nin atladığı başlatmayı
-  gösteriyorsa yanıt onu adıyla söyler ve açılışı tamamlayan komutu verir
+  gösteriyorsa yanıt onu adıyla söyler ve açılış birkaç dakika içinde
+  kendiliğinden tamamlanmazsa çalıştırılacak komutu verir
   (`sudo systemctl start -- <birim>`). Önceden sayfa "Bu kurulumda imzalı
   güncelleme güveni kullanılamıyor" diyordu.
 - Bu düzeltmeler bu sürümün sayfasında ve ajanındadır: alpha.151 ya da
@@ -206,13 +209,19 @@ bu sürümü bir sonraki yeniden başlatmadan önce kurun.
 - **Sahibin zamanlayıcısının denetimi neyi okur.** Zamanlayıcı dosyasını ve
   kendi klasöründeki
   `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/` ek
-  dosyaları (`*.conf`) okur. `/run/systemd/system`,
+  dosyaları (`*.conf`) okur; systemd'nin adının başlangıçları için okuduğu
+  klasörlerdekileri de okur (`/etc/systemd/system` içinde
+  `celikpanel-database-remote-.timer.d/`, `celikpanel-database-.timer.d/`,
+  `celikpanel-.timer.d/`). `/run/systemd/system`,
   `/usr/lib/systemd/system` altındaki ek dosyaları ve bütün zamanlayıcılar
   için olan klasörü (`timer.d/`) okumaz. Okunamayan bir ek dosya satırı
   gösterir.
 - **Günlüğü açılışın satırlarını tutmayan bir sunucu**, açılışını
   tamamlamadığını söyleyen sade yanıtı yine alır; ama atlanan başlatmanın
-  adı ve komut o yanıtta yer almaz.
+  adı ve komut o yanıtta yer almaz. Günlük hizmeti çekirdek günlüğüne
+  ileten (`ForwardToKMsg=yes`) bir sunucuda durum budur: satırlar o zaman
+  yalnız çekirdeğin günlüğündedir
+  (`sudo dmesg | grep -e 'ordering cycle'`).
 - **Süzgecin öbür dosyaları** (hizmeti, koruma betiği ve kural dosyası)
   CelikPanel'indir: kuralların bir değişikliği onları yeniden yazar, son
   kuralın kaldırılması da içlerinde ne olursa olsun onları kaldırır. Son

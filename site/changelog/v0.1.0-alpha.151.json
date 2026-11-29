@@ -38,7 +38,7 @@
       },
       "case": "CP-2026-37",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:107",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:109",
         "says": "After an update that was not completed and was returned to the"
       }
     },
@@ -50,7 +50,7 @@
       },
       "case": "CP-2026-38",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:115",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:117",
         "says": "An update request that was returned keeps saying so"
       }
     },
@@ -62,7 +62,7 @@
       },
       "case": "CP-2026-39",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:118",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:120",
         "says": "On a server that has not finished starting,** **Check for updates**"
       }
     }

@@ -71,7 +71,9 @@ updates installed panels, from the panel's own update screen.**
   ```
 
   then `sudo systemctl daemon-reload`. The line goes within a minute of
-  the change. A file whose order the owner already corrected gives no line.
+  the change. A file the owner already corrected gives no line: one that
+  turns the default dependencies off and has no `After=` line and no line
+  continued with a backslash, its drop-in files included.
 - **A timer the server's owner masked stays masked.** The owner then does
   without its 30-second guard: the filter is loaded at boot by its service
   and at every change of the rules, but it is not loaded again by itself
@@ -118,8 +120,9 @@ this release before its next restart.
 - **On a server that has not finished starting,** **Check for updates**
   and **Update** now say that the server has not finished starting and
   that nothing was changed. When the boot's journal names the start that
-  systemd left out, the answer names it and gives the command that lets
-  the boot finish (`sudo systemctl start -- <unit>`). Before, the page said
+  systemd left out, the answer names it and gives the command to run if
+  the boot has not finished by itself within a few minutes
+  (`sudo systemctl start -- <unit>`). Before, the page said
   "Signed-update trust is unavailable for this installation".
 - These corrections are in the page and the agent of this release: they
   hold for updates started on a server that runs alpha.151 or later. The
@@ -191,13 +194,19 @@ this release before its next restart.
 
 - **What the check of an owner's timer reads.** It reads the timer file
   and the drop-ins (`*.conf`) in its own folder
-  `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/`. It
+  `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/` and in
+  the folders systemd reads for the beginnings of its name
+  (`celikpanel-database-remote-.timer.d/`, `celikpanel-database-.timer.d/`,
+  `celikpanel-.timer.d/` in `/etc/systemd/system`). It
   does not read drop-ins under `/run/systemd/system`,
   `/usr/lib/systemd/system` or the folder for every timer (`timer.d/`). A
   drop-in that cannot be read gives the line.
 - **A server whose journal does not keep the boot's lines** still gets the
   plain answer that it has not finished starting, without the name of the
-  start that was left out and without the command.
+  start that was left out and without the command. This is so on a server
+  whose journal service forwards to the kernel log (`ForwardToKMsg=yes`):
+  the lines are then only in the kernel's log
+  (`sudo dmesg | grep -e 'ordering cycle'`).
 - **The other files of the filter** (its service, its guard script and its
   rule file) are CelikPanel's own: a change of the rules writes them anew,
   and removing the last rule removes them, whatever they hold. Removing the

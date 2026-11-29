@@ -783,7 +783,7 @@
           "says": "The browser that started an update may not show how it failed."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:107",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:109",
           "says": "After an update that was not completed and was returned to the"
         }
       ]
@@ -799,7 +799,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:115",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:117",
           "says": "An update request that was returned keeps saying so"
         }
       ]
@@ -815,7 +815,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:118",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:120",
           "says": "On a server that has not finished starting,** **Check for updates**"
         }
       ]
