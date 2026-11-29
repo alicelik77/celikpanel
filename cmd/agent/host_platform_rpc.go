@@ -55,13 +55,43 @@ var hostBootCycleUnits = readHostBootCycleUnits
 // hostBootCycleJournalLimit bounds what is read of the journal.
 const hostBootCycleJournalLimit = 256 << 10
 
+// hostBootCycleJournalArgs select the service manager's own warnings and
+// errors of this boot, wherever journald stored them (alpha.151 fix round,
+// review finding 1). The boot transaction, and so its "Found ordering
+// cycle" and "Job <unit>/start deleted to break ordering cycle" lines
+// (src/core/transaction.c, LOG_WARNING and LOG_ERR), is computed before
+// journald runs; PID 1 then logs to /dev/kmsg (src/core/manager.c
+// manager_recheck_journal; src/basic/log.c write_to_kmsg writes
+// "<prio>systemd[1]: <message>"), and journald imports those records later
+// (src/journal/journald-kmsg.c dev_kmsg_record) with _TRANSPORT=kernel,
+// SYSLOG_IDENTIFIER=systemd and SYSLOG_PID=1 parsed from that prefix and no
+// _PID field (no client context). So two groups, OR-ed by "+" and each
+// AND-ed with -p (journalctl adds the priority before the matches):
+//
+//   - _PID=1: lines PID 1 sent to journald itself once it runs. _PID is a
+//     trusted field journald takes from the sender's credentials; a client
+//     cannot set a field that begins with "_" (journald-native.c,
+//     journal_field_valid(..., false)).
+//   - _TRANSPORT=kernel SYSLOG_IDENTIFIER=systemd SYSLOG_PID=1: the kernel
+//     transport's copy of what PID 1 wrote to /dev/kmsg. _TRANSPORT is
+//     journald's own field; the identifier and pid come from the record's
+//     text, and only root can write /dev/kmsg (crw-r--r-- root), so neither
+//     an unprivileged local user nor a hosted site can put a record there.
+//     The kernel's own records have facility LOG_KERN and get
+//     SYSLOG_IDENTIFIER=kernel; journald's ForwardToKMsg copies carry the
+//     sender's real pid from its credentials, never a chosen one.
+//
+// -o cat prints the MESSAGE field, which is the same text for both
+// ("sysinit.target: Job ... deleted to break ordering cycle ...").
+var hostBootCycleJournalArgs = []string{
+	"-b", "-q", "--no-pager", "-o", "cat", "-p", "warning",
+	"_PID=1", "+", "_TRANSPORT=kernel", "SYSLOG_IDENTIFIER=systemd", "SYSLOG_PID=1",
+}
+
 func readHostBootCycleUnits() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	// Only the service manager's own warnings of this boot (PID 1): the
-	// lines "Job <unit>/start deleted to break ordering cycle starting with
-	// <unit>/start" are among them.
-	cmd := exec.CommandContext(ctx, "journalctl", "-b", "-q", "--no-pager", "-o", "cat", "_PID=1", "-p", "warning")
+	cmd := exec.CommandContext(ctx, "journalctl", hostBootCycleJournalArgs...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil

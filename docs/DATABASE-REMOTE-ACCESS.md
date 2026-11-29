@@ -118,9 +118,12 @@ never changed (the rule is reported as a conflict).
    never overwritten, and when it keeps the default dependencies the Security
    page's "Open to the outside" card and Problems now say what to add.
    A server that is already half-started for this reason (`systemctl
-   is-system-running` keeps saying `starting`; the journal of this boot,
-   `journalctl -b -p warning _PID=1`, has a line "Job <unit>/start deleted to
-   break ordering cycle") cannot check for or start the panel's update. The
+   is-system-running` keeps saying `starting`; this boot's journal has a
+   line "Job <unit>/start deleted to break ordering cycle", shown by
+   `sudo journalctl -b --no-pager | grep -e 'ordering cycle'`: systemd
+   computes the boot's order before the journal runs, so the line was written
+   to the kernel's log and is in the journal as `systemd[1]` without the
+   `_PID` field) cannot check for or start the panel's update. The
    server's administrator starts the unit that line names, which is what the
    boot had left to do: `sudo systemctl start cloud-init-network.service` on
    the lab's Debian 13 (on Ubuntu 24.04 the unit is `cloud-init.service`).

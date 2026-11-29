@@ -24,6 +24,39 @@ sysinit.target: Found dependency on sysinit.target/start
 sysinit.target: Job cloud-init-network.service/start deleted to break ordering cycle starting with sysinit.target/start
 `
 
+// labBootJournalShort is the same two lines as the lab printed them with
+// `journalctl -b` (a2-A-cloudinit.txt lines 12-13, short format): the
+// records journald imported from /dev/kmsg, written by PID 1 before journald
+// ran (_TRANSPORT=kernel, SYSLOG_IDENTIFIER=systemd, SYSLOG_PID=1, no _PID).
+// With -o cat both transports print only the MESSAGE, which is the text of
+// labBootJournal; the short format adds the time, host and "systemd[1]:".
+const labBootJournalShort = `2026-11-28T08:42:47+00:00 host1.dr.test systemd[1]: sysinit.target: Found ordering cycle on cloud-init-network.service/start
+2026-11-28T08:42:47+00:00 host1.dr.test systemd[1]: sysinit.target: Job cloud-init-network.service/start deleted to break ordering cycle starting with sysinit.target/start
+`
+
+// TestTheBootJournalIsReadWhereTheCycleLinesAre (alpha.151 fix round,
+// review finding 1): the read selects PID 1's own lines AND the kernel
+// transport's copy of what PID 1 wrote to /dev/kmsg before journald ran,
+// where the lab's lines were. The earlier `_PID=1` alone found nothing there.
+func TestTheBootJournalIsReadWhereTheCycleLinesAre(t *testing.T) {
+	want := []string{"-b", "-q", "--no-pager", "-o", "cat", "-p", "warning",
+		"_PID=1", "+", "_TRANSPORT=kernel", "SYSLOG_IDENTIFIER=systemd", "SYSLOG_PID=1"}
+	if strings.Join(hostBootCycleJournalArgs, " ") != strings.Join(want, " ") {
+		t.Fatalf("journalctl %v", hostBootCycleJournalArgs)
+	}
+	// Every match group is bound to PID 1: never an identifier alone, which
+	// any local user can set through syslog or the native protocol.
+	groups := strings.Split(strings.Join(hostBootCycleJournalArgs[7:], " "), " + ")
+	if len(groups) != 2 || groups[0] != "_PID=1" || groups[1] != "_TRANSPORT=kernel SYSLOG_IDENTIFIER=systemd SYSLOG_PID=1" {
+		t.Fatalf("match groups %q", groups)
+	}
+	for _, raw := range []string{labBootJournal, labBootJournalShort} {
+		if got := parseHostBootCycleUnits([]byte(raw)); len(got) != 1 || got[0] != "cloud-init-network.service" {
+			t.Fatalf("units %v from\n%s", got, raw)
+		}
+	}
+}
+
 func TestTheBootJournalNamesTheDeletedStartJobs(t *testing.T) {
 	if got := parseHostBootCycleUnits([]byte(labBootJournal)); len(got) != 1 || got[0] != "cloud-init-network.service" {
 		t.Fatalf("units %v", got)
