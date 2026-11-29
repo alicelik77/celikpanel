@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.151.md)
 
+> **Yayımlandı**, 29 Kasım 2026 (UTC): sürüm commit'i `361442b77`, GitHub ön sürümü 09:37:01Z, indirme portalı yaklaşık 09:41Z (dış denetim 27/27).
+
 **Açılışta bir kesintiyi ve bir güvenlik açığını kapatan, panelin
 güncelleme sayfasında da iki düzeltme getiren sürüm.** Veritabanlarına
 dışarıdan erişim açık olan sunucularda bir yeniden başlatma, sunucuyu yarı

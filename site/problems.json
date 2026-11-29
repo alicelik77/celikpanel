@@ -759,11 +759,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:39",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:41",
           "says": "What happened.** For the address filter of the database ports"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:55",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:57",
           "says": "What this release does.** Within about a minute of the update's"
         }
       ]
@@ -783,7 +783,7 @@
           "says": "The browser that started an update may not show how it failed."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:114",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:116",
           "says": "After an update that was not completed and was returned to the"
         }
       ]
@@ -799,7 +799,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:122",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:124",
           "says": "An update request that was returned is no longer recorded as"
         }
       ]
@@ -815,7 +815,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:127",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:129",
           "says": "On a server that has not finished starting,** **Check for updates**"
         }
       ]

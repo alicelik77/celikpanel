@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.151",
-  "published": "",
+  "published": "2026-11-29",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:7",
     "says": "A correction of an outage and of a security gap at boot"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-36",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:55",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:57",
         "says": "What this release does.** Within about a minute of the update's"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Sunucu sahibinin değiştirdiği bir zamanlayıcı dosyasına dokunulmaz; yönetici Şu anki sorunlar’da eklenecek üç satırı veren tek bir satır görür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:63",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:65",
         "says": "A timer file the server's owner changed is not replaced."
       }
     },
@@ -38,7 +38,7 @@
       },
       "case": "CP-2026-37",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:114",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:116",
         "says": "After an update that was not completed and was returned to the"
       }
     },
@@ -50,7 +50,7 @@
       },
       "case": "CP-2026-38",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:122",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:124",
         "says": "An update request that was returned is no longer recorded as"
       }
     },
@@ -62,7 +62,7 @@
       },
       "case": "CP-2026-39",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:127",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.151.md:129",
         "says": "On a server that has not finished starting,** **Check for updates**"
       }
     }
