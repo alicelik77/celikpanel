@@ -168,6 +168,12 @@ func (s *Service) disputeFreeze(ctx context.Context, tx *sql.Tx, o *Order, provi
 	var open, answer []string
 	status := ""
 	for _, d := range fact.Disputes {
+		// A dispute the operator's unfreeze held never freezes this member again (fifth round, 3).
+		if held, err := s.held(ctx, tx, o.Member, provider, d.ID); err != nil {
+			return err
+		} else if held {
+			continue
+		}
 		switch {
 		case payment.DisputeOpen(d.Status):
 			open, answer = append(open, d.ID), append(answer, d.ID)
@@ -227,7 +233,8 @@ func (s *Service) disputesEnded(ctx context.Context, tx *sql.Tx, f *Freeze, acto
 		return nil
 	}
 	var open int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes, f.Member).Scan(&open); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes+
+		" AND NOT EXISTS (SELECT 1 FROM store_freeze_holds h WHERE h.member_id=d.member_id AND h.provider=d.provider AND h.dispute_id=d.dispute_id)", f.Member).Scan(&open); err != nil {
 		return err
 	}
 	if open > 0 {
@@ -306,4 +313,101 @@ func frozenEmail(f Freeze) string {
 		return "member " + strconv.FormatInt(f.Member, 10)
 	}
 	return "member " + strconv.FormatInt(f.Member, 10) + " (" + f.Email + ")"
+}
+
+// held says whether the operator's unfreeze holds this dispute for this member.
+func (s *Service) held(ctx context.Context, q querier, member int64, provider, dispute string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_freeze_holds WHERE member_id=? AND provider=? AND dispute_id=?", member, provider, dispute).Scan(&n)
+	return n > 0, err
+}
+
+// FreezeByHand is the operator's freeze (fifth round, 3): the same effect as a dispute's, marked as
+// the operator's, lifted only by the operator. A member the system froze becomes the operator's.
+func (s *Service) FreezeByHand(actor, reason string, member int64) error {
+	if strings.TrimSpace(reason) == "" || member <= 0 {
+		return ErrInvalidRequest
+	}
+	if !s.StoreReady() {
+		return ErrStoreNotReady
+	}
+	ctx := context.Background()
+	return s.atomic(func(tx *sql.Tx) error {
+		f, err := s.openFreeze(ctx, tx, member)
+		if err != nil {
+			return err
+		}
+		now := s.Now()
+		switch {
+		case f != nil && f.ByOperator:
+			return errors.New("membership: this member is already frozen by the operator (since " + day(f.At) + ")")
+		case f != nil:
+			if _, err := tx.ExecContext(ctx, "UPDATE store_freezes SET by_operator=1,actor=?,reason=? WHERE id=? AND lifted IS NULL", actor, reason, f.ID); err != nil {
+				return err
+			}
+			return s.audit(ctx, tx, actor, "member_frozen", memberActor(member), "frozen by the system", "frozen by the operator", reason)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,at) VALUES(?,1,?,?,?)", member, actor, reason, now); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, actor, "member_frozen", memberActor(member), "", "frozen by the operator", reason)
+	})
+}
+
+// Unfreeze is the operator's lifting of a freeze, whoever made it (fifth round, 3). It holds: the
+// disputes of the member open at this moment, and those the freeze answered, never freeze this
+// member again (not at the daily confirmation, not at a repeated notification, not when one of
+// them is lost); a dispute with another id freezes again. The freeze's matter closes with it.
+func (s *Service) Unfreeze(actor, reason string, member int64) error {
+	if strings.TrimSpace(reason) == "" || member <= 0 {
+		return ErrInvalidRequest
+	}
+	if !s.StoreReady() {
+		return ErrStoreNotReady
+	}
+	ctx := context.Background()
+	return s.atomic(func(tx *sql.Tx) error {
+		f, err := s.openFreeze(ctx, tx, member)
+		if err != nil {
+			return err
+		}
+		if f == nil {
+			return errors.New("membership: this member is not frozen")
+		}
+		now := s.Now()
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO store_freeze_holds(member_id,provider,dispute_id,freeze_id,at,actor) "+
+			"SELECT ?,provider,dispute_id,?,?,? FROM (SELECT provider,dispute_id FROM store_freeze_disputes WHERE freeze_id=? "+
+			"UNION SELECT provider,dispute_id FROM store_disputes WHERE member_id=? AND status NOT IN "+closedDisputes+")",
+			member, f.ID, now, actor, f.ID, member); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lifted=?,lifted_by=?,lift_reason=? WHERE id=? AND lifted IS NULL", now, actor, reason, f.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return errors.New("membership: the freeze changed meanwhile")
+		}
+		who := "frozen by the system"
+		if f.ByOperator {
+			who = "frozen by the operator"
+		}
+		if err := s.audit(ctx, tx, actor, "member_unfrozen", memberActor(member), who, "not frozen", reason+" (the disputes open now never freeze this member again)"); err != nil {
+			return err
+		}
+		if f.OrderID != "" {
+			return s.closeAttention(ctx, tx, f.OrderID, actor, AttentionFrozen, "unfrozen by the operator: "+reason)
+		}
+		return nil
+	})
+}
+
+// Line is the operator's sentence about an open freeze: who froze, since when, why.
+func (f Freeze) Line() string {
+	if f.ByOperator {
+		return frozenEmail(f) + " frozen by the operator (" + strings.TrimPrefix(f.Actor, "operator:") + ") since " + day(f.At) + ": " + f.Reason +
+			"; lifted only by membership unfreeze; its licences are refused to their panels"
+	}
+	return frozenEmail(f) + " frozen by the system since " + day(f.At) + ": " + f.Reason + " (order " + f.OrderID + "; disputes it waits for: open " +
+		strconv.Itoa(f.Open) + ", lost " + strconv.Itoa(f.Lost) + "); lifted by itself when every dispute closes in our favour, or by membership unfreeze; its licences are refused to their panels"
 }

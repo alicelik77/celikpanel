@@ -80,7 +80,7 @@ func main() {
 		os.Exit(runMigrateStore(os.Args[2:]))
 	case "reconcile":
 		os.Exit(runReconcile(os.Args[2:]))
-	case "order", "orders", "test-account", "price", "extend", "refund", "grant", "reinstate", "attend":
+	case "order", "orders", "test-account", "price", "extend", "refund", "grant", "reinstate", "attend", "freeze", "unfreeze":
 		os.Exit(runOperator(os.Args[1], os.Args[2:]))
 	}
 	usage()
@@ -88,7 +88,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: membership cgi | serve [-listen 127.0.0.1:8379] [-test-signing-public-key HEX] | check-db [-for-php] [-test-signing-public-key HEX] | public-key [-test-signing-public-key HEX] | migrate-store -operator NAME [-test-signing-public-key HEX] | reconcile -operator NAME | order -id ORDER | orders [-pending] [-mismatch] [-attention] | test-account -operator NAME -email ADDRESS -on|-off -reason TEXT | price -operator NAME -amount 99.00 [-from YYYY-MM-DD] -reason TEXT | extend -operator NAME -licence ID -days N -reason TEXT | refund -operator NAME -order ORDER -reason TEXT | grant -operator NAME -order ORDER -reason TEXT | reinstate -operator NAME -licence ID -reason TEXT (for a revocation applied to the wrong licence or by our fault; gives no time back) | attend -operator NAME -order ORDER [-kind KIND] -reason TEXT (each also [-test-signing-public-key HEX])")
+	fmt.Fprintln(os.Stderr, "usage: membership cgi | serve [-listen 127.0.0.1:8379] [-test-signing-public-key HEX] | check-db [-for-php] [-test-signing-public-key HEX] | public-key [-test-signing-public-key HEX] | migrate-store -operator NAME [-test-signing-public-key HEX] | reconcile -operator NAME | order -id ORDER | orders [-pending] [-mismatch] [-attention] | test-account -operator NAME -email ADDRESS -on|-off -reason TEXT | price -operator NAME -amount 99.00 [-from YYYY-MM-DD] -reason TEXT | extend -operator NAME -licence ID -days N -reason TEXT | refund -operator NAME -order ORDER -reason TEXT | grant -operator NAME -order ORDER -reason TEXT | reinstate -operator NAME -licence ID -reason TEXT (for a revocation applied to the wrong licence or by our fault; gives no time back) | attend -operator NAME -order ORDER [-kind KIND] -reason TEXT | freeze -operator NAME -email ADDRESS -reason TEXT (every licence of the member refused to its panel; nothing bought or renewed) | unfreeze -operator NAME -email ADDRESS -reason TEXT (lifts any freeze; the disputes open now never freeze this member again) (each also [-test-signing-public-key HEX])")
 }
 
 // privateDir is named explicitly, never derived from where the program sits: a guess
@@ -506,6 +506,22 @@ func runOperator(command string, args []string) int {
 			return fail(err)
 		}
 		fmt.Printf("licence %s reinstated without the reversed year (no time is given back; a gift is extend); its server activates its key again\n", *licence)
+	case "freeze", "unfreeze":
+		member, err := service.MemberIDByEmail(*email)
+		if err != nil || member == 0 {
+			return fail(errors.New("name one member by -email"))
+		}
+		if command == "freeze" {
+			if err := service.FreezeByHand(actor, *reason, member); err != nil {
+				return fail(err)
+			}
+			fmt.Printf("member %d frozen by the operator: every licence of the member is refused to its panel and nothing can be bought or renewed until membership unfreeze; the licences' dates are unchanged and the servers keep running\n", member)
+			return 0
+		}
+		if err := service.Unfreeze(actor, *reason, member); err != nil {
+			return fail(err)
+		}
+		fmt.Printf("member %d unfrozen: each panel gets its licence again at its next check; the disputes open now never freeze this member again, a new one does\n", member)
 	case "attend":
 		n, err := service.Attend(actor, *orderID, *kind, *reason)
 		if err != nil {
@@ -584,6 +600,13 @@ func printAttention(service *membership.Service, list []membership.AttentionEntr
 	now := time.Now().Unix()
 	for _, a := range list {
 		fmt.Printf("for the operator: order %s (%s), %s, open %d days: %s\n", a.Order.ID, a.Order.State, a.Kind, (now-a.Opened)/86400, a.Detail)
+	}
+	if freezes, err := service.Freezes(); err != nil {
+		fmt.Printf("for the operator: the frozen members cannot be listed (%v)\n", err)
+	} else {
+		for _, f := range freezes {
+			fmt.Println("for the operator: " + f.Line())
+		}
 	}
 	if unread, err := service.UnreadNotifications(); err != nil {
 		fmt.Printf("for the operator: the notifications that could not be read cannot be counted (%v)\n", err)

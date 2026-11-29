@@ -58,6 +58,9 @@ type DBReport struct {
 	// Frozen (store version 3, fifth round): members frozen now, and of them those frozen by the
 	// operator's hand; the PHP service does not read freezes.
 	Frozen, FrozenByOperator int
+	// FrozenLines say, for each, who froze and since when and why -- no member, address or id
+	// (fifth round, 3); `membership orders -attention` names the members.
+	FrozenLines              []string
 	Charging                 ChargingMode
 	Payment, PaymentProvider string
 	UnknownColumns           []string
@@ -115,6 +118,24 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 			if err := db.QueryRowContext(ctx, "SELECT COUNT(*),COALESCE(SUM(by_operator),0) FROM store_freezes WHERE lifted IS NULL").Scan(&r.Frozen, &r.FrozenByOperator); err != nil {
 				return r, err
 			}
+			rows, err := db.QueryContext(ctx, "SELECT by_operator,at FROM store_freezes WHERE lifted IS NULL ORDER BY at,id")
+			if err != nil {
+				return r, err
+			}
+			for rows.Next() {
+				var byOperator int
+				var at int64
+				if err := rows.Scan(&byOperator, &at); err != nil {
+					rows.Close()
+					return r, err
+				}
+				line := "frozen by the system since " + day(at) + ": " + FreezeDisputed
+				if byOperator == 1 {
+					line = "frozen by the operator since " + day(at) + ": the operator's reason (membership orders -attention shows it)"
+				}
+				r.FrozenLines = append(r.FrozenLines, line)
+			}
+			rows.Close()
 		}
 	}
 	tables, err := db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -239,6 +260,9 @@ func (r DBReport) Print(w io.Writer) {
 		if r.StoreVersion >= 3 {
 			fmt.Fprintf(w, "members frozen now: %d (by the system for a disputed payment %d, by the operator %d); their licences are refused to their panels\n",
 				r.Frozen, r.Frozen-r.FrozenByOperator, r.FrozenByOperator)
+			for _, line := range r.FrozenLines {
+				fmt.Fprintln(w, "  "+line)
+			}
 		}
 		if r.PHPMustNotServe() {
 			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark or its freezes, and its free renewal would give a year to a licence that must be paid for")

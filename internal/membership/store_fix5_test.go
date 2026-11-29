@@ -402,3 +402,110 @@ func TestALostDisputeKeepsTheMemberFrozen(t *testing.T) {
 		site.unchanged(t, "lost in part")
 	})
 }
+
+// daily is the next day's confirmation by reconciliation (the order's last check moved back a day).
+func (site *fifthSite) daily(t *testing.T) {
+	t.Helper()
+	if _, err := site.s.DB().Exec("UPDATE store_orders SET checked=? WHERE id=?", site.s.Now()-2*86400, site.order.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := must(site.s.Reconcile(t.Context(), site.handler.Payments, must(LoadConfig(site.dir)), "reconcile:test")); r.Confirmed != 1 {
+		t.Fatalf("the daily confirmation did not ask: %+v", r)
+	}
+}
+
+// 3. The operator can always step in. His unfreeze during an open dispute holds: the panels are
+// answered again at once, and the same dispute never freezes the member again -- not at the daily
+// confirmation, not at a repeated notification, not when it is lost (whose reversal is applied as
+// before); a dispute with another id freezes again. Before the fix the next confirmation froze the
+// member again.
+func TestTheOperatorsUnfreezeHolds(t *testing.T) {
+	site := newFifthSite(t)
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_hold_open", "charge.dispute.created", open)
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen")
+	}
+	if err := site.s.Unfreeze("operator:test", "the customer called; we wait for the bank", site.member); err != nil {
+		t.Fatal(err)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != nil {
+			t.Fatalf("a panel after the operator's unfreeze: %v", err)
+		}
+	}
+	if matters := openMatters(t, site.s, site.order.ID); matters[AttentionFrozen] != "" {
+		t.Fatalf("the freeze's matter stayed open after unfreeze: %q", matters)
+	}
+	site.daily(t)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("the daily confirmation froze again (%s)", by)
+	}
+	site.dispute(t, "evt_fix5_hold_again", "charge.dispute.updated", open)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("a repeated notification froze again (%s)", by)
+	}
+	lost := disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_hold_lost", "charge.dispute.closed", lost)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("the held dispute's loss froze again (%s)", by)
+	}
+	if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != site.order.PreviousExpires {
+		t.Fatalf("the loss was not applied as before: %s", got.State)
+	}
+	second := disputeObject(t, "dispute-list-open.json", site.session, func(o map[string]any) { o["id"] = "du_7Ezg57T19HBe07QIp95RBoi6" })
+	site.dispute(t, "evt_fix5_hold_second", "charge.dispute.created", second, lost)
+	if by := site.frozenBy(t); by != "system" {
+		t.Fatalf("a new dispute id: frozen by %q", by)
+	}
+}
+
+// 3. The operator's freeze: the same effect (both panels refused, no checkout), marked as his,
+// listed with who, since when and why (orders -attention; check-db without names), and a won
+// dispute never lifts it -- only his unfreeze does. Before the fix there was no such command.
+func TestTheOperatorsFreezeSurvivesAWonDispute(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.FreezeByHand("operator:test", "", site.member); err != ErrInvalidRequest {
+		t.Fatalf("a freeze without a reason: %v", err)
+	}
+	if err := site.s.FreezeByHand("operator:test", "card testing from this account", site.member); err != nil {
+		t.Fatal(err)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != ErrInvalidActivation {
+			t.Fatalf("a panel of a member the operator froze: %v", err)
+		}
+	}
+	if _, err := site.s.QuoteFor(site.member, site.licence.ID); err != ErrAccountFrozen {
+		t.Fatalf("checkout: %v", err)
+	}
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_op_open", "charge.dispute.created", open)
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.dispute(t, "evt_fix5_op_won", "charge.dispute.closed", won)
+	if by := site.frozenBy(t); by != "operator" {
+		t.Fatalf("after a won dispute: frozen by %q", by)
+	}
+	freezes := must(site.s.Freezes())
+	if len(freezes) != 1 || !strings.Contains(freezes[0].Line(), "(buyer@example.com) frozen by the operator (test) since "+day(site.s.Now())+": card testing from this account; lifted only by membership unfreeze") {
+		t.Fatalf("orders -attention: %+v", freezes)
+	}
+	report := must(CheckDB(filepath.Join(site.dir, "members.sqlite"), must(LoadConfig(site.dir)).SigningKey, site.s.Now()))
+	if len(report.FrozenLines) != 1 || report.FrozenLines[0] != "frozen by the operator since "+day(site.s.Now())+": the operator's reason (membership orders -attention shows it)" || report.FrozenByOperator != 1 {
+		t.Fatalf("check-db: %+v", report.FrozenLines)
+	}
+	if err := site.s.Unfreeze("operator:test", "settled with the customer", site.member); err != nil {
+		t.Fatal(err)
+	}
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("after the unfreeze: %q", by)
+	}
+	site.unchanged(t, "frozen and unfrozen by the operator")
+	whys := map[string]string{}
+	for _, l := range must(site.s.Audit(memberActor(site.member))) {
+		whys[l.Action] = l.Why
+	}
+	if whys["member_frozen"] != "card testing from this account" || !strings.HasPrefix(whys["member_unfrozen"], "settled with the customer") {
+		t.Fatalf("the log: %q", whys)
+	}
+}
