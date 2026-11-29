@@ -45,6 +45,7 @@ type fakeSession struct {
 	refunded           int64
 	disputed           bool
 	dispute            string // the dispute's status when disputed
+	disputeList        string // a real list answer of Stripe's (the trial's), served instead
 	livemode           bool
 	expiresAt          string // the expires_at the store sent
 }
@@ -93,7 +94,11 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/disputes":
 		for _, s := range f.sessions {
 			if "ch_"+s.id == r.URL.Query().Get("charge") && s.disputed {
-				io.WriteString(w, `{"data":[{"id":"dp_`+s.id+`","status":"`+s.dispute+`"}]}`)
+				if s.disputeList != "" {
+					io.WriteString(w, s.disputeList)
+					return
+				}
+				io.WriteString(w, `{"object":"list","data":[{"id":"du_`+s.id+`","object":"dispute","charge":"ch_`+s.id+`","payment_intent":"pi_`+s.id+`","status":"`+s.dispute+`"}]}`)
 				return
 			}
 		}

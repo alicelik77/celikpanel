@@ -1,0 +1,30 @@
+{
+ "amount": 9900,
+ "application": null,
+ "balance_transaction": "txn_3UguvdD08RSx94QW1J73IyEn",
+ "charge": "ch_3UguvdD08RSx94QW1TXh88Ss",
+ "created": 1795908706,
+ "currency": "usd",
+ "customer": null,
+ "customer_account": null,
+ "destination_details": {
+  "card": {
+   "reference_status": "pending",
+   "reference_type": "acquirer_reference_number",
+   "type": "refund"
+  },
+  "type": "card"
+ },
+ "id": "re_3UguvdD08RSx94QW1nTvCLdt",
+ "metadata": {
+  "trial": "celikpanel-trial1"
+ },
+ "object": "refund",
+ "payment_intent": "pi_3UguvdD08RSx94QW1pP14law",
+ "payment_method": "pm_1UguvdD08RSx94QWI6cVn1F1",
+ "reason": "requested_by_customer",
+ "receipt_number": null,
+ "source_transfer_reversal": null,
+ "status": "succeeded",
+ "transfer_reversal": null
+}

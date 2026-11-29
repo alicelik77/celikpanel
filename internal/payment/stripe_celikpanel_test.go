@@ -743,9 +743,11 @@ func TestStripeRefundDisputeAndSubscriptionEvents(t *testing.T) {
 		{"refund updated", `{"id":"evt_9","type":"refund.updated","data":{"object":{"id":"re_1","payment_intent":"pi_1",` +
 			`"status":"succeeded","amount":9900,"currency":"usd"}}}`,
 			func(e Event) bool { return e.Kind == EventRefund && e.Refund == "re_1" && e.Reference == "pi_1" }},
-		{"dispute opened", `{"id":"evt_11","type":"charge.dispute.created","data":{"object":{"id":"dp_1","payment_intent":"pi_1",` +
-			`"status":"needs_response","amount":9900,"currency":"usd"}}}`,
-			func(e Event) bool { return e.Kind == EventDispute && e.Dispute == "dp_1" && e.Reference == "pi_1" }},
+		{"dispute opened", `{"id":"evt_11","type":"charge.dispute.created","data":{"object":{"id":"du_1","object":"dispute","payment_intent":"pi_1",` +
+			`"charge":"ch_1","status":"needs_response","amount":9900,"currency":"usd"}}}`,
+			func(e Event) bool {
+				return e.Kind == EventDispute && e.Dispute == "du_1" && e.Reference == "pi_1" && e.Charge == "ch_1"
+			}},
 		{"renewal changed", `{"id":"evt_12","type":"customer.subscription.updated","data":{"object":{"id":"sub_1",` +
 			`"customer":"cus_1","status":"active","cancel_at_period_end":true,"metadata":{"license_id":"` + licenseID + `"}}}}`,
 			func(e Event) bool {
@@ -827,7 +829,7 @@ func disputeAnswer(status string) func(recordedRequest) (int, string) {
 		if query, _ := url.ParseQuery(r.Query); query.Get("charge") == "" {
 			return 400, `{"error":{}}`
 		}
-		return 200, `{"data":[{"id":"dp_1","status":"` + status + `"}]}`
+		return 200, `{"object":"list","data":[{"id":"du_1","object":"dispute","charge":"ch_1","status":"` + status + `"}]}`
 	}
 }
 

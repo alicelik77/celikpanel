@@ -1,0 +1,129 @@
+{
+ "adaptive_pricing": {
+  "enabled": false
+ },
+ "after_expiration": null,
+ "allow_promotion_codes": null,
+ "allowed_payment_method_types": [
+  "card"
+ ],
+ "amount_subtotal": 9900,
+ "amount_total": 9900,
+ "automatic_tax": {
+  "address_collection_precision": null,
+  "enabled": false,
+  "liability": null,
+  "provider": null,
+  "status": null
+ },
+ "billing_address_collection": null,
+ "branding_settings": {
+  "background_color": "#ffffff",
+  "border_style": "rounded",
+  "button_color": "#0074d4",
+  "display_name": "Example sandbox",
+  "font_family": "default",
+  "icon": null,
+  "logo": null
+ },
+ "cancel_url": "https://127.0.0.1:8443/account/?action=order&id=CPCe330565fe8b79dbb83619bd150d5d385a5791db2494a&lang=en",
+ "client_reference_id": "CPCe330565fe8b79dbb83619bd150d5d385a5791db2494a",
+ "client_secret": null,
+ "collected_information": {
+  "business_name": null,
+  "individual_name": null,
+  "shipping_details": null
+ },
+ "consent": null,
+ "consent_collection": null,
+ "created": 1795908302,
+ "currency": "usd",
+ "currency_conversion": null,
+ "custom_fields": [],
+ "custom_text": {
+  "after_submit": null,
+  "shipping_address": null,
+  "submit": null,
+  "terms_of_service_acceptance": null
+ },
+ "customer": null,
+ "customer_account": null,
+ "customer_creation": "if_required",
+ "customer_details": {
+  "address": null,
+  "business_name": null,
+  "email": "payer@example.com",
+  "individual_name": null,
+  "name": null,
+  "phone": null,
+  "tax_exempt": "none",
+  "tax_ids": null
+ },
+ "customer_email": "payer@example.com",
+ "discounts": [],
+ "expires_at": 1795991102,
+ "id": "cs_test_a0B0M8IrwB46DHIheyGBRtQNBcBjdnwisyyvRJ1iS93a9MhFolA5GCBkjp",
+ "integration_identifier": null,
+ "invoice": null,
+ "invoice_creation": {
+  "enabled": false,
+  "invoice_data": {
+   "account_tax_ids": null,
+   "custom_fields": null,
+   "description": null,
+   "footer": null,
+   "issuer": null,
+   "metadata": {},
+   "rendering_options": null
+  }
+ },
+ "livemode": false,
+ "locale": "en",
+ "managed_payments": {
+  "enabled": false
+ },
+ "marketing_attributions": null,
+ "metadata": {
+  "license_id": "e330565fe8b79dbb83619bd150d5d385",
+  "order": "CPCe330565fe8b79dbb83619bd150d5d385a5791db2494a",
+  "trial": "celikpanel-trial1"
+ },
+ "mode": "payment",
+ "object": "checkout.session",
+ "origin_context": null,
+ "payment_intent": null,
+ "payment_link": null,
+ "payment_method_collection": "if_required",
+ "payment_method_configuration_details": null,
+ "payment_method_options": {
+  "card": {
+   "request_three_d_secure": "automatic"
+  }
+ },
+ "payment_method_types": [
+  "card"
+ ],
+ "payment_status": "unpaid",
+ "permissions": null,
+ "phone_number_collection": {
+  "enabled": false
+ },
+ "recovered_from": null,
+ "saved_payment_method_options": null,
+ "setup_intent": null,
+ "shipping_address_collection": null,
+ "shipping_cost": null,
+ "shipping_options": [],
+ "status": "expired",
+ "submit_type": null,
+ "subscription": null,
+ "success_url": "https://127.0.0.1:8443/account/?action=order&id=CPCe330565fe8b79dbb83619bd150d5d385a5791db2494a&lang=en",
+ "total_details": {
+  "amount_discount": 0,
+  "amount_shipping": 0,
+  "amount_tax": 0
+ },
+ "ui_mode": "hosted",
+ "url": null,
+ "wallet_options": null
+}

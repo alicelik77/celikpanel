@@ -1,0 +1,194 @@
+{
+ "application": null,
+ "application_fee_percent": null,
+ "automatic_tax": {
+  "disabled_reason": null,
+  "enabled": false,
+  "liability": null
+ },
+ "billing_cycle_anchor": 1821828356,
+ "billing_cycle_anchor_config": null,
+ "billing_mode": {
+  "flexible": null,
+  "type": "classic"
+ },
+ "billing_thresholds": null,
+ "cancel_at": null,
+ "cancel_at_period_end": false,
+ "canceled_at": null,
+ "cancellation_details": {
+  "comment": null,
+  "feedback": null,
+  "feedback_option": null,
+  "reason": null
+ },
+ "collection_method": "charge_automatically",
+ "created": 1795908319,
+ "currency": "usd",
+ "customer": "cus_ViLhs6M8KzbXtj",
+ "customer_account": null,
+ "days_until_due": null,
+ "default_payment_method": "pm_1Ugv1JD08RSx94QWLqvL7xJC",
+ "default_source": null,
+ "default_tax_rates": [],
+ "description": null,
+ "discounts": [],
+ "ended_at": null,
+ "id": "sub_1Ugv1KD08RSx94QWtnViCYqN",
+ "invoice_settings": {
+  "account_tax_ids": null,
+  "custom_fields": null,
+  "description": null,
+  "footer": null,
+  "issuer": {
+   "type": "self"
+  }
+ },
+ "items": {
+  "data": [
+   {
+    "billing_thresholds": null,
+    "created": 1795908319,
+    "current_period_end": 1821828356,
+    "current_period_start": 1795908319,
+    "current_trial": null,
+    "discounts": [],
+    "id": "si_ViLijFkWiagWoc",
+    "metadata": {},
+    "object": "subscription_item",
+    "plan": {
+     "active": true,
+     "amount": 9900,
+     "amount_decimal": "9900",
+     "billing_scheme": "per_unit",
+     "created": 1795908320,
+     "currency": "usd",
+     "id": "price_1UguzcD08RSx94QWbqLp5C5x",
+     "interval": "year",
+     "interval_count": 1,
+     "livemode": false,
+     "metadata": {
+      "trial": "celikpanel-trial1"
+     },
+     "meter": null,
+     "nickname": "celikpanel trial1 yearly",
+     "object": "plan",
+     "product": "prod_ViLg9H5KuItSHq",
+     "tiers_mode": null,
+     "transform_usage": null,
+     "trial_period_days": null,
+     "usage_type": "licensed"
+    },
+    "price": {
+     "active": true,
+     "billing_scheme": "per_unit",
+     "created": 1795908320,
+     "currency": "usd",
+     "custom_unit_amount": null,
+     "id": "price_1UguzcD08RSx94QWbqLp5C5x",
+     "livemode": false,
+     "lookup_key": null,
+     "metadata": {
+      "trial": "celikpanel-trial1"
+     },
+     "nickname": "celikpanel trial1 yearly",
+     "object": "price",
+     "product": "prod_ViLg9H5KuItSHq",
+     "recurring": {
+      "interval": "year",
+      "interval_count": 1,
+      "meter": null,
+      "trial_period_days": null,
+      "usage_type": "licensed"
+     },
+     "tax_behavior": "unspecified",
+     "tiers_mode": null,
+     "transform_quantity": null,
+     "type": "recurring",
+     "unit_amount": 9900,
+     "unit_amount_decimal": "9900"
+    },
+    "quantity": 1,
+    "subscription": "sub_1Ugv1KD08RSx94QWtnViCYqN",
+    "tax_rates": []
+   }
+  ],
+  "has_more": false,
+  "object": "list",
+  "total_count": 1,
+  "url": "/v1/subscription_items?subscription=sub_1Ugv1KD08RSx94QWtnViCYqN"
+ },
+ "latest_invoice": "in_1Ugv1JD08RSx94QW28FLepBn",
+ "livemode": false,
+ "managed_payments": {
+  "enabled": false
+ },
+ "metadata": {
+  "trial": "celikpanel-trial1"
+ },
+ "next_pending_invoice_item_invoice": null,
+ "object": "subscription",
+ "on_behalf_of": null,
+ "pause_collection": null,
+ "payment_settings": {
+  "payment_method_options": {
+   "acss_debit": null,
+   "bancontact": null,
+   "billie": null,
+   "blik": null,
+   "card": {
+    "network": null,
+    "request_three_d_secure": "automatic"
+   },
+   "customer_balance": null,
+   "konbini": null,
+   "payto": null,
+   "pix": null,
+   "sepa_debit": null,
+   "upi": null,
+   "us_bank_account": null
+  },
+  "payment_method_types": null,
+  "save_default_payment_method": "off"
+ },
+ "pending_invoice_item_interval": null,
+ "pending_setup_intent": null,
+ "pending_update": null,
+ "plan": {
+  "active": true,
+  "amount": 9900,
+  "amount_decimal": "9900",
+  "billing_scheme": "per_unit",
+  "created": 1795908320,
+  "currency": "usd",
+  "id": "price_1UguzcD08RSx94QWbqLp5C5x",
+  "interval": "year",
+  "interval_count": 1,
+  "livemode": false,
+  "metadata": {
+   "trial": "celikpanel-trial1"
+  },
+  "meter": null,
+  "nickname": "celikpanel trial1 yearly",
+  "object": "plan",
+  "product": "prod_ViLg9H5KuItSHq",
+  "tiers_mode": null,
+  "transform_usage": null,
+  "trial_period_days": null,
+  "usage_type": "licensed"
+ },
+ "quantity": 1,
+ "schedule": null,
+ "start_date": 1795908319,
+ "status": "trialing",
+ "test_clock": "clock_1UguzcD08RSx94QWsMb0Ic2T",
+ "transfer_data": null,
+ "trial_end": 1821828356,
+ "trial_settings": {
+  "end_behavior": {
+   "billing_cycle_anchor": "now",
+   "missing_payment_method": "create_invoice"
+  }
+ },
+ "trial_start": 1795908319
+}

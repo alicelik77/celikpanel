@@ -1,0 +1,27 @@
+{
+ "data": [
+  {
+   "amount_paid": 9900,
+   "amount_requested": 9900,
+   "created": 1821831956,
+   "currency": "usd",
+   "id": "inpay_1Ugv2YD08RSx94QWbZa6Rbqj",
+   "invoice": "in_1Ugv2WD08RSx94QWrB3JC1VF",
+   "is_default": true,
+   "livemode": false,
+   "object": "invoice_payment",
+   "payment": {
+    "payment_intent": "pi_3Ugv2YD08RSx94QW1uiJ82rv",
+    "type": "payment_intent"
+   },
+   "status": "paid",
+   "status_transitions": {
+    "canceled_at": null,
+    "paid_at": 1821831956
+   }
+  }
+ ],
+ "has_more": false,
+ "object": "list",
+ "url": "/v1/invoice_payments"
+}

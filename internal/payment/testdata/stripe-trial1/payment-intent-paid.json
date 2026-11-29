@@ -1,0 +1,77 @@
+{
+ "allowed_payment_method_types": [
+  "card"
+ ],
+ "amount": 9900,
+ "amount_capturable": 0,
+ "amount_details": {
+  "shipping": {
+   "amount": 0,
+   "from_postal_code": null,
+   "to_postal_code": null
+  },
+  "tax": {
+   "total_tax_amount": 0
+  },
+  "tip": {}
+ },
+ "amount_received": 9900,
+ "application": null,
+ "application_fee_amount": null,
+ "automatic_payment_methods": null,
+ "canceled_at": null,
+ "cancellation_reason": null,
+ "capture_method": "automatic_async",
+ "client_secret": "<removed>",
+ "confirmation_method": "automatic",
+ "created": 1795908205,
+ "currency": "usd",
+ "customer": null,
+ "customer_account": null,
+ "description": null,
+ "excluded_payment_method_types": null,
+ "id": "pi_3UguxlD08RSx94QW0WbGKgTK",
+ "last_payment_error": null,
+ "latest_charge": "ch_3UguxlD08RSx94QW03CcKJwV",
+ "livemode": false,
+ "managed_payments": {
+  "enabled": false
+ },
+ "metadata": {
+  "license_id": "7770921577f4c1d97a55db537b563f9f",
+  "order": "CPC7770921577f4c1d97a55db537b563f9f1fe36643a719"
+ },
+ "next_action": null,
+ "object": "payment_intent",
+ "on_behalf_of": null,
+ "payment_details": {
+  "customer_reference": null,
+  "order_reference": "cs_test_a0klgI9VGIMAx427Oz3cdEZseAR9wvGwOHMuonCyySKe7TMc2GSWgBzYmn"
+ },
+ "payment_method": "pm_1UguyVD08RSx94QWkHnfkZlY",
+ "payment_method_configuration_details": null,
+ "payment_method_options": {
+  "card": {
+   "installments": null,
+   "mandate_options": null,
+   "network": null,
+   "request_three_d_secure": "automatic"
+  }
+ },
+ "payment_method_types": [
+  "card"
+ ],
+ "payment_record": null,
+ "processing": null,
+ "receipt_email": null,
+ "review": null,
+ "setup_future_usage": null,
+ "shared_payment_granted_token": null,
+ "shipping": null,
+ "source": null,
+ "statement_descriptor": null,
+ "statement_descriptor_suffix": null,
+ "status": "succeeded",
+ "transfer_data": null,
+ "transfer_group": null
+}

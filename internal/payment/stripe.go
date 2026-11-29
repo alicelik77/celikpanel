@@ -528,7 +528,7 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 			PaymentIntent: object.PaymentIntent, Charge: charge}
 		switch {
 		case strings.HasPrefix(event.Type, "charge.dispute."):
-			if !strings.HasPrefix(object.ID, "dp_") {
+			if !strings.HasPrefix(object.ID, stripeDisputePrefix) {
 				return Event{}, ErrInvalidNotification
 			}
 			out.Kind, out.Dispute = EventDispute, object.ID
@@ -877,6 +877,12 @@ func (s *Stripe) intentState(ctx context.Context, config Config, intent stripePa
 	return s.withDispute(ctx, config, charge, state)
 }
 
+// stripeDisputePrefix is the prefix of a dispute's id. CelikPanel (fix round after the first
+// test-mode trial, 29 November 2026): Stripe's API reference ("The Dispute object", "List all
+// disputes", read that day) shows only du_ ids, and the trial's real dispute was du_; the dp_ this
+// adapter used to require is in no current page, so every real dispute was refused.
+const stripeDisputePrefix = "du_"
+
 // withDispute reads a disputed charge's dispute: its status decides (S2 review, 1). A lost
 // dispute is money taken back, applied like a refund; an open or won one changes nothing.
 // https://docs.stripe.com/api/disputes/list (charge filter)
@@ -893,7 +899,7 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 	if err := s.call(ctx, config, http.MethodGet, "/v1/disputes", url.Values{"charge": {charge.ID}, "limit": {"1"}}, "", &list); err != nil {
 		return orderState{}, err
 	}
-	if len(list.Data) == 0 || !strings.HasPrefix(list.Data[0].ID, "dp_") {
+	if len(list.Data) == 0 || !strings.HasPrefix(list.Data[0].ID, stripeDisputePrefix) {
 		return orderState{}, ErrUnexpectedState
 	}
 	state.disputeStatus = list.Data[0].Status
