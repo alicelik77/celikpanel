@@ -553,6 +553,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 		if action == "renew" && store.frozen() {
 			action, errorCode = "home", string(ErrAccountFrozen) // no renewal while frozen (fifth round)
 		}
+		if store.frozen() && (action == "release" || action == "rotate" || errorCode == string(ErrFrozenLicences)) {
+			// No licence created, released or given a new key while frozen: the home page says so,
+			// with the freeze's notice (sixth round, 6a). Remove and reveal stay.
+			action, errorCode = "home", string(ErrFrozenLicences)
+		}
 		if action == "renew" && store.charged {
 			action, errorCode = "home", string(ErrRenewalIsBought) // no free renewal page for it
 		}

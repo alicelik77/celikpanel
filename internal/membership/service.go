@@ -591,6 +591,11 @@ func (s *Service) Issue(member int64) (Issued, error) {
 		if err != nil {
 			return err
 		}
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			return ErrFrozenLicences // no licence is created while frozen (sixth round, 6a)
+		}
 		out, err = s.insertLicence(ctx, tx, member, anniversary(s.Now()), "issued")
 		return err
 	})
@@ -806,6 +811,11 @@ func (s *Service) Release(member int64, id, password string) error {
 		if _, err := s.owned(ctx, tx, member, id, verified, false); err != nil {
 			return err
 		}
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			return ErrFrozenLicences // no release while frozen (sixth round, 6a)
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE licenses SET server_id=NULL,server_ip=NULL,hostname=NULL,generation=generation+1 WHERE id=?", id); err != nil {
 			return err
 		}
@@ -855,6 +865,13 @@ func (s *Service) Rotate(member int64, id, password string) (Issued, error) {
 	err = s.atomic(func(tx *sql.Tx) error {
 		if _, err := s.owned(ctx, tx, member, id, verified, false); err != nil {
 			return err
+		}
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			// A key replaced during a freeze would keep the panel from opening by itself after the
+			// lift (sixth round, 6a).
+			return ErrFrozenLicences
 		}
 		key := "CPK-" + randomHex(32)
 		encrypted, err := s.encryptKey(id, key)

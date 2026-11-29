@@ -367,6 +367,12 @@ func runReconcile(args []string) int {
 	if report.DisputeList != "" {
 		fmt.Println("for the operator: " + report.DisputeList)
 	}
+	if report.FrozenCheckoutsEnded > 0 {
+		fmt.Printf("%d open checkouts of frozen members ended at the provider\n", report.FrozenCheckoutsEnded)
+	}
+	for _, line := range report.FrozenCheckouts {
+		fmt.Printf("for the operator: an open checkout of a frozen member could not be ended (order %s); the next run tries again\n", line)
+	}
 	for _, id := range report.UnknownDisputes {
 		fmt.Printf("for the operator: dispute %s at the provider is for a payment of no order of ours; nobody was frozen; look at it in the provider's Dashboard\n", id)
 	}
@@ -530,6 +536,16 @@ func runOperator(command string, args []string) int {
 				return fail(err)
 			}
 			fmt.Printf("member %d frozen by the operator: every licence of the member is refused to its panel and nothing can be bought or renewed until membership unfreeze; the licences' dates are unchanged and the servers keep running\n", member)
+			// The member's checkouts still open at the provider are ended now (sixth round, 6b).
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			ended, failed := service.EndFrozenCheckouts(ctx, payment.DefaultRegistry(), config, actor, member)
+			if ended > 0 {
+				fmt.Printf("%d open checkouts of the member ended at the provider\n", ended)
+			}
+			for _, line := range failed {
+				fmt.Printf("for the operator: an open checkout could not be ended now (order %s); membership reconcile tries again\n", line)
+			}
 			return 0
 		}
 		if err := service.Unfreeze(actor, *reason, member); err != nil {

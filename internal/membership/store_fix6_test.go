@@ -6,8 +6,10 @@ package membership
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/payment"
 )
@@ -419,5 +421,110 @@ func TestTheOperatorsFreezeRewritesTheMatter(t *testing.T) {
 	if strings.Contains(words, "it is lifted by itself") || !strings.Contains(words, "then frozen by the operator on "+day(site.s.Now())+": card testing from this account") ||
 		!strings.Contains(words, "only membership unfreeze") {
 		t.Fatalf("the matter after the operator's freeze: %q", words)
+	}
+}
+
+// 6a. What a frozen member can still do: remove a licence and show its key. Replace key, release
+// the server and create a licence (the trial included) are refused with the freeze's notice -- a key
+// replaced during a freeze would keep the panel from opening by itself after the lift -- in the
+// service and through the pages; nothing of the licences changes. Before the fix all three went
+// through.
+func TestAFrozenMemberCannotReplaceReleaseOrCreate(t *testing.T) {
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix6_actions_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	const password = "buyer-password-1234"
+	if _, err := site.s.Rotate(site.member, site.licence.ID, password); err != ErrFrozenLicences {
+		t.Fatalf("replace key while frozen: %v", err)
+	}
+	if err := site.s.Release(site.member, site.licence.ID, password); err != ErrFrozenLicences {
+		t.Fatalf("release while frozen: %v", err)
+	}
+	if _, err := site.s.Issue(site.member); err != ErrFrozenLicences {
+		t.Fatalf("a new licence while frozen: %v", err)
+	}
+	if _, _, err := site.s.IssueCharged(site.member, ChargingTest); err != ErrFrozenLicences {
+		t.Fatalf("a new licence or trial while frozen: %v", err)
+	}
+	refused := map[string]string{
+		"en": "Your account is frozen, so no license can be created, released from its server or given a new key now.",
+		"tr": "Hesabınız donduruldu; bu yüzden şu an lisans oluşturulamaz, sunucusundan ayrılamaz ve anahtarı değiştirilemez.",
+	}
+	notice := map[string]string{"en": "Your account is frozen because your bank reported a dispute", "tr": "Bankanız ödemelerinizden biri için itiraz bildirdiği için hesabınız donduruldu."}
+	for lang := range refused {
+		for _, action := range []string{"rotate", "release"} {
+			if _, _, page := site.page(http.MethodGet, "action="+action+"&id="+site.licence.ID+"&lang="+lang, nil); !strings.Contains(page, refused[lang]) || !strings.Contains(page, notice[lang]) {
+				t.Fatalf("%s: the %s page of a frozen member:\n%s", lang, action, page)
+			}
+		}
+		for _, form := range []struct {
+			action string
+			values url.Values
+		}{{"rotate", url.Values{"id": {site.licence.ID}, "password": {password}}}, {"release", url.Values{"id": {site.licence.ID}, "password": {password}}}, {"issue", url.Values{}}} {
+			status, _, page := site.page(http.MethodPost, "action="+form.action+"&lang="+lang, form.values)
+			if status != 200 || !strings.Contains(page, refused[lang]) || !strings.Contains(page, notice[lang]) {
+				t.Fatalf("%s: %s posted by a frozen member: %d\n%s", lang, form.action, status, page)
+			}
+		}
+	}
+	site.unchanged(t, "refused while frozen")
+	if _, err := site.s.Reveal(site.member, site.licence.ID, password); err != nil {
+		t.Fatalf("show key while frozen: %v", err)
+	}
+	if err := site.s.Remove(site.member, site.second.ID, password); err != nil {
+		t.Fatalf("remove while frozen: %v", err)
+	}
+}
+
+// 6b. A checkout already open at the provider when the member is frozen is ended there after the
+// freezing transaction committed (the notification's freeze), and its order closes; the daily run
+// does the same for a member frozen otherwise (the operator's freeze in the service). A payment that
+// still arrives for a frozen member (its checkout completed before it could be ended) is recorded and
+// granted as today and opens ONE operator matter. Before the fix the checkout stayed open and the
+// payment was granted silently.
+func TestAFrozenMembersOpenCheckoutIsEnded(t *testing.T) {
+	site := newFifthSite(t)
+	open := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", open))
+	site.dispute(t, "evt_fix6_checkout_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	// The webhook answers the provider first and ends the checkout after it (the provider does not
+	// wait for it): look for a few seconds at most.
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && must(site.s.GetOrder(order.ID)).State != OrderExpired; {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if site.frozenBy(t) != "system" || site.stripe.session(open).status != "expired" || must(site.s.GetOrder(order.ID)).State != OrderExpired {
+		t.Fatalf("the open checkout of a member frozen by a notification: %q, order %s", site.stripe.session(open).status, must(site.s.GetOrder(order.ID)).State)
+	}
+
+	// The operator's freeze in the service ends nothing itself; the daily run does.
+	other := newFifthSite(t)
+	waiting := other.buy()
+	if err := other.s.FreezeByHand("operator:test", "looking at the account", other.member); err != nil {
+		t.Fatal(err)
+	}
+	r := must(other.s.Reconcile(t.Context(), other.handler.Payments, must(LoadConfig(other.dir)), "reconcile:test"))
+	if other.stripe.session(waiting).status != "expired" || r.FrozenCheckoutsEnded != 1 {
+		t.Fatalf("the daily run: %q, %+v", other.stripe.session(waiting).status, r)
+	}
+
+	// Paid before it could be ended: recorded and granted as today, ONE matter.
+	paid := newFifthSite(t)
+	late := paid.buy()
+	if err := paid.s.FreezeByHand("operator:test", "looking at the account", paid.member); err != nil {
+		t.Fatal(err)
+	}
+	paid.stripe.pay(late)
+	lateOrder := must(paid.s.OrderByProviderRef("stripe", late))
+	for _, id := range []string{"evt_fix6_paid_frozen", "evt_fix6_paid_frozen_again"} {
+		if status, body := paid.event(completed(id, late, lateOrder.ID, paid.licence.ID), paid.webhook); status != 200 {
+			t.Fatalf("the payment's notification: %d %s", status, body)
+		}
+	}
+	must(paid.s.Reconcile(t.Context(), paid.handler.Payments, must(LoadConfig(paid.dir)), "reconcile:test"))
+	var matters int
+	if err := paid.s.DB().QueryRow("SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=?", lateOrder.ID, AttentionPaidFrozen).Scan(&matters); err != nil || matters != 1 {
+		t.Fatalf("%d matters (%v)", matters, err)
+	}
+	if got := must(paid.s.GetOrder(lateOrder.ID)); got.State != OrderPaid || !strings.HasPrefix(openMatters(t, paid.s, lateOrder.ID)[AttentionPaidFrozen], "paid while the account is frozen:") {
+		t.Fatalf("the late payment: %s, %q", got.State, openMatters(t, paid.s, lateOrder.ID))
 	}
 }

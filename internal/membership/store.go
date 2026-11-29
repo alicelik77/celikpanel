@@ -990,8 +990,22 @@ func (s *Service) applyFact(orderID, provider, actor string, fact payment.Fact, 
 		// A payment's grant and our own refunds (the operator's, or one made in the provider's
 		// Dashboard) are applied as before, in both dispute modes (fifth round, 4 and 8).
 		if !bankCaused(fact) {
+			before := o.State
 			if err := s.applyOutcome(ctx, tx, &o, actor, fact, now); err != nil {
 				return err
+			}
+			// A payment that still arrives for a frozen member (its checkout was already open at the
+			// provider) is recorded and granted as today, and the operator decides (sixth round, 6b).
+			if fact.Outcome == payment.OutcomePaid && before != OrderPaid && o.State == OrderPaid {
+				if frozen, err := s.memberFrozen(ctx, tx, o.Member); err != nil {
+					return err
+				} else if frozen {
+					if err := s.openAttention(ctx, tx, o.ID, actor, AttentionPaidFrozen, "paid while the account is frozen: the payment was recorded and its year granted as for any payment "+
+						"(the member's licences stay refused while the account is frozen); lift the freeze (membership unfreeze -operator NAME -email ADDRESS -reason TEXT) "+
+						"or refund it (membership refund -operator NAME -order "+o.ID+" -reason TEXT): your decision"); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		// What a bank's dispute calls for (the owner's rule, fifth round): computed once, then
@@ -1946,6 +1960,11 @@ func (s *Service) IssueCharged(member int64, mode ChargingMode) (Issued, bool, e
 		}
 		if err != nil {
 			return err
+		}
+		if frozen, err := s.memberFrozen(ctx, tx, member); err != nil {
+			return err
+		} else if frozen {
+			return ErrFrozenLicences // no licence and no trial while frozen (sixth round, 6a)
 		}
 		now := s.Now()
 		var last sql.NullInt64

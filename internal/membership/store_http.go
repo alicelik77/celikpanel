@@ -410,6 +410,13 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 	if flusher, ok := x.w.(http.Flusher); ok {
 		flusher.Flush()
 	}
+	// A member this fact froze: the checkouts still open at the provider are ended now that the
+	// freeze is committed (sixth round, 6b), best effort; the daily run repeats it.
+	if frozen, err := service.MemberFreeze(order.Member); err == nil && frozen != nil {
+		if _, failed := service.EndFrozenCheckouts(ctx, x.h.payments(), config, "provider:"+code, order.Member); len(failed) > 0 {
+			x.h.log("webhook: an open checkout of a frozen member could not be ended at the provider; reconcile tries again")
+		}
+	}
 	x.receipt(service, config, applied)
 	return nil
 }
@@ -517,6 +524,11 @@ type ReconcileReport struct {
 	// listed disputes whose payment is no order of ours (nobody is frozen for them).
 	DisputeList     string
 	UnknownDisputes []string
+	// FrozenCheckoutsEnded is how many checkouts still open for frozen members this run ended at the
+	// provider; FrozenCheckouts names those it could not end (tried again by the next run; sixth
+	// round, 6b).
+	FrozenCheckoutsEnded int
+	FrozenCheckouts      []string
 }
 
 // ReconcileCap is how many orders one run asks the provider about; the rest wait for the
@@ -634,6 +646,11 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			}
 			report.Expired++
 		}
+	}
+	// The checkouts still open for frozen members are ended at the provider, after the transactions
+	// that froze them have committed (sixth round, 6b); a failure is tried again by the next run.
+	if usable {
+		report.FrozenCheckoutsEnded, report.FrozenCheckouts = s.EndFrozenCheckouts(ctx, registry, config, actor, 0)
 	}
 	// The receipts this run claimed, then those still owed from earlier (claimed more than ten
 	// minutes ago by a request whose mail failed); each once.

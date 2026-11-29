@@ -32,9 +32,19 @@ import (
 // ErrAccountFrozen: the member is frozen; nothing can be bought or renewed until it is lifted.
 const ErrAccountFrozen Problem = "account_frozen"
 
+// ErrFrozenLicences: the member is frozen; no licence is created (nor a trial started), released
+// from its server or given a new key until it is lifted (sixth round, 6a). A key replaced during a
+// freeze would keep the panel from opening by itself after the lift.
+const ErrFrozenLicences Problem = "account_frozen_licences"
+
 // AttentionFrozen is the operator's matter of a freeze the system made: one per freeze, on the
 // order whose dispute made it; open until the operator's `attend` (or `unfreeze`).
 const AttentionFrozen = "account_frozen"
+
+// AttentionPaidFrozen is the operator's matter of a payment that arrived for a frozen member (a
+// checkout that was already open at the provider): recorded and granted as any payment; the
+// operator decides whether to lift the freeze or refund it (sixth round, 6b).
+const AttentionPaidFrozen = "paid_while_frozen"
 
 // FreezeDisputed is the reason of every freeze the system makes.
 const FreezeDisputed = "a payment was disputed"
@@ -513,6 +523,61 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 	return s.audit(ctx, tx, actor, "proposed", o.ID, current, key, plan.words())
 }
 
+// EndFrozenCheckouts ends at the provider, best effort, the checkouts still open for frozen members
+// (member 0: every frozen member), and closes their orders (sixth round, 6b). It runs after the
+// freezing transaction has committed -- never inside one -- and the daily run repeats it. A checkout
+// already complete is left: its payment is recorded as any payment, and the operator is told
+// (AttentionPaidFrozen). failed names the orders whose checkout could not be ended now.
+func (s *Service) EndFrozenCheckouts(ctx context.Context, registry *payment.Registry, config Config, actor string, member int64) (ended int, failed []string) {
+	if !s.hasFreezes || !s.StoreReady() {
+		return 0, nil
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT "+orderColumns+" FROM store_orders WHERE state IN ('created','pending') AND provider_ref IS NOT NULL AND provider_ref<>'' "+
+		"AND member_id IN (SELECT member_id FROM store_freezes WHERE lifted IS NULL) AND (?=0 OR member_id=?) ORDER BY created", member, member)
+	if err != nil {
+		return 0, []string{"the open checkouts of frozen members could not be read (" + err.Error() + ")"}
+	}
+	var open []Order
+	for rows.Next() {
+		o, err := scanOrder(rows.Scan)
+		if err != nil {
+			rows.Close()
+			return 0, []string{"the open checkouts of frozen members could not be read (" + err.Error() + ")"}
+		}
+		open = append(open, o)
+	}
+	rows.Close()
+	for _, o := range open {
+		provider, ok := registry.WebhookProvider(o.Provider)
+		sessions, canEnd := provider.(payment.Sessions)
+		if !ok || !canEnd || config.PaymentProvider != o.Provider || PaymentState(registry, config) != PaymentReady {
+			failed = append(failed, o.ID+": the payment provider cannot be asked")
+			continue
+		}
+		current, err := sessions.Session(ctx, config.PaymentCredentials, o.ProviderRef)
+		if err != nil {
+			failed = append(failed, o.ID+": its checkout could not be read ("+err.Error()+")")
+			continue
+		}
+		switch current.Status {
+		case "open":
+			if err := sessions.ExpireSession(ctx, config.PaymentCredentials, o.ProviderRef); err != nil {
+				failed = append(failed, o.ID+": its checkout could not be ended ("+err.Error()+")")
+				continue
+			}
+		case "expired":
+		default: // complete: a payment arrived or is arriving; it is recorded and the operator told
+			continue
+		}
+		if err := s.ExpireOrder(o.ID, actor, true); err != nil {
+			failed = append(failed, o.ID+": its order could not be closed ("+err.Error()+")")
+			continue
+		}
+		ended++
+	}
+	return ended, failed
+}
+
 // closeFreezeProposals closes, when the "auto" mode has frozen the member, the open proposals for
 // that freeze (sixth round, 5b): this order's, and any other order's of the member that proposes
 // only to freeze. A proposal that also proposes something else on another order stays.
@@ -597,8 +662,12 @@ func (s *Service) ApplyProposal(ctx context.Context, registry *payment.Registry,
 		return "", ErrMovedOn{Now: "nothing (the provider shows " + string(fact.Outcome) + ")"}
 	}
 	var applied string
-	_, err = s.applyFact(o.ID, o.Provider, actor, fact, &key, reason, &applied)
-	return applied, err
+	if _, err = s.applyFact(o.ID, o.Provider, actor, fact, &key, reason, &applied); err != nil {
+		return applied, err
+	}
+	// A freeze it made is committed: the member's checkouts still open are ended (sixth round, 6b).
+	_, _ = s.EndFrozenCheckouts(ctx, registry, config, actor, o.Member)
+	return applied, nil
 }
 
 // freezeMatter says a freeze's news in its matter (the order whose dispute made it): the open entry
