@@ -145,7 +145,14 @@ never changed (the rule is reported as a conflict).
    `sudo journalctl -b --no-pager | grep -e 'ordering cycle'`: systemd
    computes the boot's order before the journal runs, so the line was written
    to the kernel's log and is in the journal as `systemd[1]` without the
-   `_PID` field) cannot check for or start the panel's update. The
+   `_PID` field) cannot check for or start the panel's update. On a server
+   whose journald forwards to the kernel log (`ForwardToKMsg=yes` in
+   `journald.conf`), journald does not import the service manager's records
+   from the kernel log (systemd's `src/journal/journald-kmsg.c` keeps only
+   the kernel's own records then), so the journal does not hold these lines
+   and "Check for updates" cannot name the unit; they are then only in the
+   kernel's log buffer, shown by `sudo dmesg | grep -e 'ordering cycle'`
+   while the buffer still holds them. The
    server's administrator starts the unit that line names, which is what the
    boot had left to do: `sudo systemctl start cloud-init-network.service` on
    the lab's Debian 13 (on Ubuntu 24.04 the unit is `cloud-init.service`).

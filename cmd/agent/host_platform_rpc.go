@@ -115,7 +115,15 @@ func readHostBootCycleUnits() []string {
 }
 
 var (
-	hostBootCycleLine = regexp.MustCompile(`Job ([^ /]+)/start deleted to break ordering cycle`)
+	// hostBootCycleLine is the whole line systemd writes (second fix round,
+	// review finding 4b; src/core/transaction.c transaction_verify_order_one:
+	// LOG_UNIT_MESSAGE(j->unit, "Job %s/%s deleted to break ordering cycle
+	// starting with %s/%s", ...), so "<j's unit>: Job <unit>/start deleted to
+	// break ordering cycle starting with <j's unit>/<j's type>"), as -o cat
+	// prints its MESSAGE for both transports; the unit before the colon and
+	// the one after "starting with" are the same (checked below). Only a
+	// deleted start job is named.
+	hostBootCycleLine = regexp.MustCompile(`^([^ /:]+): Job ([^ /]+)/start deleted to break ordering cycle starting with ([^ /]+)/[a-z-]+$`)
 	// A unit name that is safe to repeat in a shell command (systemd's
 	// escapes such as \x2d are not); anything else is not repeated.
 	hostBootCycleUnitName = regexp.MustCompile(`^[A-Za-z0-9:_.@][A-Za-z0-9:_.@-]{0,199}\.(service|timer|socket|target|mount|path|swap|device|scope|slice)$`)
@@ -127,10 +135,10 @@ func parseHostBootCycleUnits(raw []byte) []string {
 	seen := map[string]bool{}
 	for _, line := range bytes.Split(raw, []byte("\n")) {
 		match := hostBootCycleLine.FindSubmatch(line)
-		if match == nil {
+		if match == nil || !bytes.Equal(match[1], match[3]) {
 			continue
 		}
-		unit := string(match[1])
+		unit := string(match[2])
 		if hostBootCycleUnitName.MatchString(unit) {
 			seen[unit] = true
 		}

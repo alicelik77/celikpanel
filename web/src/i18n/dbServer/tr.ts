@@ -53,8 +53,8 @@ export const trDbServer: Record<DbServerKey, string> = {
     'dbsv.timer.uncorrected.then': 'CelikPanel her on dakikada bir kendiliğinden yeniden dener. Bu not dosya düzeldikten sonra bir dakika içinde kalkar.',
     // alpha.151 düzeltme turu: zamanlayıcı dosyası okunamıyor.
     'dbsv.timer.unreadable.title': 'Süzgecin zamanlayıcısı okunamıyor',
-    'dbsv.timer.unreadable.why': 'Ajan veritabanı portlarının adres süzgecinin zamanlayıcısını ({file}) okuyamadı; bu yüzden açılışta bir sıralama döngüsü kurup kurmadığı bilinmiyor: bulut sunucularda sunucu bir sonraki yeniden başlatmada “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz).',
-    'dbsv.timer.unreadable.next': 'Sunucuda nedeni ajanın günlüğünde okuyun (sudo journalctl -u celikpanel-agent | grep \'database remote access\') ve dosyayı yeniden okunabilir yapın.',
+    'dbsv.timer.unreadable.why': 'Ajan veritabanı portlarının adres süzgecinin zamanlayıcı dosyasını ya da onun ek dosyalarından (drop-in) birini ({file}) okuyamadı; bu yüzden açılışta bir sıralama döngüsü kurup kurmadığı bilinmiyor: bulut sunucularda sunucu bir sonraki yeniden başlatmada “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz).',
+    'dbsv.timer.unreadable.next': 'Sunucuda hangi dosya olduğunu ve nedenini ajanın günlüğünde okuyun (sudo journalctl -u celikpanel-agent | grep \'database remote access\') ve o dosyayı yeniden okunabilir yapın.',
     'dbsv.timer.unreadable.then': 'Ajan onu her dakika kendiliğinden yeniden okur. Bu not dosya okunabilir olduktan sonra bir dakika içinde kalkar.',
 
     'dbsv.onTitle': 'Dışarıdan bağlantılar açılsın mı?',

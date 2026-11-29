@@ -65,8 +65,8 @@ export const enDbServer = {
     'dbsv.timer.uncorrected.then': 'CelikPanel tries again by itself every ten minutes. This note goes away within a minute of the file being right.',
     // alpha.151 fix round: the timer file cannot be read.
     'dbsv.timer.unreadable.title': 'The filter’s timer cannot be read',
-    'dbsv.timer.unreadable.why': 'The agent could not read the database ports’ address filter timer ({file}), so it is not known whether it closes an ordering loop at boot: on cloud servers the server could stay “starting” after the next restart (the panel’s update cannot run then).',
-    'dbsv.timer.unreadable.next': 'On the server, read why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\') and make it a readable file again.',
+    'dbsv.timer.unreadable.why': 'The agent could not read the database ports’ address filter timer file or one of its drop-in files ({file}), so it is not known whether it closes an ordering loop at boot: on cloud servers the server could stay “starting” after the next restart (the panel’s update cannot run then).',
+    'dbsv.timer.unreadable.next': 'On the server, read which file and why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\') and make that file readable again.',
     'dbsv.timer.unreadable.then': 'The agent reads it again by itself every minute. This note goes away within a minute of the file being readable.',
 
     // Saving the switch.

@@ -88,7 +88,9 @@ func TestAnOwnersFilterTimerIsOneLineForTheAdministrator(t *testing.T) {
 		t.Fatalf("the uncorrected alert: %q / %q", en, tr)
 	}
 	en, tr = alertLine(pendingAlertMail{kind: "database_remote_filter_timer_unreadable", subject: "/x.timer"})
-	if !strings.Contains(en, "not known") || !strings.Contains(tr, "bilinmiyor") {
+	// Second fix round (review finding 4a): it may be one of its drop-in files.
+	if !strings.Contains(en, "not known") || !strings.Contains(tr, "bilinmiyor") ||
+		!strings.Contains(en, "timer file /x.timer or one of its drop-in files") || !strings.Contains(tr, "ek dosyalarından (drop-in) birini") {
 		t.Fatalf("the unreadable alert: %q / %q", en, tr)
 	}
 }

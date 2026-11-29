@@ -84,4 +84,13 @@ test('the uncorrected and unreadable timer are Problems now lines of their own, 
   assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_uncorrected.body'], /kendiliğinden düzeltemedi[\s\S]*Yönetici nedenini[\s\S]*DefaultDependencies=no[\s\S]*her on dakikada bir[\s\S]*bir dakika içinde/);
   assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /could not read[\s\S]*not known[\s\S]*every minute/);
   assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /okuyamadı[\s\S]*bilinmiyor[\s\S]*her dakika/);
+  // Second fix round (review finding 4a): what cannot be read may be one of the timer's drop-in files.
+  for (const text of [enProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], enDbServer['dbsv.timer.unreadable.why']]) {
+    assert.match(text, /timer file or one of its drop-in files \(\{(domain|file)\}\)/);
+  }
+  for (const text of [trProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], trDbServer['dbsv.timer.unreadable.why']]) {
+    assert.match(text, /zamanlayıcı dosyasını ya da onun ek dosyalarından \(drop-in\) birini \(\{(domain|file)\}\)/);
+  }
+  assert.match(enDbServer['dbsv.timer.unreadable.next'], /which file and why[\s\S]*make that file readable again/);
+  assert.match(trDbServer['dbsv.timer.unreadable.next'], /hangi dosya olduğunu ve nedenini[\s\S]*o dosyayı yeniden okunabilir/);
 });
