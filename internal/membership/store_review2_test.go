@@ -279,3 +279,60 @@ func TestRefundsWithoutALaterYearAreUnchanged(t *testing.T) {
 		}
 	})
 }
+
+// 3. Moving another order's term leaves its own trace: one audit row per moved order (which order,
+// its old and new term, because of which order), and the moved order's page shows its term as it
+// now is with one plain sentence that it moved because an earlier payment was reversed. Two
+// renewals stand after the first year, which is refunded half-way. Before the fix the moved
+// orders' terms changed with no row in the log and their pages said nothing.
+func TestAMovedTermLeavesItsOwnTrace(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	firstSession, first := site.paidThroughThePage()
+	_, second := site.paidThroughThePage()
+	_, third := site.paidThroughThePage()
+	now := first.GrantedFrom + (first.GrantedTo-first.GrantedFrom)/2
+	site.at(now)
+	site.refundedAtStripeNow(firstSession)
+	taken := first.GrantedTo - now
+	lines := must(site.s.Audit(""))
+	moved := map[string]AuditLine{}
+	for _, l := range lines {
+		if l.Action == TermMoved {
+			if _, twice := moved[l.Target]; twice {
+				t.Fatalf("two rows for %s", l.Target)
+			}
+			moved[l.Target] = l
+		}
+	}
+	if len(moved) != 2 {
+		t.Fatalf("moved orders in the log: %+v", moved)
+	}
+	for _, o := range []Order{second, third} {
+		l, ok := moved[o.ID]
+		term := func(from, to int64) string { return strconv.FormatInt(from, 10) + "-" + strconv.FormatInt(to, 10) }
+		if !ok || l.Before != term(o.GrantedFrom, o.GrantedTo) || l.After != term(o.GrantedFrom-taken, o.GrantedTo-taken) ||
+			!strings.Contains(l.Why, "order "+first.ID+" went back") || l.Actor != "provider:stripe" {
+			t.Fatalf("the row of %s: %+v", o.ID, l)
+		}
+		now := must(site.s.GetOrder(o.ID))
+		for lang, words := range map[string][]string{
+			"en": {"<dt>Term (UTC)</dt><dd>" + day(now.GrantedFrom) + " – " + day(now.GrantedTo) + "</dd>", "This payment&#039;s term was moved earlier because an earlier payment on this license was reversed."},
+			"tr": {"<dt>Süre (UTC)</dt><dd>" + day(now.GrantedFrom) + " – " + day(now.GrantedTo) + "</dd>", "Bu lisanstaki önceki bir ödeme geri alındığı için bu ödemenin süresi öne çekildi."},
+		} {
+			_, _, page := site.page(http.MethodGet, "action=order&id="+o.ID+"&lang="+lang, nil)
+			for _, w := range words {
+				if !strings.Contains(page, w) {
+					t.Fatalf("%s: the moved order's page lacks %q: %s", lang, w, page)
+				}
+			}
+		}
+	}
+	// An order whose term did not move says nothing of it.
+	site.at(now)
+	other := must(site.s.Issue(site.member))
+	site.licence = other
+	_, untouched := site.paidThroughThePage()
+	if _, _, page := site.page(http.MethodGet, "action=order&id="+untouched.ID+"&lang=en", nil); strings.Contains(page, "was moved earlier") {
+		t.Fatalf("an order that did not move: %s", page)
+	}
+}

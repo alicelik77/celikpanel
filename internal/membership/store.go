@@ -1191,12 +1191,59 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	}
 	// The later paid years move back by what was taken, so each one's stored term is the time it
 	// now covers (the payments list shows it, and the price lock -- "the price the last paid year
-	// cost" -- still finds the last year whose payment stands inside the licence's end).
-	_, err := tx.ExecContext(ctx, "UPDATE store_orders SET granted_from=granted_from-?,granted_to=granted_to-?,"+
-		"previous_expires=CASE WHEN previous_expires>=? THEN previous_expires-? ELSE previous_expires END,updated=? "+
-		"WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=?",
-		taken, taken, o.GrantedTo, taken, now, o.LicenseID, o.ID, o.GrantedTo)
-	return err
+	// cost" -- still finds the last year whose payment stands inside the licence's end). Each
+	// moved order leaves its own trace in the same transaction (second fix round after the
+	// review, 3): which order, its old and new term, and because of which order.
+	rows, err := tx.QueryContext(ctx, "SELECT id,granted_from,granted_to FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=? ORDER BY granted_from,id",
+		o.LicenseID, o.ID, o.GrantedTo)
+	if err != nil {
+		return err
+	}
+	type term struct {
+		id       string
+		from, to int64
+	}
+	var moving []term
+	for rows.Next() {
+		var m term
+		if err := rows.Scan(&m.id, &m.from, &m.to); err != nil {
+			rows.Close()
+			return err
+		}
+		moving = append(moving, m)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, m := range moving {
+		result, err := tx.ExecContext(ctx, "UPDATE store_orders SET granted_from=granted_from-?,granted_to=granted_to-?,"+
+			"previous_expires=CASE WHEN previous_expires>=? THEN previous_expires-? ELSE previous_expires END,updated=? "+
+			"WHERE id=? AND state='paid' AND granted_from=? AND granted_to=?",
+			taken, taken, o.GrantedTo, taken, now, m.id, m.from, m.to)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return errors.New("membership: order " + m.id + " changed meanwhile")
+		}
+		if err := s.audit(ctx, tx, actor, TermMoved, m.id, strconv.FormatInt(m.from, 10)+"-"+strconv.FormatInt(m.to, 10),
+			strconv.FormatInt(m.from-taken, 10)+"-"+strconv.FormatInt(m.to-taken, 10), "order "+o.ID+" went back: "+why); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TermMoved is the audit action on a paid order whose term moved earlier because an earlier
+// payment of its licence went back (before and after: "from-to" in Unix seconds).
+const TermMoved = "term_moved"
+
+// TermWasMoved says whether a paid order's term was moved by an earlier payment going back.
+func (s *Service) TermWasMoved(orderID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_audit WHERE target=? AND action=?", orderID, TermMoved).Scan(&n)
+	return n > 0, err
 }
 
 // TimeTakenBack is the audit action, on a refunded order, that says how many seconds of its term

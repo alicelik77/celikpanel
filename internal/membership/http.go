@@ -579,6 +579,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 						return err
 					}
 				}
+				if order.State == OrderPaid {
+					if store.termMoved, err = service.TermWasMoved(order.ID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}

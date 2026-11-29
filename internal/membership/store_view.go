@@ -40,6 +40,9 @@ type storePage struct {
 	// stood (Service.TakenBack); takenKnown is false when no later year stood.
 	takenBack  int64
 	takenKnown bool
+	// termMoved: the order page's paid order's term was moved earlier by an earlier payment of
+	// its licence going back (Service.TermWasMoved).
+	termMoved bool
 }
 
 func money(minor int64, currency string) string {
@@ -185,7 +188,12 @@ func (p *page) orderPage(b *strings.Builder) {
 	if !o.Live {
 		b.WriteString(` (` + p.t("deneme kipi", "test mode") + `)`)
 	}
-	b.WriteString(`</dd><dt>` + p.t("Oluşturuldu (UTC)", "Created (UTC)") + `</dt><dd>` + day(o.Created) + `</dd></dl>` + "\n")
+	b.WriteString(`</dd><dt>` + p.t("Oluşturuldu (UTC)", "Created (UTC)") + `</dt><dd>` + day(o.Created) + `</dd>`)
+	if o.State == OrderPaid {
+		// Its term as it is now (it moves when an earlier payment of the licence goes back).
+		b.WriteString(`<dt>` + p.t("Süre (UTC)", "Term (UTC)") + `</dt><dd>` + day(o.GrantedFrom) + ` – ` + day(o.GrantedTo) + `</dd>`)
+	}
+	b.WriteString(`</dl>` + "\n")
 	var state, next string
 	// After the notice: the way on (fix round after the first test-mode trial, 3) -- back to the
 	// same payment page while it is open, or a new start once it closed unpaid.
@@ -217,6 +225,10 @@ func (p *page) orderPage(b *strings.Builder) {
 		state = p.t("Ödendi.", "Paid.")
 		next = p.t("Lisansınız "+day(o.GrantedTo)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
 			"Your license now runs until "+day(o.GrantedTo)+". Your server receives the new date at its next license check.")
+		if p.store.termMoved {
+			next += " " + p.t("Bu lisanstaki önceki bir ödeme geri alındığı için bu ödemenin süresi öne çekildi.",
+				"This payment's term was moved earlier because an earlier payment on this license was reversed.")
+		}
 	case OrderFailed:
 		state = p.t("Ödeme gerçekleşmedi.", "The payment did not go through.")
 		next = p.t("Hiçbir ücret alınmadı. Lisanslarınızdan yeniden deneyebilirsiniz.", "Nothing was charged. You can try again from your licenses.")
