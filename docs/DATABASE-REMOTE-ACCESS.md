@@ -114,7 +114,10 @@ never changed (the rule is reported as a conflict).
    systemd-networkd); systemd then deleted a boot job (alpha.150 lab: the
    server stayed "starting"). The Agent replaces the timer file at its start
    when it is byte for byte CelikPanel's earlier text (one `daemon-reload`,
-   nothing restarted, the filter stays loaded); a text the owner changed is
+   nothing restarted, the filter stays loaded), and keeps trying every ten
+   minutes while it cannot (a full or read-only `/etc`): after a failed write,
+   or an hour after it first found the earlier text, the Security page's card
+   and Problems now say so and name the Agent's journal; a text the owner changed is
    never overwritten, and when it keeps the default dependencies the Security
    page's "Open to the outside" card and Problems now say what to add.
    A drop-in under `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/`
