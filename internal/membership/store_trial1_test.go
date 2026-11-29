@@ -62,6 +62,9 @@ func trialSession(t *testing.T, name string, s *fakeSession) string {
 	if session["url"] != nil {
 		session["url"] = "https://checkout.example/" + s.id
 	}
+	if _, isID := session["payment_intent"].(string); isID {
+		session["payment_intent"] = "pi_" + s.id // the fake's PaymentIntent of this session
+	}
 	out, _ := json.Marshal(session)
 	return string(out)
 }
@@ -296,6 +299,44 @@ func TestARefundedTrialPurchaseIsBoughtAgainAsAFirstYear(t *testing.T) {
 	_, _, page := site.page(http.MethodGet, "action=buy&id="+site.licence.ID+"&lang=en", nil)
 	if !strings.Contains(page, "<h1>Buy a year</h1>") || !strings.Contains(page, day(trialEnd)+" – "+day(anniversary(trialEnd))) || strings.Contains(page, "your price stays the same") {
 		t.Fatalf("the page before payment: %s", page)
+	}
+}
+
+// 6. The receipt goes out in the run that confirmed the payment (the trial, step 9: the member
+// paid, nobody loaded the return page, no webhook came; reconcile confirmed it ten minutes later
+// and the receipt waited for the next run). The session is the trial's paid one.
+func TestReconciliationMailsTheReceiptOfWhatItConfirmed(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	config := must(LoadConfig(site.dir))
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	site.stripe.pay(session)
+	s := site.stripe.session(session)
+	site.stripe.mu.Lock()
+	s.real = trialSession(t, "session-paid-after-3ds.json", s)
+	site.stripe.mu.Unlock()
+	clock := order.Created + 601
+	site.s.clock = func() int64 { return clock }
+	report := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	if report.Paid != 1 || len(report.ReceiptsOwed) != 1 || report.ReceiptsOwed[0].ID != order.ID {
+		t.Fatalf("the run that confirmed the payment: %+v", report)
+	}
+	var mails []string
+	send := func(to, subject, body string) error { mails = append(mails, subject); return nil }
+	for _, o := range report.ReceiptsOwed {
+		if err := site.s.SendReceipt(o, send); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The next runs mail nothing more, also after ten minutes.
+	for _, later := range []int64{60, 601} {
+		clock += later
+		if report := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test")); len(report.ReceiptsOwed) != 0 {
+			t.Fatalf("a receipt owed again after %d s: %+v", later, report.ReceiptsOwed)
+		}
+	}
+	if len(mails) != 1 || !strings.Contains(mails[0], order.ID) {
+		t.Fatalf("mails: %q", mails)
 	}
 }
 

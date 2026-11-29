@@ -453,6 +453,7 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 	usable := canConfirm && PaymentState(registry, config) == PaymentReady
 	now := s.Now()
 	asked := 0
+	var mine []Order // paid by this run, their receipts claimed by it
 	fail := func(o Order, what string) {
 		report.Failed = append(report.Failed, o.ID+": "+what)
 		// Marked checked, so it waits its turn (a day) and cannot take the cap every run; one
@@ -497,6 +498,11 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			fail(o, "could not apply the confirmed answer ("+err.Error()+")")
 			continue
 		}
+		if applied.ReceiptMine {
+			// This run made it paid and claimed its receipt: it goes out with this run (the
+			// trial, step 9: it waited for the next run, 10 to 20 minutes later).
+			mine = append(mine, applied)
+		}
 		_ = s.atomic(func(tx *sql.Tx) error {
 			return s.closeAttention(ctx, tx, o.ID, actor, AttentionUnconfirmed, "confirmed again")
 		})
@@ -522,8 +528,21 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			report.Expired++
 		}
 	}
-	if report.ReceiptsOwed, err = s.ReceiptsOwed(600); err != nil {
+	// The receipts this run claimed, then those still owed from earlier (claimed more than ten
+	// minutes ago by a request whose mail failed); each once.
+	owed, err := s.ReceiptsOwed(600)
+	if err != nil {
 		return report, err
+	}
+	report.ReceiptsOwed = mine
+	for _, o := range owed {
+		fresh := true
+		for _, m := range mine {
+			fresh = fresh && m.ID != o.ID
+		}
+		if fresh {
+			report.ReceiptsOwed = append(report.ReceiptsOwed, o)
+		}
 	}
 	report.Attention, err = s.AttentionOrders()
 	return report, err
