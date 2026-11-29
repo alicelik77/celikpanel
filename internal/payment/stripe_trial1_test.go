@@ -155,16 +155,16 @@ func TestTrialAnswersMatchTheParsers(t *testing.T) {
 		})
 	})
 	fact, err := provider.Confirm(context.Background(), credentials, paidSession, paid)
-	if err != nil || fact.Outcome != OutcomeNotPaid || fact.Status != StatusPending {
+	if err != nil || fact.Outcome != OutcomeNotPaid || fact.Status != StatusPending || !fact.CheckoutOpen {
 		t.Fatalf("the session after a declined card: %+v %v", fact, err)
 	}
 	fact, err = provider.Confirm(context.Background(), credentials, expiredSession, Expected{Kind: OrderOneTime, Order: expiredOrder, LicenseID: expiredLicence, AmountMinor: 9900, Currency: "USD"})
-	if err != nil || fact.Outcome != OutcomeNotPaid || fact.Status != StatusExpired {
+	if err != nil || fact.Outcome != OutcomeNotPaid || fact.Status != StatusExpired || fact.CheckoutOpen {
 		t.Fatalf("the session ended by the API: %+v %v", fact, err)
 	}
 	session = "session-paid-after-3ds.json"
 	fact, err = provider.Confirm(context.Background(), credentials, paidSession, paid)
-	if err != nil || fact.Outcome != OutcomePaid || fact.PaymentID != paidIntent || fact.PaidMinor != 9900 || fact.Live {
+	if err != nil || fact.Outcome != OutcomePaid || fact.PaymentID != paidIntent || fact.PaidMinor != 9900 || fact.Live || fact.CheckoutOpen {
 		t.Fatalf("the session paid after 3-D Secure: %+v %v", fact, err)
 	}
 	if s, err := provider.Session(context.Background(), credentials, expiredSession); err != nil || s.Status != "expired" {

@@ -33,6 +33,9 @@ type storePage struct {
 	causeKind, causeDetail string
 	causeOpen, settled     bool
 	receipt                *Order // the receipt page's order
+	// checkout is what the provider's checkout of the order page's unpaid order is (settle's
+	// Checkout* values).
+	checkout string
 }
 
 func money(minor int64, currency string) string {
@@ -180,11 +183,32 @@ func (p *page) orderPage(b *strings.Builder) {
 	}
 	b.WriteString(`</dd><dt>` + p.t("Oluşturuldu (UTC)", "Created (UTC)") + `</dt><dd>` + day(o.Created) + `</dd></dl>` + "\n")
 	var state, next string
+	// After the notice: the way on (fix round after the first test-mode trial, 3) -- back to the
+	// same payment page while it is open, or a new start once it closed unpaid.
+	var after string
 	switch o.State {
 	case OrderCreated, OrderPending:
-		state = p.t("Ödemeniz doğrulanıyor.", "Your payment is being confirmed.")
-		next = p.t("Sizin bir şey yapmanız gerekmiyor. Ödeme sağlayıcısı ödemeyi onayladığında lisansınız uzar; bu sayfayı yenileyerek tekrar bakabilirsiniz. Ödeme yapmadan ayrıldıysanız sipariş bir gün içinde kendiliğinden kapanır ve hiçbir ücret alınmaz.",
-			"You do not need to do anything. When the payment provider confirms the payment, your license is extended; reload this page to check again. If you left without paying, the order closes by itself within a day and nothing is charged.")
+		// "Being confirmed" only when the provider is confirming a payment; an open checkout
+		// nobody paid says so, and goes back to the same checkout (one per order).
+		switch p.store.checkout {
+		case CheckoutOpen:
+			state = p.t("Ödemeniz bekleniyor.", "Waiting for your payment.")
+			next = p.t("Hiçbir ücret alınmadı. Kartınız reddedildiyse ya da geri döndüyseniz aynı ödeme sayfasından devam edin; sayfa "+moment(o.Expires)+" tarihine kadar açık kalır.",
+				"Nothing has been charged. If your card was declined or you went back, continue on the same payment page; it stays open until "+moment(o.Expires)+".")
+			after = p.continueForm(o.LicenseID)
+		case CheckoutNotStarted:
+			state = p.t("Bu satın alma henüz ödenmedi.", "This purchase has not been paid yet.")
+			next = p.t("Hiçbir ücret alınmadı. Hazır olduğunuzda ödemeye geçin.", "Nothing has been charged. Continue to payment when you are ready.")
+			after = p.continueForm(o.LicenseID)
+		case CheckoutProcessing:
+			state = p.t("Ödemeniz doğrulanıyor.", "Your payment is being confirmed.")
+			next = p.t("Ödeme sağlayıcısı ödemenizi aldı ve doğruluyor; sizin bir şey yapmanız gerekmiyor. Doğrulandığında lisansınız uzar; tekrar bakmak için bu sayfayı yenileyin.",
+				"The payment provider has your payment and is confirming it; you do not need to do anything. Your license is extended when it is confirmed; reload this page to check again.")
+		default:
+			state = p.t("Bu ödemeyi şu anda kontrol edemedik.", "We could not check this payment just now.")
+			next = p.t("Ödeme yaptıysanız, ödeme sağlayıcısı onayladığında lisansınız uzar; yeniden ödemeyin. Ödeme yapmadıysanız hiçbir ücret alınmadı. Birkaç dakika sonra bu sayfayı yenileyin.",
+				"If you paid, your license is extended once the payment provider confirms it; do not pay again. If you did not pay, nothing has been charged. Reload this page in a few minutes.")
+		}
 	case OrderPaid:
 		state = p.t("Ödendi.", "Paid.")
 		next = p.t("Lisansınız "+day(o.GrantedTo)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
@@ -193,8 +217,13 @@ func (p *page) orderPage(b *strings.Builder) {
 		state = p.t("Ödeme gerçekleşmedi.", "The payment did not go through.")
 		next = p.t("Hiçbir ücret alınmadı. Lisanslarınızdan yeniden deneyebilirsiniz.", "Nothing was charged. You can try again from your licenses.")
 	case OrderExpired:
-		state = p.t("Sipariş ödenmeden kapandı.", "The order closed unpaid.")
-		next = p.t("Hiçbir ücret alınmadı. Lisanslarınızdan yeniden deneyebilirsiniz.", "Nothing was charged. You can try again from your licenses.")
+		state = p.t("Bu satın alma ödenmedi.", "This purchase was not paid.")
+		next = p.t("Hiçbir ücret alınmadı. Ödeme sayfası kapandı; yeniden başlayabilirsiniz.", "Nothing was charged. Its payment page has closed; you can start again.")
+		for _, l := range p.licenses {
+			if l.ID == o.LicenseID && !p.store.revoked[l.ID] {
+				after = `<p><a href="?action=buy&amp;id=` + htmlEscape(l.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("Yeniden başla", "Start again") + `</a></p>` + "\n"
+			}
+		}
 	case OrderMismatch:
 		state, next = p.mismatchText()
 	case OrderRefunded:
@@ -216,12 +245,22 @@ func (p *page) orderPage(b *strings.Builder) {
 		}
 	}
 	b.WriteString(`<p class="member-notice" role="status"><strong>` + state + `</strong> ` + htmlEscape(next) + `</p>` + "\n")
+	b.WriteString(after)
 	b.WriteString(`<a href="/account/">` + p.t("Lisanslarıma dön", "Back to licenses") + `</a>` + "\n")
 }
 
+// continueForm is "Continue to payment" for a licence's open order: the buy action returns the
+// order's own checkout while it is open, so no second checkout is made for one order.
+func (p *page) continueForm(licenseID string) string {
+	var b strings.Builder
+	p.formStart(&b, "buy")
+	b.WriteString(`<input type="hidden" name="id" value="` + htmlEscape(licenseID) + `"><button type="submit">` + p.t("Ödemeye geç", "Continue to payment") + `</button></form>` + "\n")
+	return b.String()
+}
+
 // payments is the member's list of orders on the home page: what was paid, when, for which
-// licence and term, and a receipt for each payment; an order still being confirmed links to
-// its page. Orders that closed unpaid are not listed (nothing was charged).
+// licence and term, and a receipt for each payment; an order not paid yet links to its page
+// (which says what its checkout is). Orders that closed unpaid are not listed (nothing was charged).
 func (p *page) payments(b *strings.Builder) {
 	if p.store == nil {
 		return
@@ -250,7 +289,7 @@ func (p *page) payments(b *strings.Builder) {
 		case OrderMismatch:
 			b.WriteString(p.t("inceliyoruz; size e-postayla yazacağız", "we are looking into it and will write to you by email"))
 		default:
-			b.WriteString(`<a href="?action=order&amp;id=` + htmlEscape(o.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("doğrulanıyor", "being confirmed") + `</a>`)
+			b.WriteString(`<a href="?action=order&amp;id=` + htmlEscape(o.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("henüz ödenmedi", "not paid yet") + `</a>`)
 		}
 		if !o.Live {
 			b.WriteString(` (` + p.t("deneme kipi", "test mode") + `)`)

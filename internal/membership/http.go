@@ -566,11 +566,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 			}
 		}
 		if action == "order" {
-			order, err := x.settle(service, config, member, get.str("id"))
+			order, checkout, err := x.settle(service, config, member, get.str("id"))
 			if err != nil {
 				action, errorCode = "home", string(ErrOrderNotFound)
 			} else {
-				store.order = &order
+				store.order, store.checkout = &order, checkout
 				if store.causeKind, store.causeDetail, store.causeOpen, store.settled, err = service.Cause(order.ID); err != nil {
 					return err
 				}

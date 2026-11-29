@@ -197,38 +197,68 @@ func paymentProblem(err error) error {
 	}
 }
 
+// What the order page knows about an unpaid order's checkout (fix round after the first
+// test-mode trial, 3): "being confirmed" only when the provider really is confirming a payment.
+const (
+	CheckoutNotStarted = "not_started" // no checkout was made for the order: nothing was paid
+	CheckoutOpen       = "open"        // the provider's checkout is open and unpaid (declined, or the member went back)
+	CheckoutProcessing = "processing"  // the checkout is complete and the payment is being confirmed
+	CheckoutUnknown    = "unknown"     // the provider could not be asked just now
+)
+
 // settle confirms an open order of this member with the provider (the return page): the
 // return address's parameters are never read. A provider that cannot be asked leaves the
-// order as it is; the page says so.
-func (x *exchange) settle(service *Service, config Config, member *Member, orderID string) (Order, error) {
+// order as it is; the page says so. checkout says, for an order still unpaid, what the
+// provider's checkout is (one of the Checkout* values; "" once the order is no longer open).
+func (x *exchange) settle(service *Service, config Config, member *Member, orderID string) (Order, string, error) {
 	order, err := service.GetOrder(orderID)
 	if err != nil || order.Member != member.ID {
-		return Order{}, ErrOrderNotFound
+		return Order{}, "", ErrOrderNotFound
 	}
-	if (order.State != OrderCreated && order.State != OrderPending) || order.ProviderRef == "" {
-		return order, nil
+	if order.State != OrderCreated && order.State != OrderPending {
+		return order, "", nil
+	}
+	if order.ProviderRef == "" {
+		return order, CheckoutNotStarted, nil
 	}
 	if err := service.Limit("settle:"+orderID, 30, 60); err != nil {
-		return order, nil // asked often enough; the page shows the stored state
+		return order, CheckoutUnknown, nil // asked often enough; the page shows the stored state
 	}
 	provider, ok := x.h.payments().WebhookProvider(order.Provider)
 	confirmer, isConfirmer := provider.(payment.Confirmer)
 	if !ok || !isConfirmer || config.PaymentProvider != order.Provider {
-		return order, nil
+		return order, CheckoutUnknown, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, order.ProviderRef, order.Expected())
 	if err != nil {
-		return order, nil
+		if !errors.Is(err, payment.ErrProviderUnavailable) && !errors.Is(err, payment.ErrProviderBusy) {
+			// Nothing is dropped silently (the trial, step 14: no log line, nothing listed): the
+			// order is listed for the operator, as the webhook does (S2 third look, F4).
+			x.h.log("the return page could not confirm a payment; the operator looks at it")
+			_ = service.atomic(func(tx *sql.Tx) error {
+				return service.openAttention(context.Background(), tx, order.ID, "member:return", AttentionUnconfirmed, "the return page could not confirm the payment ("+err.Error()+")")
+			})
+		}
+		return order, CheckoutUnknown, nil
 	}
 	applied, err := service.ApplyFact(order.ID, order.Provider, "member:return", fact)
 	if err != nil {
 		x.h.log("the return page could not apply a confirmed fact; the order stays as it was")
-		return order, nil // the page shows the stored state (S2 review, 11)
+		return order, CheckoutUnknown, nil // the page shows the stored state (S2 review, 11)
 	}
 	x.receipt(service, config, applied)
-	return applied, nil
+	if applied.State != OrderCreated && applied.State != OrderPending {
+		return applied, "", nil
+	}
+	switch {
+	case fact.Outcome == payment.OutcomeNotPaid && fact.CheckoutOpen:
+		return applied, CheckoutOpen, nil
+	case fact.Outcome == payment.OutcomeNotPaid && fact.Status == payment.StatusPending:
+		return applied, CheckoutProcessing, nil
+	}
+	return applied, CheckoutUnknown, nil
 }
 
 // receipt mails the receipt when this request's ApplyFact claimed it (exactly once: the claim
@@ -475,6 +505,8 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			report.Paid++
 		case applied.State == OrderRefunded && o.State != OrderRefunded:
 			report.Refunded++
+		case applied.State == OrderExpired && o.State != OrderExpired:
+			report.Expired++ // its checkout ended at the provider (ApplyFact closed it)
 		case (applied.State == OrderCreated || applied.State == OrderPending) && applied.Expires <= now && fact.Outcome == payment.OutcomeNotPaid:
 			// Its checkout is ended first, so nothing can be paid into a closed order.
 			if canExpire {

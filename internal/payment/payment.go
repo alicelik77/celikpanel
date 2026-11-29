@@ -312,6 +312,10 @@ type Fact struct {
 	PaymentIntent string
 	Subscription  string
 	Customer      string
+	// CheckoutOpen (CelikPanel, fix round after the first test-mode trial): the provider's
+	// checkout is still open and nothing arrived -- the payer has not paid (a declined card, the
+	// payer went back); it can still be paid on the same checkout. Only with OutcomeNotPaid.
+	CheckoutOpen bool
 }
 
 // Confirmer reads the provider's current object and checks it against the order.

@@ -46,6 +46,7 @@ type fakeSession struct {
 	disputed           bool
 	dispute            string // the dispute's status when disputed
 	disputeList        string // a real list answer of Stripe's (the trial's), served instead
+	real               string // a real Checkout Session answer of Stripe's (the trial's), served instead
 	livemode           bool
 	expiresAt          string // the expires_at the store sent
 }
@@ -148,6 +149,9 @@ func (f *fakeStripe) intentJSON(s *fakeSession) string {
 }
 
 func (f *fakeStripe) sessionJSON(s *fakeSession) string {
+	if s.real != "" {
+		return s.real
+	}
 	paymentStatus, intent := "unpaid", "null"
 	if s.paid {
 		paymentStatus, intent = "paid", f.intentJSON(s)
@@ -365,9 +369,10 @@ func TestBuyAYearThroughThePages(t *testing.T) {
 		t.Fatalf("a double click made another checkout: %s %d", again, len(site.stripe.sessions))
 	}
 	order := must(site.s.OrderByProviderRef("stripe", session))
-	// The member returns before paying: being confirmed, nothing changed.
+	// The member returns before paying: waiting for the payment (nobody is confirming one), the
+	// way back to the same checkout, nothing changed.
 	_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
-	if !strings.Contains(page, "Your payment is being confirmed.") || !strings.Contains(page, "closes by itself within a day") || site.expires() != before {
+	if !strings.Contains(page, "Waiting for your payment.") || !strings.Contains(page, "Continue to payment") || strings.Contains(page, "being confirmed") || site.expires() != before {
 		t.Fatalf("before paying: %s", page)
 	}
 	// The member pays; the return page settles it by asking the provider (never from the URL).

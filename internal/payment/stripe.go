@@ -721,6 +721,7 @@ type orderState struct {
 	paymentIntent string
 	subscription  string
 	customer      string
+	checkoutOpen  bool // a payment-mode Checkout Session still open, nothing paid
 }
 
 // fetchOrder reads the current state of a Checkout Session (cs_), a PaymentIntent (pi_), a charge
@@ -766,6 +767,7 @@ func (s *Stripe) fetchOrder(ctx context.Context, config Config, reference string
 			return state, nil
 		case session.Status != "complete" || session.PaymentStatus != "paid":
 			state.status = StatusPending
+			state.checkoutOpen = session.Status == "open"
 			return state, nil
 		}
 		var intent stripePaymentIntent
@@ -1082,9 +1084,9 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 	fact := Fact{Status: state.status, Kind: state.kind, Reference: reference, Order: state.order, LicenseID: state.license,
 		PaidMinor: state.paidMinor, Currency: state.currency, RefundedMinor: state.refundedMinor, Disputed: state.disputed, DisputeStatus: state.disputeStatus,
 		PaymentID: state.paymentID, PaymentIntent: state.paymentIntent, Subscription: state.subscription, Customer: state.customer,
-		Live: state.live}
+		Live: state.live, CheckoutOpen: state.checkoutOpen}
 	mismatch := func(what string) (Fact, error) {
-		fact.Outcome, fact.Mismatch = OutcomeMismatch, what
+		fact.Outcome, fact.Mismatch, fact.CheckoutOpen = OutcomeMismatch, what, false
 		return fact, nil
 	}
 	if state.live != expected.Live {

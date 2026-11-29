@@ -858,6 +858,13 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 			if fact.Status == payment.StatusFailed && (o.State == OrderCreated || o.State == OrderPending) {
 				return s.moveOrder(ctx, tx, &o, OrderFailed, actor, "the provider shows the payment failed")
 			}
+			// Fix round after the first test-mode trial, 3: a checkout that ended at the provider
+			// unpaid (its time ran out, or it was ended by the API) can no longer be paid; the order
+			// says so at once instead of "being confirmed" until its own end. Forward-only: an
+			// expired order still becomes paid if the provider ever shows the money arrived.
+			if fact.Status == payment.StatusExpired && (o.State == OrderCreated || o.State == OrderPending) {
+				return s.moveOrder(ctx, tx, &o, OrderExpired, actor, "unpaid; its checkout ended at the provider")
+			}
 			return nil
 		case payment.OutcomePaid, payment.OutcomeRefunded, payment.OutcomePartlyRefunded, payment.OutcomeReversed:
 		default:

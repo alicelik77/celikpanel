@@ -44,6 +44,130 @@ func trialDisputeEvent(t *testing.T, id, kind, list string) string {
 	return `{"id":"` + id + `","object":"event","api_version":"2025-03-31.basil","livemode":false,"type":"` + kind + `","data":{"object":` + string(answer.Data[0]) + `}}`
 }
 
+// trialSession is one of the trial's Checkout Session answers made the fake's session s: the
+// trial's session id, order and licence replaced by s's, and its hosted page address (removed
+// from the fixture) the fake's.
+func trialSession(t *testing.T, name string, s *fakeSession) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "payment", "testdata", "stripe-trial1", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session map[string]any
+	if err := json.Unmarshal(raw, &session); err != nil {
+		t.Fatal(err)
+	}
+	session["id"], session["client_reference_id"] = s.id, s.order
+	session["metadata"] = map[string]any{"order": s.order, "license_id": s.licence}
+	if session["url"] != nil {
+		session["url"] = "https://checkout.example/" + s.id
+	}
+	out, _ := json.Marshal(session)
+	return string(out)
+}
+
+// 3. An order nobody paid says so. After a declined card or the member's "back", Stripe's
+// session is still open (the trial's answer): "waiting for your payment", nothing charged, and
+// "Continue to payment" goes back to the same session. A session that ended at Stripe (its time,
+// or ended by the API: the trial's answer) closes the order at once -- on the order page and in
+// reconciliation -- and the page says the purchase was not paid, nothing was charged, and offers
+// to start again. Before the fix both said "Your payment is being confirmed" and reconciliation
+// left the ended one pending until the order's own end.
+func TestAnOrderNobodyPaidSaysSo(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	config := must(LoadConfig(site.dir))
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	s := site.stripe.session(session)
+	site.stripe.mu.Lock()
+	s.real = trialSession(t, "session-open-after-decline.json", s)
+	site.stripe.mu.Unlock()
+	for lang, words := range map[string][]string{
+		"en": {"Waiting for your payment.", "Nothing has been charged.", "continue on the same payment page", "Continue to payment"},
+		"tr": {"Ödemeniz bekleniyor.", "Hiçbir ücret alınmadı.", "aynı ödeme sayfasından devam edin", "Ödemeye geç"},
+	} {
+		_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang="+lang, nil)
+		for _, w := range words {
+			if !strings.Contains(page, w) {
+				t.Fatalf("%s: the order page of an open, unpaid checkout lacks %q:\n%s", lang, w, page)
+			}
+		}
+		if strings.Contains(page, "being confirmed") || strings.Contains(page, "doğrulanıyor") {
+			t.Fatalf("%s: an unpaid checkout is said to be confirmed:\n%s", lang, page)
+		}
+	}
+	// "Continue to payment": the same session, none made again.
+	if again := site.buy(); again != session || site.stripe.posts != 1 {
+		t.Fatalf("continue made another checkout: %s, %d made", again, site.stripe.posts)
+	}
+	_, _, home := site.page(http.MethodGet, "lang=en", nil)
+	if !strings.Contains(home, "not paid yet") || strings.Contains(home, "being confirmed") {
+		t.Fatalf("the payments list: %s", home)
+	}
+	// The session ends at Stripe (the trial ended it by the API): the order page closes the order.
+	site.stripe.mu.Lock()
+	s.status, s.real = "expired", trialSession(t, "session-expired.json", s)
+	site.stripe.mu.Unlock()
+	for lang, words := range map[string][]string{
+		"en": {"This purchase was not paid.", "Nothing was charged.", "you can start again", ">Start again</a>"},
+		"tr": {"Bu satın alma ödenmedi.", "Hiçbir ücret alınmadı.", "yeniden başlayabilirsiniz", ">Yeniden başla</a>"},
+	} {
+		_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang="+lang, nil)
+		for _, w := range words {
+			if !strings.Contains(page, w) {
+				t.Fatalf("%s: the order page of an ended checkout lacks %q:\n%s", lang, w, page)
+			}
+		}
+	}
+	if got := must(site.s.GetOrder(order.ID)); got.State != OrderExpired || got.Expires <= site.s.Now() {
+		t.Fatalf("the ended checkout's order: %s (its own end %d, now %d)", got.State, got.Expires, site.s.Now())
+	}
+	// Reconciliation does the same for an order nobody looks at.
+	other := must(site.s.Issue(site.member))
+	o2 := must(site.s.CreateOrder(site.member, other.ID, ChargingTest))
+	if err := site.s.AttachCheckout(o2.ID, "stripe", "cs_test_ended"); err != nil {
+		t.Fatal(err)
+	}
+	s2 := &fakeSession{id: "cs_test_ended", order: o2.ID, licence: other.ID, amount: o2.AmountMinor, status: "expired"}
+	s2.real = trialSession(t, "session-expired.json", s2)
+	site.stripe.mu.Lock()
+	site.stripe.sessions[s2.id] = s2
+	site.stripe.mu.Unlock()
+	clock := site.s.Now() + 601
+	site.s.clock = func() int64 { return clock }
+	report := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	if got := must(site.s.GetOrder(o2.ID)); got.State != OrderExpired || report.Expired != 1 {
+		t.Fatalf("reconciliation left an ended checkout's order %s: %+v", got.State, report)
+	}
+}
+
+// 3 (and the trial's step 14): a return page whose payment the provider answers in a shape that
+// cannot be confirmed is not silent: one log line without ids, the order listed for the
+// operator, and the member told the check could not be made -- never "being confirmed".
+func TestTheReturnPageListsWhatItCannotConfirm(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	site.stripe.pay(session)
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed = true // a disputed charge whose dispute is not listed
+	site.stripe.sessions[session].disputeList = `{"object":"list","data":[],"has_more":false,"url":"/v1/disputes"}`
+	site.stripe.mu.Unlock()
+	_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
+	if !strings.Contains(page, "We could not check this payment just now.") || !strings.Contains(page, "do not pay again") || strings.Contains(page, "being confirmed") {
+		t.Fatalf("the order page: %s", page)
+	}
+	attention := must(site.s.AttentionOrders())
+	if len(attention) != 1 || attention[0].Order.ID != order.ID || attention[0].Kind != AttentionUnconfirmed {
+		t.Fatalf("not listed for the operator: %+v", attention)
+	}
+	site.mu.Lock()
+	defer site.mu.Unlock()
+	if len(site.logged) != 1 || strings.Contains(site.logged[0], order.ID) || strings.Contains(site.logged[0], session) {
+		t.Fatalf("the log: %q", site.logged)
+	}
+}
+
 // 1 (the trial's FAIL). A payment disputed while it was made (Stripe's dispute card): the year is
 // granted, the operator is shown the dispute with its status, the dispute's webhook is accepted,
 // and when the dispute is lost the time this payment bought is taken back exactly as a full
