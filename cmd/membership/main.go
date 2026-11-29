@@ -244,8 +244,9 @@ func runCheckDB(args []string) int {
 	if *forPHP && report.PHPMustNotServe() {
 		// S2 review, 9: the PHP service does not read the store's "revoked" mark, and its free
 		// renewal gives a year to any licence near its end; on this file it would revive a licence
-		// whose payment was reversed and give a free year to one that must be paid for.
-		report.Problems = append(report.Problems, "the store holds orders, revocations or licences issued to be paid for: the PHP service must not serve this file")
+		// whose payment was reversed and give a free year to one that must be paid for. Nor does it
+		// read a member's freeze (fifth round): it would serve a frozen member's licences.
+		report.Problems = append(report.Problems, "the store holds orders, revocations, licences issued to be paid for or frozen members: the PHP service must not serve this file")
 	}
 	report.Print(os.Stdout)
 	if !report.OK() {

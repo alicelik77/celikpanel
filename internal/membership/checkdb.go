@@ -54,7 +54,10 @@ type DBReport struct {
 	Unread Unread
 	// StoreIssued: licences the store issued for an account that pays (a trial, or one awaiting
 	// its first year); the PHP service's free renewal would give each a free year.
-	StoreIssued              int
+	StoreIssued int
+	// Frozen (store version 3, fifth round): members frozen now, and of them those frozen by the
+	// operator's hand; the PHP service does not read freezes.
+	Frozen, FrozenByOperator int
 	Charging                 ChargingMode
 	Payment, PaymentProvider string
 	UnknownColumns           []string
@@ -105,6 +108,11 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 				return r, err
 			}
 			if r.Unread, err = unreadNotifications(ctx, db); err != nil {
+				return r, err
+			}
+		}
+		if r.StoreVersion >= 3 { // freezes exist from store version 3 (fifth round)
+			if err := db.QueryRowContext(ctx, "SELECT COUNT(*),COALESCE(SUM(by_operator),0) FROM store_freezes WHERE lifted IS NULL").Scan(&r.Frozen, &r.FrozenByOperator); err != nil {
 				return r, err
 			}
 		}
@@ -228,8 +236,12 @@ func (r DBReport) Print(w io.Writer) {
 		if line := r.Unread.Line(); line != "" {
 			fmt.Fprintln(w, "for the operator: "+line)
 		}
+		if r.StoreVersion >= 3 {
+			fmt.Fprintf(w, "members frozen now: %d (by the system for a disputed payment %d, by the operator %d); their licences are refused to their panels\n",
+				r.Frozen, r.Frozen-r.FrozenByOperator, r.FrozenByOperator)
+		}
 		if r.PHPMustNotServe() {
-			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark, and its free renewal would give a year to a licence that must be paid for")
+			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark or its freezes, and its free renewal would give a year to a licence that must be paid for")
 		}
 	}
 	switch r.Charging {
@@ -264,7 +276,9 @@ func unixTime(n int64) time.Time { return time.Unix(n, 0) }
 // PHPMustNotServe says whether the store has been used on this file: an order, a revocation or a
 // licence issued to be paid for. The PHP service would then renew for free and activate what
 // must be paid for or has ended (S2 review, 9; the move procedure's way back).
-func (r DBReport) PHPMustNotServe() bool { return r.Orders > 0 || r.Revoked > 0 || r.StoreIssued > 0 }
+func (r DBReport) PHPMustNotServe() bool {
+	return r.Orders > 0 || r.Revoked > 0 || r.StoreIssued > 0 || r.Frozen > 0
+}
 
 // OK says whether nothing was found wrong.
 func (r DBReport) OK() bool { return len(r.Problems) == 0 }

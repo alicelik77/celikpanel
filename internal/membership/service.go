@@ -94,6 +94,9 @@ type Service struct {
 	databaseIsAuthority bool
 	// hasRevoked: the licences table has the store's "revoked" column (MigrateStore).
 	hasRevoked bool
+	// hasFreezes: the file has the store's freezes (store version 3, MigrateStore): a frozen
+	// member's licences are refused to their panels (fifth round).
+	hasFreezes bool
 }
 
 // SetDatabaseIsAuthority is the private configuration's "database_is_authority".
@@ -209,6 +212,11 @@ func (s *Service) migrate() error {
 			return err
 		}
 		s.hasRevoked = columns["revoked"]
+		var freezes int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='store_freezes'").Scan(&freezes); err != nil {
+			return err
+		}
+		s.hasFreezes = freezes == 1
 		for _, add := range []struct{ name, sql string }{
 			{"key_encrypted", "ALTER TABLE licenses ADD COLUMN key_encrypted TEXT"},
 			{"server_ip", "ALTER TABLE licenses ADD COLUMN server_ip TEXT"},

@@ -35,7 +35,11 @@ import (
 // Version 2 (the S2 review's second fix round): receipts owed and sent, payments' dispute
 // status, an attention list with its own entries, trials per mode and per server, and the
 // revocations' history. MigrateStore brings a version 1 file (the earlier S2 commits) to it.
-const StoreVersion = 2
+// Version 3 (the fifth round, the owner's rule of 29 November 2026): every dispute of a payment by
+// its id and status, a member's freezes (who, when, why, which disputes each answers) and the
+// operator's holds (disputes that never freeze that member again). Only tables are added;
+// MigrateStore brings a version 1 or 2 file to it.
+const StoreVersion = 3
 
 // The store's refusals that a member or the operator can see.
 const (
@@ -144,6 +148,13 @@ func storeSchema() []string {
 		"CREATE TABLE IF NOT EXISTS store_audit (\n id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,\n target TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, reason TEXT NOT NULL\n)",
 		"CREATE TRIGGER IF NOT EXISTS store_audit_no_update BEFORE UPDATE ON store_audit\n BEGIN SELECT RAISE(ABORT, 'store_audit is append-only'); END",
 		"CREATE TRIGGER IF NOT EXISTS store_audit_no_delete BEFORE DELETE ON store_audit\n BEGIN SELECT RAISE(ABORT, 'store_audit is append-only'); END",
+		// Version 3 (fifth round): disputes, freezes and the operator's holds.
+		"CREATE TABLE IF NOT EXISTS store_disputes (\n provider TEXT NOT NULL, dispute_id TEXT NOT NULL, payment_id TEXT NOT NULL, order_id TEXT NOT NULL REFERENCES store_orders(id),\n member_id INTEGER NOT NULL REFERENCES members(id), status TEXT NOT NULL, amount_minor INTEGER NOT NULL,\n first_seen INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(provider, dispute_id)\n)",
+		"CREATE INDEX IF NOT EXISTS store_disputes_member ON store_disputes(member_id, status)",
+		"CREATE TABLE IF NOT EXISTS store_freezes (\n id INTEGER PRIMARY KEY, member_id INTEGER NOT NULL REFERENCES members(id),\n by_operator INTEGER NOT NULL CHECK(by_operator IN (0,1)), actor TEXT NOT NULL, reason TEXT NOT NULL,\n order_id TEXT REFERENCES store_orders(id), at INTEGER NOT NULL, lost_noted INTEGER,\n lifted INTEGER, lifted_by TEXT, lift_reason TEXT\n)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS store_freezes_open ON store_freezes(member_id) WHERE lifted IS NULL",
+		"CREATE TABLE IF NOT EXISTS store_freeze_disputes (\n freeze_id INTEGER NOT NULL REFERENCES store_freezes(id), provider TEXT NOT NULL, dispute_id TEXT NOT NULL,\n PRIMARY KEY(freeze_id, provider, dispute_id)\n)",
+		"CREATE TABLE IF NOT EXISTS store_freeze_holds (\n member_id INTEGER NOT NULL REFERENCES members(id), provider TEXT NOT NULL, dispute_id TEXT NOT NULL,\n freeze_id INTEGER NOT NULL REFERENCES store_freezes(id), at INTEGER NOT NULL, actor TEXT NOT NULL,\n PRIMARY KEY(member_id, provider, dispute_id)\n)",
 	}
 }
 
@@ -163,20 +174,30 @@ func sortedStrings(in []string) []string {
 func (s *Service) MigrateStore(actor string) error {
 	ctx := context.Background()
 	err := s.atomic(func(tx *sql.Tx) error {
-		upgraded, err := s.migrateStoreFromVersion1(ctx, tx)
-		if err != nil {
+		// The version the file has before this run ("" when no store exists). A later version than
+		// this program knows is refused below, after nothing was changed (the transaction rolls back).
+		var from string
+		if err := tx.QueryRowContext(ctx, "SELECT value FROM store_meta WHERE key='version'").Scan(&from); err != nil {
+			from = ""
+		}
+		if _, err := s.migrateStoreFromVersion1(ctx, tx); err != nil {
 			return err
+		}
+		if from != "" && from != "1" && from != "2" && from != strconv.Itoa(StoreVersion) {
+			return errors.New("membership: the store has version " + from + "; this program knows " + strconv.Itoa(StoreVersion) + " (nothing was changed)")
 		}
 		for _, statement := range storeSchema() {
 			if _, err := tx.ExecContext(ctx, statement); err != nil {
 				return err
 			}
 		}
-		if upgraded {
+		// Version 1 (the earlier S2 commits) and version 2 (S2 to the fourth fix round) are brought
+		// to this version: version 3 only adds tables (fifth round), made by the statements above.
+		if from == "1" || from == "2" {
 			if _, err := tx.ExecContext(ctx, "UPDATE store_meta SET value=? WHERE key='version'", strconv.Itoa(StoreVersion)); err != nil {
 				return err
 			}
-			if err := s.audit(ctx, tx, actor, "store_upgraded", "store", "version 1", "version "+strconv.Itoa(StoreVersion), "membership migrate-store"); err != nil {
+			if err := s.audit(ctx, tx, actor, "store_upgraded", "store", "version "+from, "version "+strconv.Itoa(StoreVersion), "membership migrate-store"); err != nil {
 				return err
 			}
 		}
@@ -225,7 +246,7 @@ func (s *Service) MigrateStore(actor string) error {
 		return nil
 	})
 	if err == nil {
-		s.hasRevoked = true
+		s.hasRevoked, s.hasFreezes = true, true
 	}
 	return err
 }
