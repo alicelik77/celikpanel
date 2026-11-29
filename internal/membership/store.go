@@ -1696,8 +1696,14 @@ func (s *Service) TakenBack(orderID string) (taken int64, known bool, err error)
 	if err != nil {
 		return 0, false, err
 	}
-	taken, err = strconv.ParseInt(after, 10, 64)
-	return taken, err == nil, err
+	// A value that does not parse (the log is append-only and could hold a row written by hand)
+	// never turns the order page into an error: the page falls back to its general sentence
+	// (third fix round after the review, 7b).
+	taken, perr := strconv.ParseInt(after, 10, 64)
+	if perr != nil || taken < 0 {
+		return 0, false, nil
+	}
+	return taken, true, nil
 }
 
 // AttentionOpen says whether an order has an open entry of this kind for the operator.

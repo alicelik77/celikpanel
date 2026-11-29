@@ -500,3 +500,19 @@ func TestALapsedRevocationRecordsWhatWasReallyTaken(t *testing.T) {
 		t.Fatalf("reinstated: revoked %v, ends %s, now %s", revoked, moment(site.expires()), moment(site.s.Now()))
 	}
 }
+
+// 7b. An audit value that does not parse never turns the order page into an error: the page falls
+// back to its general sentence. Before the fix the page answered an error.
+func TestAnAuditValueThatDoesNotParseKeepsTheOrderPage(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	session, order := site.paidThroughThePage()
+	site.refundedAtStripe(session)
+	if _, err := site.s.DB().Exec("INSERT INTO store_audit(at,actor,action,target,before,after,reason) VALUES(?,?,?,?,?,?,?)",
+		site.s.Now(), "operator:test", TimeTakenBack, order.ID, "", "not a number", "written by hand"); err != nil {
+		t.Fatal(err)
+	}
+	status, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
+	if status != 200 || !strings.Contains(page, "The payment went back to you and the time it bought was taken back; your license now runs until "+day(site.expires())+".") {
+		t.Fatalf("the order page: %d %s", status, page)
+	}
+}
