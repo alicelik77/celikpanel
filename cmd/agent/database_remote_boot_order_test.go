@@ -506,6 +506,65 @@ func TestTheOwnersDropInsAreReadWithTheTimer(t *testing.T) {
 	})
 }
 
+// TestRemovingTheLastRuleLeavesAnOwnersTimer (fix round, review finding 6):
+// the last rule's removal deletes the timer file only when it is
+// CelikPanel's text; an owner's file (changed or masked) stays where it is,
+// stopped and disabled, while the service, the guard and the filter go.
+func TestRemovingTheLastRuleLeavesAnOwnersTimer(t *testing.T) {
+	ports := []dbremote.NFTPort{{Port: 5432, V4: []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}}}
+	for _, c := range []struct {
+		name, text string
+		masked     bool
+		removed    bool
+	}{
+		{"CelikPanel's current text", dbremote.NFTTimer(), false, true},
+		{"CelikPanel's earlier text", dbremote.NFTTimerAlpha129, false, true},
+		{"the owner's text", dbremote.NFTTimerAlpha129 + "# mine\n", false, false},
+		{"masked by the owner", "", true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			host := fakeFilterHost(t)
+			if err := writeDatabaseRemoteFilter("/usr/sbin/nft", ports); err != nil {
+				t.Fatal(err)
+			}
+			path := databaseRemoteFilterFiles.timerPath
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if c.masked {
+				if err := os.Symlink("/dev/null", path); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeTimer(t, c.text)
+			}
+			host.calls = nil
+			if err := writeDatabaseRemoteFilter("/usr/sbin/nft", nil); err != nil {
+				t.Fatal(err)
+			}
+			_, err := os.Lstat(path)
+			if gone := errors.Is(err, os.ErrNotExist); gone != c.removed {
+				t.Fatalf("removed %v, want %v (%v)", gone, c.removed, err)
+			}
+			if !c.removed && !c.masked && readTimer(t) != c.text {
+				t.Fatal("the owner's timer was changed")
+			}
+			calls := strings.Join(host.calls, "\n")
+			if !strings.Contains(calls, "systemctl disable --now "+dbremote.NFTTimerName) {
+				t.Fatalf("the timer was not stopped and disabled: %v", host.calls)
+			}
+			for _, gone := range []string{databaseRemoteFilterFiles.unitPath, databaseRemoteFilterFiles.guardPath, databaseRemoteFilterFiles.nftPath} {
+				if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s is still there", gone)
+				}
+			}
+			if host.loaded {
+				t.Fatal("the filter is still loaded")
+			}
+		})
+	}
+}
+
 // TestTheOrdinaryWriterCorrectsAnEarlierTimer: a full apply writes the
 // corrected text over CelikPanel's earlier one, as before over any of its
 // own texts.

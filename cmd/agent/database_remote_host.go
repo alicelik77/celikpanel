@@ -119,6 +119,15 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 		reload := false
 		for _, path := range []string{files.timerPath, files.unitPath} {
 			if _, err := os.Stat(path); err == nil {
+				// Fix round (review finding 6): the timer file is removed
+				// only when it is CelikPanel's text (current or earlier); a
+				// file the owner changed or masked is left where it is
+				// (D-022). It was stopped and disabled above, and its service
+				// goes below.
+				if path == files.timerPath && databaseRemoteTimerIsOwners(path) {
+					log.Printf("database remote access: the last rule is gone; the guard timer %s was changed or masked outside CelikPanel, so it is left where it is, stopped and disabled; its service %s is removed", path, dbremote.NFTUnitName)
+					continue
+				}
 				if path == files.unitPath {
 					_, _ = databaseRemoteRun("systemctl", []string{"disable", dbremote.NFTUnitName}, "")
 				}
