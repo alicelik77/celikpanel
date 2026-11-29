@@ -9,7 +9,7 @@
   "boot_cycle": {
     "body": {
       "code": "PANEL_UPDATE_HOST_STARTING",
-      "error": "this server has not finished starting: at this boot systemd deleted the start of cloud-init-network.service to break an ordering cycle, so the boot cannot end and the update cannot be checked or started; nothing was changed. The server's administrator runs sudo systemctl start -- cloud-init-network.service on the server; the boot then finishes and the update can be checked again",
+      "error": "this server has not finished starting: at this boot systemd deleted the start of cloud-init-network.service to break an ordering cycle, so the update cannot be checked or started until the server has finished starting; nothing was changed. If it has not finished by itself within a few minutes, the server's administrator runs sudo systemctl start -- cloud-init-network.service on the server; then check for updates again",
       "reason": "host_boot_cycle",
       "vars": {
         "command": "sudo systemctl start -- cloud-init-network.service",

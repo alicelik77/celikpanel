@@ -120,11 +120,20 @@ never changed (the rule is reported as a conflict).
    and Problems now say so and name the Agent's journal; a text the owner changed is
    never overwritten, and when it keeps the default dependencies the Security
    page's "Open to the outside" card and Problems now say what to add.
-   A drop-in under `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/`
-   (`*.conf`) that sets `DefaultDependencies` is read with the file, in the
-   order of the names, the last assignment counting as in systemd; drop-ins
-   elsewhere (`/run/systemd/system`, `/usr/lib/systemd/system`, the `timer.d/`
-   of every timer) are not read, and a drop-in that cannot be read shows the
+   An owner's text is safe only when, under `[Unit]`, it turns the default
+   dependencies off (`DefaultDependencies=no`, the three lines above as they
+   are) and holds no `After=` line and no line ending in a backslash (systemd
+   joins such a line with the next one); anything else shows the line.
+   Drop-ins (`*.conf`) in `/etc/systemd/system` are read with the file, in
+   systemd's order: the timer's own `celikpanel-database-remote-firewall.timer.d/`
+   and its name's prefix folders `celikpanel-database-remote-.timer.d/`,
+   `celikpanel-database-.timer.d/` and `celikpanel-.timer.d/` (a name in a
+   more specific folder hides the same name in a less specific one), applied
+   in the order of the file names, the last `DefaultDependencies` assignment
+   counting; a drop-in with an `After=` or a line ending in a backslash shows
+   the line. Drop-ins elsewhere (`/run/systemd/system`,
+   `/usr/lib/systemd/system`, the top-level `timer.d/` of every timer) are
+   not read, and a drop-in folder or file that cannot be read shows the
    line. A timer the owner masked (the file a symlink to `/dev/null`, or
    empty) is the owner's decision: no line, it is neither replaced nor started,
    and an apply goes on without it; the owner then loses only the 30-second
@@ -136,7 +145,14 @@ never changed (the rule is reported as a conflict).
    `sudo journalctl -b --no-pager | grep -e 'ordering cycle'`: systemd
    computes the boot's order before the journal runs, so the line was written
    to the kernel's log and is in the journal as `systemd[1]` without the
-   `_PID` field) cannot check for or start the panel's update. The
+   `_PID` field) cannot check for or start the panel's update. On a server
+   whose journald forwards to the kernel log (`ForwardToKMsg=yes` in
+   `journald.conf`), journald does not import the service manager's records
+   from the kernel log (systemd's `src/journal/journald-kmsg.c` keeps only
+   the kernel's own records then), so the journal does not hold these lines
+   and "Check for updates" cannot name the unit; they are then only in the
+   kernel's log buffer, shown by `sudo dmesg | grep -e 'ordering cycle'`
+   while the buffer still holds them. The
    server's administrator starts the unit that line names, which is what the
    boot had left to do: `sudo systemctl start cloud-init-network.service` on
    the lab's Debian 13 (on Ubuntu 24.04 the unit is `cloud-init.service`).

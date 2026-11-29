@@ -17,13 +17,18 @@ const cycle = { code: 'PANEL_UPDATE_HOST_STARTING', reason: 'host_boot_cycle', m
 const starting = { code: 'PANEL_UPDATE_HOST_STARTING', message: 'this server has not finished starting …' };
 
 for (const locale of ['en', 'tr']) {
-    test(`the check's refusal names a boot that cannot end and its command (${locale})`, () => {
+    test(`the check's refusal names the dropped start and its command (${locale})`, () => {
         const words = apiErrorText(cycle, say[locale]);
         assert.ok(words.includes('sudo systemctl start -- cloud-init-network.service'), words);
         assert.ok(words.includes('cloud-init-network.service'));
         assert.doesNotMatch(words, /\{\w+\}/, 'every value is filled');
         assert.notEqual(words, apiErrorText({ code: 'PANEL_UPDATE_UNAVAILABLE', message: '' }, say[locale]), 'not the signed-update trust sentence');
         assert.match(words, locale === 'en' ? /has not finished starting[\s\S]*ordering loop[\s\S]*administrator runs this on the server/ : /açılışını tamamlamadı[\s\S]*sıralama döngüsü[\s\S]*yöneticisi sunucuda şunu çalıştırır/);
+        // Second fix round (review finding 3): a boot whose dropped start is the filter's own service
+        // or timer ends by itself, so the words never say that it cannot end; the command is for a
+        // boot that has not finished by itself within a few minutes.
+        assert.doesNotMatch(words, locale === 'en' ? /cannot end/ : /bitemiyor/);
+        assert.match(words, locale === 'en' ? /until the server has finished starting[\s\S]*If it has not finished by itself within a few minutes, the server’s administrator runs/ : /sunucu açılışını tamamlayana kadar[\s\S]*birkaç dakika içinde kendiliğinden tamamlanmazsa sunucunun yöneticisi/);
     });
     test(`the check's refusal says the server is still starting (${locale})`, () => {
         const words = apiErrorText(starting, say[locale]);

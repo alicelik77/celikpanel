@@ -201,15 +201,25 @@ const (
 // empty: dbremote.NFTTimerMasked, the owner's decision (fix round, review
 // finding 5).
 //
-// The owner's drop-ins under <timer>.d/*.conf in the same folder
-// (/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/) are
-// read with the file, in the order of their names, the last
-// DefaultDependencies assignment counting, as systemd reads them: a
-// current or owner's text whose effective DefaultDependencies is on is
-// dbremote.NFTTimerOwnerCycle, an owner's text a drop-in turns off is
-// dbremote.NFTTimerOwnerSafe. A drop-in folder or file that cannot be read
-// is dbRemoteTimerUnreadable (the line rather than silence). Drop-ins
-// elsewhere (/run, /usr/lib, the timer.d/ of every timer) are not read.
+// The owner's drop-ins (*.conf) in /etc/systemd/system are read with the
+// file in systemd's own order (second fix round, review finding 2c; systemd
+// v257 src/shared/dropin.c unit_file_find_dirs and
+// unit_file_find_dropin_paths, src/basic/conf-files.c files_add and
+// copy_and_sort_files_from_hashmap): the folders are the timer's own
+// celikpanel-database-remote-firewall.timer.d/ and then its name's prefix
+// folders, the more specific first (celikpanel-database-remote-.timer.d/,
+// celikpanel-database-.timer.d/, celikpanel-.timer.d/); a file name found in
+// an earlier folder hides the same name in a later one; the files are then
+// applied in the order of their names, the last DefaultDependencies
+// assignment counting. A current or owner's text whose effective
+// DefaultDependencies is on, or with a drop-in that holds an After= or a
+// line ending in a backslash (dbremote.UnitMayOrderAfter), is
+// dbremote.NFTTimerOwnerCycle; an owner's text that a drop-in turns off is
+// dbremote.NFTTimerOwnerSafe only when neither the text nor any drop-in may
+// order it after something. A drop-in folder or file that cannot be read is
+// dbRemoteTimerUnreadable (the line rather than silence). Drop-ins
+// elsewhere (/run/systemd/system, /usr/lib/systemd/system, the top-level
+// timer.d/ of every timer) are not read.
 func readDatabaseRemoteTimer() (string, error) {
 	path := databaseRemoteFilterFiles.timerPath
 	raw, err := os.ReadFile(path)
@@ -227,35 +237,70 @@ func readDatabaseRemoteTimer() (string, error) {
 		// the drop-ins count at the next read.
 		return class, nil
 	}
-	off := class != dbremote.NFTTimerOwnerCycle
-	dropIns := path + ".d"
-	entries, err := os.ReadDir(dropIns)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return dbRemoteTimerUnreadable, err
+	off, unsure := true, false
+	if class != dbremote.NFTTimerCurrent {
+		off = dbremote.UnitTurnsOffDefaultDependencies(string(raw))
+		unsure = dbremote.UnitMayOrderAfter(string(raw))
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".conf") {
-			names = append(names, entry.Name())
+	dropIns := map[string]string{}
+	for _, dir := range databaseRemoteTimerDropInDirs(path) {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
 		}
+		if err != nil {
+			return dbRemoteTimerUnreadable, err
+		}
+		for _, entry := range entries {
+			if _, hidden := dropIns[entry.Name()]; !hidden && strings.HasSuffix(entry.Name(), ".conf") {
+				dropIns[entry.Name()] = filepath.Join(dir, entry.Name())
+			}
+		}
+	}
+	names := make([]string, 0, len(dropIns))
+	for name := range dropIns {
+		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		text, err := os.ReadFile(filepath.Join(dropIns, name))
+		text, err := os.ReadFile(dropIns[name])
 		if err != nil {
 			return dbRemoteTimerUnreadable, err
 		}
 		if set, dropInOff := dbremote.UnitDefaultDependencies(string(text)); set {
 			off = dropInOff
 		}
+		unsure = unsure || dbremote.UnitMayOrderAfter(string(text))
 	}
 	switch {
-	case !off:
+	case !off || unsure:
 		return dbremote.NFTTimerOwnerCycle, nil
 	case class == dbremote.NFTTimerOwnerCycle:
 		return dbremote.NFTTimerOwnerSafe, nil
 	}
 	return class, nil
+}
+
+// databaseRemoteTimerDropInDirs are the timer's drop-in folders in
+// /etc/systemd/system in systemd's order: its own <name>.d, then the prefix
+// folders of its name, the more specific first ("a-b-c.timer" has
+// a-b-.timer.d and a-.timer.d).
+func databaseRemoteTimerDropInDirs(path string) []string {
+	dir, name := filepath.Split(path)
+	dirs := []string{path + ".d"}
+	stem, suffix, ok := strings.Cut(name, ".")
+	if !ok {
+		return dirs
+	}
+	stem = strings.TrimSuffix(stem, "-")
+	for {
+		i := strings.LastIndex(stem, "-")
+		if i <= 0 {
+			return dirs
+		}
+		stem = stem[:i]
+		dirs = append(dirs, filepath.Join(dir, stem+"-."+suffix+".d"))
+	}
 }
 
 // upgradeDatabaseRemoteTimerAttempt is one attempt: decided when there is
@@ -321,7 +366,37 @@ func upgradeDatabaseRemoteTimerAttempt(waited time.Duration) (decided bool, wait
 // databaseRemoteFilterTimerState is the status read's word for the timer
 // file (transport.DatabaseRemoteResponse FilterTimer). The caller holds
 // databaseRemoteMu. It reads only.
+//
+// The words the panel shows a line for (owner_changed, uncorrected,
+// unreadable) are answered only while the filter's service unit file exists
+// (second fix round, review finding 1). The cycle runs through that service:
+// it is ordered Before=network-pre.target and the timer Before= the service
+// it starts, so with the timer after sysinit.target the boot's order loops.
+// Without the unit the timer has nothing to start and no edge to the
+// network: it can close no cycle, and nothing of CelikPanel pulls it into a
+// boot (the last rule's removal stopped and disabled it and deleted the
+// unit; an owner's timer file is left where it is). The line would then be
+// false for as long as the file exists, so the word is not given; CelikPanel's
+// earlier text still reads "earlier", which is no line. When the unit's
+// existence itself cannot be read (any error but "does not exist"), the word
+// is given: the line rather than silence. The start-up step is not changed
+// by this.
 func databaseRemoteFilterTimerState() string {
+	word := databaseRemoteFilterTimerWord()
+	switch word {
+	case transport.DatabaseRemoteFilterTimerOwnerChanged, transport.DatabaseRemoteFilterTimerUncorrected, transport.DatabaseRemoteFilterTimerUnreadable:
+		if _, err := os.Stat(databaseRemoteFilterFiles.unitPath); errors.Is(err, os.ErrNotExist) {
+			if word == transport.DatabaseRemoteFilterTimerUncorrected {
+				return transport.DatabaseRemoteFilterTimerEarlier
+			}
+			return ""
+		}
+	}
+	return word
+}
+
+// databaseRemoteFilterTimerWord is the word for the timer file alone.
+func databaseRemoteFilterTimerWord() string {
 	switch class, _ := readDatabaseRemoteTimer(); class {
 	case dbremote.NFTTimerEarlier:
 		resumeDatabaseRemoteTimerUpgrade()

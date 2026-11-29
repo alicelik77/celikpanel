@@ -228,7 +228,8 @@ const (
 	// replaces it.
 	NFTTimerEarlier = "earlier"
 	// NFTTimerOwnerSafe: another text that turns off the default
-	// dependencies (the owner's own correction); left alone, no problem.
+	// dependencies (the owner's own correction) and holds no After= and no
+	// line ending in a backslash (UnitMayOrderAfter); left alone, no problem.
 	NFTTimerOwnerSafe = "owner_safe"
 	// NFTTimerOwnerCycle: another text (the owner changed it) that keeps the
 	// default dependencies: left alone, and the administrator is told.
@@ -250,7 +251,7 @@ func ClassifyNFTTimer(text []byte) string {
 			return NFTTimerEarlier
 		}
 	}
-	if UnitTurnsOffDefaultDependencies(s) {
+	if UnitTurnsOffDefaultDependencies(s) && !UnitMayOrderAfter(s) {
 		return NFTTimerOwnerSafe
 	}
 	return NFTTimerOwnerCycle
@@ -262,6 +263,33 @@ func ClassifyNFTTimer(text []byte) string {
 func UnitTurnsOffDefaultDependencies(text string) bool {
 	set, off := UnitDefaultDependencies(text)
 	return set && off
+}
+
+// UnitMayOrderAfter reads whether an owner's unit text or drop-in may still
+// order the timer after something although its default dependencies are
+// off, or may be read by systemd otherwise than here (second fix round,
+// review finding 2): it holds an After= assignment (in any section, with any
+// value: an After= that names sysinit.target, or anything ordered after the
+// network, closes the cycle again), or a line ending in a backslash, which
+// systemd joins with the next line (src/shared/conf-parser.c config_parse:
+// "Description=x \" followed by "DefaultDependencies=no" is one Description
+// for systemd). Either makes the text "may close the cycle", so this can
+// fail only towards showing the line. A comment ending in a backslash counts
+// too (systemd skips it), on the same side.
+func UnitMayOrderAfter(text string) bool {
+	for _, raw := range strings.Split(text, "\n") {
+		if strings.HasSuffix(strings.TrimRight(raw, " \t\r"), "\\") {
+			return true
+		}
+		line := strings.TrimSpace(raw)
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if key, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "After" {
+			return true
+		}
+	}
+	return false
 }
 
 // UnitDefaultDependencies reads the last DefaultDependencies assignment of a

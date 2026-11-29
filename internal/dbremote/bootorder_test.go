@@ -306,6 +306,16 @@ func TestTheTimerTextsAreClassifiedByWhoWroteThem(t *testing.T) {
 		// owner's decision, no cycle.
 		{"empty (masked)", "", NFTTimerMasked},
 		{"only blank lines", "\n\n", NFTTimerOwnerCycle},
+		// Second fix round (review finding 2a): default dependencies off,
+		// but still ordered after the boot's early targets (or anything).
+		{"owner: off, but After=sysinit.target", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=no\nAfter=sysinit.target\n", 1), NFTTimerOwnerCycle},
+		{"owner: off, but After= something else", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=no\nAfter = network-online.target\n", 1), NFTTimerOwnerCycle},
+		{"owner: off, an After= only in a comment", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=no\n# After=sysinit.target\n", 1), NFTTimerOwnerSafe},
+		// (2b): systemd joins a line ending in a backslash with the next
+		// one: "Description=x \" + "DefaultDependencies=no" is one
+		// Description, so the default dependencies stay on.
+		{"owner: the line is joined to the one before", strings.Replace(NFTTimerAlpha129, "[Unit]\nDescription=CelikPanel remote database access filter guard\n", "[Unit]\nDescription=x \\\nDefaultDependencies=no\n", 1), NFTTimerOwnerCycle},
+		{"owner: off, a backslash at the end elsewhere", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=no\n", 1) + "# end \\  \n", NFTTimerOwnerCycle},
 	} {
 		if got := ClassifyNFTTimer([]byte(c.text)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
@@ -325,6 +335,25 @@ func TestTheTimerTextsAreClassifiedByWhoWroteThem(t *testing.T) {
 		if set, off := UnitDefaultDependencies(c.text); set != c.set || off != c.off {
 			t.Errorf("%q: set %v off %v", c.text, set, off)
 		}
+	}
+	// What may still order a text after something (UnitMayOrderAfter).
+	for text, want := range map[string]bool{
+		"[Unit]\nDefaultDependencies=no\n":                         false,
+		"[Unit]\nAfter=sysinit.target\n":                           true,
+		"[Unit]\nAfter=\n":                                         true,
+		"[Timer]\nAfter=x.target\n":                                true,
+		"[Unit]\n; After=x.target\n":                               false,
+		"[Unit]\nDescription=x \\\nDefaultDependencies=no\n":       true,
+		"[Unit]\r\nDescription=x \\\r\nDefaultDependencies=no\r\n": true,
+		"[Unit]\nBefore=shutdown.target\n":                         false,
+	} {
+		if got := UnitMayOrderAfter(text); got != want {
+			t.Errorf("UnitMayOrderAfter(%q) = %v", text, got)
+		}
+	}
+	// CelikPanel's current text is still "current" (byte comparison).
+	if UnitMayOrderAfter(NFTTimer()) {
+		t.Error("the current text may order the timer after something")
 	}
 	// The earlier text is pinned to what alpha.129..alpha.150 rendered
 	// (NFTTimer() of 8508b6908, hashed there): it must never be edited.

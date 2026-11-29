@@ -50,10 +50,14 @@ test('the Security card says it once, for an owner-changed, an uncorrected or an
     assert.match(words['dbsv.timer.unreadable.next'], /journalctl -u celikpanel-agent/);
   }
   // Fix round (review finding 5): a drop-in is read with the file, so the owner is told it counts.
-  assert.match(enDbServer['dbsv.timer.next'], /no drop-in in its \.d folder may set DefaultDependencies back to yes/);
-  assert.match(trDbServer['dbsv.timer.next'], /\.d klasöründeki hiçbir ek dosya DefaultDependencies’i yeniden yes yapmamalı/);
-  assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer.body'], /no drop-in in its \.d folder/);
-  assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer.body'], /\.d klasöründeki hiçbir ek dosya/);
+  // Second fix round (review finding 2): what the file must be is said once: default dependencies
+  // off, no After= line, its drop-in files included (an After= or a joined line is the line).
+  for (const text of [enDbServer['dbsv.timer.next'], enProblemsNowScreens['pnow.database_remote_filter_timer.body']]) {
+    assert.match(text, /DefaultDependencies=no, Conflicts=shutdown\.target and Before=shutdown\.target[^.]*, so that it turns the default dependencies off and has no After= line \(its drop-in files included\)/);
+  }
+  for (const text of [trDbServer['dbsv.timer.next'], trProblemsNowScreens['pnow.database_remote_filter_timer.body']]) {
+    assert.match(text, /dosya, ek dosyaları \(drop-in\) dahil, varsayılan bağımlılıkları kapatmalı ve hiçbir After= satırı içermemeli/);
+  }
   assert.match(enDbServer['dbsv.timer.uncorrected.then'], /tries again by itself every ten minutes[\s\S]*within a minute/);
   assert.match(trDbServer['dbsv.timer.uncorrected.then'], /her on dakikada bir kendiliğinden yeniden dener[\s\S]*bir dakika içinde/);
   const panel = read('../src/components/DatabaseRemoteServerPanel.tsx');
@@ -80,4 +84,13 @@ test('the uncorrected and unreadable timer are Problems now lines of their own, 
   assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_uncorrected.body'], /kendiliğinden düzeltemedi[\s\S]*Yönetici nedenini[\s\S]*DefaultDependencies=no[\s\S]*her on dakikada bir[\s\S]*bir dakika içinde/);
   assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /could not read[\s\S]*not known[\s\S]*every minute/);
   assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], /okuyamadı[\s\S]*bilinmiyor[\s\S]*her dakika/);
+  // Second fix round (review finding 4a): what cannot be read may be one of the timer's drop-in files.
+  for (const text of [enProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], enDbServer['dbsv.timer.unreadable.why']]) {
+    assert.match(text, /timer file or one of its drop-in files \(\{(domain|file)\}\)/);
+  }
+  for (const text of [trProblemsNowScreens['pnow.database_remote_filter_timer_unreadable.body'], trDbServer['dbsv.timer.unreadable.why']]) {
+    assert.match(text, /zamanlayıcı dosyasını ya da onun ek dosyalarından \(drop-in\) birini \(\{(domain|file)\}\)/);
+  }
+  assert.match(enDbServer['dbsv.timer.unreadable.next'], /which file and why[\s\S]*make that file readable again/);
+  assert.match(trDbServer['dbsv.timer.unreadable.next'], /hangi dosya olduğunu ve nedenini[\s\S]*o dosyayı yeniden okunabilir/);
 });

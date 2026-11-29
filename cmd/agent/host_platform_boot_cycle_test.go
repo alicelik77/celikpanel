@@ -50,9 +50,38 @@ func TestTheBootJournalIsReadWhereTheCycleLinesAre(t *testing.T) {
 	if len(groups) != 2 || groups[0] != "_PID=1" || groups[1] != "_TRANSPORT=kernel SYSLOG_IDENTIFIER=systemd SYSLOG_PID=1" {
 		t.Fatalf("match groups %q", groups)
 	}
-	for _, raw := range []string{labBootJournal, labBootJournalShort} {
+	// -o cat prints the MESSAGE of both transports: PID 1's own record, and
+	// the kernel transport's copy, whose MESSAGE is the short format's line
+	// after "systemd[1]: " (journald strips the identifier and pid it parsed).
+	var kernelCopy strings.Builder
+	for _, line := range strings.SplitAfter(labBootJournalShort, "\n") {
+		if _, message, ok := strings.Cut(line, " systemd[1]: "); ok {
+			kernelCopy.WriteString(message)
+		}
+	}
+	for _, raw := range []string{labBootJournal, kernelCopy.String()} {
 		if got := parseHostBootCycleUnits([]byte(raw)); len(got) != 1 || got[0] != "cloud-init-network.service" {
 			t.Fatalf("units %v from\n%s", got, raw)
+		}
+	}
+}
+
+// TestTheBootJournalLineIsTheWholeLineSystemdWrites (second fix round,
+// review finding 4b): the pattern is anchored to the whole line systemd
+// writes; the same words inside another line (another program's message
+// that quotes it, a line with something before or after it), or with two
+// different units around it, name nothing.
+func TestTheBootJournalLineIsTheWholeLineSystemdWrites(t *testing.T) {
+	for _, line := range []string{
+		"backup.sh: copied sysinit.target: Job evil.service/start deleted to break ordering cycle starting with sysinit.target/start",
+		"sysinit.target: Job evil.service/start deleted to break ordering cycle starting with sysinit.target/start (quoted)",
+		"x.target: Job evil.service/start deleted to break ordering cycle starting with sysinit.target/start",
+		"sysinit.target: Job evil.service/start deleted to break ordering cycle",
+		// The short format's prefix is not what -o cat prints.
+		strings.TrimSuffix(strings.SplitAfter(labBootJournalShort, "\n")[1], "\n"),
+	} {
+		if got := parseHostBootCycleUnits([]byte(line + "\n")); len(got) != 0 {
+			t.Fatalf("units %v from %q", got, line)
 		}
 	}
 }
