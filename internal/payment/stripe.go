@@ -607,7 +607,8 @@ func (s *Stripe) SetRenewal(ctx context.Context, credentials Credentials, change
 	return nil
 }
 
-// invoicePayments lists what paid invoices, filtered by the invoice or by the payment
+// invoicePayments lists what paid invoices, filtered by the invoice or by the PaymentIntent (the
+// only payment filters the reference names are payment[type] payment_intent and payment_record)
 // (https://docs.stripe.com/api/invoice-payment/list).
 type invoicePayment struct {
 	Invoice string `json:"invoice"`
@@ -794,7 +795,15 @@ func (s *Stripe) fetchOrder(ctx context.Context, config Config, reference string
 		if strings.HasPrefix(charge.PaymentIntent, "pi_") {
 			return s.fetchOrder(ctx, config, charge.PaymentIntent)
 		}
-		return s.invoiceOfPayment(ctx, config, url.Values{"payment[type]": {"charge"}, "payment[charge]": {reference}})
+		// CelikPanel (fix round after the first test-mode trial): a charge without a
+		// PaymentIntent cannot lead to its invoice. /v1/invoice_payments filters only by
+		// payment[type] payment_intent or payment_record (the API reference; the trial's
+		// payment[charge] got 400 "Received unknown parameter"), and a basil charge carries no
+		// invoice link. None of our payments is one: a one-time checkout is a PaymentIntent with
+		// our metadata, and a subscription's invoices are paid by PaymentIntents (the trial's
+		// renewal invoices). Such a payment is still confirmed through its invoice (in_), whose
+		// payment list names the charge; reached only by its charge it goes to the operator.
+		return orderState{}, ErrUnexpectedState
 	case strings.HasPrefix(reference, "in_"):
 		return s.invoiceState(ctx, config, reference)
 	}

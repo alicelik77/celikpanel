@@ -205,6 +205,45 @@ func TestTrialAnswersMatchTheParsers(t *testing.T) {
 	}
 }
 
+// 2. A renewal's invoice is found from its payment only with filters Stripe's reference names: by
+// the PaymentIntent (the trial: 200 with the invoice), never by the charge (the trial: 400
+// "Received unknown parameter: payment[charge]"). A charge without a PaymentIntent is not
+// guessed at: it is an unexpected state for the operator, and no refused request is sent.
+func TestTrialARenewalsInvoiceIsFoundOnlyByDocumentedFilters(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	const renewalOrderID = "CPS" + licenseID + "abcdefabcdef"
+	fake.on(http.MethodGet, "/v1/subscriptions/sub_1Ugv1KD08RSx94QWtnViCYqN", func(recordedRequest) (int, string) {
+		return 200, trialEdited(t, "subscription.json", func(o map[string]any) {
+			o["metadata"] = map[string]any{"license_id": licenseID, "order": renewalOrderID}
+		})
+	})
+	fake.on(http.MethodGet, "/v1/invoices/in_1Ugv2WD08RSx94QWrB3JC1VF", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
+	fake.on(http.MethodGet, "/v1/invoice_payments", strictInvoicePayments(t))
+	fake.on(http.MethodGet, "/v1/payment_intents/pi_3Ugv2YD08RSx94QW1uiJ82rv", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/charges/ch_3Ugv2YD08RSx94QW1SAMPPxs", func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
+	// The same charge as if it had been made without a PaymentIntent.
+	const lone = "ch_3Ugv2YD08RSx94QW1SAMPlone"
+	fake.on(http.MethodGet, "/v1/charges/"+lone, func(recordedRequest) (int, string) {
+		return 200, trialEdited(t, "charge-of-renewal.json", func(o map[string]any) { o["id"], o["payment_intent"] = lone, nil })
+	})
+	renewal := Expected{Kind: OrderRenewalInvoice, Order: renewalOrderID, LicenseID: licenseID, AmountMinor: 9900, Currency: "USD"}
+	fact, err := provider.Confirm(context.Background(), stripeCredentials(t), "pi_3Ugv2YD08RSx94QW1uiJ82rv", renewal)
+	if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != "pi_3Ugv2YD08RSx94QW1uiJ82rv" {
+		t.Fatalf("the renewal through its PaymentIntent: %+v %v", fact, err)
+	}
+	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), lone, renewal); !errors.Is(err, ErrUnexpectedState) {
+		t.Fatalf("a charge without a PaymentIntent: %v", err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	for _, r := range fake.received {
+		if r.Path == "/v1/invoice_payments" && strings.Contains(r.Query, "charge") {
+			t.Fatalf("a filter Stripe refuses was sent: %s", r.Query)
+		}
+	}
+}
+
 // strictInvoicePayments answers /v1/invoice_payments from the trial's answers and refuses, as
 // Stripe did, every parameter its reference does not name (the trial's 400 for payment[charge]).
 func strictInvoicePayments(t *testing.T) func(recordedRequest) (int, string) {

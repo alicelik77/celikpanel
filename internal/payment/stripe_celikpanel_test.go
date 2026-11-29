@@ -606,19 +606,28 @@ func TestStripePaymentIdentity(t *testing.T) {
 	fake.on(http.MethodGet, "/v1/invoices/in_3", func(recordedRequest) (int, string) { return 200, invoiceJSON("in_3", "paid", 9900, true) })
 	fake.on(http.MethodGet, "/v1/invoice_payments", func(r recordedRequest) (int, string) {
 		query, _ := url.ParseQuery(r.Query)
+		// Stripe refuses a filter its reference does not name (the trial: payment[charge] → 400).
+		if query.Has("payment[charge]") || (query.Has("payment[type]") && query.Get("payment[type]") != "payment_intent" && query.Get("payment[type]") != "payment_record") {
+			return 400, `{"error":{"code":"parameter_unknown","type":"invalid_request_error"}}`
+		}
 		switch {
 		case query.Get("invoice") == "in_2", query.Get("payment[payment_intent]") == "pi_9":
 			return 200, `{"data":[{"invoice":"in_2","payment":{"type":"payment_intent","payment_intent":"pi_9"}}]}`
-		case query.Get("invoice") == "in_3", query.Get("payment[charge]") == "ch_9":
+		case query.Get("invoice") == "in_3":
 			return 200, `{"data":[{"invoice":"in_3","payment":{"type":"charge","charge":"ch_9"}}]}`
 		}
 		return 200, `{"data":[]}`
 	})
-	for reference, want := range map[string]string{"in_2": "pi_9", "pi_9": "pi_9", "ch_8": "pi_9", "in_3": "ch_9", "ch_9": "ch_9"} {
+	for reference, want := range map[string]string{"in_2": "pi_9", "pi_9": "pi_9", "ch_8": "pi_9", "in_3": "ch_9"} {
 		fact, err := provider.Confirm(context.Background(), stripeCredentials(t), reference, renewal)
 		if err != nil || fact.Outcome != OutcomePaid || fact.Kind != OrderRenewalInvoice || fact.PaymentID != want || fact.LicenseID != licenseID {
 			t.Errorf("%s: %+v %v", reference, fact, err)
 		}
+	}
+	// A charge-only payment is confirmed through its invoice; reached only by the charge, its
+	// invoice cannot be found (no documented filter), and it goes to the operator.
+	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), "ch_9", renewal); !errors.Is(err, ErrUnexpectedState) {
+		t.Errorf("ch_9 alone: %v", err)
 	}
 	// Two invoices of one subscription have different payment ids, so their refund keys differ.
 	fake.on(http.MethodPost, "/v1/refunds", func(recordedRequest) (int, string) { return 200, `{"id":"re_1","status":"succeeded"}` })
