@@ -4,6 +4,7 @@ package membership
 // without its fix.
 
 import (
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -227,4 +228,63 @@ func TestARefundedOrdersPageSaysWhatHappenedToItsTime(t *testing.T) {
 			}
 		}
 	}
+}
+
+// 3. A paid order's page does not call its own end the licence's end: the sentence under "Paid."
+// is the licence's real state. The first year with a renewal standing names the renewal's end; a
+// gift after the order names the gift's end; a lapsed licence says it ended (and no "new date"
+// for the server); a licence revoked by another payment going back, with this order still paid,
+// says it has ended. Before the fix each said "Your license now runs until <this order's end>.
+// Your server receives the new date at its next license check."
+func TestAPaidOrdersPageSaysTheLicencesRealState(t *testing.T) {
+	pageOf := func(site *storeSite, o Order, lang string) string {
+		t.Helper()
+		_, _, page := site.page(http.MethodGet, "action=order&id="+o.ID+"&lang="+lang, nil)
+		return page
+	}
+	expect := func(page string, want []string, not []string) {
+		t.Helper()
+		for _, w := range want {
+			if !strings.Contains(page, w) {
+				t.Fatalf("lacks %q: %s", w, page)
+			}
+		}
+		for _, w := range not {
+			if strings.Contains(page, w) {
+				t.Fatalf("says %q: %s", w, page)
+			}
+		}
+	}
+	// The first year with a renewal standing.
+	site := newStoreSite(t, "test", "test")
+	_, first := site.paidThroughThePage()
+	_, renewal := site.paidThroughThePage()
+	expect(pageOf(site, first, "en"), []string{"<dt>Term (UTC)</dt><dd>" + day(first.GrantedFrom) + " – " + day(first.GrantedTo) + "</dd>",
+		"Paid.</strong> Your license runs until " + day(renewal.GrantedTo) + ". Your server receives the new date at its next license check."},
+		[]string{"runs until " + day(first.GrantedTo)})
+	expect(pageOf(site, first, "tr"), []string{"Ödendi.</strong> Lisansınız " + day(renewal.GrantedTo) + " tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır."}, nil)
+	// A gift after the order.
+	if err := site.s.ExtendByHand("operator:test", "a gift", site.licence.ID, 10); err != nil {
+		t.Fatal(err)
+	}
+	expect(pageOf(site, renewal, "en"), []string{"Your license runs until " + day(renewal.GrantedTo+10*86400) + "."}, []string{"runs until " + day(renewal.GrantedTo) + "."})
+	// The licence lapsed.
+	site.at(renewal.GrantedTo + 20*86400)
+	ended := renewal.GrantedTo + 10*86400
+	expect(pageOf(site, renewal, "en"), []string{"Paid.</strong> Your license ended on " + day(ended) + ". The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running."},
+		[]string{"runs until", "receives the new date"})
+	expect(pageOf(site, renewal, "tr"), []string{"Lisansınız " + day(ended) + " tarihinde sona erdi. O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder."},
+		[]string{"kadar geçerli", "yeni tarihi"})
+	// Revoked while this order stays paid: two paid years, both over, the earlier one refunded --
+	// nothing bought remains after now, so the licence is ended; the later order is still paid.
+	other := newStoreSite(t, "test", "test")
+	a, _ := other.paidThroughThePage()
+	_, b := other.paidThroughThePage()
+	other.at(b.GrantedTo + 86400)
+	other.refundedAtStripeNow(a)
+	if revoked, _, _ := other.s.LicenceRevocation(other.licence.ID); !revoked || must(other.s.GetOrder(b.ID)).State != OrderPaid {
+		t.Fatalf("the set-up: revoked %v, the later order %s", revoked, must(other.s.GetOrder(b.ID)).State)
+	}
+	expect(pageOf(other, b, "en"), []string{"Paid.</strong> This license has ended because a payment on it was reversed."}, []string{"runs until", "receives the new date"})
+	expect(pageOf(other, b, "tr"), []string{"Ödendi.</strong> Bu lisanstaki bir ödeme geri alındığı için lisans sona erdi."}, []string{"kadar geçerli", "yeni tarihi"})
 }

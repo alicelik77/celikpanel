@@ -233,11 +233,28 @@ func (p *page) orderPage(b *strings.Builder) {
 		}
 	case OrderPaid:
 		state = p.t("Ödendi.", "Paid.")
-		next = p.t("Lisansınız "+day(o.GrantedTo)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
-			"Your license now runs until "+day(o.GrantedTo)+". Your server receives the new date at its next license check.")
+		// What this payment covers is its term, in the row above; the sentence is the LICENCE's
+		// real state (third fix round after the review, 3): its own end while it runs (a renewal
+		// bought or a gift lies beyond this order's end), or that it has ended -- and then no
+		// "new date" for the server.
+		for _, l := range p.licenses {
+			if l.ID != o.LicenseID || !l.Expires.Valid {
+				continue
+			}
+			switch end := l.Expires.Int64; {
+			case p.store.revoked[l.ID]:
+				next = p.t("Bu lisanstaki bir ödeme geri alındığı için lisans sona erdi.", "This license has ended because a payment on it was reversed.")
+			case end <= p.now:
+				next = p.t("Lisansınız "+day(end)+" tarihinde sona erdi. O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+					"Your license ended on "+day(end)+". The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.")
+			default:
+				next = p.t("Lisansınız "+day(end)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
+					"Your license runs until "+day(end)+". Your server receives the new date at its next license check.")
+			}
+		}
 		if p.store.termMoved {
-			next += " " + p.t("Bu lisanstaki önceki bir ödeme geri alındığı için bu ödemenin süresi öne çekildi.",
-				"This payment's term was moved earlier because an earlier payment on this license was reversed.")
+			next = strings.TrimSpace(next + " " + p.t("Bu lisanstaki önceki bir ödeme geri alındığı için bu ödemenin süresi öne çekildi.",
+				"This payment's term was moved earlier because an earlier payment on this license was reversed."))
 		}
 	case OrderFailed:
 		state = p.t("Ödeme gerçekleşmedi.", "The payment did not go through.")
