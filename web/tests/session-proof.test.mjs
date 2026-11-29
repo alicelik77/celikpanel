@@ -205,6 +205,59 @@ test('storage blocked: the proof lives in memory for the tab and the sign-in pag
   assert.equal(working.module.takeSessionProofStorageNotice(), false);
 });
 
+// First review, point 3: something between the browser and the panel that drops
+// unknown response headers lets the cookie through and not the proof. The page
+// must not then send "absent", be refused and sign in again for ever.
+test('a sign-in answered without the proof: no header until a proof arrives, and the sign-in page is told once', async () => {
+  const json = body => () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const LOST = 'celikpanel.signin-proof.not-delivered';
+  const storage = memoryStorage();
+  storage.setItem('celikpanel.signin-proof', PROOF_A);
+  let answer = json({ totp_required: true, pending_token: 'pending' });
+  const { window: w, sent, module } = await page({ storage, reply: () => answer() });
+  assert.equal(module.takeSessionProofNotDeliveredNotice(), false, 'nothing to say before it happens');
+  // The first step of a two-factor sign-in gives no session, and a refused
+  // sign-in none either: neither is a proof that went missing.
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  answer = () => problem(401, 'INVALID_CREDENTIALS');
+  await w.fetch('/api/v1/auth/login/totp', { method: 'POST', body: '{}' });
+  assert.equal(module.sessionProofNotDelivered(), false);
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
+  // The second step gives a session and its answer carries no proof.
+  answer = json({ username: 'admin' });
+  await w.fetch('/api/v1/auth/login/totp', { method: 'POST', body: '{}' });
+  assert.equal(module.sessionProofNotDelivered(), true, 'remembered');
+  assert.equal(storage.getItem(LOST), '1', 'kept for every tab and after a reload');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), null, 'the proof of the earlier sign-in is dropped');
+  answer = () => new Response(null, { status: 204 });
+  await w.fetch('/api/v1/auth/me');
+  await w.fetch('/api/v1/domains', { method: 'POST', body: '{}' });
+  assert.deepEqual(sent.slice(-2).map(item => item.proof), [null, null], 'no header, as the release before');
+  await w.fetch('/api/v1/auth/logout', { method: 'POST' });
+  assert.equal(module.sessionProofNotDelivered(), true, 'a sign-out keeps it');
+  // The next page on this browser: the sign-in page says it once.
+  const next = await page({ storage, reply: () => answer() });
+  assert.equal(next.module.takeSessionProofNotDeliveredNotice(), true);
+  assert.equal(next.module.takeSessionProofNotDeliveredNotice(), false, 'said once');
+  await next.window.fetch('/api/v1/auth/me');
+  assert.equal(next.sent.at(-1).proof, null);
+  // A plain sign-in whose answer carries the proof clears it.
+  answer = () => withProofHeader(PROOF_B);
+  await next.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  assert.equal(next.module.sessionProofNotDelivered(), false, 'cleared by a stored proof');
+  assert.equal(storage.getItem(LOST), null);
+  answer = () => new Response(null, { status: 204 });
+  await next.window.fetch('/api/v1/domains');
+  assert.equal(next.sent.at(-1).proof, PROOF_B);
+  // A plain sign-in without the proof, with storage blocked: in memory for the tab.
+  answer = json({ username: 'admin' });
+  const closed = await page({ storage: blockedStorage(), reply: () => answer() });
+  await closed.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  assert.equal(closed.module.sessionProofNotDelivered(), true);
+  await closed.window.fetch('/api/v1/auth/me');
+  assert.equal(closed.sent.at(-1).proof, null);
+});
+
 test('every access to storage is inside try/catch', () => {
   const text = source('../src/auth/sessionProof.ts');
   // Every line that names localStorage stands inside a try block: the nearest
@@ -217,7 +270,7 @@ test('every access to storage is inside try/catch', () => {
     const above = lines.slice(0, index).join('\n');
     assert.ok(above.lastIndexOf('try {') > above.lastIndexOf('} catch'), `line ${index + 1} is outside try: ${line.trim()}`);
   });
-  assert.equal(seen, 5, 'the scan sees the five storage accesses');
+  assert.equal(seen, 8, 'the scan sees the eight storage accesses');
 });
 
 test('the two new refusals are the sign-in page\'s reasons, in English and Turkish', async () => {
@@ -231,7 +284,7 @@ test('the two new refusals are the sign-in page\'s reasons, in English and Turki
   assert.match(guidance, /proofMissing: 'accessHold\.signinProofMissing'/);
   assert.match(guidance, /proofMismatch: 'accessHold\.signinProofMismatch'/);
   const value = (file, key) => source(`../src/i18n/${file}.ts`).match(new RegExp(`'${key.replace('.', '\\.')}': "([^"]+)",`))?.[1];
-  for (const key of ['accessHold.signinProofMissing', 'accessHold.signinProofMismatch', 'accessHold.signinProofNotKept']) {
+  for (const key of ['accessHold.signinProofMissing', 'accessHold.signinProofMismatch', 'accessHold.signinProofNotKept', 'accessHold.signinProofNotDelivered']) {
     for (const shell of ['en', 'tr']) assert.equal(value(shell, key), undefined, `${key} must not grow the boot payload`);
   }
   assert.equal(value('screens/setup/en', 'accessHold.signinProofMissing'),
@@ -247,6 +300,14 @@ test('the two new refusals are the sign-in page\'s reasons, in English and Turki
   const login = source('../src/components/Login.tsx');
   assert.match(login, /useState\(takeSessionProofStorageNotice\)/);
   assert.match(login, /proofInMemory && guidance && screensReady && <guidance\.SigninProofStorageNotice \/>/);
+  // A sign-in answered without the proof (first review, point 3): once, EN and TR.
+  assert.equal(value('screens/setup/en', 'accessHold.signinProofNotDelivered'),
+    "Something between this browser and the panel removed the panel's sign-in key from the panel's answer, so this browser could not keep it. Signing in works as before for now. The server's administrator should check what stands in front of the panel, such as a proxy or a security program: a later release of the panel will require this key.");
+  assert.equal(value('screens/setup/tr', 'accessHold.signinProofNotDelivered'),
+    'Bu tarayıcı ile panel arasındaki bir şey, panelin giriş anahtarını panelin yanıtından çıkardı; bu yüzden bu tarayıcı onu saklayamadı. Giriş şimdilik eskisi gibi çalışır. Sunucu yöneticisi panelin önünde ne olduğunu, örneğin bir vekil sunucuyu ya da bir güvenlik programını denetlemeli: panelin sonraki bir sürümü bu anahtarı zorunlu kılacak.');
+  assert.match(guidance, /export function SigninProofNotDeliveredNotice\(\)[\s\S]*?t\('accessHold\.signinProofNotDelivered'\)/);
+  assert.match(login, /useState\(takeSessionProofNotDeliveredNotice\)/);
+  assert.match(login, /proofNotDelivered && guidance && screensReady && <guidance\.SigninProofNotDeliveredNotice \/>/);
 });
 
 test('the offline page\'s check sends no credentials', () => {

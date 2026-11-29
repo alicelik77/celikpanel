@@ -9,7 +9,8 @@
  *
  * Imported first by main.tsx, so `window.fetch` is wrapped at module load, before any read of the page (the global
  * 401 watch in App.tsx then wraps this one):
- * - the header goes only to same-origin /api/ requests: the stored proof, or `absent` when none is held;
+ * - the header goes only to same-origin /api/ requests: the stored proof, or `absent` when none is held, or none at
+ *   all while the last sign-in's answer came without its proof (sessionProofNotDelivered);
  * - a proof in any same-origin /api/ answer is stored (a sign-in, its second step, a two-factor change, "Log in as",
  *   Return); it is deleted only by this page's own sign-out and replaced by the next sign-in, never on a 401 (a 401
  *   a planted cookie caused must not make the page send no proof);
@@ -30,21 +31,46 @@ const FORM = /^[0-9a-f]{64}$/;
 /** The refusals the panel makes for the proof itself, before any handler ran. */
 const REFUSALS = ['SIGNIN_PROOF_MISMATCH', 'SIGNIN_PROOF_MISSING', 'SIGNIN_FROM_BEFORE_UPDATE'];
 
+/** Set while a sign-in's answer came without its proof (something on the way removed the header). */
+const LOST = KEY + '.not-delivered';
+
 let memory: string | null = null;
+let lostInMemory = false;
 let blocked = false;
 let told = false;
+let toldLost = false;
 
-// Writes the proof (null deletes it). Storage that cannot be written holds nothing for this tab from then on.
-function keep(value: string | null): void {
+// Writes the proof (null deletes it), or with `lost` the mark that the proof was not delivered. Only a stored proof
+// clears that mark (a sign-out keeps it). Storage that cannot be written holds nothing for this tab from then on.
+function keep(value: string | null, lost = false): void {
     memory = value;
+    if (value || lost) lostInMemory = lost;
     if (!blocked) {
         try {
             if (value) localStorage.setItem(KEY, value);
             else localStorage.removeItem(KEY);
+            if (lost) localStorage.setItem(LOST, '1');
+            else if (value) localStorage.removeItem(LOST);
         } catch {
             blocked = true;
         }
     }
+}
+
+/**
+ * True while the last sign-in's answer came without its proof (a proxy or a security program in front of the panel
+ * that drops unknown headers). The page then sends no header, as the release before this one, instead of `absent`
+ * (which the panel refuses: the person would sign in again for ever). Cleared as soon as a proof is stored.
+ */
+export function sessionProofNotDelivered(): boolean {
+    if (!blocked) {
+        try {
+            return localStorage.getItem(LOST) === '1';
+        } catch {
+            blocked = true;
+        }
+    }
+    return lostInMemory;
 }
 
 /** The proof this page holds now (read per request: a sign-in in another tab replaces it for every tab). */
@@ -78,6 +104,13 @@ export function takeSessionProofStorageNotice(): boolean {
     return tell;
 }
 
+/** For the sign-in page: true the first time it asks while the proof was not delivered, false after that (said once). */
+export function takeSessionProofNotDeliveredNotice(): boolean {
+    const tell = !toldLost && sessionProofNotDelivered();
+    toldLost ||= tell;
+    return tell;
+}
+
 /** `send` with the proof added to this page's own /api/ requests. */
 export function withSessionProof(send: typeof fetch): typeof fetch {
     return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -91,7 +124,8 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
         const request = input instanceof Request ? input : null;
         const proofed = (proof: string | null): RequestInit => {
             const headers = new Headers(init?.headers ?? request?.headers);
-            headers.set(HEADER, proof ?? 'absent');
+            // No proof because the last sign-in's answer came without one: no header at all (sessionProofNotDelivered).
+            if (proof || !sessionProofNotDelivered()) headers.set(HEADER, proof ?? 'absent');
             return { ...init, headers };
         };
         // A copy to send once more; none when the body cannot be sent twice.
@@ -106,6 +140,12 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
             if (proof && FORM.test(proof) && (!answer.url || new URL(answer.url).origin === location.origin)) keep(proof);
         };
         take(response);
+        // A sign-in (or its second step) that gave a session and no proof: something on the way removed the header.
+        // The old proof is dropped and the page sends no header until a proof arrives, instead of signing in for ever.
+        if (/^\/api\/v1\/auth\/login(\/totp)?$/.test(address.pathname) && response.ok && !FORM.test(response.headers.get(HEADER) ?? '')) {
+            const body = await response.clone().json().catch(() => null);
+            if (body && !body.totp_required) keep(null, true);
+        }
         const now = storedSessionProof();
         if (spare && now !== sent && response.status === 401 && !init?.signal?.aborted) {
             const code = await response.clone().json().then(body => body?.code, () => null);

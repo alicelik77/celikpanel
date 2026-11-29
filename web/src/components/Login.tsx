@@ -6,7 +6,7 @@ import { api, type CurrentUser, type DemoAccount } from '../lib/api';
 import { useI18n } from '../i18n';
 import { useAccessGuidance } from '../lib/accessGuidance';
 import { signinRefusal, subscribeSigninRefusal } from '../auth/signinRefusal';
-import { takeSessionProofStorageNotice } from '../auth/sessionProof';
+import { takeSessionProofNotDeliveredNotice, takeSessionProofStorageNotice } from '../auth/sessionProof';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SkinSwitcher } from './SkinSwitcher';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -43,6 +43,8 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
     const refusal = useSyncExternalStore(subscribeSigninRefusal, signinRefusal);
     // Said once per tab: this browser does not let the page keep its sign-in proof (auth/sessionProof.ts).
     const [proofInMemory] = useState(takeSessionProofStorageNotice);
+    // Said once per tab: a sign-in's answer came without the sign-in proof (auth/sessionProof.ts).
+    const [proofNotDelivered] = useState(takeSessionProofNotDeliveredNotice);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -128,6 +130,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
 
                 {(sessionEnded || refusal) && guidance && screensReady && <guidance.SessionEndedNotice reason={refusal} />}
                 {proofInMemory && guidance && screensReady && <guidance.SigninProofStorageNotice />}
+                {proofNotDelivered && guidance && screensReady && <guidance.SigninProofNotDeliveredNotice />}
                 <PanelAddressHint />
                 {pendingToken ? (
                     <form

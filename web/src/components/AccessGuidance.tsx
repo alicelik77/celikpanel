@@ -64,6 +64,15 @@ export function SigninProofStorageNotice() {
     return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t('accessHold.signinProofNotKept')}</p>;
 }
 
+/**
+ * Once on the sign-in page while a sign-in's answer came without the sign-in proof (auth/sessionProof.ts): something
+ * between this browser and the panel removed it; the sign-in works as before for now.
+ */
+export function SigninProofNotDeliveredNotice() {
+    const { t } = useI18n();
+    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t('accessHold.signinProofNotDelivered')}</p>;
+}
+
 // Shown for the moment before the page reloads to load the current version: the
 // shared dialogue, above everything, with no dismissal. It covers the page
 // instead of sitting on a part of it: on a phone a line at the top hid the

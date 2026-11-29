@@ -86,6 +86,7 @@ export const enSetupScreens = {
     'accessHold.signinProofMissing': "This browser no longer holds the panel's sign-in key for this page: its site data was cleared, or the panel was opened at another address or port. Sign in again; nothing on the server was changed.",
     'accessHold.signinProofMismatch': "The sign-in cookie this browser sent does not belong to this page's sign-in, so it was not used and nothing was changed. Sign in again. If this keeps happening, another website or service on {host} is replacing the panel's cookie: the server administrator should check what runs on that host name.",
     'accessHold.signinProofNotKept': "This browser does not let the panel keep its sign-in key, so you will be signed out when this tab closes.",
+    'accessHold.signinProofNotDelivered': "Something between this browser and the panel removed the panel's sign-in key from the panel's answer, so this browser could not keep it. Signing in works as before for now. The server's administrator should check what stands in front of the panel, such as a proxy or a security program: a later release of the panel will require this key.",
     'accessHold.updateReload': "A part of CelikPanel could not be loaded, most likely because CelikPanel was updated while this tab was open. This page reloads in a moment to load the current version. Anything you typed on this page and did not save is lost.",
     'accessHold.updateReloadTitle': "This page is about to reload",
     // The Panel did not answer while an update started from this browser has
