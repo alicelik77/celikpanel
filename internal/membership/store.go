@@ -909,9 +909,17 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 		// A dispute changes nothing for the customer while it is open; the operator sees it, and
 		// reconciliation asks again until it closes (S2 review 2, N5).
 		switch {
+		case fact.Disputed && fact.Outcome == payment.OutcomePartlyRefunded && fact.DisputeLostMinor > 0 && fact.DisputeStatus != "lost" && !DisputeClosed(fact.DisputeStatus):
+			// Lost for part of the amount while ANOTHER dispute of the payment is open (fourth fix
+			// round, 1): the open one keeps its own matter beside the partial one, with its status,
+			// and reconciliation asks about it daily until it closes.
+			if err := s.openAttention(ctx, tx, o.ID, actor, AttentionDispute, fact.DisputeStatus); err != nil {
+				return err
+			}
 		case fact.Disputed && fact.Outcome == payment.OutcomePartlyRefunded && fact.DisputeLostMinor > 0:
-			// Lost for part of the amount (third fix round after the review, 6): the dispute is over;
-			// what it took goes to the operator as a partial refund does, and the licence is unchanged.
+			// Lost for part of the amount (third fix round after the review, 6), and no dispute is
+			// open: what it took goes to the operator as a partial refund does, and the licence is
+			// unchanged.
 			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, "dispute lost for "+strconv.FormatInt(fact.DisputeLostMinor, 10)+" of "+
 				strconv.FormatInt(fact.PaidMinor, 10)+": the licence is unchanged; the part taken back is its own matter"); err != nil {
 				return err

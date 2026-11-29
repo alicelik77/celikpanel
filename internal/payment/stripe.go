@@ -1019,8 +1019,9 @@ const disputePages = 5
 // CelikPanel (second fix round after the review, 5): a payment can have more than one dispute
 // (Stripe: "a single payment can have multiple disputes"), so every one is read -- the
 // documented list, paged with starting_after while has_more, at most disputePages pages. A lost
-// one is money taken back whatever the others say; otherwise an open one is open (the newest
-// open one's status is reported); otherwise all are closed (the newest one's status).
+// one is money taken back whatever the others say (its amount, added up); the status reported
+// is the newest open one's while any is open, "lost" when none is open and one was lost,
+// otherwise the newest closed one's.
 // https://docs.stripe.com/api/disputes/list (charge filter)
 func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCharge, state orderState) (orderState, error) {
 	if !charge.Disputed {
@@ -1074,13 +1075,16 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 	if len(all) == 0 {
 		return orderState{}, ErrUnexpectedState
 	}
-	state.disputeStatus = all[0]
-	open := ""
+	// CelikPanel (fourth fix round, 1): an open dispute is never hidden behind a lost one. What
+	// the lost ones took is added up above (Confirm decides from the amounts); the status reported
+	// is the newest open one's while any dispute is open, so the operator is told a dispute needs an
+	// answer and reconciliation keeps asking; "lost" only when none is open; otherwise the newest
+	// closed one's.
+	open, lost := "", false
 	for _, status := range all {
 		switch status {
 		case "lost":
-			state.disputeStatus = "lost"
-			return state, nil
+			lost = true
 		case "won", "warning_closed", "prevented":
 		default:
 			if open == "" {
@@ -1088,8 +1092,13 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 			}
 		}
 	}
-	if open != "" {
+	switch {
+	case open != "":
 		state.disputeStatus = open
+	case lost:
+		state.disputeStatus = "lost"
+	default:
+		state.disputeStatus = all[0]
 	}
 	return state, nil
 }
@@ -1308,9 +1317,11 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 		// when what the lost disputes took, with what was refunded, is the whole payment (a lost
 		// dispute leaves the charge's amount_refunded as it was: the trial's lost dispute, its charge
 		// with nothing refunded). Lost for part of the amount, it is a partial taking-back, for the
-		// operator as a partial refund is; the licence is unchanged.
+		// operator as a partial refund is; the licence is unchanged. The amounts decide, whatever
+		// status is reported (fourth fix round, 1): with another dispute still open the status is
+		// that one's, and lost disputes that reach the payment are still a reversal.
 		switch {
-		case state.disputeStatus == "lost" && state.disputeLostMinor+state.refundedMinor >= state.paidMinor:
+		case state.disputeLostMinor > 0 && state.disputeLostMinor+state.refundedMinor >= state.paidMinor:
 			fact.Outcome = OutcomeReversed // the payer's bank took the money back
 		case state.status == StatusRefunded:
 			fact.Outcome = OutcomeRefunded
