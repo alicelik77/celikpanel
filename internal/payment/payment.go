@@ -273,6 +273,11 @@ type Expected struct {
 	AmountMinor int64
 	Currency    string
 	Live        bool
+	// KnownDispute (CelikPanel, sixth round, 8): the store already knows a dispute of this order's
+	// payment, so its disputes are read whatever the provider's own "disputed" mark says; a payment
+	// whose known dispute the provider then lists no longer is an unexpected state, never "no
+	// disputes".
+	KnownDispute bool
 }
 
 // Outcome is what Confirm found.

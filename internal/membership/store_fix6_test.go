@@ -590,3 +590,53 @@ func TestARefundedOrMismatchOrderWithAnOpenDisputeIsAskedDaily(t *testing.T) {
 		t.Fatal("an unmatched order with an open dispute is not asked about daily")
 	}
 }
+
+// 8. The freeze is lifted from the facts the provider gives, not from the charge's own "disputed"
+// mark (Stripe documents it only as "Whether the charge has been disputed"). The mark reads false
+// and the dispute is listed as won: the store, which knows the dispute, reads the disputes anyway and
+// the freeze is lifted. The mark reads false and nothing is listed for a dispute the store knows
+// open: an unexpected state (the "unconfirmed" matter), the member stays frozen. A fact that lists no
+// dispute for such an order is refused too. Before the fix the won dispute arrived as "no disputes"
+// and the freeze was never lifted, and nothing listed was a silent return.
+func TestTheFreezeDoesNotDependOnTheDisputedMark(t *testing.T) {
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix6_mark_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen")
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].flagOff = true
+	site.stripe.mu.Unlock()
+	site.dispute(t, "evt_fix6_mark_won", "charge.dispute.closed", won)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("the mark false, the dispute listed as won: frozen by %q", by)
+	}
+
+	// Nothing listed for a dispute the store knows open.
+	other := newFifthSite(t)
+	other.dispute(t, "evt_fix6_none_open", "charge.dispute.created", openDispute(t, other.session, "needs_response", ""))
+	other.stripe.mu.Lock()
+	other.stripe.sessions[other.session].flagOff, other.stripe.sessions[other.session].disputeList = true, `{"object":"list","data":[],"has_more":false,"url":"/v1/disputes"}`
+	other.stripe.mu.Unlock()
+	if status, body := other.event(trialDisputeEvent(t, "evt_fix6_none_closed", "charge.dispute.closed", disputeList(t, won)), other.webhook); status != 200 {
+		t.Fatalf("%d %s", status, body)
+	}
+	if by := other.frozenBy(t); by != "system" || openMatters(t, other.s, other.order.ID)[AttentionUnconfirmed] == "" {
+		t.Fatalf("nothing listed: frozen by %q, %q", by, openMatters(t, other.s, other.order.ID))
+	}
+	// The store refuses a fact without disputes for that order, whoever made it.
+	config := must(LoadConfig(other.dir))
+	provider, _ := other.handler.Payments.WebhookProvider("stripe")
+	o := must(other.s.GetOrder(other.order.ID))
+	other.stripe.mu.Lock()
+	other.stripe.sessions[other.session].disputed = false
+	other.stripe.mu.Unlock()
+	fact, err := provider.(payment.Confirmer).Confirm(t.Context(), config.PaymentCredentials, o.ProviderRef, o.Expected())
+	if err != nil || len(fact.Disputes) != 0 {
+		t.Fatalf("a fact without disputes: %+v %v", fact, err)
+	}
+	if _, err := other.s.ApplyFact(o.ID, "stripe", "provider:stripe", fact); err != ErrDisputeNotListed || other.frozenBy(t) != "system" {
+		t.Fatalf("a fact without the known dispute: %v (frozen by %q)", err, other.frozenBy(t))
+	}
+}

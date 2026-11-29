@@ -590,6 +590,22 @@ func (o Order) Expected() payment.Expected {
 	return payment.Expected{Kind: payment.OrderOneTime, Order: o.ID, LicenseID: o.LicenseID, AmountMinor: o.AmountMinor, Currency: o.Currency, Live: o.Live}
 }
 
+// expected is the order's Expected with what the store knows of its disputes (sixth round, 8): when
+// a dispute of the order is known, the provider is asked for the payment's disputes whatever its own
+// "disputed" mark says. A store that cannot say is read as knowing one (an extra read, never a
+// missed one).
+func (s *Service) expected(o Order) payment.Expected {
+	e := o.Expected()
+	if !s.hasFreezes {
+		return e
+	}
+	var n int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_disputes WHERE order_id=?", o.ID).Scan(&n); err != nil || n > 0 {
+		e.KnownDispute = true
+	}
+	return e
+}
+
 // CreateOrder starts the purchase of a year of a licence: its first paid year, or a renewal
 // when it already had one. A second click while an order for the licence is still open
 // returns that order. Charging off refuses; live is not enabled in this release; test mode
@@ -2142,7 +2158,7 @@ func (s *Service) GrantOrder(ctx context.Context, registry *payment.Registry, co
 	if !ok || o.ProviderRef == "" || config.PaymentProvider != o.Provider || PaymentState(registry, config) != PaymentReady {
 		return Order{}, errors.New("membership: the payment provider cannot be asked: nothing was granted")
 	}
-	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, s.expected(o))
 	if err != nil {
 		return Order{}, errors.New("membership: the provider could not confirm the payment (" + err.Error() + "): nothing was granted")
 	}

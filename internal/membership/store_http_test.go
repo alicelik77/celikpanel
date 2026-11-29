@@ -49,6 +49,7 @@ type fakeSession struct {
 	paid               bool
 	refunded           int64
 	disputed           bool
+	flagOff            bool   // the charge's own "disputed" mark reads false although its disputes are listed (sixth round, 8)
 	dispute            string // the dispute's status when disputed
 	disputeList        string // a real list answer of Stripe's (the trial's), served instead
 	real               string // a real Checkout Session answer of Stripe's (the trial's), served instead
@@ -176,7 +177,7 @@ func (f *fakeStripe) intentJSON(s *fakeSession) string {
 		`,"currency":"usd","livemode":` + strconv.FormatBool(s.livemode) + `,"metadata":{"order":"` + s.order + `","license_id":"` + s.licence + `"},` +
 		`"latest_charge":{"id":"ch_` + s.id + `","payment_intent":"pi_` + s.id + `","paid":` + strconv.FormatBool(s.paid) + `,"amount":` + strconv.FormatInt(s.amount, 10) +
 		`,"amount_captured":` + strconv.FormatInt(received, 10) + `,"amount_refunded":` + strconv.FormatInt(s.refunded, 10) + `,"refunded":` + strconv.FormatBool(s.paid && s.refunded == s.amount) +
-		`,"disputed":` + strconv.FormatBool(s.disputed) + `,"currency":"usd"}}`
+		`,"disputed":` + strconv.FormatBool(s.disputed && !s.flagOff) + `,"currency":"usd"}}`
 }
 
 func (f *fakeStripe) sessionJSON(s *fakeSession) string {

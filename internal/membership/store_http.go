@@ -231,7 +231,7 @@ func (x *exchange) settle(service *Service, config Config, member *Member, order
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, order.ProviderRef, order.Expected())
+	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, order.ProviderRef, service.expected(order))
 	if err != nil {
 		if !errors.Is(err, payment.ErrProviderUnavailable) && !errors.Is(err, payment.ErrProviderBusy) {
 			// Nothing is dropped silently (the trial, step 14: no log line, nothing listed): the
@@ -385,7 +385,7 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 	if event.Kind == payment.EventPayment && order.ProviderRef != "" && strings.HasPrefix(reference, "cs_") && reference != order.ProviderRef {
 		reference = order.ProviderRef
 	}
-	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, reference, order.Expected())
+	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, reference, service.expected(order))
 	if errors.Is(err, payment.ErrProviderUnavailable) || errors.Is(err, payment.ErrProviderBusy) {
 		return answer(http.StatusServiceUnavailable, `{"error":"provider_unavailable"}`)
 	}
@@ -400,6 +400,16 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 		return record()
 	}
 	applied, err := service.ApplyFact(order.ID, code, "provider:"+code, fact)
+	if errors.Is(err, ErrDisputeNotListed) {
+		// An unexpected state, as above (sixth round, 8): the order is listed for the operator.
+		x.h.log("webhook: the provider no longer lists a dispute the store knows open; the operator looks at it")
+		if aerr := service.atomic(func(tx *sql.Tx) error {
+			return service.openAttention(context.Background(), tx, order.ID, "provider:"+code, AttentionUnconfirmed, "a notification whose payment could not be confirmed ("+err.Error()+")")
+		}); aerr != nil {
+			return aerr
+		}
+		return record()
+	}
 	if err != nil {
 		return err
 	}
@@ -597,7 +607,7 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			continue
 		}
 		asked++
-		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, s.expected(o))
 		if errors.Is(err, payment.ErrProviderUnavailable) || errors.Is(err, payment.ErrProviderBusy) || ctx.Err() != nil {
 			report.Unreachable++
 			continue
@@ -746,7 +756,7 @@ func (s *Service) reconcileDisputes(ctx context.Context, lister payment.DisputeL
 		}
 		seen[o.ID] = true
 		*asked++
-		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, s.expected(o))
 		if errors.Is(err, payment.ErrProviderUnavailable) || errors.Is(err, payment.ErrProviderBusy) || ctx.Err() != nil {
 			report.Unreachable++
 			return // read again by the next run
@@ -903,7 +913,7 @@ func (s *Service) OperatorRefund(ctx context.Context, registry *payment.Registry
 	}
 	if answer == nil || errors.Is(answer, payment.ErrAlreadyRefunded) {
 		if confirmer, ok := provider.(payment.Confirmer); ok {
-			if fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, order.ProviderRef, order.Expected()); err == nil {
+			if fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, order.ProviderRef, s.expected(order)); err == nil {
 				if order, err = s.ApplyFact(order.ID, order.Provider, actor, fact); err != nil {
 					return r, order, err
 				}

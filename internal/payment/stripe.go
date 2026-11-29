@@ -838,7 +838,8 @@ type orderState struct {
 	paymentIntent    string
 	subscription     string
 	customer         string
-	checkoutOpen     bool // a payment-mode Checkout Session still open, nothing paid
+	checkoutOpen     bool   // a payment-mode Checkout Session still open, nothing paid
+	charge           string // the charge whose money arrived (its disputes are listed by it)
 }
 
 // fetchOrder reads the current state of a Checkout Session (cs_), a PaymentIntent (pi_), a charge
@@ -1093,6 +1094,9 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 	if len(all) == 0 {
 		return orderState{}, ErrUnexpectedState
 	}
+	// CelikPanel (sixth round, 8): the payment has disputes, whatever the charge's own mark said
+	// when they were read because the store knows one.
+	state.disputed = true
 	// CelikPanel (fourth fix round, 1): an open dispute is never hidden behind a lost one. What
 	// the lost ones took is added up above (Confirm decides from the amounts); the status reported
 	// is the newest open one's while any dispute is open, so the operator is told a dispute needs an
@@ -1180,7 +1184,7 @@ func chargeState(charge stripeCharge, state orderState) (orderState, error) {
 	}
 	state.status = StatusSucceeded
 	state.paidMinor, state.currency = received, strings.ToUpper(charge.Currency)
-	state.disputed = charge.Disputed
+	state.disputed, state.charge = charge.Disputed, charge.ID
 	state.refundedMinor = charge.AmountRefunded
 	switch {
 	case charge.AmountRefunded >= received:
@@ -1334,6 +1338,17 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 	state, err := s.fetchOrder(ctx, config, reference)
 	if err != nil {
 		return Fact{}, err
+	}
+	// CelikPanel (sixth round, 8): the charge's "disputed" field is documented only as "Whether the
+	// charge has been disputed" (docs.stripe.com/api/charges/object, read 29 November 2026); nothing
+	// there says it stays true once a dispute is won. When the store already knows a dispute of this
+	// payment, its disputes are read whatever that field says, so a won dispute is never read as "no
+	// disputes"; a known dispute the provider no longer lists is an unexpected state
+	// (withDispute: none listed).
+	if expected.KnownDispute && !state.disputed && state.charge != "" {
+		if state, err = s.withDispute(ctx, config, stripeCharge{ID: state.charge, Disputed: true}, state); err != nil {
+			return Fact{}, err
+		}
 	}
 	fact := Fact{Status: state.status, Kind: state.kind, Reference: reference, Order: state.order, LicenseID: state.license,
 		PaidMinor: state.paidMinor, Currency: state.currency, RefundedMinor: state.refundedMinor, Disputed: state.disputed, DisputeStatus: state.disputeStatus,

@@ -268,6 +268,16 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		}
 	}
 	if len(fact.Disputes) == 0 {
+		// A fact without disputes for an order whose dispute the store knows open is an unexpected
+		// state, never "no disputes" (sixth round, 8): nothing is applied, and the caller lists the
+		// order for the operator (the "unconfirmed" matter).
+		var known int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.order_id=? AND d.status NOT IN "+closedDisputes, o.ID).Scan(&known); err != nil {
+			return plan, err
+		}
+		if known > 0 {
+			return plan, ErrDisputeNotListed
+		}
 		return plan, nil
 	}
 	if err := s.recordDisputes(ctx, tx, o, provider, actor, fact, now); err != nil {
@@ -610,6 +620,10 @@ func (s *Service) closeFreezeProposals(ctx context.Context, tx *sql.Tx, o *Order
 	return nil
 }
 
+// ErrDisputeNotListed: a confirmed fact lists no dispute for an order whose dispute the store knows
+// open (sixth round, 8): an unexpected state for the operator; nothing was applied.
+var ErrDisputeNotListed = errors.New("membership: the provider lists no dispute for a payment whose dispute the store knows open (an unexpected state): nothing was applied")
+
 // errProposalGone: the operator's `apply` found, inside its transaction, that the proposal it read
 // is no longer open as it was (attended, carried out or changed meanwhile): nothing is applied
 // (sixth round, 5c).
@@ -652,7 +666,7 @@ func (s *Service) ApplyProposal(ctx context.Context, registry *payment.Registry,
 	if !ok || o.ProviderRef == "" || config.PaymentProvider != o.Provider || PaymentState(registry, config) != PaymentReady {
 		return "", errors.New("membership: the payment provider cannot be asked: nothing was applied")
 	}
-	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+	fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, s.expected(o))
 	if err != nil {
 		return "", errors.New("membership: the provider could not confirm the payment (" + err.Error() + "): nothing was applied")
 	}
