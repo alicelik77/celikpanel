@@ -942,26 +942,73 @@ func isDisputeID(id string) bool {
 	return strings.HasPrefix(id, "du_") || strings.HasPrefix(id, "dp_")
 }
 
-// withDispute reads a disputed charge's dispute: its status decides (S2 review, 1). A lost
+// disputePages bounds how many pages of a charge's disputes are read (100 each, the documented
+// maximum); a charge with more is an unexpected state for the operator.
+const disputePages = 5
+
+// withDispute reads a disputed charge's disputes: their statuses decide (S2 review, 1). A lost
 // dispute is money taken back, applied like a refund; an open or won one changes nothing.
+// CelikPanel (second fix round after the review, 5): a payment can have more than one dispute
+// (Stripe: "a single payment can have multiple disputes"), so every one is read -- the
+// documented list, paged with starting_after while has_more, at most disputePages pages. A lost
+// one is money taken back whatever the others say; otherwise an open one is open (the newest
+// open one's status is reported); otherwise all are closed (the newest one's status).
 // https://docs.stripe.com/api/disputes/list (charge filter)
 func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCharge, state orderState) (orderState, error) {
 	if !charge.Disputed {
 		return state, nil
 	}
-	var list struct {
-		Data []struct {
-			ID     string `json:"id"`
-			Status string `json:"status"`
-		} `json:"data"`
+	var all []string
+	after := ""
+	for page := 0; ; page++ {
+		if page == disputePages {
+			return orderState{}, ErrUnexpectedState
+		}
+		query := url.Values{"charge": {charge.ID}, "limit": {"100"}}
+		if after != "" {
+			query.Set("starting_after", after)
+		}
+		var list struct {
+			Data []struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+			} `json:"data"`
+			HasMore bool `json:"has_more"`
+		}
+		if err := s.call(ctx, config, http.MethodGet, "/v1/disputes", query, "", &list); err != nil {
+			return orderState{}, err
+		}
+		for _, d := range list.Data {
+			if !isDisputeID(d.ID) || d.Status == "" {
+				return orderState{}, ErrUnexpectedState
+			}
+			all = append(all, d.Status)
+			after = d.ID
+		}
+		if !list.HasMore || len(list.Data) == 0 {
+			break
+		}
 	}
-	if err := s.call(ctx, config, http.MethodGet, "/v1/disputes", url.Values{"charge": {charge.ID}, "limit": {"1"}}, "", &list); err != nil {
-		return orderState{}, err
-	}
-	if len(list.Data) == 0 || !isDisputeID(list.Data[0].ID) {
+	if len(all) == 0 {
 		return orderState{}, ErrUnexpectedState
 	}
-	state.disputeStatus = list.Data[0].Status
+	state.disputeStatus = all[0]
+	open := ""
+	for _, status := range all {
+		switch status {
+		case "lost":
+			state.disputeStatus = "lost"
+			return state, nil
+		case "won", "warning_closed", "prevented":
+		default:
+			if open == "" {
+				open = status
+			}
+		}
+	}
+	if open != "" {
+		state.disputeStatus = open
+	}
 	return state, nil
 }
 

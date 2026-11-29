@@ -299,3 +299,80 @@ func strictInvoicePayments(t *testing.T) func(recordedRequest) (int, string) {
 		return 200, `{"object":"list","data":[],"has_more":false,"url":"/v1/invoice_payments"}`
 	}
 }
+
+// Second fix round after the review, 5: every dispute of a payment is read. Two disputes on one
+// charge (the trial's dispute object, the second made from it), in both orders: a lost one is money
+// taken back whatever the other says; otherwise an open one is open; two closed ones leave the
+// payment paid. The list is paged with starting_after while has_more (bounded). Before the fix the
+// adapter asked for one dispute (limit=1) and read only the first of the list.
+func TestEveryDisputeOfAPaymentIsRead(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	fake.on(http.MethodGet, "/v1/payment_intents/"+trialDisputeIntent, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "payment-intent-disputed.json")
+	})
+	fake.on(http.MethodGet, "/v1/charges/"+trialDisputeCharge, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "charge-disputed.json")
+	})
+	dispute := func(id, status string) map[string]any {
+		var object map[string]any
+		if err := json.Unmarshal([]byte(firstOfList(t, trialAnswer(t, "dispute-list-open.json"))), &object); err != nil {
+			t.Fatal(err)
+		}
+		object["id"], object["status"] = id, status
+		return object
+	}
+	list := func(more bool, disputes ...map[string]any) string {
+		return mustJSON(t, map[string]any{"object": "list", "url": "/v1/disputes", "has_more": more, "data": disputes})
+	}
+	var pages []string
+	fake.on(http.MethodGet, "/v1/disputes", func(r recordedRequest) (int, string) {
+		query, _ := url.ParseQuery(r.Query)
+		if query.Get("charge") != trialDisputeCharge {
+			return 400, `{"error":{"type":"invalid_request_error"}}`
+		}
+		if query.Get("starting_after") == "" {
+			return 200, pages[0]
+		}
+		return 200, pages[1]
+	})
+	expected := Expected{Kind: OrderOneTime, Order: trialDisputeOrder, LicenseID: trialDisputeLicence, AmountMinor: 9900, Currency: "USD"}
+	const one, two = "du_1Ugv38D08RSx94QWf33ULlxZ", "du_1Ugv38D08RSx94QWf33ULlx2"
+	for _, c := range []struct {
+		name    string
+		pages   []string
+		outcome Outcome
+		status  string
+	}{
+		{"lost, then won", []string{list(false, dispute(one, "lost"), dispute(two, "won"))}, OutcomeReversed, "lost"},
+		{"won, then lost", []string{list(false, dispute(one, "won"), dispute(two, "lost"))}, OutcomeReversed, "lost"},
+		{"open, then won", []string{list(false, dispute(one, "needs_response"), dispute(two, "won"))}, OutcomePaid, "needs_response"},
+		{"won, then open", []string{list(false, dispute(one, "won"), dispute(two, "under_review"))}, OutcomePaid, "under_review"},
+		{"both closed", []string{list(false, dispute(one, "won"), dispute(two, "warning_closed"))}, OutcomePaid, "won"},
+		{"lost on the next page", []string{list(true, dispute(one, "won")), list(false, dispute(two, "lost"))}, OutcomeReversed, "lost"},
+	} {
+		pages = c.pages
+		fact, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected)
+		if err != nil || fact.Outcome != c.outcome || fact.DisputeStatus != c.status || !fact.Disputed {
+			t.Fatalf("%s: %+v %v", c.name, fact, err)
+		}
+	}
+	// The second page was asked for after the first page's last dispute, with the documented limit.
+	fake.mu.Lock()
+	var asked []string
+	for _, r := range fake.received {
+		if r.Path == "/v1/disputes" {
+			asked = append(asked, r.Query)
+		}
+	}
+	fake.mu.Unlock()
+	last, _ := url.ParseQuery(asked[len(asked)-1])
+	if last.Get("starting_after") != one || last.Get("limit") != "100" {
+		t.Fatalf("the second page: %s", asked[len(asked)-1])
+	}
+	// A list that never ends is not read for ever.
+	pages = []string{list(true, dispute(one, "won")), list(true, dispute(two, "won"))}
+	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected); !errors.Is(err, ErrUnexpectedState) {
+		t.Fatalf("an endless list: %v", err)
+	}
+}
