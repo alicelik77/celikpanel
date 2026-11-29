@@ -528,3 +528,65 @@ func TestAFrozenMembersOpenCheckoutIsEnded(t *testing.T) {
 		t.Fatalf("the late payment: %s, %q", got.State, openMatters(t, paid.s, lateOrder.ID))
 	}
 }
+
+// 7b. One won dispute does NOT lift the freeze while a dispute of ANOTHER order of the member is still
+// open; when that one is won too, the freeze is lifted. (The review found no test of this.)
+func TestAWonDisputeDoesNotLiftWhileAnotherOrdersIsOpen(t *testing.T) {
+	site := newFifthSite(t)
+	session2, order2 := site.paidThroughThePage()
+	site.dispute(t, "evt_fix6_two_open1", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	site.disputeOn(t, session2, "evt_fix6_two_open2", "charge.dispute.created", openDispute(t, session2, "needs_response", sixthOther))
+	won := func(session, id string) map[string]any {
+		return disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) {
+			o["status"] = "won"
+			if id != "" {
+				o["id"] = id
+			}
+		})
+	}
+	site.dispute(t, "evt_fix6_two_won1", "charge.dispute.closed", won(site.session, ""))
+	if by := site.frozenBy(t); by != "system" {
+		t.Fatalf("one dispute won, another order's open: frozen by %q", by)
+	}
+	site.disputeOn(t, session2, "evt_fix6_two_won2", "charge.dispute.closed", won(session2, sixthOther))
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("both won: frozen by %q (order %s)", by, order2.ID)
+	}
+}
+
+// 7b. A dispute still open on an order that is no longer "paid" -- its payment refunded at the
+// provider, or the order unmatched -- is asked about daily whatever its age, so its end is seen.
+// (The review found no test of this.)
+func TestARefundedOrMismatchOrderWithAnOpenDisputeIsAskedDaily(t *testing.T) {
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix6_refunded_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	site.refundedAtStripe(site.session)
+	if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded {
+		t.Fatalf("the order: %s", got.State)
+	}
+	site.at(site.s.Now() + RecheckWindow + 10*86400)
+	if !site.s.dueOrdersHas(t, site.order.ID) {
+		t.Fatal("a refunded order with an open dispute is not asked about daily")
+	}
+
+	// Unmatched: a payment that arrived after its licence was removed (no year could be added), then
+	// disputed.
+	other := newFifthSite(t)
+	session := other.buy()
+	order := must(other.s.OrderByProviderRef("stripe", session))
+	other.stripe.pay(session)
+	if err := other.s.Remove(other.member, other.licence.ID, "buyer-password-1234"); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := other.event(completed("evt_fix6_mismatch_paid", session, order.ID, other.licence.ID), other.webhook); status != 200 {
+		t.Fatalf("%d %s", status, body)
+	}
+	other.disputeOn(t, session, "evt_fix6_mismatch_open", "charge.dispute.created", openDispute(t, session, "needs_response", sixthOther))
+	if got := must(other.s.GetOrder(order.ID)); got.State != OrderMismatch {
+		t.Fatalf("the unmatched order: %s", got.State)
+	}
+	other.at(other.s.Now() + RecheckWindow + 10*86400)
+	if !other.s.dueOrdersHas(t, order.ID) {
+		t.Fatal("an unmatched order with an open dispute is not asked about daily")
+	}
+}

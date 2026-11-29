@@ -134,8 +134,15 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   `store_freeze_holds` and `store_proposals` (tables only; `migrate-store` brings version 1
 >   or 2 to it). An earlier head reads a version 3 file as a store it does not know (not set
 >   up): it takes no orders, answers the webhook 503, refuses `reconcile` and the operator's
->   store commands, and its `migrate-store` refuses and changes nothing; it does not enforce a
->   freeze. `check-db -for-php` refuses a file with a frozen member.
+>   store commands, and its `migrate-store` runs its own schema statements in one transaction,
+>   then refuses on the version, so the transaction is rolled back and nothing changes (the
+>   version check before any statement, which the version 4 test exercises, is new in the fifth
+>   round; it is not the earlier head's path). It does not enforce a freeze, and because the
+>   store is "not set up" it also treats every charged account as a free beta account
+>   (`Charged()` is false, and `Renew` checks no store): "Renew for free" is offered within 30
+>   days of a licence's end, to frozen members too. Going back to such a head is therefore not
+>   safe once a member is charged or frozen. `check-db -for-php` refuses a file with a frozen
+>   member.
 > - *A lost notification:* a dispute whose notification never came (or came thin or
 >   unreadable) on an order no longer asked about is learnt by `reconcile`'s daily read of the
 >   account's disputes (one bounded, paged list); its order is confirmed as a notification
@@ -145,9 +152,12 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   rejection (for example from a `reason` field in the error body, which today's panels
 >   ignore); that is not needed for the freeze to work.
 This document says how the eight approved points are built, in small releases, without
-locking any installed panel and without letting a licence state stop a hosted service
-(D-022) or a security action. Where the owner has not decided something, it is listed as
-open (§k), not chosen here.
+letting a licence state stop a hosted service (D-022). Without a licence the panel's own
+screens, security screens included, are closed until a licence is entered again; the
+server's owner does such work on the server itself; entering or renewing a licence and
+installing the panel's own updates stay possible (the owner, 23 November 2026: "lisans yoksa
+panel çalışmaz. sunucu çalışır bizi ilgilendirmez"). Where the owner has not decided
+something, it is listed as open (§k), not chosen here.
 
 ## Main choices in one page
 
