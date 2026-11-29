@@ -237,11 +237,11 @@ func TestStripeFetchOrderIsTheTruth(t *testing.T) {
 		query, _ := url.ParseQuery(r.Query)
 		switch query.Get("invoice") {
 		case "in_charge":
-			return 200, `{"data":[{"payment":{"type":"charge","charge":"ch_9"}}]}`
+			return 200, `{"data":[{"status":"paid","payment":{"type":"charge","charge":"ch_9"}}]}`
 		case "in_none":
 			return 200, `{"data":[]}`
 		}
-		return 200, `{"data":[{"payment":{"type":"payment_intent","payment_intent":"pi_1"}}]}`
+		return 200, `{"data":[{"status":"paid","payment":{"type":"payment_intent","payment_intent":"pi_1"}}]}`
 	})
 	fake.on(http.MethodGet, "/v1/payment_intents/pi_1", func(recordedRequest) (int, string) {
 		return 200, intentJSON("succeeded", 9900, 0, false, false)
@@ -612,9 +612,9 @@ func TestStripePaymentIdentity(t *testing.T) {
 		}
 		switch {
 		case query.Get("invoice") == "in_2", query.Get("payment[payment_intent]") == "pi_9":
-			return 200, `{"data":[{"invoice":"in_2","payment":{"type":"payment_intent","payment_intent":"pi_9"}}]}`
+			return 200, `{"data":[{"invoice":"in_2","status":"paid","payment":{"type":"payment_intent","payment_intent":"pi_9"}}]}`
 		case query.Get("invoice") == "in_3":
-			return 200, `{"data":[{"invoice":"in_3","payment":{"type":"charge","charge":"ch_9"}}]}`
+			return 200, `{"data":[{"invoice":"in_3","status":"paid","payment":{"type":"charge","charge":"ch_9"}}]}`
 		}
 		return 200, `{"data":[]}`
 	})

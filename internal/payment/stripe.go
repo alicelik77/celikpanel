@@ -654,6 +654,9 @@ func (s *Stripe) SetRenewal(ctx context.Context, credentials Credentials, change
 // (https://docs.stripe.com/api/invoice-payment/list).
 type invoicePayment struct {
 	Invoice string `json:"invoice"`
+	// Status: paid, open or canceled (the invoice payment object). CelikPanel (second fix round
+	// after the review, 8): an invoice's list also holds attempts that did not pay it.
+	Status  string `json:"status"`
 	Payment struct {
 		Type          string `json:"type"`
 		PaymentIntent string `json:"payment_intent"`
@@ -1087,6 +1090,11 @@ func (s *Stripe) invoiceState(ctx context.Context, config Config, reference stri
 	var charge stripeCharge
 	found := false
 	for _, payment := range payments {
+		// The payment that paid it, not the first listed: a failed or abandoned attempt before
+		// it is "open" or "canceled" (the filter status=paid is sent too; the field decides).
+		if payment.Status != "paid" {
+			continue
+		}
 		switch {
 		case payment.Payment.PaymentIntent != "":
 			intent, err := s.fetchIntent(ctx, config, payment.Payment.PaymentIntent)

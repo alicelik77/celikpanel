@@ -376,3 +376,65 @@ func TestEveryDisputeOfAPaymentIsRead(t *testing.T) {
 		t.Fatalf("an endless list: %v", err)
 	}
 }
+
+// Second fix round after the review, 8: a renewal invoice's payment is the one that paid it. The
+// invoice's payment list also holds attempts that did not pay (a declined first attempt stays
+// "open", an abandoned one "canceled"); in the trial's shape, a failed attempt listed before the
+// paid one. The fake answers both, whatever the status filter says, so the field decides. Before
+// the fix the first listed attempt was read and its unpaid PaymentIntent made the paid invoice an
+// unexpected state.
+func TestARenewalInvoicesPaymentIsTheOneThatPaid(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	const renewalOrderID = "CPS" + licenseID + "abcdefabcdef"
+	const invoice, paidIntent, paidCharge = "in_1Ugv2WD08RSx94QWrB3JC1VF", "pi_3Ugv2YD08RSx94QW1uiJ82rv", "ch_3Ugv2YD08RSx94QW1SAMPPxs"
+	const failedIntent = "pi_3Ugv2YD08RSx94QW1uiJfail"
+	fake.on(http.MethodGet, "/v1/subscriptions/sub_1Ugv1KD08RSx94QWtnViCYqN", func(recordedRequest) (int, string) {
+		return 200, trialEdited(t, "subscription.json", func(o map[string]any) {
+			o["metadata"] = map[string]any{"license_id": licenseID, "order": renewalOrderID}
+		})
+	})
+	fake.on(http.MethodGet, "/v1/invoices/"+invoice, func(recordedRequest) (int, string) { return 200, trialAnswer(t, "invoice-renewal.json") })
+	fake.on(http.MethodGet, "/v1/payment_intents/"+paidIntent, func(recordedRequest) (int, string) { return 200, trialAnswer(t, "payment-intent-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/charges/"+paidCharge, func(recordedRequest) (int, string) { return 200, trialAnswer(t, "charge-of-renewal.json") })
+	fake.on(http.MethodGet, "/v1/payment_intents/"+failedIntent, func(recordedRequest) (int, string) {
+		return 200, trialEdited(t, "payment-intent-of-renewal.json", func(o map[string]any) {
+			o["id"], o["status"], o["amount_received"], o["latest_charge"] = failedIntent, "requires_payment_method", 0, nil
+		})
+	})
+	var paid map[string]any
+	if err := json.Unmarshal([]byte(firstOfList(t, trialAnswer(t, "invoice-payments-by-invoice.json"))), &paid); err != nil {
+		t.Fatal(err)
+	}
+	attempt := func(status string) map[string]any {
+		failed := map[string]any{}
+		for k, v := range paid {
+			failed[k] = v
+		}
+		failed["id"], failed["status"], failed["amount_paid"], failed["is_default"] = "inpay_1Ugv2XD08RSx94QWfailed1", status, 0, false
+		failed["payment"] = map[string]any{"type": "payment_intent", "payment_intent": failedIntent}
+		failed["status_transitions"] = map[string]any{"canceled_at": nil, "paid_at": nil}
+		return failed
+	}
+	renewal := Expected{Kind: OrderRenewalInvoice, Order: renewalOrderID, LicenseID: licenseID, AmountMinor: 9900, Currency: "USD"}
+	for _, status := range []string{"open", "canceled"} {
+		answer := mustJSON(t, map[string]any{"object": "list", "url": "/v1/invoice_payments", "has_more": false, "data": []any{attempt(status), paid}})
+		fake.on(http.MethodGet, "/v1/invoice_payments", func(r recordedRequest) (int, string) {
+			if query, _ := url.ParseQuery(r.Query); query.Get("invoice") != invoice {
+				return 200, `{"object":"list","data":[],"has_more":false,"url":"/v1/invoice_payments"}`
+			}
+			return 200, answer
+		})
+		fact, err := provider.Confirm(context.Background(), stripeCredentials(t), invoice, renewal)
+		if err != nil || fact.Outcome != OutcomePaid || fact.PaymentID != paidIntent || fact.PaidMinor != 9900 {
+			t.Fatalf("a renewal invoice with an %s attempt before the paid one: %+v %v", status, fact, err)
+		}
+	}
+	// Nothing paid among them: never a guessed payment.
+	fake.on(http.MethodGet, "/v1/invoice_payments", func(recordedRequest) (int, string) {
+		return 200, mustJSON(t, map[string]any{"object": "list", "url": "/v1/invoice_payments", "has_more": false, "data": []any{attempt("open")}})
+	})
+	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), invoice, renewal); !errors.Is(err, ErrUnexpectedState) {
+		t.Fatalf("an invoice marked paid with no paid payment listed: %v", err)
+	}
+}
