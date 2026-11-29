@@ -159,3 +159,72 @@ func TestNoUsedTimeMatterWithoutALaterYear(t *testing.T) {
 		t.Fatalf("the last year refunded: ends %s, matters %q", moment(g.expires(g.licence.ID)), usedTimeMatters(t, g.s))
 	}
 }
+
+// renderOrder renders the order page's part of the store for one order, as the handler does.
+func renderOrder(lang string, now int64, o Order, licence License, store storePage) string {
+	store.order = &o
+	if store.revoked == nil {
+		store.revoked = map[string]bool{}
+	}
+	p := &page{lang: lang, now: now, licenses: []License{licence}, store: &store}
+	var b strings.Builder
+	p.orderPage(&b)
+	return b.String()
+}
+
+// 2. A refunded order's page says what happened to ITS time first, then the licence's state as it
+// is now: taken nothing / part / all, with the licence running, lapsed or revoked (by a later
+// payment going back). Before the fix the revoked case was tested first, so an order whose going
+// back took nothing read "the time it bought was taken back; the license has ended", and a lapsed
+// licence read "your license runs until" a past date.
+func TestARefundedOrdersPageSaysWhatHappenedToItsTime(t *testing.T) {
+	const licenceID = "0123456789abcdef0123456789abcdef"
+	const now = int64(1900000000)
+	o := Order{ID: "CPC" + licenceID + "abcdefabcdef", LicenseID: licenceID, State: OrderRefunded, AmountMinor: 9900, Currency: "USD",
+		GrantedFrom: now - 400*86400, GrantedTo: now - 35*86400, Created: now - 400*86400}
+	whole := o.GrantedTo - o.GrantedFrom
+	running, lapsed := now+200*86400, now-5*86400
+	taken := map[string]storePage{
+		"nothing": {takenBack: 0, takenKnown: true},
+		"part":    {takenBack: whole / 2, takenKnown: true},
+		"whole":   {takenBack: whole, takenKnown: true},
+		"unknown": {}, // no later year stood (every order before that rule)
+	}
+	words := map[string][2]string{
+		"nothing": {"The payment went back to you. The time it paid for had already been used, so nothing was taken back", "Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı"},
+		"part":    {"The payment went back to you and the part of its time not used yet was taken back", "Ödeme size geri döndü ve süresinin henüz kullanılmamış kısmı geri alındı"},
+		"whole":   {"The payment went back to you and the time it bought was taken back", "Ödeme size geri döndü ve aldığı süre geri alındı"},
+		"unknown": {"The payment went back to you and the time it bought was taken back", "Ödeme size geri döndü ve aldığı süre geri alındı"},
+	}
+	for kind, store := range taken {
+		for state, c := range map[string]struct {
+			end     int64
+			revoked bool
+			en, tr  string
+		}{
+			"running": {running, false, "your license now runs until " + day(running) + ".", "lisansınız artık " + day(running) + " tarihine kadar geçerli."},
+			"lapsed":  {lapsed, false, "your license ended on " + day(lapsed) + ".", "lisansınız " + day(lapsed) + " tarihinde sona erdi."},
+			"revoked": {now, true, "the license has ended.", "lisans sona erdi."},
+		} {
+			if kind == "nothing" && state == "running" {
+				c.en, c.tr = "your license runs until "+day(running)+".", "lisansınız "+day(running)+" tarihine kadar geçerli."
+			}
+			store := store
+			store.revoked = map[string]bool{licenceID: c.revoked}
+			licence := License{ID: licenceID}
+			licence.Expires.Valid, licence.Expires.Int64 = true, c.end
+			for lang, want := range map[string]string{"en": words[kind][0] + "; " + c.en, "tr": words[kind][1] + "; " + c.tr} {
+				got := renderOrder(lang, now, o, licence, store)
+				if !strings.Contains(got, htmlEscape(want)) {
+					t.Errorf("taken %s, licence %s, %s:\n got %s\nwant %s", kind, state, lang, got, want)
+				}
+				if kind == "nothing" && strings.Contains(got, "time it bought was taken back") {
+					t.Errorf("taken nothing, licence %s: %s", state, got)
+				}
+				if state != "running" && (strings.Contains(got, "runs until") || strings.Contains(got, "kadar geçerli")) {
+					t.Errorf("taken %s, licence %s: a past end named as running: %s", kind, state, got)
+				}
+			}
+		}
+	}
+}

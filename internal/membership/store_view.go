@@ -258,31 +258,47 @@ func (p *page) orderPage(b *strings.Builder) {
 		state, next = p.mismatchText()
 	case OrderRefunded:
 		state = p.t("Ödeme geri alındı.", "The payment was reversed.")
-		// What really happened to the licence (S2 third look, F7).
-		switch {
-		case o.GrantedFrom == 0:
+		// What really happened to ITS time, then the licence's state as it is now (S2 third look, F7;
+		// third fix round after the review, 2): what this payment's going back took is said first,
+		// so an order that took nothing is never told "the time it bought was taken back" because a
+		// LATER payment ended the licence, and a past end is never named as if it were running.
+		if o.GrantedFrom == 0 {
 			next = p.t("Ödeme size geri döndü; lisansınızda hiçbir şey değişmedi.", "The payment went back to you; nothing changed on your license.")
-		case p.store.revoked[o.LicenseID]:
-			next = p.t("Ödeme size geri döndü ve aldığı süre geri alındı; lisans sona erdi.", "The payment went back to you and the time it bought was taken back; the license has ended.")
+			break
+		}
+		var end int64
+		found := false
+		for _, l := range p.licenses {
+			if l.ID == o.LicenseID && l.Expires.Valid {
+				end, found = l.Expires.Int64, true
+			}
+		}
+		ended := p.store.revoked[o.LicenseID] || end <= p.now
+		var took, tookTR string
+		switch {
+		// A later paid year stood (second fix round after the review, 2): only the part of this
+		// payment's term not used yet went back with it.
+		case p.store.takenKnown && p.store.takenBack == 0:
+			took, tookTR = "The payment went back to you. The time it paid for had already been used, so nothing was taken back",
+				"Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı"
+		case p.store.takenKnown && p.store.takenBack < o.GrantedTo-o.GrantedFrom:
+			took, tookTR = "The payment went back to you and the part of its time not used yet was taken back",
+				"Ödeme size geri döndü ve süresinin henüz kullanılmamış kısmı geri alındı"
 		default:
-			end := ""
-			for _, l := range p.licenses {
-				if l.ID == o.LicenseID && l.Expires.Valid {
-					end = day(l.Expires.Int64)
-				}
-			}
-			switch {
-			// A later paid year stood (second fix round after the review, 2): only the part of this
-			// payment's term not used yet went back with it.
-			case p.store.takenKnown && p.store.takenBack == 0:
-				next = p.t("Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı; lisansınız "+end+" tarihine kadar geçerli.",
-					"The payment went back to you. The time it paid for had already been used, so nothing was taken back; your license runs until "+end+".")
-			case p.store.takenKnown && p.store.takenBack < o.GrantedTo-o.GrantedFrom:
-				next = p.t("Ödeme size geri döndü ve süresinin henüz kullanılmamış kısmı geri alındı; lisansınız artık "+end+" tarihine kadar geçerli.",
-					"The payment went back to you and the part of its time not used yet was taken back; your license now runs until "+end+".")
-			default:
-				next = p.t("Ödeme size geri döndü ve aldığı süre geri alındı; lisansınız artık "+end+" tarihine kadar geçerli.", "The payment went back to you and the time it bought was taken back; your license now runs until "+end+".")
-			}
+			took, tookTR = "The payment went back to you and the time it bought was taken back",
+				"Ödeme size geri döndü ve aldığı süre geri alındı"
+		}
+		switch {
+		case !found: // the licence was removed: only what happened to this payment's time
+			next = p.t(tookTR+".", took+".")
+		case p.store.revoked[o.LicenseID]:
+			next = p.t(tookTR+"; lisans sona erdi.", took+"; the license has ended.")
+		case ended:
+			next = p.t(tookTR+"; lisansınız "+day(end)+" tarihinde sona erdi.", took+"; your license ended on "+day(end)+".")
+		case p.store.takenKnown && p.store.takenBack == 0:
+			next = p.t(tookTR+"; lisansınız "+day(end)+" tarihine kadar geçerli.", took+"; your license runs until "+day(end)+".")
+		default:
+			next = p.t(tookTR+"; lisansınız artık "+day(end)+" tarihine kadar geçerli.", took+"; your license now runs until "+day(end)+".")
 		}
 	}
 	b.WriteString(`<p class="member-notice" role="status"><strong>` + state + `</strong> ` + htmlEscape(next) + `</p>` + "\n")
