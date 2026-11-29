@@ -5,6 +5,7 @@ package membership
 // exact where the review found it was not. Each test fails without its fix.
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -130,5 +131,93 @@ func TestAWonDisputeLiftsBesideAnInquiry(t *testing.T) {
 	}
 	if m := openMatters(t, site.s, order2.ID); m[AttentionDispute] != "warning_needs_response" {
 		t.Fatalf("the inquiry's matter: %q", m)
+	}
+}
+
+// 2. A dispute seen for the first time already LOST freezes the member (the money has gone; Stripe
+// closes a dispute that cannot be challenged as lost when it opens), with the "lost" words: the
+// operator's matter says a payment was taken back through a lost dispute and that it is not lifted
+// by itself, the member's page says the same as after any loss. In full and in part, in "auto" and in
+// "ask" (proposed: take back and freeze; `apply` carries out both). A lost dispute the operator's
+// unfreeze holds freezes nobody, in both modes. Before the fix a first-seen lost dispute froze nobody.
+func TestADisputeFirstSeenLostFreezes(t *testing.T) {
+	lostWords := "account frozen by itself: " + FreezeLost + " (dispute lost); this payment's term: "
+	t.Run("in full", func(t *testing.T) {
+		site := newFifthSite(t)
+		previous := site.order.PreviousExpires
+		site.dispute(t, "evt_fix6_lost_full", "charge.dispute.created", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+		if by := site.frozenBy(t); by != "system" {
+			t.Fatalf("first seen lost: frozen by %q", by)
+		}
+		if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != previous {
+			t.Fatalf("the reversal: %s", got.State)
+		}
+		words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]
+		if !strings.HasPrefix(words, lostWords) || !strings.Contains(words, "it is not lifted by itself") || strings.Contains(words, "lifted by itself if") {
+			t.Fatalf("the freeze's matter: %q", words)
+		}
+		if _, _, home := site.page(http.MethodGet, "lang=en", nil); !strings.Contains(home, "Your account is frozen because a payment was taken back through a dispute at your bank.") {
+			t.Fatalf("the member's page:\n%s", home)
+		}
+		// The same loss notified again adds nothing.
+		site.dispute(t, "evt_fix6_lost_full_again", "charge.dispute.updated", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+		var notes int
+		if err := site.s.DB().QueryRow("SELECT COUNT(*) FROM store_audit WHERE action='member_stays_frozen'").Scan(&notes); err != nil || notes != 0 {
+			t.Fatalf("%d 'stays frozen' rows (%v)", notes, err)
+		}
+	})
+	t.Run("in part", func(t *testing.T) {
+		site := newFifthSite(t)
+		site.dispute(t, "evt_fix6_lost_part", "charge.dispute.created", disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["amount"] = 5000 }))
+		if by := site.frozenBy(t); by != "system" {
+			t.Fatalf("first seen lost in part: frozen by %q", by)
+		}
+		matters := openMatters(t, site.s, site.order.ID)
+		if matters[AttentionPartRefund] != partLostWords || !strings.HasPrefix(matters[AttentionFrozen], lostWords) {
+			t.Fatalf("the matters: %q", matters)
+		}
+		site.unchanged(t, "lost in part")
+	})
+	t.Run("ask", func(t *testing.T) {
+		site := newFifthSite(t)
+		if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+			t.Fatal(err)
+		}
+		site.dispute(t, "evt_fix6_lost_ask", "charge.dispute.created", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+		p := openMatters(t, site.s, site.order.ID)[AttentionProposal]
+		if site.frozenBy(t) != "" || must(site.s.GetOrder(site.order.ID)).State != OrderPaid ||
+			!strings.HasPrefix(p, "proposed: take back the lost payment's term (reversed) and freeze this member ("+FreezeLost+")") {
+			t.Fatalf("ask: frozen by %q, the proposal %q", site.frozenBy(t), p)
+		}
+		if _, err := site.apply(t); err != nil {
+			t.Fatal(err)
+		}
+		if site.frozenBy(t) != "system" || must(site.s.GetOrder(site.order.ID)).State != OrderRefunded {
+			t.Fatalf("apply: frozen by %q", site.frozenBy(t))
+		}
+	})
+	for _, mode := range []string{DisputeModeAuto, DisputeModeAsk} {
+		t.Run("held, "+mode, func(t *testing.T) {
+			site := newFifthSite(t)
+			if err := site.s.FreezeByHand("operator:test", "looking at the account", site.member); err != nil {
+				t.Fatal(err)
+			}
+			site.dispute(t, "evt_fix6_held_open_"+mode, "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+			if err := site.s.Unfreeze("operator:test", "settled with the customer", site.member); err != nil {
+				t.Fatal(err)
+			}
+			if mode == DisputeModeAsk {
+				if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			site.dispute(t, "evt_fix6_held_lost_"+mode, "charge.dispute.closed", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+			if by := site.frozenBy(t); by != "" {
+				t.Fatalf("a held dispute's loss froze the member (%s)", by)
+			}
+			if p := openMatters(t, site.s, site.order.ID)[AttentionProposal]; strings.Contains(p, "freeze") {
+				t.Fatalf("a held dispute's loss proposes a freeze: %q", p)
+			}
+		})
 	}
 }

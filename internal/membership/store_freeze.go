@@ -38,6 +38,10 @@ const AttentionFrozen = "account_frozen"
 // FreezeDisputed is the reason of every freeze the system makes.
 const FreezeDisputed = "a payment was disputed"
 
+// FreezeLost is what the operator is told of a freeze made on a dispute first seen already lost
+// (sixth round, 2): the money has gone.
+const FreezeLost = "a payment was taken back through a lost dispute"
+
 // closedDisputes are the statuses payment.DisputeOpen calls final, for SQL.
 const closedDisputes = "('lost','won','warning_closed','prevented')"
 
@@ -199,7 +203,10 @@ func (p bankPlan) words() string {
 	if p.reverse != "" {
 		parts = append(parts, "take back the lost payment's term ("+p.reverse+")")
 	}
-	if p.freeze {
+	switch {
+	case p.freeze && p.status == "lost":
+		parts = append(parts, "freeze this member ("+FreezeLost+")")
+	case p.freeze:
 		parts = append(parts, "freeze this member ("+FreezeDisputed+": "+p.status+")")
 	}
 	if p.lift {
@@ -248,7 +255,7 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 	// open: the disputes that freeze; answer: those an open freeze answers -- the open ones and the
 	// lost ones (a dispute lost in part while another is open keeps the member frozen when the other
 	// closes).
-	open := 0
+	open, lost := 0, 0
 	for _, d := range fact.Disputes {
 		// A dispute the operator's unfreeze held never freezes this member again (fifth round, 3).
 		if held, err := s.held(ctx, tx, o.Member, provider, d.ID); err != nil {
@@ -264,11 +271,19 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 				plan.status = d.Status
 			}
 		case d.Status == "lost":
+			lost++
 			plan.answer = append(plan.answer, d.ID)
 		}
 	}
 	if f == nil {
-		plan.freeze = open > 0
+		// A dispute seen for the first time already lost freezes too (sixth round, 2): the money has
+		// gone (Stripe closes a dispute that cannot be challenged "as lost immediately when opened",
+		// docs.stripe.com/disputes/how-disputes-work). A lost dispute the operator's unfreeze holds was
+		// left out above.
+		plan.freeze = open > 0 || lost > 0
+		if open == 0 && lost > 0 {
+			plan.status = "lost"
+		}
 		return plan, nil
 	}
 	// The disputes an open freeze (also the operator's) answers: every dispute of the member that is
@@ -314,7 +329,13 @@ func (s *Service) execBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		}
 	}
 	if plan.freeze {
-		result, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,order_id,at) VALUES(?,0,?,?,?,?)", o.Member, actor, FreezeDisputed, o.ID, now)
+		// Frozen on a lost dispute (sixth round, 2): the loss is noted at once, so a later
+		// confirmation of it adds nothing.
+		var lostNoted any
+		if plan.status == "lost" {
+			lostNoted = now
+		}
+		result, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,order_id,at,lost_noted) VALUES(?,0,?,?,?,?,?)", o.Member, actor, FreezeDisputed, o.ID, now, lostNoted)
 		if err != nil {
 			return err
 		}
@@ -544,6 +565,14 @@ func (s *Service) frozenWords(ctx context.Context, tx *sql.Tx, o *Order, status 
 	has := strconv.Itoa(licences) + " licences, each"
 	if licences == 1 {
 		has = "1 licence,"
+	}
+	if status == "lost" {
+		// A dispute first seen already lost (sixth round, 2): nothing will lift it by itself.
+		return "account frozen by itself: " + FreezeLost + " (dispute lost); this payment's term: " + term +
+			"; the member has " + has + " refused to its panel while the account is frozen (dates and records unchanged); " +
+			"the lost payment's reversal was applied as for any lost dispute (its own matters say what it took); it is not lifted by itself. " +
+			"You can leave it frozen; lift the freeze (membership unfreeze -operator NAME -email ADDRESS -reason TEXT); or, if you decide so, " +
+			"refund another paid term not used yet (membership refund -operator NAME -order ORDER -reason TEXT)", nil
 	}
 	return "account frozen by itself: " + FreezeDisputed + " (dispute " + status + "); this payment's term: " + term +
 		"; the member has " + has + " refused to its panel while the account is frozen (dates and records unchanged); " +

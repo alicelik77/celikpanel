@@ -315,7 +315,8 @@ bununla çelişirse bu değişiklik geçerlidir.
    da bir kısmı kaybedildiyse üye donuk kalır ve kaybedilen ödemenin geri alınması eskisi gibi
    uygulanır; böylece işletmeci dondurmayı sonra kaldırırsa kayıtlar doğrudur. İşletmeci donuk
    bırakabilir, dondurmayı kaldırabilir ya da başka, kullanılmamış ödenmiş bir süreyi iade
-   edebilir.
+   edebilir. İlk görüldüğünde zaten kaybedilmiş bir itiraz (para gitmiştir) üyeyi aynı biçimde
+   dondurur.
 3. **İşletmeci her zaman müdahale edebilir.** `membership freeze` ve `membership unfreeze`,
    her biri kayda yazılan bir gerekçeyle. İşletmecinin kaldırması kalıcıdır: o an açık olan
    itirazlar o üyeyi bir daha dondurmaz; yeni bir itiraz dondurur. İşletmecinin dondurmasını

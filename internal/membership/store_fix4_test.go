@@ -161,7 +161,9 @@ func TestAnOpenDisputeIsNeverHiddenBehindALostOne(t *testing.T) {
 	won := disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) { o["id"], o["status"] = second, "won" })
 	setList(site, session, disputeList(t, won, d1))
 	event(site, "evt_fix4_won", "charge.dispute.closed", won)
-	if m := openMatters(t, site.s, order.ID); len(m) != 1 || m[AttentionPartRefund] != partLostWords {
+	m := openMatters(t, site.s, order.ID)
+	delete(m, AttentionFrozen) // a dispute first seen lost also freezes (sixth round, 2): that matter is its tests' own
+	if len(m) != 1 || m[AttentionPartRefund] != partLostWords {
 		t.Fatalf("lost for part, another won: %q", m)
 	}
 	site.at(late(site))

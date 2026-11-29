@@ -322,7 +322,8 @@ an earlier line of this record disagrees, this amendment prevails.
    (won, withdrawn, closed in our favour) -- the freeze the system made is lifted by itself;
    lost in full or in part -- the member stays frozen, and the lost payment's reversal is
    applied as before, so the records are true if the operator lifts the freeze later. The
-   operator may leave it frozen, lift the freeze, or refund another paid, unused term.
+   operator may leave it frozen, lift the freeze, or refund another paid, unused term. A
+   dispute first seen already lost (the money has gone) freezes the member in the same way.
 3. **The operator can always step in.** `membership freeze` and `membership unfreeze`, each
    with a reason in the log. An operator's unfreeze holds: the disputes open at that moment
    never freeze that member again; a new dispute does. An operator's freeze is lifted only

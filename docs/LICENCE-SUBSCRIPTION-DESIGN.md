@@ -112,7 +112,9 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   that dispute freezes (sixth round, 1).
 > - *The end:* when no dispute of the member is open, none lost lifts the system's freeze by
 >   itself; one lost (in full or in part) keeps the member frozen, with the lost payment's
->   reversal applied as before; the matter says either and stays for the operator.
+>   reversal applied as before; the matter says either and stays for the operator. A dispute
+>   first seen already lost (Stripe closes one that cannot be challenged as lost when it opens)
+>   freezes the member too, with the reversal applied and the "lost" words (sixth round, 2).
 > - *The operator:* `membership freeze|unfreeze -operator NAME -email ADDRESS -reason TEXT`;
 >   an unfreeze holds for the disputes open at that moment (`store_freeze_holds`), a new
 >   dispute id freezes again; an operator's freeze is lifted only by him. `orders -attention`
