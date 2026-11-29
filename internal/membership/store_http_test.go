@@ -35,6 +35,11 @@ type fakeStripe struct {
 	down     bool                    // answer 500 to every request
 	posts    int
 	refunds  int
+	// The account's dispute list (fifth round, 9): how often it was read, extra disputes it shows
+	// (raw objects), and whether it fails.
+	listed    int
+	listExtra []string
+	listDown  bool
 }
 
 type fakeSession struct {
@@ -92,6 +97,32 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.status = "expired"
 		io.WriteString(w, f.sessionJSON(s))
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/disputes" && r.URL.Query().Get("charge") == "":
+		// The account's list (fifth round, 9): every disputed session's disputes, and the extra ones.
+		f.listed++
+		if f.listDown {
+			w.WriteHeader(500)
+			io.WriteString(w, `{"error":{}}`)
+			return
+		}
+		items := append([]string(nil), f.listExtra...)
+		for _, s := range f.sessions {
+			if !s.disputed {
+				continue
+			}
+			if s.disputeList != "" {
+				var list struct {
+					Data []json.RawMessage `json:"data"`
+				}
+				_ = json.Unmarshal([]byte(s.disputeList), &list)
+				for _, d := range list.Data {
+					items = append(items, string(d))
+				}
+				continue
+			}
+			items = append(items, `{"id":"du_`+s.id+`","object":"dispute","charge":"ch_`+s.id+`","payment_intent":"pi_`+s.id+`","amount":`+strconv.FormatInt(s.amount, 10)+`,"currency":"usd","status":"`+s.dispute+`"}`)
+		}
+		io.WriteString(w, `{"object":"list","has_more":false,"data":[`+strings.Join(items, ",")+`]}`)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/disputes":
 		for _, s := range f.sessions {
 			if "ch_"+s.id == r.URL.Query().Get("charge") && s.disputed {

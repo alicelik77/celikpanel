@@ -364,6 +364,12 @@ func runReconcile(args []string) int {
 	for _, failed := range report.Failed {
 		fmt.Printf("could not settle: order %s\n", failed)
 	}
+	if report.DisputeList != "" {
+		fmt.Println("for the operator: " + report.DisputeList)
+	}
+	for _, id := range report.UnknownDisputes {
+		fmt.Printf("for the operator: dispute %s at the provider is for a payment of no order of ours; nobody was frozen; look at it in the provider's Dashboard\n", id)
+	}
 	send := membership.ConfigMailer(config)
 	for _, o := range report.ReceiptsOwed {
 		if err := service.SendReceipt(o, send); err != nil {

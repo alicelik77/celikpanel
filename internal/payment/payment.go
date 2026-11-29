@@ -360,6 +360,21 @@ func DisputeOpen(status string) bool {
 	return true
 }
 
+// DisputeRef is one dispute of the account as the provider's list shows it (CelikPanel, fifth
+// round, 9): only identifiers; what it means is learnt by confirming its payment's order.
+type DisputeRef struct {
+	ID            string
+	Charge        string
+	PaymentIntent string
+}
+
+// DisputeLister lists the account's disputes created since a time, in one bounded, paged list
+// (CelikPanel, fifth round, 9): a dispute whose notification never came is still learnt. more is
+// true when the bound was reached before the list ended.
+type DisputeLister interface {
+	RecentDisputes(ctx context.Context, credentials Credentials, since time.Time) (disputes []DisputeRef, more bool, err error)
+}
+
 // Confirmer reads the provider's current object and checks it against the order.
 type Confirmer interface {
 	Confirm(ctx context.Context, credentials Credentials, reference string, expected Expected) (Fact, error)

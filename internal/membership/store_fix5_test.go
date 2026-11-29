@@ -760,3 +760,76 @@ func TestTheFrozenMembersPages(t *testing.T) {
 		t.Fatalf("after the unfreeze:\n%s", home)
 	}
 }
+
+// 9. A dispute whose notification never came, on an order far outside the recheck window (no
+// matter open, so it is not asked about by itself), is learnt by the next daily run's one read of
+// the account's disputes, and freezes the member; a second run the same day reads nothing again;
+// the dispute WON, with no notification, is learnt by the daily question about the order and lifts
+// the freeze. A listed dispute of a payment of no order of ours freezes nobody and is an operator
+// line; a list that cannot be read is an operator line and changes nothing. Before the fix the store
+// never learnt the dispute.
+func TestALostDisputeNotificationIsLearntByTheDailyList(t *testing.T) {
+	site := newFifthSite(t)
+	config := must(LoadConfig(site.dir))
+	reconcile := func() ReconcileReport {
+		t.Helper()
+		return must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	}
+	late := site.s.Now() + RecheckWindow + 10*86400
+	site.at(late)
+	if r := reconcile(); r.Confirmed != 0 || site.frozenBy(t) != "" {
+		t.Fatalf("nothing disputed yet: %+v", r)
+	}
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputed, site.stripe.sessions[site.session].disputeList = true, disputeList(t, open)
+	site.stripe.listExtra = []string{`{"id":"du_unknownpayment","object":"dispute","charge":"ch_unknown","payment_intent":"pi_unknown","amount":9900,"currency":"usd","status":"needs_response"}`}
+	site.stripe.mu.Unlock()
+	if site.s.dueOrdersHas(t, site.order.ID) {
+		t.Fatal("the old order is asked about by itself")
+	}
+	site.at(late + 86400)
+	r := reconcile()
+	if by := site.frozenBy(t); by != "system" || r.Confirmed != 1 || len(r.UnknownDisputes) != 1 || r.UnknownDisputes[0] != "du_unknownpayment" {
+		t.Fatalf("the daily list: frozen by %q, %+v", by, r)
+	}
+	site.stripe.mu.Lock()
+	listed := site.stripe.listed
+	site.stripe.mu.Unlock()
+	r = reconcile()
+	site.stripe.mu.Lock()
+	again := site.stripe.listed
+	site.stripe.mu.Unlock()
+	if r.Confirmed != 0 || again != listed {
+		t.Fatalf("a second run the same day: %+v (listed %d, was %d)", r, again, listed)
+	}
+	var freezes int
+	if err := site.s.DB().QueryRow("SELECT COUNT(*) FROM store_freezes").Scan(&freezes); err != nil || freezes != 1 {
+		t.Fatalf("%d freezes", freezes)
+	}
+	// Won, no notification: the frozen member's disputed order has its matter and is asked daily.
+	if matters := openMatters(t, site.s, site.order.ID); matters[AttentionDispute] != "needs_response" {
+		t.Fatalf("the disputed order's matter: %q", matters)
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputeList = disputeList(t, won)
+	site.stripe.listDown = true // and the account's list fails that day
+	site.stripe.mu.Unlock()
+	site.at(late + 2*86400 + 60)
+	r = reconcile()
+	if by := site.frozenBy(t); by != "" || !strings.Contains(r.DisputeList, "could not be read") {
+		t.Fatalf("a won dispute learnt by the daily question: frozen by %q; %q", by, r.DisputeList)
+	}
+}
+
+// dueOrdersHas says whether reconciliation would ask about an order now.
+func (s *Service) dueOrdersHas(t *testing.T, id string) bool {
+	t.Helper()
+	for _, o := range must(s.dueOrders()) {
+		if o.ID == id {
+			return true
+		}
+	}
+	return false
+}

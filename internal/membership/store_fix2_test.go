@@ -155,14 +155,14 @@ func TestReconciliationDisputesFailuresAndOwedReceipts(t *testing.T) {
 	site.stripe.sessions[session].disputed, site.stripe.sessions[session].dispute = true, "needs_response"
 	site.stripe.mu.Unlock()
 	clock += 200 * 86400
-	if r := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test")); r.Confirmed != 0 {
-		t.Fatal("an old payment without a recorded dispute was asked about") // the webhook brings the dispute
-	}
-	if _, err := site.s.DB().Exec("UPDATE store_payments SET disputed=1,dispute_status='needs_response'"); err != nil {
-		t.Fatal(err)
-	}
+	// No notification came: the daily read of the account's disputes learns it (fifth round, 9;
+	// before it, an old payment's dispute reached the store only through its webhook).
 	if r := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test")); r.Confirmed != 1 {
-		t.Fatalf("an open dispute after 200 days was not asked about: %+v", r)
+		t.Fatalf("an open dispute after 200 days was not learnt: %+v", r)
+	}
+	var stored string
+	if err := site.s.DB().QueryRow("SELECT dispute_status FROM store_payments").Scan(&stored); err != nil || stored != "needs_response" {
+		t.Fatalf("the dispute's status: %q %v", stored, err)
 	}
 	clock += 86400
 	site.stripe.mu.Lock()

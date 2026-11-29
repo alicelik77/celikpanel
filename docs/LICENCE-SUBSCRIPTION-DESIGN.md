@@ -130,6 +130,11 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   up): it takes no orders, answers the webhook 503, refuses `reconcile` and the operator's
 >   store commands, and its `migrate-store` refuses and changes nothing; it does not enforce a
 >   freeze. `check-db -for-php` refuses a file with a frozen member.
+> - *A lost notification:* a dispute whose notification never came (or came thin or
+>   unreadable) on an order no longer asked about is learnt by `reconcile`'s daily read of the
+>   account's disputes (one bounded, paged list); its order is confirmed as a notification
+>   would have had it. A frozen member's disputed order has its open `dispute` matter and is
+>   asked about daily, so a won dispute is learnt without its notification.
 > - *A panel needs no change.* A later panel release could show its own words for this
 >   rejection (for example from a `reason` field in the error body, which today's panels
 >   ignore); that is not needed for the freeze to work.
@@ -645,8 +650,12 @@ interface PaymentProvider {
   the store only through `reconcile` -- and `reconcile` asks only about an order it still
   follows: within the recheck window (120 days) after its payment was confirmed, while a
   dispute of it is open, while a refund of it is under way, or while the operator is shown it
-  as a payment that could not be confirmed. A refund or dispute of an older payment would
-  not reach the store at all. If a destination was made with Thin, make a new one
+  as a payment that could not be confirmed. A refund of an older payment would not reach the
+  store at all. A dispute does (fifth round, 9): once a day `reconcile` reads the account's
+  disputes created since its last read in one bounded list (at most 500) and confirms the order
+  of each dispute the store does not know yet; a dispute of no order of ours is an operator
+  line and freezes nobody; a list that cannot be read, or is longer than the bound, is an
+  operator line. If a destination was made with Thin, make a new one
   with Snapshot for the same events and address, and put its signing secret in
   `config.json`.
 - **Pull, do not trust the event body.** After verifying the signature the service stores

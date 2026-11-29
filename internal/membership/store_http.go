@@ -512,6 +512,11 @@ type ReconcileReport struct {
 	ReceiptsOwed []Order
 	// Attention is what the operator must look at after the run (orders -attention).
 	Attention []AttentionEntry
+	// DisputeList is the operator's line about the account's dispute list (fifth round, 9) when it
+	// could not be read or had more than one run reads ("" otherwise); UnknownDisputes are the
+	// listed disputes whose payment is no order of ours (nobody is frozen for them).
+	DisputeList     string
+	UnknownDisputes []string
 }
 
 // ReconcileCap is how many orders one run asks the provider about; the rest wait for the
@@ -543,7 +548,8 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 	usable := canConfirm && PaymentState(registry, config) == PaymentReady
 	now := s.Now()
 	asked := 0
-	var mine []Order // paid by this run, their receipts claimed by it
+	seen := map[string]bool{} // orders confirmed by this run
+	var mine []Order          // paid by this run, their receipts claimed by it
 	fail := func(o Order, what string) {
 		report.Failed = append(report.Failed, o.ID+": "+what)
 		// Marked checked, so it waits its turn (a day) and cannot take the cap every run; one
@@ -579,6 +585,7 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			continue
 		}
 		report.Confirmed++
+		seen[o.ID] = true
 		if err := s.MarkChecked(o.ID); err != nil {
 			fail(o, "could not record the check ("+err.Error()+")")
 			continue
@@ -618,6 +625,12 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 			report.Expired++
 		}
 	}
+	// Fifth round, 9: once a day the account's recent disputes are read in one bounded list, so a
+	// dispute whose notification was lost, thin or unreadable is learnt also on an order no longer
+	// asked about; its order is confirmed as a notification would have had it confirmed.
+	if lister, ok := provider.(payment.DisputeLister); ok && usable {
+		s.reconcileDisputes(ctx, lister, confirmer, config, actor, now, &report, &asked, &mine, seen, fail)
+	}
 	// The receipts this run claimed, then those still owed from earlier (claimed more than ten
 	// minutes ago by a request whose mail failed); each once.
 	owed, err := s.ReceiptsOwed(600)
@@ -636,6 +649,91 @@ func (s *Service) Reconcile(ctx context.Context, registry *payment.Registry, con
 	}
 	report.Attention, err = s.AttentionOrders()
 	return report, err
+}
+
+// reconcileDisputes is the daily read of the account's disputes (fifth round, 9): those created
+// since the last read (two days' margin; the first time, thirty days), at most the adapter's bound.
+// Each is mapped to its order by its payment and that order is confirmed and applied; a payment of
+// no order of ours is an operator line (nobody is frozen for it); a list that cannot be read is an
+// operator line and changes nothing; a list longer than the bound is an operator line and is read
+// again by the next run. Nothing is stored for a repeat: the facts applied are idempotent.
+func (s *Service) reconcileDisputes(ctx context.Context, lister payment.DisputeLister, confirmer payment.Confirmer, config Config, actor string, now int64,
+	report *ReconcileReport, asked *int, mine *[]Order, seen map[string]bool, fail func(Order, string)) {
+	var last int64
+	var value string
+	if s.db.QueryRowContext(ctx, "SELECT value FROM store_meta WHERE key='disputes_listed'").Scan(&value) == nil {
+		last, _ = strconv.ParseInt(value, 10, 64)
+	}
+	if last > now-86400 {
+		return // read once a day
+	}
+	since := now - 30*86400
+	if last != 0 {
+		since = last - 2*86400
+	}
+	refs, more, err := lister.RecentDisputes(ctx, config.PaymentCredentials, time.Unix(since, 0))
+	if err != nil {
+		report.DisputeList = "the provider's list of disputes could not be read (" + err.Error() + "); nothing changed; the next run reads it again"
+		return
+	}
+	if more {
+		report.DisputeList = "the provider lists more disputes since " + time.Unix(since, 0).UTC().Format("2006-01-02") +
+			" than one run reads (500); those read were confirmed; the next run reads the list again; look at the disputes in the provider's Dashboard"
+	}
+	for _, ref := range refs {
+		// A dispute the store already knows is followed by the daily question about its order (an
+		// open one) or is over: nothing new to learn from the list.
+		var known int
+		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes WHERE provider=? AND dispute_id=?", config.PaymentProvider, ref.ID).Scan(&known); err != nil || known > 0 {
+			continue
+		}
+		var o Order
+		found := false
+		for _, id := range []string{ref.PaymentIntent, ref.Charge} {
+			if id == "" {
+				continue
+			}
+			if x, err := s.OrderByPayment(config.PaymentProvider, id); err == nil {
+				o, found = x, true
+				break
+			}
+		}
+		if !found {
+			report.UnknownDisputes = append(report.UnknownDisputes, ref.ID)
+			continue
+		}
+		if seen[o.ID] || o.ProviderRef == "" {
+			continue
+		}
+		seen[o.ID] = true
+		if *asked >= ReconcileCap {
+			report.Left++
+			continue
+		}
+		*asked++
+		fact, err := confirmer.Confirm(ctx, config.PaymentCredentials, o.ProviderRef, o.Expected())
+		if errors.Is(err, payment.ErrProviderUnavailable) || errors.Is(err, payment.ErrProviderBusy) || ctx.Err() != nil {
+			report.Unreachable++
+			return // read again by the next run
+		}
+		if err != nil {
+			fail(o, "the provider's answer about its dispute could not be confirmed ("+err.Error()+")")
+			continue
+		}
+		report.Confirmed++
+		_ = s.MarkChecked(o.ID)
+		applied, err := s.ApplyFact(o.ID, o.Provider, actor, fact)
+		if err != nil {
+			fail(o, "could not apply the confirmed answer about its dispute ("+err.Error()+")")
+			continue
+		}
+		if applied.ReceiptMine {
+			*mine = append(*mine, applied)
+		}
+	}
+	if !more {
+		_, _ = s.db.ExecContext(ctx, "INSERT INTO store_meta(key,value) VALUES('disputes_listed',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", strconv.FormatInt(now, 10))
+	}
 }
 
 // dueOrders are the orders reconciliation should ask about now, oldest first.

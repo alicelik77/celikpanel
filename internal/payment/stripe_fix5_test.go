@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -73,5 +75,31 @@ func TestEveryDisputeIsInTheFactAndItsAmountIsRead(t *testing.T) {
 		if DisputeOpen(status) != open {
 			t.Fatalf("DisputeOpen(%q) is not %v", status, open)
 		}
+	}
+}
+
+// 9. The account's disputes in one bounded, paged list: created since the time asked, limit 100,
+// starting_after the last id, at most five pages (more is said). Before the fix there was no such call.
+func TestRecentDisputesIsOneBoundedList(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	endless := false
+	fake.on(http.MethodGet, "/v1/disputes", func(r recordedRequest) (int, string) {
+		query, _ := url.ParseQuery(r.Query)
+		if query.Get("charge") != "" || query.Get("limit") != "100" || query.Get("created[gte]") != "1700000000" {
+			return 400, `{"error":{"type":"invalid_request_error"}}`
+		}
+		if query.Get("starting_after") == "" {
+			return 200, `{"object":"list","has_more":true,"data":[{"id":"du_1","charge":"ch_1","payment_intent":"pi_1"}]}`
+		}
+		return 200, `{"object":"list","has_more":` + strconv.FormatBool(endless) + `,"data":[{"id":"du_2","charge":{"id":"ch_2"},"payment_intent":null}]}`
+	})
+	refs, more, err := provider.RecentDisputes(context.Background(), stripeCredentials(t), time.Unix(1700000000, 0))
+	if err != nil || more || len(refs) != 2 || refs[0] != (DisputeRef{ID: "du_1", Charge: "ch_1", PaymentIntent: "pi_1"}) || refs[1] != (DisputeRef{ID: "du_2", Charge: "ch_2"}) {
+		t.Fatalf("the list: %+v %v %v", refs, more, err)
+	}
+	endless = true
+	if refs, more, err := provider.RecentDisputes(context.Background(), stripeCredentials(t), time.Unix(1700000000, 0)); err != nil || !more || len(refs) != 5 {
+		t.Fatalf("an endless list: %d %v %v", len(refs), more, err)
 	}
 }

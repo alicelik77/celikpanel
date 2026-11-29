@@ -1121,6 +1121,51 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 	return state, nil
 }
 
+// recentDisputePages bounds the account's dispute list read by one run (100 a page, the
+// documented maximum).
+const recentDisputePages = 5
+
+// RecentDisputes lists the account's disputes created since a time (CelikPanel, fifth round, 9):
+// the documented list without a charge filter, created[gte], paged with starting_after while
+// has_more, at most recentDisputePages pages; more says the bound was reached.
+// https://docs.stripe.com/api/disputes/list
+func (s *Stripe) RecentDisputes(ctx context.Context, credentials Credentials, since time.Time) ([]DisputeRef, bool, error) {
+	config, err := s.config(credentials)
+	if err != nil {
+		return nil, false, err
+	}
+	var out []DisputeRef
+	after := ""
+	for page := 0; page < recentDisputePages; page++ {
+		query := url.Values{"limit": {"100"}, "created[gte]": {strconv.FormatInt(since.Unix(), 10)}}
+		if after != "" {
+			query.Set("starting_after", after)
+		}
+		var list struct {
+			Data []struct {
+				ID            string          `json:"id"`
+				Charge        json.RawMessage `json:"charge"`
+				PaymentIntent json.RawMessage `json:"payment_intent"`
+			} `json:"data"`
+			HasMore bool `json:"has_more"`
+		}
+		if err := s.call(ctx, config, http.MethodGet, "/v1/disputes", query, "", &list); err != nil {
+			return nil, false, err
+		}
+		for _, d := range list.Data {
+			if !isDisputeID(d.ID) {
+				return nil, false, ErrUnexpectedState
+			}
+			out = append(out, DisputeRef{ID: d.ID, Charge: expandableID(d.Charge), PaymentIntent: expandableID(d.PaymentIntent)})
+			after = d.ID
+		}
+		if !list.HasMore || len(list.Data) == 0 {
+			return out, false, nil
+		}
+	}
+	return out, true, nil
+}
+
 // chargeState: the money that arrived, what was given back, a dispute.
 func chargeState(charge stripeCharge, state orderState) (orderState, error) {
 	received := charge.AmountCaptured
