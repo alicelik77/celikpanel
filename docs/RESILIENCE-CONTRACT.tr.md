@@ -8761,10 +8761,18 @@ bağlantıyı tutar.
   etiketi ve jetonun HMAC-SHA256 değerini `X-CelikPanel-Session-Proof`
   başlığında, `Cache-Control: no-store` ile gönderir. Geçişin taşıması ve
   `/auth/me` onu hiç göndermez; hiçbir uç nokta var olan bir oturumun
-  kanıtını vermez. Panelin sayfası (`web/src/auth/sessionProof.ts`, ilk
-  yüklenen) kanıtı panelin kökeninin yerel deposunda tutar (tarayıcı depoyu
-  engellerse sekme için bellekte) ve aynı kökendeki her `/api/` isteğine onu
-  ya da `absent` değerini ekler. `requireAuth` onu oturum okunur okunmaz,
+  kanıtını yalnız çerezler için vermez: "Farklı giriş yap" ve Geri dön yeni
+  çerezin kanıtını yalnız istek geldiği oturumun kanıtını taşıdığında
+  gönderir (Geri dön için "Farklı giriş yap" oturumunun kanıtı); başlıksız
+  isteğe yalnız çerezi verir. Panelin sayfası (`web/src/auth/sessionProof.ts`,
+  ilk yüklenen) kanıtı panelin kökeninin yerel deposunda tutar (tarayıcı
+  depoyu engellerse sekme için bellekte; kişi o zaman sekme kapanınca, sayfa
+  yeniden yüklenince ve her yeni sekmede yeniden giriş yapar) ve aynı
+  kökendeki her `/api/` isteğine onu ya da `absent` değerini ekler. Bir
+  girişin yanıtı kanıtsız gelirse (panelin önündeki bir şey başlığı
+  kaldırmışsa) sayfa bir kanıt gelene kadar önceki sürüm gibi hiç başlık
+  göndermez ve giriş sayfası bunu bir kez söyler. `requireAuth` onu oturum
+  okunur okunmaz,
   bir şey yazan ya da oturum bitiren her adımdan önce denetler: başlığı yanlış
   ya da `absent` olan istek 401 alır (`SIGNIN_PROOF_MISMATCH`,
   `SIGNIN_PROOF_MISSING`, ilk açılıştan önceki bir oturum için
@@ -8775,7 +8783,10 @@ bağlantıyı tutar.
   iki yönde de kaldırır.
 - **Ne yapar.** Panelin ana makine adındaki bir hizmetin tarayıcıya koyduğu
   çerez artık kişiyi başka bir hesaba sokmaz: bu sürümün sayfasının her isteği
-  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler.
+  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler. Tek
+  istisna: ilk açılıştan sonraki 24 saat boyunca, güncellemeden önce açılmış
+  bir oturum, sayfası kanıt tutmayan bir tarayıcıya konursa taşınır (böyle
+  bir oturumun kanıtı yoktur).
 - **Ne yapmaz.** Böyle bir hizmetin okuduğu çerez, kanıt sonraki bir dilimde
   zorunlu olana kadar tek başına çalışır (başlıksız istek geçer); böyle bir
   hizmet kişinin oturumunu yine kapatabilir (çerez koyarak ya da doldurarak).
@@ -8785,9 +8796,16 @@ bağlantıyı tutar.
   `auth.signin_proof_since`, panel sunmaya başlamadan önce ilk gerçek açılışta
   bir kez yazılır (`INSERT OR IGNORE`); `--check-startup-readiness` o noktadan
   önce döner ve hiçbir şey yazmaz. Yazılamazsa bilinmez kalır: önceki hiçbir
-  oturum taşınmaz, herkes bir kez giriş yapar. İlk açılıştan önceki oturumlar
+  oturum taşınmaz, herkes bir kez giriş yapar (hata yalnız panelin günlüğüne
+  yazılır; "Şu anki sorunlar" listesinde satırı yoktur). İlk açılıştan önceki oturumlar
   `absent` gönderen bir sayfa için taşınır ("Farklı giriş yap" değil, yalnız
-  `/api/`); kendi 24 saatleriyle biterler. Yanlış kanıt asla taşınmaz.
+  `/api/`); kendi 24 saatleriyle biterler. Taşınan bir oturum "Farklı giriş
+  yap" açamaz (401 `SIGNIN_FROM_BEFORE_UPDATE`, hiçbir şey yazılmaz; bir
+  giriş bunu bitirir). Yanlış kanıt asla taşınmaz. Kanıtı zorunlu kılan
+  dilim, bu dilim kurulduktan en az 48 saat sonra gelir: güncellemeden önceki
+  bir oturum ilk açılıştan sonra 24 saate kadar yaşar ve ondan, önceki sürümün
+  bir sayfasıyla (başlıksız) açılan "Farklı giriş yap" oturumu 24 saat daha
+  yaşayabilir.
 - **Kurtarma.** Yeni panel başlamadan geri dönen güncelleme bu dilimden bir
   şey bırakmaz (satırı yalnız gerçek açılış yazar). Yeniden çalışan eski bir
   sürüm satırı, başlığı ve saklanan kanıtları yok sayar; bu sürüm sonra yeniden

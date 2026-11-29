@@ -9549,10 +9549,18 @@ until the backup reports ready.
   derived from `secret.key` of the label `celikpanel-signin-proof/v1` and the
   token, with `Cache-Control: no-store`. The transition's carry-over and
   `/auth/me` never send it; no endpoint hands out the proof of an existing
-  session. The panel's page (`web/src/auth/sessionProof.ts`, imported first)
-  keeps the proof in the panel origin's local storage (in memory for the tab
-  when the browser blocks storage) and sends it, or `absent`, with every
-  same-origin `/api/` request. `requireAuth` checks it right after the
+  session for the cookies alone: "Log in as" and Return send the new
+  cookie's proof only when the request carried the proof of the session it
+  came on (for Return, the "Log in as" session's proof), and set the cookie
+  alone for a request without the header. The panel's page
+  (`web/src/auth/sessionProof.ts`, imported first) keeps the proof in the
+  panel origin's local storage (in memory for the tab when the browser blocks
+  storage; the person then signs in again when the tab closes, when the page
+  reloads and in every new tab) and sends it, or `absent`, with every
+  same-origin `/api/` request. When a sign-in's answer arrives without the
+  proof (something in front of the panel removed the header), the page sends
+  no header until a proof arrives, as the release before, and the sign-in
+  page says so once. `requireAuth` checks it right after the
   session is read and before anything that writes or ends a session: a
   request whose header is wrong or `absent` is answered 401
   (`SIGNIN_PROOF_MISMATCH`, `SIGNIN_PROOF_MISSING`, or
@@ -9564,7 +9572,9 @@ until the backup reports ready.
 - **What it does.** A cookie that a service on the panel's host name plants
   in the browser no longer puts the person into another account: every
   request of a page of this release is refused before anything is done, and
-  the sign-in page says what happened.
+  the sign-in page says what happened. One exception: for 24 hours after the
+  first start, a session opened before the update, planted into a browser
+  whose page holds no proof, is carried (such a session has no proof).
 - **What it does not do.** A cookie read by such a service still works alone
   (a request without the header passes) until the proof is required in a
   later slice; such a service can still sign the person out (planting or
@@ -9574,10 +9584,17 @@ until the backup reports ready.
   `auth.signin_proof_since`, written once (`INSERT OR IGNORE`) by the first
   real start before the panel serves; `--check-startup-readiness` returns
   before that point and writes nothing. A failed write leaves it unknown:
-  then no session from before is carried and everyone signs in once. Sessions
-  from before the first start are carried for a page that sends `absent`
-  (not "Log in as", only on `/api/`); they end by their own 24 hours. A wrong
-  proof is never carried.
+  then no session from before is carried and everyone signs in once (the
+  failure is only written to the panel's log; no "Problems now" line shows it).
+  Sessions from before the first start are carried for a page that sends
+  `absent` (not "Log in as", only on `/api/`); they end by their own 24
+  hours. A carried session cannot open "Log in as" (401
+  `SIGNIN_FROM_BEFORE_UPDATE`, nothing written; one sign-in ends it). A
+  wrong proof is never carried. The slice that makes the proof required
+  comes at least 48 hours after this one was installed: a session from
+  before the update lives up to 24 hours after the first start, and a "Log
+  in as" session opened from it by a page of the earlier release (no header)
+  can live 24 hours more.
 - **Recovery.** An update that returns before the new panel starts leaves
   nothing of this slice (the row is written only by the real start). An
   older release that runs again ignores the row, the header and the stored

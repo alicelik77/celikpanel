@@ -294,8 +294,9 @@ test('the two new refusals are the sign-in page\'s reasons, in English and Turki
   assert.match(value('screens/setup/en', 'accessHold.signinProofMismatch'), /does not belong to this page's sign-in.*another website or service on \{host\} is replacing the panel's cookie/);
   assert.match(value('screens/setup/tr', 'accessHold.signinProofMismatch'), /bu sayfanın girişine ait değil.*\{host\} üzerindeki başka bir site ya da hizmet panelin çerezini değiştiriyor/);
   assert.equal(value('screens/setup/en', 'accessHold.signinProofNotKept'),
-    'This browser does not let the panel keep its sign-in key, so you will be signed out when this tab closes.');
-  assert.ok(value('screens/setup/tr', 'accessHold.signinProofNotKept'));
+    'This browser does not let the panel keep its sign-in key, so you will have to sign in again when this tab closes, when the page reloads, and in every new tab.');
+  assert.equal(value('screens/setup/tr', 'accessHold.signinProofNotKept'),
+    'Bu tarayıcı panelin giriş anahtarını saklamasına izin vermiyor; bu yüzden bu sekme kapanınca, sayfa yeniden yüklenince ve her yeni sekmede yeniden giriş yapmanız gerekir.');
   // The sign-in page asks once and draws the line through the guidance part.
   const login = source('../src/components/Login.tsx');
   assert.match(login, /useState\(takeSessionProofStorageNotice\)/);

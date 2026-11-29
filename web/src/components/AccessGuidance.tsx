@@ -57,7 +57,8 @@ export function SessionEndedNotice({ reason = null }: { reason?: SigninRefusal |
 
 /**
  * Once on the sign-in page when this browser does not let the page keep its sign-in proof (auth/sessionProof.ts):
- * the proof lives in memory, so the sign-in ends with the tab.
+ * the proof lives in memory, so the person signs in again when the tab closes, when the page reloads and in every
+ * new tab.
  */
 export function SigninProofStorageNotice() {
     const { t } = useI18n();
