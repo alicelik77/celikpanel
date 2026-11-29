@@ -289,7 +289,10 @@ func (p *page) payments(b *strings.Builder) {
 		case OrderMismatch:
 			b.WriteString(p.t("inceliyoruz; size e-postayla yazacağız", "we are looking into it and will write to you by email"))
 		default:
-			b.WriteString(`<a href="?action=order&amp;id=` + htmlEscape(o.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("henüz ödenmedi", "not paid yet") + `</a>`)
+			// The list does not ask the provider, so it says only what is true in every open state
+			// (second fix round after the review, 1): a member who paid and never loaded the return
+			// page is not told "not paid". The order's page asks the provider and says which it is.
+			b.WriteString(`<a href="?action=order&amp;id=` + htmlEscape(o.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("henüz onaylanmadı", "not confirmed yet") + `</a>`)
 		}
 		if !o.Live {
 			b.WriteString(` (` + p.t("deneme kipi", "test mode") + `)`)

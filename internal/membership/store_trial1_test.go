@@ -112,7 +112,7 @@ func TestAnOrderNobodyPaidSaysSo(t *testing.T) {
 		t.Fatalf("continue made another checkout: %s, %d made", again, site.stripe.posts)
 	}
 	_, _, home := site.page(http.MethodGet, "lang=en", nil)
-	if !strings.Contains(home, "not paid yet") || strings.Contains(home, "being confirmed") {
+	if !strings.Contains(home, "not confirmed yet") || strings.Contains(home, "being confirmed") {
 		t.Fatalf("the payments list: %s", home)
 	}
 	// The session ends at Stripe (the trial ended it by the API): the order page closes the order.
