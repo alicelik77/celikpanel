@@ -168,6 +168,88 @@ func TestTheReturnPageListsWhatItCannotConfirm(t *testing.T) {
 	}
 }
 
+// trialRefundEvent is the trial's refund made at Stripe (refund.json, a full refund of a
+// one-time payment) as a refund.updated event for the fake's session.
+func trialRefundEvent(t *testing.T, id, session string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "payment", "testdata", "stripe-trial1", "refund.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object := strings.NewReplacer("pi_3UguvdD08RSx94QW1pP14law", "pi_"+session, "ch_3UguvdD08RSx94QW1TXh88Ss", "ch_"+session).Replace(string(raw))
+	return `{"id":"` + id + `","object":"event","api_version":"2025-03-31.basil","livemode":false,"type":"refund.updated","data":{"object":` + object + `}}`
+}
+
+// paidThroughThePage buys a year of the site's licence and pays it; the return page confirms it.
+func (site *storeSite) paidThroughThePage() (string, Order) {
+	site.t.Helper()
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	site.stripe.pay(session)
+	if _, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil); !strings.Contains(page, "Paid.") {
+		site.t.Fatalf("not paid: %s", page)
+	}
+	return session, must(site.s.GetOrder(order.ID))
+}
+
+// refundedAtStripe is a full refund made at Stripe (the operator's exceptional act in the
+// Dashboard; there are no refunds by policy), told by its webhook.
+func (site *storeSite) refundedAtStripe(session string) {
+	site.t.Helper()
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].refunded = site.stripe.sessions[session].amount
+	site.stripe.mu.Unlock()
+	if status, body := site.event(trialRefundEvent(site.t, "evt_refund_"+session, session), site.webhook); status != 200 {
+		site.t.Fatalf("the refund's webhook: %d %s", status, body)
+	}
+}
+
+// 4. The price lock survives a refunded renewal (the trial, step 16): the first year, a renewal,
+// the list price raised to 129.00, a second renewal at the locked 99.00; the middle renewal is
+// refunded at Stripe. Its time is taken back, the later year moves back with the end, and the
+// next renewal still costs what the last year whose payment stands cost (99.00, never above the
+// list price). The payments list shows each payment's real term or "payment reversed". Before
+// the fix the remaining renewal kept its old term beyond the new end, the lock was lost and the
+// card offered 129.00.
+func TestThePriceLockSurvivesARefundedRenewal(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, first := site.paidThroughThePage()
+	middleSession, middle := site.paidThroughThePage()
+	if middle.Kind != KindRenewal || !middle.Locked || middle.AmountMinor != 9900 || middle.GrantedFrom != first.GrantedTo {
+		t.Fatalf("the first renewal: %+v", middle)
+	}
+	if err := site.s.SetPrice("operator:test", "a higher list price", "USD", 12900, site.s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_, last := site.paidThroughThePage()
+	if !last.Locked || last.AmountMinor != 9900 || last.GrantedFrom != middle.GrantedTo {
+		t.Fatalf("the second renewal: %+v", last)
+	}
+	site.refundedAtStripe(middleSession)
+	end := site.expires()
+	if want := last.GrantedTo - (middle.GrantedTo - middle.GrantedFrom); end != want {
+		t.Fatalf("the refunded renewal's time: end %d, want %d", end, want)
+	}
+	moved := must(site.s.GetOrder(last.ID))
+	if moved.GrantedFrom != middle.GrantedFrom || moved.GrantedTo != end || moved.GrantedTo-moved.GrantedFrom != last.GrantedTo-last.GrantedFrom {
+		t.Fatalf("the remaining renewal's term: %s – %s, the licence ends %s", day(moved.GrantedFrom), day(moved.GrantedTo), day(end))
+	}
+	q := must(site.s.QuoteFor(site.member, site.licence.ID))
+	if !q.Locked || q.AmountMinor != 9900 || q.Kind != KindRenewal || q.From != end {
+		t.Fatalf("the next renewal after a refunded one: %+v", q)
+	}
+	_, _, home := site.page(http.MethodGet, "lang=en", nil)
+	if !strings.Contains(home, "Renew for a year · 99.00 USD") || strings.Contains(home, "129.00 USD") ||
+		!strings.Contains(home, day(moved.GrantedFrom)+" – "+day(moved.GrantedTo)) || strings.Contains(home, day(last.GrantedTo)) ||
+		!strings.Contains(home, "payment reversed") {
+		t.Fatalf("the home page after the refunded renewal: %s", home)
+	}
+	// A later refund of the remaining renewal takes back exactly its own (moved) term.
+	if moved.PreviousExpires != moved.GrantedFrom {
+		t.Fatalf("the remaining renewal's previous end: %s, want %s", day(moved.PreviousExpires), day(moved.GrantedFrom))
+	}
+}
+
 // 1 (the trial's FAIL). A payment disputed while it was made (Stripe's dispute card): the year is
 // granted, the operator is shown the dispute with its status, the dispute's webhook is accepted,
 // and when the dispute is lost the time this payment bought is taken back exactly as a full

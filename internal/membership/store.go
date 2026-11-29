@@ -1119,6 +1119,21 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 			if err := s.audit(ctx, tx, actor, "year_taken_back", o.LicenseID, strconv.FormatInt(expires, 10), strconv.FormatInt(back, 10), "order "+o.ID+": "+why); err != nil {
 				return err
 			}
+			// Fix round after the first test-mode trial, 4: the later paid years move back with
+			// the end, so each one's stored term is the time it now covers. The payments list
+			// then shows the real terms, and the price lock -- "the price the last paid year
+			// cost" -- still finds the last year whose payment stands inside the licence's end
+			// (the trial, step 16: the remaining renewal kept 2028-12-28 – 2029-12-28 past the
+			// new end 2028-12-27, so the lock was lost and the list price offered).
+			if expires != o.GrantedTo {
+				taken := o.GrantedTo - o.GrantedFrom
+				if _, err := tx.ExecContext(ctx, "UPDATE store_orders SET granted_from=granted_from-?,granted_to=granted_to-?,"+
+					"previous_expires=CASE WHEN previous_expires>=? THEN previous_expires-? ELSE previous_expires END,updated=? "+
+					"WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=?",
+					taken, taken, o.GrantedTo, taken, now, o.LicenseID, o.ID, o.GrantedTo); err != nil {
+					return err
+				}
+			}
 		} else if err := s.revoke(ctx, tx, o, actor, expires, now, why); err != nil {
 			return err
 		}
