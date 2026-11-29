@@ -143,8 +143,9 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
         // A sign-in (or its second step) that gave a session and no proof: something on the way removed the header.
         // The old proof is dropped and the page sends no header until a proof arrives, instead of signing in for ever.
         if (/^\/api\/v1\/auth\/login(\/totp)?$/.test(address.pathname) && response.ok && !FORM.test(response.headers.get(HEADER) ?? '')) {
-            const body = await response.clone().json().catch(() => null);
-            if (body && !body.totp_required) keep(null, true);
+            // A body that cannot be read is no session for this page either (api.login fails on it): nothing to mark.
+            const session = await response.clone().json().then(body => !!body && body.totp_required !== true, () => false);
+            if (session) keep(null, true);
         }
         const now = storedSessionProof();
         if (spare && now !== sent && response.status === 401 && !init?.signal?.aborted) {
