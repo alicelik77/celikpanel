@@ -560,12 +560,31 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 	return ignored, nil
 }
 
+// stripeTypes are the event types ParseNotification reads (the list above).
+var stripeTypes = map[string]bool{
+	"checkout.session.completed": true, "checkout.session.async_payment_succeeded": true,
+	"checkout.session.async_payment_failed": true, "checkout.session.expired": true,
+	"invoice.paid": true, "invoice.payment_failed": true,
+	"charge.refunded": true, "charge.dispute.created": true, "charge.dispute.updated": true, "charge.dispute.closed": true,
+	"charge.dispute.funds_withdrawn": true, "charge.dispute.funds_reinstated": true,
+	"refund.created": true, "refund.updated": true, "refund.failed": true,
+	"customer.subscription.updated": true, "customer.subscription.deleted": true,
+}
+
+// knownStripeType is an event's type when it is one this adapter knows, else "" (never body text).
+func knownStripeType(kind string) string {
+	if stripeTypes[kind] {
+		return kind
+	}
+	return ""
+}
+
 // looseEvent is what a verified event in a shape this adapter does not read safely says: its id,
 // and the order, licence, PaymentIntent and charge when each has our shape (CelikPanel, second
 // fix round after the review, 4b). The store uses it only to find an order to list for the
 // operator; nothing is applied from it.
 func looseEvent(event stripeEvent) Event {
-	out := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID}
+	out := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID, Type: knownStripeType(event.Type)}
 	var object struct {
 		ID                string            `json:"id"`
 		PaymentIntent     json.RawMessage   `json:"payment_intent"`

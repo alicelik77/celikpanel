@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/payment"
 )
@@ -287,4 +288,112 @@ func TestAPaidOrdersPageSaysTheLicencesRealState(t *testing.T) {
 	}
 	expect(pageOf(other, b, "en"), []string{"Paid.</strong> This license has ended because a payment on it was reversed."}, []string{"runs until", "receives the new date"})
 	expect(pageOf(other, b, "tr"), []string{"Ödendi.</strong> Bu lisanstaki bir ödeme geri alındığı için lisans sona erdi."}, []string{"kadar geçerli", "yeni tarihi"})
+}
+
+// 4. A verified notification the adapter does not read is never only a log line. (a) Each one
+// leaves a durable, counted trace for the operator (how many, when the last came, its type when
+// it is one we know; no id, no body text) also when no order is found, and does not make the
+// event count as handled: a resend after a fix is processed. (c) The log line says what is true
+// in each case. Before the fix one with no order was a log line only, and nothing was counted.
+func TestAVerifiedNotificationWeCannotReadIsCounted(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, order := site.paidThroughThePage()
+	session := order.ProviderRef
+	shaped := func(of, prefix string) string {
+		return strings.Replace(trialAnswer(t, "dispute-list-open.json", of), `"id": "du_`, `"id": "`+prefix, 1)
+	}
+	logged := func() []string {
+		site.mu.Lock()
+		defer site.mu.Unlock()
+		return append([]string(nil), site.logged...)
+	}
+	before := len(logged())
+	// No order of ours: counted for the operator, nothing else to show.
+	if status, body := site.event(trialDisputeEvent(t, "evt_review3_none", "charge.dispute.created", shaped("cs_test_99", "dq_")), site.webhook); status != 200 || body != `{"received":true}` {
+		t.Fatalf("no order: %d %s", status, body)
+	}
+	// Its order found: counted and listed.
+	if status, _ := site.event(trialDisputeEvent(t, "evt_review3_found", "charge.dispute.updated", shaped(session, "dq_")), site.webhook); status != 200 {
+		t.Fatalf("its order found: %d", status)
+	}
+	lines := logged()[before:]
+	if len(lines) != 2 || !strings.HasSuffix(lines[0], ": webhook: a verified notification in a shape we do not read, for no order we can identify; it is counted for the operator") ||
+		!strings.HasSuffix(lines[1], ": webhook: a verified notification in a shape we do not read; the operator is shown its order") {
+		t.Fatalf("the log: %q", lines)
+	}
+	for _, id := range []string{"evt_review3_none", "evt_review3_found"} {
+		if seen, _ := site.s.EventSeen("stripe", id); seen {
+			t.Fatalf("%s was recorded as handled", id)
+		}
+	}
+	unread := must(site.s.UnreadNotifications())
+	if unread.Count != 2 || unread.LastType != "charge.dispute.updated" || site.s.Now()-unread.Last > 60 {
+		t.Fatalf("counted: %+v", unread)
+	}
+	for _, l := range must(site.s.Audit("provider:stripe")) {
+		for _, secret := range []string{"evt_", "dq_", "pi_", "ch_", order.ID} {
+			if strings.Contains(l.Before+l.After+l.Why+l.Target, secret) {
+				t.Fatalf("an id in the trace: %+v", l)
+			}
+		}
+	}
+	config := must(LoadConfig(site.dir))
+	report := must(CheckDB(filepath.Join(site.dir, "members.sqlite"), config.SigningKey, site.s.Now()))
+	var out strings.Builder
+	report.Print(&out)
+	want := "for the operator: 2 verified notifications from the payment provider could not be read (the last at " + time.Unix(unread.Last, 0).UTC().Format("2006-01-02 15:04 UTC") +
+		", charge.dispute.updated); those whose order could be identified are listed with it; none was recorded as handled, so the provider's resend is processed once the cause is fixed (Stripe: Dashboard up to 15 days, CLI up to 30 days after the event)\n"
+	if report.Unread.Count != 2 || !strings.Contains(out.String(), want) {
+		t.Fatalf("check-db:\n%s", out.String())
+	}
+	if unread.Line() != strings.TrimSuffix(strings.TrimPrefix(want, "for the operator: "), "\n") {
+		t.Fatalf("orders -attention's line: %q", unread.Line())
+	}
+	// A resend after the fix (the same event, now readable) is processed.
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed, site.stripe.sessions[session].dispute = true, "needs_response"
+	site.stripe.mu.Unlock()
+	if status, _ := site.event(trialDisputeEvent(t, "evt_review3_found", "charge.dispute.updated", shaped(session, "du_")), site.webhook); status != 200 {
+		t.Fatalf("the resend: %d", status)
+	}
+	if seen, _ := site.s.EventSeen("stripe", "evt_review3_found"); !seen || !must(site.s.AttentionOpen(order.ID, AttentionDispute)) {
+		t.Fatal("the resend after the fix was not processed")
+	}
+}
+
+// 4b. An order the operator was told about (an open "unconfirmed" matter) is asked about once a
+// day whatever its age, until the matter closes. Before the fix a paid order older than the
+// recheck window was never asked again, so the provider was not asked about the order the operator
+// was told about.
+func TestAnUnconfirmedOrderIsAskedAboutWhateverItsAge(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, order := site.paidThroughThePage()
+	shaped := strings.Replace(trialAnswer(t, "dispute-list-open.json", order.ProviderRef), `"id": "du_`, `"id": "dq_`, 1)
+	if status, _ := site.event(trialDisputeEvent(t, "evt_review3_old", "charge.dispute.created", shaped), site.webhook); status != 200 {
+		t.Fatal("the unreadable event")
+	}
+	if !must(site.s.AttentionOpen(order.ID, AttentionUnconfirmed)) {
+		t.Fatal("not listed")
+	}
+	due := func() bool {
+		t.Helper()
+		for _, o := range must(site.s.dueOrders()) {
+			if o.ID == order.ID {
+				return true
+			}
+		}
+		return false
+	}
+	site.at(site.s.Now() + RecheckWindow + 2*86400) // far older than the recheck window
+	if !due() {
+		t.Fatal("an order with an open unconfirmed matter, older than the recheck window, is not asked about")
+	}
+	report := must(site.s.Reconcile(t.Context(), site.handler.Payments, must(LoadConfig(site.dir)), "reconcile:test"))
+	if report.Confirmed != 1 || must(site.s.AttentionOpen(order.ID, AttentionUnconfirmed)) {
+		t.Fatalf("reconciliation: %+v", report)
+	}
+	site.at(site.s.Now() + 2*86400)
+	if due() {
+		t.Fatal("still asked about after its matter closed")
+	}
 }

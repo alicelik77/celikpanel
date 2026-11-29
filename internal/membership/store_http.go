@@ -315,19 +315,37 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 	event, err := provider.ParseNotification(ctx, config.PaymentCredentials, payment.Notification{Headers: x.r.Header, Body: raw})
 	if errors.Is(err, payment.ErrUnreadableNotification) {
 		// The provider really sent it, in a shape we do not read (second fix round after the
-		// review, 4b). Its own line (no ids, no body); its order, when one can be found, goes to
-		// the operator, and reconciliation keeps asking the provider about that order. The answer
-		// is 200 and the event is not recorded: a non-2xx only makes the provider send the same
-		// body again (Stripe: for up to three days in live mode, three times over a few hours in a
-		// sandbox), which cannot read any better, and shows the endpoint as failing; not recording
-		// it lets a "Resend" after a fix be processed.
-		x.h.log("webhook: a verified notification in a shape we do not read; the operator looks at it")
-		if order, ferr := service.findOrder(code, event); ferr == nil {
-			if aerr := service.atomic(func(tx *sql.Tx) error {
-				return service.openAttention(context.Background(), tx, order.ID, "provider:"+code, AttentionUnconfirmed, "a verified notification in a shape we do not read")
-			}); aerr != nil {
-				return aerr
+		// review, 4b). It is never only a log line (third fix round after the review, 4): every
+		// such notification leaves a durable trace in the store's log, counted for the operator
+		// (`orders -attention`, `check-db`: how many, when the last came, its type when it is one
+		// we know; never an id or body text), also when no order can be identified; its order,
+		// when one can be found, is listed for the operator, and reconciliation asks the provider
+		// about it once a day until that matter is closed. The answer is 200 and the event is not
+		// recorded in store_events (which is what "handled" means: EventSeen answers a duplicate
+		// without looking at it): a non-2xx only makes the provider send the same body again
+		// (Stripe, docs.stripe.com/webhooks "Automatic retries", read 29 November 2026: for up to
+		// three days in live mode, three times over a few hours in a sandbox), which cannot read
+		// any better, and shows the endpoint as failing. Because it is not recorded, a resend
+		// after a fix is processed -- within the provider's limits only (the same page, "Manual
+		// retries": the Dashboard's Resend works for up to 15 days after the event's creation, the
+		// Stripe CLI's `stripe events resend` for up to 30 days); after that the operator's count
+		// and reconciliation's daily question about a listed order are what remain.
+		order, ferr := service.findOrder(code, event)
+		found := ferr == nil
+		if found {
+			x.h.log("webhook: a verified notification in a shape we do not read; the operator is shown its order")
+		} else {
+			x.h.log("webhook: a verified notification in a shape we do not read, for no order we can identify; it is counted for the operator")
+		}
+		if aerr := service.atomic(func(tx *sql.Tx) error {
+			if found {
+				if err := service.openAttention(context.Background(), tx, order.ID, "provider:"+code, AttentionUnconfirmed, "a verified notification in a shape we do not read"); err != nil {
+					return err
+				}
 			}
+			return service.noteUnread(context.Background(), tx, code, event.Type, found)
+		}); aerr != nil {
+			return aerr
 		}
 		return answer(http.StatusOK, `{"received":true}`)
 	}
@@ -394,6 +412,60 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 	}
 	x.receipt(service, config, applied)
 	return nil
+}
+
+// NotificationUnread is the store log's action for a verified provider notification in a shape
+// the adapter does not read (third fix round after the review, 4). Its row holds the provider as
+// target, the event type in "after" only when it is one the adapter knows, and whether an order
+// was identified -- never an id or body text. It does not make the event count as handled.
+const NotificationUnread = "notification_unread"
+
+func (s *Service) noteUnread(ctx context.Context, tx *sql.Tx, provider, eventType string, found bool) error {
+	reason := "no order identified"
+	if found {
+		reason = "its order is listed for the operator"
+	}
+	return s.audit(ctx, tx, "provider:"+provider, NotificationUnread, "provider:"+provider, "", eventType, reason)
+}
+
+// Unread is how many verified notifications could not be read, when the last came and its type
+// ("" when it was not one the adapter knows).
+type Unread struct {
+	Count    int
+	Last     int64
+	LastType string
+}
+
+// unreadNotifications counts the store log's NotificationUnread rows (also used by check-db).
+func unreadNotifications(ctx context.Context, q querier) (Unread, error) {
+	var u Unread
+	if err := q.QueryRowContext(ctx, "SELECT COUNT(*),COALESCE(MAX(at),0) FROM store_audit WHERE action=?", NotificationUnread).Scan(&u.Count, &u.Last); err != nil || u.Count == 0 {
+		return u, err
+	}
+	err := q.QueryRowContext(ctx, "SELECT after FROM store_audit WHERE action=? ORDER BY id DESC LIMIT 1", NotificationUnread).Scan(&u.LastType)
+	return u, err
+}
+
+// UnreadNotifications is what `orders -attention` says about notifications that could not be read.
+func (s *Service) UnreadNotifications() (Unread, error) {
+	if !s.StoreReady() {
+		return Unread{}, ErrStoreNotReady
+	}
+	return unreadNotifications(context.Background(), s.db)
+}
+
+// Line is the operator's sentence about them ("" when there are none).
+func (u Unread) Line() string {
+	if u.Count == 0 {
+		return ""
+	}
+	kind := "of a type we do not know"
+	if u.LastType != "" {
+		kind = u.LastType
+	}
+	return strconv.Itoa(u.Count) + " verified notifications from the payment provider could not be read (the last at " +
+		time.Unix(u.Last, 0).UTC().Format("2006-01-02 15:04 UTC") + ", " + kind + "); those whose order could be identified are listed with it; " +
+		"none was recorded as handled, so the provider's resend is processed once the cause is fixed (Stripe: Dashboard up to 15 days, CLI up to 30 days after the event)"
 }
 
 // EventSeen reports whether a provider's notification id was recorded.
@@ -577,7 +649,11 @@ func (s *Service) dueOrders() ([]Order, error) {
 		" OR EXISTS (SELECT 1 FROM store_refunds r WHERE r.order_id=o.id AND r.state IN ('requested','sent')))) "+
 		"OR (o.state='paid' AND EXISTS (SELECT 1 FROM store_refunds r WHERE r.order_id=o.id AND r.state IN ('requested','sent')) AND COALESCE(o.checked,0)<=?) "+
 		"OR (o.state='mismatch' AND COALESCE(o.checked,0)<=? AND EXISTS (SELECT 1 FROM store_payments p WHERE p.order_id=o.id AND p.confirmed>?)) "+
-		"ORDER BY COALESCE(o.checked,0),o.created", now-600, now-86400, now, now-86400, now-RecheckWindow, now-3600, now-86400, now-RecheckWindow)
+		// Third fix round after the review, 4b: an order the operator was told the provider could
+		// not be confirmed about (an open "unconfirmed" matter) is asked about once a day whatever
+		// its age or state, until that matter is closed (by a confirmation that applies, or attend).
+		"OR (o.provider_ref IS NOT NULL AND COALESCE(o.checked,0)<=? AND EXISTS (SELECT 1 FROM store_attention a WHERE a.order_id=o.id AND a.kind='unconfirmed' AND a.state='open')) "+
+		"ORDER BY COALESCE(o.checked,0),o.created", now-600, now-86400, now, now-86400, now-RecheckWindow, now-3600, now-86400, now-RecheckWindow, now-86400)
 	if err != nil {
 		return nil, err
 	}

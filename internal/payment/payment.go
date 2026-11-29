@@ -236,6 +236,10 @@ type Event struct {
 	Refund        string
 	Dispute       string
 	Subscription  string
+	// Type (CelikPanel, third fix round after the review, 4) is the provider's event type, set
+	// only when it is one of the type strings this adapter knows -- never free text from a body --
+	// so the operator can be told what kind of notification could not be read.
+	Type string
 }
 
 // OrderKind is what an order's provider object is (CelikPanel).

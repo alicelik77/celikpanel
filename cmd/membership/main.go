@@ -362,7 +362,7 @@ func runReconcile(args []string) int {
 			fmt.Printf("receipt mail for order %s could not be sent; it stays owed and is tried again on the next run\n", o.ID)
 		}
 	}
-	printAttention(report.Attention)
+	printAttention(service, report.Attention)
 	return 0
 }
 
@@ -442,7 +442,7 @@ func runOperator(command string, args []string) int {
 			if err != nil {
 				return fail(err)
 			}
-			printAttention(list)
+			printAttention(service, list)
 			return 0
 		}
 		orders, err := service.Orders(0)
@@ -564,10 +564,16 @@ func printOrder(o membership.Order) {
 	fmt.Println()
 }
 
-// printAttention lists the open matters, oldest first, with their age.
-func printAttention(list []membership.AttentionEntry) {
+// printAttention lists the open matters, oldest first, with their age, then the provider's
+// notifications that could not be read (third fix round after the review, 4).
+func printAttention(service *membership.Service, list []membership.AttentionEntry) {
 	now := time.Now().Unix()
 	for _, a := range list {
 		fmt.Printf("for the operator: order %s (%s), %s, open %d days: %s\n", a.Order.ID, a.Order.State, a.Kind, (now-a.Opened)/86400, a.Detail)
+	}
+	if unread, err := service.UnreadNotifications(); err != nil {
+		fmt.Printf("for the operator: the notifications that could not be read cannot be counted (%v)\n", err)
+	} else if line := unread.Line(); line != "" {
+		fmt.Println("for the operator: " + line)
 	}
 }

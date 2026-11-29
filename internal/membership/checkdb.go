@@ -49,6 +49,9 @@ type DBReport struct {
 	// UsedTimeReversed: of those, the open matters of time that was used and whose payment went
 	// back while a later paid year stood (third fix round after the review, 1).
 	UsedTimeReversed int
+	// Unread: verified notifications of the payment provider in a shape the adapter does not read
+	// (third fix round after the review, 4): how many, when the last came, its type.
+	Unread Unread
 	// StoreIssued: licences the store issued for an account that pays (a trial, or one awaiting
 	// its first year); the PHP service's free renewal would give each a free year.
 	StoreIssued              int
@@ -99,6 +102,9 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 				return r, err
 			}
 			if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_attention WHERE state='open' AND kind=?", AttentionUsedReversed).Scan(&r.UsedTimeReversed); err != nil {
+				return r, err
+			}
+			if r.Unread, err = unreadNotifications(ctx, db); err != nil {
 				return r, err
 			}
 		}
@@ -218,6 +224,9 @@ func (r DBReport) Print(w io.Writer) {
 			r.StoreVersion, r.Orders, r.OrdersPaid, r.OrdersMismatch, r.ForOperator, r.Revoked, r.StoreIssued)
 		if r.UsedTimeReversed > 0 {
 			fmt.Fprintf(w, "of those matters, payments that went back after their time had been used (that time was not taken back; the licences run on): %d\n", r.UsedTimeReversed)
+		}
+		if line := r.Unread.Line(); line != "" {
+			fmt.Fprintln(w, "for the operator: "+line)
 		}
 		if r.PHPMustNotServe() {
 			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark, and its free renewal would give a year to a licence that must be paid for")
