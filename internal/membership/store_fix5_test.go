@@ -296,3 +296,109 @@ func TestNothingUnreadFreezesAnybody(t *testing.T) {
 	}
 	site.unchanged(t, "not frozen")
 }
+
+// 2. The end of the dispute, in the trial fixture's shape. Won: the freeze the system made is lifted
+// by itself in the same transaction, both panels get their receipts again with the tokens they hold,
+// nothing of the licences changed, the log says so, and the matter says so and stays for the
+// operator. Before the fix the member stayed frozen for ever.
+func TestAWonDisputeLiftsTheFreezeByItself(t *testing.T) {
+	site := newFifthSite(t)
+	open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+	site.dispute(t, "evt_fix5_won_open", "charge.dispute.created", open)
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen")
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.dispute(t, "evt_fix5_won_closed", "charge.dispute.closed", won)
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("a won dispute left the member frozen by %s", by)
+	}
+	for id := range site.panels {
+		if err := site.refresh(id); err != nil {
+			t.Fatalf("a panel after the freeze was lifted: %v", err)
+		}
+	}
+	site.unchanged(t, "lifted")
+	lifted := false
+	for _, l := range must(site.s.Audit(memberActor(site.member))) {
+		lifted = lifted || l.Action == "member_unfrozen"
+	}
+	words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]
+	if !lifted || !strings.Contains(words, "and unfrozen by itself on ") || !strings.Contains(words, "every dispute it waited for closed in our favour") {
+		t.Fatalf("the log (%v) and the matter: %q", lifted, words)
+	}
+	if _, err := site.s.QuoteFor(site.member, site.licence.ID); err != nil {
+		t.Fatalf("checkout after the freeze was lifted: %v", err)
+	}
+}
+
+// 2. Lost in full: the member STAYS frozen; the lost payment is reversed exactly as before this round
+// (the year it bought taken back, the order refunded, the dispute's matter closed); the freeze's
+// matter says what the operator can do, once -- the same notification again adds nothing, and an
+// attended matter does not open again. Lost in part with another dispute open: the member stays
+// frozen and both matters are as in the fourth round (the partial taking-back, the open dispute);
+// when the other one is won the member still stays frozen. Before the fix a lost dispute's end
+// changed nothing of the freeze's matter.
+func TestALostDisputeKeepsTheMemberFrozen(t *testing.T) {
+	const second = "du_7Ezg57T19HBe07QIp95RBoi6"
+	t.Run("lost in full", func(t *testing.T) {
+		site := newFifthSite(t)
+		previous := site.order.PreviousExpires
+		open := disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {})
+		site.dispute(t, "evt_fix5_full_open", "charge.dispute.created", open)
+		lost := disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {})
+		site.dispute(t, "evt_fix5_full_lost", "charge.dispute.closed", lost)
+		if by := site.frozenBy(t); by != "system" {
+			t.Fatalf("a lost dispute: frozen by %q", by)
+		}
+		if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != previous {
+			t.Fatalf("the reversal: order %s, the licence ends %d, want %d", got.State, site.expires(), previous)
+		}
+		for id := range site.panels {
+			if err := site.refresh(id); err != ErrInvalidActivation {
+				t.Fatalf("a panel of a member frozen after a lost dispute: %v", err)
+			}
+		}
+		matters := openMatters(t, site.s, site.order.ID)
+		words := matters[AttentionFrozen]
+		if matters[AttentionDispute] != "" || !strings.Contains(words, "a dispute was lost") || !strings.Contains(words, "the account stays frozen. You can leave it frozen; lift the freeze (membership unfreeze") ||
+			!strings.Contains(words, "refund another paid term not used yet (membership refund") {
+			t.Fatalf("the matters: %q", matters)
+		}
+		if _, err := site.s.Attend("operator:test", site.order.ID, AttentionFrozen, "seen"); err != nil {
+			t.Fatal(err)
+		}
+		site.dispute(t, "evt_fix5_full_lost_again", "charge.dispute.updated", lost)
+		if matters := openMatters(t, site.s, site.order.ID); matters[AttentionFrozen] != "" {
+			t.Fatalf("an attended matter opened again: %q", matters)
+		}
+		if site.frozenBy(t) != "system" {
+			t.Fatal("no longer frozen")
+		}
+	})
+	t.Run("lost in part, another open", func(t *testing.T) {
+		site := newFifthSite(t)
+		part := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["amount"] = 5000 })
+		other := disputeObject(t, "dispute-list-open.json", site.session, func(o map[string]any) { o["id"] = second })
+		site.dispute(t, "evt_fix5_part_open", "charge.dispute.created", other, part)
+		if by := site.frozenBy(t); by != "system" {
+			t.Fatalf("frozen by %q", by)
+		}
+		matters := openMatters(t, site.s, site.order.ID)
+		if matters[AttentionPartRefund] != partLostWords || matters[AttentionDispute] != "needs_response" || matters[AttentionFrozen] == "" {
+			t.Fatalf("the matters: %q", matters)
+		}
+		if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderPaid {
+			t.Fatalf("the order: %s", got.State)
+		}
+		won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["id"], o["status"] = second, "won" })
+		site.dispute(t, "evt_fix5_part_won", "charge.dispute.closed", won, part)
+		if by := site.frozenBy(t); by != "system" {
+			t.Fatalf("the other dispute won, a part lost: frozen by %q", by)
+		}
+		if words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]; !strings.Contains(words, "a dispute was lost") {
+			t.Fatalf("the freeze's matter: %q", words)
+		}
+		site.unchanged(t, "lost in part")
+	})
+}

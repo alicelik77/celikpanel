@@ -183,6 +183,7 @@ func TestReconciliationDisputesFailuresAndOwedReceipts(t *testing.T) {
 	}
 	clock += 700
 	r := must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	r.Attention = withoutFreezeMatters(r.Attention) // the lifted freeze's matter stays for the operator
 	if len(r.Failed) != 1 || !strings.HasPrefix(r.Failed[0], o2.ID) || r.Unreachable != 0 || len(r.Attention) != 1 || r.Attention[0].Kind != AttentionUnconfirmed {
 		t.Fatalf("a failing order: %+v", r)
 	}

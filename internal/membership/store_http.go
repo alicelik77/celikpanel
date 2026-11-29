@@ -653,7 +653,11 @@ func (s *Service) dueOrders() ([]Order, error) {
 		// not be confirmed about (an open "unconfirmed" matter) is asked about once a day whatever
 		// its age or state, until that matter is closed (by a confirmation that applies, or attend).
 		"OR (o.provider_ref IS NOT NULL AND COALESCE(o.checked,0)<=? AND EXISTS (SELECT 1 FROM store_attention a WHERE a.order_id=o.id AND a.kind='unconfirmed' AND a.state='open')) "+
-		"ORDER BY COALESCE(o.checked,0),o.created", now-600, now-86400, now, now-86400, now-RecheckWindow, now-3600, now-86400, now-RecheckWindow, now-86400)
+		// Fifth round, 2: a dispute still open on an order that is no longer "paid" (its payment went
+		// back, or could not be granted) is asked about daily too, so its end -- which lifts a freeze,
+		// or keeps it -- is always seen, whatever the order's age.
+		"OR (o.state IN ('mismatch','refunded') AND COALESCE(o.checked,0)<=? AND EXISTS (SELECT 1 FROM store_payments p WHERE p.order_id=o.id AND p.disputed=1 AND p.dispute_status NOT IN ('','won','lost','warning_closed','prevented'))) "+
+		"ORDER BY COALESCE(o.checked,0),o.created", now-600, now-86400, now, now-86400, now-RecheckWindow, now-3600, now-86400, now-RecheckWindow, now-86400, now-86400)
 	if err != nil {
 		return nil, err
 	}

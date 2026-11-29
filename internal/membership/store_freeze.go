@@ -51,18 +51,19 @@ type Freeze struct {
 	Reason     string
 	OrderID    string // the order whose dispute made it ("" for the operator's)
 	At         int64
+	LostNoted  int64 // when the system noted that a dispute it answers was lost (0: not yet)
 	// Open and Lost count the disputes it answers that are still open, and that were lost.
 	Open, Lost int
 }
 
-const freezeColumns = "f.id,f.member_id,COALESCE((SELECT email FROM members m WHERE m.id=f.member_id),''),f.by_operator,f.actor,f.reason,COALESCE(f.order_id,''),f.at," +
+const freezeColumns = "f.id,f.member_id,COALESCE((SELECT email FROM members m WHERE m.id=f.member_id),''),f.by_operator,f.actor,f.reason,COALESCE(f.order_id,''),f.at,COALESCE(f.lost_noted,0)," +
 	"(SELECT COUNT(*) FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id WHERE fd.freeze_id=f.id AND d.status NOT IN " + closedDisputes + ")," +
 	"(SELECT COUNT(*) FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id WHERE fd.freeze_id=f.id AND d.status='lost')"
 
 func scanFreeze(scan func(...any) error) (Freeze, error) {
 	var f Freeze
 	var byOperator int
-	err := scan(&f.ID, &f.Member, &f.Email, &byOperator, &f.Actor, &f.Reason, &f.OrderID, &f.At, &f.Open, &f.Lost)
+	err := scan(&f.ID, &f.Member, &f.Email, &byOperator, &f.Actor, &f.Reason, &f.OrderID, &f.At, &f.LostNoted, &f.Open, &f.Lost)
 	f.ByOperator = byOperator == 1
 	return f, err
 }
@@ -161,21 +162,23 @@ func (s *Service) disputeFreeze(ctx context.Context, tx *sql.Tx, o *Order, provi
 	if err != nil {
 		return err
 	}
-	var open []string
+	// open: the disputes that freeze; answer: those an open freeze answers -- the open ones and the
+	// lost ones (a dispute lost in part while another is open keeps the member frozen when the other
+	// closes).
+	var open, answer []string
 	status := ""
 	for _, d := range fact.Disputes {
-		if !payment.DisputeOpen(d.Status) {
-			continue
-		}
-		open = append(open, d.ID)
-		if status == "" {
-			status = d.Status
+		switch {
+		case payment.DisputeOpen(d.Status):
+			open, answer = append(open, d.ID), append(answer, d.ID)
+			if status == "" {
+				status = d.Status
+			}
+		case d.Status == "lost":
+			answer = append(answer, d.ID)
 		}
 	}
-	if len(open) == 0 {
-		return nil
-	}
-	if f == nil {
+	if f == nil && len(open) > 0 {
 		result, err := tx.ExecContext(ctx, "INSERT INTO store_freezes(member_id,by_operator,actor,reason,order_id,at) VALUES(?,0,?,?,?,?)", o.Member, actor, FreezeDisputed, o.ID, now)
 		if err != nil {
 			return err
@@ -193,14 +196,80 @@ func (s *Service) disputeFreeze(ctx context.Context, tx *sql.Tx, o *Order, provi
 			return err
 		}
 	}
+	if f == nil {
+		return nil // no freeze, and nothing open to freeze on
+	}
 	// The disputes this freeze answers (an open freeze, also the operator's, answers every dispute
-	// that opens while it lasts).
-	for _, id := range open {
+	// of the member that is open or lost while it lasts).
+	for _, id := range answer {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO store_freeze_disputes(freeze_id,provider,dispute_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", f.ID, provider, id); err != nil {
 			return err
 		}
 	}
-	return nil
+	if len(open) > 0 {
+		return nil
+	}
+	if f, err = s.openFreeze(ctx, tx, o.Member); err != nil { // its counts as they are now
+		return err
+	}
+	return s.disputesEnded(ctx, tx, f, actor, now)
+}
+
+// disputesEnded is the end of the disputes a freeze the system made waits for (fifth round, 2).
+// While a dispute of the member is still open the freeze stays. When none is: if none of the
+// disputes it answers was lost (won, withdrawn, closed in our favour), it is lifted by itself in
+// this transaction -- the licences are as they were, their dates unchanged; if one was lost, in full
+// or in part, the member stays frozen (the lost payment's reversal was applied as for any lost
+// dispute, so the records are true if the operator lifts it later). Either way the freeze's matter
+// says so, once, and stays for the operator. The operator's own freeze is never lifted here.
+func (s *Service) disputesEnded(ctx context.Context, tx *sql.Tx, f *Freeze, actor string, now int64) error {
+	if f == nil || f.ByOperator {
+		return nil
+	}
+	var open int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.member_id=? AND d.status NOT IN "+closedDisputes, f.Member).Scan(&open); err != nil {
+		return err
+	}
+	if open > 0 {
+		return nil
+	}
+	since := day(f.At)
+	if f.Lost > 0 {
+		if f.LostNoted != 0 {
+			return nil // said once; the daily confirmation of a lost dispute adds nothing
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lost_noted=? WHERE id=? AND lost_noted IS NULL", now, f.ID); err != nil {
+			return err
+		}
+		if err := s.audit(ctx, tx, actor, "member_stays_frozen", memberActor(f.Member), "frozen by the system", "frozen by the system", "a dispute it waited for was lost"); err != nil {
+			return err
+		}
+		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+since+": "+FreezeDisputed+"; a dispute was lost, and the lost payment's reversal was applied "+
+			"as for any lost dispute (its own matters say what it took); the account stays frozen. You can leave it frozen; lift the freeze "+
+			"(membership unfreeze -operator NAME -email ADDRESS -reason TEXT); or, if you decide so, refund another paid term not used yet "+
+			"(membership refund -operator NAME -order ORDER -reason TEXT)")
+	}
+	result, err := tx.ExecContext(ctx, "UPDATE store_freezes SET lifted=?,lifted_by=?,lift_reason=? WHERE id=? AND lifted IS NULL", now, actor, "every dispute it waited for closed in our favour", f.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return errors.New("membership: the freeze changed meanwhile")
+	}
+	if err := s.audit(ctx, tx, actor, "member_unfrozen", memberActor(f.Member), "frozen by the system", "not frozen", "every dispute it waited for closed in our favour"); err != nil {
+		return err
+	}
+	return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+since+" ("+FreezeDisputed+") and unfrozen by itself on "+day(now)+
+		": every dispute it waited for closed in our favour; the licences are as they were (dates unchanged; their time ran on)")
+}
+
+// freezeMatter says a freeze's news in its matter (the order whose dispute made it): the open entry
+// takes the new words, or the entry opens again if the operator had already attended to it.
+func (s *Service) freezeMatter(ctx context.Context, tx *sql.Tx, f *Freeze, actor, words string) error {
+	if f.OrderID == "" {
+		return nil
+	}
+	return s.openAttention(ctx, tx, f.OrderID, actor, AttentionFrozen, words)
 }
 
 // frozenWords is the operator's matter when the system freezes a member: the order (the matter's
