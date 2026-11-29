@@ -113,20 +113,50 @@ func TestTrialDisputeTakesTheRealShape(t *testing.T) {
 			}
 		}
 	}
-	// Exactly the documented prefix: an id of another shape is still refused.
-	disputes = "dispute-list-open.json"
-	fake.on(http.MethodGet, "/v1/disputes", func(recordedRequest) (int, string) {
-		return 200, strings.Replace(trialAnswer(t, "dispute-list-open.json"), `"id": "du_`, `"id": "dp_`, 1)
-	})
+	// Both prefixes a real dispute carries (second fix round after the review, 4a): du_ (the
+	// current reference, the trial) and dp_ (long-standing accounts); the same object with a dp_ id
+	// is read the same way, in the list and in the dispute's events.
+	prefixed := func(prefix string) string {
+		return strings.Replace(trialAnswer(t, "dispute-list-open.json"), `"id": "du_`, `"id": "`+prefix, 1)
+	}
+	list := prefixed("dp_")
+	fake.on(http.MethodGet, "/v1/disputes", func(recordedRequest) (int, string) { return 200, list })
+	if fact, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected); err != nil || !fact.Disputed || fact.DisputeStatus != "needs_response" {
+		t.Fatalf("a dp_ dispute: %+v %v", fact, err)
+	}
+	if event, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_dp", "charge.dispute.created", firstOfList(t, list)), true); err != nil ||
+		event.Kind != EventDispute || !strings.HasPrefix(event.Dispute, "dp_") || event.Reference != trialDisputeIntent {
+		t.Fatalf("a dp_ dispute event: %+v %v", event, err)
+	}
+	// Any other shape is not a dispute's: refused in the list; in a verified event it is a
+	// notification we do not read (4b), never a forgery, and what could be read is kept.
+	list = prefixed("dq_")
 	if _, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected); !errors.Is(err, ErrUnexpectedState) {
-		t.Fatalf("a dp_ dispute: %v", err)
+		t.Fatalf("a dq_ dispute: %v", err)
 	}
-	other := strings.Replace(firstOfList(t, trialAnswer(t, "dispute-list-open.json")), `"id": "du_`, `"id": "dp_`, 1)
-	if !strings.Contains(other, `"id": "dp_`) {
-		t.Fatal("the dispute's id was not replaced")
+	event, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_dq", "charge.dispute.created", firstOfList(t, list)), true)
+	if !errors.Is(err, ErrUnreadableNotification) || errors.Is(err, ErrInvalidNotification) || event.EventID != "evt_trial1_dq" ||
+		event.PaymentIntent != trialDisputeIntent || event.Charge != trialDisputeCharge || event.Kind != EventIgnored {
+		t.Fatalf("a verified event of another shape: %+v %v", event, err)
 	}
-	if _, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_dp", "charge.dispute.created", other), true); !errors.Is(err, ErrInvalidNotification) {
-		t.Fatalf("a dp_ dispute event: %v", err)
+	// The same body unsigned is what it always was: a notification that does not verify.
+	if _, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_dq", "charge.dispute.created", firstOfList(t, list)), false); !errors.Is(err, ErrInvalidNotification) {
+		t.Fatalf("an unsigned event of another shape: %v", err)
+	}
+	// Every other verified shape the adapter refuses is read the same way (an id of another shape).
+	for kind, object := range map[string]string{
+		"checkout.session.completed":    `{"id":"xx_1","payment_intent":"` + trialDisputeIntent + `"}`,
+		"invoice.paid":                  `{"id":"xx_1"}`,
+		"refund.updated":                `{"id":"xx_1","payment_intent":"` + trialDisputeIntent + `","charge":"` + trialDisputeCharge + `"}`,
+		"charge.refunded":               `{"payment_intent":"` + trialDisputeIntent + `"}`,
+		"customer.subscription.updated": `{"id":"xx_1"}`,
+	} {
+		if _, err := stripeNotification(t, provider, trialEvent(t, "evt_trial1_shape", kind, object), true); !errors.Is(err, ErrUnreadableNotification) {
+			t.Fatalf("%s of another shape: %v", kind, err)
+		}
+	}
+	if _, err := stripeNotification(t, provider, `{"id":"","type":""}`, true); !errors.Is(err, ErrUnreadableNotification) {
+		t.Fatalf("a verified body with no event: %v", err)
 	}
 }
 

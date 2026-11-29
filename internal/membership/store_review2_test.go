@@ -336,3 +336,69 @@ func TestAMovedTermLeavesItsOwnTrace(t *testing.T) {
 		t.Fatalf("an order that did not move: %s", page)
 	}
 }
+
+// 4. A dispute the provider really tells us about is never dropped as if it were a forgery. (a)
+// A dispute whose id is dp_ (long-standing accounts) is read like a du_ one, through the webhook
+// route too. (b) A VERIFIED event whose object has a shape the adapter does not read is not "a
+// notification that does not verify": it gets its own log line (no ids, no body), its order goes
+// to the operator, and the route answers 200 without recording the event, so the provider stops
+// re-sending a body that cannot read any better and a later "Resend" is still processed. Before
+// the fix both were answered 400 with the forgery's log line, and nothing reached the operator.
+func TestAVerifiedDisputeIsNeverDroppedAsAForgery(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, _ = site.paidThroughThePage()
+	session := "cs_test_1"
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	shaped := func(prefix string) string {
+		return strings.Replace(trialAnswer(t, "dispute-list-open.json", session), `"id": "du_`, `"id": "`+prefix, 1)
+	}
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed = true
+	site.stripe.sessions[session].disputeList = shaped("dp_")
+	site.stripe.mu.Unlock()
+	// (a) dp_: accepted, recorded, the operator sees the open dispute.
+	if status, body := site.event(trialDisputeEvent(t, "evt_review2_dp", "charge.dispute.created", shaped("dp_")), site.webhook); status != 200 {
+		t.Fatalf("a dp_ dispute's event: %d %s", status, body)
+	}
+	if seen, _ := site.s.EventSeen("stripe", "evt_review2_dp"); !seen {
+		t.Fatal("the dp_ dispute's event was not recorded")
+	}
+	attention := must(site.s.AttentionOrders())
+	if len(attention) != 1 || attention[0].Order.ID != order.ID || attention[0].Kind != AttentionDispute {
+		t.Fatalf("the operator is not shown the dp_ dispute: %+v", attention)
+	}
+	// (b) a verified event of another shape.
+	site.mu.Lock()
+	logged := len(site.logged)
+	site.mu.Unlock()
+	if status, body := site.event(trialDisputeEvent(t, "evt_review2_dq", "charge.dispute.updated", shaped("dq_")), site.webhook); status != 200 || body != `{"received":true}` {
+		t.Fatalf("a verified event of another shape: %d %s", status, body)
+	}
+	if seen, _ := site.s.EventSeen("stripe", "evt_review2_dq"); seen {
+		t.Fatal("an event we could not read was recorded as handled")
+	}
+	found := false
+	for _, a := range must(site.s.AttentionOrders()) {
+		found = found || (a.Order.ID == order.ID && a.Kind == AttentionUnconfirmed && a.Detail == "a verified notification in a shape we do not read")
+	}
+	if !found {
+		t.Fatalf("not listed for the operator: %+v", must(site.s.AttentionOrders()))
+	}
+	site.mu.Lock()
+	lines := append([]string(nil), site.logged[logged:]...)
+	site.mu.Unlock()
+	if len(lines) != 1 || !strings.Contains(lines[0], "webhook: a verified notification in a shape we do not read") ||
+		strings.Contains(lines[0], order.ID) || strings.Contains(lines[0], "dq_") || strings.Contains(lines[0], "pi_") || strings.Contains(lines[0], "evt_") {
+		t.Fatalf("the log: %q", lines)
+	}
+	// A forgery is still what it was: 400 and its own line.
+	if status, _ := site.event(trialDisputeEvent(t, "evt_review2_forged", "charge.dispute.updated", shaped("dq_")), "whsec_"+strings.Repeat("0", 32)); status != 400 {
+		t.Fatalf("a forged event: %d", status)
+	}
+	site.mu.Lock()
+	last := site.logged[len(site.logged)-1]
+	site.mu.Unlock()
+	if !strings.Contains(last, "webhook: a notification that does not verify") {
+		t.Fatalf("the forgery's line: %q", last)
+	}
+}

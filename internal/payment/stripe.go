@@ -462,17 +462,20 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 		s.now(), stripeTolerance) {
 		return Event{}, ErrInvalidNotification
 	}
+	// From here the body is Stripe's own (CelikPanel, second fix round after the review, 4b): a
+	// shape this adapter does not read is ErrUnreadableNotification, never a forgery.
 	var event stripeEvent
 	if err := json.Unmarshal(notification.Body, &event); err != nil || event.Type == "" || event.ID == "" {
-		return Event{}, ErrInvalidNotification
+		return Event{Kind: EventIgnored, Provider: StripeCode}, ErrUnreadableNotification
 	}
+	unreadable := func() (Event, error) { return looseEvent(event), ErrUnreadableNotification }
 	ignored := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID, Reference: event.ID}
 	switch event.Type {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
 		"checkout.session.async_payment_failed", "checkout.session.expired":
 		var session stripeSession
 		if json.Unmarshal(event.Data.Object, &session) != nil || !strings.HasPrefix(session.ID, "cs_") {
-			return Event{}, ErrInvalidNotification
+			return unreadable()
 		}
 		license := session.license()
 		if license == "" {
@@ -492,7 +495,7 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 	case "invoice.paid", "invoice.payment_failed":
 		var invoice stripeInvoice
 		if json.Unmarshal(event.Data.Object, &invoice) != nil || !strings.HasPrefix(invoice.ID, "in_") {
-			return Event{}, ErrInvalidNotification
+			return unreadable()
 		}
 		subscription, metadata := invoice.subscription()
 		if metadata["license_id"] == "" && subscription == "" {
@@ -509,7 +512,7 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 			Charge        string `json:"charge"`
 		}
 		if json.Unmarshal(event.Data.Object, &object) != nil || object.ID == "" {
-			return Event{}, ErrInvalidNotification
+			return unreadable()
 		}
 		charge := object.Charge
 		if event.Type == "charge.refunded" {
@@ -528,13 +531,13 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 			PaymentIntent: object.PaymentIntent, Charge: charge}
 		switch {
 		case strings.HasPrefix(event.Type, "charge.dispute."):
-			if !strings.HasPrefix(object.ID, stripeDisputePrefix) {
-				return Event{}, ErrInvalidNotification
+			if !isDisputeID(object.ID) {
+				return unreadable()
 			}
 			out.Kind, out.Dispute = EventDispute, object.ID
 		case strings.HasPrefix(event.Type, "refund."):
 			if !strings.HasPrefix(object.ID, "re_") {
-				return Event{}, ErrInvalidNotification
+				return unreadable()
 			}
 			out.Refund = object.ID
 		}
@@ -546,7 +549,7 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 			Metadata map[string]string `json:"metadata"`
 		}
 		if json.Unmarshal(event.Data.Object, &subscription) != nil || !strings.HasPrefix(subscription.ID, "sub_") {
-			return Event{}, ErrInvalidNotification
+			return unreadable()
 		}
 		if subscription.Metadata["license_id"] == "" {
 			return ignored, nil
@@ -555,6 +558,45 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 			Subscription: subscription.ID, LicenseID: subscription.Metadata["license_id"], Order: subscription.Metadata["order"]}, nil
 	}
 	return ignored, nil
+}
+
+// looseEvent is what a verified event in a shape this adapter does not read safely says: its id,
+// and the order, licence, PaymentIntent and charge when each has our shape (CelikPanel, second
+// fix round after the review, 4b). The store uses it only to find an order to list for the
+// operator; nothing is applied from it.
+func looseEvent(event stripeEvent) Event {
+	out := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID}
+	var object struct {
+		ID                string            `json:"id"`
+		PaymentIntent     json.RawMessage   `json:"payment_intent"`
+		Charge            json.RawMessage   `json:"charge"`
+		ClientReferenceID string            `json:"client_reference_id"`
+		Metadata          map[string]string `json:"metadata"`
+	}
+	if json.Unmarshal(event.Data.Object, &object) != nil {
+		return out
+	}
+	if intent := expandableID(object.PaymentIntent); strings.HasPrefix(intent, "pi_") {
+		out.PaymentIntent = intent
+	}
+	charge := expandableID(object.Charge)
+	if event.Type == "charge.refunded" {
+		charge = object.ID
+	}
+	if strings.HasPrefix(charge, "ch_") || strings.HasPrefix(charge, "py_") {
+		out.Charge = charge
+	}
+	order := object.ClientReferenceID
+	if order == "" {
+		order = object.Metadata["order"]
+	}
+	if LicenseFromReference(order) != "" {
+		out.Order = order
+	}
+	if licensePattern.MatchString(object.Metadata["license_id"]) {
+		out.LicenseID = object.Metadata["license_id"]
+	}
+	return out
 }
 
 // operationKey is the part of an idempotency key the store supplies: letters, digits, "-" and "_".
@@ -888,11 +930,17 @@ func (s *Stripe) intentState(ctx context.Context, config Config, intent stripePa
 	return s.withDispute(ctx, config, charge, state)
 }
 
-// stripeDisputePrefix is the prefix of a dispute's id. CelikPanel (fix round after the first
-// test-mode trial, 29 November 2026): Stripe's API reference ("The Dispute object", "List all
-// disputes", read that day) shows only du_ ids, and the trial's real dispute was du_; the dp_ this
-// adapter used to require is in no current page, so every real dispute was refused.
-const stripeDisputePrefix = "du_"
+// isDisputeID says whether an id has the shape of a dispute's id: du_ or dp_, nothing else
+// checked about the rest (as for every other id here). CelikPanel: the fix round after the first
+// test-mode trial (29 November 2026) found du_ -- Stripe's current API reference ("The Dispute
+// object", "List all disputes") shows only du_, and the trial's real dispute was du_ -- while the
+// adapter required dp_. The second fix round after the review keeps dp_ as well: disputes of
+// long-standing accounts carry it, Stripe's own SDKs still use dp_ in their dispute tests
+// (stripe-go dispute/client_test.go), and no public page says dp_ ids no longer exist, so a real
+// dispute is never refused for its prefix.
+func isDisputeID(id string) bool {
+	return strings.HasPrefix(id, "du_") || strings.HasPrefix(id, "dp_")
+}
 
 // withDispute reads a disputed charge's dispute: its status decides (S2 review, 1). A lost
 // dispute is money taken back, applied like a refund; an open or won one changes nothing.
@@ -910,7 +958,7 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 	if err := s.call(ctx, config, http.MethodGet, "/v1/disputes", url.Values{"charge": {charge.ID}, "limit": {"1"}}, "", &list); err != nil {
 		return orderState{}, err
 	}
-	if len(list.Data) == 0 || !strings.HasPrefix(list.Data[0].ID, stripeDisputePrefix) {
+	if len(list.Data) == 0 || !isDisputeID(list.Data[0].ID) {
 		return orderState{}, ErrUnexpectedState
 	}
 	state.disputeStatus = list.Data[0].Status

@@ -313,6 +313,24 @@ func (x *exchange) webhook(service *Service, config Config, ip string, get phpVa
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	event, err := provider.ParseNotification(ctx, config.PaymentCredentials, payment.Notification{Headers: x.r.Header, Body: raw})
+	if errors.Is(err, payment.ErrUnreadableNotification) {
+		// The provider really sent it, in a shape we do not read (second fix round after the
+		// review, 4b). Its own line (no ids, no body); its order, when one can be found, goes to
+		// the operator, and reconciliation keeps asking the provider about that order. The answer
+		// is 200 and the event is not recorded: a non-2xx only makes the provider send the same
+		// body again (Stripe: for up to three days in live mode, three times over a few hours in a
+		// sandbox), which cannot read any better, and shows the endpoint as failing; not recording
+		// it lets a "Resend" after a fix be processed.
+		x.h.log("webhook: a verified notification in a shape we do not read; the operator looks at it")
+		if order, ferr := service.findOrder(code, event); ferr == nil {
+			if aerr := service.atomic(func(tx *sql.Tx) error {
+				return service.openAttention(context.Background(), tx, order.ID, "provider:"+code, AttentionUnconfirmed, "a verified notification in a shape we do not read")
+			}); aerr != nil {
+				return aerr
+			}
+		}
+		return answer(http.StatusOK, `{"received":true}`)
+	}
 	if err != nil {
 		x.h.log("webhook: a notification that does not verify")
 		return answer(http.StatusBadRequest, `{"error":"invalid_notification"}`)

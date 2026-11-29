@@ -96,6 +96,13 @@ var (
 	ErrPeriodNotYearly = errors.New("payment: a licence is paid for a year")
 	// ErrInvalidNotification: the notification did not verify or did not parse.
 	ErrInvalidNotification = errors.New("payment: the notification is not valid")
+	// CelikPanel (second fix round after the review of #361, 4b): ErrUnreadableNotification: the
+	// notification VERIFIED -- the provider sent it -- but its object has a shape this adapter does
+	// not read (an id of another shape). The Event returned with it holds only what could be read
+	// safely (the event id, and the order, PaymentIntent and charge when their ids have our
+	// shapes), so the store can list the order for the operator. Sending it again does not change
+	// it.
+	ErrUnreadableNotification = errors.New("payment: a verified notification in a shape this adapter does not read")
 	// ErrNotSupported: the provider has no such operation.
 	ErrNotSupported = errors.New("payment: the provider does not support this")
 	// ErrNotConfigured: the provider's credentials are missing or incomplete.
