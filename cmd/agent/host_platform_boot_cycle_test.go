@@ -96,12 +96,17 @@ func TestHostPlatformNamesTheBootCycleWhileTheHostIsStarting(t *testing.T) {
 	if err := (&Agent{}).HostPlatform(&transport.Empty{}, &reply); err == nil || strings.Contains(err.Error(), transport.HostBootCycleMarker) {
 		t.Fatalf("the refusal without a cycle: %v", err)
 	}
-	// Any other refusal does not read the journal.
-	reads := journalReads
-	detectHostPlatform = func() (hostplatform.Profile, error) {
-		return hostplatform.Profile{}, errors.New("read /etc/os-release: no such file")
-	}
-	if err := (&Agent{}).HostPlatform(&transport.Empty{}, &reply); err == nil || journalReads != reads {
-		t.Fatalf("another refusal: %v (journal reads %d)", err, journalReads-reads)
+	// Any other refusal does not read the journal (fix round: neither the
+	// other "not yet" states, stopping and a probe that timed out).
+	for _, other := range []error{
+		errors.New("read /etc/os-release: no such file"),
+		fmt.Errorf("systemd is not ready: %w", fmt.Errorf("systemd state %q exited with status 1: %w", "stopping", hostplatform.ErrStillStarting)),
+		fmt.Errorf("systemd is not ready: %w", fmt.Errorf("systemd readiness probe timed out: context deadline exceeded: %w", hostplatform.ErrStillStarting)),
+	} {
+		reads := journalReads
+		detectHostPlatform = func() (hostplatform.Profile, error) { return hostplatform.Profile{}, other }
+		if err := (&Agent{}).HostPlatform(&transport.Empty{}, &reply); err == nil || journalReads != reads || strings.Contains(err.Error(), transport.HostBootCycleMarker) {
+			t.Fatalf("another refusal: %v (journal reads %d)", err, journalReads-reads)
+		}
 	}
 }

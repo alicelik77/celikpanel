@@ -30,7 +30,10 @@ func (a *Agent) HostPlatform(_ *transport.Empty, reply *transport.HostPlatformRe
 		// systemd broke an ordering cycle says which start jobs it deleted,
 		// so the panel's refusal can name the cause and the one command that
 		// lets the boot finish. Read only; the refusal itself is unchanged.
-		if hostplatform.StillStarting(err) {
+		// Fix round (review finding 3): only while systemd reports the boot
+		// states themselves (starting, initializing), not while it is
+		// stopping or its probe timed out, which are tagged "not yet" too.
+		if hostplatform.StillStarting(err) && hostBootStateRefusal(err.Error()) {
 			if units := hostBootCycleUnits(); len(units) > 0 {
 				return fmt.Errorf("%w; %s %s", err, transport.HostBootCycleMarker, strings.Join(units, " "))
 			}
@@ -46,6 +49,12 @@ func (a *Agent) HostPlatform(_ *transport.Empty, reply *transport.HostPlatformRe
 		Architecture:   profile.Arch,
 	}
 	return nil
+}
+
+// hostBootStateRefusal: the refusal names systemd's boot states
+// (hostplatform's "systemd state %q exited with status %d").
+func hostBootStateRefusal(message string) bool {
+	return strings.Contains(message, `systemd state "starting"`) || strings.Contains(message, `systemd state "initializing"`)
 }
 
 // hostBootCycleUnits reads this boot's journal for the start jobs systemd

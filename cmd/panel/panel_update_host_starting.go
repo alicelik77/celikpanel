@@ -47,13 +47,14 @@ var panelUpdateBootCycleUnit = regexp.MustCompile(`^[A-Za-z0-9:_.@-]{1,200}\.(se
 // still reports the server as starting, and the start jobs the Agent found
 // deleted to break an ordering cycle at this boot (at most four).
 func panelUpdateHostStarting(err error) (bool, []string) {
-	if err == nil || !errors.Is(err, errAgentRPCPlatformIdentityUnavailable) {
+	// Only the boot states (starting, initializing: hostStillStartingError,
+	// the classifier every other change uses); systemd "stopping",
+	// "maintenance" and a refused /run/systemd/private (a tamper signal) keep
+	// the answer they had before alpha.151 (fix round, review finding 3).
+	if err == nil || !errors.Is(err, errAgentRPCPlatformIdentityUnavailable) || !hostStillStartingError(err) {
 		return false, nil
 	}
 	message := err.Error()
-	if !strings.Contains(message, "systemd is not ready") {
-		return false, nil
-	}
 	_, after, found := strings.Cut(message, transport.HostBootCycleMarker)
 	if !found {
 		return true, nil

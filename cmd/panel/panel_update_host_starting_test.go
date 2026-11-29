@@ -88,13 +88,26 @@ func TestTheUpdateCheckSaysTheServerHasNotFinishedStarting(t *testing.T) {
 			}
 		})
 	}
-	// Any other refusal of the host keeps the earlier answer.
-	panel, _ := startingHostPanel(t, "detect host platform: read /etc/os-release: no such file or directory")
-	recorder := httptest.NewRecorder()
-	panel.handlePanelUpdateCheck(recorder, systemUpdateRequest(http.MethodGet, panelUpdateCheckPath, "", roleAdmin))
-	var body map[string]any
-	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-	if recorder.Code != http.StatusServiceUnavailable || body["code"] != "PANEL_UPDATE_UNAVAILABLE" || body["reason"] != nil {
-		t.Fatalf("another refusal: %d %s", recorder.Code, recorder.Body.String())
+	// Any other refusal of the host keeps the earlier answer (fix round,
+	// review finding 3: also every other "systemd is not ready" refusal -
+	// stopping, maintenance, and the refused /run/systemd/private, a tamper
+	// signal - even when a boot cycle marker follows it).
+	for _, other := range []string{
+		"detect host platform: read /etc/os-release: no such file or directory",
+		`detect host platform: systemd is not ready: systemd state "stopping" exited with status 1; ` + transport.HostBootCycleMarker + " cloud-init-network.service",
+		`detect host platform: systemd is not ready: systemd state "maintenance" exited with status 1`,
+		"detect host platform: systemd is not ready: /run/systemd/private must have exactly one hard link",
+	} {
+		panel, agent := startingHostPanel(t, other)
+		recorder := httptest.NewRecorder()
+		panel.handlePanelUpdateCheck(recorder, systemUpdateRequest(http.MethodGet, panelUpdateCheckPath, "", roleAdmin))
+		var body map[string]any
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		if recorder.Code != http.StatusServiceUnavailable || body["code"] != "PANEL_UPDATE_UNAVAILABLE" || body["reason"] != nil || body["vars"] != nil {
+			t.Fatalf("another refusal (%s): %d %s", other, recorder.Code, recorder.Body.String())
+		}
+		if agent.checkCalls != 0 || agent.startCalls != 0 {
+			t.Fatalf("the Agent was asked to check (%d) or start (%d)", agent.checkCalls, agent.startCalls)
+		}
 	}
 }
