@@ -46,6 +46,9 @@ type DBReport struct {
 	// mismatch count "for the operator" while the list held partial refunds and unconfirmed
 	// payments.
 	ForOperator int
+	// UsedTimeReversed: of those, the open matters of time that was used and whose payment went
+	// back while a later paid year stood (third fix round after the review, 1).
+	UsedTimeReversed int
 	// StoreIssued: licences the store issued for an account that pays (a trial, or one awaiting
 	// its first year); the PHP service's free renewal would give each a free year.
 	StoreIssued              int
@@ -93,6 +96,9 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 		if r.StoreVersion >= 2 { // the attention list exists from store version 2
 			if err := db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM store_attention WHERE state='open')+"+
 				"(SELECT COUNT(*) FROM store_refunds WHERE state IN ('requested','sent') AND updated<?)", now-86400).Scan(&r.ForOperator); err != nil {
+				return r, err
+			}
+			if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_attention WHERE state='open' AND kind=?", AttentionUsedReversed).Scan(&r.UsedTimeReversed); err != nil {
 				return r, err
 			}
 		}
@@ -210,6 +216,9 @@ func (r DBReport) Print(w io.Writer) {
 	} else {
 		fmt.Fprintf(w, "store: version %d; orders %d (paid %d, not matched %d); matters open for the operator %d (membership orders -attention lists them); licences revoked by a refund %d; licences issued to be paid for %d\n",
 			r.StoreVersion, r.Orders, r.OrdersPaid, r.OrdersMismatch, r.ForOperator, r.Revoked, r.StoreIssued)
+		if r.UsedTimeReversed > 0 {
+			fmt.Fprintf(w, "of those matters, payments that went back after their time had been used (that time was not taken back; the licences run on): %d\n", r.UsedTimeReversed)
+		}
 		if r.PHPMustNotServe() {
 			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark, and its free renewal would give a year to a licence that must be paid for")
 		}

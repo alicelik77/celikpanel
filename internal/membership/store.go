@@ -927,12 +927,16 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 		case payment.OutcomePartlyRefunded:
 			return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, strconv.FormatInt(fact.RefundedMinor, 10)+" of "+strconv.FormatInt(fact.PaidMinor, 10)+" given back at the provider")
 		case payment.OutcomeReversed:
-			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, "dispute lost: the time this payment gave was taken back"); err != nil {
+			// The dispute's matter closes with what was really taken (third fix round after the
+			// review, 1b): with a later paid year standing, that may be part of its term or nothing.
+			took, err := s.completeRefund(ctx, tx, &o, actor, now, WhyDisputeLost)
+			if err != nil {
 				return err
 			}
-			return s.completeRefund(ctx, tx, &o, actor, now, "dispute lost")
+			return s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, WhyDisputeLost+": "+took)
 		default: // refunded in full
-			return s.completeRefund(ctx, tx, &o, actor, now, "refunded at the provider")
+			_, err := s.completeRefund(ctx, tx, &o, actor, now, WhyRefunded)
+			return err
 		}
 	})
 	return out, err
@@ -1053,7 +1057,33 @@ const (
 	AttentionDispute     = "dispute"     // an open dispute (detail: its status)
 	AttentionRefund      = "refund"      // the operator's refund got a final answer
 	AttentionUnconfirmed = "unconfirmed" // reconciliation could not confirm it (not "unreachable")
+	// AttentionUsedReversed (third fix round after the review, 1): a payment went back while a
+	// later paid year stood, and part or all of its term had already been used; that used time
+	// was not taken back (it cannot be) and the licence runs on. Open until the operator's
+	// `attend`: nothing applied or settled closes it.
+	AttentionUsedReversed = "used_time_reversed"
 )
+
+// Why a payment went back (the order's log, the revocation's reason).
+const (
+	WhyRefunded    = "refunded at the provider"
+	WhyDisputeLost = "dispute lost"
+)
+
+// daysOf says a span of seconds in days for the operator's words.
+func daysOf(seconds int64) string {
+	switch {
+	case seconds <= 0:
+		return "0 days"
+	case seconds < 86400:
+		return "less than a day"
+	case seconds == 86400:
+		return "1 day"
+	case seconds%86400 == 0:
+		return strconv.FormatInt(seconds/86400, 10) + " days"
+	}
+	return "about " + strconv.FormatInt((seconds+43200)/86400, 10) + " days"
+}
 
 // openAttention opens (or refreshes the detail of) an order's entry of this kind.
 func (s *Service) openAttention(ctx context.Context, tx *sql.Tx, orderID, actor, kind, detail string) error {
@@ -1097,31 +1127,34 @@ func (s *Service) closeAttention(ctx context.Context, tx *sql.Tx, orderID, actor
 // that clears the binding and raises the generation, its end set to now at the latest (so the
 // PHP service, which does not read "revoked", also refuses it), with the end it had kept for
 // `reinstate`. A payment that was never granted (a mismatch) is settled; nothing to undo.
-func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, actor string, now int64, why string) error {
+// took says in plain words what was really taken (third fix round after the review, 1b): the
+// dispute's matter closes with it.
+func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, actor string, now int64, why string) (took string, err error) {
 	if o.State == OrderRefunded {
-		return nil
+		return "it had already gone back; nothing more was taken", nil
 	}
 	if o.State == OrderMismatch {
 		for _, kind := range []string{AttentionMismatch, AttentionNotGranted} {
 			if err := s.closeAttention(ctx, tx, o.ID, actor, kind, Settled+why); err != nil {
-				return err
+				return "", err
 			}
 		}
-		return s.audit(ctx, tx, actor, "settled", o.ID, o.State, why, "the payment went back at the provider; nothing was granted")
+		return "nothing had been granted, so nothing was taken", s.audit(ctx, tx, actor, "settled", o.ID, o.State, why, "the payment went back at the provider; nothing was granted")
 	}
+	took = "nothing had been granted, so nothing was taken"
 	if o.State == OrderPaid {
 		var expires int64
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(expires,0) FROM licenses WHERE id=?", o.LicenseID).Scan(&expires); err != nil {
-			return err
+			return "", err
 		}
 		var later int
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=?",
 			o.LicenseID, o.ID, o.GrantedTo).Scan(&later); err != nil {
-			return err
+			return "", err
 		}
 		if later > 0 {
-			if err := s.takeBackUnused(ctx, tx, o, actor, expires, now, why); err != nil {
-				return err
+			if took, err = s.takeBackUnused(ctx, tx, o, actor, expires, now, why); err != nil {
+				return "", err
 			}
 		} else {
 			// No later paid year stands: exactly as before this round (the only year, a year bought
@@ -1132,27 +1165,32 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 				back = o.PreviousExpires // nothing changed since: exactly what it was
 			}
 			if back > now {
+				took = "its whole term (" + daysOf(o.GrantedTo-o.GrantedFrom) + ") was taken back"
 				if _, err := tx.ExecContext(ctx, "UPDATE licenses SET expires=? WHERE id=?", back, o.LicenseID); err != nil {
-					return err
+					return "", err
 				}
-				if err := s.audit(ctx, tx, actor, "year_taken_back", o.LicenseID, strconv.FormatInt(expires, 10), strconv.FormatInt(back, 10), "order "+o.ID+": "+why); err != nil {
-					return err
+				if err := s.audit(ctx, tx, actor, "year_taken_back", o.LicenseID, strconv.FormatInt(expires, 10), strconv.FormatInt(back, 10), "order "+o.ID+": "+why+": "+took); err != nil {
+					return "", err
 				}
-			} else if err := s.revoke(ctx, tx, o, actor, expires, now, why); err != nil {
-				return err
+			} else {
+				took = "without its term no bought time remained after now, so the licence was ended (revoked)"
+				if err := s.revoke(ctx, tx, o, actor, expires, now, why, took); err != nil {
+					return "", err
+				}
 			}
 		}
 	}
-	// The order's other matters are settled with it (S2 third look, F9).
+	// The order's other matters are settled with it (S2 third look, F9). The used-time matter is
+	// not among them: it stays open until the operator's attend.
 	for _, kind := range []string{AttentionPartRefund, AttentionRefund} {
 		if err := s.closeAttention(ctx, tx, o.ID, actor, kind, Settled+why); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE store_refunds SET state='done',outcome='refunded',updated=? WHERE order_id=? AND state IN ('requested','sent')", now, o.ID); err != nil {
-		return err
+		return "", err
 	}
-	return s.moveOrder(ctx, tx, o, OrderRefunded, actor, why)
+	return took, s.moveOrder(ctx, tx, o, OrderRefunded, actor, why)
 }
 
 // takeBackUnused applies a payment that went back while a LATER paid year of the same licence
@@ -1163,7 +1201,12 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 // over. The later paid years move back by exactly that and keep their length, and the licence's
 // end moves back with them. A standing later year always lies after now, so the licence goes on;
 // only if nothing bought were left after now would it end (revoked, as always).
-func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, actor string, expires, now int64, why string) error {
+//
+// Time that was used and whose payment went back is money the operator lost unseen (third fix
+// round after the review, 1): whenever the going back takes less than the payment's whole term
+// and the licence goes on, a matter of its own kind (AttentionUsedReversed) opens in the same
+// transaction and stays open until the operator's `attend`.
+func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, actor string, expires, now int64, why string) (string, error) {
 	start := o.GrantedFrom
 	if now > start {
 		start = now
@@ -1172,22 +1215,47 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	if taken < 0 {
 		taken = 0
 	}
+	whole := o.GrantedTo - o.GrantedFrom
 	back := expires - taken
 	if back <= now {
-		return s.revoke(ctx, tx, o, actor, expires, now, why)
+		took := "no bought time remained after now, so the licence was ended (revoked)"
+		return took, s.revoke(ctx, tx, o, actor, expires, now, why, took)
+	}
+	took := daysOf(taken) + " not used yet of its term of " + daysOf(whole) + " were taken back"
+	switch {
+	case taken == 0:
+		took = "nothing was taken back: its term of " + daysOf(whole) + " had already been used"
+	case taken < whole:
+		took += "; " + daysOf(whole-taken) + " already used were not"
 	}
 	// What this payment's going back took, on the order itself (its page says it).
-	if err := s.audit(ctx, tx, actor, TimeTakenBack, o.ID, strconv.FormatInt(o.GrantedFrom, 10)+"-"+strconv.FormatInt(o.GrantedTo, 10), strconv.FormatInt(taken, 10), why); err != nil {
-		return err
+	if err := s.audit(ctx, tx, actor, TimeTakenBack, o.ID, strconv.FormatInt(o.GrantedFrom, 10)+"-"+strconv.FormatInt(o.GrantedTo, 10), strconv.FormatInt(taken, 10), why+": "+took); err != nil {
+		return "", err
+	}
+	if taken < whole {
+		// How many payments of this licence have gone back so far, this one included.
+		var gone int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='refunded'", o.LicenseID, o.ID).Scan(&gone); err != nil {
+			return "", err
+		}
+		cause := "refunded"
+		if why == WhyDisputeLost {
+			cause = "dispute lost"
+		}
+		detail := "its payment went back (" + cause + ") after " + daysOf(whole-taken) + " of its term of " + daysOf(whole) +
+			" had been used; that used time was not taken back and the licence runs on; payments of this licence gone back so far: " + strconv.Itoa(gone+1)
+		if err := s.openAttention(ctx, tx, o.ID, actor, AttentionUsedReversed, detail); err != nil {
+			return "", err
+		}
 	}
 	if taken == 0 {
-		return nil // its term was over: the licence and the later years are as they were
+		return took, nil // its term was over: the licence and the later years are as they were
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE licenses SET expires=? WHERE id=?", back, o.LicenseID); err != nil {
-		return err
+		return "", err
 	}
-	if err := s.audit(ctx, tx, actor, "year_taken_back", o.LicenseID, strconv.FormatInt(expires, 10), strconv.FormatInt(back, 10), "order "+o.ID+": "+why+" (the part of its term not used yet)"); err != nil {
-		return err
+	if err := s.audit(ctx, tx, actor, "year_taken_back", o.LicenseID, strconv.FormatInt(expires, 10), strconv.FormatInt(back, 10), "order "+o.ID+": "+why+": "+took); err != nil {
+		return "", err
 	}
 	// The later paid years move back by what was taken, so each one's stored term is the time it
 	// now covers (the payments list shows it, and the price lock -- "the price the last paid year
@@ -1197,7 +1265,7 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	rows, err := tx.QueryContext(ctx, "SELECT id,granted_from,granted_to FROM store_orders WHERE license_id=? AND id<>? AND state='paid' AND granted_from>=? ORDER BY granted_from,id",
 		o.LicenseID, o.ID, o.GrantedTo)
 	if err != nil {
-		return err
+		return "", err
 	}
 	type term struct {
 		id       string
@@ -1208,13 +1276,13 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 		var m term
 		if err := rows.Scan(&m.id, &m.from, &m.to); err != nil {
 			rows.Close()
-			return err
+			return "", err
 		}
 		moving = append(moving, m)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return "", err
 	}
 	for _, m := range moving {
 		result, err := tx.ExecContext(ctx, "UPDATE store_orders SET granted_from=granted_from-?,granted_to=granted_to-?,"+
@@ -1222,17 +1290,17 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 			"WHERE id=? AND state='paid' AND granted_from=? AND granted_to=?",
 			taken, taken, o.GrantedTo, taken, now, m.id, m.from, m.to)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if n, _ := result.RowsAffected(); n != 1 {
-			return errors.New("membership: order " + m.id + " changed meanwhile")
+			return "", errors.New("membership: order " + m.id + " changed meanwhile")
 		}
 		if err := s.audit(ctx, tx, actor, TermMoved, m.id, strconv.FormatInt(m.from, 10)+"-"+strconv.FormatInt(m.to, 10),
 			strconv.FormatInt(m.from-taken, 10)+"-"+strconv.FormatInt(m.to-taken, 10), "order "+o.ID+" went back: "+why); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return took, nil
 }
 
 // TermMoved is the audit action on a paid order whose term moved earlier because an earlier
@@ -1256,9 +1324,9 @@ const Settled = "settled: "
 // revoke ends a licence whose remaining time is gone: the binding cleared and the generation
 // raised in one statement (the rule). The append-only history keeps the end it had, the order
 // and the time taken back, and why (a refund or a lost dispute).
-func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string, expiresBefore, now int64, why string) error {
+func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string, expiresBefore, now int64, why, took string) error {
 	mark := "refunded"
-	if why == "dispute lost" {
+	if why == WhyDisputeLost {
 		mark = "dispute_lost"
 	}
 	result, err := tx.ExecContext(ctx, "UPDATE licenses SET revoked=?,revoked_reason=?,server_id=NULL,server_ip=NULL,hostname=NULL,expires=MIN(COALESCE(expires,?),?),generation=generation+1 WHERE id=? AND revoked IS NULL",
@@ -1280,7 +1348,7 @@ func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string
 	if err := event(ctx, tx, now, member, &o.LicenseID, "revoked_"+mark); err != nil {
 		return err
 	}
-	return s.audit(ctx, tx, actor, "licence_revoked", o.LicenseID, strconv.FormatInt(expiresBefore, 10), "revoked", "order "+o.ID+": "+why)
+	return s.audit(ctx, tx, actor, "licence_revoked", o.LicenseID, strconv.FormatInt(expiresBefore, 10), "revoked", "order "+o.ID+": "+why+": "+took)
 }
 
 // ---------------------------------------------------------------------------
