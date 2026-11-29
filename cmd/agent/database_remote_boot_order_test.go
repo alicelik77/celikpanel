@@ -29,6 +29,10 @@ func timerUpgradeHost(t *testing.T, update, systemd string) *fakeNFT {
 	if err := os.WriteFile(databaseRemoteFilterFiles.nftPath, []byte("# the filter as it is loaded\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A loaded filter has its service unit (the status read's lines need it).
+	if err := os.WriteFile(databaseRemoteFilterFiles.unitPath, []byte("# the filter's service\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	oldUpdate, oldSystemd, oldNow := dbRemoteTimerUpdateState, dbRemoteTimerSystemdState, dbRemoteTimerNow
 	dbRemoteTimerUpdateState = func() string { return update }
 	dbRemoteTimerSystemdState = func() string { return systemd }
@@ -561,8 +565,62 @@ func TestRemovingTheLastRuleLeavesAnOwnersTimer(t *testing.T) {
 			if host.loaded {
 				t.Fatal("the filter is still loaded")
 			}
+			// Second fix round (review finding 1): without the filter's
+			// service the timer closes no cycle, so the status read gives no
+			// word the panel shows a line for, for as long as the file stays.
+			if got := timerStatus(t); got != "" {
+				t.Fatalf("status after the last rule's removal %q", got)
+			}
+			if !c.removed && !c.masked {
+				// A rule added again writes the service: the owner's timer
+				// is its line again.
+				if err := writeDatabaseRemoteFilter("/usr/sbin/nft", ports); err != nil {
+					t.Fatal(err)
+				}
+				if readTimer(t) != c.text {
+					t.Fatal("the owner's timer was overwritten")
+				}
+				if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerOwnerChanged {
+					t.Fatalf("status after a rule was added again %q", got)
+				}
+			}
 		})
 	}
+	// The service unit's existence cannot be read: the line rather than
+	// silence.
+	t.Run("the unit cannot be read", func(t *testing.T) {
+		timerUpgradeHost(t, "", "running")
+		writeTimer(t, dbremote.NFTTimerAlpha129+"# mine\n")
+		dir := t.TempDir()
+		databaseRemoteFilterFiles.unitPath = filepath.Join(dir, "closed", "unit.service")
+		if err := os.Mkdir(filepath.Join(dir, "closed"), 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "closed"), 0o755) })
+		if _, err := os.Stat(databaseRemoteFilterFiles.unitPath); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Skipf("the folder can be read by this user (root?): %v", err)
+		}
+		if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerOwnerChanged {
+			t.Fatalf("status %q", got)
+		}
+	})
+	// CelikPanel's earlier text without the unit (its last rule removed by
+	// an earlier release that left it): "earlier", which is no line, even
+	// after an hour.
+	t.Run("the earlier text without the unit", func(t *testing.T) {
+		timerUpgradeHost(t, "update_running", "running")
+		writeTimer(t, dbremote.NFTTimerAlpha129)
+		if err := os.Remove(databaseRemoteFilterFiles.unitPath); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)
+		dbRemoteTimerNow = func() time.Time { return at }
+		_ = timerStatus(t)
+		at = at.Add(2 * time.Hour)
+		if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerEarlier {
+			t.Fatalf("status %q", got)
+		}
+	})
 }
 
 // TestTheOrdinaryWriterCorrectsAnEarlierTimer: a full apply writes the

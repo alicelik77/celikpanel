@@ -321,7 +321,37 @@ func upgradeDatabaseRemoteTimerAttempt(waited time.Duration) (decided bool, wait
 // databaseRemoteFilterTimerState is the status read's word for the timer
 // file (transport.DatabaseRemoteResponse FilterTimer). The caller holds
 // databaseRemoteMu. It reads only.
+//
+// The words the panel shows a line for (owner_changed, uncorrected,
+// unreadable) are answered only while the filter's service unit file exists
+// (second fix round, review finding 1). The cycle runs through that service:
+// it is ordered Before=network-pre.target and the timer Before= the service
+// it starts, so with the timer after sysinit.target the boot's order loops.
+// Without the unit the timer has nothing to start and no edge to the
+// network: it can close no cycle, and nothing of CelikPanel pulls it into a
+// boot (the last rule's removal stopped and disabled it and deleted the
+// unit; an owner's timer file is left where it is). The line would then be
+// false for as long as the file exists, so the word is not given; CelikPanel's
+// earlier text still reads "earlier", which is no line. When the unit's
+// existence itself cannot be read (any error but "does not exist"), the word
+// is given: the line rather than silence. The start-up step is not changed
+// by this.
 func databaseRemoteFilterTimerState() string {
+	word := databaseRemoteFilterTimerWord()
+	switch word {
+	case transport.DatabaseRemoteFilterTimerOwnerChanged, transport.DatabaseRemoteFilterTimerUncorrected, transport.DatabaseRemoteFilterTimerUnreadable:
+		if _, err := os.Stat(databaseRemoteFilterFiles.unitPath); errors.Is(err, os.ErrNotExist) {
+			if word == transport.DatabaseRemoteFilterTimerUncorrected {
+				return transport.DatabaseRemoteFilterTimerEarlier
+			}
+			return ""
+		}
+	}
+	return word
+}
+
+// databaseRemoteFilterTimerWord is the word for the timer file alone.
+func databaseRemoteFilterTimerWord() string {
 	switch class, _ := readDatabaseRemoteTimer(); class {
 	case dbremote.NFTTimerEarlier:
 		resumeDatabaseRemoteTimerUpgrade()
