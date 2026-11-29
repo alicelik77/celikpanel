@@ -468,3 +468,35 @@ func TestADisputeLostForPartIsForTheOperator(t *testing.T) {
 		t.Fatalf("the dispute's matter closed with %q (%v)", reason, err)
 	}
 }
+
+// 7a. A licence that had already lapsed, with two paid years both over, and the earlier one
+// refunded: nothing bought remains, so the licence is ended, but nothing of that year was taken
+// (its term had been used) and the revocation says so (taken_back 0); the order's page says
+// "nothing was taken back; the license has ended". reinstate then gives no time back: the end is
+// what remains, at the earliest now. Before the fix the revocation recorded the whole term as
+// taken back and the page said "the time it bought was taken back".
+func TestALapsedRevocationRecordsWhatWasReallyTaken(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	a, first := site.paidThroughThePage()
+	_, second := site.paidThroughThePage()
+	site.at(second.GrantedTo + 86400)
+	site.refundedAtStripeNow(a)
+	var taken, before int64
+	if err := site.s.DB().QueryRow("SELECT taken_back,expires_before FROM store_revocations WHERE order_id=?", first.ID).Scan(&taken, &before); err != nil || taken != 0 || before != second.GrantedTo {
+		t.Fatalf("the revocation: taken %d, before %s (%v)", taken, moment(before), err)
+	}
+	for lang, want := range map[string]string{
+		"en": "The payment went back to you. The time it paid for had already been used, so nothing was taken back; the license has ended.",
+		"tr": "Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı; lisans sona erdi.",
+	} {
+		if _, _, page := site.page(http.MethodGet, "action=order&id="+first.ID+"&lang="+lang, nil); !strings.Contains(page, want) {
+			t.Fatalf("%s: the order's page: %s", lang, page)
+		}
+	}
+	if err := site.s.Reinstate("operator:test", site.licence.ID, "applied by our fault"); err != nil {
+		t.Fatal(err)
+	}
+	if revoked, _, _ := site.s.LicenceRevocation(site.licence.ID); revoked || site.expires() != site.s.Now() {
+		t.Fatalf("reinstated: revoked %v, ends %s, now %s", revoked, moment(site.expires()), moment(site.s.Now()))
+	}
+}

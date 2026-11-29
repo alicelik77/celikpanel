@@ -1189,7 +1189,7 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 				}
 			} else {
 				took = "without its term no bought time remained after now, so the licence was ended (revoked)"
-				if err := s.revoke(ctx, tx, o, actor, expires, now, why, took); err != nil {
+				if err := s.revoke(ctx, tx, o, actor, expires, now, o.GrantedTo-o.GrantedFrom, why, took); err != nil {
 					return "", err
 				}
 			}
@@ -1214,8 +1214,10 @@ func (s *Service) completeRefund(ctx context.Context, tx *sql.Tx, o *Order, acto
 // already used cannot be given back, so what the payment takes with it is the part of its own
 // term not used yet: from the later of now and its start to its end, nothing once its term is
 // over. The later paid years move back by exactly that and keep their length, and the licence's
-// end moves back with them. A standing later year always lies after now, so the licence goes on;
-// only if nothing bought were left after now would it end (revoked, as always).
+// end moves back with them. The licence goes on while bought time remains after now. A standing
+// later year can itself be over -- the licence lapsed -- and then nothing bought remains: the
+// licence is ended (revoked, as always), and the revocation records what was really taken (third
+// fix round after the review, 7a: nothing, when the term had been used).
 //
 // Time that was used and whose payment went back is money the operator lost unseen (third fix
 // round after the review, 1): whenever the going back takes less than the payment's whole term
@@ -1232,10 +1234,6 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	}
 	whole := o.GrantedTo - o.GrantedFrom
 	back := expires - taken
-	if back <= now {
-		took := "no bought time remained after now, so the licence was ended (revoked)"
-		return took, s.revoke(ctx, tx, o, actor, expires, now, why, took)
-	}
 	took := daysOf(taken) + " not used yet of its term of " + daysOf(whole) + " were taken back"
 	switch {
 	case taken == 0:
@@ -1243,9 +1241,14 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	case taken < whole:
 		took += "; " + daysOf(whole-taken) + " already used were not"
 	}
-	// What this payment's going back took, on the order itself (its page says it).
+	// What this payment's going back took, on the order itself (its page says it), also when the
+	// licence ends with it.
 	if err := s.audit(ctx, tx, actor, TimeTakenBack, o.ID, strconv.FormatInt(o.GrantedFrom, 10)+"-"+strconv.FormatInt(o.GrantedTo, 10), strconv.FormatInt(taken, 10), why+": "+took); err != nil {
 		return "", err
+	}
+	if back <= now {
+		took += "; no bought time remained after now, so the licence was ended (revoked)"
+		return took, s.revoke(ctx, tx, o, actor, expires, now, taken, why, took)
 	}
 	if taken < whole {
 		// How many payments of this licence have gone back so far, this one included.
@@ -1338,8 +1341,9 @@ const Settled = "settled: "
 
 // revoke ends a licence whose remaining time is gone: the binding cleared and the generation
 // raised in one statement (the rule). The append-only history keeps the end it had, the order
-// and the time taken back, and why (a refund or a lost dispute).
-func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string, expiresBefore, now int64, why, took string) error {
+// and the time taken back (taken: what the going back really took, which `reinstate` leaves
+// out), and why (a refund or a lost dispute).
+func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string, expiresBefore, now, taken int64, why, took string) error {
 	mark := "refunded"
 	if why == WhyDisputeLost {
 		mark = "dispute_lost"
@@ -1353,7 +1357,7 @@ func (s *Service) revoke(ctx context.Context, tx *sql.Tx, o *Order, actor string
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO store_revocations(license_id,order_id,at,expires_before,taken_back,reason) VALUES(?,?,?,?,?,?)",
-		o.LicenseID, o.ID, now, expiresBefore, o.GrantedTo-o.GrantedFrom, why); err != nil {
+		o.LicenseID, o.ID, now, expiresBefore, taken, why); err != nil {
 		return err
 	}
 	var member int64
