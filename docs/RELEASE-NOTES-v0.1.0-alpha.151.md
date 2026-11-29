@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.151.tr.md)
 
+> **Published** on 2026-11-29 (UTC): release commit `361442b77`, GitHub pre-release at 09:37:01Z, download portal at about 09:41Z (public check 27/27).
+
 **A correction of an outage and of a security gap at boot, with two
 corrections of the panel's update page.** On servers with remote access to
 their databases, a restart could leave the server half-started, or leave
