@@ -4,9 +4,17 @@ package membership
 // each test fails without its fix.
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/payment"
 )
 
 // 1. The payments list never says "not paid" about money it cannot know about: the member paid
@@ -36,4 +44,238 @@ func TestThePaymentsListNeverSaysNotPaidAboutAPayment(t *testing.T) {
 	if !strings.Contains(page, "Paid.") {
 		t.Fatalf("the order's page does not confirm it: %s", page)
 	}
+}
+
+// at sets the clock of the store (the pages and the test's own service) and of the payment
+// adapter, which checks a checkout's end and a webhook's signature time against its own clock.
+func (site *storeSite) at(now int64) {
+	site.s.clock = func() int64 { return now }
+	site.handler.ServiceClock = func() int64 { return now }
+	site.handler.Payments = payment.NewRegistry(payment.Manual{}, &payment.Stripe{BaseURL: site.stripe.server.URL, Now: func() time.Time { return time.Unix(now, 0) }})
+}
+
+// refundedAtStripeNow is refundedAtStripe with the webhook signed at the store's clock (at).
+func (site *storeSite) refundedAtStripeNow(session string) {
+	site.t.Helper()
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].refunded = site.stripe.sessions[session].amount
+	site.stripe.mu.Unlock()
+	body := trialRefundEvent(site.t, "evt_refund_"+session, session)
+	ts := strconv.FormatInt(site.s.Now(), 10)
+	mac := hmac.New(sha256.New, []byte(site.webhook))
+	mac.Write([]byte(ts + "." + body))
+	request, _ := http.NewRequest(http.MethodPost, site.server.URL+"/account/?action=webhook&provider=stripe", strings.NewReader(body))
+	request.Header.Set("Stripe-Signature", "t="+ts+",v1="+hex.EncodeToString(mac.Sum(nil)))
+	response, err := site.server.Client().Do(request)
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != 200 {
+		site.t.Fatalf("the refund's webhook: %d %s", response.StatusCode, raw)
+	}
+}
+
+// standsAfterRefund checks what every case of point 2 must show after the earlier payment went
+// back while the later one stands: the licence goes on until end, nothing revoked, the later
+// order's term, the price lock at the price the standing year cost, and the pages' words.
+func (site *storeSite) standsAfterRefund(refunded, later Order, end, laterFrom int64, orderWords map[string]string) {
+	t := site.t
+	t.Helper()
+	if revoked, _, _ := site.s.LicenceRevocation(site.licence.ID); revoked {
+		t.Fatal("the licence was revoked although a later paid year stands")
+	}
+	var revocations int
+	if err := site.s.DB().QueryRow("SELECT COUNT(*) FROM store_revocations").Scan(&revocations); err != nil || revocations != 0 {
+		t.Fatalf("revocations: %d %v", revocations, err)
+	}
+	if got := site.expires(); got != end {
+		t.Fatalf("the licence ends %s, want %s", moment(got), moment(end))
+	}
+	if got := must(site.s.GetOrder(refunded.ID)); got.State != OrderRefunded {
+		t.Fatalf("the payment that went back: %s", got.State)
+	}
+	moved := must(site.s.GetOrder(later.ID))
+	if moved.State != OrderPaid || moved.GrantedFrom != laterFrom || moved.GrantedTo != end || moved.GrantedTo-moved.GrantedFrom != later.GrantedTo-later.GrantedFrom {
+		t.Fatalf("the later year's term: %s – %s (was %s – %s), want from %s", moment(moved.GrantedFrom), moment(moved.GrantedTo), moment(later.GrantedFrom), moment(later.GrantedTo), moment(laterFrom))
+	}
+	// The price lock offered afterwards: the price the standing year cost (99.00), not the list
+	// price (129.00), the next year from the licence's end.
+	q := must(site.s.QuoteFor(site.member, site.licence.ID))
+	if q.Kind != KindRenewal || !q.Locked || q.AmountMinor != 9900 || q.From != end {
+		t.Fatalf("the quote afterwards: %+v", q)
+	}
+	_, _, home := site.page(http.MethodGet, "lang=en", nil)
+	if !strings.Contains(home, "payment reversed") || !strings.Contains(home, day(moved.GrantedFrom)+" – "+day(moved.GrantedTo)) ||
+		!strings.Contains(home, "Renew for a year · 99.00 USD") || strings.Contains(home, "has ended") || strings.Contains(home, "Ended on") {
+		t.Fatalf("the home page: %s", home)
+	}
+	for lang, words := range orderWords {
+		_, _, page := site.page(http.MethodGet, "action=order&id="+refunded.ID+"&lang="+lang, nil)
+		if !strings.Contains(page, words) || strings.Contains(page, "has ended") || strings.Contains(page, "sona erdi") {
+			t.Fatalf("%s: the refunded order's page lacks %q: %s", lang, words, page)
+		}
+	}
+}
+
+// 2. A payment going back never ends time that another standing payment bought, and never takes
+// back time already used. The first year was wholly used; it is refunded at the provider while
+// the paid renewal runs: the licence stays, its end is unchanged, nothing is revoked, the
+// renewal's term is unchanged. Before the fix the end went back a whole year into the past and
+// the licence was revoked while the renewal's money stood.
+func TestARefundOfAUsedYearLeavesTheRunningRenewal(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	firstSession, first := site.paidThroughThePage()
+	_, renewal := site.paidThroughThePage()
+	if renewal.Kind != KindRenewal || renewal.GrantedFrom != first.GrantedTo {
+		t.Fatalf("the renewal: %+v", renewal)
+	}
+	if err := site.s.SetPrice("operator:test", "a higher list price", "USD", 12900, site.s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	site.at(renewal.GrantedFrom + 10*86400) // the first year is over; the renewal runs
+	site.refundedAtStripeNow(firstSession)
+	site.standsAfterRefund(first, renewal, renewal.GrantedTo, renewal.GrantedFrom, map[string]string{
+		"en": "The payment went back to you. The time it paid for had already been used, so nothing was taken back; your license runs until " + day(renewal.GrantedTo) + ".",
+		"tr": "Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı; lisansınız " + day(renewal.GrantedTo) + " tarihine kadar geçerli.",
+	})
+}
+
+// 2. The first year refunded half-way with a renewal bought: the half not used yet goes, the
+// renewal follows from now and keeps its length. Before the fix the whole year went: the renewal
+// was moved to start at the first year's start, half a year in the past.
+func TestARefundHalfWayTakesOnlyTheUnusedHalf(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	firstSession, first := site.paidThroughThePage()
+	_, renewal := site.paidThroughThePage()
+	if err := site.s.SetPrice("operator:test", "a higher list price", "USD", 12900, site.s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	now := first.GrantedFrom + (first.GrantedTo-first.GrantedFrom)/2
+	site.at(now)
+	site.refundedAtStripeNow(firstSession)
+	end := now + (renewal.GrantedTo - renewal.GrantedFrom)
+	site.standsAfterRefund(first, renewal, end, now, map[string]string{
+		"en": "The payment went back to you and the part of its time not used yet was taken back; your license now runs until " + day(end) + ".",
+		"tr": "Ödeme size geri döndü ve süresinin henüz kullanılmamış kısmı geri alındı; lisansınız artık " + day(end) + " tarihine kadar geçerli.",
+	})
+	var taken string
+	if err := site.s.DB().QueryRow("SELECT after FROM store_audit WHERE action=? AND target=?", TimeTakenBack, first.ID).Scan(&taken); err != nil || taken != strconv.FormatInt(first.GrantedTo-now, 10) {
+		t.Fatalf("what the refunded order took: %q %v", taken, err)
+	}
+}
+
+// 2. A renewal bought after a lapse (a new purchase at the list price, from its payment), then the
+// earlier, elapsed year refunded: nothing of it was left to take; the renewal and the end stay.
+// Before the fix the end went back a whole year into the past and the licence was revoked.
+func TestARefundOfAnElapsedYearBeforeALapseLeavesTheRenewal(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	site.at(site.expires() + 86400) // the free year ended
+	firstSession, first := site.paidThroughThePage()
+	if first.Kind != KindFirstYear || first.GrantedFrom != site.s.Now() {
+		t.Fatalf("the first year: %+v", first)
+	}
+	site.at(first.GrantedTo + 10*86400) // it ended; ten days without a licence
+	_, renewal := site.paidThroughThePage()
+	if renewal.Kind != KindRenewal || renewal.Locked || renewal.GrantedFrom != site.s.Now() {
+		t.Fatalf("the renewal after the lapse: %+v", renewal)
+	}
+	if err := site.s.SetPrice("operator:test", "a higher list price", "USD", 12900, site.s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	site.at(renewal.GrantedFrom + 5*86400)
+	site.refundedAtStripeNow(firstSession)
+	site.standsAfterRefund(first, renewal, renewal.GrantedTo, renewal.GrantedFrom, map[string]string{
+		"en": "nothing was taken back; your license runs until " + day(renewal.GrantedTo) + ".",
+		"tr": "hiçbir süre geri alınmadı; lisansınız " + day(renewal.GrantedTo) + " tarihine kadar geçerli.",
+	})
+}
+
+// 2. Every case in which no later paid year stands is what it was before this round (this test
+// passes on the code before the fix and after it): the only year refunded while it runs (revoked,
+// the end now), a year bought on a running free term refunded before it begins (back to the free
+// term's end), the last year refunded (back to the earlier year's end), the same refund arriving
+// twice (nothing more), a lost dispute (as a refund, marked as a lost dispute) and a partial refund
+// (nothing changes; the operator sees it). The operator's refund ends in the same ApplyFact as the
+// provider's (TestOperatorRefund).
+func TestRefundsWithoutALaterYearAreUnchanged(t *testing.T) {
+	refundOf := func(o Order, id string) payment.Fact {
+		f := paid(o, id)
+		f.Outcome, f.RefundedMinor = payment.OutcomeRefunded, o.AmountMinor
+		return f
+	}
+	t.Run("the only year, while it runs", func(t *testing.T) {
+		f := newStore(t)
+		f.h.now = f.expires(f.licence.ID) + 86400
+		o := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		o = must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", paid(o, "pi_1")))
+		f.h.now += 100 * 86400
+		must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", refundOf(o, "pi_1")))
+		if revoked, why, _ := f.s.LicenceRevocation(f.licence.ID); !revoked || why != "refunded" || f.expires(f.licence.ID) != f.h.now {
+			t.Fatalf("revoked %v (%s), expires %d, now %d", revoked, why, f.expires(f.licence.ID), f.h.now)
+		}
+		// Arriving twice: nothing more.
+		var audit int
+		f.s.DB().QueryRow("SELECT COUNT(*) FROM store_audit").Scan(&audit)
+		f.h.now += 86400
+		must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", refundOf(o, "pi_1")))
+		var again int
+		f.s.DB().QueryRow("SELECT COUNT(*) FROM store_audit").Scan(&again)
+		if again != audit || f.expires(f.licence.ID) != f.h.now-86400 {
+			t.Fatalf("the second arrival changed something: audit %d -> %d", audit, again)
+		}
+	})
+	t.Run("bought on a running free term, before it begins", func(t *testing.T) {
+		f := newStore(t)
+		free := f.expires(f.licence.ID)
+		o := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		o = must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", paid(o, "pi_1")))
+		f.h.now += 86400
+		must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", refundOf(o, "pi_1")))
+		if revoked, _, _ := f.s.LicenceRevocation(f.licence.ID); revoked || f.expires(f.licence.ID) != free {
+			t.Fatalf("revoked %v, expires %d, want %d", revoked, f.expires(f.licence.ID), free)
+		}
+	})
+	t.Run("the last year, while an earlier one runs", func(t *testing.T) {
+		f := newStore(t)
+		f.h.now = f.expires(f.licence.ID) + 86400
+		first := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		first = must(f.s.ApplyFact(first.ID, "stripe", "provider:stripe", paid(first, "pi_1")))
+		last := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		last = must(f.s.ApplyFact(last.ID, "stripe", "provider:stripe", paid(last, "pi_2")))
+		f.h.now += 30 * 86400
+		must(f.s.ApplyFact(last.ID, "stripe", "provider:stripe", refundOf(last, "pi_2")))
+		if revoked, _, _ := f.s.LicenceRevocation(f.licence.ID); revoked || f.expires(f.licence.ID) != first.GrantedTo {
+			t.Fatalf("revoked %v, expires %d, want %d", revoked, f.expires(f.licence.ID), first.GrantedTo)
+		}
+		if got := must(f.s.GetOrder(first.ID)); got.GrantedFrom != first.GrantedFrom || got.GrantedTo != first.GrantedTo {
+			t.Fatalf("the earlier year moved: %+v", got)
+		}
+	})
+	t.Run("a lost dispute of the only year", func(t *testing.T) {
+		f := newStore(t)
+		f.h.now = f.expires(f.licence.ID) + 86400
+		o := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		o = must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", paid(o, "pi_1")))
+		f.h.now += 10 * 86400
+		lost := paid(o, "pi_1")
+		lost.Outcome, lost.Disputed, lost.DisputeStatus = payment.OutcomeReversed, true, "lost"
+		must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", lost))
+		if revoked, why, _ := f.s.LicenceRevocation(f.licence.ID); !revoked || why != "dispute_lost" || f.expires(f.licence.ID) != f.h.now {
+			t.Fatalf("revoked %v (%s), expires %d", revoked, why, f.expires(f.licence.ID))
+		}
+	})
+	t.Run("a partial refund", func(t *testing.T) {
+		f := newStore(t)
+		f.h.now = f.expires(f.licence.ID) + 86400
+		o := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		o = must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", paid(o, "pi_1")))
+		end := f.expires(f.licence.ID)
+		part := paid(o, "pi_1")
+		part.Outcome, part.RefundedMinor = payment.OutcomePartlyRefunded, 1000
+		if got := must(f.s.ApplyFact(o.ID, "stripe", "provider:stripe", part)); got.State != OrderPaid || f.expires(f.licence.ID) != end {
+			t.Fatalf("a partial refund changed the licence: %s, expires %d want %d", got.State, f.expires(f.licence.ID), end)
+		}
+	})
 }

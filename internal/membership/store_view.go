@@ -36,6 +36,10 @@ type storePage struct {
 	// checkout is what the provider's checkout of the order page's unpaid order is (settle's
 	// Checkout* values).
 	checkout string
+	// takenBack is what the order page's refunded order took of its term while a later paid year
+	// stood (Service.TakenBack); takenKnown is false when no later year stood.
+	takenBack  int64
+	takenKnown bool
 }
 
 func money(minor int64, currency string) string {
@@ -241,7 +245,18 @@ func (p *page) orderPage(b *strings.Builder) {
 					end = day(l.Expires.Int64)
 				}
 			}
-			next = p.t("Ödeme size geri döndü ve aldığı süre geri alındı; lisansınız artık "+end+" tarihine kadar geçerli.", "The payment went back to you and the time it bought was taken back; your license now runs until "+end+".")
+			switch {
+			// A later paid year stood (second fix round after the review, 2): only the part of this
+			// payment's term not used yet went back with it.
+			case p.store.takenKnown && p.store.takenBack == 0:
+				next = p.t("Ödeme size geri döndü. Ödediği süre zaten kullanılmıştı, bu yüzden hiçbir süre geri alınmadı; lisansınız "+end+" tarihine kadar geçerli.",
+					"The payment went back to you. The time it paid for had already been used, so nothing was taken back; your license runs until "+end+".")
+			case p.store.takenKnown && p.store.takenBack < o.GrantedTo-o.GrantedFrom:
+				next = p.t("Ödeme size geri döndü ve süresinin henüz kullanılmamış kısmı geri alındı; lisansınız artık "+end+" tarihine kadar geçerli.",
+					"The payment went back to you and the part of its time not used yet was taken back; your license now runs until "+end+".")
+			default:
+				next = p.t("Ödeme size geri döndü ve aldığı süre geri alındı; lisansınız artık "+end+" tarihine kadar geçerli.", "The payment went back to you and the time it bought was taken back; your license now runs until "+end+".")
+			}
 		}
 	}
 	b.WriteString(`<p class="member-notice" role="status"><strong>` + state + `</strong> ` + htmlEscape(next) + `</p>` + "\n")

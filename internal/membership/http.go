@@ -574,6 +574,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 				if store.causeKind, store.causeDetail, store.causeOpen, store.settled, err = service.Cause(order.ID); err != nil {
 					return err
 				}
+				if order.State == OrderRefunded {
+					if store.takenBack, store.takenKnown, err = service.TakenBack(order.ID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
