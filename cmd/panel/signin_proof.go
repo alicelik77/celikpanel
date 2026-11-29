@@ -142,6 +142,9 @@ const (
 	// signinProofWasShown: the header was the proof of the session the
 	// request came on.
 	signinProofWasShown signinProofAdmission = iota + 1
+	// signinProofLogoutOnly: a logout let through only by its exemption (a
+	// wrong or "absent" proof).
+	signinProofLogoutOnly
 )
 
 type signinProofAdmissionKey struct{}
@@ -155,6 +158,14 @@ func signinProofAdmissionOf(r *http.Request) signinProofAdmission {
 // session it came on.
 func signinProofShown(r *http.Request) bool {
 	return signinProofAdmissionOf(r) == signinProofWasShown
+}
+
+// signinProofLogoutExempt reports whether the request is a logout that only
+// its exemption let through. That is not use of the session: the idle step
+// does not record it (sessionIdleCheck), so a later gate that refuses it
+// leaves the idle clock where it was.
+func signinProofLogoutExempt(r *http.Request) bool {
+	return signinProofAdmissionOf(r) == signinProofLogoutOnly
 }
 
 // loadSigninProofSince records, once per installation, when a panel that
@@ -204,11 +215,13 @@ type signinProofInput struct {
 }
 
 // signinProofVerdict is the rule's answer: pass, or the refusal's code. A
-// pass says shown when the header was the session's proof.
+// pass says shown when the header was the session's proof, and logoutOnly
+// when only the logout exemption let it through.
 type signinProofVerdict struct {
-	pass  bool
-	code  string
-	shown bool
+	pass       bool
+	code       string
+	shown      bool
+	logoutOnly bool
 }
 
 // signinProofRule is the check, written once for S1 and S2 (required is
@@ -239,7 +252,7 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 		return signinProofVerdict{pass: true, shown: true}, nil
 	}
 	if in.logout {
-		return signinProofVerdict{pass: true}, nil
+		return signinProofVerdict{pass: true, logoutOnly: true}, nil
 	}
 	before := !in.since.IsZero() && !in.session.CreatedAt.IsZero() && in.session.CreatedAt.Before(in.since)
 	if value == signinProofAbsent && before && in.session.ImpersonatorID == 0 && in.apiPath {
@@ -305,8 +318,15 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 		return r, false
 	}
 	if verdict.pass {
-		if verdict.shown {
-			r = r.WithContext(context.WithValue(r.Context(), signinProofAdmissionKey{}, signinProofWasShown))
+		admission := signinProofAdmission(0)
+		switch {
+		case verdict.shown:
+			admission = signinProofWasShown
+		case verdict.logoutOnly:
+			admission = signinProofLogoutOnly
+		}
+		if admission != 0 {
+			r = r.WithContext(context.WithValue(r.Context(), signinProofAdmissionKey{}, admission))
 		}
 		return r, true
 	}

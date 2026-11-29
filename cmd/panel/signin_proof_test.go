@@ -191,6 +191,39 @@ func TestSigninProofIsCheckedWhenPresent(t *testing.T) {
 	}
 }
 
+// A logout let through only by the exemption (a wrong or "absent" proof) is
+// not use of the session (first review, point 4): when a later gate refuses
+// it, the idle clock has not moved. A logout with the right proof or without
+// the header records the use as before.
+func TestSigninProofLogoutExemptionIsNotUse(t *testing.T) {
+	f := newProofFixture(t)
+	token := f.tokens[signinCustomerID]
+	// A later gate refuses every request of this account: it is suspended.
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE users SET status = 'suspended' WHERE id = ?`, signinCustomerID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		proof []string
+		moves bool
+	}{
+		{"absent", []string{signinProofAbsent}, false},
+		{"a wrong proof", []string{strings.Repeat("0", 64)}, false},
+		{"the right proof", []string{f.panel.signinProof(token)}, true},
+		{"no header", nil, true},
+	} {
+		f.setLastSeen(t, token, time.Now().Add(-5*time.Minute))
+		seen := f.lastSeen(t, token)
+		recorder := f.send(t, http.MethodPost, "/api/v1/auth/logout", token, c.proof...)
+		if recorder.Code == http.StatusNoContent || f.reached != "" {
+			t.Fatalf("logout with %s of a suspended account was not refused by the later gate: %d", c.name, recorder.Code)
+		}
+		if moved := f.lastSeen(t, token) != seen; moved != c.moves {
+			t.Fatalf("logout with %s refused by a later gate: last_seen moved %v, want %v", c.name, moved, c.moves)
+		}
+	}
+}
+
 // The update's own probe (update.sh panel_http_probe) is an anonymous GET of
 // the availability path and must answer 401 AUTH_REQUIRED, header or not.
 func TestSigninProofAnonymousStillAuthRequired(t *testing.T) {
