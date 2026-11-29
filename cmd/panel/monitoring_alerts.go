@@ -813,6 +813,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// records what the change did.
 		return "The panel could not record the end of a server change, so other component and setup changes are refused. The server owner first checks the server agent (sudo systemctl status celikpanel-agent; starts it if it is stopped), then runs sudo systemctl restart celikpanel-panel: only the panel's web process restarts (websites, mail and DNS keep running). At its start the panel reads what was done: a webmail update or address is only read; an install, removal or mail profile is run once more from its start.",
 			"Panel bir sunucu değişikliğinin sonunu kaydedemedi; bu yüzden diğer bileşen ve kurulum değişiklikleri reddediliyor. Sunucu sahibi önce sunucu ajanını denetler (sudo systemctl status celikpanel-agent; durmuşsa başlatır), sonra sudo systemctl restart celikpanel-panel komutunu çalıştırır: yalnız panelin web işlemi yeniden başlar (web siteleri, posta ve DNS çalışmayı sürdürür). Panel açılışta yapılanı okur: web postası güncellemesi ya da adresi yalnız okunur; kurulum, kaldırma ya da posta profili baştan bir kez daha çalıştırılır."
+	// alpha.151 (database_remote_filter_timer.go): item.subject is the timer file.
+	case "database_remote_filter_timer":
+		return fmt.Sprintf("This server can stay half-started after a restart: the remote database filter's timer %s was changed outside CelikPanel and keeps an ordering loop at boot. Security, Open to the outside, says the three lines to add.", subject),
+			fmt.Sprintf("Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir: uzak veritabanı süzgecinin zamanlayıcısı %s CelikPanel dışında değiştirilmiş ve açılışta bir sıralama döngüsü kuruyor. Eklenecek üç satır Güvenlik, Dışarıya açık olanlar bölümünde.", subject)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

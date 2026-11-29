@@ -70,4 +70,9 @@ func TestAnOwnersFilterTimerIsOneLineForTheAdministrator(t *testing.T) {
 	if _, ordered := problemKindOrder["database_remote_filter_timer"]; !ordered {
 		t.Fatal("the kind has no place in the order")
 	}
+	// The alert mail says it in both languages, not the general sentence.
+	en, tr := alertLine(pendingAlertMail{kind: "database_remote_filter_timer", subject: "/etc/systemd/system/celikpanel-database-remote-firewall.timer"})
+	if !strings.Contains(en, "half-started") || !strings.Contains(en, "celikpanel-database-remote-firewall.timer") || !strings.Contains(tr, "yarı açılmış") {
+		t.Fatalf("the alert: %q / %q", en, tr)
+	}
 }
