@@ -44,10 +44,12 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   before the end.
 > - **Unchanged:** the 30-day offline window when CelikPanel's own licence service cannot be
 >   reached (main choice 4's other half, D-039) is a different thing and stays.
-> - **Refunds (§e "Refund", the operator's `refund`):** there are none. A refund or a lost
->   dispute that happens at the payment provider (the operator's exceptional act, or a
->   chargeback) is still applied when confirmed: a first year is revoked (the generation
->   raised, "Revocations raise the generation" below), a renewal's year is taken back. No page
+> - **Refunds (§e "Refund", the operator's `refund`):** there are none. A refund at the
+>   payment provider (the operator's exceptional act) is still applied when confirmed, by the
+>   owner's approved rule for our own refunds (29 November 2026): only the unused part of that
+>   payment's own term is taken back; later paid terms stay; if no bought time remains the
+>   licence is ended (revoked, the generation raised, "Revocations raise the generation"
+>   below). A chargeback follows the owner's rule of 29 November 2026 (the box below). No page
 >   offers a refund; the page before payment says plainly that payments are not refunded and
 >   that the 30-day trial is for trying first.
 > - **As built in S2 (after its two reviews):**
@@ -65,10 +67,11 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >     before the licence's end (its checkout ended then), so it is granted from the old end
 >     whenever its confirmation arrives. The price stays locked only while the licence is in
 >     paid time without a gap.
->   - *Disputes.* While a dispute is open nothing changes for the customer; reconciliation asks
->     again every day until it closes, whatever the payment's age. A lost dispute (and a
->     refund at the provider) takes back exactly the time that payment gave; later paid years
->     stay; if nothing remains, the licence is ended (revoked, the generation raised).
+>   - *Disputes.* (Changed by the owner's rule of 29 November 2026, the box below: an open
+>     dispute freezes the member.) Reconciliation asks about an open dispute every day until it
+>     closes, whatever the payment's age. A lost dispute (and a refund at the provider) takes
+>     back the unused part of that payment's own term; later paid years stay; if nothing
+>     remains, the licence is ended (revoked, the generation raised).
 >   - *The operator* (`membership …`, run as a separate Unix user that owns the private
 >     directory; the `-operator` name is recorded as given): `orders -attention` lists the
 >     open matters with their age (also at the end of every `reconcile`), each closing by
@@ -85,6 +88,51 @@ or changed. Line references are to `main` at `1f1d80672`.*
 > - **Questions 5 and 6 (§k) are answered:** a renewal paid before the end continues from the
 >   old end at the locked price; after the end it is a new purchase at the list price from the
 >   payment (the "During grace" and "In protection" lines of "Renewal" no longer apply).
+
+> **Changed by the owner on 29 November 2026 ([D-047](DECISIONS.md), his words quoted there):
+> when the money goes back, it stops.** "When the money comes the system works; when the money
+> goes back it stops. But we can step in when we want." -- "what belongs to that person must
+> freeze." -- "We do not touch the server." -- "otomatik / bana sor anahtarı iyi fikir". As
+> built in the fifth round of PR #361:
+>
+> - *A bank dispute freezes the member* (`ApplyFact`, in the transaction that records the
+>   confirmed fact): while a dispute is open on any payment of a member, every licence of the
+>   member is refused to its panel -- refresh `invalid_activation`, activation
+>   `invalid_license`, the explicit rejections today's panels already persist (their screens
+>   close until a licence is entered again; hosted services keep running; entering a licence
+>   and the panel's own updates stay possible) -- and no checkout, quote or free renewal starts
+>   (`account_frozen`). Nothing of the licences changes (dates, binding, generation, rows): a
+>   freeze is not a revocation, so after it is lifted the panel's next check with the token it
+>   holds gets its receipt and the panel opens by itself. One audit row and one operator
+>   matter (`account_frozen`) per freeze. A thin or unreadable notification, an unconfirmed
+>   order or a dispute whose amount cannot be read freezes nobody (the `unconfirmed` matter).
+> - *The end:* when no dispute of the member is open, none lost lifts the system's freeze by
+>   itself; one lost (in full or in part) keeps the member frozen, with the lost payment's
+>   reversal applied as before; the matter says either and stays for the operator.
+> - *The operator:* `membership freeze|unfreeze -operator NAME -email ADDRESS -reason TEXT`;
+>   an unfreeze holds for the disputes open at that moment (`store_freeze_holds`), a new
+>   dispute id freezes again; an operator's freeze is lifted only by him. `orders -attention`
+>   and `check-db` list the frozen members (who, since when, why).
+> - *Our own refunds* (the operator's `refund`, a Dashboard refund) never freeze: only the
+>   unused part of the refunded payment's own term is taken back, later paid terms stay -- the
+>   owner's approved rule for our own refunds.
+> - *The switch* `membership dispute-mode auto|ask -operator NAME -reason TEXT` (the store's
+>   `store_meta` key `dispute_mode`; default `auto`): in `ask` a bank's dispute changes no
+>   member and no licence by itself (no freeze at its opening, no lift when won, no reversal and
+>   no freeze kept when lost); the fact is recorded and the matter `dispute_proposal` carries
+>   the proposed action; `membership apply -operator NAME -order ORDER -reason TEXT` asks the
+>   provider again and carries out exactly that plan, or applies nothing when the dispute has
+>   moved on; `attend` closes it without applying. The plan is computed once by the same code
+>   in both modes. It does not cover our own refunds.
+> - *The store:* version 3 adds `store_disputes`, `store_freezes`, `store_freeze_disputes`,
+>   `store_freeze_holds` and `store_proposals` (tables only; `migrate-store` brings version 1
+>   or 2 to it). An earlier head reads a version 3 file as a store it does not know (not set
+>   up): it takes no orders, answers the webhook 503, refuses `reconcile` and the operator's
+>   store commands, and its `migrate-store` refuses and changes nothing; it does not enforce a
+>   freeze. `check-db -for-php` refuses a file with a frozen member.
+> - *A panel needs no change.* A later panel release could show its own words for this
+>   rejection (for example from a `reason` field in the error body, which today's panels
+>   ignore); that is not needed for the freeze to work.
 This document says how the eight approved points are built, in small releases, without
 locking any installed panel and without letting a licence state stop a hosted service
 (D-022) or a security action. Where the owner has not decided something, it is listed as
@@ -660,7 +708,9 @@ grace case.
   member, and a server that already had a trial cannot start another (its `server_id` is
   already stored). Buying converts the same licence: same key, nothing to re-enter, the year
   starts at payment. What happens when a trial ends is open question 3.
-- **Refund (30 days, unconditional):** the member presses "Refund" on the order in the
+- **Refund (30 days, unconditional; withdrawn on 23 November 2026, and for refunds made at the
+  provider replaced by the owner's rule of 29 November 2026 in the boxes at the top: only the
+  unused part of the refunded payment's own term is taken back):** the member presses "Refund" on the order in the
   account, or the operator does it. The service calls `refund`, and on the confirmed state:
   a first purchase revokes the licence (`revoked`, `revoked_reason = refunded`, binding
   cleared, **`generation` raised in the same statement**: see "Revocations raise the

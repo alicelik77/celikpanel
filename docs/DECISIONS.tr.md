@@ -258,18 +258,21 @@ her satırın kimin olduğunu söyler; hiçbiri yukarıdaki değişikliği yumu�
   satın almadır ve yılı ödemeyle başlar. "yeni lisans alması gerekir" sözü aynı lisansa
   (anahtarı ve sunucusu kalır) böyle yeni bir yıl alınması olarak kuruldu. Bu, tasarımın açık
   5. ve 6. sorularını kapatır.
-- Hiçbir sayfa iade sunmaz. İşletmecinin sağlayıcı panelinde istisnai olarak yaptığı bir
-  iade ya da üyenin bankasının karara bağladığı bir ters ibraz doğrulanmış bir olgu olarak
-  gelir ve uygulanır: ilk yıl geri alınır, bir yenilemenin yılı geri alınır ve işletmecinin
-  kaydına yazılır.
+- Hiçbir sayfa iade sunmaz. İşletmecinin istisnai olarak yaptığı bir iade (`membership
+  refund` ya da sağlayıcı panelinde) doğrulanmış bir olgu olarak gelir ve uygulanır: yalnız o
+  ödemenin kendi süresinin kullanılmamış kısmı geri alınır, sonraki ödenmiş süreler kalır
+  (sahibin kendi iadelerimiz için onayladığı kural; aşağıdaki 29 Kasım 2026 değişikliği) ve
+  işletmecinin kaydına yazılır. Üyenin bankasının karara bağladığı bir ters ibraz o değişikliğe
+  uyar.
 
 *Koordinatör oturumun ve incelemelerin önerileri, sahip karara bağlamadı (sahip başka türlü
 karar verene kadar kod her birinin dediğini yapar):*
 
 - Deneme: hesap ve kip başına bir; lisans hâlâ denemesindeyken sunucu başına bir; ücretsiz
   beta lisansı almış bir hesap ücretsiz dönemini kullanmıştır.
-- Bir ters ibraz, itiraz kaybedildiğinde satın aldığı süreyi sona erdirir; itiraz açıkken
-  lisans çalışır ve işletmeci bunu görür.
+- *Sahibin 29 Kasım 2026 kuralıyla değişti (aşağıdaki değişiklik):* "bir ters ibraz, itiraz
+  kaybedildiğinde satın aldığı süreyi sona erdirir; itiraz açıkken lisans çalışır ve
+  işletmeci bunu görür" artık geçerli değil; açık bir itiraz üyeyi dondurur.
 - Geçiş sırasında PHP sürümü geri dönüş yolu olarak seçilebilir kalır, ama mağaza bir kez
   kullanıldıktan sonra asla (`check-db -for-php` böyle bir veritabanı dosyasını reddeder).
 - İşletmecinin yanlışlıkla uygulanan bir geri alma için `reinstate` komutu süre geri vermez;
@@ -287,6 +290,49 @@ dışına satılan yazılım lisansında KDV, e-arşiv fatura, yabancı bir sat�
 satış). Kurucu fiyatı. Çok sunucu indirimi. USD dışındaki para birimleri. Koşullardaki "iade
 yok" ifadesinin hukuki metni (sahibin avukatı için). Tasarımın sahibe soruları tasarımın k
 bölümündedir.
+
+**Değişiklik, 29 Kasım 2026 (sahip): geri giden para.** Sahibin sözleri (çeviriden): "Para
+gelince sistem çalışır; para geri gidince durur. Ama biz istediğimizde müdahale edebiliriz."
+-- "Geçen yılın ödemesine itiraz eden hesap dondurulur; bu yılın ve gelecek yılın hizmetleri
+de donar: o kişiye ait olan donmalı." -- "Sunucuya dokunmayız." Anahtar için: "otomatik / bana
+sor anahtarı iyi fikir". Bugün yalnız yıllık lisans satılıyor. Aşağıdaki ayrıntılar onun
+kuralı içinde koordinatörün kararlarıdır (PR #361, beşinci tur); bu kaydın önceki bir satırı
+bununla çelişirse bu değişiklik geçerlidir.
+
+1. **Bankadaki bir itiraz üyeyi kendiliğinden dondurur.** Doğrulanmış bir olgu, üyenin
+   herhangi bir ödemesinde açık bir itiraz olduğunu söylediğinde üye, o olguyu kaydeden aynı
+   işlemde dondurulur: üyenin her lisansı paneline reddedilir (panel ekranları yeniden lisans
+   girilene kadar kapanır; barındırılan hizmetler çalışmaya devam eder; lisans girmek ve
+   panelin kendi güncellemeleri açık kalır), ödeme ya da yenileme başlamaz, lisansların
+   tarihleri ve kayıtları değişmez; yani dondurma geri alınabilir. Her dondurmaya bir denetim
+   satırı ve işletmeci için tek bir konu. Doğrulanmamış ya da okunamayan hiçbir şey kimseyi
+   dondurmaz (ince ya da okunamayan bildirim, doğrulanamayan sipariş, tutarı okunamayan itiraz).
+2. **İtirazın sonu.** Üyenin açık itirazı kalmadığında: hiçbiri kaybedilmediyse (kazanıldı,
+   geri çekildi, lehimize kapandı) sistemin yaptığı dondurma kendiliğinden kalkar; tamamı ya
+   da bir kısmı kaybedildiyse üye donuk kalır ve kaybedilen ödemenin geri alınması eskisi gibi
+   uygulanır; böylece işletmeci dondurmayı sonra kaldırırsa kayıtlar doğrudur. İşletmeci donuk
+   bırakabilir, dondurmayı kaldırabilir ya da başka, kullanılmamış ödenmiş bir süreyi iade
+   edebilir.
+3. **İşletmeci her zaman müdahale edebilir.** `membership freeze` ve `membership unfreeze`,
+   her biri kayda yazılan bir gerekçeyle. İşletmecinin kaldırması kalıcıdır: o an açık olan
+   itirazlar o üyeyi bir daha dondurmaz; yeni bir itiraz dondurur. İşletmecinin dondurmasını
+   yalnız işletmeci kaldırır.
+4. **Kendi iadelerimiz dondurmaz.** Sahibin kendi iadelerimiz için onayladığı kural
+   (işletmecinin `refund` komutu ya da sağlayıcı panelinde yapılan iade): iade edilen ödemenin
+   yalnız kendi süresinin kullanılmamış kısmı geri alınır; sonraki ödenmiş süreler kalır.
+5. **"Kendiliğinden / bana sor" anahtarı** (`membership dispute-mode auto|ask`, kayda yazılan
+   bir gerekçeyle; `orders -attention` ve `check-db` gösterir). Varsayılan `auto`, 1. ve 2.
+   maddelerdir. `ask` kipinde bankadaki bir itiraz hiçbir üyeyi ve lisansı kendiliğinden
+   değiştirmez -- açıldığında, kazanıldığında ya da kaybedildiğinde (kaybedilen ödemenin geri
+   alınması da kendiliğinden uygulanmaz): olgu kaydedilir ve işletmecinin konusu önerilen
+   eylemi taşır; `membership apply` sağlayıcıya yeniden sorduktan sonra onu uygular (itiraz
+   ilerlemişse hiçbir şey uygulanmaz), `attend` uygulamadan kapatır. Anahtar kendi
+   iadelerimizi kapsamaz (iki kipte de 4. madde). Değiştirmek olmuş olanı değiştirmez.
+
+Panele söylenen: zaten bildiği açık ret (1. madde); panelde ve lisans dosyasında değişiklik
+yok. Dondurma bir iptal değildir: kuşak (generation) artırılmaz; bu yüzden kaldırıldıktan
+sonraki ilk kontrolde panel kendiliğinden yeniden açılır. Bu değişiklik hiçbir kurulu paneli
+ve canlı hizmeti değiştirmez.
 
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 

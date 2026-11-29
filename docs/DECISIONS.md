@@ -266,18 +266,20 @@ whose each line is; nothing here softens the amendment above.
   the current list price, its year starting at the payment. "yeni lisans alması gerekir" is
   built as such a new year on the same licence (it keeps its key and its server). This
   closes the design's open questions 5 and 6.
-- No page offers a refund. A refund the operator makes as an exceptional act in the
-  provider's dashboard, or a chargeback the member's bank decides, arrives as a confirmed
-  fact and is applied: a first year is revoked, a renewal's year is taken back, and the
-  operator's log records it.
+- No page offers a refund. A refund the operator makes as an exceptional act (`membership
+  refund`, or in the provider's dashboard) arrives as a confirmed fact and is applied: only
+  the unused part of that payment's own term is taken back, later paid terms stay (the
+  owner's approved rule for our own refunds, amendment of 29 November 2026 below), and the
+  operator's log records it. A chargeback the member's bank decides follows that amendment.
 
 *Proposals of the coordinating session and the reviews, not decided by the owner (the code
 does what each says until he decides otherwise):*
 
 - Trials: one per account and per mode, and one per server while a licence is still in its
   trial; an account that held a free beta licence has had its free period.
-- A chargeback ends the time it bought when the dispute is lost; while it is open the
-  licence runs and the operator sees it.
+- *Replaced by the owner's rule of 29 November 2026 (amendment below):* "a chargeback ends
+  the time it bought when the dispute is lost; while it is open the licence runs and the
+  operator sees it" no longer holds; an open dispute freezes the member.
 - The PHP release stays selectable as the way back during the switch, but never once the
   store has been used (`check-db -for-php` refuses such a database file).
 - The operator's `reinstate`, for a revocation applied by mistake, gives no time back; a
@@ -295,6 +297,50 @@ licences, e-arşiv invoices, selling through a foreign merchant of record). The 
 price. Any multi-server discount. Currencies other than USD. The legal wording of "no
 refunds" in the terms (for the owner's lawyer). The design's own questions for the owner
 are in its section k.
+
+**Amendment, 29 November 2026 (the owner): money that goes back.** His words, translated:
+"When the money comes the system works; when the money goes back it stops. But we can step
+in when we want." -- "The account that disputes last year's payment is frozen, so this
+year's and next year's services freeze too: what belongs to that person must freeze." --
+"We do not touch the server." On the switch: "otomatik / bana sor anahtarı iyi fikir" ("a
+switch automatic / ask me is a good idea"). Only yearly licences are sold today. The
+details below are the coordinator's decisions within his rule (PR #361, fifth round); where
+an earlier line of this record disagrees, this amendment prevails.
+
+1. **A bank dispute freezes the member, by itself.** When a confirmed fact says a dispute
+   is open on any payment of a member, the member is frozen in the transaction that records
+   it: every licence of the member is refused to its panel (the panel's screens close until
+   a licence is entered again; hosted services keep running; entering a licence and the
+   panel's own updates stay possible), no checkout or renewal starts, and the licences'
+   dates and records do not change, so a freeze is reversible. An audit row and one
+   operator matter per freeze. Nothing unverified or unread freezes anybody (a thin or
+   unreadable notification, an unconfirmed order, a dispute whose amount cannot be read).
+2. **The end of the dispute.** When no dispute of the member is open any more: none lost
+   (won, withdrawn, closed in our favour) -- the freeze the system made is lifted by itself;
+   lost in full or in part -- the member stays frozen, and the lost payment's reversal is
+   applied as before, so the records are true if the operator lifts the freeze later. The
+   operator may leave it frozen, lift the freeze, or refund another paid, unused term.
+3. **The operator can always step in.** `membership freeze` and `membership unfreeze`, each
+   with a reason in the log. An operator's unfreeze holds: the disputes open at that moment
+   never freeze that member again; a new dispute does. An operator's freeze is lifted only
+   by the operator.
+4. **Our own refunds do not freeze.** The owner's approved rule for our own refunds (the
+   operator's `refund`, or one made in the provider's dashboard): only the unused part of a
+   refunded payment's own term is taken back; later paid terms stay.
+5. **The switch "by itself / ask me"** (`membership dispute-mode auto|ask`, with a reason in
+   the log; shown by `orders -attention` and `check-db`). `auto`, the default, is points 1
+   and 2. In `ask` a bank's dispute changes no member and no licence by itself -- not at its
+   opening, not when it is won, not when it is lost (the lost payment's reversal is not
+   applied either): the fact is recorded and the operator's matter carries the proposed
+   action, which `membership apply` carries out after checking the provider again (nothing
+   is applied if the dispute has moved on); `attend` closes it without applying. The switch
+   does not cover our own refunds (point 4 in both modes). Changing it changes nothing that
+   already happened.
+
+What a panel is told: the explicit rejection it already knows (point 1); no panel change
+and no change of the licence file. A freeze is not a revocation: the generation is not
+raised, so the panel's next check after a lift opens it again by itself. No installed
+panel and no live service is changed by this amendment.
 
 ## D-046 · No mail without a password: sites send only through authenticated submission
 

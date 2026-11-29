@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:3451",
+        "cite": "docs/DECISIONS.md:3497",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -310,7 +310,7 @@
     ],
     "licence.offline.today": [
       {
-        "cite": "docs/DECISIONS.md:971",
+        "cite": "docs/DECISIONS.md:1017",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -644,13 +644,13 @@
     ],
     "pricing.today.check.text": [
       {
-        "cite": "docs/DECISIONS.md:971",
+        "cite": "docs/DECISIONS.md:1017",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.today.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:971",
+        "cite": "docs/DECISIONS.md:1017",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -1178,7 +1178,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:3670",
+        "cite": "docs/DECISIONS.md:3716",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
