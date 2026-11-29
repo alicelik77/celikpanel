@@ -477,6 +477,13 @@ func TestTheOwnersDropInsAreReadWithTheTimer(t *testing.T) {
 		{"the later name counts (no)", owners, map[string]string{"10-a.conf": "[Unit]\nDefaultDependencies=yes\n", "20-b.conf": "[Unit]\nDefaultDependencies=no\n"}, ""},
 		{"a drop-in that says nothing of it", dbremote.NFTTimer(), map[string]string{"10-x.conf": "[Timer]\nOnUnitActiveSec=60s\n"}, ""},
 		{"not a .conf file", dbremote.NFTTimer(), map[string]string{"10-x.conf.off": "[Unit]\nDefaultDependencies=yes\n"}, ""},
+		// Second fix round (review finding 2a, 2b): a drop-in that orders the
+		// timer after something, or holds a line systemd joins with the
+		// next, may close the cycle whatever else it says.
+		{"current text, a drop-in orders it after sysinit.target", dbremote.NFTTimer(), map[string]string{"10-order.conf": "[Unit]\nAfter=sysinit.target\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"owner's text, a drop-in turns it off but orders it after something", owners, map[string]string{"10-order.conf": "[Unit]\nDefaultDependencies=no\nAfter=network-online.target\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"owner's text, a drop-in's line is joined to the next", owners, map[string]string{"10-order.conf": "[Unit]\nDescription=x \\\nDefaultDependencies=no\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"owner's text off with After=, a drop-in cannot make it safe", strings.Replace(owners, "[Unit]\n", "[Unit]\nAfter=sysinit.target\n", 1), map[string]string{"10-order.conf": "[Unit]\nDefaultDependencies=no\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			timerUpgradeHost(t, "", "running")
@@ -508,6 +515,62 @@ func TestTheOwnersDropInsAreReadWithTheTimer(t *testing.T) {
 			t.Fatalf("status %q", got)
 		}
 	})
+}
+
+// TestTheTimersPrefixDropInsAreReadInSystemdsOrder (second fix round, review
+// finding 2c): systemd also reads celikpanel-database-remote-.timer.d/,
+// celikpanel-database-.timer.d/ and celikpanel-.timer.d/; a name in a more
+// specific folder hides the same name in a less specific one, and all are
+// applied in the order of their names.
+func TestTheTimersPrefixDropInsAreReadInSystemdsOrder(t *testing.T) {
+	const own, remote, database, prefix = "celikpanel-database-remote-firewall.timer.d", "celikpanel-database-remote-.timer.d", "celikpanel-database-.timer.d", "celikpanel-.timer.d"
+	yes, no := "[Unit]\nDefaultDependencies=yes\n", "[Unit]\nDefaultDependencies=no\n"
+	owners := strings.Replace(dbremote.NFTTimerAlpha129+"# mine\n", "[Unit]\n", "[Unit]\nDefaultDependencies=no\n", 1)
+	for _, c := range []struct {
+		name, file string
+		dropIns    map[string]string // folder/file -> text
+		want       string
+	}{
+		{"current text, celikpanel-.timer.d turns the order back on", dbremote.NFTTimer(), map[string]string{prefix + "/10-x.conf": yes}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"current text, celikpanel-database-.timer.d orders it after sysinit.target", dbremote.NFTTimer(), map[string]string{database + "/10-x.conf": "[Unit]\nAfter=sysinit.target\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"owner's safe text, celikpanel-database-remote-.timer.d turns it on", owners, map[string]string{remote + "/50-x.conf": yes}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"the same name in the own folder hides the prefix folder's", dbremote.NFTTimer(), map[string]string{own + "/10-x.conf": no, prefix + "/10-x.conf": yes}, ""},
+		{"the same name in a more specific prefix folder hides the less specific", dbremote.NFTTimer(), map[string]string{remote + "/10-x.conf": "", prefix + "/10-x.conf": yes}, ""},
+		{"a later name in a prefix folder counts", dbremote.NFTTimer(), map[string]string{own + "/10-a.conf": no, prefix + "/20-b.conf": yes}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"a later name in the own folder counts", dbremote.NFTTimer(), map[string]string{prefix + "/10-a.conf": yes, own + "/20-b.conf": no}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			timerUpgradeHost(t, "", "running")
+			databaseRemoteFilterFiles.timerPath = filepath.Join(filepath.Dir(databaseRemoteFilterFiles.timerPath), dbremote.NFTTimerName)
+			writeTimer(t, c.file)
+			for name, text := range c.dropIns {
+				path := filepath.Join(filepath.Dir(databaseRemoteFilterFiles.timerPath), name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := timerStatus(t); got != c.want {
+				t.Fatalf("status %q, want %q", got, c.want)
+			}
+		})
+	}
+	t.Run("a prefix folder that cannot be read", func(t *testing.T) {
+		timerUpgradeHost(t, "", "running")
+		databaseRemoteFilterFiles.timerPath = filepath.Join(filepath.Dir(databaseRemoteFilterFiles.timerPath), dbremote.NFTTimerName)
+		writeTimer(t, dbremote.NFTTimer())
+		if err := os.WriteFile(filepath.Join(filepath.Dir(databaseRemoteFilterFiles.timerPath), prefix), []byte("not a folder"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerUnreadable {
+			t.Fatalf("status %q", got)
+		}
+	})
+	if got := databaseRemoteTimerDropInDirs("/etc/systemd/system/" + dbremote.NFTTimerName); strings.Join(got, " ") != "/etc/systemd/system/"+own+" /etc/systemd/system/"+remote+" /etc/systemd/system/"+database+" /etc/systemd/system/"+prefix {
+		t.Fatalf("folders %v", got)
+	}
 }
 
 // TestRemovingTheLastRuleLeavesAnOwnersTimer (fix round, review finding 6):

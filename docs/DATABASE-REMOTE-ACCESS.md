@@ -120,11 +120,20 @@ never changed (the rule is reported as a conflict).
    and Problems now say so and name the Agent's journal; a text the owner changed is
    never overwritten, and when it keeps the default dependencies the Security
    page's "Open to the outside" card and Problems now say what to add.
-   A drop-in under `/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/`
-   (`*.conf`) that sets `DefaultDependencies` is read with the file, in the
-   order of the names, the last assignment counting as in systemd; drop-ins
-   elsewhere (`/run/systemd/system`, `/usr/lib/systemd/system`, the `timer.d/`
-   of every timer) are not read, and a drop-in that cannot be read shows the
+   An owner's text is safe only when, under `[Unit]`, it turns the default
+   dependencies off (`DefaultDependencies=no`, the three lines above as they
+   are) and holds no `After=` line and no line ending in a backslash (systemd
+   joins such a line with the next one); anything else shows the line.
+   Drop-ins (`*.conf`) in `/etc/systemd/system` are read with the file, in
+   systemd's order: the timer's own `celikpanel-database-remote-firewall.timer.d/`
+   and its name's prefix folders `celikpanel-database-remote-.timer.d/`,
+   `celikpanel-database-.timer.d/` and `celikpanel-.timer.d/` (a name in a
+   more specific folder hides the same name in a less specific one), applied
+   in the order of the file names, the last `DefaultDependencies` assignment
+   counting; a drop-in with an `After=` or a line ending in a backslash shows
+   the line. Drop-ins elsewhere (`/run/systemd/system`,
+   `/usr/lib/systemd/system`, the top-level `timer.d/` of every timer) are
+   not read, and a drop-in folder or file that cannot be read shows the
    line. A timer the owner masked (the file a symlink to `/dev/null`, or
    empty) is the owner's decision: no line, it is neither replaced nor started,
    and an apply goes on without it; the owner then loses only the 30-second
