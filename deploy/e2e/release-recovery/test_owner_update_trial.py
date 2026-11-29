@@ -2220,11 +2220,16 @@ class H10CardModelTests(unittest.TestCase):
         self.assertEqual(card["keys"], ["panelUpdate.outcome.rolledBackTitle", "panelUpdate.outcome.rolledBack",
                                         "panelUpdate.outcome.cause.candidate_panel_startup_check_failed",
                                         "panelUpdate.outcome.rolledBackNext", "panelUpdate.outcome.rolledBackResume"])
-        if all(self.translator.text(key, language=language) == UPD3_SC_CARD[language].split(" || ")[index]
+        def recorded(language, index, key):
+            text = self.translator.text(key, language=language).replace("{target}", "v0.1.0-alpha.82")
+            return text == UPD3_SC_CARD[language].split(" || ")[index]
+        if all(recorded(language, index, key)
                for language in ("en", "tr") for index, key in ((0, "panelUpdate.outcome.rolledBackTitle"),
                                                               (2, "panelUpdate.outcome.cause."
-                                                                  "candidate_panel_startup_check_failed"))):
-            # Verbatim while the catalogue still has the 94be6b6e wording (another change may reword it).
+                                                                  "candidate_panel_startup_check_failed"),
+                                                              (3, "panelUpdate.outcome.rolledBackNext"))):
+            # Verbatim while the catalogue still has the 94be6b6e wording (another change may reword it;
+            # alpha.151 reworded the next step: the update can be started again).
             for language in ("en", "tr"):
                 self.assertEqual(" || ".join(card["texts"][language]), UPD3_SC_CARD[language])
         self.assertEqual(card["missing_keys"], [])
