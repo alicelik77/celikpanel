@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/payment"
 )
 
 // fifthSite is a store site whose member has two licences, each bound to its server, and a paid
@@ -508,4 +510,62 @@ func TestTheOperatorsFreezeSurvivesAWonDispute(t *testing.T) {
 	if whys["member_frozen"] != "card testing from this account" || !strings.HasPrefix(whys["member_unfrozen"], "settled with the customer") {
 		t.Fatalf("the log: %q", whys)
 	}
+}
+
+// 4. Our own refund freezes nobody: the operator's refund and a refund made in the provider's
+// Dashboard take back exactly as before this round (only the unused part of that payment's own term
+// while a later paid year stands; later terms stay, moved back), the member is not frozen and every
+// panel is answered. Before and after this round's points 1-3 the same; it fails if a refund is
+// ever read as a dispute.
+func TestOurOwnRefundFreezesNobody(t *testing.T) {
+	t.Run("the operator's refund", func(t *testing.T) {
+		site := newFifthSite(t)
+		if _, _, err := site.s.OperatorRefund(t.Context(), site.handler.Payments, must(LoadConfig(site.dir)), "operator:test", site.order.ID, "an exceptional refund"); err != nil {
+			t.Fatal(err)
+		}
+		if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != site.order.PreviousExpires {
+			t.Fatalf("the refund: %s", got.State)
+		}
+		if by := site.frozenBy(t); by != "" {
+			t.Fatalf("our refund froze the member (%s)", by)
+		}
+		for id := range site.panels {
+			if err := site.refresh(id); err != nil {
+				t.Fatalf("a panel after our refund: %v", err)
+			}
+		}
+	})
+	t.Run("a Dashboard refund", func(t *testing.T) {
+		site := newFifthSite(t)
+		site.refundedAtStripe(site.session)
+		if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.frozenBy(t) != "" {
+			t.Fatalf("the Dashboard refund: %s, frozen by %q", got.State, site.frozenBy(t))
+		}
+		for id := range site.panels {
+			if err := site.refresh(id); err != nil {
+				t.Fatalf("a panel after the Dashboard refund: %v", err)
+			}
+		}
+	})
+	t.Run("a later paid year stands", func(t *testing.T) {
+		f := newStore(t)
+		f.h.now = f.expires(f.licence.ID) + 86400
+		first := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		first = must(f.s.ApplyFact(first.ID, "stripe", "provider:stripe", paid(first, "pi_1")))
+		later := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+		later = must(f.s.ApplyFact(later.ID, "stripe", "provider:stripe", paid(later, "pi_2")))
+		f.h.now = first.GrantedFrom + (first.GrantedTo-first.GrantedFrom)/2
+		end := f.expires(f.licence.ID)
+		refund := paid(first, "pi_1")
+		refund.Outcome, refund.RefundedMinor = payment.OutcomeRefunded, first.AmountMinor
+		must(f.s.ApplyFact(first.ID, "stripe", "provider:stripe", refund))
+		taken := first.GrantedTo - f.h.now
+		moved := must(f.s.GetOrder(later.ID))
+		if f.expires(f.licence.ID) != end-taken || moved.State != OrderPaid || moved.GrantedTo != later.GrantedTo-taken || moved.GrantedTo-moved.GrantedFrom != later.GrantedTo-later.GrantedFrom {
+			t.Fatalf("only the unused part: end %d want %d; the later term %+v", f.expires(f.licence.ID), end-taken, moved)
+		}
+		if frozen := must(f.s.MemberFreeze(f.member)); frozen != nil {
+			t.Fatalf("our refund froze the member: %+v", frozen)
+		}
+	})
 }
