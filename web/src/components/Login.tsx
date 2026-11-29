@@ -6,6 +6,7 @@ import { api, type CurrentUser, type DemoAccount } from '../lib/api';
 import { useI18n } from '../i18n';
 import { useAccessGuidance } from '../lib/accessGuidance';
 import { signinRefusal, subscribeSigninRefusal } from '../auth/signinRefusal';
+import { takeSessionProofStorageNotice } from '../auth/sessionProof';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SkinSwitcher } from './SkinSwitcher';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -40,6 +41,8 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
     const { t, screensReady } = useI18n();
     const guidance = useAccessGuidance();
     const refusal = useSyncExternalStore(subscribeSigninRefusal, signinRefusal);
+    // Said once per tab: this browser does not let the page keep its sign-in proof (auth/sessionProof.ts).
+    const [proofInMemory] = useState(takeSessionProofStorageNotice);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -124,6 +127,7 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
                 </div>
 
                 {(sessionEnded || refusal) && guidance && screensReady && <guidance.SessionEndedNotice reason={refusal} />}
+                {proofInMemory && guidance && screensReady && <guidance.SigninProofStorageNotice />}
                 <PanelAddressHint />
                 {pendingToken ? (
                     <form

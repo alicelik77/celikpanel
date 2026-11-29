@@ -1,3 +1,6 @@
+// First: wraps window.fetch at module load, before any read of the page, so
+// every /api/ request carries the sign-in proof (auth/sessionProof.ts).
+import './auth/sessionProof'
 import { prepareRecoveryShell } from './lib/recoveryShell'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'

@@ -674,7 +674,8 @@ func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Cal
 	if orig := currentSessionToken(r); orig != "" {
 		p.setImpersonatorCookie(w, orig)
 	}
-	http.SetCookie(w, p.cookie(p.sessionCookieNameInUse(), token, 0))
+	// A browser-session cookie (no expiry), with the new session's proof.
+	p.issueSessionCookie(w, token, time.Time{})
 	p.expirePlainSigninCookiesSent(w, r)
 
 	log.Printf("[audit] user %d (%s) impersonated user %d (%s)", c.ID, c.Role, target.ID, target.Username)
@@ -758,7 +759,9 @@ func (p *Panel) handleUnimpersonate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.audit(r, "impersonate.stop", "user", c.ID)
-	http.SetCookie(w, p.cookie(p.sessionCookieNameInUse(), impValue, 0))
+	// The operator's own session back in the cookie (a browser-session
+	// cookie, as before), with its proof.
+	p.issueSessionCookie(w, impValue, time.Time{})
 	p.clearImpersonatorCookie(w)
 	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }

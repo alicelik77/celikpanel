@@ -1,0 +1,265 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import ts from 'typescript';
+
+// Security lane A2, slice S1 (29 November 2026): the sign-in proof on the page
+// (src/auth/sessionProof.ts; the panel side is cmd/panel/signin_proof.go). The
+// wrapper is the real module, loaded fresh for each case with a fake window.
+//
+// Giriş kanıtı, sayfa tarafı: sarmalayıcı gerçek modüldür, her durumda sahte bir
+// pencereyle yeniden yüklenir.
+
+const source = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source('../src/auth/sessionProof.ts'), {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+let instance = 0;
+const dataModule = text => 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
+
+const ORIGIN = 'https://panel.example.test:1923';
+const PROOF_A = 'a'.repeat(64);
+const PROOF_B = 'b'.repeat(64);
+const HEADER = 'X-CelikPanel-Session-Proof';
+
+function memoryStorage() {
+  const items = new Map();
+  return {
+    items,
+    getItem: key => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => { items.set(key, String(value)); },
+    removeItem: key => { items.delete(key); },
+  };
+}
+
+function blockedStorage() {
+  return {
+    getItem: () => { throw new Error('blocked'); },
+    setItem: () => { throw new Error('blocked'); },
+    removeItem: () => { throw new Error('blocked'); },
+  };
+}
+
+// One page: a fake window whose fetch records what it was given and answers
+// from `reply`, then the real module loaded into it.
+async function page({ storage = memoryStorage(), storageThrows = false, reply } = {}) {
+  const sent = [];
+  const network = async (input, init) => {
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    sent.push({ url, proof: headers.get(HEADER), init, input });
+    return reply ? reply({ url, proof: headers.get(HEADER), count: sent.length, init, input }) : new Response(null, { status: 204 });
+  };
+  const fakeWindow = {
+    location: { href: ORIGIN + '/settings', origin: ORIGIN, hostname: 'panel.example.test' },
+    fetch: network,
+  };
+  const getStorage = () => { if (storageThrows) throw new Error('SecurityError'); return storage; };
+  Object.defineProperty(fakeWindow, 'localStorage', { get: getStorage });
+  Object.defineProperty(globalThis, 'localStorage', { get: getStorage, configurable: true });
+  globalThis.window = fakeWindow;
+  globalThis.location = fakeWindow.location;
+  instance += 1;
+  const module = await import(dataModule(compiled + `\n// page ${instance}\n`));
+  return { module, sent, window: fakeWindow, storage, network };
+}
+
+const problem = (status, code) => new Response(JSON.stringify({ error: 'refused', code }), { status, headers: { 'Content-Type': 'application/json' } });
+const withProofHeader = (proof, status = 200) => new Response('{}', { status, headers: { [HEADER]: proof, 'Content-Type': 'application/json' } });
+
+test('the wrapper is installed at module load, once', async () => {
+  const { window: w, network, module } = await page();
+  assert.notEqual(w.fetch, network, 'window.fetch is wrapped when the module loads');
+  const wrapped = w.fetch;
+  module.installSessionProof(w);
+  assert.equal(w.fetch, wrapped, 'a second install does not wrap twice');
+  // main.tsx imports it before anything else, so no read of the page runs before it.
+  const entry = source('../src/main.tsx');
+  const firstImport = entry.match(/^import\s+[^\n]+$/m)?.[0];
+  assert.equal(firstImport, "import './auth/sessionProof'");
+});
+
+test('the header goes only to this page\'s own /api/, with "absent" when nothing is held', async () => {
+  const { window: w, sent } = await page();
+  await w.fetch('/api/v1/auth/me');
+  await w.fetch(new URL(ORIGIN + '/api/v1/domains'));
+  await w.fetch(new Request(ORIGIN + '/api/v1/system/stats'));
+  await w.fetch('/assets/index.js');
+  await w.fetch('https://other.example.test/api/v1/auth/me');
+  await w.fetch('https://panel.example.test:1924/api/v1/auth/me');
+  await w.fetch('http://panel.example.test:1923/api/v1/auth/me');
+  assert.deepEqual(sent.map(item => item.proof), ['absent', 'absent', 'absent', null, null, null, null]);
+});
+
+test('a proof in a same-origin /api/ answer is kept and sent; a wrong form or another origin is not', async () => {
+  let answer = () => withProofHeader(PROOF_A);
+  const { window: w, sent, storage } = await page({ reply: () => answer() });
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
+  answer = () => new Response(null, { status: 204 });
+  await w.fetch('/api/v1/domains', { headers: { 'X-Other': '1' } });
+  assert.equal(sent.at(-1).proof, PROOF_A);
+  assert.equal(new Headers(sent.at(-1).init.headers).get('X-Other'), '1', 'the request\'s own headers are kept');
+  // Not a proof's form: not kept.
+  answer = () => withProofHeader('not-a-proof');
+  await w.fetch('/api/v1/domains');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
+  // An answer that ended at another origin never hands the page a proof.
+  answer = () => { const response = withProofHeader(PROOF_B); Object.defineProperty(response, 'url', { value: 'https://other.example.test/api/v1/x' }); return response; };
+  await w.fetch('/api/v1/domains');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
+  // A request to another origin is never read for a proof.
+  answer = () => withProofHeader(PROOF_B);
+  await w.fetch('https://other.example.test/api/v1/auth/login');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
+});
+
+test('a 401 never deletes the proof; this page\'s own sign-out does', async () => {
+  let answer = () => problem(401, 'SIGNIN_PROOF_MISMATCH');
+  const storage = memoryStorage();
+  storage.setItem('celikpanel.signin-proof', PROOF_A);
+  const { window: w, sent } = await page({ storage, reply: () => answer() });
+  await w.fetch('/api/v1/domains');
+  await w.fetch('/api/v1/auth/me');
+  answer = () => problem(401, 'AUTH_REQUIRED');
+  await w.fetch('/api/v1/auth/me');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A, 'kept after 401s');
+  assert.equal(sent.length, 3, 'nothing was sent twice: the proof did not change');
+  answer = () => new Response(null, { status: 204 });
+  await w.fetch('/api/v1/auth/logout', { method: 'POST' });
+  assert.equal(sent.at(-1).proof, PROOF_A, 'the sign-out itself carries the proof');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), null, 'deleted by the sign-out');
+  await w.fetch('/api/v1/auth/me');
+  assert.equal(sent.at(-1).proof, 'absent');
+});
+
+test('a refusal for the proof while another tab replaced it is sent once more with the new proof', async () => {
+  const storage = memoryStorage();
+  storage.setItem('celikpanel.signin-proof', PROOF_A);
+  const { window: w, sent } = await page({
+    storage,
+    reply: ({ count }) => {
+      // Another tab signs in while the first request is away.
+      if (count === 1) { storage.setItem('celikpanel.signin-proof', PROOF_B); return problem(401, 'SIGNIN_PROOF_MISMATCH'); }
+      return problem(401, 'SIGNIN_PROOF_MISMATCH');
+    },
+  });
+  const response = await w.fetch('/api/v1/domains', { method: 'PUT', body: '{"a":1}' });
+  assert.deepEqual(sent.map(item => item.proof), [PROOF_A, PROOF_B], 'one retry, with the new proof');
+  assert.equal(sent[1].init.body, '{"a":1}', 'the same body');
+  assert.equal(response.status, 401, 'still refused: the second answer is the page\'s');
+  // Any other 401 is not repeated, even when the proof changed.
+  sent.length = 0;
+  const second = await page({
+    storage,
+    reply: ({ count }) => {
+      if (count === 1) { storage.setItem('celikpanel.signin-proof', PROOF_A); return problem(401, 'AUTH_REQUIRED'); }
+      return new Response(null, { status: 204 });
+    },
+  });
+  await second.window.fetch('/api/v1/domains', { method: 'POST', body: '{}' });
+  assert.equal(second.sent.length, 1);
+  // A body that cannot be sent twice is not repeated.
+  const third = await page({
+    storage,
+    reply: ({ count }) => {
+      if (count === 1) { storage.setItem('celikpanel.signin-proof', PROOF_B); return problem(401, 'SIGNIN_PROOF_MISMATCH'); }
+      return new Response(null, { status: 204 });
+    },
+  });
+  await third.window.fetch('/api/v1/domains', { method: 'POST', body: new ReadableStream(), duplex: 'half' });
+  assert.equal(third.sent.length, 1);
+});
+
+test('storage blocked: the proof lives in memory for the tab and the sign-in page is told once', async () => {
+  for (const options of [{ storage: blockedStorage() }, { storageThrows: true }]) {
+    let answer = () => withProofHeader(PROOF_A);
+    const { window: w, sent, module } = await page({ ...options, reply: () => answer() });
+    assert.equal(module.sessionProofKeptInMemory(), true);
+    assert.equal(module.takeSessionProofStorageNotice(), true);
+    assert.equal(module.takeSessionProofStorageNotice(), false, 'said once');
+    await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+    answer = () => new Response(null, { status: 204 });
+    await w.fetch('/api/v1/domains');
+    assert.equal(sent.at(-1).proof, PROOF_A, 'kept in memory');
+    await w.fetch('/api/v1/auth/logout', { method: 'POST' });
+    await w.fetch('/api/v1/auth/me');
+    assert.equal(sent.at(-1).proof, 'absent');
+  }
+  const working = await page();
+  assert.equal(working.module.sessionProofKeptInMemory(), false);
+  assert.equal(working.module.takeSessionProofStorageNotice(), false);
+});
+
+test('every access to storage is inside try/catch', () => {
+  const text = source('../src/auth/sessionProof.ts');
+  // Every line that names localStorage stands inside a try block: the nearest
+  // try/catch above it is still open.
+  const lines = text.split('\n');
+  let seen = 0;
+  lines.forEach((line, index) => {
+    if (!/\blocalStorage\b/.test(line) || /^\s*(\*|\/\/)/.test(line)) return;
+    seen += 1;
+    const above = lines.slice(0, index).join('\n');
+    assert.ok(above.lastIndexOf('try {') > above.lastIndexOf('} catch'), `line ${index + 1} is outside try: ${line.trim()}`);
+  });
+  assert.equal(seen, 5, 'the scan sees the five storage accesses');
+});
+
+test('the two new refusals are the sign-in page\'s reasons, in English and Turkish', async () => {
+  const refusal = await import(dataModule(ts.transpileModule(source('../src/auth/signinRefusal.ts'), {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
+  }).outputText));
+  assert.equal(await refusal.refusalOf(problem(401, 'SIGNIN_PROOF_MISSING')), 'proofMissing');
+  assert.equal(await refusal.refusalOf(problem(401, 'SIGNIN_PROOF_MISMATCH')), 'proofMismatch');
+  assert.equal(await refusal.refusalOf(problem(401, 'SIGNIN_FROM_BEFORE_UPDATE')), 'beforeUpdate');
+  const guidance = source('../src/components/AccessGuidance.tsx');
+  assert.match(guidance, /proofMissing: 'accessHold\.signinProofMissing'/);
+  assert.match(guidance, /proofMismatch: 'accessHold\.signinProofMismatch'/);
+  const value = (file, key) => source(`../src/i18n/${file}.ts`).match(new RegExp(`'${key.replace('.', '\\.')}': "([^"]+)",`))?.[1];
+  for (const key of ['accessHold.signinProofMissing', 'accessHold.signinProofMismatch', 'accessHold.signinProofNotKept']) {
+    for (const shell of ['en', 'tr']) assert.equal(value(shell, key), undefined, `${key} must not grow the boot payload`);
+  }
+  assert.equal(value('screens/setup/en', 'accessHold.signinProofMissing'),
+    "This browser no longer holds the panel's sign-in key for this page: its site data was cleared, or the panel was opened at another address or port. Sign in again; nothing on the server was changed.");
+  assert.equal(value('screens/setup/tr', 'accessHold.signinProofMissing'),
+    'Bu tarayıcıda bu sayfanın giriş anahtarı artık yok: site verileri silinmiş ya da panel başka bir adreste veya bağlantı noktasında açılmış. Yeniden giriş yapın; sunucuda hiçbir şey değişmedi.');
+  assert.match(value('screens/setup/en', 'accessHold.signinProofMismatch'), /does not belong to this page's sign-in.*another website or service on \{host\} is replacing the panel's cookie/);
+  assert.match(value('screens/setup/tr', 'accessHold.signinProofMismatch'), /bu sayfanın girişine ait değil.*\{host\} üzerindeki başka bir site ya da hizmet panelin çerezini değiştiriyor/);
+  assert.equal(value('screens/setup/en', 'accessHold.signinProofNotKept'),
+    'This browser does not let the panel keep its sign-in key, so you will be signed out when this tab closes.');
+  assert.ok(value('screens/setup/tr', 'accessHold.signinProofNotKept'));
+  // The sign-in page asks once and draws the line through the guidance part.
+  const login = source('../src/components/Login.tsx');
+  assert.match(login, /useState\(takeSessionProofStorageNotice\)/);
+  assert.match(login, /proofInMemory && guidance && screensReady && <guidance\.SigninProofStorageNotice \/>/);
+});
+
+test('the offline page\'s check sends no credentials', () => {
+  const offline = source('../src/offline/page.ts');
+  assert.match(offline, /fetch\('\/api\/v1\/panel\/availability', \{[^}]*credentials: 'omit'/);
+  assert.doesNotMatch(offline, /credentials: 'same-origin'|credentials: 'include'/);
+});
+
+// Every request of the page that carries the session goes through fetch, so
+// the wrapper reaches all of them. Nothing may call the panel another way.
+test('the page has no request path the wrapper does not see', () => {
+  const root = fileURLToPath(new URL('../src/', import.meta.url));
+  const files = [];
+  const walk = dir => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(ts|tsx)$/.test(name) && !/\.test\./.test(name)) files.push(path);
+    }
+  };
+  walk(root);
+  assert.ok(files.length > 100);
+  const forbidden = [/\bEventSource\b/, /\bXMLHttpRequest\b/, /\bsendBeacon\b/, /\bWebSocket\b/, /<img\b[^>]*\bsrc=\{?["'`]\/api/];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const pattern of forbidden) assert.doesNotMatch(text, pattern, `${file} uses ${pattern}`);
+  }
+});

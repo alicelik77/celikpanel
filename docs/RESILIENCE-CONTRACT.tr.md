@@ -8745,3 +8745,56 @@ bağlantıyı tutar.
   listesi). PostgreSQL kuralı parametre ayrıcalıklarına, yönetici
   işlevlerine doğrudan verilmiş EXECUTE haklarına ve süper kullanıcının
   çalıştırdığı nesnelere sahip rollere bakmaz. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/s1-signin-proof (güvenlik kulvarı A2, dilim S1: giriş kanıtı verilir ve gönderildiğinde denetlenir; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 6; D-022; D-024; D-025; 29 Kasım 2026)
+
+- **Neden burada.** Panelin erişim kapısını (`requireAuth`) değiştirir. Giriş
+  çerezleri (güvenlik kulvarı A1, alpha.148) `__Host-` adlarını taşır; aynı
+  alan adı altındaki başka bir ana makine adı onları artık koyamaz. Çerezler
+  bağlantı noktalarını ayırmaz; panelin kendi ana makine adındaki bir site ya
+  da hizmet onları yine alır ve koyabilir. Bu dilimden sonra da doğrudur:
+  **o ana makine adı yalnız paneli sunmalıdır.**
+- **Sözleşme.** Oturum çerezine yeni bir oturum jetonu koyan her yer (giriş,
+  ikinci adımı, üç iki adımlı doğrulama değişikliği, "Farklı giriş yap",
+  Geri dön) `issueSessionCookie` üzerinden geçer (`cmd/panel/signin_proof.go`);
+  o, `secret.key` dosyasından türetilen anahtarla `celikpanel-signin-proof/v1`
+  etiketi ve jetonun HMAC-SHA256 değerini `X-CelikPanel-Session-Proof`
+  başlığında, `Cache-Control: no-store` ile gönderir. Geçişin taşıması ve
+  `/auth/me` onu hiç göndermez; hiçbir uç nokta var olan bir oturumun
+  kanıtını vermez. Panelin sayfası (`web/src/auth/sessionProof.ts`, ilk
+  yüklenen) kanıtı panelin kökeninin yerel deposunda tutar (tarayıcı depoyu
+  engellerse sekme için bellekte) ve aynı kökendeki her `/api/` isteğine onu
+  ya da `absent` değerini ekler. `requireAuth` onu oturum okunur okunmaz,
+  bir şey yazan ya da oturum bitiren her adımdan önce denetler: başlığı yanlış
+  ya da `absent` olan istek 401 alır (`SIGNIN_PROOF_MISMATCH`,
+  `SIGNIN_PROOF_MISSING`, ilk açılıştan önceki bir oturum için
+  `SIGNIN_FROM_BEFORE_UPDATE`) ve hiçbir şey yazmaz (`last_seen` yok, biten
+  oturum yok, `Set-Cookie` yok). Yanlış kanıtla yalnız
+  `POST /api/v1/auth/logout` kabul edilir. Başlıksız istek eskisi gibi geçer
+  (`proofRequired = false`). `/dbtool/` vekili her `X-CelikPanel-*` başlığını
+  iki yönde de kaldırır.
+- **Ne yapar.** Panelin ana makine adındaki bir hizmetin tarayıcıya koyduğu
+  çerez artık kişiyi başka bir hesaba sokmaz: bu sürümün sayfasının her isteği
+  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler.
+- **Ne yapmaz.** Böyle bir hizmetin okuduğu çerez, kanıt sonraki bir dilimde
+  zorunlu olana kadar tek başına çalışır (başlıksız istek geçer); böyle bir
+  hizmet kişinin oturumunu yine kapatabilir (çerez koyarak ya da doldurarak).
+  Panelin kendi sayfalarında çalışan bir betiğe karşı hiçbir şey korumaz.
+  Veritabanı araçları hâlâ panelin kökeninde açılır.
+- **Şema / sürüm geçişi.** Yok. Tek `panel_settings` satırı,
+  `auth.signin_proof_since`, panel sunmaya başlamadan önce ilk gerçek açılışta
+  bir kez yazılır (`INSERT OR IGNORE`); `--check-startup-readiness` o noktadan
+  önce döner ve hiçbir şey yazmaz. Yazılamazsa bilinmez kalır: önceki hiçbir
+  oturum taşınmaz, herkes bir kez giriş yapar. İlk açılıştan önceki oturumlar
+  `absent` gönderen bir sayfa için taşınır ("Farklı giriş yap" değil, yalnız
+  `/api/`); kendi 24 saatleriyle biterler. Yanlış kanıt asla taşınmaz.
+- **Kurtarma.** Yeni panel başlamadan geri dönen güncelleme bu dilimden bir
+  şey bırakmaz (satırı yalnız gerçek açılış yazar). Yeniden çalışan eski bir
+  sürüm satırı, başlığı ve saklanan kanıtları yok sayar; bu sürüm sonra yeniden
+  başlarsa satır ilk anını korur, eski sürümde açılan oturumlar bir kez
+  reddedilir (`SIGNIN_PROOF_MISSING` ya da `SIGNIN_PROOF_MISMATCH`) ve kişi
+  giriş yapar.
+- **Kanıt.** `cmd/panel/signin_proof_test.go` (`TestSigninProof*`) ve
+  `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalışması yok. Kanıt henüz zorunlu değil. **Hiçbir P0
+  işi kapanmaz.**

@@ -41,7 +41,9 @@ async function check() {
     const request = new AbortController(); pending = request;
     const timeout = window.setTimeout(() => request.abort(), 5000);
     try {
-        const response = await fetch('/api/v1/panel/availability', { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal });
+        // Without the sign-in (security lane A2, S1): the check proves only that the panel answers, as the update's own
+        // probe does (401 AUTH_REQUIRED), and never meets a refusal of a sign-in this page knows nothing about.
+        const response = await fetch('/api/v1/panel/availability', { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: request.signal });
         const value = await response.json();
         // This proves only a response, never an update result or authorization.
         reachable = response.ok && value?.schema === 'celikpanel-panel-availability/v1' && ['starting', 'ready'].includes(value.state)

@@ -82,6 +82,10 @@ export const enSetupScreens = {
     'accessHold.signinBeforeUpdate': "The panel was updated, and this sign-in is from before the update. Sign in again to continue; nothing on the server was changed.",
     'accessHold.signinNotKept': "Your sign-in was accepted, but your browser did not keep it, so the panel cannot see it. This usually means that something in front of the panel, such as a proxy, changes the panel's cookies. Open the panel at its own HTTPS address and sign in again. If you reach it through a proxy, the proxy must pass the panel's cookies on unchanged.",
     'accessHold.signinLogInAsEnded': "The account you were signed in as with “Log in as” can no longer be used that way, so you were signed out of it and of your own account. Sign in again with your own account; nothing on the server was changed.",
+    // The sign-in proof (security lane A2, S1; auth/sessionProof.ts).
+    'accessHold.signinProofMissing': "This browser no longer holds the panel's sign-in key for this page: its site data was cleared, or the panel was opened at another address or port. Sign in again; nothing on the server was changed.",
+    'accessHold.signinProofMismatch': "The sign-in cookie this browser sent does not belong to this page's sign-in, so it was not used and nothing was changed. Sign in again. If this keeps happening, another website or service on {host} is replacing the panel's cookie: the server administrator should check what runs on that host name.",
+    'accessHold.signinProofNotKept': "This browser does not let the panel keep its sign-in key, so you will be signed out when this tab closes.",
     'accessHold.updateReload': "A part of CelikPanel could not be loaded, most likely because CelikPanel was updated while this tab was open. This page reloads in a moment to load the current version. Anything you typed on this page and did not save is lost.",
     'accessHold.updateReloadTitle': "This page is about to reload",
     // The Panel did not answer while an update started from this browser has
