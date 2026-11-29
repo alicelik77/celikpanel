@@ -529,6 +529,161 @@ func TestSigninProofIsIssuedAtEverySite(t *testing.T) {
 	}
 }
 
+// "Log in as" and Return hand out a proof only to a request that carried the
+// proof of the session it came on (first review, point 1): the cookies alone
+// never collect one, so a stolen cookie cannot gather proofs now to use them
+// once the proof is required. A carried session from before the first start
+// (a page that holds no proof) is refused "Log in as" before anything is
+// created or written; Return never meets that case.
+func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
+	f := newProofFixture(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/test/log-in-as-customer", func(w http.ResponseWriter, r *http.Request) {
+		target, err := f.panel.users.GetByID(r.Context(), signinCustomerID)
+		if err != nil {
+			t.Errorf("read the customer: %v", err)
+			return
+		}
+		f.panel.handleImpersonate(w, r, currentCaller(r), target)
+	})
+	mux.HandleFunc("/api/v1/auth/unimpersonate", f.panel.handleUnimpersonate)
+	mux.HandleFunc(signinTestMeRoute, f.panel.handleMe)
+	handler := f.panel.requireAuth(mux)
+	do := func(method, path string, cookies map[string]string, proof ...string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, nil)
+		for name, value := range cookies {
+			request.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+		for _, value := range proof {
+			request.Header.Add(signinProofHeader, value)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	count := func(query string) int {
+		var n int
+		if err := f.panel.db.GetDB().QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sessionCount := func() int { return count(`SELECT COUNT(*) FROM sessions`) }
+	logInAsRows := func() int {
+		return count(`SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'impersonate.start:%'`)
+	}
+	cookieOnly := func(site string, recorder *httptest.ResponseRecorder) string {
+		t.Helper()
+		session := cookieNamed(recorder, hostSessionCookieName)
+		if recorder.Code != http.StatusOK || session == nil || session.Value == "" {
+			t.Fatalf("%s: %d %s", site, recorder.Code, recorder.Body.String())
+		}
+		if got := recorder.Header().Values(signinProofHeader); len(got) != 0 {
+			t.Fatalf("%s handed out a proof to a request that carried none", site)
+		}
+		if recorder.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: Cache-Control = %q", site, recorder.Header().Get("Cache-Control"))
+		}
+		return session.Value
+	}
+	operator := f.tokens[signinAdminID]
+
+	// The reviewer's sequence: the cookie alone → "Log in as" → /me → Return.
+	// No proof at any step.
+	sessionsBefore, rowsBefore := sessionCount(), logInAsRows()
+	impersonated := cookieOnly("Log in as without the header", do(http.MethodPost, "/api/v1/test/log-in-as-customer",
+		map[string]string{hostSessionCookieName: operator}))
+	if impersonated == operator || sessionCount() != sessionsBefore+1 || logInAsRows() != rowsBefore+1 {
+		t.Fatal("the control Log in as did not open a session and write its row, so the counts below would prove nothing")
+	}
+	if me := do(http.MethodGet, signinTestMeRoute, map[string]string{hostSessionCookieName: impersonated}); me.Code != http.StatusOK ||
+		len(me.Header().Values(signinProofHeader)) != 0 {
+		t.Fatalf("/auth/me inside Log in as without the header: %d", me.Code)
+	}
+	restored := cookieOnly("Return without the header", do(http.MethodPost, "/api/v1/auth/unimpersonate",
+		map[string]string{hostSessionCookieName: impersonated, hostImpersonatorCookieName: operator}))
+	if restored != operator {
+		t.Fatal("Return without the header did not restore the operator's session")
+	}
+
+	// With the session's proof both carry the new cookie's proof
+	// (TestSigninProofIsIssuedAtEverySite pins the value).
+	withProof := do(http.MethodPost, "/api/v1/test/log-in-as-customer", map[string]string{hostSessionCookieName: operator}, f.panel.signinProof(operator))
+	second := issuedProof(t, f.panel, "Log in as with the proof", withProof, hostSessionCookieName)
+	back := do(http.MethodPost, "/api/v1/auth/unimpersonate",
+		map[string]string{hostSessionCookieName: second, hostImpersonatorCookieName: operator}, f.panel.signinProof(second))
+	if issuedProof(t, f.panel, "Return with the proof", back, hostSessionCookieName) != operator {
+		t.Fatal("Return with the proof did not restore the operator's session")
+	}
+
+	// A session from before the first start, carried for a page that holds no
+	// proof: "Log in as" is refused, and nothing is created or written.
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-2*time.Hour))
+	if me := do(http.MethodGet, signinTestMeRoute, map[string]string{hostSessionCookieName: operator}, signinProofAbsent); me.Code != http.StatusOK {
+		t.Fatalf("the carried session's control read: %d %s", me.Code, me.Body.String())
+	}
+	sessionsBefore, rowsBefore = sessionCount(), logInAsRows()
+	refused := do(http.MethodPost, "/api/v1/test/log-in-as-customer", map[string]string{hostSessionCookieName: operator}, signinProofAbsent)
+	if refused.Code != http.StatusUnauthorized || signinErrorCode(t, refused) != errCodeSigninFromBeforeUpdate {
+		t.Fatalf("carried Log in as: %d %s", refused.Code, refused.Body.String())
+	}
+	if cookies := refused.Header().Values("Set-Cookie"); len(cookies) != 0 {
+		t.Fatalf("a refused carried Log in as set cookies: %q", cookies)
+	}
+	if refused.Header().Get(signinProofHeader) != "" || sessionCount() != sessionsBefore || logInAsRows() != rowsBefore {
+		t.Fatalf("a refused carried Log in as created or wrote something (sessions %d→%d, rows %d→%d)",
+			sessionsBefore, sessionCount(), rowsBefore, logInAsRows())
+	}
+
+	// Return cannot meet that case: a "Log in as" session is never carried,
+	// so an "absent" Return is refused before Return runs, even for a "Log in
+	// as" session from before the first start, and nothing changes.
+	for _, openedAt := range []time.Time{time.Now(), f.panel.signinProofSince.Add(-time.Hour)} {
+		logInAs, err := f.panel.sessions.CreateImpersonation(context.Background(), signinCustomerID, signinAdminID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.panel.db.GetDB().Exec(`UPDATE sessions SET created_at = ? WHERE token_hash = ?`,
+			openedAt.UTC().Format("2006-01-02 15:04:05"), tokenHash(logInAs)); err != nil {
+			t.Fatal(err)
+		}
+		recorder := do(http.MethodPost, "/api/v1/auth/unimpersonate",
+			map[string]string{hostSessionCookieName: logInAs, hostImpersonatorCookieName: operator}, signinProofAbsent)
+		if recorder.Code != http.StatusUnauthorized || len(recorder.Header().Values("Set-Cookie")) != 0 ||
+			recorder.Header().Get(signinProofHeader) != "" {
+			t.Fatalf("Return with absent (opened %v): %d, cookies %q", openedAt, recorder.Code, recorder.Header().Values("Set-Cookie"))
+		}
+		if _, err := f.panel.sessions.Validate(context.Background(), logInAs); err != nil {
+			t.Fatalf("a refused Return ended the Log in as session: %v", err)
+		}
+	}
+
+	// Only admitSigninProof records that the request showed its proof.
+	source, err := os.ReadFile("signin_proof.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(source, []byte("signinProofAdmissionKey{}, ")) != 1 {
+		t.Fatal("the proof's admission is recorded in more than one place")
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if name == "signin_proof.go" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		text, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(text, []byte("signinProofAdmissionKey")) {
+			t.Fatalf("%s names the proof's admission", name)
+		}
+	}
+}
+
 // The transition's carry-over re-sets the cookie of an existing session and
 // never hands out a proof, nor does /auth/me.
 func TestSigninProofNeverOnCarryOverOrMe(t *testing.T) {
@@ -622,8 +777,9 @@ func TestSigninProofDBToolProxyStripsPanelHeadersBothWays(t *testing.T) {
 	}
 }
 
-// One issuer: only issueSessionCookie and the carry-over write the session
-// cookie with a value, and the issuer is called from exactly the seven sites.
+// One issuer: only issueSessionCookie, its form for a signed-in request
+// ("Log in as", Return) and the carry-over write the session cookie with a
+// value, and they are called from exactly the seven sites.
 func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -652,7 +808,7 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 						return true
 					}
 					switch selector.Sel.Name {
-					case "issueSessionCookie", "setSessionCookie", "replaceSessionAfterTOTPChange":
+					case "issueSessionCookie", "issueSessionCookieToSignedIn", "setSessionCookie", "replaceSessionAfterTOTPChange":
 						callers[selector.Sel.Name] = append(callers[selector.Sel.Name], fn.Name.Name)
 					case "sessionCookie":
 						// The builder with a value: only the issuer and the carry-over.
@@ -682,10 +838,11 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 		sort.Strings(list)
 	}
 	want := map[string][]string{
-		"issueSessionCookie":            {"handleImpersonate", "handleUnimpersonate", "replaceSessionAfterTOTPChange", "setSessionCookie"},
+		"issueSessionCookie":            {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
+		"issueSessionCookieToSignedIn":  {"handleImpersonate", "handleUnimpersonate"},
 		"setSessionCookie":              {"handleLogin", "handleLoginTOTP"},
 		"replaceSessionAfterTOTPChange": {"handle2FADisable", "handle2FAEnable", "handle2FASetup"},
-		"sessionCookie with a value":    {"carrySessionCookieOver", "issueSessionCookie"},
+		"sessionCookie with a value":    {"carrySessionCookieOver", "issueSessionCookie", "issueSessionCookieToSignedIn"},
 	}
 	for key, list := range want {
 		if strings.Join(callers[key], ",") != strings.Join(list, ",") {

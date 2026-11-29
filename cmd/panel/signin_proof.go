@@ -28,7 +28,11 @@ import (
 // database, so nothing new is stored and nothing new is backed up. The proof
 // is handed out only where a session token goes into the cookie anew
 // (issueSessionCookie), in a response header with Cache-Control: no-store;
-// no endpoint ever hands out the proof of an existing session.
+// no endpoint ever hands out the proof of an existing session for the cookies
+// alone. "Log in as" and Return hand out a proof only to a request that
+// carried the proof of the session it came on (Return: the proof of the
+// "Log in as" session, for the operator's own session back); a request with
+// the cookies alone gets the cookie alone.
 //
 // S1 checks the proof when the request carries the header: a page of this
 // release or later whose proof does not belong to the cookie it sent is
@@ -81,7 +85,9 @@ func (p *Panel) signinProof(token string) string {
 
 // issueSessionCookie is the one place a session token goes into the session
 // cookie anew: sign-in, its second step, the three two-factor changes that
-// replace the session, "Log in as" and Return. With the cookie the response
+// replace the session, and "Log in as" and Return through
+// issueSessionCookieToSignedIn when the request carried its session's proof
+// (otherwise those two set the cookie alone). With the cookie the response
 // carries the session's proof, and no cache may keep it. expires zero is a
 // cookie that ends with the browser session ("Log in as", Return). The
 // transition's carry-over (carrySessionCookieOver) is the same session and
@@ -92,6 +98,63 @@ func (p *Panel) issueSessionCookie(w http.ResponseWriter, token string, expires 
 	if proof := p.signinProof(token); proof != "" {
 		w.Header().Set(signinProofHeader, proof)
 	}
+}
+
+// issueSessionCookieToSignedIn is "Log in as" and Return: a session token
+// goes into the cookie for a request that is already signed in. The new
+// cookie's proof goes only to a request that itself carried the proof of the
+// session it came on (signinProofShown); a request without the header (an
+// older page, a command-line client; it passes in S1) gets the cookie alone,
+// so a cookie alone never collects a proof. The one request that reaches
+// "Log in as" with the header and without that proof (a session from before
+// the first start, carried) is refused before it (refuseCarriedSigninProof);
+// Return never meets it ("Log in as" sessions are never carried).
+func (p *Panel) issueSessionCookieToSignedIn(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	if signinProofShown(r) {
+		p.issueSessionCookie(w, token, expires)
+		return
+	}
+	http.SetCookie(w, p.sessionCookie(token, expires))
+	w.Header().Set("Cache-Control", "no-store")
+}
+
+// refuseCarriedSigninProof answers 401 SIGNIN_FROM_BEFORE_UPDATE, and true,
+// for a request that carried the header without the session's proof and was
+// let through all the same: in S1 that is only a session from before the
+// first start, carried for a page that holds no proof (logout aside). "Log in
+// as" calls it before it creates or writes anything: such a session cannot
+// be given a proof, and one sign-in ends this.
+func refuseCarriedSigninProof(w http.ResponseWriter, r *http.Request) bool {
+	if len(r.Header.Values(signinProofHeader)) == 0 || signinProofShown(r) {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeCodedError(w, http.StatusUnauthorized, errCodeSigninFromBeforeUpdate, legacySigninRefusedMessage, "")
+	return true
+}
+
+// signinProofAdmission is what admitSigninProof records in the request's
+// context about how the proof let the request through; only admitSigninProof
+// sets it.
+type signinProofAdmission int
+
+const (
+	// signinProofWasShown: the header was the proof of the session the
+	// request came on.
+	signinProofWasShown signinProofAdmission = iota + 1
+)
+
+type signinProofAdmissionKey struct{}
+
+func signinProofAdmissionOf(r *http.Request) signinProofAdmission {
+	admission, _ := r.Context().Value(signinProofAdmissionKey{}).(signinProofAdmission)
+	return admission
+}
+
+// signinProofShown reports whether the request carried the proof of the
+// session it came on.
+func signinProofShown(r *http.Request) bool {
+	return signinProofAdmissionOf(r) == signinProofWasShown
 }
 
 // loadSigninProofSince records, once per installation, when a panel that
@@ -140,10 +203,12 @@ type signinProofInput struct {
 	administrator func() (bool, error)
 }
 
-// signinProofVerdict is the rule's answer: pass, or the refusal's code.
+// signinProofVerdict is the rule's answer: pass, or the refusal's code. A
+// pass says shown when the header was the session's proof.
 type signinProofVerdict struct {
-	pass bool
-	code string
+	pass  bool
+	code  string
+	shown bool
 }
 
 // signinProofRule is the check, written once for S1 and S2 (required is
@@ -171,7 +236,7 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 		value = signinProofAbsent
 	}
 	if value != signinProofAbsent && in.expected != "" && hmac.Equal([]byte(value), []byte(in.expected)) {
-		return signinProofVerdict{pass: true}, nil
+		return signinProofVerdict{pass: true, shown: true}, nil
 	}
 	if in.logout {
 		return signinProofVerdict{pass: true}, nil
@@ -206,8 +271,10 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 // transition's cookies) or ends a session ("Log in as" ended, idle). A refused
 // request is answered 401 and writes nothing: no last_seen, no session
 // deleted, no Set-Cookie (another tab's fresh sign-in must not be undone; the
-// person's next sign-in replaces the cookie).
-func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity) bool {
+// person's next sign-in replaces the cookie). An admitted request is returned
+// with how the proof let it through in its context (signinProofShown); this
+// is the only place that records it.
+func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity) (*http.Request, bool) {
 	values := r.Header.Values(signinProofHeader)
 	in := signinProofInput{
 		present:  len(values) > 0,
@@ -235,10 +302,13 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 	verdict, err := signinProofRule(proofRequired, in)
 	if err != nil {
 		writeAuthStatusUnavailable(w)
-		return false
+		return r, false
 	}
 	if verdict.pass {
-		return true
+		if verdict.shown {
+			r = r.WithContext(context.WithValue(r.Context(), signinProofAdmissionKey{}, signinProofWasShown))
+		}
+		return r, true
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	switch verdict.code {
@@ -249,5 +319,5 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 	default:
 		writeCodedError(w, http.StatusUnauthorized, errCodeSigninProofMismatch, signinProofMismatchMessage, "")
 	}
-	return false
+	return r, false
 }
