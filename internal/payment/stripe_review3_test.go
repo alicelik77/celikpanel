@@ -4,7 +4,10 @@ package payment
 // without its fix.
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -51,5 +54,69 @@ func TestStripeThinEventsAreNotSwallowed(t *testing.T) {
 	// A snapshot event of a type we do not read is still received and ignored (nothing to do).
 	if event, err := stripeNotification(t, provider, `{"id":"evt_1","object":"event","type":"customer.created","data":{"object":{"id":"cus_1"}}}`, true); err != nil || event.Kind != EventIgnored {
 		t.Fatalf("a snapshot event we do not read: %+v %v", event, err)
+	}
+}
+
+// 6. A dispute lost for part of the amount is not a full reversal. The trial's lost dispute (its
+// real object, the amount it disputed equal to the charge) stays a reversal; the same object with
+// a smaller amount is a partial taking-back for the operator (OutcomePartlyRefunded with what the
+// dispute took); several lost disputes add up; a lost one whose amount is missing or in another
+// currency is never guessed. The operator's refund of a partly disputed payment is "disputed".
+// Before the fix every lost dispute was a full reversal, whatever its amount.
+func TestALostDisputeForPartOfTheAmount(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	fake.on(http.MethodGet, "/v1/payment_intents/"+trialDisputeIntent, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "payment-intent-disputed.json")
+	})
+	fake.on(http.MethodGet, "/v1/charges/"+trialDisputeCharge, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "charge-disputed.json")
+	})
+	lost := func(edit func(map[string]any)) map[string]any {
+		var object map[string]any
+		if err := json.Unmarshal([]byte(firstOfList(t, trialAnswer(t, "dispute-list-lost.json"))), &object); err != nil {
+			t.Fatal(err)
+		}
+		edit(object)
+		return object
+	}
+	var list string
+	fake.on(http.MethodGet, "/v1/disputes", func(recordedRequest) (int, string) { return 200, list })
+	of := func(disputes ...map[string]any) string {
+		return mustJSON(t, map[string]any{"object": "list", "url": "/v1/disputes", "has_more": false, "data": disputes})
+	}
+	expected := Expected{Kind: OrderOneTime, Order: trialDisputeOrder, LicenseID: trialDisputeLicence, AmountMinor: 9900, Currency: "USD"}
+	for _, c := range []struct {
+		name    string
+		list    string
+		outcome Outcome
+		lost    int64
+	}{
+		{"the trial's lost dispute, for the whole amount", trialAnswer(t, "dispute-list-lost.json"), OutcomeReversed, 9900},
+		{"lost for part of the amount", of(lost(func(o map[string]any) { o["amount"] = 5000 })), OutcomePartlyRefunded, 5000},
+		{"two lost disputes that add up to the whole", of(lost(func(o map[string]any) { o["amount"] = 5000 }),
+			lost(func(o map[string]any) { o["id"], o["amount"] = "du_7Ezg57T19HBe07QIp95RBoi6", 4900 })), OutcomeReversed, 9900},
+		{"two lost disputes below the whole", of(lost(func(o map[string]any) { o["amount"] = 3000 }),
+			lost(func(o map[string]any) { o["id"], o["amount"] = "du_7Ezg57T19HBe07QIp95RBoi6", 2000 })), OutcomePartlyRefunded, 5000},
+	} {
+		list = c.list
+		fact, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected)
+		if err != nil || fact.Outcome != c.outcome || fact.DisputeLostMinor != c.lost || fact.DisputeStatus != "lost" || fact.PaidMinor != 9900 {
+			t.Fatalf("%s: outcome %s, lost %d, status %s, paid %d, %v", c.name, fact.Outcome, fact.DisputeLostMinor, fact.DisputeStatus, fact.PaidMinor, err)
+		}
+	}
+	list = of(lost(func(o map[string]any) { o["amount"] = 5000 }))
+	if err := provider.Refund(context.Background(), stripeCredentials(t), RefundRequest{Reference: trialDisputeIntent, Expected: expected}); !errors.Is(err, ErrDisputed) {
+		t.Fatalf("the operator's refund of a partly disputed payment: %v", err)
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"without its amount":  func(o map[string]any) { delete(o, "amount") },
+		"in another currency": func(o map[string]any) { o["currency"] = "eur" },
+		"with a zero amount":  func(o map[string]any) { o["amount"] = 0 },
+	} {
+		list = of(lost(edit))
+		if _, err := provider.Confirm(context.Background(), stripeCredentials(t), trialDisputeIntent, expected); !errors.Is(err, ErrUnexpectedState) {
+			t.Fatalf("a lost dispute %s: %v", name, err)
+		}
 	}
 }

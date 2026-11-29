@@ -99,7 +99,7 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 					io.WriteString(w, s.disputeList)
 					return
 				}
-				io.WriteString(w, `{"object":"list","data":[{"id":"du_`+s.id+`","object":"dispute","charge":"ch_`+s.id+`","payment_intent":"pi_`+s.id+`","status":"`+s.dispute+`"}]}`)
+				io.WriteString(w, `{"object":"list","data":[{"id":"du_`+s.id+`","object":"dispute","charge":"ch_`+s.id+`","payment_intent":"pi_`+s.id+`","amount":`+strconv.FormatInt(s.amount, 10)+`,"currency":"usd","status":"`+s.dispute+`"}]}`)
 				return
 			}
 		}

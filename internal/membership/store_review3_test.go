@@ -4,6 +4,8 @@ package membership
 // without its fix.
 
 import (
+	"database/sql"
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -414,5 +416,55 @@ func TestAThinEventIsCountedNotHandled(t *testing.T) {
 	}
 	if unread := must(site.s.UnreadNotifications()); unread.Count != 1 || unread.LastType != "v1.charge.refunded" {
 		t.Fatalf("counted: %+v", unread)
+	}
+}
+
+// 6. A dispute lost for part of the amount, in the trial's shape (its lost dispute with a smaller
+// amount): the licence is unchanged, the order stays paid, the operator sees what the dispute took
+// as a partial taking-back, and the dispute's own matter closes saying so. Before the fix it was a
+// full reversal: the year was taken back (here the licence was revoked).
+func TestADisputeLostForPartIsForTheOperator(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	session, order := site.paidThroughThePage()
+	end := site.expires()
+	var list map[string]any
+	if err := json.Unmarshal([]byte(trialAnswer(t, "dispute-list-lost.json", session)), &list); err != nil {
+		t.Fatal(err)
+	}
+	list["data"].([]any)[0].(map[string]any)["amount"] = 5000
+	raw, _ := json.Marshal(list)
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed, site.stripe.sessions[session].disputeList = true, string(raw)
+	site.stripe.mu.Unlock()
+	if err := site.s.atomic(func(tx *sql.Tx) error {
+		return site.s.openAttention(t.Context(), tx, order.ID, "provider:stripe", AttentionDispute, "needs_response")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := site.event(trialDisputeEvent(t, "evt_review3_partlost", "charge.dispute.closed", string(raw)), site.webhook); status != 200 {
+		t.Fatalf("the dispute's event: %d", status)
+	}
+	if got := must(site.s.GetOrder(order.ID)); got.State != OrderPaid || site.expires() != end {
+		t.Fatalf("the order %s, the licence ends %s (was %s)", got.State, moment(site.expires()), moment(end))
+	}
+	if revoked, _, _ := site.s.LicenceRevocation(site.licence.ID); revoked {
+		t.Fatal("revoked for a dispute lost for part of the amount")
+	}
+	var part string
+	for _, a := range must(site.s.AttentionOrders()) {
+		if a.Order.ID == order.ID && a.Kind == AttentionPartRefund {
+			part = a.Detail
+		}
+		if a.Kind == AttentionDispute {
+			t.Fatalf("the dispute's matter is still open: %+v", a)
+		}
+	}
+	if part != "5000 of 9900 taken back by a lost dispute at the provider; the licence is unchanged" {
+		t.Fatalf("the operator's matter: %q", part)
+	}
+	var reason string
+	if err := site.s.DB().QueryRow("SELECT close_reason FROM store_attention WHERE order_id=? AND kind=?", order.ID, AttentionDispute).Scan(&reason); err != nil ||
+		reason != "dispute lost for 5000 of 9900: the licence is unchanged; the part taken back is its own matter" {
+		t.Fatalf("the dispute's matter closed with %q (%v)", reason, err)
 	}
 }

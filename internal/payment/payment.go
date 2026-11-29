@@ -281,8 +281,9 @@ const (
 	OutcomeNotPaid Outcome = "not_paid"
 	// OutcomeRefunded: the payment arrived and was given back in full.
 	OutcomeRefunded Outcome = "refunded"
-	// OutcomePartlyRefunded: part of the payment was given back (a Dashboard refund). Never
-	// "paid", never "refunded": D-047's draft has no partial refunds, so the operator decides.
+	// OutcomePartlyRefunded: part of the payment was given back (a Dashboard refund) or taken back
+	// (a dispute lost for part of the amount: Fact.DisputeLostMinor). Never "paid", never
+	// "refunded": D-047's draft has no partial refunds, so the operator decides.
 	OutcomePartlyRefunded Outcome = "partly_refunded"
 	// OutcomeReversed (CelikPanel, S2 review 1): the payer's bank won a dispute and took the money
 	// back. Applied like a full refund.
@@ -320,9 +321,12 @@ type Fact struct {
 	// DisputeStatus is the provider's status of a dispute on the payment (Stripe: needs_response,
 	// under_review, won, lost, ...); empty when there is none.
 	DisputeStatus string
-	PaymentIntent string
-	Subscription  string
-	Customer      string
+	// DisputeLostMinor (CelikPanel, third fix round after the review, 6) is what the payment's lost
+	// disputes took back, added up: below the paid amount the outcome is OutcomePartlyRefunded.
+	DisputeLostMinor int64
+	PaymentIntent    string
+	Subscription     string
+	Customer         string
 	// CheckoutOpen (CelikPanel, fix round after the first test-mode trial): the provider's
 	// checkout is still open and nothing arrived -- the payer has not paid (a declined card, the
 	// payer went back); it can still be paid on the same checkout. Only with OutcomeNotPaid.

@@ -838,7 +838,7 @@ func disputeAnswer(status string) func(recordedRequest) (int, string) {
 		if query, _ := url.ParseQuery(r.Query); query.Get("charge") == "" {
 			return 400, `{"error":{}}`
 		}
-		return 200, `{"object":"list","data":[{"id":"du_1","object":"dispute","charge":"ch_1","status":"` + status + `"}]}`
+		return 200, `{"object":"list","data":[{"id":"du_1","object":"dispute","charge":"ch_1","amount":9900,"currency":"usd","status":"` + status + `"}]}`
 	}
 }
 

@@ -763,6 +763,9 @@ func (s *Stripe) Refund(ctx context.Context, credentials Credentials, request Re
 	case OutcomeRefunded:
 		return ErrAlreadyRefunded
 	case OutcomePartlyRefunded:
+		if fact.DisputeLostMinor > 0 {
+			return ErrDisputed // part of it was taken back by a lost dispute
+		}
 		return ErrPartlyRefunded
 	default:
 		return ErrNothingPaid
@@ -820,13 +823,15 @@ type orderState struct {
 	refundedMinor int64
 	disputed      bool
 	disputeStatus string
-	order         string
-	license       string
-	paymentID     string
-	paymentIntent string
-	subscription  string
-	customer      string
-	checkoutOpen  bool // a payment-mode Checkout Session still open, nothing paid
+	// disputeLostMinor is what the lost disputes of the payment took, added up.
+	disputeLostMinor int64
+	order            string
+	license          string
+	paymentID        string
+	paymentIntent    string
+	subscription     string
+	customer         string
+	checkoutOpen     bool // a payment-mode Checkout Session still open, nothing paid
 }
 
 // fetchOrder reads the current state of a Checkout Session (cs_), a PaymentIntent (pi_), a charge
@@ -1035,6 +1040,11 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 			Data []struct {
 				ID     string `json:"id"`
 				Status string `json:"status"`
+				// Amount and currency (CelikPanel, third fix round after the review, 6): "Disputed
+				// amount" of the dispute object (docs.stripe.com/api/disputes/object); a pointer, as
+				// an absent field is not a stated zero.
+				Amount   *int64 `json:"amount"`
+				Currency string `json:"currency"`
 			} `json:"data"`
 			HasMore bool `json:"has_more"`
 		}
@@ -1044,6 +1054,15 @@ func (s *Stripe) withDispute(ctx context.Context, config Config, charge stripeCh
 		for _, d := range list.Data {
 			if !isDisputeID(d.ID) || d.Status == "" {
 				return orderState{}, ErrUnexpectedState
+			}
+			if d.Status == "lost" {
+				// What a lost dispute took is its amount, not necessarily the whole payment; several
+				// lost disputes add up. A lost one without its amount, or in another currency than
+				// the charge, is never guessed.
+				if d.Amount == nil || *d.Amount <= 0 || !strings.EqualFold(d.Currency, state.currency) {
+					return orderState{}, ErrUnexpectedState
+				}
+				state.disputeLostMinor += *d.Amount
 			}
 			all = append(all, d.Status)
 			after = d.ID
@@ -1247,7 +1266,7 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 	fact := Fact{Status: state.status, Kind: state.kind, Reference: reference, Order: state.order, LicenseID: state.license,
 		PaidMinor: state.paidMinor, Currency: state.currency, RefundedMinor: state.refundedMinor, Disputed: state.disputed, DisputeStatus: state.disputeStatus,
 		PaymentID: state.paymentID, PaymentIntent: state.paymentIntent, Subscription: state.subscription, Customer: state.customer,
-		Live: state.live, CheckoutOpen: state.checkoutOpen}
+		Live: state.live, CheckoutOpen: state.checkoutOpen, DisputeLostMinor: state.disputeLostMinor}
 	mismatch := func(what string) (Fact, error) {
 		fact.Outcome, fact.Mismatch, fact.CheckoutOpen = OutcomeMismatch, what, false
 		return fact, nil
@@ -1285,12 +1304,17 @@ func (s *Stripe) Confirm(ctx context.Context, credentials Credentials, reference
 		if !strings.EqualFold(state.currency, expected.Currency) {
 			return mismatch("currency")
 		}
+		// CelikPanel (third fix round after the review, 6): a lost dispute reverses the payment only
+		// when what the lost disputes took, with what was refunded, is the whole payment (a lost
+		// dispute leaves the charge's amount_refunded as it was: the trial's lost dispute, its charge
+		// with nothing refunded). Lost for part of the amount, it is a partial taking-back, for the
+		// operator as a partial refund is; the licence is unchanged.
 		switch {
-		case state.disputeStatus == "lost":
+		case state.disputeStatus == "lost" && state.disputeLostMinor+state.refundedMinor >= state.paidMinor:
 			fact.Outcome = OutcomeReversed // the payer's bank took the money back
 		case state.status == StatusRefunded:
 			fact.Outcome = OutcomeRefunded
-		case state.partly:
+		case state.partly || state.disputeLostMinor > 0:
 			fact.Outcome = OutcomePartlyRefunded
 		default:
 			fact.Outcome = OutcomePaid

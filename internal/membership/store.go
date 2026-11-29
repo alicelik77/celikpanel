@@ -909,6 +909,13 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 		// A dispute changes nothing for the customer while it is open; the operator sees it, and
 		// reconciliation asks again until it closes (S2 review 2, N5).
 		switch {
+		case fact.Disputed && fact.Outcome == payment.OutcomePartlyRefunded && fact.DisputeLostMinor > 0:
+			// Lost for part of the amount (third fix round after the review, 6): the dispute is over;
+			// what it took goes to the operator as a partial refund does, and the licence is unchanged.
+			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, "dispute lost for "+strconv.FormatInt(fact.DisputeLostMinor, 10)+" of "+
+				strconv.FormatInt(fact.PaidMinor, 10)+": the licence is unchanged; the part taken back is its own matter"); err != nil {
+				return err
+			}
 		case fact.Disputed && fact.Outcome != payment.OutcomeReversed && DisputeClosed(fact.DisputeStatus):
 			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionDispute, "dispute "+fact.DisputeStatus+": nothing changes"); err != nil {
 				return err
@@ -925,7 +932,15 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 			}
 			return s.grantYear(ctx, tx, &o, actor, now, false)
 		case payment.OutcomePartlyRefunded:
-			return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, strconv.FormatInt(fact.RefundedMinor, 10)+" of "+strconv.FormatInt(fact.PaidMinor, 10)+" given back at the provider")
+			detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
+			switch {
+			case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
+				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
+					strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged"
+			case fact.DisputeLostMinor > 0:
+				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged"
+			}
+			return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, detail)
 		case payment.OutcomeReversed:
 			// The dispute's matter closes with what was really taken (third fix round after the
 			// review, 1b): with a later paid year standing, that may be part of its term or nothing.
