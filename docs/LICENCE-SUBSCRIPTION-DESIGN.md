@@ -588,6 +588,15 @@ interface PaymentProvider {
 
 - **Endpoint:** `POST /account/?action=webhook&provider=<id>`, outside sessions and CSRF,
   own rate limit, raw body read before decoding. Bad signature: 401, nothing stored.
+- **Setting up the webhook at Stripe (as built in S2):** in the Dashboard's Webhooks tab,
+  create the event destination for *Your account* and choose the payload format
+  **Snapshot**, not *Thin* (the Dashboard marks Thin as recommended). A thin notification
+  carries only the changed object's id, never the object, so this service cannot read it:
+  it answers 200, counts it for the operator (`orders -attention`, `check-db`) and does not
+  record it as handled, but nothing is applied from it, so refunds and disputes would reach
+  the store only through `reconcile`. If a destination was made with Thin, make a new one
+  with Snapshot for the same events and address, and put its signing secret in
+  `config.json`.
 - **Pull, do not trust the event body.** After verifying the signature the service stores
   `payment_events` (insert-or-ignore on `(provider, provider_event_id)`), then calls
   `fetchOrder` and applies the order's *current* state through one state machine inside

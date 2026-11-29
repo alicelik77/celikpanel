@@ -397,3 +397,22 @@ func TestAnUnconfirmedOrderIsAskedAboutWhateverItsAge(t *testing.T) {
 		t.Fatal("still asked about after its matter closed")
 	}
 }
+
+// 5. A thin event through the webhook route (shape from Stripe's documentation, not from the
+// trial): answered 200, not recorded as handled, counted for the operator with its type. Before
+// the fix it was answered as ignored and recorded, so a refund sent that way was dropped for good.
+func TestAThinEventIsCountedNotHandled(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	_, order := site.paidThroughThePage()
+	body := `{"id":"evt_test_65UIRNU7G1XbhCfOim416TgmEI4ASQ3jHxXt8RFwXoeVwO","object":"v2.core.event","type":"v1.charge.refunded","livemode":false,` +
+		`"created":"2026-11-29T13:00:28.435Z","context":null,"reason":null,"related_object":{"id":"ch_` + order.ProviderRef + `","type":"charge","url":"/v1/charges/ch_` + order.ProviderRef + `"}}`
+	if status, answer := site.event(body, site.webhook); status != 200 || answer != `{"received":true}` {
+		t.Fatalf("a thin event: %d %s", status, answer)
+	}
+	if seen, _ := site.s.EventSeen("stripe", "evt_test_65UIRNU7G1XbhCfOim416TgmEI4ASQ3jHxXt8RFwXoeVwO"); seen {
+		t.Fatal("a thin event was recorded as handled")
+	}
+	if unread := must(site.s.UnreadNotifications()); unread.Count != 1 || unread.LastType != "v1.charge.refunded" {
+		t.Fatalf("counted: %+v", unread)
+	}
+}

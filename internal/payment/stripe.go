@@ -349,9 +349,16 @@ func VerifyStripeSignature(header string, body []byte, secret string, now time.T
 type stripeEvent struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
-	Data struct {
+	// Object is "event" for a snapshot event and "v2.core.event" for a thin one (below).
+	Object string `json:"object"`
+	Data   struct {
 		Object json.RawMessage `json:"object"`
 	} `json:"data"`
+	// RelatedObject is a thin event's only reference to what changed (docs.stripe.com/events/
+	// how-events-work, "Thin events").
+	RelatedObject *struct {
+		ID string `json:"id"`
+	} `json:"related_object"`
 }
 
 type stripeInvoice struct {
@@ -469,6 +476,18 @@ func (s *Stripe) ParseNotification(_ context.Context, credentials Credentials, n
 		return Event{Kind: EventIgnored, Provider: StripeCode}, ErrUnreadableNotification
 	}
 	unreadable := func() (Event, error) { return looseEvent(event), ErrUnreadableNotification }
+	// Stripe's thin events (CelikPanel, third fix round after the review, 5): an event destination
+	// made with the "Thin" payload format (the Dashboard's recommended choice; docs.stripe.com/
+	// webhooks, read 29 November 2026) sends a notification whose "object" is "v2.core.event"
+	// (a snapshot event's is "event"), whose type is prefixed with the API ("v1.charge.refunded",
+	// "v2.core.account.updated"), which carries a "related_object" with the changed object's id and
+	// no "data" at all (docs.stripe.com/events/how-events-work, "Thin events"). None of our cases
+	// matches it; answered as ignored it would be recorded as handled and every refund or dispute
+	// sent that way would be dropped without a line. It is unreadable: counted for the operator,
+	// never recorded as handled. The destination must use the "Snapshot" payload format.
+	if (event.Object != "" && event.Object != "event") || strings.HasPrefix(event.Type, "v1.") || strings.HasPrefix(event.Type, "v2.") {
+		return thinEvent(event), ErrUnreadableNotification
+	}
 	ignored := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID, Reference: event.ID}
 	switch event.Type {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
@@ -577,6 +596,28 @@ func knownStripeType(kind string) string {
 		return kind
 	}
 	return ""
+}
+
+// thinEvent is what a thin event says that can help the operator: its type when it is the thin
+// twin ("v1.") of a type this adapter knows, and the related object's id when it has the shape of
+// a Checkout Session, a PaymentIntent or a charge (only to find the order to list).
+func thinEvent(event stripeEvent) Event {
+	out := Event{Kind: EventIgnored, Provider: StripeCode, EventID: event.ID}
+	if rest, ok := strings.CutPrefix(event.Type, "v1."); ok && knownStripeType(rest) != "" {
+		out.Type = event.Type
+	}
+	if event.RelatedObject == nil {
+		return out
+	}
+	switch id := event.RelatedObject.ID; {
+	case strings.HasPrefix(id, "pi_"):
+		out.PaymentIntent = id
+	case strings.HasPrefix(id, "ch_"), strings.HasPrefix(id, "py_"):
+		out.Charge = id
+	case strings.HasPrefix(id, "cs_"):
+		out.Reference = id
+	}
+	return out
 }
 
 // looseEvent is what a verified event in a shape this adapter does not read safely says: its id,
