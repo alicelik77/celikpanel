@@ -61,7 +61,8 @@ func TestStripeThinEventsAreNotSwallowed(t *testing.T) {
 // real object, the amount it disputed equal to the charge) stays a reversal; the same object with
 // a smaller amount is a partial taking-back for the operator (OutcomePartlyRefunded with what the
 // dispute took); several lost disputes add up; a lost one whose amount is missing or in another
-// currency is never guessed. The operator's refund of a partly disputed payment is "disputed".
+// currency is never guessed. The operator's refund of a payment partly taken back by a lost
+// dispute is refused as final.
 // Before the fix every lost dispute was a full reversal, whatever its amount.
 func TestALostDisputeForPartOfTheAmount(t *testing.T) {
 	fake := newFakeServer(t)
@@ -106,7 +107,8 @@ func TestALostDisputeForPartOfTheAmount(t *testing.T) {
 		}
 	}
 	list = of(lost(func(o map[string]any) { o["amount"] = 5000 }))
-	if err := provider.Refund(context.Background(), stripeCredentials(t), RefundRequest{Reference: trialDisputeIntent, Expected: expected}); !errors.Is(err, ErrDisputed) {
+	// (Fourth fix round, 2: with no dispute open, the refusal says the dispute is over.)
+	if err := provider.Refund(context.Background(), stripeCredentials(t), RefundRequest{Reference: trialDisputeIntent, Expected: expected}); !errors.Is(err, ErrDisputeLostPart) {
 		t.Fatalf("the operator's refund of a partly disputed payment: %v", err)
 	}
 	for name, edit := range map[string]func(map[string]any){

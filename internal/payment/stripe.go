@@ -764,7 +764,13 @@ func (s *Stripe) Refund(ctx context.Context, credentials Credentials, request Re
 		return ErrAlreadyRefunded
 	case OutcomePartlyRefunded:
 		if fact.DisputeLostMinor > 0 {
-			return ErrDisputed // part of it was taken back by a lost dispute
+			// Part of it was taken back by a lost dispute: while another is open, the dispute
+			// decides; once none is open (fourth fix round, 2), the dispute is over and the
+			// refusal says what is true then.
+			if fact.DisputeStatus == "lost" {
+				return ErrDisputeLostPart
+			}
+			return ErrDisputed
 		}
 		return ErrPartlyRefunded
 	default:

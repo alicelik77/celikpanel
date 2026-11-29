@@ -128,6 +128,10 @@ var (
 	// the money goes), and an ended subscription cannot be switched; both final.
 	ErrDisputed          = errors.New("payment: the payment is disputed; the dispute decides (nothing was done)")
 	ErrSubscriptionEnded = errors.New("payment: the subscription has ended; a new one is a new order (nothing was done)")
+	// Fourth fix round, 2: a payment a lost dispute took part of, with no dispute open -- the
+	// dispute is over, so "the dispute decides" is not true; final.
+	ErrDisputeLostPart = errors.New("payment: no dispute of this payment is open, and a lost one took back part of it; a refund here gives back the whole payment, " +
+		"part of which the payer already has, so it is not sent; the payment's page in the provider's Dashboard shows what remains (nothing was done)")
 	// ErrProviderBusy: the provider is still working on a request with the same idempotency
 	// key (409). Not a refusal: ask again with the same key and attempt.
 	ErrProviderBusy = errors.New("payment: the provider is still handling the same request")
@@ -388,7 +392,7 @@ type RenewalSwitch interface {
 // Refund confirms first and acts only on the order's own, fully paid payment:
 //
 //   - final, do not retry: ErrMismatch, ErrAlreadyRefunded, ErrPartlyRefunded, ErrNothingPaid,
-//     ErrDisputed;
+//     ErrDisputed, ErrDisputeLostPart;
 //   - ErrProviderUnavailable, ErrProviderBusy: the outcome is unknown or still being made; ask
 //     again with the SAME Attempt (the provider answers once per key);
 //   - ErrProviderRefused: a definite refusal; to try again, raise Attempt (a new key), so the

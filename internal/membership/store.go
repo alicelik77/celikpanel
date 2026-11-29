@@ -941,12 +941,17 @@ func (s *Service) ApplyFact(orderID, provider, actor string, fact payment.Fact) 
 			return s.grantYear(ctx, tx, &o, actor, now, false)
 		case payment.OutcomePartlyRefunded:
 			detail := strconv.FormatInt(fact.RefundedMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " given back at the provider"
+			// A disputed amount "can differ, usually because of currency fluctuation or because only
+			// part of the order is disputed" (Stripe's dispute object): a whole-order dispute lost for
+			// a little less than was paid is listed here, so the operator is told what to check
+			// (fourth fix round, 2); no tolerance is applied.
+			const check = "; a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
 			switch {
 			case fact.DisputeLostMinor > 0 && fact.RefundedMinor > 0:
 				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute and " +
-					strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged"
+					strconv.FormatInt(fact.RefundedMinor, 10) + " given back by a refund at the provider; the licence is unchanged" + check
 			case fact.DisputeLostMinor > 0:
-				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged"
+				detail = strconv.FormatInt(fact.DisputeLostMinor, 10) + " of " + strconv.FormatInt(fact.PaidMinor, 10) + " taken back by a lost dispute at the provider; the licence is unchanged" + check
 			}
 			return s.openAttention(ctx, tx, o.ID, actor, AttentionPartRefund, detail)
 		case payment.OutcomeReversed:
@@ -1499,6 +1504,8 @@ func (s *Service) RefundAnswered(refundID int64, actor string, answer error) err
 		outcome = "already refunded at the provider"
 	case errors.Is(answer, payment.ErrDisputed):
 		state, outcome = "final", "disputed"
+	case errors.Is(answer, payment.ErrDisputeLostPart):
+		state, outcome = "final", "part taken back by a lost dispute, none open"
 	case errors.Is(answer, payment.ErrPartlyRefunded):
 		state, outcome = "final", "partly refunded"
 	case errors.Is(answer, payment.ErrMismatch):

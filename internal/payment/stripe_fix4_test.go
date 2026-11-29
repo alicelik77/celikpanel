@@ -6,7 +6,9 @@ package payment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -66,5 +68,50 @@ func TestAnOpenDisputeIsNeverHiddenBehindALostOne(t *testing.T) {
 		if err != nil || fact.Outcome != c.outcome || fact.DisputeStatus != c.status || fact.DisputeLostMinor != c.lost || !fact.Disputed || fact.PaidMinor != 9900 {
 			t.Fatalf("%s: outcome %s, status %s, lost %d, %v", c.name, fact.Outcome, fact.DisputeStatus, fact.DisputeLostMinor, err)
 		}
+	}
+}
+
+// 2. The operator's refund of a payment a lost dispute took part of: with no dispute open the
+// refusal is ErrDisputeLostPart, which says the dispute is over (never "the dispute decides");
+// with another dispute open it stays ErrDisputed. Nothing is sent either way. Before the fix both
+// were ErrDisputed.
+func TestARefusalForAClosedPartlyLostDispute(t *testing.T) {
+	fake := newFakeServer(t)
+	provider := &Stripe{BaseURL: fake.server.URL, Now: func() time.Time { return testNow }}
+	fake.on(http.MethodGet, "/v1/payment_intents/"+trialDisputeIntent, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "payment-intent-disputed.json")
+	})
+	fake.on(http.MethodGet, "/v1/charges/"+trialDisputeCharge, func(recordedRequest) (int, string) {
+		return 200, trialAnswer(t, "charge-disputed.json")
+	})
+	sent := 0
+	fake.on(http.MethodPost, "/v1/refunds", func(recordedRequest) (int, string) { sent++; return 200, `{"id":"re_1","status":"succeeded"}` })
+	object := func(fixture string, edit func(map[string]any)) map[string]any {
+		var o map[string]any
+		if err := json.Unmarshal([]byte(firstOfList(t, trialAnswer(t, fixture))), &o); err != nil {
+			t.Fatal(err)
+		}
+		edit(o)
+		return o
+	}
+	lost := object("dispute-list-lost.json", func(o map[string]any) { o["amount"] = 5000 })
+	open := object("dispute-list-open.json", func(o map[string]any) { o["id"] = "du_7Ezg57T19HBe07QIp95RBoi6" })
+	var list string
+	fake.on(http.MethodGet, "/v1/disputes", func(recordedRequest) (int, string) { return 200, list })
+	of := func(disputes ...map[string]any) string {
+		return mustJSON(t, map[string]any{"object": "list", "url": "/v1/disputes", "has_more": false, "data": disputes})
+	}
+	expected := Expected{Kind: OrderOneTime, Order: trialDisputeOrder, LicenseID: trialDisputeLicence, AmountMinor: 9900, Currency: "USD"}
+	list = of(lost)
+	err := provider.Refund(context.Background(), stripeCredentials(t), RefundRequest{Reference: trialDisputeIntent, Expected: expected})
+	if !errors.Is(err, ErrDisputeLostPart) || strings.Contains(err.Error(), "the dispute decides") {
+		t.Fatalf("lost for part, none open: %v", err)
+	}
+	list = of(open, lost)
+	if err := provider.Refund(context.Background(), stripeCredentials(t), RefundRequest{Reference: trialDisputeIntent, Expected: expected}); !errors.Is(err, ErrDisputed) {
+		t.Fatalf("lost for part, another open: %v", err)
+	}
+	if sent != 0 {
+		t.Fatalf("%d refunds were sent", sent)
 	}
 }

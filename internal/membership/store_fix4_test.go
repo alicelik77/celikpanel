@@ -5,8 +5,17 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/payment"
 )
+
+// partLostWords is the operator's matter for a payment of 9900 a lost dispute took 5000 of
+// (fourth fix round, 2: what the operator must check).
+const partLostWords = "5000 of 9900 taken back by a lost dispute at the provider; the licence is unchanged; " +
+	"a disputed amount can differ from the payment, for example by currency fluctuation: look at the dispute at the provider to see whether the whole payment went back"
 
 // disputeObject is the trial's dispute object of this fixture (the session's payment), edited.
 func disputeObject(t *testing.T, fixture, session string, edit func(map[string]any)) map[string]any {
@@ -150,11 +159,48 @@ func TestAnOpenDisputeIsNeverHiddenBehindALostOne(t *testing.T) {
 	won := disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) { o["id"], o["status"] = second, "won" })
 	setList(site, session, disputeList(t, won, d1))
 	event(site, "evt_fix4_won", "charge.dispute.closed", won)
-	if m := openMatters(t, site.s, order.ID); len(m) != 1 || m[AttentionPartRefund] != "5000 of 9900 taken back by a lost dispute at the provider; the licence is unchanged" {
+	if m := openMatters(t, site.s, order.ID); len(m) != 1 || m[AttentionPartRefund] != partLostWords {
 		t.Fatalf("lost for part, another won: %q", m)
 	}
 	site.at(late(site))
 	if due(site, order.ID) {
 		t.Fatal("lost for part, another won: still asked about after the recheck window")
+	}
+}
+
+// 2. The partial-loss matter says what the operator must check, and the operator's refund of such
+// a payment, with no dispute open, says what is true for a closed dispute: the dispute is over,
+// part of the payment already went back, nothing is sent, and the provider's Dashboard shows what
+// remains -- never "the dispute decides". Nothing reaches the provider's refund endpoint. Before
+// the fix the matter did not say that the disputed amount can differ from the payment, and the
+// refusal was "the payment is disputed; the dispute decides".
+func TestThePartialLossMatterSaysWhatToCheck(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	session, order := site.paidThroughThePage()
+	d1 := disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) { o["amount"] = 5000 })
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].disputed, site.stripe.sessions[session].disputeList = true, disputeList(t, d1)
+	site.stripe.mu.Unlock()
+	if status, body := site.event(trialDisputeEvent(t, "evt_fix4_partlost", "charge.dispute.closed", disputeList(t, d1)), site.webhook); status != 200 {
+		t.Fatalf("the dispute's event: %d %s", status, body)
+	}
+	if m := openMatters(t, site.s, order.ID); m[AttentionPartRefund] != partLostWords {
+		t.Fatalf("the operator's matter: %q\nwant %q", m[AttentionPartRefund], partLostWords)
+	}
+	r, o, err := site.s.OperatorRefund(t.Context(), site.handler.Payments, must(LoadConfig(site.dir)), "operator:test", order.ID, "an exceptional refund")
+	if !errors.Is(err, payment.ErrDisputeLostPart) || strings.Contains(err.Error(), "the dispute decides") || o.State != OrderPaid {
+		t.Fatalf("the operator's refund: %v (order %s)", err, o.State)
+	}
+	if r.State != "final" || r.Outcome != "part taken back by a lost dispute, none open" {
+		t.Fatalf("the refund's record: %+v", r)
+	}
+	if m := openMatters(t, site.s, order.ID); m[AttentionRefund] != "the operator's refund got a final answer: part taken back by a lost dispute, none open" {
+		t.Fatalf("the refund's matter: %q", m)
+	}
+	site.stripe.mu.Lock()
+	sent := site.stripe.refunds
+	site.stripe.mu.Unlock()
+	if sent != 0 {
+		t.Fatalf("%d refunds reached the provider", sent)
 	}
 }

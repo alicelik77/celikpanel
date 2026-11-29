@@ -459,7 +459,7 @@ func TestADisputeLostForPartIsForTheOperator(t *testing.T) {
 			t.Fatalf("the dispute's matter is still open: %+v", a)
 		}
 	}
-	if part != "5000 of 9900 taken back by a lost dispute at the provider; the licence is unchanged" {
+	if part != partLostWords {
 		t.Fatalf("the operator's matter: %q", part)
 	}
 	var reason string
