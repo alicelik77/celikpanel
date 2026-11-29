@@ -456,7 +456,9 @@ func TestARefusedRefundSaysOnlyWhatIsTrue(t *testing.T) {
 	}
 	s.Close()
 	if code, out, stderr := run(t, env, "refund -operator test -order "+unmatched+" -reason again"+key, nil); code != 1 || out != "" ||
-		!strings.Contains(stderr, "refund_not_possible: order "+unmatched+" could not be granted (not matched), but its payment arrived at the provider; membership refund works only for a paid order: grant it (membership grant) or refund it in the provider's Dashboard, which settles the order; nothing was sent") ||
+		// (Fourth fix round, 4a: this account is not flagged for test purchases, so a grant of its
+		// test-mode payment cannot work and is not named; TestARefusedRefundNamesGrantOnlyWhenItCanWork.)
+		!strings.Contains(stderr, "refund_not_possible: order "+unmatched+" could not be granted (not matched), but its payment arrived at the provider; membership refund works only for a paid order: refund it in the provider's Dashboard, which settles the order; nothing was sent") ||
 		strings.Contains(stderr, "has no refund to make") {
 		t.Fatalf("a mismatch order whose money arrived: %d\nstdout %q\nstderr %q", code, out, stderr)
 	}

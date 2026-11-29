@@ -268,3 +268,27 @@ func TestAnOrdersPageSaysWhatTheLicenceCardSays(t *testing.T) {
 		}
 	}
 }
+
+// 4b. "Payments of this licence gone back so far" counts orders of the same mode only: a refunded
+// live-mode row of the licence is not one of a test payment's. Before the fix it was counted
+// ("so far: 2").
+func TestPaymentsGoneBackAreCountedInTheSameMode(t *testing.T) {
+	f := newStore(t)
+	f.h.now = f.expires(f.licence.ID) + 86400
+	first := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+	first = must(f.s.ApplyFact(first.ID, "stripe", "provider:stripe", paid(first, "pi_1")))
+	later := must(f.s.CreateOrder(f.member, f.licence.ID, ChargingTest))
+	must(f.s.ApplyFact(later.ID, "stripe", "provider:stripe", paid(later, "pi_2")))
+	live := "CPC" + f.licence.ID + "1a2b3c4d5e6f"
+	if _, err := f.s.DB().Exec("INSERT INTO store_orders(id,member_id,license_id,kind,amount_minor,currency,live,state,provider,provider_ref,granted_from,granted_to,created,expires,updated) VALUES(?,?,?,'renewal',9900,'USD',1,'refunded','stripe','cs_live_x',?,?,?,?,?)",
+		live, f.member, f.licence.ID, first.GrantedFrom, first.GrantedTo, f.h.now, f.h.now+3600, f.h.now); err != nil {
+		t.Fatal(err)
+	}
+	f.h.now = first.GrantedFrom + (first.GrantedTo-first.GrantedFrom)/2
+	refund := paid(first, "pi_1")
+	refund.Outcome, refund.RefundedMinor = payment.OutcomeRefunded, first.AmountMinor
+	must(f.s.ApplyFact(first.ID, "stripe", "provider:stripe", refund))
+	if detail := usedTimeMatters(t, f.s)[first.ID]; !strings.HasSuffix(detail, "payments of this licence gone back so far: 1") {
+		t.Fatalf("the matter: %q", detail)
+	}
+}

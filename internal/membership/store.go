@@ -1268,7 +1268,8 @@ func (s *Service) takeBackUnused(ctx context.Context, tx *sql.Tx, o *Order, acto
 	if taken < whole {
 		// How many payments of this licence have gone back so far, this one included.
 		var gone int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='refunded'", o.LicenseID, o.ID).Scan(&gone); err != nil {
+		// Of the same mode (fourth fix round, 4b), as the later-year queries are.
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND id<>? AND state='refunded' AND live=?", o.LicenseID, o.ID, boolInt(o.Live)).Scan(&gone); err != nil {
 			return "", err
 		}
 		cause := "refunded"
@@ -1729,6 +1730,29 @@ func (s *Service) PaymentArrived(orderID string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_payments WHERE order_id=? AND outcome IN ('paid','partly_refunded') AND paid_minor>0", orderID).Scan(&n)
 	return n > 0, err
+}
+
+// GrantCanWork says whether the operator's `grant` of this order could work as the store knows
+// it (fourth fix round, 4a): GrantOrder counts only a payment recorded as paid (not one partly
+// refunded), and grants nothing into a licence that is gone or revoked, nor a test-mode payment
+// of an account that is no longer a test account. The provider is still asked by the grant itself.
+func (s *Service) GrantCanWork(o Order) (bool, error) {
+	ctx := context.Background()
+	var paid int
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_payments WHERE order_id=? AND outcome='paid'", o.ID).Scan(&paid); err != nil || paid == 0 {
+		return false, err
+	}
+	l, err := scanRow(s.db.QueryRowContext(ctx, "SELECT "+rowColumns+" FROM licenses WHERE id=?", o.LicenseID))
+	if err != nil || l == nil || l.Removed.Valid {
+		return false, err
+	}
+	if err := s.loadRevoked(ctx, s.db, l); err != nil || l.Revoked {
+		return false, err
+	}
+	if !o.Live {
+		return s.IsTestAccount(o.Member)
+	}
+	return true, nil
 }
 
 // AttentionOpen says whether an order has an open entry of this kind for the operator.

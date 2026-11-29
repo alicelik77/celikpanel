@@ -594,7 +594,11 @@ interface PaymentProvider {
   carries only the changed object's id, never the object, so this service cannot read it:
   it answers 200, counts it for the operator (`orders -attention`, `check-db`) and does not
   record it as handled, but nothing is applied from it, so refunds and disputes would reach
-  the store only through `reconcile`. If a destination was made with Thin, make a new one
+  the store only through `reconcile` -- and `reconcile` asks only about an order it still
+  follows: within the recheck window (120 days) after its payment was confirmed, while a
+  dispute of it is open, while a refund of it is under way, or while the operator is shown it
+  as a payment that could not be confirmed. A refund or dispute of an older payment would
+  not reach the store at all. If a destination was made with Thin, make a new one
   with Snapshot for the same events and address, and put its signing secret in
   `config.json`.
 - **Pull, do not trust the event body.** After verifying the signature the service stores
