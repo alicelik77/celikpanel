@@ -64,10 +64,13 @@ func TestTheUpdateCheckSaysTheServerHasNotFinishedStarting(t *testing.T) {
 	for _, c := range []struct {
 		name, hostErr, reason, command string
 	}{
-		{"the boot's ordering cycle (the lab)", starting + "; " + transport.HostBootCycleMarker + " cloud-init-network.service", panelUpdateReasonHostBootCycle, "sudo systemctl start cloud-init-network.service"},
-		{"two deleted jobs", starting + "; " + transport.HostBootCycleMarker + " cloud-init.service systemd-networkd.service", panelUpdateReasonHostBootCycle, "sudo systemctl start cloud-init.service systemd-networkd.service"},
+		{"the boot's ordering cycle (the lab)", starting + "; " + transport.HostBootCycleMarker + " cloud-init-network.service", panelUpdateReasonHostBootCycle, "sudo systemctl start -- cloud-init-network.service"},
+		{"two deleted jobs", starting + "; " + transport.HostBootCycleMarker + " cloud-init.service systemd-networkd.service", panelUpdateReasonHostBootCycle, "sudo systemctl start -- cloud-init.service systemd-networkd.service"},
 		{"still starting, no cycle seen", starting, "", ""},
 		{"a unit name that is not safe", starting + "; " + transport.HostBootCycleMarker + " $(reboot).service", "", ""},
+		// Fix round (review finding 7): a name that would be read as an option.
+		{"a unit name that starts with a dash", starting + "; " + transport.HostBootCycleMarker + " -x.service", "", ""},
+		{"one more such name after a good one (nothing is named)", starting + "; " + transport.HostBootCycleMarker + " cloud-init.service -x.service", "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			panel, agent := startingHostPanel(t, c.hostErr)

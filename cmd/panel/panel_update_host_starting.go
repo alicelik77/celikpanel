@@ -24,7 +24,7 @@ import (
 // finished starting, and, when this boot's journal shows start jobs systemd
 // deleted to break an ordering cycle (the Agent names them after
 // transport.HostBootCycleMarker), the one command that lets the boot finish:
-// starting exactly those units (the lab: sudo systemctl start
+// starting exactly those units (the lab: sudo systemctl start --
 // cloud-init-network.service; on Ubuntu 24.04 the unit is cloud-init.service).
 // Nothing else changes: the check and the update stay refused until the host
 // can be verified, and the stored reason of the check stays not_supported.
@@ -41,7 +41,7 @@ const (
 )
 
 // panelUpdateBootCycleUnit is a unit name that is safe in the command shown.
-var panelUpdateBootCycleUnit = regexp.MustCompile(`^[A-Za-z0-9:_.@-]{1,200}\.(service|timer|socket|target|mount|path|swap|device|scope|slice)$`)
+var panelUpdateBootCycleUnit = regexp.MustCompile(`^[A-Za-z0-9:_.@][A-Za-z0-9:_.@-]{0,199}\.(service|timer|socket|target|mount|path|swap|device|scope|slice)$`)
 
 // panelUpdateHostStarting reads a refused host identity: whether systemd
 // still reports the server as starting, and the start jobs the Agent found
@@ -86,7 +86,7 @@ func writePanelUpdateHostStarting(w http.ResponseWriter, err error, units []stri
 	}
 	if len(units) > 0 {
 		names := strings.Join(units, " ")
-		command := "sudo systemctl start " + names
+		command := "sudo systemctl start -- " + names
 		body.Error = "this server has not finished starting: at this boot systemd deleted the start of " + names +
 			" to break an ordering cycle, so the boot cannot end and the update cannot be checked or started; nothing was changed. " +
 			"The server's administrator runs " + command + " on the server; the boot then finishes and the update can be checked again"

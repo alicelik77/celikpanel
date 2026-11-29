@@ -118,7 +118,7 @@ var (
 	hostBootCycleLine = regexp.MustCompile(`Job ([^ /]+)/start deleted to break ordering cycle`)
 	// A unit name that is safe to repeat in a shell command (systemd's
 	// escapes such as \x2d are not); anything else is not repeated.
-	hostBootCycleUnitName = regexp.MustCompile(`^[A-Za-z0-9:_.@-]{1,200}\.(service|timer|socket|target|mount|path|swap|device|scope|slice)$`)
+	hostBootCycleUnitName = regexp.MustCompile(`^[A-Za-z0-9:_.@][A-Za-z0-9:_.@-]{0,199}\.(service|timer|socket|target|mount|path|swap|device|scope|slice)$`)
 )
 
 // parseHostBootCycleUnits answers the deleted start jobs' units, each once,

@@ -66,7 +66,10 @@ func TestTheBootJournalNamesTheDeletedStartJobs(t *testing.T) {
 		"sysinit.target: Job cloud-init.service/start deleted to break ordering cycle starting with sysinit.target/start\n" +
 		"x: Job $(reboot).service/start deleted to break ordering cycle starting with x/start\n" +
 		"x: Job a\\x2db.service/start deleted to break ordering cycle starting with x/start\n" +
-		"x: Job ;id/start deleted to break ordering cycle starting with x/start\n"
+		"x: Job ;id/start deleted to break ordering cycle starting with x/start\n" +
+		// Fix round (review finding 7): never a name that reads as an option.
+		"x: Job --root=x.service/start deleted to break ordering cycle starting with x/start\n" +
+		"x: Job -x.service/start deleted to break ordering cycle starting with x/start\n"
 	if got := parseHostBootCycleUnits([]byte(raw)); strings.Join(got, " ") != "cloud-init-network.service cloud-init.service" {
 		t.Fatalf("units %v", got)
 	}
