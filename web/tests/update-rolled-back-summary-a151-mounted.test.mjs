@@ -67,22 +67,43 @@ globalThis.window = Object.assign(globalThis.window ?? {}, noopEvents, {
     location: { href: 'https://panel.example:1923/settings?section=updates', replace() {} },
 });
 
-const canonical = { snapshot: null };
+// The IndexedDB stand-in keeps what the real store keeps (fix round, review
+// finding 9): the persisted value {canonical_version, revision, writer_id,
+// encoded_record} with the record encoded by the page's own codec, decoded by
+// it at every transaction; without it, the record is bootstrapped from
+// localStorage (the legacy key), and every committed snapshot is mirrored
+// there, as transactCanonicalRecord in src/lib/systemUpdateLease.ts does.
+const canonical = { persisted: null, snapshot: null };
 globalThis.__canonical = canonical;
 const leaseURL = moduleURL(`export * from '${compileURL('../src/lib/systemUpdateLease.ts')}';
 export function transactCanonicalRecord(options, mutate) {
     const store = globalThis.__canonical;
-    const current = store.snapshot ?? { canonical_version: 1, revision: 0, writer_id: options.ownerID, record: null };
+    let current;
+    let bootstrapped = false;
+    if (store.persisted) {
+        const encoded = store.persisted.encoded_record;
+        const record = encoded === null ? null : options.codec.decode(encoded);
+        if (encoded !== null && !record) return Promise.resolve({ kind: 'failed' });
+        current = { canonical_version: 1, revision: store.persisted.revision, writer_id: store.persisted.writer_id, record };
+    } else {
+        if (!options.allowLegacyBootstrap) return Promise.resolve({ kind: 'failed' });
+        const raw = options.legacyStorage && options.legacyKey ? options.legacyStorage.getItem(options.legacyKey) : null;
+        current = { canonical_version: 1, revision: 0, writer_id: options.ownerID, record: raw === null ? null : (options.codec.decode(raw) || null) };
+        bootstrapped = true;
+    }
     const decision = mutate(current.record, current);
     if (!decision) return Promise.resolve({ kind: 'failed' });
-    if (decision.kind === 'write') {
-        store.snapshot = { canonical_version: 1, revision: current.revision + 1, writer_id: options.ownerID, record: decision.record };
-        if (decision.record) options.mirrorStorage?.setItem(options.mirrorKey, options.codec.encode(decision.record));
-        else options.mirrorStorage?.removeItem(options.mirrorKey);
-    } else {
-        store.snapshot = current;
+    let snapshot = current;
+    if (decision.kind === 'write' || bootstrapped) {
+        snapshot = { canonical_version: 1, revision: current.revision + 1, writer_id: options.ownerID, record: decision.kind === 'write' ? decision.record : current.record };
+        store.persisted = { canonical_version: 1, revision: snapshot.revision, writer_id: snapshot.writer_id, encoded_record: snapshot.record === null ? null : options.codec.encode(snapshot.record) };
     }
-    return Promise.resolve({ kind: 'committed', snapshot: store.snapshot, result: decision.result });
+    if (options.mirrorStorage && options.mirrorKey) {
+        if (snapshot.record) options.mirrorStorage.setItem(options.mirrorKey, options.codec.encode(snapshot.record));
+        else options.mirrorStorage.removeItem(options.mirrorKey);
+    }
+    store.snapshot = snapshot;
+    return Promise.resolve({ kind: 'committed', snapshot, result: decision.result });
 }`);
 const authURL = compileURL('../src/lib/systemUpdateAuthSignal.ts');
 const trackingURL = compileURL('../src/lib/systemUpdateTracking.ts');
@@ -141,12 +162,53 @@ const ID = lab.status.body.request_id;
 // The browser's record of the request it started (the lab: v0.1.0-alpha.173 to .174).
 const marker = () => ({ marker_version: 1, request_id: ID, current_version: 'v0.1.0-alpha.173', current_commit: '0d97616b3b1e'.padEnd(40, '0'), target: lab.status.body.target, created_at: Date.now() - 100_000 });
 
-async function mountStuck() {
+const createNodeMock = () => ({ isConnected: true, inert: false, focus() {}, setAttribute() {}, removeAttribute() {} });
+
+// What a browser that got "accepted" holds (fix round, review finding 9),
+// produced by the page's own writer on the accepted path: the provider is
+// mounted with empty storage, Update is started, the Panel answers 202
+// accepted and the request then reads as running. The record kept is the
+// IndexedDB value (encoded by the page's codec) and its localStorage mirror,
+// each with every field the page wrote (dispatch_owner, dispatch_state
+// "authorized", dispatch_attempted_at).
+async function recordOfAnAcceptedStart() {
     localStorage.clear();
     sessionStorage.clear();
-    const record = { state_version: 1, phase: 'active', marker: marker() };
-    localStorage.setItem(MARKER_KEY, JSON.stringify(record));
-    canonical.snapshot = { canonical_version: 1, revision: 1, writer_id: 'b'.repeat(32), record };
+    canonical.persisted = null;
+    canonical.snapshot = null;
+    globalThis.fetch = async (url) => {
+        if (String(url) === '/api/v1/panel/update/start') {
+            return new Response(JSON.stringify({ accepted: true, request_id: ID, status: 'queued', target: lab.status.body.target }), { status: 202 });
+        }
+        if (String(url) === `/api/v1/panel/update/status?request_id=${ID}`) {
+            return new Response(JSON.stringify({ found: true, request_id: ID, status: 'running', target: lab.status.body.target }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+    };
+    publishSystemUpdateAuthentication(true);
+    let renderer;
+    await act(async () => {
+        renderer = TestRenderer.create(React.createElement(SystemUpdateOperationProvider, null, React.createElement('main', null, 'page'), React.createElement(Probe)), { createNodeMock });
+    });
+    await settle(200);
+    let started;
+    await act(async () => { started = await globalThis.__context.start(marker()); });
+    assert.equal(started.kind, 'accepted');
+    const kept = { persisted: JSON.parse(JSON.stringify(canonical.persisted)), mirror: localStorage.getItem(MARKER_KEY) };
+    await act(async () => renderer.unmount());
+    return kept;
+}
+
+const accepted = await recordOfAnAcceptedStart();
+
+async function mountStuck(where) {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(MARKER_KEY, accepted.mirror);
+    // In IndexedDB (and its mirror), or in localStorage alone (the page
+    // bootstraps the canonical record from it).
+    canonical.persisted = where === 'IndexedDB' ? JSON.parse(JSON.stringify(accepted.persisted)) : null;
+    canonical.snapshot = null;
     const server = { reads: [] };
     globalThis.fetch = async (url, options) => {
         server.reads.push([String(url), options?.method ?? 'GET']);
@@ -155,13 +217,24 @@ async function mountStuck() {
         return new Response('{}', { status: 404 });
     };
     publishSystemUpdateAuthentication(true);
-    const createNodeMock = () => ({ isConnected: true, inert: false, focus() {}, setAttribute() {}, removeAttribute() {} });
     let renderer;
     await act(async () => {
         renderer = TestRenderer.create(React.createElement(SystemUpdateOperationProvider, null, React.createElement('main', null, 'page'), React.createElement(Probe)), { createNodeMock });
     });
     return { renderer, server };
 }
+
+test('the stuck browser\'s record is the one the page writes on the accepted path', () => {
+    const stored = JSON.parse(accepted.mirror);
+    assert.deepEqual(Object.keys(stored).sort(), ['dispatch_attempted_at', 'dispatch_owner', 'dispatch_state', 'marker', 'phase', 'state_version']);
+    assert.equal(stored.phase, 'active');
+    assert.equal(stored.dispatch_state, 'authorized');
+    assert.match(stored.dispatch_owner, /^[a-f0-9]{32}$/);
+    assert.ok(Number.isFinite(stored.dispatch_attempted_at) && stored.dispatch_attempted_at > 0);
+    assert.equal(stored.marker.request_id, ID);
+    assert.equal(accepted.persisted.canonical_version, 1);
+    assert.equal(accepted.persisted.encoded_record, accepted.mirror, 'IndexedDB holds the same encoded record');
+});
 
 test('the kept answer is the lab\'s: failed, rolled back, a summary the page does not draw', () => {
     assert.equal(lab.status.status, 200);
@@ -171,11 +244,11 @@ test('the kept answer is the lab\'s: failed, rolled back, a summary the page doe
     assert.equal(lab.recovery.body.terminal_proof, 'rollback_verified');
 });
 
-for (const locale of ['en', 'tr']) {
-    test(`a browser stuck on the lab's answer ends by itself on the true state at its next read (${locale})`, async () => {
+for (const [where, locale] of [['IndexedDB', 'en'], ['IndexedDB', 'tr'], ['localStorage', 'en'], ['localStorage', 'tr']]) {
+    test(`a browser stuck on the lab's answer ends by itself on the true state at its next read (${where}, ${locale})`, async () => {
         globalThis.__refusalStrings = catalogues[locale];
         const sayHere = locale === 'en' ? say : sayTR;
-        const { renderer, server } = await mountStuck();
+        const { renderer, server } = await mountStuck(where);
         try {
             await settle(6_000);
             assert.ok(server.reads.some(([url]) => url.startsWith('/api/v1/panel/update/status?')), 'the followed request was read');
