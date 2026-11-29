@@ -584,6 +584,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 						return err
 					}
 				}
+				if checkout == CheckoutUnknown {
+					if store.looking, err = service.AttentionOpen(order.ID, AttentionUnconfirmed); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}

@@ -1613,6 +1613,13 @@ func (s *Service) TakenBack(orderID string) (taken int64, known bool, err error)
 	return taken, err == nil, err
 }
 
+// AttentionOpen says whether an order has an open entry of this kind for the operator.
+func (s *Service) AttentionOpen(orderID, kind string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=? AND state='open'", orderID, kind).Scan(&n)
+	return n > 0, err
+}
+
 // MarkChecked records that reconciliation confirmed an order now (at most once a day each).
 func (s *Service) MarkChecked(orderID string) error {
 	_, err := s.db.ExecContext(context.Background(), "UPDATE store_orders SET checked=? WHERE id=?", s.Now(), orderID)

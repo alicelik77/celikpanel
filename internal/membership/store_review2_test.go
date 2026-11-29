@@ -4,8 +4,10 @@ package membership
 // each test fails without its fix.
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"io"
 	"net/http"
@@ -400,5 +402,57 @@ func TestAVerifiedDisputeIsNeverDroppedAsAForgery(t *testing.T) {
 	site.mu.Unlock()
 	if !strings.Contains(last, "webhook: a notification that does not verify") {
 		t.Fatalf("the forgery's line: %q", last)
+	}
+}
+
+// 6. Words that are true in every state. (a) An order that closed unpaid without ever having a
+// payment page is not told "Its payment page has closed"; one that had a page still is. (b) "We
+// could not check this payment just now ... Reload this page in a few minutes" is for a provider
+// that could not be asked; once the operator has the matter (an open "unconfirmed" entry) the page
+// says we are looking at it and that the member has nothing to do -- reloading would not change it.
+func TestOrderPageWordsAreTrueInEveryState(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	config := must(LoadConfig(site.dir))
+	// (a) An order made, never sent to a payment page, closed after its time by reconciliation.
+	o := must(site.s.CreateOrder(site.member, site.licence.ID, ChargingTest))
+	site.at(o.Expires + 1)
+	must(site.s.Reconcile(t.Context(), site.handler.Payments, config, "reconcile:test"))
+	if got := must(site.s.GetOrder(o.ID)); got.State != OrderExpired || got.ProviderRef != "" {
+		t.Fatalf("the order without a page: %+v", got)
+	}
+	for lang, words := range map[string][3]string{
+		"en": {"<strong>This purchase was not paid.</strong> Nothing was charged. You can start again.", ">Start again</a>", "payment page"},
+		"tr": {"<strong>Bu satın alma ödenmedi.</strong> Hiçbir ücret alınmadı. Yeniden başlayabilirsiniz.", ">Yeniden başla</a>", "Ödeme sayfası"},
+	} {
+		_, _, page := site.page(http.MethodGet, "action=order&id="+o.ID+"&lang="+lang, nil)
+		if !strings.Contains(page, words[0]) || !strings.Contains(page, words[1]) || strings.Contains(page, words[2]) {
+			t.Fatalf("%s: an order that never had a payment page: %s", lang, page)
+		}
+	}
+	// (b) A paid checkout the provider cannot be asked about: the stored state, "reload".
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	site.stripe.pay(session)
+	site.stripe.mu.Lock()
+	site.stripe.down = true
+	site.stripe.mu.Unlock()
+	_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
+	if !strings.Contains(page, "We could not check this payment just now.") || !strings.Contains(page, "Reload this page in a few minutes.") {
+		t.Fatalf("the provider could not be asked: %s", page)
+	}
+	// The operator has it (reconciliation listed it): we are looking at it; nothing to do.
+	if err := site.s.atomic(func(tx *sql.Tx) error {
+		return site.s.openAttention(context.Background(), tx, order.ID, "reconcile:test", AttentionUnconfirmed, "could not be settled by reconciliation")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for lang, words := range map[string][]string{
+		"en": {"<strong>We are looking into this payment.</strong> We could not confirm it with the payment provider and are looking into it; you do not need to do anything. If you paid, do not pay again: your license is extended once it is confirmed. If you did not pay, nothing has been charged."},
+		"tr": {"<strong>Bu ödemeyi inceliyoruz.</strong> Ödemeyi ödeme sağlayıcısıyla doğrulayamadık ve inceliyoruz; sizin bir şey yapmanız gerekmiyor. Ödeme yaptıysanız yeniden ödemeyin: doğrulandığında lisansınız uzar. Ödeme yapmadıysanız hiçbir ücret alınmadı."},
+	} {
+		_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang="+lang, nil)
+		if !strings.Contains(page, words[0]) || strings.Contains(page, "Reload this page") || strings.Contains(page, "yenileyin") {
+			t.Fatalf("%s: the operator has the matter: %s", lang, page)
+		}
 	}
 }

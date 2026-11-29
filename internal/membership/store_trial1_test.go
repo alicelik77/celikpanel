@@ -165,7 +165,9 @@ func TestTheReturnPageListsWhatItCannotConfirm(t *testing.T) {
 	site.stripe.sessions[session].disputeList = `{"object":"list","data":[],"has_more":false,"url":"/v1/disputes"}`
 	site.stripe.mu.Unlock()
 	_, _, page := site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
-	if !strings.Contains(page, "We could not check this payment just now.") || !strings.Contains(page, "do not pay again") || strings.Contains(page, "being confirmed") {
+	// Listed for the operator in this very request, so the page says we are looking at it (second
+	// fix round after the review, 6), not "reload in a few minutes".
+	if !strings.Contains(page, "We are looking into this payment.") || !strings.Contains(page, "do not pay again") || strings.Contains(page, "being confirmed") || strings.Contains(page, "Reload this page") {
 		t.Fatalf("the order page: %s", page)
 	}
 	attention := must(site.s.AttentionOrders())

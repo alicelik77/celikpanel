@@ -43,6 +43,8 @@ type storePage struct {
 	// termMoved: the order page's paid order's term was moved earlier by an earlier payment of
 	// its licence going back (Service.TermWasMoved).
 	termMoved bool
+	// looking: the operator has an open "unconfirmed" matter for the order page's open order.
+	looking bool
 }
 
 func money(minor int64, currency string) string {
@@ -216,7 +218,15 @@ func (p *page) orderPage(b *strings.Builder) {
 			state = p.t("Ödemeniz doğrulanıyor.", "Your payment is being confirmed.")
 			next = p.t("Ödeme sağlayıcısı ödemenizi aldı ve doğruluyor; sizin bir şey yapmanız gerekmiyor. Doğrulandığında lisansınız uzar; tekrar bakmak için bu sayfayı yenileyin.",
 				"The payment provider has your payment and is confirming it; you do not need to do anything. Your license is extended when it is confirmed; reload this page to check again.")
-		default:
+		default: // CheckoutUnknown
+			if p.store.looking {
+				// The operator already has the matter (an open "unconfirmed" entry): reloading does not
+				// help, and the member has nothing to do (second fix round after the review, 6).
+				state = p.t("Bu ödemeyi inceliyoruz.", "We are looking into this payment.")
+				next = p.t("Ödemeyi ödeme sağlayıcısıyla doğrulayamadık ve inceliyoruz; sizin bir şey yapmanız gerekmiyor. Ödeme yaptıysanız yeniden ödemeyin: doğrulandığında lisansınız uzar. Ödeme yapmadıysanız hiçbir ücret alınmadı.",
+					"We could not confirm it with the payment provider and are looking into it; you do not need to do anything. If you paid, do not pay again: your license is extended once it is confirmed. If you did not pay, nothing has been charged.")
+				break
+			}
 			state = p.t("Bu ödemeyi şu anda kontrol edemedik.", "We could not check this payment just now.")
 			next = p.t("Ödeme yaptıysanız, ödeme sağlayıcısı onayladığında lisansınız uzar; yeniden ödemeyin. Ödeme yapmadıysanız hiçbir ücret alınmadı. Birkaç dakika sonra bu sayfayı yenileyin.",
 				"If you paid, your license is extended once the payment provider confirms it; do not pay again. If you did not pay, nothing has been charged. Reload this page in a few minutes.")
@@ -235,6 +245,10 @@ func (p *page) orderPage(b *strings.Builder) {
 	case OrderExpired:
 		state = p.t("Bu satın alma ödenmedi.", "This purchase was not paid.")
 		next = p.t("Hiçbir ücret alınmadı. Ödeme sayfası kapandı; yeniden başlayabilirsiniz.", "Nothing was charged. Its payment page has closed; you can start again.")
+		if o.ProviderRef == "" {
+			// It never had a payment page (second fix round after the review, 6).
+			next = p.t("Hiçbir ücret alınmadı. Yeniden başlayabilirsiniz.", "Nothing was charged. You can start again.")
+		}
 		for _, l := range p.licenses {
 			if l.ID == o.LicenseID && !p.store.revoked[l.ID] {
 				after = `<p><a href="?action=buy&amp;id=` + htmlEscape(l.ID) + `&amp;lang=` + htmlEscape(p.lang) + `">` + p.t("Yeniden başla", "Start again") + `</a></p>` + "\n"
