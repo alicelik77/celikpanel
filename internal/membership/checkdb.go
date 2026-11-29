@@ -40,6 +40,12 @@ type DBReport struct {
 	// private configuration's (the caller fills them; never a value, only set / not set).
 	StoreVersion                                int
 	Orders, OrdersPaid, OrdersMismatch, Revoked int
+	// ForOperator: the matters open for the operator -- the same list `membership orders
+	// -attention` prints (open attention entries and refunds waiting at the provider for more
+	// than a day). Fix round after the first test-mode trial, 8: check-db used to call the
+	// mismatch count "for the operator" while the list held partial refunds and unconfirmed
+	// payments.
+	ForOperator int
 	// StoreIssued: licences the store issued for an account that pays (a trial, or one awaiting
 	// its first year); the PHP service's free renewal would give each a free year.
 	StoreIssued              int
@@ -83,6 +89,12 @@ func CheckDB(path string, signingKey ed25519.PrivateKey, now int64) (DBReport, e
 		}
 		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_audit WHERE action IN ('trial_started','licence_awaiting_payment')").Scan(&r.StoreIssued); err != nil {
 			return r, err
+		}
+		if r.StoreVersion >= 2 { // the attention list exists from store version 2
+			if err := db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM store_attention WHERE state='open')+"+
+				"(SELECT COUNT(*) FROM store_refunds WHERE state IN ('requested','sent') AND updated<?)", now-86400).Scan(&r.ForOperator); err != nil {
+				return r, err
+			}
 		}
 	}
 	tables, err := db.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -193,9 +205,11 @@ func (r DBReport) Print(w io.Writer) {
 		fmt.Fprintln(w, "database-behind check: on (the default): a panel's own token for a state this file does not know is answered 503, receipt kept")
 	}
 	if r.StoreVersion == 0 {
-		fmt.Fprintln(w, "store: not set up (membership migrate-store creates it); charging is off")
+		// Without the store no order can be made, whatever "charging" says below.
+		fmt.Fprintln(w, "store: not set up (membership migrate-store creates it); no order can be made until it is")
 	} else {
-		fmt.Fprintf(w, "store: version %d; orders %d (paid %d, for the operator %d); licences revoked by a refund %d; licences issued to be paid for %d\n", r.StoreVersion, r.Orders, r.OrdersPaid, r.OrdersMismatch, r.Revoked, r.StoreIssued)
+		fmt.Fprintf(w, "store: version %d; orders %d (paid %d, not matched %d); matters open for the operator %d (membership orders -attention lists them); licences revoked by a refund %d; licences issued to be paid for %d\n",
+			r.StoreVersion, r.Orders, r.OrdersPaid, r.OrdersMismatch, r.ForOperator, r.Revoked, r.StoreIssued)
 		if r.PHPMustNotServe() {
 			fmt.Fprintln(w, "note: the PHP service must not serve this file again: it does not read the store's \"revoked\" mark, and its free renewal would give a year to a licence that must be paid for")
 		}

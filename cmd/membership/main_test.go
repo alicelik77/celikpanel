@@ -397,6 +397,44 @@ func TestOperatorCommands(t *testing.T) {
 	}
 }
 
+// Fix round after the first test-mode trial, 8: a refused refund says only that it was refused
+// and why (the trial, step 15: the second `membership refund` printed "refund attempt 0:  ();
+// order refunded" before its refusal). Nothing reaches a provider: the store refuses first.
+func TestARefusedRefundSaysOnlyWhatIsTrue(t *testing.T) {
+	f := newFixture(t, "https://account.example")
+	env := []string{"CELIKPANEL_MEMBERSHIP_PRIVATE=" + f.dir}
+	key := " -test-signing-public-key " + hex.EncodeToString(f.public)
+	if code, _, _ := run(t, env, "migrate-store -operator test"+key, nil); code != 0 {
+		t.Fatal("migrate-store")
+	}
+	raw, err := os.ReadFile(filepath.Join(f.dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withPayment := strings.TrimSuffix(strings.TrimSpace(string(raw)), "}") + `,"charging":"test","payment":{"provider":"stripe","mode":"test","secret_key":"sk_test_` +
+		strings.Repeat("q", 24) + `","webhook_secret":"whsec_` + strings.Repeat("r", 24) + `"}}`
+	if err := os.WriteFile(filepath.Join(f.dir, "config.json"), []byte(withPayment), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := membership.OpenExisting(filepath.Join(f.dir, "members.sqlite"), f.secret, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, _ := s.MemberIDByEmail("owner@example.com")
+	licences, _ := s.Licenses(member)
+	order := "CPC" + licences[0].ID + "abcdefabcdef"
+	now := time.Now().Unix()
+	if _, err := s.DB().Exec("INSERT INTO store_orders(id,member_id,license_id,kind,amount_minor,currency,live,state,provider,provider_ref,created,expires,updated) VALUES(?,?,?,?,?,?,0,'refunded','stripe','cs_test_x',?,?,?)",
+		order, member, licences[0].ID, "first_year", 9900, "USD", now, now+3600, now); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	code, out, stderr := run(t, env, "refund -operator test -order "+order+" -reason again"+key, nil)
+	if code != 1 || out != "" || !strings.Contains(stderr, "refund_not_possible: order "+order+" is refunded and has no refund to make; nothing was sent") {
+		t.Fatalf("a refused refund: %d\nstdout %q\nstderr %q", code, out, stderr)
+	}
+}
+
 // S2 review, 9: the move procedure's way back asks check-db -for-php, which refuses a file the
 // store has used (the PHP service does not read its "revoked" mark).
 func TestCheckDBForPHP(t *testing.T) {

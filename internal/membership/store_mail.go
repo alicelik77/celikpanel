@@ -88,8 +88,12 @@ func (s *Service) ReceiptsOwed(olderThan int64) ([]Order, error) {
 	return out, rows.Err()
 }
 
-// mail is the service's way to send a store mail: the test folder in the loopback
-// development configuration, otherwise the configured transport (as the token mails).
+// mail is the service's way to send a store mail (the receipt): always the configured
+// transport -- the "smtp" block, else the host's sendmail -- also in the loopback development
+// configuration. The loopback test folder (test_mail_dir) takes only the token mails, in PHP's
+// record format ({email, purpose, token}, read by portal-membership's flow test); a receipt is
+// not such a record. (Fix round after the first test-mode trial, 8: this comment used to say
+// the opposite; the code was right.) A test replaces the transport with Handler.sendMail.
 func (h *Handler) mail(config Config) func(to, subject, body string) error {
 	if h.sendMail != nil {
 		return h.sendMail

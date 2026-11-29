@@ -518,7 +518,14 @@ func runOperator(command string, args []string) int {
 		if errors.Is(err, membership.ErrPaymentNotReady) {
 			return fail(errors.New("the payment provider's keys are not set or not usable: nothing was sent"))
 		}
-		fmt.Printf("refund attempt %d: %s (%s); order %s\n", r.Attempt, r.State, r.Outcome, o.State)
+		// The attempt's line only when an attempt was made (the trial, step 15: a refused second
+		// refund printed "refund attempt 0:  (); order refunded" before its refusal).
+		if r.ID != 0 {
+			fmt.Printf("refund attempt %d: %s (%s); order %s\n", r.Attempt, r.State, r.Outcome, o.State)
+		}
+		if errors.Is(err, membership.ErrRefundNotPossible) {
+			return fail(errors.New("refund_not_possible: order " + o.ID + " is " + o.State + " and has no refund to make; nothing was sent"))
+		}
 		if err != nil {
 			return fail(err)
 		}

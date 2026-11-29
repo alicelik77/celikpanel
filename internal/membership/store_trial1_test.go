@@ -7,6 +7,7 @@ package membership
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"mime"
@@ -411,6 +412,41 @@ func TestTheReceiptMailIsRealTurkish(t *testing.T) {
 			!strings.Contains(gotBody, "30 dakika gecerlidir. Istegi siz yapmadiysaniz bu e-postayi yok sayin.\r\n") {
 			t.Fatalf("%s: %q\n%s", purpose, gotSubject, gotBody)
 		}
+	}
+}
+
+// 8. check-db counts for the operator what `orders -attention` lists (the trial's end: check-db
+// said "for the operator 0" -- the count of mismatched orders -- while the list held a partial
+// refund and an unconfirmed payment).
+func TestCheckDBCountsWhatTheOperatorIsShown(t *testing.T) {
+	site := newStoreSite(t, "test", "test")
+	config := must(LoadConfig(site.dir))
+	session := site.buy()
+	order := must(site.s.OrderByProviderRef("stripe", session))
+	site.stripe.pay(session)
+	site.stripe.mu.Lock()
+	site.stripe.sessions[session].refunded = 1000 // a partial refund at the provider
+	site.stripe.mu.Unlock()
+	site.page(http.MethodGet, "action=order&id="+order.ID+"&lang=en", nil)
+	other := must(site.s.Issue(site.member))
+	o2 := must(site.s.CreateOrder(site.member, other.ID, ChargingTest))
+	if err := site.s.atomic(func(tx *sql.Tx) error {
+		return site.s.openAttention(context.Background(), tx, o2.ID, "reconcile:test", AttentionUnconfirmed, "could not be settled by reconciliation")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listed := must(site.s.AttentionOrders())
+	if len(listed) != 2 {
+		t.Fatalf("the operator's list: %+v", listed)
+	}
+	report, err := CheckDB(filepath.Join(site.dir, "members.sqlite"), config.SigningKey, site.s.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	report.Print(&out)
+	if report.ForOperator != len(listed) || !strings.Contains(out.String(), "not matched 0); matters open for the operator 2 (membership orders -attention lists them)") {
+		t.Fatalf("check-db: %d for the operator, the list holds %d:\n%s", report.ForOperator, len(listed), out.String())
 	}
 }
 
