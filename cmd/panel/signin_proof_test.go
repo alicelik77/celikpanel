@@ -844,10 +844,122 @@ func TestSigninProofDBToolProxyStripsPanelHeadersBothWays(t *testing.T) {
 	}
 }
 
+// sessionCookieWrites lists every other way a file of this package could
+// write the session cookie (first review, point 6): any use of
+// sessionCookieNameInUse outside signin_cookies.go and signin_proof.go; an
+// http.Cookie literal under the session cookie's name with a value anywhere
+// but the builder (signin_cookies.go sessionCookie); a raw Set-Cookie header
+// outside signin_cookies.go and signin_proof.go. The one raw Set-Cookie use
+// left is the database tools' proxy (dbtool_proxy.go
+// dropPanelNamedSetCookies), which writes back only a tool's own cookies
+// after removing every name the panel reserves.
+func sessionCookieWrites(name string, file *ast.File) []string {
+	issuerFile := name == "signin_cookies.go" || name == "signin_proof.go"
+	namesSession := func(expr ast.Expr) bool {
+		switch e := expr.(type) {
+		case *ast.CallExpr:
+			selector, ok := e.Fun.(*ast.SelectorExpr)
+			return ok && selector.Sel.Name == "sessionCookieNameInUse"
+		case *ast.Ident:
+			return e.Name == "hostSessionCookieName" || e.Name == "sessionCookieName"
+		case *ast.BasicLit:
+			return strings.Contains(e.Value, "celikpanel_session")
+		}
+		return false
+	}
+	isCookie := func(expr ast.Expr) bool {
+		switch e := expr.(type) {
+		case *ast.SelectorExpr:
+			return e.Sel.Name == "Cookie"
+		case *ast.Ident:
+			return e.Name == "Cookie"
+		}
+		return false
+	}
+	var problems []string
+	for _, decl := range file.Decls {
+		where := "package level"
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			where = fn.Name.Name
+		}
+		ast.Inspect(decl, func(node ast.Node) bool {
+			switch n := node.(type) {
+			case *ast.SelectorExpr:
+				if n.Sel.Name == "sessionCookieNameInUse" && !issuerFile {
+					problems = append(problems, where+" ("+name+") uses the session cookie's name outside signin_cookies.go and signin_proof.go")
+				}
+			case *ast.BasicLit:
+				if n.Kind == token.STRING && strings.EqualFold(strings.Trim(n.Value, "`\""), "Set-Cookie") && !issuerFile &&
+					!(name == "dbtool_proxy.go" && where == "dropPanelNamedSetCookies") {
+					problems = append(problems, where+" ("+name+") writes a raw Set-Cookie header outside signin_cookies.go and signin_proof.go")
+				}
+			case *ast.CompositeLit:
+				if !isCookie(n.Type) {
+					return true
+				}
+				var cookieName, value ast.Expr
+				for i, element := range n.Elts {
+					if field, keyed := element.(*ast.KeyValueExpr); keyed {
+						if key, ok := field.Key.(*ast.Ident); ok && key.Name == "Name" {
+							cookieName = field.Value
+						} else if ok && key.Name == "Value" {
+							value = field.Value
+						}
+					} else if i == 0 {
+						cookieName = element
+					} else if i == 1 {
+						value = element
+					}
+				}
+				empty := value == nil
+				if literal, ok := value.(*ast.BasicLit); ok && (literal.Value == `""` || literal.Value == "``") {
+					empty = true
+				}
+				if cookieName != nil && namesSession(cookieName) && !empty && !(name == "signin_cookies.go" && where == "sessionCookie") {
+					problems = append(problems, where+" ("+name+") builds the session cookie with a value outside its builder")
+				}
+			}
+			return true
+		})
+	}
+	return problems
+}
+
 // One issuer: only issueSessionCookie, its form for a signed-in request
 // ("Log in as", Return) and the carry-over write the session cookie with a
-// value, and they are called from exactly the seven sites.
+// value, and they are called from exactly the seven sites; no other code
+// writes the cookie another way (sessionCookieWrites).
 func TestSigninProofSourceHasOneIssuer(t *testing.T) {
+	// The scan sees what the first review planted, in any file of the package.
+	for plant, source := range map[string]string{
+		"a cookie literal":                    `func (p *Panel) planted(w http.ResponseWriter, token string) { http.SetCookie(w, &http.Cookie{Name: p.sessionCookieNameInUse(), Value: token}) }`,
+		"a cookie literal under a plain name": `func planted(w http.ResponseWriter, token string) { http.SetCookie(w, &http.Cookie{Name: hostSessionCookieName, Value: token, Path: "/"}) }`,
+		"an unkeyed cookie literal":           `func planted(token string) http.Cookie { return http.Cookie{sessionCookieName, token, "/", "", time.Time{}, "", 0, true, true, 0, false, nil, ""} }`,
+		"the name in a variable":              `func (p *Panel) planted(w http.ResponseWriter, token string) { name := p.sessionCookieNameInUse(); http.SetCookie(w, p.cookie(name, token, 0)) }`,
+		"a raw header":                        `func planted(w http.ResponseWriter, token string) { w.Header().Add("Set-Cookie", "x="+token) }`,
+		"a raw header by index":               `func planted(w http.ResponseWriter, token string) { w.Header()["set-cookie"] = []string{token} }`,
+	} {
+		for _, name := range []string{"planted.go", "dbtool_proxy.go"} {
+			file, err := parser.ParseFile(token.NewFileSet(), name, "package main\n"+source, 0)
+			if err != nil {
+				t.Fatalf("%s: %v", plant, err)
+			}
+			if len(sessionCookieWrites(name, file)) == 0 {
+				t.Errorf("the scan does not see %s in %s", plant, name)
+			}
+		}
+	}
+	// In signin_cookies.go only the builder may hold the session cookie's
+	// name with a value.
+	builder, err := parser.ParseFile(token.NewFileSet(), "signin_cookies.go",
+		"package main\nfunc (p *Panel) other(token string) *http.Cookie { return &http.Cookie{Name: p.sessionCookieNameInUse(), Value: token} }", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessionCookieWrites("signin_cookies.go", builder)) == 0 {
+		t.Error("the scan does not see a second builder in signin_cookies.go")
+	}
+
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -861,6 +973,9 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
+		}
+		for _, problem := range sessionCookieWrites(name, file) {
+			t.Error(problem)
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
