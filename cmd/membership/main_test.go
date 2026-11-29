@@ -428,10 +428,32 @@ func TestARefusedRefundSaysOnlyWhatIsTrue(t *testing.T) {
 		order, member, licences[0].ID, "first_year", 9900, "USD", now, now+3600, now); err != nil {
 		t.Fatal(err)
 	}
+	// Second fix round after the review, 7: paid orders whose earlier refund attempt ended with a
+	// final answer from the provider (disputed; partly refunded).
+	finals := map[string]string{}
+	for i, outcome := range []string{"disputed", "partly refunded"} {
+		paidOrder := "CPC" + licences[0].ID + "abcdefabcde" + strconv.Itoa(i)
+		if _, err := s.DB().Exec("INSERT INTO store_orders(id,member_id,license_id,kind,amount_minor,currency,live,state,provider,provider_ref,created,expires,updated) VALUES(?,?,?,?,?,?,0,'paid','stripe','cs_test_p',?,?,?)",
+			paidOrder, member, licences[0].ID, "first_year", 9900, "USD", now, now+3600, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB().Exec("INSERT INTO store_refunds(order_id,attempt,state,outcome,requested_by,reason,created,updated) VALUES(?,0,'final',?,'operator:test','exceptional',?,?)",
+			paidOrder, outcome, now, now); err != nil {
+			t.Fatal(err)
+		}
+		finals[paidOrder] = outcome
+	}
 	s.Close()
 	code, out, stderr := run(t, env, "refund -operator test -order "+order+" -reason again"+key, nil)
 	if code != 1 || out != "" || !strings.Contains(stderr, "refund_not_possible: order "+order+" is refunded and has no refund to make; nothing was sent") {
 		t.Fatalf("a refused refund: %d\nstdout %q\nstderr %q", code, out, stderr)
+	}
+	for paidOrder, outcome := range finals {
+		code, out, stderr := run(t, env, "refund -operator test -order "+paidOrder+" -reason again"+key, nil)
+		want := "refund_not_possible: order " + paidOrder + " is paid; its refund attempt 0 got a final answer from the provider (" + outcome + "); nothing was sent"
+		if code != 1 || out != "" || !strings.Contains(stderr, want) || strings.Contains(stderr, "has no refund to make") {
+			t.Fatalf("a paid order refused after a final answer (%s): %d\nstdout %q\nstderr %q", outcome, code, out, stderr)
+		}
 	}
 }
 

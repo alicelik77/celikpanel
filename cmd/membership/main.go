@@ -524,6 +524,18 @@ func runOperator(command string, args []string) int {
 			fmt.Printf("refund attempt %d: %s (%s); order %s\n", r.Attempt, r.State, r.Outcome, o.State)
 		}
 		if errors.Is(err, membership.ErrRefundNotPossible) {
+			// The real reason (second fix round after the review, 7): a paid order whose earlier
+			// attempt got a final answer says that answer, not "has no refund to make".
+			if o.State == membership.OrderPaid {
+				if refunds, rerr := service.Refunds(o.ID); rerr == nil {
+					for i := len(refunds) - 1; i >= 0; i-- {
+						if refunds[i].State == "final" {
+							return fail(fmt.Errorf("refund_not_possible: order %s is paid; its refund attempt %d got a final answer from the provider (%s); nothing was sent",
+								o.ID, refunds[i].Attempt, refunds[i].Outcome))
+						}
+					}
+				}
+			}
 			return fail(errors.New("refund_not_possible: order " + o.ID + " is " + o.State + " and has no refund to make; nothing was sent"))
 		}
 		if err != nil {
