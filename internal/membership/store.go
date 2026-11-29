@@ -1708,6 +1708,14 @@ func (s *Service) TakenBack(orderID string) (taken int64, known bool, err error)
 	return taken, true, nil
 }
 
+// PaymentArrived says whether the store recorded a payment of this order that arrived at the
+// provider and has not gone back (an order that could not be granted keeps its payment row).
+func (s *Service) PaymentArrived(orderID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_payments WHERE order_id=? AND outcome IN ('paid','partly_refunded') AND paid_minor>0", orderID).Scan(&n)
+	return n > 0, err
+}
+
 // AttentionOpen says whether an order has an open entry of this kind for the operator.
 func (s *Service) AttentionOpen(orderID, kind string) (bool, error) {
 	var n int

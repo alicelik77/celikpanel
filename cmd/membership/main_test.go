@@ -443,7 +443,23 @@ func TestARefusedRefundSaysOnlyWhatIsTrue(t *testing.T) {
 		}
 		finals[paidOrder] = outcome
 	}
+	// Third fix round after the review, 7d: an order that could not be granted (mismatch) whose
+	// money arrived and is recorded.
+	unmatched := "CPC" + licences[0].ID + "abcdefabcdf9"
+	if _, err := s.DB().Exec("INSERT INTO store_orders(id,member_id,license_id,kind,amount_minor,currency,live,state,provider,provider_ref,created,expires,updated) VALUES(?,?,?,?,?,?,0,'mismatch','stripe','cs_test_m',?,?,?)",
+		unmatched, member, licences[0].ID, "first_year", 9900, "USD", now, now+3600, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec("INSERT INTO store_payments(provider,payment_id,order_id,outcome,paid_minor,refunded_minor,currency,live,disputed,confirmed,updated) VALUES('stripe','pi_m',?,'paid',9900,0,'USD',0,0,?,?)",
+		unmatched, now, now); err != nil {
+		t.Fatal(err)
+	}
 	s.Close()
+	if code, out, stderr := run(t, env, "refund -operator test -order "+unmatched+" -reason again"+key, nil); code != 1 || out != "" ||
+		!strings.Contains(stderr, "refund_not_possible: order "+unmatched+" could not be granted (not matched), but its payment arrived at the provider; membership refund works only for a paid order: grant it (membership grant) or refund it in the provider's Dashboard, which settles the order; nothing was sent") ||
+		strings.Contains(stderr, "has no refund to make") {
+		t.Fatalf("a mismatch order whose money arrived: %d\nstdout %q\nstderr %q", code, out, stderr)
+	}
 	code, out, stderr := run(t, env, "refund -operator test -order "+order+" -reason again"+key, nil)
 	if code != 1 || out != "" || !strings.Contains(stderr, "refund_not_possible: order "+order+" is refunded and has no refund to make; nothing was sent") {
 		t.Fatalf("a refused refund: %d\nstdout %q\nstderr %q", code, out, stderr)

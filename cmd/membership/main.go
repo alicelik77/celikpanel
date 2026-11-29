@@ -536,6 +536,14 @@ func runOperator(command string, args []string) int {
 					}
 				}
 			}
+			// An order that could not be granted (mismatch) whose money arrived (third fix round after
+			// the review, 7d): the store knows, and says so and what can be done.
+			if o.State == membership.OrderMismatch {
+				if arrived, aerr := service.PaymentArrived(o.ID); aerr == nil && arrived {
+					return fail(errors.New("refund_not_possible: order " + o.ID + " could not be granted (not matched), but its payment arrived at the provider; " +
+						"membership refund works only for a paid order: grant it (membership grant) or refund it in the provider's Dashboard, which settles the order; nothing was sent"))
+				}
+			}
 			return fail(errors.New("refund_not_possible: order " + o.ID + " is " + o.State + " and has no refund to make; nothing was sent"))
 		}
 		if err != nil {
