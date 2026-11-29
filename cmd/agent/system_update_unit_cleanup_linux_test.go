@@ -536,12 +536,24 @@ func TestSystemUpdateAttemptFinalizedByRecoveryAfterAgentStartIsResolved(t *test
 		t.Fatal("a failed attempt whose target is not installed was followed")
 	}
 
-	// The follow-up is bounded by the recovery window.
+	// The follow-up is bounded by the recovery window. alpha.151 fix round
+	// (review finding 2): the attempt followed here targets a release of its
+	// own; one for the target request 3 already installed is explained by
+	// that request and is not followed (system_update_ended_attempt_linux_test.go).
 	never := 0
 	backend.finalProof = func(context.Context, *systemUpdateState) error { return errors.New("marker remains") }
-	at("5", systemUpdateFailed, "2026-11-05T17:10:00Z")
+	fifth := linuxSystemUpdateTestState(strings.Repeat("5", 32))
+	fifth.Status, fifth.CreatedAt, fifth.UpdatedAt, fifth.Error = systemUpdateFailed, "2026-11-05T17:10:00Z", "2026-11-05T17:10:00Z", "database publication is unverified"
+	fifth.TargetVersion, fifth.TargetCommit, fifth.TargetSequence = "v1.2.4", strings.Repeat("e", 40), "43"
+	fifth.ExpectedCurrentVersion, fifth.ExpectedCurrentCommit = update.TargetVersion, update.TargetCommit
+	if err := writeSystemUpdateState(root, fifth, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(backend.floorPath, canonicalSystemUpdateFloor(systemUpdateFloor{Sequence: fifth.TargetSequence, Version: fifth.TargetVersion}), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	backend.installedBuild = func(context.Context) (string, string, error) {
-		return update.TargetVersion, update.TargetCommit, nil
+		return fifth.TargetVersion, fifth.TargetCommit, nil
 	}
 	clock = start
 	followSystemUpdateRecovery(backend, backend, start.Add(time.Minute),
