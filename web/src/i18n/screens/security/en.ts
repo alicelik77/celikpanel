@@ -1,6 +1,8 @@
 // SCREEN catalogue part "security": Security audit, firewall, Fail2ban and VPN (monitoring moved to its own part in alpha.126).
 // Key prefixes kept here: securityAudit., firewall., f2b., vpn.,
-// securityPage. (the Security page, v0.1.0-alpha.98)
+// securityPage. (the Security page, v0.1.0-alpha.98),
+// pnow.database_remote_filter_timer., pnow.database_remote_filter_timer_uncorrected.,
+// pnow.database_remote_filter_timer_unreadable. (alpha.151, Problems now)
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived. A new key
 // goes into the part that holds its prefix; how to split a part that grows
@@ -282,6 +284,18 @@ export const enSecurityScreens = {
     'securityPage.f2b.notChecked': 'Not checked yet on this server. The Components page runs the check.',
     'securityPage.f2b.manage': 'Manage Fail2ban',
     'securityPage.f2b.openComponents': 'Open Components',
+    // alpha.151: Problems now's line for the remote database filter's timer the
+    // server's owner changed (problemsNow has no room; the line opens the Security page).
+    'pnow.database_remote_filter_timer.title': 'This server can stay half-started after a restart',
+    'pnow.database_remote_filter_timer.body': 'The timer of the database ports’ address filter ({domain}) was changed on the server outside CelikPanel and keeps systemd’s default order, which is an ordering loop at boot on cloud servers: after a restart the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds. The administrator adds DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target under [Unit] in that file on the server (no drop-in in its .d folder may set DefaultDependencies back to yes) and runs sudo systemctl daemon-reload. CelikPanel leaves the file as it is; this line goes away by itself within a minute of the change.',
+    'pnow.database_remote_filter_timer.action': 'Open Security',
+    // alpha.151 fix round: CelikPanel's earlier timer text it could not correct, and a timer file that cannot be read.
+    'pnow.database_remote_filter_timer_uncorrected.title': 'This server can stay half-started after a restart',
+    'pnow.database_remote_filter_timer_uncorrected.body': 'CelikPanel could not correct its own file of the database ports’ address filter timer ({domain}) by itself, so that timer still closes an ordering loop at boot on cloud servers: after a restart the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds. The administrator reads why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\'), for example a full disk, and removes that cause; or adds DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target under [Unit] in that file and runs sudo systemctl daemon-reload. CelikPanel tries again by itself every ten minutes; this line goes away within a minute of the file being right.',
+    'pnow.database_remote_filter_timer_uncorrected.action': 'Open Security',
+    'pnow.database_remote_filter_timer_unreadable.title': 'The filter’s timer cannot be read: this server may stay half-started after a restart',
+    'pnow.database_remote_filter_timer_unreadable.body': 'The agent could not read the database ports’ address filter timer ({domain}), so it is not known whether it closes an ordering loop at boot on cloud servers (after a restart the server could stay “starting”, and the panel’s update could not run then). The administrator reads why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\') and makes it a readable file again. The agent reads it again by itself every minute; this line goes away within a minute of the file being readable.',
+    'pnow.database_remote_filter_timer_unreadable.action': 'Open Security',
 } as const;
 
 export type SecurityScreenKey = keyof typeof enSecurityScreens;

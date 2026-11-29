@@ -68,6 +68,9 @@ type databaseRemoteState struct {
 	firewallRestores      int
 	firewallRestoresKnown bool
 	firewallNote          string
+	// filterTimer (alpha.151): the Agent's word for the filter's guard
+	// timer at the last read (transport.DatabaseRemoteResponse FilterTimer).
+	filterTimer string
 }
 
 var databaseRemoteMemory = &databaseRemoteState{kick: make(chan struct{}, 1)}
@@ -754,6 +757,7 @@ func (p *Panel) probeDatabaseRemoteFilter(ctx context.Context) {
 		restored = m.firewallRestoresKnown && status.PanelFirewallRestores != m.firewallRestores
 		m.firewallRestores, m.firewallRestoresKnown = status.PanelFirewallRestores, true
 		m.firewallNote = status.PanelFirewallNote
+		m.filterTimer = status.FilterTimer
 		m.mu.Unlock()
 	}
 	loaded := err == nil && status.Error == "" && status.FilterLoaded

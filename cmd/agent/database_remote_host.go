@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/netip"
 	"os"
@@ -118,6 +119,15 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 		reload := false
 		for _, path := range []string{files.timerPath, files.unitPath} {
 			if _, err := os.Stat(path); err == nil {
+				// Fix round (review finding 6): the timer file is removed
+				// only when it is CelikPanel's text (current or earlier); a
+				// file the owner changed or masked is left where it is
+				// (D-022). It was stopped and disabled above, and its service
+				// goes below.
+				if path == files.timerPath && databaseRemoteTimerIsOwners(path) {
+					log.Printf("database remote access: the last rule is gone; the guard timer %s was changed or masked outside CelikPanel, so it is left where it is, stopped and disabled; its service %s is removed", path, dbremote.NFTUnitName)
+					continue
+				}
 				if path == files.unitPath {
 					_, _ = databaseRemoteRun("systemctl", []string{"disable", dbremote.NFTUnitName}, "")
 				}
@@ -163,6 +173,15 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 		path, text string
 		mode       os.FileMode
 	}{{files.guardPath, guard, 0o700}, {files.unitPath, unit, 0o644}, {files.timerPath, dbremote.NFTTimer(), 0o644}} {
+		// alpha.151: a timer the server's owner changed is not overwritten
+		// (D-022); CelikPanel's current or earlier text is. The status read
+		// says when the owner's text keeps the boot ordering cycle.
+		if f.path == files.timerPath && databaseRemoteTimerIsOwners(f.path) {
+			if !databaseRemoteTimerMasked(f.path) {
+				log.Printf("database remote access: %s was changed outside CelikPanel; it is left as it is", f.path)
+			}
+			continue
+		}
 		wrote, err := writeIfChanged(f.path, f.text, f.mode)
 		if err != nil {
 			return err
@@ -177,7 +196,14 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 	if out, err := databaseRemoteRun("systemctl", []string{"enable", dbremote.NFTUnitName}, ""); err != nil {
 		return fmt.Errorf("the filter is loaded but its boot unit could not be enabled: %s", firstLine(string(out)))
 	}
-	if out, err := databaseRemoteRun("systemctl", []string{"enable", "--now", dbremote.NFTTimerName}, ""); err != nil {
+	// Fix round (review finding 5): a guard timer the server's owner masked
+	// (a symlink to /dev/null or an empty file) is the owner's decision
+	// (D-022): it is not replaced above, and it is not enabled or started,
+	// which systemd refuses for a masked unit; the apply goes on. The filter
+	// itself is loaded by this apply and by its service at boot.
+	if databaseRemoteTimerMasked(files.timerPath) {
+		log.Printf("database remote access: the guard timer %s is masked on this server, so it is left as it is and not started; the filter is loaded by this apply and by %s at boot, but it is not loaded again by itself within 30 seconds after another program replaces the ruleset", files.timerPath, dbremote.NFTUnitName)
+	} else if out, err := databaseRemoteRun("systemctl", []string{"enable", "--now", dbremote.NFTTimerName}, ""); err != nil {
 		return fmt.Errorf("the filter is loaded but its guard timer could not be started: %s", firstLine(string(out)))
 	}
 	if !databaseRemoteFilterLoaded(nftPath) {

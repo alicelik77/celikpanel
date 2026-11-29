@@ -1,0 +1,10 @@
+# Stand-in (ordering only): cloud-init 24-25 cloud-init-local.service.
+[Unit]
+Description=Cloud-init: Local Stage (pre-network)
+DefaultDependencies=no
+Wants=network-pre.target
+After=systemd-remount-fs.service
+Before=NetworkManager.service network-pre.target shutdown.target sysinit.target
+Conflicts=shutdown.target
+[Install]
+WantedBy=cloud-init.target

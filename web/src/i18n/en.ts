@@ -293,7 +293,7 @@ export const en = {
     'panelUpdate.outcome.checkingTitle': "Checking the update's result",
     'panelUpdate.details': 'Details',
     'panelUpdate.outcome.cause.generic': 'Cause: the update failed before it completed; the server recorded no more specific cause.',
-    'panelUpdate.outcome.rolledBackNext': "Nothing needs to be done on the server. Do not start the update to {target} again until a corrected version is published. If the server's message names a problem on this server, fix it first.",
+    'panelUpdate.outcome.rolledBackNext': 'Nothing needs to be done on the server, and the update can be started again: it runs the same update, so the result changes only if its cause was on this server and has been fixed.',
     'panelUpdate.outcome.rolledBackResume': 'Nothing resumes by itself: the server keeps running {previous}. When a newer version is published, “Check for updates” offers it.',
     'panelUpdate.outcome.followsRecovery': "This notice follows the server's recovery record for this update and refreshes by itself. It does not start anything.",
     'panelUpdate.outcome.unknownResult': 'The server has not reported a recovery result for this update yet, so the version it runs now is not known. This notice checks again by itself; do not start another update until a result appears.',

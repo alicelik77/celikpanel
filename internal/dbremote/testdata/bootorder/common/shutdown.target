@@ -1,0 +1,4 @@
+# Stand-in (ordering only): systemd 257 shutdown.target.
+[Unit]
+Description=Shutdown
+DefaultDependencies=no

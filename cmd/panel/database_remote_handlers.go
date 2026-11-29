@@ -649,9 +649,14 @@ func (p *Panel) writeDatabaseRemoteServerView(w http.ResponseWriter, r *http.Req
 	m := databaseRemoteMemory
 	m.mu.Lock()
 	firewallNote := m.firewallNote
+	filterTimer := m.filterTimer
 	m.mu.Unlock()
+	// alpha.151: "owner_changed" when the filter's timer was changed on the
+	// server and keeps the boot ordering cycle; fix round: "uncorrected" and
+	// "unreadable" as well (database_remote_filter_timer.go).
+	filterTimer = databaseRemoteFilterTimerView(filterTimer)
 	answer := map[string]any{"offered": offered, "rules": rules, "engines": engines,
-		"mariadb_skip_name_resolve": skipNameResolve, "panel_firewall_note": firewallNote}
+		"mariadb_skip_name_resolve": skipNameResolve, "panel_firewall_note": firewallNote, "filter_timer": filterTimer}
 	if changed != nil {
 		answer["changed"] = *changed
 	}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostplatform"
+	"github.com/alicelik/celikpanel/internal/recoveryobs"
 	"github.com/alicelik/celikpanel/internal/transport"
 	"golang.org/x/sys/unix"
 )
@@ -53,6 +54,10 @@ type linuxSystemUpdateBackend struct {
 	now            func() time.Time
 	writeFault     func(string) error
 	observe        func(*systemUpdateState, string, string, string)
+	// ownRecovery reads one request's own native recovery record
+	// (alpha.151, D14): a failed request is promoted only by evidence of its
+	// own. nil, or an unavailable record, keeps the earlier rule.
+	ownRecovery func(string) recoveryobs.Status
 	// resetFailedUnit clears systemd's failed mark of one finished
 	// attempt's own transient unit (alpha.124); nil does nothing.
 	resetFailedUnit func(context.Context, string) error
@@ -194,6 +199,12 @@ func newLinuxSystemUpdateBackend() *linuxSystemUpdateBackend {
 		if backend.stateRoot == systemUpdateStateRoot {
 			writeSystemUpdateObservation(state, phase, proof, reason, backend.now())
 		}
+	}
+	backend.ownRecovery = func(requestID string) recoveryobs.Status {
+		if backend.stateRoot != systemUpdateStateRoot {
+			return recoveryobs.Status{}
+		}
+		return recoveryobs.Read(requestID)
 	}
 	return backend
 }
@@ -1180,6 +1191,117 @@ func systemUpdateRootExistsForReconcile(root string) (bool, error) {
 	return true, validateRootOwnedStateDirectory(clean, info)
 }
 
+// failedAttemptEnded reports whether the installed target of a failed
+// request may NOT be taken as this request's own result (alpha.151, D14; fix
+// round, review finding 2), so its record stays as it is:
+//
+//   - another request for the same exact target (version, commit, sequence)
+//     is in the store and succeeded, or is queued or running: that request
+//     explains the installed target. The store keeps every request's record
+//     (only an abandon receipt is not a request) and admits one active
+//     request at a time, but it cannot order two requests with certainty
+//     (created_at is the Agent's wall clock), so the rule does not order
+//     them: any such request is enough. One case it gives up: a request for
+//     a target that was installed before by an earlier request and left
+//     again (the owner went back) whose own install is proven only after its
+//     grace keeps "failed" (it never becomes "succeeded" wrongly);
+//   - or this request ended by its own evidence: its updater stopped before
+//     changing anything; its recovery returned the server (recovered); or
+//     the native recovery itself gave up (recovery_required written by the
+//     recovery runner: recovery_failed without a scheduled automatic retry,
+//     or recovery_incomplete with the pause at its retry limit). These hold
+//     only while the record says so: a retry the owner authorizes that
+//     finishes this request forward publishes recovering and succeeded for
+//     it, and it is then promoted.
+//
+// The Agent's own recovery_required/recovery_incomplete (no automatic hint:
+// written by reconcileStateLocked when this request's exact target was
+// installed while it was active but its final proof did not pass within the
+// grace) is not an end: this request installed that target, and when its
+// own proof passes later it is promoted, as before alpha.151. A recovery
+// that is still running, a scheduled automatic retry and a record that is
+// unavailable keep the earlier rule as well (alpha.124: OnFailure recovery
+// may finish this exact request forward).
+// Kurulu hedefi başka bir istek açıklıyorsa ya da istek kendi kaydına göre
+// bittiyse başarısız istek yeniden yazılmaz.
+func (backend *linuxSystemUpdateBackend) failedAttemptEnded(state *systemUpdateState) bool {
+	if state == nil || state.Status != systemUpdateFailed {
+		return false
+	}
+	if systemUpdateStoppedUnchanged(state) {
+		return true
+	}
+	if backend.otherRequestForTarget(state) {
+		return true
+	}
+	if backend.ownRecovery == nil {
+		return false
+	}
+	return systemUpdateRecoveryEnded(backend.ownRecovery(state.RequestID), state.RequestID)
+}
+
+// systemUpdateRecoveryEnded reads one request's own recovery record: true
+// when the server was returned or the native recovery itself gave up.
+func systemUpdateRecoveryEnded(record recoveryobs.Status, requestID string) bool {
+	if record.Observation != "known" || record.RequestID != requestID {
+		return false
+	}
+	switch record.Phase {
+	case "recovered":
+		return true
+	case "recovery_required":
+		switch record.Reason {
+		case "recovery_failed":
+			// The recovery runner's verified failure; with retry_scheduled
+			// its timer admits another automatic attempt, which may still
+			// finish this request forward.
+			return record.AutomaticRecovery != "retry_scheduled"
+		case "recovery_incomplete":
+			// Only the runner's pause at its retry limit carries this hint;
+			// the Agent's own recovery_incomplete carries none.
+			return record.AutomaticRecovery == "paused_retry_limit"
+		}
+	}
+	return false
+}
+
+// otherRequestForTarget reports whether the store holds another request for
+// the same exact target that succeeded or is queued or running. The caller
+// holds the store's lock. A store that cannot be read answers true: the
+// request is then left as it is (persisted evidence is not rewritten on
+// what cannot be read).
+func (backend *linuxSystemUpdateBackend) otherRequestForTarget(state *systemUpdateState) bool {
+	entries, err := os.ReadDir(backend.stateRoot)
+	if err != nil {
+		return true
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == ".lock" || name == ".worker.lock" {
+			continue
+		}
+		requestID, ok := strings.CutSuffix(name, ".json")
+		if !ok {
+			return true
+		}
+		if requestID == state.RequestID {
+			continue
+		}
+		other, err := readSystemUpdateState(backend.stateRoot, requestID)
+		if err != nil {
+			return true
+		}
+		if systemUpdateStateIsAbandonReceipt(other) || other.TargetVersion != state.TargetVersion ||
+			other.TargetCommit != state.TargetCommit || other.TargetSequence != state.TargetSequence {
+			continue
+		}
+		if other.Status == systemUpdateSucceeded || other.active() {
+			return true
+		}
+	}
+	return false
+}
+
 func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Context, state *systemUpdateState) (*systemUpdateState, error) {
 	if systemUpdateStateIsAbandonReceipt(state) {
 		return state, nil
@@ -1215,6 +1337,16 @@ func (backend *linuxSystemUpdateBackend) reconcileStateLocked(ctx context.Contex
 	exactTarget := identityErr == nil && floorErr == nil &&
 		version == state.TargetVersion && commit == state.TargetCommit &&
 		floor != nil && floor.Sequence == state.TargetSequence && floor.Version == state.TargetVersion
+	if exactTarget && backend.failedAttemptEnded(state) {
+		// alpha.151 (alpha.150 lab D14; fix round, review finding 2): the
+		// installed target is not this request's result - another request
+		// for it succeeded or is active, or this request ended by its own
+		// evidence (its recovery returned the server, the native recovery
+		// gave up, or the updater stopped before changing anything). Its own
+		// result stays as it is (persisted evidence, D-025). Nothing is
+		// written, and its recovery is not waited for.
+		return state, nil
+	}
 	if exactTarget {
 		// Target bytes and the monotonic floor are visible before the updater has
 		// removed its durable marker and proved the recovery foundation and both

@@ -1,0 +1,63 @@
+{
+  "recovery": {
+    "body": {
+      "observation": "known",
+      "observed_at": "2026-11-28T17:33:36Z",
+      "panel_state": "starting",
+      "phase": "recovered",
+      "previous_failure": "update_failed",
+      "reason": "rollback_verified",
+      "request_id": "8152cbcef61cd238c0f9c44c37a5f2f1",
+      "schema": "celikpanel-recovery-status/v1",
+      "terminal_proof": "rollback_verified"
+    },
+    "status": 200
+  },
+  "status": {
+    "body": {
+      "created_at": "2026-11-28T17:32:40.667393015Z",
+      "found": true,
+      "phase": "rolled_back",
+      "plan": {
+        "expected_restart_seconds": 90,
+        "restart_bound_seconds": 360,
+        "steps": [
+          {
+            "id": "download",
+            "state": "pending"
+          },
+          {
+            "id": "verify",
+            "state": "pending"
+          },
+          {
+            "id": "prepare",
+            "state": "pending"
+          },
+          {
+            "id": "restart",
+            "state": "pending"
+          },
+          {
+            "id": "confirm",
+            "state": "pending"
+          }
+        ]
+      },
+      "request_id": "8152cbcef61cd238c0f9c44c37a5f2f1",
+      "status": "failed",
+      "summary": "!! CELIKPANEL_UPDATE_FAILURE code=update_failed state=rolled_back reason=the updater stopped without its own summary while its release transaction was open detail=/var/backups/celikpanel/releases/.download.Xf3eEak4/extract/celikpanel-v0.1.0-alpha.174/bootstrap-prebuilt-update.sh: line 973: 52533 Killed env -i PATH=[hidden] HOME=[hidden] LC_ALL=[hidden] CELIKPANEL_TRUSTED_RELEASE_ROOT=[hidden] CELI...",
+      "target": {
+        "arch": "amd64",
+        "archive_sha256": "af09db6300a31e349c3d9315e30ab3d64ecdf92daae62ac2f4d3b02e23580478",
+        "archive_size": "74884457",
+        "commit": "ffe6fd403f92a2b601c131361ab20b07962837b9",
+        "os": "linux",
+        "sequence": "174",
+        "version": "v0.1.0-alpha.174"
+      },
+      "updated_at": "2026-11-28T17:33:05.305183816Z"
+    },
+    "status": 200
+  }
+}

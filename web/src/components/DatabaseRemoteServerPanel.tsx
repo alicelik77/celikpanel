@@ -68,8 +68,15 @@ export interface ServerView {
     rules: number;
     skipNameResolve: boolean;
     firewallNote: string;
+    /** alpha.151: "owner_changed" when the address filter's timer was changed on the server and keeps the boot ordering cycle; "uncorrected", "unreadable" (fix round). */
+    filterTimer: string;
     engines: EngineView[];
 }
+
+/** The address filter's timer (internal/dbremote/nft.go NFTTimerPath). */
+const FILTER_TIMER_FILE = '/etc/systemd/system/celikpanel-database-remote-firewall.timer';
+/** The timer's words per state of the Agent (fix round: also uncorrected, unreadable); any other word is no note. */
+const timerWords = (state: string) => (state === 'owner_changed' ? 'dbsv.timer' : state === 'uncorrected' || state === 'unreadable' ? `dbsv.timer.${state}` : '');
 
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
@@ -84,6 +91,7 @@ export function decodeServerView(raw: unknown): ServerView {
         rules: num(v.rules),
         skipNameResolve: v.mariadb_skip_name_resolve === true,
         firewallNote: str(v.panel_firewall_note),
+        filterTimer: str(v.filter_timer),
         engines: v.engines.map((e) => {
             const engine = obj(e);
             const state = obj(engine.state);
@@ -301,6 +309,14 @@ function OutsideConnections() {
                             <Detail t={t} text={known.firewallNote} />
                         </Guidance>
                     )}
+
+                    {timerWords(known.filterTimer) && (() => {
+                        const words = timerWords(known.filterTimer);
+                        return (
+                            <Guidance className="mt-4" tone="blocked" title={t(`${words}.title` as DbServerKey)} why={t(`${words}.why` as DbServerKey, { file: FILTER_TIMER_FILE })}
+                                who={whoWord(t, 'you')} next={t(`${words}.next` as DbServerKey)} then={t(`${words}.then` as DbServerKey)} data-dbsv-timer={known.filterTimer} />
+                        );
+                    })()}
 
                     <h3 className="mb-2 mt-5 text-sm font-semibold text-fg">{t('dbsv.engines')}</h3>
                     {known.engines.length === 0 ? (

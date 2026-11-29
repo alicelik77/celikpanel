@@ -155,6 +155,9 @@ func (a *Agent) DatabaseRemoteStatusV1(req *transport.DatabaseRemoteStatusReques
 	defer databaseRemoteMu.Unlock()
 	nftPath, nftErr := databaseRemoteLookPath("nft")
 	resp.NFTAvailable = nftErr == nil
+	// alpha.151: the filter's guard timer, as found (read only), also when
+	// the record cannot be read.
+	resp.FilterTimer = databaseRemoteFilterTimerState()
 	state, err := loadDatabaseRemoteState()
 	if err != nil {
 		resp.ErrorCode, resp.Error = transport.DatabaseRemoteRecordUnreadable, err.Error()

@@ -52,6 +52,23 @@ export const enDbServer = {
     'dbsv.firewall.next': 'Turn the firewall on again at the top of this page. Details says why it was not put back.',
     'dbsv.firewall.go': 'Go to the firewall',
 
+    // alpha.151: the address filter's timer the server's owner changed keeps
+    // the boot ordering cycle.
+    'dbsv.timer.title': 'This server can stay half-started after a restart',
+    'dbsv.timer.why': 'The timer of the database ports’ address filter ({file}) was changed on the server outside CelikPanel and keeps systemd’s default order: it starts after the system’s early start, while its service starts before the network. On cloud servers that is an ordering loop: at the next restart systemd drops a start job, and the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds.',
+    'dbsv.timer.next': 'On the server, add these three lines under [Unit] in that file: DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target (no drop-in in its .d folder may set DefaultDependencies back to yes); then run sudo systemctl daemon-reload.',
+    'dbsv.timer.then': 'CelikPanel leaves your file as it is. This note goes away by itself within a minute of the change; the next restart then finishes normally.',
+    // alpha.151 fix round: CelikPanel's earlier timer text it could not correct by itself.
+    'dbsv.timer.uncorrected.title': 'This server can stay half-started after a restart',
+    'dbsv.timer.uncorrected.why': 'CelikPanel could not correct its own file of the database ports’ address filter timer ({file}) by itself: the corrected text could not be written, or the earlier text is still there an hour after the agent found it. That timer starts after the system’s early start while its service starts before the network; on cloud servers that is an ordering loop that can keep the server “starting” after the next restart (the panel’s update cannot run then).',
+    'dbsv.timer.uncorrected.next': 'On the server, read why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\'), for example a full disk, and remove that cause. Or add these three lines under [Unit] in that file: DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target; then run sudo systemctl daemon-reload.',
+    'dbsv.timer.uncorrected.then': 'CelikPanel tries again by itself every ten minutes. This note goes away within a minute of the file being right.',
+    // alpha.151 fix round: the timer file cannot be read.
+    'dbsv.timer.unreadable.title': 'The filter’s timer cannot be read',
+    'dbsv.timer.unreadable.why': 'The agent could not read the database ports’ address filter timer ({file}), so it is not known whether it closes an ordering loop at boot: on cloud servers the server could stay “starting” after the next restart (the panel’s update cannot run then).',
+    'dbsv.timer.unreadable.next': 'On the server, read why in the agent’s journal (sudo journalctl -u celikpanel-agent | grep \'database remote access\') and make it a readable file again.',
+    'dbsv.timer.unreadable.then': 'The agent reads it again by itself every minute. This note goes away within a minute of the file being readable.',
+
     // Saving the switch.
     'dbsv.onTitle': 'Turn on connections from outside?',
     'dbsv.onMessage': 'Nothing opens yet: a database is reachable only after an address is listed for it, and only from that address.',
