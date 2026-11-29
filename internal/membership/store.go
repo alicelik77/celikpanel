@@ -676,11 +676,16 @@ func (s *Service) quote(ctx context.Context, q querier, l *row, now int64, live 
 		out.From = l.Expires.Int64
 	}
 	out.To = anniversary(out.From)
-	var everPaid int
-	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND live=? AND state IN ('paid','refunded')", l.ID, boolInt(live)).Scan(&everPaid); err != nil {
+	// A renewal renews a year whose payment still stands (fix round after the first test-mode
+	// trial, 5): a licence whose only bought year went back at the provider has no paid year to
+	// renew and no price to keep (D-047 point 2 locks the price "while they renew without
+	// interruption" what they paid), so it buys a first year at the list price, as any first
+	// purchase (from the later of the payment's confirmation and the current end).
+	var standing int
+	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_orders WHERE license_id=? AND live=? AND state='paid'", l.ID, boolInt(live)).Scan(&standing); err != nil {
 		return Quote{}, err
 	}
-	if everPaid == 0 {
+	if standing == 0 {
 		return out, nil
 	}
 	out.Kind = KindRenewal

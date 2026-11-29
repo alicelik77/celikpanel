@@ -250,6 +250,55 @@ func TestThePriceLockSurvivesARefundedRenewal(t *testing.T) {
 	}
 }
 
+// 5. A trial licence whose bought year was refunded (the trial, trial1-c): no payment stands, so
+// it is offered a first purchase -- "Buy a year" at the list price, its year starting when the
+// payment is confirmed or, while the trial still runs, at the trial's end (the store's rule for
+// every first purchase) -- not "Renew for a year". Before the fix a refunded order counted as
+// "paid before".
+func TestARefundedTrialPurchaseIsBoughtAgainAsAFirstYear(t *testing.T) {
+	site := buildStoreSite(t, "test", "test", false)
+	site.page(http.MethodPost, "action=issue&lang=en", nil)
+	licences := must(site.s.Licenses(site.member))
+	if len(licences) != 1 {
+		t.Fatalf("no trial licence: %d", len(licences))
+	}
+	site.licence = Issued{ID: licences[0].ID}
+	trialEnd := site.expires()
+	session, bought := site.paidThroughThePage()
+	if bought.Kind != KindFirstYear || site.expires() != anniversary(trialEnd) {
+		t.Fatalf("the bought year: %+v", bought)
+	}
+	if err := site.s.SetPrice("operator:test", "a higher list price", "USD", 12900, site.s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	site.refundedAtStripe(session)
+	if site.expires() != trialEnd {
+		t.Fatalf("the refund did not take the year back to the trial's end: %s", day(site.expires()))
+	}
+	q := must(site.s.QuoteFor(site.member, site.licence.ID))
+	if q.Kind != KindFirstYear || q.Locked || q.AmountMinor != 12900 || q.From != trialEnd {
+		t.Fatalf("the quote after the refunded purchase: %+v", q)
+	}
+	for lang, words := range map[string][]string{
+		"en": {"Free trial until " + day(trialEnd) + ". Buy a year before then", ">Buy a year · 129.00 USD</a>"},
+		"tr": {"Ücretsiz deneme " + day(trialEnd) + " tarihine kadar.", ">Bir yıl satın al · 129.00 USD</a>"},
+	} {
+		_, _, home := site.page(http.MethodGet, "lang="+lang, nil)
+		for _, w := range words {
+			if !strings.Contains(home, w) {
+				t.Fatalf("%s: the card lacks %q: %s", lang, w, home)
+			}
+		}
+		if strings.Contains(home, "Renew for a year") || strings.Contains(home, "Bir yıl yenile") {
+			t.Fatalf("%s: a refunded purchase is offered a renewal: %s", lang, home)
+		}
+	}
+	_, _, page := site.page(http.MethodGet, "action=buy&id="+site.licence.ID+"&lang=en", nil)
+	if !strings.Contains(page, "<h1>Buy a year</h1>") || !strings.Contains(page, day(trialEnd)+" – "+day(anniversary(trialEnd))) || strings.Contains(page, "your price stays the same") {
+		t.Fatalf("the page before payment: %s", page)
+	}
+}
+
 // 1 (the trial's FAIL). A payment disputed while it was made (Stripe's dispute card): the year is
 // granted, the operator is shown the dispute with its status, the dispute's webhook is accepted,
 // and when the dispute is lost the time this payment bought is taken back exactly as a full
