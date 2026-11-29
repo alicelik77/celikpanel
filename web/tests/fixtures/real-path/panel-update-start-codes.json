@@ -6,6 +6,7 @@
     "HOST_MUTATION_BUSY",
     "PANEL_UPDATE_AGENT_UNAVAILABLE",
     "PANEL_UPDATE_BUSY",
+    "PANEL_UPDATE_HOST_STARTING",
     "PANEL_UPDATE_INVALID_CONFIRMATION",
     "PANEL_UPDATE_INVALID_REQUEST",
     "PANEL_UPDATE_REQUEST_CONFLICT",
@@ -20,6 +21,9 @@
   "refined": {
     "HOST_MUTATION_BUSY": [
       "package_manager_active"
+    ],
+    "PANEL_UPDATE_HOST_STARTING": [
+      "host_boot_cycle"
     ]
   }
 }

@@ -87,6 +87,9 @@ var updateStartAnswerFuncs = map[string]bool{
 	"writePanelUpdateAgentFailure": true, "refusePanelUpdateForSiteMove": true,
 	"writePanelUpdateSiteMoveRunning": true, "writePanelUpdateSiteAutoMoveRunning": true,
 	"writePanelUpdateStartHostBusy": true,
+	// alpha.151 fix round (review finding 8): in panel_update_host_starting.go,
+	// so its code is added below.
+	"writePanelUpdateHostStarting": true,
 }
 
 // TestEveryCodeTheUpdatesStartCanAnswer (alpha.150 fourth fix round, review
@@ -108,6 +111,8 @@ func TestEveryCodeTheUpdatesStartCanAnswer(t *testing.T) {
 	}
 	codes := map[string]bool{
 		transport.HostMutationBusy: true, errCodeAuthRequired: true, errCodeAuthStatusUnavailable: true,
+		// alpha.151 fix round: writePanelUpdateHostStarting (another file).
+		panelUpdateHostStartingCode: true,
 	}
 	codePattern := regexp.MustCompile(`^"[A-Z][A-Z0-9_]+"$`)
 	for _, decl := range parsed.Decls {
@@ -148,6 +153,6 @@ func TestEveryCodeTheUpdatesStartCanAnswer(t *testing.T) {
 	sort.Strings(list)
 	panelRealPathFixture(t, "panel-update-start-codes.json", map[string]any{
 		"codes":   list,
-		"refined": map[string][]string{transport.HostMutationBusy: {transport.HostMutationReasonPackageManager}},
+		"refined": map[string][]string{transport.HostMutationBusy: {transport.HostMutationReasonPackageManager}, panelUpdateHostStartingCode: {panelUpdateReasonHostBootCycle}},
 	})
 }

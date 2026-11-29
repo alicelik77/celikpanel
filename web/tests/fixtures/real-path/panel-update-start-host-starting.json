@@ -1,0 +1,28 @@
+{
+  "abandon_refused": {
+    "body": {
+      "code": "PANEL_UPDATE_AGENT_UNAVAILABLE",
+      "error": "the update service is temporarily unavailable"
+    },
+    "status": 502
+  },
+  "boot_cycle": {
+    "body": {
+      "code": "PANEL_UPDATE_HOST_STARTING",
+      "error": "this server has not finished starting: at this boot systemd deleted the start of cloud-init-network.service to break an ordering cycle, so the boot cannot end and the update cannot be checked or started; nothing was changed. The server's administrator runs sudo systemctl start -- cloud-init-network.service on the server; the boot then finishes and the update can be checked again",
+      "reason": "host_boot_cycle",
+      "vars": {
+        "command": "sudo systemctl start -- cloud-init-network.service",
+        "units": "cloud-init-network.service"
+      }
+    },
+    "status": 503
+  },
+  "starting": {
+    "body": {
+      "code": "PANEL_UPDATE_HOST_STARTING",
+      "error": "this server has not finished starting (systemd still reports it as starting), so the update cannot be checked or started; nothing was changed. Check for updates again once the server has started"
+    },
+    "status": 503
+  }
+}
