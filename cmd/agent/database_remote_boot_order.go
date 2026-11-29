@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,16 +197,65 @@ const (
 
 // readDatabaseRemoteTimer is one read of the timer file: its class
 // (dbremote.ClassifyNFTTimer's, or dbRemoteTimerAbsent, or
-// dbRemoteTimerUnreadable with the error).
+// dbRemoteTimerUnreadable with the error). A symlink to /dev/null reads as
+// empty: dbremote.NFTTimerMasked, the owner's decision (fix round, review
+// finding 5).
+//
+// The owner's drop-ins under <timer>.d/*.conf in the same folder
+// (/etc/systemd/system/celikpanel-database-remote-firewall.timer.d/) are
+// read with the file, in the order of their names, the last
+// DefaultDependencies assignment counting, as systemd reads them: a
+// current or owner's text whose effective DefaultDependencies is on is
+// dbremote.NFTTimerOwnerCycle, an owner's text a drop-in turns off is
+// dbremote.NFTTimerOwnerSafe. A drop-in folder or file that cannot be read
+// is dbRemoteTimerUnreadable (the line rather than silence). Drop-ins
+// elsewhere (/run, /usr/lib, the timer.d/ of every timer) are not read.
 func readDatabaseRemoteTimer() (string, error) {
-	raw, err := os.ReadFile(databaseRemoteFilterFiles.timerPath)
+	path := databaseRemoteFilterFiles.timerPath
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return dbRemoteTimerAbsent, nil
 	}
 	if err != nil {
 		return dbRemoteTimerUnreadable, err
 	}
-	return dbremote.ClassifyNFTTimer(raw), nil
+	class := dbremote.ClassifyNFTTimer(raw)
+	switch class {
+	case dbremote.NFTTimerCurrent, dbremote.NFTTimerOwnerSafe, dbremote.NFTTimerOwnerCycle:
+	default:
+		// Masked: no drop-in applies. Earlier: the step replaces the file;
+		// the drop-ins count at the next read.
+		return class, nil
+	}
+	off := class != dbremote.NFTTimerOwnerCycle
+	dropIns := path + ".d"
+	entries, err := os.ReadDir(dropIns)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return dbRemoteTimerUnreadable, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".conf") {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		text, err := os.ReadFile(filepath.Join(dropIns, name))
+		if err != nil {
+			return dbRemoteTimerUnreadable, err
+		}
+		if set, dropInOff := dbremote.UnitDefaultDependencies(string(text)); set {
+			off = dropInOff
+		}
+	}
+	switch {
+	case !off:
+		return dbremote.NFTTimerOwnerCycle, nil
+	case class == dbremote.NFTTimerOwnerCycle:
+		return dbremote.NFTTimerOwnerSafe, nil
+	}
+	return class, nil
 }
 
 // upgradeDatabaseRemoteTimerAttempt is one attempt: decided when there is
@@ -291,16 +342,23 @@ func databaseRemoteFilterTimerState() string {
 }
 
 // databaseRemoteTimerIsOwners: the timer file holds a text that is not
-// CelikPanel's (neither the current nor an earlier one). The ordinary writer
-// then leaves it as it is (D-022).
+// CelikPanel's (neither the current nor an earlier one), or it is masked (a
+// symlink to /dev/null or an empty file). The ordinary writer then leaves it
+// as it is (D-022).
 func databaseRemoteTimerIsOwners(path string) bool {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return false
 	}
 	switch dbremote.ClassifyNFTTimer(raw) {
-	case dbremote.NFTTimerOwnerCycle, dbremote.NFTTimerOwnerSafe:
+	case dbremote.NFTTimerOwnerCycle, dbremote.NFTTimerOwnerSafe, dbremote.NFTTimerMasked:
 		return true
 	}
 	return false
+}
+
+// databaseRemoteTimerMasked: the timer file is masked by the server's owner.
+func databaseRemoteTimerMasked(path string) bool {
+	raw, err := os.ReadFile(path)
+	return err == nil && dbremote.ClassifyNFTTimer(raw) == dbremote.NFTTimerMasked
 }

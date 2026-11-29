@@ -301,10 +301,29 @@ func TestTheTimerTextsAreClassifiedByWhoWroteThem(t *testing.T) {
 		{"owner: corrected it", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=false\n", 1), NFTTimerOwnerSafe},
 		{"owner: turned it back on", strings.Replace(NFTTimerAlpha129, "[Unit]\n", "[Unit]\nDefaultDependencies=no\nDefaultDependencies=yes\n", 1), NFTTimerOwnerCycle},
 		{"owner: in the wrong section", strings.Replace(NFTTimerAlpha129, "[Timer]\n", "[Timer]\nDefaultDependencies=no\n", 1), NFTTimerOwnerCycle},
-		{"empty", "", NFTTimerOwnerCycle},
+		// Fix round (review finding 5): an empty file, or a symlink to
+		// /dev/null read through, is what systemd loads as masked: the
+		// owner's decision, no cycle.
+		{"empty (masked)", "", NFTTimerMasked},
+		{"only blank lines", "\n\n", NFTTimerOwnerCycle},
 	} {
 		if got := ClassifyNFTTimer([]byte(c.text)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	// A drop-in's last assignment.
+	for _, c := range []struct {
+		text     string
+		set, off bool
+	}{
+		{"[Unit]\nDefaultDependencies=no\n", true, true},
+		{"[Unit]\nDefaultDependencies=no\nDefaultDependencies=yes\n", true, false},
+		{"[Timer]\nDefaultDependencies=no\n", false, false},
+		{"[Unit]\nDescription=x\n", false, false},
+		{"[Unit]\nDefaultDependencies=maybe\n", true, false},
+	} {
+		if set, off := UnitDefaultDependencies(c.text); set != c.set || off != c.off {
+			t.Errorf("%q: set %v off %v", c.text, set, off)
 		}
 	}
 	// The earlier text is pinned to what alpha.129..alpha.150 rendered

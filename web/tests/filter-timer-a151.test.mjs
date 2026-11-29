@@ -49,6 +49,11 @@ test('the Security card says it once, for an owner-changed, an uncorrected or an
     assert.match(words['dbsv.timer.uncorrected.next'], /journalctl -u celikpanel-agent[\s\S]*DefaultDependencies=no[\s\S]*Conflicts=shutdown\.target[\s\S]*Before=shutdown\.target[\s\S]*sudo systemctl daemon-reload/);
     assert.match(words['dbsv.timer.unreadable.next'], /journalctl -u celikpanel-agent/);
   }
+  // Fix round (review finding 5): a drop-in is read with the file, so the owner is told it counts.
+  assert.match(enDbServer['dbsv.timer.next'], /no drop-in in its \.d folder may set DefaultDependencies back to yes/);
+  assert.match(trDbServer['dbsv.timer.next'], /\.d klasöründeki hiçbir ek dosya DefaultDependencies’i yeniden yes yapmamalı/);
+  assert.match(enProblemsNowScreens['pnow.database_remote_filter_timer.body'], /no drop-in in its \.d folder/);
+  assert.match(trProblemsNowScreens['pnow.database_remote_filter_timer.body'], /\.d klasöründeki hiçbir ek dosya/);
   assert.match(enDbServer['dbsv.timer.uncorrected.then'], /tries again by itself every ten minutes[\s\S]*within a minute/);
   assert.match(trDbServer['dbsv.timer.uncorrected.then'], /her on dakikada bir kendiliğinden yeniden dener[\s\S]*bir dakika içinde/);
   const panel = read('../src/components/DatabaseRemoteServerPanel.tsx');

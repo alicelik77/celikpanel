@@ -168,7 +168,9 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 		// (D-022); CelikPanel's current or earlier text is. The status read
 		// says when the owner's text keeps the boot ordering cycle.
 		if f.path == files.timerPath && databaseRemoteTimerIsOwners(f.path) {
-			log.Printf("database remote access: %s was changed outside CelikPanel; it is left as it is", f.path)
+			if !databaseRemoteTimerMasked(f.path) {
+				log.Printf("database remote access: %s was changed outside CelikPanel; it is left as it is", f.path)
+			}
 			continue
 		}
 		wrote, err := writeIfChanged(f.path, f.text, f.mode)
@@ -185,7 +187,14 @@ func writeDatabaseRemoteFilter(nftPath string, ports []dbremote.NFTPort) error {
 	if out, err := databaseRemoteRun("systemctl", []string{"enable", dbremote.NFTUnitName}, ""); err != nil {
 		return fmt.Errorf("the filter is loaded but its boot unit could not be enabled: %s", firstLine(string(out)))
 	}
-	if out, err := databaseRemoteRun("systemctl", []string{"enable", "--now", dbremote.NFTTimerName}, ""); err != nil {
+	// Fix round (review finding 5): a guard timer the server's owner masked
+	// (a symlink to /dev/null or an empty file) is the owner's decision
+	// (D-022): it is not replaced above, and it is not enabled or started,
+	// which systemd refuses for a masked unit; the apply goes on. The filter
+	// itself is loaded by this apply and by its service at boot.
+	if databaseRemoteTimerMasked(files.timerPath) {
+		log.Printf("database remote access: the guard timer %s is masked on this server, so it is left as it is and not started; the filter is loaded by this apply and by %s at boot, but it is not loaded again by itself within 30 seconds after another program replaces the ruleset", files.timerPath, dbremote.NFTUnitName)
+	} else if out, err := databaseRemoteRun("systemctl", []string{"enable", "--now", dbremote.NFTTimerName}, ""); err != nil {
 		return fmt.Errorf("the filter is loaded but its guard timer could not be started: %s", firstLine(string(out)))
 	}
 	if !databaseRemoteFilterLoaded(nftPath) {

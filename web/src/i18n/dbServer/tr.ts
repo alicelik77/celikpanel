@@ -44,7 +44,7 @@ export const trDbServer: Record<DbServerKey, string> = {
     // alpha.151: sahibin değiştirdiği süzgeç zamanlayıcısı açılışta döngü kurar.
     'dbsv.timer.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',
     'dbsv.timer.why': 'Veritabanı portlarının adres süzgecinin zamanlayıcısı ({file}) sunucuda CelikPanel dışında değiştirilmiş ve systemd’nin varsayılan sırasını koruyor: sistemin erken açılışından sonra başlıyor, hizmeti ise ağdan önce başlıyor. Bulut sunucularda bu bir sıralama döngüsüdür: bir sonraki yeniden başlatmada systemd bir başlatma işini düşürür; sunucu “açılıyor” durumunda kalabilir (panelin güncellemesi o zaman çalışamaz) ya da veritabanı portları ilk 30 saniye adres süzgeci olmadan kalır.',
-    'dbsv.timer.next': 'Sunucuda o dosyanın [Unit] bölümüne şu üç satırı ekleyin: DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target; sonra sudo systemctl daemon-reload çalıştırın.',
+    'dbsv.timer.next': 'Sunucuda o dosyanın [Unit] bölümüne şu üç satırı ekleyin: DefaultDependencies=no, Conflicts=shutdown.target ve Before=shutdown.target (.d klasöründeki hiçbir ek dosya DefaultDependencies’i yeniden yes yapmamalı); sonra sudo systemctl daemon-reload çalıştırın.',
     'dbsv.timer.then': 'CelikPanel dosyanıza dokunmaz. Bu not değişiklikten sonra bir dakika içinde kendiliğinden kalkar; bir sonraki yeniden başlatma da olağan biçimde tamamlanır.',
     // alpha.151 düzeltme turu: CelikPanel önceki zamanlayıcı metnini kendiliğinden düzeltemedi.
     'dbsv.timer.uncorrected.title': 'Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir',

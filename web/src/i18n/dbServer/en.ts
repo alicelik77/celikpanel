@@ -56,7 +56,7 @@ export const enDbServer = {
     // the boot ordering cycle.
     'dbsv.timer.title': 'This server can stay half-started after a restart',
     'dbsv.timer.why': 'The timer of the database ports’ address filter ({file}) was changed on the server outside CelikPanel and keeps systemd’s default order: it starts after the system’s early start, while its service starts before the network. On cloud servers that is an ordering loop: at the next restart systemd drops a start job, and the server can stay “starting” (the panel’s update cannot run then), or the database ports are without their address filter for the first 30 seconds.',
-    'dbsv.timer.next': 'On the server, add these three lines under [Unit] in that file: DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target; then run sudo systemctl daemon-reload.',
+    'dbsv.timer.next': 'On the server, add these three lines under [Unit] in that file: DefaultDependencies=no, Conflicts=shutdown.target and Before=shutdown.target (no drop-in in its .d folder may set DefaultDependencies back to yes); then run sudo systemctl daemon-reload.',
     'dbsv.timer.then': 'CelikPanel leaves your file as it is. This note goes away by itself within a minute of the change; the next restart then finishes normally.',
     // alpha.151 fix round: CelikPanel's earlier timer text it could not correct by itself.
     'dbsv.timer.uncorrected.title': 'This server can stay half-started after a restart',

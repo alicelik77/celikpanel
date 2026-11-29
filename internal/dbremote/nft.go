@@ -235,8 +235,12 @@ const (
 	NFTTimerOwnerCycle = "owner_cycle"
 )
 
-// ClassifyNFTTimer says whose text the timer file holds.
+// ClassifyNFTTimer says whose text the timer file holds. An empty text (an
+// empty file, or a symlink to /dev/null read through) is NFTTimerMasked.
 func ClassifyNFTTimer(text []byte) string {
+	if len(text) == 0 {
+		return NFTTimerMasked
+	}
 	s := string(text)
 	if s == NFTTimer() {
 		return NFTTimerCurrent
@@ -254,9 +258,18 @@ func ClassifyNFTTimer(text []byte) string {
 
 // UnitTurnsOffDefaultDependencies reads whether a unit file's [Unit] section
 // sets DefaultDependencies to false (the last assignment counts, as in
-// systemd). Drop-in files are not read.
+// systemd). Drop-in files are not read here (UnitDefaultDependencies).
 func UnitTurnsOffDefaultDependencies(text string) bool {
-	section, off := "", false
+	set, off := UnitDefaultDependencies(text)
+	return set && off
+}
+
+// UnitDefaultDependencies reads the last DefaultDependencies assignment of a
+// unit file's or a drop-in's [Unit] section: set when there is one, off when
+// it is false. A value that is not a boolean counts as on (the line rather
+// than silence; systemd would ignore it and keep the earlier value).
+func UnitDefaultDependencies(text string) (set, off bool) {
+	section := ""
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
@@ -270,6 +283,7 @@ func UnitTurnsOffDefaultDependencies(text string) bool {
 		if !ok || section != "[Unit]" || strings.TrimSpace(key) != "DefaultDependencies" {
 			continue
 		}
+		set = true
 		switch strings.ToLower(strings.TrimSpace(value)) {
 		case "no", "false", "0", "off", "n", "f":
 			off = true
@@ -277,5 +291,10 @@ func UnitTurnsOffDefaultDependencies(text string) bool {
 			off = false
 		}
 	}
-	return off
+	return set, off
 }
+
+// NFTTimerMasked: the timer file is a symlink to /dev/null or empty, which
+// systemd loads as "masked" (systemd.unit(5)): the server's owner switched
+// the guard off; it closes no cycle and is left as it is (D-022).
+const NFTTimerMasked = "masked"

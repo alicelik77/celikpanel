@@ -402,6 +402,110 @@ func TestAnUnreadableTimerIsTriedAgainAndSaid(t *testing.T) {
 	}
 }
 
+// TestAMaskedTimerIsTheOwnersDecision (fix round, review finding 5): a timer
+// file that is a symlink to /dev/null or empty is what systemd loads as
+// masked: it closes no cycle, so no line; the start-up step and the ordinary
+// writer leave it as it is (D-022), and an apply does not fail at
+// `systemctl enable --now` of it (systemd refuses that for a masked unit):
+// it is not asked, and the apply goes on with the filter loaded.
+func TestAMaskedTimerIsTheOwnersDecision(t *testing.T) {
+	for name, mask := range map[string]func(path string) error{
+		"symlink to /dev/null": func(path string) error { return os.Symlink("/dev/null", path) },
+		"empty file":           func(path string) error { return os.WriteFile(path, nil, 0o644) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := timerUpgradeHost(t, "", "running")
+			path := databaseRemoteFilterFiles.timerPath
+			if err := mask(path); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Lstat(path)
+			if decided, waiting, failure := upgradeDatabaseRemoteTimerAttempt(0); !decided || waiting != "" || failure != "" {
+				t.Fatalf("decided %v, waiting %q, failure %q", decided, waiting, failure)
+			}
+			requireFilterUntouched(t, host)
+			if got := timerStatus(t); got != "" {
+				t.Fatalf("a masked timer is a line: %q", got)
+			}
+			// The ordinary writer: systemd refuses to enable a masked unit.
+			fake := databaseRemoteRun
+			databaseRemoteRun = func(name string, args []string, stdin string) ([]byte, error) {
+				if name == "systemctl" && len(args) > 0 && args[0] == "enable" && args[len(args)-1] == dbremote.NFTTimerName {
+					host.calls = append(host.calls, name+" "+strings.Join(args, " "))
+					return []byte("Failed to enable unit: Unit file " + path + " is masked."), errors.New("exit status 1")
+				}
+				return fake(name, args, stdin)
+			}
+			t.Cleanup(func() { databaseRemoteRun = fake })
+			ports := []dbremote.NFTPort{{Port: 5432, V4: []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}}}
+			if err := writeDatabaseRemoteFilter("/usr/sbin/nft", ports); err != nil {
+				t.Fatalf("the apply failed on the masked timer: %v", err)
+			}
+			after, err := os.Lstat(path)
+			if err != nil || after.Mode() != before.Mode() || after.Size() != before.Size() {
+				t.Fatalf("the masked timer was replaced: %v %v", after, err)
+			}
+			for _, call := range host.calls {
+				if strings.Contains(call, "enable") && strings.Contains(call, dbremote.NFTTimerName) {
+					t.Fatalf("the masked timer was enabled: %v", host.calls)
+				}
+			}
+			if !host.loaded {
+				t.Fatal("the filter is not loaded")
+			}
+		})
+	}
+}
+
+// TestTheOwnersDropInsAreReadWithTheTimer (fix round, review finding 5): a
+// drop-in under <timer>.d/ that sets DefaultDependencies counts, the last
+// assignment by the order of the names; one that cannot be read is the line.
+func TestTheOwnersDropInsAreReadWithTheTimer(t *testing.T) {
+	owners := dbremote.NFTTimerAlpha129 + "# mine\n"
+	for _, c := range []struct {
+		name, file string
+		dropIns    map[string]string
+		want       string
+	}{
+		{"current text, a drop-in turns the default order back on", dbremote.NFTTimer(), map[string]string{"10-order.conf": "[Unit]\nDefaultDependencies=yes\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"owner's text, corrected by a drop-in", owners, map[string]string{"10-order.conf": "[Unit]\nDefaultDependencies=no\n"}, ""},
+		{"the later name counts (yes)", owners, map[string]string{"10-a.conf": "[Unit]\nDefaultDependencies=no\n", "20-b.conf": "[Unit]\nDefaultDependencies=yes\n"}, transport.DatabaseRemoteFilterTimerOwnerChanged},
+		{"the later name counts (no)", owners, map[string]string{"10-a.conf": "[Unit]\nDefaultDependencies=yes\n", "20-b.conf": "[Unit]\nDefaultDependencies=no\n"}, ""},
+		{"a drop-in that says nothing of it", dbremote.NFTTimer(), map[string]string{"10-x.conf": "[Timer]\nOnUnitActiveSec=60s\n"}, ""},
+		{"not a .conf file", dbremote.NFTTimer(), map[string]string{"10-x.conf.off": "[Unit]\nDefaultDependencies=yes\n"}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			timerUpgradeHost(t, "", "running")
+			writeTimer(t, c.file)
+			dir := databaseRemoteFilterFiles.timerPath + ".d"
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range c.dropIns {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := timerStatus(t); got != c.want {
+				t.Fatalf("status %q, want %q", got, c.want)
+			}
+			if readTimer(t) != c.file {
+				t.Fatal("the file was changed")
+			}
+		})
+	}
+	t.Run("a drop-in that cannot be read", func(t *testing.T) {
+		timerUpgradeHost(t, "", "running")
+		writeTimer(t, dbremote.NFTTimer())
+		if err := os.MkdirAll(filepath.Join(databaseRemoteFilterFiles.timerPath+".d", "10-x.conf"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := timerStatus(t); got != transport.DatabaseRemoteFilterTimerUnreadable {
+			t.Fatalf("status %q", got)
+		}
+	})
+}
+
 // TestTheOrdinaryWriterCorrectsAnEarlierTimer: a full apply writes the
 // corrected text over CelikPanel's earlier one, as before over any of its
 // own texts.
