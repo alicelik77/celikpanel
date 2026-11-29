@@ -144,7 +144,13 @@ func (p *page) licenceStore(b *strings.Builder, l License) {
 		return
 	}
 	if p.store.frozen() {
-		b.WriteString(`<p class="member-state">` + p.frozenState() + `</p>`)
+		state := p.frozenState()
+		if l.Expires.Valid && l.Expires.Int64 != 0 && l.Expires.Int64 <= p.now {
+			// A licence that has ended still says so (sixth round, 3): lifting the freeze would not
+			// open its panel, so "cannot be used for now" would not be true.
+			state = p.t(day(l.Expires.Int64)+" tarihinde sona erdi. ", "Ended on "+day(l.Expires.Int64)+". ") + p.lapsedState()
+		}
+		b.WriteString(`<p class="member-state">` + state + `</p>`)
 		return // nothing is offered to buy or renew while frozen
 	}
 	if !p.store.charged {
@@ -239,21 +245,27 @@ func (p *page) orderPage(b *strings.Builder) {
 	// After the notice: the way on (fix round after the first test-mode trial, 3) -- back to the
 	// same payment page while it is open, or a new start once it closed unpaid.
 	var after string
+	// Nothing the freeze makes untrue (sixth round, 3): no payment is continued or started, and no
+	// new date reaches a server while the member is frozen; the frozen notice below says why.
+	frozen := p.store.frozen()
 	switch o.State {
 	case OrderCreated, OrderPending:
 		// "Being confirmed" only when the provider is confirming a payment; an open checkout
 		// nobody paid says so, and goes back to the same checkout (one per order).
-		switch p.store.checkout {
-		case CheckoutOpen:
+		switch {
+		case frozen && (p.store.checkout == CheckoutOpen || p.store.checkout == CheckoutNotStarted):
+			state = p.t("Bu satın alma ödenmedi.", "This purchase has not been paid.")
+			next = p.t("Hiçbir ücret alınmadı.", "Nothing has been charged.")
+		case p.store.checkout == CheckoutOpen:
 			state = p.t("Ödemeniz bekleniyor.", "Waiting for your payment.")
 			next = p.t("Hiçbir ücret alınmadı. Kartınız reddedildiyse ya da geri döndüyseniz aynı ödeme sayfasından devam edin; sayfa "+moment(o.Expires)+" tarihine kadar açık kalır.",
 				"Nothing has been charged. If your card was declined or you went back, continue on the same payment page; it stays open until "+moment(o.Expires)+".")
 			after = p.continueForm(o.LicenseID)
-		case CheckoutNotStarted:
+		case p.store.checkout == CheckoutNotStarted:
 			state = p.t("Bu satın alma henüz ödenmedi.", "This purchase has not been paid yet.")
 			next = p.t("Hiçbir ücret alınmadı. Hazır olduğunuzda ödemeye geçin.", "Nothing has been charged. Continue to payment when you are ready.")
 			after = p.continueForm(o.LicenseID)
-		case CheckoutProcessing:
+		case p.store.checkout == CheckoutProcessing:
 			state = p.t("Ödemeniz doğrulanıyor.", "Your payment is being confirmed.")
 			next = p.t("Ödeme sağlayıcısı ödemenizi aldı ve doğruluyor; sizin bir şey yapmanız gerekmiyor. Doğrulandığında lisansınız uzar; tekrar bakmak için bu sayfayı yenileyin.",
 				"The payment provider has your payment and is confirming it; you do not need to do anything. Your license is extended when it is confirmed; reload this page to check again.")
@@ -285,6 +297,8 @@ func (p *page) orderPage(b *strings.Builder) {
 				next = p.revokedState() // the licence card's own sentence (fourth fix round, 3b)
 			case end <= p.now:
 				next = p.t("Lisansınız "+day(end)+" tarihinde sona erdi. ", "Your license ended on "+day(end)+". ") + p.lapsedState()
+			case frozen:
+				next = p.t("Lisansınız "+day(end)+" tarihine kadar geçerli.", "Your license runs until "+day(end)+".")
 			default:
 				next = p.t("Lisansınız "+day(end)+" tarihine kadar geçerli. Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.",
 					"Your license runs until "+day(end)+". Your server receives the new date at its next license check.")
@@ -303,10 +317,17 @@ func (p *page) orderPage(b *strings.Builder) {
 	case OrderFailed:
 		state = p.t("Ödeme gerçekleşmedi.", "The payment did not go through.")
 		next = p.t("Hiçbir ücret alınmadı. Lisanslarınızdan yeniden deneyebilirsiniz.", "Nothing was charged. You can try again from your licenses.")
+		if frozen {
+			next = p.t("Hiçbir ücret alınmadı.", "Nothing was charged.")
+		}
 	case OrderExpired:
 		state = p.t("Bu satın alma ödenmedi.", "This purchase was not paid.")
 		next = p.t("Hiçbir ücret alınmadı. Ödeme sayfası kapandı; yeniden başlayabilirsiniz.", "Nothing was charged. Its payment page has closed; you can start again.")
-		if o.ProviderRef == "" {
+		if frozen {
+			// Its checkout is ended when the member is frozen (sixth round, 6b); nothing starts again
+			// while frozen.
+			next = p.t("Hiçbir ücret alınmadı. Ödeme sayfası kapandı.", "Nothing was charged. Its payment page has closed.")
+		} else if o.ProviderRef == "" {
 			// It never had a payment page (second fix round after the review, 6).
 			next = p.t("Hiçbir ücret alınmadı. Yeniden başlayabilirsiniz.", "Nothing was charged. You can start again.")
 		}
@@ -377,6 +398,11 @@ func (p *page) orderPage(b *strings.Builder) {
 // reversed; an order's page says the same in those states (fourth fix round, 3b), so the two
 // places agree.
 func (p *page) lapsedState() string {
+	if p.store.frozen() {
+		// Nothing can be bought while frozen (sixth round, 3).
+		return p.t("O sunucudaki panel kapalı kalır; hesabınız donukken satın alma ya da yenileme yapılamaz. Sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+			"The panel on that server stays closed; nothing can be bought or renewed while your account is frozen. The server and its sites, mail and DNS keep running.")
+	}
 	return p.t("O sunucudaki panel, yeni bir yıl alana kadar kapalı kalır; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
 		"The panel on that server stays closed until you buy a new year; the server and its sites, mail and DNS keep running.")
 }

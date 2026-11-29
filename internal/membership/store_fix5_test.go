@@ -729,6 +729,58 @@ func TestTheFrozenMembersPages(t *testing.T) {
 			t.Fatalf("%s: the renewal page:\n%s", lang, renew)
 		}
 	}
+	// Sixth round, 3: nothing the freeze makes untrue. The paid order's page gives no new date to a
+	// server; an open or a not-started checkout is not continued (nor "open until"); a licence that
+	// ended still says when (on its card and on the order's page), with what is true while frozen.
+	for lang, w := range map[string]struct{ newDate, runs string }{
+		"en": {"Your server receives the new date at its next license check.", "Your license runs until "},
+		"tr": {"Sunucunuz yeni tarihi bir sonraki lisans kontrolünde alır.", " tarihine kadar geçerli."},
+	} {
+		if _, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang="+lang, nil); strings.Contains(order, w.newDate) || !strings.Contains(order, w.runs) {
+			t.Fatalf("%s: a frozen member's paid order page:\n%s", lang, order)
+		}
+	}
+	freeze := must(site.s.MemberFreeze(site.member))
+	for _, checkout := range []string{CheckoutOpen, CheckoutNotStarted} {
+		for lang, nothing := range map[string]string{"en": "Nothing has been charged.", "tr": "Hiçbir ücret alınmadı."} {
+			o := Order{LicenseID: site.second.ID, AmountMinor: 9900, Currency: "USD", State: OrderCreated, Created: site.s.Now(), Expires: site.s.Now() + 3600}
+			view := &page{lang: lang, now: site.s.Now(), store: &storePage{order: &o, checkout: checkout, freeze: freeze}}
+			var b strings.Builder
+			view.orderPage(&b)
+			html := b.String()
+			for _, untrue := range []string{"continue on the same payment page", "it stays open until", "Continue to payment", "Waiting for your payment",
+				"aynı ödeme sayfasından devam edin", "tarihine kadar açık kalır", "Ödemeye geç", "Ödemeniz bekleniyor"} {
+				if strings.Contains(html, untrue) {
+					t.Fatalf("%s, %s: a frozen member's unpaid order says %q:\n%s", lang, checkout, untrue, html)
+				}
+			}
+			if !strings.Contains(html, nothing) {
+				t.Fatalf("%s, %s: %s", lang, checkout, html)
+			}
+		}
+	}
+	ended := site.s.Now() - 86400
+	if _, err := site.s.DB().Exec("UPDATE licenses SET expires=? WHERE id=?", ended, site.second.ID); err != nil {
+		t.Fatal(err)
+	}
+	lapsed := map[string]string{
+		"en": "The panel on that server stays closed; nothing can be bought or renewed while your account is frozen. The server and its sites, mail and DNS keep running.",
+		"tr": "O sunucudaki panel kapalı kalır; hesabınız donukken satın alma ya da yenileme yapılamaz. Sunucu, siteler, e-posta ve DNS çalışmaya devam eder.",
+	}
+	for lang, card := range map[string]string{"en": "Ended on " + day(ended) + ". " + lapsed["en"], "tr": day(ended) + " tarihinde sona erdi. " + lapsed["tr"]} {
+		if _, _, home := site.page(http.MethodGet, "lang="+lang, nil); !strings.Contains(home, card) || strings.Count(home, words[lang].card) != 1 {
+			t.Fatalf("%s: a frozen member's ended licence:\n%s", lang, home)
+		}
+	}
+	if _, err := site.s.DB().Exec("UPDATE licenses SET expires=? WHERE id=?", ended, site.licence.ID); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{"en": "Your license ended on " + day(ended) + ". " + lapsed["en"], "tr": "Lisansınız " + day(ended) + " tarihinde sona erdi. " + lapsed["tr"]} {
+		if _, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang="+lang, nil); !strings.Contains(order, want) {
+			t.Fatalf("%s: a frozen member's order page of an ended licence:\n%s", lang, order)
+		}
+	}
+
 	// Lost: no withdrawing any more.
 	lost := disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {})
 	site.dispute(t, "evt_fix5_pages_lost", "charge.dispute.closed", lost)
