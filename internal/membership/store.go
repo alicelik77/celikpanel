@@ -1042,7 +1042,7 @@ func (s *Service) applyFact(orderID, provider, actor string, fact payment.Fact, 
 			if err := s.execBank(ctx, tx, &o, provider, actor, fact, plan, now); err != nil {
 				return err
 			}
-			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, "applied by the operator: "+reason); err != nil {
+			if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, proposalApplied+reason); err != nil {
 				return err
 			}
 			if applied != nil {

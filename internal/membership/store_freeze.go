@@ -650,14 +650,17 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 	}
 	key := plan.key()
 	if errors.Is(err, sql.ErrNoRows) && key != "" {
-		// No proposal open: one the operator attended (or that was carried out or withdrawn) for this
-		// same plan is not opened again by the next confirmation -- no new matter, no new log line
-		// (sixth round, 5a). A changed plan (the dispute moved on, or another dispute) proposes again.
-		var last string
-		err := tx.QueryRowContext(ctx, "SELECT p.action FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? ORDER BY a.id DESC LIMIT 1",
-			o.ID, AttentionProposal).Scan(&last)
+		// No proposal open: one the operator attended for this same plan is not opened again by the
+		// next confirmation -- no new matter, no new log line (sixth round, 5a). Only the operator's
+		// `attend` does that (seventh round, 3): a proposal the system withdrew ("moved on"), carried
+		// out by `apply` or closed when "auto" did it by itself does not keep the same plan from being
+		// proposed when it comes back. A changed plan (the dispute moved on, or another dispute)
+		// proposes again.
+		var last, reason string
+		err := tx.QueryRowContext(ctx, "SELECT p.action,COALESCE(a.close_reason,'') FROM store_attention a JOIN store_proposals p ON p.attention_id=a.id WHERE a.order_id=? AND a.kind=? ORDER BY a.id DESC LIMIT 1",
+			o.ID, AttentionProposal).Scan(&last, &reason)
 		switch {
-		case err == nil && last == key:
+		case err == nil && last == key && attendedProposal(reason):
 			return nil
 		case err != nil && !errors.Is(err, sql.ErrNoRows):
 			return err
@@ -667,7 +670,7 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 	case key == current:
 		return nil
 	case key == "":
-		if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, "the dispute moved on: nothing to propose now"); err != nil {
+		if err := s.closeAttention(ctx, tx, o.ID, actor, AttentionProposal, proposalMovedOn); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, actor, "proposal_withdrawn", o.ID, current, "", "the dispute moved on")
@@ -684,6 +687,20 @@ func (s *Service) propose(ctx context.Context, tx *sql.Tx, o *Order, actor strin
 		return err
 	}
 	return s.audit(ctx, tx, actor, "proposed", o.ID, current, key, plan.words())
+}
+
+// The system's own reasons for closing a proposal (seventh round, 3): withdrawn because the dispute
+// moved on, carried out by the operator's `apply`, or done by "auto" itself. Any other reason is the
+// operator's `attend`.
+const (
+	proposalMovedOn = "the dispute moved on: nothing to propose now"
+	proposalApplied = "applied by the operator: "
+	proposalDone    = "done by itself: "
+)
+
+// attendedProposal says whether a closed proposal's reason is the operator's `attend`.
+func attendedProposal(reason string) bool {
+	return reason != proposalMovedOn && !strings.HasPrefix(reason, proposalApplied) && !strings.HasPrefix(reason, proposalDone)
 }
 
 // EndFrozenCheckouts ends at the provider, best effort, the checkouts still open for frozen members
@@ -766,7 +783,7 @@ func (s *Service) closeFreezeProposals(ctx context.Context, tx *sql.Tx, o *Order
 		return err
 	}
 	for _, order := range orders {
-		if err := s.closeAttention(ctx, tx, order, actor, AttentionProposal, "done by itself: the member was frozen (bank disputes are handled by itself now)"); err != nil {
+		if err := s.closeAttention(ctx, tx, order, actor, AttentionProposal, proposalDone+"the member was frozen (bank disputes are handled by itself now)"); err != nil {
 			return err
 		}
 	}

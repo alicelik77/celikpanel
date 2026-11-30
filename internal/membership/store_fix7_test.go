@@ -168,6 +168,42 @@ func TestAKnownOpenDisputeMissingBesideAnotherIsNoticed(t *testing.T) {
 	}
 }
 
+// 3. In "ask", only the operator's `attend` keeps a plan from being proposed again: a proposal the
+// system withdrew ("moved on") does not suppress the same plan when it comes back -- it is proposed
+// again; an attended one does (as in the sixth round). Before the fix the withdrawn proposal
+// suppressed it, so the member was neither frozen nor proposed for freezing.
+func TestOnlyAttendKeepsAPlanFromBeingProposedAgain(t *testing.T) {
+	site := newFifthSite(t)
+	if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+		t.Fatal(err)
+	}
+	proposal := func() string { t.Helper(); return openMatters(t, site.s, site.order.ID)[AttentionProposal] }
+	open := openDispute(t, site.session, "needs_response", "")
+	site.dispute(t, "evt_fix7_again_open", "charge.dispute.created", open)
+	if !strings.HasPrefix(proposal(), "proposed: freeze this member") {
+		t.Fatalf("the first proposal: %q", proposal())
+	}
+	// The provider shows the dispute closed in our favour: nothing to propose, withdrawn by the system.
+	site.dispute(t, "evt_fix7_again_won", "charge.dispute.closed", disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" }))
+	if p := proposal(); p != "" || auditCount(t, site.s, site.order.ID, "proposal_withdrawn") != 1 {
+		t.Fatalf("not withdrawn: %q", p)
+	}
+	// The same plan comes back (the same dispute open again): proposed again.
+	site.dispute(t, "evt_fix7_again_reopened", "charge.dispute.updated", openDispute(t, site.session, "under_review", ""))
+	if !strings.HasPrefix(proposal(), "proposed: freeze this member") {
+		t.Fatalf("the same plan after the system withdrew it: %q", proposal())
+	}
+	// Attended: the same plan is not proposed again.
+	if _, err := site.s.Attend("operator:test", site.order.ID, AttentionProposal, "leave it"); err != nil {
+		t.Fatal(err)
+	}
+	proposed := auditCount(t, site.s, site.order.ID, "proposed")
+	site.daily(t)
+	if p := proposal(); p != "" || auditCount(t, site.s, site.order.ID, "proposed") != proposed {
+		t.Fatalf("an attended plan was proposed again: %q", p)
+	}
+}
+
 // 1. A lost notification of the late win is still learnt: the order whose dispute the store knows as
 // lost, on a frozen member, stays in the daily question while the freeze is open. Before the fix a
 // refunded order with a lost dispute was never asked about again, and the member stayed frozen.
