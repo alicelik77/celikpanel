@@ -15,7 +15,7 @@
 #
 #   ./run.sh build                       # once, on a machine with Go
 #   LAB_ONLY=yes PANEL_URL=https://lab-vm:1923 COOKIE=<__Host-celikpanel_session> \
-#     DOMAIN_ID=<id> [UPLOAD=local|sftp|none] ./panel-runtime.sh
+#     PROOF=<celikpanel.signin-proof> DOMAIN_ID=<id> [UPLOAD=local|sftp|none] ./panel-runtime.sh
 #
 # Environment:
 #   LAB_ONLY=yes      required: you confirm the panel is a lab VM
@@ -24,6 +24,11 @@
 #                     the domain (log in with a browser and copy the cookie:
 #                     __Host-celikpanel_session over HTTPS; a panel before the
 #                     sign-in cookie change named it celikpanel_session)
+#   PROOF             the sign-in proof of that browser's session, which the
+#                     panel requires with the cookie since slice S2 of the sign-in proof:
+#                     in the same browser, the value of local storage
+#                     celikpanel.signin-proof for the panel's address (an older
+#                     panel: leave it empty)
 #   COOKIE_NAME       the session cookie's name (default
 #                     __Host-celikpanel_session; celikpanel_session for an
 #                     older panel or one run with --insecure-cookies)
@@ -92,6 +97,12 @@ umask 077
 COOKIE_NAME="${COOKIE_NAME:-__Host-celikpanel_session}"
 case "$COOKIE_NAME" in __Host-celikpanel_session|celikpanel_session) ;; *) die "COOKIE_NAME is __Host-celikpanel_session or celikpanel_session" ;; esac
 printf 'header = "Cookie: %s=%s"\nheader = "Origin: %s"\n' "$COOKIE_NAME" "$COOKIE" "$PANEL_URL" > "$WORK/curl.cfg"
+# The sign-in proof travels the same way (security lane A2, slice S2).
+if [ -n "${PROOF:-}" ]; then
+	case "$PROOF" in *[!0-9a-f]*) die "PROOF is the 64 lowercase hex characters the panel's page keeps" ;; esac
+	[ "${#PROOF}" = 64 ] || die "PROOF is the 64 lowercase hex characters the panel's page keeps"
+	printf 'header = "X-CelikPanel-Session-Proof: %s"\n' "$PROOF" >> "$WORK/curl.cfg"
+fi
 CURL=(curl -sS --max-time 60 -K "$WORK/curl.cfg")
 [ "${CURL_INSECURE:-}" = 1 ] && CURL+=(-k)
 BASE="$PANEL_URL/api/v1/domains/$DOMAIN_ID/runtime-apps"

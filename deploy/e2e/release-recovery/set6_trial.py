@@ -220,12 +220,14 @@ out["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 print(json.dumps(out, sort_keys=True))
 '''
 
-# The header reading. `COOKIE` is replaced by a string literal on the host; nothing prints it. Set-Cookie values
-# are replaced here, on the guest, before anything leaves it.
+# The header reading. `COOKIE` and `PROOF` (the sign-in proof the panel requires with the cookie since slice S2) are
+# replaced by string literals on the host; nothing prints them. Set-Cookie values are replaced here, on the guest,
+# before anything leaves it.
 HEADER_SCRIPT = r'''
 import hashlib, http.client, json, os, re, socket, ssl, subprocess, sys, time
 COOKIE_NAME = sys.argv[1]; PORT = int(sys.argv[2]); PANEL_HOST = sys.argv[3]
 COOKIE = @@COOKIE@@
+PROOF = @@PROOF@@
 def run(argv, timeout=20):
     try:
         done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
@@ -233,7 +235,8 @@ def run(argv, timeout=20):
     except (OSError, subprocess.SubprocessError) as exc:
         return "(%s)" % type(exc).__name__
 def shown(headers):
-    return [[n, "[REDACTED]" if n.lower() in ("set-cookie", "cookie", "authorization") else v] for n, v in headers]
+    return [[n, "[REDACTED]" if n.lower() in ("set-cookie", "cookie", "authorization", "x-celikpanel-session-proof") else v]
+            for n, v in headers]
 def named(headers, name):
     return [v for n, v in headers if n.lower() == name]
 leaves = set()
@@ -253,6 +256,9 @@ def https(name, method, path, session=False, body=None, extra=None):
             headers["Cookie"] = COOKIE_NAME + "=" + COOKIE
             out["as_logged_in_owner"] = True
             out["request_headers"].append(["Cookie", "[REDACTED]"])
+            if PROOF:
+                headers["X-CelikPanel-Session-Proof"] = PROOF
+                out["request_headers"].append(["X-CelikPanel-Session-Proof", "[REDACTED]"])
         connection.request(method, path, body=body, headers=headers)
         leaves.add(hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest())
         out["tls_version"] = connection.sock.version()
@@ -592,6 +598,9 @@ class Lab6:
         cookie = getattr(self.client, "cookie", None)
         if cookie:
             self.redactor.register(cookie)
+        proof = getattr(self.client, "proof", None)
+        if proof:
+            self.redactor.register(proof)
         return cookie
 
     def header_reading(self, label: str, expected: str, expected_commit: str | None) -> dict:
@@ -601,6 +610,7 @@ class Lab6:
         cookie_name = getattr(self.client, "cookie_name", None) or SESSION_COOKIE
         script = ("python3 -I - " + shlex.join([cookie_name, str(PANEL_PORT), f"panel-{self.node_name}.upd1-infra.test"])
                   + " <<'CP_SET6_HEADERS'\n" + HEADER_SCRIPT.replace("@@COOKIE@@", json.dumps(cookie or ""))
+                  .replace("@@PROOF@@", json.dumps(getattr(self.client, "proof", None) or ""))
                   + "\nCP_SET6_HEADERS\n")
         reading = json.loads(self.guest(script, timeout=300).stdout)
         for entry in reading.get("requests") or []:

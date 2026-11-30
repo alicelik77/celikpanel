@@ -5,7 +5,7 @@ secrets = set()
 for st in pathlib.Path("/var/tmp/cp-beta1/state").rglob("*.json"):
     try: d = json.loads(st.read_text())
     except Exception: continue
-    for k in ("password", "cookie"):
+    for k in ("password", "cookie", "proof"):
         if d.get(k): secrets.add(d[k])
     for c in d.get("join_codes", []): secrets |= {c, c.replace("-", "")}
 for f in pathlib.Path("/var/tmp/cp-beta1/state").rglob("*last-join-code"):

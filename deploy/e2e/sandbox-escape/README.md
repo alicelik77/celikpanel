@@ -159,6 +159,11 @@ LAB_ONLY=yes PANEL_URL=https://lab-vm:1923 COOKIE=<__Host-celikpanel_session> DO
   for the Go probe. Item 14 is `SKIP` for the python kind. Prerequisites: the
   administrator installed Python in Components and offered
   `component:python:<minor>`; the plan grants `python_apps`.
+  Since the sign-in proof became required (slice S2) the panel needs it with the cookie: copy the
+  value the panel's page keeps in local storage under `celikpanel.signin-proof`
+  (browser developer tools, Application, Local storage, the panel's address) into
+  `PROOF`; the script sends it in `X-CelikPanel-Session-Proof` through the same
+  private curl config file.
 
   ```sh
   sudo LAB_ONLY=yes KIND=python PANEL_URL=https://lab-vm:1923 COOKIE=<__Host-celikpanel_session>     DOMAIN_ID=<id> OTHER_SITE_FILE=<a 0644 file of another lab site> CURL_INSECURE=1 ./panel-runtime.sh
