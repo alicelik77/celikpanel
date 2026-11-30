@@ -927,6 +927,27 @@ func TestSigninProofDBToolProxyStripsPanelHeadersBothWays(t *testing.T) {
 // left is the database tools' proxy (dbtool_proxy.go
 // dropPanelNamedSetCookies), which writes back only a tool's own cookies
 // after removing every name the panel reserves.
+//
+// The two builders' call sites are explicit, in every file, the issuer
+// files included (second review, point 4): sessionCookie with any arguments
+// only at sessionCookieSites (an empty value filled in afterwards is still a
+// session cookie); cookie(name, …) only with a string literal that is not a
+// session cookie's name, or at cookieNameSites (the "Log in as" cookie under
+// the name in use); neither builder used other than by calling it.
+var (
+	sessionCookieSites = map[string]bool{
+		"signin_proof.go issueSessionCookie":           true,
+		"signin_proof.go issueSessionCookieToSignedIn": true,
+		"signin_cookies.go carrySessionCookieOver":     true,
+		"signin_cookies.go clearSessionCookie":         true,
+	}
+	cookieNameSites = map[string]bool{
+		"signin_cookies.go expireImpersonatorCookieSent": true,
+		"signin_cookies.go setImpersonatorCookie":        true,
+		"signin_cookies.go clearImpersonatorCookie":      true,
+	}
+)
+
 func sessionCookieWrites(name string, file *ast.File) []string {
 	issuerFile := name == "signin_cookies.go" || name == "signin_proof.go"
 	namesSession := func(expr ast.Expr) bool {
@@ -956,11 +977,34 @@ func sessionCookieWrites(name string, file *ast.File) []string {
 		if fn, ok := decl.(*ast.FuncDecl); ok {
 			where = fn.Name.Name
 		}
+		site := name + " " + where
+		called := map[*ast.SelectorExpr]bool{}
 		ast.Inspect(decl, func(node ast.Node) bool {
 			switch n := node.(type) {
+			case *ast.CallExpr:
+				selector, ok := n.Fun.(*ast.SelectorExpr)
+				if !ok || selector.Sel.Name != "cookie" {
+					return true
+				}
+				called[selector] = true
+				var cookieName ast.Expr
+				if len(n.Args) > 0 {
+					cookieName = n.Args[0]
+				}
+				literal, isLiteral := cookieName.(*ast.BasicLit)
+				plainLiteral := isLiteral && literal.Kind == token.STRING && !namesSession(literal)
+				if !plainLiteral && (!cookieNameSites[site] || cookieName == nil || namesSession(cookieName)) {
+					problems = append(problems, where+" ("+name+") calls cookie with a name that is not a literal other than the session cookie's")
+				}
 			case *ast.SelectorExpr:
 				if n.Sel.Name == "sessionCookieNameInUse" && !issuerFile {
 					problems = append(problems, where+" ("+name+") uses the session cookie's name outside signin_cookies.go and signin_proof.go")
+				}
+				if n.Sel.Name == "sessionCookie" && !sessionCookieSites[site] {
+					problems = append(problems, where+" ("+name+") uses the session cookie's builder outside its call sites")
+				}
+				if n.Sel.Name == "cookie" && !called[n] {
+					problems = append(problems, where+" ("+name+") uses the cookie builder other than by calling it")
 				}
 			case *ast.BasicLit:
 				if n.Kind == token.STRING && strings.EqualFold(strings.Trim(n.Value, "`\""), "Set-Cookie") && !issuerFile &&
@@ -1033,6 +1077,24 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 	if len(sessionCookieWrites("signin_cookies.go", builder)) == 0 {
 		t.Error("the scan does not see a second builder in signin_cookies.go")
 	}
+	// What the second review planted (point 4), in a new file and in both
+	// issuer files: the builder with an empty value filled in afterwards, and
+	// the session cookie's name in a variable handed to cookie.
+	for plant, source := range map[string]string{
+		"an empty session cookie filled in": `func (p *Panel) planted(w http.ResponseWriter, token string) { c := p.sessionCookie("", time.Time{}); c.Value = token; http.SetCookie(w, c) }`,
+		"the name in a variable to cookie":  `func (p *Panel) planted(w http.ResponseWriter, token string) { name := p.sessionCookieNameInUse(); http.SetCookie(w, p.cookie(name, token, 0)) }`,
+		"the cookie builder as a value":     `func (p *Panel) planted(w http.ResponseWriter, token string) { build := p.cookie; http.SetCookie(w, build("x", token, 0)) }`,
+	} {
+		for _, name := range []string{"planted.go", "signin_cookies.go", "signin_proof.go"} {
+			file, err := parser.ParseFile(token.NewFileSet(), name, "package main\n"+source, 0)
+			if err != nil {
+				t.Fatalf("%s: %v", plant, err)
+			}
+			if len(sessionCookieWrites(name, file)) == 0 {
+				t.Errorf("the scan does not see %s in %s", plant, name)
+			}
+		}
+	}
 
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -1067,18 +1129,14 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 					case "issueSessionCookie", "issueSessionCookieToSignedIn", "setSessionCookie", "replaceSessionAfterTOTPChange":
 						callers[selector.Sel.Name] = append(callers[selector.Sel.Name], fn.Name.Name)
 					case "sessionCookie":
-						// The builder with a value: only the issuer and the carry-over.
-						if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Value != `""` {
-							callers["sessionCookie with a value"] = append(callers["sessionCookie with a value"], fn.Name.Name)
-						}
+						// With any arguments (sessionCookieSites).
+						callers["sessionCookie"] = append(callers["sessionCookie"], fn.Name.Name)
 					case "cookie":
-						// p.cookie(name, value, maxAge) never carries the session's name.
-						if len(n.Args) == 3 {
-							if call, isCall := n.Args[0].(*ast.CallExpr); isCall {
-								if inner, isSel := call.Fun.(*ast.SelectorExpr); isSel && inner.Sel.Name == "sessionCookieNameInUse" {
-									t.Errorf("%s writes a cookie under the session's name outside the issuer", fn.Name.Name)
-								}
-							}
+						// Only with a literal name, or at cookieNameSites.
+						if len(n.Args) == 0 {
+							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
+						} else if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Kind != token.STRING {
+							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
 						}
 					}
 				case *ast.Ident:
@@ -1094,11 +1152,12 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 		sort.Strings(list)
 	}
 	want := map[string][]string{
-		"issueSessionCookie":            {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
-		"issueSessionCookieToSignedIn":  {"handleImpersonate", "handleUnimpersonate"},
-		"setSessionCookie":              {"handleLogin", "handleLoginTOTP"},
-		"replaceSessionAfterTOTPChange": {"handle2FADisable", "handle2FAEnable", "handle2FASetup"},
-		"sessionCookie with a value":    {"carrySessionCookieOver", "issueSessionCookie", "issueSessionCookieToSignedIn"},
+		"issueSessionCookie":               {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
+		"issueSessionCookieToSignedIn":     {"handleImpersonate", "handleUnimpersonate"},
+		"setSessionCookie":                 {"handleLogin", "handleLoginTOTP"},
+		"replaceSessionAfterTOTPChange":    {"handle2FADisable", "handle2FAEnable", "handle2FASetup"},
+		"sessionCookie":                    {"carrySessionCookieOver", "clearSessionCookie", "issueSessionCookie", "issueSessionCookieToSignedIn"},
+		"cookie with a name not a literal": {"clearImpersonatorCookie", "expireImpersonatorCookieSent", "setImpersonatorCookie"},
 	}
 	for key, list := range want {
 		if strings.Join(callers[key], ",") != strings.Join(list, ",") {
