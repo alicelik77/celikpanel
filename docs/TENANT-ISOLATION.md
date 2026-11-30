@@ -812,7 +812,14 @@ and a tool's content sat on the panel's origin.
 - On the panel's own port `/dbtool/` is a redirect to the Databases page that
   reads no cookie; the panel's pages carry `Cross-Origin-Opener-Policy:
   same-origin`.
-- Both tools ask CelikPanel's firewall for TCP 1924 while one is installed.
+- Both tools ask CelikPanel's firewall for TCP 1924 while one is installed
+  and the door can use the port: not while the panel itself, a Node.js
+  site or another program holds it, the site check cannot be read or the
+  panel runs without HTTPS - otherwise whatever holds the port would be
+  reachable from the internet directly, past a site's web server, its
+  certificate and its suspension. When such a conflict is recorded and the
+  firewall still lets 1924 in, the conflict's own line says so and offers
+  Close port 1924 (the same firewall update, which now leaves 1924 out).
   A server that had a tool before gets one sync at least three minutes after
   the panel's start, on a quiet server, when the firewall is on, 1924 is not
   applied and everything else in the firewall is CelikPanel's own rules, so

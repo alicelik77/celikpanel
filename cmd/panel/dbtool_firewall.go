@@ -70,6 +70,9 @@ var (
 	// dbToolsFirewallStatus reads the firewall's state (read only).
 	dbToolsFirewallStatus = func(p *Panel, ctx context.Context) (transport.FirewallStatusResponse, error) {
 		var status transport.FirewallStatusResponse
+		if p == nil || p.agentClient == nil {
+			return status, errors.New("the agent is not connected")
+		}
 		readCtx, cancel := context.WithTimeout(ctx, agentRPCNetworkReadTimeout+10*time.Second)
 		defer cancel()
 		err := p.callAgentContext(readCtx, "Agent.FirewallStatus", &transport.Empty{}, &status)
@@ -148,6 +151,9 @@ const (
 	dbToolsFirewallUnknown    = "unknown"
 	dbToolsFirewallFailed     = "failed"
 	dbToolsFirewallNotOpened  = "not_opened"
+	// dbToolsFirewallOpenReason: the reason on a conflict's Problems now
+	// line when CelikPanel's firewall still lets 1924 in (point 2).
+	dbToolsFirewallOpenReason = "firewall_open"
 	// dbToolsFirewallViewFresh: the card reads the Agent at most this often.
 	dbToolsFirewallViewFresh = time.Minute
 )
@@ -204,6 +210,10 @@ func (p *Panel) startDBToolsFirewallStep(startedAt time.Time) {
 			}
 			dbToolsFirewallSleep(dbToolsFirewallRetry)
 		}
+		if p.dbToolsDoorCannotUsePort() {
+			log.Printf("[dbtools] the database tools' door cannot use port %d (Problems now says why), so the firewall step leaves it out; it runs again at the next start", panellisten.DBToolsPort)
+			return
+		}
 		log.Printf("[dbtools] the firewall step for port %d could not run (the server stayed busy or the Agent did not answer); it runs again at the next start", panellisten.DBToolsPort)
 	}()
 }
@@ -230,6 +240,18 @@ func (p *Panel) dbToolsFirewallStepOnce(ctx context.Context, startedAt time.Time
 	if !status.Enabled {
 		p.dbTools.firewall.observe(dbToolsFirewallOff, now)
 		return true
+	}
+	// Second fix round, point 2: while the door cannot use the port (a
+	// recorded conflict of any cause, no HTTPS) 1924 is not CelikPanel's to
+	// let in: the step does nothing and claims nothing, and tries again
+	// later (Try again may free the port meanwhile).
+	if p.dbToolsDoorCannotUsePort() {
+		state := dbToolsFirewallNotApplied
+		if dbToolsPortApplied(status) {
+			state = dbToolsFirewallApplied
+		}
+		p.dbTools.firewall.observe(state, now)
+		return false
 	}
 	if dbToolsPortApplied(status) {
 		p.dbTools.firewall.observe(dbToolsFirewallApplied, now)
@@ -332,14 +354,19 @@ func (p *Panel) dbToolsFirewallView(ctx context.Context) string {
 	if shown, _, reason := f.failure(); shown && reason == dbToolsFirewallFailed {
 		return dbToolsFirewallFailed
 	}
+	return p.dbToolsFirewallObserved(ctx)
+}
+
+// dbToolsFirewallObserved is CelikPanel's firewall as far as port 1924 goes
+// (applied, not applied, off, unknown): the last read when it is less than a
+// minute old, otherwise a read (Agent.FirewallStatus, read only), kept.
+func (p *Panel) dbToolsFirewallObserved(ctx context.Context) string {
+	f := &p.dbTools.firewall
 	f.mu.Lock()
 	observed, at := f.observed, f.observedAt
 	f.mu.Unlock()
-	if observed != "" && time.Since(at) < dbToolsFirewallViewFresh {
+	if observed != "" && !at.IsZero() && time.Since(at) < dbToolsFirewallViewFresh {
 		return observed
-	}
-	if p == nil || p.agentClient == nil {
-		return dbToolsFirewallUnknown
 	}
 	status, err := dbToolsFirewallStatus(p, ctx)
 	if err != nil || status.Error != "" {

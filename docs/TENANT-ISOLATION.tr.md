@@ -682,7 +682,12 @@ korur.
   araçların nereden açılacağını söyleyen tek küçük sayfayı alır.
 - Panelin kendi portunda `/dbtool/`, hiçbir çerez okumadan Veritabanları sayfasına yönlendirir;
   panelin sayfaları `Cross-Origin-Opener-Policy: same-origin` taşır.
-- İki araç da kurulu olduğu sürece CelikPanel'in güvenlik duvarından TCP 1924 ister. Daha önce aracı
+- İki araç da kurulu olduğu ve kapı portu kullanabildiği sürece CelikPanel'in güvenlik duvarından TCP
+  1924 ister: panelin kendisi, bir Node.js sitesi ya da başka bir program portu tutarken, site
+  denetimi okunamazken ya da panel HTTPS'siz çalışırken istemez - yoksa portu tutan şeye internetten
+  doğrudan, bir sitenin web sunucusunu, sertifikasını ve askısını atlayarak ulaşılabilirdi. Böyle bir
+  çakışma kayıtlıyken duvar 1924'ü hâlâ içeri alıyorsa çakışmanın kendi satırı bunu söyler ve 1924'ü
+  kapat'ı sunar (aynı güvenlik duvarı güncellemesi; artık 1924'ü dışarıda bırakır). Daha önce aracı
   olan sunucu, panelin açılışından en az üç dakika sonra, sunucu sakinken, duvar açıksa, 1924
   uygulanmamışsa ve duvardaki geri kalan her şey CelikPanel'in kendi kurallarıysa bir kez eşitlenir;
   böylece eşitleme yalnız o portu değiştirir. Bu kurulum başına en çok bir kez olur (`panel_settings`

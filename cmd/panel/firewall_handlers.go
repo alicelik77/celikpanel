@@ -130,12 +130,28 @@ func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err
 	for _, id := range installed {
 		installedSet[id] = true
 	}
+	// Slice B1, second fix round, point 2: the tools' TCP 1924 belongs to the
+	// set only while the tools' door is not known to be unable to use it (a
+	// conflict of any cause, no HTTPS): otherwise whatever holds the port (a
+	// site's program, another program) would be opened to the internet.
+	doorOut := -1
 	for i := range core.ManagedServices {
 		m := &core.ManagedServices[i]
 		if !installedSet[m.ID] {
 			continue
 		}
 		for _, fp := range m.FirewallPorts {
+			if fp.Port == core.DBToolsBrowserPort && fp.Proto != "udp" {
+				if doorOut < 0 {
+					doorOut = 0
+					if p.dbToolsDoorCannotUsePort() {
+						doorOut = 1
+					}
+				}
+				if doorOut == 1 {
+					continue
+				}
+			}
 			if fp.Proto == "udp" {
 				udp = append(udp, fp.Port)
 			} else {

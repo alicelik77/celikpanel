@@ -316,6 +316,8 @@ export const enSecurityScreens = {
     'pnow.dbtools_firewall.body': 'The database tools open on port 1924, and letting it in through CelikPanel’s firewall did not work, so they cannot be reached from outside. The administrator presses Open the port (the same firewall update an install makes); if it fails again, the Firewall page says why.',
     'pnow.dbtools_firewall.body_not_opened': 'The database tools open on port 1924, and CelikPanel’s firewall does not let it in, so they cannot be reached from outside. The panel did not open it by itself: the firewall holds other changes than CelikPanel’s own rules, or the panel already opened 1924 once and it was closed since, perhaps on purpose. The administrator presses Open the port (the same firewall update an install makes: it sets the firewall to CelikPanel’s own rules, 1924 included) or leaves it closed.',
     'pnow.dbtools_firewall.action': 'Open the port',
+    'pnow.dbtools.firewallOpen': 'CelikPanel’s firewall still lets port 1924 in, so whatever holds the port can be reached from the internet directly; Close port 1924 applies CelikPanel’s own firewall rules again (the same firewall update an install makes), which leave 1924 out while the tools cannot use it.',
+    'pnow.dbtools.firewallClose': 'Close port 1924',
     'pnow.dbtools.failed': 'It did not work; the list below is read again.',
     'pnow.dbtools.stillHeld': 'Port 1924 is still held, so the tools cannot open yet. The line says what to do first.',
 } as const;

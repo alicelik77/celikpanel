@@ -9640,7 +9640,8 @@ until the backup reports ready.
   recorded port is 1924 keeps it and everything it had, asked for before every bind (a program the
   panel does not know about that uses 1924 and is stopped at that moment
   cannot be detected); both tools' catalogue entries ask the firewall for
-  TCP 1924.
+  TCP 1924, which the desired set holds only while the door can use the
+  port (no conflict of any cause, HTTPS on; second fix round, point 2).
 - **What it does.** phpMyAdmin and phpPgAdmin open from the panel on their
   own origin (`https://<host>:1924`), with their own page policy; no tool
   content is served on the panel's origin any more. Every tool request is

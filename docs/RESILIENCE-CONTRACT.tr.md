@@ -8855,7 +8855,9 @@ bağlantıyı tutar.
   sahip olduğu her şeyi korur,
   her bağlanmadan önce sorulur (panelin tanımadığı, 1924'ü kullanan ve o
   anda durmuş bir program anlaşılamaz); iki aracın katalog girdisi de
-  güvenlik duvarından TCP 1924 ister.
+  güvenlik duvarından TCP 1924 ister; istenen küme onu yalnız kapı portu
+  kullanabildiği sürece tutar (hiçbir nedenden çakışma yok, HTTPS açık;
+  ikinci düzeltme turu, 2. madde).
 - **Ne yapar.** phpMyAdmin ve phpPgAdmin panelden kendi kökenlerinde
   (`https://<ana-makine>:1924`), kendi sayfa kurallarıyla açılır; panelin
   kökeninde artık hiçbir araç içeriği sunulmaz. Her araç isteği panel

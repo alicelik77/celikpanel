@@ -298,6 +298,28 @@ func (p *Panel) ensureDBToolsDoor() dbToolsListenerView {
 	return p.bindDBToolsDoor()
 }
 
+// dbToolsDoorCannotUsePort: the door is KNOWN to be unable to use port 1924:
+// a recorded conflict of any cause (the panel's own port, a Node.js site,
+// another program, the site check unread) or no HTTPS on the panel; before
+// the door's start, a Node.js site recorded on 1924 or a site check that
+// cannot be read. CelikPanel's firewall lets 1924 in for the tools only
+// while this is false (desiredFirewallPorts; second fix round, point 2), so
+// whatever holds the port is never opened to the internet through the
+// tools' entry.
+func (p *Panel) dbToolsDoorCannotUsePort() bool {
+	if p == nil {
+		return false
+	}
+	switch p.dbToolsListenerView().State {
+	case dbToolsStateConflict, dbToolsStateOff:
+		return true
+	case dbToolsStateStarting:
+		name, err := p.nodeSiteOnPort(panellisten.DBToolsPort)
+		return err != nil || name != ""
+	}
+	return false
+}
+
 // nodeSiteOnPort names the Node.js site whose recorded port is port, or ""
 // when there is none (no row; a panel without a database, as in tests that
 // build the door alone). Any other error is returned: the caller must not
@@ -340,6 +362,16 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 	if !view.Since.IsZero() {
 		since = metricsTime(view.Since)
 	}
+	// Second fix round, point 2: a port the door cannot use and CelikPanel's
+	// firewall still lets in (opened before the conflict, or by an older
+	// release) is said on the conflict's own line, with the firewall action
+	// (the same sync, which now leaves 1924 out). The panel's own port is
+	// let in for the panel itself, so not for that cause.
+	firewallOpen := ""
+	if view.State == dbToolsStateConflict && view.Cause != dbToolsCausePanel &&
+		p.dbToolsFirewallObserved(context.Background()) == dbToolsFirewallApplied {
+		firewallOpen = dbToolsFirewallOpenReason
+	}
 	if view.State == dbToolsStateConflict {
 		switch view.Cause {
 		case dbToolsCausePanel:
@@ -351,22 +383,27 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 		case dbToolsCauseSite:
 			problems = append(problems, monitoringProblem{
 				Key: "dbtools_port_site:" + view.Site, Kind: "dbtools_port_site", Severity: "warning", Actor: "administrator",
-				Subject: view.Site, Value: float64(panellisten.DBToolsPort), Since: since,
+				Subject: view.Site, Reason: firewallOpen, Value: float64(panellisten.DBToolsPort), Since: since,
 				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(view.Site)},
 			})
 		case dbToolsCauseUnchecked:
 			problems = append(problems, monitoringProblem{
 				Key: "dbtools_port_unchecked", Kind: "dbtools_port_unchecked", Severity: "warning", Actor: "administrator",
-				Value: float64(panellisten.DBToolsPort), Since: since,
+				Reason: firewallOpen, Value: float64(panellisten.DBToolsPort), Since: since,
 				Action: monitoringProblemAction{Kind: "retry_dbtools_port"},
 			})
 		default:
 			problems = append(problems, monitoringProblem{
 				Key: "dbtools_port_other", Kind: "dbtools_port_other", Severity: "warning", Actor: "server_owner",
-				Value: float64(panellisten.DBToolsPort), Since: since,
+				Reason: firewallOpen, Value: float64(panellisten.DBToolsPort), Since: since,
 				Action: monitoringProblemAction{Kind: "retry_dbtools_port"},
 			})
 		}
+	}
+	// While the door cannot use the port, "1924 is not let in" is no problem:
+	// the line is not shown (the conflict's own line says what to do).
+	if view.State == dbToolsStateConflict || view.State == dbToolsStateOff {
+		return problems
 	}
 	if shown, at, reason := p.dbTools.firewall.failure(); shown {
 		// Reason: "failed" (a sync failed) or "not_opened" (the panel did not

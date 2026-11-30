@@ -712,6 +712,15 @@ export function ProblemsNow({
                                         {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 && (
                                             <p className="mt-1 text-sm leading-6 text-fg" data-problem-holding="">{t('holding.disk', { size: sizeWord(problem.holding_bytes ?? 0, locale) })}</p>
                                         )}
+                                        {problem.kind.startsWith('dbtools_port_') && problem.reason === 'firewall_open' && (
+                                            // Slice B1 second fix round (point 2): the port the tools cannot use is still let in.
+                                            <div className="mt-1 text-sm leading-6 text-fg" data-problem-dbtools-firewall-open="">
+                                                <p>{t('pnow.dbtools.firewallOpen')}</p>
+                                                <Button className="mt-2" loading={starting === problem.key} disabled={starting !== null} onClick={() => void dbToolsPort(problem, 'firewall')}>
+                                                    {t('pnow.dbtools.firewallClose')}
+                                                </Button>
+                                            </div>
+                                        )}
                                         {failed?.key === problem.key && <p className="mt-1 text-sm text-danger" role="alert">{failed.text}</p>}
                                         {problem.action.kind === 'reclose' && lastReclose && !lastReclose.running && (lastReclose.error || lastReclose.unknown)
                                             && lastReclose.target === problem.action.to
