@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -509,6 +510,15 @@ func (p *Panel) dbToolsHandler() http.Handler {
 			writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonServiceWorker)
 			return
 		}
+		// Only a path in its clean form is taken (fix round 1, point 5): the
+		// tools' local web server resolves "..", encoded dots and slashes, so
+		// /dbtool/phpmyadmin/../phppgadmin/ would reach the other tool with
+		// this tool's session, and ../../__celikpanel_php_check/ the Agent's
+		// PHP check. Refused before anything is forwarded.
+		if !dbToolsPathClean(r) {
+			p.serveDBToolsAnonymous(w, r, dbToolsReasonNotFound)
+			return
+		}
 		path := r.URL.Path
 		switch {
 		case path == "/api" || strings.HasPrefix(path, "/api/"):
@@ -524,6 +534,25 @@ func (p *Panel) dbToolsHandler() http.Handler {
 			p.serveDBToolsAnonymous(w, r, dbToolsReasonStart)
 		}
 	})
+}
+
+// dbToolsPathClean: the request's path is in its clean form - path.Clean
+// leaves it as it is (a final slash kept) - and its raw form has no encoded
+// dot, slash or backslash.
+func dbToolsPathClean(r *http.Request) bool {
+	requested := r.URL.Path
+	if requested == "" || requested[0] != '/' {
+		return false
+	}
+	clean := path.Clean(requested)
+	if strings.HasSuffix(requested, "/") && clean != "/" {
+		clean += "/"
+	}
+	if clean != requested {
+		return false
+	}
+	raw := strings.ToLower(r.URL.EscapedPath())
+	return !strings.Contains(raw, "%2e") && !strings.Contains(raw, "%2f") && !strings.Contains(raw, "%5c")
 }
 
 // dbToolOfPath is the tool a /dbtool/<tool>/ path names, or "".
@@ -554,7 +583,10 @@ func (p *Panel) serveDBToolsAnonymous(w http.ResponseWriter, r *http.Request, re
 		return
 	}
 	status := http.StatusOK
-	if reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "" {
+	switch {
+	case reason == dbToolsReasonNotFound:
+		status = http.StatusNotFound
+	case reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "":
 		status = http.StatusForbidden
 	}
 	writeDBToolsPage(w, r, status, reason)
@@ -891,6 +923,7 @@ const (
 	dbToolsReasonTooMany       dbToolsReason = "too_many"
 	dbToolsReasonServiceWorker dbToolsReason = "service_worker"
 	dbToolsReasonToolDown      dbToolsReason = "tool_down"
+	dbToolsReasonNotFound      dbToolsReason = "not_found"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -963,6 +996,10 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonServiceWorker: {
 		"The database tools' address does not allow background scripts, so this request was refused. The tool works without it.",
 		"Veritabanı araçlarının adresi arka plan betiklerine izin vermez; bu istek reddedildi. Araç onsuz çalışır.",
+	},
+	dbToolsReasonNotFound: {
+		"This is not an address of the database tools, so nothing was opened. Open the tool from the panel: Databases, Open.",
+		"Bu, veritabanı araçlarının bir adresi değil; hiçbir şey açılmadı. Aracı panelden açın: Veritabanları, Aç.",
 	},
 	dbToolsReasonToolDown: {
 		"The tools' own web server on this server did not answer, so the tool could not open. The server administrator checks the tool under Components (a stopped web server or PHP-FPM shows in Problems now); then reload this page.",
