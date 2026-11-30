@@ -298,6 +298,7 @@ export const trSecurityScreens: Record<SecurityScreenKey, string> = {
     'pnow.dbtools_port_other.action': 'Tekrar dene',
     'pnow.dbtools_firewall.title': 'CelikPanel’in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor',
     'pnow.dbtools_firewall.body': 'Veritabanı araçları 1924 numaralı portta açılır; bu portu CelikPanel’in güvenlik duvarından içeri almak başarılı olmadı, bu yüzden araçlara dışarıdan ulaşılamıyor. Yönetici Portu aç’a basar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı); yine başarısız olursa nedenini Güvenlik duvarı sayfası söyler.',
+    'pnow.dbtools_firewall.body_not_opened': 'Veritabanı araçları 1924 numaralı portta açılır ve CelikPanel’in güvenlik duvarı bu portu içeri almıyor; araçlara dışarıdan ulaşılamıyor. Panel onu kendiliğinden açmadı: güvenlik duvarında CelikPanel’in kendi kurallarından başka değişiklikler var ya da panel 1924’ü bir kez açtı ve o zamandan beri, belki bilerek, kapatıldı. Yönetici Portu aç’a basar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı: güvenlik duvarını 1924 dahil CelikPanel’in kendi kurallarına getirir) ya da kapalı bırakır.',
     'pnow.dbtools_firewall.action': 'Portu aç',
     'pnow.dbtools.failed': 'Olmadı; aşağıdaki liste yeniden okunuyor.',
     'pnow.dbtools.stillHeld': '1924 numaralı port hâlâ tutuluyor; araçlar henüz açılamaz. Satır önce ne yapılacağını söyler.',

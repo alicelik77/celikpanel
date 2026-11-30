@@ -343,7 +343,7 @@ func TestDBToolsFirewallStepWaitsAndSyncsOnce(t *testing.T) {
 		t.Helper()
 		c := &calls{}
 		now := time.Now()
-		old := []any{dbToolsFirewallNow, dbToolsFirewallQuiet, dbToolsFirewallBegin, dbToolsFirewallStatus, dbToolsFirewallSyncLocked, readInstalledServices}
+		old := []any{dbToolsFirewallNow, dbToolsFirewallQuiet, dbToolsFirewallBegin, dbToolsFirewallStatus, dbToolsFirewallSyncLocked, readInstalledServices, dbToolsFirewallDesired}
 		t.Cleanup(func() {
 			dbToolsFirewallNow = old[0].(func() time.Time)
 			dbToolsFirewallQuiet = old[1].(func(*Panel, context.Context) bool)
@@ -351,7 +351,10 @@ func TestDBToolsFirewallStepWaitsAndSyncsOnce(t *testing.T) {
 			dbToolsFirewallStatus = old[3].(func(*Panel, context.Context) (transport.FirewallStatusResponse, error))
 			dbToolsFirewallSyncLocked = old[4].(func(*Panel, context.Context) error)
 			readInstalledServices = old[5].(func(*Panel, context.Context) ([]string, error))
+			dbToolsFirewallDesired = old[6].(func(*Panel, context.Context) ([]int, []int, error))
 		})
+		// The panel's own rules: the panel port, 80 and 443, and 1924 for a tool.
+		dbToolsFirewallDesired = func(*Panel, context.Context) ([]int, []int, error) { return []int{80, 443, 1923, 1924}, nil, nil }
 		dbToolsFirewallNow = func() time.Time { return now }
 		dbToolsFirewallQuiet = func(*Panel, context.Context) bool { c.quiet++; return quiet }
 		dbToolsFirewallBegin = func(*Panel, context.Context) (func(), bool) { c.begin++; return func() {}, true }
@@ -361,9 +364,14 @@ func TestDBToolsFirewallStepWaitsAndSyncsOnce(t *testing.T) {
 		}
 		dbToolsFirewallSyncLocked = func(*Panel, context.Context) error { c.sync++; return syncErr }
 		readInstalledServices = func(*Panel, context.Context) ([]string, error) { return installed, nil }
-		return &Panel{}, c, &now
+		database, err := openTemplatePanelDatabase(filepath.Join(t.TempDir(), "panel.sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(database.Close)
+		return &Panel{db: database}, c, &now
 	}
-	on := transport.FirewallStatusResponse{Enabled: true, EngineAvailable: true, TCPPorts: []int{22, 80, 443, 1923}}
+	on := transport.FirewallStatusResponse{Enabled: true, EngineAvailable: true, TCPPorts: []int{22, 80, 443, 1923}, SSHPorts: []int{22}}
 	tool := []string{"nginx", "phpmyadmin"}
 
 	// Before three minutes after the start: nothing, not even a read.
@@ -394,7 +402,7 @@ func TestDBToolsFirewallStepWaitsAndSyncsOnce(t *testing.T) {
 		if done := p.dbToolsFirewallStepOnce(context.Background(), now.Add(-dbToolsFirewallFirstWait)); !done || c.status != 1 || c.sync != x.sync {
 			t.Fatalf("%s: done=%v calls=%+v", x.name, done, *c)
 		}
-		if failed, _ := p.dbTools.firewall.failure(); failed {
+		if shown, _, _ := p.dbTools.firewall.failure(); shown {
 			t.Fatalf("%s: a failure was recorded", x.name)
 		}
 	}

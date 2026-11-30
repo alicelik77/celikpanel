@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,9 +27,24 @@ import (
 //     Agent change, no host lock or package manager: the remote-database
 //     pattern) and takes the background mutation lease;
 //   - it reads the firewall's state (read only) and syncs once only when the
-//     firewall is on, 1924 is not applied and a tool is installed;
+//     firewall is on, 1924 is not applied, a tool is installed, and the
+//     applied port set equals the desired one WITHOUT 1924 - so the sync
+//     changes exactly that one port and never re-applies over an owner's
+//     change (fix round 1, point 4a); when anything else differs it changes
+//     nothing and shows the dbtools_firewall line with "Open the port";
+//   - at most ONCE per installation (point 4b): the panel_settings row
+//     dbtools.firewall_opened (written like auth.signin_proof_since, only by
+//     the real start's step, never by --check-startup-readiness) is claimed
+//     before the sync and kept after a successful one, and written too when
+//     the step first finds 1924 applied. From then on a missing 1924 is
+//     never opened by itself (the owner may have closed it on purpose): the
+//     line and its action remain. A row that cannot be written or read
+//     means the port is not opened by itself. An older release does not
+//     know the key and ignores it (it reads panel_settings by exact keys and
+//     its own prefixes only);
 //   - a sync that fails is a Problems now line with "Open the port" (the same
-//     sync, from the administrator); nothing else is retried by itself.
+//     sync, from the administrator), and the row is taken back so the next
+//     start may try once more; nothing else is retried by itself.
 //
 // With CelikPanel's firewall off nothing is touched: the tools card says
 // where the tools open and what to let in. The provider's own firewall is
@@ -62,13 +80,63 @@ var (
 	// "Open the port").
 	dbToolsFirewallSyncLocked = func(p *Panel, ctx context.Context) error { return p.syncFirewallLocked(ctx) }
 	dbToolsFirewallSync       = func(p *Panel, ctx context.Context) error { return p.syncFirewall(ctx) }
+	// dbToolsFirewallDesired is the port set CelikPanel's firewall should
+	// hold (the same computation the sync makes).
+	dbToolsFirewallDesired = func(p *Panel, ctx context.Context) (tcp, udp []int, err error) { return p.desiredFirewallPorts() }
 )
 
+// settingDBToolsFirewallOpened is the panel_settings row of point 4b: when
+// the step let 1924 in by itself (or first found it applied). Once written,
+// the step never opens 1924 by itself again.
+const settingDBToolsFirewallOpened = "dbtools.firewall_opened"
+
+// dbToolsFirewallOpenedBefore reads the row: (present, error).
+var dbToolsFirewallOpenedBefore = func(p *Panel, ctx context.Context) (bool, error) {
+	if p == nil || p.db == nil {
+		return false, errors.New("the panel's database is not open")
+	}
+	var value string
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT value FROM panel_settings WHERE key = ?`, settingDBToolsFirewallOpened).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// dbToolsFirewallRecordOpened writes the row once (INSERT OR IGNORE, like
+// auth.signin_proof_since); claimed is true only when this call wrote it.
+var dbToolsFirewallRecordOpened = func(p *Panel, ctx context.Context, at time.Time) (claimed bool, err error) {
+	if p == nil || p.db == nil {
+		return false, errors.New("the panel's database is not open")
+	}
+	result, err := p.db.GetDB().ExecContext(ctx,
+		`INSERT OR IGNORE INTO panel_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)`,
+		settingDBToolsFirewallOpened, at.UTC().Format(time.RFC3339))
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return err == nil && n == 1, err
+}
+
+// dbToolsFirewallForgetOpened takes the row back after a sync that failed.
+var dbToolsFirewallForgetOpened = func(p *Panel, ctx context.Context) error {
+	if p == nil || p.db == nil {
+		return errors.New("the panel's database is not open")
+	}
+	_, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM panel_settings WHERE key = ?`, settingDBToolsFirewallOpened)
+	return err
+}
+
 // dbToolsFirewallState is the step's last outcome and the card's last read.
+// reason: "" (nothing to say), dbToolsFirewallFailed (a sync failed) or
+// dbToolsFirewallNotOpened (1924 is not let in and the step did not open it
+// by itself: the owner's firewall differs from the panel's, or the step
+// already opened it once).
 type dbToolsFirewallState struct {
 	mu         sync.Mutex
-	failed     bool
-	failedAt   time.Time
+	reason     string
+	since      time.Time
 	observed   string
 	observedAt time.Time
 }
@@ -79,25 +147,35 @@ const (
 	dbToolsFirewallOff        = "off"
 	dbToolsFirewallUnknown    = "unknown"
 	dbToolsFirewallFailed     = "failed"
+	dbToolsFirewallNotOpened  = "not_opened"
 	// dbToolsFirewallViewFresh: the card reads the Agent at most this often.
 	dbToolsFirewallViewFresh = time.Minute
 )
 
-func (f *dbToolsFirewallState) failure() (bool, time.Time) {
+// failure: whether the dbtools_firewall line is shown, since when, and why.
+func (f *dbToolsFirewallState) failure() (bool, time.Time, string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.failed, f.failedAt
+	return f.reason != "", f.since, f.reason
 }
 
 // record keeps a sync's outcome: a failure is a Problems now line until a
 // sync succeeds.
 func (f *dbToolsFirewallState) record(ok bool, at time.Time) {
+	if ok {
+		f.set("", at)
+		return
+	}
+	f.set(dbToolsFirewallFailed, at)
+}
+
+func (f *dbToolsFirewallState) set(reason string, at time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.failed = !ok
-	if !ok {
-		f.failedAt = at
+	if reason != f.reason {
+		f.since = at
 	}
+	f.reason = reason
 	f.observedAt = time.Time{}
 }
 
@@ -155,6 +233,9 @@ func (p *Panel) dbToolsFirewallStepOnce(ctx context.Context, startedAt time.Time
 	}
 	if dbToolsPortApplied(status) {
 		p.dbTools.firewall.observe(dbToolsFirewallApplied, now)
+		// The step's work is done on this installation: from now on a
+		// missing 1924 is the owner's to open (best effort; nothing opens).
+		_, _ = dbToolsFirewallRecordOpened(p, ctx, now)
 		return true
 	}
 	installed, err := readInstalledServices(p, ctx)
@@ -170,14 +251,68 @@ func (p *Panel) dbToolsFirewallStepOnce(ctx context.Context, startedAt time.Time
 	if !tool {
 		return true
 	}
+	// Once per installation: after the first automatic opening a missing
+	// 1924 is never opened by itself; a row that cannot be read is treated
+	// the same (nothing opens).
+	if opened, err := dbToolsFirewallOpenedBefore(p, ctx); err != nil || opened {
+		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
+		log.Printf("[dbtools] the firewall does not let port %d in; the panel does not open it by itself again (Problems now offers Open the port)", panellisten.DBToolsPort)
+		return true
+	}
+	// Exactly one change: the applied set must be the desired one without
+	// 1924, or the owner changed the firewall and nothing is re-applied.
+	tcp, udp, err := dbToolsFirewallDesired(p, ctx)
+	if err != nil {
+		return false
+	}
+	if !dbToolsFirewallOnlyPortMissing(status, tcp, udp) {
+		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
+		log.Printf("[dbtools] the firewall does not let port %d in and differs from CelikPanel's own rules in more than that port, so the panel changes nothing (Problems now offers Open the port)", panellisten.DBToolsPort)
+		return true
+	}
+	// The row first: one that cannot be written means no automatic opening.
+	if claimed, err := dbToolsFirewallRecordOpened(p, ctx, now); err != nil || !claimed {
+		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
+		log.Printf("[dbtools] the record of the automatic opening of port %d could not be written, so the panel does not open it by itself (Problems now offers Open the port)", panellisten.DBToolsPort)
+		return true
+	}
 	err = dbToolsFirewallSyncLocked(p, ctx)
 	p.dbTools.firewall.record(err == nil, now)
 	if err != nil {
+		// Taken back, so that the next start may try once more.
+		_ = dbToolsFirewallForgetOpened(p, ctx)
 		log.Printf("[dbtools] the firewall did not let port %d in: %v; Problems now offers Open the port", panellisten.DBToolsPort, err)
 	} else {
-		log.Printf("[dbtools] the firewall lets port %d in for the database tools", panellisten.DBToolsPort)
+		log.Printf("[dbtools] the firewall lets port %d in for the database tools (once per installation; recorded as %s)", panellisten.DBToolsPort, settingDBToolsFirewallOpened)
 	}
 	return true
+}
+
+// dbToolsFirewallOnlyPortMissing: the applied ports are exactly the desired
+// ones without 1924 (TCP beside the SSH ports the Agent always keeps; UDP),
+// so a sync would change that one port and nothing else.
+func dbToolsFirewallOnlyPortMissing(status transport.FirewallStatusResponse, desiredTCP, desiredUDP []int) bool {
+	set := func(groups ...[]int) []int {
+		seen := map[int]bool{}
+		var out []int
+		for _, group := range groups {
+			for _, port := range group {
+				if port > 0 && !seen[port] {
+					seen[port] = true
+					out = append(out, port)
+				}
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	var wantTCP []int
+	for _, port := range desiredTCP {
+		if port != panellisten.DBToolsPort {
+			wantTCP = append(wantTCP, port)
+		}
+	}
+	return slices.Equal(set(status.TCPPorts), set(wantTCP, status.SSHPorts)) && slices.Equal(set(status.UDPPorts), set(desiredUDP))
 }
 
 func dbToolsPortApplied(status transport.FirewallStatusResponse) bool {
@@ -194,7 +329,7 @@ func dbToolsPortApplied(status transport.FirewallStatusResponse) bool {
 // "Open the port"'s sync failed) or unknown. A read, at most once a minute.
 func (p *Panel) dbToolsFirewallView(ctx context.Context) string {
 	f := &p.dbTools.firewall
-	if failed, _ := f.failure(); failed {
+	if shown, _, reason := f.failure(); shown && reason == dbToolsFirewallFailed {
 		return dbToolsFirewallFailed
 	}
 	f.mu.Lock()

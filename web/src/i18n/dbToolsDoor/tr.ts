@@ -25,7 +25,7 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.port.retrying': 'Panelde 1924 numaralı port açılıyor…',
     'dbtd.port.stillClosed': '1924 numaralı port hâlâ tutuluyor; araçlar henüz açılamaz. Yukarıdaki satır ne yapılacağını söyler.',
     'dbtd.fw.off': 'CelikPanel’in güvenlik duvarı kapalı. Bu sunucudaki ya da sağlayıcınızdaki bir güvenlik duvarı 1924 numaralı portu engelliyorsa orada TCP 1924’ü içeri alın.',
-    'dbtd.fw.notApplied': 'CelikPanel’in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; panel açılışından birkaç dakika sonra onu kendiliğinden açar, ya da şimdi Portu aç’a basın.',
+    'dbtd.fw.notApplied': 'CelikPanel’in güvenlik duvarı 1924 numaralı portu içeri almıyor. Portu aç onu içeri alır (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı: güvenlik duvarını CelikPanel’in kendi kurallarına getirir). Panel bunu kendiliğinden yalnız bir kez, açılışından birkaç dakika sonra ve yalnız güvenlik duvarında kendi kurallarından başka hiçbir fark yoksa yapar.',
     'dbtd.fw.failed': 'CelikPanel’in güvenlik duvarı 1924 numaralı portu içeri alamadı. Güvenlik duvarı sayfasını denetleyin, sonra Portu aç’a basın.',
     'dbtd.fw.unknown': 'CelikPanel’in güvenlik duvarının 1924 numaralı portu içeri alıp almadığı şu anda okunamadı; kart yeniden açıldığında yeniden okunur.',
     'dbtd.fw.open': 'Portu aç',

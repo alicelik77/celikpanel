@@ -343,10 +343,13 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 			})
 		}
 	}
-	if failed, at := p.dbTools.firewall.failure(); failed {
+	if shown, at, reason := p.dbTools.firewall.failure(); shown {
+		// Reason: "failed" (a sync failed) or "not_opened" (the panel did not
+		// open it by itself: the owner's firewall differs, or it opened it
+		// once already); the words follow it.
 		problems = append(problems, monitoringProblem{
 			Key: "dbtools_firewall", Kind: "dbtools_firewall", Severity: "warning", Actor: "administrator",
-			Value: float64(panellisten.DBToolsPort), Since: metricsTime(at),
+			Reason: reason, Value: float64(panellisten.DBToolsPort), Since: metricsTime(at),
 			Action: monitoringProblemAction{Kind: "open_dbtools_port"},
 		})
 	}

@@ -271,6 +271,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'sites') return 'pnow.site_auto_move_unread.body_sites' as TranslationKey;
     // Second review (N3): the panel's own record of the moves cannot be read.
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
+    // Slice B1 fix round (point 4): 1924 not let in, and the panel did not open it by itself.
+    if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 

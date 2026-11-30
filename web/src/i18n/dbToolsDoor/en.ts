@@ -27,7 +27,7 @@ export const enDbToolsDoor = {
     'dbtd.port.retrying': 'Opening port 1924 in the panel…',
     'dbtd.port.stillClosed': 'Port 1924 is still held, so the tools cannot open yet. The line above says what to do.',
     'dbtd.fw.off': 'CelikPanel’s firewall is off. If a firewall on this server or at your provider blocks port 1924, let TCP 1924 in there.',
-    'dbtd.fw.notApplied': 'CelikPanel’s firewall does not let port 1924 in yet; the panel opens it by itself a few minutes after its start, or press Open the port now.',
+    'dbtd.fw.notApplied': 'CelikPanel’s firewall does not let port 1924 in. Open the port lets it in (the same firewall update an install makes: it sets the firewall to CelikPanel’s own rules). The panel does this by itself only once, a few minutes after its start, and only when nothing else in the firewall differs from its own rules.',
     'dbtd.fw.failed': 'CelikPanel’s firewall could not let port 1924 in. Check the Firewall page, then press Open the port.',
     'dbtd.fw.unknown': 'Whether CelikPanel’s firewall lets port 1924 in could not be read just now; the card reads it again when it is opened again.',
     'dbtd.fw.open': 'Open the port',
