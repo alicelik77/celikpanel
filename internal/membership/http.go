@@ -586,6 +586,18 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 					if store.takenBack, store.takenKnown, err = service.TakenBack(order.ID); err != nil {
 						return err
 					}
+					// A dispute won or withdrawn after the loss (seventh round, 1); we are looking at it
+					// while the operator's matter (or the proposal for it) is open.
+					if store.lateWin, err = service.LateWin(order.ID); err != nil {
+						return err
+					}
+					for _, kind := range []string{AttentionLateWin, AttentionProposal} {
+						if open, err := service.AttentionOpen(order.ID, kind); err != nil {
+							return err
+						} else if open {
+							store.lateOpen = true
+						}
+					}
 				}
 				if order.State == OrderPaid {
 					if store.termMoved, err = service.TermWasMoved(order.ID); err != nil {

@@ -157,7 +157,7 @@ func TestADisputeFirstSeenLostFreezes(t *testing.T) {
 			t.Fatalf("the reversal: %s", got.State)
 		}
 		words := openMatters(t, site.s, site.order.ID)[AttentionFrozen]
-		if !strings.HasPrefix(words, lostWords) || !strings.Contains(words, "it is not lifted by itself") || strings.Contains(words, "lifted by itself if") {
+		if !strings.HasPrefix(words, lostWords) || !strings.Contains(words, "it is lifted by itself only if the dispute is later won or withdrawn") || strings.Contains(words, "lifted by itself if") {
 			t.Fatalf("the freeze's matter: %q", words)
 		}
 		if _, _, home := site.page(http.MethodGet, "lang=en", nil); !strings.Contains(home, "Your account is frozen because a payment was taken back through a dispute at your bank.") {

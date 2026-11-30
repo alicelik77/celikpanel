@@ -189,6 +189,13 @@ type bankPlan struct {
 	answer   []string
 	ids      []string // every dispute of the fact the operator's unfreeze does not hold (sixth round, 5a)
 	f        *Freeze
+	// afterLoss: the lift comes after a loss the freeze had noted, or after a lost payment's
+	// taking-back whose money has come back (seventh round, 1: Stripe, "in rare cases the status can
+	// change from lost to won"; a dispute can also be withdrawn after a loss). late are the orders
+	// whose term was taken back by that loss: it is not restored by itself, and each gets the
+	// operator's matter AttentionLateWin.
+	afterLoss bool
+	late      []string
 }
 
 // key is the plan in a fixed form: a stored proposal is applied only while the plan is the same,
@@ -216,6 +223,9 @@ func (p bankPlan) action() string {
 	if p.lift {
 		parts = append(parts, "lift")
 	}
+	if p.lift && p.afterLoss {
+		parts = append(parts, "late")
+	}
 	if p.lostNote {
 		parts = append(parts, "keep")
 	}
@@ -234,7 +244,10 @@ func (p bankPlan) words() string {
 	case p.freeze:
 		parts = append(parts, "freeze this member ("+FreezeDisputed+": "+p.status+")")
 	}
-	if p.lift {
+	switch {
+	case p.lift && p.afterLoss:
+		parts = append(parts, "lift the freeze (the dispute was won after a loss); the term taken back stays taken back")
+	case p.lift:
 		parts = append(parts, "lift the freeze (every dispute it waited for closed in our favour)")
 	}
 	if p.lostNote {
@@ -351,8 +364,101 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		plan.lostNote = plan.f.LostNoted == 0 // said once; a later confirmation of the loss adds nothing
 	default:
 		plan.lift = true
+		// After a loss (seventh round, 1): the money came back, but a term the loss took back is not
+		// restored by itself -- the operator decides (AttentionLateWin). A payment recorded as gone back
+		// whose provider now shows it with us is such an order, whichever fact lifts the freeze.
+		if plan.late, err = s.lateWins(ctx, tx, plan.f.ID); err != nil {
+			return plan, err
+		}
+		plan.afterLoss = plan.f.LostNoted != 0 || len(plan.late) > 0
 	}
 	return plan, nil
+}
+
+// lateWins are the orders of the disputes a freeze answers whose payment went back through a lost
+// dispute (the order refunded) and whose provider now shows the money with us again (its payment no
+// longer recorded as refunded or reversed): a dispute won or withdrawn after the loss.
+func (s *Service) lateWins(ctx context.Context, tx *sql.Tx, freeze int64) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT DISTINCT o.id FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id "+
+		"JOIN store_orders o ON o.id=d.order_id WHERE fd.freeze_id=? AND o.state='refunded' AND d.status<>'lost' "+
+		"AND EXISTS (SELECT 1 FROM store_payments p WHERE p.order_id=o.id AND p.outcome NOT IN ('refunded','reversed')) ORDER BY o.id", freeze)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// LateWin says whether a refunded order's payment went back through a lost dispute that was later won
+// or withdrawn (seventh round, 1): the provider shows the money with us again, a dispute of it is
+// known and none of them is lost. Its page says so instead of "the payment was reversed".
+func (s *Service) LateWin(orderID string) (bool, error) {
+	if !s.hasFreezes {
+		return false, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM store_orders o WHERE o.id=? AND o.state='refunded' "+
+		"AND EXISTS (SELECT 1 FROM store_payments p WHERE p.order_id=o.id AND p.outcome NOT IN ('refunded','reversed')) "+
+		"AND EXISTS (SELECT 1 FROM store_disputes d WHERE d.order_id=o.id) AND NOT EXISTS (SELECT 1 FROM store_disputes d WHERE d.order_id=o.id AND d.status='lost')", orderID).Scan(&n)
+	return n > 0, err
+}
+
+// AttentionLateWin is the operator's matter of an order whose bank dispute was won or withdrawn after
+// it had been lost (seventh round, 1): the money came back, the term the loss took back is not
+// restored by itself; the operator decides. Open until his `attend`.
+const AttentionLateWin = "late_win"
+
+// lateWinWords is that matter: the order, what the loss took of its term, the licence's present end,
+// and what the operator can do -- his decision.
+func (s *Service) lateWinWords(ctx context.Context, tx *sql.Tx, o *Order, now int64) (string, error) {
+	took := "nothing had been granted, so no term was taken back"
+	var revokedTaken int64
+	err := tx.QueryRowContext(ctx, "SELECT taken_back FROM store_revocations WHERE order_id=? ORDER BY id DESC LIMIT 1", o.ID).Scan(&revokedTaken)
+	switch {
+	case err == nil:
+		took = daysOf(revokedTaken) + " of its term were taken back and the licence was ended (revoked)"
+	case !errors.Is(err, sql.ErrNoRows):
+		return "", err
+	case o.GrantedFrom != 0:
+		var after string
+		err := tx.QueryRowContext(ctx, "SELECT after FROM store_audit WHERE target=? AND action=? ORDER BY id DESC LIMIT 1", o.ID, TimeTakenBack).Scan(&after)
+		taken, perr := strconv.ParseInt(after, 10, 64)
+		switch {
+		case err == nil && perr == nil && taken >= 0:
+			took = daysOf(taken) + " of its term of " + daysOf(o.GrantedTo-o.GrantedFrom) + " were taken back"
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return "", err
+		default:
+			took = "its whole term (" + daysOf(o.GrantedTo-o.GrantedFrom) + ") was taken back"
+		}
+	}
+	var expires int64
+	var revoked, removed bool
+	err = tx.QueryRowContext(ctx, "SELECT COALESCE(expires,0),revoked IS NOT NULL,removed IS NOT NULL FROM licenses WHERE id=?", o.LicenseID).Scan(&expires, &revoked, &removed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	end := "the licence " + o.LicenseID + " now runs until " + day(expires)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) || removed:
+		end = "the licence " + o.LicenseID + " was removed"
+	case revoked:
+		end = "the licence " + o.LicenseID + " is ended (revoked); its end stands at " + day(expires)
+	case expires <= now:
+		end = "the licence " + o.LicenseID + " ended on " + day(expires)
+	}
+	return "the money came back after a loss: the bank's dispute on this payment was lost, " + took + ", and the dispute is now won or withdrawn, so the payment is with us again; " +
+		"the term taken back is NOT restored by itself; " + end + ". What you can do, your decision: give the time back (membership extend -operator NAME -licence ID -days N -reason TEXT; " +
+		"if the licence was ended, first membership reinstate -operator NAME -licence ID -reason TEXT, which gives no time back); or refund the payment in the provider's Dashboard " +
+		"(membership refund refuses an order recorded as reversed; such a refund is recorded and takes nothing more); membership attend closes this matter", nil
 }
 
 // execBank carries out a plan in the same transaction: the lost payment's taking-back exactly as
@@ -402,7 +508,7 @@ func (s *Service) execBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 			return err
 		}
 		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+day(f.At)+": "+FreezeDisputed+"; a dispute was lost, and the lost payment's reversal was applied "+
-			"as for any lost dispute (its own matters say what it took); the account stays frozen. You can leave it frozen; lift the freeze "+
+			"as for any lost dispute (its own matters say what it took); the account stays frozen, and is lifted by itself only if the dispute is later won or withdrawn. You can leave it frozen; lift the freeze "+
 			"(membership unfreeze -operator NAME -email ADDRESS -reason TEXT); or, if you decide so, refund another paid term not used yet "+
 			"(membership refund -operator NAME -order ORDER -reason TEXT)")
 	case plan.lift:
@@ -416,8 +522,37 @@ func (s *Service) execBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 		if err := s.audit(ctx, tx, actor, "member_unfrozen", memberActor(f.Member), "frozen by the system", "not frozen", "every dispute it waited for closed in our favour"); err != nil {
 			return err
 		}
-		return s.freezeMatter(ctx, tx, f, actor, "account frozen by itself on "+day(f.At)+" ("+FreezeDisputed+") and unfrozen by itself on "+day(now)+
-			": every dispute it waited for closed in our favour; the licences are as they were (dates unchanged; their time ran on)")
+		lifted := "account frozen by itself on " + day(f.At) + " (" + FreezeDisputed + ") and unfrozen by itself on " + day(now)
+		if !plan.afterLoss {
+			return s.freezeMatter(ctx, tx, f, actor, lifted+": every dispute it waited for closed in our favour; the licences are as they were (dates unchanged; their time ran on)")
+		}
+		// After a loss (seventh round, 1): the lift stays (the money came back); what the loss took is
+		// not restored by itself, and each such order gets its own matter, once.
+		for _, id := range plan.late {
+			late, err := s.orderTx(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			words, err := s.lateWinWords(ctx, tx, &late, now)
+			if err != nil {
+				return err
+			}
+			var seen int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=?", id, AttentionLateWin).Scan(&seen); err != nil {
+				return err
+			}
+			if seen > 0 {
+				continue // said once
+			}
+			if err := s.openAttention(ctx, tx, id, actor, AttentionLateWin, words); err != nil {
+				return err
+			}
+		}
+		if len(plan.late) == 0 {
+			return s.freezeMatter(ctx, tx, f, actor, lifted+": every dispute it waited for is now closed in our favour, after a loss had been noted; that loss changed no licence's dates")
+		}
+		return s.freezeMatter(ctx, tx, f, actor, lifted+": every dispute it waited for is now closed in our favour, but after a loss: the money came back, and the term the loss took back "+
+			"is not restored by itself (orders "+strings.Join(plan.late, ", ")+": their matter "+AttentionLateWin+" says what you can do)")
 	}
 	return nil
 }
@@ -717,10 +852,11 @@ func (s *Service) frozenWords(ctx context.Context, tx *sql.Tx, o *Order, status 
 		has = "1 licence,"
 	}
 	if status == "lost" {
-		// A dispute first seen already lost (sixth round, 2): nothing will lift it by itself.
+		// A dispute first seen already lost (sixth round, 2): lifted by itself only if the dispute is
+		// later won or withdrawn (seventh round, 1).
 		return "account frozen by itself: " + FreezeLost + " (dispute lost); this payment's term: " + term +
 			"; the member has " + has + " refused to its panel while the account is frozen (dates and records unchanged); " +
-			"the lost payment's reversal was applied as for any lost dispute (its own matters say what it took); it is not lifted by itself. " +
+			"the lost payment's reversal was applied as for any lost dispute (its own matters say what it took); it is lifted by itself only if the dispute is later won or withdrawn. " +
 			"You can leave it frozen; lift the freeze (membership unfreeze -operator NAME -email ADDRESS -reason TEXT); or, if you decide so, " +
 			"refund another paid term not used yet (membership refund -operator NAME -order ORDER -reason TEXT)", nil
 	}
@@ -843,6 +979,11 @@ func (f Freeze) Line() string {
 		return frozenEmail(f) + " frozen by the operator (" + strings.TrimPrefix(f.Actor, "operator:") + ") since " + day(f.At) + ": " + f.Reason +
 			"; lifted only by membership unfreeze; its licences are refused to their panels"
 	}
+	lifted := "lifted by itself when every dispute closes in our favour"
+	if f.Lost > 0 {
+		// The "lost" matter's words (seventh round, 1).
+		lifted = "lifted by itself only if the lost dispute is later won or withdrawn"
+	}
 	return frozenEmail(f) + " frozen by the system since " + day(f.At) + ": " + f.Reason + " (order " + f.OrderID + "; disputes it waits for: open " +
-		strconv.Itoa(f.Open) + ", lost " + strconv.Itoa(f.Lost) + "); lifted by itself when every dispute closes in our favour, or by membership unfreeze; its licences are refused to their panels"
+		strconv.Itoa(f.Open) + ", lost " + strconv.Itoa(f.Lost) + "); " + lifted + ", or by membership unfreeze; its licences are refused to their panels"
 }

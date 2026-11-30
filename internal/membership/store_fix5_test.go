@@ -363,7 +363,7 @@ func TestALostDisputeKeepsTheMemberFrozen(t *testing.T) {
 		}
 		matters := openMatters(t, site.s, site.order.ID)
 		words := matters[AttentionFrozen]
-		if matters[AttentionDispute] != "" || !strings.Contains(words, "a dispute was lost") || !strings.Contains(words, "the account stays frozen. You can leave it frozen; lift the freeze (membership unfreeze") ||
+		if matters[AttentionDispute] != "" || !strings.Contains(words, "a dispute was lost") || !strings.Contains(words, "the account stays frozen, and is lifted by itself only if the dispute is later won or withdrawn. You can leave it frozen; lift the freeze (membership unfreeze") ||
 			!strings.Contains(words, "refund another paid term not used yet (membership refund") {
 			t.Fatalf("the matters: %q", matters)
 		}

@@ -40,6 +40,9 @@ type storePage struct {
 	// stood (Service.TakenBack); takenKnown is false when no later year stood.
 	takenBack  int64
 	takenKnown bool
+	// lateWin: the order page's refunded order's dispute was won or withdrawn after the loss that took
+	// its payment back (Service.LateWin); lateOpen: the operator's matter about it is open.
+	lateWin, lateOpen bool
 	// termMoved: the order page's paid order's term was moved earlier by an earlier payment of
 	// its licence going back (Service.TermWasMoved).
 	termMoved bool
@@ -339,6 +342,31 @@ func (p *page) orderPage(b *strings.Builder) {
 	case OrderMismatch:
 		state, next = p.mismatchText()
 	case OrderRefunded:
+		if p.store.lateWin {
+			// The bank's dispute was won or withdrawn after the loss took the payment back (seventh
+			// round, 1): the money came back, the time it bought is not restored by itself.
+			state = p.t("Bankanızdaki itiraz, ödeme geri alındıktan sonra bizim lehimize sonuçlandı.", "The bank's dispute ended in our favour after the payment had been taken back.")
+			if p.store.lateOpen {
+				next = p.t("Bu ödemenin aldığı süre henüz lisansınızda değil. İnceliyoruz; websitesinin Destek bölümündeki iletişim yolundan bize yazabilirsiniz.",
+					"The time this payment bought is not on your license yet. We are looking into it; you can write to us through the contact route in the website's Support section.")
+				after = `<p><a href="/#destek">` + p.t("Destek", "Support") + `</a></p>` + "\n"
+				break
+			}
+			for _, l := range p.licenses {
+				if l.ID != o.LicenseID || !l.Expires.Valid {
+					continue
+				}
+				switch end := l.Expires.Int64; {
+				case p.store.revoked[l.ID]:
+					next = p.t("Lisans sona erdi.", "The license has ended.")
+				case end <= p.now:
+					next = p.t("Lisansınız "+day(end)+" tarihinde sona erdi. ", "Your license ended on "+day(end)+". ") + p.lapsedState()
+				default:
+					next = p.t("Lisansınız "+day(end)+" tarihine kadar geçerli.", "Your license runs until "+day(end)+".")
+				}
+			}
+			break
+		}
 		state = p.t("Ödeme geri alındı.", "The payment was reversed.")
 		// What really happened to ITS time, then the licence's state as it is now (S2 third look, F7;
 		// third fix round after the review, 2): what this payment's going back took is said first,

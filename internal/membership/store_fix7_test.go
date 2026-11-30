@@ -1,0 +1,155 @@
+package membership
+
+// The seventh round, after the second review of the sixth. The owner's rule in one line: when the
+// money comes the system works, when the money goes back it stops, and the operator can always step
+// in. Each test fails without its fix.
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+// lateWinMatters counts an order's late_win matters, open or closed.
+func lateWinMatters(t *testing.T, s *Service, orderID string) int {
+	t.Helper()
+	var n int
+	if err := s.DB().QueryRow("SELECT COUNT(*) FROM store_attention WHERE order_id=? AND kind=?", orderID, AttentionLateWin).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// lateWinPage is what the member's order page says of a dispute won after the loss, EN and TR.
+var lateWinPage = map[string]struct{ state, open string }{
+	"en": {"The bank's dispute ended in our favour after the payment had been taken back.",
+		"The time this payment bought is not on your license yet. We are looking into it; you can write to us through the contact route in the website's Support section."},
+	"tr": {"Bankanızdaki itiraz, ödeme geri alındıktan sonra bizim lehimize sonuçlandı.",
+		"Bu ödemenin aldığı süre henüz lisansınızda değil. İnceliyoruz; websitesinin Destek bölümündeki iletişim yolundan bize yazabilirsiniz."},
+}
+
+// openThenLost opens the payment's dispute and loses it (auto: frozen, the payment reversed).
+func (site *fifthSite) openThenLost(t *testing.T, prefix string) {
+	t.Helper()
+	site.dispute(t, prefix+"_open", "charge.dispute.created", disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {}))
+	site.dispute(t, prefix+"_lost", "charge.dispute.closed", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+}
+
+// wonList sets the payment's dispute as won at the fake provider, without a notification.
+func (site *fifthSite) wonList(t *testing.T) map[string]any {
+	t.Helper()
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["status"] = "won" })
+	site.stripe.mu.Lock()
+	site.stripe.sessions[site.session].disputeList = disputeList(t, won)
+	site.stripe.mu.Unlock()
+	return won
+}
+
+// afterTheLateWin: lifted; the order still refunded and its term still taken back; one late_win
+// matter with the order, what was taken, the licence's end and the operator's commands; the freeze's
+// matter does not say "the licences are as they were".
+func (site *fifthSite) afterTheLateWin(t *testing.T, previous int64) {
+	t.Helper()
+	if by := site.frozenBy(t); by != "" {
+		t.Fatalf("a dispute won after the loss: still frozen by %q", by)
+	}
+	if got := must(site.s.GetOrder(site.order.ID)); got.State != OrderRefunded || site.expires() != previous {
+		t.Fatalf("the term was restored by itself: order %s, the licence ends %d, want %d", got.State, site.expires(), previous)
+	}
+	if n := lateWinMatters(t, site.s, site.order.ID); n != 1 {
+		t.Fatalf("%d late_win matters", n)
+	}
+	matters := openMatters(t, site.s, site.order.ID)
+	late := matters[AttentionLateWin]
+	for _, want := range []string{"the money came back after a loss", "its whole term (", "the term taken back is NOT restored by itself", "the licence " + site.licence.ID + " ",
+		"membership extend -operator NAME -licence ID -days N -reason TEXT", "membership reinstate -operator NAME -licence ID -reason TEXT", "refund the payment in the provider's Dashboard"} {
+		if !strings.Contains(late, want) {
+			t.Fatalf("the late_win matter lacks %q: %q", want, late)
+		}
+	}
+	if frozen := matters[AttentionFrozen]; strings.Contains(frozen, "the licences are as they were") || !strings.Contains(frozen, "but after a loss") {
+		t.Fatalf("the freeze's matter at the lift: %q", frozen)
+	}
+}
+
+// 1. A dispute won after it was lost (Stripe: "in rare cases the status can change from lost to won
+// ... returns the funds to your balance"): the freeze is lifted (the money came back), the term the
+// loss took back is NOT restored by itself, one late_win matter says what the operator can do, the
+// freeze's matter does not say "the licences are as they were", and the member's order page says
+// what is true. In ask, the proposal says so and apply opens the same matter. Before the fix the lift
+// said "the licences are as they were", no matter opened and the page said "The payment was reversed".
+func TestADisputeWonAfterItWasLost(t *testing.T) {
+	t.Run("auto", func(t *testing.T) {
+		site := newFifthSite(t)
+		previous := site.order.PreviousExpires
+		site.openThenLost(t, "evt_fix7_late")
+		f := must(site.s.MemberFreeze(site.member))
+		if f == nil || !strings.Contains(f.Line(), "lifted by itself only if the lost dispute is later won or withdrawn") ||
+			!strings.Contains(openMatters(t, site.s, site.order.ID)[AttentionFrozen], "is lifted by itself only if the dispute is later won or withdrawn") {
+			t.Fatalf("the lost freeze's words: %+v %q", f, openMatters(t, site.s, site.order.ID))
+		}
+		won := site.wonList(t)
+		site.dispute(t, "evt_fix7_late_won", "charge.dispute.closed", won)
+		site.afterTheLateWin(t, previous)
+		site.dispute(t, "evt_fix7_late_won_again", "charge.dispute.updated", won)
+		if n := lateWinMatters(t, site.s, site.order.ID); n != 1 {
+			t.Fatalf("a repeated notification: %d late_win matters", n)
+		}
+		for lang, w := range lateWinPage {
+			_, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang="+lang, nil)
+			if !strings.Contains(order, w.state) || !strings.Contains(order, htmlEscape(w.open)) || strings.Contains(order, "The payment was reversed.") || strings.Contains(order, "Ödeme geri alındı.") {
+				t.Fatalf("%s: the order page of a dispute won after the loss:\n%s", lang, order)
+			}
+		}
+		if _, err := site.s.Attend("operator:test", site.order.ID, AttentionLateWin, "extended by hand"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang=en", nil); !strings.Contains(order, lateWinPage["en"].state) || strings.Contains(order, "not on your license yet") {
+			t.Fatalf("the order page after the operator attended:\n%s", order)
+		}
+	})
+	t.Run("ask", func(t *testing.T) {
+		site := newFifthSite(t)
+		previous := site.order.PreviousExpires
+		if err := site.s.SetDisputeMode("operator:test", DisputeModeAsk, "decide by hand"); err != nil {
+			t.Fatal(err)
+		}
+		site.dispute(t, "evt_fix7_ask_open", "charge.dispute.created", disputeObject(t, "dispute-list-open.json", site.session, func(map[string]any) {}))
+		if _, err := site.apply(t); err != nil {
+			t.Fatal(err)
+		}
+		site.dispute(t, "evt_fix7_ask_lost", "charge.dispute.closed", disputeObject(t, "dispute-list-lost.json", site.session, func(map[string]any) {}))
+		if _, err := site.apply(t); err != nil {
+			t.Fatal(err)
+		}
+		site.dispute(t, "evt_fix7_ask_won", "charge.dispute.closed", site.wonList(t))
+		proposal := openMatters(t, site.s, site.order.ID)[AttentionProposal]
+		if site.frozenBy(t) != "system" || lateWinMatters(t, site.s, site.order.ID) != 0 ||
+			!strings.HasPrefix(proposal, "proposed: lift the freeze (the dispute was won after a loss); the term taken back stays taken back -- membership apply") {
+			t.Fatalf("ask: a dispute won after the loss: frozen by %q, the proposal %q", site.frozenBy(t), proposal)
+		}
+		if _, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang=en", nil); !strings.Contains(order, htmlEscape(lateWinPage["en"].open)) {
+			t.Fatalf("ask: the order page while the proposal is open:\n%s", order)
+		}
+		if words, err := site.apply(t); err != nil || !strings.HasPrefix(words, "lift the freeze (the dispute was won after a loss)") {
+			t.Fatalf("apply: %q %v", words, err)
+		}
+		site.afterTheLateWin(t, previous)
+	})
+}
+
+// 1. A lost notification of the late win is still learnt: the order whose dispute the store knows as
+// lost, on a frozen member, stays in the daily question while the freeze is open. Before the fix a
+// refunded order with a lost dispute was never asked about again, and the member stayed frozen.
+func TestADisputeWonAfterALossIsLearntDaily(t *testing.T) {
+	site := newFifthSite(t)
+	previous := site.order.PreviousExpires
+	site.openThenLost(t, "evt_fix7_daily")
+	site.wonList(t) // no notification
+	site.daily(t)
+	site.afterTheLateWin(t, previous)
+	site.at(site.s.Now() + 2*86400)
+	if site.s.dueOrdersHas(t, site.order.ID) {
+		t.Fatal("still asked about after the freeze was lifted")
+	}
+}
