@@ -105,9 +105,9 @@ func (p *Panel) issueSessionCookie(w http.ResponseWriter, token string, expires 
 // cookie's proof goes only to a request that itself carried the proof of the
 // session it came on (signinProofShown); a request without the header (an
 // older page, a command-line client; it passes in S1) gets the cookie alone,
-// so a cookie alone never collects a proof. The one request that reaches
-// "Log in as" with the header and without that proof (a session from before
-// the first start, carried) is refused before it (refuseCarriedSigninProof);
+// so a cookie alone never collects a proof. A carried session (from before
+// the first start, let through by the rule's carry branch, with or without
+// the header) is refused "Log in as" before it (refuseCarriedSigninProof);
 // Return never meets it ("Log in as" sessions are never carried).
 func (p *Panel) issueSessionCookieToSignedIn(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
 	if signinProofShown(r) {
@@ -119,13 +119,18 @@ func (p *Panel) issueSessionCookieToSignedIn(w http.ResponseWriter, r *http.Requ
 }
 
 // refuseCarriedSigninProof answers 401 SIGNIN_FROM_BEFORE_UPDATE, and true,
-// for a request that carried the header without the session's proof and was
-// let through all the same: in S1 that is only a session from before the
-// first start, carried for a page that holds no proof (logout aside). "Log in
-// as" calls it before it creates or writes anything: such a session cannot
-// be given a proof, and one sign-in ends this.
+// for a request that the rule's carry branch let through (admission
+// "carried"), however it was carried: in S1 a page that sends "absent"; once
+// the proof is required, also a request without the header (it counts as
+// "absent"). It goes by the admission, not by the header: in S1 a request
+// without the header is not carried (it passes because the proof is not
+// required) and "Log in as" runs for it as before. "Log in as" calls it
+// before it creates anything (no session, no cookie, no audit row of a "Log
+// in as"); the carried session's own use of this request is recorded as for
+// any request it makes (requireAuth). Such a session cannot be given a
+// proof, and one sign-in ends this.
 func refuseCarriedSigninProof(w http.ResponseWriter, r *http.Request) bool {
-	if len(r.Header.Values(signinProofHeader)) == 0 || signinProofShown(r) {
+	if signinProofAdmissionOf(r) != signinProofCarried {
 		return false
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -145,6 +150,9 @@ const (
 	// signinProofLogoutOnly: a logout let through only by its exemption (a
 	// wrong or "absent" proof).
 	signinProofLogoutOnly
+	// signinProofCarried: a session from before the first start, let through
+	// by the rule's carry branch (refuseCarriedSigninProof).
+	signinProofCarried
 )
 
 type signinProofAdmissionKey struct{}
@@ -215,13 +223,15 @@ type signinProofInput struct {
 }
 
 // signinProofVerdict is the rule's answer: pass, or the refusal's code. A
-// pass says shown when the header was the session's proof, and logoutOnly
-// when only the logout exemption let it through.
+// pass says shown when the header was the session's proof, logoutOnly when
+// only the logout exemption let it through, and carried when only the carry
+// branch (rule 4) did.
 type signinProofVerdict struct {
 	pass       bool
 	code       string
 	shown      bool
 	logoutOnly bool
+	carried    bool
 }
 
 // signinProofRule is the check, written once for S1 and S2 (required is
@@ -257,7 +267,7 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 	before := !in.since.IsZero() && !in.session.CreatedAt.IsZero() && in.session.CreatedAt.Before(in.since)
 	if value == signinProofAbsent && before && in.session.ImpersonatorID == 0 && in.apiPath {
 		if !required {
-			return signinProofVerdict{pass: true}, nil
+			return signinProofVerdict{pass: true, carried: true}, nil
 		}
 		if in.now.Before(in.since.Add(signinProofAdministratorCarry)) && in.administrator != nil {
 			administrator, err := in.administrator()
@@ -265,7 +275,7 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 				return signinProofVerdict{}, err
 			}
 			if administrator {
-				return signinProofVerdict{pass: true}, nil
+				return signinProofVerdict{pass: true, carried: true}, nil
 			}
 		}
 	}
@@ -285,9 +295,11 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 // request is answered 401 and writes nothing: no last_seen, no session
 // deleted, no Set-Cookie (another tab's fresh sign-in must not be undone; the
 // person's next sign-in replaces the cookie). An admitted request is returned
-// with how the proof let it through in its context (signinProofShown); this
-// is the only place that records it.
-func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity) (*http.Request, bool) {
+// with how the proof let it through in its context (signinProofShown,
+// signinProofLogoutExempt, refuseCarriedSigninProof); this is the only place
+// that records it. required is proofRequired (requireAuth); a test passes
+// true to pin S2's case without flipping the constant.
+func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity, required bool) (*http.Request, bool) {
 	values := r.Header.Values(signinProofHeader)
 	in := signinProofInput{
 		present:  len(values) > 0,
@@ -312,7 +324,7 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 	if len(values) == 1 {
 		in.header = strings.TrimSpace(values[0])
 	}
-	verdict, err := signinProofRule(proofRequired, in)
+	verdict, err := signinProofRule(required, in)
 	if err != nil {
 		writeAuthStatusUnavailable(w)
 		return r, false
@@ -324,6 +336,8 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 			admission = signinProofWasShown
 		case verdict.logoutOnly:
 			admission = signinProofLogoutOnly
+		case verdict.carried:
+			admission = signinProofCarried
 		}
 		if admission != 0 {
 			r = r.WithContext(context.WithValue(r.Context(), signinProofAdmissionKey{}, admission))

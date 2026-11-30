@@ -382,10 +382,13 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 		return func() (bool, error) { return administrator, err }
 	}
 	readFailed := errors.New("read failed")
+	// carried: only the carry branch let it through (refuseCarriedSigninProof
+	// goes by it). In S1 a request without the header is never carried.
 	type want struct {
-		pass bool
-		code string
-		err  bool
+		pass    bool
+		code    string
+		err     bool
+		carried bool
 	}
 	for _, c := range []struct {
 		name   string
@@ -398,11 +401,11 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 		{"wrong", signinProofInput{header: "x", present: true, session: fresh}, want{code: errCodeSigninProofMismatch}, want{code: errCodeSigninProofMismatch}},
 		{"logout absent", signinProofInput{header: "absent", present: true, session: fresh, logout: true}, want{pass: true}, want{pass: true}},
 		{"logout no header", signinProofInput{session: fresh, logout: true}, want{pass: true}, want{pass: true}},
-		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true}},
-		{"old admin no header in the hour", signinProofInput{session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true}},
-		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(2 * time.Hour), administrator: role(true, nil)}, want{pass: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, nil)}, want{pass: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, readFailed)}, want{pass: true}, want{err: true}},
+		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true, carried: true}, want{pass: true, carried: true}},
+		{"old admin no header in the hour", signinProofInput{session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true, carried: true}},
+		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(2 * time.Hour), administrator: role(true, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, readFailed)}, want{pass: true, carried: true}, want{err: true}},
 		{"old wrong proof in the hour", signinProofInput{header: "x", present: true, session: old, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
 		{"old Log in as absent", signinProofInput{header: "absent", present: true, session: logInAs, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
 	} {
@@ -410,7 +413,7 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 			in := c.in
 			in.expected, in.since, in.apiPath = expected, since, true
 			verdict, err := signinProofRule(slice, in)
-			if (err != nil) != w.err || verdict.pass != w.pass || verdict.code != w.code {
+			if (err != nil) != w.err || verdict.pass != w.pass || verdict.code != w.code || verdict.carried != w.carried {
 				t.Fatalf("%s (required=%v): got %+v, %v; want %+v", c.name, slice, verdict, err, w)
 			}
 		}
@@ -686,6 +689,15 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	// A session from before the first start, carried for a page that holds no
 	// proof: "Log in as" is refused, and nothing is created or written.
 	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-2*time.Hour))
+	// In S1 the same session without the header is not carried (it passes
+	// because the proof is not required): "Log in as" runs as before, cookie
+	// only (second review, point 1).
+	sessionsBefore, rowsBefore = sessionCount(), logInAsRows()
+	cookieOnly("Log in as without the header from a session from before the first start",
+		do(http.MethodPost, "/api/v1/test/log-in-as-customer", map[string]string{hostSessionCookieName: operator}))
+	if sessionCount() != sessionsBefore+1 || logInAsRows() != rowsBefore+1 {
+		t.Fatal("in S1 a header-less Log in as from a session from before the first start was refused")
+	}
 	if me := do(http.MethodGet, signinTestMeRoute, map[string]string{hostSessionCookieName: operator}, signinProofAbsent); me.Code != http.StatusOK {
 		t.Fatalf("the carried session's control read: %d %s", me.Code, me.Body.String())
 	}
@@ -748,6 +760,66 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 		if bytes.Contains(text, []byte("signinProofAdmissionKey")) {
 			t.Fatalf("%s names the proof's admission", name)
 		}
+	}
+}
+
+// "Log in as" is refused for a carried session however it was carried
+// (second review, point 1): once the proof is required (S2), a request
+// without the header counts as "absent", so an administrator's session from
+// before the first start is carried inside the hour, and its "Log in as" is
+// refused as for a page that sends "absent": 401 SIGNIN_FROM_BEFORE_UPDATE, no
+// session, no audit row, no cookie. The constant is not flipped:
+// admitSigninProof is given required = true on the request S1 let through.
+func TestSigninProofCarriedLogInAsIsRefusedWhenTheProofIsRequired(t *testing.T) {
+	f := newProofFixture(t)
+	f.panel.signinProofSince = time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	operator := f.tokens[signinAdminID]
+	count := func(query string) int {
+		var n int
+		if err := f.panel.db.GetDB().QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const sessions, logInAsRows = `SELECT COUNT(*) FROM sessions`, `SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'impersonate.start:%'`
+	var admitted bool
+	var admission signinProofAdmission
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/test/log-in-as-customer", func(w http.ResponseWriter, r *http.Request) {
+		session, err := f.panel.sessions.ValidateIdentity(r.Context(), operator)
+		if err != nil {
+			t.Errorf("read the session: %v", err)
+			return
+		}
+		if r, admitted = f.panel.admitSigninProof(w, r, operator, session, true); !admitted {
+			return
+		}
+		admission = signinProofAdmissionOf(r)
+		target, err := f.panel.users.GetByID(r.Context(), signinCustomerID)
+		if err != nil {
+			t.Errorf("read the customer: %v", err)
+			return
+		}
+		f.panel.handleImpersonate(w, r, currentCaller(r), target)
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/test/log-in-as-customer", nil)
+	request.AddCookie(&http.Cookie{Name: hostSessionCookieName, Value: operator})
+	sessionsBefore, rowsBefore := count(sessions), count(logInAsRows)
+	recorder := httptest.NewRecorder()
+	f.panel.requireAuth(mux).ServeHTTP(recorder, request)
+	if !admitted || admission != signinProofCarried {
+		t.Fatalf("with the proof required, the header-less administrator from before the first start was not carried inside the hour (admitted %v, admission %d)", admitted, admission)
+	}
+	if recorder.Code != http.StatusUnauthorized || signinErrorCode(t, recorder) != errCodeSigninFromBeforeUpdate {
+		t.Fatalf("carried header-less Log in as with the proof required: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if cookies := recorder.Header().Values("Set-Cookie"); len(cookies) != 0 {
+		t.Fatalf("a refused carried Log in as set cookies: %q", cookies)
+	}
+	if recorder.Header().Get(signinProofHeader) != "" || count(sessions) != sessionsBefore || count(logInAsRows) != rowsBefore {
+		t.Fatalf("a refused carried Log in as created something (sessions %d→%d, rows %d→%d)",
+			sessionsBefore, count(sessions), rowsBefore, count(logInAsRows))
 	}
 }
 
