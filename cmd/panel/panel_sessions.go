@@ -281,7 +281,7 @@ func sessionIsActivity(r *http.Request) bool {
 // It returns false when the answer (401) was written. Whether the request is
 // use of the session is the caller's: on the panel's port a change or the
 // screen's activity signal (sessionIsActivity), on the database tools' port
-// every tool request (admitSessionCookie, toolsDoor, slice B1).
+// a change or a navigation the person made (dbToolsRequestIsUse, slice B1).
 func (p *Panel) sessionIdleCheck(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity, activity bool) bool {
 	now := time.Now()
 	access := p.panelAccess(r.Context())

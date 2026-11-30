@@ -580,6 +580,21 @@ func dbToolsFetchAllowed(r *http.Request) bool {
 	return true
 }
 
+// dbToolsRequestIsUse: a tool request the person made - a change (POST and
+// the others), or a top-level navigation with the browser's user mark
+// (Sec-Fetch-Mode: navigate with Sec-Fetch-User: ?1). Only such a request
+// moves the idle clock of the panel session and of the tools session; a
+// tool's page that refreshes or polls by itself does not (fix round 1,
+// point 3), so an open tool window never keeps a panel session alive
+// against the administrator's idle setting.
+func dbToolsRequestIsUse(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+		strings.TrimSpace(r.Header.Get("Sec-Fetch-User")) == "?1"
+}
+
 // dbToolOfPath is the tool a /dbtool/<tool>/ path names, or "".
 func dbToolOfPath(path string) string {
 	rest, ok := strings.CutPrefix(path, "/dbtool/")
@@ -884,7 +899,9 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
 		return
 	}
-	p.dbTools.touchSession(value, now)
+	if dbToolsRequestIsUse(r) {
+		p.dbTools.touchSession(value, now)
+	}
 	setDBToolsToolHeaders(w.Header())
 	p.dbTools.proxyOnce.Do(func() {
 		target := dbToolsUpstream

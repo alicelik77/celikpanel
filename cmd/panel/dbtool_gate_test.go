@@ -223,7 +223,8 @@ func TestDBToolsDoorOpensAToolForEachRole(t *testing.T) {
 			!tools.Expires.IsZero() || tools.MaxAge != 0 || len(tools.Value) < 40 {
 			t.Fatalf("tools cookie for %d = %+v", user, tools)
 		}
-		// Tool use is use of the panel session.
+		// Tool use the person made (a navigation with the user mark) is use
+		// of the panel session (fix round 1, point 3).
 		if _, err := f.panel.db.GetDB().Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`,
 			time.Now().Add(-5*time.Minute).UTC().Format(time.RFC3339), tokenHash(f.tokens[user])); err != nil {
 			t.Fatal(err)
@@ -235,7 +236,7 @@ func TestDBToolsDoorOpensAToolForEachRole(t *testing.T) {
 			headers: map[string]string{
 				"Authorization": "Bearer cpk_test", signinProofHeader: strings.Repeat("a", 64), "X-CelikPanel-Request-Id": strings.Repeat("b", 32),
 				"X-Forwarded-For": "198.51.100.9", "X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "http", "Forwarded": "for=198.51.100.9",
-				"Sec-Fetch-Site": "same-origin",
+				"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-User": "?1", "Sec-Fetch-Dest": "document",
 			},
 		})
 		if recorder.Code != http.StatusOK || recorder.Body.String() != "tool page" {

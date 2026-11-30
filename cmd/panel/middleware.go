@@ -100,9 +100,12 @@ const (
 	// request carries no sign-in proof (only the panel's page holds it, and
 	// only for its own origin), so the proof is not checked here: the
 	// one-time pass, minted by an /api/ request of the panel's own page, and
-	// the tools record bound to this panel session stand in its place. Every
-	// tool request is use of the panel session (the same person, the same
-	// browser), so the panel does not go idle under someone working in a tool.
+	// the tools record bound to this panel session stand in its place. A
+	// tool request is use of the panel session only when the person made it
+	// (dbToolsRequestIsUse: a change, or a top-level navigation with the
+	// browser's user mark); a page of a tool that refreshes or polls by
+	// itself is admitted but does not keep the session from going idle
+	// (fix round 1, point 3).
 	toolsDoor
 )
 
@@ -176,7 +179,11 @@ func (p *Panel) admitSessionCookie(w http.ResponseWriter, r *http.Request, cooki
 	}
 	// alpha.128 (G4): a session unused for the idle timeout ends here;
 	// otherwise its use is recorded (at most once a minute).
-	if !p.sessionIdleCheck(w, r, cookie.token, session, door == toolsDoor || sessionIsActivity(r)) {
+	activity := sessionIsActivity(r)
+	if door == toolsDoor {
+		activity = dbToolsRequestIsUse(r)
+	}
+	if !p.sessionIdleCheck(w, r, cookie.token, session, activity) {
 		return r, false
 	}
 

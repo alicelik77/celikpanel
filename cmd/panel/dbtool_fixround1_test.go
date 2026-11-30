@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 )
 
 // Slice B1, fix round 1 after the first independent review (30 November
@@ -91,5 +93,86 @@ func TestDBToolsDoorTakesSameSiteOnlyAsTopLevelNavigation(t *testing.T) {
 	if recorder := f.send(t, dbToolsEnterPath+"?t="+url.QueryEscape(pass), doorRequest{cookies: []*http.Cookie{panel},
 		headers: map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"}}); recorder.Code != http.StatusForbidden || cookieNamed(recorder, dbToolsCookieName) != nil {
 		t.Fatalf("enter as an image: %d", recorder.Code)
+	}
+}
+
+// Point 3: an open tool window does not keep the panel session alive against
+// the idle setting. A request without the person's mark (a tool page that
+// refreshes or polls) is admitted but moves neither idle clock; the session
+// then idles out. A change and a navigation the person made move it.
+func TestDBToolsToolPollingDoesNotKeepThePanelAwake(t *testing.T) {
+	f := newDoorFixture(t)
+	tools := f.open(t, doorCustomerID, "phpmyadmin")
+	signedIn := []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), tools}
+	age := func(minutes int) {
+		t.Helper()
+		at := time.Now().Add(-time.Duration(minutes) * time.Minute)
+		if _, err := f.panel.db.GetDB().Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, at.UTC().Format(time.RFC3339), tokenHash(f.tokens[doorCustomerID])); err != nil {
+			t.Fatal(err)
+		}
+		f.panel.dbTools.mu.Lock()
+		for _, kept := range f.panel.dbTools.sessions {
+			kept.lastUse = at
+		}
+		f.panel.dbTools.mu.Unlock()
+	}
+	lastSeen := func() time.Time {
+		t.Helper()
+		identity, err := f.panel.sessions.ValidateIdentity(context.Background(), f.tokens[doorCustomerID])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identity.LastSeen
+	}
+	toolsLastUse := func() time.Time {
+		f.panel.dbTools.mu.Lock()
+		defer f.panel.dbTools.mu.Unlock()
+		return f.panel.dbTools.sessions[dbToolsHash(tools.Value)].lastUse
+	}
+	polls := []map[string]string{
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"},
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, // a refresh by the page itself
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "frame"},
+		{},
+	}
+	age(50)
+	before, beforeTools := lastSeen(), toolsLastUse()
+	for _, headers := range polls {
+		if recorder := f.send(t, "/dbtool/phpmyadmin/index.php?route=/", doorRequest{cookies: signedIn, headers: headers}); recorder.Code != http.StatusOK {
+			t.Fatalf("poll %v: %d", headers, recorder.Code)
+		}
+	}
+	if !lastSeen().Equal(before) || !toolsLastUse().Equal(beforeTools) {
+		t.Fatalf("a request without the person's mark moved the idle clock: %v -> %v, tools %v -> %v", before, lastSeen(), beforeTools, toolsLastUse())
+	}
+	// Polling on past the idle setting: the panel session idles out (the
+	// tools session, younger here, does not keep it).
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, time.Now().Add(-61*time.Minute).UTC().Format(time.RFC3339), tokenHash(f.tokens[doorCustomerID])); err != nil {
+		t.Fatal(err)
+	}
+	if recorder := f.send(t, "/dbtool/phpmyadmin/index.php?route=/", doorRequest{cookies: signedIn, headers: polls[0]}); recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("polling past the idle time: %d", recorder.Code)
+	}
+	if _, err := f.panel.sessions.ValidateIdentity(context.Background(), f.tokens[doorCustomerID]); err == nil {
+		t.Fatal("the panel session outlived its idle time under a polling tool")
+	}
+	// A change and a navigation the person made are use.
+	for _, c := range []struct {
+		method  string
+		headers map[string]string
+	}{
+		{http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}},
+		{http.MethodGet, map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-User": "?1", "Sec-Fetch-Dest": "document"}},
+	} {
+		g := newDoorFixture(t)
+		gTools := g.open(t, doorCustomerID, "phpmyadmin")
+		if _, err := g.panel.db.GetDB().Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, time.Now().Add(-50*time.Minute).UTC().Format(time.RFC3339), tokenHash(g.tokens[doorCustomerID])); err != nil {
+			t.Fatal(err)
+		}
+		recorder := g.send(t, "/dbtool/phpmyadmin/index.php", doorRequest{method: c.method, cookies: []*http.Cookie{panelCookie(g.tokens[doorCustomerID]), gTools}, headers: c.headers})
+		identity, err := g.panel.sessions.ValidateIdentity(context.Background(), g.tokens[doorCustomerID])
+		if recorder.Code != http.StatusOK || err != nil || time.Since(identity.LastSeen) > time.Minute {
+			t.Fatalf("%s %v: %d, last seen %v", c.method, c.headers, recorder.Code, identity.LastSeen)
+		}
 	}
 }
