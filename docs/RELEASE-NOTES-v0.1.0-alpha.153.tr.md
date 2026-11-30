@@ -278,7 +278,7 @@ belleğinde durur. Yeni Şu anki sorunlar türleri: `dbtools_port_panel`,
 alınmadı; Tekrar dene) ve `dbtools_firewall`. Sayfanın ilk yükleme yolunun
 tavanları değişmedi; yol sıkıştırılmış 110.83 KiB ölçülür (ham 357.51 /
 361 KiB; sıkıştırılmış tavan 111 KiB); araçların kutusunu ve sözlerini
-taşıyan Veritabanları sayfasının parçası sıkıştırılmış 49.72 KiB ölçülür
+taşıyan Veritabanları sayfasının parçası sıkıştırılmış 49.75 KiB ölçülür
 (ham 147.40 KiB; tavanlar 80 ve 280 KiB).
 
 Bölümlere göre testler:

@@ -268,7 +268,7 @@ check for a Node.js site on 1924 could not be read, so the port was not
 taken; Try again) and `dbtools_firewall`. The page's first-load path is
 unchanged in its ceilings and measures 110.83 KiB compressed (357.51 of
 361 KiB raw; ceiling 111 KiB compressed); the Databases page's part, which
-carries the tools' box and its words, measures 49.72 KiB compressed
+carries the tools' box and its words, measures 49.75 KiB compressed
 (147.40 KiB raw; ceilings 80 and 280 KiB).
 
 Tests by part:
