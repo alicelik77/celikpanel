@@ -189,3 +189,38 @@ test('the card speaks English and Turkish for every case it shows', async () => 
   assert.match(problems, /p\.action\.kind === 'retry_dbtools_port' \? p\.kind === 'dbtools_port_other'/);
   assert.match(problems, /p\.action\.kind === 'open_dbtools_port' \? p\.kind === 'dbtools_firewall'/);
 });
+
+// Fix round 1 after the first review (30 November 2026).
+test('point 8: the card checks the port by itself once, names both causes, and says what no HTTPS means', () => {
+  const card = source('components/DatabaseWebTools.tsx');
+  // (a) Once, when an installed tool is shown: a ref-guarded effect, no polling.
+  assert.match(card, /const checkedOnce = useRef\(false\);/);
+  assert.match(card, /useEffect\(\(\) => \{\s*if \(!showsTool \|\| checkedOnce\.current\) return;\s*checkedOnce\.current = true;\s*void runCheck\(\);/);
+  assert.doesNotMatch(card, /setInterval|setTimeout\(\(\) => void runCheck/);
+  // The answer stands beside the Open buttons, before the card's other lines; Open is not disabled by the check.
+  assert.ok(card.indexOf('{anyInstalled && checkLine}') > card.indexOf('data-dbtool-open={tl.id}'));
+  assert.ok(card.indexOf('{anyInstalled && checkLine}') < card.indexOf("say('dbtd.where'"));
+  assert.doesNotMatch(card, /disabled=\{[^}]*check/);
+  // (b) Both causes and who acts, EN and TR, with the tools' address as a link.
+  const en = source('i18n/dbToolsDoor/en.ts');
+  const tr = source('i18n/dbToolsDoor/tr.ts');
+  const line = (text, key) => text.split('\n').find((l) => l.includes(`'${key}'`)) ?? '';
+  assert.match(line(en, 'dbtd.check.noAnswer'), /firewall in front of the server.*TCP 1924.*accepted the panel’s certificate/);
+  assert.match(line(tr, 'dbtd.check.noAnswer'), /sunucunun önündeki bir güvenlik duvarı.*TCP 1924.*sertifikasını henüz kabul etmedi/);
+  assert.match(card, /href=\{`\$\{address\}\/`\} target="_blank" rel="noopener noreferrer"[\s\S]*?say\('dbtd\.check\.certLink', \{ address \}\)/);
+  // (c) Without HTTPS on the panel: said as what it is, never as "still starting".
+  assert.match(card, /outcome\.reason === 'off' \? say\('dbtd\.off'\)/);
+  assert.match(card, /door\?\.state === 'off' &&/);
+  assert.match(line(en, 'dbtd.off'), /only when the panel itself is served over HTTPS/);
+  assert.match(line(tr, 'dbtd.off'), /yalnız panelin kendisi HTTPS ile sunulduğunda/);
+});
+
+test('point 4: the firewall line says when the panel did not open 1924 by itself, and the card promises no opening', () => {
+  const problems = source('components/ProblemsNow.tsx');
+  assert.match(problems, /problem\.kind === 'dbtools_firewall' && problem\.reason === 'not_opened'\) return 'pnow\.dbtools_firewall\.body_not_opened'/);
+  assert.match(source('i18n/screens/security/en.ts'), /'pnow\.dbtools_firewall\.body_not_opened': '.*did not open it by itself/);
+  assert.match(source('i18n/screens/security/tr.ts'), /'pnow\.dbtools_firewall\.body_not_opened': '.*kendiliğinden açmadı/);
+  const en = source('i18n/dbToolsDoor/en.ts');
+  assert.doesNotMatch(en, /opens it by itself a few minutes after its start, or press/);
+  assert.match(en, /'dbtd\.fw\.notApplied': '.*only once.*only when nothing else in the firewall differs/);
+});

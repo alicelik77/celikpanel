@@ -36,7 +36,9 @@ export const enDbToolsDoor = {
     'dbtd.check': 'Check port 1924 from this browser',
     'dbtd.checking': 'Checking port 1924 from this browser…',
     'dbtd.check.answers': 'Port 1924 answers from this browser.',
-    'dbtd.check.noAnswer': 'This browser cannot reach port 1924. If CelikPanel’s firewall lets it in, a firewall at the provider (or on your own network) probably closes it: the server owner lets TCP 1924 in there, then check again.',
+    'dbtd.check.noAnswer': 'This browser cannot reach port 1924, so a tool would not open now. The check cannot tell two causes apart: a firewall in front of the server (at the provider or on your own network) closes the port - the server’s owner lets TCP 1924 in there; or this browser has not yet accepted the panel’s certificate for this port - open the tools’ address below once, accept the certificate as you did for the panel, then check again.',
+    'dbtd.check.certLink': 'Open {address} to accept its certificate',
+    'dbtd.off': 'The database tools open only when the panel itself is served over HTTPS, and this panel runs without it. The server’s owner sets CELIKPANEL_TLS=1 in /etc/celikpanel/panel.env and restarts the panel (sudo systemctl restart celikpanel-panel); then the tools open.',
     'dbtd.check.notHttps': 'This browser could not check port 1924 because the panel is not open over HTTPS, so whether it answers is not known.',
     'dbtd.check.blocked': 'This browser did not let the page check port 1924, so whether it answers is not known. Open a tool: if it does not open, let TCP 1924 in at the provider.',
 } as const;

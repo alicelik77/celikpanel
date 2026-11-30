@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -174,5 +175,21 @@ func TestDBToolsToolPollingDoesNotKeepThePanelAwake(t *testing.T) {
 		if recorder.Code != http.StatusOK || err != nil || time.Since(identity.LastSeen) > time.Minute {
 			t.Fatalf("%s %v: %d, last seen %v", c.method, c.headers, recorder.Code, identity.LastSeen)
 		}
+	}
+}
+
+// Point 8c: without HTTPS on the panel there is no door; the pass request
+// says so as what it is (reason "off"), never as "still starting".
+func TestDBToolsPassSaysWhenThePanelHasNoHTTPS(t *testing.T) {
+	f := newDoorFixture(t)
+	f.panel.dbTools.listener.off = true
+	recorder, _ := f.mint(t, doorAdminID, "phpmyadmin")
+	if recorder.Code != http.StatusConflict || signinErrorCode(t, recorder) != errCodeDBToolsPortUnavailable ||
+		!strings.Contains(recorder.Body.String(), `"reason":"off"`) || !strings.Contains(recorder.Body.String(), "served over HTTPS") {
+		t.Fatalf("no HTTPS: %d %s", recorder.Code, recorder.Body.String())
+	}
+	f.panel.dbTools.listener.off, f.panel.dbTools.listener.started = false, false
+	if recorder, _ := f.mint(t, doorAdminID, "phpmyadmin"); !strings.Contains(recorder.Body.String(), `"reason":"starting"`) {
+		t.Fatalf("starting: %d %s", recorder.Code, recorder.Body.String())
 	}
 }

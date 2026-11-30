@@ -35,6 +35,9 @@ const (
 	errCodeDBToolsHostInvalid     = "DBTOOLS_HOST_INVALID"
 )
 
+// dbToolsOffMessage: the panel runs without HTTPS, so there is no door.
+const dbToolsOffMessage = "The database tools open only when the panel itself is served over HTTPS, and this panel runs without it. The server's owner sets CELIKPANEL_TLS=1 in /etc/celikpanel/panel.env and restarts the panel (sudo systemctl restart celikpanel-panel); then the tools open."
+
 // handleDBTools routes /api/v1/dbtools/.
 func (p *Panel) handleDBTools(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -80,11 +83,16 @@ func (p *Panel) mintDBToolPass(w http.ResponseWriter, r *http.Request, tool stri
 	if view := p.ensureDBToolsDoor(); view.State != dbToolsStateListening {
 		code := errCodeDBToolsPortUnavailable
 		message := "The database tools' port 1924 is not open on this server, so the tool cannot open now. The card and Problems now say why and what to do."
-		if view.State == dbToolsStateStarting {
-			message = "The panel is still starting, so the database tools cannot open yet. Press Open again in a moment."
+		reason := view.Cause
+		switch view.State {
+		case dbToolsStateStarting:
+			message, reason = "The panel is still starting, so the database tools cannot open yet. Press Open again in a moment.", dbToolsStateStarting
+		case dbToolsStateOff:
+			message, reason = dbToolsOffMessage, dbToolsStateOff
 		}
-		// Reason: why the port is not open (panel, site, other), for the card.
-		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Error: message, Code: code, Reason: view.Cause})
+		// Reason: why the port is not open (panel, site, other; off without
+		// HTTPS; starting), for the card.
+		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Error: message, Code: code, Reason: reason})
 		return
 	}
 	installed, known := p.dbToolInstalled(r.Context(), tool, true)

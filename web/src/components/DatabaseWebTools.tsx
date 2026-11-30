@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Link } from '../router';
 import { useI18n } from '../i18n';
@@ -59,6 +59,29 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     const [portBusy, setPortBusy] = useState<'listen' | 'firewall' | null>(null);
     const [portSaid, setPortSaid] = useState<string | null>(null);
     const [check, setCheck] = useState<DbToolsPortCheck | 'checking' | null>(null);
+    const checkedOnce = useRef(false);
+
+    const runCheck = async () => {
+        setCheck('checking');
+        setCheck(await checkDbToolsPort({
+            send: (url, init) => fetch(url, init),
+            protocol: window.location.protocol,
+            hostname: window.location.hostname,
+            events: document as unknown as Parameters<typeof checkDbToolsPort>[0]['events'],
+        }));
+    };
+    // Slice B1 fix round (point 8a): the port is checked by itself ONCE when the card shows an installed tool, so a
+    // port closed in front of the server is said beside Open before a window is opened onto a browser's timeout
+    // page. No polling; Open stays usable meanwhile; the button checks again on demand.
+    const showsTool = capabilities.state === 'known'
+        && capabilities.value.db_tools.some((id) => (id === 'phpmyadmin' && capabilities.value.database_servers.includes('mariadb'))
+            || (id === 'phppgadmin' && capabilities.value.database_servers.includes('postgresql')));
+    useEffect(() => {
+        if (!showsTool || checkedOnce.current) return;
+        checkedOnce.current = true;
+        void runCheck();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when an installed tool is first shown
+    }, [showsTool]);
 
     if (capabilities.state !== 'known') return null;
     const caps = capabilities.value;
@@ -105,9 +128,13 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                 DBTOOLS_TOO_MANY_PASSES: 'dbtd.tooMany',
             };
             if (outcome.code === 'DBTOOLS_PORT_UNAVAILABLE') {
-                // The card's own line says why and what to do.
+                // The card's own line says why and what to do; without HTTPS there is no door at all.
                 void status.retry();
-                setSaid({ tool: tool.id, text: outcome.reason ? say('dbtd.port.stillClosed') : say('dbtd.starting') });
+                setSaid({
+                    tool: tool.id,
+                    text: outcome.reason === 'off' ? say('dbtd.off')
+                        : outcome.reason === 'starting' || !outcome.reason ? say('dbtd.starting') : say('dbtd.port.stillClosed'),
+                });
                 return;
             }
             const key = byCode[outcome.code];
@@ -136,15 +163,9 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
         }
     };
 
-    const runCheck = async () => {
-        setCheck('checking');
-        setCheck(await checkDbToolsPort({
-            send: (url, init) => fetch(url, init),
-            protocol: window.location.protocol,
-            hostname: window.location.hostname,
-            events: document as unknown as Parameters<typeof checkDbToolsPort>[0]['events'],
-        }));
-    };
+    const offLine = door?.state === 'off' && (
+        <p className="mb-3 rounded-lg border border-border-strong bg-surface p-3 text-sm text-fg" role="status" data-dbtools-off="">{say('dbtd.off')}</p>
+    );
 
     const heldLine = held && (
         <div className="mb-3 rounded-lg border border-border-strong bg-surface p-3 text-sm text-fg" role="status" data-dbtools-held={door?.cause ?? ''}>
@@ -189,19 +210,30 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
         </div>
     );
 
+    // Beside the Open buttons: a port that does not answer names both causes the check cannot tell apart, and the
+    // tools' address to open once for the certificate.
     const checkLine = check && (
-        <p className="mt-2 text-xs text-fg" role="status" data-dbtools-check={check === 'checking' ? 'checking' : check.kind}>
-            {check === 'checking' ? say('dbtd.checking')
-                : check.kind === 'answers' ? say('dbtd.check.answers')
-                    : check.kind === 'no_answer' ? say('dbtd.check.noAnswer')
-                        : check.why === 'not_https' ? say('dbtd.check.notHttps') : say('dbtd.check.blocked')}
-        </p>
+        <div className="mt-2 text-xs text-fg" role="status" data-dbtools-check={check === 'checking' ? 'checking' : check.kind}>
+            <p>
+                {check === 'checking' ? say('dbtd.checking')
+                    : check.kind === 'answers' ? say('dbtd.check.answers')
+                        : check.kind === 'no_answer' ? say('dbtd.check.noAnswer')
+                            : check.why === 'not_https' ? say('dbtd.check.notHttps') : say('dbtd.check.blocked')}
+            </p>
+            {check !== 'checking' && check.kind === 'no_answer' && (
+                <a href={`${address}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline underline-offset-2 max-sm:min-h-11"
+                    data-dbtools-cert-link="">
+                    {say('dbtd.check.certLink', { address })}
+                </a>
+            )}
+        </div>
     );
 
     return (
         <div className="rounded-lg border border-border bg-surface-2/50 p-4" data-dbtools-card="">
             <h4 className="mb-1 text-sm font-semibold text-fg">{t('dbtools.title')}</h4>
             <p className="mb-3 text-xs text-fg-subtle">{t('dbtools.hint')}</p>
+            {offLine}
             {heldLine}
             {portSaid && <p className="mb-3 text-sm text-danger" role="alert">{portSaid}</p>}
             <div className="flex flex-wrap gap-2">
@@ -248,12 +280,12 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                     ),
                 )}
             </div>
+            {anyInstalled && checkLine}
             {anyInstalled && (
                 <div className="mt-3 space-y-1 text-xs text-fg-muted">
                     <p>{say('dbtd.where', { address })}</p>
                     <p>{say('dbtd.import')}</p>
                     <Button className="mt-1" loading={check === 'checking'} onClick={() => void runCheck()} data-dbtools-check-run="">{say('dbtd.check')}</Button>
-                    {checkLine}
                 </div>
             )}
             {firewallLine}
