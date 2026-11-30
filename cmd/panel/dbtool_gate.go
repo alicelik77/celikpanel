@@ -555,6 +555,31 @@ func dbToolsPathClean(r *http.Request) bool {
 	return !strings.Contains(raw, "%2e") && !strings.Contains(raw, "%2f") && !strings.Contains(raw, "%5c")
 }
 
+// dbToolsFetchAllowed is the fetch-metadata rule of the door (fix round 1,
+// point 6): never from another site; a change (POST and the others) only
+// from the tools' own pages; a request from another origin of the same site
+// (another port of the panel's host name, a sibling host name) only as a
+// top-level navigation (Sec-Fetch-Mode: navigate, Sec-Fetch-Dest: document).
+// The panel's own way in is such a navigation: its window, opened on the
+// enter address, and the 303 into the tool (W3C Fetch Metadata Request
+// Headers, sections 2.1-2.3 and 4.1: a redirect chain whose every address is
+// same-site with the panel's page stays "same-site"). A browser that sends
+// no fetch metadata is not refused for it.
+func dbToolsFetchAllowed(r *http.Request) bool {
+	site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+	unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+	switch {
+	case site == "cross-site":
+		return false
+	case unsafe && site != "" && site != "same-origin":
+		return false
+	case site == "same-site":
+		return strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
+			strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest")), "document")
+	}
+	return true
+}
+
 // dbToolOfPath is the tool a /dbtool/<tool>/ path names, or "".
 func dbToolOfPath(path string) string {
 	rest, ok := strings.CutPrefix(path, "/dbtool/")
@@ -638,7 +663,7 @@ func (p *Panel) serveDBToolsEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	// The pass is taken (spent) before anything else is decided.
 	pass, open := p.dbTools.takePass(r.URL.Query().Get("t"), now)
-	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+	if !dbToolsFetchAllowed(r) {
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonCrossSite)
 		return
 	}
@@ -777,11 +802,9 @@ func (refusal *dbToolsRefusal) sessionEnded() bool {
 // and the full admission, then the tool.
 func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string) {
 	now := time.Now()
-	site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
-	unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
-	// Never from another site; a change only from the tools' own pages (a
-	// browser that sends no fetch metadata is not refused for it).
-	if site == "cross-site" || (unsafe && site != "" && site != "same-origin") {
+	// Never from another site; a change only from the tools' own pages; from
+	// another origin of the same site only a top-level navigation.
+	if !dbToolsFetchAllowed(r) {
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonCrossSite)
 		return
 	}
@@ -942,8 +965,8 @@ var dbToolsWords = map[dbToolsReason][2]string{
 		"Araca giden bu bağlantı zaten kullanılmış, bir dakikadan eski ya da başka bir girişe ait; kullanılmadı. Aracı panelden yeniden açın; Aç'a her basış yenisini oluşturur.",
 	},
 	dbToolsReasonCrossSite: {
-		"This request came from another website, not from the panel or the tool's own pages, so it was refused and nothing was changed. Open the tool from the panel.",
-		"Bu istek panelden ya da aracın kendi sayfalarından değil, başka bir web sitesinden geldi; reddedildi ve hiçbir şey değişmedi. Aracı panelden açın.",
+		"This request came from another website or another page of this server, not from the panel's Open button or the tool's own pages, so it was refused and nothing was changed. Open the tool from the panel.",
+		"Bu istek panelin Aç düğmesinden ya da aracın kendi sayfalarından değil, başka bir web sitesinden ya da bu sunucunun başka bir sayfasından geldi; reddedildi ve hiçbir şey değişmedi. Aracı panelden açın.",
 	},
 	dbToolsReasonSignedOut: {
 		"Your sign-in to the panel has ended, so the tool is closed too. Sign in to the panel, then open the tool again from Databases.",

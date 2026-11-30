@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 )
 
@@ -41,5 +42,54 @@ func TestDBToolsDoorTakesOnlyCleanPaths(t *testing.T) {
 	// The clean form reaches the tool.
 	if recorder := f.send(t, "/dbtool/phpmyadmin/index.php", doorRequest{cookies: signedIn, headers: sameOrigin}); recorder.Code != http.StatusOK || f.reached != 1 {
 		t.Fatalf("the clean path: %d, reached %d", recorder.Code, f.reached)
+	}
+}
+
+// Point 6: from another origin of the same site (another port of the panel's
+// host name, a sibling host name) only a top-level navigation is taken; the
+// panel's own way in, with the headers a browser sends on it
+// (panelWindowNavigation), keeps working.
+func TestDBToolsDoorTakesSameSiteOnlyAsTopLevelNavigation(t *testing.T) {
+	f := newDoorFixture(t)
+	_, pass := f.mint(t, doorCustomerID, "phpmyadmin")
+	panel := panelCookie(f.tokens[doorCustomerID])
+	entered := f.send(t, dbToolsEnterPath+"?t="+url.QueryEscape(pass), doorRequest{cookies: []*http.Cookie{panel}, headers: panelWindowNavigation})
+	tools := cookieNamed(entered, dbToolsCookieName)
+	if entered.Code != http.StatusSeeOther || tools == nil {
+		t.Fatalf("the panel's window at the enter address: %d", entered.Code)
+	}
+	signedIn := []*http.Cookie{panel, tools}
+	if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: signedIn, headers: panelWindowNavigation}); recorder.Code != http.StatusOK || f.reached != 1 {
+		t.Fatalf("the redirect into the tool: %d", recorder.Code)
+	}
+	// The tool's own pages: same-origin requests as before.
+	for _, headers := range []map[string]string{
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"},
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"},
+		{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "frame"},
+	} {
+		if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: signedIn, headers: headers}); recorder.Code != http.StatusOK {
+			t.Fatalf("same-origin %v: %d", headers, recorder.Code)
+		}
+	}
+	reached := f.reached
+	// A page of another origin of the same site driving the tool: refused.
+	for _, headers := range []map[string]string{
+		{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"},
+		{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"},
+		{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"},
+		{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"},
+		{"Sec-Fetch-Site": "same-site"},
+	} {
+		recorder := f.send(t, "/dbtool/phpmyadmin/index.php?route=/sql", doorRequest{cookies: signedIn, headers: headers})
+		if recorder.Code != http.StatusForbidden || doorReason(recorder) != string(dbToolsReasonCrossSite) || f.reached != reached {
+			t.Fatalf("same-site %v: %d, tool reached %d", headers, recorder.Code, f.reached)
+		}
+	}
+	// A pass redeemed by anything but a top-level navigation: refused.
+	_, pass = f.mint(t, doorCustomerID, "phpmyadmin")
+	if recorder := f.send(t, dbToolsEnterPath+"?t="+url.QueryEscape(pass), doorRequest{cookies: []*http.Cookie{panel},
+		headers: map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"}}); recorder.Code != http.StatusForbidden || cookieNamed(recorder, dbToolsCookieName) != nil {
+		t.Fatalf("enter as an image: %d", recorder.Code)
 	}
 }

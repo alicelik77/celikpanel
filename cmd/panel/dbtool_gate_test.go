@@ -188,12 +188,20 @@ func (f *doorFixture) open(t *testing.T, user int, tool string) *http.Cookie {
 	if pass == "" {
 		t.Fatalf("no pass for %d", user)
 	}
-	recorder := f.send(t, dbToolsEnterPath+"?t="+url.QueryEscape(pass), doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[user])}, headers: map[string]string{"Sec-Fetch-Site": "same-site"}})
+	recorder := f.send(t, dbToolsEnterPath+"?t="+url.QueryEscape(pass), doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[user])}, headers: panelWindowNavigation})
 	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "/dbtool/"+tool+"/" {
 		t.Fatalf("enter for %d: %d %q %s", user, recorder.Code, recorder.Header().Get("Location"), recorder.Body.String())
 	}
 	return cookieNamed(recorder, dbToolsCookieName)
 }
+
+// panelWindowNavigation is the fetch metadata of the panel's own way in: the
+// window the panel page opened, sent to the enter address and redirected
+// into the tool (W3C Fetch Metadata Request Headers 2.1-2.3, 4.1: a
+// top-level navigation, destination document, every address of the chain
+// same-site with the panel's page; no Sec-Fetch-User, as the address is set
+// by the page's script after the pass arrived).
+var panelWindowNavigation = map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
 
 func doorReason(recorder *httptest.ResponseRecorder) string {
 	body := recorder.Body.String()
@@ -320,8 +328,8 @@ func TestDBToolsDoorAnswersOnlyItsOwnPaths(t *testing.T) {
 			t.Fatalf("%s from %s: %d, tool reached %d", c.method, c.site, recorder.Code, f.reached)
 		}
 	}
-	// The redirect after the pass arrives as same-site: a GET passes.
-	if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: signedIn, headers: map[string]string{"Sec-Fetch-Site": "same-site"}}); recorder.Code != http.StatusOK {
+	// The redirect after the pass arrives as a same-site top-level navigation: it passes.
+	if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: signedIn, headers: panelWindowNavigation}); recorder.Code != http.StatusOK {
 		t.Fatalf("the first request after the pass: %d", recorder.Code)
 	}
 }
