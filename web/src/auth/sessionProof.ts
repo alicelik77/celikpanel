@@ -9,16 +9,19 @@
  *
  * Imported first by main.tsx, so `window.fetch` is wrapped at module load, before any read of the page (the global
  * 401 watch in App.tsx then wraps this one):
- * - the header goes only to same-origin /api/ requests: the stored proof, or `absent` when none is held, or none at
- *   all while the last sign-in's answer came without its proof (sessionProofNotDelivered);
+ * - the header goes only to same-origin /api/ requests, always: the stored proof, or `absent` when none is held (the
+ *   panel requires it since slice S2);
  * - a proof in any same-origin /api/ answer is stored (a sign-in, its second step, a two-factor change, "Log in as",
  *   Return); it is deleted only by this page's own sign-out and replaced by the next sign-in, never on a 401 (a 401
  *   a planted cookie caused must not make the page send no proof);
+ * - such an answer that comes without its proof (something in front of the panel removed the header) gives a
+ *   session this page cannot use: the page ends it and the sign-in page says why (sessionProofNotDelivered);
  * - a refusal for the proof while another tab replaced it is sent once more with the new one (the panel refused it
  *   before any handler ran, so nothing runs twice); a body that cannot be sent twice (a stream, a Request's own
  *   body) is not;
- * - storage blocked (hardened browser modes): the proof lives in memory for this tab, and the sign-in page says so
- *   once. Every access to storage is inside try/catch.
+ * - storage blocked (hardened browser modes): the proof lives in memory for this tab, and the sign-in page says so on
+ *   each load: a reload, a new tab and the update page's own reload each ask for one sign-in. Every access to storage
+ *   is inside try/catch.
  * The module is on the critical boot path (scripts/check-bundle-budget.mjs), so it is kept small.
  *
  * Giriş kanıtı: panel her girişte bu sayfaya ikinci bir değer verir; yalnız bu sayfa saklar ve panelin /api/ isteklerine
@@ -33,12 +36,14 @@ const REFUSALS = ['SIGNIN_PROOF_MISMATCH', 'SIGNIN_PROOF_MISSING', 'SIGNIN_FROM_
 
 /** Set while a sign-in's answer came without its proof (something on the way removed the header). */
 const LOST = KEY + '.not-delivered';
+/** The answers that give this browser a new session: a sign-in, its second step, "Log in as", Return, the three
+ * two-factor changes (cmd/panel issueSessionCookie). Pinned against the panel's own list by tests. */
+const SESSION = /^\/api\/v1\/(auth\/(login(\/totp)?|unimpersonate|2fa\/(setup|enable|disable))|users\/\d+\/impersonate)$/;
 
 let memory: string | null = null;
 let lostInMemory = false;
 let blocked = false;
 let told = false;
-let toldLost = false;
 
 // Writes the proof (null deletes it), or with `lost` the mark that the proof was not delivered. Only a stored proof
 // clears that mark (a sign-out keeps it). Storage that cannot be written holds nothing for this tab from then on.
@@ -58,9 +63,10 @@ function keep(value: string | null, lost = false): void {
 }
 
 /**
- * True while the last sign-in's answer came without its proof (a proxy or a security program in front of the panel
- * that drops unknown headers). The page then sends no header, as the release before this one, instead of `absent`
- * (which the panel refuses: the person would sign in again for ever). Cleared as soon as a proof is stored.
+ * True while the last answer that gave this browser a session came without its proof (a proxy or a security program
+ * in front of the panel that drops unknown headers). The panel requires the proof (slice S2), so that session cannot
+ * be used from here: the page ended it and the sign-in page says why on every load, instead of signing in for ever.
+ * Cleared as soon as a proof is stored.
  */
 export function sessionProofNotDelivered(): boolean {
     if (!blocked) {
@@ -104,13 +110,6 @@ export function takeSessionProofStorageNotice(): boolean {
     return tell;
 }
 
-/** For the sign-in page: true the first time it asks while the proof was not delivered, false after that (said once). */
-export function takeSessionProofNotDeliveredNotice(): boolean {
-    const tell = !toldLost && sessionProofNotDelivered();
-    toldLost ||= tell;
-    return tell;
-}
-
 /** `send` with the proof added to this page's own /api/ requests. */
 export function withSessionProof(send: typeof fetch): typeof fetch {
     return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -124,8 +123,7 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
         const request = input instanceof Request ? input : null;
         const proofed = (proof: string | null): RequestInit => {
             const headers = new Headers(init?.headers ?? request?.headers);
-            // No proof because the last sign-in's answer came without one: no header at all (sessionProofNotDelivered).
-            if (proof || !sessionProofNotDelivered()) headers.set(HEADER, proof ?? 'absent');
+            headers.set(HEADER, proof ?? 'absent');
             return { ...init, headers };
         };
         // A copy to send once more; none when the body cannot be sent twice.
@@ -140,12 +138,18 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
             if (proof && FORM.test(proof) && (!answer.url || new URL(answer.url).origin === location.origin)) keep(proof);
         };
         take(response);
-        // A sign-in (or its second step) that gave a session and no proof: something on the way removed the header.
-        // The old proof is dropped and the page sends no header until a proof arrives, instead of signing in for ever.
-        if (/^\/api\/v1\/auth\/login(\/totp)?$/.test(address.pathname) && response.ok && !FORM.test(response.headers.get(HEADER) ?? '')) {
-            // A body that cannot be read is no session for this page either (api.login fails on it): nothing to mark.
-            const session = await response.clone().json().then(body => !!body && body.totp_required !== true, () => false);
-            if (session) keep(null, true);
+        // An answer that gave a session and no proof: something on the way removed the header. The panel refuses every
+        // request of that session from this browser, so the page ends it at once (the sign-out needs no proof) and the
+        // sign-in page says why (sessionProofNotDelivered), instead of signing in for ever. A sign-in's own answer is
+        // returned as it is (its first read then lands on the sign-in page with no error line); any other is refused.
+        if (SESSION.test(address.pathname) && response.ok && !FORM.test(response.headers.get(HEADER) ?? '')) {
+            // A sign-in's first step that asks for the code gives no session; a body that cannot be read is none either.
+            const login = address.pathname.includes('/login');
+            if (!login || await response.clone().json().then(body => !!body && body.totp_required !== true, () => false)) {
+                keep(null, true);
+                await send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } }).catch(() => null);
+                if (!login) return new Response(null, { status: 401 });
+            }
         }
         const now = storedSessionProof();
         if (spare && now !== sent && response.status === 401 && !init?.signal?.aborted) {

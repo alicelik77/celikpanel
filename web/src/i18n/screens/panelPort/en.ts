@@ -22,7 +22,7 @@ export const enPanelPortScreens = {
     'panelPort.label.then': 'What happens next:',
     'panelPort.trial.head': 'The panel now answers on port {to} too',
     'panelPort.trial.who': 'You, in a new browser tab.',
-    'panelPort.trial.next': 'Open the new address, sign in if asked, and press “Keep port {to}” there.',
+    'panelPort.trial.next': 'Open the new address and sign in there: the browser keeps the panel’s sign-in key for each port, so the new port asks once, and this tab then asks once too. Then press “Keep port {to}” there.',
     'panelPort.trial.then': 'Port {from} then closes. If nobody confirms within about {minutes} minutes, the panel stays on port {from} and port {to} closes again.',
     'panelPort.trial.here.head': 'You reached the panel on the new port {to}',
     'panelPort.trial.here.body': 'Keep it, and port {from} closes. Update your bookmarks afterwards.',

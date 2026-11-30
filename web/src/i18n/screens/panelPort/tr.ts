@@ -18,7 +18,7 @@ export const trPanelPortScreens: Record<PanelPortScreenKey, string> = {
     'panelPort.label.then': 'Sonra ne olur:',
     'panelPort.trial.head': 'Panel artık {to} portunda da yanıt veriyor',
     'panelPort.trial.who': 'Siz, yeni bir tarayıcı sekmesinde.',
-    'panelPort.trial.next': 'Yeni adresi açın, istenirse oturum açın ve orada “{to} portunu koru”ya basın.',
+    'panelPort.trial.next': 'Yeni adresi açın ve orada oturum açın: tarayıcı panelin giriş anahtarını her port için ayrı tutar; bu yüzden yeni port bir kez giriş ister, bu sekme de sonra bir kez ister. Ardından orada “{to} portunu koru”ya basın.',
     'panelPort.trial.then': 'Ardından {from} portu kapanır. Yaklaşık {minutes} dakika içinde kimse onaylamazsa panel {from} portunda kalır ve {to} portu yeniden kapanır.',
     'panelPort.trial.here.head': 'Panele yeni {to} portundan ulaştınız',
     'panelPort.trial.here.body': 'Koruyun; {from} portu kapanır. Sonra yer imlerinizi güncelleyin.',

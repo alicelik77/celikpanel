@@ -5,7 +5,8 @@
  *
  * Giriş formunun neden gösterildiği (Panel söylediyse): giriş sayfası bunu bildiriminde gösterir.
  */
-export type SigninRefusal = 'duplicate' | 'beforeUpdate' | 'notKept' | 'logInAsEnded' | 'proofMissing' | 'proofMismatch';
+// proofNotDelivered is the page's own reason (auth/sessionProof.ts), not a code of the Panel's.
+export type SigninRefusal = 'duplicate' | 'beforeUpdate' | 'notKept' | 'logInAsEnded' | 'proofMissing' | 'proofMismatch' | 'proofNotDelivered';
 
 const byCode = new Map<unknown, SigninRefusal>([
     ['SIGNIN_COOKIES_DUPLICATE', 'duplicate'],
