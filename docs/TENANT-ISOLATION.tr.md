@@ -640,7 +640,10 @@ korur.
   kendisi (panel portunu değiştirin), bir Node.js sitesi (o sitenin portunu yeniden kaydedin), başka
   bir program (sunucu sahibi portu boşaltır, sonra Tekrar dene; panel portu kendi içinde yeniden
   açar, sunucuda hiçbir şeyi değiştirmez). Bu, paneli, bir güncellemeyi ya da onun otomatik geri
-  dönüşünü asla durdurmaz.
+  dönüşünü asla durdurmaz. Kayıtlı portu 1924 olan bir Node.js sitesi, programı durmuşken de (sunucu
+  açılışı, kendi yeniden başlatması ya da yayını, bir çökme) portunu korur: panel her bağlanmadan önce
+  böyle bir siteyi sorar ve portu asla almaz. Panelin anlayamadığı tek durum, tanımadığı bir programın
+  1924'ü kullanması ve o anda durmuş olmasıdır.
 - **Aç**, `POST /api/v1/dbtools/<araç>/pass` ister (bir `/api/` isteğinin bütün kapıları; ekip
   üyeleri reddedilir; araç kurulu olmalıdır). Geçiş 32 rastgele bayttır, bellekte özetiyle tutulur,
   tek kullanımlıktır, 60 saniye geçerlidir; panel oturumuna, hesaba, araca ve ana makine adına
@@ -653,23 +656,56 @@ korur.
   adresine 303 ile yönlendirir. Sonraki her istek tam bir araç çerezi ve araç oturumunun yapıldığı
   oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
   yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
-  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Araç
-  kullanımı panel oturumunun kullanımı sayılır.
-- Araca giderken kapı panelin çerezlerini, araç çerezini, `Authorization` başlığını, her
-  `X-CelikPanel-*` başlığını ve istemcinin `X-Forwarded-*` ile `Forwarded` başlıklarını kaldırır;
-  `X-Forwarded-Proto: https` ve tek bir `X-Forwarded-For` koyar. Araçtan gelirken panelin adlarıyla
-  çerezleri, `Clear-Site-Data`, `X-CelikPanel-*` ve `Service-Worker-Allowed` başlıklarını kaldırır ve
-  kendi kuralını ekler (ikinci bir `Content-Security-Policy`, çerçeve ve form yalnız araçların
+  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Yalnız
+  kişinin yaptığı araç kullanımı panel oturumunun kullanımı sayılır (bir değişiklik ya da kendi açtığı
+  bir sayfa: `Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`); kendiliğinden yenilenen ya da
+  yoklayan bir araç sayfası kabul edilir ama oturumun boşta kalıp kapanmasını engellemez. Aynı sitenin
+  başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
+  geçişi kabul edilir; yol temizliğinin değiştireceği ya da kodlanmış nokta, eğik çizgi veya ters eğik
+  çizgi taşıyan bir yol, araca hiçbir şey ulaşmadan reddedilir (404).
+- Kapıdan hiçbir çerez geçmez. Araca giderken kapı tarayıcının bütün `Cookie` başlığını,
+  `Authorization` başlığını, her `X-CelikPanel-*` başlığını ve istemcinin `X-Forwarded-*` ile
+  `Forwarded` başlıklarını kaldırır; `X-Forwarded-Proto: https` ve tek bir `X-Forwarded-For` koyar;
+  araç yalnız kendi kavanozunun çerezlerini alır. Araçtan hiçbir `Set-Cookie` tarayıcıya ulaşmaz: her
+  biri panelin o panel oturumu ve o araç için bellekte tuttuğu bir kavanoza girer (`dbtool_jar.go`;
+  Path RFC 6265'in verdiği gibi, `Max-Age=0`, geçmiş bir `Expires` ya da boş değerle silme uygulanır;
+  kavanoz başına en çok 32 çerez ve 16 KiB, önce en eski çerez gider, 4 KiB'tan büyük çerez tutulmaz;
+  toplam en çok 1000 kavanoz, önce en uzun süredir kullanılmayan gider; hiçbir zaman günlüğe
+  yazılmaz). Aç'a yeniden basmak aynı kavanozu bulur. Kavanoz, panel oturumu nasıl biterse bitsin
+  onunla biter (çıkış, parola ya da iki adımlı giriş değişikliği, "Farklı giriş yap" ve Dönüş, 24
+  saatlik son, boşta kalma), araç kaldırılınca ve panel süreciyle biter. Araçtan gelirken kapı ayrıca
+  `Clear-Site-Data`, `X-CelikPanel-*` ve `Service-Worker-Allowed` başlıklarını kaldırır ve kendi
+  kuralını ekler (ikinci bir `Content-Security-Policy`, çerçeve ve form yalnız araçların
   kökeninden, `X-Frame-Options: SAMEORIGIN`, COOP ve CORP `same-origin`, `nosniff`, `no-referrer`,
   HSTS). Orada `/api/` 404, başka bir ana makine adı 421'dir; araç oturumu olmayan her istek,
   araçların nereden açılacağını söyleyen tek küçük sayfayı alır.
 - Panelin kendi portunda `/dbtool/`, hiçbir çerez okumadan Veritabanları sayfasına yönlendirir;
   panelin sayfaları `Cross-Origin-Opener-Policy: same-origin` taşır.
 - İki araç da kurulu olduğu sürece CelikPanel'in güvenlik duvarından TCP 1924 ister. Daha önce aracı
-  olan sunucu, panelin açılışından en az üç dakika sonra, sunucu sakinken, duvar açıksa ve 1924
-  uygulanmamışsa bir kez eşitlenir; başarısızlık Portu aç düğmeli bir Şu anki sorunlar satırıdır.
+  olan sunucu, panelin açılışından en az üç dakika sonra, sunucu sakinken, duvar açıksa, 1924
+  uygulanmamışsa ve duvardaki geri kalan her şey CelikPanel'in kendi kurallarıysa bir kez eşitlenir;
+  böylece eşitleme yalnız o portu değiştirir. Bu kurulum başına en çok bir kez olur (`panel_settings`
+  satırı `dbtools.firewall_opened`); ondan sonra eksik bir 1924'ü açmak sahibin işidir. Başka bir fark
+  olduğunda, o bir kezden sonra ya da başarısızlıkta Şu anki sorunlar'da Portu aç düğmeli tek bir
+  satır çıkar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı).
   Duvar kapalıysa hiçbir şeye dokunulmaz; kart portu kişinin tarayıcısından denetler (yanıt veriyor,
   vermiyor, denetlenemedi). 1924 panel portu ve Node.js sitesi portu olarak reddedilir.
+
+**Yazılanlar.** Şema değişmez. Güvenlik duvarı adımı 1924'ü kendiliğinden açtığında (ya da onu ilk
+kez uygulanmış bulduğunda) tek bir `panel_settings` satırı, `dbtools.firewall_opened`; kapının Şu
+anki sorunlar türlerinin (`dbtools_port_*`, `dbtools_firewall`) mevcut `monitoring_alerts` satırları
+ve uyarı postaları; bir araç isteği yukarıda tanımlandığı gibi panel oturumunun kullanımı olduğunda
+`sessions.last_seen_at`. Geçişler, araç oturumları ve araçların çerez kavanozları yalnız bellekte
+yaşar.
+
+**1924 numaralı porttaki bir Node.js sitesi.** Panel Node.js sitelerine 3001'den yukarı (3001-3999)
+port verir, 1924'ü asla vermez; ve 20 Kasım 2026 güvenlik sürümünden beri adı verilen bir port da bu aralıkta olmalıdır;
+bir site 1924'ü ancak sahibinin ondan önceki seçimiyle tutar. Bu sürümden sonra böyle bir sitenin
+programı portunu korur (kapı onu asla almaz); site 1924'teyken web sunucusu yapılandırması ve
+sınırları artık yeniden yazılamaz (yeniden yazma ya da sınırlarının içine taşıma reddedilir ve siteyi
+olduğu gibi bırakır); Şu anki sorunlar ve araç kartı onu adıyla söyler. Sahibi sitenin Node.js
+ayarlarını yeniden kaydederek onu taşır: site 3001-3999 arasından boş bir port alır, programı o portu
+dinlemelidir ve Tekrar dene araçları açar.
 
 **Kalanlar.**
 
@@ -679,12 +715,26 @@ korur.
   Panelde iş yapamaz: panelin deposu başka bir kökenindir, aynı siteden `/api/` istekleri
   reddedilir, POST istekleri köken denetimine takılır, paneli çerçeveleyemez ve panelin penceresi
   ondan kesiktir (opener, COOP).
-- Panelin ana makine adındaki bir web sitesi ya da hizmet araç çerezini ve panel çerezini alır.
-  Onlarla açık bir araç oturumunu yalnız kişinin kendi ağ adresinden (ortak NAT ya da VPN çıkışı)
-  ve boşta kalıp kapanana dek kullanabilir; giriş kanıtı zorunlu olana dek (dilim S2) yalnız panel
-  çereziyle geçiş de alabilir. **O ana makine adı hâlâ yalnız paneli sunmalıdır.**
-- Araçların `127.0.0.1:8306` üzerindeki yerel sunucusuna her yerel hesap hâlâ ulaşabilir (dilim C
-  onu özel bir sokete taşır); phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (kart büyük içe
-  aktarmaları panelin kendi İçe aktar düğmesine gönderir).
+- Panelin ana makine adındaki bir web sitesi ya da hizmet araç çerezini ve panel çerezini alır
+  (çerezler porta göre değil ana makine adına göre gider). Açık bir araç oturumu onlara yalnız
+  kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64) yanıt verir ve orada kapı
+  böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Yalnız panel
+  çerezi, giriş kanıtı zorunlu olana dek (dilim S2), her yerden bütün panel oturumudur; onunla bir
+  geçiş ve dolayısıyla kişinin açık araç girişi de alınır; S2'den sonra tek başına işe yaramaz. **O ana
+  makine adı hâlâ yalnız paneli sunmalıdır.**
+- Bu dilimin düzeltme turunda kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
+  site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
+  saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
+  da `Domain=` ile kardeş bir addan) yerleştiremez.
+- Araçların yerel sunucusu özel bir sokete taşınana dek (dilim C) kalan: o, barındırılan bir sitenin
+  programı dahil her yerel hesap için `127.0.0.1:8306` üzerinde ulaşılabilir kalır. Canlı bir araç
+  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir program alpha.152'de sahip olduğundan
+  fazlasına sahip değildir: araçların giriş sayfaları, paketlerin kendi dosyaları ve onların araçların
+  kendi hesaplarıyla çalışan PHP'si; yalnız zaten elinde olan veritabanı bilgileriyle giriş yapar.
+  phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (kart büyük içe aktarmaları panelin kendi İçe
+  aktar düğmesine gönderir).
+- Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
+  bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
+  okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
 - Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
   aracı yeniden açar.

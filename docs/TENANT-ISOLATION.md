@@ -757,7 +757,12 @@ and a tool's content sat on the panel's origin.
   1924 (change the panel port), a Node.js site on 1924 (save that site's
   port again), another program (the server owner frees it, then Try again,
   which binds again inside the panel and changes nothing on the server). It
-  never stops the panel, an update or its automatic return.
+  never stops the panel, an update or its automatic return. A Node.js site
+  whose recorded port is 1924 keeps it even while its program is stopped (a
+  server start, its own restart or deploy, a crash): the panel asks for such
+  a site before every bind and never takes the port. What the panel cannot
+  detect is a program it does not know about that uses 1924 and is stopped
+  at that moment.
 - **Open** asks `POST /api/v1/dbtools/<tool>/pass` (every gate of an `/api/`
   request; team members refused; the tool must be installed). The pass is 32
   random bytes, kept hashed in memory, single use, valid 60 seconds, bound
@@ -773,13 +778,30 @@ and a tool's content sat on the panel's origin.
   session the tools session was made for, the client address of the
   redemption (IPv6 by /64), and passes the full admission again: a revoked,
   idle, suspended, unlicensed or refused session, an ended "Log in as" or a
-  removed tool closes the tool at the next request. Tool use counts as use
-  of the panel session.
-- Towards the tool the door removes the panel's cookies, the tools cookie,
-  `Authorization`, every `X-CelikPanel-*` header and the client's
-  `X-Forwarded-*` and `Forwarded`, and sets `X-Forwarded-Proto: https` and
-  one `X-Forwarded-For`. From the tool it removes cookies under the panel's
-  names, `Clear-Site-Data`, `X-CelikPanel-*` and `Service-Worker-Allowed`,
+  removed tool closes the tool at the next request. Only tool use the person
+  made counts as use of the panel session (a change, or a page they opened
+  themselves: `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`); a tool
+  page that refreshes or polls by itself is admitted but does not keep the
+  session from going idle. From another origin of the same site (a sibling
+  host name, another port of this one) only a top-level navigation is
+  taken; a path that path cleaning would change, or that carries an encoded
+  dot, slash or backslash, is refused (404) before anything reaches a
+  tool.
+- No cookie crosses the door. Towards the tool the door drops the browser's
+  whole `Cookie` header, `Authorization`, every `X-CelikPanel-*` header and
+  the client's `X-Forwarded-*` and `Forwarded`, and sets
+  `X-Forwarded-Proto: https` and one `X-Forwarded-For`; the tool receives
+  only the cookies of its jar. From the tool no `Set-Cookie` reaches the
+  browser: each goes into a jar the panel keeps in memory for that panel
+  session and that tool (`dbtool_jar.go`; Path as RFC 6265 gives it, a
+  deletion by `Max-Age=0`, a past `Expires` or an empty value honoured;
+  at most 32 cookies and 16 KiB per jar, the oldest cookie going first, a
+  cookie above 4 KiB not kept, and 1000 jars in all, the least recently used
+  going first; never logged). Pressing Open again finds the same jar. A jar
+  ends with its panel session however it ends (sign-out, password or
+  two-step change, "Log in as" and Return, the 24-hour end, idle), when the
+  tool is removed, and with the panel process. From the tool the door also
+  removes `Clear-Site-Data`, `X-CelikPanel-*` and `Service-Worker-Allowed`,
   and adds its own policy (a second `Content-Security-Policy`, frames and
   forms only from the tools' origin, `X-Frame-Options: SAMEORIGIN`, COOP and
   CORP `same-origin`, `nosniff`, `no-referrer`, HSTS). `/api/` there is 404,
@@ -790,11 +812,35 @@ and a tool's content sat on the panel's origin.
   same-origin`.
 - Both tools ask CelikPanel's firewall for TCP 1924 while one is installed.
   A server that had a tool before gets one sync at least three minutes after
-  the panel's start, on a quiet server, when the firewall is on and 1924 is
-  not applied; a failure is a Problems now line with Open the port. With the
+  the panel's start, on a quiet server, when the firewall is on, 1924 is not
+  applied and everything else in the firewall is CelikPanel's own rules, so
+  the sync changes that one port; it happens at most once per installation
+  (the `panel_settings` row `dbtools.firewall_opened`), and from then on a
+  missing 1924 is the owner's to open. When anything else differs, or after
+  that once, or on a failure, Problems now has one line with Open the port
+  (the same firewall update an install makes). With the
   firewall off nothing is touched; the card checks the port from the
   person's browser (answers, does not answer, could not be checked). Port
   1924 is refused as a panel port and as a Node.js site's port.
+
+**What is written.** No schema change. One `panel_settings` row,
+`dbtools.firewall_opened`, when the firewall step opens 1924 by itself (or
+first finds it applied); the existing `monitoring_alerts` rows and alert
+mail of the door's Problems now kinds (`dbtools_port_*`,
+`dbtools_firewall`); and `sessions.last_seen_at` when a tool request is use
+of the panel session as defined above. Passes, tools sessions and the
+tools' cookie jars live in memory only.
+
+**A Node.js site on port 1924.** The panel assigns Node.js sites ports
+from 3001 upwards (3001 to 3999), never 1924, and since the security release of 20 November 2026
+a named port must lie in that range, so a site holds 1924 only by its
+owner's choice before then. From this release on, such a site's program
+keeps its port (the door never takes it); its web server configuration and
+its limits can no longer be rewritten while it is on 1924 (a rewrite or a
+move into its limits is refused and leaves the site as it was), and both
+Problems now and the tools card name it. The owner moves it by saving the
+site's Node.js settings again: it gets a free port from 3001 to 3999, its
+program must then listen on that port, and Try again opens the tools.
 
 **What stays.**
 
@@ -806,14 +852,30 @@ and a tool's content sat on the panel's origin.
   refused, its POSTs fail the origin check, it cannot frame the panel, and
   the panel's window is cut from it (opener, COOP).
 - A website or service on the panel's host name receives the tools cookie
-  and the panel cookie. With them it can use an open tools session only from
-  the person's own network address (a shared NAT or VPN exit) until it idles
-  out; and until the sign-in proof is required (slice S2) it can mint a pass
-  with the panel cookie alone. **That host name should still serve the panel
-  alone.**
-- The tools' local server on `127.0.0.1:8306` is still reachable by every
-  local account (slice C moves it to a private socket); uploads through
-  phpMyAdmin stay limited to 1 MiB (the card sends larger imports to the
-  panel's own Import).
+  and the panel cookie (cookies go by host name, not by port). An open tools
+  session answers them only from the person's own network address (the same
+  NAT, a VPN exit, the same IPv6 /64), and there the door gives such a
+  request the person's open tool sign-in; from elsewhere the tools cookie is
+  refused. The panel cookie alone, until the sign-in proof is required
+  (slice S2), is the whole panel session from anywhere, and with it a pass
+  and so the person's open tool sign-in too; after S2 it is useless alone.
+  **That host name should still serve the panel alone.**
+- Closed by this slice's fix round: a tool's own cookies never reach the
+  browser, so such a site can no longer read a live tool sign-in and replay
+  it to the tools' local server, nor plant a tool session of its own (from
+  the panel's host name or, with `Domain=`, from a sibling host name) so
+  that the person types into the attacker's database sign-in.
+- Left until the tools' local server moves to a private socket (slice C):
+  it stays reachable on `127.0.0.1:8306` by every local account, a program
+  of a hosted site included. Without a cookie of a live tool session (which
+  no longer leaves the panel) such a program has only what it had in
+  alpha.152: the tools' sign-in pages, the packages' own files and their
+  PHP under the tools' own accounts; it signs in only with database
+  credentials it already holds. Uploads through phpMyAdmin stay limited to
+  1 MiB (the card sends larger imports to the panel's own Import).
+- A page on another origin of the same site can still send the person, as a
+  top-level navigation (a link, a form's GET, a window it opens), to an
+  address of an open tool; it cannot read the answer, and what such a
+  request may change rests on the tools' own tokens.
 - Passes and tools sessions live in memory only: a panel restart ends them,
   and the person opens the tool again.

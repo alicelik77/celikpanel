@@ -8834,8 +8834,10 @@ bağlantıyı tutar.
   giriş kanıtı testleri değişmeden geçer). Araçların kapısı
   (`dbtool_gate.go`) onu `/dbtool/<araç>/` yolları için giriş kanıtı
   olmadan kullanır (bir sayfa geçişi kanıt taşımaz; yerini tek kullanımlık
-  geçiş ve araç kaydının panel oturumuna bağlılığı alır) ve her araç
-  isteğini oturumun kullanımı sayar. Geçiş (`POST
+  geçiş ve araç kaydının panel oturumuna bağlılığı alır) ve bir araç
+  isteğini yalnız kişi yaptığında oturumun kullanımı sayar (bir değişiklik
+  ya da tarayıcının kullanıcı işaretiyle üst düzey bir sayfa geçişi;
+  düzeltme turu 1). Geçiş (`POST
   /api/v1/dbtools/<araç>/pass`, `dbtool_pass.go`) bir `/api/` isteğinin
   bütün kapılarından geçer; ekip üyeleri orada reddedilir. Dinleyici
   (`dbtool_listener.go`) kendi işleyicisi ve panelin TLS yapılandırmasıyla
@@ -8847,29 +8849,46 @@ bağlantıyı tutar.
   doğrulamadan önce). 1924 numaralı port ayrılmıştır
   (`internal/panellisten`: panel portu ve Node.js sitesi portu olarak
   reddedilir; panel ve Agent'ın bir sitenin portuna uyguladığı ortak kural
-  tarafından); iki aracın katalog girdisi de güvenlik duvarından TCP 1924
-  ister.
+  tarafından); kayıtlı portu 1924 olan bir Node.js sitesi portunu korur,
+  her bağlanmadan önce sorulur (panelin tanımadığı, 1924'ü kullanan ve o
+  anda durmuş bir program anlaşılamaz); iki aracın katalog girdisi de
+  güvenlik duvarından TCP 1924 ister.
 - **Ne yapar.** phpMyAdmin ve phpPgAdmin panelden kendi kökenlerinde
   (`https://<ana-makine>:1924`), kendi sayfa kurallarıyla açılır; panelin
   kökeninde artık hiçbir araç içeriği sunulmaz. Her araç isteği panel
   girişi, lisans, askı ve rolle yeniden kabul edilir.
 - **Ne yapmaz.** Giriş kanıtı hâlâ zorunlu değildir (dilim S2): o zamana dek
-  panelin ana makine adındaki bir hizmetin okuduğu çerez geçiş de alabilir.
+  panelin ana makine adındaki bir hizmetin okuduğu panel çerezi her yerden
+  bütün panel oturumudur; onunla bir geçiş ve kişinin açık araç girişi de
+  alınır. Araç çerezi ve panel çerezi birlikte açık bir araç oturumuna yalnız
+  kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64)
+  ulaşır. Bir aracın kendi çerezleri panelin belleğinde kalır (düzeltme turu
+  1): böyle bir hizmet artık bir araç girişini okuyamaz ya da yerleştiremez.
   Araçların yerel sunucusu hâlâ her yerel hesap için `127.0.0.1:8306`'yı
-  dinler ve phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (dilim C).
-  Araçların portundaki bir betik kişiyi hâlâ panelden çıkarabilir ve iki
-  araçtan birinde açık olan veritabanı girişiyle iş yapabilir. **O ana
-  makine adı yalnız paneli sunmalıdır.**
-- **Şema / sürüm geçişi.** Yok. Bu dilim hiçbir şey yazmaz: geçişler ve
-  araç oturumları panelin belleğinde yaşar (yeniden başlatma onları
-  bitirir); Şu anki sorunlar satırları hesaplanır; güvenlik duvarı adımı
-  mevcut eşitlemeyi (`syncFirewallLocked`, bir Agent güvenlik duvarı işi)
-  her açılışta en çok bir kez, açılıştan en az üç dakika sonra, sunucu
-  sakinken (yeni kabul edilmiş güncelleme, panel ya da Agent değişikliği,
-  makine kilidi ya da paket yöneticisi yokken) ve yalnız duvar açık, bir
-  araç kurulu ve 1924 uygulanmamışken kullanır.
-  `--check-startup-readiness` bunların hepsinden önce döner: hiçbir şeye
-  bağlanmaz, hiçbir şey yazmaz.
+  dinler; canlı bir araç oturumunun çerezi olmadan yerel bir program
+  alpha.152'de sahip olduğundan fazlasına sahip değildir; phpMyAdmin'den
+  yüklemeler 1 MiB ile sınırlı kalır (dilim C). Aynı sitenin başka bir
+  kökenindeki bir sayfa kişiyi hâlâ sayfa geçişiyle bir araca gönderebilir
+  (yanıtı okuyamaz). Araçların portundaki bir betik kişiyi hâlâ panelden
+  çıkarabilir ve iki araçtan birinde açık olan veritabanı girişiyle iş
+  yapabilir. **O ana makine adı yalnız paneli sunmalıdır.**
+- **Şema / sürüm geçişi.** Şema değişmez. Yazılanlar: güvenlik duvarı adımı
+  1924'ü kendiliğinden içeri aldığında ya da onu ilk kez uygulanmış
+  bulduğunda tek bir `panel_settings` satırı, `dbtools.firewall_opened`
+  (`auth.signin_proof_since` gibi, yalnız gerçek açılışın adımı tarafından
+  yazılır); kapının Şu anki sorunlar türlerinin mevcut `monitoring_alerts`
+  satırları ve uyarı postaları; bir araç isteği panel oturumunun kullanımı
+  olduğunda `sessions.last_seen_at`. Geçişler, araç oturumları ve araçların
+  çerez kavanozları panelin belleğinde yaşar (yeniden başlatma onları
+  bitirir). Güvenlik duvarı adımı mevcut eşitlemeyi (`syncFirewallLocked`,
+  bir Agent güvenlik duvarı işi) kurulum başına en çok bir kez, bir
+  açılıştan en az üç dakika sonra, sunucu sakinken (yeni kabul edilmiş
+  güncelleme, panel ya da Agent değişikliği, makine kilidi ya da paket
+  yöneticisi yokken) ve yalnız duvar açık, bir araç kurulu, 1924
+  uygulanmamış ve uygulanan küme başka yönden CelikPanel'in kendisininken
+  (böylece yalnız o portu değiştirir) kullanır. Daha eski bir sürüm satırı
+  yok sayar. `--check-startup-readiness` bunların hepsinden önce döner:
+  hiçbir şeye bağlanmaz, hiçbir şey yazmaz.
 - **Kurtarma.** Yeni panel başlamadan önce geri dönen bir güncelleme bu
   dilimden hiçbir şey bırakmaz (dinleyici ve güvenlik duvarı adımı yalnız
   gerçek açılıştan sonra vardır). Panel kapalıyken "ileriye tamamlanmış"
@@ -8880,10 +8899,11 @@ bağlantıyı tutar.
   (önceki gibi görüntülenmez) ve 1924'ü yeniden port olarak kabul eder;
   1924, o sürümün bir sonraki güvenlik duvarı eşitlemesi kaldırana dek
   CelikPanel'in duvarında açık kalabilir ve orayı hiçbir şey dinlemez.
-- **Kanıt.** `cmd/panel/dbtool_gate_test.go` ve `dbtool_listener_test.go`
-  (`TestDBTools*`), güncellenen rota matrisi ve vekil testi ile
-  `web/tests/dbtools-door-b1.test.mjs`; laboratuvar adımları çekme
-  isteğinde.
+- **Kanıt.** `cmd/panel/dbtool_gate_test.go`, `dbtool_listener_test.go`,
+  `dbtool_fixround1_test.go`, `dbtool_jar_test.go` ve
+  `dbtool_firewall_once_test.go` (`TestDBTools*`), güncellenen rota matrisi
+  ve vekil testi ile `web/tests/dbtools-door-b1.test.mjs`; laboratuvar
+  adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalışması yok. Kanıt henüz zorunlu değil (S2);
   araçların yerel sunucusunun özel sokete taşınması ve büyük yüklemeler
   (C). **Hiçbir P0 maddesi kapanmaz.**

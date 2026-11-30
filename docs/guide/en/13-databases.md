@@ -34,7 +34,7 @@ What belongs to the server is not on this page. An administrator turns connectio
 
 **Database web tools** in the domain's **Databases** section has **Open phpMyAdmin** (MariaDB) or **Open phpPgAdmin** (PostgreSQL). The tool opens in a window of its own, at the panel's address on its own port (1924): the button makes a one-time pass that is valid for a minute and works only in this browser, signed in to the panel. While the tool is open, your panel sign-in, the licence, a suspension and your role are checked again at every request; when your panel session ends, the tool closes too. The tool's window works only from the network address it was opened from. Sign in with the database user and its password; you see only your own databases.
 
-If the browser blocks the new window, a link valid for a minute appears under the button. Import files above 1 MB with the database's own **Import** in the panel. The box can also check whether port 1924 answers from this browser; if it does not, TCP 1924 must be let in at the provider's firewall.
+If the browser blocks the new window, a link valid for a minute appears under the button. Import files above 1 MB with the database's own **Import** in the panel. The box checks by itself whether port 1924 answers from this browser. If it does not, either a firewall in front of the server closes it (the server's owner lets TCP 1924 in there) or this browser has not yet accepted the panel's certificate for that port (open the address the box links once and accept it).
 
 If the button says to install the tool from **Components**, the administrator installs it. If the box says port 1924 is not free (the panel itself, a Node.js site or another program uses it), it says there, and in **Problems now**, what to do.
 

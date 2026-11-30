@@ -456,6 +456,18 @@ func dbToolsNameCovered(name string, names []string) bool {
 }
 
 // dbToolsHostKnown: the host name is the panel's.
+//
+// Beside the certificate's names it accepts the host of a live pass or tools
+// session: a pass is made for the host name the panel's own page was opened
+// at (dbtool_pass.go), and that name need not be one the certificate names
+// (an IP address the panel answers at with a certificate for its host name,
+// or a name the certificate's callback did not give at the door's start), so
+// the door must answer the pass's own redemption under it. A name minted
+// that way reaches only the door's static page for anybody but the panel
+// session that minted the pass: redeeming the pass and every tool request
+// need that session's own panel cookie, which a browser sends only to the
+// host name it was set for, and a tools session answers only under the host
+// it was made for. The behaviour is left as it is (fix round 1, point 9d).
 func (p *Panel) dbToolsHostKnown(name string, now time.Time) bool {
 	if name == "" {
 		return false
