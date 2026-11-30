@@ -310,6 +310,13 @@ bununla çelişirse bu değişiklik geçerlidir.
    Bir soruşturma (bankanın, henüz itiraz yokken bir ödeme hakkında soru sorması; bizden para
    çıkmamıştır) kimseyi dondurmaz, bir dondurmayı sürdürmez ve işletmecinin kaldırmasında
    tutulmaz: işletmecinin konusu olarak kalır; gerçek bir itiraza dönüştüğünde o itiraz dondurur.
+   Donukken üye ayrıca lisans oluşturamaz (deneme de başlatamaz), bir lisansı sunucusundan
+   ayıramaz ve anahtarını değiştiremez (dondurma sırasında değişen bir anahtar, kaldırmadan
+   sonra panelin kendiliğinden açılmasını engellerdi); ödeme sağlayıcısında açık kalmış bir
+   ödeme sayfası, dondurma işlemi tamamlandıktan sonra orada kapatılır (her günlük çalışmada
+   yeniden denenir); yine de gelen bir ödeme her ödeme gibi kaydedilip yılı eklenir ve
+   işletmeciye gösterilir; dondurmayı kaldırmak ya da iade etmek onun kararıdır (PR #361,
+   altıncı tur).
 2. **İtirazın sonu.** Üyenin açık itirazı kalmadığında: hiçbiri kaybedilmediyse (kazanıldı,
    geri çekildi, lehimize kapandı) sistemin yaptığı dondurma kendiliğinden kalkar; tamamı ya
    da bir kısmı kaybedildiyse üye donuk kalır ve kaybedilen ödemenin geri alınması eskisi gibi

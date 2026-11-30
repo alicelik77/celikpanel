@@ -348,7 +348,10 @@ type Fact struct {
 
 // Dispute is one dispute of a payment (CelikPanel, fifth round): the provider's id, its status
 // (Stripe: warning_needs_response, warning_under_review, warning_closed, needs_response,
-// under_review, won, lost, prevented) and its disputed amount in the payment's currency.
+// under_review, appeal_needs_response, appeal_under_review, won, lost, prevented --
+// docs.stripe.com/api/disputes/object, read 30 November 2026; the two appeal statuses are open
+// disputes: they freeze a member and keep a freeze) and its disputed amount in the payment's
+// currency.
 type Dispute struct {
 	ID          string
 	Status      string

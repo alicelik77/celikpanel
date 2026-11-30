@@ -222,9 +222,13 @@ func (p *page) home(b *strings.Builder) {
 	if p.store.frozen() {
 		b.WriteString(p.frozenNotice())
 	}
-	if p.store != nil && p.store.charged {
+	switch {
+	case p.store.frozen():
+		// No licence is created while frozen (sixth round, 6a): the button is left out and the frozen
+		// notice above says so (seventh round, 4c).
+	case p.store != nil && p.store.charged:
 		p.chargedSummary(b)
-	} else {
+	default:
 		b.WriteString(`<section class="member-summary"><div><h2>CelikPanel</h2><p>` + p.t("Şu an ücretsiz. Oluşturulduğu tarihten itibaren bir yıl geçerli.", "Currently free. Valid for one year from creation.") + `</p></div>`)
 		p.formStart(b, "issue")
 		b.WriteString(`<button type="submit">` + p.t("Ücretsiz lisans oluştur", "Create a free license") + `</button></form></section>` + "\n")
@@ -271,14 +275,18 @@ func (p *page) home(b *strings.Builder) {
 		} else {
 			b.WriteString(`<span>` + p.t("Bu eski lisansın anahtarı görüntülenemiyor.", "This older license key cannot be displayed.") + `</span>`)
 		}
-		if nullTruthy(l.ServerID.Valid, l.ServerID.String) {
+		// Release and replace key are refused while frozen (sixth round, 6a): left out, as Buy and Renew
+		// are; the frozen notice says so (seventh round, 4c).
+		if nullTruthy(l.ServerID.Valid, l.ServerID.String) && !p.store.frozen() {
 			b.WriteString(`<a href="?action=release&amp;id=` + htmlEscape(l.ID) + `">` + p.t("Sunucu / IP değiştir", "Change server / IP") + `</a>`)
 		}
 		replace := p.t("Yeni anahtar oluştur", "Create replacement key")
 		if l.KeyAvailable != 0 {
 			replace = p.t("Anahtarı değiştir", "Replace key")
 		}
-		b.WriteString(`<a href="?action=rotate&amp;id=` + htmlEscape(l.ID) + `">` + replace + `</a>`)
+		if !p.store.frozen() {
+			b.WriteString(`<a href="?action=rotate&amp;id=` + htmlEscape(l.ID) + `">` + replace + `</a>`)
+		}
 		if expires && l.Expires.Int64 <= p.now+30*86400 && !(p.store != nil && p.store.charged) && !p.store.frozen() {
 			b.WriteString(`<a href="?action=renew&amp;id=` + htmlEscape(l.ID) + `">` + p.t("Ücretsiz yenile", "Renew for free") + `</a>`)
 		}

@@ -982,8 +982,11 @@ func (s *Service) Unfreeze(actor, reason string, member int64) error {
 			return errors.New("membership: this member is not frozen")
 		}
 		now := s.Now()
+		// An inquiry is never held (sixth round, 1), also one an earlier head of this branch wrote into
+		// the freeze's list: its status is read now (seventh round, 4a).
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO store_freeze_holds(member_id,provider,dispute_id,freeze_id,at,actor) "+
-			"SELECT ?,provider,dispute_id,?,?,? FROM (SELECT provider,dispute_id FROM store_freeze_disputes WHERE freeze_id=? "+
+			"SELECT ?,provider,dispute_id,?,?,? FROM (SELECT fd.provider,fd.dispute_id FROM store_freeze_disputes fd JOIN store_disputes d ON d.provider=fd.provider AND d.dispute_id=fd.dispute_id "+
+			"WHERE fd.freeze_id=? AND substr(d.status,1,8)<>'warning_' "+
 			"UNION SELECT d.provider,d.dispute_id FROM store_disputes d WHERE d.member_id=? AND "+freezingOpen+")",
 			member, f.ID, now, actor, f.ID, member); err != nil {
 			return err

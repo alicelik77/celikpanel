@@ -705,11 +705,11 @@ func TestTheFrozenMembersPages(t *testing.T) {
 	site.dispute(t, "evt_fix5_pages_open", "charge.dispute.created", open)
 	words := map[string]struct{ why, common, act, card, state string }{
 		"en": {"Your account is frozen because your bank reported a dispute on one of your payments.",
-			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed, and nothing can be bought or renewed. The servers and everything they host (sites, mail, DNS) keep running.",
+			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed; nothing can be bought or renewed, and no license can be created, released from its server or given a new key. The servers and everything they host (sites, mail, DNS) keep running.",
 			"You can withdraw the dispute at your bank, or write to us through the contact route in the website's Support section. <a href=\"/#destek\">Support</a>",
 			"Frozen with your account: this license cannot be used for now; the server and its sites, mail and DNS keep running.", ">Frozen</span>"},
 		"tr": {"Bankanız ödemelerinizden biri için itiraz bildirdiği için hesabınız donduruldu.",
-			"Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır, satın alma ya da yenileme yapılamaz. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
+			"Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır; satın alma ya da yenileme yapılamaz, lisans oluşturulamaz, sunucusundan ayrılamaz ve anahtarı değiştirilemez. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
 			"İtirazı bankanızdan geri çekebilir ya da websitesinin Destek bölümündeki iletişim yolundan bize yazabilirsiniz. <a href=\"/#destek\">Destek</a>",
 			"Hesabınızla birlikte donduruldu: bu lisans şu an kullanılamaz; sunucu, siteler, e-posta ve DNS çalışmaya devam eder.", ">Donduruldu</span>"},
 	}
@@ -717,7 +717,9 @@ func TestTheFrozenMembersPages(t *testing.T) {
 		_, _, home := site.page(http.MethodGet, "lang="+lang, nil)
 		notice := w.why + " " + w.common + " " + w.act
 		if !strings.Contains(home, notice) || strings.Count(home, w.card) != 2 || strings.Count(home, w.state) != 2 ||
-			strings.Contains(home, "action=buy") || strings.Contains(home, "action=renew") {
+			strings.Contains(home, "action=buy") || strings.Contains(home, "action=renew") ||
+			// Seventh round, 4c: nor Create licence, Change server / IP or Replace key.
+			strings.Contains(home, "action=issue") || strings.Contains(home, "action=release") || strings.Contains(home, "action=rotate") {
 			t.Fatalf("%s: the home page of a frozen member:\n%s\nwant %s", lang, home, notice)
 		}
 		_, _, order := site.page(http.MethodGet, "action=order&id="+site.order.ID+"&lang="+lang, nil)
@@ -760,7 +762,9 @@ func TestTheFrozenMembersPages(t *testing.T) {
 		}
 	}
 	ended := site.s.Now() - 86400
-	if _, err := site.s.DB().Exec("UPDATE licenses SET expires=? WHERE id=?", ended, site.second.ID); err != nil {
+	// Created before it ended (seventh round, 4b: a licence whose end is not after its creation and
+	// has no paid year is one that awaits its payment).
+	if _, err := site.s.DB().Exec("UPDATE licenses SET expires=?,created=? WHERE id=?", ended, ended-365*86400, site.second.ID); err != nil {
 		t.Fatal(err)
 	}
 	lapsed := map[string]string{

@@ -75,8 +75,10 @@ func (p *page) frozenNotice() string {
 		act = p.t("Websitesinin Destek bölümündeki iletişim yolundan bize yazın.", "Write to us through the contact route in the website's Support section.")
 	}
 	return `<p class="member-notice member-error" role="alert">` + why + " " +
-		p.t("Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır, satın alma ya da yenileme yapılamaz. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
-			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed, and nothing can be bought or renewed. The servers and everything they host (sites, mail, DNS) keep running.") +
+		// What cannot be done while frozen is said here once; those buttons are left out of the page
+		// (seventh round, 4c).
+		p.t("Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır; satın alma ya da yenileme yapılamaz, lisans oluşturulamaz, sunucusundan ayrılamaz ve anahtarı değiştirilemez. Sunucular ve barındırdıkları her şey (siteler, e-posta, DNS) çalışmaya devam eder.",
+			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed; nothing can be bought or renewed, and no license can be created, released from its server or given a new key. The servers and everything they host (sites, mail, DNS) keep running.") +
 		" " + act + ` <a href="/#destek">` + p.t("Destek", "Support") + `</a></p>` + "\n"
 }
 
@@ -148,7 +150,13 @@ func (p *page) licenceStore(b *strings.Builder, l License) {
 	}
 	if p.store.frozen() {
 		state := p.frozenState()
-		if l.Expires.Valid && l.Expires.Int64 != 0 && l.Expires.Int64 <= p.now {
+		switch {
+		case p.store.awaiting[l.ID]:
+			// A licence that awaits its first year (seventh round, 4b): lifting the freeze would not make
+			// it usable; it says what it said before the freeze, and that nothing can be bought now.
+			state = p.t("Ödeme bekleniyor: bu lisans ilk yılı ödendiğinde kullanılabilir. Hesabınız donukken satın alma yapılamaz.",
+				"Awaiting payment: this license can be used once its first year is paid. Nothing can be bought while your account is frozen.")
+		case l.Expires.Valid && l.Expires.Int64 != 0 && l.Expires.Int64 <= p.now:
 			// A licence that has ended still says so (sixth round, 3): lifting the freeze would not
 			// open its panel, so "cannot be used for now" would not be true.
 			state = p.t(day(l.Expires.Int64)+" tarihinde sona erdi. ", "Ended on "+day(l.Expires.Int64)+". ") + p.lapsedState()

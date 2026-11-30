@@ -204,6 +204,106 @@ func TestOnlyAttendKeepsAPlanFromBeingProposedAgain(t *testing.T) {
 	}
 }
 
+// 4a. The operator's unfreeze never holds an inquiry, also one an earlier head of this branch wrote
+// into the freeze's list (its status is read at the unfreeze): once that inquiry becomes a real
+// dispute under the same id, it freezes. Before the fix the inquiry's id was held and the member was
+// never frozen for it.
+func TestAnUnfreezeNeverHoldsAnInquiryFromAnEarlierHead(t *testing.T) {
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix7_hold_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	site.dispute(t, "evt_fix7_hold_inquiry", "charge.dispute.updated", openDispute(t, site.session, "needs_response", ""), openDispute(t, site.session, "warning_needs_response", sixthInquiry))
+	f := must(site.s.MemberFreeze(site.member))
+	if f == nil {
+		t.Fatal("not frozen")
+	}
+	// What an earlier head wrote: the inquiry among the disputes the freeze answers.
+	if _, err := site.s.DB().Exec("INSERT INTO store_freeze_disputes(freeze_id,provider,dispute_id) VALUES(?,?,?) ON CONFLICT DO NOTHING", f.ID, "stripe", sixthInquiry); err != nil {
+		t.Fatal(err)
+	}
+	if err := site.s.Unfreeze("operator:test", "spoke with the customer", site.member); err != nil {
+		t.Fatal(err)
+	}
+	var held int
+	if err := site.s.DB().QueryRow("SELECT COUNT(*) FROM store_freeze_holds WHERE dispute_id=?", sixthInquiry).Scan(&held); err != nil || held != 0 {
+		t.Fatalf("the inquiry is held: %d %v", held, err)
+	}
+	site.dispute(t, "evt_fix7_hold_real", "charge.dispute.updated", openDispute(t, site.session, "needs_response", ""), openDispute(t, site.session, "needs_response", sixthInquiry))
+	if by := site.frozenBy(t); by != "system" {
+		t.Fatalf("the inquiry became a dispute after the unfreeze: frozen by %q", by)
+	}
+}
+
+// 4d. The appeal statuses (Stripe: appeal_needs_response, appeal_under_review) are open disputes:
+// first seen, they freeze (Go: freezes); while one is open, another order's won dispute does not
+// lift the freeze (SQL: freezingOpen); it is lifted when the appeal is won.
+func TestTheAppealStatusesFreezeAndKeepAFreeze(t *testing.T) {
+	for _, status := range []string{"appeal_needs_response", "appeal_under_review"} {
+		t.Run(status, func(t *testing.T) {
+			if !freezes(status) {
+				t.Fatalf("freezes(%q) is false", status)
+			}
+			site := newFifthSite(t)
+			session2, _ := site.paidThroughThePage()
+			site.dispute(t, "evt_fix7_appeal_seen", "charge.dispute.updated", openDispute(t, site.session, status, ""))
+			if f := must(site.s.MemberFreeze(site.member)); f == nil || f.ByOperator || f.Open != 1 {
+				t.Fatalf("an appeal first seen: %+v", f)
+			}
+			won := func(session, id string) map[string]any {
+				return disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) {
+					o["status"] = "won"
+					if id != "" {
+						o["id"] = id
+					}
+				})
+			}
+			site.disputeOn(t, session2, "evt_fix7_appeal_other_open", "charge.dispute.created", openDispute(t, session2, "needs_response", sixthOther))
+			site.disputeOn(t, session2, "evt_fix7_appeal_other_won", "charge.dispute.closed", won(session2, sixthOther))
+			if by := site.frozenBy(t); by != "system" {
+				t.Fatalf("another order's dispute won while the appeal is open: frozen by %q", by)
+			}
+			site.dispute(t, "evt_fix7_appeal_won", "charge.dispute.closed", won(site.session, ""))
+			if by := site.frozenBy(t); by != "" {
+				t.Fatalf("the appeal won: frozen by %q", by)
+			}
+		})
+	}
+}
+
+// 4b, 4c. A frozen member's page: a licence that awaits its payment says what it said before the
+// freeze and that nothing can be bought while frozen (not "Ended on" its creation day, not "cannot be
+// used for now"); the buttons a frozen member cannot use -- Create licence, Change server / IP,
+// Replace key, Buy, Renew -- are left out and the frozen notice says so, EN and TR. Before the fix the
+// awaiting licence read "Ended on ..." and Create, Change server and Replace key were offered.
+func TestAFrozenMembersPageOffersNothingItRefuses(t *testing.T) {
+	site := newFifthSite(t)
+	site.at(site.s.Now() + 60) // not the same click as the site's own licences
+	awaiting, trial, err := site.s.IssueCharged(site.member, ChargingTest)
+	if err == nil && trial { // the account's trial first; the next licence awaits its payment
+		site.at(site.s.Now() + 60)
+		awaiting, trial, err = site.s.IssueCharged(site.member, ChargingTest)
+	}
+	if err != nil || trial || awaiting.ID == "" || !must(site.s.AwaitingPayment(awaiting.ID)) {
+		t.Fatalf("no licence awaiting its payment: %v %v", err, trial)
+	}
+	site.dispute(t, "evt_fix7_page_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	for lang, w := range map[string]struct{ awaiting, notice string }{
+		"en": {"Awaiting payment: this license can be used once its first year is paid. Nothing can be bought while your account is frozen.",
+			"While it is frozen, your licenses cannot be used: the panel on their servers stays closed; nothing can be bought or renewed, and no license can be created, released from its server or given a new key."},
+		"tr": {"Ödeme bekleniyor: bu lisans ilk yılı ödendiğinde kullanılabilir. Hesabınız donukken satın alma yapılamaz.",
+			"Hesap donukken lisanslarınız kullanılamaz: sunucularındaki panel kapalı kalır; satın alma ya da yenileme yapılamaz, lisans oluşturulamaz, sunucusundan ayrılamaz ve anahtarı değiştirilemez."},
+	} {
+		_, _, home := site.page(http.MethodGet, "lang="+lang, nil)
+		if !strings.Contains(home, w.awaiting) || !strings.Contains(home, w.notice) {
+			t.Fatalf("%s: a frozen member's home page:\n%s", lang, home)
+		}
+		for _, offered := range []string{"action=issue", "action=release", "action=rotate", "action=buy", "action=renew", "Ended on " + day(site.s.Now()), day(site.s.Now()) + " tarihinde sona erdi"} {
+			if strings.Contains(home, offered) {
+				t.Fatalf("%s: a frozen member's home page offers %q:\n%s", lang, offered, home)
+			}
+		}
+	}
+}
+
 // 1. A lost notification of the late win is still learnt: the order whose dispute the store knows as
 // lost, on a frozen member, stays in the daily question while the freeze is open. Before the fix a
 // refunded order with a lost dispute was never asked about again, and the member stayed frozen.

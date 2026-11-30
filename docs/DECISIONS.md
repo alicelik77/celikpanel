@@ -317,7 +317,13 @@ an earlier line of this record disagrees, this amendment prevails.
    unreadable notification, an unconfirmed order, a dispute whose amount cannot be read).
    An inquiry (the bank asking about a payment before any dispute; no money has left us)
    freezes nobody, keeps no freeze and is not held by an unfreeze: it stays the operator's
-   matter, and once it becomes a real dispute, that dispute freezes.
+   matter, and once it becomes a real dispute, that dispute freezes. While frozen, the member
+   also cannot create a licence (nor start a trial), release one from its server or replace
+   its key (a key replaced during a freeze would keep the panel from opening by itself after
+   the lift); a checkout already open at the provider is ended there after the freezing
+   transaction has committed (and again by every daily run); a payment that still arrives is
+   recorded and granted as any payment and shown to the operator, who decides whether to lift
+   the freeze or refund it (PR #361, sixth round).
 2. **The end of the dispute.** When no dispute of the member is open any more: none lost
    (won, withdrawn, closed in our favour) -- the freeze the system made is lifted by itself;
    lost in full or in part -- the member stays frozen, and the lost payment's reversal is

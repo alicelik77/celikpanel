@@ -101,7 +101,13 @@ or changed. Line references are to `main` at `1f1d80672`.*
 >   `invalid_license`, the explicit rejections today's panels already persist (their screens
 >   close until a licence is entered again; hosted services keep running; entering a licence
 >   and the panel's own updates stay possible) -- and no checkout, quote or free renewal starts
->   (`account_frozen`). Nothing of the licences changes (dates, binding, generation, rows): a
+>   (`account_frozen`). No licence is created (nor a trial started), released from its server
+>   or given a new key while frozen (`account_frozen_licences`; a key replaced during a freeze
+>   would keep the panel from opening by itself after the lift); a checkout already open at the
+>   provider is ended there after the freezing transaction has committed (`EndFrozenCheckouts`,
+>   repeated by every daily run); a payment that still arrives is recorded and granted as any
+>   payment and shown to the operator (`paid_while_frozen`: lift the freeze or refund it, his
+>   decision) (sixth round, 6). Nothing of the licences changes (dates, binding, generation, rows): a
 >   freeze is not a revocation, so after it is lifted the panel's next check with the token it
 >   holds gets its receipt and the panel opens by itself. One audit row and one operator
 >   matter (`account_frozen`) per freeze. A thin or unreadable notification, an unconfirmed
