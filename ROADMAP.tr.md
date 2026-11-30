@@ -98,6 +98,27 @@ bu bölümde öyle yazılır.
   konulmuş bir çerez ikisinde de hiçbir şey yazılmadan reddedildi, belgeli
   iki istisna notların söylediği gibi davrandı
   ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.152.tr.md)).
+- **Aday:** v0.1.0-alpha.153 (satır 76), bir güvenlik sürümü
+  (`release/v0.1.0-alpha.153` dalından açılan sürüm PR'ı, PR #383'ü
+  birleştirir; güvenlik şeridi A2, dilim B1). phpMyAdmin ve phpPgAdmin kendi
+  kapılarında, panelin ana makine adının 1924 numaralı portunda açılır:
+  panel sürecinin ikinci bir dinleyicisi, yalnız açılış kapısından sonra
+  açılır; tek kullanımlık bir geçişle girilir (60 sn, tek kullanım, panel
+  oturumuna, hesaba, araca ve ana makine adına bağlı); her araç isteği
+  `admitSessionCookie` üzerinden yeniden kabul edilir (`requireAuth`'un
+  satır içinde yaptığı kabul; panelin portunda değişmedi); geçişin
+  kullanıldığı istemci adresi gerekir; kapıdan hiçbir çerez geçmez
+  (araçların kendi çerezleri bellekte, oturum başına bir kavanozda).
+  Panelin kökeninde artık hiçbir araç içeriği sunulmaz (`/dbtool/` orada
+  Veritabanları'na yönlendirir); araçlar orada hiç düzgün görüntülenmemişti.
+  1924 bir portun yeni seçildiği yerde reddedilir; onu tutan bir Node.js
+  sitesi onu korur. Bir güvenlik duvarı adımı TCP 1924'ü kurulum başına bir
+  kez, açılıştan en az üç dakika sonra, yalnız CelikPanel'in kurallarından
+  başka bir fark yoksa içeri alır. Şema değişikliği yok (81 kalır; tek ayar
+  satırı, `dbtools.firewall_opened`). Panelin ana makine adındaki bir web
+  sitesi ya da hizmet panelin ve araçların çerezlerini hâlâ alır: o ana
+  makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: açık
+  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.153.tr.md)).
 - **Sahibin 23 Kasım 2026'da ürünle ilgili kararları:** herkese açık site ve
   sürüm notları ürünün ne olduğunu ve ne yaptığını söyler, iç soruları ya da
   süreci asla söylemez, ürünün sınırlarını sade sözlerle yazar; lisans
@@ -628,6 +649,51 @@ betiğe (veritabanı araçları dahil) karşı koruma yok. Sürüm sırası 151 
 yok). Laboratuvar denetimi: 30 Kasım 2026'da bitti (sürüm notlarının "Laboratuvarda denenenler"
 bölümü); karşılaştıkları notların bilinen sınırlarındadır. Hiçbir P0 işi kapanmadı.
 
+**alpha.153 — Veritabanı araçları kendi portlarında, 1924'te açılır ve artık panelin kökeninde sunulmaz (Aday)**
+Yayımlanmış alpha.152 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.153` dalından açılan
+sürüm PR'ında PR #383 (`security/b1-dbtools-port`, güvenlik şeridi A2, dilim B1) bağımsız
+incelemelerinden ve iki düzeltme turundan sonra birleştirme commit'iyle katıldı. PR #383 yayımdan
+sonra kapatılır. Bkz. satır 76.
+1. Kapı (`cmd/panel/dbtool_listener.go`, `dbtool_gate.go`): panel sürecinin kendi işleyicisi ve
+   panelin TLS yapılandırmasıyla, panelin dinleme adresinde ve 1924 numaralı portta ikinci bir
+   `http.Server`'ı; yalnız `startupGate.Open()`'dan sonra başlar (`--check-startup-readiness`'ta
+   asla); bağlanamama, sunumun bitmesi ya da bir panik yakalanır ve gösterilir (Şu anki sorunlar
+   türleri `dbtools_port_panel`, `dbtools_port_site`, `dbtools_port_other`,
+   `dbtools_port_unchecked`, araçlar kartı), paneli asla durdurmaz; her bağlanmadan önce panel
+   1924'te kayıtlı bir Node.js sitesi olup olmadığını sorar ve varsa portu asla almaz. Orada `/api/`
+   404, başka bir ana makine adı 421, araç oturumu olmayan her şey tek bir durağan sayfadır.
+2. Geçiş (`POST /api/v1/dbtools/<araç>/pass`, `dbtool_pass.go`): bir `/api/` isteğinin her kapısı;
+   ekip üyeleri ve API belirteçleri reddedilir; araç şu anda kurulu olmalıdır; 32 rastgele bayt,
+   bellekte özetlenmiş, tek kullanımlık, 60 sn, oturum belirtecinin özetine, hesaba, araca ve ana
+   makine adına bağlı. Kullanılınca `__Host-celikpanel_dbtool` (Secure, HttpOnly, SameSite=Strict)
+   ve araca bir 303 verir.
+3. Her araç isteği: kaydın oturumuna ait bir araç çerezi ve bir panel çerezi, geçişin kullanıldığı
+   istemci adresi (IPv6'da /64), ortak kabul `admitSessionCookie` (`requireAuth`'tan değişmeden
+   taşındı; 1924'te giriş kanıtı olmadan, kullanım yalnız güvensiz bir yöntem ya da kişinin yaptığı
+   bir gezinme için sayılır), aracın hâlâ kurulu olması; yalnız temiz yollar; getirme üst verisi
+   kuralları. Kapıdan hiçbir çerez geçmez: araçların `Set-Cookie`'leri panel oturumu ve araç başına
+   bir kavanoza girer (`dbtool_jar.go`, sınırlı, hiç günlüğe yazılmaz); oturumla, aracın
+   kaldırılmasıyla ve süreçle biter. Araçların yanıtları kendi politikalarını taşır (ikinci bir CSP,
+   COOP, CORP, `frame-ancestors 'self'`); panelin sayfaları COOP'u ve kapı için `connect-src`'yi
+   kazanır.
+4. Panelin portunda `/dbtool/`, her kimlik doğrulamadan önce `/databases`'e bir 303'tür. 1924 bir
+   portun yeni seçildiği yerde reddedilir (panel portu, bir Node.js sitesinin yeni portu); var olan
+   bir sitenin işlenip işlenmeyeceğine karar veren kuralda yer almaz, bu yüzden onu tutan bir site
+   onu korur.
+5. Güvenlik duvarı adımı (`dbtool_firewall.go`): iki aracın katalog girdisi kapı onu kullanabildikçe
+   TCP 1924 ister; daha önce aracı olan bir sunucu açılıştan en az üç dakika sonra, sakin bir
+   sunucuda, yalnız güvenlik duvarı açıksa ve uygulanan kümesi 1924 olmadan CelikPanel'in istediği
+   kümeyse tek bir eşitleme alır; kurulum başına bir kez (`panel_settings` satırı
+   `dbtools.firewall_opened`); aksi halde Şu anki sorunlar `dbtools_firewall`, Portu aç ile.
+
+Hâlâ açık (bu sürümde yok): giriş kanıtı zorunlu değil (panelin ana makine adındaki bir hizmetin
+okuduğu panel çerezi tüm panel oturumudur ve onunla bir geçiş de alınır; araç ve panel çerezleri
+birlikte açık bir araca kişinin kendi ağ adresinden ulaşır); araçların `127.0.0.1:8306` üzerindeki
+yerel sunucusuna her yerel hesap ulaşır ve phpMyAdmin üzerinden yüklemeler 1 MiB'ta kalır; aynı
+sitenin başka bir kökenindeki bir sayfa kişiyi bir araca gönderebilir; getirme üst verisi göndermeyen
+bir tarayıcı. O ana makine adı yalnız panel için kullanılmalıdır. Sürüm sırası 152 → 153; şema 81
+kalır (geçiş yok). Laboratuvar denetimi: açık. Hiçbir P0 işi kapanmadı.
+
 **alpha.145'ten sonraki plan (sahip, 22 ve 23 Kasım 2026)**
 Sahip 22 Kasım'da sunucularına riskli hiçbir değişikliğin gönderilmemesini, 23 Kasım'da üründe
 bilinen güvenlik açığı olmamasını ve ilk betanın bir an önce çıkmasını istedi. Aşağıdakiler için söz
@@ -666,8 +732,11 @@ verilen bir sürüm numarası ya da tarih yoktur.
     konulmuş ya da değiştirilmiş bir çerez sayfalarda reddedilir, alpha.152'de yayımlandı (PR #381,
     sürüm PR'ı #382'ye katıldı); böyle bir hizmetin okuduğu bir çerez, kanıt zorunlu olana kadar tek başına
     çalışır — açık;
-  - veritabanı araçları, panelin ana makine adını paylaşmayan kendi kökenlerinde — tasarlandı,
-    yapılmadı;
+  - veritabanı araçları kendi kökenlerinde — panelin ana makine adının kendi portunda (1924; sahibin
+    24 Kasım 2026 kararı), panelin kökeninde araç içeriği yok ve araçların çerezleri panelde, aday
+    alpha.153'te (PR #383, sürüm PR'ına katıldı); hâlâ panelin ana makine adını paylaşırlar
+    (alpha.153 notlarındaki kalan riskler) ve araçların `127.0.0.1:8306` üzerindeki yerel sunucusuna
+    hâlâ her yerel hesap ulaşır — açık;
   - sahiplerinin haklarıyla PostgreSQL sunucu taşıması — şerit açık, planlanmadı;
   - diğer hesapların okuyabildiği posta arama dosyaları — planlanmadı;
   - yedek hedefi denemesi (birinin adına bir hedefe ulaşmak) — planlanmadı;
@@ -3030,6 +3099,7 @@ kabul işi açık kalır.
 | 73 | `v0.1.0-alpha.150` sürüm incelemesi. **Yayımlandı, 28 Kasım 2026 (sürüm commit'i `147d8971f`; ön sürüm 22:00:02Z; portal yaklaşık 22:04Z, dış denetim 27/27).** Yayımlanmış alpha.149 üzerinde düzeltmeler içeren bir güvenlik sürümü; sürüm PR'ı #376'da (`release/v0.1.0-alpha.150`) birleşti: PR #374 (`fix/a150-reboot-finalize`) ve PR #353 (`security/s4-r2b-tasks`) birleştirme commit'leriyle, ardından birleşmiş dal üzerinde kendiliğinden taşıma (D-048); her biri bağımsız incelemelerden ve düzeltme turlarından sonra. (1) Güvenlik, müşteri ayırma R2b: bir sitenin zamanlanmış görevleri sitenin diliminde SMTP engelinin altında yerel `celikcron-<id>-<n>` zamanlayıcıları olarak, tek taşıma kaydı (sürüm 3) altında günlüklü geri koyma ve geri almayla taşınır; `/etc/cron.allow`, polkit "lingering" kuralı ve `user@<uid>.service` maskeleri bir site hesabının kendi crontab'ını, "lingering"ini ve SFTP hizmet yöneticisini kapatır; sahibin kendi dosyaları korunur (D-022). (2) Güncellemeden sonra her site kendiliğinden sınırlarının içinde (sahip, 27 Kasım 2026, D-048): panelin bir işçisi, önce görevler sonra programlar, tek tek, her sürümde site başına bir kez; kapısı bir sürüm işlemi işareti varken ajanın reddidir; taşınamayan bir site Tekrar dene ile tek bir Şu anki sorunlar satırıdır; düğmeler kaldırıldı. (3) Güncelleme, bekleyen tamamlanması ve bekleyen dönüşü sunucunun yeniden başlatılmasından sonra biter (`service-states.boot-id`; gerçek bir açılışın güvenlik duvarı geri yüklemesi kabul edilir, başka hiçbir şey). (4) Güncelleme sayfası, bir reddin başlığı, bir veritabanı silmenin yanıtı ve taşımanın sözcüğü için düzeltmeler. Sürüm sırası 149 → 150; şema 81 kalır (geçiş yok). Laboratuvar denemesi 28 Kasım 2026'da bitti (etiketler 161 ile 174 arası, sonuncusu baş `262bae383`, Debian 13 ve Ubuntu 24.04, ikisi de programları ve zamanlanmış görevleri sınırlarının dışında çalışan sitelerle alpha.149'dan başladı): güncellemeler yaklaşık bir ile bir buçuk dakika sürdü ve hiçbir sitenin programını yeniden başlatmadı; taşımalar güncellenen panel açıldıktan yaklaşık beş dakika sonra, tek tek ve yaklaşık 20 sn arayla başladı, çalışan her program bir kez yeniden başlatıldı ve birkaç saniye içinde geri geldi, ikinci bir güncelleme hiçbir şeyi taşımadı; bir taşıma sırasında basılan güncelleme nedenini bir saniye içinde gösterdi; zamanlanmış görevler güncellemeler boyunca, ajan bir saatten uzun süre durmuşken ve panel ile ajanı durmuşken her dakika çalıştı, hiçbiri kaçmadı ve hiçbiri iki kez çalışmadı; başarısız bir güncelleme basıştan yaklaşık 80 ile 90 sn sonra, öldürülen bir güncelleyici öldürülmesinden yaklaşık yarım dakika sonra kendiliğinden geri döndü (denenmeyenler ve bilinen sınırlar: sürüm notları). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.150.tr.md). | Yayımlandı |
 | 74 | `v0.1.0-alpha.151` sürüm incelemesi. **Yayımlandı, 29 Kasım 2026 (sürüm commit'i `361442b77`; ön sürüm 09:37:01Z; portal yaklaşık 09:41Z, dış denetim 27/27).** Yayımlanmış alpha.150 üzerinde bir kesinti ve güvenlik düzeltmesi, güncelleme sayfasında iki düzeltmeyle; `release/v0.1.0-alpha.151` dalından açılan sürüm PR'ı #379'da PR #378 (`fix/a151-boot-cycle`) bağımsız incelemesinden ve düzeltme turundan sonra birleştirme commit'iyle katıldı. (1) Uzak veritabanı süzgecinin koruma zamanlayıcısı (alpha.129 ile alpha.150 arası) varsayılan bağımlılıklarını koruyordu ve systemd-networkd üzerinde cloud-init kullanan bulut görüntülerinde açılışta bir sıralama döngüsü kuruyordu (alpha.150 laboratuvarı): sunucu "açılıyor" durumunda kalıyor ya da süzgecin kendi başlatması atlanıyordu (portlar 30 saniyeye kadar süzgeçsiz); zamanlayıcıda artık `DefaultDependencies=no` var, ajan CelikPanel'in önceki metnini güncelleme artık geri dönemeyecek duruma gelince kendiliğinden değiştirir (tek dosya, tek `daemon-reload`, hiçbir şey yeniden başlatılmaz), yapamadıkça yeniden dener ve yöneticiye söyler; sahibin değiştirdiği ya da maskelediği bir zamanlayıcı korunur (D-022), ne ekleneceğini söyleyen tek bir satırla. (2) Yarı açılmış bir sunucuda güncelleme denetimi ve başlatması, atlanan birim ve komutla `PANEL_UPDATE_HOST_STARTING` yanıtını verir. (3) Güncelleme sayfası geri döndürülen bir güncellemede durur (laboratuvar D13); geri döndürülen bir istek artık başarılı olarak yeniden yazılmaz (laboratuvar D14). Sürüm sırası 150 → 151; şema 81 kalır (geçiş yok). Zaten yarı açılmış bir sunucuda sahibin çıkış yolunu laboratuvar Debian 13'te doğruladı (Ubuntu 24.04'te hiçbir yeniden başlatma "açılıyor" durumunda kalmadı). Açık: yarı açılmış bir sunucuda bir güncellemeden vazgeçme önerisi (sahibin kararı). Laboratuvar denemesi 29 Kasım 2026'da bitti (yaklaşık 05.45 ile 07.35 UTC arası, Debian 13 ve Ubuntu 24.04; denenenler, denenmeyenler ve bilinen sınırlar: sürüm notlarının "Laboratuvarda denenenler" ve "Bilinen sınırlar" bölümleri). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.151.tr.md). | Yayımlandı |
 | 75 | `v0.1.0-alpha.152` sürüm incelemesi. **Yayımlandı, 30 Kasım 2026 (sürüm commit'i `09874d636`; ön sürüm 19:01:08Z; portal yaklaşık 19:04Z, dış denetim 27/27).** Yayımlanmış alpha.151 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.152` dalından açılan sürüm PR'ı #382'de PR #381 (`security/s1-signin-proof`, güvenlik şeridi A2, dilim S1) bağımsız incelemesinden ve düzeltme turundan sonra birleştirme commit'iyle katıldı. Panel her yeni girişe ikinci bir değer, giriş kanıtını verir (`X-CelikPanel-Session-Proof`; oturum belirtecinin `secret.key`'den türetilen bir anahtarla HMAC'i; hiçbir şey saklanmaz, yedeklenecek yeni bir şey yoktur), yalnız çereze yeni bir oturum belirteci girdiğinde; "Farklı giriş yap" ve Hesabıma dön yalnız oturumunun kanıtını taşıyan bir isteğe. Sayfa onu kökeninin deposunda tutar ve `/api/` istekleriyle gönderir; `requireAuth` onu, varsa, hiçbir şey yazılmadan önce denetler: panelin tam ana makine adındaki bir web sitesinin ya da hizmetin koyduğu ya da değiştirdiği bir çerez reddedilir (401 `SIGNIN_PROOF_MISMATCH` / `SIGNIN_PROOF_MISSING`, hiçbir şey yazılmaz); tek istisna 24 saatliktir: güncellemeden önceki oturumların, sayfası kanıt tutmayan bir tarayıcıya konulması. Başlıksız bir istek hâlâ geçer (kanıt henüz zorunlu değil); bu yüzden böyle bir hizmetin okuduğu bir çerez hâlâ çalışır: o ana makine adı yalnız panel için kullanılmalıdır. Yanıtı başlıksız gelen bir giriş, bir bildirimle, eskisi gibi çalışır. Sürüm sırası 151 → 152; şema 81 kalır (geçiş yok; tek ayar satırı `auth.signin_proof_since`). Laboratuvar denetimi (tek tur, 30 Kasım 2026 UTC yaklaşık 15:50–17:10, bir Debian 13 ve bir Ubuntu 24.04 laboratuvar sunucusu, ikisi de alpha.151 durumundan panelin kendi sayfasıyla güncellendi): ağır kusur yok. İki güncelleme de kendiliğinden bitti (94 sn ve 102 sn; bu sürümün iki derlemesi arasındaki ikinci güncelleme 74 sn ve 76 sn), kimsenin girişi kapanmadı, ayar satırı gerçek açılışta bir kez yazıldı; girişten sonra sayfanın her isteği başlığı taşıdı (85/85, 58/58); giriş yapmış yöneticinin tarayıcısına konulan müşteri çerezi ikisinde de reddedildi (neden ve ana makine adı gösterildi, müşterinin hesabında hiçbir şey yapılmadı ve kaydedilmedi, tek girişle dönüldü); reddedilen istekler hiçbir şey yazmadı (başlıksız karşılaştırma isteği yazdı); 24 saatlik istisna bir kez üretildi ve başlığı çıkaran bir vekil sunucu denendi (giriş ilk denemede, o tarayıcı yalnız eskisi kadar korunuyor), ikisi de notların söylediği gibi; laboratuvar sitesinin okuduğu çerez başlıksız çalıştı, "Farklı giriş yap" ve dönüş ona kanıt vermedi; güncellemeden eski bir bayi girişinden "Farklı giriş yap" hiçbir şey oluşturulmadan reddedildi; iki adımlı giriş değişiklikleri, parola değişikliği, silinmiş site verileri, gizli pencere, iki sekme ve iki tarayıcı anlatıldığı gibi; başarısız olacak biçimde hazırlanmış bir güncelleme ayar satırı yazılmadan kendiliğinden alpha.151'e döndü. Denenmeyenler: başka bir panel portu (laboratuvar çifti bağlı), tarayıcının saklama alanını engelleyen kendi kipi, sayfanın tek yeniden denemesi ve çıkış istisnasının boşta kalma saati (yalnız testler), Chromium dışındaki tarayıcılar. Bulunanlar, hiçbiri bu sürümde güvenlik ya da veri kaybı değil, notların bilinen sınırlarında: çıkarılmış başlık uyarısı her giriş sayfasında görünmüyor; güncellemeden önceki bir sayfadan başlatılan "Farklı giriş yap" sayfa yeniden yüklenince uymayan sözlerle bir kez giriş istiyor; çerez yığını nedeni söylemeden giriş istiyor; site verileri tümüyle engellenmiş bir tarayıcı paneli açmıyor (alpha.151'de de böyleydi). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.152.tr.md). | Yayımlandı |
+| 76 | `v0.1.0-alpha.153` sürüm incelemesi. **Aday.** Yayımlanmış alpha.152 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.153` dalından açılan sürüm PR'ında PR #383 (`security/b1-dbtools-port`, güvenlik şeridi A2, dilim B1) bağımsız incelemelerinden ve iki düzeltme turundan sonra birleştirme commit'iyle katıldı. phpMyAdmin ve phpPgAdmin kendi kapılarında, panelin ana makine adının 1924 numaralı portunda açılır (panel sürecinin ikinci bir dinleyicisi, açılış kapısından sonra; bağlanamama paneli asla durdurmaz ve tek bir eylemle gösterilir); tek kullanımlık bir geçişle girilir (60 sn, tek kullanım, panel oturumuna, hesaba, araca ve ana makine adına bağlı); her araç isteği ortak kabul `admitSessionCookie` üzerinden yeniden kabul edilir (panelin portunda değişmedi), geçişin kullanıldığı istemci adresinden; kapıdan hiçbir çerez geçmez (araçların çerezleri bellekte, panel oturumu ve araç başına bir kavanozda); boşta kalma saatini yalnız kişinin yaptığı kullanım ilerletir. Panelin kökeninde araç içeriği yok (`/dbtool/` Veritabanları'na yönlendirir; araçlar orada hiç düzgün görüntülenmemişti). 1924 bir portun yeni seçildiği yerde reddedilir; onu tutan bir Node.js sitesi onu ve sahip olduğu her şeyi korur; 1924'teki panelin kendisi, bir site ya da başka bir program araçları kapalı tutar ve Şu anki sorunlar kimin işlem yapacağını söyler. Bir güvenlik duvarı adımı TCP 1924'ü kurulum başına bir kez, açılıştan en az üç dakika sonra, yalnız CelikPanel'in kurallarından başka bir fark yoksa içeri alır (`dbtools.firewall_opened`); aksi halde Portu aç. Sürüm sırası 152 → 153; şema 81 kalır (geçiş yok; tek ayar satırı). Hâlâ açık: giriş kanıtı zorunlu değil (okunmuş bir panel çerezi tüm oturumdur ve bir geçiş alır), araçların yerel sunucusuna her yerel hesap ulaşır, 1 MiB yüklemeler, aynı siteden bir araca gezinme; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: açık. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.153.tr.md). | Aday |
 
 **Açık iş (alpha.95, 17 Ekim 2026): her bileşen için kurulu paket sürümünü okumak.** Bileşen taraması bir sürümü yalnız PHP-FPM ve Node.js için doldurur (çalışma ortamı örneklerinden). Agent'ın birim başına ikili yoklaması bir paket sürümü değildir, birkaç birim için güvenilmezdir ve birimi olmayan araçları kapsamaz; bu yüzden Bileşenler satırları sürümü yalnız bilindiği yerde söyler. Gerçek yanıt yeni bir Agent RPC'si ya da genişletilmiş `dpkg`/`pacman` sorguları ister; henüz hiçbir sürümün parçası değildir ([D-034 değişikliği](docs/DECISIONS.tr.md)). **Güncelleme 2026-10-21: v0.1.0-alpha.97 adayı için kaynakta uygulandı** ([D-036](docs/DECISIONS.tr.md)): bileşen taraması başına paket veritabanının salt-okur bir Agent sorgusu, Bileşenler satırlarında ve her bileşen sayfasında gösterilir; bilinmeyen, bilinmeyen olarak kalır. **Hâlâ açık:** hiçbir kurulu sunucuda ölçülmedi; açık iş ancak sahip Boston ve Frankfurt'ta gerçek sürümleri gördüğünde kapanır. **Güncelleme 2026-10-22: Boston ölçüldü.** Sahibin ekran görüntüsü, Boston'un alpha.97'de olduğunu ve Bileşenler'de gerçek sürümlerin göründüğünü gösterir (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): D-036'nın kurulu bir sunucudaki ilk ölçümü. **Bundan sonra hâlâ açık:** Frankfurt'un alpha.97 durumu bildirilmedi, bu yüzden açık iş kapanmaz; tek bir sunucunun tek bir ekran görüntüsü de her bileşenin, meşgul bir paket yöneticisinin ya da korunan bir okumanın denetimi değildir. **Güncelleme 22 Ekim 2026 (alpha.98):** sahip Frankfurt'un alpha.98'de olduğunu bildirdi, ama Bileşenler'deki sürümlerini bildirmedi; bu yüzden açık iş açık kalır. **Güncelleme 22 Ekim 2026 (alpha.100; alpha.101 adayıyla kaydedildi):** sahibin Frankfurt ekranı Bileşenler'de paket sürümlerini gösterdi; phpMyAdmin'in kısa biçimi "5.2.2-really…" okunuyordu, çünkü Debian'daki bir "really" sürümü gerçekte dağıtılan sürüme kısaltılmıyordu. Bu, v0.1.0-alpha.101 adayı için kaynakta düzeltildi ([D-036 notu](docs/DECISIONS.tr.md)). Açık iş açık kalır: düzeltilmiş kısa biçim henüz hiçbir kurulu sunucuda görülmedi.
 

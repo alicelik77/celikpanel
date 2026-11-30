@@ -48,6 +48,24 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.153" aria-labelledby="h-v0.1.0-alpha.153">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.153">v0.1.0-alpha.153</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.153</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">phpMyAdmin and phpPgAdmin are no longer served under the panel’s own address: they open in a window of their own on port 1924 of the panel’s host name, every request of a tool is checked against the panel sign-in, and the tools’ own sign-in cookies never reach the browser.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-42">CP-2026-42</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The database tools work when opened from a domain’s Databases page, for administrators, resellers and customers; before, the panel’s own page rules kept them from working.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-41">CP-2026-41</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">TCP port 1924 must reach the server: CelikPanel’s own firewall lets it in by itself once, where that changes nothing else in it; a firewall in front of the server is opened by the server’s owner.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A website or service on the panel’s own host name receives the panel’s cookie and the tools’ cookie, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.153.md">Full release notes of v0.1.0-alpha.153</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.152" aria-labelledby="h-v0.1.0-alpha.152">
 <header><span class="num">2026-11-30</span><h2 id="h-v0.1.0-alpha.152">v0.1.0-alpha.152</h2></header>
 <div>
