@@ -240,6 +240,38 @@ func TestDBToolsDoorNeverTakesASitesPort(t *testing.T) {
 	}
 }
 
+// Fix round 1, point 7: once the panel is stopping, nothing binds the door
+// again - a pass request or Try again during the stop finds it stopped.
+func TestDBToolsDoorStaysStoppedWhileThePanelStops(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	bound := 0
+	swapDBToolsListener(t, func(string) (net.Listener, error) {
+		bound++
+		return net.Listen("tcp", "127.0.0.1:0")
+	}, func(server *http.Server, listener net.Listener) error { return server.ServeTLS(listener, "", "") })
+	f := newDoorFixture(t)
+	l := &f.panel.dbTools.listener
+	l.started, l.state, l.names = false, "", nil
+	f.panel.startDBToolsDoor(doorTLSConfig(t), true)
+	if view := f.panel.dbToolsListenerView(); bound != 1 || view.State != dbToolsStateListening {
+		t.Fatalf("the start: bound %d times, %+v", bound, view)
+	}
+	f.panel.closeDBToolsDoor(context.Background())
+	deadline := time.Now().Add(5 * time.Second)
+	for f.panel.dbToolsListenerView().State == dbToolsStateListening && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	// A pass request and Try again during the stop.
+	l.tried = time.Time{}
+	if recorder, _ := f.mint(t, doorAdminID, "phpmyadmin"); bound != 1 || recorder.Code == http.StatusOK {
+		t.Fatalf("a pass request while stopping: bound %d times, %d", bound, recorder.Code)
+	}
+	l.tried = time.Time{}
+	if view := f.panel.bindDBToolsDoor(); bound != 1 || view.State == dbToolsStateListening {
+		t.Fatalf("Try again while stopping: bound %d times, %+v", bound, view)
+	}
+}
+
 // The door opens only in the real start, after the startup gate opened;
 // --check-startup-readiness returns long before (it binds nothing and writes
 // nothing), and nothing else starts the door or its firewall step.

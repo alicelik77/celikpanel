@@ -56,6 +56,9 @@ type dbToolsListenerState struct {
 	started bool
 	off     bool
 	binding bool
+	// stopping: the panel is stopping (closeDBToolsDoor); a stopping door
+	// stays stopped, whatever asks it to bind again.
+	stopping bool
 	server  *http.Server
 	config  *tls.Config
 	names   []string
@@ -143,7 +146,7 @@ func (p *Panel) bindDBToolsDoor() (view dbToolsListenerView) {
 	}()
 	l := &p.dbTools.listener
 	l.mu.Lock()
-	if !l.started || l.off || l.binding || l.state == dbToolsStateListening {
+	if !l.started || l.off || l.stopping || l.binding || l.state == dbToolsStateListening {
 		l.mu.Unlock()
 		return p.dbToolsListenerView()
 	}
@@ -188,6 +191,13 @@ func (p *Panel) bindDBToolsDoor() (view dbToolsListenerView) {
 	server.TLSConfig = config
 	server.ErrorLog = log.New(io.Discard, "", 0)
 	l.mu.Lock()
+	if l.stopping {
+		// The panel began to stop while this bind ran: the port is let go
+		// at once and nothing serves.
+		l.mu.Unlock()
+		_ = listener.Close()
+		return p.dbToolsListenerView()
+	}
 	l.server, l.state, l.cause, l.site, l.since = server, dbToolsStateListening, "", "", time.Now()
 	l.mu.Unlock()
 	log.Printf("[dbtools] the database tools' door listens on %s", address)
@@ -243,10 +253,13 @@ func (p *Panel) recordDBToolsEnded(server *http.Server, err error) {
 	l.state, l.cause, l.site, l.since = dbToolsStateConflict, dbToolsCauseOther, "", time.Now()
 }
 
-// closeDBToolsDoor closes the door at the panel's stop.
+// closeDBToolsDoor closes the door at the panel's stop. From then on nothing
+// binds it again (a pass request or Try again during the stop finds it
+// stopping): the next start of the panel opens it.
 func (p *Panel) closeDBToolsDoor(ctx context.Context) {
 	l := &p.dbTools.listener
 	l.mu.Lock()
+	l.stopping = true
 	server := l.server
 	l.mu.Unlock()
 	if server != nil {
