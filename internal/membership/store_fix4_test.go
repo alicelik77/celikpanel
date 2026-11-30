@@ -153,8 +153,10 @@ func TestAnOpenDisputeIsNeverHiddenBehindALostOne(t *testing.T) {
 			t.Fatalf("D2 lost for the rest (D2 first %v): %+v, the full reversal: %+v", d2First, got, control)
 		}
 	}
-	// Lost for part, and another won: as before -- the partial matter only, "lost" stored, and not
-	// asked about once the recheck window is over.
+	// Lost for part, and another won: as before -- the partial matter only, "lost" stored. Since the
+	// sixth round a dispute first seen lost freezes the member, and since the seventh (1) an order with
+	// a lost dispute is asked about daily while its member is frozen, so that a later win is learnt;
+	// once the freeze is lifted it is not asked about after the recheck window.
 	site := newStoreSite(t, "test", "test")
 	session, order := site.paidThroughThePage()
 	d1 := disputeObject(t, "dispute-list-lost.json", session, func(o map[string]any) { o["amount"] = 5000 })
@@ -167,6 +169,12 @@ func TestAnOpenDisputeIsNeverHiddenBehindALostOne(t *testing.T) {
 		t.Fatalf("lost for part, another won: %q", m)
 	}
 	site.at(late(site))
+	if !due(site, order.ID) {
+		t.Fatal("lost for part, another won, the member frozen: not asked about daily")
+	}
+	if err := site.s.Unfreeze("operator:test", "looked at it", site.member); err != nil {
+		t.Fatal(err)
+	}
 	if due(site, order.ID) {
 		t.Fatal("lost for part, another won: still asked about after the recheck window")
 	}

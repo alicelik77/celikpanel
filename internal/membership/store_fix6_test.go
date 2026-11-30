@@ -303,10 +303,18 @@ func TestTheDailyListComesBeforeTheDueOrders(t *testing.T) {
 func TestAFailedLookupLeavesTheListUnread(t *testing.T) {
 	site := newFifthSite(t)
 	reconcile := site.oldDispute(t)
+	// The lookup fails (a view without the provider column in the table's place); the daily question's
+	// own reading of the disputes (seventh round, 1) still works.
 	if _, err := site.s.DB().Exec("ALTER TABLE store_disputes RENAME TO store_disputes_away"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := site.s.DB().Exec("CREATE VIEW store_disputes AS SELECT order_id,member_id,status,dispute_id FROM store_disputes_away"); err != nil {
+		t.Fatal(err)
+	}
 	r := reconcile()
+	if _, err := site.s.DB().Exec("DROP VIEW store_disputes"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := site.s.DB().Exec("ALTER TABLE store_disputes_away RENAME TO store_disputes"); err != nil {
 		t.Fatal(err)
 	}
