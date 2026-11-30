@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.152.md)
 
+> **Yayımlandı**, 30 Kasım 2026 (UTC): sürüm commit'i `09874d636`, GitHub ön sürümü 19:01:08Z, indirme portalı yaklaşık 19:04Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: panelin kendi ana makine adındaki başka bir web
 sitesinin ya da hizmetin tarayıcıya koyduğu ya da değiştirdiği bir giriş
 çerezi artık bir kişiyi başka bir hesaba sokmaz.** Başka bir şey eklenmedi.

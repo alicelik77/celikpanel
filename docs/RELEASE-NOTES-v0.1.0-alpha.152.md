@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.152.tr.md)
 
+> **Published** on 2026-11-30 (UTC): release commit `09874d636`, GitHub pre-release at 19:01:08Z, download portal at about 19:04Z (public check 27/27).
+
 **A security release: a sign-in cookie that another website or service on
 the panel's own host name planted or replaced no longer puts a person into
 another account.** Nothing else is added. The panel's database layout does
