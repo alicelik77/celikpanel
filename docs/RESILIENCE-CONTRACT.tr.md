@@ -8783,10 +8783,13 @@ bağlantıyı tutar.
   iki yönde de kaldırır.
 - **Ne yapar.** Panelin ana makine adındaki bir hizmetin tarayıcıya koyduğu
   çerez artık kişiyi başka bir hesaba sokmaz: bu sürümün sayfasının her isteği
-  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler. Tek
-  istisna: ilk açılıştan sonraki 24 saat boyunca, güncellemeden önce açılmış
-  bir oturum, sayfası kanıt tutmayan bir tarayıcıya konursa taşınır (böyle
-  bir oturumun kanıtı yoktur).
+  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler. İki
+  istisna vardır: ilk açılıştan sonraki 24 saat boyunca, güncellemeden önce
+  açılmış bir oturum, sayfası kanıt tutmayan bir tarayıcıya konursa taşınır
+  (böyle bir oturumun kanıtı yoktur); ve giriş yanıtları kanıtsız gelen bir
+  tarayıcı (panelin önündeki bir şey başlığı kaldırıyorsa) hiç kanıt
+  göndermez ve bir girişin yanıtı kanıtı getirene kadar yalnız önceki
+  sürümdeki kadar korunur.
 - **Ne yapmaz.** Böyle bir hizmetin okuduğu çerez, kanıt sonraki bir dilimde
   zorunlu olana kadar tek başına çalışır (başlıksız istek geçer); böyle bir
   hizmet kişinin oturumunu yine kapatabilir (çerez koyarak ya da doldurarak).

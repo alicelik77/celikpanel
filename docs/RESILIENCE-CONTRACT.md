@@ -9572,9 +9572,12 @@ until the backup reports ready.
 - **What it does.** A cookie that a service on the panel's host name plants
   in the browser no longer puts the person into another account: every
   request of a page of this release is refused before anything is done, and
-  the sign-in page says what happened. One exception: for 24 hours after the
+  the sign-in page says what happened. Two exceptions: for 24 hours after the
   first start, a session opened before the update, planted into a browser
-  whose page holds no proof, is carried (such a session has no proof).
+  whose page holds no proof, is carried (such a session has no proof); and a
+  browser whose sign-in answers arrive without the proof (something in front
+  of the panel removes the header) sends no proof and is protected only as in
+  the release before, until a sign-in's answer delivers the proof.
 - **What it does not do.** A cookie read by such a service still works alone
   (a request without the header passes) until the proof is required in a
   later slice; such a service can still sign the person out (planting or
