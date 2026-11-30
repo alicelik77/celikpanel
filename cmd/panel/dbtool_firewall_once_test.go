@@ -109,15 +109,16 @@ func TestDBToolsFirewallStepOpensOnlyItsPortOnce(t *testing.T) {
 		t.Fatalf("a failed sync: synced %d times, line %q, row %v", w.syncs, line(p), row())
 	}
 	w.fail = nil
-	// The row cannot be written: not opened by itself.
+	// The row cannot be written: not opened by itself, and the line says so
+	// in its own words (second fix round, point 4b).
 	dbToolsFirewallRecordOpened = func(*Panel, context.Context, time.Time) (bool, error) { return false, errors.New("read-only database") }
-	if p := step(onlyMissing); w.syncs != 2 || line(p) != dbToolsFirewallNotOpened {
+	if p := step(onlyMissing); w.syncs != 2 || line(p) != dbToolsFirewallNotRecorded {
 		t.Fatalf("an unwritable row: synced %d times, line %q", w.syncs, line(p))
 	}
 	dbToolsFirewallRecordOpened = saved[6].(func(*Panel, context.Context, time.Time) (bool, error))
-	// The row cannot be read: not opened by itself.
+	// The row cannot be read: not opened by itself, in the same own words.
 	dbToolsFirewallOpenedBefore = func(*Panel, context.Context) (bool, error) { return false, errors.New("locked") }
-	if p := step(onlyMissing); w.syncs != 2 || line(p) != dbToolsFirewallNotOpened {
+	if p := step(onlyMissing); w.syncs != 2 || line(p) != dbToolsFirewallNotRecorded {
 		t.Fatalf("an unreadable row: synced %d times, line %q", w.syncs, line(p))
 	}
 	dbToolsFirewallOpenedBefore = saved[7].(func(*Panel, context.Context) (bool, error))

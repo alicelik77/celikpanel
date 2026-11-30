@@ -827,7 +827,11 @@ and a tool's content sat on the panel's origin.
   (the `panel_settings` row `dbtools.firewall_opened`), and from then on a
   missing 1924 is the owner's to open. When anything else differs, or after
   that once, or on a failure, Problems now has one line with Open the port
-  (the same firewall update an install makes). With the
+  (the same firewall update an install makes); when the row could not be
+  read or written the line says that the panel could not record an opening
+  and so did not open the port by itself. The line goes as soon as a read
+  of the firewall (Problems now's own, the card's, the Firewall page's)
+  shows 1924 let in, whoever let it in. With the
   firewall off nothing is touched; the card checks the port from the
   person's browser (answers, does not answer, could not be checked). Port
   1924 is refused where a port is newly chosen: as the panel port and as a

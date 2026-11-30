@@ -195,3 +195,48 @@ func TestDBToolsFirewallLetsThePortInOnlyWhileTheDoorCanUseIt(t *testing.T) {
 		t.Fatalf("the door listening: done=%v synced %d times, row %v", done, syncs, row())
 	}
 }
+
+// Point 4a: the "not let in" line goes when its cause goes - whenever a read
+// of the firewall (Problems now's own, the tools card's, the Firewall
+// page's) shows 1924 applied, whoever let it in.
+func TestDBToolsFirewallLineGoesWhenThePortIsLetIn(t *testing.T) {
+	saved := dbToolsFirewallStatus
+	t.Cleanup(func() { dbToolsFirewallStatus = saved })
+	status := transport.FirewallStatusResponse{Enabled: true, TCPPorts: []int{22, 80, 443, 1923}, SSHPorts: []int{22}}
+	dbToolsFirewallStatus = func(*Panel, context.Context) (transport.FirewallStatusResponse, error) { return status, nil }
+	p := &Panel{}
+	p.dbTools.listener.started, p.dbTools.listener.state = true, dbToolsStateListening
+	installed := []serviceObservation{{ID: "phpmyadmin", IsInstalled: true}}
+	f := &p.dbTools.firewall
+	f.set(dbToolsFirewallNotOpened, time.Now())
+	if lines := p.dbToolsProblems(installed, true); len(lines) != 1 || lines[0].Kind != "dbtools_firewall" || lines[0].Reason != dbToolsFirewallNotOpened {
+		t.Fatalf("1924 not let in: %+v", lines)
+	}
+	// 1924 let in another way (a tool's installation sync, the Firewall
+	// page): Problems now's next read (at most once a minute) ends the line.
+	status.TCPPorts = append(status.TCPPorts, 1924)
+	f.mu.Lock()
+	f.observedAt = time.Now().Add(-2 * dbToolsFirewallViewFresh)
+	f.mu.Unlock()
+	if lines := p.dbToolsProblems(installed, true); len(lines) != 0 {
+		t.Fatalf("1924 let in, yet the line stays: %+v", lines)
+	}
+	// A failed sync's line, through the tools card's read.
+	f.set(dbToolsFirewallFailed, time.Now())
+	if view := p.dbToolsFirewallView(context.Background()); view != dbToolsFirewallApplied {
+		t.Fatalf("the card after 1924 was let in: %s", view)
+	}
+	if shown, _, reason := f.failure(); shown {
+		t.Fatalf("the card's read left the line (%s)", reason)
+	}
+	// The Firewall page's read.
+	f.set(dbToolsFirewallNotOpened, time.Now())
+	agent := &firewallSyncTestAgent{status: FirewallStatusResp{Enabled: true, EngineAvailable: true, TCPPorts: []int{22, 1923, 1924}}}
+	attachFirewallSyncTestAgent(t, p, agent)
+	if _, err := p.readFirewallStatus(); err != nil {
+		t.Fatal(err)
+	}
+	if shown, _, reason := f.failure(); shown {
+		t.Fatalf("the Firewall page's read left the line (%s)", reason)
+	}
+}

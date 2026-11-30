@@ -693,7 +693,10 @@ korur.
   böylece eşitleme yalnız o portu değiştirir. Bu kurulum başına en çok bir kez olur (`panel_settings`
   satırı `dbtools.firewall_opened`); ondan sonra eksik bir 1924'ü açmak sahibin işidir. Başka bir fark
   olduğunda, o bir kezden sonra ya da başarısızlıkta Şu anki sorunlar'da Portu aç düğmeli tek bir
-  satır çıkar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı).
+  satır çıkar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı); satır okunamaz ya da
+  yazılamazsa satır, panelin bir açılışı kaydedemediğini ve bu yüzden portu kendiliğinden açmadığını
+  söyler. Güvenlik duvarının bir okuması (Şu anki sorunlar'ınki, kartınki, Güvenlik duvarı
+  sayfasınınki) 1924'ü içeri alınmış gösterir göstermez, kim almış olursa olsun, satır kalkar.
   Duvar kapalıysa hiçbir şeye dokunulmaz; kart portu kişinin tarayıcısından denetler (yanıt veriyor,
   vermiyor, denetlenemedi). 1924 bir portun yeniden seçildiği yerde reddedilir: panel portu olarak
   ve bir Node.js sitesinin yeni portu olarak.

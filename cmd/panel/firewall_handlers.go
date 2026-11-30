@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
@@ -250,6 +251,12 @@ func (p *Panel) readFirewallStatus() (FirewallStatusResp, error) {
 	var st FirewallStatusResp
 	if err := p.callAgent("Agent.FirewallStatus", &transport.Empty{}, &st); err != nil {
 		return st, err
+	}
+	if st.Error == "" {
+		// The Firewall page's read is a read of 1924 too: one that shows it
+		// applied ends the tools' "not let in" line (slice B1, second fix
+		// round, point 4a).
+		p.dbTools.firewall.observe(dbToolsFirewallStateOf(st), time.Now())
 	}
 	return st, nil
 }

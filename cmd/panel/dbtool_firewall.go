@@ -151,6 +151,10 @@ const (
 	dbToolsFirewallUnknown    = "unknown"
 	dbToolsFirewallFailed     = "failed"
 	dbToolsFirewallNotOpened  = "not_opened"
+	// dbToolsFirewallNotRecorded: the row of the automatic opening could not
+	// be read or written, so the step did not open 1924 by itself (second
+	// fix round, point 4b): its own words, not "other changes or opened once".
+	dbToolsFirewallNotRecorded = "not_recorded"
 	// dbToolsFirewallOpenReason: the reason on a conflict's Problems now
 	// line when CelikPanel's firewall still lets 1924 in (point 2).
 	dbToolsFirewallOpenReason = "firewall_open"
@@ -185,10 +189,27 @@ func (f *dbToolsFirewallState) set(reason string, at time.Time) {
 	f.observedAt = time.Time{}
 }
 
+// observe keeps a read of the firewall. A read that shows 1924 applied ends
+// the "not let in" line, whoever let it in (a tool's installation sync, the
+// Firewall page, the line's own action; second fix round, point 4a).
 func (f *dbToolsFirewallState) observe(state string, at time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.observed, f.observedAt = state, at
+	if state == dbToolsFirewallApplied && f.reason != "" {
+		f.reason, f.since = "", at
+	}
+}
+
+// dbToolsFirewallStateOf is what a firewall read says about port 1924.
+func dbToolsFirewallStateOf(status transport.FirewallStatusResponse) string {
+	switch {
+	case !status.Enabled:
+		return dbToolsFirewallOff
+	case dbToolsPortApplied(status):
+		return dbToolsFirewallApplied
+	}
+	return dbToolsFirewallNotApplied
 }
 
 // startDBToolsFirewallStep runs the step once after the start, in the
@@ -276,7 +297,11 @@ func (p *Panel) dbToolsFirewallStepOnce(ctx context.Context, startedAt time.Time
 	// Once per installation: after the first automatic opening a missing
 	// 1924 is never opened by itself; a row that cannot be read is treated
 	// the same (nothing opens).
-	if opened, err := dbToolsFirewallOpenedBefore(p, ctx); err != nil || opened {
+	if opened, err := dbToolsFirewallOpenedBefore(p, ctx); err != nil {
+		p.dbTools.firewall.set(dbToolsFirewallNotRecorded, now)
+		log.Printf("[dbtools] the record of the automatic opening of port %d could not be read, so the panel does not open it by itself (Problems now offers Open the port)", panellisten.DBToolsPort)
+		return true
+	} else if opened {
 		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
 		log.Printf("[dbtools] the firewall does not let port %d in; the panel does not open it by itself again (Problems now offers Open the port)", panellisten.DBToolsPort)
 		return true
@@ -293,9 +318,13 @@ func (p *Panel) dbToolsFirewallStepOnce(ctx context.Context, startedAt time.Time
 		return true
 	}
 	// The row first: one that cannot be written means no automatic opening.
-	if claimed, err := dbToolsFirewallRecordOpened(p, ctx, now); err != nil || !claimed {
-		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
+	if claimed, err := dbToolsFirewallRecordOpened(p, ctx, now); err != nil {
+		p.dbTools.firewall.set(dbToolsFirewallNotRecorded, now)
 		log.Printf("[dbtools] the record of the automatic opening of port %d could not be written, so the panel does not open it by itself (Problems now offers Open the port)", panellisten.DBToolsPort)
+		return true
+	} else if !claimed {
+		// Another start claimed it meanwhile: opened once already.
+		p.dbTools.firewall.set(dbToolsFirewallNotOpened, now)
 		return true
 	}
 	err = dbToolsFirewallSyncLocked(p, ctx)
@@ -350,11 +379,13 @@ func dbToolsPortApplied(status transport.FirewallStatusResponse) bool {
 // CelikPanel's firewall: applied, not applied, off, failed (the step's or
 // "Open the port"'s sync failed) or unknown. A read, at most once a minute.
 func (p *Panel) dbToolsFirewallView(ctx context.Context) string {
-	f := &p.dbTools.firewall
-	if shown, _, reason := f.failure(); shown && reason == dbToolsFirewallFailed {
+	// The read first: one that shows 1924 applied ends a failed sync's line
+	// too (second fix round, point 4a).
+	state := p.dbToolsFirewallObserved(ctx)
+	if shown, _, reason := p.dbTools.firewall.failure(); shown && reason == dbToolsFirewallFailed {
 		return dbToolsFirewallFailed
 	}
-	return p.dbToolsFirewallObserved(ctx)
+	return state
 }
 
 // dbToolsFirewallObserved is CelikPanel's firewall as far as port 1924 goes
@@ -372,13 +403,7 @@ func (p *Panel) dbToolsFirewallObserved(ctx context.Context) string {
 	if err != nil || status.Error != "" {
 		return dbToolsFirewallUnknown
 	}
-	state := dbToolsFirewallNotApplied
-	switch {
-	case !status.Enabled:
-		state = dbToolsFirewallOff
-	case dbToolsPortApplied(status):
-		state = dbToolsFirewallApplied
-	}
+	state := dbToolsFirewallStateOf(status)
 	f.observe(state, time.Now())
 	return state
 }

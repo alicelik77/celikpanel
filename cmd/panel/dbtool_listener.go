@@ -405,8 +405,15 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 	if view.State == dbToolsStateConflict || view.State == dbToolsStateOff {
 		return problems
 	}
+	if shown, _, _ := p.dbTools.firewall.failure(); shown {
+		// A read (at most once a minute) that shows 1924 applied ends the
+		// line, whoever let it in (second fix round, point 4a).
+		p.dbToolsFirewallObserved(context.Background())
+	}
 	if shown, at, reason := p.dbTools.firewall.failure(); shown {
-		// Reason: "failed" (a sync failed) or "not_opened" (the panel did not
+		// Reason: "failed" (a sync failed), "not_recorded" (the step's row
+		// could not be read or written, so it did not open it by itself) or
+		// "not_opened" (the panel did not
 		// open it by itself: the owner's firewall differs, or it opened it
 		// once already); the words follow it.
 		problems = append(problems, monitoringProblem{
