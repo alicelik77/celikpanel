@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -180,6 +181,62 @@ func TestDBToolsListenerNeverStopsThePanel(t *testing.T) {
 	r.startDBToolsDoor(config, false)
 	if view := r.dbToolsListenerView(); view.State != dbToolsStateOff {
 		t.Fatalf("without HTTPS: %+v", view)
+	}
+}
+
+// Fix round 1, point 1: a Node.js site whose recorded port is 1924 keeps it
+// while its program does not listen (a server start, its own restart, a
+// crash): the door never binds the port - not at the start, not at Try
+// again, not at a pass request - and the Problems now line names the site.
+func TestDBToolsDoorNeverTakesASitesPort(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	f := newDoorFixture(t)
+	bound := 0
+	swapDBToolsListener(t, func(string) (net.Listener, error) {
+		bound++
+		return net.Listen("tcp", "127.0.0.1:0")
+	}, func(server *http.Server, listener net.Listener) error {
+		_ = listener.Close()
+		return http.ErrServerClosed
+	})
+	db := f.panel.db.GetDB()
+	if _, err := db.Exec(`INSERT INTO domains (id, subscription_id, name, status) VALUES (9932, 9822, 'quiet-node.example.test', 'active')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO sites (domain_id, document_root, project_type, app_port) VALUES (9932, '/srv/node', 'node', 1924)`); err != nil {
+		t.Fatal(err)
+	}
+	// The start: the port is free (the site's program is stopped), yet the
+	// door does not take it.
+	l := &f.panel.dbTools.listener
+	l.started, l.state, l.names = false, "", nil
+	f.panel.startDBToolsDoor(doorTLSConfig(t), true)
+	if view := f.panel.dbToolsListenerView(); bound != 0 || view.State != dbToolsStateConflict || view.Cause != dbToolsCauseSite || view.Site != "quiet-node.example.test" {
+		t.Fatalf("at the start: bound %d times, %+v", bound, view)
+	}
+	lines := f.panel.dbToolsProblems([]serviceObservation{{ID: "phpmyadmin", IsInstalled: true}}, true)
+	if len(lines) != 1 || lines[0].Kind != "dbtools_port_site" || lines[0].Subject != "quiet-node.example.test" {
+		t.Fatalf("the Problems now line: %+v", lines)
+	}
+	// Try again (the administrator's action of the line).
+	l.tried = time.Time{}
+	recorder := httptest.NewRecorder()
+	f.panel.handleDBToolsPortAction(recorder, httptest.NewRequest(http.MethodPost, dbToolsPortActionPath, strings.NewReader(`{"action":"listen"}`)))
+	if bound != 0 || recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"cause":"site"`) {
+		t.Fatalf("at Try again: bound %d times, %d %s", bound, recorder.Code, recorder.Body.String())
+	}
+	// A pass request (its own Try again).
+	l.tried = time.Time{}
+	if recorder, _ := f.mint(t, doorAdminID, "phpmyadmin"); bound != 0 || recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), `"reason":"site"`) {
+		t.Fatalf("at a pass request: bound %d times, %d %s", bound, recorder.Code, recorder.Body.String())
+	}
+	// The owner moved the site's port: Try again opens the door.
+	if _, err := db.Exec(`UPDATE sites SET app_port = 3001 WHERE domain_id = 9932`); err != nil {
+		t.Fatal(err)
+	}
+	l.tried = time.Time{}
+	if view := f.panel.bindDBToolsDoor(); bound != 1 || view.State != dbToolsStateListening {
+		t.Fatalf("after the port moved: bound %d times, %+v", bound, view)
 	}
 }
 

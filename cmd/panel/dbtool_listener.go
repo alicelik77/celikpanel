@@ -168,13 +168,20 @@ func (p *Panel) bindDBToolsDoor() (view dbToolsListenerView) {
 		p.recordDBToolsConflict(dbToolsCausePanel, "", nil)
 		return p.dbToolsListenerView()
 	}
+	// A Node.js site whose recorded port is 1924 (chosen before the port was
+	// reserved) keeps it, whether or not its program listens right now (a
+	// server start, the program's own restart or deploy, a crash): the door
+	// never takes it, so a hosted site is never stopped by the panel. Asked
+	// before every bind (the start, Try again, a pass request), never after
+	// one. What cannot be told: a program the panel does not know about that
+	// uses 1924 and is stopped at that moment.
+	if name := p.nodeSiteOnPort(panellisten.DBToolsPort); name != "" {
+		p.recordDBToolsConflict(dbToolsCauseSite, name, nil)
+		return p.dbToolsListenerView()
+	}
 	listener, err := dbToolsListen(address)
 	if err != nil {
-		cause, site := dbToolsCauseOther, ""
-		if name := p.nodeSiteOnPort(panellisten.DBToolsPort); name != "" {
-			cause, site = dbToolsCauseSite, name
-		}
-		p.recordDBToolsConflict(cause, site, err)
+		p.recordDBToolsConflict(dbToolsCauseOther, "", err)
 		return p.dbToolsListenerView()
 	}
 	server := newPanelHTTPServer(address, p.dbToolsHandler())
