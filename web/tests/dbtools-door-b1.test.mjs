@@ -177,8 +177,10 @@ test('the card speaks English and Turkish for every case it shows', async () => 
   const problems = source('components/ProblemsNow.tsx');
   const securityEn = source('i18n/screens/security/en.ts');
   const securityTr = source('i18n/screens/security/tr.ts');
+  // The list of kinds the screen has words for (a line of another kind is left out).
+  const kinds = problems.slice(problems.indexOf('const KINDS'), problems.indexOf('];', problems.indexOf('const KINDS')));
   for (const kind of ['dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_firewall']) {
-    assert.match(problems, new RegExp(`'${kind}'`));
+    assert.match(kinds, new RegExp(`'${kind}'`), kind);
     for (const part of ['title', 'body', 'action']) {
       assert.match(securityEn, new RegExp(`'pnow\\.${kind}\\.${part}'`), `${kind}.${part} en`);
       assert.match(securityTr, new RegExp(`'pnow\\.${kind}\\.${part}'`), `${kind}.${part} tr`);

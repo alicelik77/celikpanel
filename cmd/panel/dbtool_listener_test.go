@@ -186,6 +186,14 @@ func TestDBToolsDoorStartsOnlyAfterTheStartupGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// /dbtool/ on the panel's port is answered before any authentication.
+	mainSource, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mainSource), "applicationHandler := dbToolPanelOriginRedirect(panel.requireServerSetupLinkMachine(") {
+		t.Error("main.go does not answer /dbtool/ with the redirect before the panel's authentication")
+	}
 	fset := token.NewFileSet()
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {

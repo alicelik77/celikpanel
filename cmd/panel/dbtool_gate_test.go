@@ -363,6 +363,15 @@ func TestDBToolsPassIsSpentBoundAndShortLived(t *testing.T) {
 	if recorder := enter(pass, doorRequest{cookies: admin}); recorder.Code != http.StatusForbidden {
 		t.Fatalf("a pass tried with another cookie stayed usable: %d", recorder.Code)
 	}
+	// Another sign-in of the same account (another browser): refused too.
+	second, err := f.panel.sessions.Create(context.Background(), doorAdminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pass = f.mint(t, doorAdminID, "phpmyadmin")
+	if recorder := enter(pass, doorRequest{cookies: []*http.Cookie{panelCookie(second)}}); recorder.Code != http.StatusForbidden || cookieNamed(recorder, dbToolsCookieName) != nil {
+		t.Fatalf("the same account's other sign-in: %d", recorder.Code)
+	}
 	// Without a panel cookie; from another site.
 	_, pass = f.mint(t, doorAdminID, "phpmyadmin")
 	if recorder := enter(pass, doorRequest{}); recorder.Code != http.StatusUnauthorized {
@@ -420,7 +429,7 @@ func TestDBToolsPassIsRefusedWhereTheToolsAreNot(t *testing.T) {
 	}
 	// A request admitted by an API token has no browser session.
 	request := httptest.NewRequest(http.MethodPost, dbToolsAPIRoot+"/phpmyadmin/pass", nil)
-	request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: doorAdminID, Role: roleAdmin, APIToken: &apiTokenUse{}}))
+	request = withSessionToken(request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: doorAdminID, Role: roleAdmin, APIToken: &apiTokenUse{}})), f.tokens[doorAdminID])
 	recorder := httptest.NewRecorder()
 	f.panel.handleDBTools(recorder, request)
 	if recorder.Code != http.StatusForbidden || signinErrorCode(t, recorder) != errCodeDBToolsBrowserOnly {
@@ -500,6 +509,13 @@ func TestDBToolsSessionIsReadmittedOnEveryRequest(t *testing.T) {
 		{"planted tools cookie of another sign-in", func(t *testing.T, f *doorFixture, tools *http.Cookie) doorRequest {
 			other := f.open(t, doorAdminID, "phpmyadmin")
 			return doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), other}}
+		}, http.StatusForbidden, false},
+		{"the tools cookie with another sign-in of the same account", func(t *testing.T, f *doorFixture, tools *http.Cookie) doorRequest {
+			second, err := f.panel.sessions.Create(context.Background(), doorCustomerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return doorRequest{cookies: []*http.Cookie{panelCookie(second), tools}}
 		}, http.StatusForbidden, false},
 		{"two tools cookies", func(t *testing.T, f *doorFixture, tools *http.Cookie) doorRequest {
 			request := base(f, tools)
