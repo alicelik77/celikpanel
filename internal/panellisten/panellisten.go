@@ -31,6 +31,8 @@ const (
 	// (phpMyAdmin, phpPgAdmin) to the browser, on the panel's host name and
 	// the panel's listen address (slice B1, 30 November 2026).
 	DBToolsPort = 1924
+	// DBToolsPortName names DBToolsPort's service in a refusal.
+	DBToolsPortName = "the database web tools (browser)"
 	// EnvKey is the panel.env key holding the listen address.
 	EnvKey = "CELIKPANEL_LISTEN"
 	// EnvFile is the root-only file systemd reads after the unit's own
@@ -178,15 +180,20 @@ var reservedChoices = map[int]string{
 // serverPorts are ports at or above 1024 on which CelikPanel and the
 // services it sets up listen themselves, on loopback or everywhere (security
 // release, 20 November 2026). Nothing a customer configures may be pointed at
-// them: a Node.js site's nginx would otherwise pass the public to them.
+// them: a Node.js site's nginx would otherwise pass the public to them. This
+// list also decides whether an EXISTING site may be rendered and moved into
+// its limits (sitesandbox.NodePortRefusal, the Agent's second line).
+//
+// DBToolsPort (slice B1) is deliberately NOT here: it is refused only where
+// a port is newly chosen - the panel port (ChoiceRefusal) and a Node.js
+// site's new port (cmd/panel nodeSitePortChoiceRefusal and the hosting
+// save) - so a site that held 1924 before keeps its vhost, its certificate
+// renewal and its limits; the tools' door never binds while such a site is
+// recorded and Problems now names it (second fix round, point 1).
 var serverPorts = map[int]string{
 	DefaultPort: "the panel",
 	LegacyPort:  "the panel",
 	2084:        "the panel's recovery view",
-	// Slice B1: the tools' door for the browser. Reserved from the release
-	// that opens it; a port held before (the panel's own, a Node.js site's)
-	// is not moved, it is named in Problems now (dbtool_listener.go).
-	DBToolsPort: "the database web tools (browser)",
 	8306:        "the database web tools",
 	8891:        "mail signing (OpenDKIM)",
 	10040:       "the outgoing mail limits",
@@ -211,9 +218,9 @@ func ChoiceRefusal(port int, extraReserved map[int]string) (code, reason string)
 		return "PANEL_PORT_RANGE", fmt.Sprintf("Choose a port from %d to %d. Ports below %d belong to system services such as web, mail and DNS.", MinChoice, MaxChoice, MinChoice)
 	}
 	// Slice B1: the panel's own second door, whether a tool is installed or
-	// not (serverPorts).
+	// not; a new choice only (see serverPorts).
 	if port == DBToolsPort {
-		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, serverPorts[DBToolsPort])
+		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, DBToolsPortName)
 	}
 	if name, ok := extraReserved[port]; ok {
 		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, name)

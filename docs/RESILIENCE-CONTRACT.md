@@ -9632,10 +9632,12 @@ until the backup reports ready.
   panic is recovered, logged and shown (Problems now, the tools card) and
   never ends the process. `/dbtool/` on the panel's port is a redirect that
   reads no cookie (`dbToolPanelOriginRedirect`, before every
-  authentication). Port 1924 is reserved (`internal/panellisten`: refused as
-  the panel port and as a Node.js site's port, by the panel and by the
-  shared rule the Agent applies to a site's port); a Node.js site whose
-  recorded port is 1924 keeps it, asked for before every bind (a program the
+  authentication). Port 1924 is reserved where a port is newly chosen
+  (`internal/panellisten` `ChoiceRefusal`: the panel port, by the panel and
+  the Agent; a Node.js site's new port, by the panel); it is not in the
+  shared rule that decides whether an existing site is rendered or moved
+  into its limits (second fix round, point 1), so a Node.js site whose
+  recorded port is 1924 keeps it and everything it had, asked for before every bind (a program the
   panel does not know about that uses 1924 and is stopped at that moment
   cannot be detected); both tools' catalogue entries ask the firewall for
   TCP 1924.

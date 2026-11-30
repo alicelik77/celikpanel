@@ -356,29 +356,6 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 	return problems
 }
 
-// withoutNodePortLineForTools drops the general "a Node.js site uses a
-// server port" line of a site whose port is the tools' when the tools' own
-// line names it: one line per conflict.
-func withoutNodePortLineForTools(problems []monitoringProblem) []monitoringProblem {
-	named := map[string]bool{}
-	for _, problem := range problems {
-		if problem.Kind == "dbtools_port_site" {
-			named[problem.Subject] = true
-		}
-	}
-	if len(named) == 0 {
-		return problems
-	}
-	kept := problems[:0:0]
-	for _, problem := range problems {
-		if problem.Kind == "node_port_reserved" && named[problem.Subject] && int(problem.Value) == panellisten.DBToolsPort {
-			continue
-		}
-		kept = append(kept, problem)
-	}
-	return kept
-}
-
 const dbToolsPortActionPath = "/api/v1/metrics/dbtools-port"
 
 // handleDBToolsPortAction is the administrator's action of the door's

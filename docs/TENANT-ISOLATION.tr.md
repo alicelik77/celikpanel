@@ -689,7 +689,8 @@ korur.
   olduğunda, o bir kezden sonra ya da başarısızlıkta Şu anki sorunlar'da Portu aç düğmeli tek bir
   satır çıkar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı).
   Duvar kapalıysa hiçbir şeye dokunulmaz; kart portu kişinin tarayıcısından denetler (yanıt veriyor,
-  vermiyor, denetlenemedi). 1924 panel portu ve Node.js sitesi portu olarak reddedilir.
+  vermiyor, denetlenemedi). 1924 bir portun yeniden seçildiği yerde reddedilir: panel portu olarak
+  ve bir Node.js sitesinin yeni portu olarak.
 
 **Yazılanlar.** Şema değişmez. Güvenlik duvarı adımı 1924'ü kendiliğinden açtığında (ya da onu ilk
 kez uygulanmış bulduğunda) tek bir `panel_settings` satırı, `dbtools.firewall_opened`; kapının Şu
@@ -700,10 +701,13 @@ yaşar.
 
 **1924 numaralı porttaki bir Node.js sitesi.** Panel Node.js sitelerine 3001'den yukarı (3001-3999)
 port verir, 1924'ü asla vermez; ve 20 Kasım 2026 güvenlik sürümünden beri adı verilen bir port da bu aralıkta olmalıdır;
-bir site 1924'ü ancak sahibinin ondan önceki seçimiyle tutar. Bu sürümden sonra böyle bir sitenin
-programı portunu korur (kapı onu asla almaz); site 1924'teyken web sunucusu yapılandırması ve
-sınırları artık yeniden yazılamaz (yeniden yazma ya da sınırlarının içine taşıma reddedilir ve siteyi
-olduğu gibi bırakır); Şu anki sorunlar ve araç kartı onu adıyla söyler. Sahibi sitenin Node.js
+bir site 1924'ü ancak sahibinin ondan önceki seçimiyle tutar. Böyle bir site bu sürümle hiçbir şey
+kaybetmez: programı portunu korur (site kayıtlı oldukça kapı portu hiç almaz); web sunucusu
+yapılandırması, sertifika yenilemesi, askıya alma, SSL, takma ad ve posta TLS değişiklikleri ve
+sınırlarının içine taşınması eskisi gibi çalışır - 1924 yalnız bir portun yeniden seçildiği yerde
+reddedilir (bir Node.js sitesinin yeni portu, panel portu), onu zaten tutan bir site için değil.
+Portu taşınana kadar kapalı kalan yalnız veritabanı araçlarıdır (phpMyAdmin, phpPgAdmin); Şu anki
+sorunlar ve araç kartı siteyi adıyla ve nasıl taşınacağıyla söyler. Sahibi sitenin Node.js
 ayarlarını yeniden kaydederek onu taşır: site 3001-3999 arasından boş bir port alır, programı o portu
 dinlemelidir ve Tekrar dene araçları açar.
 

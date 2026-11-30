@@ -821,7 +821,8 @@ and a tool's content sat on the panel's origin.
   (the same firewall update an install makes). With the
   firewall off nothing is touched; the card checks the port from the
   person's browser (answers, does not answer, could not be checked). Port
-  1924 is refused as a panel port and as a Node.js site's port.
+  1924 is refused where a port is newly chosen: as the panel port and as a
+  Node.js site's new port.
 
 **What is written.** No schema change. One `panel_settings` row,
 `dbtools.firewall_opened`, when the firewall step opens 1924 by itself (or
@@ -834,13 +835,17 @@ tools' cookie jars live in memory only.
 **A Node.js site on port 1924.** The panel assigns Node.js sites ports
 from 3001 upwards (3001 to 3999), never 1924, and since the security release of 20 November 2026
 a named port must lie in that range, so a site holds 1924 only by its
-owner's choice before then. From this release on, such a site's program
-keeps its port (the door never takes it); its web server configuration and
-its limits can no longer be rewritten while it is on 1924 (a rewrite or a
-move into its limits is refused and leaves the site as it was), and both
-Problems now and the tools card name it. The owner moves it by saving the
-site's Node.js settings again: it gets a free port from 3001 to 3999, its
-program must then listen on that port, and Try again opens the tools.
+owner's choice before then. Such a site loses nothing through this release:
+its program keeps its port (the door never binds while the site is
+recorded), and its web server configuration, its certificate renewal,
+suspension, SSL, alias and mail-TLS changes and the move into its limits
+work as before - 1924 is refused only where a port is newly chosen (a
+Node.js site's new port, the panel port), not for a site that already
+holds it. What stays closed until its port is moved are the database tools
+(phpMyAdmin, phpPgAdmin); Problems now and the tools card name the site and
+how to move it. The owner moves it by saving the site's Node.js settings
+again: it gets a free port from 3001 to 3999, its program must then listen
+on that port, and Try again opens the tools.
 
 **What stays.**
 

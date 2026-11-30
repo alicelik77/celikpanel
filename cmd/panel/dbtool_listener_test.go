@@ -89,8 +89,7 @@ func TestDBToolsListenerNeverStopsThePanel(t *testing.T) {
 		t.Fatalf("lines without a tool installed: %+v", lines)
 	}
 
-	// A Node.js site holds it: named, its domain opened; the general
-	// "server port" line of that site is not shown twice.
+	// A Node.js site holds it: named, its domain opened.
 	if _, err := f.panel.db.GetDB().Exec(`INSERT INTO domains (id, subscription_id, name, status) VALUES (9931, 9822, 'node.example.test', 'active')`); err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +104,16 @@ func TestDBToolsListenerNeverStopsThePanel(t *testing.T) {
 	if len(problems) != 1 || problems[0].Kind != "dbtools_port_site" || problems[0].Action.To != "/domains/node.example.test" {
 		t.Fatalf("a site's line: %+v", problems)
 	}
-	merged := withoutNodePortLineForTools(append(problems,
-		monitoringProblem{Kind: "node_port_reserved", Subject: "node.example.test", Value: 1924},
-		monitoringProblem{Kind: "node_port_reserved", Subject: "other.example.test", Value: 8306}))
-	if len(merged) != 2 || merged[1].Subject != "other.example.test" {
-		t.Fatalf("one line per conflict: %+v", merged)
+	// One line per conflict: the site's port is not also a "server port"
+	// line (second fix round, point 1: the site keeps being rendered).
+	if names, err := f.panel.namespaceProblems(context.Background()); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, line := range names {
+			if line.Kind == "node_port_reserved" && line.Subject == "node.example.test" {
+				t.Fatalf("a site on 1924 is also a server-port line: %+v", line)
+			}
+		}
 	}
 
 	// The panel itself was moved to 1924 before the reservation: no bind.
@@ -457,8 +461,11 @@ func TestDBToolsFirewallPortFollowsTheTools(t *testing.T) {
 	}
 }
 
-// 1924 is the panel's from this release: refused as the panel port and as a
-// Node.js site's port, by the panel and by the shared rule the Agent uses.
+// 1924 is the panel's from this release where a port is NEWLY chosen: refused
+// as the panel port (the panel's and the Agent's rule) and as a Node.js
+// site's new port. It is not in the list that decides whether an existing
+// site may be rendered (second fix round, point 1:
+// TestDBToolsPortKeepsASiteThatHoldsIt).
 func TestDBToolsPortIsReserved(t *testing.T) {
 	if core.DBToolsBrowserPort != panellisten.DBToolsPort {
 		t.Fatalf("core.DBToolsBrowserPort %d != panellisten.DBToolsPort %d", core.DBToolsBrowserPort, panellisten.DBToolsPort)
@@ -469,10 +476,53 @@ func TestDBToolsPortIsReserved(t *testing.T) {
 	if code, _ := panellisten.ChoiceRefusal(panellisten.DBToolsPort, panelPortReservedByServices()); code != "PANEL_PORT_RESERVED" {
 		t.Fatalf("panel port 1924 with the services' ports: %s", code)
 	}
-	if sitesandbox.NodePortRefusal(panellisten.DBToolsPort) == "" || nodeSitePortChoiceRefusal(panellisten.DBToolsPort) == "" {
-		t.Fatal("1924 is accepted as a Node.js site's port")
+	if nodeSitePortChoiceRefusal(panellisten.DBToolsPort) == "" {
+		t.Fatal("1924 is accepted as a Node.js site's new port")
 	}
-	if name, ok := panellisten.ServerPort(panellisten.DBToolsPort); !ok || !strings.Contains(name, "database web tools") {
-		t.Fatalf("ServerPort(1924) = %q %v", name, ok)
+}
+
+// Second fix round, point 1: a Node.js site recorded on 1924 (an owner's own
+// choice made before the port lists existed) keeps everything it had: its
+// vhost, its certificate renewal's rewrite and its limits are accepted (the
+// shared rule the Agent applies); only a NEW choice of 1924 is refused, and
+// the owner's save of the site's settings moves it to a free port.
+func TestDBToolsPortKeepsASiteThatHoldsIt(t *testing.T) {
+	if refusal := sitesandbox.NodePortRefusal(panellisten.DBToolsPort, panelPort()); refusal != "" {
+		t.Fatalf("an existing site on 1924 is refused its vhost and limits: %s", refusal)
+	}
+	if _, ok := panellisten.ServerPort(panellisten.DBToolsPort); ok {
+		t.Fatal("1924 is in the list that refuses rendering an existing site")
+	}
+	// A new choice of 1924 for a site is refused before anything is written.
+	panel, domainID := newDomainAliasFixture(t)
+	resetHostingTestState(t, panel, domainID, "static")
+	agent := &hostingTestAgent{}
+	attachHostingTestAgent(t, panel, agent)
+	request := nodeHostingRequest()
+	request.AppPort = panellisten.DBToolsPort
+	if _, err := panel.transitionHosting(context.Background(), domainID, request); err == nil {
+		t.Fatalf("a new choice of 1924 was accepted; agent calls %#v", agent.snapshotCalls())
+	}
+	for _, call := range agent.snapshotCalls() {
+		if call.ProjectType == "node" {
+			t.Fatal("a Node.js vhost for a new choice of 1924 was written")
+		}
+	}
+	// The owner's save of a site that holds 1924 is where its port is chosen
+	// again: the site gets a free port (the documented way to move it).
+	panel, domainID = newDomainAliasFixture(t)
+	resetHostingTestState(t, panel, domainID, "node")
+	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET app_port = ? WHERE domain_id = ?`, panellisten.DBToolsPort, domainID); err != nil {
+		t.Fatal(err)
+	}
+	attachHostingTestAgent(t, panel, &hostingTestAgent{})
+	request = nodeHostingRequest()
+	request.AppPort = 0
+	if _, err := panel.transitionHosting(context.Background(), domainID, request); err != nil {
+		t.Fatalf("the save of a site on 1924: %v", err)
+	}
+	var port int
+	if err := panel.db.GetDB().QueryRow(`SELECT app_port FROM sites WHERE domain_id = ?`, domainID).Scan(&port); err != nil || port == panellisten.DBToolsPort || nodeSitePortChoiceRefusal(port) != "" {
+		t.Fatalf("after the save the site's port is %d (%v)", port, err)
 	}
 }

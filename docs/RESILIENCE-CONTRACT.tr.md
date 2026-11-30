@@ -8846,10 +8846,13 @@ bağlantıyı tutar.
   yakalanır, günlüğe yazılır ve gösterilir (Şu anki sorunlar, araç kartı);
   süreci asla bitirmez. Panelin portunda `/dbtool/` hiçbir çerez okumayan
   bir yönlendirmedir (`dbToolPanelOriginRedirect`, her kimlik
-  doğrulamadan önce). 1924 numaralı port ayrılmıştır
-  (`internal/panellisten`: panel portu ve Node.js sitesi portu olarak
-  reddedilir; panel ve Agent'ın bir sitenin portuna uyguladığı ortak kural
-  tarafından); kayıtlı portu 1924 olan bir Node.js sitesi portunu korur,
+  doğrulamadan önce). 1924 numaralı port bir portun yeniden seçildiği yerde
+  ayrılmıştır (`internal/panellisten` `ChoiceRefusal`: panel portu, panel ve
+  Agent tarafından; bir Node.js sitesinin yeni portu, panel tarafından);
+  mevcut bir sitenin işlenip işlenmeyeceğine ya da sınırlarına taşınıp
+  taşınmayacağına karar veren ortak kuralda değildir (ikinci düzeltme
+  turu, 1. madde); kayıtlı portu 1924 olan bir Node.js sitesi portunu ve
+  sahip olduğu her şeyi korur,
   her bağlanmadan önce sorulur (panelin tanımadığı, 1924'ü kullanan ve o
   anda durmuş bir program anlaşılamaz); iki aracın katalog girdisi de
   güvenlik duvarından TCP 1924 ister.

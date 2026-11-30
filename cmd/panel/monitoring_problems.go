@@ -311,9 +311,10 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(databaseRemoteFilterTimerProblems(), nil)
 	// Slice B1: the database tools' door - port 1924 held by the panel, a
 	// Node.js site or another program, and the firewall that does not let it
-	// in yet (dbtool_listener.go); one line per conflict.
+	// in yet (dbtool_listener.go); one line per conflict (a site on 1924 is
+	// not a node_port_reserved line: it keeps being rendered, point 1 of the
+	// second fix round).
 	add(p.dbToolsProblems(observations, unknown == nil), nil)
-	report.Problems = withoutNodePortLineForTools(report.Problems)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {
