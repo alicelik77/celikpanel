@@ -65,9 +65,10 @@ there is nothing new to back up.
   who was inside a "Log in as" session during the update is asked the same
   once the page has loaded this release.
 - **Another port, or cleared site data.** The sign-in key is kept for the
-  panel's exact address and port. Opening the panel at another port of the
-  same host name (for example while a new panel port is being tried), or
-  clearing the browser's site data for the panel, asks for one sign-in; the
+  panel's exact address and port. For a sign-in made on this release,
+  opening the panel at another port of the same host name (for example
+  while a new panel port is being tried), or clearing the browser's site
+  data for the panel, asks for one sign-in; the
   sign-in page says "This browser no longer holds the panel's sign-in key
   for this page: its site data was cleared, or the panel was opened at
   another address or port. Sign in again; nothing on the server was

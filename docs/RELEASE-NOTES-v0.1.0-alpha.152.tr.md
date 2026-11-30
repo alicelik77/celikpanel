@@ -67,8 +67,9 @@ saklanmaz ve yedeklenecek yeni bir şey yoktur.
   Güncelleme sırasında bir "Farklı giriş yap" oturumunda olan kişiden de,
   sayfa bu sürümü yükleyince, aynısı istenir.
 - **Başka bir bağlantı noktası ya da silinmiş site verileri.** Giriş
-  anahtarı panelin tam adresi ve bağlantı noktası için saklanır. Paneli aynı
-  ana makine adının başka bir bağlantı noktasında açmak (örneğin yeni bir
+  anahtarı panelin tam adresi ve bağlantı noktası için saklanır. Bu sürümde
+  yapılmış bir girişte, paneli aynı ana makine adının başka bir bağlantı
+  noktasında açmak (örneğin yeni bir
   panel portu denenirken) ya da tarayıcının panel için sakladığı site
   verilerini silmek bir kez giriş ister; giriş sayfası şunu söyler: "Bu
   tarayıcıda bu sayfanın giriş anahtarı artık yok: site verileri silinmiş ya
