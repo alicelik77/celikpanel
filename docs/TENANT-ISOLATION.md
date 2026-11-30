@@ -796,10 +796,14 @@ and a tool's content sat on the panel's origin.
   only the cookies of its jar. From the tool no `Set-Cookie` reaches the
   browser: each goes into a jar the panel keeps in memory for that panel
   session and that tool (`dbtool_jar.go`; Path as RFC 6265 gives it, a
-  deletion by `Max-Age=0`, a past `Expires` or an empty value honoured;
-  at most 32 cookies and 16 KiB per jar, the oldest cookie going first, a
-  cookie above 4 KiB not kept, and 1000 jars in all, the least recently used
-  going first; never logged). Pressing Open again finds the same jar. A jar
+  deletion by `Max-Age=0`, a past `Expires` without `Max-Age` or an empty
+  value honoured, a `Max-Age` above 0 winning over a past `Expires`; an
+  answer that only deletes makes no jar; `Set-Cookie2` removed like
+  `Set-Cookie`; at most 32 cookies and 16 KiB per jar, the oldest cookie
+  going first, a cookie above 4 KiB not kept, 10 jars per account, that
+  account's own least recently used going first, so one account cannot push
+  other people's tool sign-ins out, and 1000 jars in all, the least
+  recently used going first; never logged). Pressing Open again finds the same jar. A jar
   ends with its panel session however it ends (sign-out, password or
   two-step change, "Log in as" and Return, the 24-hour end, idle), when the
   tool is removed, and with the panel process. From the tool the door also

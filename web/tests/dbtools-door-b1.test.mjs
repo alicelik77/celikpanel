@@ -195,11 +195,11 @@ test('point 8: the card checks the port by itself once, names both causes, and s
   const card = source('components/DatabaseWebTools.tsx');
   // (a) Once, when an installed tool is shown: a ref-guarded effect, no polling.
   assert.match(card, /const checkedOnce = useRef\(false\);/);
-  assert.match(card, /useEffect\(\(\) => \{\s*if \(!showsTool \|\| checkedOnce\.current\) return;\s*checkedOnce\.current = true;\s*void runCheck\(\);/);
+  assert.match(card, /useEffect\(\(\) => \{\s*if \(!showsTool \|\| !listening \|\| checkedOnce\.current\) return;\s*checkedOnce\.current = true;\s*void runCheck\(\);/);
   assert.doesNotMatch(card, /setInterval|setTimeout\(\(\) => void runCheck/);
   // The answer stands beside the Open buttons, before the card's other lines; Open is not disabled by the check.
-  assert.ok(card.indexOf('{anyInstalled && checkLine}') > card.indexOf('data-dbtool-open={tl.id}'));
-  assert.ok(card.indexOf('{anyInstalled && checkLine}') < card.indexOf("say('dbtd.where'"));
+  assert.ok(card.indexOf('{anyInstalled && listening && checkLine}') > card.indexOf('data-dbtool-open={tl.id}'));
+  assert.ok(card.indexOf('{anyInstalled && listening && checkLine}') < card.indexOf("say('dbtd.where'"));
   assert.doesNotMatch(card, /disabled=\{[^}]*check/);
   // (b) Both causes and who acts, EN and TR, with the tools' address as a link.
   const en = source('i18n/dbToolsDoor/en.ts');
@@ -223,4 +223,53 @@ test('point 4: the firewall line says when the panel did not open 1924 by itself
   const en = source('i18n/dbToolsDoor/en.ts');
   assert.doesNotMatch(en, /opens it by itself a few minutes after its start, or press/);
   assert.match(en, /'dbtd\.fw\.notApplied': '.*only once.*only when nothing else in the firewall differs/);
+});
+
+// Second fix round after the second review (30 November 2026).
+test('second round 5e: the port check runs only while the door listens; beside a held port it says nothing of a firewall or a certificate', () => {
+  const card = source('components/DatabaseWebTools.tsx');
+  assert.match(card, /const listening = door\?\.state === 'listening';/);
+  // The check by itself: only on a listening door; and the effect waits for it.
+  assert.match(card, /if \(!showsTool \|\| !listening \|\| checkedOnce\.current\) return;/);
+  assert.match(card, /\}, \[showsTool, listening\]\);/);
+  // Its answer and its button only while listening; the firewall line never beside a held port.
+  assert.match(card, /\{anyInstalled && listening && checkLine\}/);
+  assert.match(card, /\{listening && \(\s*<Button className="mt-1" loading=\{check === 'checking'\} onClick=\{\(\) => void runCheck\(\)\}/);
+  assert.doesNotMatch(card, /\{anyInstalled && checkLine\}/);
+  assert.match(card, /const firewallLine = isAdmin && anyInstalled && !held &&/);
+  // The held line itself names no firewall and no certificate.
+  const en = source('i18n/dbToolsDoor/en.ts');
+  const line = (text, key) => text.split('\n').find((l) => l.includes(`'${key}'`)) ?? '';
+  for (const key of ['dbtd.port.panel', 'dbtd.port.site', 'dbtd.port.other', 'dbtd.port.unchecked', 'dbtd.port.notAdmin', 'dbtd.port.uncheckedNotAdmin']) {
+    assert.doesNotMatch(line(en, key), /firewall|certificate/i, key);
+  }
+});
+
+test('second round 2-4: Problems now words for the unchecked site check, the port still let in and the unrecorded opening', () => {
+  const problems = source('components/ProblemsNow.tsx');
+  const securityEn = source('i18n/screens/security/en.ts');
+  const securityTr = source('i18n/screens/security/tr.ts');
+  const kinds = problems.slice(problems.indexOf('const KINDS'), problems.indexOf('];', problems.indexOf('const KINDS')));
+  // Point 3: its own kind, Try again.
+  assert.match(kinds, /'dbtools_port_unchecked'/);
+  assert.match(problems, /p\.action\.kind === 'retry_dbtools_port' \? p\.kind === 'dbtools_port_other' \|\| p\.kind === 'dbtools_port_unchecked'/);
+  for (const part of ['title', 'body', 'action']) {
+    assert.match(securityEn, new RegExp(`'pnow\\.dbtools_port_unchecked\\.${part}'`));
+    assert.match(securityTr, new RegExp(`'pnow\\.dbtools_port_unchecked\\.${part}'`));
+  }
+  assert.match(securityEn, /'pnow\.dbtools_port_unchecked\.title': '.*could not check which site uses port 1924/);
+  // Point 2: on a conflict's line, one sentence and the firewall action.
+  assert.match(problems, /problem\.kind\.startsWith\('dbtools_port_'\) && problem\.reason === 'firewall_open'/);
+  assert.match(problems, /onClick=\{\(\) => void dbToolsPort\(problem, 'firewall'\)\}/);
+  for (const text of [securityEn, securityTr]) {
+    assert.match(text, /'pnow\.dbtools\.firewallOpen': '[^.]*1924[^']*'/);
+    assert.match(text, /'pnow\.dbtools\.firewallClose': '/);
+  }
+  // Point 4b: the unrecorded opening has its own words.
+  assert.match(problems, /problem\.kind === 'dbtools_firewall' && problem\.reason === 'not_recorded'\) return 'pnow\.dbtools_firewall\.body_not_recorded'/);
+  assert.match(securityEn, /'pnow\.dbtools_firewall\.body_not_recorded': '.*could not record that it opened the port/);
+  assert.match(securityTr, /'pnow\.dbtools_firewall\.body_not_recorded': '.*açtığını kaydedemedi/);
+  // The card: the unchecked cause has its own line and Try again.
+  const card = source('components/DatabaseWebTools.tsx');
+  assert.match(card, /door\?\.cause === 'unchecked' \? \(\s*<>\s*<p>\{say\('dbtd\.port\.unchecked'\)\}<\/p>/);
 });

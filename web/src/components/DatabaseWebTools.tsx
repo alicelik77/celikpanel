@@ -76,12 +76,16 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     const showsTool = capabilities.state === 'known'
         && capabilities.value.db_tools.some((id) => (id === 'phpmyadmin' && capabilities.value.database_servers.includes('mariadb'))
             || (id === 'phppgadmin' && capabilities.value.database_servers.includes('postgresql')));
+    // Second fix round (point 5e): the check runs only while the door is listening. Beside a "held by the panel, a
+    // site or another program" line (or no HTTPS) a failed check would wrongly speak of a firewall or a certificate.
+    const door = status.remote.state === 'known' ? status.remote.value : status.remote.state === 'unknown' ? status.remote.previous?.value : undefined;
+    const listening = door?.state === 'listening';
     useEffect(() => {
-        if (!showsTool || checkedOnce.current) return;
+        if (!showsTool || !listening || checkedOnce.current) return;
         checkedOnce.current = true;
         void runCheck();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when an installed tool is first shown
-    }, [showsTool]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when an installed tool is first shown on a listening door
+    }, [showsTool, listening]);
 
     if (capabilities.state !== 'known') return null;
     const caps = capabilities.value;
@@ -95,7 +99,6 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     const relevant = tools.filter((tl) => engines.has(tl.engine));
     if (relevant.length === 0) return null;
     const anyInstalled = relevant.some((tl) => installed.has(tl.id));
-    const door = status.remote.state === 'known' ? status.remote.value : status.remote.state === 'unknown' ? status.remote.previous?.value : undefined;
     const held = door?.state === 'conflict';
     const address = `https://${window.location.hostname}:${DB_TOOLS_PORT}`;
 
@@ -286,12 +289,14 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                     ),
                 )}
             </div>
-            {anyInstalled && checkLine}
+            {anyInstalled && listening && checkLine}
             {anyInstalled && (
                 <div className="mt-3 space-y-1 text-xs text-fg-muted">
                     <p>{say('dbtd.where', { address })}</p>
                     <p>{say('dbtd.import')}</p>
-                    <Button className="mt-1" loading={check === 'checking'} onClick={() => void runCheck()} data-dbtools-check-run="">{say('dbtd.check')}</Button>
+                    {listening && (
+                        <Button className="mt-1" loading={check === 'checking'} onClick={() => void runCheck()} data-dbtools-check-run="">{say('dbtd.check')}</Button>
+                    )}
                 </div>
             )}
             {firewallLine}

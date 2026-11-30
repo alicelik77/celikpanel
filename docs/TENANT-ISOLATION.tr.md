@@ -669,10 +669,13 @@ korur.
   `Forwarded` başlıklarını kaldırır; `X-Forwarded-Proto: https` ve tek bir `X-Forwarded-For` koyar;
   araç yalnız kendi kavanozunun çerezlerini alır. Araçtan hiçbir `Set-Cookie` tarayıcıya ulaşmaz: her
   biri panelin o panel oturumu ve o araç için bellekte tuttuğu bir kavanoza girer (`dbtool_jar.go`;
-  Path RFC 6265'in verdiği gibi, `Max-Age=0`, geçmiş bir `Expires` ya da boş değerle silme uygulanır;
-  kavanoz başına en çok 32 çerez ve 16 KiB, önce en eski çerez gider, 4 KiB'tan büyük çerez tutulmaz;
-  toplam en çok 1000 kavanoz, önce en uzun süredir kullanılmayan gider; hiçbir zaman günlüğe
-  yazılmaz). Aç'a yeniden basmak aynı kavanozu bulur. Kavanoz, panel oturumu nasıl biterse bitsin
+  Path RFC 6265'in verdiği gibi, `Max-Age=0`, `Max-Age` olmadan geçmiş bir `Expires` ya da boş
+  değerle silme uygulanır, 0'dan büyük bir `Max-Age` geçmiş bir `Expires`'tan üstün gelir; yalnız
+  silen bir yanıt kavanoz açmaz; `Set-Cookie2` de `Set-Cookie` gibi kaldırılır; kavanoz başına en çok
+  32 çerez ve 16 KiB, önce en eski çerez gider, 4 KiB'tan büyük çerez tutulmaz; hesap başına en çok 10
+  kavanoz, önce o hesabın kendi en uzun süredir kullanılmayanı gider, böylece bir hesap başkalarının
+  araç girişlerini dışarı itemez; toplam en çok 1000 kavanoz, önce en uzun süredir kullanılmayan
+  gider; hiçbir zaman günlüğe yazılmaz). Aç'a yeniden basmak aynı kavanozu bulur. Kavanoz, panel oturumu nasıl biterse bitsin
   onunla biter (çıkış, parola ya da iki adımlı giriş değişikliği, "Farklı giriş yap" ve Dönüş, 24
   saatlik son, boşta kalma), araç kaldırılınca ve panel süreciyle biter. Araçtan gelirken kapı ayrıca
   `Clear-Site-Data`, `X-CelikPanel-*` ve `Service-Worker-Allowed` başlıklarını kaldırır ve kendi

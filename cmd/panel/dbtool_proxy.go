@@ -209,10 +209,13 @@ func stripPanelCredentials(header http.Header) {
 
 // takeToolSetCookies removes every Set-Cookie of a tool's response and
 // returns the cookies it carried (a nameless or malformed one is dropped):
-// none reaches the browser; the door keeps a tool's own in its jar.
+// none reaches the browser; the door keeps a tool's own in its jar. The
+// obsolete Set-Cookie2 (RFC 2965) is removed the same way and not kept
+// (second fix round, point 5d).
 func takeToolSetCookies(header http.Header) []*http.Cookie {
 	values := header.Values("Set-Cookie")
 	header.Del("Set-Cookie")
+	header.Del("Set-Cookie2")
 	if len(values) == 0 {
 		return nil
 	}

@@ -928,7 +928,7 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 		p.dbTools.proxy = newDBToolProxyWithJars(&target, &p.dbTools.jars)
 	})
 	// The tool's cookies: this panel session's jar of this tool.
-	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(admitted, dbToolsJarKey{session: record.panelSessionHash, tool: tool}))
+	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(admitted, dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
 }
 
 func (p *Panel) expireDBToolsCookie(w http.ResponseWriter) {

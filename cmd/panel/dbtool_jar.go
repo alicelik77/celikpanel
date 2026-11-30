@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -40,9 +41,13 @@ import (
 //     is one host and one tool) and are ignored;
 //   - bounded: dbToolsJarCookiesMax cookies and dbToolsJarBytesMax bytes per
 //     jar (the oldest cookie of the jar goes first), a cookie above
-//     dbToolsJarCookieBytesMax is not kept, and dbToolsJarsMax jars in all
-//     (the jar used longest ago goes first: its tool asks for its sign-in
-//     again). Never an error, never a panic, never an unbounded map;
+//     dbToolsJarCookieBytesMax is not kept, dbToolsJarsPerAccountMax jars per
+//     account (that account's own jar used longest ago goes first, so one
+//     account cannot push other people's tool sign-ins out; second fix
+//     round, point 5a) and dbToolsJarsMax jars in all (the jar used longest
+//     ago goes first: its tool asks for its sign-in again). An answer that
+//     carries only deletions creates and evicts no jar. Never an error,
+//     never a panic, never an unbounded map;
 //   - nothing of a jar is ever logged or sent anywhere but to the tools'
 //     local server.
 //
@@ -55,6 +60,9 @@ const (
 	dbToolsJarBytesMax       = 16 * 1024
 	dbToolsJarCookieBytesMax = 4096
 	dbToolsJarsMax           = 1000
+	// dbToolsJarsPerAccountMax: an account's own jars (5 panel sessions with
+	// both tools open); beyond it the account's own oldest jar goes first.
+	dbToolsJarsPerAccountMax = 10
 	// dbToolsJarSweepEvery: how often the door reads which jars' panel
 	// sessions are still alive.
 	dbToolsJarSweepEvery = 30 * time.Second
@@ -63,6 +71,7 @@ const (
 type dbToolsJarKey struct {
 	session string // the panel session's hash
 	tool    string
+	account int // the panel account the session is for (the per-account cap)
 }
 
 type dbToolsJarCookie struct {
@@ -124,6 +133,25 @@ func dbToolsCookiePathMatch(requestPath, cookiePath string) bool {
 	return strings.HasSuffix(cookiePath, "/") || requestPath[len(cookiePath)] == '/'
 }
 
+// dbToolsCookieDeleted: the tool deletes the cookie (RFC 6265 5.2.2/5.3:
+// Max-Age wins over Expires; Max-Age=0 or negative, or without Max-Age an
+// Expires in the past, or an empty value).
+func dbToolsCookieDeleted(cookie *http.Cookie, now time.Time) bool {
+	switch {
+	case cookie.Value == "" || cookie.MaxAge < 0:
+		return true
+	case cookie.MaxAge > 0:
+		return false
+	}
+	return !cookie.Expires.IsZero() && !cookie.Expires.After(now)
+}
+
+// dbToolsCookieKept: a cookie of a tool's answer the jar keeps.
+func dbToolsCookieKept(cookie *http.Cookie, now time.Time) bool {
+	return cookie != nil && cookie.Name != "" && !panelReservedCookieName(cookie.Name) &&
+		!dbToolsCookieDeleted(cookie, now) && len(cookie.Name)+len(cookie.Value) <= dbToolsJarCookieBytesMax
+}
+
 // store takes a tool answer's cookies into the jar.
 func (j *dbToolsJars) store(key dbToolsJarKey, cookies []*http.Cookie, requestPath string, now time.Time) {
 	if len(cookies) == 0 {
@@ -136,8 +164,17 @@ func (j *dbToolsJars) store(key dbToolsJarKey, cookies []*http.Cookie, requestPa
 	}
 	jar := j.jars[key]
 	if jar == nil {
+		// An answer that only deletes (or carries nothing the jar keeps)
+		// neither creates a jar nor pushes another one out (point 5b).
+		if !slices.ContainsFunc(cookies, func(cookie *http.Cookie) bool { return dbToolsCookieKept(cookie, now) }) {
+			return
+		}
+		// The account's own oldest jar first (point 5a), then the oldest of all.
+		for j.accountJarsLocked(key.account) >= dbToolsJarsPerAccountMax {
+			j.dropLeastUsedLocked(func(other dbToolsJarKey) bool { return other.account == key.account })
+		}
 		for len(j.jars) >= dbToolsJarsMax {
-			j.dropLeastUsedLocked()
+			j.dropLeastUsedLocked(nil)
 		}
 		jar = &dbToolsJar{}
 		j.jars[key] = jar
@@ -158,8 +195,7 @@ func (j *dbToolsJars) store(key dbToolsJarKey, cookies []*http.Cookie, requestPa
 			}
 		}
 		jar.cookies = kept
-		deleted := cookie.Value == "" || cookie.MaxAge < 0 || (!cookie.Expires.IsZero() && !cookie.Expires.After(now))
-		if deleted || len(cookie.Name)+len(cookie.Value) > dbToolsJarCookieBytesMax {
+		if !dbToolsCookieKept(cookie, now) {
 			continue
 		}
 		var expires time.Time
@@ -194,11 +230,26 @@ func (j *dbToolsJars) store(key dbToolsJarKey, cookies []*http.Cookie, requestPa
 	}
 }
 
-func (j *dbToolsJars) dropLeastUsedLocked() {
+func (j *dbToolsJars) accountJarsLocked(account int) int {
+	n := 0
+	for key := range j.jars {
+		if key.account == account {
+			n++
+		}
+	}
+	return n
+}
+
+// dropLeastUsedLocked ends the jar used longest ago among those of (nil:
+// all jars).
+func (j *dbToolsJars) dropLeastUsedLocked(of func(dbToolsJarKey) bool) {
 	var oldestKey dbToolsJarKey
 	var oldest time.Time
 	found := false
 	for key, jar := range j.jars {
+		if of != nil && !of(key) {
+			continue
+		}
 		if !found || jar.used.Before(oldest) {
 			oldestKey, oldest, found = key, jar.used, true
 		}

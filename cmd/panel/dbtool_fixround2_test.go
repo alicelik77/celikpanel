@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -238,5 +239,69 @@ func TestDBToolsFirewallLineGoesWhenThePortIsLetIn(t *testing.T) {
 	}
 	if shown, _, reason := f.failure(); shown {
 		t.Fatalf("the Firewall page's read left the line (%s)", reason)
+	}
+}
+
+// Point 5: one account cannot push other people's tool sign-ins out (a
+// cap of jars per account, its own oldest first; the total limit stays);
+// an answer that only deletes creates and evicts no jar; Max-Age > 0 wins
+// over a past Expires (RFC 6265 5.3); Set-Cookie2 never reaches the browser.
+func TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge(t *testing.T) {
+	var jars dbToolsJars
+	now := time.Now()
+	keep := func(key dbToolsJarKey, at time.Time) {
+		jars.store(key, []*http.Cookie{{Name: "pmaUser-1", Value: "test-value"}}, "/dbtool/phpmyadmin/", at)
+	}
+	others := make([]dbToolsJarKey, 0, 20)
+	for i := 0; i < 20; i++ {
+		key := dbToolsJarKey{session: fmt.Sprintf("other%d", i), tool: "phpmyadmin", account: 1000 + i}
+		others = append(others, key)
+		keep(key, now.Add(-time.Hour))
+	}
+	// One account signs in again and again (its jars are the newest).
+	var own []dbToolsJarKey
+	for i := 0; i < dbToolsJarsPerAccountMax+5; i++ {
+		key := dbToolsJarKey{session: fmt.Sprintf("own%d", i), tool: "phpmyadmin", account: 7}
+		own = append(own, key)
+		keep(key, now.Add(time.Duration(i)*time.Millisecond))
+	}
+	for _, key := range others {
+		if jars.count(key) == 0 {
+			t.Fatalf("another account's jar %s was pushed out", key.session)
+		}
+	}
+	for i, key := range own {
+		if gone := jars.count(key) == 0; gone != (i < 5) {
+			t.Fatalf("the account's jar %d: gone=%v (its own oldest go first, %d kept)", i, gone, dbToolsJarsPerAccountMax)
+		}
+	}
+	// An answer that only deletes: no jar made, nothing pushed out.
+	jars.mu.Lock()
+	before := len(jars.jars)
+	jars.mu.Unlock()
+	deletes := dbToolsJarKey{session: "deletes", tool: "phpmyadmin", account: 8}
+	jars.store(deletes, []*http.Cookie{{Name: "pmaUser-1", Value: "deleted", MaxAge: -1}, {Name: "pma_lang", Value: ""}}, "/", now)
+	jars.mu.Lock()
+	after, made := len(jars.jars), jars.jars[deletes] != nil
+	jars.mu.Unlock()
+	if made || after != before {
+		t.Fatalf("an answer of deletions made a jar (%v) or changed the count %d -> %d", made, before, after)
+	}
+	// Max-Age > 0 wins over an Expires in the past; Max-Age=0 deletes
+	// whatever Expires says.
+	key := dbToolsJarKey{session: "max-age", tool: "phpmyadmin", account: 9}
+	jars.store(key, []*http.Cookie{{Name: "phpMyAdmin", Value: "test-session", MaxAge: 3600, Expires: now.Add(-time.Hour)}}, "/", now)
+	if got := jars.header(key, "/", now); got != "phpMyAdmin=test-session" {
+		t.Fatalf("Max-Age 3600 with a past Expires: %q", got)
+	}
+	jars.store(key, []*http.Cookie{{Name: "phpMyAdmin", Value: "test-session", MaxAge: -1, Expires: now.Add(time.Hour)}}, "/", now)
+	if got := jars.header(key, "/", now); got != "" {
+		t.Fatalf("Max-Age=0 with a future Expires: %q", got)
+	}
+	// Set-Cookie2 is removed outward like Set-Cookie.
+	header := http.Header{"Set-Cookie": {"a=1"}, "Set-Cookie2": {`b="2"; Version="1"`}}
+	filterToolResponseHeader(header)
+	if len(header.Values("Set-Cookie")) != 0 || len(header.Values("Set-Cookie2")) != 0 {
+		t.Fatalf("a tool's cookie header reached the browser: %v", header)
 	}
 }

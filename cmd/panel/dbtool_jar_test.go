@@ -112,7 +112,7 @@ func TestDBToolsCookieJarEndsWithThePanelSession(t *testing.T) {
 		tools := f.open(t, user, "phpmyadmin")
 		f.lastTools = tools
 		recorder := f.send(t, "/dbtool/phpmyadmin/login", doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[user]), tools}})
-		key := dbToolsJarKey{session: dbToolsHash(f.tokens[user]), tool: "phpmyadmin"}
+		key := dbToolsJarKey{session: dbToolsHash(f.tokens[user]), tool: "phpmyadmin", account: user}
 		if recorder.Code != http.StatusOK || f.panel.dbTools.jars.count(key) == 0 {
 			t.Fatalf("the tool's sign-in did not reach the jar: %d", recorder.Code)
 		}
@@ -242,7 +242,7 @@ func TestDBToolsCookieJarIsBounded(t *testing.T) {
 		t.Fatalf("bytes per jar: %d > %d", total, dbToolsJarBytesMax)
 	}
 	for i := 0; i < dbToolsJarsMax+50; i++ {
-		jars.store(dbToolsJarKey{session: fmt.Sprintf("s%d", i), tool: "phppgadmin"}, []*http.Cookie{{Name: "PPA_ID", Value: "x"}}, "/dbtool/phppgadmin/", now.Add(time.Duration(i)*time.Millisecond))
+		jars.store(dbToolsJarKey{session: fmt.Sprintf("s%d", i), tool: "phppgadmin", account: 100 + i}, []*http.Cookie{{Name: "PPA_ID", Value: "x"}}, "/dbtool/phppgadmin/", now.Add(time.Duration(i)*time.Millisecond))
 	}
 	jars.mu.Lock()
 	count := len(jars.jars)
