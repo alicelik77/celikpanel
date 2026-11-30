@@ -658,9 +658,15 @@ korur.
   oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
   yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
   sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Yalnız
-  kişinin yaptığı araç kullanımı panel oturumunun kullanımı sayılır (bir değişiklik ya da kendi açtığı
-  bir sayfa: `Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`); kendiliğinden yenilenen ya da
-  yoklayan bir araç sayfası kabul edilir ama oturumun boşta kalıp kapanmasını engellemez. Aynı sitenin
+  kişinin yaptığı araç kullanımı panel oturumunun kullanımı sayılır: bir form ya da sorgu göndermek
+  (bir `POST` ya da başka bir güvenli olmayan yöntem) ve aracın bir sayfasını kişinin kendi başlattığı
+  bir sayfa geçişiyle açmak (`Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`; tarayıcı bunu yalnız
+  kişinin bir pencerede ya da çerçevede başlattığı geçişte gönderir). Geri kalan her şey kabul edilir
+  ama oturumun boşta kalıp kapanmasını engellemez: phpMyAdmin'in sıradan bağlantı tıklamaları arka
+  planda yüklenir (sayfa geçişi değil, okumadır) ve kendiliğinden yenilenen ya da yoklayan bir araç
+  sayfası da sayılmaz; phpPgAdmin'de bir tıklama sayfasını aracın çerçevesinde bir geçiş olarak açar ve
+  sayılır. Yani phpMyAdmin'de panelin kendi sekmesine dokunmadan boşta kalma ayarından uzun süre yalnız
+  okuyan kişi oturumdan çıkarılır ve yeniden giriş yaptıktan sonra aracı yeniden açar. Aynı sitenin
   başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
   geçişi kabul edilir; yol temizliğinin değiştireceği ya da kodlanmış nokta, eğik çizgi veya ters eğik
   çizgi taşıyan bir yol, araca hiçbir şey ulaşmadan reddedilir (404).
@@ -752,5 +758,10 @@ dinlemelidir ve Tekrar dene araçları açar.
 - Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
   bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
   okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
+- Hiç `Sec-Fetch-*` başlığı göndermeyen bir tarayıcı (eski ya da alışılmadık bir tarayıcı) araçları
+  yine kullanabilir: kapı getirme üst verisi olmayan bir isteği kabul eder; bu yüzden böyle bir
+  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve
+  yalnız güvenli olmayan istekleri (bir form, bir sorgu) panel oturumunun kullanımı sayılır - bir
+  sayfa geçişini kişinin kendisininki olarak işaretleyemez.
 - Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
   aracı yeniden açar.

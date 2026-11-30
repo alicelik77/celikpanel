@@ -8835,9 +8835,9 @@ bağlantıyı tutar.
   (`dbtool_gate.go`) onu `/dbtool/<araç>/` yolları için giriş kanıtı
   olmadan kullanır (bir sayfa geçişi kanıt taşımaz; yerini tek kullanımlık
   geçiş ve araç kaydının panel oturumuna bağlılığı alır) ve bir araç
-  isteğini yalnız kişi yaptığında oturumun kullanımı sayar (bir değişiklik
-  ya da tarayıcının kullanıcı işaretiyle üst düzey bir sayfa geçişi;
-  düzeltme turu 1). Geçiş (`POST
+  isteğini yalnız kişi yaptığında oturumun kullanımı sayar (güvenli olmayan bir
+  yöntemle gönderilen bir form ya da sorgu ya da tarayıcının kullanıcı işaretiyle bir pencerede ya da çerçevede bir sayfa
+  geçişi; düzeltme turu 1, ikinci düzeltme turunun sözleri). Geçiş (`POST
   /api/v1/dbtools/<araç>/pass`, `dbtool_pass.go`) bir `/api/` isteğinin
   bütün kapılarından geçer; ekip üyeleri orada reddedilir. Dinleyici
   (`dbtool_listener.go`) kendi işleyicisi ve panelin TLS yapılandırmasıyla

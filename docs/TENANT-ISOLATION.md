@@ -781,10 +781,18 @@ and a tool's content sat on the panel's origin.
   redemption (IPv6 by /64), and passes the full admission again: a revoked,
   idle, suspended, unlicensed or refused session, an ended "Log in as" or a
   removed tool closes the tool at the next request. Only tool use the person
-  made counts as use of the panel session (a change, or a page they opened
-  themselves: `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`); a tool
-  page that refreshes or polls by itself is admitted but does not keep the
-  session from going idle. From another origin of the same site (a sibling
+  made counts as use of the panel session: sending a form or a query (a
+  `POST` or another unsafe method) and opening a page of the tool as a
+  navigation the person made (`Sec-Fetch-Mode: navigate` with
+  `Sec-Fetch-User: ?1`, which a browser sends only for a navigation the
+  person started, in a window or a frame). Everything else is admitted but
+  does not keep the session from going idle: phpMyAdmin's ordinary link
+  clicks load in the background (they are reads, not navigations) and a
+  tool page that refreshes or polls by itself does not count either; a
+  click in phpPgAdmin opens its page in the tool's frame as a navigation and
+  counts. So a person who only reads in phpMyAdmin for longer than the idle
+  setting, without touching the panel's own tab, is signed out and opens the
+  tool again after signing in. From another origin of the same site (a sibling
   host name, another port of this one) only a top-level navigation is
   taken; a path that path cleaning would change, or that carries an encoded
   dot, slash or backslash, is refused (404) before anything reaches a
@@ -899,5 +907,10 @@ on that port, and Try again opens the tools.
   top-level navigation (a link, a form's GET, a window it opens), to an
   address of an open tool; it cannot read the answer, and what such a
   request may change rests on the tools' own tokens.
+- A browser that sends no `Sec-Fetch-*` headers at all (an old or unusual
+  one) can still use the tools: the door admits a request without fetch
+  metadata, so its same-site requests from another origin are not told
+  apart from its own, and only its unsafe requests (a form, a query) count
+  as use of the panel session - it cannot mark a navigation as the person's.
 - Passes and tools sessions live in memory only: a panel restart ends them,
   and the person opens the tool again.

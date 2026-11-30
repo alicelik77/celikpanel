@@ -9623,8 +9623,9 @@ until the backup reports ready.
   `/dbtool/<tool>/` paths without the sign-in proof (a navigation carries
   none; the one-time pass and the tools record's binding to the panel
   session stand in its place) and counts a tool request as use of the
-  session only when the person made it (a change, or a top-level navigation
-  with the browser's user mark; fix round 1). The pass (`POST /api/v1/dbtools/<tool>/pass`, `dbtool_pass.go`)
+  session only when the person made it (a form or a query sent - an unsafe
+  method - or a navigation, in a window or a frame, with the browser's user
+  mark; fix round 1, words of the second fix round). The pass (`POST /api/v1/dbtools/<tool>/pass`, `dbtool_pass.go`)
   goes through every gate of an `/api/` request; team members are refused
   there. The listener (`dbtool_listener.go`) is a second `http.Server` with
   its own handler and the panel's TLS configuration, started in `main` only
