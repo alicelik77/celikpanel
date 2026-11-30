@@ -138,6 +138,36 @@ func TestADisputeWonAfterItWasLost(t *testing.T) {
 	})
 }
 
+// 2. A dispute the store knows open that the provider no longer lists is noticed also when the fact
+// lists another dispute beside it: the store knows A open, the provider lists only B (won) -- an
+// unexpected state (the "unconfirmed" matter, asked about daily), the member stays frozen, nothing is
+// lifted and B is not recorded. Before the fix only a fact with no dispute at all was refused, and
+// B's win lifted the freeze while A was still open.
+func TestAKnownOpenDisputeMissingBesideAnotherIsNoticed(t *testing.T) {
+	const other = "du_7Seventh0ther0Dispute0Id0"
+	site := newFifthSite(t)
+	site.dispute(t, "evt_fix7_missing_open", "charge.dispute.created", openDispute(t, site.session, "needs_response", ""))
+	if site.frozenBy(t) != "system" {
+		t.Fatal("not frozen")
+	}
+	won := disputeObject(t, "dispute-list-lost.json", site.session, func(o map[string]any) { o["id"], o["status"] = other, "won" })
+	site.dispute(t, "evt_fix7_missing_won", "charge.dispute.closed", won)
+	var recorded int
+	if err := site.s.DB().QueryRow("SELECT COUNT(*) FROM store_disputes WHERE dispute_id=?", other).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if by := site.frozenBy(t); by != "system" || recorded != 0 || openMatters(t, site.s, site.order.ID)[AttentionUnconfirmed] == "" {
+		t.Fatalf("the known dispute not listed beside another: frozen by %q, recorded %d, %q", by, recorded, openMatters(t, site.s, site.order.ID))
+	}
+	if !site.s.dueOrdersHas(t, site.order.ID) {
+		// Asked about daily: the unconfirmed matter (the order's last check is a day old by then).
+		site.at(site.s.Now() + 2*86400)
+		if !site.s.dueOrdersHas(t, site.order.ID) {
+			t.Fatal("the order is not asked about daily")
+		}
+	}
+}
+
 // 1. A lost notification of the late win is still learnt: the order whose dispute the store knows as
 // lost, on a frozen member, stays in the daily question while the freeze is open. Before the fix a
 // refunded order with a lost dispute was never asked about again, and the member stayed frozen.

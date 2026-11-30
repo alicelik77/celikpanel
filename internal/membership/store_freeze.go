@@ -280,17 +280,35 @@ func (s *Service) planBank(ctx context.Context, tx *sql.Tx, o *Order, provider, 
 			}
 		}
 	}
-	if len(fact.Disputes) == 0 {
-		// A fact without disputes for an order whose dispute the store knows open is an unexpected
-		// state, never "no disputes" (sixth round, 8): nothing is applied, and the caller lists the
-		// order for the operator (the "unconfirmed" matter).
-		var known int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM store_disputes d WHERE d.order_id=? AND d.status NOT IN "+closedDisputes, o.ID).Scan(&known); err != nil {
+	// A fact that does not list a dispute the store knows open for this order is an unexpected state,
+	// never "that dispute is gone" (sixth round, 8) -- also when the fact lists other disputes beside
+	// it (seventh round, 2): nothing is applied, and the caller lists the order for the operator (the
+	// "unconfirmed" matter, asked about daily); the member stays as he is.
+	listed := make(map[string]bool, len(fact.Disputes))
+	for _, d := range fact.Disputes {
+		listed[d.ID] = true
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT d.dispute_id FROM store_disputes d WHERE d.order_id=? AND d.status NOT IN "+closedDisputes, o.ID)
+	if err != nil {
+		return plan, err
+	}
+	missing := false
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
 			return plan, err
 		}
-		if known > 0 {
-			return plan, ErrDisputeNotListed
-		}
+		missing = missing || !listed[id]
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return plan, err
+	}
+	if missing {
+		return plan, ErrDisputeNotListed
+	}
+	if len(fact.Disputes) == 0 {
 		return plan, nil
 	}
 	if err := s.recordDisputes(ctx, tx, o, provider, actor, fact, now); err != nil {
@@ -755,9 +773,10 @@ func (s *Service) closeFreezeProposals(ctx context.Context, tx *sql.Tx, o *Order
 	return nil
 }
 
-// ErrDisputeNotListed: a confirmed fact lists no dispute for an order whose dispute the store knows
-// open (sixth round, 8): an unexpected state for the operator; nothing was applied.
-var ErrDisputeNotListed = errors.New("membership: the provider lists no dispute for a payment whose dispute the store knows open (an unexpected state): nothing was applied")
+// ErrDisputeNotListed: a confirmed fact does not list a dispute the store knows open for its order
+// (sixth round, 8; seventh round, 2: also beside other disputes): an unexpected state for the
+// operator; nothing was applied.
+var ErrDisputeNotListed = errors.New("membership: the provider does not list a dispute the store knows open for this payment (an unexpected state): nothing was applied")
 
 // errProposalGone: the operator's `apply` found, inside its transaction, that the proposal it read
 // is no longer open as it was (attended, carried out or changed meanwhile): nothing is applied
