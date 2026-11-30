@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.152",
-  "published": "",
+  "published": "2026-11-30",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:7",
     "says": "A security release: a sign-in cookie that another website or service on"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-40",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:28",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:30",
         "says": "From this release, a cookie that such a website or service planted or"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Panelin kendi ana makine adındaki bir web sitesinin ya da hizmetin okuduğu bir çerez onun tarafından hâlâ kullanılabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:33",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:35",
         "says": "What it does not do: a cookie that such a website or service read can"
       }
     }
