@@ -1338,13 +1338,13 @@ func main() {
 	} else if interrupted > 0 {
 		log.Printf("[request-identity] %d request(s) were running when the Panel stopped; their outcome is reported as unknown", interrupted)
 	}
+	applicationHandler := panel.requireServerSetupLinkMachine(panel.requireRemoteDNSMachineAuth(csrfProtect(
+		panel.requireAuth(panel.requestIdentities.wrap(http.DefaultServeMux)),
+	)))
 	// Slice B1: /dbtool/ on the panel's port is a redirect to the Databases
 	// page, decided before any authentication (it reads no cookie); the tools
 	// are served only on their own door (dbtool_gate.go).
-	applicationHandler := dbToolPanelOriginRedirect(panel.requireServerSetupLinkMachine(panel.requireRemoteDNSMachineAuth(csrfProtect(
-		panel.requireAuth(panel.requestIdentities.wrap(http.DefaultServeMux)),
-	))))
-	startupGate := newPanelHTTPStartupGate(applicationHandler)
+	startupGate := newPanelHTTPStartupGate(dbToolPanelOriginRedirect(applicationHandler))
 	panel.startupGate = startupGate
 	// JSON reads above 1 KiB are gzip-compressed for a client that accepts
 	// it, never a response that may carry a secret (compression.go).

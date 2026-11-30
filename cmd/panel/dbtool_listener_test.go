@@ -196,7 +196,7 @@ func TestDBToolsDoorStartsOnlyAfterTheStartupGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mainSource), "applicationHandler := dbToolPanelOriginRedirect(panel.requireServerSetupLinkMachine(") {
+	if !strings.Contains(string(mainSource), "startupGate := newPanelHTTPStartupGate(dbToolPanelOriginRedirect(applicationHandler))") {
 		t.Error("main.go does not answer /dbtool/ with the redirect before the panel's authentication")
 	}
 	fset := token.NewFileSet()
