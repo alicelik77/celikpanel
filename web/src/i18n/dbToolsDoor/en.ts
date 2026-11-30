@@ -1,0 +1,44 @@
+// Route-scoped copy of the database tools' card (security lane A2, slice B1, 30 November 2026): the tools open
+// on their own door, port 1924. It ships with the databases screen's own chunk, so the critical boot path does not
+// grow; ../dbToolsDoor.ts looks keys up in the I18nProvider's locale.
+//
+// Veritabanı araçları kartının metni: ekranın paketiyle gelir, ilk yükleme yolunu büyütmez.
+
+export const enDbToolsDoor = {
+    'dbtd.opening': 'Opening {name}…',
+    'dbtd.where': 'The tools open in a window of their own, at {address}.',
+    'dbtd.import': 'Files above 1 MB: use the panel’s own Import of the database on this page; the tools take files up to 1 MB.',
+    'dbtd.blocked': 'The browser did not let the panel open a new window. Open {name} with this link within a minute:',
+    'dbtd.blockedLink': 'Open {name}',
+    'dbtd.linkOld': 'That link is more than a minute old. Press Open {name} again.',
+    'dbtd.noAnswer': 'The panel did not answer, so {name} did not open. Check the connection, then press Open {name} again.',
+    'dbtd.refused': '{name} did not open: {reason}',
+    'dbtd.notInstalled': '{name} is not installed on this server. The server administrator installs it under Components; then press Open {name} again.',
+    'dbtd.stateUnknown': 'The panel could not check whether {name} is installed, so it did not open. Press Open {name} again in a moment.',
+    'dbtd.tooMany': 'Open was pressed too often in a short time. Wait a minute, then press Open {name} again.',
+    'dbtd.starting': 'The panel is still starting, so the tools cannot open yet. Press Open again in a moment.',
+    'dbtd.port.panel': 'The tools cannot open: they need port 1924, which the panel itself uses. Change the panel port; then the tools open.',
+    'dbtd.port.panelAction': 'Open the panel port setting',
+    'dbtd.port.site': 'The tools cannot open: the Node.js site {site} uses port 1924, which they need. Save that site’s Node.js settings again (it gets a free port, and its program must listen on it), then press Try again.',
+    'dbtd.port.siteAction': 'Open {site}',
+    'dbtd.port.other': 'The tools cannot open: another program on this server listens on port 1924. The server owner stops it or moves it (the command below shows which), then presses Try again.',
+    'dbtd.port.notAdmin': 'The database tools cannot open on this server right now: their port 1924 is not free. The server’s administrator fixes it; then press Open again.',
+    'dbtd.port.retry': 'Try again',
+    'dbtd.port.retrying': 'Opening port 1924 in the panel…',
+    'dbtd.port.stillClosed': 'Port 1924 is still held, so the tools cannot open yet. The line above says what to do.',
+    'dbtd.fw.off': 'CelikPanel’s firewall is off. If a firewall on this server or at your provider blocks port 1924, let TCP 1924 in there.',
+    'dbtd.fw.notApplied': 'CelikPanel’s firewall does not let port 1924 in yet; the panel opens it by itself a few minutes after its start, or press Open the port now.',
+    'dbtd.fw.failed': 'CelikPanel’s firewall could not let port 1924 in. Check the Firewall page, then press Open the port.',
+    'dbtd.fw.unknown': 'Whether CelikPanel’s firewall lets port 1924 in could not be read just now; the card reads it again when it is opened again.',
+    'dbtd.fw.open': 'Open the port',
+    'dbtd.fw.opening': 'Letting port 1924 in through the firewall…',
+    'dbtd.fw.openFailed': 'The firewall did not let port 1924 in: {reason}',
+    'dbtd.check': 'Check port 1924 from this browser',
+    'dbtd.checking': 'Checking port 1924 from this browser…',
+    'dbtd.check.answers': 'Port 1924 answers from this browser.',
+    'dbtd.check.noAnswer': 'This browser cannot reach port 1924. If CelikPanel’s firewall lets it in, a firewall at the provider (or on your own network) probably closes it: the server owner lets TCP 1924 in there, then check again.',
+    'dbtd.check.notHttps': 'This browser could not check port 1924 because the panel is not open over HTTPS, so whether it answers is not known.',
+    'dbtd.check.blocked': 'This browser did not let the page check port 1924, so whether it answers is not known. Open a tool: if it does not open, let TCP 1924 in at the provider.',
+} as const;
+
+export type DbToolsDoorKey = keyof typeof enDbToolsDoor;

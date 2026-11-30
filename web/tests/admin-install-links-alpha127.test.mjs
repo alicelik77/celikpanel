@@ -53,7 +53,8 @@ test('everyone else sees only the sentence that says who acts', async () => {
 
 test('the screens that name a missing component offer it to the administrator', () => {
   assert.match(read('components/DomainCronManager.tsx'), /<AdminInstallLink component="cron" \/>/);
-  assert.match(read('components/DomainDatabaseManager.tsx'), /<AdminInstallLink\s+key=\{tl\.id\}\s+component=\{tl\.id\}\s+fallback=/);
+  // Slice B1: the database tools' card is its own module (DatabaseWebTools.tsx).
+  assert.match(read('components/DatabaseWebTools.tsx'), /<AdminInstallLink\s+key=\{tl\.id\}\s+component=\{tl\.id\}\s+fallback=/);
   assert.match(read('components/DomainRuntimeApps.tsx'), /install: 'python' \}/);
   assert.match(read('components/DomainRuntimeApps.tsx'), /<AdminInstallLink component=\{blocker\.install\} \/>/);
   const serviceApps = read('components/DomainServiceApps.tsx');

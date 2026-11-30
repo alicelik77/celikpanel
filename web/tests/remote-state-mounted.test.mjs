@@ -62,6 +62,8 @@ const stubbedComponents = [
   'DNSCheckToolNotice',
   // alpha.128: each database's tools read their own address (DatabaseTools).
   'DatabaseTools',
+  // Slice B1: the web tools' card reads its own address (tests/dbtools-door-b1.test.mjs).
+  'DBToolsCard',
   // alpha.129: a database's users and a user's new password are their own
   // parts (tests/database-users-alpha129.test.mjs).
   'DatabaseUsers', 'DatabaseUserPassword', 'EngineMark',
