@@ -8803,8 +8803,10 @@ bağlantıyı tutar.
   yazılır; "Şu anki sorunlar" listesinde satırı yoktur). İlk açılıştan önceki oturumlar
   `absent` gönderen bir sayfa için taşınır ("Farklı giriş yap" değil, yalnız
   `/api/`); kendi 24 saatleriyle biterler. Taşınan bir oturum "Farklı giriş
-  yap" açamaz (401 `SIGNIN_FROM_BEFORE_UPDATE`, hiçbir şey yazılmaz; bir
-  giriş bunu bitirir). Yanlış kanıt asla taşınmaz. Kanıtı zorunlu kılan
+  yap" açamaz (401 `SIGNIN_FROM_BEFORE_UPDATE`; hiçbir şey oluşturulmaz:
+  oturum, çerez ya da "Farklı giriş yap" denetim kaydı yok; taşınan oturumun
+  kendi kullanımı, yaptığı her istekte olduğu gibi kaydedilir; bir giriş
+  bunu bitirir). Yanlış kanıt asla taşınmaz. Kanıtı zorunlu kılan
   dilim, bu dilim kurulduktan en az 48 saat sonra gelir: güncellemeden önceki
   bir oturum ilk açılıştan sonra 24 saate kadar yaşar ve ondan, önceki sürümün
   bir sayfasıyla (başlıksız) açılan "Farklı giriş yap" oturumu 24 saat daha

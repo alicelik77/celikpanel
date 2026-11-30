@@ -604,7 +604,9 @@ func TestSigninProofIsIssuedAtEverySite(t *testing.T) {
 // never collect one, so a stolen cookie cannot gather proofs now to use them
 // once the proof is required. A carried session from before the first start
 // (a page that holds no proof) is refused "Log in as" before anything is
-// created or written; Return never meets that case.
+// created (no session, no cookie, no audit row of a "Log in as"; the carried
+// session's own use is recorded as for any request); Return never meets that
+// case.
 func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	f := newProofFixture(t)
 	mux := http.NewServeMux()
@@ -687,7 +689,7 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	}
 
 	// A session from before the first start, carried for a page that holds no
-	// proof: "Log in as" is refused, and nothing is created or written.
+	// proof: "Log in as" is refused, and nothing is created.
 	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-2*time.Hour))
 	// In S1 the same session without the header is not carried (it passes
 	// because the proof is not required): "Log in as" runs as before, cookie
@@ -710,7 +712,7 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 		t.Fatalf("a refused carried Log in as set cookies: %q", cookies)
 	}
 	if refused.Header().Get(signinProofHeader) != "" || sessionCount() != sessionsBefore || logInAsRows() != rowsBefore {
-		t.Fatalf("a refused carried Log in as created or wrote something (sessions %d→%d, rows %d→%d)",
+		t.Fatalf("a refused carried Log in as created something (sessions %d→%d, rows %d→%d)",
 			sessionsBefore, sessionCount(), rowsBefore, logInAsRows())
 	}
 

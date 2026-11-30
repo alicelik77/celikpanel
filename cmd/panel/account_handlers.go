@@ -643,9 +643,11 @@ func (p *Panel) deleteUserWhenEmpty(ctx context.Context, userID int) (
 // HttpOnly çerezde tutar ki operatör geri dönebilsin. Plesk'in "müşteri
 // olarak giriş"i — destek için kilit özellik.
 func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Caller, target *core.User) {
-	// A session from before the sign-in proof's first start, carried for a
-	// page that holds no proof, cannot be given one: refused before anything
-	// is created or written; one sign-in ends it (signin_proof.go).
+	// A session from before the sign-in proof's first start, carried (the
+	// rule's carry branch let it through), cannot be given a proof: refused
+	// before anything is created (no session, no cookie, no audit row of a
+	// "Log in as"); the carried session's own use is recorded as for any
+	// request it makes (requireAuth). One sign-in ends it (signin_proof.go).
 	if refuseCarriedSigninProof(w, r) {
 		return
 	}
