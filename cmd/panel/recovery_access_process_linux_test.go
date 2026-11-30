@@ -155,6 +155,12 @@ func TestPanelProcessPreservesHTTPSAndAuthenticationWhileAgentAbsent(t *testing.
 	if cookie == nil || !cookie.Secure {
 		t.Fatal("authenticated secure session was not established")
 	}
+	// The sign-in's answer carries the session's sign-in proof, which the panel
+	// requires with the cookie (slice S2); the client sends it as the page does.
+	proof := response.Header.Get(signinProofHeader)
+	if proof == "" {
+		t.Fatal("the sign-in's answer carried no sign-in proof")
+	}
 	request := func(method, path string) (int, map[string]any) {
 		t.Helper()
 		req, requestErr := http.NewRequest(method, base+path, nil)
@@ -162,6 +168,7 @@ func TestPanelProcessPreservesHTTPSAndAuthenticationWhileAgentAbsent(t *testing.
 			t.Fatal(requestErr)
 		}
 		req.AddCookie(cookie)
+		req.Header.Set(signinProofHeader, proof)
 		req.Header.Set("Origin", base)
 		res, requestErr := client.Do(req)
 		if requestErr != nil {
