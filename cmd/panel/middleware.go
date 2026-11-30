@@ -78,122 +78,172 @@ func (p *Panel) requireAuth(next http.Handler) http.Handler {
 			writeCodedError(w, http.StatusUnauthorized, errCodeAuthRequired, "authentication required", "")
 			return
 		}
-		// The transition carries a plain-named session over only on an /api/
-		// request (the update page's own polling is one), never on a response
-		// another component makes and may let a cache keep (/dbtool/). Such a
-		// request is answered 401 with the plain cookie left in place, so the
-		// next /api/ call still carries the session over.
-		if cookie.legacy && !strings.HasPrefix(r.URL.Path, "/api/") {
-			p.expireReturnCookieSent(w, r)
-			w.Header().Set("Cache-Control", "no-store")
-			writeCodedError(w, http.StatusUnauthorized, errCodeAuthRequired, "authentication required", "")
+		r, ok := p.admitSessionCookie(w, r, cookie, panelDoor)
+		if !ok {
 			return
 		}
-		// A signed-in browser's /api/ call from another site or another
-		// origin of the same site is refused (fetch metadata).
-		if refuseCrossSiteAPIRequest(w, r) {
-			return
-		}
+		next.ServeHTTP(w, withSessionToken(r, cookie.token))
+	})
+}
 
-		if p.sessions == nil || p.users == nil {
+// sessionDoor is where a request signed in with the panel's session cookie
+// arrives: the panel's own port (requireAuth) or the database tools' door on
+// port 1924 (dbtool_gate.go, slice B1).
+type sessionDoor int
+
+const (
+	// panelDoor: the panel's own port. The sign-in proof is checked
+	// (signin_proof.go); a request is use of the session when it changes
+	// something or is the screen's activity signal (sessionIsActivity).
+	panelDoor sessionDoor = iota
+	// toolsDoor: the database tools' port. A navigation or a tool's own
+	// request carries no sign-in proof (only the panel's page holds it, and
+	// only for its own origin), so the proof is not checked here: the
+	// one-time pass, minted by an /api/ request of the panel's own page, and
+	// the tools record bound to this panel session stand in its place. A
+	// tool request is use of the panel session only when the person made it
+	// (dbToolsRequestIsUse: a change, or a top-level navigation with the
+	// browser's user mark); a page of a tool that refreshes or polls by
+	// itself is admitted but does not keep the session from going idle
+	// (fix round 1, point 3).
+	toolsDoor
+)
+
+// admitSessionCookie is the one admission of a request signed in with the
+// panel's session cookie, once the cookie was read (exactly one, under the
+// name in use or, over HTTPS, the plain name of the transition): the session,
+// the sign-in proof (panel door only), the transition, idle, the account,
+// "Log in as" still allowed, the administrators' address list, and the
+// caller's gates (team-member scope, suspension, administrator-only paths,
+// the licence). It writes the refusal and answers false, or answers the
+// request with its caller attached. requireAuth uses it on the panel's port
+// with panelDoor, exactly as before it was a function of its own; the tools'
+// door uses it on port 1924 with toolsDoor for /dbtool/<tool>/ paths, so a
+// revoked, idle, suspended, refused or unlicensed session is refused there
+// at the next request too (security lane A2, slice B1, 30 November 2026).
+func (p *Panel) admitSessionCookie(w http.ResponseWriter, r *http.Request, cookie signinCookie, door sessionDoor) (*http.Request, bool) {
+	// The transition carries a plain-named session over only on an /api/
+	// request (the update page's own polling is one), never on a response
+	// another component makes and may let a cache keep (/dbtool/). Such a
+	// request is answered 401 with the plain cookie left in place, so the
+	// next /api/ call still carries the session over.
+	if cookie.legacy && !strings.HasPrefix(r.URL.Path, "/api/") {
+		p.expireReturnCookieSent(w, r)
+		w.Header().Set("Cache-Control", "no-store")
+		writeCodedError(w, http.StatusUnauthorized, errCodeAuthRequired, "authentication required", "")
+		return r, false
+	}
+	// A signed-in browser's /api/ call from another site or another
+	// origin of the same site is refused (fetch metadata).
+	if refuseCrossSiteAPIRequest(w, r) {
+		return r, false
+	}
+
+	if p.sessions == nil || p.users == nil {
+		writeAuthStatusUnavailable(w)
+		return r, false
+	}
+	session, err := p.sessions.ValidateIdentity(r.Context(), cookie.token)
+	userID := session.UserID
+	if err != nil {
+		if errors.Is(err, auth.ErrSessionInvalid) {
+			// Ended elsewhere (revoked, expired) or never valid. Nothing on
+			// the server says any more whether it was a "Log in as" session
+			// or which session the return cookie kept, so only the cookie
+			// is removed here (endKeptOperatorSession needs the operator).
+			p.expirePlainSigninCookiesSent(w, r)
+			p.expireImpersonatorCookieSent(w, r)
+			writeCodedError(w, http.StatusUnauthorized, errCodeAuthRequired, "authentication required", "")
+		} else {
 			writeAuthStatusUnavailable(w)
-			return
 		}
-		session, err := p.sessions.ValidateIdentity(r.Context(), cookie.token)
-		userID := session.UserID
-		if err != nil {
-			if errors.Is(err, auth.ErrSessionInvalid) {
-				// Ended elsewhere (revoked, expired) or never valid. Nothing on
-				// the server says any more whether it was a "Log in as" session
-				// or which session the return cookie kept, so only the cookie
-				// is removed here (endKeptOperatorSession needs the operator).
-				p.expirePlainSigninCookiesSent(w, r)
-				p.expireImpersonatorCookieSent(w, r)
-				writeCodedError(w, http.StatusUnauthorized, errCodeAuthRequired, "authentication required", "")
-			} else {
-				writeAuthStatusUnavailable(w)
-			}
-			return
-		}
+		return r, false
+	}
+	if door == panelDoor {
 		// The sign-in proof (signin_proof.go), decided before anything below
 		// writes (last_seen, the transition's cookies) or ends a session: a
 		// request refused for its proof writes nothing. Only logout is
 		// accepted with a wrong proof; a request without the header passes
 		// while the proof is not required (S1).
-		r, admitted := p.admitSigninProof(w, r, cookie.token, session, proofRequired)
+		var admitted bool
+		r, admitted = p.admitSigninProof(w, r, cookie.token, session, proofRequired)
 		if !admitted {
-			return
+			return r, false
 		}
-		// The transition: a session from before the new names, presented
-		// under the plain name (legacySigninAccepted).
-		if cookie.legacy && !p.legacySigninAccepted(session, time.Now()) {
-			p.refuseLegacySignin(w, r)
-			return
-		}
-		// alpha.128 (G4): a session unused for the idle timeout ends here;
-		// otherwise its use is recorded (at most once a minute).
-		if !p.sessionIdleCheck(w, r, cookie.token, session) {
-			return
-		}
+	}
+	// The transition: a session from before the new names, presented
+	// under the plain name (legacySigninAccepted).
+	if cookie.legacy && !p.legacySigninAccepted(session, time.Now()) {
+		p.refuseLegacySignin(w, r)
+		return r, false
+	}
+	// alpha.128 (G4): a session unused for the idle timeout ends here;
+	// otherwise its use is recorded (at most once a minute).
+	activity := sessionIsActivity(r)
+	if door == toolsDoor {
+		activity = dbToolsRequestIsUse(r)
+	}
+	if !p.sessionIdleCheck(w, r, cookie.token, session, activity) {
+		return r, false
+	}
 
-		c, u, refusal := p.readAccountIdentity(r.Context(), userID)
-		if c == nil {
-			// A still-valid "Log in as" session whose account may no longer be
-			// used (suspended, deleted, inactive) ends here with the
-			// operator's kept session (endRefusedLogInAs).
-			if session.ImpersonatorID > 0 && refusal.refusesIdentity() {
-				p.endRefusedLogInAs(w, r, cookie.token, session)
-				return
-			}
-			if refusal.refusesIdentity() {
-				p.expireReturnCookieSent(w, r)
-			}
-			refusal.write(w)
-			return
+	c, u, refusal := p.readAccountIdentity(r.Context(), userID)
+	if c == nil {
+		// A still-valid "Log in as" session whose account may no longer be
+		// used (suspended, deleted, inactive) ends here with the
+		// operator's kept session (endRefusedLogInAs).
+		if session.ImpersonatorID > 0 && refusal.refusesIdentity() {
+			p.endRefusedLogInAs(w, r, cookie.token, session)
+			return r, false
 		}
-		if cookie.legacy && !c.hasAccountRole(roleAdmin) {
-			p.refuseLegacySignin(w, r)
-			return
+		if refusal.refusesIdentity() {
+			p.expireReturnCookieSent(w, r)
 		}
-		// A "Log in as" session lives only while its operator is active and
-		// may still manage this account (alpha.114).
-		// "Farklı giriş yap" oturumu, operatörü etkin olduğu ve bu hesabı hâlâ
-		// yönetebildiği sürece yaşar.
-		if session.ImpersonatorID > 0 {
-			allowed, checkErr := p.impersonationStillAllowed(r.Context(), session.ImpersonatorID, u)
-			if checkErr != nil {
-				writeAuthStatusUnavailable(w)
-				return
-			}
-			if !allowed {
-				p.endRefusedLogInAs(w, r, cookie.token, session)
-				return
-			}
-			c.ImpersonatorID = session.ImpersonatorID
+		refusal.write(w)
+		return r, false
+	}
+	if cookie.legacy && !c.hasAccountRole(roleAdmin) {
+		p.refuseLegacySignin(w, r)
+		return r, false
+	}
+	// A "Log in as" session lives only while its operator is active and
+	// may still manage this account (alpha.114).
+	// "Farklı giriş yap" oturumu, operatörü etkin olduğu ve bu hesabı hâlâ
+	// yönetebildiği sürece yaşar.
+	if session.ImpersonatorID > 0 {
+		allowed, checkErr := p.impersonationStillAllowed(r.Context(), session.ImpersonatorID, u)
+		if checkErr != nil {
+			writeAuthStatusUnavailable(w)
+			return r, false
 		}
-		// alpha.128 (G4): administrator sessions, and "Log in as" sessions
-		// an administrator opened, only from the listed addresses.
-		if !p.adminSessionAddressAllowed(r, c) {
-			writePanelAccessRefused(w)
-			return
+		if !allowed {
+			p.endRefusedLogInAs(w, r, cookie.token, session)
+			return r, false
 		}
+		c.ImpersonatorID = session.ImpersonatorID
+	}
+	// alpha.128 (G4): administrator sessions, and "Log in as" sessions
+	// an administrator opened, only from the listed addresses.
+	if !p.adminSessionAddressAllowed(r, c) {
+		writePanelAccessRefused(w)
+		return r, false
+	}
 
-		r, ok := p.admitCallerGates(w, r, c)
-		if !ok {
-			return
-		}
-		if cookie.legacy {
-			// Carried over: the same session under the name in use from now
-			// on; the plain names are removed. The answer carries the session
-			// token in Set-Cookie, so no cache may keep it; it never carries
-			// the sign-in proof (not a new sign-in).
-			p.carrySessionCookieOver(w, r, cookie.token, session.ExpiresAt)
-		} else {
-			// A plain-named cookie beside the name in use is never read.
-			p.expirePlainSigninCookiesSent(w, r)
-		}
-		next.ServeHTTP(w, withSessionToken(r, cookie.token))
-	})
+	r, ok := p.admitCallerGates(w, r, c)
+	if !ok {
+		return r, false
+	}
+	if cookie.legacy {
+		// Carried over: the same session under the name in use from now
+		// on; the plain names are removed. The answer carries the session
+		// token in Set-Cookie, so no cache may keep it; it never carries
+		// the sign-in proof (not a new sign-in).
+		p.carrySessionCookieOver(w, r, cookie.token, session.ExpiresAt)
+	} else {
+		// A plain-named cookie beside the name in use is never read.
+		p.expirePlainSigninCookiesSent(w, r)
+	}
+	return r, true
 }
 
 // admitAccountIdentity reads the account a credential names and builds its
@@ -371,10 +421,15 @@ func (p *Panel) admitCallerGates(w http.ResponseWriter, r *http.Request, c *Call
 // isPublicPath decides which requests skip authentication.
 // isPublicPath, hangi isteklerin kimlik doğrulamayı atlayacağına karar verir.
 func isPublicPath(r *http.Request) bool {
-	// The database-tool proxy is NOT public: it fronts loopback-only web
-	// apps and demands an authenticated, authorized session.
-	// Veritabanı-aracı vekili herkese açık DEĞİLDİR: yalnız-loopback web
-	// uygulamalarının önündedir ve kimliği doğrulanmış, yetkili oturum ister.
+	// /dbtool/ is NOT public. Since slice B1 (30 November 2026) the tools
+	// are served only on their own port (dbtool_gate.go), and on the panel's
+	// port /dbtool/ is answered before this middleware by a redirect that
+	// reads no cookie (dbToolPanelOriginRedirect). What this middleware does
+	// with a /dbtool/ path is the admission the tools' door applies to every
+	// tool request (admitSessionCookie): an authenticated, authorized,
+	// licensed session that is not a team member's.
+	// Veritabanı araçları yalnız kendi portlarında sunulur; /dbtool/ yolunun
+	// burada gördüğü kabul, araç kapısının her istekte uyguladığı kabuldür.
 	if r.URL.Path == "/dbtool" || strings.HasPrefix(r.URL.Path, "/dbtool/") {
 		return false
 	}
@@ -534,6 +589,8 @@ func isAdditionalUserRestrictedPath(path string) bool {
 		// alpha.128 (G4): a reseller's customers' sessions.
 		"/api/v1/reseller",
 		"/dbtool",
+		// B1: the database tools' one-time pass and the tools card's status.
+		dbToolsAPIRoot,
 		// alpha.128 (G15): a team member never holds an API token.
 		apiTokensPath,
 		// alpha.129: remote access to databases is the account's decision.

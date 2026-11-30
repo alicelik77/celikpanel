@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { replaceCurrentRouterURL, useLocation } from '../router';
-import { Database, Plus, Trash2, ExternalLink } from 'lucide-react';
+import { Database, Plus, Trash2 } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { formatDate } from '../lib/dateFormat';
@@ -13,11 +13,11 @@ import { Button, Checking, CouldNotCheck, ErrorBanner, RemoteGate, ResultUnknown
 import { invalidate, lastKnown, mapRemote, useRemote, type Remote } from '../lib/remote';
 import { decodeDomainDatabases, databaseEncodingWarning, databaseEngine, encodingLabel, engineLabel, type DatabaseEngine, type DatabaseInfo, type DatabaseType } from '../lib/domainDatabases';
 import { DatabaseEncodingWarning } from './DatabaseEncodingWarning';
-import { useHostingCapabilities, type CapabilitiesRemote } from '../lib/hostingCapabilities';
+import { useHostingCapabilities } from '../lib/hostingCapabilities';
 import { confirmAction } from '../lib/confirmAction';
 import { databaseDeleteDescribable, databaseDeleteUserLines, databaseDeletedKeptWords } from '../lib/databaseDeleteWords';
 import { PasswordInput } from './PasswordInput';
-import { AdminInstallLink } from './AdminInstallLink';
+import { DBToolsCard } from './DatabaseWebTools';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { DatabaseTools } from './DatabaseTools';
 import { DatabaseRemoteAccess } from './DatabaseRemoteAccess';
@@ -32,67 +32,9 @@ interface DomainDatabaseManagerProps {
     isAdditionalUser?: boolean;
 }
 
-// The database web tools (phpMyAdmin / phpPgAdmin). Installed → a launch
-// button opening the panel-proxied tool. Parent engine present but the tool
-// not → a hint pointing to Services. Neither → nothing (the parent-engine
-// requirement means this whole page would be hidden anyway). The card is
-// drawn only for a known answer; while the capabilities are being read, or
-// could not be read, the manager above says so once, for both of them.
-// Veritabanı web araçları (phpMyAdmin / phpPgAdmin). Kurulu → panel-vekilli
-// aracı açan bir düğme. Üst motor var ama araç yok → Servisler'e yönlendiren
-// bir ipucu. Hiçbiri → hiçbir şey. Kart yalnız bilinen yanıt için çizilir.
-function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote }) {
-    const { t } = useI18n();
-    if (capabilities.state !== 'known') return null;
-    const caps = capabilities.value;
-
-    const tools = [
-        { id: 'phpmyadmin', label: 'phpMyAdmin', engine: 'mariadb' },
-        { id: 'phppgadmin', label: 'phpPgAdmin', engine: 'postgresql' },
-    ];
-    const installed = new Set(caps.db_tools);
-    const engines = new Set(caps.database_servers);
-    // Only tools whose parent engine is installed are relevant here.
-    // Yalnız üst motoru kurulu olan araçlar burada anlamlıdır.
-    const relevant = tools.filter((tl) => engines.has(tl.engine));
-    if (relevant.length === 0) return null;
-
-    return (
-        <div className="rounded-lg border border-border bg-surface-2/50 p-4">
-            <h4 className="mb-1 text-sm font-semibold text-fg">{t('dbtools.title')}</h4>
-            <p className="mb-3 text-xs text-fg-subtle">{t('dbtools.hint')}</p>
-            <div className="flex flex-wrap gap-2">
-                {relevant.map((tl) =>
-                    installed.has(tl.id) ? (
-                        <a
-                            key={tl.id}
-                            href={`/dbtool/${tl.id}/`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-fg hover:bg-primary/90"
-                        >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            {t('dbtools.open', { name: tl.label })}
-                        </a>
-                    ) : (
-                        // alpha.127: the administrator installs the tool from here
-                        // (its own install window); anyone else is told who does.
-                        // Yönetici aracı buradan kurar; diğerleri kimin kurduğunu okur.
-                        <AdminInstallLink
-                            key={tl.id}
-                            component={tl.id}
-                            fallback={
-                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-subtle">
-                                    {t('dbtools.install', { name: tl.label })}
-                                </span>
-                            }
-                        />
-                    ),
-                )}
-            </div>
-        </div>
-    );
-}
+// The database web tools' card (phpMyAdmin / phpPgAdmin) is ./DatabaseWebTools.tsx
+// (slice B1: the tools open on their own door, port 1924).
+// Veritabanı web araçları kartı ./DatabaseWebTools.tsx dosyasındadır.
 
 // The decoder of this domain's databases is lib/domainDatabases.ts: one
 // address, one decoder, shared with the Backups tab.
