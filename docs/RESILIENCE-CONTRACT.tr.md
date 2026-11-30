@@ -8783,10 +8783,13 @@ bağlantıyı tutar.
   iki yönde de kaldırır.
 - **Ne yapar.** Panelin ana makine adındaki bir hizmetin tarayıcıya koyduğu
   çerez artık kişiyi başka bir hesaba sokmaz: bu sürümün sayfasının her isteği
-  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler. Tek
-  istisna: ilk açılıştan sonraki 24 saat boyunca, güncellemeden önce açılmış
-  bir oturum, sayfası kanıt tutmayan bir tarayıcıya konursa taşınır (böyle
-  bir oturumun kanıtı yoktur).
+  hiçbir şey yapılmadan reddedilir ve giriş sayfası ne olduğunu söyler. İki
+  istisna vardır: ilk açılıştan sonraki 24 saat boyunca, güncellemeden önce
+  açılmış bir oturum, sayfası kanıt tutmayan bir tarayıcıya konursa taşınır
+  (böyle bir oturumun kanıtı yoktur); ve giriş yanıtları kanıtsız gelen bir
+  tarayıcı (panelin önündeki bir şey başlığı kaldırıyorsa) hiç kanıt
+  göndermez ve bir girişin yanıtı kanıtı getirene kadar yalnız önceki
+  sürümdeki kadar korunur.
 - **Ne yapmaz.** Böyle bir hizmetin okuduğu çerez, kanıt sonraki bir dilimde
   zorunlu olana kadar tek başına çalışır (başlıksız istek geçer); böyle bir
   hizmet kişinin oturumunu yine kapatabilir (çerez koyarak ya da doldurarak).
@@ -8800,8 +8803,10 @@ bağlantıyı tutar.
   yazılır; "Şu anki sorunlar" listesinde satırı yoktur). İlk açılıştan önceki oturumlar
   `absent` gönderen bir sayfa için taşınır ("Farklı giriş yap" değil, yalnız
   `/api/`); kendi 24 saatleriyle biterler. Taşınan bir oturum "Farklı giriş
-  yap" açamaz (401 `SIGNIN_FROM_BEFORE_UPDATE`, hiçbir şey yazılmaz; bir
-  giriş bunu bitirir). Yanlış kanıt asla taşınmaz. Kanıtı zorunlu kılan
+  yap" açamaz (401 `SIGNIN_FROM_BEFORE_UPDATE`; hiçbir şey oluşturulmaz:
+  oturum, çerez ya da "Farklı giriş yap" denetim kaydı yok; taşınan oturumun
+  kendi kullanımı, yaptığı her istekte olduğu gibi kaydedilir; bir giriş
+  bunu bitirir). Yanlış kanıt asla taşınmaz. Kanıtı zorunlu kılan
   dilim, bu dilim kurulduktan en az 48 saat sonra gelir: güncellemeden önceki
   bir oturum ilk açılıştan sonra 24 saate kadar yaşar ve ondan, önceki sürümün
   bir sayfasıyla (başlıksız) açılan "Farklı giriş yap" oturumu 24 saat daha

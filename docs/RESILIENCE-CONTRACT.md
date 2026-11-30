@@ -9572,9 +9572,12 @@ until the backup reports ready.
 - **What it does.** A cookie that a service on the panel's host name plants
   in the browser no longer puts the person into another account: every
   request of a page of this release is refused before anything is done, and
-  the sign-in page says what happened. One exception: for 24 hours after the
+  the sign-in page says what happened. Two exceptions: for 24 hours after the
   first start, a session opened before the update, planted into a browser
-  whose page holds no proof, is carried (such a session has no proof).
+  whose page holds no proof, is carried (such a session has no proof); and a
+  browser whose sign-in answers arrive without the proof (something in front
+  of the panel removes the header) sends no proof and is protected only as in
+  the release before, until a sign-in's answer delivers the proof.
 - **What it does not do.** A cookie read by such a service still works alone
   (a request without the header passes) until the proof is required in a
   later slice; such a service can still sign the person out (planting or
@@ -9589,7 +9592,9 @@ until the backup reports ready.
   Sessions from before the first start are carried for a page that sends
   `absent` (not "Log in as", only on `/api/`); they end by their own 24
   hours. A carried session cannot open "Log in as" (401
-  `SIGNIN_FROM_BEFORE_UPDATE`, nothing written; one sign-in ends it). A
+  `SIGNIN_FROM_BEFORE_UPDATE`; nothing is created: no session, no cookie, no
+  audit row of a "Log in as"; the carried session's own use is recorded as
+  for any request it makes; one sign-in ends it). A
   wrong proof is never carried. The slice that makes the proof required
   comes at least 48 hours after this one was installed: a session from
   before the update lives up to 24 hours after the first start, and a "Log

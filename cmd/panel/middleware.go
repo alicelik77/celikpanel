@@ -120,7 +120,7 @@ func (p *Panel) requireAuth(next http.Handler) http.Handler {
 		// request refused for its proof writes nothing. Only logout is
 		// accepted with a wrong proof; a request without the header passes
 		// while the proof is not required (S1).
-		r, admitted := p.admitSigninProof(w, r, cookie.token, session)
+		r, admitted := p.admitSigninProof(w, r, cookie.token, session, proofRequired)
 		if !admitted {
 			return
 		}

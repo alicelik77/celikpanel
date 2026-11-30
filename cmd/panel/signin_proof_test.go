@@ -382,10 +382,13 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 		return func() (bool, error) { return administrator, err }
 	}
 	readFailed := errors.New("read failed")
+	// carried: only the carry branch let it through (refuseCarriedSigninProof
+	// goes by it). In S1 a request without the header is never carried.
 	type want struct {
-		pass bool
-		code string
-		err  bool
+		pass    bool
+		code    string
+		err     bool
+		carried bool
 	}
 	for _, c := range []struct {
 		name   string
@@ -398,11 +401,11 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 		{"wrong", signinProofInput{header: "x", present: true, session: fresh}, want{code: errCodeSigninProofMismatch}, want{code: errCodeSigninProofMismatch}},
 		{"logout absent", signinProofInput{header: "absent", present: true, session: fresh, logout: true}, want{pass: true}, want{pass: true}},
 		{"logout no header", signinProofInput{session: fresh, logout: true}, want{pass: true}, want{pass: true}},
-		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true}},
-		{"old admin no header in the hour", signinProofInput{session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true}},
-		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(2 * time.Hour), administrator: role(true, nil)}, want{pass: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, nil)}, want{pass: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, readFailed)}, want{pass: true}, want{err: true}},
+		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true, carried: true}, want{pass: true, carried: true}},
+		{"old admin no header in the hour", signinProofInput{session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true, carried: true}},
+		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(2 * time.Hour), administrator: role(true, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, readFailed)}, want{pass: true, carried: true}, want{err: true}},
 		{"old wrong proof in the hour", signinProofInput{header: "x", present: true, session: old, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
 		{"old Log in as absent", signinProofInput{header: "absent", present: true, session: logInAs, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
 	} {
@@ -410,7 +413,7 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 			in := c.in
 			in.expected, in.since, in.apiPath = expected, since, true
 			verdict, err := signinProofRule(slice, in)
-			if (err != nil) != w.err || verdict.pass != w.pass || verdict.code != w.code {
+			if (err != nil) != w.err || verdict.pass != w.pass || verdict.code != w.code || verdict.carried != w.carried {
 				t.Fatalf("%s (required=%v): got %+v, %v; want %+v", c.name, slice, verdict, err, w)
 			}
 		}
@@ -601,7 +604,9 @@ func TestSigninProofIsIssuedAtEverySite(t *testing.T) {
 // never collect one, so a stolen cookie cannot gather proofs now to use them
 // once the proof is required. A carried session from before the first start
 // (a page that holds no proof) is refused "Log in as" before anything is
-// created or written; Return never meets that case.
+// created (no session, no cookie, no audit row of a "Log in as"; the carried
+// session's own use is recorded as for any request); Return never meets that
+// case.
 func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	f := newProofFixture(t)
 	mux := http.NewServeMux()
@@ -684,8 +689,17 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	}
 
 	// A session from before the first start, carried for a page that holds no
-	// proof: "Log in as" is refused, and nothing is created or written.
+	// proof: "Log in as" is refused, and nothing is created.
 	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-2*time.Hour))
+	// In S1 the same session without the header is not carried (it passes
+	// because the proof is not required): "Log in as" runs as before, cookie
+	// only (second review, point 1).
+	sessionsBefore, rowsBefore = sessionCount(), logInAsRows()
+	cookieOnly("Log in as without the header from a session from before the first start",
+		do(http.MethodPost, "/api/v1/test/log-in-as-customer", map[string]string{hostSessionCookieName: operator}))
+	if sessionCount() != sessionsBefore+1 || logInAsRows() != rowsBefore+1 {
+		t.Fatal("in S1 a header-less Log in as from a session from before the first start was refused")
+	}
 	if me := do(http.MethodGet, signinTestMeRoute, map[string]string{hostSessionCookieName: operator}, signinProofAbsent); me.Code != http.StatusOK {
 		t.Fatalf("the carried session's control read: %d %s", me.Code, me.Body.String())
 	}
@@ -698,7 +712,7 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 		t.Fatalf("a refused carried Log in as set cookies: %q", cookies)
 	}
 	if refused.Header().Get(signinProofHeader) != "" || sessionCount() != sessionsBefore || logInAsRows() != rowsBefore {
-		t.Fatalf("a refused carried Log in as created or wrote something (sessions %d→%d, rows %d→%d)",
+		t.Fatalf("a refused carried Log in as created something (sessions %d→%d, rows %d→%d)",
 			sessionsBefore, sessionCount(), rowsBefore, logInAsRows())
 	}
 
@@ -748,6 +762,66 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 		if bytes.Contains(text, []byte("signinProofAdmissionKey")) {
 			t.Fatalf("%s names the proof's admission", name)
 		}
+	}
+}
+
+// "Log in as" is refused for a carried session however it was carried
+// (second review, point 1): once the proof is required (S2), a request
+// without the header counts as "absent", so an administrator's session from
+// before the first start is carried inside the hour, and its "Log in as" is
+// refused as for a page that sends "absent": 401 SIGNIN_FROM_BEFORE_UPDATE, no
+// session, no audit row, no cookie. The constant is not flipped:
+// admitSigninProof is given required = true on the request S1 let through.
+func TestSigninProofCarriedLogInAsIsRefusedWhenTheProofIsRequired(t *testing.T) {
+	f := newProofFixture(t)
+	f.panel.signinProofSince = time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	operator := f.tokens[signinAdminID]
+	count := func(query string) int {
+		var n int
+		if err := f.panel.db.GetDB().QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const sessions, logInAsRows = `SELECT COUNT(*) FROM sessions`, `SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'impersonate.start:%'`
+	var admitted bool
+	var admission signinProofAdmission
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/test/log-in-as-customer", func(w http.ResponseWriter, r *http.Request) {
+		session, err := f.panel.sessions.ValidateIdentity(r.Context(), operator)
+		if err != nil {
+			t.Errorf("read the session: %v", err)
+			return
+		}
+		if r, admitted = f.panel.admitSigninProof(w, r, operator, session, true); !admitted {
+			return
+		}
+		admission = signinProofAdmissionOf(r)
+		target, err := f.panel.users.GetByID(r.Context(), signinCustomerID)
+		if err != nil {
+			t.Errorf("read the customer: %v", err)
+			return
+		}
+		f.panel.handleImpersonate(w, r, currentCaller(r), target)
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/test/log-in-as-customer", nil)
+	request.AddCookie(&http.Cookie{Name: hostSessionCookieName, Value: operator})
+	sessionsBefore, rowsBefore := count(sessions), count(logInAsRows)
+	recorder := httptest.NewRecorder()
+	f.panel.requireAuth(mux).ServeHTTP(recorder, request)
+	if !admitted || admission != signinProofCarried {
+		t.Fatalf("with the proof required, the header-less administrator from before the first start was not carried inside the hour (admitted %v, admission %d)", admitted, admission)
+	}
+	if recorder.Code != http.StatusUnauthorized || signinErrorCode(t, recorder) != errCodeSigninFromBeforeUpdate {
+		t.Fatalf("carried header-less Log in as with the proof required: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if cookies := recorder.Header().Values("Set-Cookie"); len(cookies) != 0 {
+		t.Fatalf("a refused carried Log in as set cookies: %q", cookies)
+	}
+	if recorder.Header().Get(signinProofHeader) != "" || count(sessions) != sessionsBefore || count(logInAsRows) != rowsBefore {
+		t.Fatalf("a refused carried Log in as created something (sessions %d→%d, rows %d→%d)",
+			sessionsBefore, count(sessions), rowsBefore, count(logInAsRows))
 	}
 }
 
@@ -853,6 +927,27 @@ func TestSigninProofDBToolProxyStripsPanelHeadersBothWays(t *testing.T) {
 // left is the database tools' proxy (dbtool_proxy.go
 // dropPanelNamedSetCookies), which writes back only a tool's own cookies
 // after removing every name the panel reserves.
+//
+// The two builders' call sites are explicit, in every file, the issuer
+// files included (second review, point 4): sessionCookie with any arguments
+// only at sessionCookieSites (an empty value filled in afterwards is still a
+// session cookie); cookie(name, …) only with a string literal that is not a
+// session cookie's name, or at cookieNameSites (the "Log in as" cookie under
+// the name in use); neither builder used other than by calling it.
+var (
+	sessionCookieSites = map[string]bool{
+		"signin_proof.go issueSessionCookie":           true,
+		"signin_proof.go issueSessionCookieToSignedIn": true,
+		"signin_cookies.go carrySessionCookieOver":     true,
+		"signin_cookies.go clearSessionCookie":         true,
+	}
+	cookieNameSites = map[string]bool{
+		"signin_cookies.go expireImpersonatorCookieSent": true,
+		"signin_cookies.go setImpersonatorCookie":        true,
+		"signin_cookies.go clearImpersonatorCookie":      true,
+	}
+)
+
 func sessionCookieWrites(name string, file *ast.File) []string {
 	issuerFile := name == "signin_cookies.go" || name == "signin_proof.go"
 	namesSession := func(expr ast.Expr) bool {
@@ -882,11 +977,34 @@ func sessionCookieWrites(name string, file *ast.File) []string {
 		if fn, ok := decl.(*ast.FuncDecl); ok {
 			where = fn.Name.Name
 		}
+		site := name + " " + where
+		called := map[*ast.SelectorExpr]bool{}
 		ast.Inspect(decl, func(node ast.Node) bool {
 			switch n := node.(type) {
+			case *ast.CallExpr:
+				selector, ok := n.Fun.(*ast.SelectorExpr)
+				if !ok || selector.Sel.Name != "cookie" {
+					return true
+				}
+				called[selector] = true
+				var cookieName ast.Expr
+				if len(n.Args) > 0 {
+					cookieName = n.Args[0]
+				}
+				literal, isLiteral := cookieName.(*ast.BasicLit)
+				plainLiteral := isLiteral && literal.Kind == token.STRING && !namesSession(literal)
+				if !plainLiteral && (!cookieNameSites[site] || cookieName == nil || namesSession(cookieName)) {
+					problems = append(problems, where+" ("+name+") calls cookie with a name that is not a literal other than the session cookie's")
+				}
 			case *ast.SelectorExpr:
 				if n.Sel.Name == "sessionCookieNameInUse" && !issuerFile {
 					problems = append(problems, where+" ("+name+") uses the session cookie's name outside signin_cookies.go and signin_proof.go")
+				}
+				if n.Sel.Name == "sessionCookie" && !sessionCookieSites[site] {
+					problems = append(problems, where+" ("+name+") uses the session cookie's builder outside its call sites")
+				}
+				if n.Sel.Name == "cookie" && !called[n] {
+					problems = append(problems, where+" ("+name+") uses the cookie builder other than by calling it")
 				}
 			case *ast.BasicLit:
 				if n.Kind == token.STRING && strings.EqualFold(strings.Trim(n.Value, "`\""), "Set-Cookie") && !issuerFile &&
@@ -959,6 +1077,24 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 	if len(sessionCookieWrites("signin_cookies.go", builder)) == 0 {
 		t.Error("the scan does not see a second builder in signin_cookies.go")
 	}
+	// What the second review planted (point 4), in a new file and in both
+	// issuer files: the builder with an empty value filled in afterwards, and
+	// the session cookie's name in a variable handed to cookie.
+	for plant, source := range map[string]string{
+		"an empty session cookie filled in": `func (p *Panel) planted(w http.ResponseWriter, token string) { c := p.sessionCookie("", time.Time{}); c.Value = token; http.SetCookie(w, c) }`,
+		"the name in a variable to cookie":  `func (p *Panel) planted(w http.ResponseWriter, token string) { name := p.sessionCookieNameInUse(); http.SetCookie(w, p.cookie(name, token, 0)) }`,
+		"the cookie builder as a value":     `func (p *Panel) planted(w http.ResponseWriter, token string) { build := p.cookie; http.SetCookie(w, build("x", token, 0)) }`,
+	} {
+		for _, name := range []string{"planted.go", "signin_cookies.go", "signin_proof.go"} {
+			file, err := parser.ParseFile(token.NewFileSet(), name, "package main\n"+source, 0)
+			if err != nil {
+				t.Fatalf("%s: %v", plant, err)
+			}
+			if len(sessionCookieWrites(name, file)) == 0 {
+				t.Errorf("the scan does not see %s in %s", plant, name)
+			}
+		}
+	}
 
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -993,18 +1129,14 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 					case "issueSessionCookie", "issueSessionCookieToSignedIn", "setSessionCookie", "replaceSessionAfterTOTPChange":
 						callers[selector.Sel.Name] = append(callers[selector.Sel.Name], fn.Name.Name)
 					case "sessionCookie":
-						// The builder with a value: only the issuer and the carry-over.
-						if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Value != `""` {
-							callers["sessionCookie with a value"] = append(callers["sessionCookie with a value"], fn.Name.Name)
-						}
+						// With any arguments (sessionCookieSites).
+						callers["sessionCookie"] = append(callers["sessionCookie"], fn.Name.Name)
 					case "cookie":
-						// p.cookie(name, value, maxAge) never carries the session's name.
-						if len(n.Args) == 3 {
-							if call, isCall := n.Args[0].(*ast.CallExpr); isCall {
-								if inner, isSel := call.Fun.(*ast.SelectorExpr); isSel && inner.Sel.Name == "sessionCookieNameInUse" {
-									t.Errorf("%s writes a cookie under the session's name outside the issuer", fn.Name.Name)
-								}
-							}
+						// Only with a literal name, or at cookieNameSites.
+						if len(n.Args) == 0 {
+							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
+						} else if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Kind != token.STRING {
+							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
 						}
 					}
 				case *ast.Ident:
@@ -1020,11 +1152,12 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 		sort.Strings(list)
 	}
 	want := map[string][]string{
-		"issueSessionCookie":            {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
-		"issueSessionCookieToSignedIn":  {"handleImpersonate", "handleUnimpersonate"},
-		"setSessionCookie":              {"handleLogin", "handleLoginTOTP"},
-		"replaceSessionAfterTOTPChange": {"handle2FADisable", "handle2FAEnable", "handle2FASetup"},
-		"sessionCookie with a value":    {"carrySessionCookieOver", "issueSessionCookie", "issueSessionCookieToSignedIn"},
+		"issueSessionCookie":               {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
+		"issueSessionCookieToSignedIn":     {"handleImpersonate", "handleUnimpersonate"},
+		"setSessionCookie":                 {"handleLogin", "handleLoginTOTP"},
+		"replaceSessionAfterTOTPChange":    {"handle2FADisable", "handle2FAEnable", "handle2FASetup"},
+		"sessionCookie":                    {"carrySessionCookieOver", "clearSessionCookie", "issueSessionCookie", "issueSessionCookieToSignedIn"},
+		"cookie with a name not a literal": {"clearImpersonatorCookie", "expireImpersonatorCookieSent", "setImpersonatorCookie"},
 	}
 	for key, list := range want {
 		if strings.Join(callers[key], ",") != strings.Join(list, ",") {
