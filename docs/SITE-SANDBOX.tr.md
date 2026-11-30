@@ -232,9 +232,14 @@ tablosuna asla girmez.
   yalnız kendi adresleriyle göndermesine izin verirken (herhangi bir `permit`'ten önce
   `reject_sender_login_mismatch` ve bir `smtpd_sender_login_maps`; ikinci düzeltme turu: eksik ya da
   okunamayan bir ayar, ayrık yok demektir), başka hiçbir `master.cf` kaydı 465
-  ya da 587'de dinlemiyorken ve orada dinleyen her soket Postfix'in ana sürecine aitken yazar
-  (`cmd/agent/site_tasks_mail.go`). Bu portlarda sahibin kendi kaydı ya da başka bir program (bir
-  msmtpd, bir akıllı sunucuya giden stunnel) varsa ya da hiç gönderim hizmeti yoksa dosyada ayrık
+  ya da 587'de dinlemiyorken ve orada dinleyen bir soketi tutan her süreç Postfix'in kendi süreciyken
+  yazar: Postfix'in ana süreci ya da ana sürecin başlattığı ve aynı soketi tutan bir süreç; bir gönderim
+  hizmetinin `smtpd` süreci, bir bağlantıya hizmet ederken ve ardından bir süre ana sürecin dinleyen
+  soketini tutar (alpha.153'ten beri; önceden böyle bir anda verilen karar Postfix'in kendisini başka
+  bir program sayıyordu) (`cmd/agent/site_tasks_mail.go`). Okunurken sona eren bir süreç hesaba
+  katılmaz; okunamayan bir süreç başka bir program sayılır. Bu portlarda sahibin kendi kaydı ya da
+  başka bir program (bir msmtpd, bir akıllı sunucuya giden stunnel, ana sürecin başlatmadığı `smtpd`
+  adlı bir program) varsa ya da hiç gönderim hizmeti yoksa dosyada ayrık
   yoktur ve sitenin Genel Bakış kartı, sitelerin görevlerinin ve programlarının bu sunucu üzerinden
   e-posta gönderemediğini ve nedenini söyler. Karar her Panel açılışında ve posta gönderim adımından
   sonra yeniden verilir; değişen kural takımı hemen çalışan tabloya yüklenir. **Karar, Panel'in bir

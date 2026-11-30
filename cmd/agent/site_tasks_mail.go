@@ -32,8 +32,14 @@ import (
 //     smtpd_sender_login_maps;
 //   - no other master.cf inet entry listens on 465 or 587 (a "587", a
 //     "127.0.0.1:submission", a "submissions" entry is the owner's);
-//   - every socket listening on 465 or 587 belongs to Postfix's master
-//     process (an msmtpd, an stunnel, another MTA there is the owner's).
+//   - every process holding a socket that listens on 465 or 587 is Postfix's
+//     own: its master process, or (alpha.153 lab, 30 Nov 2026) a process
+//     that master started and that holds the same socket - the smtpd a
+//     submission service runs inherits master's listening socket and holds
+//     it while it serves a connection and for its idle time after (an
+//     msmtpd, an stunnel, another MTA, a program merely named smtpd whose
+//     parent is not that master, an orphan there is the owner's;
+//     postfixOwnHolder).
 //
 // Otherwise the block keeps 465 and 587 closed to sites, and the screens say
 // that sites' tasks and programs cannot send mail through this server, and
@@ -56,9 +62,76 @@ var siteSubmissionPostconf = func(args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
-// siteSubmissionListeners lists the commands of the processes that listen
+// siteSubmissionListeners lists the processes that hold a socket listening
 // on 465 or 587 (a test seam).
-var siteSubmissionListeners = submissionListenerCommands
+var siteSubmissionListeners = submissionListeners
+
+// submissionListener is one process holding one socket that listens on 465
+// or 587: its PID, its parent's PID and its command (the two taken from one
+// read of /proc/<pid>/stat), and the socket's inode.
+type submissionListener struct {
+	PID   int
+	PPID  int
+	Comm  string
+	Inode string
+}
+
+// submissionHolding is one process holding one listening socket.
+type submissionHolding struct {
+	pid   int
+	inode string
+}
+
+// postfixOwnHolder: a holder is Postfix's own when its command is master (as
+// before alpha.153), or when its parent is a holder of the SAME socket whose
+// command is master. Postfix's master(8) forks each service process itself
+// (master_spawn: fork, then exec of the master.cf command; the chroot is
+// entered by the child after the exec) and passes it the service's
+// listening sockets, so a submission smtpd's parent is that master, and the
+// socket it holds is one master holds too - on Debian 13 and Ubuntu 24.04
+// alike (postfix@-.service starts master through postmulti/postfix-script;
+// master's own parent does not matter). Nothing weaker is accepted: a
+// process whose parent is not that master (an orphan after master went, a
+// program merely named smtpd, a child of a master that does not hold the
+// socket) stays the owner's, so a moment in which Postfix stops or
+// restarts closes the exception rather than opening it.
+func postfixOwnHolder(l submissionListener, masterHolds map[submissionHolding]bool) bool {
+	if l.Comm == "master" {
+		return true
+	}
+	return l.PPID > 0 && masterHolds[submissionHolding{l.PPID, l.Inode}]
+}
+
+// foreignSubmissionListeners names the holders that are not Postfix's own
+// (each command once, in the order read).
+func foreignSubmissionListeners(listeners []submissionListener) []string {
+	masterHolds := map[submissionHolding]bool{}
+	for _, l := range listeners {
+		if l.Comm == "master" && l.PID > 0 {
+			masterHolds[submissionHolding{l.PID, l.Inode}] = true
+		}
+	}
+	var foreign []submissionListener
+	for _, l := range listeners {
+		if !postfixOwnHolder(l, masterHolds) {
+			foreign = append(foreign, l)
+		}
+	}
+	return submissionListenerNames(foreign)
+}
+
+// submissionListenerNames: each holder's command once, in the order read.
+func submissionListenerNames(listeners []submissionListener) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, l := range listeners {
+		if !seen[l.Comm] {
+			seen[l.Comm] = true
+			out = append(out, l.Comm)
+		}
+	}
+	return out
+}
 
 // siteSubmissionState decides MailSubmission* now (read-only).
 func siteSubmissionState() (string, string) {
@@ -72,7 +145,7 @@ func siteSubmissionState() (string, string) {
 		if len(listeners) == 0 {
 			return transport.MailSubmissionAbsent, "Postfix is not installed or its services cannot be read"
 		}
-		return transport.MailSubmissionOwner, "a program other than CelikPanel's Postfix listens on 465 or 587: " + strings.Join(listeners, ", ")
+		return transport.MailSubmissionOwner, "a program other than CelikPanel's Postfix listens on 465 or 587: " + strings.Join(submissionListenerNames(listeners), ", ")
 	}
 	ours := map[string]bool{}
 	for _, line := range strings.Split(string(master), "\n") {
@@ -95,10 +168,8 @@ func siteSubmissionState() (string, string) {
 			ours[service] = true
 		}
 	}
-	for _, l := range listeners {
-		if l != "master" {
-			return transport.MailSubmissionOwner, "a program other than Postfix listens on 465 or 587 (" + l + ")"
-		}
+	if foreign := foreignSubmissionListeners(listeners); len(foreign) > 0 {
+		return transport.MailSubmissionOwner, "a program other than Postfix listens on 465 or 587 (" + foreign[0] + ")"
 	}
 	if len(ours) == 0 {
 		return transport.MailSubmissionAbsent, "no submission service is set up on this server"
@@ -168,10 +239,21 @@ func postconfParam(out, name string) string {
 	return ""
 }
 
-// submissionListenerCommands reads /proc/net/tcp and tcp6 for sockets
-// listening on 465 or 587 and names the process (its comm) of each, from
-// /proc/<pid>/fd. No program is started.
-func submissionListenerCommands() ([]string, error) {
+// submissionHolderStat reads a holder's /proc/<pid>/stat (a test seam: a
+// test makes the process go between the reads).
+var submissionHolderStat = os.ReadFile
+
+// submissionListeners reads /proc/net/tcp and tcp6 for sockets listening on
+// 465 or 587 and, from /proc/<pid>/fd, each process holding one, with its
+// command and parent from /proc/<pid>/stat. No program is started.
+//
+// A holder that is gone by the time its stat is read (no /proc/<pid> any
+// more) holds nothing now and is left out: a Postfix smtpd ending between
+// the two reads neither counts as another program nor makes anything
+// Postfix's. A holder still there whose stat cannot be read is "unknown"
+// (the owner's). Listening sockets with no holder left are "unknown" too,
+// as before.
+func submissionListeners() ([]submissionListener, error) {
 	inodes := map[string]bool{}
 	for _, table := range []string{"net/tcp", "net/tcp6"} {
 		f, err := os.Open(filepath.Join(procRoot, table))
@@ -203,39 +285,68 @@ func submissionListenerCommands() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	var out []string
-	found := 0
+	var out []submissionListener
 	for _, e := range entries {
-		if _, err := strconv.Atoi(e.Name()); err != nil {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid <= 0 {
 			continue
 		}
 		fds, err := os.ReadDir(filepath.Join(procRoot, e.Name(), "fd"))
 		if err != nil {
 			continue
 		}
+		var held []string
+		heldSeen := map[string]bool{}
 		for _, fd := range fds {
 			link, err := os.Readlink(filepath.Join(procRoot, e.Name(), "fd", fd.Name()))
 			if err != nil || !strings.HasPrefix(link, "socket:[") {
 				continue
 			}
 			inode := strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")
-			if !inodes[inode] {
-				continue
-			}
-			found++
-			comm, _ := os.ReadFile(filepath.Join(procRoot, e.Name(), "comm"))
-			name := strings.TrimSpace(string(comm))
-			if !seen[name] {
-				seen[name] = true
-				out = append(out, name)
+			if inodes[inode] && !heldSeen[inode] {
+				heldSeen[inode] = true
+				held = append(held, inode)
 			}
 		}
+		if len(held) == 0 {
+			continue
+		}
+		comm, ppid := "unknown", 0
+		raw, err := submissionHolderStat(filepath.Join(procRoot, e.Name(), "stat"))
+		if err == nil {
+			if c, p, ok := procStatCommPPID(string(raw)); ok {
+				comm, ppid = c, p
+			}
+		} else if _, gone := os.Stat(filepath.Join(procRoot, e.Name())); os.IsNotExist(gone) {
+			continue
+		}
+		for _, inode := range held {
+			out = append(out, submissionListener{PID: pid, PPID: ppid, Comm: comm, Inode: inode})
+		}
 	}
-	if found == 0 {
-		out = append(out, "unknown")
+	if len(out) == 0 {
+		out = append(out, submissionListener{Comm: "unknown"})
 	}
 	return out, nil
+}
+
+// procStatCommPPID takes the command and the parent's PID from one
+// /proc/<pid>/stat line ("pid (comm) state ppid ..."; the command may hold
+// spaces and parentheses, so it ends at the last ')').
+func procStatCommPPID(stat string) (string, int, bool) {
+	open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
+	if open < 0 || end <= open {
+		return "", 0, false
+	}
+	rest := strings.Fields(stat[end+1:])
+	if len(rest) < 2 {
+		return "", 0, false
+	}
+	ppid, err := strconv.Atoi(rest[1])
+	if err != nil || ppid < 0 {
+		return "", 0, false
+	}
+	return stat[open+1 : end], ppid, true
 }
 
 // siteSubmissionRecordPath keeps what the Agent last decided (and wrote into
