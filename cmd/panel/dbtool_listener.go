@@ -59,14 +59,14 @@ type dbToolsListenerState struct {
 	// stopping: the panel is stopping (closeDBToolsDoor); a stopping door
 	// stays stopped, whatever asks it to bind again.
 	stopping bool
-	server  *http.Server
-	config  *tls.Config
-	names   []string
-	state   string
-	cause   string
-	site    string
-	since   time.Time
-	tried   time.Time
+	server   *http.Server
+	config   *tls.Config
+	names    []string
+	state    string
+	cause    string
+	site     string
+	since    time.Time
+	tried    time.Time
 }
 
 // dbToolsListen binds the tools' address; swapped by tests.
