@@ -642,7 +642,8 @@ korur.
   açar, sunucuda hiçbir şeyi değiştirmez). Bu, paneli, bir güncellemeyi ya da onun otomatik geri
   dönüşünü asla durdurmaz. Kayıtlı portu 1924 olan bir Node.js sitesi, programı durmuşken de (sunucu
   açılışı, kendi yeniden başlatması ya da yayını, bir çökme) portunu korur: panel her bağlanmadan önce
-  böyle bir siteyi sorar ve portu asla almaz. Panelin anlayamadığı tek durum, tanımadığı bir programın
+  böyle bir siteyi sorar ve portu asla almaz; okuyamadığı bir denetim (açılışta meşgul bir veritabanı)
+  kendi satırıdır (Tekrar dene yeniden sorar), asla bir bağlanma değildir. Panelin anlayamadığı tek durum, tanımadığı bir programın
   1924'ü kullanması ve o anda durmuş olmasıdır.
 - **Aç**, `POST /api/v1/dbtools/<araç>/pass` ister (bir `/api/` isteğinin bütün kapıları; ekip
   üyeleri reddedilir; araç kurulu olmalıdır). Geçiş 32 rastgele bayttır, bellekte özetiyle tutulur,

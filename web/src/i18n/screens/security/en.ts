@@ -3,7 +3,7 @@
 // securityPage. (the Security page, v0.1.0-alpha.98),
 // pnow.database_remote_filter_timer., pnow.database_remote_filter_timer_uncorrected.,
 // pnow.database_remote_filter_timer_unreadable. (alpha.151, Problems now),
-// pnow.dbtools_port_panel., pnow.dbtools_port_site., pnow.dbtools_port_other.,
+// pnow.dbtools_port_panel., pnow.dbtools_port_site., pnow.dbtools_port_other., pnow.dbtools_port_unchecked.,
 // pnow.dbtools_firewall., pnow.dbtools. (slice B1: the database tools' port 1924)
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived. A new key
@@ -309,6 +309,9 @@ export const enSecurityScreens = {
     'pnow.dbtools_port_other.title': 'The database tools cannot open: another program listens on port 1924',
     'pnow.dbtools_port_other.body': 'phpMyAdmin and phpPgAdmin open on port 1924, and another program on this server listens there. The server owner stops it or moves it (sudo ss -ltnp \'sport = :1924\' shows which), then presses Try again: the panel opens the port inside itself and changes nothing on the server.',
     'pnow.dbtools_port_other.action': 'Try again',
+    'pnow.dbtools_port_unchecked.title': 'The database tools cannot open: the panel could not check which site uses port 1924',
+    'pnow.dbtools_port_unchecked.body': 'phpMyAdmin and phpPgAdmin open on port 1924. Before it takes that port the panel checks that no Node.js site is recorded on it, and that check could not be read just now (for example, the panel’s database was busy), so the panel did not take the port. The administrator presses Try again: the panel checks again and opens the port inside itself; nothing on the server changes.',
+    'pnow.dbtools_port_unchecked.action': 'Try again',
     'pnow.dbtools_firewall.title': 'CelikPanel’s firewall does not let port 1924 in yet',
     'pnow.dbtools_firewall.body': 'The database tools open on port 1924, and letting it in through CelikPanel’s firewall did not work, so they cannot be reached from outside. The administrator presses Open the port (the same firewall update an install makes); if it fails again, the Firewall page says why.',
     'pnow.dbtools_firewall.body_not_opened': 'The database tools open on port 1924, and CelikPanel’s firewall does not let it in, so they cannot be reached from outside. The panel did not open it by itself: the firewall holds other changes than CelikPanel’s own rules, or the panel already opened 1924 once and it was closed since, perhaps on purpose. The administrator presses Open the port (the same firewall update an install makes: it sets the firewall to CelikPanel’s own rules, 1924 included) or leaves it closed.',

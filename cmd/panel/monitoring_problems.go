@@ -223,6 +223,8 @@ var problemKindOrder = map[string]int{
 	"dbtools_port_site":  64,
 	"dbtools_port_other": 65,
 	"dbtools_firewall":   66,
+	// Second fix round, point 3: the check for a site on 1924 unread.
+	"dbtools_port_unchecked": 67,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

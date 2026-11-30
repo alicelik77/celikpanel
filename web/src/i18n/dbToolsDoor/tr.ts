@@ -20,6 +20,8 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.port.site': 'Araçlar açılamıyor: {site} Node.js sitesi onların ihtiyaç duyduğu 1924 numaralı portu kullanıyor. O sitenin Node.js ayarlarını yeniden kaydedin (site boş bir port alır, programı o portu dinlemelidir), sonra Tekrar dene’ye basın.',
     'dbtd.port.siteAction': '{site} sitesini aç',
     'dbtd.port.other': 'Araçlar açılamıyor: bu sunucudaki başka bir program 1924 numaralı portu dinliyor. Sunucu sahibi onu durdurur ya da taşır (hangisi olduğunu aşağıdaki komut gösterir), sonra Tekrar dene’ye basar.',
+    'dbtd.port.unchecked': 'Araçlar açılamıyor: panel 1924 numaralı portu hangi sitenin kullandığını denetleyemedi, bu yüzden portu almadı. Tekrar dene’ye basın: panel yeniden denetler.',
+    'dbtd.port.uncheckedNotAdmin': 'Veritabanı araçları şu anda açılamıyor: panel 1924 numaralı portu denetleyemedi. Biraz sonra Aç’a yeniden basın; böyle kalırsa sunucunun yöneticisi Tekrar dene’ye basar.',
     'dbtd.port.notAdmin': 'Veritabanı araçları bu sunucuda şu anda açılamıyor: 1924 numaralı portları boş değil. Sunucunun yöneticisi bunu düzeltir; sonra Aç’a yeniden basın.',
     'dbtd.port.retry': 'Tekrar dene',
     'dbtd.port.retrying': 'Panelde 1924 numaralı port açılıyor…',

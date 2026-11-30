@@ -760,7 +760,9 @@ and a tool's content sat on the panel's origin.
   never stops the panel, an update or its automatic return. A Node.js site
   whose recorded port is 1924 keeps it even while its program is stopped (a
   server start, its own restart or deploy, a crash): the panel asks for such
-  a site before every bind and never takes the port. What the panel cannot
+  a site before every bind and never takes the port; a check it cannot read
+  (a busy database at the start) is a line of its own (Try again asks
+  again), never a bind. What the panel cannot
   detect is a program it does not know about that uses 1924 and is stopped
   at that moment.
 - **Open** asks `POST /api/v1/dbtools/<tool>/pass` (every gate of an `/api/`

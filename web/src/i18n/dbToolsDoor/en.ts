@@ -22,6 +22,8 @@ export const enDbToolsDoor = {
     'dbtd.port.site': 'The tools cannot open: the Node.js site {site} uses port 1924, which they need. Save that site’s Node.js settings again (it gets a free port, and its program must listen on it), then press Try again.',
     'dbtd.port.siteAction': 'Open {site}',
     'dbtd.port.other': 'The tools cannot open: another program on this server listens on port 1924. The server owner stops it or moves it (the command below shows which), then presses Try again.',
+    'dbtd.port.unchecked': 'The tools cannot open: the panel could not check which site uses port 1924, so it did not take the port. Press Try again: the panel checks again.',
+    'dbtd.port.uncheckedNotAdmin': 'The database tools cannot open right now: the panel could not check port 1924. Press Open again in a moment; if it stays so, the server’s administrator presses Try again.',
     'dbtd.port.notAdmin': 'The database tools cannot open on this server right now: their port 1924 is not free. The server’s administrator fixes it; then press Open again.',
     'dbtd.port.retry': 'Try again',
     'dbtd.port.retrying': 'Opening port 1924 in the panel…',

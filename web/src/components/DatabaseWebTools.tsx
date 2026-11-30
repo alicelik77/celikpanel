@@ -133,7 +133,8 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                 setSaid({
                     tool: tool.id,
                     text: outcome.reason === 'off' ? say('dbtd.off')
-                        : outcome.reason === 'starting' || !outcome.reason ? say('dbtd.starting') : say('dbtd.port.stillClosed'),
+                        : outcome.reason === 'starting' || !outcome.reason ? say('dbtd.starting')
+                            : outcome.reason === 'unchecked' ? say('dbtd.port.uncheckedNotAdmin') : say('dbtd.port.stillClosed'),
                 });
                 return;
             }
@@ -170,7 +171,12 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     const heldLine = held && (
         <div className="mb-3 rounded-lg border border-border-strong bg-surface p-3 text-sm text-fg" role="status" data-dbtools-held={door?.cause ?? ''}>
             {!isAdmin ? (
-                <p>{say('dbtd.port.notAdmin')}</p>
+                <p>{say(door?.cause === 'unchecked' ? 'dbtd.port.uncheckedNotAdmin' : 'dbtd.port.notAdmin')}</p>
+            ) : door?.cause === 'unchecked' ? (
+                <>
+                    <p>{say('dbtd.port.unchecked')}</p>
+                    <Button className="mt-2" loading={portBusy === 'listen'} disabled={portBusy !== null} onClick={() => void portAction('listen')}>{say('dbtd.port.retry')}</Button>
+                </>
             ) : door?.cause === 'panel' ? (
                 <>
                     <p>{say('dbtd.port.panel')}</p>

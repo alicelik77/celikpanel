@@ -102,6 +102,7 @@ export type ProblemKind =
     | 'dbtools_port_panel'
     | 'dbtools_port_site'
     | 'dbtools_port_other'
+    | 'dbtools_port_unchecked'
     | 'dbtools_firewall';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
@@ -178,7 +179,7 @@ const KINDS: readonly ProblemKind[] = [
     'database_remote_filter_timer_unreadable',
     // Slice B1: the database tools' port 1924, held by the panel itself, a
     // Node.js site or another program, and CelikPanel's firewall for it.
-    'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_firewall',
+    'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
@@ -345,7 +346,7 @@ export function decodeProblems(raw: unknown): ProblemsReport {
         && (p.severity === 'warning' || p.severity === 'critical') && typeof p.value === 'number'
         && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/')
             : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
-            : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other'
+            : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other' || p.kind === 'dbtools_port_unchecked'
             : p.action.kind === 'open_dbtools_port' ? p.kind === 'dbtools_firewall'
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'

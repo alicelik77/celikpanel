@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -46,6 +47,10 @@ const (
 	dbToolsCausePanel = "panel"
 	dbToolsCauseSite  = "site"
 	dbToolsCauseOther = "other"
+	// dbToolsCauseUnchecked: the check for a Node.js site recorded on 1924
+	// could not be read (a busy database at the start), so the door did not
+	// bind (second fix round, point 3); Try again asks again.
+	dbToolsCauseUnchecked = "unchecked"
 
 	// dbToolsRebindEvery bounds the re-binds a pass request makes by itself.
 	dbToolsRebindEvery = 10 * time.Second
@@ -177,8 +182,15 @@ func (p *Panel) bindDBToolsDoor() (view dbToolsListenerView) {
 	// never takes it, so a hosted site is never stopped by the panel. Asked
 	// before every bind (the start, Try again, a pass request), never after
 	// one. What cannot be told: a program the panel does not know about that
-	// uses 1924 and is stopped at that moment.
-	if name := p.nodeSiteOnPort(panellisten.DBToolsPort); name != "" {
+	// uses 1924 and is stopped at that moment. Only "no such site" lets the
+	// bind go on: a check that cannot be read is a conflict of its own
+	// (second fix round, point 3), never a bind.
+	name, err := p.nodeSiteOnPort(panellisten.DBToolsPort)
+	if err != nil {
+		p.recordDBToolsConflict(dbToolsCauseUnchecked, "", err)
+		return p.dbToolsListenerView()
+	}
+	if name != "" {
 		p.recordDBToolsConflict(dbToolsCauseSite, name, nil)
 		return p.dbToolsListenerView()
 	}
@@ -286,17 +298,24 @@ func (p *Panel) ensureDBToolsDoor() dbToolsListenerView {
 	return p.bindDBToolsDoor()
 }
 
-// nodeSiteOnPort names the Node.js site whose recorded port is port, or "".
-func (p *Panel) nodeSiteOnPort(port int) string {
+// nodeSiteOnPort names the Node.js site whose recorded port is port, or ""
+// when there is none (no row; a panel without a database, as in tests that
+// build the door alone). Any other error is returned: the caller must not
+// take the port on a check it could not read.
+func (p *Panel) nodeSiteOnPort(port int) (string, error) {
 	if p == nil || p.db == nil {
-		return ""
+		return "", nil
 	}
 	var name string
-	if err := p.db.GetDB().QueryRow(`SELECT d.name FROM sites s JOIN domains d ON d.id = s.domain_id
-		WHERE s.project_type = 'node' AND s.app_port = ? ORDER BY d.id LIMIT 1`, port).Scan(&name); err != nil {
-		return ""
+	err := p.db.GetDB().QueryRow(`SELECT d.name FROM sites s JOIN domains d ON d.id = s.domain_id
+		WHERE s.project_type = 'node' AND s.app_port = ? ORDER BY d.id LIMIT 1`, port).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
 	}
-	return name
+	if err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // dbToolsProblems are the Problems now lines of the door: port 1924 held by
@@ -334,6 +353,12 @@ func (p *Panel) dbToolsProblems(observations []serviceObservation, scanKnown boo
 				Key: "dbtools_port_site:" + view.Site, Kind: "dbtools_port_site", Severity: "warning", Actor: "administrator",
 				Subject: view.Site, Value: float64(panellisten.DBToolsPort), Since: since,
 				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(view.Site)},
+			})
+		case dbToolsCauseUnchecked:
+			problems = append(problems, monitoringProblem{
+				Key: "dbtools_port_unchecked", Kind: "dbtools_port_unchecked", Severity: "warning", Actor: "administrator",
+				Value: float64(panellisten.DBToolsPort), Since: since,
+				Action: monitoringProblemAction{Kind: "retry_dbtools_port"},
 			})
 		default:
 			problems = append(problems, monitoringProblem{

@@ -837,6 +837,9 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "dbtools_port_other":
 		return "The database tools cannot open: another program on this server listens on port 1924. The server owner stops it or moves it (sudo ss -ltnp 'sport = :1924' shows which), then presses Try again in Monitoring.",
 			"Veritabanı araçları açılamıyor: bu sunucudaki başka bir program 1924 numaralı portu dinliyor. Sunucu sahibi onu durdurur ya da taşır (hangisi olduğunu sudo ss -ltnp 'sport = :1924' gösterir), sonra İzleme'de Tekrar dene'ye basar."
+	case "dbtools_port_unchecked":
+		return "The database tools cannot open: the panel could not check which site uses port 1924, so it did not take the port. Press Try again in Monitoring.",
+			"Veritabanı araçları açılamıyor: panel 1924 numaralı portu hangi sitenin kullandığını denetleyemedi, bu yüzden portu almadı. İzleme'de Tekrar dene'ye basın."
 	case "dbtools_firewall":
 		return "CelikPanel's firewall does not let port 1924 in yet, so the database tools cannot be reached from outside. Press Open the port in Monitoring.",
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
