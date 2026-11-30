@@ -1,0 +1,34 @@
+{
+  "version": "v0.1.0-alpha.152",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:5",
+    "says": "A security release: a sign-in cookie that another website or service on"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "A sign-in cookie that another website or service on the panel’s own host name planted or replaced in the browser no longer puts the person into another account: the panel refuses it before anything is done, and the sign-in page says why.",
+        "tr": "Panelin kendi ana makine adındaki başka bir web sitesinin ya da hizmetin tarayıcıya koyduğu ya da değiştirdiği bir giriş çerezi artık kişiyi başka bir hesaba sokmaz: panel onu hiçbir şey yapılmadan reddeder ve giriş sayfası nedenini söyler."
+      },
+      "case": "CP-2026-40",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:28",
+        "says": "From this release, a cookie that such a website or service planted or"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A cookie that a website or service on the panel’s own host name has read can still be used by it, so that host name should serve the panel alone.",
+        "tr": "Panelin kendi ana makine adındaki bir web sitesinin ya da hizmetin okuduğu bir çerez onun tarafından hâlâ kullanılabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:33",
+        "says": "What it does not do: a cookie that such a website or service read can"
+      }
+    }
+  ]
+}

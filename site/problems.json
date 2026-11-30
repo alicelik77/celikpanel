@@ -819,6 +819,26 @@
           "says": "On a server that has not finished starting,** **Check for updates**"
         }
       ]
+    },
+    {
+      "id": "CP-2026-40",
+      "opened": "2026-11-25",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.152",
+      "summary": {
+        "en": "A website or service on the panel’s own host name, on any port, could put another account’s sign-in cookie into a person’s browser, and the panel’s page then acted in that account.",
+        "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet, hangi bağlantı noktasında olursa olsun, bir kişinin tarayıcısına başka bir hesabın giriş çerezini koyabiliyordu; panelin sayfası da o zaman o hesapta işlem yapıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.148.md:296",
+          "says": "The panel's own host name is shared by every port."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:28",
+          "says": "From this release, a cookie that such a website or service planted or"
+        }
+      ]
     }
   ]
 }
