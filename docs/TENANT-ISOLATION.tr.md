@@ -625,6 +625,36 @@ ulaşır: paketlerin kendi dosyalarını (kod, belgeler, örnek SQL; gizli bilgi
 dosyalarını araçların kendi hesaplarıyla çalıştırır; veritabanlarını araçların kendi girişleri
 korur.
 
+## Giriş kanıtı zorunlu (güvenlik kulvarı A2, dilim S2, 1 Aralık 2026)
+
+Tarayıcı panelin çerezlerini, portu ne olursa olsun, panelin ana makine adındaki her web sitesine ya
+da hizmete gönderir. Bu dilimden beri panelin portunun oturum çereziyle kabul ettiği her istek, o
+oturumun giriş kanıtını da (`X-CelikPanel-Session-Proof`) taşımalıdır: bu değeri yalnız panelin kendi
+sayfası saklar (panelin tam şemasına, ana makine adına ve portuna ait yerel deposu) ve panel onu
+yalnız yeni bir oturumla verir (`cmd/panel/signin_proof.go`, `proofRequired`). Kanıtsız istek, hiçbir
+şey yapılmadan ve yazılmadan reddedilir.
+
+**Panelin ana makine adındaki bir web sitesinin ya da hizmetin artık yapamadıkları.** Panelin
+çerezlerini alır, ama onlarla panelde iş yapamaz: yalnız çerezle gelen her panel isteği reddedilir,
+hiçbir şey yazmaz (kullanım kaydedilmez, bu yüzden bir oturumun boşta kalıp bitmesini engelleyemez;
+hiçbir oturum sonlandırılmaz) ve kanıt almaz. Veritabanı araçları için geçiş alamaz (geçiş, kanıt
+isteyen bir `/api/` isteğiyle verilir). Kişinin girişinin yerine geçemez: yerleştirdiği çerez, kişinin
+sayfasının tuttuğu kanıta ait değildir ve reddedilir (`SIGNIN_PROOF_MISMATCH`); kişi hiçbir zaman başka
+bir hesabın içinde çalışmaz.
+
+**Hâlâ yapabildikleri.** Kişiyi oturumdan çıkarmak: çıkış, kanıtsız kabul edilen tek istektir (oturumu
+bitirmek bir kazanç sağlamaz); çerez yerleştirmek ya da taşırmak panelin çerezini düşürür. Bir
+veritabanı aracı açıkken panel çerezi ve araç çereziyle birlikte, yalnız kişinin kendi ağ adresinden, o
+aracın girişini yeniden kullanmak (yukarıda). Panelin kendi sayfalarında çalışan bir betiğe karşı
+koruma yoktur.
+
+**Kimi etkiler.** Bu sürümün sayfası kanıtı her zaman gönderir. Parolayla girip sonra çerezle `/api/`
+çağıran bir betik, girişin yanıtından `X-CelikPanel-Session-Proof` başlığını okumalı ve her istekle
+göndermelidir (`deploy/e2e/dns-pair-acceptance/panel_api.py` böyle yapar). API jetonları ve uzak DNS
+makine istekleri etkilenmez. Panelin önünde panelin yanıtlarından bu başlığı çıkaran bir şey (bir vekil
+sunucu, bir güvenlik programı) panelin onun üzerinden kullanılmasını engeller: sayfa o girişi kapatır
+ve giriş sayfası, yöneticinin başlığı geçirmesini ya da panelin doğrudan açılmasını söyler.
+
 ## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
 
 **Önce.** Panel phpMyAdmin ve phpPgAdmin'i kendi kökeninde bir vekil üzerinden
@@ -740,10 +770,13 @@ dinlemelidir ve Tekrar dene araçları açar.
 - Panelin ana makine adındaki bir web sitesi ya da hizmet araç çerezini ve panel çerezini alır
   (çerezler porta göre değil ana makine adına göre gider). Açık bir araç oturumu onlara yalnız
   kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64) yanıt verir ve orada kapı
-  böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Yalnız panel
-  çerezi, giriş kanıtı zorunlu olana dek (dilim S2), her yerden bütün panel oturumudur; onunla bir
-  geçiş ve dolayısıyla kişinin açık araç girişi de alınır; S2'den sonra tek başına işe yaramaz. **O ana
-  makine adı hâlâ yalnız paneli sunmalıdır.**
+  böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Giriş
+  kanıtı zorunlu olduğundan beri (dilim S2, aşağıda) yalnız panel çerezi panelde hiçbir şey yapamaz ve
+  geçiş alamaz; 1924 numaralı portta da hiçbir şey açmaz (kullanım bir geçiş, araç isteği araç
+  çerezini ister). Böyle bir hizmetin iki çerezle hâlâ yapabileceği, yalnız kişinin kendi ağ
+  adresinden ve yalnız orada bir araç açıkken (araç oturumu panel oturumuyla, panelin boşta kalma
+  süresi boyunca kullanılmayınca ya da 24 saat sonra biter), o aracın girişini yeniden kullanmaktır;
+  orada bir şeyi değiştiren isteği panel oturumunun kullanımı da sayılır.
 - Bu dilimin düzeltme turunda kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
   site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
   saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
