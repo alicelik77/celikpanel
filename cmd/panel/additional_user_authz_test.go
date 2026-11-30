@@ -70,7 +70,7 @@ func TestRequireAuthAdditionalUserDerivesRestrictedIdentity(t *testing.T) {
 	token := seedAdditionalUserSession(t, &fixture)
 
 	var got *Caller
-	handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = currentCaller(r)
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -143,7 +143,7 @@ func TestRequireAuthAdditionalUserParentMustRemainActiveCustomerAccount(t *testi
 			}
 			fixture.panel.users = override
 
-			handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			recorder := requestWithToken(handler, http.MethodGet, "/api/v1/system/stats", token)
@@ -157,7 +157,7 @@ func TestRequireAuthAdditionalUserParentMustRemainActiveCustomerAccount(t *testi
 func TestParentSuspensionDoesNotReviveAdditionalUserSessionAfterReactivation(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
 	token := seedAdditionalUserSession(t, &fixture)
-	handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 

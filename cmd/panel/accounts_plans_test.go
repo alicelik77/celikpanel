@@ -50,7 +50,7 @@ func newAccountsFixture(t *testing.T) accountsFixture {
 		base.panel.audit(r, "user.create:probe/customer", "user", 0)
 		w.WriteHeader(http.StatusNoContent)
 	})
-	return accountsFixture{authzMatrixFixture: base, handler: base.panel.requireAuth(mux), memberToken: memberToken}
+	return accountsFixture{authzMatrixFixture: base, handler: provingAuth(base.panel, mux), memberToken: memberToken}
 }
 
 func (f accountsFixture) send(t *testing.T, method, path, token, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {

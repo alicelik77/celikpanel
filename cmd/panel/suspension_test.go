@@ -243,7 +243,7 @@ func newSuspensionFixture(t *testing.T) suspensionFixture {
 	mux.HandleFunc(suspensionDeletablePath, base.panel.handleSuspensionDeletable)
 	mux.HandleFunc("/api/v1/auth/me", base.panel.handleMe)
 	mux.HandleFunc("/api/v1/domains", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	base.handler = base.panel.requireAuth(mux)
+	base.handler = provingAuth(base.panel, mux)
 	f := suspensionFixture{accountsFixture: base, native: native}
 	// Subscription 9802's resources: a site, a mailbox, two local database
 	// users (one the owner had locked) and a VPN peer.
@@ -683,7 +683,7 @@ func TestSuspendedSubscriptionDomainsAreRefusedToTheirOwner(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/domains/"+strconv.Itoa(domainID)+"/logs", nil)
 		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
 		rec := httptest.NewRecorder()
-		f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if f.panel.authorizeDomainSubroute(w, r, domainID, "logs") {
 				w.WriteHeader(http.StatusNoContent)
 			}

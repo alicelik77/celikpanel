@@ -451,7 +451,7 @@ func TestTransferRotationNewOwnerSetsADatabasePassword(t *testing.T) {
 	mux.HandleFunc("/api/v1/database-users/", func(w http.ResponseWriter, r *http.Request) {
 		f.panel.handleDatabaseSubroute(w, r, "/api/v1/database-users/")
 	})
-	handler := f.panel.requireAuth(mux)
+	handler := provingAuth(f.panel, mux)
 	call := func(userID int, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/database-users/9941/password", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")

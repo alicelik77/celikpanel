@@ -48,7 +48,7 @@ func newOwnEmailFixture(t *testing.T) *ownEmailFixture {
 	mux.HandleFunc(ownEmailPath, base.panel.handleChangeOwnEmail)
 	return &ownEmailFixture{
 		authzMatrixFixture: base,
-		handler:            csrfProtect(base.panel.requireAuth(base.panel.requestIdentities.wrap(mux))),
+		handler:            csrfProtect(provingAuth(base.panel, base.panel.requestIdentities.wrap(mux))),
 	}
 }
 

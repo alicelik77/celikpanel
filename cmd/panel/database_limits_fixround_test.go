@@ -383,7 +383,7 @@ func TestApplyAgainUnderTheCrossSiteGateAndWithAToken(t *testing.T) {
 	const route = "/api/v1/metrics/database-limits/apply"
 	fixture := newSigninFixture(t, time.Now().Add(-time.Hour))
 	reached := false
-	handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusAccepted)
 	}))
@@ -402,7 +402,7 @@ func TestApplyAgainUnderTheCrossSiteGateAndWithAToken(t *testing.T) {
 
 	tokens := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	tokenHandler := csrfProtect(tokens.panel.requireAuth(probe.handler()))
+	tokenHandler := csrfProtect(provingAuth(tokens.panel, probe.handler()))
 	send := func(token string) (*httptest.ResponseRecorder, bool) {
 		probe.reached = false
 		recorder := httptest.NewRecorder()

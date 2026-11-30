@@ -35,7 +35,7 @@ func TestRequireAuthAdditionalUserRejectsGlobalRouteFamilies(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			reached := false
-			handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				reached = true
 				w.WriteHeader(http.StatusNoContent)
 			}))
@@ -108,7 +108,7 @@ func TestAdditionalUserRestrictedPathUsesRouteBoundaries(t *testing.T) {
 
 func TestRequireAuthAdditionalUserGlobalGuardPreservesAccountRoles(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
-	handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 

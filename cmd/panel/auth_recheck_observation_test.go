@@ -20,7 +20,7 @@ func TestAuthObservationMeSecondReadFailureDoesNotClearIdentity(t *testing.T) {
 				id, lookupID = authzMatrixAdditionalUserID, authzMatrixCustomerID
 			}
 			original := f.panel.users
-			handler := f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler := provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				// Middleware established identity; the handler lookup now fails.
 				f.panel.users = &authzUserRepositoryOverride{UserRepository: original, errs: map[int]error{lookupID: errors.New("private database error")}}
 				f.panel.handleMe(w, r)

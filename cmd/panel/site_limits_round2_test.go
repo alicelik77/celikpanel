@@ -231,7 +231,7 @@ func TestTheDefaultDoesNotMoveByItself(t *testing.T) {
 		sent = append(sent, req.Sites...)
 		return transport.ApplySiteSlicesResponse{}, nil
 	}
-	mux := f.panel.requireAuth(http.HandlerFunc(f.panel.handleRightsRoutes))
+	mux := provingAuth(f.panel, http.HandlerFunc(f.panel.handleRightsRoutes))
 	path := "/api/v1/rights/site-memory-default"
 	wantStatus(t, siteLimitsCall(t, f, mux, authzMatrixResellerID, http.MethodPost, path, `{"action":"preview"}`), http.StatusForbidden, errCodeAdminOnly)
 	preview := siteLimitsCall(t, f, mux, authzMatrixAdminID, http.MethodPost, path, `{"action":"preview"}`)

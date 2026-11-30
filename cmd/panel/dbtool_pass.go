@@ -10,7 +10,7 @@ import (
 
 // The tools card's two requests on the panel's own port (slice B1, 30
 // November 2026), both behind requireAuth like any /api/ request (the
-// sign-in proof when it is required, the fetch-metadata gate, the origin
+// sign-in proof, required since slice S2, the fetch-metadata gate, the origin
 // check of csrfProtect, the licence gate) and refused to team members
 // (isAdditionalUserRestrictedPath):
 //

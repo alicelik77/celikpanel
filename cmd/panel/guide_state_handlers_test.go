@@ -26,7 +26,7 @@ func newGuideStateFixture(t *testing.T) *guideStateFixture {
 	seedAdditionalUserSession(t, &base)
 	mux := http.NewServeMux()
 	mux.HandleFunc(guideStatePath, base.panel.handleGuideState)
-	return &guideStateFixture{authzMatrixFixture: base, handler: csrfProtect(base.panel.requireAuth(mux))}
+	return &guideStateFixture{authzMatrixFixture: base, handler: csrfProtect(provingAuth(base.panel, mux))}
 }
 
 func (f *guideStateFixture) send(t *testing.T, token, method, body string) *httptest.ResponseRecorder {

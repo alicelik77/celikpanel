@@ -13,7 +13,8 @@ import (
 	"github.com/alicelik/celikpanel/internal/auth"
 )
 
-// The sign-in proof (security lane A2, slice S1, 29 November 2026).
+// The sign-in proof (security lane A2, slice S1, 29 November 2026; required
+// since slice S2, 1 December 2026).
 //
 // A browser sends the panel's session cookie to every website or service on
 // the panel's exact host name, whatever the port (signin_cookies.go). Such a
@@ -31,17 +32,26 @@ import (
 // no endpoint ever hands out the proof of an existing session for the cookies
 // alone. "Log in as" and Return hand out a proof only to a request that
 // carried the proof of the session it came on (Return: the proof of the
-// "Log in as" session, for the operator's own session back); a request with
-// the cookies alone gets the cookie alone.
+// "Log in as" session, for the operator's own session back).
 //
-// S1 checks the proof when the request carries the header: a page of this
-// release or later whose proof does not belong to the cookie it sent is
-// refused before anything is written, so a cookie another service planted no
-// longer puts the person into another account. A request without the header
-// (an older page, a command-line client) passes as before: the proof is not
-// yet required (proofRequired). Sessions opened before this installation first
-// ran S1 (auth.signin_proof_since) have no proof; a page that says it holds
-// none ("absent") is carried for them, and they end by their own 24 hours.
+// The proof is required (proofRequired, slice S2): every cookie-authenticated
+// request on the panel's port must carry the proof of the session its cookie
+// names, or it is refused before anything is written; a request without the
+// header counts as one that says "absent". So a cookie that another service
+// read is useless alone, and a cookie it planted does not put the person into
+// another account. The only request accepted without the proof is the
+// sign-out (POST /api/v1/auth/logout), and it does nothing else. API tokens
+// and the remote DNS machine requests are decided before the cookie and are
+// not affected. The database tools' door (port 1924, dbtool_gate.go) does
+// not check the proof: a navigation cannot carry a header; the one-time pass,
+// minted by an /api/ request that needs the proof, stands in its place.
+//
+// Sessions opened before this installation first ran a panel with the proof
+// (auth.signin_proof_since, written by alpha.152's first start, or by this
+// release's on a direct jump) have no proof. Only an administrator's is
+// carried, for the first hour after that moment, so that the update page of
+// a direct jump reaches its end by itself; everyone else signs in once
+// (SIGNIN_FROM_BEFORE_UPDATE).
 
 const (
 	signinProofHeader = "X-CelikPanel-Session-Proof"
@@ -57,9 +67,10 @@ const (
 	settingSigninProofSince = "auth.signin_proof_since"
 
 	// proofRequired is the only difference between slice S1 (false: a request
-	// without the header passes) and slice S2 (true: it is treated as
-	// "absent"). Nothing else in signinProofRule changes between them.
-	proofRequired = false
+	// without the header passed) and slice S2 (true: it is treated as
+	// "absent"). Nothing else in signinProofRule changes between them. S2,
+	// 1 December 2026: required.
+	proofRequired = true
 	// signinProofAdministratorCarry is how long, from the first start, an
 	// administrator's session from before it is carried when the proof is
 	// required (S2 on a direct jump from a release without the proof).
@@ -68,8 +79,9 @@ const (
 	errCodeSigninProofMissing  = "SIGNIN_PROOF_MISSING"
 	errCodeSigninProofMismatch = "SIGNIN_PROOF_MISMATCH"
 
-	signinProofMissingMessage = "This browser no longer holds the panel's sign-in key for this page: its site data was cleared, " +
-		"or the panel was opened at another address or port. Sign in again; nothing on the server was changed."
+	signinProofMissingMessage = "This browser does not hold the panel's sign-in key for this sign-in: its site data was cleared, " +
+		"the panel was opened at another address or port, or the sign-in was made by a page of an earlier panel release. " +
+		"Sign in again; nothing on the server was changed."
 	signinProofMismatchMessage = "The sign-in cookie this browser sent does not belong to this page's sign-in, so it was not used " +
 		"and nothing was changed. Sign in again. If this keeps happening, another website or service on this host name is replacing " +
 		"the panel's cookie: the server administrator should check what runs on that host name."
@@ -103,12 +115,14 @@ func (p *Panel) issueSessionCookie(w http.ResponseWriter, token string, expires 
 // issueSessionCookieToSignedIn is "Log in as" and Return: a session token
 // goes into the cookie for a request that is already signed in. The new
 // cookie's proof goes only to a request that itself carried the proof of the
-// session it came on (signinProofShown); a request without the header (an
-// older page, a command-line client; it passes in S1) gets the cookie alone,
-// so a cookie alone never collects a proof. A carried session (from before
-// the first start, let through by the rule's carry branch, with or without
-// the header) is refused "Log in as" before it (refuseCarriedSigninProof);
-// Return never meets it ("Log in as" sessions are never carried).
+// session it came on (signinProofShown); any other request gets the cookie
+// alone, so a cookie alone never collects a proof. With the proof required
+// (S2) no such other request reaches "Log in as" or Return: a request without
+// the session's proof is refused in requireAuth, and a carried session (from
+// before the first start, let through by the rule's carry branch, with or
+// without the header) is refused "Log in as" before it
+// (refuseCarriedSigninProof); Return never meets it ("Log in as" sessions are
+// never carried). The cookie-alone branch stays as the safe answer.
 func (p *Panel) issueSessionCookieToSignedIn(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
 	if signinProofShown(r) {
 		p.issueSessionCookie(w, token, expires)
@@ -120,11 +134,9 @@ func (p *Panel) issueSessionCookieToSignedIn(w http.ResponseWriter, r *http.Requ
 
 // refuseCarriedSigninProof answers 401 SIGNIN_FROM_BEFORE_UPDATE, and true,
 // for a request that the rule's carry branch let through (admission
-// "carried"), however it was carried: in S1 a page that sends "absent"; once
-// the proof is required, also a request without the header (it counts as
-// "absent"). It goes by the admission, not by the header: in S1 a request
-// without the header is not carried (it passes because the proof is not
-// required) and "Log in as" runs for it as before. "Log in as" calls it
+// "carried"), however it was carried: a page that sends "absent", and, with
+// the proof required, a request without the header (it counts as "absent").
+// It goes by the admission, not by the header. "Log in as" calls it
 // before it creates anything (no session, no cookie, no audit row of a "Log
 // in as"); the carried session's own use of this request is recorded as for
 // any request it makes (requireAuth). Such a session cannot be given a
@@ -235,8 +247,8 @@ type signinProofVerdict struct {
 }
 
 // signinProofRule is the check, written once for S1 and S2 (required is
-// proofRequired; S2 flips that constant and nothing here):
-//  1. no header: S1 passes; S2 treats it as "absent";
+// proofRequired, true since S2; S2 flipped that constant and nothing here):
+//  1. no header: S1 passed it; S2 treats it as "absent";
 //  2. the header is the session's proof: pass;
 //  3. POST /api/v1/auth/logout: pass (ending a session gains nothing and
 //     hands out no token; every other gate still applies);

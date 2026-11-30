@@ -81,7 +81,7 @@ func TestDatabaseRemoteClosesWhileThePanelStarts(t *testing.T) {
 // keeps PANEL_STARTING.
 func TestStartupHandlerLetsOnlyRemoteAccessClosingThrough(t *testing.T) {
 	p, token := newAuthHandlerTestPanel(t, true)
-	handler := p.startupRecoveryHandler(t.TempDir(), "", "")
+	handler := provingHandler(p, p.startupRecoveryHandler(t.TempDir(), "", ""))
 	for _, c := range []struct {
 		method, path string
 		through      bool

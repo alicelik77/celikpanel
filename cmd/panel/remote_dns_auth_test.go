@@ -42,7 +42,7 @@ func TestRemoteDNSMiddlewareAuthenticatesBeforeCSRFAndSessionException(t *testin
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			called := false
-			stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 				if !remoteDNSMachineVerified(r) || currentCaller(r) != nil {
 					t.Error("machine credential became a browser/admin session")
@@ -70,7 +70,7 @@ func TestRemoteDNSMiddlewareAuthenticatesBeforeCSRFAndSessionException(t *testin
 			f.panel.license = testPanelLicense(t, "expired")
 		}
 		called := false
-		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(f.panel.requireAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))))
+		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.panel, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))))
 		r := httptest.NewRequest(http.MethodPost, "https://panel.example"+statusPath, strings.NewReader(`{}`))
 		r.Header.Set("Authorization", "Bearer "+id+"."+credential)
 		w := httptest.NewRecorder()
@@ -92,7 +92,7 @@ func TestRemoteDNSMiddlewareEnrollmentRequiresRealUnexpiredCode(t *testing.T) {
 			_, _ = f.panel.db.GetDB().Exec(`UPDATE remote_dns_enrollments SET expires_at=0`)
 		}
 		called := false
-		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
+		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
 		body := `{"client_id":"` + strings.Repeat("e", 32) + `","credential":"` + strings.Repeat("f", 64) + `","label":"fixture"}`
 		r := httptest.NewRequest(http.MethodPost, "https://panel.example/api/v1/dns/remote/accept", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+code)
@@ -109,7 +109,7 @@ func TestRemoteDNSMachineCredentialCannotAuthorizeAdministrativePaths(t *testing
 	for _, path := range []string{"/api/v1/dns/remote/enrollments", "/api/v1/dns/remote/connections", "/api/v1/dns/remote/clients", panelUpdateStartPath, "/api/v1/config"} {
 		t.Run(path, func(t *testing.T) {
 			called := false
-			stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
+			stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
 			r := httptest.NewRequest(http.MethodPost, "https://panel.example"+path, strings.NewReader(`{}`))
 			r.TLS = &tls.ConnectionState{}
 			r.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 32)+"."+strings.Repeat("b", 64))
@@ -131,7 +131,7 @@ func TestRemoteDNSMachineCredentialCannotAuthorizeAdministrativePaths(t *testing
 	}
 	for _, user := range []int{authzMatrixAdminID, authzMatrixResellerID, authzMatrixCustomerID} {
 		called := false
-		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
+		stack := f.panel.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusNoContent) }))))
 		r := httptest.NewRequest(http.MethodPost, "https://panel.example/api/v1/dns/remote/enrollments", strings.NewReader(`{}`))
 		r.Header.Set("Origin", "https://panel.example")
 		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: f.tokens[user]})

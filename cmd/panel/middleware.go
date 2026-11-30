@@ -98,9 +98,12 @@ const (
 	panelDoor sessionDoor = iota
 	// toolsDoor: the database tools' port. A navigation or a tool's own
 	// request carries no sign-in proof (only the panel's page holds it, and
-	// only for its own origin), so the proof is not checked here: the
-	// one-time pass, minted by an /api/ request of the panel's own page, and
-	// the tools record bound to this panel session stand in its place. A
+	// only for its own origin), so the proof is not checked here, also now
+	// that the panel's port requires it (S2): the one-time pass, minted by an
+	// /api/ request of the panel's own page that must carry the proof, and
+	// the tools record bound to this panel session stand in its place. The
+	// panel's cookie alone opens nothing here: without a pass there is no
+	// tools session, and without the tools cookie no tool request. A
 	// tool request is use of the panel session only when the person made it
 	// (dbToolsRequestIsUse: a change, or a top-level navigation with the
 	// browser's user mark); a page of a tool that refreshes or polls by
@@ -163,8 +166,8 @@ func (p *Panel) admitSessionCookie(w http.ResponseWriter, r *http.Request, cooki
 		// The sign-in proof (signin_proof.go), decided before anything below
 		// writes (last_seen, the transition's cookies) or ends a session: a
 		// request refused for its proof writes nothing. Only logout is
-		// accepted with a wrong proof; a request without the header passes
-		// while the proof is not required (S1).
+		// accepted with a wrong or missing proof; the proof is required (S2),
+		// so a request without the header counts as "absent".
 		var admitted bool
 		r, admitted = p.admitSigninProof(w, r, cookie.token, session, proofRequired)
 		if !admitted {

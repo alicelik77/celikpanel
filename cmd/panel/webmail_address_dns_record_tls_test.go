@@ -19,7 +19,7 @@ import (
 // machine stack over real TLS; handler wraps it (nil: the receiver as is).
 func (f *dnsAddFixture) overTLS(t *testing.T, handler func(next http.Handler) http.Handler) {
 	t.Helper()
-	var stack http.Handler = f.receiver.requireRemoteDNSMachineAuth(csrfProtect(f.receiver.requireAuth(http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
+	var stack http.Handler = f.receiver.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.receiver, http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
 	if handler != nil {
 		stack = handler(stack)
 	}

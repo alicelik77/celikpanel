@@ -47,7 +47,7 @@ func TestLicenseOutageInsideOfflineWindowKeepsPanelAndExplainsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.panel.license = m
-	management := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	management := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	for _, id := range []int{authzMatrixAdminID, authzMatrixResellerID, authzMatrixCustomerID, authzMatrixAdditionalUserID} {
 		if w := requestWithToken(management, http.MethodGet, "/api/v1/domains", fixture.tokens[id]); w.Code != http.StatusNoContent {
 			t.Fatalf("outage inside the offline window closed management for %d: %d %s", id, w.Code, w.Body.String())
@@ -56,7 +56,7 @@ func TestLicenseOutageInsideOfflineWindowKeepsPanelAndExplainsIt(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatal("outage was retried per request instead of backing off", calls.Load())
 	}
-	page := fixture.panel.requireAuth(http.HandlerFunc(fixture.panel.handleLicense))
+	page := provingAuth(fixture.panel, http.HandlerFunc(fixture.panel.handleLicense))
 	w := requestWithToken(page, http.MethodGet, panelLicensePath, fixture.tokens[authzMatrixAdminID])
 	var status map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || w.Code != 200 {
@@ -71,7 +71,7 @@ func TestLicenseOutageInsideOfflineWindowKeepsPanelAndExplainsIt(t *testing.T) {
 	if strings.Contains(w.Body.String(), token) || strings.Contains(w.Body.String(), "activation_token") {
 		t.Fatal("license page exposed the refresh credential")
 	}
-	access := fixture.panel.requireAuth(http.HandlerFunc(fixture.panel.handleLicenseAccess))
+	access := provingAuth(fixture.panel, http.HandlerFunc(fixture.panel.handleLicenseAccess))
 	w = requestWithToken(access, http.MethodGet, panelLicenseAccessPath, fixture.tokens[authzMatrixCustomerID])
 	var answer map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
