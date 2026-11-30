@@ -1,0 +1,1069 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/panellisten"
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// The database tools' door (security lane A2, slice B1, 30 November 2026).
+//
+// Until this slice the panel served phpMyAdmin and phpPgAdmin on its own
+// origin through a proxy (/dbtool/<tool>/). Under the panel's strict page
+// policy they never rendered (phpMyAdmin needs inline script, phpPgAdmin
+// frames), and tool content sat on the panel's origin. Now the panel process
+// opens a second listener of its own on port 1924 of the panel's host name
+// (dbtool_listener.go), with a handler of its own (never DefaultServeMux):
+//
+//   - the panel's page asks POST /api/v1/dbtools/<tool>/pass (dbtool_pass.go)
+//     for a one-time pass: 32 random bytes, kept hashed in memory, single use,
+//     60 seconds, bound to the panel session, the account, the tool and the
+//     host name;
+//   - the browser opens https://<host>:1924/.celikpanel/enter?t=<pass>; the
+//     door redeems the pass only with the panel session cookie that hashes to
+//     the pass's session and passes the same admission as requireAuth
+//     (admitSessionCookie, toolsDoor), gives a tools session in its own
+//     cookie (__Host-celikpanel_dbtool, Secure, HttpOnly, SameSite=Strict,
+//     Path=/, ends with the browser) and answers 303 to /dbtool/<tool>/, so
+//     the pass leaves the address bar and the history;
+//   - every later request carries exactly one tools cookie and exactly one
+//     panel session cookie; the tools record's panel session must be that
+//     cookie's, the client address the one at redemption (IPv6 by /64), and
+//     the full admission runs again (revoked, idle, licence, suspension,
+//     role, "Log in as" ended: refused at the next request); tool use is use
+//     of the panel session;
+//   - towards the tool the door removes the panel's cookies, the tools
+//     cookie, Authorization, every X-CelikPanel-* header, the client's
+//     X-Forwarded-* and Forwarded, and sets X-Forwarded-Proto: https and one
+//     X-Forwarded-For; from the tool it removes Set-Cookie under the panel's
+//     names, Clear-Site-Data, X-CelikPanel-* and Service-Worker-Allowed, and
+//     sends the tools' policy (dbToolsToolHeaders) beside the tool's own;
+//   - /api/ there is 404, a host name that is not the panel's is 421, and a
+//     request without a valid tools session gets one small page that says
+//     where to open the tools from, with no tool content and no versions.
+//
+// Query strings on port 1924 are never logged (nothing here logs a URL).
+//
+// Veritabanı araçlarının kapısı: araçlar panelin kendi kökeninde değil,
+// panelin ana makine adındaki 1924 numaralı portta, panel sürecinin ayrı
+// dinleyicisinde açılır. Panel sayfası tek kullanımlık bir geçiş ister;
+// kapı geçişi yalnız aynı panel oturumunun çereziyle kullanır, araç oturumu
+// verir ve her istekte panel girişini, lisansı, askıyı ve rolü yeniden
+// denetler; araca panelden hiçbir şey geçmez.
+
+const (
+	dbToolsCookieName = "__Host-celikpanel_dbtool"
+	dbToolsEnterPath  = "/.celikpanel/enter"
+	dbToolsPingPath   = "/.celikpanel/ping"
+	dbToolsAPIRoot    = "/api/v1/dbtools"
+
+	dbToolsPassLife = 60 * time.Second
+	// dbToolsPassesPerSession: open (unused, unexpired) passes of one panel
+	// session at a time.
+	dbToolsPassesPerSession = 5
+	// dbToolsSessionsPerPanelSession: tools sessions of one panel session (a
+	// window per tool and a few more); the oldest goes first.
+	dbToolsSessionsPerPanelSession = 5
+	// dbToolsSessionsMax bounds the memory of every tools session together.
+	dbToolsSessionsMax = 2000
+	// dbToolsSessionLife is a tools session's longest life, whatever its use
+	// (a panel session lives 24 hours).
+	dbToolsSessionLife = 24 * time.Hour
+)
+
+// dbToolsUpstream is the tools' local web server (the Agent's nginx server
+// for both tools, cmd/agent dbToolsAddr); swapped by tests.
+var dbToolsUpstream = url.URL{Scheme: "http", Host: "127.0.0.1:8306"}
+
+// dbToolNames are the tools the door serves, by their component id.
+var dbToolNames = map[string]string{
+	"phpmyadmin": "phpMyAdmin",
+	"phppgadmin": "phpPgAdmin",
+}
+
+// dbToolsState is the door's memory: passes, tools sessions, its limiters,
+// the listener (dbtool_listener.go) and the firewall step
+// (dbtool_firewall.go). The zero value is ready; nothing of it is stored on
+// disk, so a restart ends every pass and tools session (the person opens the
+// tool again from the panel).
+type dbToolsState struct {
+	mu       sync.Mutex
+	passes   map[string]dbToolPass
+	sessions map[string]*dbToolSession
+
+	limitersOnce sync.Once
+	// passLimiter: passes minted per panel session; enterLimiter: redemptions
+	// per client address; anonLimiter: requests without a tools session per
+	// client address.
+	passLimiter, enterLimiter, anonLimiter *rateLimiter
+
+	installed dbToolsInstalledCache
+	listener  dbToolsListenerState
+	firewall  dbToolsFirewallState
+
+	proxyOnce sync.Once
+	proxy     http.Handler
+}
+
+type dbToolPass struct {
+	sessionHash string
+	userID      int
+	tool        string
+	host        string
+	expires     time.Time
+}
+
+type dbToolSession struct {
+	panelSessionHash string
+	userID           int
+	tool             string
+	host             string
+	client           string
+	created          time.Time
+	lastUse          time.Time
+}
+
+func (s *dbToolsState) limiters() (passes, enter, anon *rateLimiter) {
+	s.limitersOnce.Do(func() {
+		s.passLimiter = newRateLimiter(20, 5*time.Minute)
+		s.enterLimiter = newRateLimiter(30, 5*time.Minute)
+		s.anonLimiter = newRateLimiter(120, 5*time.Minute)
+	})
+	return s.passLimiter, s.enterLimiter, s.anonLimiter
+}
+
+var errDBToolsTooManyPasses = fmt.Errorf("too many open passes for this sign-in")
+
+// dbToolsRandom is the pass and tools cookie source (32 random bytes).
+var dbToolsRandom = func() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+func dbToolsHash(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+// mintPass keeps a new pass, hashed, and returns it.
+func (s *dbToolsState) mintPass(sessionHash string, userID int, tool, host string, now time.Time) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(now)
+	open := 0
+	for _, pass := range s.passes {
+		if pass.sessionHash == sessionHash {
+			open++
+		}
+	}
+	if open >= dbToolsPassesPerSession {
+		return "", errDBToolsTooManyPasses
+	}
+	value, err := dbToolsRandom()
+	if err != nil {
+		return "", err
+	}
+	if s.passes == nil {
+		s.passes = map[string]dbToolPass{}
+	}
+	s.passes[dbToolsHash(value)] = dbToolPass{sessionHash: sessionHash, userID: userID, tool: tool, host: host, expires: now.Add(dbToolsPassLife)}
+	return value, nil
+}
+
+// takePass removes the pass and returns it when it was open: a pass is
+// redeemed at most once, whatever the redemption's outcome.
+func (s *dbToolsState) takePass(value string, now time.Time) (dbToolPass, bool) {
+	if value == "" || len(value) > 128 {
+		return dbToolPass{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := dbToolsHash(value)
+	pass, ok := s.passes[key]
+	delete(s.passes, key)
+	if !ok || !now.Before(pass.expires) {
+		return dbToolPass{}, false
+	}
+	return pass, true
+}
+
+// sweepLocked forgets expired passes and tools sessions past their life.
+func (s *dbToolsState) sweepLocked(now time.Time) {
+	for key, pass := range s.passes {
+		if !now.Before(pass.expires) {
+			delete(s.passes, key)
+		}
+	}
+	for key, session := range s.sessions {
+		if now.Sub(session.created) >= dbToolsSessionLife {
+			delete(s.sessions, key)
+		}
+	}
+}
+
+// openSession keeps a new tools session and returns its cookie value.
+func (s *dbToolsState) openSession(session dbToolSession, now time.Time) (string, error) {
+	value, err := dbToolsRandom()
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(now)
+	if s.sessions == nil {
+		s.sessions = map[string]*dbToolSession{}
+	}
+	// The oldest of this panel session's tools sessions goes first, then the
+	// oldest of all.
+	evictOldest := func(match func(*dbToolSession) bool) {
+		oldestKey, oldest := "", time.Time{}
+		for key, kept := range s.sessions {
+			if match(kept) && (oldestKey == "" || kept.lastUse.Before(oldest)) {
+				oldestKey, oldest = key, kept.lastUse
+			}
+		}
+		if oldestKey != "" {
+			delete(s.sessions, oldestKey)
+		}
+	}
+	for s.countLocked(session.panelSessionHash) >= dbToolsSessionsPerPanelSession {
+		evictOldest(func(kept *dbToolSession) bool { return kept.panelSessionHash == session.panelSessionHash })
+	}
+	for len(s.sessions) >= dbToolsSessionsMax {
+		evictOldest(func(*dbToolSession) bool { return true })
+	}
+	session.created, session.lastUse = now, now
+	s.sessions[dbToolsHash(value)] = &session
+	return value, nil
+}
+
+func (s *dbToolsState) countLocked(panelSessionHash string) int {
+	n := 0
+	for _, kept := range s.sessions {
+		if kept.panelSessionHash == panelSessionHash {
+			n++
+		}
+	}
+	return n
+}
+
+// session returns a copy of the tools session the cookie value names.
+func (s *dbToolsState) session(value string) (dbToolSession, bool) {
+	if value == "" || len(value) > 128 {
+		return dbToolSession{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept, ok := s.sessions[dbToolsHash(value)]
+	if !ok {
+		return dbToolSession{}, false
+	}
+	return *kept, true
+}
+
+func (s *dbToolsState) touchSession(value string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if kept, ok := s.sessions[dbToolsHash(value)]; ok {
+		kept.lastUse = now
+	}
+}
+
+func (s *dbToolsState) endSession(value string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sessions, dbToolsHash(value))
+}
+
+// endTool ends every tools session of a tool that is no longer installed.
+func (s *dbToolsState) endTool(tool string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, kept := range s.sessions {
+		if kept.tool == tool {
+			delete(s.sessions, key)
+		}
+	}
+}
+
+// liveHost reports whether an open pass or tools session was made for name.
+func (s *dbToolsState) liveHost(name string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, pass := range s.passes {
+		if pass.host == name && now.Before(pass.expires) {
+			return true
+		}
+	}
+	for _, kept := range s.sessions {
+		if kept.host == name {
+			return true
+		}
+	}
+	return false
+}
+
+// dbToolsHostName is the host name a request names (Host without its port,
+// lower case, without a final dot, an IPv6 address without brackets), or ""
+// when it is not a plain DNS name or IP address.
+var dbToolsHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+
+func dbToolsHostName(hostport string) string {
+	host := strings.TrimSpace(hostport)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	} else {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "" || len(host) > 253 {
+		return ""
+	}
+	if addr, err := netip.ParseAddr(host); err == nil && addr.Zone() == "" {
+		return addr.String()
+	}
+	if !dbToolsHostPattern.MatchString(host) {
+		return ""
+	}
+	return host
+}
+
+// dbToolsOriginOf is the tools' origin for a host name the panel was reached
+// under: https://<host>:1924.
+func dbToolsOriginOf(host string) string {
+	return "https://" + net.JoinHostPort(host, strconv.Itoa(panellisten.DBToolsPort))
+}
+
+// dbToolsClientKey is the client address a tools session is bound to: an
+// IPv4 address exactly, an IPv6 address by its /64 (a dual-stack browser
+// changes the rest of it).
+func dbToolsClientKey(remoteAddr string) string {
+	host := remoteAddr
+	if h, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		host = h
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	prefix, err := addr.Prefix(64)
+	if err != nil {
+		return addr.String()
+	}
+	return prefix.String()
+}
+
+// dbToolsCertificateNames are the names the panel's certificates cover
+// (DNS names, IP addresses, a common name without them), read once when the
+// door starts. A host name the certificate covers, or one an open pass or
+// tools session was made for, is the panel's; another gets 421.
+func dbToolsCertificateNames(config *tls.Config) []string {
+	if config == nil {
+		return nil
+	}
+	var certificates []*tls.Certificate
+	for i := range config.Certificates {
+		certificates = append(certificates, &config.Certificates[i])
+	}
+	if config.GetCertificate != nil {
+		for _, name := range []string{"", "panel.invalid"} {
+			if certificate, err := config.GetCertificate(&tls.ClientHelloInfo{ServerName: name}); err == nil && certificate != nil {
+				certificates = append(certificates, certificate)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var names []string
+	add := func(name string) {
+		if name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), "."); name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	for _, certificate := range certificates {
+		leaf := certificate.Leaf
+		if leaf == nil && len(certificate.Certificate) > 0 {
+			parsed, err := x509.ParseCertificate(certificate.Certificate[0])
+			if err != nil {
+				continue
+			}
+			leaf = parsed
+		}
+		if leaf == nil {
+			continue
+		}
+		for _, name := range leaf.DNSNames {
+			add(name)
+		}
+		for _, ip := range leaf.IPAddresses {
+			if addr, ok := netip.AddrFromSlice(ip); ok {
+				add(addr.Unmap().String())
+			}
+		}
+		if len(leaf.DNSNames) == 0 && len(leaf.IPAddresses) == 0 {
+			add(leaf.Subject.CommonName)
+		}
+	}
+	return names
+}
+
+// dbToolsNameCovered: name is one of names, or matches a one-label wildcard.
+func dbToolsNameCovered(name string, names []string) bool {
+	for _, covered := range names {
+		if covered == name {
+			return true
+		}
+		if rest, ok := strings.CutPrefix(covered, "*."); ok {
+			if label, parent, found := strings.Cut(name, "."); found && label != "" && parent == rest {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// dbToolsHostKnown: the host name is the panel's.
+func (p *Panel) dbToolsHostKnown(name string, now time.Time) bool {
+	if name == "" {
+		return false
+	}
+	if dbToolsNameCovered(name, p.dbTools.listener.certificateNames()) {
+		return true
+	}
+	return p.dbTools.liveHost(name, now)
+}
+
+// The policy the door sends with a tool's answer, beside the tool's own
+// Content-Security-Policy (a browser enforces both): no third-party loads,
+// frames only from the tools' origin (phpPgAdmin's frameset), forms only to
+// it, no plugins. The others replace what a tool sends under their names.
+const dbToolsContentSecurityPolicy = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+	"frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'"
+
+// dbToolsReplacedHeaderNames are the policy headers whose value is the
+// door's, whatever the tool sends (the Content-Security-Policy is added, not
+// replaced).
+var dbToolsReplacedHeaderNames = []string{
+	"X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy",
+	"Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy", "Strict-Transport-Security",
+}
+
+// setDBToolsToolHeaders sets the policy of a tool's answer (dbToolProxy puts
+// it back after the tool answered).
+func setDBToolsToolHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", dbToolsContentSecurityPolicy)
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Strict-Transport-Security", "max-age=31536000")
+}
+
+// setDBToolsOwnHeaders is the policy of the door's own answers (its page,
+// its refusals, the ping): nothing loads, nothing frames it, nothing is kept.
+func setDBToolsOwnHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Strict-Transport-Security", "max-age=31536000")
+	h.Set("Cache-Control", "no-store")
+}
+
+// dbToolsHandler is the door's handler: its own, never DefaultServeMux.
+func (p *Panel) dbToolsHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A tool's script must never install a service worker on the tools'
+		// origin (it would outlive the tools session).
+		if r.Header.Get("Service-Worker") != "" {
+			writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonServiceWorker)
+			return
+		}
+		path := r.URL.Path
+		switch {
+		case path == "/api" || strings.HasPrefix(path, "/api/"):
+			setDBToolsOwnHeaders(w.Header())
+			http.NotFound(w, r)
+		case path == dbToolsPingPath:
+			p.serveDBToolsPing(w, r)
+		case path == dbToolsEnterPath:
+			p.serveDBToolsEnter(w, r)
+		case dbToolOfPath(path) != "":
+			p.serveDBTool(w, r, dbToolOfPath(path))
+		default:
+			p.serveDBToolsAnonymous(w, r, dbToolsReasonStart)
+		}
+	})
+}
+
+// dbToolOfPath is the tool a /dbtool/<tool>/ path names, or "".
+func dbToolOfPath(path string) string {
+	rest, ok := strings.CutPrefix(path, "/dbtool/")
+	if !ok {
+		return ""
+	}
+	tool, _, _ := strings.Cut(rest, "/")
+	if _, known := dbToolNames[tool]; !known {
+		return ""
+	}
+	return tool
+}
+
+// serveDBToolsAnonymous answers a request without a tools session: the page,
+// limited per client address, under the panel's host name only.
+func (p *Panel) serveDBToolsAnonymous(w http.ResponseWriter, r *http.Request, reason dbToolsReason) {
+	if !p.dbToolsHostKnown(dbToolsHostName(r.Host), time.Now()) {
+		setDBToolsOwnHeaders(w.Header())
+		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
+		return
+	}
+	_, _, anon := p.dbTools.limiters()
+	if !anon.allow(dbToolsClientKey(r.RemoteAddr)) {
+		w.Header().Set("Retry-After", "60")
+		writeDBToolsPage(w, r, http.StatusTooManyRequests, dbToolsReasonTooMany)
+		return
+	}
+	status := http.StatusOK
+	if reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "" {
+		status = http.StatusForbidden
+	}
+	writeDBToolsPage(w, r, status, reason)
+}
+
+// serveDBToolsPing is the tools card's check from the person's browser: a
+// credential-less request that answers 204, readable by the panel's page
+// (the panel's own origins only). It reads no cookie and says nothing.
+func (p *Panel) serveDBToolsPing(w http.ResponseWriter, r *http.Request) {
+	setDBToolsOwnHeaders(w.Header())
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	_, _, anon := p.dbTools.limiters()
+	if !anon.allow(dbToolsClientKey(r.RemoteAddr)) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	w.Header().Add("Vary", "Origin")
+	if host := dbToolsHostName(r.Host); host != "" {
+		origin := r.Header.Get("Origin")
+		for _, port := range panelFirewallPorts() {
+			if origin == "https://"+net.JoinHostPort(host, strconv.Itoa(port)) {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				break
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// serveDBToolsEnter redeems a pass (once) and gives the tools session.
+func (p *Panel) serveDBToolsEnter(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		setDBToolsOwnHeaders(w.Header())
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	now := time.Now()
+	_, enter, _ := p.dbTools.limiters()
+	if !enter.allow(dbToolsClientKey(r.RemoteAddr)) {
+		w.Header().Set("Retry-After", "60")
+		writeDBToolsPage(w, r, http.StatusTooManyRequests, dbToolsReasonTooMany)
+		return
+	}
+	// The pass is taken (spent) before anything else is decided.
+	pass, open := p.dbTools.takePass(r.URL.Query().Get("t"), now)
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonCrossSite)
+		return
+	}
+	host := dbToolsHostName(r.Host)
+	if !open || host == "" || pass.host != host {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonPass)
+		return
+	}
+	cookie, ok, reason := p.dbToolsPanelCookie(r)
+	if !ok {
+		writeDBToolsPage(w, r, http.StatusUnauthorized, reason)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(dbToolsHash(cookie.token)), []byte(pass.sessionHash)) != 1 {
+		// Another sign-in's cookie: the pass was made for another session
+		// (a forwarded link, or a cookie someone else set in this browser).
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonPass)
+		return
+	}
+	admitted, refused := p.admitDBToolsRequest(w, r, cookie, "/dbtool/"+pass.tool+"/")
+	if refused != nil {
+		p.writeDBToolsRefusal(w, r, refused)
+		return
+	}
+	if caller := currentCaller(admitted); caller == nil || caller.ID != pass.userID {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonPass)
+		return
+	}
+	if installed, known := p.dbToolInstalled(r.Context(), pass.tool, false); known && !installed {
+		p.dbTools.endTool(pass.tool)
+		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
+		return
+	}
+	value, err := p.dbTools.openSession(dbToolSession{
+		panelSessionHash: pass.sessionHash, userID: pass.userID, tool: pass.tool, host: host,
+		client: dbToolsClientKey(r.RemoteAddr),
+	}, now)
+	if err != nil {
+		writeDBToolsPage(w, r, http.StatusServiceUnavailable, dbToolsReasonUnavailable)
+		return
+	}
+	setDBToolsOwnHeaders(w.Header())
+	// A browser-session cookie: no Expires, no Max-Age.
+	http.SetCookie(w, &http.Cookie{
+		Name: dbToolsCookieName, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	})
+	w.Header().Set("Location", "/dbtool/"+pass.tool+"/")
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// dbToolsPanelCookie reads the panel's session cookie on the tools' port:
+// exactly once, under the name in use (the transition's plain name is the
+// panel port's business), and the "Log in as" cookie at most once. Nothing
+// is written: the panel's own port deals with its cookies.
+func (p *Panel) dbToolsPanelCookie(r *http.Request) (signinCookie, bool, dbToolsReason) {
+	cookie, present, err := p.readSessionCookie(r)
+	if err == nil {
+		if _, impErr := p.impersonatorCookieValue(r); impErr != nil && impErr != http.ErrNoCookie {
+			err = impErr
+		}
+	}
+	if err != nil {
+		return signinCookie{}, false, dbToolsReasonDuplicate
+	}
+	if !present || cookie.legacy {
+		return signinCookie{}, false, dbToolsReasonSignedOut
+	}
+	return cookie, true, ""
+}
+
+// dbToolsRefusal is a refusal the shared admission wrote: its status and
+// code; the door answers it with its own page.
+type dbToolsRefusal struct {
+	status int
+	code   string
+}
+
+// admitDBToolsRequest runs the panel's admission (admitSessionCookie,
+// toolsDoor) for path, the tool's path. Headers it sets (cookie removals,
+// Cache-Control) stay on w; its answer is not sent: the refusal is returned.
+func (p *Panel) admitDBToolsRequest(w http.ResponseWriter, r *http.Request, cookie signinCookie, path string) (*http.Request, *dbToolsRefusal) {
+	gated := r
+	if r.URL.Path != path {
+		gated = r.Clone(r.Context())
+		gated.URL.Path, gated.URL.RawPath = path, ""
+	}
+	capture := &dbToolsRefusalCapture{header: w.Header()}
+	admitted, ok := p.admitSessionCookie(capture, gated, cookie, toolsDoor)
+	if ok {
+		return admitted, nil
+	}
+	refusal := &dbToolsRefusal{status: capture.status}
+	if refusal.status == 0 {
+		refusal.status = http.StatusForbidden
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(capture.body.Bytes(), &body) == nil {
+		refusal.code = body.Code
+	}
+	return admitted, refusal
+}
+
+// dbToolsRefusalCapture keeps the status and body the admission wrote; its
+// headers are the real answer's.
+type dbToolsRefusalCapture struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (c *dbToolsRefusalCapture) Header() http.Header { return c.header }
+func (c *dbToolsRefusalCapture) WriteHeader(status int) {
+	if c.status == 0 {
+		c.status = status
+	}
+}
+func (c *dbToolsRefusalCapture) Write(data []byte) (int, error) {
+	if c.status == 0 {
+		c.status = http.StatusOK
+	}
+	if c.body.Len() < 4096 {
+		c.body.Write(data)
+	}
+	return len(data), nil
+}
+
+// dbToolsSessionEnded: the refusal means the panel session itself is over
+// (401), so the tools session goes with it.
+func (refusal *dbToolsRefusal) sessionEnded() bool {
+	return refusal != nil && refusal.status == http.StatusUnauthorized
+}
+
+// serveDBTool is a request for a tool: the tools session, its panel session
+// and the full admission, then the tool.
+func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string) {
+	now := time.Now()
+	site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+	unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+	// Never from another site; a change only from the tools' own pages (a
+	// browser that sends no fetch metadata is not refused for it).
+	if site == "cross-site" || (unsafe && site != "" && site != "same-origin") {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonCrossSite)
+		return
+	}
+	values := nonEmpty(cookieValues(r, dbToolsCookieName))
+	switch {
+	case len(values) == 0:
+		p.serveDBToolsAnonymous(w, r, dbToolsReasonStart)
+		return
+	case len(values) > 1:
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonDuplicate)
+		return
+	}
+	value := values[0]
+	record, found := p.dbTools.session(value)
+	if !found {
+		p.expireDBToolsCookie(w)
+		p.serveDBToolsAnonymous(w, r, dbToolsReasonAgain)
+		return
+	}
+	host := dbToolsHostName(r.Host)
+	if host == "" || record.host != host {
+		setDBToolsOwnHeaders(w.Header())
+		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
+		return
+	}
+	if record.tool != tool {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherTool)
+		return
+	}
+	idle := p.panelAccess(r.Context()).idle
+	if now.Sub(record.lastUse) > idle || now.Sub(record.created) >= dbToolsSessionLife {
+		p.dbTools.endSession(value)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusUnauthorized, dbToolsReasonAgain)
+		return
+	}
+	if dbToolsClientKey(r.RemoteAddr) != record.client {
+		// Kept for the browser that opened it; this request is refused.
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAddress)
+		return
+	}
+	cookie, ok, reason := p.dbToolsPanelCookie(r)
+	if !ok {
+		if reason == dbToolsReasonSignedOut {
+			p.dbTools.endSession(value)
+			p.expireDBToolsCookie(w)
+		}
+		writeDBToolsPage(w, r, http.StatusUnauthorized, reason)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(dbToolsHash(cookie.token)), []byte(record.panelSessionHash)) != 1 {
+		// A tools cookie of another sign-in (planted, or left from one that
+		// ended): never used with this browser's session.
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
+		return
+	}
+	admitted, refused := p.admitDBToolsRequest(w, r, cookie, r.URL.Path)
+	if refused != nil {
+		if refused.sessionEnded() {
+			p.dbTools.endSession(value)
+			p.expireDBToolsCookie(w)
+		}
+		p.writeDBToolsRefusal(w, r, refused)
+		return
+	}
+	if caller := currentCaller(admitted); caller == nil || caller.ID != record.userID {
+		p.dbTools.endSession(value)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
+		return
+	}
+	if installed, known := p.dbToolInstalled(r.Context(), tool, false); known && !installed {
+		p.dbTools.endTool(tool)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
+		return
+	}
+	p.dbTools.touchSession(value, now)
+	setDBToolsToolHeaders(w.Header())
+	p.dbTools.proxyOnce.Do(func() {
+		target := dbToolsUpstream
+		p.dbTools.proxy = newDBToolProxy(&target)
+	})
+	p.dbTools.proxy.ServeHTTP(w, admitted)
+}
+
+func (p *Panel) expireDBToolsCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: dbToolsCookieName, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1,
+	})
+}
+
+// writeDBToolsRefusal answers a refusal of the shared admission with the
+// door's page, by its code.
+func (p *Panel) writeDBToolsRefusal(w http.ResponseWriter, r *http.Request, refusal *dbToolsRefusal) {
+	reason := dbToolsReasonSignedOut
+	switch refusal.code {
+	case "license_required":
+		reason = dbToolsReasonLicence
+	case errCodeLicenseVerificationUnavailable, errCodeLicenseStatusUnavailable, errCodeAuthStatusUnavailable:
+		reason = dbToolsReasonUnavailable
+	case errCodeAccountSuspended, errCodeSubscriptionSuspended:
+		reason = dbToolsReasonSuspended
+	case errCodeAdditionalUserScope:
+		reason = dbToolsReasonTeamMember
+	case errCodePanelAccessNotAllowed:
+		reason = dbToolsReasonAddressList
+	default:
+		if refusal.status == http.StatusServiceUnavailable {
+			reason = dbToolsReasonUnavailable
+		} else if refusal.status != http.StatusUnauthorized {
+			reason = dbToolsReasonRefused
+		}
+	}
+	writeDBToolsPage(w, r, refusal.status, reason)
+}
+
+// dbToolsReason is what the door's page says.
+type dbToolsReason string
+
+const (
+	dbToolsReasonStart         dbToolsReason = "start"
+	dbToolsReasonAgain         dbToolsReason = "again"
+	dbToolsReasonPass          dbToolsReason = "pass"
+	dbToolsReasonCrossSite     dbToolsReason = "cross_site"
+	dbToolsReasonSignedOut     dbToolsReason = "signed_out"
+	dbToolsReasonDuplicate     dbToolsReason = "duplicate"
+	dbToolsReasonAddress       dbToolsReason = "address"
+	dbToolsReasonOtherTool     dbToolsReason = "other_tool"
+	dbToolsReasonLicence       dbToolsReason = "licence"
+	dbToolsReasonUnavailable   dbToolsReason = "unavailable"
+	dbToolsReasonSuspended     dbToolsReason = "suspended"
+	dbToolsReasonTeamMember    dbToolsReason = "team_member"
+	dbToolsReasonAddressList   dbToolsReason = "address_list"
+	dbToolsReasonRefused       dbToolsReason = "refused"
+	dbToolsReasonNotInstalled  dbToolsReason = "not_installed"
+	dbToolsReasonTooMany       dbToolsReason = "too_many"
+	dbToolsReasonServiceWorker dbToolsReason = "service_worker"
+	dbToolsReasonToolDown      dbToolsReason = "tool_down"
+)
+
+// dbToolsWords are the page's sentences, English and Turkish: the reason,
+// who acts, the next action and how it goes on (D-024).
+var dbToolsWords = map[dbToolsReason][2]string{
+	dbToolsReasonStart: {
+		"The database tools open from the panel. In the panel, open a domain's Databases and press Open phpMyAdmin or Open phpPgAdmin; the tool then opens here, in its own window.",
+		"Veritabanı araçları panelden açılır. Panelde bir alan adının Veritabanları bölümünü açın ve phpMyAdmin'i aç ya da phpPgAdmin'i aç düğmesine basın; araç burada, kendi penceresinde açılır.",
+	},
+	dbToolsReasonAgain: {
+		"This window's sign-in to the tool has ended (it was idle, the panel restarted, or it belongs to another sign-in). Open the tool again from the panel: Databases, Open.",
+		"Bu pencerenin araca girişi sona erdi (kullanılmadı, panel yeniden başladı ya da başka bir girişe ait). Aracı panelden yeniden açın: Veritabanları, Aç.",
+	},
+	dbToolsReasonPass: {
+		"This link to the tool was already used, is more than a minute old, or belongs to another sign-in, so it was not used. Open the tool again from the panel; every press of Open makes a new one.",
+		"Araca giden bu bağlantı zaten kullanılmış, bir dakikadan eski ya da başka bir girişe ait; kullanılmadı. Aracı panelden yeniden açın; Aç'a her basış yenisini oluşturur.",
+	},
+	dbToolsReasonCrossSite: {
+		"This request came from another website, not from the panel or the tool's own pages, so it was refused and nothing was changed. Open the tool from the panel.",
+		"Bu istek panelden ya da aracın kendi sayfalarından değil, başka bir web sitesinden geldi; reddedildi ve hiçbir şey değişmedi. Aracı panelden açın.",
+	},
+	dbToolsReasonSignedOut: {
+		"Your sign-in to the panel has ended, so the tool is closed too. Sign in to the panel, then open the tool again from Databases.",
+		"Panele girişiniz sona erdi; araç da kapandı. Panele giriş yapın, sonra aracı Veritabanları bölümünden yeniden açın.",
+	},
+	dbToolsReasonDuplicate: {
+		"This browser sent a sign-in cookie more than once, so none was used. Open the panel, sign in again there, then open the tool again.",
+		"Bu tarayıcı bir giriş çerezini birden çok kez gönderdi; hiçbiri kullanılmadı. Paneli açın, orada yeniden giriş yapın, sonra aracı yeniden açın.",
+	},
+	dbToolsReasonAddress: {
+		"This browser now reaches the server from another network address than when the tool was opened, so the tool's sign-in was not used. Open the tool again from the panel.",
+		"Bu tarayıcı sunucuya artık araç açıldığındakinden başka bir ağ adresinden ulaşıyor; aracın girişi kullanılmadı. Aracı panelden yeniden açın.",
+	},
+	dbToolsReasonOtherTool: {
+		"This window was opened for the other database tool. Open this tool from the panel: Databases, Open.",
+		"Bu pencere öteki veritabanı aracı için açıldı. Bu aracı panelden açın: Veritabanları, Aç.",
+	},
+	dbToolsReasonLicence: {
+		"The panel's licence is not active, so the database tools are closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the tool again.",
+		"Panelin lisansı etkin değil; veritabanı araçları da her panel ekranı gibi kapalı. Web siteleri ve veritabanları çalışmaya devam eder. Sunucu yöneticisi lisansı panelde yeniler; sonra aracı yeniden açın.",
+	},
+	dbToolsReasonUnavailable: {
+		"The panel could not check your sign-in or its licence just now, so this request did not go to the tool. Reload this page in a moment; if it stays, open the tool again from the panel.",
+		"Panel girişinizi ya da lisansını şu anda denetleyemedi; bu istek araca gitmedi. Bir süre sonra bu sayfayı yenileyin; böyle kalırsa aracı panelden yeniden açın.",
+	},
+	dbToolsReasonSuspended: {
+		"This account is suspended, so the database tools are closed. The reseller or administrator named in the panel can lift the suspension.",
+		"Bu hesap askıya alındı; veritabanı araçları kapalı. Askıyı paneldeki bayi ya da yönetici kaldırabilir.",
+	},
+	dbToolsReasonTeamMember: {
+		"Team members cannot open the database tools. The account's owner opens them from the panel.",
+		"Ekip üyeleri veritabanı araçlarını açamaz. Hesabın sahibi onları panelden açar.",
+	},
+	dbToolsReasonAddressList: {
+		"Administrator sign-in is accepted only from the listed addresses, and this address is not one of them, so the tool did not open. Connect from a listed address and open the tool again from the panel.",
+		"Yönetici girişi yalnız listelenen adreslerden kabul edilir ve bu adres onlardan biri değil; araç açılmadı. Listelenen bir adresten bağlanın ve aracı panelden yeniden açın.",
+	},
+	dbToolsReasonRefused: {
+		"The panel refused this request for your sign-in, so it did not go to the tool. Open the panel: it says why and what to do.",
+		"Panel girişiniz için bu isteği reddetti; istek araca gitmedi. Paneli açın: nedenini ve ne yapılacağını orada söyler.",
+	},
+	dbToolsReasonNotInstalled: {
+		"This tool is no longer installed on this server, so its window was closed. The server administrator installs it again under Components if it is needed.",
+		"Bu araç artık bu sunucuda kurulu değil; penceresi kapatıldı. Gerekirse sunucu yöneticisi onu Bileşenler'de yeniden kurar.",
+	},
+	dbToolsReasonTooMany: {
+		"Too many requests came from this address. Wait a minute, then open the tool again from the panel.",
+		"Bu adresten çok fazla istek geldi. Bir dakika bekleyin, sonra aracı panelden yeniden açın.",
+	},
+	dbToolsReasonServiceWorker: {
+		"The database tools' address does not allow background scripts, so this request was refused. The tool works without it.",
+		"Veritabanı araçlarının adresi arka plan betiklerine izin vermez; bu istek reddedildi. Araç onsuz çalışır.",
+	},
+	dbToolsReasonToolDown: {
+		"The tools' own web server on this server did not answer, so the tool could not open. The server administrator checks the tool under Components (a stopped web server or PHP-FPM shows in Problems now); then reload this page.",
+		"Araçların bu sunucudaki kendi web sunucusu yanıt vermedi; araç açılamadı. Sunucu yöneticisi aracı Bileşenler'de denetler (durmuş web sunucusu ya da PHP-FPM Şu anki sorunlar'da görünür); sonra bu sayfayı yenileyin.",
+	},
+}
+
+// writeDBToolsPage writes the door's one page: the reason in English and
+// Turkish and a link to the panel's Databases page. No tool content, no
+// version, no script.
+func writeDBToolsPage(w http.ResponseWriter, r *http.Request, status int, reason dbToolsReason) {
+	words, ok := dbToolsWords[reason]
+	if !ok {
+		words = dbToolsWords[dbToolsReasonStart]
+	}
+	link := ""
+	if host := dbToolsHostName(r.Host); host != "" {
+		link = "https://" + net.JoinHostPort(host, strconv.Itoa(panelPort())) + "/databases"
+	}
+	setDBToolsOwnHeaders(w.Header())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	var page strings.Builder
+	page.WriteString(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database tools</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}a{color:#0969da}hr{border:0;border-top:1px solid #d0d7de;margin:1.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}a{color:#58a6ff}hr{border-top-color:#30363d}}</style>
+</head><body data-dbtools-reason="`)
+	page.WriteString(html.EscapeString(string(reason)))
+	page.WriteString(`">
+<h1>Database tools</h1>
+<p>`)
+	page.WriteString(html.EscapeString(words[0]))
+	page.WriteString("</p>\n")
+	if link != "" {
+		page.WriteString(`<p><a href="` + html.EscapeString(link) + `">Open the panel's Databases page</a></p>` + "\n")
+	}
+	page.WriteString(`<hr>
+<h1 lang="tr">Veritabanı araçları</h1>
+<p lang="tr">`)
+	page.WriteString(html.EscapeString(words[1]))
+	page.WriteString("</p>\n")
+	if link != "" {
+		page.WriteString(`<p lang="tr"><a href="` + html.EscapeString(link) + `">Panelin Veritabanları sayfasını açın</a></p>` + "\n")
+	}
+	page.WriteString("</body></html>\n")
+	_, _ = w.Write([]byte(page.String()))
+}
+
+// dbToolsInstalledCache is the last read of which tools are installed (the
+// Agent's inventory), so a tool's every request does not ask the Agent.
+type dbToolsInstalledCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	ids  map[string]bool
+	read bool
+}
+
+const (
+	// dbToolsInstalledFresh: a read younger than this is used as it is.
+	dbToolsInstalledFresh = 30 * time.Second
+	// dbToolsInstalledStale: when the Agent does not answer, a read younger
+	// than this still decides; an older one is "not known" (the tools keep
+	// working: an unknown inventory never closes them).
+	dbToolsInstalledStale = 10 * time.Minute
+)
+
+// readInstalledServices reads the Agent's inventory (read only); swapped by
+// tests.
+var readInstalledServices = func(p *Panel, ctx context.Context) ([]string, error) {
+	var installed []string
+	if p == nil || p.agentClient == nil {
+		return nil, fmt.Errorf("the Agent is not connected")
+	}
+	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := p.callAgentContext(readCtx, "Agent.InstalledServiceIDsStrict", &transport.Empty{}, &installed); err != nil {
+		return nil, err
+	}
+	return installed, nil
+}
+
+// dbToolInstalled says whether the tool is installed, and whether that is
+// known. fresh forces a new read (the pass: the tool must be installed now).
+func (p *Panel) dbToolInstalled(ctx context.Context, tool string, fresh bool) (installed, known bool) {
+	cache := &p.dbTools.installed
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	now := time.Now()
+	if fresh || !cache.read || now.Sub(cache.at) >= dbToolsInstalledFresh {
+		if ids, err := readInstalledServices(p, ctx); err == nil {
+			cache.ids, cache.at, cache.read = map[string]bool{}, now, true
+			for _, id := range ids {
+				cache.ids[id] = true
+			}
+		} else if fresh {
+			return false, false
+		}
+	}
+	if !cache.read || now.Sub(cache.at) >= dbToolsInstalledStale {
+		return false, false
+	}
+	return cache.ids[tool], true
+}

@@ -17,16 +17,42 @@ import (
 func securityHeaders(secure bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setPanelSecurityHeaders(w.Header(), secure)
+		// Slice B1: the tools card checks from the person's browser that the
+		// tools' door answers (dbToolsPingPath), so connect-src gains exactly
+		// that one origin: this host name on port 1924, over HTTPS only.
+		if secure {
+			if host := dbToolsHostName(r.Host); host != "" {
+				w.Header().Set("Content-Security-Policy", panelContentSecurityPolicy(dbToolsOriginOf(host)))
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
 // panelSecurityHeaderNames are every header setPanelSecurityHeaders sets
-// (Strict-Transport-Security only over HTTPS). The database tools' proxy puts
-// the panel's values of these back on a tool's final response
-// (dbtool_proxy.go); a test keeps the list equal to what is set.
+// (Strict-Transport-Security only over HTTPS); a test keeps the list equal
+// to what is set.
 var panelSecurityHeaderNames = []string{
 	"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Content-Security-Policy", "Strict-Transport-Security",
+	"Cross-Origin-Opener-Policy",
+}
+
+// panelContentSecurityPolicy is the panel's page policy. The SPA is fully
+// same-origin: scripts and XHR only from 'self' (and, since slice B1, the
+// one credential-less check of the tools' door, toolsOrigin, when given).
+// Tailwind and React set inline styles, so style-src needs 'unsafe-inline';
+// script-src deliberately does not.
+// SPA tümüyle aynı köken: script ve XHR yalnızca 'self'. Tailwind
+// ve React satır içi stil koyduğundan style-src 'unsafe-inline'
+// gerektirir; script-src bilinçli olarak gerektirmez.
+func panelContentSecurityPolicy(toolsOrigin string) string {
+	connect := "'self'"
+	if toolsOrigin != "" {
+		connect += " " + toolsOrigin
+	}
+	return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data:; connect-src " + connect + "; frame-ancestors 'none'; " +
+		"base-uri 'self'; form-action 'self'"
 }
 
 // setPanelSecurityHeaders sets the panel's own security headers.
@@ -34,16 +60,11 @@ func setPanelSecurityHeaders(h http.Header, secure bool) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
-	// The SPA is fully same-origin: scripts and XHR only from 'self'.
-	// Tailwind and React set inline styles, so style-src needs
-	// 'unsafe-inline'; script-src deliberately does not.
-	// SPA tümüyle aynı köken: script ve XHR yalnızca 'self'. Tailwind
-	// ve React satır içi stil koyduğundan style-src 'unsafe-inline'
-	// gerektirir; script-src bilinçli olarak gerektirmez.
-	h.Set("Content-Security-Policy",
-		"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-			"img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "+
-			"base-uri 'self'; form-action 'self'")
+	h.Set("Content-Security-Policy", panelContentSecurityPolicy(""))
+	// Slice B1: the panel's pages keep no window reference with a page of
+	// another origin (the database tools' window among them), in either
+	// direction.
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	if secure {
 		// The Panel speaks for its own host name only (D-030). With
 		// includeSubDomains a browser that had opened the Panel at

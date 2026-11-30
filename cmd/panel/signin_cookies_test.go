@@ -996,8 +996,12 @@ func TestDBToolProxyStripsPanelCredentialsBothWays(t *testing.T) {
 		t.Fatal(err)
 	}
 	proxy := newDBToolProxy(target)
-	// As in production, the panel's security headers are set before the proxy.
-	front := httptest.NewServer(securityHeaders(true, proxy))
+	// As in production (slice B1), the tools' door sets its policy before the
+	// proxy runs (dbtool_gate.go serveDBTool).
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setDBToolsToolHeaders(w.Header())
+		proxy.ServeHTTP(w, r)
+	}))
 	defer front.Close()
 
 	request, err := http.NewRequest(http.MethodGet, front.URL+"/dbtool/phpmyadmin/", nil)
@@ -1052,17 +1056,27 @@ func TestDBToolProxyStripsPanelCredentialsBothWays(t *testing.T) {
 	}
 	// Second look at PR #368, finding B: after the 103 the reverse proxy
 	// clears every header already set; the final response still carries the
-	// panel's own security headers exactly as any other panel response.
+	// door's own policy (slice B1): its values replace the tool's under
+	// dbToolsReplacedHeaderNames, and its Content-Security-Policy is sent
+	// beside the tool's own.
 	panelResponse := http.Header{}
 	setPanelSecurityHeaders(panelResponse, true)
 	if len(panelResponse) != len(panelSecurityHeaderNames) {
 		t.Fatalf("panelSecurityHeaderNames %v is not what setPanelSecurityHeaders sets: %v", panelSecurityHeaderNames, panelResponse)
 	}
-	for _, name := range panelSecurityHeaderNames {
-		want := panelResponse.Values(name)
+	door := http.Header{}
+	setDBToolsToolHeaders(door)
+	if len(door) != len(dbToolsReplacedHeaderNames)+1 {
+		t.Fatalf("dbToolsReplacedHeaderNames %v and the policy line are not what setDBToolsToolHeaders sets: %v", dbToolsReplacedHeaderNames, door)
+	}
+	for _, name := range dbToolsReplacedHeaderNames {
+		want := door.Values(name)
 		if got := response.Header.Values(name); len(want) != 1 || len(got) != 1 || got[0] != want[0] {
-			t.Errorf("%s through /dbtool/ after a 103 = %q, want the panel's %q", name, got, want)
+			t.Errorf("%s through the tools' door after a 103 = %q, want the door's %q", name, got, want)
 		}
+	}
+	if got := response.Header.Values("Content-Security-Policy"); len(got) != 2 || got[0] != "frame-ancestors *" || got[1] != dbToolsContentSecurityPolicy {
+		t.Errorf("Content-Security-Policy through the tools' door = %q, want the tool's own and the door's", got)
 	}
 }
 

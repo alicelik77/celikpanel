@@ -278,8 +278,11 @@ func sessionIsActivity(r *http.Request) bool {
 }
 
 // sessionIdleCheck ends an idle session and otherwise records its use.
-// It returns false when the answer (401) was written.
-func (p *Panel) sessionIdleCheck(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity) bool {
+// It returns false when the answer (401) was written. Whether the request is
+// use of the session is the caller's: on the panel's port a change or the
+// screen's activity signal (sessionIsActivity), on the database tools' port
+// every tool request (admitSessionCookie, toolsDoor, slice B1).
+func (p *Panel) sessionIdleCheck(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity, activity bool) bool {
 	now := time.Now()
 	access := p.panelAccess(r.Context())
 	if !session.LastSeen.IsZero() && now.Sub(session.LastSeen) > access.idle {
@@ -301,7 +304,7 @@ func (p *Panel) sessionIdleCheck(w http.ResponseWriter, r *http.Request, token s
 	if signinProofLogoutExempt(r) {
 		return true
 	}
-	if session.LastSeen.IsZero() || (sessionIsActivity(r) && now.Sub(session.LastSeen) >= sessionTouchInterval) {
+	if session.LastSeen.IsZero() || (activity && now.Sub(session.LastSeen) >= sessionTouchInterval) {
 		// Best effort: a failed write never refuses the request.
 		_ = p.sessions.Touch(r.Context(), token, now, clientIP(r), r.UserAgent())
 	}
