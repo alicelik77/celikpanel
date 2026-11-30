@@ -130,6 +130,11 @@ func TestDBToolsListenerNeverStopsThePanel(t *testing.T) {
 	if view := q.dbToolsListenerView(); view.State == dbToolsStateListening {
 		t.Fatalf("a panic while binding: %+v", view)
 	}
+	// The same through Try again (a request of the panel, not the start).
+	q.dbTools.listener.tried = time.Time{}
+	if view := q.bindDBToolsDoor(); view.State == dbToolsStateListening {
+		t.Fatalf("a panic while binding again: %+v", view)
+	}
 	served := make(chan struct{})
 	swapDBToolsListener(t, func(string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
 		func(*http.Server, net.Listener) error { defer close(served); panic("serve exploded") })
@@ -172,7 +177,7 @@ func TestDBToolsListenerNeverStopsThePanel(t *testing.T) {
 	// Without HTTPS there is no door at all.
 	swapDBToolsListener(t, func(string) (net.Listener, error) { t.Fatal("bound without HTTPS"); return nil, nil }, nil)
 	r := &Panel{}
-	r.startDBToolsDoor(nil, false)
+	r.startDBToolsDoor(config, false)
 	if view := r.dbToolsListenerView(); view.State != dbToolsStateOff {
 		t.Fatalf("without HTTPS: %+v", view)
 	}
