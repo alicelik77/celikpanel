@@ -122,6 +122,8 @@ type dbToolsState struct {
 	installed dbToolsInstalledCache
 	listener  dbToolsListenerState
 	firewall  dbToolsFirewallState
+	// jars: the tools' own cookies, kept in the panel (dbtool_jar.go).
+	jars dbToolsJars
 
 	proxyOnce sync.Once
 	proxy     http.Handler
@@ -300,8 +302,10 @@ func (s *dbToolsState) endSession(value string) {
 	delete(s.sessions, dbToolsHash(value))
 }
 
-// endTool ends every tools session of a tool that is no longer installed.
+// endTool ends every tools session and every cookie jar of a tool that is
+// no longer installed.
 func (s *dbToolsState) endTool(tool string) {
+	s.jars.endTool(tool)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for key, kept := range s.sessions {
@@ -866,6 +870,7 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 	if !ok {
 		if reason == dbToolsReasonSignedOut {
 			p.dbTools.endSession(value)
+			p.dbTools.jars.endSession(record.panelSessionHash)
 			p.expireDBToolsCookie(w)
 		}
 		writeDBToolsPage(w, r, http.StatusUnauthorized, reason)
@@ -881,7 +886,9 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 	admitted, refused := p.admitDBToolsRequest(w, r, cookie, r.URL.Path)
 	if refused != nil {
 		if refused.sessionEnded() {
+			// The panel session is over: its tools session and its jars go.
 			p.dbTools.endSession(value)
+			p.dbTools.jars.endSession(record.panelSessionHash)
 			p.expireDBToolsCookie(w)
 		}
 		p.writeDBToolsRefusal(w, r, refused)
@@ -902,12 +909,14 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 	if dbToolsRequestIsUse(r) {
 		p.dbTools.touchSession(value, now)
 	}
+	p.sweepDBToolsJars(r.Context(), now, false)
 	setDBToolsToolHeaders(w.Header())
 	p.dbTools.proxyOnce.Do(func() {
 		target := dbToolsUpstream
-		p.dbTools.proxy = newDBToolProxy(&target)
+		p.dbTools.proxy = newDBToolProxyWithJars(&target, &p.dbTools.jars)
 	})
-	p.dbTools.proxy.ServeHTTP(w, admitted)
+	// The tool's cookies: this panel session's jar of this tool.
+	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(admitted, dbToolsJarKey{session: record.panelSessionHash, tool: tool}))
 }
 
 func (p *Panel) expireDBToolsCookie(w http.ResponseWriter) {

@@ -100,6 +100,7 @@ func (p *Panel) mintDBToolPass(w http.ResponseWriter, r *http.Request, tool stri
 		return
 	}
 	sessionHash := dbToolsHash(token)
+	p.sweepDBToolsJars(r.Context(), time.Now(), false)
 	passes, _, _ := p.dbTools.limiters()
 	if !passes.allow(sessionHash) {
 		w.Header().Set("Retry-After", "60")

@@ -42,6 +42,8 @@ type doorFixture struct {
 	// What the tool received last, and how often it was reached.
 	inward  http.Header
 	reached int
+	// lastTools: the tools cookie a test opened last (jar tests).
+	lastTools *http.Cookie
 }
 
 func newDoorFixture(t *testing.T) *doorFixture {
@@ -246,8 +248,10 @@ func TestDBToolsDoorOpensAToolForEachRole(t *testing.T) {
 		if !after.LastSeen.After(before.LastSeen) {
 			t.Fatalf("a tool request did not count as use of the panel session (%v, %v)", before.LastSeen, after.LastSeen)
 		}
-		// Inward: nothing of the panel, nothing the client says about forwarding.
-		if got := f.inward.Get("Cookie"); got != "phpMyAdmin=tool-session" {
+		// Inward: nothing of the panel, nothing the client says about
+		// forwarding, no cookie the browser sent (fix round 1, point 2: the
+		// tool gets only the panel's jar, empty at this first request).
+		if got := f.inward.Get("Cookie"); got != "" {
 			t.Fatalf("the tool received Cookie %q", got)
 		}
 		for name := range f.inward {
@@ -264,9 +268,9 @@ func TestDBToolsDoorOpensAToolForEachRole(t *testing.T) {
 		if got := f.inward.Get("X-Forwarded-Proto"); got != "https" {
 			t.Fatalf("X-Forwarded-Proto = %q", got)
 		}
-		// Outward: the tool's own cookie only; nothing that touches the
-		// panel or outlives the tools session.
-		if got := recorder.Header().Values("Set-Cookie"); len(got) != 1 || !strings.HasPrefix(got[0], "phpMyAdmin=") {
+		// Outward: no cookie of the tool at all (it stays in the panel's
+		// jar); nothing that touches the panel or outlives the tools session.
+		if got := recorder.Header().Values("Set-Cookie"); len(got) != 0 {
 			t.Fatalf("Set-Cookie through the door = %q", got)
 		}
 		for _, name := range []string{"Service-Worker-Allowed", "Clear-Site-Data", signinProofHeader} {

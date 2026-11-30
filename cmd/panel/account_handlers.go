@@ -681,6 +681,9 @@ func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Cal
 	// Operatörün kendi oturumunu dönüş yolu için sakla.
 	if orig := currentSessionToken(r); orig != "" {
 		p.setImpersonatorCookie(w, orig)
+		// The operator's open database tools (their sessions and the
+		// tools' sign-ins the door keeps) end here (slice B1).
+		p.endDBToolsForSession(orig)
 	}
 	// A browser-session cookie (no expiry); the new session's proof only for
 	// a request that carried its own session's proof.
@@ -759,6 +762,9 @@ func (p *Panel) handleUnimpersonate(w http.ResponseWriter, r *http.Request) {
 	revokeCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 	revokeErr := p.sessions.Delete(revokeCtx, curValue)
 	cancel()
+	// What the database tools' door kept for the "Log in as" session ends
+	// with it (slice B1).
+	p.endDBToolsForSession(curValue)
 	if revokeErr != nil {
 		// The browser must not keep a token whose server-side revocation is
 		// uncertain. Do not claim that the original session was restored.

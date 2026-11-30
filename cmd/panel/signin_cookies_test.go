@@ -1029,16 +1029,18 @@ func TestDBToolProxyStripsPanelCredentialsBothWays(t *testing.T) {
 	if values := early[0].Values("Set-Cookie"); len(values) != 0 || early[0].Get("Clear-Site-Data") != "" {
 		t.Fatalf("the informational response carried Set-Cookie %q, Clear-Site-Data %q", values, early[0].Get("Clear-Site-Data"))
 	}
-	// What the browser receives, header by header (a nameless cookie is not
-	// in response.Cookies()).
-	if values := response.Header.Values("Set-Cookie"); len(values) != 2 ||
-		values[0] != "phpMyAdmin=tool-session; path=/dbtool/phpmyadmin/; HttpOnly" || values[1] != "pma_lang=tr; path=/dbtool/phpmyadmin/" {
+	// What the browser receives, header by header: no Set-Cookie of a tool
+	// at all since B1's fix round (point 2) - the door keeps a tool's own
+	// cookies in its jar (dbtool_jar.go); this proxy has none.
+	if values := response.Header.Values("Set-Cookie"); len(values) != 0 {
 		t.Fatalf("Set-Cookie the tool could send = %q", values)
 	}
 	if value := response.Header.Get("Clear-Site-Data"); value != "" {
 		t.Fatalf("the tool could send Clear-Site-Data %q", value)
 	}
-	if seenCookie != "phpMyAdmin=tool-session; pma_lang=tr" {
+	// The browser's Cookie header never reaches a tool (B1 fix round,
+	// point 2): not the panel's cookies, not a cookie under a tool's name.
+	if seenCookie != "" {
 		t.Fatalf("the tool received Cookie %q", seenCookie)
 	}
 	if seenAuthorization != "" {
@@ -1048,7 +1050,7 @@ func TestDBToolProxyStripsPanelCredentialsBothWays(t *testing.T) {
 	for _, cookie := range response.Cookies() {
 		names = append(names, cookie.Name)
 	}
-	if strings.Join(names, ",") != "phpMyAdmin,pma_lang" {
+	if len(names) != 0 {
 		t.Fatalf("cookies the tool could set = %v", names)
 	}
 	if body, _ := io.ReadAll(response.Body); string(body) != "tool page" {

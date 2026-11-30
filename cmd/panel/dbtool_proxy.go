@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Reverse proxy for the database web tools (phpMyAdmin, phpPgAdmin). The
@@ -32,7 +33,10 @@ import (
 // Clear-Site-Data, with which a tool could sign the person out of the panel.
 // Every X-CelikPanel-* header is removed both ways (security lane A2, S1: the
 // page's sign-in proof never reaches a tool, and a tool can never hand the
-// page one). B1 adds: towards the tool the client's X-Forwarded-* and
+// page one). Since B1's fix round (point 2) no cookie crosses the door at all:
+// the browser's Cookie header is dropped whole, every Set-Cookie of a tool is
+// taken into the panel's jar of that panel session and tool (dbtool_jar.go),
+// and the tool receives only the jar's cookies. B1 adds: towards the tool the client's X-Forwarded-* and
 // Forwarded are removed, X-Forwarded-Proto is https (phpMyAdmin's HTTPS
 // detection reads it) and the proxy sets one X-Forwarded-For with the real
 // address; from the tool Service-Worker-Allowed is removed. Informational
@@ -45,19 +49,34 @@ import (
 // araca hiç ulaşmaz.
 
 func newDBToolProxy(target *url.URL) http.Handler {
+	return newDBToolProxyWithJars(target, nil)
+}
+
+// newDBToolProxyWithJars is the door's proxy: a request that carries its jar
+// key (withDBToolsJar) gets the jar's cookies, and its answer's cookies go
+// into that jar. Without a jar no cookie crosses either way.
+func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	director := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		director(req)
 		stripPanelCredentials(req.Header)
 		stripClientForwarding(req.Header)
+		if key, ok := dbToolsJarOf(req); ok && jars != nil {
+			if cookies := jars.header(key, req.URL.Path, time.Now()); cookies != "" {
+				req.Header.Set("Cookie", cookies)
+			}
+		}
 		// The tools' door is HTTPS only; the reverse proxy adds one
 		// X-Forwarded-For with the client's address after this.
 		req.Header.Set("X-Forwarded-Proto", "https")
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
-		filterToolResponseHeader(resp.Header)
-		dropPanelNamedHeaders(resp.Trailer)
+		cookies := filterToolResponseHeader(resp.Header)
+		filterToolResponseHeader(resp.Trailer)
+		if key, ok := dbToolsJarOf(resp.Request); ok && jars != nil {
+			jars.store(key, cookies, resp.Request.URL.Path, time.Now())
+		}
 		return nil
 	}
 	// The tools' local server does not answer: the door's page says so and
@@ -95,14 +114,18 @@ func stripClientForwarding(header http.Header) {
 }
 
 // filterToolResponseHeader removes from a tool's response what could touch
-// the panel's sign-in or outlive the tools session: Set-Cookie under the
-// panel's names or without a name, Clear-Site-Data, every X-CelikPanel-*
+// the panel's sign-in, a tool sign-in or outlive the tools session: every
+// Set-Cookie (returned, for the jar), Clear-Site-Data, every X-CelikPanel-*
 // header and Service-Worker-Allowed.
-func filterToolResponseHeader(header http.Header) {
-	dropPanelNamedSetCookies(header)
+func filterToolResponseHeader(header http.Header) []*http.Cookie {
+	if header == nil {
+		return nil
+	}
+	cookies := takeToolSetCookies(header)
 	header.Del("Clear-Site-Data")
 	header.Del("Service-Worker-Allowed")
 	dropPanelNamedHeaders(header)
+	return cookies
 }
 
 // dropPanelNamedHeaders removes every X-CelikPanel-* header (security lane
@@ -173,64 +196,31 @@ func (w *dbToolResponseWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// stripPanelCredentials removes the panel's own cookies (by exact name, old
-// and new), the tools' own cookie, Authorization and every X-CelikPanel-*
-// header from a request headed for a tool. Every other cookie, the tools'
-// own, passes unchanged.
+// stripPanelCredentials removes Authorization, every X-CelikPanel-* header
+// and the whole Cookie header from a request headed for a tool: the panel's
+// cookies, the tools' cookie and every cookie a browser sends under a tool's
+// name (one a website on the panel's host name may have planted) never
+// reach a tool. The tool's own cookies come from the panel's jar.
 func stripPanelCredentials(header http.Header) {
 	header.Del("Authorization")
 	dropPanelNamedHeaders(header)
-	values := header.Values("Cookie")
-	if len(values) == 0 {
-		return
-	}
-	var kept []string
-	for _, value := range values {
-		for _, part := range strings.Split(value, ";") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			name, _, _ := strings.Cut(part, "=")
-			if name = strings.TrimSpace(name); panelCookieNames[name] || name == dbToolsCookieName {
-				continue
-			}
-			kept = append(kept, part)
-		}
-	}
 	header.Del("Cookie")
-	if len(kept) > 0 {
-		header.Set("Cookie", strings.Join(kept, "; "))
-	}
 }
 
-// dropPanelNamedSetCookies removes every Set-Cookie of a tool's response
-// whose name starts with "celikpanel", "__Host-" or "__Secure-" (compared
-// without regard to case): those names belong to the panel (the tools
-// session's __Host-celikpanel_dbtool among them). A Set-Cookie whose name is
-// empty is removed too, whatever its value: a browser stores
-// "=celikpanel_session=x" as a nameless cookie and sends it back as
-// "celikpanel_session=x", and the panel cannot remove a nameless cookie.
-func dropPanelNamedSetCookies(header http.Header) {
+// takeToolSetCookies removes every Set-Cookie of a tool's response and
+// returns the cookies it carried (a nameless or malformed one is dropped):
+// none reaches the browser; the door keeps a tool's own in its jar.
+func takeToolSetCookies(header http.Header) []*http.Cookie {
 	values := header.Values("Set-Cookie")
-	if len(values) == 0 {
-		return
-	}
-	var kept []string
-	for _, value := range values {
-		name, _, _ := strings.Cut(value, "=")
-		name = strings.TrimSpace(name)
-		if name == "" || panelReservedCookieName(name) {
-			continue
-		}
-		kept = append(kept, value)
-	}
 	header.Del("Set-Cookie")
-	for _, value := range kept {
-		header.Add("Set-Cookie", value)
+	if len(values) == 0 {
+		return nil
 	}
+	return (&http.Response{Header: http.Header{"Set-Cookie": values}}).Cookies()
 }
 
+// panelReservedCookieName: a name the panel's own cookies use ("celikpanel",
+// "__Host-", "__Secure-", without regard to case); the jar never keeps one.
 func panelReservedCookieName(name string) bool {
 	lower := strings.ToLower(name)
 	return strings.HasPrefix(lower, "celikpanel") || strings.HasPrefix(lower, "__host-") || strings.HasPrefix(lower, "__secure-")
