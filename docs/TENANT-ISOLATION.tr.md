@@ -619,7 +619,72 @@ beri yalnız CelikPanel'in kendi sorduklarına yanıt verir: `/webmail/` (Roundc
 noktası, orada çalışan tek PHP), `/webmail/skins/` altındaki stil dosyaları ve CelikPanel'in PHP
 denetimi; geri kalan her şey bulunamaz. Bu değişiklikle o PHP web postasının kendi havuzunda,
 kendi hesabıyla çalışır. Veritabanı araçlarının `127.0.0.1:8306` üzerindeki sunucusuna
-her yerel hesap aynı biçimde, panelin `/dbtool/` yolundan da oturum açmış her panel kullanıcısı
+her yerel hesap aynı biçimde, araçların 1924 numaralı porttaki kendi kapısından da (B1 diliminden
+beri, aşağıda) ekip üyesi olmayan, oturum açmış her panel kullanıcısı
 ulaşır: paketlerin kendi dosyalarını (kod, belgeler, örnek SQL; gizli bilgi yok) verir ve `.php`
 dosyalarını araçların kendi hesaplarıyla çalıştırır; veritabanlarını araçların kendi girişleri
 korur.
+
+## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
+
+**Önce.** Panel phpMyAdmin ve phpPgAdmin'i kendi kökeninde bir vekil üzerinden
+(`/dbtool/<araç>/`), panelin sayfa kuralıyla sunuyordu. Araçlar orada hiç görüntülenmedi
+(phpMyAdmin satır içi betik, phpPgAdmin çerçeve ister) ve aracın içeriği panelin kökenindeydi.
+
+**Şimdi** (`cmd/panel/dbtool_gate.go`, `dbtool_pass.go`, `dbtool_listener.go`,
+`dbtool_firewall.go`; sayfada `web/src/lib/dbToolsOpen.ts` ve `components/DatabaseWebTools.tsx`):
+
+- Panel süreci, açılış kapısı açıldıktan sonra (`--check-startup-readiness` içinde asla) kendi
+  dinleme adresinin 1924 numaralı portunda, kendi işleyicisi ve panelin sertifikasıyla ikinci bir
+  dinleyici açar. Alamadığı port tek eylemli bir Şu anki sorunlar satırıdır: 1924'te panelin
+  kendisi (panel portunu değiştirin), bir Node.js sitesi (o sitenin portunu yeniden kaydedin), başka
+  bir program (sunucu sahibi portu boşaltır, sonra Tekrar dene; panel portu kendi içinde yeniden
+  açar, sunucuda hiçbir şeyi değiştirmez). Bu, paneli, bir güncellemeyi ya da onun otomatik geri
+  dönüşünü asla durdurmaz.
+- **Aç**, `POST /api/v1/dbtools/<araç>/pass` ister (bir `/api/` isteğinin bütün kapıları; ekip
+  üyeleri reddedilir; araç kurulu olmalıdır). Geçiş 32 rastgele bayttır, bellekte özetiyle tutulur,
+  tek kullanımlıktır, 60 saniye geçerlidir; panel oturumuna, hesaba, araca ve ana makine adına
+  bağlıdır; bir oturumun en çok 5 açık geçişi olur. Sayfa tıklamanın içinde boş bir pencere açar,
+  onun bu sayfaya dönüş yolunu keser ve onu `https://<ana-makine>:1924/.celikpanel/enter?t=…`
+  adresine gönderir.
+- Kapı geçişi yalnız aynı oturumun panel çerezi ve panelin kendi istekleriyle aynı kabulden sonra
+  (tek işlev, `admitSessionCookie`) kullanır, kendi çerezinde (`__Host-celikpanel_dbtool`, Secure,
+  HttpOnly, SameSite=Strict, tarayıcıyla biter) bir araç oturumu verir ve `/dbtool/<araç>/`
+  adresine 303 ile yönlendirir. Sonraki her istek tam bir araç çerezi ve araç oturumunun yapıldığı
+  oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
+  yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
+  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Araç
+  kullanımı panel oturumunun kullanımı sayılır.
+- Araca giderken kapı panelin çerezlerini, araç çerezini, `Authorization` başlığını, her
+  `X-CelikPanel-*` başlığını ve istemcinin `X-Forwarded-*` ile `Forwarded` başlıklarını kaldırır;
+  `X-Forwarded-Proto: https` ve tek bir `X-Forwarded-For` koyar. Araçtan gelirken panelin adlarıyla
+  çerezleri, `Clear-Site-Data`, `X-CelikPanel-*` ve `Service-Worker-Allowed` başlıklarını kaldırır ve
+  kendi kuralını ekler (ikinci bir `Content-Security-Policy`, çerçeve ve form yalnız araçların
+  kökeninden, `X-Frame-Options: SAMEORIGIN`, COOP ve CORP `same-origin`, `nosniff`, `no-referrer`,
+  HSTS). Orada `/api/` 404, başka bir ana makine adı 421'dir; araç oturumu olmayan her istek,
+  araçların nereden açılacağını söyleyen tek küçük sayfayı alır.
+- Panelin kendi portunda `/dbtool/`, hiçbir çerez okumadan Veritabanları sayfasına yönlendirir;
+  panelin sayfaları `Cross-Origin-Opener-Policy: same-origin` taşır.
+- İki araç da kurulu olduğu sürece CelikPanel'in güvenlik duvarından TCP 1924 ister. Daha önce aracı
+  olan sunucu, panelin açılışından en az üç dakika sonra, sunucu sakinken, duvar açıksa ve 1924
+  uygulanmamışsa bir kez eşitlenir; başarısızlık Portu aç düğmeli bir Şu anki sorunlar satırıdır.
+  Duvar kapalıysa hiçbir şeye dokunulmaz; kart portu kişinin tarayıcısından denetler (yanıt veriyor,
+  vermiyor, denetlenemedi). 1924 panel portu ve Node.js sitesi portu olarak reddedilir.
+
+**Kalanlar.**
+
+- Araçların portundaki bir betik (bir araçtaki açık) iki araçtan birinde açık olan veritabanı
+  girişinin yapabildiği her şeyi yapabilir (iki araç tek kökeni paylaşır), çerez yerleştirerek ya
+  da taşırarak kişiyi panelden çıkarabilir ve kendi penceresinde benzer bir sayfa gösterebilir.
+  Panelde iş yapamaz: panelin deposu başka bir kökenindir, aynı siteden `/api/` istekleri
+  reddedilir, POST istekleri köken denetimine takılır, paneli çerçeveleyemez ve panelin penceresi
+  ondan kesiktir (opener, COOP).
+- Panelin ana makine adındaki bir web sitesi ya da hizmet araç çerezini ve panel çerezini alır.
+  Onlarla açık bir araç oturumunu yalnız kişinin kendi ağ adresinden (ortak NAT ya da VPN çıkışı)
+  ve boşta kalıp kapanana dek kullanabilir; giriş kanıtı zorunlu olana dek (dilim S2) yalnız panel
+  çereziyle geçiş de alabilir. **O ana makine adı hâlâ yalnız paneli sunmalıdır.**
+- Araçların `127.0.0.1:8306` üzerindeki yerel sunucusuna her yerel hesap hâlâ ulaşabilir (dilim C
+  onu özel bir sokete taşır); phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (kart büyük içe
+  aktarmaları panelin kendi İçe aktar düğmesine gönderir).
+- Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
+  aracı yeniden açar.

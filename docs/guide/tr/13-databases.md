@@ -32,9 +32,11 @@ Sunucunun kendi işleri bu sayfada değildir. Yönetici dışarıdan bağlantıl
 
 ## phpMyAdmin ve phpPgAdmin {#web-tools}
 
-Alan adının **Veritabanları** bölümündeki **Veritabanı web araçları** kutusunda **phpMyAdmin aç** (MariaDB) ya da **phpPgAdmin aç** (PostgreSQL) düğmesi bulunur. Araç panel üzerinden açılır, internete hiçbir zaman açık değildir. Veritabanı kullanıcısı ve parolasıyla giriş yapın; yalnız kendi veritabanlarınızı görürsünüz.
+Alan adının **Veritabanları** bölümündeki **Veritabanı web araçları** kutusunda **phpMyAdmin aç** (MariaDB) ya da **phpPgAdmin aç** (PostgreSQL) düğmesi bulunur. Araç kendi penceresinde, panelin adresinde ama kendi portunda (1924) açılır: düğme bir dakika geçerli, tek kullanımlık bir geçiş üretir ve yalnız panele giriş yapmış olduğunuz bu tarayıcıda çalışır. Araç açıkken panel girişiniz, lisans, askı ve rolünüz her istekte yeniden denetlenir; paneldeki oturumunuz kapanınca araç da kapanır. Aracın penceresi yalnız açıldığı ağ adresinden çalışır. Veritabanı kullanıcısı ve parolasıyla giriş yapın; yalnız kendi veritabanlarınızı görürsünüz.
 
-Düğme aracın **Bileşenler** sayfasından kurulmasını söylüyorsa onu yönetici kurar.
+Tarayıcı yeni pencereyi engellerse düğmenin altında bir dakika geçerli bir bağlantı çıkar. 1 MB'tan büyük dosyaları veritabanının paneldeki **İçe aktar** düğmesiyle alın. Kutu, 1924 numaralı portun bu tarayıcıdan yanıt verip vermediğini de denetleyebilir; yanıt vermiyorsa sağlayıcıdaki güvenlik duvarında TCP 1924 içeri alınmalıdır.
+
+Düğme aracın **Bileşenler** sayfasından kurulmasını söylüyorsa onu yönetici kurar. Kutu 1924 numaralı portun boş olmadığını söylüyorsa (panelin kendisi, bir Node.js sitesi ya da başka bir program kullanıyorsa) ne yapılacağı orada ve **Şu anki sorunlar**'da yazar.
 
 ## Parolalar {#passwords}
 

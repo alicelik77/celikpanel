@@ -733,7 +733,87 @@ sheets under `/webmail/skins/` and CelikPanel's PHP check; everything else is
 not found. With this change that PHP runs in webmail's own pool, under
 webmail's own account. The database tools'
 server on `127.0.0.1:8306` is reachable the same way by every local account
-and, through the panel's `/dbtool/`, by every signed-in panel user: it gives
+and, through the tools' own door on port 1924 (since slice B1, below), by
+every signed-in panel user who is not a team member: it gives
 out the packages' own files (code, documentation, SQL samples; no secret)
 and runs their `.php` files under the tools' own accounts; the tools' own
 logins guard the databases.
+
+## The database tools on their own door (security lane A2, slice B1, 30 November 2026)
+
+**Before.** The panel served phpMyAdmin and phpPgAdmin on its own origin
+through a proxy (`/dbtool/<tool>/`), under the panel's page policy. They
+never rendered there (phpMyAdmin needs inline script, phpPgAdmin frames),
+and a tool's content sat on the panel's origin.
+
+**Now** (`cmd/panel/dbtool_gate.go`, `dbtool_pass.go`, `dbtool_listener.go`,
+`dbtool_firewall.go`; the page's `web/src/lib/dbToolsOpen.ts` and
+`components/DatabaseWebTools.tsx`):
+
+- The panel process opens a second listener on port 1924 of its own listen
+  address, with a handler of its own and the panel's certificate, once its
+  startup gate is open (never in `--check-startup-readiness`). A port it
+  cannot take is a Problems now line with one action: the panel itself on
+  1924 (change the panel port), a Node.js site on 1924 (save that site's
+  port again), another program (the server owner frees it, then Try again,
+  which binds again inside the panel and changes nothing on the server). It
+  never stops the panel, an update or its automatic return.
+- **Open** asks `POST /api/v1/dbtools/<tool>/pass` (every gate of an `/api/`
+  request; team members refused; the tool must be installed). The pass is 32
+  random bytes, kept hashed in memory, single use, valid 60 seconds, bound
+  to the panel session, the account, the tool and the host name; at most 5
+  open per session. The page opens an empty window in the click, cuts its
+  opener and sends it to `https://<host>:1924/.celikpanel/enter?t=…`.
+- The door redeems a pass only with the panel session cookie of the same
+  session, after the same admission as the panel's own requests (one
+  function, `admitSessionCookie`), gives a tools session in its own cookie
+  (`__Host-celikpanel_dbtool`, Secure, HttpOnly, SameSite=Strict, ends with
+  the browser) and answers 303 to `/dbtool/<tool>/`. Every later request
+  needs exactly one tools cookie and one panel session cookie of the
+  session the tools session was made for, the client address of the
+  redemption (IPv6 by /64), and passes the full admission again: a revoked,
+  idle, suspended, unlicensed or refused session, an ended "Log in as" or a
+  removed tool closes the tool at the next request. Tool use counts as use
+  of the panel session.
+- Towards the tool the door removes the panel's cookies, the tools cookie,
+  `Authorization`, every `X-CelikPanel-*` header and the client's
+  `X-Forwarded-*` and `Forwarded`, and sets `X-Forwarded-Proto: https` and
+  one `X-Forwarded-For`. From the tool it removes cookies under the panel's
+  names, `Clear-Site-Data`, `X-CelikPanel-*` and `Service-Worker-Allowed`,
+  and adds its own policy (a second `Content-Security-Policy`, frames and
+  forms only from the tools' origin, `X-Frame-Options: SAMEORIGIN`, COOP and
+  CORP `same-origin`, `nosniff`, `no-referrer`, HSTS). `/api/` there is 404,
+  another host name 421, and anything without a tools session gets one small
+  page that says where to open the tools from.
+- On the panel's own port `/dbtool/` is a redirect to the Databases page that
+  reads no cookie; the panel's pages carry `Cross-Origin-Opener-Policy:
+  same-origin`.
+- Both tools ask CelikPanel's firewall for TCP 1924 while one is installed.
+  A server that had a tool before gets one sync at least three minutes after
+  the panel's start, on a quiet server, when the firewall is on and 1924 is
+  not applied; a failure is a Problems now line with Open the port. With the
+  firewall off nothing is touched; the card checks the port from the
+  person's browser (answers, does not answer, could not be checked). Port
+  1924 is refused as a panel port and as a Node.js site's port.
+
+**What stays.**
+
+- A script on the tools' port (a flaw in a tool) can do whatever the
+  database login open in either tool can (both tools share one origin), can
+  sign the person out of the panel by planting or flooding cookies, and can
+  show a look-alike page in its own window. It cannot act in the panel: the
+  panel's storage is another origin's, its same-site `/api/` requests are
+  refused, its POSTs fail the origin check, it cannot frame the panel, and
+  the panel's window is cut from it (opener, COOP).
+- A website or service on the panel's host name receives the tools cookie
+  and the panel cookie. With them it can use an open tools session only from
+  the person's own network address (a shared NAT or VPN exit) until it idles
+  out; and until the sign-in proof is required (slice S2) it can mint a pass
+  with the panel cookie alone. **That host name should still serve the panel
+  alone.**
+- The tools' local server on `127.0.0.1:8306` is still reachable by every
+  local account (slice C moves it to a private socket); uploads through
+  phpMyAdmin stay limited to 1 MiB (the card sends larger imports to the
+  panel's own Import).
+- Passes and tools sessions live in memory only: a panel restart ends them,
+  and the person opens the tool again.
