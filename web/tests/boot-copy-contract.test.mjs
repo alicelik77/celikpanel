@@ -62,6 +62,8 @@ const eagerModules = [
   'src/auth/usePanelSession.ts',
   // Security lane A1: why the sign-in page is shown (no copy of its own).
   'src/auth/signinRefusal.ts',
+  // Security lane A2, S1: the sign-in proof's fetch wrapper (no copy of its own).
+  'src/auth/sessionProof.ts',
   'src/components/RecoveryAccess.tsx',
   'src/components/AccessHold.tsx',
   'src/components/UpdateReloadNotice.tsx',

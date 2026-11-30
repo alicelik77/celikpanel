@@ -115,6 +115,15 @@ func (p *Panel) requireAuth(next http.Handler) http.Handler {
 			}
 			return
 		}
+		// The sign-in proof (signin_proof.go), decided before anything below
+		// writes (last_seen, the transition's cookies) or ends a session: a
+		// request refused for its proof writes nothing. Only logout is
+		// accepted with a wrong proof; a request without the header passes
+		// while the proof is not required (S1).
+		r, admitted := p.admitSigninProof(w, r, cookie.token, session)
+		if !admitted {
+			return
+		}
 		// The transition: a session from before the new names, presented
 		// under the plain name (legacySigninAccepted).
 		if cookie.legacy && !p.legacySigninAccepted(session, time.Now()) {
@@ -176,9 +185,9 @@ func (p *Panel) requireAuth(next http.Handler) http.Handler {
 		if cookie.legacy {
 			// Carried over: the same session under the name in use from now
 			// on; the plain names are removed. The answer carries the session
-			// token in Set-Cookie, so no cache may keep it.
-			w.Header().Set("Cache-Control", "no-store")
-			p.setSessionCookie(w, r, cookie.token, session.ExpiresAt)
+			// token in Set-Cookie, so no cache may keep it; it never carries
+			// the sign-in proof (not a new sign-in).
+			p.carrySessionCookieOver(w, r, cookie.token, session.ExpiresAt)
 		} else {
 			// A plain-named cookie beside the name in use is never read.
 			p.expirePlainSigninCookiesSent(w, r)

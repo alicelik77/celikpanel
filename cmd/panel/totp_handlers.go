@@ -287,7 +287,7 @@ func (p *Panel) replaceSessionAfterTOTPChange(
 	if err != nil {
 		return fmt.Errorf("replace session after TOTP state change: %w", err)
 	}
-	http.SetCookie(w, p.sessionCookie(token, time.Now().Add(auth.SessionDuration)))
+	p.issueSessionCookie(w, token, time.Now().Add(auth.SessionDuration))
 	return nil
 }
 

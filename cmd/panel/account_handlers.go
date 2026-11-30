@@ -643,6 +643,12 @@ func (p *Panel) deleteUserWhenEmpty(ctx context.Context, userID int) (
 // HttpOnly çerezde tutar ki operatör geri dönebilsin. Plesk'in "müşteri
 // olarak giriş"i — destek için kilit özellik.
 func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Caller, target *core.User) {
+	// A session from before the sign-in proof's first start, carried for a
+	// page that holds no proof, cannot be given one: refused before anything
+	// is created or written; one sign-in ends it (signin_proof.go).
+	if refuseCarriedSigninProof(w, r) {
+		return
+	}
 	if target.Status == "suspended" {
 		writeClientError(w, http.StatusConflict, "account is suspended")
 		return
@@ -674,7 +680,9 @@ func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Cal
 	if orig := currentSessionToken(r); orig != "" {
 		p.setImpersonatorCookie(w, orig)
 	}
-	http.SetCookie(w, p.cookie(p.sessionCookieNameInUse(), token, 0))
+	// A browser-session cookie (no expiry); the new session's proof only for
+	// a request that carried its own session's proof.
+	p.issueSessionCookieToSignedIn(w, r, token, time.Time{})
 	p.expirePlainSigninCookiesSent(w, r)
 
 	log.Printf("[audit] user %d (%s) impersonated user %d (%s)", c.ID, c.Role, target.ID, target.Username)
@@ -758,7 +766,10 @@ func (p *Panel) handleUnimpersonate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.audit(r, "impersonate.stop", "user", c.ID)
-	http.SetCookie(w, p.cookie(p.sessionCookieNameInUse(), impValue, 0))
+	// The operator's own session back in the cookie (a browser-session
+	// cookie, as before); its proof only for a request that carried the
+	// "Log in as" session's proof, never for the cookies alone.
+	p.issueSessionCookieToSignedIn(w, r, impValue, time.Time{})
 	p.clearImpersonatorCookie(w)
 	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }
