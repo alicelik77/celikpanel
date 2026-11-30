@@ -37,7 +37,14 @@ const signinRefusalText = {
     beforeUpdate: 'accessHold.signinBeforeUpdate',
     notKept: 'accessHold.signinNotKept',
     logInAsEnded: 'accessHold.signinLogInAsEnded',
+    proofMissing: 'accessHold.signinProofMissing',
+    proofMismatch: 'accessHold.signinProofMismatch',
 } as const;
+
+/** The host name the mismatch reason names: the one this page was opened at. */
+const pageHost = () => {
+    try { return window.location.hostname.replace(/^\[|\]$/g, ''); } catch { return ''; }
+};
 
 /**
  * Above the sign-in form after the server confirmed that the session of a page in use is over, or with the reason
@@ -45,7 +52,26 @@ const signinRefusalText = {
  */
 export function SessionEndedNotice({ reason = null }: { reason?: SigninRefusal | null }) {
     const { t } = useI18n();
-    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t(reason ? signinRefusalText[reason] : 'accessHold.sessionEnded')}</p>;
+    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t(reason ? signinRefusalText[reason] : 'accessHold.sessionEnded', { host: pageHost() })}</p>;
+}
+
+/**
+ * Once on the sign-in page when this browser does not let the page keep its sign-in proof (auth/sessionProof.ts):
+ * the proof lives in memory, so the person signs in again when the tab closes, when the page reloads and in every
+ * new tab.
+ */
+export function SigninProofStorageNotice() {
+    const { t } = useI18n();
+    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t('accessHold.signinProofNotKept')}</p>;
+}
+
+/**
+ * Once on the sign-in page while a sign-in's answer came without the sign-in proof (auth/sessionProof.ts): something
+ * between this browser and the panel removed it; the sign-in works as before for now.
+ */
+export function SigninProofNotDeliveredNotice() {
+    const { t } = useI18n();
+    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t('accessHold.signinProofNotDelivered')}</p>;
 }
 
 // Shown for the moment before the page reloads to load the current version: the

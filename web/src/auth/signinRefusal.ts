@@ -5,12 +5,15 @@
  *
  * Giriş formunun neden gösterildiği (Panel söylediyse): giriş sayfası bunu bildiriminde gösterir.
  */
-export type SigninRefusal = 'duplicate' | 'beforeUpdate' | 'notKept' | 'logInAsEnded';
+export type SigninRefusal = 'duplicate' | 'beforeUpdate' | 'notKept' | 'logInAsEnded' | 'proofMissing' | 'proofMismatch';
 
 const byCode = new Map<unknown, SigninRefusal>([
     ['SIGNIN_COOKIES_DUPLICATE', 'duplicate'],
     ['SIGNIN_FROM_BEFORE_UPDATE', 'beforeUpdate'],
     ['LOG_IN_AS_ENDED', 'logInAsEnded'],
+    // The sign-in proof (security lane A2, S1; auth/sessionProof.ts).
+    ['SIGNIN_PROOF_MISSING', 'proofMissing'],
+    ['SIGNIN_PROOF_MISMATCH', 'proofMismatch'],
 ]);
 
 let current: SigninRefusal | null = null;

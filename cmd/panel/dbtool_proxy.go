@@ -24,7 +24,9 @@ import (
 // overwrite the panel's sign-in, and any cookie without a name (a browser
 // keeps "=celikpanel_session=x" as a nameless cookie and sends it back as
 // "celikpanel_session=x"), and Clear-Site-Data, with which a tool could sign
-// the person out of the panel. Informational (1xx) responses, which the
+// the person out of the panel. Every X-CelikPanel-* header is removed both
+// ways (security lane A2, S1: the page's sign-in proof never reaches a tool,
+// and a tool can never hand the page one). Informational (1xx) responses, which the
 // reverse proxy relays without ModifyResponse, are filtered the same way.
 //
 // Veritabanı web araçları (phpMyAdmin, phpPgAdmin) için ters vekil. Agent
@@ -46,6 +48,7 @@ func newDBToolProxy(target *url.URL) http.Handler {
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		filterToolResponseHeader(resp.Header)
+		dropPanelNamedHeaders(resp.Trailer)
 		return nil
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,10 +70,24 @@ func panelSecurityHeadersOf(header http.Header) http.Header {
 
 // filterToolResponseHeader removes from a tool's response what could touch
 // the panel's sign-in: Set-Cookie under the panel's names or without a name,
-// and Clear-Site-Data.
+// Clear-Site-Data and every X-CelikPanel-* header.
 func filterToolResponseHeader(header http.Header) {
 	dropPanelNamedSetCookies(header)
 	header.Del("Clear-Site-Data")
+	dropPanelNamedHeaders(header)
+}
+
+// dropPanelNamedHeaders removes every X-CelikPanel-* header (security lane
+// A2, S1): towards a tool they carry the panel page's own values (the
+// sign-in proof, the request identity), and from a tool a header under the
+// panel's names (a sign-in proof among them) must never reach the panel's
+// page, which keeps a proof from any /api/ answer that carries one.
+func dropPanelNamedHeaders(header http.Header) {
+	for name := range header {
+		if strings.HasPrefix(strings.ToLower(name), "x-celikpanel-") {
+			delete(header, name)
+		}
+	}
 }
 
 // dbToolResponseWriter filters the headers of informational (1xx) responses:
@@ -115,10 +132,11 @@ func (w *dbToolResponseWriter) Unwrap() http.ResponseWriter {
 }
 
 // stripPanelCredentials removes the panel's own cookies (by exact name, old
-// and new) and Authorization from a request headed for a tool. Every other
-// cookie, the tools' own, passes unchanged.
+// and new), Authorization and every X-CelikPanel-* header from a request
+// headed for a tool. Every other cookie, the tools' own, passes unchanged.
 func stripPanelCredentials(header http.Header) {
 	header.Del("Authorization")
+	dropPanelNamedHeaders(header)
 	values := header.Values("Cookie")
 	if len(values) == 0 {
 		return

@@ -219,8 +219,21 @@ func (p *Panel) cookie(name, value string, maxAge int) *http.Cookie {
 // never a "Log in as" session, so a return cookie beside it is left over from
 // someone else's "Log in as" and must not lead anywhere) and, over HTTPS,
 // removes the plain names a release before this one set when the request
-// carried one. Sign-in, its second step and the transition's carry-over use it.
+// carried one. Sign-in and its second step use it: a new session, so the
+// answer carries its sign-in proof (issueSessionCookie, signin_proof.go).
 func (p *Panel) setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	p.issueSessionCookie(w, token, expires)
+	p.expireImpersonatorCookieSent(w, r)
+	p.expirePlainSigninCookiesSent(w, r)
+}
+
+// carrySessionCookieOver is the transition's carry-over (requireAuth): the
+// same session under the name in use, the plain names removed. It is not a
+// new sign-in, so it never carries the sign-in proof: no endpoint hands out
+// the proof of an existing session. The answer carries the session token in
+// Set-Cookie, so no cache may keep it.
+func (p *Panel) carrySessionCookieOver(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	w.Header().Set("Cache-Control", "no-store")
 	http.SetCookie(w, p.sessionCookie(token, expires))
 	p.expireImpersonatorCookieSent(w, r)
 	p.expirePlainSigninCookiesSent(w, r)

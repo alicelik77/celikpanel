@@ -296,6 +296,11 @@ func (p *Panel) sessionIdleCheck(w http.ResponseWriter, r *http.Request, token s
 				" minutes. Nothing was lost on the server; sign in again to continue.", "")
 		return false
 	}
+	// A logout let through only by the sign-in proof's exemption (a wrong or
+	// "absent" proof) is not use: it does not move the idle clock.
+	if signinProofLogoutExempt(r) {
+		return true
+	}
 	if session.LastSeen.IsZero() || (sessionIsActivity(r) && now.Sub(session.LastSeen) >= sessionTouchInterval) {
 		// Best effort: a failed write never refuses the request.
 		_ = p.sessions.Touch(r.Context(), token, now, clientIP(r), r.UserAgent())
