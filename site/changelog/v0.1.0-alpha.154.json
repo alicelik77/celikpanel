@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.154",
-  "published": "",
+  "published": "2026-12-01",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:7",
     "says": "A security release: the panel's sign-in cookie alone no longer works."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-44",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:28",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:30",
         "says": "The sign-in key is now required."
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-45",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:183",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:185",
         "says": "What a person saw."
       }
     },
@@ -38,7 +38,7 @@
         "tr": "Panelle giriş çereziyle çalışan bir betik, girişin yanıtındaki giriş anahtarını her istekle göndermelidir; API belirteçleri etkilenmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:73",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:75",
         "says": "Scripts and programs that use the panel with a sign-in cookie."
       }
     },
@@ -49,7 +49,7 @@
         "tr": "Panelin önünde X-CelikPanel-Session-Proof başlığını çıkaran bir şey, panelin onun üzerinden kullanılmasını engeller: başlığın iki yönde de geçmesini sağlayın ya da paneli doğrudan açın."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:80",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:82",
         "says": "Something in front of the panel that removes the header"
       }
     },
@@ -60,7 +60,7 @@
         "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet kişinin girişini hâlâ kapatabilir ve açık bir veritabanı aracına kişinin kendi ağ adresinden ulaşabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:151",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:153",
         "says": "A website or service on the panel's own host name"
       }
     }

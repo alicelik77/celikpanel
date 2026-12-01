@@ -911,7 +911,7 @@
           "says": "What it does not do: a cookie that such a website or service read can"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:28",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:30",
           "says": "The sign-in key is now required."
         }
       ]
@@ -927,7 +927,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:183",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:185",
           "says": "What a person saw."
         }
       ]
