@@ -9763,6 +9763,7 @@ until the backup reports ready.
 - **Evidence.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
   `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
   `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofNoRouteAnswersTheCookieAlone`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
   `TestSigninProofSessionAnswersAreThePanelsOwn` and the others) and
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.

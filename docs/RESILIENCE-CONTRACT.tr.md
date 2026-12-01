@@ -8978,6 +8978,7 @@ bağlantıyı tutar.
 - **Kanıt.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
   `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
   `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofNoRouteAnswersTheCookieAlone`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
   `TestSigninProofSessionAnswersAreThePanelsOwn` ve diğerleri) ve
   `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.

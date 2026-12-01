@@ -1613,3 +1613,92 @@ func TestSigninProofSessionAnswersAreThePanelsOwn(t *testing.T) {
 		}
 	}
 }
+
+// Fix round 1, point 5: no route answers the cookie alone. Every path of the
+// route corpus the route tests use (apiTokenCorpus: the real route table, the
+// domain sub-routes and unusual spellings) with every method of
+// apiTokenTestMethods, through the real requireAuth with a valid
+// administrator's session cookie and no proof (no header, and "absent"):
+// nothing reaches the handler except the public paths (those an anonymous
+// request reaches too) and POST /api/v1/auth/logout. Control, in the same
+// fixture (an active licence; requireAuth has no start gate of its own): the
+// same requests WITH the proof reach the handler on every route of the real
+// table, so the walk would see a route that works without it.
+func TestSigninProofNoRouteAnswersTheCookieAlone(t *testing.T) {
+	fixture := newAuthzMatrixFixture(t)
+	withTestSigninKey(fixture.panel)
+	reached := false
+	handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	admin := fixture.tokens[authzMatrixAdminID]
+	send := func(method, path, token string, proof ...string) (bool, int) {
+		request := httptest.NewRequest(method, path, nil)
+		if token != "" {
+			request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+		}
+		for _, value := range proof {
+			request.Header.Add(signinProofHeader, value)
+		}
+		reached = false
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return reached, recorder.Code
+	}
+	corpus := apiTokenCorpus(t)
+	if len(corpus) < 300 {
+		t.Fatalf("the corpus has only %d paths", len(corpus))
+	}
+	var requests, public, logout int
+	withProof, publicPaths := map[string]bool{}, map[string]bool{}
+	for _, path := range corpus {
+		for _, method := range apiTokenTestMethods {
+			anonymous, _ := send(method, path, "")
+			if anonymous {
+				public++
+				publicPaths[path] = true
+			}
+			for _, proof := range [][]string{nil, {signinProofAbsent}} {
+				requests++
+				alone, code := send(method, path, admin, proof...)
+				isLogout := method == http.MethodPost && path == "/api/v1/auth/logout"
+				switch {
+				case isLogout && !alone:
+					t.Errorf("POST /api/v1/auth/logout with the cookie alone (proof %q) was not accepted: %d", proof, code)
+				case isLogout:
+					logout++
+				case alone && !anonymous:
+					t.Errorf("%s %s with an administrator's cookie alone (proof %q) reached the handler (%d)", method, path, proof, code)
+				}
+			}
+			if proved, _ := send(method, path, admin, fixture.panel.signinProof(admin)); proved && !anonymous {
+				withProof[path] = true
+			}
+		}
+	}
+	// The control: with the proof, every route of the real table is reached.
+	for _, route := range registeredPanelRoutes(t) {
+		probe := route
+		switch {
+		case route == "/api/v1/domains/":
+			probe = route + strconv.Itoa(apiTokenTestDomain) + "/hosting"
+		case strings.HasSuffix(route, "/") && route != "/":
+			probe = route + "1"
+		}
+		if !withProof[probe] && !publicPaths[probe] {
+			t.Errorf("control: %s (sent as %s) did not reach the handler even with the proof, so the walk proves nothing for it", route, probe)
+		}
+	}
+	if logout != 2 {
+		t.Errorf("the sign-out was accepted %d times with the cookie alone, want 2", logout)
+	}
+	neither := 0
+	for _, path := range corpus {
+		if !withProof[path] && !publicPaths[path] {
+			neither++
+		}
+	}
+	t.Logf("%d requests with the cookie alone over %d paths × %d methods; %d path×method pairs (%d paths) public; %d paths reach their handler with the proof on a method that is not public; %d paths reach no handler either way",
+		requests, len(corpus), len(apiTokenTestMethods), public, len(publicPaths), len(withProof), neither)
+}
