@@ -87,9 +87,9 @@ func assertNoKeyIn(t *testing.T, row *transport.SideDoorsDBToolsServer) {
 func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
 	tools, roots, sockets := testDBToolsParts()
 	for name, earlier := range map[string]string{
-		"8306 form":     renderDBToolsConfig(tools, roots, sockets),
-		"alpha.103":     legacyRenderDBToolsConfig(tools, roots, sockets),
-		"keyed, other":  renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyB, dbToolsServerLimits{}),
+		"8306 form":    renderDBToolsConfig(tools, roots, sockets),
+		"alpha.103":    legacyRenderDBToolsConfig(tools, roots, sockets),
+		"keyed, other": renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyB, dbToolsServerLimits{}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			key, _ := testDBToolsKeyOps(t)
