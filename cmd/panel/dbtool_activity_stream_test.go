@@ -71,7 +71,7 @@ func TestDBToolsRewriteHoldsABoundedPart(t *testing.T) {
 		{"head beyond the part", beyond, false, int64(len(beyond))},
 		{"head beyond the part, no length", beyond, false, -1},
 	} {
-		slots := make(chan struct{}, dbToolsRewritesMax)
+		slots := &dbToolsRewrites{}
 		original := &countingBody{r: bytes.NewReader(c.doc)}
 		resp := documentAnswer(original, c.length)
 		if err := dbToolsInjectActivityTag(resp, slots); err != nil {
@@ -96,8 +96,8 @@ func TestDBToolsRewriteHoldsABoundedPart(t *testing.T) {
 		if _, err := body.Read(next); err != nil {
 			t.Fatal(err)
 		}
-		if body.held() != 0 || len(slots) != 0 {
-			t.Fatalf("%s: after the part was read on the reader still holds %d bytes, %d places taken", c.name, body.held(), len(slots))
+		if body.held() != 0 || placesTaken(slots) != 0 {
+			t.Fatalf("%s: after the part was read on the reader still holds %d bytes, %d places taken", c.name, body.held(), placesTaken(slots))
 		}
 		after, err := io.ReadAll(body)
 		if err != nil {
@@ -146,18 +146,25 @@ func (b *blockedBody) Read(p []byte) (int, error) {
 
 func (b *blockedBody) Close() error { return nil }
 
+// placesTaken is how many rewrite places are taken in all.
+func placesTaken(r *dbToolsRewrites) int {
+	inFlight, _ := r.held()
+	return inFlight
+}
+
 // The door reads at most dbToolsRewritesMax documents at once: with that
-// many tool answers stalled in their head, the next document passes
-// untouched (its window counts less, never more); once they are done, the
-// next one is rewritten again.
+// many tool answers stalled in their head (each from its own address), the
+// next document passes untouched (its window counts less, never more); once
+// they are done, the next one is rewritten again.
 func TestDBToolsRewritesInFlightAreLimited(t *testing.T) {
-	slots := make(chan struct{}, dbToolsRewritesMax)
+	slots := &dbToolsRewrites{}
 	released := make(chan struct{})
 	var wg sync.WaitGroup
 	bodies := make([]io.ReadCloser, dbToolsRewritesMax)
 	for i := 0; i < dbToolsRewritesMax; i++ {
 		stalled := &blockedBody{first: []byte("<!doctype html><html><head><title>slow"), released: released, reading: make(chan struct{})}
 		resp := documentAnswer(stalled, -1)
+		resp.Request.RemoteAddr = "10.0.0." + strconv.Itoa(i+1) + ":5000"
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -188,8 +195,8 @@ func TestDBToolsRewritesInFlightAreLimited(t *testing.T) {
 		}
 		_ = body.Close()
 	}
-	if len(slots) != 0 {
-		t.Fatalf("%d places still taken after every answer was closed", len(slots))
+	if placesTaken(slots) != 0 {
+		t.Fatalf("%d places still taken after every answer was closed", placesTaken(slots))
 	}
 	resp = documentAnswer(io.NopCloser(bytes.NewReader(page)), int64(len(page)))
 	if err := dbToolsInjectActivityTag(resp, slots); err != nil {
@@ -199,7 +206,113 @@ func TestDBToolsRewritesInFlightAreLimited(t *testing.T) {
 		t.Fatal("after the stalled answers ended the next document got no tag")
 	}
 	_ = resp.Body.Close()
-	if len(slots) != 0 {
+	if placesTaken(slots) != 0 {
 		t.Fatal("a closed answer kept its place")
+	}
+}
+
+// panicBody gives its first bytes, then panics in the middle of the head.
+type panicBody struct{ first []byte }
+
+func (b *panicBody) Read(p []byte) (int, error) {
+	if len(b.first) > 0 {
+		n := copy(p, b.first)
+		b.first = b.first[n:]
+		return n, nil
+	}
+	panic("the tool's body broke")
+}
+
+func (b *panicBody) Close() error { return nil }
+
+// One client cannot hold every rewrite place (second fix round, point 2): an
+// address with dbToolsRewritesPerClient documents stalled in their head gets
+// its next document untouched, while another address's still gets the tag;
+// the share comes back with the places; a panic while the head is read or
+// scanned gives back the place and the share.
+func TestDBToolsRewritesShareIsPerClientAddress(t *testing.T) {
+	slots := &dbToolsRewrites{}
+	page := []byte("<html><head></head><body></body></html>")
+	from := func(remote string) *http.Response {
+		resp := documentAnswer(io.NopCloser(bytes.NewReader(page)), int64(len(page)))
+		resp.Request.RemoteAddr = remote
+		return resp
+	}
+	tagged := func(resp *http.Response) bool {
+		out, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return strings.Contains(string(out), dbToolsActivityTag)
+	}
+	const greedy, other = "198.51.100.20:4000", "203.0.113.30:4000"
+	released := make(chan struct{})
+	var wg sync.WaitGroup
+	bodies := make([]io.ReadCloser, dbToolsRewritesPerClient)
+	for i := 0; i < dbToolsRewritesPerClient; i++ {
+		stalled := &blockedBody{first: []byte("<!doctype html><html><head><title>slow"), released: released, reading: make(chan struct{})}
+		resp := documentAnswer(stalled, -1)
+		resp.Request.RemoteAddr = greedy
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := dbToolsInjectActivityTag(resp, slots); err != nil {
+				t.Error(err)
+			}
+			bodies[i] = resp.Body
+		}(i)
+		select {
+		case <-stalled.reading:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("answer %d was not read", i)
+		}
+	}
+	if inFlight, clients := slots.held(); inFlight != dbToolsRewritesPerClient || clients != 1 {
+		t.Fatalf("places %d of %d clients, want %d of one", inFlight, clients, dbToolsRewritesPerClient)
+	}
+	// The same address, also from another port: untouched, byte for byte.
+	resp := from("198.51.100.20:4001")
+	if err := dbToolsInjectActivityTag(resp, slots); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := io.ReadAll(resp.Body); !bytes.Equal(out, page) || resp.Header.Get("ETag") == "" {
+		t.Fatalf("above its share the address's document changed: %q", out)
+	}
+	// Another address: the tag.
+	resp = from(other)
+	if err := dbToolsInjectActivityTag(resp, slots); err != nil || !tagged(resp) {
+		t.Fatalf("another address's document got no tag while one address held its share (%v)", err)
+	}
+	close(released)
+	wg.Wait()
+	for _, body := range bodies {
+		_, _ = io.ReadAll(body)
+		_ = body.Close()
+	}
+	if inFlight, clients := slots.held(); inFlight != 0 || clients != 0 {
+		t.Fatalf("after every answer was closed %d places of %d clients are still taken", inFlight, clients)
+	}
+	resp = from(greedy)
+	if err := dbToolsInjectActivityTag(resp, slots); err != nil || !tagged(resp) {
+		t.Fatalf("the address's share did not come back (%v)", err)
+	}
+
+	// A panic in the middle of the head: the place and the share go back.
+	for i := 0; i < dbToolsRewritesPerClient+1; i++ {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the broken body did not panic")
+				}
+			}()
+			resp := documentAnswer(&panicBody{first: []byte("<html><head><title>")}, -1)
+			resp.Request.RemoteAddr = greedy
+			_ = dbToolsInjectActivityTag(resp, slots)
+		}()
+		if inFlight, clients := slots.held(); inFlight != 0 || clients != 0 {
+			t.Fatalf("after a panic %d places of %d clients are still taken", inFlight, clients)
+		}
+	}
+	resp = from(greedy)
+	if err := dbToolsInjectActivityTag(resp, slots); err != nil || !tagged(resp) {
+		t.Fatalf("after the panics the address got no tag (%v)", err)
 	}
 }

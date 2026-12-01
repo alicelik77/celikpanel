@@ -58,9 +58,10 @@ func newDBToolProxy(target *url.URL) http.Handler {
 // into that jar. Without a jar no cookie crosses either way.
 func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
-	// The documents whose first part the door reads at the same time
-	// (dbtool_activity.go, fix round 1 after the first review, point 2).
-	rewrites := make(chan struct{}, dbToolsRewritesMax)
+	// The documents whose first part the door reads at the same time, in all
+	// and per client address (dbtool_activity.go, fix round 1 after the first
+	// review, point 2; second fix round, point 2).
+	rewrites := &dbToolsRewrites{}
 	director := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		director(req)

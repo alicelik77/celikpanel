@@ -44,7 +44,8 @@ import (
 // (dbToolsInjectActivityTag): only a 200 text/html answer to a document,
 // frame or iframe request, not encoded, whose head ends within its first
 // dbToolsInjectPrefix bytes, while fewer than dbToolsRewritesMax such
-// answers are being read; everything else passes byte for byte (that window
+// answers are being read, and fewer than dbToolsRewritesPerClient for the
+// same client address; everything else passes byte for byte (that window
 // is counted less, never more). The door holds only that first part and
 // streams the rest untouched. So that those documents arrive unencoded the door
 // asks the tool for them with Accept-Encoding: identity. Nothing of a request
@@ -75,7 +76,58 @@ const (
 	// same time (at most 8 MiB in all); when that many are being read, the
 	// next one passes untouched.
 	dbToolsRewritesMax = 32
+	// dbToolsRewritesPerClient: of those, the most for one client address
+	// (dbToolsClientKey; second fix round, point 2). A place is given back
+	// only once the first part has been read on, so a client that opens
+	// documents and does not read them would otherwise hold every place
+	// until the write timeout, and everybody else's tool pages would pass
+	// without the tag; now such a client holds its own share, and above it
+	// its own documents pass untouched. Four covers phpPgAdmin's frameset
+	// with its two frames and one more window at the same moment.
+	dbToolsRewritesPerClient = 4
 )
+
+// dbToolsRewrites are the places of the documents whose first part the door
+// is reading or holding: at most dbToolsRewritesMax in all and
+// dbToolsRewritesPerClient per client address. A place is taken without
+// waiting: when none is free the document passes untouched.
+type dbToolsRewrites struct {
+	mu       sync.Mutex
+	inFlight int
+	byClient map[string]int
+}
+
+// take takes a place for client, or answers false.
+func (r *dbToolsRewrites) take(client string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.inFlight >= dbToolsRewritesMax || r.byClient[client] >= dbToolsRewritesPerClient {
+		return false
+	}
+	if r.byClient == nil {
+		r.byClient = map[string]int{}
+	}
+	r.inFlight++
+	r.byClient[client]++
+	return true
+}
+
+// give gives back a place client took.
+func (r *dbToolsRewrites) give(client string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.inFlight--
+	if r.byClient[client]--; r.byClient[client] <= 0 {
+		delete(r.byClient, client)
+	}
+}
+
+// held is how many places are taken, in all and by how many clients.
+func (r *dbToolsRewrites) held() (inFlight, clients int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inFlight, len(r.byClient)
+}
 
 //go:embed dbtool_activity.js
 var dbToolsActivityScript []byte
@@ -184,8 +236,9 @@ func dbToolsAskUnencoded(r *http.Request) {
 // holds: a request for a document (dbToolsDocumentRequest; a form sent as a
 // navigation included, not HEAD), status 200, Content-Type text/html, no
 // Content-Encoding (or identity), a free place among the dbToolsRewritesMax
-// answers being read (slots; taken without waiting), and a </head> end tag
-// within the first dbToolsInjectPrefix bytes (dbToolsHeadScan). The door
+// answers being read and in the client address's own share of them
+// (dbToolsRewrites; taken without waiting), and a </head> end tag within the
+// first dbToolsInjectPrefix bytes (dbToolsHeadScan). The door
 // reads only until it knows (the head's end found, the scanner given up, the
 // first part full, or the end of the body), sends that part with the tag
 // when it was placed, and streams the rest of the tool's body untouched (fix
@@ -196,7 +249,7 @@ func dbToolsAskUnencoded(r *http.Request) {
 // Last-Modified and Accept-Ranges (its bytes are no longer the tool's).
 // Otherwise the answer goes on byte for byte. A failed read of the tool's
 // body is returned (the door's page then says the tool did not answer).
-func dbToolsInjectActivityTag(resp *http.Response, slots chan struct{}) error {
+func dbToolsInjectActivityTag(resp *http.Response, rewrites *dbToolsRewrites) error {
 	if resp == nil || resp.Request == nil || resp.Body == nil || resp.Request.Method == http.MethodHead ||
 		resp.StatusCode != http.StatusOK || !dbToolsDocumentRequest(resp.Request) {
 		return nil
@@ -208,23 +261,31 @@ func dbToolsInjectActivityTag(resp *http.Response, slots chan struct{}) error {
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil
 	}
-	select {
-	case slots <- struct{}{}:
-	default:
-		// As many documents as the door reads at once: this one passes
-		// untouched (no tag: its window counts less, never more).
+	client := dbToolsClientKey(resp.Request.RemoteAddr)
+	if !rewrites.take(client) {
+		// As many documents as the door reads at once, in all or from this
+		// client address: this one passes untouched (no tag: its window
+		// counts less, never more).
 		return nil
 	}
 	var once sync.Once
-	release := func() { once.Do(func() { <-slots }) }
+	release := func() { once.Do(func() { rewrites.give(client) }) }
+	// The place goes back on every way out that does not hand it to the
+	// body below, a panic in the read or the scan included.
+	handed := false
+	defer func() {
+		if !handed {
+			release()
+		}
+	}()
 	original := resp.Body
 	part := make([]byte, dbToolsInjectPrefix)
 	filled, at, _, err := dbToolsReadHead(original, part)
 	if err != nil {
-		release()
 		return err
 	}
 	body := &dbToolsPrefixedBody{rest: original, release: release}
+	handed = true
 	if at < 0 {
 		body.parts = [][]byte{part[:filled]}
 		resp.Body = body

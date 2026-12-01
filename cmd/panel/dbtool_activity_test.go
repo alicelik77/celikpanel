@@ -601,7 +601,7 @@ func TestDBToolsActivityTagIsAConstant(t *testing.T) {
 		request.Header.Set("User-Agent", "<script>alert(1)</script>")
 		resp := &http.Response{StatusCode: 200, Request: request, Header: http.Header{"Content-Type": {"text/html"}}, ContentLength: -1,
 			Body: io.NopCloser(strings.NewReader("<head></head>"))}
-		if err := dbToolsInjectActivityTag(resp, make(chan struct{}, 1)); err != nil {
+		if err := dbToolsInjectActivityTag(resp, &dbToolsRewrites{}); err != nil {
 			t.Fatal(err)
 		}
 		body, _ := io.ReadAll(resp.Body)

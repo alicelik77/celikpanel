@@ -28,7 +28,7 @@ func injectDoc(t *testing.T, doc []byte) []byte {
 		request.Header.Set("Sec-Fetch-Dest", "document")
 		resp := &http.Response{StatusCode: http.StatusOK, Request: request, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
 			ContentLength: int64(len(doc)), Body: io.NopCloser(body)}
-		if err := dbToolsInjectActivityTag(resp, make(chan struct{}, 1)); err != nil {
+		if err := dbToolsInjectActivityTag(resp, &dbToolsRewrites{}); err != nil {
 			t.Fatalf("rewrite: %v", err)
 		}
 		out, err := io.ReadAll(resp.Body)
