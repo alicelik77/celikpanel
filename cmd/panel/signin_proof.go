@@ -49,11 +49,13 @@ import (
 // Sessions opened before this installation first ran a panel with the proof
 // (auth.signin_proof_since, written by alpha.152's first start, or by this
 // release's on a direct jump) have no proof. Only an administrator's is
-// carried, and only by the panel process whose own start wrote that row, for
-// the first hour of that process (signinProofCarryUntil, on its monotonic
-// clock), so that the update page of a direct jump reaches its end by itself;
-// everyone else signs in once (SIGNIN_FROM_BEFORE_UPDATE). A start that finds
-// the row already there carries nobody, whatever time it holds.
+// carried, and only by the panel process whose own start wrote that row: the
+// sessions that existed when it did (signinProofCarriedKeys, read then), for the
+// first hour of that process (signinProofCarryUntil, on its monotonic clock),
+// so that the update page of a direct jump reaches its end by itself;
+// everyone else signs in once (SIGNIN_FROM_BEFORE_UPDATE). The carry does not
+// read the wall clock. A start that finds the row already there carries
+// nobody, whatever time it holds.
 
 const (
 	signinProofHeader = "X-CelikPanel-Session-Proof"
@@ -208,17 +210,19 @@ var signinProofMonotonic = func() time.Duration { return time.Since(signinProofP
 //
 // The carry (an administrator's session from before that moment, for one
 // hour) belongs only to the process whose own start wrote the row: its
-// INSERT OR IGNORE really inserted. That process carries until
-// signinProofCarryUntil, fixed here once on its monotonic clock, so neither
-// a restart nor the server's clock set back extends it. A start that finds
-// the row already there (any later start, a restart inside that hour, a
-// server that already ran alpha.152 or later) carries nobody, whatever time
-// the row holds.
+// INSERT OR IGNORE really inserted. That process reads here, once, the
+// sessions that exist now (signinProofCarriedKeys; a failed read carries
+// nobody), before it serves any request, and carries only those, until
+// signinProofCarryUntil, fixed here once on its monotonic clock, so neither a
+// restart nor the server's clock, set back or forward, extends the carry or
+// adds a session to it. A start that finds the row already there (any later
+// start, a restart inside that hour, a server that already ran alpha.152 or
+// later) carries nobody, whatever time the row holds.
 func (p *Panel) loadSigninProofSince(ctx context.Context) {
 	if p == nil || p.db == nil {
 		return
 	}
-	p.signinProofCarryUntil = 0
+	p.signinProofCarryUntil, p.signinProofCarriedKeys = 0, nil
 	db := p.db.GetDB()
 	now := time.Now().UTC().Format(time.RFC3339)
 	result, err := db.ExecContext(ctx,
@@ -245,27 +249,36 @@ func (p *Panel) loadSigninProofSince(ctx context.Context) {
 		return
 	}
 	p.signinProofSince = since.UTC()
-	if inserted {
-		p.signinProofCarryUntil = signinProofMonotonic() + signinProofAdministratorCarry
+	if !inserted || p.sessions == nil {
+		return
 	}
+	existing, err := p.sessions.Keys(ctx)
+	if err != nil {
+		log.Printf("[signin-proof] the sessions open at the first start of the sign-in proof could not be read (%v); none is carried over", err)
+		return
+	}
+	p.signinProofCarriedKeys = existing
+	p.signinProofCarryUntil = signinProofMonotonic() + signinProofAdministratorCarry
 }
 
 // signinProofInput is what the rule decides on. clock is the process's
 // monotonic clock now (signinProofMonotonic) and carryUntil the end of the
-// carry on it (signinProofCarryUntil; zero: no carry). administrator is read
-// only when the rule needs it (the proof required, a session from before the
-// first start, inside the carry); it only reads.
+// carry on it (signinProofCarryUntil; zero: no carry). existedAtStart: the
+// request's session is one of signinProofCarriedKeys. administrator is read only
+// when the rule needs it (the proof required, inside the carry, a session
+// that existed at the start); it only reads.
 type signinProofInput struct {
-	header        string
-	present       bool
-	expected      string
-	session       auth.SessionIdentity
-	since         time.Time
-	clock         time.Duration
-	carryUntil    time.Duration
-	apiPath       bool
-	logout        bool
-	administrator func() (bool, error)
+	header         string
+	present        bool
+	expected       string
+	session        auth.SessionIdentity
+	since          time.Time
+	clock          time.Duration
+	carryUntil     time.Duration
+	existedAtStart bool
+	apiPath        bool
+	logout         bool
+	administrator  func() (bool, error)
 }
 
 // signinProofVerdict is the rule's answer: pass, or the refusal's code. A
@@ -286,14 +299,16 @@ type signinProofVerdict struct {
 //  2. the header is the session's proof: pass;
 //  3. POST /api/v1/auth/logout: pass (ending a session gains nothing and
 //     hands out no token; every other gate still applies);
-//  4. "absent" for a session opened before the first start of the proof
-//     (it cannot have one), not "Log in as", on /api/: S1 carries it (such
-//     sessions end by their own 24 hours); S2 only an administrator's, and
-//     only before carryUntil (the start that wrote the first moment, its
-//     first hour; any other start has none);
-//  5. otherwise refused: SIGNIN_FROM_BEFORE_UPDATE for a session from before
-//     the first start, SIGNIN_PROOF_MISSING for "absent", SIGNIN_PROOF_MISMATCH
-//     for any other value. A wrong value is never carried.
+//  4. "absent", not "Log in as", on /api/: S1 carries a session opened
+//     before the first start of the proof (it cannot have one; such sessions
+//     end by their own 24 hours); S2 only an administrator's session that
+//     existed when the start that wrote the first moment ran
+//     (existedAtStart), and only before carryUntil (that start's first hour;
+//     any other start has none). S2's carry does not read the wall clock;
+//  5. otherwise refused: SIGNIN_PROOF_MISMATCH for any value other than
+//     "absent" (a wrong value is never carried, whatever the session's age);
+//     for "absent", SIGNIN_FROM_BEFORE_UPDATE for a session from before the
+//     first start, SIGNIN_PROOF_MISSING otherwise.
 //
 // A failed read of the account (only in S2's hour) is an error: the caller
 // answers that the sign-in status could not be checked, and writes nothing.
@@ -312,11 +327,11 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 		return signinProofVerdict{pass: true, logoutOnly: true}, nil
 	}
 	before := !in.since.IsZero() && !in.session.CreatedAt.IsZero() && in.session.CreatedAt.Before(in.since)
-	if value == signinProofAbsent && before && in.session.ImpersonatorID == 0 && in.apiPath {
-		if !required {
+	if value == signinProofAbsent && in.session.ImpersonatorID == 0 && in.apiPath {
+		if !required && before {
 			return signinProofVerdict{pass: true, carried: true}, nil
 		}
-		if in.clock < in.carryUntil && in.administrator != nil {
+		if required && in.existedAtStart && in.clock < in.carryUntil && in.administrator != nil {
 			administrator, err := in.administrator()
 			if err != nil {
 				return signinProofVerdict{}, err
@@ -327,12 +342,12 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 		}
 	}
 	switch {
+	case value != signinProofAbsent:
+		return signinProofVerdict{code: errCodeSigninProofMismatch}, nil
 	case before:
 		return signinProofVerdict{code: errCodeSigninFromBeforeUpdate}, nil
-	case value == signinProofAbsent:
-		return signinProofVerdict{code: errCodeSigninProofMissing}, nil
 	default:
-		return signinProofVerdict{code: errCodeSigninProofMismatch}, nil
+		return signinProofVerdict{code: errCodeSigninProofMissing}, nil
 	}
 }
 
@@ -348,12 +363,13 @@ func signinProofRule(required bool, in signinProofInput) (signinProofVerdict, er
 // true to pin S2's case without flipping the constant.
 func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token string, session auth.SessionIdentity, required bool) (*http.Request, bool) {
 	values := r.Header.Values(signinProofHeader)
+	clock := signinProofMonotonic()
 	in := signinProofInput{
 		present:    len(values) > 0,
 		expected:   p.signinProof(token),
 		session:    session,
 		since:      p.signinProofSince,
-		clock:      signinProofMonotonic(),
+		clock:      clock,
 		carryUntil: p.signinProofCarryUntil,
 		apiPath:    strings.HasPrefix(r.URL.Path, "/api/"),
 		logout:     r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/logout",
@@ -367,6 +383,11 @@ func (p *Panel) admitSigninProof(w http.ResponseWriter, r *http.Request, token s
 			}
 			return c.hasAccountRole(roleAdmin), nil
 		},
+	}
+	// The set is only written before serving (loadSigninProofSince) and
+	// looked at only inside the carry.
+	if clock < p.signinProofCarryUntil {
+		_, in.existedAtStart = p.signinProofCarriedKeys[auth.SessionKey(token)]
 	}
 	// The header sent more than once is never this page's own proof.
 	if len(values) == 1 {
