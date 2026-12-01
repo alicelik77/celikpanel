@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.153.tr.md)
 
+> **Published** on 2026-12-01 (UTC): release commit `24ecc8b9b`, GitHub pre-release at 07:14:53Z, download portal at about 07:18Z (public check 27/27).
+
 **A security release: the database tools, phpMyAdmin and phpPgAdmin, open
 from the panel in a window of their own, on port 1924 of the panel's host
 name, and are no longer served under the panel's own address.** One

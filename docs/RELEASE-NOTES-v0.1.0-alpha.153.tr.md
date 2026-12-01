@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.153.md)
 
+> **Yayımlandı**, 1 Aralık 2026 (UTC): sürüm commit'i `24ecc8b9b`, GitHub ön sürümü 07:14:53Z, indirme portalı yaklaşık 07:18Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: veritabanı araçları, phpMyAdmin ve phpPgAdmin,
 panelden kendi pencerelerinde, panelin ana makine adının 1924 numaralı
 portunda açılır ve artık panelin kendi adresi altında sunulmaz.** Yanında

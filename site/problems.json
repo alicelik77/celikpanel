@@ -851,7 +851,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:33",
           "says": "In every earlier release the tools did not work when opened from the"
         }
       ]
@@ -871,7 +871,7 @@
           "says": "database tools the panel opens are served under the panel's own address."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:37",
           "says": "The tools are no longer served under the panel's own address."
         }
       ]
@@ -887,7 +887,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:44",
           "says": "A panel start no longer closes the sites' way to this server's own"
         }
       ]

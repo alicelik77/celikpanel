@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.153",
-  "published": "",
+  "published": "2026-12-01",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:7",
     "says": "A security release: the database tools, phpMyAdmin and phpPgAdmin, open"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-42",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:37",
         "says": "The tools are no longer served under the panel's own address."
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-41",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:33",
         "says": "In every earlier release the tools did not work when opened from the"
       }
     },
@@ -39,7 +39,7 @@
       },
       "case": "CP-2026-43",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:44",
         "says": "A panel start no longer closes the sites' way to this server's own"
       }
     },
@@ -50,7 +50,7 @@
         "tr": "TCP 1924 numaralı port sunucuya ulaşmalıdır: CelikPanel’in kendi güvenlik duvarı, içinde başka hiçbir şeyi değiştirmeyecekse onu kendiliğinden bir kez içeri alır; sunucunun önündeki bir güvenlik duvarını sunucunun sahibi açar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:61",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:63",
         "says": "CelikPanel's own firewall lets port 1924 in by itself, once."
       }
     },
@@ -61,7 +61,7 @@
         "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet panelin çerezini ve araçların çerezini alır; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:206",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:208",
         "says": "A website or service on the panel's own host name"
       }
     }
