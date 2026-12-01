@@ -901,9 +901,10 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 		target := dbToolsUpstream
 		p.dbTools.proxy = newDBToolProxyWithJars(&target, &p.dbTools.jars)
 	})
-	// The tool's cookies: this panel session's jar of this tool.
-	// A body of unknown length is cut at the tools' limit (dbtool_upload.go).
-	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(limitDBToolsBody(w, admitted), dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
+	// The tool's cookies: this panel session's jar of this tool. The body
+	// goes on as it is, with no limit of the door's own; an upload that
+	// stops is told apart (dbtool_upload.go).
+	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(watchDBToolsBody(admitted), dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
 }
 
 // admitDBToolsSession is the per-request admission of a tools session, shared
@@ -1045,12 +1046,6 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
 		return nil, "", dbToolSession{}, false
 	}
-	// Above what the tools take: the door's page, nothing forwarded, nothing
-	// recorded (dbtool_upload.go).
-	if dbToolsBodyTooLarge(r) {
-		writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
-		return nil, "", dbToolSession{}, false
-	}
 	// Every check passed: the panel session's use, when this is use.
 	recordToolsDoorUse(admitted)
 	return admitted, value, record, true
@@ -1128,6 +1123,8 @@ const (
 	// Fix round 1 after the first review, point 5a: a window's request came
 	// without the panel's sign-in cookie.
 	dbToolsReasonNoPanelCookie dbToolsReason = "no_panel_cookie"
+	// Point 6: the browser's upload stopped before it was whole.
+	dbToolsReasonUploadStopped dbToolsReason = "upload_stopped"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1229,9 +1226,15 @@ var dbToolsWords = map[dbToolsReason][2]string{
 		"The panel refused this request for your sign-in, so it did not go to the tool. Open the panel: it says why and what to do.",
 		"Panel girişiniz için bu isteği reddetti; istek araca gitmedi. Paneli açın: nedenini ve ne yapılacağını orada söyler.",
 	},
+	// Fix round 1 after the first review, point 6: the limit is the tools'
+	// own web server's (the server owner's), not the door's.
 	dbToolsReasonTooLarge: {
-		"What this page sent is larger than the database tools take (1 MB), so it was not sent to the tool and nothing was imported or changed. Import a larger file with the panel’s own Import: Databases, the database, Import. It takes large files in parts.",
-		"Bu sayfanın gönderdiği veri veritabanı araçlarının aldığı boyuttan (1 MB) büyük; araca gönderilmedi ve hiçbir şey içe aktarılmadı ya da değişmedi. Daha büyük bir dosyayı panelin kendi İçe aktar düğmesiyle aktarın: Veritabanları, veritabanı, İçe aktar. Büyük dosyaları parça parça alır.",
+		"What this page sent is larger than this server's database tools take, so nothing was imported or changed. Import a larger file with the panel’s own Import: Databases, the database, Import. It takes large files in parts.",
+		"Bu sayfanın gönderdiği veri bu sunucunun veritabanı araçlarının aldığından büyük; hiçbir şey içe aktarılmadı ya da değişmedi. Daha büyük bir dosyayı panelin kendi İçe aktar düğmesiyle aktarın: Veritabanları, veritabanı, İçe aktar. Büyük dosyaları parça parça alır.",
+	},
+	dbToolsReasonUploadStopped: {
+		"What this page was sending stopped before it was complete (the connection broke or stayed too slow), so the tool did not receive it and nothing was imported or changed. Check the connection, then send it again from the tool.",
+		"Bu sayfanın gönderdiği veri tamamlanmadan kesildi (bağlantı koptu ya da fazla yavaş kaldı); araç onu almadı ve hiçbir şey içe aktarılmadı ya da değişmedi. Bağlantıyı denetleyin, sonra araçtan yeniden gönderin.",
 	},
 	dbToolsReasonRemoving: {
 		"This tool is being removed from this server, so its window was closed. The server administrator can install it again under Components.",

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -83,6 +84,11 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		if key, ok := dbToolsJarOf(resp.Request); ok && jars != nil {
 			jars.store(key, cookies, resp.Request.URL.Path, time.Now())
 		}
+		// A body the tools' server refused as too large, for a document: the
+		// door's own page (slice C1, dbtool_upload.go).
+		if err := dbToolsRefuseTooLarge(resp); err != nil {
+			return err
+		}
 		// The door's activity script in a tool's document (slice C1); every
 		// other answer passes byte for byte.
 		return dbToolsInjectActivityTag(resp, rewrites)
@@ -90,10 +96,14 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	// The tools' local server does not answer: the door's page says so and
 	// who acts. The address of the request (its query) is never logged.
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		if dbToolsBodyWasCut(r) {
-			// A body of unknown length above the tools' limit (slice C1,
-			// dbtool_upload.go): cut there, the door's own page.
+		switch {
+		case errors.Is(err, errDBToolsToolTooLarge):
 			writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
+			return
+		case dbToolsUploadStopped(r):
+			// The browser's upload stopped before it was whole: not the
+			// tools' server's doing (dbtool_upload.go).
+			writeDBToolsPage(w, r, http.StatusBadRequest, dbToolsReasonUploadStopped)
 			return
 		}
 		log.Printf("[dbtools] the database tools' local web server did not answer: %v", err)
