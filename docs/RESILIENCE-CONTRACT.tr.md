@@ -9025,7 +9025,8 @@ bağlantıyı tutar.
   (`Agent.UninstallService`'in üç çağıranı) onu önce kaldırılıyor diye işaretler
   (`dbtool_removal.go`). 1 MiB'tan büyük bir istek gövdesi, hiçbir şey iletilmeden kapının sayfasıyla
   reddedilir (`dbtool_upload.go`). Durum her rol için `opening` ve `not_let_in` taşır; güvenlik
-  duvarı adımı bir dakika sonra yeniden dener.
+  duvarı adımı beş dakika sonra yeniden denemeyi sürdürür (bir deneme panelin değişiklik kilidini
+  tutar, o anda başlayan bir yönetici değişikliğine "meşgul" denir).
 - **Yaptığı.** Açık bir araç penceresi panel girişini boşta kalma ayarına karşı artık açık tutmaz;
   kişinin oradaki tıklamaları, tuşları, tekerleği ve dokunuşları dakikada en çok bir kez tutar.
   Kapanan pencere tek nedeni söyler; kaldırılan bir araç, sınırı aşan bir dosya ve açılıştan sonraki

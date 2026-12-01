@@ -9816,7 +9816,8 @@ until the backup reports ready.
   (`dbtool_removal.go`). A request body above 1 MiB is refused with the
   door's page before anything is forwarded (`dbtool_upload.go`). The status
   carries `opening` and `not_let_in` for every role; the firewall step's
-  retry is one minute.
+  retry stays five minutes (an attempt holds the panel's mutation lock, so
+  an administrator's change in that moment is told "busy").
 - **What it does.** An open tool window no longer keeps the panel sign-in
   alive against the idle setting; the person's clicks, keys, wheel and
   touches in it do, at most once a minute. A closed window says the one

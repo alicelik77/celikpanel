@@ -1051,8 +1051,11 @@ a customer's or a reseller's card then says that the panel opens the port by
 itself within minutes. After the step ended without letting it in, the
 status says `not_let_in` and their card says that the administrator lets it
 in from Problems now; the administrator's own firewall line is unchanged.
-The step tries again after one minute (it was five); its first wait of three
-minutes stays.
+The step tries again after five minutes, as before, and its first wait of
+three minutes stays: an attempt holds the panel's lock for server changes
+while it reads the Agent, and an administrator's install or removal started
+in that moment is told that another operation is in progress, so attempts
+stay rare.
 
 **One tool at a time** in a browser stays: the browser holds one tools
 cookie, so opening one tool closes the other's window (this also keeps a

@@ -56,11 +56,19 @@ import (
 
 var (
 	dbToolsFirewallFirstWait = 3 * time.Minute
-	// Slice C1: an attempt that could not run (a busy server, the Agent not
-	// answering) is tried again after one minute, no longer five, so the
-	// tools open sooner after a start; 60 attempts keep the step's hour.
-	dbToolsFirewallRetry    = time.Minute
-	dbToolsFirewallAttempts = 60
+	// An attempt that could not run (a busy server, the Agent not answering)
+	// is tried again after five minutes, as in alpha.153; 12 attempts make
+	// the step's hour. Slice C1 had made it one minute; fix round 1 after the
+	// first review (point 7) went back: an attempt past the quiet check holds
+	// the panel's mutation lock (tryBackgroundServiceMutation) during an
+	// Agent status read, the firewall read and the installed read, each
+	// bounded only by its RPC time, and meanwhile an administrator's install
+	// or removal is answered "another package operation is already in
+	// progress" (beginServiceMutation's TryLock) and the changes that take
+	// the lock (DNS, the Firewall page, a domain's deletion) wait. Five times
+	// fewer attempts make that five times rarer.
+	dbToolsFirewallRetry    = 5 * time.Minute
+	dbToolsFirewallAttempts = 12
 	dbToolsFirewallSleep    = time.Sleep
 	dbToolsFirewallNow      = time.Now
 

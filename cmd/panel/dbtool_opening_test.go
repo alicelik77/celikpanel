@@ -106,10 +106,12 @@ func TestDBToolsStatusSaysOpeningForEveryRole(t *testing.T) {
 	}
 }
 
-// The step says it runs from its start to its end; its retry is one minute,
-// its first wait three, its window still about an hour.
+// The step says it runs from its start to its end; its retry is five minutes
+// again (fix round 1 after the first review, point 7: an attempt holds the
+// panel's mutation lock, so a person's change may be told "busy"), its first
+// wait three, its window about an hour.
 func TestDBToolsFirewallStepSaysWhileItRuns(t *testing.T) {
-	if dbToolsFirewallRetry != time.Minute || dbToolsFirewallFirstWait != 3*time.Minute ||
+	if dbToolsFirewallRetry != 5*time.Minute || dbToolsFirewallFirstWait != 3*time.Minute ||
 		time.Duration(dbToolsFirewallAttempts)*dbToolsFirewallRetry < time.Hour {
 		t.Fatalf("retry %v, first wait %v, attempts %d", dbToolsFirewallRetry, dbToolsFirewallFirstWait, dbToolsFirewallAttempts)
 	}

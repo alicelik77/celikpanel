@@ -874,7 +874,9 @@ ve duvar onu henüz içeri almıyorken (dakikada en çok bir kez okunur) her rol
 der: müşterinin ya da bayinin kartı o zaman panelin portu birkaç dakika içinde kendiliğinden açtığını
 söyler. Adım portu içeri almadan bittikten sonra durum `not_let_in` der ve onların kartı, yöneticinin
 portu Şu anki sorunlar'dan içeri aldığını söyler; yöneticinin kendi güvenlik duvarı satırı değişmez.
-Adım bir dakika sonra yeniden dener (önceden beş); üç dakikalık ilk beklemesi kalır.
+Adım, önceden olduğu gibi beş dakika sonra yeniden dener ve üç dakikalık ilk beklemesi kalır: bir
+deneme Agent'ı okurken panelin sunucu değişikliği kilidini tutar ve o anda başlatılan bir yönetici
+kurulumuna ya da kaldırmasına başka bir işlemin sürdüğü söylenir; bu yüzden denemeler seyrek kalır.
 
 **Bir tarayıcıda aynı anda tek araç** kalır: tarayıcı tek bir araç çerezi tutar, bu yüzden bir aracı
 açmak ötekinin penceresini kapatır (bu, bir araçtaki açığın öteki aracın açık girişini kullanmasını da
