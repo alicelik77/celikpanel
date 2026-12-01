@@ -186,7 +186,13 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 		return
 	}
 	if err := writeDBToolsConfFile(dbToolsConfPath, []byte(conf)); err != nil {
-		resp.Error = fmt.Sprintf("write nginx config: %v", err)
+		// Slice C2, first fix round, point 1: a keyed file that is not
+		// root's only once written is never left in place.
+		if restoreErr := restoreDBToolsConfFile(previous); restoreErr != nil {
+			resp.Error = redactDBToolsKey(fmt.Sprintf("write nginx config: %v; the previous configuration could not be put back: %v", err, restoreErr), "")
+			return
+		}
+		resp.Error = redactDBToolsKey(fmt.Sprintf("write nginx config: %v; the previous configuration was put back", err), "")
 		return
 	}
 	// Validate before reload — a broken tools config must not take the web
@@ -194,7 +200,7 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	// Yeniden yüklemeden önce doğrula — bozuk bir araç yapılandırması web
 	// sunucusunu (ve tüm müşteri sitelerini) beraberinde düşürmemeli.
 	if out, err := serviceMutationCommand(ctx, "nginx", "-t").CombinedOutput(); err != nil {
-		if restoreErr := restoreMailFile(previous); restoreErr != nil {
+		if restoreErr := restoreDBToolsConfFile(previous); restoreErr != nil {
 			resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration could not be put back: %v", redactDBToolsKey(firstLine(string(out)), ""), restoreErr)
 			return
 		}

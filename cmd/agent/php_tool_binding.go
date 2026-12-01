@@ -1525,12 +1525,94 @@ func writePHPToolConfFile(path string, content []byte) error {
 
 // writeDBToolsConfFile is the atomic write of the database tools'
 // configuration; a variable so unprivileged tests can use a plain write.
+//
+// The keyed form (slice C2) holds the key: it is published exactly 0600,
+// root's, even over an existing file of another mode (the writer keeps an
+// existing file's mode otherwise, so on a server that had the 0644 file the
+// key would have been readable by every account), its temporary file has
+// that mode from its first byte, and the file on disk is read back: a plain
+// file, 0600, root's, holding what was written; otherwise the write is an
+// error and every caller puts the previous file back (first fix round,
+// point 1). An earlier form keeps the writer's behaviour.
 var writeDBToolsConfFile = func(path string, content []byte) error {
-	mode := dbToolsConfMode(content)
-	if path != dbToolsConfPath {
-		return secureWriteConfig(path, content, mode)
+	if dbToolsConfMode(content) == 0o600 {
+		return writeDBToolsKeyedConfFile(path, content)
 	}
-	return secureWriteConfigOwnedBy(path, content, mode, 0, 0)
+	if path != dbToolsConfPath {
+		return secureWriteConfig(path, content, 0o644)
+	}
+	return secureWriteConfigOwnedBy(path, content, 0o644, 0, 0)
+}
+
+// writeDBToolsKeyedConfFile publishes a keyed form exactly 0600, owned by
+// root (on a test's temporary folder: by the test's own account), and checks
+// the file on disk.
+func writeDBToolsKeyedConfFile(path string, content []byte) error {
+	var owner *secureConfigOwner
+	if path == dbToolsConfPath {
+		owner = &secureConfigOwner{uid: 0, gid: 0}
+	}
+	if err := secureWriteConfigExactMode(path, content, 0o600, owner); err != nil {
+		return err
+	}
+	return checkDBToolsKeyedFile(path, content)
+}
+
+// dbToolsConfOwnerUID is the owner the tools' keyed file must have: root,
+// or the test's own account for a file on a temporary folder.
+func dbToolsConfOwnerUID(path string) int {
+	if path == dbToolsConfPath {
+		return 0
+	}
+	return os.Geteuid()
+}
+
+// checkDBToolsKeyedFile: the tools' file on disk is a plain file holding
+// content, mode 0600, root's. Its error names the file's mode and owner,
+// never its content.
+func checkDBToolsKeyedFile(path string, content []byte) error {
+	file, err := snapshotMailFile(path)
+	if err != nil {
+		return fmt.Errorf("%s could not be read back after it was written (%v)", path, err)
+	}
+	return dbToolsKeyedFileSafe(file, content, dbToolsConfOwnerUID(path))
+}
+
+// dbToolsKeyedFileSafe: the snapshot is the keyed content, 0600, owned by
+// uid (a snapshot is only ever of a plain file).
+func dbToolsKeyedFileSafe(file mailFileSnapshot, content []byte, uid int) error {
+	switch {
+	case !file.exists:
+		return fmt.Errorf("%s is missing after it was written", file.path)
+	case !bytes.Equal(file.content, content):
+		return fmt.Errorf("%s does not hold what was written", file.path)
+	case file.mode != 0o600 || file.uid != uid:
+		return fmt.Errorf("%s is not readable by root only after it was written (mode %04o, owner %d)", file.path, uint32(file.mode), file.uid)
+	}
+	return nil
+}
+
+// restoreDBToolsConfFile puts the tools' file back: a keyed form exactly
+// 0600 and root's, read back as at a write; an earlier form, or a file that
+// was not there, as restoreMailFile does (the mode it had).
+func restoreDBToolsConfFile(snapshot mailFileSnapshot) error {
+	if !snapshot.exists || dbToolsConfMode(snapshot.content) != 0o600 {
+		return restoreMailFile(snapshot)
+	}
+	if err := writeDBToolsKeyedConfFile(snapshot.path, snapshot.content); err != nil {
+		return fmt.Errorf("restore %s: %w", snapshot.path, err)
+	}
+	return nil
+}
+
+// restorePHPToolConfFile puts a tool's configuration back (the Manage
+// window's move, the PHP check's location): the database tools' file by
+// restoreDBToolsConfFile, webmail's as before.
+func restorePHPToolConfFile(snapshot mailFileSnapshot) error {
+	if snapshot.path == phpToolDBToolsConfPath {
+		return restoreDBToolsConfFile(snapshot)
+	}
+	return restoreMailFile(snapshot)
 }
 
 // errPHPToolConfigOwnerEdited: the tool's configuration is not the form
@@ -1683,7 +1765,7 @@ func hostPHPToolBindOps() phpToolBindOps {
 		render:       renderPHPToolConfig,
 		snapshotConf: snapshotMailFile,
 		writeConf:    writePHPToolConfFile,
-		restoreConf:  restoreMailFile,
+		restoreConf:  restorePHPToolConfFile,
 		// nginx's words never carry the tools' key out (slice C2).
 		nginxTest: func(ctx context.Context) error {
 			out, err := serviceMutationCommand(ctx, "nginx", "-t").CombinedOutput()

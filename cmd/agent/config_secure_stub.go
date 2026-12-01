@@ -24,6 +24,15 @@ func secureWriteConfigOwnedBy(
 	return fmt.Errorf("secure managed configuration access is unavailable on this operating system: %s", path)
 }
 
+type secureConfigOwner struct {
+	uid uint32
+	gid uint32
+}
+
+func secureWriteConfigExactMode(path string, _ []byte, _ os.FileMode, _ *secureConfigOwner) error {
+	return fmt.Errorf("secure managed configuration access is unavailable on this operating system: %s", path)
+}
+
 func secureWriteConfigReplacingSnapshot(
 	path string,
 	_ []byte,

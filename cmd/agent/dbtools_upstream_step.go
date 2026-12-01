@@ -64,6 +64,9 @@ type dbToolsServerOps struct {
 	// disk names (probePHPToolHTTP); version is the tool's PHP version.
 	probe   func(ctx context.Context, tool, version string) error
 	version func(tool string) string
+	// fileOwner is the owner the keyed file must have: root (a test on a
+	// temporary folder: its own account).
+	fileOwner int
 }
 
 func hostDBToolsServerOps() dbToolsServerOps {
@@ -76,7 +79,7 @@ func hostDBToolsServerOps() dbToolsServerOps {
 		},
 		snapshot: func() (mailFileSnapshot, error) { return snapshotMailFile(phpToolDBToolsConfPath) },
 		write:    func(content []byte) error { return writeDBToolsConfFile(phpToolDBToolsConfPath, content) },
-		restore:  restoreMailFile,
+		restore:  restoreDBToolsConfFile,
 		dump: func(ctx context.Context) (string, error) {
 			// nginx prints its verdict before the dump; the dump's reader
 			// starts at the first "# configuration file" line.
@@ -92,7 +95,8 @@ func hostDBToolsServerOps() dbToolsServerOps {
 		test:    bind.nginxTest,
 		reload:  bind.nginxReload,
 		probe:   bind.httpProbe,
-		version: func(tool string) string { return phpToolStateFor(tool).version() },
+		version:   func(tool string) string { return phpToolStateFor(tool).version() },
+		fileOwner: dbToolsConfOwnerUID(phpToolDBToolsConfPath),
 	}
 }
 
@@ -137,7 +141,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	row.BodyLimit, row.ReadTimeout = limits.BodyLimit, limits.ReadTimeout
 	tools, roots, sockets := dbToolsFormParts(content)
 	next := renderDBToolsKeyedConfig(tools, roots, sockets, key, limits)
-	if content == next && previous.mode.Perm() == 0o600 && previous.uid == 0 {
+	if dbToolsKeyedFileSafe(previous, []byte(next), ops.fileOwner) == nil {
 		row.State = transport.SideDoorsDBToolsKeyed
 		return row
 	}
@@ -176,6 +180,16 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	}
 	if err := ops.write([]byte(next)); err != nil {
 		return fail("the tools' web server file could not be written (%v); %s", err, putBack(false))
+	}
+	// The file on disk, before nginx reads it (first fix round, point 1): a
+	// plain file holding the keyed form, 0600, root's; otherwise it is put
+	// back and nothing is reloaded, so no keyed file stays readable by others.
+	written, err := ops.snapshot()
+	if err == nil {
+		err = dbToolsKeyedFileSafe(written, []byte(next), ops.fileOwner)
+	}
+	if err != nil {
+		return fail("the tools' web server file is not as it must be after its write (%v); %s", err, putBack(false))
 	}
 	if err := ops.test(ctx); err != nil {
 		return fail("nginx refused CelikPanel's keyed form of the tools' file (%v); %s", err, putBack(false))
@@ -259,7 +273,7 @@ func readDBToolsServerWith(ops dbToolsServerOps) *transport.SideDoorsDBToolsServ
 		row.State, row.Detail = transport.SideDoorsDBToolsOutOfStep, "the key file "+ops.key.path+" is missing, so the panel cannot send the key the tools' server asks for"
 	case served != key:
 		row.State, row.Detail = transport.SideDoorsDBToolsOutOfStep, "the tools' web server file asks for another key than the key file holds"
-	case file.mode.Perm() != 0o600 || file.uid != 0:
+	case file.mode != 0o600 || file.uid != ops.fileOwner:
 		row.State, row.Detail = transport.SideDoorsDBToolsOutOfStep, "the tools' web server file is readable by other accounts than root"
 	default:
 		row.State = transport.SideDoorsDBToolsKeyed

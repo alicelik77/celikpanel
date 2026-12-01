@@ -28,6 +28,9 @@ type testDBToolsServer struct {
 	// answers: whether a tool answers before (false) or after (true) the
 	// write.
 	answersBefore, answersAfter map[string]bool
+	// publishMode, when set, is the mode the recorded write leaves on disk
+	// whatever it was asked (a writer that kept an existing file's mode).
+	publishMode os.FileMode
 }
 
 func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOps {
@@ -37,7 +40,11 @@ func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOp
 		snapshot:       func() (mailFileSnapshot, error) { return h.file, nil },
 		write: func(content []byte) error {
 			h.written = append(h.written, string(content))
-			h.file = mailFileSnapshot{path: h.file.path, exists: true, content: content, mode: dbToolsConfMode(content)}
+			mode := dbToolsConfMode(content)
+			if h.publishMode != 0 {
+				mode = h.publishMode
+			}
+			h.file = mailFileSnapshot{path: h.file.path, exists: true, content: content, mode: mode}
 			return nil
 		},
 		restore: func(previous mailFileSnapshot) error {
@@ -105,8 +112,9 @@ func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
 			if got, limits, ok := dbToolsKeyedForm(host.written[0]); !ok || got != made || limits != (dbToolsServerLimits{BodyLimit: true, ReadTimeout: true}) {
 				t.Fatalf("the written form asks for the key file's key, with both lines where the owner set none")
 			}
-			if dbToolsConfMode([]byte(host.written[0])) != 0o600 {
-				t.Fatalf("written root-only")
+			// The file as it is after the write (first fix round, point 1).
+			if host.file.mode != 0o600 || host.file.uid != 0 || string(host.file.content) != host.written[0] {
+				t.Fatalf("written root-only: the file is %04o, owner %d", uint32(host.file.mode), host.file.uid)
 			}
 			assertNoKeyIn(t, row)
 			// The next start: current, nothing written or reloaded.
@@ -167,6 +175,22 @@ func TestDBToolsServerStepRefusalsPutBack(t *testing.T) {
 		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
 		if row.State != transport.SideDoorsDBToolsFailed || host.restored != 1 || host.reloads != 0 || string(host.file.content) != earlier {
 			t.Fatalf("the previous file is put back, nothing reloaded: %+v", row)
+		}
+		assertNoKeyIn(t, row)
+	})
+	// First fix round, point 1: a write that leaves the keyed file readable
+	// by others (a writer that kept the earlier file's 0644) is put back
+	// before nginx is asked anything.
+	t.Run("the written file is readable by others", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.publishMode = 0o644
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.restored != 1 || host.tests != 0 || host.reloads != 0 || string(host.file.content) != earlier {
+			t.Fatalf("a keyed file others can read is put back, nothing reloaded: %+v tests=%d reloads=%d", row, host.tests, host.reloads)
+		}
+		if !strings.Contains(row.Detail, "0644") {
+			t.Fatalf("the line says the mode it found: %s", row.Detail)
 		}
 		assertNoKeyIn(t, row)
 	})
