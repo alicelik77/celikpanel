@@ -71,6 +71,9 @@ func openTemplatePanelDatabase(path string) (*paneldb.SQLiteDB, error) {
 
 func TestMain(m *testing.M) {
 	blockRealCertificateAuthority()
+	// No test starts the panel's real site auto-move worker; a test that
+	// wants its run installs its own seam (site_auto_move_stray_test.go).
+	holdSiteAutoMoveRuns()
 	code := m.Run()
 	if panelDatabaseTemplate.dir != "" {
 		_ = os.RemoveAll(panelDatabaseTemplate.dir)
