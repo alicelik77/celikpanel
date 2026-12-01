@@ -988,12 +988,30 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
 - The report is sent by one small script of the door's own,
   `/.celikpanel/activity.js`, after the person's own pointer, key, wheel or
   touch event in a tool's page (an event a page's script makes is not
-  counted), at most once a minute, as the panel's own pages do; after a
-  definite refusal (401, 403 or 409: the window's sign-in has ended, is not
-  this browser's or comes from another address, or the tool is being
-  removed) that page sends no more reports; a report that fails otherwise
-  (no network, another answer than 204) does not start that minute, so the
-  next event may report again after ten seconds. It never
+  counted), at most once a minute, as the panel's own pages do. After a 409
+  (the tool is being removed or is not installed: the door has ended every
+  window of it) that page sends no more reports. After a 401 or a 403 it
+  waits the full minute, the same wait as after a 204, so a page whose tools
+  session came back counts again by itself and a page whose session is gone
+  sends at most one refused report a minute. A 401 means that the window's
+  sign-in has ended (the tools session's 24 hours or idle time, no panel
+  sign-in cookie came, the panel sign-in itself ended: the tools session
+  ends with it), or that two panel sign-in cookies (or two "Log in as"
+  cookies) came, which ends nothing. A 403 means one of these: the report
+  did not say it comes from the tools' own origin; no tools cookie came, or
+  it names a tools session that has already ended; two tools cookies came;
+  the request comes from another client address than the one the tools
+  session was opened from (a browser that alternates between IPv4 and IPv6
+  or changes network); the tools cookie belongs to another sign-in (the door
+  removes it); the panel sign-in now names another account (the tools
+  session ends); or the panel's own admission refused it: the licence is
+  missing, the account or its subscription is suspended, a team member's
+  scope, the panel's address list, or another refusal of that admission.
+  Two tools cookies, another address, a report without the tools' origin
+  and the panel admission's refusals leave the tools session alive, and it
+  is usable again once the cause clears. A report that fails otherwise (no network, any answer other
+  than 204, 401, 403 or 409) does not start that minute, so the next event
+  may report again after ten seconds. It never
   throws into the tool's page and touches nothing of it. The door adds it to
   the tools' pages as one constant tag before the first `</head>` of a 200
   `text/html` answer to a document, frame or iframe request that is not
@@ -1005,7 +1023,12 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   of phpMyAdmin's pages is about 10 KiB) and streams the rest untouched, at
   most 32 documents at once and at most 4 of them for one client address
   (so a client that opens documents and does not read them holds only its
-  own share); finding that place costs at most a few times the bytes read,
+  own share). People who reach the panel from one shared address share
+  those four, and an IPv6 client counts by its /64. A client that does not
+  read its answers holds its places until the write fails, so several such
+  addresses, each with a rightful tools session of its own, can still take
+  all the places for a while, and pages then pass without the tag (that
+  window counts less, never more). Finding that place costs at most a few times the bytes read,
   whatever the document. A download (`Content-Disposition` other than
   inline) gets no tag. Every other answer passes byte for byte. The
   tools' own policies let the same-origin
@@ -1117,10 +1140,16 @@ no script, and that window counts less, never more, when its head does not
 end within the first 256 KiB, when the door is not sure where the head ends
 (a script's double-escaped state, svg or math, plaintext, a select,
 frameset or template before the head's end, an element left open), when 32
-documents are already being read or 4 from the same client address, when
+documents are already being read or 4 from the same client address (shared
+by everybody who reaches the panel from that address; an IPv6 client by its
+/64; a client that does not read its answers holds its places until the
+write fails, so several such addresses with tools sessions of their own can
+take all the places for a while), when
 the answer is a download (`Content-Disposition` other than inline), and
 when it is encoded or not HTML; the page itself then arrives byte for byte.
-After a definite refusal of its report (401, 403 or 409) a page sends no
-more reports, so that window counts no more either. The tools'
+After a 409 to its report (the tool is being removed or is not installed) a
+page sends no more reports; after a 401 or a 403 it reports again a minute
+later at the earliest, so a window whose tools session came back counts
+again by itself. The tools'
 local server, its body limit (nginx's) and its 60-second limit are
 unchanged until the Agent's slice.

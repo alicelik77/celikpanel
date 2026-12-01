@@ -53,9 +53,8 @@ test('it reports only after an event, at most once a minute, to the door\'s own 
   assert.equal(page.sent.length, 2, 'nothing is sent without an event, however long');
 });
 
-// Fix round 1 after the first review, point 5 (c): a report that fails (no network, an answer other than 204 that is
-// not a definite refusal) does not start the minute; the next real event may report again after ten seconds. A 204
-// starts the minute.
+// Fix round 1 after the first review, point 5 (c): a report that fails (no network, an answer other than 204, 401, 403
+// or 409) does not start the minute; the next real event may report again after ten seconds. A 204 starts the minute.
 test('a report that fails does not start the minute: the next event may report again after ten seconds', async () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const failures = {
@@ -86,22 +85,64 @@ test('a report that fails does not start the minute: the next event may report a
   assert.equal(page.sent.length, 1, 'a 204 did not start the minute');
 });
 
-// Second fix round, point 5 (c): a definite refusal (401: the window's sign-in ended; 403: not this browser's,
-// another address, another sign-in; 409: the tool is being removed or no longer installed) stops the reports for
-// good in that page, however long and however many events follow.
-test('after a definite refusal (401, 403, 409) the page reports no more', async () => {
+// Third fix round: only a 409 (the tool is being removed or is not installed: the door has ended every window of
+// it) stops the reports for good in that page, however long and however many events follow.
+test('after a 409 the page reports no more', async () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  for (const status of [401, 403, 409]) {
+  const calls = [];
+  const page = run({ fetchImpl: (url) => { calls.push(url); return Promise.resolve({ status: 409 }); } });
+  page.fire('pointerdown');
+  await settle();
+  for (const wait of [10_000, 60_000, 60 * 60_000]) {
+    page.advance(wait);
+    for (const name of ['pointerdown', 'keydown', 'wheel', 'touchstart']) page.fire(name);
+    await settle();
+  }
+  assert.equal(calls.length, 1, '409: reported again after the tool was removed');
+});
+
+// Third fix round: a 401 or a 403 does not stop the page. Some of them leave the tools session alive and usable
+// again once their cause clears (a licence missing, the account or subscription suspended, a team member's scope,
+// the panel's address list, another client address, two panel cookies). The page waits the full minute, the same
+// wait as after a 204: a page whose session came back counts again by itself, and a page whose session is gone
+// sends at most one refused report a minute.
+test('after a 401 or a 403 the page waits the full minute, then reports again and counts', async () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  for (const status of [401, 403]) {
+    const answers = [status, status, 204, 204];
     const calls = [];
-    const page = run({ fetchImpl: (url) => { calls.push(url); return Promise.resolve({ status }); } });
+    const page = run({ fetchImpl: (url) => { calls.push(url); return Promise.resolve({ status: answers[calls.length - 1] }); } });
     page.fire('pointerdown');
     await settle();
-    for (const wait of [10_000, 60_000, 60 * 60_000]) {
-      page.advance(wait);
-      for (const name of ['pointerdown', 'keydown', 'wheel', 'touchstart']) page.fire(name);
-      await settle();
-    }
-    assert.equal(calls.length, 1, `${status}: reported again after a definite refusal`);
+    page.advance(10_000);
+    page.fire('keydown');
+    await settle();
+    page.advance(49_999);
+    page.fire('wheel');
+    await settle();
+    assert.equal(calls.length, 1, `${status}: reported again within the minute`);
+    page.advance(1);
+    page.fire('touchstart');
+    await settle();
+    assert.equal(calls.length, 2, `${status}: not reported again after the minute`);
+    // Still refused: again the full minute, never the ten-second retry.
+    page.advance(10_000);
+    page.fire('pointerdown');
+    await settle();
+    assert.equal(calls.length, 2, `${status}: a second refusal let the next report go after ten seconds`);
+    page.advance(50_000);
+    page.fire('pointerdown');
+    await settle();
+    assert.equal(calls.length, 3, `${status}: not reported again after the second refused minute`);
+    // The session came back (answered 204): the report counted and starts the minute as usual.
+    page.advance(10_000);
+    page.fire('keydown');
+    await settle();
+    assert.equal(calls.length, 3, `${status}: the 204 after a refusal did not start the minute`);
+    page.advance(50_000);
+    page.fire('keydown');
+    await settle();
+    assert.equal(calls.length, 4, `${status}: the page stopped reporting after its session came back`);
   }
 });
 

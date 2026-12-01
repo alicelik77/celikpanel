@@ -822,11 +822,25 @@ Ayrıntısı (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   bir istek hiçbir şey yazmaz.
 - Bildirimi kapının kendi küçük betiği `/.celikpanel/activity.js`, kişinin bir araç sayfasındaki kendi
   işaretçi, tuş, tekerlek ya da dokunma olayından sonra (bir sayfa betiğinin ürettiği olay sayılmaz),
-  panelin kendi sayfalarında olduğu gibi dakikada en çok bir kez gönderir; kesin bir retten sonra
-  (401, 403 ya da 409: pencerenin girişi bitmiş, bu tarayıcının değil ya da başka bir adresten
-  geliyor, ya da araç kaldırılıyor) o sayfa bir daha bildirim göndermez; başka bir nedenle başarısız
-  olan bir bildirim (ağ yok, 204'ten başka bir yanıt) o dakikayı başlatmaz, bu yüzden bir sonraki olay
-  on saniye sonra yeniden bildirebilir. Aracın sayfasına hiçbir zaman hata fırlatmaz ve onun hiçbir şeyine dokunmaz.
+  panelin kendi sayfalarında olduğu gibi dakikada en çok bir kez gönderir. 409'dan (araç kaldırılıyor
+  ya da kurulu değil: kapı onun bütün pencerelerini kapatmıştır) sonra o sayfa bir daha bildirim
+  göndermez. 401 ya da 403'ten sonra, 204'ten sonraki gibi tam bir dakika bekler; böylece araç oturumu
+  geri gelen bir sayfa kendiliğinden yeniden sayılır, oturumu gitmiş bir sayfa ise dakikada en çok bir
+  reddedilen bildirim gönderir. 401, pencerenin girişinin bittiği (araç oturumunun 24 saati ya da boşta
+  kalma süresi doldu, panelin giriş çerezi gelmedi, panel girişinin kendisi bitti: araç oturumu da
+  onunla biter) ya da iki panel giriş çerezinin (ya da iki "Farklı giriş yap" çerezinin) geldiği
+  anlamına gelir; ikincisi hiçbir şeyi bitirmez. 403 şunlardan biri demektir: bildirim araçların kendi
+  kökeninden geldiğini söylemedi; araç çerezi gelmedi ya da zaten bitmiş bir araç oturumunu
+  adlandırıyor; iki araç çerezi geldi; istek, araç oturumunun açıldığı istemci adresinden başka bir
+  adresten geliyor (IPv4 ile IPv6 arasında gidip gelen ya da ağ değiştiren bir tarayıcı); araç çerezi
+  başka bir girişe ait (kapı onu siler); panel girişi artık başka bir hesabı adlandırıyor (araç
+  oturumu biter); ya da panelin kendi kabulü reddetti: lisans yok, hesap ya da aboneliği askıya
+  alınmış, bir ekip üyesinin kapsamı, panelin adres listesi ya da o kabulün başka bir reddi. İki araç
+  çerezi, başka bir adres, araçların kökenini taşımayan bir bildirim ve panel kabulünün retleri araç
+  oturumunu canlı bırakır; neden ortadan kalkınca oturum yeniden kullanılabilir. Başka bir nedenle
+  başarısız olan bir bildirim (ağ yok, 204, 401, 403 ya da 409'dan başka bir yanıt) o dakikayı
+  başlatmaz, bu yüzden bir sonraki olay on saniye sonra yeniden bildirebilir. Aracın sayfasına hiçbir
+  zaman hata fırlatmaz ve onun hiçbir şeyine dokunmaz.
   Kapı onu araçların sayfalarına tek bir sabit etiket olarak, bir belge, çerçeve ya da iç çerçeve
   isteğine verilen, kodlanmamış 200 `text/html` yanıtının ilk `</head>` etiketinden önce ekler; böyle
   belgeleri araçtan `Accept-Encoding: identity` ile ister. O yeri belgenin kendi baytları üzerinde,
@@ -834,7 +848,11 @@ Ayrıntısı (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   betikler, stiller, başlıklar ve benzerleri, öznitelik değerleri) ve emin olmadığı yere hiçbir şey
   eklemez. Belgenin yalnız ilk 256 KiB'ını okur (phpMyAdmin sayfalarının başlık bölümü yaklaşık
   10 KiB'tır) ve kalanını dokunmadan akıtır; aynı anda en çok 32 belge, bunların da en çok 4'ü bir
-  istemci adresinden (böylece belge açıp okumayan bir istemci yalnız kendi payını tutar); o yeri
+  istemci adresinden (böylece belge açıp okumayan bir istemci yalnız kendi payını tutar). Panele
+  ortak bir adresten ulaşan kişiler bu dördü paylaşır; bir IPv6 istemcisi /64'üyle sayılır. Yanıtlarını
+  okumayan bir istemci yerlerini yazma başarısız olana dek tutar; bu yüzden her biri kendi meşru araç
+  oturumuna sahip birkaç böyle adres bir süre bütün yerleri yine alabilir ve sayfalar o zaman etiketsiz
+  geçer (o pencere daha az sayılır, hiçbir zaman daha çok değil). O yeri
   bulmak, belge ne olursa olsun, okunan baytların en çok birkaç katına mal olur. Bir indirme (satır içi
   olmayan bir `Content-Disposition`) etiket almaz. Başka her yanıt bayt bayt aynen geçer. Araçların kendi kuralları aynı kökenden gelen dosyanın çalışmasına izin verir
   (phpMyAdmin 5.2.1 ve 5.2.2: `script-src 'self' 'unsafe-inline' 'unsafe-eval'`; phpPgAdmin 7.14.7
@@ -924,8 +942,12 @@ süresinden sonra çıkarılır (yukarıda). Bir araç sayfası şu durumlarda b
 sayılır, hiçbir zaman daha çok değil: başlık bölümü ilk 256 KiB içinde bitmiyorsa, kapı başlık
 bölümünün nerede bittiğinden emin değilse (bir betiğin çift kaçışlı durumu, svg ya da math,
 plaintext, başlık bölümü bitmeden bir select, frameset ya da template, açık bırakılmış bir öğe), aynı
-anda 32 belge ya da aynı istemci adresinden 4 belge okunuyorsa, yanıt bir indirmeyse (satır içi olmayan
+anda 32 belge ya da aynı istemci adresinden 4 belge okunuyorsa (panele o adresten ulaşan herkesçe
+paylaşılır; bir IPv6 istemcisi /64'üyle sayılır; yanıtlarını okumayan bir istemci yerlerini yazma
+başarısız olana dek tutar, bu yüzden kendi araç oturumları olan birkaç böyle adres bir süre bütün
+yerleri alabilir), yanıt bir indirmeyse (satır içi olmayan
 bir `Content-Disposition`) ve yanıt kodlanmışsa ya da HTML değilse; sayfanın kendisi o zaman bayt bayt
-gelir. Bildirimi kesin olarak reddedilen (401, 403 ya da 409) bir sayfa bir daha bildirim göndermez;
-o pencere de artık sayılmaz. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
+gelir. Bildirimi 409 alan (araç kaldırılıyor ya da kurulu değil) bir sayfa bir daha bildirim
+göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, böylece araç oturumu
+geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
 60 saniyelik sınırı Agent'ın dilimine kadar değişmez.

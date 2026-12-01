@@ -3,18 +3,26 @@
 // it itself (cmd/panel/dbtool_activity.go). A tool's own requests never keep
 // the panel sign-in alive; this reports the person's own clicks, keys, wheel
 // and touches in this window, at most once a minute, as the panel's own pages
-// do (web/src/lib/sessionActivity.ts). A definite refusal (401, 403 or 409:
-// the window's sign-in has ended, is not this browser's, or the tool is being
-// removed) stops the reports for good in this page. A report that fails
-// otherwise (no network, any other answer than 204) does not start the
-// minute: the next event may report again after ten seconds. It sends
-// nothing else, reads nothing of the page, never touches the page's elements
-// or storage, and never throws into the page.
+// do (web/src/lib/sessionActivity.ts). Only a 409 (the tool is being removed
+// or is not installed: the door has ended every window of it) stops the
+// reports for good in this page. After a 401 or a 403 the next real event may
+// report again only after the full minute, the same wait as after a 204: some
+// of those answers leave the tools session alive and usable again once their
+// cause clears (a licence missing, the account or subscription suspended, a
+// team member's scope, the panel's address list, another client address, two
+// panel cookies), so a page whose session came back counts again by itself,
+// and a page whose session is gone sends at most one refused report a minute.
+// A report that fails otherwise (no network, any other answer than 204, 401,
+// 403 or 409) does not start the minute: the next event may report again
+// after ten seconds. It sends nothing else, reads nothing of the page, never
+// touches the page's elements or storage, and never throws into the page.
 //
 // Veritabanı araçlarının etkinlik bildirimi: yalnız kişinin kendi tıklama,
-// tuş, tekerlek ve dokunuşları, dakikada en çok bir kez bildirilir; kesin bir
-// retten (401, 403, 409) sonra bu sayfada bir daha bildirilmez, başka bir
-// başarısız bildirimden on saniye sonra yeniden denenebilir.
+// tuş, tekerlek ve dokunuşları, dakikada en çok bir kez bildirilir. Yalnız
+// 409'dan (araç kaldırılıyor ya da kurulu değil) sonra bu sayfada bir daha
+// bildirilmez; 401 ya da 403'ten sonra, 204'teki gibi, tam bir dakika sonra
+// yeniden bildirilebilir; başka bir başarısız bildirimden on saniye sonra
+// yeniden denenebilir.
 (function () {
   'use strict';
   try {
@@ -30,8 +38,9 @@
     };
     var answered = function (answer) {
       var status = answer ? answer.status : 0;
-      if (status === 401 || status === 403 || status === 409) stopped = true;
-      else if (status !== 204) wait = retry;
+      // 204, 401, 403: the minute set when the report went out stays.
+      if (status === 409) stopped = true;
+      else if (status !== 204 && status !== 401 && status !== 403) wait = retry;
     };
     var note = function (event) {
       try {

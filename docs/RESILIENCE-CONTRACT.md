@@ -9815,7 +9815,12 @@ until the backup reports ready.
   finds within the first 256 KiB, on the document's own bytes as the HTML
   standard's tokenizer reads them (none where it is not sure); it holds only
   that part, streams the rest untouched, reads at most 32 documents at once
-  and 4 for one client address (the next passes untouched), finds the place
+  and 4 for one client address (the next passes untouched; people who reach
+  the panel from one shared address share those four, an IPv6 client counts
+  by its /64, and a client that does not read its answers holds its places
+  until the write fails, so several such addresses, each with a rightful
+  tools session of its own, can still take all the places for a while, and
+  pages then pass without the tag), finds the place
   with work linear in the document's length, adds no tag to a download
   (`Content-Disposition` other than inline), and asks for documents with
   `Accept-Encoding: identity`; every other answer passes byte for byte. A
@@ -9839,8 +9844,9 @@ until the backup reports ready.
   the first minutes after a start are said by the panel, not by nginx's bare
   pages or by two causes that are not true. A tool's page that gets no tag
   (its head not within 256 KiB, the scanner not sure, 32 documents or 4 of
-  the same address being read, a download, an encoded or non-HTML answer)
-  counts less, never more.
+  the same address - shared by everybody behind it, an IPv6 client by its
+  /64 - being read, a download, an encoded or non-HTML answer) counts less,
+  never more.
 - **What it does not do.** A script on a tool's page can still send the
   report and keep its own person's sessions alive while the window is open;
   a website on the panel's host name with both cookies, from the person's

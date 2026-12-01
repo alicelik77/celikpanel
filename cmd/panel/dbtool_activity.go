@@ -335,9 +335,12 @@ func dbToolsInjectActivityTag(resp *http.Response, rewrites *dbToolsRewrites) er
 // and a hostile document cost about 35 s of CPU). So every scan
 // examines at most twice the bytes that arrived since the last one, and all
 // scans of one document examine at most about three times the part (stated
-// and tested: TestDBToolsHeadScanIsLinear), while an ordinary page, whose
-// tokens are short, is still looked at after every further KiB, so the door
-// never holds a head that has ended for longer than before.
+// and tested: TestDBToolsHeadScanIsLinear). An ordinary page, whose tokens
+// are short, is checked after every further KiB; while a long token is
+// unfinished, the next check waits for as many new bytes as that token has
+// (so a head that ends right after such a token may be held until they have
+// arrived); the last check, at the end of the body or of the first part,
+// always happens.
 func dbToolsReadHead(body io.Reader, part []byte) (filled, at, examined int, err error) {
 	scan := dbToolsScan{}
 	scanned, resume, idle := 0, 0, 0

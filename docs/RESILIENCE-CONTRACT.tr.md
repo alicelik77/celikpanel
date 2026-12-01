@@ -9024,7 +9024,10 @@ bağlantıyı tutar.
   üzerinde HTML standardının belirteç ayırıcısının okuduğu gibi bulduğu 200 `text/html` belgesine
   tek bir sabit etiket ekler (emin olmadığı yerde hiç eklemez); yalnız o bölümü tutar, kalanını
   dokunmadan akıtır, aynı anda en çok 32 belge, bir istemci adresinden en çok 4 belge okur (sonraki
-  dokunulmadan geçer), o yeri belgenin uzunluğuyla doğrusal bir işle bulur, indirmelere (satır içi
+  dokunulmadan geçer; panele ortak bir adresten ulaşan kişiler bu dördü paylaşır, bir IPv6 istemcisi
+  /64'üyle sayılır ve yanıtlarını okumayan bir istemci yerlerini yazma başarısız olana dek tutar; bu
+  yüzden her biri kendi meşru araç oturumuna sahip birkaç böyle adres bir süre bütün yerleri yine
+  alabilir ve sayfalar o zaman etiketsiz geçer), o yeri belgenin uzunluğuyla doğrusal bir işle bulur, indirmelere (satır içi
   olmayan `Content-Disposition`) etiket eklemez ve belgeleri `Accept-Encoding: identity` ile ister;
   başka her yanıt bayt bayt geçer. Bir araç oturumunun sonu
   nedeniyle bellekte kaydedilir (2000 kayıt, 24 saat; yalnız oturumun bağlandığı adrese söylenir,
@@ -9041,7 +9044,8 @@ bağlantıyı tutar.
   Kapanan pencere tek nedeni söyler; kaldırılan bir araç, araçların sunucusunun aldığından büyük bir
   dosya ve açılıştan sonraki ilk dakikalar nginx'in çıplak sayfalarıyla ya da doğru olmayan iki
   nedenle değil panelce söylenir. Etiket almayan bir araç sayfası (başlık bölümü 256 KiB içinde
-  değil, kapı emin değil, 32 belge ya da aynı adresten 4 belge okunuyor, bir indirme, kodlanmış ya da
+  değil, kapı emin değil, 32 belge ya da aynı adresten - o adresin arkasındaki herkesçe paylaşılan,
+  bir IPv6 istemcisi için /64'ü - 4 belge okunuyor, bir indirme, kodlanmış ya da
   HTML olmayan bir yanıt) daha az sayılır, hiçbir zaman daha çok değil.
 - **Yapmadığı.** Bir araç sayfasındaki bir betik bildirimi hâlâ gönderebilir ve pencere açık
   kaldıkça kendi kişisinin oturumlarını canlı tutabilir; panelin ana makine adındaki bir web sitesi
