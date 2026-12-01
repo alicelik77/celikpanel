@@ -169,7 +169,13 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 		return
 	}
 	tools = dbToolsServed(tools, leftOut)
-	conf := renderDBToolsConfig(tools, installedRoots, sockets)
+	// Slice C2: the file keeps its form; a keyed one stays keyed with the
+	// key file's key, and nothing is written without a good key.
+	conf, err := renderDBToolsNext(tools, installedRoots, sockets)
+	if err != nil {
+		resp.Error = err.Error()
+		return
+	}
 
 	// Atomic publication, and the previous file kept to put back when nginx
 	// refuses the new one (alpha.104; before, a refusal deleted the file).
@@ -189,10 +195,10 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	// sunucusunu (ve tüm müşteri sitelerini) beraberinde düşürmemeli.
 	if out, err := serviceMutationCommand(ctx, "nginx", "-t").CombinedOutput(); err != nil {
 		if restoreErr := restoreMailFile(previous); restoreErr != nil {
-			resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration could not be put back: %v", firstLine(string(out)), restoreErr)
+			resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration could not be put back: %v", redactDBToolsKey(firstLine(string(out)), ""), restoreErr)
 			return
 		}
-		resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration was put back", firstLine(string(out)))
+		resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration was put back", redactDBToolsKey(firstLine(string(out)), ""))
 		return
 	}
 	if out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx"); err != nil {

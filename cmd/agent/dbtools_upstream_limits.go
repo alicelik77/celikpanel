@@ -1,0 +1,290 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+)
+
+// The keyed form's two optional lines (slice C2, design addendum Point 3, the
+// Agent's part): client_max_body_size 8m and fastcgi_read_timeout 300s raise
+// nginx's defaults (1 MiB, 60 s) for the tools' server alone. A value the
+// server's owner set at nginx's http level applies to the tools' server
+// (which sets none of its own) and must keep applying, larger or smaller: a
+// server-level line would replace it there. So each line is written only
+// when nginx's own configuration (nginx -T, read by the side doors step)
+// certainly sets no such directive where the tools' server inherits it.
+//
+// "Certainly" is decided in the safe direction only. A directive counts as
+// set (the line is NOT written) unless it lies, in the file's own text,
+// inside a server or location block, or in a file nginx includes only from
+// inside one: nothing in a server or location reaches another server. The
+// files nginx -T prints are followed by their include lines (relative names
+// against the main file's folder, shell patterns as nginx reads them). Any
+// text that cannot be read so (an unterminated quote, a brace that does not
+// match, a Lua block, a file no include names) makes the answer "set".
+// CelikPanel's own tools' file is skipped: its lines are what is decided.
+//
+// İsteğe bağlı iki satır yalnız sahibin nginx'in http düzeyinde böyle bir değer
+// koymadığı kesinse yazılır; belirsiz olan her şey "koymuş" sayılır.
+
+// nginxStatement is one directive of a file nginx -T printed: its words and
+// the blocks around it in that file's own text.
+type nginxStatement struct {
+	file   string
+	blocks []string
+	words  []string
+}
+
+// nginxDumpFiles splits nginx -T's output into its files, in its order (the
+// first is the main file). ok is false when there is none.
+func nginxDumpFiles(dump string) (names []string, texts map[string]string, ok bool) {
+	texts = map[string]string{}
+	var current string
+	var body []string
+	flush := func() {
+		if current != "" {
+			texts[current] += strings.Join(body, "\n") + "\n"
+		}
+	}
+	for _, line := range strings.Split(dump, "\n") {
+		trimmed := strings.TrimRight(line, "\r")
+		if name, found := strings.CutPrefix(trimmed, "# configuration file "); found && strings.HasSuffix(name, ":") {
+			flush()
+			current, body = strings.TrimSuffix(name, ":"), nil
+			if _, seen := texts[current]; !seen {
+				names = append(names, current)
+				texts[current] = ""
+			}
+			continue
+		}
+		if current != "" {
+			body = append(body, trimmed)
+		}
+	}
+	flush()
+	return names, texts, len(names) > 0
+}
+
+// nginxStatements reads one file's text as nginx's own reader does: words
+// split by blanks, "#" comments to the line's end, quoted words with
+// backslash escapes, ";" ending a directive, "{" and "}" around a block, "${"
+// inside a word. ok is false for text it cannot read with certainty.
+func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
+	var blocks []string
+	var words []string
+	var word strings.Builder
+	inWord := false
+	endWord := func() {
+		if inWord {
+			words = append(words, word.String())
+			word.Reset()
+			inWord = false
+		}
+	}
+	runes := []rune(text)
+	for i := 0; i < len(runes); i++ {
+		ch := runes[i]
+		switch {
+		case ch == '#' && !inWord:
+			for i < len(runes) && runes[i] != '\n' {
+				i++
+			}
+		case ch == '"' || ch == '\'':
+			if inWord {
+				return nil, false
+			}
+			quote := ch
+			i++
+			for ; i < len(runes) && runes[i] != quote; i++ {
+				if runes[i] == '\\' && i+1 < len(runes) {
+					i++
+					switch runes[i] {
+					case 'n':
+						word.WriteRune('\n')
+					case 't':
+						word.WriteRune('\t')
+					case 'r':
+						word.WriteRune('\r')
+					default:
+						word.WriteRune(runes[i])
+					}
+					continue
+				}
+				word.WriteRune(runes[i])
+			}
+			if i >= len(runes) {
+				return nil, false
+			}
+			inWord = true
+			endWord()
+		case ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r':
+			endWord()
+		case ch == ';':
+			endWord()
+			if len(words) > 0 {
+				out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
+			}
+			words = nil
+		case ch == '{' && inWord && strings.HasSuffix(word.String(), "$"):
+			// "${name}" inside a word is a variable, not a block.
+			word.WriteRune(ch)
+			for i++; i < len(runes) && runes[i] != '}'; i++ {
+				word.WriteRune(runes[i])
+			}
+			if i >= len(runes) {
+				return nil, false
+			}
+			word.WriteRune('}')
+		case ch == '{':
+			endWord()
+			if len(words) == 0 || strings.HasSuffix(words[0], "_by_lua_block") || strings.HasSuffix(words[0], "_lua_block") {
+				return nil, false
+			}
+			out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
+			blocks = append(blocks, words[0])
+			words = nil
+		case ch == '}':
+			endWord()
+			if len(words) > 0 || len(blocks) == 0 {
+				return nil, false
+			}
+			blocks = blocks[:len(blocks)-1]
+		case ch == '\\' && i+1 < len(runes):
+			word.WriteRune(ch)
+			i++
+			word.WriteRune(runes[i])
+			inWord = true
+		default:
+			word.WriteRune(ch)
+			inWord = true
+		}
+	}
+	endWord()
+	if len(words) > 0 || len(blocks) > 0 {
+		return nil, false
+	}
+	return out, true
+}
+
+// nginxBlocksOutsideHTTP: the blocks put a directive inside a server or a
+// location, so it reaches no other server.
+func nginxBlocksOutsideHTTP(blocks []string) bool {
+	for _, block := range blocks {
+		if block == "server" || block == "location" {
+			return true
+		}
+	}
+	return false
+}
+
+// nginxHTTPLevelDirectives answers, for each name, whether nginx's
+// configuration may set it where the tools' server inherits it (true also
+// when that cannot be known). skip is the tools' own file.
+func nginxHTTPLevelDirectives(dump, skip string, names ...string) map[string]bool {
+	set := map[string]bool{}
+	all := func() map[string]bool {
+		for _, name := range names {
+			set[name] = true
+		}
+		return set
+	}
+	files, texts, ok := nginxDumpFiles(dump)
+	if !ok {
+		return all()
+	}
+	statements := map[string][]nginxStatement{}
+	for _, file := range files {
+		parsed, ok := nginxStatements(file, texts[file])
+		if !ok {
+			return all()
+		}
+		statements[file] = parsed
+	}
+	main := files[0]
+	prefix := filepath.Dir(main)
+	// contexts: every block path a file can be read in (the include lines
+	// that name it, followed back to the main file); nil when none is known.
+	type includeAt struct {
+		from   string
+		blocks []string
+	}
+	includes := map[string][]includeAt{}
+	for _, file := range files {
+		for _, statement := range statements[file] {
+			if statement.words[0] != "include" || len(statement.words) != 2 {
+				continue
+			}
+			pattern := statement.words[1]
+			if !filepath.IsAbs(pattern) {
+				pattern = filepath.Join(prefix, pattern)
+			}
+			for _, target := range files {
+				if matched, err := filepath.Match(pattern, target); err == nil && matched {
+					includes[target] = append(includes[target], includeAt{from: file, blocks: statement.blocks})
+				}
+			}
+		}
+	}
+	var contexts func(file string, depth int) ([][]string, bool)
+	contexts = func(file string, depth int) ([][]string, bool) {
+		if file == main {
+			return [][]string{nil}, true
+		}
+		if depth > 16 || len(includes[file]) == 0 {
+			return nil, false
+		}
+		var out [][]string
+		for _, at := range includes[file] {
+			outer, ok := contexts(at.from, depth+1)
+			if !ok {
+				return nil, false
+			}
+			for _, path := range outer {
+				out = append(out, append(append([]string(nil), path...), at.blocks...))
+			}
+		}
+		return out, true
+	}
+	for _, file := range files {
+		if file == skip {
+			continue
+		}
+		for _, statement := range statements[file] {
+			name := statement.words[0]
+			wanted := false
+			for _, candidate := range names {
+				if name == candidate {
+					wanted = true
+				}
+			}
+			if !wanted || set[name] {
+				continue
+			}
+			if nginxBlocksOutsideHTTP(statement.blocks) {
+				continue
+			}
+			outer, ok := contexts(file, 0)
+			if !ok {
+				set[name] = true
+				continue
+			}
+			for _, path := range outer {
+				if !nginxBlocksOutsideHTTP(path) {
+					set[name] = true
+				}
+			}
+		}
+	}
+	for _, name := range names {
+		if _, decided := set[name]; !decided {
+			set[name] = false
+		}
+	}
+	return set
+}
+
+// dbToolsLimitsFrom decides the keyed form's optional lines from nginx -T.
+func dbToolsLimitsFrom(dump, toolsFile string) dbToolsServerLimits {
+	set := nginxHTTPLevelDirectives(dump, toolsFile, "client_max_body_size", "fastcgi_read_timeout")
+	return dbToolsServerLimits{BodyLimit: !set["client_max_body_size"], ReadTimeout: !set["fastcgi_read_timeout"]}
+}
