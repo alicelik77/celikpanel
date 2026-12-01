@@ -104,12 +104,20 @@ const (
 	// the tools record bound to this panel session stand in its place. The
 	// panel's cookie alone opens nothing here: without a pass there is no
 	// tools session, and without the tools cookie no tool request. A
-	// tool request is use of the panel session only when the person made it
-	// (dbToolsRequestIsUse: a change, or a top-level navigation with the
-	// browser's user mark); a page of a tool that refreshes or polls by
-	// itself is admitted but does not keep the session from going idle
-	// (fix round 1, point 3).
+	// request admitted through toolsDoor is NOT use of the panel session,
+	// whatever its method: a tool's page sends requests by itself (phpMyAdmin
+	// POSTs its navigation tree and configuration after every page, its
+	// keep-alive and its auto refresh), and counting them kept an open tool
+	// window signed in past the idle setting (lab of alpha.153, F5; slice C1,
+	// 1 December 2026).
 	toolsDoor
+	// toolsDoorUse: the database tools' port, for a request that IS the
+	// person's use (dbToolsRequestIsUse: a navigation the person started, or
+	// the door's own activity report, dbtool_activity.go). The admission
+	// only prepares the recording of that use; the door records it
+	// (recordToolsDoorUse) once every check, the admission's and its own,
+	// passed, so a refused request writes nothing of the idle clock.
+	toolsDoorUse
 )
 
 // admitSessionCookie is the one admission of a request signed in with the
@@ -182,9 +190,11 @@ func (p *Panel) admitSessionCookie(w http.ResponseWriter, r *http.Request, cooki
 	}
 	// alpha.128 (G4): a session unused for the idle timeout ends here;
 	// otherwise its use is recorded (at most once a minute).
+	// On the tools' door use is recorded at the end, once every check below
+	// passed (toolsDoorUse); here it only ends an idle session.
 	activity := sessionIsActivity(r)
-	if door == toolsDoor {
-		activity = dbToolsRequestIsUse(r)
+	if door != panelDoor {
+		activity = false
 	}
 	if !p.sessionIdleCheck(w, r, cookie.token, session, activity) {
 		return r, false
@@ -246,7 +256,34 @@ func (p *Panel) admitSessionCookie(w http.ResponseWriter, r *http.Request, cooki
 		// A plain-named cookie beside the name in use is never read.
 		p.expirePlainSigninCookiesSent(w, r)
 	}
+	if door == toolsDoorUse {
+		// The person's use on the tools' door is recorded like the panel's
+		// own (at most once a minute; best effort), but only by the door,
+		// once its own checks after this admission passed too
+		// (recordToolsDoorUse).
+		token, lastSeen, at := cookie.token, session.LastSeen, r
+		r = r.WithContext(context.WithValue(r.Context(), toolsDoorUseKey{}, func() {
+			if now := time.Now(); now.Sub(lastSeen) >= sessionTouchInterval {
+				_ = p.sessions.Touch(at.Context(), token, now, clientIP(at), at.UserAgent())
+			}
+		}))
+	}
 	return r, true
+}
+
+// toolsDoorUseKey carries, on a request admitted with toolsDoorUse, the
+// recording of the panel session's use.
+type toolsDoorUseKey struct{}
+
+// recordToolsDoorUse records the panel session's use that the admission of r
+// (toolsDoorUse) prepared; nothing for any other request.
+func recordToolsDoorUse(r *http.Request) {
+	if r == nil {
+		return
+	}
+	if record, ok := r.Context().Value(toolsDoorUseKey{}).(func()); ok {
+		record()
+	}
 }
 
 // admitAccountIdentity reads the account a credential names and builds its

@@ -124,6 +124,9 @@ type dbToolsState struct {
 	firewall  dbToolsFirewallState
 	// jars: the tools' own cookies, kept in the panel (dbtool_jar.go).
 	jars dbToolsJars
+	// activity: the limits of the activity report and its script
+	// (dbtool_activity.go).
+	activity dbToolsActivityLimits
 
 	proxyOnce sync.Once
 	proxy     http.Handler
@@ -544,6 +547,10 @@ func (p *Panel) dbToolsHandler() http.Handler {
 			p.serveDBToolsPing(w, r)
 		case path == dbToolsEnterPath:
 			p.serveDBToolsEnter(w, r)
+		case path == dbToolsActivityScriptPath:
+			p.serveDBToolsActivityScript(w, r)
+		case path == dbToolsActivityPath:
+			p.serveDBToolsActivity(w, r)
 		case dbToolOfPath(path) != "":
 			p.serveDBTool(w, r, dbToolOfPath(path))
 		default:
@@ -596,17 +603,22 @@ func dbToolsFetchAllowed(r *http.Request) bool {
 	return true
 }
 
-// dbToolsRequestIsUse: a tool request the person made - a change (POST and
-// the others), or a top-level navigation with the browser's user mark
-// (Sec-Fetch-Mode: navigate with Sec-Fetch-User: ?1). Only such a request
-// moves the idle clock of the panel session and of the tools session; a
-// tool's page that refreshes or polls by itself does not (fix round 1,
-// point 3), so an open tool window never keeps a panel session alive
-// against the administrator's idle setting.
+// dbToolsRequestIsUse: a request of a tool that is the person's use by
+// itself - a navigation the person started (Sec-Fetch-Mode: navigate with
+// Sec-Fetch-User: ?1, whatever its method and destination: a link, a form
+// sent as a navigation, in a window or a frame; a browser sets that mark
+// only for a user's own activation). No other request of a tool counts,
+// whatever its method (slice C1, 1 December 2026): phpMyAdmin sends POSTs by
+// itself after every page (its navigation tree, its configuration), as a
+// keep-alive and for a page set to refresh by itself, so counting changes
+// kept an open tool window signed in past the idle setting (lab of
+// alpha.153, F5; the earlier comment here said the opposite, untruly). The
+// person's clicks, keys, wheel and touches in a tool's page are reported by
+// the door's own script instead (dbtool_activity.go, POST
+// /.celikpanel/activity), at most once a minute. A request that is use moves
+// the panel session's idle clock and the tools session's last use, and only
+// after every check passed.
 func dbToolsRequestIsUse(r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-		return true
-	}
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")), "navigate") &&
 		strings.TrimSpace(r.Header.Get("Sec-Fetch-User")) == "?1"
 }
@@ -642,7 +654,7 @@ func (p *Panel) serveDBToolsAnonymous(w http.ResponseWriter, r *http.Request, re
 	switch {
 	case reason == dbToolsReasonNotFound:
 		status = http.StatusNotFound
-	case reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "":
+	case reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "" || r.URL.Path == dbToolsActivityPath:
 		status = http.StatusForbidden
 	}
 	writeDBToolsPage(w, r, status, reason)
@@ -714,7 +726,7 @@ func (p *Panel) serveDBToolsEnter(w http.ResponseWriter, r *http.Request) {
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonPass)
 		return
 	}
-	admitted, refused := p.admitDBToolsRequest(w, r, cookie, "/dbtool/"+pass.tool+"/")
+	admitted, refused := p.admitDBToolsRequest(w, r, cookie, "/dbtool/"+pass.tool+"/", dbToolsRequestIsUse(r))
 	if refused != nil {
 		p.writeDBToolsRefusal(w, r, refused)
 		return
@@ -728,6 +740,7 @@ func (p *Panel) serveDBToolsEnter(w http.ResponseWriter, r *http.Request) {
 		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
 		return
 	}
+	recordToolsDoorUse(admitted)
 	value, err := p.dbTools.openSession(dbToolSession{
 		panelSessionHash: pass.sessionHash, userID: pass.userID, tool: pass.tool, host: host,
 		client: dbToolsClientKey(r.RemoteAddr),
@@ -772,17 +785,23 @@ type dbToolsRefusal struct {
 	code   string
 }
 
-// admitDBToolsRequest runs the panel's admission (admitSessionCookie,
-// toolsDoor) for path, the tool's path. Headers it sets (cookie removals,
-// Cache-Control) stay on w; its answer is not sent: the refusal is returned.
-func (p *Panel) admitDBToolsRequest(w http.ResponseWriter, r *http.Request, cookie signinCookie, path string) (*http.Request, *dbToolsRefusal) {
+// admitDBToolsRequest runs the panel's admission (admitSessionCookie) for
+// path, the tool's path: with toolsDoorUse when the request is the person's
+// use (recorded only once every check passed), otherwise toolsDoor (never
+// use). Headers it sets (cookie removals, Cache-Control) stay on w; its
+// answer is not sent: the refusal is returned.
+func (p *Panel) admitDBToolsRequest(w http.ResponseWriter, r *http.Request, cookie signinCookie, path string, use bool) (*http.Request, *dbToolsRefusal) {
 	gated := r
 	if r.URL.Path != path {
 		gated = r.Clone(r.Context())
 		gated.URL.Path, gated.URL.RawPath = path, ""
 	}
+	door := toolsDoor
+	if use {
+		door = toolsDoorUse
+	}
 	capture := &dbToolsRefusalCapture{header: w.Header()}
-	admitted, ok := p.admitSessionCookie(capture, gated, cookie, toolsDoor)
+	admitted, ok := p.admitSessionCookie(capture, gated, cookie, door)
 	if ok {
 		return admitted, nil
 	}
@@ -839,86 +858,12 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonCrossSite)
 		return
 	}
-	values := nonEmpty(cookieValues(r, dbToolsCookieName))
-	switch {
-	case len(values) == 0:
-		p.serveDBToolsAnonymous(w, r, dbToolsReasonStart)
-		return
-	case len(values) > 1:
-		p.expireDBToolsCookie(w)
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonDuplicate)
-		return
-	}
-	value := values[0]
-	record, found := p.dbTools.session(value)
-	if !found {
-		p.expireDBToolsCookie(w)
-		p.serveDBToolsAnonymous(w, r, dbToolsReasonAgain)
-		return
-	}
-	host := dbToolsHostName(r.Host)
-	if host == "" || record.host != host {
-		setDBToolsOwnHeaders(w.Header())
-		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
-		return
-	}
-	if record.tool != tool {
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherTool)
-		return
-	}
-	idle := p.panelAccess(r.Context()).idle
-	if now.Sub(record.lastUse) > idle || now.Sub(record.created) >= dbToolsSessionLife {
-		p.dbTools.endSession(value)
-		p.expireDBToolsCookie(w)
-		writeDBToolsPage(w, r, http.StatusUnauthorized, dbToolsReasonAgain)
-		return
-	}
-	if dbToolsClientKey(r.RemoteAddr) != record.client {
-		// Kept for the browser that opened it; this request is refused.
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAddress)
-		return
-	}
-	cookie, ok, reason := p.dbToolsPanelCookie(r)
+	use := dbToolsRequestIsUse(r)
+	admitted, value, record, ok := p.admitDBToolsSession(w, r, tool, use, nil, now)
 	if !ok {
-		if reason == dbToolsReasonSignedOut {
-			p.dbTools.endSession(value)
-			p.dbTools.jars.endSession(record.panelSessionHash)
-			p.expireDBToolsCookie(w)
-		}
-		writeDBToolsPage(w, r, http.StatusUnauthorized, reason)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(dbToolsHash(cookie.token)), []byte(record.panelSessionHash)) != 1 {
-		// A tools cookie of another sign-in (planted, or left from one that
-		// ended): never used with this browser's session.
-		p.expireDBToolsCookie(w)
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
-		return
-	}
-	admitted, refused := p.admitDBToolsRequest(w, r, cookie, r.URL.Path)
-	if refused != nil {
-		if refused.sessionEnded() {
-			// The panel session is over: its tools session and its jars go.
-			p.dbTools.endSession(value)
-			p.dbTools.jars.endSession(record.panelSessionHash)
-			p.expireDBToolsCookie(w)
-		}
-		p.writeDBToolsRefusal(w, r, refused)
-		return
-	}
-	if caller := currentCaller(admitted); caller == nil || caller.ID != record.userID {
-		p.dbTools.endSession(value)
-		p.expireDBToolsCookie(w)
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
-		return
-	}
-	if installed, known := p.dbToolInstalled(r.Context(), tool, false); known && !installed {
-		p.dbTools.endTool(tool)
-		p.expireDBToolsCookie(w)
-		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
-		return
-	}
-	if dbToolsRequestIsUse(r) {
+	if use {
 		p.dbTools.touchSession(value, now)
 	}
 	p.sweepDBToolsJars(r.Context(), now, false)
@@ -929,6 +874,115 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 	})
 	// The tool's cookies: this panel session's jar of this tool.
 	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(admitted, dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
+}
+
+// admitDBToolsSession is the per-request admission of a tools session, shared
+// by a tool's requests and the door's activity report (dbtool_activity.go):
+// exactly one tools cookie naming a live record made under this host name
+// (for tool, or any tool when tool is ""), the tools session not idle nor
+// past its life, the client address of the redemption, exactly one panel
+// session cookie that is the record's, the full admission of that panel
+// session (with use recorded only after it all passed), the record's
+// account, the tool installed. limit, when set, is asked once the record is
+// known (the activity report's own rate). It writes every refusal itself and
+// answers ok false then; nothing of a refused request counts as use.
+func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool string, use bool, limit *rateLimiter, now time.Time) (*http.Request, string, dbToolSession, bool) {
+	values := nonEmpty(cookieValues(r, dbToolsCookieName))
+	switch {
+	case len(values) == 0:
+		p.serveDBToolsAnonymous(w, r, dbToolsReasonStart)
+		return nil, "", dbToolSession{}, false
+	case len(values) > 1:
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonDuplicate)
+		return nil, "", dbToolSession{}, false
+	}
+	value := values[0]
+	record, found := p.dbTools.session(value)
+	if !found {
+		p.expireDBToolsCookie(w)
+		p.serveDBToolsAnonymous(w, r, dbToolsReasonAgain)
+		return nil, "", dbToolSession{}, false
+	}
+	host := dbToolsHostName(r.Host)
+	if host == "" || record.host != host {
+		setDBToolsOwnHeaders(w.Header())
+		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
+		return nil, "", dbToolSession{}, false
+	}
+	if tool == "" {
+		tool = record.tool
+	}
+	if record.tool != tool {
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherTool)
+		return nil, "", dbToolSession{}, false
+	}
+	if limit != nil && !limit.allow(dbToolsHash(value)) {
+		w.Header().Set("Retry-After", "60")
+		writeDBToolsPage(w, r, http.StatusTooManyRequests, dbToolsReasonTooMany)
+		return nil, "", dbToolSession{}, false
+	}
+	idle := p.panelAccess(r.Context()).idle
+	if now.Sub(record.lastUse) > idle || now.Sub(record.created) >= dbToolsSessionLife {
+		p.dbTools.endSession(value)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusUnauthorized, dbToolsReasonAgain)
+		return nil, "", dbToolSession{}, false
+	}
+	if dbToolsClientKey(r.RemoteAddr) != record.client {
+		// Kept for the browser that opened it; this request is refused.
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAddress)
+		return nil, "", dbToolSession{}, false
+	}
+	cookie, ok, reason := p.dbToolsPanelCookie(r)
+	if !ok {
+		if reason == dbToolsReasonSignedOut {
+			p.dbTools.endSession(value)
+			p.dbTools.jars.endSession(record.panelSessionHash)
+			p.expireDBToolsCookie(w)
+		}
+		writeDBToolsPage(w, r, http.StatusUnauthorized, reason)
+		return nil, "", dbToolSession{}, false
+	}
+	if subtle.ConstantTimeCompare([]byte(dbToolsHash(cookie.token)), []byte(record.panelSessionHash)) != 1 {
+		// A tools cookie of another sign-in (planted, or left from one that
+		// ended): never used with this browser's session.
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
+		return nil, "", dbToolSession{}, false
+	}
+	// A tool's request is admitted under its own path; the activity report
+	// under its tool's path (the same gates: team members, licence).
+	gatedPath := r.URL.Path
+	if dbToolOfPath(gatedPath) != tool {
+		gatedPath = "/dbtool/" + tool + "/"
+	}
+	admitted, refused := p.admitDBToolsRequest(w, r, cookie, gatedPath, use)
+	if refused != nil {
+		if refused.sessionEnded() {
+			// The panel session is over: its tools session and its jars go.
+			p.dbTools.endSession(value)
+			p.dbTools.jars.endSession(record.panelSessionHash)
+			p.expireDBToolsCookie(w)
+		}
+		p.writeDBToolsRefusal(w, r, refused)
+		return nil, "", dbToolSession{}, false
+	}
+	if caller := currentCaller(admitted); caller == nil || caller.ID != record.userID {
+		p.dbTools.endSession(value)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAgain)
+		return nil, "", dbToolSession{}, false
+	}
+	if installed, known := p.dbToolInstalled(r.Context(), tool, false); known && !installed {
+		p.dbTools.endTool(tool)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
+		return nil, "", dbToolSession{}, false
+	}
+	// Every check passed: the panel session's use, when this is use.
+	recordToolsDoorUse(admitted)
+	return admitted, value, record, true
 }
 
 func (p *Panel) expireDBToolsCookie(w http.ResponseWriter) {

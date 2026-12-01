@@ -70,6 +70,9 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		// The tools' door is HTTPS only; the reverse proxy adds one
 		// X-Forwarded-For with the client's address after this.
 		req.Header.Set("X-Forwarded-Proto", "https")
+		// A document the door may add its activity tag to is asked for
+		// unencoded (slice C1, dbtool_activity.go).
+		dbToolsAskUnencoded(req)
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		cookies := filterToolResponseHeader(resp.Header)
@@ -77,7 +80,9 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		if key, ok := dbToolsJarOf(resp.Request); ok && jars != nil {
 			jars.store(key, cookies, resp.Request.URL.Path, time.Now())
 		}
-		return nil
+		// The door's activity script in a tool's document (slice C1); every
+		// other answer passes byte for byte.
+		return dbToolsInjectActivityTag(resp)
 	}
 	// The tools' local server does not answer: the door's page says so and
 	// who acts. The address of the request (its query) is never logged.
