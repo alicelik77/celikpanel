@@ -700,11 +700,16 @@ doğrudan açılmasını söyler.
   (bir `POST` ya da başka bir güvenli olmayan yöntem) ve aracın bir sayfasını kişinin kendi başlattığı
   bir sayfa geçişiyle açmak (`Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`; tarayıcı bunu yalnız
   kişinin bir pencerede ya da çerçevede başlattığı geçişte gönderir). Geri kalan her şey kabul edilir
-  ama oturumun boşta kalıp kapanmasını engellemez: phpMyAdmin'in sıradan bağlantı tıklamaları arka
-  planda yüklenir (sayfa geçişi değil, okumadır) ve kendiliğinden yenilenen ya da yoklayan bir araç
-  sayfası da sayılmaz; phpPgAdmin'de bir tıklama sayfasını aracın çerçevesinde bir geçiş olarak açar ve
-  sayılır. Yani phpMyAdmin'de panelin kendi sekmesine dokunmadan boşta kalma ayarından uzun süre yalnız
-  okuyan kişi oturumdan çıkarılır ve yeniden giriş yaptıktan sonra aracı yeniden açar. Aynı sitenin
+  ama boşta kalma saatini ilerletmez: bir araç sayfasının arka planda okunması (`GET`). Bu kural,
+  boşta kalma ayarının açık bir phpMyAdmin penceresine karşı işlemesini sağlamaz. phpMyAdmin
+  gösterdiği her sayfa için (gezinme ağacı, yapılandırması) ve kendiliğinden yenilenecek biçimde
+  ayarlanmış sayfalar için (süreç listesinin otomatik yenilemesi) kendi `POST` isteklerini gönderir ve
+  her biri kullanım sayılır: alpha.153'ün laboratuvar denetiminde (1 Aralık 2026) sıradan bir
+  phpMyAdmin bağlantısına her tıklama oturumun son kullanımını ilerletti ve otomatik yenilemede
+  bırakılan bir phpMyAdmin penceresi bir panel oturumunu boşta kalma ayarını geçtikten sonra da açık
+  tuttu. Panel, kişinin isteğini aracın kendi isteğinden ayırmaz; bir aracın penceresi açılışından 24
+  saat sonra kapanır. phpPgAdmin'de bir tıklama sayfasını aracın çerçevesinde bir geçiş olarak açar ve
+  sayılır. Aynı sitenin
   başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
   geçişi kabul edilir; yol temizliğinin değiştireceği ya da kodlanmış nokta, eğik çizgi veya ters eğik
   çizgi taşıyan bir yol, araca hiçbir şey ulaşmadan reddedilir (404).

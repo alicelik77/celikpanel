@@ -295,10 +295,18 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   (`reject_sender_login_mismatch` before any `permit`, and a
   `smtpd_sender_login_maps`; second fix round: a setting that is missing or
   cannot be read means no exception), no other
-  `master.cf` entry listens on 465 or 587, and every socket listening there
-  belongs to Postfix's master process (`cmd/agent/site_tasks_mail.go`). With
-  an owner's own entry or another program on those ports (an msmtpd, an
-  stunnel to a smarthost), or no submission service at all, the file has no
+  `master.cf` entry listens on 465 or 587, and every process holding a
+  socket that listens there is Postfix's own: its master process, or a
+  process that master started and that holds the same socket — the `smtpd`
+  of a submission service holds master's listening socket while it serves
+  a connection and for a while after (since alpha.153; before, a decision
+  taken at such a moment called Postfix itself another program)
+  (`cmd/agent/site_tasks_mail.go`). A process that ends while it is being
+  read is left out; a listening socket left without any holder, and a
+  process that cannot be read, count as another program.
+  With an owner's own entry or another program on those ports (an msmtpd,
+  an stunnel to a smarthost, a program named `smtpd` that master did not
+  start), or no submission service at all, the file has no
   exception, and the site's Overview card says that tasks and programs of
   sites cannot send mail through this server and why. The decision is made
   again at each Panel start and after the mail submission step, and a

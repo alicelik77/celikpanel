@@ -4,8 +4,10 @@
 
 **Bir güvenlik sürümü: veritabanı araçları, phpMyAdmin ve phpPgAdmin,
 panelden kendi pencerelerinde, panelin ana makine adının 1924 numaralı
-portunda açılır ve artık panelin kendi adresi altında sunulmaz.** Başka bir
-şey eklenmedi. Panelin veritabanı düzeni değişmez. **Kurulu panelleri yalnız
+portunda açılır ve artık panelin kendi adresi altında sunulmaz.** Yanında
+bir düzeltme gelir: panelin açılışı artık Postfix'in kendi hizmet
+süreçlerini 465 ve 587 numaralı portlarda başka bir program sanmaz. Başka
+bir şey eklenmedi. Panelin veritabanı düzeni değişmez. **Kurulu panelleri yalnız
 sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## alpha.152'den güncelleme
@@ -39,6 +41,21 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   tarayıcısına kendi girişini koyabiliyordu. Artık araçların kendi adresi
   var (panelin ana makine adı, 1924 numaralı port) ve giriş çerezleri
   panelde kalır; bkz. "Araçlar nasıl korunur".
+- **Panelin açılışı artık sitelerin bu sunucunun kendi posta gönderimine
+  giden yolunu yanlışlıkla kapatmaz.** alpha.150'den beri barındırılan
+  sitelerin görevleri ve programları, 465 ve 587 numaralı portlar
+  CelikPanel'in kendi Postfix hizmetleri olduğu sürece bu sunucunun o
+  portlarından posta gönderebilir; panel buna her açılışında karar verir.
+  Postfix'in orada bir bağlantıya hizmet verdiği âna denk gelen bir açılış
+  (bir güncellemenin yaptığı açılış da) Postfix'in kendi hizmet sürecini
+  başka bir program sanıyor ve iki portu sitelere kapatıyordu; sitelerin
+  görevleri ve programları bir sonraki panel açılışına kadar bu sunucu
+  üzerinden posta gönderemiyordu. Artık bir süreç, Postfix'in ana süreci
+  ya da ana sürecin aynı sokette başlattığı bir hizmet süreci ise
+  Postfix'in kendi süreci sayılır. Orada dinleyen başka her program iki
+  portu, eskisi gibi, sitelere kapatır. Bu durumda kalmış bir sunucu,
+  güncellenen panel açıldıktan yaklaşık üç dakika sonra kendiliğinden
+  düzelir.
 
 ## Güncellemeden önce: sunucu sahibinin bilmesi gerekenler
 
@@ -122,12 +139,30 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   duvarından bir kez içeri alabilir (CelikPanel'in kendi kurallarının tek
   bir güncellemesi; hiçbir şeyi yeniden başlatmaz) ve bunu tek bir ayara
   kaydeder.
+- **Güncellemeden sonraki ilk dakikalarda araçlar sunucunun dışından
+  açılmaz;** panel 1924 numaralı portu CelikPanel'in güvenlik duvarından
+  içeri alana kadar (laboratuvarda güncellenen panel açıldıktan sekiz dakika
+  sonra). O dakikalarda Aç boş bir pencere verir. Yöneticinin kutusu
+  CelikPanel'in güvenlik duvarının portu henüz içeri almadığını söyler;
+  müşterinin ya da bayinin kutusu ise 1924 numaralı portun yanıt vermediğini
+  söyler ve neden olarak sunucunun önündeki bir güvenlik duvarını ya da
+  sertifikayı gösterir; o dakikalarda neden bu değildir.
+- **Güncellenen panel açıldıktan yaklaşık üç dakika sonra** panel,
+  alpha.150'den beri her açılışta olduğu gibi, barındırılan sitelerin bu
+  sunucunun kendi 465 ve 587 numaralı portlarına ulaşıp ulaşamayacağına
+  yeniden karar verir. Önceki bir açılışın onları yanlışlıkla kapattığı
+  yerde portlar yeniden açılır: yalnız CelikPanel'in sitelerin giden
+  postası için kendi kuralı değişir; hiçbir şey yeniden başlatılmaz.
 - **Güncellenen panel açıldıktan yaklaşık beş dakika sonra** panel,
   alpha.150'den beri her güncellemeden sonra olduğu gibi, hâlâ sınırlarının
   dışında olan sitelere bir kez daha bakar; sınırlarının içindeki bir siteye
   dokunulmaz (bkz. alpha.151 sürüm notları).
 - **Araç, eskisi gibi, veritabanının kendi kullanıcısını ve parolasını
-  ister;** yalnız kendi veritabanlarınızı görürsünüz.
+  ister.** phpMyAdmin yalnız o kullanıcının kullanabildiği veritabanlarını
+  gösterir. phpPgAdmin sunucudaki her veritabanını adı, sahibi ve boyutuyla
+  listeler; PostgreSQL bunları her veritabanı kullanıcısına böyle gösterir.
+  alpha.141'den beri oluşturulan bir veritabanı yalnız kendi
+  kullanıcılarından bağlantı kabul eder (bkz. alpha.141 sürüm notları).
 - **Aynı panel girişinde Aç'a yeniden basmak** aracı hâlâ girişli bulur: o
   panel girişi sürdükçe araç yeniden sormaz. Başka bir tarayıcıda ya da
   panele yeni bir girişten sonra araç yeniden sorar.
@@ -136,22 +171,23 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   parola değişikliği; "Farklı giriş yap" (yöneticinin açık araçları) ve
   "Hesabıma dön" ("Farklı giriş yap" içinde açılmış araçlar); panelin boşta
   kalma ayarı (sonraki maddeye bakın). Araç kaldırıldığında, panel yeniden
-  başladığında (sonraki bir güncellemede de), tarayıcı sunucuya başka bir
-  ağ adresinden ulaştığında ve açılışından 24 saat sonra da kapanır; hesap
+  başladığında (sonraki bir güncellemede de), tarayıcı sunucuya başka bir ağ
+  adresinden ulaştığında ve açılışından 24 saat sonra da kapanır; hesap
   askıdayken ya da lisans etkin değilken istekleri reddedilir. Pencerenin
-  bir sonraki tıklaması nedenini söyleyen kısa bir sayfa gösterir, örneğin
-  "Panele girişiniz sona erdi; araç da kapandı. Panele giriş yapın, sonra
-  aracı Veritabanları bölümünden yeniden açın." Sayfanın istediği yerde
-  giriş yaptıktan sonra Aç'a bir kez basmak yeter.
-- **Boşta kalma ayarı için neyin kullanım sayıldığı.** Bir araçta form ya
-  da sorgu göndermek ve aracın bir sayfasını kendiniz açmak panel
-  girişinizin kullanımı sayılır. Yalnız okumak sayılmaz: phpMyAdmin'in
-  sıradan bağlantı tıklamaları arka planda yüklenir ve sayılmaz;
-  phpPgAdmin'de bir tıklama ise aracın çerçevesinde bir sayfa açar ve
-  sayılır. Kendiliğinden yenilenen bir araç sayfası da sayılmaz. Bu yüzden
-  phpMyAdmin'de panelin kendi sekmesine dokunmadan boşta kalma ayarından
-  uzun süre yalnız okuyan bir kişinin panel girişi kapanır; giriş yaptıktan
-  sonra aracı yeniden açar.
+  bir sonraki tıklaması, aracın girişinin sona erdiğini ve nereden yeniden
+  açılacağını söyleyen kısa bir sayfa gösterir; örneğin bir parola
+  değişikliğinden sonra: "Panele girişiniz sona erdi; araç da kapandı.
+  Panele giriş yapın, sonra aracı Veritabanları bölümünden yeniden açın."
+  Sayfanın istediği yerde giriş yaptıktan sonra Aç'a bir kez basmak yeter.
+- **Boşta kalma ayarı için neyin kullanım sayıldığı.** Bir araçta çalışmak
+  panel girişinizin kullanımı sayılır: form ya da sorgu göndermek, aracın
+  bir sayfasını kendiniz açmak ve phpMyAdmin'in gösterdiği her sayfa için
+  kendisinin gönderdiği istekler. Kendiliğinden yenilenecek biçimde
+  ayarlanmış bir phpMyAdmin sayfası (örneğin otomatik yenilemesi açık süreç
+  listesi) bu istekleri göndermeyi sürdürür; bu yüzden o sayfa açık kaldıkça
+  boşta kalma ayarı o panel girişini kapatmaz. Bilgisayarın başından
+  ayrılırken aracın penceresini kapatın; bir aracın penceresi en geç
+  açılışından 24 saat sonra kapanır.
 - **1 MB'tan büyük dosyalar** Veritabanları sayfasında veritabanının
   panelin kendi **İçe aktar** düğmesiyle alınır; araçlar 1 MB'a kadar dosya
   alır ve kutu bunu söyler.
@@ -224,14 +260,18 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
   hiçbir şey dinlemez. Bu sürümün yazdığı ayarı yok sayar; bu sürüm geri
   geldiğinde ayarı yeniden okur, bu yüzden 1924'ü ikinci kez kendiliğinden
   açmaz. Bu sürümün bir araç penceresi çalışmaz olur; panelin kendi
-  sayfası çalışır.
+  sayfası çalışır. alpha.152, sitelerin 465 ve 587 numaralı portlara giden
+  yoluna kendi açılışında, kendi kuralıyla yeniden karar verir ve onu,
+  eskisi gibi, yanlışlıkla kapatabilir.
 
 ## Bilinen sınırlar
 
-- **Yalnız okumak panel girişini açık tutmaz.** phpMyAdmin'de panelin
-  kendi sekmesine dokunmadan panelin boşta kalma ayarından uzun süre yalnız
-  okuyan bir kişinin panel girişi kapanır; giriş yaptıktan sonra aracı
-  yeniden açar.
+- **Açık bir phpMyAdmin penceresi panel girişini boşta kalma ayarından uzun
+  süre açık tutabilir.** phpMyAdmin gösterdiği her sayfa için ve
+  kendiliğinden yenilenecek biçimde ayarlanmış sayfalar için kendi
+  isteklerini gönderir; panel bunları kullanım sayar. Böyle bir pencere açık
+  kalıp istek göndermeyi sürdürdükçe boşta kalma ayarı o panel girişini
+  kapatmaz; pencerenin kendisi açılışından 24 saat sonra kapanır.
 - **Panelin 1924 numaralı porttaki sertifikasını kabul etmemiş bir
   tarayıcı** aracın penceresinde kendi sertifika uyarısını gösterir ve
   kutunun denetimi portun yanıt vermediğini söyler. Kutunun verdiği
@@ -241,8 +281,21 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
   panelin açıldığı anda (ya da Tekrar dene anında) çalışmıyorsa görülemez:
   panel o zaman portu araçlar için alır ve o program panel çalıştıkça o
   portu dinleyemez. Böyle bir program başka bir port kullanmalıdır.
-- **1 MB'tan büyük dosyalar** phpMyAdmin'den içe aktarılamaz; panelin
-  kendi İçe aktar düğmesini kullanın.
+- **1 MB'tan büyük dosyalar** phpMyAdmin'den içe aktarılamaz; panelin kendi
+  İçe aktar düğmesini kullanın. phpMyAdmin'in kendi sayfası daha büyük bir
+  sınır yazar; oraya gönderilen 1 MB'tan büyük bir dosya web sunucusunun düz
+  "413 Request Entity Too Large" sayfasıyla yanıtlanır.
+- **Bir tarayıcıda aynı anda tek araç.** Öbür aracı açmak ilk aracın
+  penceresini kapatır; o pencere bir sonraki tıklamasında bunu söyler.
+- **Panelden çıkıştan, "Farklı giriş yap"tan ya da "Hesabıma dön"den sonra**
+  kapanan aracın sayfası gerçekleşen nedeni değil üç olası nedeni sayar
+  (giriş boşta kaldı, panel yeniden başladı ya da pencere başka bir girişe
+  ait). Yapmanızı söylediği şey doğrudur: aracı Veritabanları bölümünden
+  yeniden açın.
+- **phpPgAdmin'in sayfası tarayıcıda kendine ait küçük bir çerez tutar:**
+  ağacının hangi dallarının açık olduğu. İçinde giriş bilgisi yoktur.
+  Tarayıcı onu, o ana makine adının her çerezi gibi panele ve panelin ana
+  makine adındaki web sitelerine gönderir; hiçbir araca ulaşmaz.
 - **Bir aracın penceresi yalnız açıldığı ağ adresinden çalışır:** ağ
   değişince (başka bir Wi-Fi, bir mobil bağlantı, bir VPN) Aç'a yeniden
   basın.
@@ -252,6 +305,14 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
   Panel hesap başına en çok on, toplamda 1000 araç girişi saklar; bunun
   ötesinde en uzun süredir kullanılmayan bırakılır ve onun aracı girişi
   yeniden sorar.
+- **phpPgAdmin sunucudaki her veritabanını** ona giriş yapan her
+  veritabanı kullanıcısına adı, sahibi ve boyutuyla listeler; PostgreSQL de
+  böyle yapar. Yalnız o kullanıcının bağlanabildiği veritabanlarını açar.
+- **Postfix'in kendisinin durduğu ya da yeniden başladığı âna denk gelen
+  bir panel açılışı** 465 ve 587 numaralı portlarda CelikPanel'in kendi
+  Postfix'ini bulamaz ve onları bir sonraki panel açılışına kadar sitelere
+  kapalı tutar; panel, sitelerin bu sunucu üzerinden posta gönderemediğini
+  ve nedenini ekranlarında söyler.
 - alpha.152'nin açık listesi, bu sürümün kapatmadığı yerde açık kalır
   ([alpha.152 sürüm notları](RELEASE-NOTES-v0.1.0-alpha.152.tr.md)).
   Veritabanı araçlarının panelin kendi adresi altında sunulduğunu söyleyen
@@ -259,7 +320,84 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
 
 ## Laboratuvarda denenenler
 
-**AÇIK** (laboratuvardan sonra doldurulacak).
+Laboratuvar denetimi bitti: iki deneme sunucusunda, bir Debian 13 ve bir
+Ubuntu 24.04 sunucusunda, iki tur. 30 Kasım 2026'daki ilk tur iki kusurda
+durdu: Debian 13'te phpMyAdmin'e kimse giriş yapamıyordu (araçların çerez
+deposu, phpMyAdmin 5.2.2'nin `__Secure-` önekiyle adlandırdığı çerezleri
+atıyordu) ve panelin bir açılışı 465 ve 587 numaralı portları sitelere
+kapatmıştı. İkisi de düzeltildi; 1 Aralık 2026'da yaklaşık 01:35 ile 03:41
+UTC arasındaki ikinci tur düzeltilmiş sürümü denedi. İki sunucu da alpha.152
+ile, bir yönetici, bir bayi ve bir müşteri giriş yapmışken başladı ve
+panelin kendi güncelleme sayfasından güncellendi. Tarayıcı Chromium'du.
+Aşağıdaki sayılar ikinci turda ölçülenlerdir; laboratuvarın karşılaştıkları
+"Bilinen sınırlar"dadır.
+
+- **Güncelleme** paneli Debian 13'te düğmeye basıldıktan 69 saniye, Ubuntu
+  24.04'te 87 saniye sonra geri getirdi ve her iki sayfa da bittiğini
+  kendiliğinden söyledi. Kimsenin girişi kapanmadı. Dışarıdan bir okuyucu
+  her sunucunun bir sitesini birkaç saniyede bir sordu: 105 tur, kayıp yanıt
+  yok. Web sunucusu, PHP, sitelerin programları, MariaDB ve PostgreSQL
+  süreçlerini ve başlama zamanlarını korudu. Bu sürümün iki derlemesi
+  arasındaki ikinci güncelleme de kendiliğinden bitti ve kimsenin girişini
+  kapatmadı.
+- **İlk turun durduğu üç giriş:** bir müşteri Debian 13'te ve Ubuntu
+  24.04'te phpMyAdmin'e, Debian 13'te phpPgAdmin'e giriş yaptı ve her
+  birinde sorgu çalıştırdı.
+- **Kapıdan geçen araçlar:** bir müşteri, bir bayi ve yönetici Debian 13'te
+  iki araçta da gezindi, seçti, değiştirdi, oluşturup sildi, dışa ve (1
+  MB'ın altında) içe aktardı; Ubuntu 24.04'te bir müşteri ve yönetici
+  phpMyAdmin'de, Türkçe olarak da. Tarayıcının konsolu engellenen içerik
+  göstermedi.
+- **Araçların çerezleri panelde kaldı:** kapının yaklaşık 1.400 yanıtının
+  hiçbiri bir aracın çerezini taşımadı. Tarayıcıda panelin çerezi, kapının
+  çerezi ve phpPgAdmin'in kendi sayfasının yazdığı tek çerez vardı ("Bilinen
+  sınırlar"a bakın).
+- **Güvenlik duvarı adımı:** 1924 numaralı port ilk dakikalarda içeri
+  alınmadı; iki sunucuda da panel açıldıktan sekiz dakika sonra
+  kendiliğinden, bir kez içeri alındı. CelikPanel'in güvenlik duvarı
+  öncekinden yalnız bu portla ayrılıyordu ve ikinci güncellemeden sonra
+  aynıydı. Port elle yeniden kapatılıp panel yeniden başlatıldığında kapalı
+  kaldı; Şu anki sorunlar satırı **Portu aç** düğmesiyle göründü ve tek
+  basış portu açtı. 1924'te başka bir program varken panel bunu söyledi,
+  komutu yazdı ve **1924'ü kapat** düğmesini sundu. Port tarayıcının önünde
+  kapalıyken kutu portun yanıt vermediğini söyledi ve bir kez açılacak
+  adresi verdi.
+- **Bir aracın penceresini kapatanlar:** panelden çıkış, parola değişikliği,
+  "Farklı giriş yap" ve "Hesabıma dön", panelin yeniden başlaması ve aracın
+  kaldırılması aracı bir sonraki tıklamasında kapattı. Aynı girişte Aç'a
+  yeniden basmak aracı hâlâ girişli buldu; başka bir tarayıcıya giriş
+  soruldu.
+- **Boşta kalma ayarı:** birkaç dakikada bir sorgu çalıştıran bir bayi
+  girişli kaldı. Bir müşterinin phpMyAdmin'in sıradan bağlantılarına her
+  tıklaması kullanım sayıldı; phpMyAdmin'in süreç listesini otomatik
+  yenilemede bırakan bir yönetici de boşta kalma ayarını geçtikten sonra
+  girişli kaldı; "Bilinen sınırlar"a bakın.
+- **Kapıda reddedilenler:** ikinci kez, bir dakikadan sonra ya da başka bir
+  tarayıcıda kullanılan bir geçiş; başka bir ağ adresinden gelen iki çerez;
+  başka bir hesabın çerezleri; başka bir web sitesinden gelen istekler; bir
+  arka plan betiği; panelin ana makine adındaki bir web sitesinin araç için
+  koyduğu bir çerez (araca hiç ulaşmadı). Panelin ana makine adındaki bir
+  web sitesi, "Bu sürüm neye karşı korumaz" bölümünün söylediği gibi,
+  panelin ve kapının çerezlerini aldı ve yalnız panelin çereziyle, başka bir
+  makineden, kişinin araç girişini açtı.
+- **465 ve 587 numaralı portlar:** alpha.152'de kusur ilk denemede üretildi
+  ve bir sitenin her dakika çalışan görevinin beş gönderimi kayboldu. Bu
+  sürümde panel dört kez başlatıldı; ikisinde Postfix'in bir hizmet süreci
+  portta hizmet veriyordu ve panel her seferinde portların Postfix'in
+  kendisine ait olduğuna karar verdi: 76 gönderim, 76'sı ulaştı. Postfix'e
+  ait olmayan ve Postfix'in dinleme soketi verilen bir program bulundu; o
+  gidip panel yeniden başlayana kadar portlar sitelere kapatıldı.
+- **Başarısız olması sağlanan bir güncelleme** (Debian 13, alpha.152'den):
+  sunucu kendiliğinden alpha.152'ye döndü ve sayfa bunu söyledi; 1924
+  numaralı portu dinleyen bir şey yoktu, güvenlik duvarı değişmemişti ve bu
+  sürümün hiçbir ayarı yazılmamıştı.
+- **Laboratuvarda denenmeyenler:** 1924 numaralı portu zaten kullanan
+  barındırılan bir Node.js sitesi (bu iki sunucuda yok); panelin kendi
+  portunun 1924 yapılması; HTTPS olmadan sunulan bir panel; 1924 numaralı
+  porttaki sertifikayı kabul etmemiş bir tarayıcı; Ubuntu 24.04'te araçlarda
+  bir bayi; Ubuntu 24.04'te araç çerezi koyma; bir aracın başka bir sayfadan
+  çerçeve içine alınması (yalnız başlıklar); güncellemeden sonra web posta
+  ve kullanıcı kılavuzu pencereleri; Chromium dışındaki tarayıcılar.
 
 ## Kanıt
 
@@ -302,7 +440,15 @@ Bölümlere göre testler:
 - Araçların çerezleri: `TestDBToolsCookiesStayInThePanel`,
   `TestDBToolsCookieJarEndsWithThePanelSession`,
   `TestDBToolsCookieJarIsBounded`,
-  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`.
+  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`,
+  `TestDBToolsJarKeepsPrefixedToolCookies`,
+  `TestDBToolsJarKeepsEachPrefix`, `TestDBToolsJarNameRule`.
+- 465 ve 587 numaralı portlar (ajan):
+  `TestSubmissionPostfixChildIsPostfixsOwn`,
+  `TestSubmissionForeignHoldersStayTheOwners`,
+  `TestSubmissionHolderGoneBetweenReads`,
+  `TestSubmissionSocketWithoutHolderIsUnknown`,
+  `TestSubmissionHolderPins`, `TestProcStatCommPPID`.
 - Port ve açılış: `TestDBToolsListenerNeverStopsThePanel`,
   `TestDBToolsDoorNeverTakesASitesPort`,
   `TestDBToolsDoorNeverBindsOnAnUnreadSiteCheck`,
