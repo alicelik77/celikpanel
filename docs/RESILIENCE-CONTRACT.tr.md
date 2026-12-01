@@ -9002,7 +9002,7 @@ bağlantıyı tutar.
   `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalışması yok. **Hiçbir P0 maddesi kapanmaz.**
 
-### Dal sandbox/r3-0-php-readers (R3-0: panel ve Ajan PHP'si kendine ait bir PHP hizmetinde çalışan siteyi okur ve kabul eder; bu biçimi hiçbir şey yazmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
+### Dal sandbox/r3-0-php-readers (R3-0: panel ve Ajan PHP'si kendine ait bir PHP hizmetinde çalışan siteyi okur ve kabul eder; bu biçimi hiçbir şey yazmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 1 Aralık 2026)
 
 - **Neden burada.** Barındırılan PHP'nin yerel hizmet sahipliğini yalnız
   okunan tarafta değiştirir: R3 kulvarı her PHP sitesini dağıtımın ortak

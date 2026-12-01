@@ -9788,7 +9788,7 @@ until the backup reports ready.
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run. **No P0 item is closed.**
 
-### Branch sandbox/r3-0-php-readers (R3-0: the panel and the Agent read and accept a site whose PHP runs in a PHP service of its own; nothing writes that form; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
+### Branch sandbox/r3-0-php-readers (R3-0: the panel and the Agent read and accept a site whose PHP runs in a PHP service of its own; nothing writes that form; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-01)
 
 - **Why it is here.** It changes the native service ownership of hosted PHP
   only in what is read: the R3 lane will move each PHP site out of the
