@@ -9802,7 +9802,9 @@ until the backup reports ready.
   check accepts `/run/celikphp/<id>/php.sock` for that site's own number
   only. The pool page, the PHP settings screen, a plan's preview and the
   site configuration page read the site's own configuration's `[site<id>]`
-  section and offer no action on it. Every pool write for such a site (save,
+  section. The site configuration page offers no action on it but Check
+  again; the pool page and the PHP settings screen still show their
+  controls, and a save there is refused with the reason (below). Every pool write for such a site (save,
   settings, version switch, plan and disk re-render, take, recreate, apply,
   create, the security emergency's move) and its deletion are refused with
   `SITE_PHP_OWN_SERVICE` before anything is written, after one read of the

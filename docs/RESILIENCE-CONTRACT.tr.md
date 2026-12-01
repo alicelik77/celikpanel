@@ -9016,7 +9016,10 @@ bağlantıyı tutar.
   vhost denetimi `/run/celikphp/<kimlik>/php.sock` yolunu yalnız o sitenin
   kendi numarası için kabul eder. Havuz sayfası, PHP ayarları ekranı, planın
   önizlemesi ve site yapılandırması sayfası sitenin kendi yapılandırmasının
-  `[site<kimlik>]` bölümünü okur ve üzerinde hiçbir eylem sunmaz. Böyle bir
+  `[site<kimlik>]` bölümünü okur. Site yapılandırması sayfası onun üzerinde
+  Yeniden kontrol et dışında hiçbir eylem sunmaz; havuz sayfası ve PHP ayarları
+  ekranı denetimlerini göstermeye devam eder ve oradaki kayıt nedeniyle
+  birlikte reddedilir (aşağıda). Böyle bir
   site için her havuz yazımı (kaydet, ayarlar, sürüm değişikliği, planın ve
   diskin yeniden yazımı, al, yeniden oluştur, uygula, oluştur, güvenlik acil
   durumunun taşıması) ve sitenin silinmesi, Ajan'a o hizmetin birim dosyası

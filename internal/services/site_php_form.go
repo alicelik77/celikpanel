@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -223,15 +224,25 @@ func perSitePoolSection(content []byte, siteID int) ([]byte, error) {
 }
 
 // readPerSitePHPConfig reads the per-site configuration (never through a
-// link) and its pool section.
+// link) and its pool section. The size is bounded before anything is read
+// (fix round): a file larger than CelikPanel reads is refused from its size,
+// and no more than that bound is ever read.
 func readPerSitePHPConfig(siteID int) (whole, section []byte, err error) {
-	whole, err = readManagedConfig(PerSitePHPConfigPath(siteID))
+	whole, err = readManagedConfigUpTo(PerSitePHPConfigPath(siteID), maxManagedSiteFileBytes)
+	if errors.Is(err, errManagedConfigTooLarge) {
+		return nil, nil, fmt.Errorf("the PHP service configuration of site %d is larger than CelikPanel reads", siteID)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(whole) > maxManagedSiteFileBytes {
-		return nil, nil, fmt.Errorf("the PHP service configuration of site %d is larger than CelikPanel reads", siteID)
-	}
 	section, err = perSitePoolSection(whole, siteID)
 	return whole, section, err
+}
+
+// perSitePoolListensOnItsOwnSocket checks a per-site pool section as the pool
+// page's read does (GetPerSitePoolConfig): it must listen on the site's own
+// socket, and any identity it names must be valid.
+func perSitePoolListensOnItsOwnSocket(section []byte, siteID int) error {
+	_, err := parsePoolConfig(section, sitePoolName(siteID), PerSitePHPSocketPath(siteID), false)
+	return err
 }

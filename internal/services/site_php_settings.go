@@ -418,6 +418,11 @@ func (pm *PHPPoolManager) ReadSitePHPSettings(site transport.SitePHPSettingsSite
 		state.PoolState = inspected.state
 		if inspected.exists && inspected.content != nil {
 			section, err := perSitePoolSection(inspected.content, site.SiteID)
+			if err == nil {
+				// Fix round: the section listens on the site's own socket,
+				// as the pool page's read requires.
+				err = perSitePoolListensOnItsOwnSocket(section, site.SiteID)
+			}
 			if err != nil {
 				state.Error = boundedSiteFileDetail(err.Error())
 				return state

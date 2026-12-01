@@ -157,6 +157,14 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 	if units := emergencyPHPUnits(nil, "8.4"); strings.Join(units, ",") != "php8.4-fpm,celikphp-12" {
 		t.Fatalf("units of 8.4 = %v", units)
 	}
+	// Fix round (5b): spaces around "=" are read; the last ExecStart counts.
+	writePerSiteUnitFixture(t, dir, "celikphp-15.service", "/usr/sbin/php-fpm8.3 -F\nExecStart=\nExecStart = /usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/15.conf")
+	if got := perSitePHPUnitProgram(filepath.Join(dir, "celikphp-15.service")); got != "php-fpm8.4" {
+		t.Fatalf("program of a unit with spaces around = is %q", got)
+	}
+	if err := os.Remove(filepath.Join(dir, "celikphp-15.service")); err != nil {
+		t.Fatal(err)
+	}
 
 	// The lock stops the per-site service and masks only the shared one.
 	oldSystemctl, oldCandidates := emergencySystemctl, emergencyUnitCandidates

@@ -21,6 +21,17 @@ type managedConfigSnapshot struct {
 }
 
 func readManagedConfig(path string) (content []byte, returnErr error) {
+	return readManagedConfigUpTo(path, -1)
+}
+
+// errManagedConfigTooLarge: readManagedConfigUpTo found the file larger than
+// its bound; nothing beyond the bound was read.
+var errManagedConfigTooLarge = errors.New("managed configuration is larger than the bound")
+
+// readManagedConfigUpTo is readManagedConfig with a size bound (negative: no
+// bound, readManagedConfig's own behaviour): a file whose size is over limit
+// is refused before it is read, and at most limit+1 bytes are ever read.
+func readManagedConfigUpTo(path string, limit int64) (content []byte, returnErr error) {
 	expected, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -45,9 +56,19 @@ func readManagedConfig(path string) (content []byte, returnErr error) {
 	if !opened.Mode().IsRegular() || !os.SameFile(expected, opened) {
 		return nil, fmt.Errorf("managed configuration changed while it was being opened: %s", path)
 	}
-	content, err = io.ReadAll(file)
+	var reader io.Reader = file
+	if limit >= 0 {
+		if opened.Size() > limit {
+			return nil, fmt.Errorf("%w: %s", errManagedConfigTooLarge, path)
+		}
+		reader = io.LimitReader(file, limit+1)
+	}
+	content, err = io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read managed configuration %s: %w", path, err)
+	}
+	if limit >= 0 && int64(len(content)) > limit {
+		return nil, fmt.Errorf("%w: %s", errManagedConfigTooLarge, path)
 	}
 	return content, nil
 }

@@ -84,7 +84,18 @@ func perSitePHPUnitsOfVersion(version string) []string {
 }
 
 // perSitePHPUnitProgram is the base name of the program the unit file's last
-// ExecStart= line starts ("" when none can be read).
+// ExecStart line starts ("" when none can be read).
+//
+// The form later releases must write (fixed here, fix round 2 Dec 2026): in
+// /etc/systemd/system/celikphp-<id>.service, under [Service], exactly one
+// line `ExecStart=/usr/sbin/php-fpm<ver> -F -O -y /etc/celikpanel-php/<id>.conf`
+// (on a host with one unversioned PHP-FPM its program, /usr/bin/php-fpm),
+// with no spaces around "=", and no drop-in that sets ExecStart (drop-ins
+// are not read here). With that one line its first and last ExecStart are
+// the same. The reader is more tolerant than the form: spaces around "="
+// are accepted, systemd's prefixes (-@:+!) are skipped, and of several
+// ExecStart lines the last one counts (an empty `ExecStart=` resets the
+// list, as in systemd).
 func perSitePHPUnitProgram(path string) string {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
@@ -101,9 +112,8 @@ func perSitePHPUnitProgram(path string) string {
 	}
 	program := ""
 	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(line)
-		value, ok := strings.CutPrefix(line, "ExecStart=")
-		if !ok {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok || strings.TrimSpace(key) != "ExecStart" {
 			continue
 		}
 		fields := strings.Fields(value)

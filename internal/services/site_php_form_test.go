@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -235,5 +236,33 @@ func TestSitePHPSettingsOfAPerSiteSiteAreReadFromItsOwnConfiguration(t *testing.
 	}
 	if len(poolDirEntries(t, etc)) != 0 {
 		t.Fatal("a read wrote a pool file")
+	}
+	// Fix round (5c): a pool section that listens on another socket is not
+	// read as the site's, as on the pool page.
+	other := strings.Replace(perSiteFixtureText(12, transport.SitePHPSettings{MemoryMB: 256}, values),
+		"listen = "+PerSitePHPSocketPath(12), "listen = "+PerSitePHPSocketPath(13), 1)
+	writePerSiteFixture(t, dir, 12, other)
+	if state := NewPHPPoolManager().ReadSitePHPSettings(transport.SitePHPSettingsSite{SiteID: 12, Username: "example",
+		PHPVersion: "8.4", PHPForm: transport.SitePHPFormPerSite}); !strings.Contains(state.Error, "does not match managed socket") || state.Own.MemoryMB != 0 {
+		t.Fatalf("another socket read = %+v", state)
+	}
+}
+
+// Fix round (5c): the per-site configuration's size is bounded before it is
+// read; a larger file is refused from its size.
+func TestAnOversizedPerSiteConfigurationIsRefusedFromItsSize(t *testing.T) {
+	_, dir := perSiteTestRoots(t)
+	path := writePerSiteFixture(t, dir, 12, perSiteFixtureText(12, transport.SitePHPSettings{}, defaultPoolValues()))
+	if err := os.Truncate(path, maxManagedSiteFileBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewPHPPoolManager().GetPerSitePoolConfig(12); err == nil || !strings.Contains(err.Error(), "larger than CelikPanel reads") {
+		t.Fatalf("oversized: %v", err)
+	}
+	if _, err := readManagedConfigUpTo(path, 10); !errors.Is(err, errManagedConfigTooLarge) {
+		t.Fatalf("bound: %v", err)
+	}
+	if content, err := readManagedConfig(path); err != nil || len(content) != maxManagedSiteFileBytes+1 {
+		t.Fatalf("the unbounded read changed: %d %v", len(content), err)
 	}
 }
