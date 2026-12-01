@@ -19,7 +19,6 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/serviceapps"
-	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -202,14 +201,22 @@ func siteMoveRecordOfLaterPHP(journal *siteMoveJournal) bool {
 }
 
 // keepLaterPHPMoveRecord answers a recovery of such a record: the record
-// stays exactly as it is, and the site's card says its move is not known to
-// this release (Try again finds it again; nothing new is moved while it
-// stays).
+// stays exactly as it is, and its outcome carries its own reason
+// (transport.SiteMoveReasonLaterRelease, fix round): the site's card and
+// Problems now say that a newer release was moving the site's PHP, that this
+// release neither finishes nor undoes it and that installing the newer
+// release again finishes it, and offer no Try again (it could never settle
+// it here). No program of this release is named: none was moved. Nothing
+// new is moved while it stays.
 func keepLaterPHPMoveRecord(journal *siteMoveJournal) *siteMoveRecovered {
 	log.Printf("site slice: the record %s is a later CelikPanel release's move of site %d's PHP (record version %d); this release moves nothing of PHP, so the record is kept as it is", siteMoveJournalPath, journal.SiteID, journal.Version)
-	return recordSiteMoveRecovery(journal, map[string]string{
-		services.PerSitePHPUnit(journal.SiteID): transport.SiteMoveUnknown,
-	}, false)
+	record := transport.SiteSliceMoveRecovery{At: time.Now().UTC().Format(time.RFC3339), Units: map[string]string{}, Kept: true,
+		Reason: transport.SiteMoveReasonLaterRelease}
+	changeSiteMoveOutcomes(func(all map[string]transport.SiteSliceMoveRecovery) bool {
+		all[strconv.Itoa(journal.SiteID)] = record
+		return true
+	})
+	return &siteMoveRecovered{siteID: journal.SiteID, record: record}
 }
 
 // writePrivateFile writes a file of the Agent's private folder durably: a

@@ -1,0 +1,64 @@
+// R3-0 fix round (2 Dec 2026): what the screens say of a site whose PHP runs
+// in a PHP service of its own, which a newer CelikPanel release set up. The
+// refusals name the newer release and the owner's own way when it cannot be
+// installed (an administrator's words carry the real unit, its two files and
+// the commands); a newer release's unfinished move of the site's PHP is named
+// as what it is, with no Try again.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { enSitePHPOwnScreens } from '../src/i18n/screens/sitePHPOwn/en.ts';
+import { trSitePHPOwnScreens } from '../src/i18n/screens/sitePHPOwn/tr.ts';
+import { keptByLaterRelease, keptUnits } from '../src/lib/siteLimits.ts';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+test('the part has the same keys and placeholders in both languages and names no other product', () => {
+  assert.deepEqual(Object.keys(trSitePHPOwnScreens).sort(), Object.keys(enSitePHPOwnScreens).sort());
+  for (const [key, en] of Object.entries(enSitePHPOwnScreens)) {
+    const want = [...en.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).sort();
+    const got = [...trSitePHPOwnScreens[key].matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(got, want, `${key} keeps its placeholders`);
+    for (const text of [en, trSitePHPOwnScreens[key]]) {
+      assert.ok(!/cPanel|Plesk|aaPanel|DirectAdmin|<site n/.test(text), `${key}: ${text}`);
+    }
+  }
+});
+
+test('the refusals name the newer release and the owner\'s way; only an administrator\'s carry the unit and the commands', () => {
+  for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
+    // Everyone's sentence has no value to fill and names no server internals.
+    assert.ok(!/\{|celikphp|systemctl|\/etc\//.test(words['err.SITE_PHP_OWN_SERVICE']));
+    for (const key of ['err.SITE_PHP_OWN_SERVICE.change', 'err.SITE_PHP_OWN_SERVICE.delete']) {
+      for (const value of ['{unit}', '{command}', '{unit_file}', '{config_file}']) assert.ok(words[key].includes(value), `${key} ${value}`);
+    }
+    assert.ok(!/\{/.test(words['err.SITE_PHP_OWN_SERVICE.gone']));
+  }
+  assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.change'], /daha yeni CelikPanel sürümü/);
+  assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.delete'], /daha yeni CelikPanel sürümü/);
+});
+
+test('a newer release\'s unfinished PHP move is its own line, with no program and no Try again', () => {
+  const later = { move_interrupted: { at: '2026-12-02T08:00:00Z', units: {}, kept: true, reason: 'later_release' } };
+  const ours = { move_interrupted: { at: '2026-12-02T08:00:00Z', units: { 'celikapp-3.service': 'unknown' }, kept: true } };
+  assert.equal(keptByLaterRelease(later), true);
+  assert.equal(keptByLaterRelease(ours), false);
+  assert.deepEqual(keptUnits(later), []);
+  assert.equal(keptUnits(ours).length, 1);
+
+  const card = read('../src/components/SiteLimitsCard.tsx');
+  const start = card.indexOf('{keptByLaterRelease(view) ? (');
+  const end = card.indexOf(') : view.move_interrupted?.kept ? (', start);
+  assert.ok(start > 0 && end > start, 'the card has its own branch for it, before the kept record\'s');
+  const branch = card.slice(start, end);
+  assert.ok(branch.includes("t('slim.kept.laterRelease')"));
+  assert.ok(!branch.includes('retry') && !branch.includes('pnow.retry') && !branch.includes('<Button'), 'no Try again');
+
+  const problems = read('../src/components/ProblemsNow.tsx');
+  assert.ok(problems.includes("problem.reason === 'later_release') return 'pnow.site_move_kept.body_later_release'"));
+  for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
+    for (const key of ['slim.kept.laterRelease', 'pnow.site_move_kept.body_later_release']) {
+      assert.ok(!/may be stopped|durmuş olabilir|Try again|Tekrar dene/.test(words[key]), `${key}: ${words[key]}`);
+    }
+  }
+});

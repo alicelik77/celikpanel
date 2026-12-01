@@ -253,13 +253,20 @@ func TestALaterReleasesPHPMoveRecordIsKeptAsItIs(t *testing.T) {
 		t.Fatal("the record was not recognised as a later release's PHP move")
 	}
 
+	// Fix round: its own reason, no program named (none of this release's
+	// was moved), and the status read carries the same to the card.
 	recovered := recoverSiteSliceMoveAtStart()
 	if recovered == nil || recovered.siteID != 12 || !recovered.record.Kept ||
-		recovered.record.Units["celikphp-12.service"] != transport.SiteMoveUnknown {
+		recovered.record.Reason != transport.SiteMoveReasonLaterRelease || len(recovered.record.Units) != 0 {
 		t.Fatalf("recovery at start = %+v", recovered)
 	}
-	if again := recoverSiteSliceMove(time.Now().Add(time.Minute), true); again == nil || !again.record.Kept {
+	if again := recoverSiteSliceMove(time.Now().Add(time.Minute), true); again == nil || !again.record.Kept ||
+		again.record.Reason != transport.SiteMoveReasonLaterRelease {
 		t.Fatalf("Try again = %+v", again)
+	}
+	read := resolveKeptSiteMove(journal, nil)["12"]
+	if !read.Kept || read.Reason != transport.SiteMoveReasonLaterRelease || len(read.Units) != 0 {
+		t.Fatalf("status read = %+v", read)
 	}
 	after, err := os.ReadFile(siteMoveJournalPath)
 	if err != nil || string(after) != string(raw) {

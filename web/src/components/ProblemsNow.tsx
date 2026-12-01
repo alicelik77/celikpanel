@@ -261,6 +261,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'webmail_cannot_send' && problem.subject === 'rewrite_failed') return 'pnow.webmail_cannot_send.body_rewrite_failed' as TranslationKey;
     // alpha.145: CelikPanel's text is named only when it lies beside the configuration.
     if (problem.kind === 'webmail_cannot_send' && !(problem.name ?? '').endsWith('.celikpanel-pending')) return 'pnow.webmail_cannot_send.body_no_text' as TranslationKey;
+    // R3-0 fix round: a newer release's unfinished move of a site's PHP, which this release neither finishes nor undoes.
+    if (problem.kind === 'site_move_kept' && problem.reason === 'later_release') return 'pnow.site_move_kept.body_later_release' as TranslationKey;
     // alpha.149 (lab D6): a program put back with its earlier file that does not run is named.
     if (problem.kind === 'site_move_kept' && problem.name) return 'pnow.site_move_kept.body_stopped' as TranslationKey;
     // alpha.150: a kept record of a site's scheduled tasks says how they run now, when the agent knows it.

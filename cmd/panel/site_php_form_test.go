@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -402,6 +403,37 @@ func TestAPerSitePHPSiteCountsAsAUserOfItsVersion(t *testing.T) {
 	count, lines, err := runtimeVersionBlockers(context.Background(), panel.db.GetDB(), "php-fpm", "8.2")
 	if err != nil || count != 1 || len(lines) == 0 {
 		t.Fatalf("users of 8.2: %d %v %v", count, lines, err)
+	}
+}
+
+// R3-0 fix round: a newer release's unfinished PHP move reaches the site's
+// card with its own reason and the Problems now line says it (reason
+// later_release), not that a program may be stopped.
+func TestALaterReleasesPHPMoveReachesTheCardAndProblemsWithItsReason(t *testing.T) {
+	f := newRightsFixture(t)
+	siteID := round2Site(t, f)
+	ctx := context.Background()
+	oldRead, oldNeeds, oldStart := readSiteSlicesCall, siteLimitReadNeedsAgent, startSiteLimitRead
+	t.Cleanup(func() { readSiteSlicesCall, siteLimitReadNeedsAgent, startSiteLimitRead = oldRead, oldNeeds, oldStart })
+	siteLimitReadNeedsAgent, startSiteLimitRead = false, func(func()) {}
+	reading := siteLimitsStatus(siteID, 0, 0)
+	reading.Sites[0].MoveInterrupted = &transport.SiteSliceMoveRecovery{At: "2026-12-02T08:00:00Z", Kept: true, Units: map[string]string{},
+		Reason: transport.SiteMoveReasonLaterRelease}
+	readSiteSlicesCall = func(p *Panel, ctx context.Context, req *transport.SiteSlicesStatusRequest) (transport.SiteSlicesStatusResponse, error) {
+		return reading, nil
+	}
+	view := round3Card(t, f, siteLimitsMux(f), authzMatrixAdminID)
+	if view.MoveInterrupted == nil || !view.MoveInterrupted.Kept || view.MoveInterrupted.Reason != transport.SiteMoveReasonLaterRelease || len(view.MoveInterrupted.Units) != 0 {
+		t.Fatalf("card %+v", view.MoveInterrupted)
+	}
+	var found []monitoringProblem
+	for _, p := range f.panel.siteLimitProblems(ctx, time.Now()) {
+		if p.Kind == "site_move_kept" {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 || found[0].Reason != transport.SiteMoveReasonLaterRelease || found[0].Name != "" || found[0].Action.Kind != "open" {
+		t.Fatalf("Problems now %+v", found)
 	}
 }
 
