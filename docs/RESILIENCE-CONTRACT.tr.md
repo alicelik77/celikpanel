@@ -9087,9 +9087,15 @@ bağlantıyı tutar.
   (`/etc/celikpanel/dbtools-upstream.key`), yan kapılar işinin bir alt adımını
   ve panelin kapısının içeri gönderdiğini ekler: barındırılan sitelerle
   sunucunun kendisi arasında bir erişim kapısıdır.
-- **Sözleşme.** Ajan anahtarı bir kez üretir (32 rastgele bayt, onaltılık;
-  0640 root:celikpanel; `cmd/agent/dbtools_upstream_key.go`); orada olup tam
-  böyle olmayan bir anahtar dosyası asla kullanılmaz ve kendiliğinden
+- **Sözleşme.** Ajan anahtarı üretir (32 rastgele bayt, onaltılık; 0640
+  root:celikpanel; `cmd/agent/dbtools_upstream_key.go`); bir anahtar yalnız
+  kendisi için yazıldığı anahtarlı biçim kadar yaşar: onu denetlemeyen bir
+  biçim (önceki bir biçim ya da hiç dosya olmaması) anahtarlı biçime her
+  geçtiğinde ve adım nginx anahtarlı biçimi yükledikten sonra önceki bir
+  biçimi geri koyduğunda (ve nginx önceki biçimi yeniden yüklediğinde) yeni
+  bir anahtar üretilir; yalnız yeniden yazılan anahtarlı bir biçim
+  anahtarını korur (ikinci düzeltme turu, 1. madde). Orada olup tam böyle
+  olmayan bir anahtar dosyası asla kullanılmaz ve kendiliğinden
   değiştirilmez. Araçların dosyasının anahtarlı biçimi (0600 root) anahtarı
   taşımayan her isteği sunucu düzeyinde, hiçbir konumdan önce (nginx'in
   rewrite aşaması) 403 ile geri çevirir; isteği PHP'ye veren her konum
@@ -9113,25 +9119,34 @@ bağlantıyı tutar.
   (ret metniyle anahtar denetimi, işaret, `fastcgi_pass` içeren her blokta
   boş parametre, yalnız root'un okuduğu bir dosya), anahtarı asla; dosya
   ancak nginx'in sözcük çözümleyicisi bu satırları sunucu düzeyinde canlı
-  bulursa ve dosya root'un ve 0600 ise sahibince anahtarlanmış sayılır
-  (2. madde). Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
+  bulursa ve dosya root'un ve 0600 ise (2. madde), denetimin `if` bloğunda
+  yalnız `return 403` satırı varsa, ondan önce sunucu düzeyinde bir
+  `include` yoksa, anahtar ve ret metni metni bitiren `\n` dışında ters
+  eğik çizgi taşımıyorsa ve dosyada `proxy_pass`, `grpc_pass`, `uwsgi_pass`
+  ya da `scgi_pass` yoksa (ikinci düzeltme turu, 3. madde) sahibince
+  anahtarlanmış sayılır. Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
   dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde). Bunlar ve
   alt adım aynı anda çalışamaz: hepsi sunucunun tek değişiklik kirası
   altındaki bir hizmet değişikliğinin adımlarıdır. Kapı
-  (`cmd/panel/dbtool_upstream_key.go`) `127.0.0.1:8306` üzerindeki
-  dinleyici root'un değilse hiçbir şey iletmez (çekirdeğin soket tablosu,
-  `internal/loopbackowner`, bir saniye tutulur; başka bir hesabın
-  dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını alır);
-  anahtarı yalnız araçların sunucusu bir isteği ret metniyle onun için
-  reddettikten sonra okur, bellekte tutar, bir sonraki retten sonra yeniden
-  okur ve gövdesiz bir isteği bir kez daha gönderir, anahtarlı biçimin
-  işaretini (`X-CelikPanel-Tools-Keyed`) taşımayan bir yanıttan sonra onu
-  göndermeyi bırakır (3. madde); başka her ret kapının kendi sayfasını
-  alır; her `X-CelikPanel-*` başlığı iki yönde de kaldırılır. Ajanın kendi
-  denetimi önce anahtarsız sorar ve anahtarı yalnız ret metninden sonra,
-  root'un dinleyicisine gönderir. Sınırları okuyan kodun kesinlikle
-  okuyamadığı bir yapılandırma dökümü (iki kez yazılmış bir ad, açık bir
-  bloğun içinde bir başlık satırı) değer konmuş sayılır (4. madde).
+  (`cmd/panel/dbtool_upstream_key.go`) `127.0.0.1:8306` adresine yalnız
+  oradaki dinleyici root'un olduğunda bağlanır: çekirdeğin soket tablosu
+  (`internal/loopbackowner`) her yeni bağlantıdan hemen önce aktarıcının
+  bağlantı kurma adımında okunur, hiçbir yanıt saklanmaz (ikinci düzeltme
+  turu, 2. madde; havuzdaki bir bağlantı yapıldığında denetlenmiştir ve bir
+  TCP bağlantısı öbür ucunu değiştiremez); başka bir hesabın dinleyicisi ya
+  da okunamayan bir tablo kapının kendi sayfasını alır. Anahtarı yalnız
+  araçların sunucusu bir isteği ret metniyle geri çevirdikten sonra gönderir
+  (anahtarı o zaman okur, bellekte tutar, bir sonraki retten sonra yeniden
+  okur ve gövdesiz bir isteği bir kez daha gönderir) ve yalnız anahtarlı
+  her isteğin yanıtı anahtarlı biçimin işaretini (`X-CelikPanel-Tools-Keyed`)
+  taşıdıkça (3. madde); başka her ret kapının kendi sayfasını alır; her
+  `X-CelikPanel-*` başlığı iki yönde de kaldırılır. Ajanın kendi denetimi
+  önce anahtarsız sorar ve anahtarı yalnız ret metninden sonra gönderir;
+  her isteği aynı biçimde denetlenen yeni bir bağlantıyla gider ve hiçbir
+  yönlendirmeyi izlemez. Sınırları okuyan kodun kesinlikle okuyamadığı bir
+  yapılandırma dökümü (iki kez yazılmış bir ad, okunamayan metin) ya da
+  herhangi bir dosyasının metni o dosyanın diskteki içeriği olmayan bir
+  döküm değer konmuş sayılır (4. madde; ikinci düzeltme turu, 4. madde).
 - **Ne yapar.** Bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev
   ya da başka herhangi bir yerel hesap `127.0.0.1:8306` adresine sorduğunda,
   araçların hiçbir PHP'si çalışmadan 403 alır. Araçlar kapıdan eskisi gibi
@@ -9147,9 +9162,21 @@ bağlantıyı tutar.
   eski bir açık kalır: araçların PHP-FPM soketleri web sunucusunun hesabınındır
   (kip 0660, `cmd/agent/php_tool_pool.go`); bu yüzden o hesabın bir süreci
   nginx'i aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. nginx
-  durmuşken başka bir hesap 8306'yı dinleyebilir, ama ne kapı ne Ajan ona
-  değeri olan bir şey gönderir (ilk düzeltme turundan önce kapı isteklerini
-  oraya iletirdi). Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
+  durmuşken başka bir hesap 8306'yı dinleyebilir; kapıdan ya da Ajandan
+  hiçbir şey almaz (ona hiçbir bağlantı yapılmaz; nginx durduğunda açık
+  olan bir bağlantı nginx'indir ve onunla birlikte kapanır; geriye kalan,
+  çekirdeğin tablosunun okunduğu an ile bağlanılan an arasıdır). İlk
+  düzeltme turundan önce kapı isteklerini oraya iletirdi; ikinciden önce
+  nginx durduktan sonraki bir saniyeye kadar. Daha eski bir kalıntı
+  kalır: nginx durmuşken sunucudaki başka bir hesap araçların yerel
+  portunu alabilir ve nginx o program durdurulana kadar başlayamaz
+  (panelin dinleyici sayfası ve Ajanın denetimi portu adlandırır).
+  Anahtarlı biçim geri alındığında, kapının önceki biçimin ilk yanıtı
+  gelmeden gönderdiği istekler (çoğunlukla bir tane) anahtarı o biçimin
+  PHP'sine götürür: adımın geri koymasından sonra o anahtar değiştirilmiştir;
+  sahibin kendi değiştirmesinden sonra ise artık hiçbir şeyin denetlemediği
+  anahtar dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini
+  üretene kadar. Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
   kişinin geçerli oturumlarıyla kapıdan geçer. Web postasının yerel soketi
   değişmez.
 - **Şema / sürüm geçişi.** Panelin veritabanında yok. Sunucuda: anahtar
@@ -9164,7 +9191,7 @@ bağlantıyı tutar.
   yükler. Tek eylem: `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir,
   sonra aracın PHP sürümü Yönet penceresinde yeniden seçilir (önceki sürüm
   kendi biçimini yazar). Geride kalan anahtar dosyası zararsızdır; bu sürüm
-  bir sonraki başlangıcında o biçimi onunla yeniden anahtarlar. CelikPanel'i
+  bir sonraki başlangıcında o biçimi yeni bir anahtarla yeniden anahtarlar. CelikPanel'i
   kaldırmak CelikPanel'den hiçbir şeye ihtiyaç duymayan bir dosya bırakır:
   nginx başlar ve yerel adreste 403 verir.
 - **Kanıt.** `cmd/agent/dbtools_upstream_key_test.go`,

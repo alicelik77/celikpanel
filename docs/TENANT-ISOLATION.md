@@ -1166,12 +1166,17 @@ every account of the server: a hosted site's program, a PHP site or a
 scheduled task reached phpMyAdmin's and phpPgAdmin's sign-in pages with no
 panel sign-in, licence, suspension or limit in front. Now:
 
-- **A key only the panel holds.** The Agent makes it once (32 random bytes)
+- **A key only the panel holds.** The Agent makes it (32 random bytes)
   in `/etc/celikpanel/dbtools-upstream.key`, mode 0640, owner root, group
-  `celikpanel`: root and the panel read it, no site account does. A key file
-  that is there and not exactly so (another mode, owner or group, empty,
-  not a key) is never used and never replaced by itself; Problems now tells
-  the server owner to delete it, and Try again makes a new one.
+  `celikpanel`: root and the panel read it, no site account does. A key
+  lives only as long as the keyed form it was written for: a new key is
+  made whenever a file that does not ask for one (an earlier form, or no
+  file) becomes the keyed form, and again when the side doors step puts an
+  earlier form back after nginx had loaded the keyed one; a keyed form that
+  is only rewritten (a tool installed, removed or moved) keeps its key. A
+  key file that is there and not exactly so (another mode, owner or group,
+  empty, not a key) is never used and never replaced by itself; Problems
+  now tells the server owner to delete it, and Try again makes a new one.
 - **The tools' server asks for it first.** Once the side doors step has
   run after a panel start (three minutes on, when the server is quiet,
   never inside an update), CelikPanel's own form of
@@ -1188,22 +1193,35 @@ panel sign-in, licence, suspension or limit in front. Now:
   location that hands a request to PHP sets that parameter empty, and nginx
   then leaves the header out. Every answer of the keyed form, its 403 too,
   carries the mark `X-CelikPanel-Tools-Keyed`.
-- **The panel's door sends it, and only to the server's own nginx.** Before
-  it forwards any request to `127.0.0.1:8306` the door reads the kernel's
-  table of listening sockets: the listener there must be root's (nginx
-  opens its listening sockets as root). Another account's listener, or a
-  table that cannot be read, gets the door's own page and nothing is
-  forwarded: no request, no cookie, no sign-in, no key; nothing listening
-  gets the "tool down" page. The door reads the key after the tools' server
-  first asked for it with its refusal text, keeps it in memory and reads it
-  again at the next refusal; it stops sending it as soon as an answer comes
-  without the mark. It removes every `X-CelikPanel-*` header a browser sends
-  (also with `_` for `-`) and nothing of it, the mark included, goes
-  outward. A refusal it cannot answer with the key gets the door's own
-  page: the tools' server and the panel do not agree yet, and the
-  administrator reads Problems now. The Agent's own check of the tools asks
-  without the key first, sends it only after the refusal text and only to a
-  root listener, and stops after an answer without the mark.
+- **The panel's door sends it, and only to the server's own nginx.**
+  Immediately before every new connection to `127.0.0.1:8306` the door
+  reads the kernel's table of listening sockets, with no answer kept: the
+  listener there must be root's (nginx opens its listening sockets as
+  root). A request goes on such a new connection or on one kept open from
+  an earlier request, which was checked the same way when it was made (a
+  TCP connection cannot change the program at its other end). Another
+  account's listener, or a table that cannot be read, gets the door's own
+  page and nothing is sent: no connection, no request, no cookie, no
+  sign-in, no key; nothing listening gets the "tool down" page. The door
+  sends the key only after the tools' server refused a request with its
+  refusal text (it then reads the key from its file, keeps it in memory and
+  reads it again at the next refusal), and only while each answer to a
+  request with the key carries the mark; an answer without the mark stops
+  it, and a server that marks its answers but never refuses never receives
+  it. It removes every `X-CelikPanel-*` header a browser sends (also with
+  `_` for `-`) and nothing of it, the mark included, goes outward. A refusal
+  it cannot answer with the key gets the door's own page: the tools' server
+  and the panel do not agree yet, and the administrator reads Problems now.
+  The Agent's own check of the tools asks without the key first and sends
+  it only after the refusal text; each of its requests, with the key or
+  without, goes on a new connection checked the same way, and it never
+  follows a redirect. When the keyed form is taken back, the door's
+  requests sent before the earlier form's first answer came back (usually
+  one) still carry the key to that form's PHP: after the step's own
+  put-back that key has just been replaced and opens nothing; when the
+  server owner replaces the keyed file with one that does not check the
+  key, it is the key file's key, which nothing checks any more, until the
+  next keying makes a new one.
 - **The server owner's file stays the owner's.** A tools' file changed
   outside CelikPanel is never rewritten; Problems now names the exact lines
   to add (the key is read from its file, never shown): the key check with
@@ -1211,14 +1229,20 @@ panel sign-in, licence, suspension or limit in front. Now:
   parameter in every block that has a `fastcgi_pass`, and a root-only file.
   The file counts as keyed by its owner only when those lines are live
   nginx configuration at the server level (not in a comment, not inside a
-  location) and the file is root's and 0600; otherwise the line stays and
-  names what is missing. When nginx refuses its configuration for another
-  file's reason, nothing is changed and nginx's first line is quoted.
+  location), the check's `if` block holds nothing but its `return 403`, no
+  `include` stands at the server level before it, the key and the refusal
+  text are written without a backslash (but the text's closing `\n`), the
+  file has no `proxy_pass`, `grpc_pass`, `uwsgi_pass` or `scgi_pass`, and
+  the file is root's and 0600; otherwise the line stays and names what is
+  missing. When nginx refuses its configuration for another file's reason,
+  nothing is changed and nginx's first line is quoted.
 - **Uploads and time.** The keyed form lets phpMyAdmin take files up to
   8 MiB and wait 300 seconds for PHP, only where the server's owner set no
   such value at nginx's http level (where one is set, it keeps applying;
-  a configuration dump CelikPanel cannot read with certainty, an owner's
-  comment shaped like the dump's own file header included, counts as set).
+  a configuration dump CelikPanel cannot read with certainty counts as set,
+  and so does a dump in which the text of any file is not that file's
+  content on disk, which is what an owner's comment shaped like the dump's
+  own file header produces).
   PHP's own limits, set by the PHP version's `php.ini`, are not changed.
 
 What a local account can still do: ask `127.0.0.1:8306` and get 403 before
@@ -1234,11 +1258,19 @@ TLS keys every worker holds; the side doors step turns the distribution's
 own PHP pool of that account off where nothing uses it. The panel's own
 port only redirects `/dbtool/` to the Databases page; webmail's local
 server does not serve the tools. If nginx stops, any account can still
-listen on 8306 in its place, but since this slice's first fix round it
-receives nothing: neither the door nor the Agent's check sends anything
-but a request without the key to a listener that is not root's, and the
-door not even that (before, such a listener received the door's requests
-with the tools' cookies of open windows). One older gap this slice does not
+listen on 8306 in its place, but it receives nothing from the panel or the
+Agent: each new connection is checked immediately before it is made and
+none is made to a listener that is not root's, and a connection already
+open when nginx stops belongs to nginx and dies with it (before the first
+fix round such a listener received the door's requests with the tools'
+cookies of open windows; before the second, for up to a second after nginx
+stopped). What remains is the moment between reading the kernel's table
+and making the connection, in which nginx would have to stop and the other
+program take the port. One older residual this slice does not close: while
+nginx is stopped, another account on the server can take the tools' local
+port, and nginx then cannot start until that program is stopped (the
+panel's page for a listener that is not the server's own and the Agent's
+check name the port). Another older gap this slice does not
 close: the tools' PHP-FPM sockets belong to the web server's account (mode
 0660, `listen.owner` and `listen.group` in `cmd/agent/php_tool_pool.go`),
 so a process running as that account can talk FastCGI to the tools' PHP

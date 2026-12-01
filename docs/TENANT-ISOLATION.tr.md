@@ -964,10 +964,16 @@ PHP sitesi ya da zamanlanmış bir görev, önünde panel girişi, lisans, askı
 da sınır olmadan phpMyAdmin'in ve phpPgAdmin'in giriş sayfalarına
 ulaşıyordu. Artık:
 
-- **Yalnız panelin tuttuğu bir anahtar.** Ajan onu bir kez üretir (32
-  rastgele bayt) ve `/etc/celikpanel/dbtools-upstream.key` dosyasına yazar;
-  kip 0640, sahip root, grup `celikpanel`: root ve panel okur, hiçbir site
-  hesabı okuyamaz. Orada olup tam böyle olmayan (başka kip, sahip ya da grup,
+- **Yalnız panelin tuttuğu bir anahtar.** Ajan onu üretir (32 rastgele
+  bayt) ve `/etc/celikpanel/dbtools-upstream.key` dosyasına yazar; kip
+  0640, sahip root, grup `celikpanel`: root ve panel okur, hiçbir site
+  hesabı okuyamaz. Bir anahtar yalnız kendisi için yazıldığı anahtarlı
+  biçim kadar yaşar: anahtar istemeyen bir dosya (önceki bir biçim ya da
+  hiç dosya olmaması) anahtarlı biçime her geçtiğinde yeni bir anahtar
+  üretilir; yan kapılar adımı nginx anahtarlı biçimi yükledikten sonra
+  önceki bir biçimi geri koyduğunda da yeniden üretilir; yalnız yeniden
+  yazılan anahtarlı bir biçim (bir araç kurulur, kaldırılır ya da taşınır)
+  anahtarını korur. Orada olup tam böyle olmayan (başka kip, sahip ya da grup,
   boş, anahtar değil) bir anahtar dosyası asla kullanılmaz ve kendiliğinden
   değiştirilmez; Şu anki sorunlar sunucu sahibine onu silmesini söyler,
   Tekrar dene yenisini üretir.
@@ -988,22 +994,35 @@ ulaşıyordu. Artık:
   göndermez. Anahtarlı biçimin her yanıtı, 403'ü de, `X-CelikPanel-Tools-Keyed`
   işaretini taşır.
 - **Panelin kapısı onu yalnız sunucunun kendi nginx'ine gönderir.** Kapı
-  `127.0.0.1:8306` adresine herhangi bir isteği iletmeden önce çekirdeğin
-  dinleyen soketler tablosunu okur: oradaki dinleyici root'un olmalıdır
-  (nginx dinleyen soketlerini root olarak açar). Başka bir hesabın
-  dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını alır ve
-  hiçbir şey iletilmez: ne istek, ne çerez, ne giriş, ne anahtar; hiçbir
-  şey dinlemiyorsa "araç yanıt vermiyor" sayfası gelir. Kapı anahtarı
-  araçların sunucusu onu ret metniyle ilk istediğinde okur, bellekte tutar
-  ve bir sonraki retten sonra yeniden okur; işareti taşımayan bir yanıt
-  gelir gelmez onu göndermeyi bırakır. Bir tarayıcının gönderdiği her
-  `X-CelikPanel-*` başlığını (`-` yerine `_` ile olanı da) kaldırır ve
-  dışarıya ondan, işaret de dahil, hiçbir şey gitmez. Anahtarla
-  yanıtlayamadığı bir ret kapının kendi sayfasını alır: araçların sunucusu
-  ile panel henüz anlaşmıyor, yönetici Şu anki sorunlar'ı okur. Ajanın
-  araçları kendi denetimi önce anahtarsız sorar, anahtarı yalnız ret
-  metninden sonra ve yalnız root'un dinleyicisine gönderir, işaretsiz bir
-  yanıttan sonra bırakır.
+  `127.0.0.1:8306` adresine her yeni bağlantıdan hemen önce çekirdeğin
+  dinleyen soketler tablosunu okur, hiçbir yanıtı saklamaz: oradaki
+  dinleyici root'un olmalıdır (nginx dinleyen soketlerini root olarak
+  açar). Bir istek ya böyle yeni bir bağlantıyla ya da önceki bir istekten
+  açık kalmış, yapıldığında aynı biçimde denetlenmiş bir bağlantıyla gider
+  (bir TCP bağlantısı öbür ucundaki programı değiştiremez). Başka bir
+  hesabın dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını
+  alır ve hiçbir şey gönderilmez: ne bağlantı, ne istek, ne çerez, ne
+  giriş, ne anahtar; hiçbir şey dinlemiyorsa "araç yanıt vermiyor" sayfası
+  gelir. Kapı anahtarı yalnız araçların sunucusu bir isteği ret metniyle
+  geri çevirdikten sonra gönderir (anahtarı o zaman dosyasından okur,
+  bellekte tutar ve bir sonraki retten sonra yeniden okur) ve yalnız
+  anahtarlı her isteğin yanıtı işareti taşıdıkça; işaretsiz bir yanıt onu
+  durdurur, yanıtlarını işaretleyip hiç geri çevirmeyen bir sunucu ise onu
+  hiç almaz. Bir tarayıcının gönderdiği her `X-CelikPanel-*` başlığını (`-`
+  yerine `_` ile olanı da) kaldırır ve dışarıya ondan, işaret de dahil,
+  hiçbir şey gitmez. Anahtarla yanıtlayamadığı bir ret kapının kendi
+  sayfasını alır: araçların sunucusu ile panel henüz anlaşmıyor, yönetici
+  Şu anki sorunlar'ı okur. Ajanın araçları kendi denetimi önce anahtarsız
+  sorar ve anahtarı yalnız ret metninden sonra gönderir; anahtarlı ya da
+  anahtarsız her isteği aynı biçimde denetlenen yeni bir bağlantıyla gider
+  ve hiçbir yönlendirmeyi izlemez. Anahtarlı biçim geri alındığında,
+  kapının önceki biçimin ilk yanıtı gelmeden gönderdiği istekler (çoğunlukla
+  bir tane) anahtarı yine o biçimin PHP'sine götürür: adımın kendi geri
+  koymasından sonra o anahtar az önce değiştirilmiştir ve hiçbir şey açmaz;
+  sunucu sahibi anahtarlı dosyayı anahtarı denetlemeyen bir dosyayla
+  değiştirdiğinde ise o anahtar, artık hiçbir şeyin denetlemediği anahtar
+  dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini üretene
+  kadar.
 - **Sunucu sahibinin dosyası sahibinin kalır.** CelikPanel dışında
   değiştirilmiş bir araç dosyası asla yeniden yazılmaz; Şu anki sorunlar
   eklenecek satırları tam olarak söyler (anahtar kendi dosyasından okunur,
@@ -1011,16 +1030,21 @@ ulaşıyordu. Artık:
   denetimi, işaret, `fastcgi_pass` içeren her blokta boş parametre ve
   yalnız root'un okuduğu bir dosya. Dosya ancak bu satırlar sunucu
   düzeyinde canlı nginx yapılandırmasıysa (yorumda değil, bir konumun
-  içinde değil) ve dosya root'un ve 0600 ise sahibince anahtarlanmış
-  sayılır; değilse satır kalır ve eksik olanı söyler. nginx yapılandırmasını
+  içinde değil), denetimin `if` bloğunda `return 403` satırından başka bir
+  şey yoksa, ondan önce sunucu düzeyinde bir `include` yoksa, anahtar ve ret
+  metni ters eğik çizgisiz yazılmışsa (metni bitiren `\n` dışında),
+  dosyada `proxy_pass`, `grpc_pass`, `uwsgi_pass` ya da `scgi_pass` yoksa
+  ve dosya root'un ve 0600 ise sahibince anahtarlanmış sayılır; değilse
+  satır kalır ve eksik olanı söyler. nginx yapılandırmasını
   başka bir dosyanın nedeniyle reddettiğinde hiçbir şey değişmez ve
   nginx'in ilk satırı aktarılır.
 - **Yüklemeler ve süre.** Anahtarlı biçim phpMyAdmin'in 8 MiB'a kadar dosya
   almasına ve PHP'yi 300 saniye beklemesine izin verir; yalnız sunucu sahibi
   nginx'in http düzeyinde böyle bir değer koymadıysa (koyduysa o geçerli
-  kalır; CelikPanel'in kesinlikle okuyamadığı bir yapılandırma dökümü,
-  dökümün kendi dosya başlığı biçiminde bir sahip yorumu da dahil, değer
-  konmuş sayılır). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
+  kalır; CelikPanel'in kesinlikle okuyamadığı bir yapılandırma dökümü değer
+  konmuş sayılır, herhangi bir dosyasının metni o dosyanın diskteki içeriği
+  olmayan bir döküm de; dökümün kendi dosya başlığı biçimindeki bir sahip
+  yorumu tam bunu doğurur). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
   değiştirilmez.
 
 Yerel bir hesabın hâlâ yapabildiği: `127.0.0.1:8306` adresine sormak ve
@@ -1037,11 +1061,19 @@ TLS anahtarlarını okuyabileceği gibi; yan kapılar adımı dağıtımın o he
 çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Panelin kendi
 portu `/dbtool/` isteğini yalnız Veritabanları sayfasına yönlendirir; web
 postasının yerel sunucusu araçları sunmaz. nginx durursa herhangi bir hesap
-onun yerine yine 8306'yı dinleyebilir, ama bu dilimin ilk düzeltme
-turundan beri hiçbir şey almaz: ne kapı ne Ajanın denetimi root'un olmayan
-bir dinleyiciye anahtarsız bir istekten başka bir şey gönderir, kapı onu
-bile göndermez (önceden böyle bir dinleyici kapının isteklerini açık
-pencerelerin araç çerezleriyle alırdı). Bu dilimin kapatmadığı daha eski
+onun yerine yine 8306'yı dinleyebilir, ama panelden ya da Ajandan hiçbir şey
+almaz: her yeni bağlantı yapılmadan hemen önce denetlenir ve root'un olmayan
+bir dinleyiciye hiçbir bağlantı yapılmaz; nginx durduğunda açık olan bir
+bağlantı nginx'indir ve onunla birlikte kapanır (ilk düzeltme turundan önce
+böyle bir dinleyici kapının isteklerini açık pencerelerin araç çerezleriyle
+alırdı; ikinciden önce nginx durduktan sonraki bir saniyeye kadar). Geriye
+kalan, çekirdeğin tablosunun okunduğu an ile bağlantının yapıldığı an
+arasıdır; o arada nginx'in durması ve öbür programın portu alması
+gerekir. Bu dilimin kapatmadığı daha eski bir kalıntı: nginx durmuşken
+sunucudaki başka bir hesap araçların yerel portunu alabilir ve nginx o
+program durdurulana kadar başlayamaz (panelin, sunucunun kendisinin olmayan
+bir dinleyici için gösterdiği sayfa ve Ajanın denetimi portu adlandırır).
+Bu dilimin kapatmadığı daha eski başka
 bir açık: araçların PHP-FPM soketleri web sunucusunun hesabınındır (kip
 0660, `cmd/agent/php_tool_pool.go` içindeki `listen.owner` ve
 `listen.group`); bu yüzden o hesapla çalışan bir süreç, nginx'i ve anahtar

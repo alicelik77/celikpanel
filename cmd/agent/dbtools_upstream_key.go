@@ -28,7 +28,7 @@ import (
 // site's program, a PHP site, a scheduled task reached the tools' own sign-in
 // pages with no panel sign-in, licence, suspension or limit in front. Now:
 //
-//   - The Agent makes a key once: 32 random bytes, written as 64 hexadecimal
+//   - The Agent makes a key: 32 random bytes, written as 64 hexadecimal
 //     characters to /etc/celikpanel/dbtools-upstream.key, mode 0640, owner
 //     root, group celikpanel (the panel's own group; the panel's unit runs
 //     as celikpanel:celikpanel and already reads agent.token, 0640, in the
@@ -64,10 +64,11 @@ import (
 //     an RPC answer or evidence: every text that could carry nginx's own
 //     words about the file passes redactDBToolsKey.
 //
-// Veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar: anahtar bir
-// kez üretilir (0640 root:celikpanel), araçların dosyası 0600 root olur ve
-// anahtarı taşımayan her isteği konum aranmadan 403 ile geri çevirir; PHP
-// anahtarı hiç almaz; anahtar hiçbir günlüğe, hataya ya da yanıta girmez.
+// Veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar: anahtar
+// (0640 root:celikpanel) yalnız kendisi için yazıldığı anahtarlı biçim kadar
+// yaşar, araçların dosyası 0600 root olur ve anahtarı taşımayan her isteği
+// konum aranmadan 403 ile geri çevirir; anahtarlı biçimin PHP'si anahtarı
+// hiç almaz; anahtar hiçbir günlüğe, hataya ya da yanıta girmez.
 
 const (
 	// dbToolsKeyHeader is the header the panel's door and the Agent's own
