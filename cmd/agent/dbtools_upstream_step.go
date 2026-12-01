@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -263,8 +264,14 @@ func dbToolsKeyBadDetail(keyErr error, content string) string {
 // return, rewrite, break or set there, the key check with the key file's
 // key whose block returns 403 with the refusal text the panel's door and the
 // Agent's check wait for; every block with a fastcgi_pass blanks the key's
-// parameter; and the file is a plain file, 0600, root's. The key itself is
-// never named; the owner reads it from the key file.
+// parameter; and the file is a plain file, 0600, root's. Second fix round,
+// point 3: that if block holds exactly one statement, the return; no include
+// stands at the server's level before it; the file has no proxy_pass,
+// grpc_pass, uwsgi_pass or scgi_pass (they would hand the header on); and
+// the key and the refusal text are written without a backslash (other than
+// the text's closing "\n"), which this reader and nginx may read
+// differently. The key itself is never named; the owner reads it from the
+// key file.
 func dbToolsOwnerFileRow(row *transport.SideDoorsDBToolsServer, file mailFileSnapshot, key string, keyErr error, owner int) *transport.SideDoorsDBToolsServer {
 	var lacks []string
 	if keyErr != nil {
@@ -293,7 +300,7 @@ func dbToolsOwnerCheckLines() string {
 // which lines it lacks; keyKnown is false when the key file cannot be used
 // (the check is then said as missing without comparing a key).
 func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
-	checkLine := fmt.Sprintf("the lines %s at the level of each server block, before any other if, return, rewrite, break or set there", dbToolsOwnerCheckLines())
+	checkLine := fmt.Sprintf("the lines %s at the level of each server block, before any other if, return, rewrite, break or set there, with nothing else in that if block", dbToolsOwnerCheckLines())
 	blankLine := fmt.Sprintf(`the line fastcgi_param %s ""; in every block that has a fastcgi_pass`, dbToolsKeyParam)
 	statements, ok := nginxStatements(phpToolDBToolsConfPath, content)
 	if !ok {
@@ -303,10 +310,16 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 	servers := map[int]bool{}      // server block → keyed
 	firstRewrite := map[int]bool{} // server block → a rewrite directive seen
 	checks := map[int]int{}        // key check's block → its server block
+	inCheck := map[int]int{}       // key check's block → statements in it
+	refuses := map[int]bool{}      // key check's block → its return 403 with the refusal text
 	blanked := map[int]bool{}      // blocks that blank the key's parameter
 	var passes []int               // the blocks of the fastcgi_pass lines
 	headers := map[int]bool{}      // blocks with an add_header of their own
 	marked := map[int]bool{}       // blocks whose add_header lines carry the mark
+	// Second fix round, point 3: what makes the file not keyed for certain.
+	includeFirst := map[int]bool{} // server block → an include at its level before the key check
+	var forwards []string          // proxy_pass, grpc_pass, uwsgi_pass, scgi_pass lines
+	escaped := false               // the key check's key or refusal text written with a backslash
 	for _, s := range statements {
 		depth := len(s.blocks)
 		if s.words[0] == "add_header" && depth > 0 {
@@ -316,23 +329,58 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 				marked[block] = true
 			}
 		}
+		// Any statement inside a key check's if block counts: only its one
+		// return may stand there (a break or a rewrite ... last before it
+		// would end the block without the 403).
+		if depth >= 2 && s.blocks[0] == "server" && s.blocks[1] == "if" {
+			if _, isCheck := checks[s.scope[1]]; isCheck {
+				inCheck[s.scope[1]]++
+			}
+		}
+		switch s.words[0] {
+		case "proxy_pass", "grpc_pass", "uwsgi_pass", "scgi_pass":
+			forwards = append(forwards, s.words[0])
+		}
 		switch {
 		case s.words[0] == "server" && depth == 0 && s.opens != 0:
 			servers[s.opens] = false
+		case depth == 1 && s.blocks[0] == "server" && s.words[0] == "include":
+			// What an include at the server level holds is not read here; it
+			// could run before the key check.
+			if !firstRewrite[s.scope[0]] {
+				includeFirst[s.scope[0]] = true
+			}
 		case depth == 1 && s.blocks[0] == "server" && dbToolsRewriteDirective(s.words[0]):
 			server := s.scope[0]
 			if !firstRewrite[server] && s.words[0] == "if" && s.opens != 0 && keyKnown && dbToolsKeyCondition(s.words[1:], key) {
-				checks[s.opens] = server
+				if dbToolsRawEscaped(s.raw, false) {
+					escaped = true
+				} else {
+					checks[s.opens] = server
+				}
 			}
 			firstRewrite[server] = true
 		case depth == 2 && s.blocks[0] == "server" && s.blocks[1] == "if" && s.words[0] == "return":
-			if server, isCheck := checks[s.scope[1]]; isCheck && len(s.words) == 3 && s.words[1] == "403" && strings.TrimSpace(s.words[2]) == dbToolsKeyRefusedText {
-				servers[server] = true
+			if _, isCheck := checks[s.scope[1]]; isCheck && len(s.words) == 3 && s.words[1] == "403" && strings.TrimSpace(s.words[2]) == dbToolsKeyRefusedText {
+				if dbToolsRawEscaped(s.raw[2:], true) {
+					escaped = true
+				} else {
+					refuses[s.scope[1]] = true
+				}
 			}
 		case s.words[0] == "fastcgi_param" && len(s.words) == 3 && s.words[1] == dbToolsKeyParam && s.words[2] == "" && depth > 0:
 			blanked[s.scope[depth-1]] = true
 		case s.words[0] == "fastcgi_pass" && depth > 0:
 			passes = append(passes, s.scope[depth-1])
+		}
+	}
+	includeBefore := false
+	for check, server := range checks {
+		if includeFirst[server] {
+			includeBefore = true
+		}
+		if inCheck[check] == 1 && refuses[check] && !includeFirst[server] {
+			servers[server] = true
 		}
 	}
 	keyed := len(servers) > 0
@@ -341,6 +389,15 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 	}
 	if !keyed {
 		lacks = append(lacks, checkLine)
+	}
+	if includeBefore {
+		lacks = append(lacks, "no include at the level of a server block before the key check (CelikPanel does not read what it includes, which nginx would run first)")
+	}
+	if escaped {
+		lacks = append(lacks, "the key check's key and refusal text written without a backslash (CelikPanel cannot read such text for certain as nginx does)")
+	}
+	if len(forwards) > 0 {
+		lacks = append(lacks, fmt.Sprintf("no proxy_pass, grpc_pass, uwsgi_pass or scgi_pass in the file (it has %s, which would hand the key header on)", strings.Join(dbToolsUnique(forwards), ", ")))
 	}
 	// The mark (first fix round, point 3): at the level of every server
 	// block, and beside any add_header of a block below it (nginx inherits
@@ -367,6 +424,33 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 		}
 	}
 	return lacks
+}
+
+// dbToolsRawEscaped: a backslash in the words as written (second fix round,
+// point 3: nginx and this reader read some escapes differently, so such
+// text cannot be read for certain); refusal allows the one "\n" that ends
+// the refusal text.
+func dbToolsRawEscaped(raws []string, refusal bool) bool {
+	for _, raw := range raws {
+		if refusal {
+			raw = strings.TrimSuffix(raw, `\n`)
+		}
+		if strings.Contains(raw, `\`) {
+			return true
+		}
+	}
+	return false
+}
+
+// dbToolsUnique keeps the first of each name, in order.
+func dbToolsUnique(names []string) []string {
+	var out []string
+	for _, name := range names {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // dbToolsRewriteDirective: a directive of nginx's rewrite module, which runs

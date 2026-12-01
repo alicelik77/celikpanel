@@ -170,6 +170,18 @@ func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
 		// First fix round, point 3: the keyed form's mark.
 		"the mark missing":            {withCheck(strings.Replace(fullCheck, "    add_header X-CelikPanel-Tools-Keyed 1 always;\n", "", 1)), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
 		"a location's own add_header": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        add_header X-Frame-Options DENY;\n", 1), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
+		// Second fix round, point 3 (the review's cases): nginx would not
+		// refuse first, or the header would be handed on, or the text cannot
+		// be read for certain.
+		"an include before the check": {withCheck("    include /etc/nginx/snippets/tools-extra.conf;\n" + fullCheck), 0o600, "no include at the level of a server block before the key check"},
+		"a break inside the check":    {withCheck(strings.Replace(fullCheck, "{\n        return 403", "{\n        break;\n        return 403", 1)), 0o600, "with nothing else in that if block"},
+		"a rewrite last inside the check": {withCheck(strings.Replace(fullCheck, "{\n        return 403", "{\n        rewrite ^ /dbtool/phpmyadmin/ last;\n        return 403", 1)), 0o600,
+			"with nothing else in that if block"},
+		"a location with proxy_pass": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        proxy_pass http://127.0.0.1:9000;\n", 1), 0o600, "no proxy_pass, grpc_pass, uwsgi_pass or scgi_pass in the file (it has proxy_pass"},
+		"a grpc_pass and a uwsgi_pass": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        grpc_pass grpc://127.0.0.1:9001;\n        uwsgi_pass 127.0.0.1:9002;\n", 1), 0o600,
+			"(it has grpc_pass, uwsgi_pass"},
+		"a backslash in the key":          {withCheck(strings.Replace(fullCheck, made, made[:5]+`\`+made[5:], 1)), 0o600, "written without a backslash"},
+		"a backslash in the refusal text": {withCheck(strings.Replace(fullCheck, `refused\n`, `refuse\d\n`, 1)), 0o600, "written without a backslash"},
 	} {
 		host = testDBToolsHost(tc.content, tc.mode)
 		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
