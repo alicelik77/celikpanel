@@ -57,6 +57,9 @@ func newDBToolProxy(target *url.URL) http.Handler {
 // into that jar. Without a jar no cookie crosses either way.
 func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	// The documents whose first part the door reads at the same time
+	// (dbtool_activity.go, fix round 1 after the first review, point 2).
+	rewrites := make(chan struct{}, dbToolsRewritesMax)
 	director := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		director(req)
@@ -82,7 +85,7 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		}
 		// The door's activity script in a tool's document (slice C1); every
 		// other answer passes byte for byte.
-		return dbToolsInjectActivityTag(resp)
+		return dbToolsInjectActivityTag(resp, rewrites)
 	}
 	// The tools' local server does not answer: the door's page says so and
 	// who acts. The address of the request (its query) is never logged.

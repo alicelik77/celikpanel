@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // Slice C1, fix round 1 after the first review, point 1: the place of the
@@ -16,21 +17,33 @@ import (
 // tokenizer reads them, and no input makes the door panic. Test values only.
 
 // injectDoc passes doc through the door's rewrite of a tool's document and
-// returns what the browser receives.
+// returns what the browser receives. The tool's body arrives in one piece,
+// then again one byte at a time (the door reads its first part in as many
+// reads as it takes): both must give the same answer.
 func injectDoc(t *testing.T, doc []byte) []byte {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "https://"+doorHost+":1924/dbtool/phpmyadmin/index.php", nil)
-	request.Header.Set("Sec-Fetch-Dest", "document")
-	resp := &http.Response{StatusCode: http.StatusOK, Request: request, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
-		ContentLength: int64(len(doc)), Body: io.NopCloser(bytes.NewReader(doc))}
-	if err := dbToolsInjectActivityTag(resp); err != nil {
-		t.Fatalf("rewrite: %v", err)
+	var answers [2][]byte
+	for i, body := range []io.Reader{bytes.NewReader(doc), iotest.OneByteReader(bytes.NewReader(doc))} {
+		request := httptest.NewRequest(http.MethodGet, "https://"+doorHost+":1924/dbtool/phpmyadmin/index.php", nil)
+		request.Header.Set("Sec-Fetch-Dest", "document")
+		resp := &http.Response{StatusCode: http.StatusOK, Request: request, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			ContentLength: int64(len(doc)), Body: io.NopCloser(body)}
+		if err := dbToolsInjectActivityTag(resp, make(chan struct{}, 1)); err != nil {
+			t.Fatalf("rewrite: %v", err)
+		}
+		out, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if want := int64(len(out)); resp.ContentLength != want {
+			t.Fatalf("Content-Length %d for %d bytes", resp.ContentLength, want)
+		}
+		answers[i] = out
 	}
-	out, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read: %v", err)
+	if !bytes.Equal(answers[0], answers[1]) {
+		t.Fatalf("read in one piece and byte by byte, the answers differ (%d and %d bytes)", len(answers[0]), len(answers[1]))
 	}
-	return out
+	return answers[0]
 }
 
 // checkTagPlace: out is doc unchanged, or doc with the one tag at the start

@@ -338,12 +338,14 @@ func doorToolServer(t *testing.T, f *doorFixture, answer func(w http.ResponseWri
 var documentRequest = map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Accept-Encoding": "gzip, deflate, br"}
 
 // The tag goes into a tool's document once, before its </head>, with the
-// right Content-Length; every other answer passes byte for byte: 304, HEAD,
-// compressed, oversized, JSON, an HTML fragment without </head>, a document
-// fetched by a script, an error status.
+// right Content-Length (none when the tool sent none) and without the tool's
+// ETag, Last-Modified and Accept-Ranges; every other answer passes byte for
+// byte: 304, HEAD, compressed, a head that ends beyond the first part the
+// door reads, JSON, an HTML fragment without </head>, a document fetched by
+// a script, an error status.
 func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 	page := "<!doctype html><html><head><title>t</title><script>var s = '</head>';</script></head><body>x</body></html>"
-	big := "<html><head></head><body>" + strings.Repeat("y", dbToolsInjectMax) + "</body></html>"
+	beyond := "<html><head><title>" + strings.Repeat("y", dbToolsInjectPrefix) + "</title></head><body></body></html>"
 	var compressed bytes.Buffer
 	zw := gzip.NewWriter(&compressed)
 	_, _ = zw.Write([]byte(page))
@@ -367,7 +369,14 @@ func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 		if !current.chunked {
 			w.Header().Set("Content-Length", strconv.Itoa(len(current.body)))
 		}
+		w.Header().Set("ETag", `"tool-etag"`)
+		w.Header().Set("Last-Modified", "Tue, 01 Dec 2026 10:00:00 GMT")
+		w.Header().Set("Accept-Ranges", "bytes")
 		w.WriteHeader(current.status)
+		if current.chunked {
+			// No length known to the door: the answer is sent chunked.
+			w.(http.Flusher).Flush()
+		}
 		if r.Method != http.MethodHead && current.status != http.StatusNotModified {
 			_, _ = w.Write(current.body)
 		}
@@ -379,7 +388,7 @@ func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 	}
 
 	// Injected: exactly one tag, before the real </head> (not the one in the
-	// script), Content-Length corrected; chunked too.
+	// script), Content-Length corrected; chunked too (no length then).
 	for _, chunked := range []bool{false, true} {
 		current = answer{status: 200, ctype: "text/html; charset=utf-8", body: []byte(page), chunked: chunked}
 		recorder := get(http.MethodGet, documentRequest)
@@ -387,8 +396,17 @@ func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 		if recorder.Code != 200 || recorder.Body.String() != want || strings.Count(recorder.Body.String(), dbToolsActivityTag) != 1 {
 			t.Fatalf("document (chunked %v): %d %q", chunked, recorder.Code, recorder.Body.String())
 		}
-		if got := recorder.Header().Get("Content-Length"); got != strconv.Itoa(len(want)) {
-			t.Fatalf("Content-Length %q, want %d", got, len(want))
+		wantLength := strconv.Itoa(len(want))
+		if chunked {
+			wantLength = ""
+		}
+		if got := recorder.Header().Get("Content-Length"); got != wantLength {
+			t.Fatalf("Content-Length %q, want %q (chunked %v)", got, wantLength, chunked)
+		}
+		for _, name := range []string{"ETag", "Last-Modified", "Accept-Ranges"} {
+			if recorder.Header().Get(name) != "" {
+				t.Fatalf("a rewritten document keeps the tool's %s", name)
+			}
 		}
 	}
 	for _, dest := range []string{"frame", "iframe"} {
@@ -414,8 +432,8 @@ func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 		{"304", http.MethodGet, answer{status: 304, ctype: "text/html"}, documentRequest},
 		{"HEAD", http.MethodHead, answer{status: 200, ctype: "text/html", body: []byte(page)}, documentRequest},
 		{"compressed", http.MethodGet, answer{status: 200, ctype: "text/html", encoding: "gzip", body: compressed.Bytes()}, documentRequest},
-		{"oversized", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(big)}, documentRequest},
-		{"oversized chunked", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(big), chunked: true}, documentRequest},
+		{"head ends beyond the first part", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(beyond)}, documentRequest},
+		{"head ends beyond the first part, chunked", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(beyond), chunked: true}, documentRequest},
 		{"JSON", http.MethodGet, answer{status: 200, ctype: "application/json", body: []byte(`{"message":"<html><head></head></html>"}`)}, documentRequest},
 		{"fragment", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(`<div class="result">rows</div>`)}, documentRequest},
 		{"a document fetched by a script", http.MethodGet, answer{status: 200, ctype: "text/html", body: []byte(page)},
@@ -439,6 +457,9 @@ func TestDBToolsDoorAddsItsTagOnlyToToolDocuments(t *testing.T) {
 		}
 		if c.answer.encoding != "" && recorder.Header().Get("Content-Encoding") != c.answer.encoding {
 			t.Fatalf("%s: Content-Encoding %q", c.name, recorder.Header().Get("Content-Encoding"))
+		}
+		if recorder.Header().Get("ETag") != `"tool-etag"` || recorder.Header().Get("Accept-Ranges") != "bytes" {
+			t.Fatalf("%s: the tool's ETag or Accept-Ranges changed", c.name)
 		}
 	}
 }
@@ -559,7 +580,7 @@ func TestDBToolsActivityTagIsAConstant(t *testing.T) {
 		request.Header.Set("User-Agent", "<script>alert(1)</script>")
 		resp := &http.Response{StatusCode: 200, Request: request, Header: http.Header{"Content-Type": {"text/html"}}, ContentLength: -1,
 			Body: io.NopCloser(strings.NewReader("<head></head>"))}
-		if err := dbToolsInjectActivityTag(resp); err != nil {
+		if err := dbToolsInjectActivityTag(resp, make(chan struct{}, 1)); err != nil {
 			t.Fatal(err)
 		}
 		body, _ := io.ReadAll(resp.Body)

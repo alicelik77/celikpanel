@@ -42,8 +42,11 @@ import (
 // The script reaches the tools' pages as ONE constant tag, inserted by the
 // door before the first </head> of a tool's HTML document
 // (dbToolsInjectActivityTag): only a 200 text/html answer to a document,
-// frame or iframe request, not encoded, below dbToolsInjectMax; everything
-// else passes byte for byte. So that those documents arrive unencoded the door
+// frame or iframe request, not encoded, whose head ends within its first
+// dbToolsInjectPrefix bytes, while fewer than dbToolsRewritesMax such
+// answers are being read; everything else passes byte for byte (that window
+// is counted less, never more). The door holds only that first part and
+// streams the rest untouched. So that those documents arrive unencoded the door
 // asks the tool for them with Accept-Encoding: identity. Nothing of a request
 // goes into the tag or the script; no inline code is added anywhere; the
 // tools' own policies (phpMyAdmin's script-src 'self', the door's default-src
@@ -61,9 +64,17 @@ const (
 	// a constant, never built from anything of a request.
 	dbToolsActivityTag = `<script src="/.celikpanel/activity.js" defer></script>`
 
-	// dbToolsInjectMax: a document larger than this is passed as it is
-	// (no tag: its window is counted less, never more).
-	dbToolsInjectMax = 4 << 20
+	// dbToolsInjectPrefix: the most of a tool's document the door reads
+	// before it decides (fix round 1 after the first review, point 2). The
+	// head of phpMyAdmin 5.2.2's page for a table is about 9.4 KiB (its
+	// templates with every script file Header.php and a table's page add),
+	// phpPgAdmin 7.14.7's frames about 1.1 KiB; a head that ends later gets
+	// no tag (its window counts less, never more).
+	dbToolsInjectPrefix = 256 << 10
+	// dbToolsRewritesMax: documents the door reads a first part of at the
+	// same time (at most 8 MiB in all); when that many are being read, the
+	// next one passes untouched.
+	dbToolsRewritesMax = 32
 )
 
 //go:embed dbtool_activity.js
@@ -169,16 +180,23 @@ func dbToolsAskUnencoded(r *http.Request) {
 }
 
 // dbToolsInjectActivityTag adds dbToolsActivityTag before the first </head>
-// of a tool's document and corrects Content-Length. It changes an answer
-// only when every condition holds: a request for a document
-// (dbToolsDocumentRequest; a form sent as a navigation included, not HEAD),
-// status 200, Content-Type text/html, no Content-Encoding (or identity), a
-// body of at most dbToolsInjectMax bytes, and a </head> end tag outside
-// scripts, styles, comments and attribute values (dbToolsHeadEnd). Otherwise
-// the answer goes on byte for byte, its body unread or given back whole. A
-// failed read of the tool's body is returned (the door's page then says the
-// tool did not answer).
-func dbToolsInjectActivityTag(resp *http.Response) error {
+// of a tool's document. It changes an answer only when every condition
+// holds: a request for a document (dbToolsDocumentRequest; a form sent as a
+// navigation included, not HEAD), status 200, Content-Type text/html, no
+// Content-Encoding (or identity), a free place among the dbToolsRewritesMax
+// answers being read (slots; taken without waiting), and a </head> end tag
+// within the first dbToolsInjectPrefix bytes (dbToolsHeadScan). The door
+// reads only until it knows (the head's end found, the scanner given up, the
+// first part full, or the end of the body), sends that part with the tag
+// when it was placed, and streams the rest of the tool's body untouched (fix
+// round 1 after the first review, point 2): it holds at most that part per
+// answer, without a copy, and lets it go with its place once the part has
+// been read on. Content-Length grows by the tag's length when the tool
+// announced one, and stays unknown otherwise; a rewritten answer loses ETag,
+// Last-Modified and Accept-Ranges (its bytes are no longer the tool's).
+// Otherwise the answer goes on byte for byte. A failed read of the tool's
+// body is returned (the door's page then says the tool did not answer).
+func dbToolsInjectActivityTag(resp *http.Response, slots chan struct{}) error {
 	if resp == nil || resp.Request == nil || resp.Body == nil || resp.Request.Method == http.MethodHead ||
 		resp.StatusCode != http.StatusOK || !dbToolsDocumentRequest(resp.Request) {
 		return nil
@@ -190,39 +208,112 @@ func dbToolsInjectActivityTag(resp *http.Response) error {
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil
 	}
-	if resp.ContentLength > dbToolsInjectMax {
+	select {
+	case slots <- struct{}{}:
+	default:
+		// As many documents as the door reads at once: this one passes
+		// untouched (no tag: its window counts less, never more).
 		return nil
 	}
+	var once sync.Once
+	release := func() { once.Do(func() { <-slots }) }
 	original := resp.Body
-	body, err := io.ReadAll(io.LimitReader(original, dbToolsInjectMax+1))
-	if err != nil {
-		return err
+	part := make([]byte, dbToolsInjectPrefix)
+	// The part is scanned at its first bytes, then after every further KiB,
+	// and at the end of the body or of the part: a tool's local server that
+	// sends its answer in very small reads costs the door no more than a
+	// few hundred scans of at most the part.
+	filled, scanned, at, idle := 0, 0, -1, 0
+	for {
+		n, err := original.Read(part[filled:])
+		filled += n
+		if n > 0 {
+			idle = 0
+		} else if err == nil {
+			if idle++; idle > 100 {
+				err = io.ErrNoProgress
+			}
+		}
+		if err != nil && err != io.EOF {
+			release()
+			return err
+		}
+		end := err == io.EOF || filled == len(part)
+		if filled > scanned && (end || scanned == 0 || filled-scanned >= 1<<10) {
+			scanned = filled
+			var final bool
+			if at, final = dbToolsHeadScan(part[:filled]); at >= 0 || final {
+				break
+			}
+		}
+		if end {
+			break
+		}
 	}
-	if len(body) > dbToolsInjectMax {
-		// Larger than announced (or not announced): passed on whole.
-		resp.Body = dbToolsBody{Reader: io.MultiReader(bytes.NewReader(body), original), Closer: original}
-		return nil
-	}
-	at := dbToolsHeadEnd(body)
+	body := &dbToolsPrefixedBody{rest: original, release: release}
 	if at < 0 {
-		resp.Body = dbToolsBody{Reader: bytes.NewReader(body), Closer: original}
+		body.parts = [][]byte{part[:filled]}
+		resp.Body = body
 		return nil
 	}
-	out := make([]byte, 0, len(body)+len(dbToolsActivityTag))
-	out = append(out, body[:at]...)
-	out = append(out, dbToolsActivityTag...)
-	out = append(out, body[at:]...)
-	resp.Body = dbToolsBody{Reader: bytes.NewReader(out), Closer: original}
-	resp.ContentLength = int64(len(out))
-	resp.Header.Set("Content-Length", strconv.Itoa(len(out)))
-	resp.TransferEncoding = nil
+	body.parts = [][]byte{part[:at], []byte(dbToolsActivityTag), part[at:filled]}
+	resp.Body = body
+	if resp.ContentLength >= 0 {
+		resp.ContentLength += int64(len(dbToolsActivityTag))
+		resp.Header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+	}
+	resp.Header.Del("ETag")
+	resp.Header.Del("Last-Modified")
+	resp.Header.Del("Accept-Ranges")
 	return nil
 }
 
-// dbToolsBody is a body read (in part) by the door, closed as the original.
-type dbToolsBody struct {
-	io.Reader
-	io.Closer
+// dbToolsPrefixedBody is a tool's body after the door read its first part:
+// that part (in pieces, the tag between them when it was placed), then the
+// rest of the tool's body as it comes. The first part and the rewrite's
+// place are let go as soon as the part has been read on, or at Close.
+type dbToolsPrefixedBody struct {
+	parts   [][]byte
+	rest    io.ReadCloser
+	release func()
+}
+
+func (b *dbToolsPrefixedBody) Read(p []byte) (int, error) {
+	for len(b.parts) > 0 {
+		if len(b.parts[0]) == 0 {
+			b.parts = b.parts[1:]
+			continue
+		}
+		n := copy(p, b.parts[0])
+		b.parts[0] = b.parts[0][n:]
+		return n, nil
+	}
+	b.letGo()
+	return b.rest.Read(p)
+}
+
+func (b *dbToolsPrefixedBody) Close() error {
+	b.letGo()
+	return b.rest.Close()
+}
+
+// letGo drops the first part and gives back its place.
+func (b *dbToolsPrefixedBody) letGo() {
+	b.parts = nil
+	if b.release != nil {
+		b.release()
+		b.release = nil
+	}
+}
+
+// held is how many bytes the body still holds before the rest of the
+// tool's body (the first part and the tag).
+func (b *dbToolsPrefixedBody) held() int {
+	held := 0
+	for _, part := range b.parts {
+		held += len(part)
+	}
+	return held
 }
 
 // dbToolsHeadEnd is the offset of the first </head> end tag of an HTML
