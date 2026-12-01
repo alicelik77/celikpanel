@@ -349,17 +349,19 @@ func (j *dbToolsJars) sessions() []string {
 
 // endDBToolsForSession ends what the door keeps for a panel session (its
 // tools sessions and its jars): at sign-out, at "Log in as" (the operator's
-// session) and at Return (the "Log in as" session).
-func (p *Panel) endDBToolsForSession(token string) {
+// session) and at Return (the "Log in as" session). cause is what each of
+// its windows then says (dbtool_ended.go).
+func (p *Panel) endDBToolsForSession(token string, cause dbToolsReason) {
 	if p == nil || token == "" {
 		return
 	}
 	hash := dbToolsHash(token)
 	p.dbTools.jars.endSession(hash)
+	now := time.Now()
 	p.dbTools.mu.Lock()
 	for key, kept := range p.dbTools.sessions {
 		if kept.panelSessionHash == hash {
-			delete(p.dbTools.sessions, key)
+			p.dbTools.endLocked(key, cause, now, 0)
 		}
 	}
 	p.dbTools.mu.Unlock()

@@ -102,7 +102,7 @@ func (p *Panel) mintDBToolPass(w http.ResponseWriter, r *http.Request, tool stri
 		return
 	}
 	if !installed {
-		p.dbTools.endTool(tool)
+		p.dbTools.endTool(tool, dbToolsReasonNotInstalled)
 		writeCodedError(w, http.StatusConflict, errCodeDBToolNotInstalled,
 			"This tool is not installed on this server. The server administrator installs it under Components; then press Open again.", "")
 		return

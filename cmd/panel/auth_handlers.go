@@ -155,7 +155,7 @@ func (p *Panel) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if token := currentSessionToken(r); token != "" {
 		deleteErr = p.sessions.Delete(r.Context(), token)
 		// The database tools' door keeps nothing of it (slice B1).
-		p.endDBToolsForSession(token)
+		p.endDBToolsForSession(token, dbToolsReasonEndedSignOut)
 	}
 	// Signing out of a "Log in as" session also ends the operator's own
 	// session kept in the return cookie, once it is proved to be that
