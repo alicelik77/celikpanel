@@ -902,7 +902,8 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 		p.dbTools.proxy = newDBToolProxyWithJars(&target, &p.dbTools.jars)
 	})
 	// The tool's cookies: this panel session's jar of this tool.
-	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(admitted, dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
+	// A body of unknown length is cut at the tools' limit (dbtool_upload.go).
+	p.dbTools.proxy.ServeHTTP(w, withDBToolsJar(limitDBToolsBody(w, admitted), dbToolsJarKey{session: record.panelSessionHash, tool: tool, account: record.userID}))
 }
 
 // admitDBToolsSession is the per-request admission of a tools session, shared
@@ -1031,6 +1032,12 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonNotInstalled)
 		return nil, "", dbToolSession{}, false
 	}
+	// Above what the tools take: the door's page, nothing forwarded, nothing
+	// recorded (dbtool_upload.go).
+	if dbToolsBodyTooLarge(r) {
+		writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
+		return nil, "", dbToolSession{}, false
+	}
 	// Every check passed: the panel session's use, when this is use.
 	recordToolsDoorUse(admitted)
 	return admitted, value, record, true
@@ -1104,6 +1111,7 @@ const (
 	dbToolsReasonUnknown      dbToolsReason = "unknown"
 	dbToolsReasonOtherSignin  dbToolsReason = "other_signin"
 	dbToolsReasonRemoving     dbToolsReason = "removing"
+	dbToolsReasonTooLarge     dbToolsReason = "too_large"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1198,6 +1206,10 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonRefused: {
 		"The panel refused this request for your sign-in, so it did not go to the tool. Open the panel: it says why and what to do.",
 		"Panel girişiniz için bu isteği reddetti; istek araca gitmedi. Paneli açın: nedenini ve ne yapılacağını orada söyler.",
+	},
+	dbToolsReasonTooLarge: {
+		"What this page sent is larger than the database tools take (1 MB), so it was not sent to the tool and nothing was imported or changed. Import a larger file with the panel’s own Import: Databases, the database, Import. It takes large files in parts.",
+		"Bu sayfanın gönderdiği veri veritabanı araçlarının aldığı boyuttan (1 MB) büyük; araca gönderilmedi ve hiçbir şey içe aktarılmadı ya da değişmedi. Daha büyük bir dosyayı panelin kendi İçe aktar düğmesiyle aktarın: Veritabanları, veritabanı, İçe aktar. Büyük dosyaları parça parça alır.",
 	},
 	dbToolsReasonRemoving: {
 		"This tool is being removed from this server, so its window was closed. The server administrator can install it again under Components.",

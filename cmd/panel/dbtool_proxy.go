@@ -87,6 +87,12 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	// The tools' local server does not answer: the door's page says so and
 	// who acts. The address of the request (its query) is never logged.
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		if dbToolsBodyWasCut(r) {
+			// A body of unknown length above the tools' limit (slice C1,
+			// dbtool_upload.go): cut there, the door's own page.
+			writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
+			return
+		}
 		log.Printf("[dbtools] the database tools' local web server did not answer: %v", err)
 		writeDBToolsPage(w, r, http.StatusBadGateway, dbToolsReasonToolDown)
 	}
