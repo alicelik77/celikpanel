@@ -408,16 +408,19 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 		t.Fatalf("an answer without the mark ends the key until the next refusal (%d requests)", len(got))
 	}
 	unmarked = false
-	// Another account's program on the tools' address answers with the
-	// refusal text: the key is never sent to it.
-	oldListener := dbToolsProbeListener
-	dbToolsProbeListener = func() loopbackowner.Verdict { return loopbackowner.Other }
-	got = nil
-	err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
-	dbToolsProbeListener = oldListener
-	var listenerErr *phpToolProbeError
-	if !errors.As(err, &listenerErr) || listenerErr.Kind != "tools_listener" || len(got) != 1 || got[0] != "" {
-		t.Fatalf("no key to a listener that is not root's: %v (%d requests)", err, len(got))
+	// Another account's program on the tools' address (or a table that
+	// cannot be read): second fix round, point 2, nothing at all is sent to
+	// it, with or without the key: no connection is made.
+	for _, verdict := range []loopbackowner.Verdict{loopbackowner.Other, loopbackowner.Unknown} {
+		oldListener := dbToolsProbeListener
+		dbToolsProbeListener = func() loopbackowner.Verdict { return verdict }
+		got = nil
+		err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+		dbToolsProbeListener = oldListener
+		var listenerErr *phpToolProbeError
+		if !errors.As(err, &listenerErr) || listenerErr.Kind != "tools_listener" || len(got) != 0 {
+			t.Fatalf("nothing to a listener that is not root's: %v (%d requests)", err, len(got))
+		}
 	}
 	// The server asks for another key: said as the key's refusal.
 	dbToolsProbeBase = server.URL
@@ -430,10 +433,54 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 	}))
 	defer refusing.Close()
 	dbToolsProbeBase = refusing.URL
-	err = probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+	err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
 	var typed *phpToolProbeError
 	if !errors.As(err, &typed) || typed.Kind != "key_refused" || testHex64.MatchString(err.Error()) {
 		t.Fatalf("a refusal for the key is said as such, without the key: %v", err)
+	}
+}
+
+// Second fix round, point 2: the Agent's check never follows a redirect of
+// the tools' server (the answer is judged as it is: nothing goes to the
+// address it names, the key least of all), and each of its requests is a
+// new connection checked before it is made.
+func TestDBToolsProbeFollowsNoRedirect(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	conf := filepath.Join(t.TempDir(), "celikpanel-dbtools.conf")
+	oldConf, oldBase, oldListener := phpToolDBToolsConfPath, dbToolsProbeBase, dbToolsProbeListener
+	t.Cleanup(func() { phpToolDBToolsConfPath, dbToolsProbeBase, dbToolsProbeListener = oldConf, oldBase, oldListener })
+	phpToolDBToolsConfPath = conf
+	if err := os.WriteFile(conf, []byte(renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyA, dbToolsServerLimits{})), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := 0
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { elsewhere++ }))
+	defer other.Close()
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get(dbToolsKeyHeader))
+		w.Header().Set(dbToolsKeyedMark, "1")
+		if r.Header.Get(dbToolsKeyHeader) != testDBToolsKeyA {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(dbToolsKeyRefusedText + "\n"))
+			return
+		}
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer server.Close()
+	dbToolsProbeBase = server.URL
+	checks := 0
+	dbToolsProbeListener = func() loopbackowner.Verdict { checks++; return loopbackowner.Root }
+	err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+	if elsewhere != 0 {
+		t.Fatalf("the redirect was followed: %d requests elsewhere", elsewhere)
+	}
+	var typed *phpToolProbeError
+	if !errors.As(err, &typed) || typed.Status != http.StatusFound {
+		t.Fatalf("the redirect is judged as it is: %v", err)
+	}
+	if len(got) != 2 || checks != len(got) {
+		t.Fatalf("one check before each new connection: %d checks, %d requests", checks, len(got))
 	}
 }
 

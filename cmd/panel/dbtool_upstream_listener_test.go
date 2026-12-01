@@ -1,10 +1,17 @@
 package main
 
 import (
+	"encoding/binary"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,25 +73,124 @@ func TestDBToolsDoorForwardsOnlyToTheServersOwnNginx(t *testing.T) {
 	})
 }
 
-// The answer of the kernel's table is kept for about a second.
-func TestDBToolsListenerCacheKeepsASecond(t *testing.T) {
-	reads := 0
-	clock := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
-	cache := &dbToolsListenerCache{read: func() loopbackowner.Verdict { reads++; return loopbackowner.Root }, now: func() time.Time { return clock }}
-	cache.verdict()
-	cache.verdict()
-	clock = clock.Add(999 * time.Millisecond)
-	cache.verdict()
-	if reads != 1 {
-		t.Fatalf("one read within a second: %d", reads)
+// Second fix round, point 2 (the review's probe): the listener is checked
+// immediately before every new connection, with no answer kept. nginx
+// answers a verified request; nginx stops (its listener and connections
+// close) and another account's program binds the same address at once: the
+// door's next request needs a new connection, which is refused before it is
+// made, and that program receives nothing (no connection, no request, no
+// cookie, no key).
+func TestDBToolsDoorChecksTheListenerBeforeEveryNewConnection(t *testing.T) {
+	var mu sync.Mutex
+	verdict, checks := loopbackowner.Root, 0
+	old := dbToolsListenerFor
+	t.Cleanup(func() { dbToolsListenerFor = old })
+	dbToolsListenerFor = func(*url.URL) func() loopbackowner.Verdict {
+		return func() loopbackowner.Verdict {
+			mu.Lock()
+			defer mu.Unlock()
+			checks++
+			return verdict
+		}
 	}
-	clock = clock.Add(2 * time.Millisecond)
-	cache.verdict()
-	if reads != 2 {
-		t.Fatalf("read again after a second: %d", reads)
+	_, _, keyFile, _ := testDoorWithKey(t, "")
+	writeTestKey(t, keyFile, testDoorKeyA)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if dbToolsListenerFor(&url.URL{Scheme: "http", Host: "127.0.0.1:8306"}) == nil {
+	address := listener.Addr().String()
+	var connections atomic.Int32
+	nginx := &httptest.Server{Listener: listener, Config: &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("tool page")) }),
+		ConnState: func(_ net.Conn, state http.ConnState) {
+			if state == http.StateNew {
+				connections.Add(1)
+			}
+		},
+	}}
+	nginx.Start()
+	target, _ := url.Parse("http://" + address)
+	door := newDBToolProxyWithJars(target, nil)
+	for i := 0; i < 2; i++ {
+		if w := doorGet(door, "/dbtool/phpmyadmin/", http.Header{"Cookie": []string{"pma=1"}}); w.Code != http.StatusOK {
+			t.Fatalf("the server's own nginx answers: %d", w.Code)
+		}
+	}
+	mu.Lock()
+	if checks == 0 || int32(checks) != connections.Load() {
+		t.Fatalf("one check per new connection: %d checks, %d connections", checks, connections.Load())
+	}
+	mu.Unlock()
+
+	// nginx stops; another account's program takes the address at once.
+	nginx.Close()
+	mu.Lock()
+	verdict = loopbackowner.Other
+	mu.Unlock()
+	impostor, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatalf("the address could not be taken again at once: %v", err)
+	}
+	defer impostor.Close()
+	var reached atomic.Int32
+	go func() {
+		for {
+			conn, err := impostor.Accept()
+			if err != nil {
+				return
+			}
+			reached.Add(1)
+			_ = conn.Close()
+		}
+	}()
+	w := doorGet(door, "/dbtool/phpmyadmin/", http.Header{"Cookie": []string{"pma=1"}})
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `data-dbtools-reason="`+string(dbToolsReasonForeignListener)+`"`) {
+		t.Fatalf("the door's own page: %d", w.Code)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if reached.Load() != 0 {
+		t.Fatalf("another account's listener received %d connections", reached.Load())
+	}
+	assertNoDoorKey(t, w)
+	if old(&url.URL{Scheme: "http", Host: "127.0.0.1:8306"}) == nil {
 		t.Fatalf("the tools' own address is always checked")
+	}
+}
+
+// Second fix round, point 2: the door's own check of the tools' address
+// reads the kernel's table at every call; no answer is kept (before, one was
+// kept for a second, in which another account's listener could receive the
+// door's requests).
+func TestDBToolsDoorListenerCheckKeepsNoAnswer(t *testing.T) {
+	dir := t.TempDir()
+	oldTCP, oldTCP6 := loopbackowner.TCPTable, loopbackowner.TCP6Table
+	t.Cleanup(func() { loopbackowner.TCPTable, loopbackowner.TCP6Table = oldTCP, oldTCP6 })
+	loopbackowner.TCPTable, loopbackowner.TCP6Table = filepath.Join(dir, "tcp"), filepath.Join(dir, "tcp6-absent")
+	table := func(uid int) {
+		addr := [4]byte{127, 0, 0, 1}
+		text := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n" +
+			fmt.Sprintf("   0: %08X:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000 %5d        0 12345 1 0000000000000000 100 0 0 10 0\n",
+				binary.NativeEndian.Uint32(addr[:]), 8306, uid)
+		if err := os.WriteFile(loopbackowner.TCPTable, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := dbToolsListenerFor(&url.URL{Scheme: "http", Host: "127.0.0.1:8306"})
+	if check == nil {
+		t.Fatalf("the tools' own address is always checked")
+	}
+	table(0)
+	if verdict := check(); verdict != loopbackowner.Root {
+		t.Fatalf("nginx's listener is root's: %v", verdict)
+	}
+	table(1000)
+	if verdict := check(); verdict != loopbackowner.Other {
+		t.Fatalf("a listener taken over at once is seen at once: %v", verdict)
+	}
+	if dbToolsListenerFor(&url.URL{Scheme: "http", Host: "127.0.0.1:9"}) != nil {
+		t.Fatalf("another target is not the tools' address")
 	}
 }
 

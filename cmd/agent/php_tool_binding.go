@@ -940,10 +940,16 @@ var dbToolsProbeBase = "http://" + dbToolsAddr
 func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	client := &http.Client{Timeout: 20 * time.Second}
+	// Slice C2, second fix round, point 2: the database tools' server is
+	// asked only over connections checked immediately before they are made
+	// (each request a new one) and never through a redirect: an answer that
+	// redirects is judged as it is.
+	client := &http.Client{Timeout: 20 * time.Second, Transport: dbToolsProbeTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	base := dbToolsProbeBase
 	url := base + "/dbtool/" + tool + "/"
 	if tool == phpToolWebmail {
+		client.CheckRedirect = nil
 		socket, err := webmailSocketPathForNginx()
 		if err != nil {
 			return err
@@ -957,8 +963,8 @@ func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 	}
 	// Slice C2: the tools' server in its keyed form answers only requests
 	// that carry the key; the check asks without it first and sends it only
-	// after the server's refusal text, to the server's own nginx
-	// (dbToolsProbeKeying, first fix round, point 3).
+	// after the server's refusal text (dbToolsProbeKeying, first fix round,
+	// point 3), every request only to the server's own nginx.
 	keying := &dbToolsProbeKeying{tool: tool}
 	// 1. PHP itself, through the tool's socket: the version and extensions.
 	checkStatus, checkBody, err := keying.send(client, func() (*http.Request, error) {

@@ -61,8 +61,9 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	// The tools' key on every request inward (slice C2,
 	// dbtool_upstream_key.go).
 	// First fix round, point 3: only to the server's own nginx (a root
-	// listener on the tools' address).
-	proxy.Transport = &dbToolsKeyTransport{base: http.DefaultTransport, key: dbToolsKeyMemory, listener: dbToolsListenerFor(target)}
+	// listener on the tools' address); second fix round, point 2: checked
+	// immediately before every new connection.
+	proxy.Transport = &dbToolsKeyTransport{base: dbToolsTransportFor(target), key: dbToolsKeyMemory}
 	// The documents whose first part the door reads at the same time, in all
 	// and per client address (dbtool_activity.go, fix round 1 after the first
 	// review, point 2; second fix round, point 2).

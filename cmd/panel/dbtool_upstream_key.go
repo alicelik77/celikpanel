@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -56,8 +58,16 @@ import (
 // but the server's own nginx and holds the key back from anything else.
 //
 //   - Before any request goes to the tools' address, the listener there must
-//     be root's (internal/loopbackowner reads the kernel's socket table; the
-//     answer is kept for a second). Nothing listens: the "tool down" page.
+//     be root's (internal/loopbackowner reads the kernel's socket table).
+//     Second fix round, point 2: the table is read in the transport's dial,
+//     immediately before EVERY new connection, with no answer kept; a
+//     request rides either a new connection checked so, or a pooled one made
+//     to a listener checked when it was made. A TCP connection cannot change
+//     its peer: when nginx stops, the kernel closes its end of every such
+//     connection (the transport sees the close and drops the connection; a
+//     request written on one meanwhile gets a reset, never another
+//     listener's answer, and is retried, if at all, on a new connection that
+//     is checked). Nothing listens: the "tool down" page.
 //     Another account's listener (any account may bind 8306 while nginx is
 //     stopped): the door's own page, nothing forwarded (no cookie, no
 //     sign-in, no key). The table cannot be read: the same refusal with its
@@ -105,36 +115,45 @@ var (
 // file listens there).
 const dbToolsServerAddr = "127.0.0.1:8306"
 
-// dbToolsListenerFor is the listener check of the door to target: the
-// kernel's table for the tools' own address; none for another target (a
-// test's own server). A variable for tests.
+// dbToolsListenerFor is the listener check of the door to target, read anew
+// at each call (no answer is kept): the kernel's table for the tools' own
+// address; none for another target (a test's own server). A variable for
+// tests.
 var dbToolsListenerFor = func(target *url.URL) func() loopbackowner.Verdict {
 	if target == nil || target.Host != dbToolsServerAddr {
 		return nil
 	}
-	cache := &dbToolsListenerCache{read: func() loopbackowner.Verdict {
+	return func() loopbackowner.Verdict {
 		verdict, _ := loopbackowner.Read(8306)
 		return verdict
-	}, now: time.Now}
-	return cache.verdict
-}
-
-// dbToolsListenerCache keeps the kernel's answer for about a second.
-type dbToolsListenerCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	last loopbackowner.Verdict
-	read func() loopbackowner.Verdict
-	now  func() time.Time
-}
-
-func (c *dbToolsListenerCache) verdict() loopbackowner.Verdict {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if now := c.now(); c.at.IsZero() || now.Sub(c.at) >= time.Second || now.Before(c.at) {
-		c.last, c.at = c.read(), now
 	}
-	return c.last
+}
+
+// dbToolsTransportFor is the door's transport to target (second fix round,
+// point 2): for the tools' address, its own transport whose dial checks the
+// listener immediately before every new connection and connects only to a
+// root listener (the server's own nginx); no proxy from the environment, so
+// the connection made is the one checked. Another target (a test's own
+// server) uses the default transport.
+func dbToolsTransportFor(target *url.URL) http.RoundTripper {
+	check := dbToolsListenerFor(target)
+	if check == nil {
+		return http.DefaultTransport
+	}
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		base = &http.Transport{}
+	}
+	transport := base.Clone()
+	transport.Proxy = nil
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if err := dbToolsListenerError(check()); err != nil {
+			return nil, err
+		}
+		return dialer.DialContext(ctx, network, address)
+	}
+	return transport
 }
 
 // dbToolsListenerError is the door's refusal for what listens there (nil:
@@ -233,13 +252,11 @@ func (k *dbToolsUpstreamKey) unmarked(sent string) {
 	}
 }
 
-// dbToolsKeyTransport puts the key on every request to the tools' server,
-// after it made sure the server's own nginx listens there (listener nil:
-// not the tools' address, a test's own server).
+// dbToolsKeyTransport puts the key on every request to the tools' server;
+// base (dbToolsTransportFor) connects only to the server's own nginx.
 type dbToolsKeyTransport struct {
-	base     http.RoundTripper
-	key      *dbToolsUpstreamKey
-	listener func() loopbackowner.Verdict
+	base http.RoundTripper
+	key  *dbToolsUpstreamKey
 }
 
 // withDBToolsKey is the request as it goes inward: no X-CelikPanel-* header
@@ -259,14 +276,6 @@ func dbToolsReplayable(req *http.Request) bool {
 }
 
 func (t *dbToolsKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if t.listener != nil {
-		if err := dbToolsListenerError(t.listener()); err != nil {
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
-			return nil, err
-		}
-	}
 	sent := t.key.current()
 	resp, err := t.send(req, sent)
 	if err != nil || !dbToolsKeyRefusal(resp) {

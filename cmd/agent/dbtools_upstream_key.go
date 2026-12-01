@@ -1,17 +1,20 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/user"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/loopbackowner"
 )
@@ -461,14 +464,40 @@ var dbToolsProbeListener = func() loopbackowner.Verdict {
 	return verdict
 }
 
+// errDBToolsProbeListener: what listens on the tools' address is not this
+// server's own nginx, or could not be told; no connection was made.
+var errDBToolsProbeListener = errors.New("the database tools' local address is not served by this server's own nginx")
+
+// dbToolsProbeTransport is the Agent's check's transport to the tools'
+// server (second fix round, point 2): every request on a new connection
+// (no keep-alive), each checked immediately before it is made, with or
+// without the key; nothing listens: no connection; not root's or not known:
+// errDBToolsProbeListener. No proxy from the environment.
+func dbToolsProbeTransport() *http.Transport {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Transport{
+		Proxy:             nil,
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			switch dbToolsProbeListener() {
+			case loopbackowner.Root:
+				return dialer.DialContext(ctx, network, address)
+			case loopbackowner.None:
+				return nil, fmt.Errorf("nothing listens on %s", dbToolsAddr)
+			}
+			return nil, errDBToolsProbeListener
+		},
+	}
+}
+
 // dbToolsProbeKeying is one check's dealings with the tools' server (first
 // fix round, point 3, as the panel's door does): every request goes without
 // the key until the server answers with its refusal text; then the same
-// request goes once more with the key, and only to a root listener (the
+// request goes once more with the key; an answer to a keyed request without
+// the keyed form's mark ends the key for the rest of the check. Every
+// request, with the key or without, reaches only a root listener (the
 // server's own nginx: while nginx is stopped another account may listen
-// there and answer with that text); an answer to a keyed request without
-// the keyed form's mark ends the key for the rest of the check. Webmail's
-// server has no key.
+// there): dbToolsProbeTransport. Webmail's server has no key.
 type dbToolsProbeKeying struct {
 	tool  string
 	asked bool
@@ -485,6 +514,10 @@ func (k *dbToolsProbeKeying) send(client *http.Client, build func() (*http.Reque
 		}
 		setDBToolsProbeKey(request, key)
 		response, err := client.Do(request)
+		if errors.Is(err, errDBToolsProbeListener) {
+			return 0, nil, nil, &phpToolProbeError{Kind: "tools_listener",
+				Message: fmt.Sprintf("the database tools' local address %s is not served by this server's own nginx (a program of another account listens there, or the kernel's list of listening sockets could not be read), so CelikPanel sent it nothing", dbToolsAddr)}
+		}
 		if err != nil {
 			return 0, nil, nil, &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(k.tool), err)}
 		}
@@ -505,10 +538,6 @@ func (k *dbToolsProbeKeying) send(client *http.Client, build func() (*http.Reque
 	status, body, _, err := attempt(sent)
 	if err != nil || k.tool == phpToolWebmail || sent != "" || !dbToolsRefusedAnswer(status, body) {
 		return status, body, err
-	}
-	if verdict := dbToolsProbeListener(); verdict != loopbackowner.Root {
-		return 0, nil, &phpToolProbeError{Kind: "tools_listener", Status: status,
-			Message: fmt.Sprintf("the database tools' local address %s is not served by this server's own nginx (a program of another account listens there, or the kernel's list of listening sockets could not be read), so CelikPanel did not send its key", dbToolsAddr)}
 	}
 	key := dbToolsProbeKey()
 	if key == "" {
