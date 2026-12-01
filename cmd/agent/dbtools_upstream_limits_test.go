@@ -62,6 +62,14 @@ func TestDBToolsLimitsOnlyWhereTheOwnerSetNone(t *testing.T) {
 		{"a brace that does not match", testNginxMain + "\n# configuration file /etc/nginx/conf.d/broken.conf:\nserver {\n", false, false},
 		{"a Lua block", testNginxMain + "\n# configuration file /etc/nginx/conf.d/lua.conf:\nserver { location / { content_by_lua_block { ngx.say(\"}\") } } }\n", false, false},
 		{"no dump at all", "nginx: [emerg] something\n", false, false},
+		// First fix round, point 4 (the review's case): an owner's comment of
+		// the header's shape in an http-level file names a file nginx
+		// includes inside a server, so the owner's http-level 100m would
+		// read as that file's (inside a server) and look unset.
+		{"an owner's comment names a server-level file", strings.Replace(testNginxMain,
+			"\n# configuration file /etc/nginx/sites-enabled/example.conf:",
+			"\n# configuration file /etc/nginx/conf.d/owner.conf:\n# configuration file /etc/nginx/celikpanel/site-settings/example.conf:\nclient_max_body_size 100m;\n\n# configuration file /etc/nginx/sites-enabled/example.conf:", 1), false, false},
+		{"a header line inside an open block", testNginxMain + "\n# configuration file /etc/nginx/conf.d/owner.conf:\nserver {\n# configuration file /etc/nginx/conf.d/other.conf:\n    listen 81;\n}\n", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

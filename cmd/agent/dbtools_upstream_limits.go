@@ -42,6 +42,14 @@ type nginxStatement struct {
 
 // nginxDumpFiles splits nginx -T's output into its files, in its order (the
 // first is the main file). ok is false when there is none.
+//
+// A file's own text may hold a line of the same shape as nginx's header (an
+// owner's comment "# configuration file X:"), which would cut the file there
+// and give what follows to X (first fix round, point 4). nginx prints each
+// file once, so a name printed twice, or a header line met while the text so
+// far of the current file does not read as whole nginx text (a brace or a
+// quote still open), makes the dump unreadable (ok false): the answer is
+// then "set" for every directive and nothing is written.
 func nginxDumpFiles(dump string) (names []string, texts map[string]string, ok bool) {
 	texts = map[string]string{}
 	var current string
@@ -54,12 +62,18 @@ func nginxDumpFiles(dump string) (names []string, texts map[string]string, ok bo
 	for _, line := range strings.Split(dump, "\n") {
 		trimmed := strings.TrimRight(line, "\r")
 		if name, found := strings.CutPrefix(trimmed, "# configuration file "); found && strings.HasSuffix(name, ":") {
+			if current != "" {
+				if _, whole := nginxStatements(current, strings.Join(body, "\n")+"\n"); !whole {
+					return nil, nil, false
+				}
+			}
 			flush()
 			current, body = strings.TrimSuffix(name, ":"), nil
-			if _, seen := texts[current]; !seen {
-				names = append(names, current)
-				texts[current] = ""
+			if _, seen := texts[current]; seen {
+				return nil, nil, false
 			}
+			names = append(names, current)
+			texts[current] = ""
 			continue
 		}
 		if current != "" {
