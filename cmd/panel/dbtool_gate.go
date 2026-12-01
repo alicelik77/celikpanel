@@ -909,9 +909,11 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 
 // admitDBToolsSession is the per-request admission of a tools session, shared
 // by a tool's requests and the door's activity report (dbtool_activity.go):
-// exactly one tools cookie naming a live record made under this host name
-// (for tool, or any tool when tool is ""), the tools session not idle nor
-// past its life, the client address of the redemption, exactly one panel
+// exactly one tools cookie naming a live record made under this host name,
+// the client address of the redemption (checked right after the host name,
+// before anything else of the record is looked at or changed: second fix
+// round, point 3), the record's tool (tool, or any tool when tool is ""),
+// the tools session not past its life nor idle, exactly one panel
 // session cookie that is the record's, the full admission of that panel
 // session (with use recorded only after it all passed), the record's
 // account, the tool installed. limit, when set, is asked once the record,
@@ -946,6 +948,16 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
 		return nil, "", dbToolSession{}, false
 	}
+	if dbToolsClientKey(r.RemoteAddr) != record.client {
+		// Kept for the browser that opened it; this request is refused, and
+		// before anything else of the session is looked at (second fix round,
+		// point 3): from another address the holder of the cookie's value is
+		// told only that the address is not the one - not the other tool, the
+		// session's life or its idle minutes - and the request ends no
+		// session, moves no clock and writes no record.
+		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAddress)
+		return nil, "", dbToolSession{}, false
+	}
 	if tool == "" {
 		tool = record.tool
 	}
@@ -965,11 +977,6 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		p.dbTools.endSession(value, dbToolsReasonEndedIdle, access.idleMin)
 		p.expireDBToolsCookie(w)
 		writeDBToolsPageN(w, r, http.StatusUnauthorized, dbToolsReasonEndedIdle, access.idleMin)
-		return nil, "", dbToolSession{}, false
-	}
-	if dbToolsClientKey(r.RemoteAddr) != record.client {
-		// Kept for the browser that opened it; this request is refused.
-		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonAddress)
 		return nil, "", dbToolSession{}, false
 	}
 	cookie, ok, reason := p.dbToolsPanelCookie(r)
