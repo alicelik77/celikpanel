@@ -1243,9 +1243,12 @@ var dbToolsWords = map[dbToolsReason][2]string{
 		"What this page was sending stopped before it was complete (the connection broke or stayed too slow), so the tool did not receive it and nothing was imported or changed. Check the connection, then send it again from the tool.",
 		"Bu sayfanın gönderdiği veri tamamlanmadan kesildi (bağlantı koptu ya da fazla yavaş kaldı); araç onu almadı ve hiçbir şey içe aktarılmadı ya da değişmedi. Bağlantıyı denetleyin, sonra araçtan yeniden gönderin.",
 	},
+	// Second fix round, point 4: true whether the Agent's removal call then
+	// went through or refused (the tool then stays installed), as the record
+	// keeps these words for a day.
 	dbToolsReasonRemoving: {
-		"This tool is being removed from this server, so its window was closed. The server administrator can install it again under Components.",
-		"Bu araç sunucudan kaldırılıyor; penceresi kapatıldı. Sunucu yöneticisi onu Bileşenler'de yeniden kurabilir.",
+		"The removal of this tool was started on this server, so its window was closed. If the tool still opens from Databases, open it again there; if it does not, the server administrator can install it again under Components.",
+		"Bu aracın kaldırılması bu sunucuda başlatıldı; penceresi kapatıldı. Araç Veritabanları bölümünden hâlâ açılıyorsa oradan yeniden açın; açılmıyorsa sunucu yöneticisi onu Bileşenler'de yeniden kurabilir.",
 	},
 	dbToolsReasonNotInstalled: {
 		"This tool is no longer installed on this server, so its window was closed. The server administrator installs it again under Components if it is needed.",

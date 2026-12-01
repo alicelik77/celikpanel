@@ -327,3 +327,39 @@ func TestDBToolsRemovalMarkOutlivesACancelledRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A removal the Agent's own call refused (second fix round, point 4): the
+// windows it closed say words that are true then too - the removal was
+// started; open the tool again if it still opens, otherwise the administrator
+// installs it again - and a new Open works at once.
+func TestDBToolsRefusedRemovalCallLeavesTrueWords(t *testing.T) {
+	f := newDoorFixture(t)
+	tools := f.open(t, doorCustomerID, "phpmyadmin")
+	var resp transport.UninstallServiceResponse
+	if err := f.panel.dbToolRemovalCall(context.Background(), "phpmyadmin", "", &resp, func(_ context.Context, got *transport.UninstallServiceResponse) error {
+		got.Error = "the package manager refused the removal"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if f.panel.dbToolRemoving("phpmyadmin") {
+		t.Fatal("the mark outlived the refused removal call")
+	}
+	old := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), tools}})
+	saysCause(t, old, dbToolsReasonRemoving, 0)
+	for _, words := range []string{
+		"The removal of this tool was started on this server, so its window was closed. If the tool still opens from Databases, open it again there; if it does not, the server administrator can install it again under Components.",
+		"Bu aracın kaldırılması bu sunucuda başlatıldı; penceresi kapatıldı. Araç Veritabanları bölümünden hâlâ açılıyorsa oradan yeniden açın; açılmıyorsa sunucu yöneticisi onu Bileşenler&#39;de yeniden kurabilir.",
+	} {
+		if !strings.Contains(old.Body.String(), words) {
+			t.Fatalf("the old window does not say %q", words)
+		}
+	}
+	if strings.Contains(old.Body.String(), "is being removed") || strings.Contains(old.Body.String(), "kaldırılıyor") {
+		t.Fatal("the old window still says the tool is being removed")
+	}
+	again := f.open(t, doorCustomerID, "phpmyadmin")
+	if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), again}}); recorder.Code != http.StatusOK || f.reached != 1 {
+		t.Fatalf("a new Open after the refused removal: %d, tool reached %d", recorder.Code, f.reached)
+	}
+}
