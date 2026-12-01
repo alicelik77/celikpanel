@@ -4,8 +4,10 @@
 
 **A security release: the database tools, phpMyAdmin and phpPgAdmin, open
 from the panel in a window of their own, on port 1924 of the panel's host
-name, and are no longer served under the panel's own address.** Nothing
-else is added. The panel's database layout does not change. **Only the
+name, and are no longer served under the panel's own address.** One
+correction comes with it: a panel start no longer mistakes Postfix's own
+service processes for another program on ports 465 and 587. Nothing else
+is added. The panel's database layout does not change. **Only the
 owner updates installed panels, from the panel's own update screen.**
 
 ## Updating from alpha.152
@@ -37,6 +39,20 @@ owner updates installed panels, from the panel's own update screen.**
   person's browser. Now the tools have their own address (the panel's host
   name with port 1924), and their sign-in cookies stay in the panel; see
   "How the tools are protected".
+- **A panel start no longer closes the sites' way to this server's own
+  mail submission by mistake.** Since alpha.150 the tasks and programs of
+  hosted sites may send mail through this server's own ports 465 and 587
+  while those ports are CelikPanel's own Postfix services, and the panel
+  decides that at each of its starts. A start (also the one an update
+  makes) that fell on a moment when Postfix was serving a connection there
+  took Postfix's own service process for another program and closed the
+  two ports to sites; their tasks and programs could then not send mail
+  through this server until the next panel start. Now a process counts as
+  Postfix's own when it is Postfix's master process or a service process
+  that master started on the same socket. Any other program listening
+  there still closes the two ports to sites, as before. A server left in
+  that state is corrected by itself about three minutes after the updated
+  panel has started.
 
 ## Before updating: what the server's owner should know
 
@@ -112,12 +128,21 @@ owner updates installed panels, from the panel's own update screen.**
   may let 1924 in through CelikPanel's firewall once, as described above
   (one update of CelikPanel's own rules, which restarts nothing), and
   records that in one setting.
+- **About three minutes after the updated panel has started,** the panel
+  decides again, as at every start since alpha.150, whether hosted sites
+  may reach this server's own ports 465 and 587. Where an earlier start
+  had closed them by mistake, they open again: only CelikPanel's own rule
+  for the sites' outgoing mail changes, and nothing is restarted.
 - **About five minutes after the updated panel has started,** the panel
   looks once more, as after every update since alpha.150, at the sites that
   are still outside their limits; a site inside its limits is not touched
   (see the alpha.151 release notes).
-- **The tool asks for the database's own user and password,** as before;
-  you see only your own databases.
+- **The tool asks for the database's own user and password,** as before.
+  phpMyAdmin shows only the databases that user may use. phpPgAdmin lists
+  every database on the server by name, owner and size, as PostgreSQL
+  itself shows them to any database user; a database created since
+  alpha.141 accepts connections only from its own users (see the alpha.141
+  release notes).
 - **Pressing Open again** in the same panel sign-in finds the tool still
   signed in: it does not ask again while that panel sign-in lasts. In
   another browser, or after a new sign-in to the panel, the tool asks
@@ -214,7 +239,9 @@ where the tools are opened from.
   takes it out; nothing listens there meanwhile. It ignores the setting
   this release wrote; when this release returns, it reads it again, so it
   does not open 1924 by itself a second time. A tool window of this
-  release stops working; the panel's own page works.
+  release stops working; the panel's own page works. alpha.152 would
+  decide the sites' way to ports 465 and 587 again at its own start, by
+  its own rule, and could close it by mistake as before.
 
 ## Known limits
 
@@ -243,6 +270,14 @@ where the tools are opened from.
   keeps at most ten tool sign-ins per account and 1000 in all; beyond that
   the one used least recently is dropped, and its tool asks for its
   sign-in again.
+- **phpPgAdmin lists every database on the server** by name, owner and
+  size to every database user who signs in to it, as PostgreSQL does. It
+  opens only the databases that user may connect to.
+- **A panel start that falls on the moment Postfix itself stops or
+  restarts** still finds ports 465 and 587 without CelikPanel's own
+  Postfix on them and keeps them closed to sites until the next panel
+  start; the panel says on its screens that sites cannot send mail through
+  this server, and why.
 - The open list of alpha.152 stays open where this release does not close
   it ([alpha.152 release notes](RELEASE-NOTES-v0.1.0-alpha.152.md)). Its
   point that the database tools are served under the panel's own address
@@ -292,7 +327,15 @@ Tests by part:
 - The tools' cookies: `TestDBToolsCookiesStayInThePanel`,
   `TestDBToolsCookieJarEndsWithThePanelSession`,
   `TestDBToolsCookieJarIsBounded`,
-  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`.
+  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`,
+  `TestDBToolsJarKeepsPrefixedToolCookies`,
+  `TestDBToolsJarKeepsEachPrefix`, `TestDBToolsJarNameRule`.
+- Ports 465 and 587 (the agent):
+  `TestSubmissionPostfixChildIsPostfixsOwn`,
+  `TestSubmissionForeignHoldersStayTheOwners`,
+  `TestSubmissionHolderGoneBetweenReads`,
+  `TestSubmissionSocketWithoutHolderIsUnknown`,
+  `TestSubmissionHolderPins`, `TestProcStatCommPPID`.
 - The port and the start: `TestDBToolsListenerNeverStopsThePanel`,
   `TestDBToolsDoorNeverTakesASitesPort`,
   `TestDBToolsDoorNeverBindsOnAnUnreadSiteCheck`,

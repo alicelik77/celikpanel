@@ -851,7 +851,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:29",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
           "says": "In every earlier release the tools did not work when opened from the"
         }
       ]
@@ -871,8 +871,24 @@
           "says": "database tools the panel opens are served under the panel's own address."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:33",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
           "says": "The tools are no longer served under the panel's own address."
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-43",
+      "opened": "2026-11-30",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.153",
+      "summary": {
+        "en": "A panel start that fell on a moment when Postfix was serving a connection on port 465 or 587 took Postfix’s own service process for another program and closed those ports to hosted sites: their tasks and programs could not send mail through the server until the next panel start.",
+        "tr": "Postfix’in 465 ya da 587 numaralı portta bir bağlantıya hizmet verdiği âna denk gelen bir panel açılışı, Postfix’in kendi hizmet sürecini başka bir program sanıyor ve bu portları barındırılan sitelere kapatıyordu: sitelerin görevleri ve programları bir sonraki panel açılışına kadar sunucu üzerinden posta gönderemiyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+          "says": "A panel start no longer closes the sites' way to this server's own"
         }
       ]
     }

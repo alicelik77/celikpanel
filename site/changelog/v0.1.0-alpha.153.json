@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-42",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:33",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
         "says": "The tools are no longer served under the panel's own address."
       }
     },
@@ -27,8 +27,20 @@
       },
       "case": "CP-2026-41",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:29",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
         "says": "In every earlier release the tools did not work when opened from the"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A panel start no longer takes Postfix’s own service processes for another program on ports 465 and 587, so the tasks and programs of hosted sites keep their way to this server’s own mail submission.",
+        "tr": "Panelin açılışı artık Postfix’in kendi hizmet süreçlerini 465 ve 587 numaralı portlarda başka bir program sanmaz; barındırılan sitelerin görevleri ve programları bu sunucunun kendi posta gönderimine giden yolunu korur."
+      },
+      "case": "CP-2026-43",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+        "says": "A panel start no longer closes the sites' way to this server's own"
       }
     },
     {
@@ -38,7 +50,7 @@
         "tr": "TCP 1924 numaralı port sunucuya ulaşmalıdır: CelikPanel’in kendi güvenlik duvarı, içinde başka hiçbir şeyi değiştirmeyecekse onu kendiliğinden bir kez içeri alır; sunucunun önündeki bir güvenlik duvarını sunucunun sahibi açar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:45",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:61",
         "says": "CelikPanel's own firewall lets port 1924 in by itself, once."
       }
     },
@@ -49,7 +61,7 @@
         "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet panelin çerezini ve araçların çerezini alır; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:173",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:198",
         "says": "A website or service on the panel's own host name"
       }
     }

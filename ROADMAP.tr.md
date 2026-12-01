@@ -114,7 +114,12 @@ bu bölümde öyle yazılır.
   1924 bir portun yeni seçildiği yerde reddedilir; onu tutan bir Node.js
   sitesi onu korur. Bir güvenlik duvarı adımı TCP 1924'ü kurulum başına bir
   kez, açılıştan en az üç dakika sonra, yalnız CelikPanel'in kurallarından
-  başka bir fark yoksa içeri alır. Şema değişikliği yok (81 kalır; tek ayar
+  başka bir fark yoksa içeri alır. Yanında bir düzeltme gelir (PR #387, bu
+  sürümün kendi laboratuvar denetiminde bulundu): Ajan artık Postfix'in
+  kendi hizmet süreçlerini 465 ve 587 numaralı portlarda başka bir program
+  sanmaz; bu, alpha.150'den beri barındırılan sitelerin sunucunun kendi
+  posta gönderimine giden yolunu bir sonraki panel açılışına kadar
+  kapatabiliyordu. Şema değişikliği yok (81 kalır; tek ayar
   satırı, `dbtools.firewall_opened`). Panelin ana makine adındaki bir web
   sitesi ya da hizmet panelin ve araçların çerezlerini hâlâ alır: o ana
   makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: açık
@@ -652,7 +657,8 @@ bölümü); karşılaştıkları notların bilinen sınırlarındadır. Hiçbir 
 **alpha.153 — Veritabanı araçları kendi portlarında, 1924'te açılır ve artık panelin kökeninde sunulmaz (Aday)**
 Yayımlanmış alpha.152 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.153` dalından açılan
 sürüm PR'ında PR #383 (`security/b1-dbtools-port`, güvenlik şeridi A2, dilim B1) bağımsız
-incelemelerinden ve iki düzeltme turundan sonra birleştirme commit'iyle katıldı. PR #383 yayımdan
+incelemelerinden ve düzeltme turlarından sonra birleştirme commit'iyle katıldı; PR #387 de (465 ve
+587 numaralı portların düzeltmesi, kendi bağımsız incelemesinden sonra) katıldı. İkisi de yayımdan
 sonra kapatılır. Bkz. satır 76.
 1. Kapı (`cmd/panel/dbtool_listener.go`, `dbtool_gate.go`): panel sürecinin kendi işleyicisi ve
    panelin TLS yapılandırmasıyla, panelin dinleme adresinde ve 1924 numaralı portta ikinci bir

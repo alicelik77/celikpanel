@@ -111,8 +111,12 @@ back, it moves to the next one and is written down here.
   where a port is newly chosen; a Node.js site that holds it keeps it. A
   firewall step lets TCP 1924 in once per installation, at least three
   minutes after the start, only when nothing else differs from
-  CelikPanel's rules. No schema change (stays 81; one settings row,
-  `dbtools.firewall_opened`). A website or service on the panel's host name
+  CelikPanel's rules. One correction rides with it (PR #387, found by this
+  release's own lab check): the Agent no longer takes Postfix's own
+  service processes for another program on ports 465 and 587, which since
+  alpha.150 could close the hosted sites' way to the server's own mail
+  submission until the next panel start. No schema change (stays 81; one
+  settings row, `dbtools.firewall_opened`). A website or service on the panel's host name
   still receives the panel and tools cookies: that host name should serve
   the panel alone. Lab check: open
   ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.153.md)).
@@ -624,7 +628,8 @@ the lab"); what it met is in the notes' known limits. No P0 item is closed.
 **alpha.153 — The database tools open on their own port, 1924, and are no longer served on the panel's origin (Candidate)**
 A security release on the published alpha.152, in the release PR from `release/v0.1.0-alpha.153`
 joining PR #383 (`security/b1-dbtools-port`, security lane A2, slice B1) with a merge commit, after
-its independent reviews and two fix rounds. PR #383 is closed after publication. See row 76.
+its independent reviews and fix rounds, and PR #387 (the correction for ports 465 and 587, after its
+own independent review). Both are closed after publication. See row 76.
 1. The door (`cmd/panel/dbtool_listener.go`, `dbtool_gate.go`): a second `http.Server` of the panel
    process with its own handler and the panel's TLS configuration, on the panel's listen address
    and port 1924, started only after `startupGate.Open()` (never in `--check-startup-readiness`); a

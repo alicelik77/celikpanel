@@ -4,8 +4,10 @@
 
 **Bir güvenlik sürümü: veritabanı araçları, phpMyAdmin ve phpPgAdmin,
 panelden kendi pencerelerinde, panelin ana makine adının 1924 numaralı
-portunda açılır ve artık panelin kendi adresi altında sunulmaz.** Başka bir
-şey eklenmedi. Panelin veritabanı düzeni değişmez. **Kurulu panelleri yalnız
+portunda açılır ve artık panelin kendi adresi altında sunulmaz.** Yanında
+bir düzeltme gelir: panelin açılışı artık Postfix'in kendi hizmet
+süreçlerini 465 ve 587 numaralı portlarda başka bir program sanmaz. Başka
+bir şey eklenmedi. Panelin veritabanı düzeni değişmez. **Kurulu panelleri yalnız
 sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## alpha.152'den güncelleme
@@ -39,6 +41,21 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   tarayıcısına kendi girişini koyabiliyordu. Artık araçların kendi adresi
   var (panelin ana makine adı, 1924 numaralı port) ve giriş çerezleri
   panelde kalır; bkz. "Araçlar nasıl korunur".
+- **Panelin açılışı artık sitelerin bu sunucunun kendi posta gönderimine
+  giden yolunu yanlışlıkla kapatmaz.** alpha.150'den beri barındırılan
+  sitelerin görevleri ve programları, 465 ve 587 numaralı portlar
+  CelikPanel'in kendi Postfix hizmetleri olduğu sürece bu sunucunun o
+  portlarından posta gönderebilir; panel buna her açılışında karar verir.
+  Postfix'in orada bir bağlantıya hizmet verdiği âna denk gelen bir açılış
+  (bir güncellemenin yaptığı açılış da) Postfix'in kendi hizmet sürecini
+  başka bir program sanıyor ve iki portu sitelere kapatıyordu; sitelerin
+  görevleri ve programları bir sonraki panel açılışına kadar bu sunucu
+  üzerinden posta gönderemiyordu. Artık bir süreç, Postfix'in ana süreci
+  ya da ana sürecin aynı sokette başlattığı bir hizmet süreci ise
+  Postfix'in kendi süreci sayılır. Orada dinleyen başka her program iki
+  portu, eskisi gibi, sitelere kapatır. Bu durumda kalmış bir sunucu,
+  güncellenen panel açıldıktan yaklaşık üç dakika sonra kendiliğinden
+  düzelir.
 
 ## Güncellemeden önce: sunucu sahibinin bilmesi gerekenler
 
@@ -122,12 +139,22 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   duvarından bir kez içeri alabilir (CelikPanel'in kendi kurallarının tek
   bir güncellemesi; hiçbir şeyi yeniden başlatmaz) ve bunu tek bir ayara
   kaydeder.
+- **Güncellenen panel açıldıktan yaklaşık üç dakika sonra** panel,
+  alpha.150'den beri her açılışta olduğu gibi, barındırılan sitelerin bu
+  sunucunun kendi 465 ve 587 numaralı portlarına ulaşıp ulaşamayacağına
+  yeniden karar verir. Önceki bir açılışın onları yanlışlıkla kapattığı
+  yerde portlar yeniden açılır: yalnız CelikPanel'in sitelerin giden
+  postası için kendi kuralı değişir; hiçbir şey yeniden başlatılmaz.
 - **Güncellenen panel açıldıktan yaklaşık beş dakika sonra** panel,
   alpha.150'den beri her güncellemeden sonra olduğu gibi, hâlâ sınırlarının
   dışında olan sitelere bir kez daha bakar; sınırlarının içindeki bir siteye
   dokunulmaz (bkz. alpha.151 sürüm notları).
 - **Araç, eskisi gibi, veritabanının kendi kullanıcısını ve parolasını
-  ister;** yalnız kendi veritabanlarınızı görürsünüz.
+  ister.** phpMyAdmin yalnız o kullanıcının kullanabildiği veritabanlarını
+  gösterir. phpPgAdmin sunucudaki her veritabanını adı, sahibi ve boyutuyla
+  listeler; PostgreSQL bunları her veritabanı kullanıcısına böyle gösterir.
+  alpha.141'den beri oluşturulan bir veritabanı yalnız kendi
+  kullanıcılarından bağlantı kabul eder (bkz. alpha.141 sürüm notları).
 - **Aynı panel girişinde Aç'a yeniden basmak** aracı hâlâ girişli bulur: o
   panel girişi sürdükçe araç yeniden sormaz. Başka bir tarayıcıda ya da
   panele yeni bir girişten sonra araç yeniden sorar.
@@ -224,7 +251,9 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
   hiçbir şey dinlemez. Bu sürümün yazdığı ayarı yok sayar; bu sürüm geri
   geldiğinde ayarı yeniden okur, bu yüzden 1924'ü ikinci kez kendiliğinden
   açmaz. Bu sürümün bir araç penceresi çalışmaz olur; panelin kendi
-  sayfası çalışır.
+  sayfası çalışır. alpha.152, sitelerin 465 ve 587 numaralı portlara giden
+  yoluna kendi açılışında, kendi kuralıyla yeniden karar verir ve onu,
+  eskisi gibi, yanlışlıkla kapatabilir.
 
 ## Bilinen sınırlar
 
@@ -252,6 +281,14 @@ nereden açıldığını söyleyen kısa bir sayfa görür.
   Panel hesap başına en çok on, toplamda 1000 araç girişi saklar; bunun
   ötesinde en uzun süredir kullanılmayan bırakılır ve onun aracı girişi
   yeniden sorar.
+- **phpPgAdmin sunucudaki her veritabanını** ona giriş yapan her
+  veritabanı kullanıcısına adı, sahibi ve boyutuyla listeler; PostgreSQL de
+  böyle yapar. Yalnız o kullanıcının bağlanabildiği veritabanlarını açar.
+- **Postfix'in kendisinin durduğu ya da yeniden başladığı âna denk gelen
+  bir panel açılışı** 465 ve 587 numaralı portlarda CelikPanel'in kendi
+  Postfix'ini bulamaz ve onları bir sonraki panel açılışına kadar sitelere
+  kapalı tutar; panel, sitelerin bu sunucu üzerinden posta gönderemediğini
+  ve nedenini ekranlarında söyler.
 - alpha.152'nin açık listesi, bu sürümün kapatmadığı yerde açık kalır
   ([alpha.152 sürüm notları](RELEASE-NOTES-v0.1.0-alpha.152.tr.md)).
   Veritabanı araçlarının panelin kendi adresi altında sunulduğunu söyleyen
@@ -302,7 +339,15 @@ Bölümlere göre testler:
 - Araçların çerezleri: `TestDBToolsCookiesStayInThePanel`,
   `TestDBToolsCookieJarEndsWithThePanelSession`,
   `TestDBToolsCookieJarIsBounded`,
-  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`.
+  `TestDBToolsCookieJarKeepsOtherAccountsAndHonoursMaxAge`,
+  `TestDBToolsJarKeepsPrefixedToolCookies`,
+  `TestDBToolsJarKeepsEachPrefix`, `TestDBToolsJarNameRule`.
+- 465 ve 587 numaralı portlar (ajan):
+  `TestSubmissionPostfixChildIsPostfixsOwn`,
+  `TestSubmissionForeignHoldersStayTheOwners`,
+  `TestSubmissionHolderGoneBetweenReads`,
+  `TestSubmissionSocketWithoutHolderIsUnknown`,
+  `TestSubmissionHolderPins`, `TestProcStatCommPPID`.
 - Port ve açılış: `TestDBToolsListenerNeverStopsThePanel`,
   `TestDBToolsDoorNeverTakesASitesPort`,
   `TestDBToolsDoorNeverBindsOnAnUnreadSiteCheck`,
