@@ -220,6 +220,7 @@ const LOST = 'celikpanel.signin-proof.lost';
 const endsOk = answer => ({ url }) => url.endsWith('/auth/logout') ? new Response(null, { status: 204 }) : answer();
 
 const NOT_DELIVERED = 'proofNotDelivered';
+const TWO_FACTOR_ON = 'proofTwoFactorOn';
 const available = () => new Response(JSON.stringify({ schema: 'celikpanel-panel-availability/v1', state: 'ready' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 // Fix round 1, point 1: the reason is cleared only when the panel's own access check (auth/me, panel/availability)
@@ -382,7 +383,8 @@ test('"Log in as", Return and the two-factor changes answered without the proof 
     const response = await w.fetch(path, { method: 'POST', body: '{}' });
     assert.equal(sent[0].proof, PROOF_A, `${path}: the request itself carries the session's proof`);
     assert.equal(response.status, 401, `${path}: refused for the page, so the global watch draws the sign-in page at once`);
-    assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, path);
+    // Fix round 1, point 6 (a): turning two-factor on says that the change was applied.
+    assert.equal(module.sessionProofNotDelivered(), path.endsWith('/2fa/enable') ? TWO_FACTOR_ON : NOT_DELIVERED, path);
     assert.equal(storage.getItem('celikpanel.signin-proof'), null, `${path}: the old proof no longer fits the new cookie`);
     assert.deepEqual([sent.at(-1).url, sent.at(-1).proof], ['/api/v1/auth/logout', 'absent'], `${path}: the new session is ended`);
     // The same answer with its proof: kept, nothing ended, the answer passed on; the access check then clears the
@@ -405,6 +407,25 @@ test('"Log in as", Return and the two-factor changes answered without the proof 
     assert.equal(sent.length, 1, `${path}: nothing more is sent`);
     assert.equal(module.sessionProofNotDelivered(), null, path);
   }
+});
+
+// Fix round 1, point 6 (a): the two-factor reason is not replaced by the plain one before a sign-in works (the person
+// still has to read that two-factor is on and how to make new recovery codes).
+test('the two-factor reason stays until a sign-in works', async () => {
+  const storage = memoryStorage();
+  storage.setItem('celikpanel.signin-proof', PROOF_A);
+  const panel = panelBehind();
+  const { window: w, module } = await page({ storage, reply: args => args.url.endsWith('/2fa/enable') ? json({ success: true })() : panel.reply(args) });
+  await w.fetch('/api/v1/auth/2fa/enable', { method: 'POST', body: '{}' });
+  assert.equal(module.sessionProofNotDelivered(), TWO_FACTOR_ON);
+  // The next sign-in loses its proof on the way too: still the two-factor reason.
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  await w.fetch('/api/v1/panel/availability');
+  assert.equal(module.sessionProofNotDelivered(), TWO_FACTOR_ON);
+  panel.state.dropping = false;
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  await w.fetch('/api/v1/panel/availability');
+  assert.equal(module.sessionProofNotDelivered(), null);
 });
 
 // The answers the page treats as giving a session are exactly the ones the panel hands a proof with
@@ -451,7 +472,8 @@ test('the refusals are the sign-in page\'s reasons, in English and Turkish', asy
   assert.match(guidance, /proofMismatch: 'accessHold\.signinProofMismatch'/);
   assert.match(guidance, /proofNotDelivered: 'accessHold\.signinProofNotDelivered'/);
   const value = (file, key) => source(`../src/i18n/${file}.ts`).match(new RegExp(`'${key.replace('.', '\\.')}': "([^"]+)",`))?.[1];
-  for (const key of ['accessHold.signinProofMissing', 'accessHold.signinProofMismatch', 'accessHold.signinProofNotKept', 'accessHold.signinProofNotDelivered']) {
+  for (const key of ['accessHold.signinProofMissing', 'accessHold.signinProofMismatch', 'accessHold.signinProofNotKept', 'accessHold.signinProofNotDelivered',
+    'accessHold.signinProofTwoFactorOn']) {
     for (const shell of ['en', 'tr']) assert.equal(value(shell, key), undefined, `${key} must not grow the boot payload`);
   }
   // Slice S2: a sign-in made by a page of an earlier release holds no proof either (point 3).
@@ -482,6 +504,14 @@ test('the refusals are the sign-in page\'s reasons, in English and Turkish', asy
   for (const file of ['screens/setup/en', 'screens/setup/tr']) {
     assert.doesNotMatch(value(file, 'accessHold.signinProofNotDelivered'), /as before for now|şimdilik eskisi gibi|answer|yanıtından/, 'neither the alpha.152 words nor "from the answer" alone');
   }
+  // Fix round 1, point 6 (a): two-factor turned on by the answer that lost the proof: the same reason and one line
+  // more, saying the change was applied and where new recovery codes are made.
+  assert.match(guidance, /proofTwoFactorOn: 'accessHold\.signinProofNotDelivered'/);
+  assert.match(guidance, /reason === 'proofTwoFactorOn' \? ' ' \+ t\('accessHold\.signinProofTwoFactorOn'\) : ''/);
+  assert.equal(value('screens/setup/en', 'accessHold.signinProofTwoFactorOn'),
+    'Two-factor authentication was being turned on when this happened, and that change was applied: two-factor is now on, and the authenticator entry you had just set up gives the code at your next sign-in. Its recovery codes could not be shown; once you are signed in, make new ones under My account, Recovery codes, Make new codes.');
+  assert.equal(value('screens/setup/tr', 'accessHold.signinProofTwoFactorOn'),
+    'Bu olduğunda iki faktörlü doğrulama açılıyordu ve bu değişiklik uygulandı: iki faktör artık açık ve az önce kurduğunuz doğrulayıcı kaydı bir sonraki girişte kodu verir. Kurtarma kodları gösterilemedi; giriş yaptıktan sonra Hesabım, Kurtarma kodları, Yeni kodlar üret ile yenilerini üretin.');
 });
 
 test('the offline page\'s check sends no credentials', () => {

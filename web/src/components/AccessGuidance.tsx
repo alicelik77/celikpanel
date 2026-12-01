@@ -40,6 +40,8 @@ const signinRefusalText = {
     proofMissing: 'accessHold.signinProofMissing',
     proofMismatch: 'accessHold.signinProofMismatch',
     proofNotDelivered: 'accessHold.signinProofNotDelivered',
+    // The same reason, and it happened to the answer that turned two-factor on: one more line says what was applied.
+    proofTwoFactorOn: 'accessHold.signinProofNotDelivered',
 } as const;
 
 /** The host name the mismatch reason names: the one this page was opened at. */
@@ -53,7 +55,10 @@ const pageHost = () => {
  */
 export function SessionEndedNotice({ reason = null }: { reason?: SigninRefusal | null }) {
     const { t } = useI18n();
-    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{t(reason ? signinRefusalText[reason] : 'accessHold.sessionEnded', { host: pageHost() })}</p>;
+    // One text: the reason, and for two-factor turned on by the answer that lost the proof, what was applied.
+    const text = t(reason ? signinRefusalText[reason] : 'accessHold.sessionEnded', { host: pageHost() })
+        + (reason === 'proofTwoFactorOn' ? ' ' + t('accessHold.signinProofTwoFactorOn') : '');
+    return <p role="status" className="mb-5 rounded-lg border border-border bg-surface-2 p-4 text-sm leading-relaxed text-fg">{text}</p>;
 }
 
 /**

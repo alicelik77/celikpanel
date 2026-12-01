@@ -46,8 +46,13 @@ const SESSION = /^\/api\/v1\/(auth\/(login(\/totp)?|unimpersonate|2fa\/(setup|en
  * through both ways. */
 const CHECK = /^\/api\/v1\/(auth\/me|panel\/availability)$/;
 
-/** Why this browser cannot use the panel (auth/signinRefusal.ts): the proof is removed on the way. */
-export type ProofLost = 'proofNotDelivered';
+/**
+ * Why this browser cannot use the panel (auth/signinRefusal.ts): the proof is removed on the way
+ * (`proofNotDelivered`); the same, and it happened to the answer that turned two-factor authentication on, so that
+ * change was applied and its recovery codes were never shown (`proofTwoFactorOn`).
+ */
+export type ProofLost = 'proofNotDelivered' | 'proofTwoFactorOn';
+const TWO_FACTOR_ON: ProofLost = 'proofTwoFactorOn';
 
 let memory: string | null = null;
 let lostInMemory: ProofLost | null = null;
@@ -96,7 +101,7 @@ function mark(lost: ProofLost | null): void {
  */
 export function sessionProofNotDelivered(): ProofLost | null {
     const value = read(LOST);
-    return value === undefined ? lostInMemory : value === 'proofNotDelivered' ? value : null;
+    return value === undefined ? lostInMemory : value === TWO_FACTOR_ON || value === 'proofNotDelivered' ? value : null;
 }
 
 /** The proof this page holds now (read per request: a sign-in in another tab replaces it for every tab). */
@@ -122,9 +127,10 @@ export function takeSessionProofStorageNotice(): boolean {
 /** `send` with the proof added to this page's own /api/ requests. */
 export function withSessionProof(send: typeof fetch): typeof fetch {
     // The proof does not get through, so the session this browser holds cannot be used from here: the page ends it at
-    // once (the sign-out needs no proof) and the sign-in page says why, instead of signing in for ever.
+    // once (the sign-out needs no proof) and the sign-in page says why, instead of signing in for ever. The two-factor
+    // reason is not replaced by the plain one: the person still has to read that the change was applied.
     const lose = (lost: ProofLost) => {
-        mark(lost);
+        mark(sessionProofNotDelivered() === TWO_FACTOR_ON ? TWO_FACTOR_ON : lost);
         keep(null);
         // A sign-out that cannot be sent fails this request too: the session stays unusable from here (no proof).
         return send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } });
@@ -168,7 +174,7 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
             const login = path.includes('/login');
             const body = login && await bodyOf(response);
             if (!login || body && body.totp_required !== true) {
-                await lose('proofNotDelivered');
+                await lose(path.endsWith('/enable') ? TWO_FACTOR_ON : 'proofNotDelivered');
                 if (!login) return new Response(null, { status: 401 });
             }
         }
