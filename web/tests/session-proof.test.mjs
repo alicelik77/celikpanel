@@ -310,13 +310,15 @@ test('"Log in as", Return and the two-factor changes answered without the proof 
 });
 
 // The answers the page treats as giving a session are exactly the ones the panel hands a proof with
-// (signinProofSessionAnswers in cmd/panel/signin_proof_test.go, which the Go side pins against the panel's routes).
+// (signinProofSessionAnswers in cmd/panel/signin_proof_test.go: each handler the Go side's source scan finds giving a
+// session, with its path; a new one fails there until it is named, and here until SESSION matches its path).
 test('the page knows every answer that gives a session', () => {
   const pattern = new RegExp(source('../src/auth/sessionProof.ts').match(/^const SESSION = \/(.+)\/;$/m)?.[1]);
-  const block = source('../../cmd/panel/signin_proof_test.go').match(/^var signinProofSessionAnswers = \[\]string\{([\s\S]+?)\n\}/m)?.[1];
+  const block = source('../../cmd/panel/signin_proof_test.go').match(/^var signinProofSessionAnswers = map\[string\]string\{([\s\S]+?)\n\}/m)?.[1];
   assert.ok(block, 'signinProofSessionAnswers is found in signin_proof_test.go');
-  const paths = [...block.matchAll(/"([^"]+)"/g)].map(match => match[1].replace('{id}', '12'));
-  assert.equal(paths.length, 7);
+  const paths = [...block.matchAll(/"handle\w+":\s*"([^"]+)"/g)].map(match => match[1].replace('{id}', '12'));
+  assert.equal(paths.length, block.trim().split('\n').length, 'every line of the list is read');
+  assert.ok(paths.length >= 7);
   for (const path of paths) assert.match(path, pattern, path);
   for (const path of ['/api/v1/auth/me', '/api/v1/auth/logout', '/api/v1/auth/password', '/api/v1/auth/2fa/recovery/regenerate', '/api/v1/auth/2fa/status',
     '/api/v1/users/12', '/api/v1/users/12/impersonate/x', '/api/v1/auth/login/totp/x', '/api/v1/auth/loginx']) {

@@ -1218,6 +1218,69 @@ func sessionCookieWrites(name string, file *ast.File) []string {
 	return problems
 }
 
+// signinProofIssuerIndirections are the functions between a handler and the
+// one issuer, issueSessionCookie: a function that calls one of them (or the
+// issuer) and is not one of them gives a session.
+var signinProofIssuerIndirections = map[string]bool{
+	"issueSessionCookie": true, "issueSessionCookieToSignedIn": true, "setSessionCookie": true, "replaceSessionAfterTOTPChange": true,
+}
+
+// signinProofIssuerCallers is the source scan's view of the package (no test
+// file): for the issuer, its indirections and the cookie builders, the
+// functions that call them, by name, sorted.
+func signinProofIssuerCallers(t *testing.T) map[string][]string {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callers := map[string][]string{}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(node ast.Node) bool {
+				n, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				selector, ok := n.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				switch called := selector.Sel.Name; {
+				case signinProofIssuerIndirections[called]:
+					callers[called] = append(callers[called], fn.Name.Name)
+				case called == "sessionCookie":
+					// With any arguments (sessionCookieSites).
+					callers["sessionCookie"] = append(callers["sessionCookie"], fn.Name.Name)
+				case called == "cookie":
+					// Only with a literal name, or at cookieNameSites.
+					if len(n.Args) == 0 {
+						callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
+					} else if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Kind != token.STRING {
+						callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	for _, list := range callers {
+		sort.Strings(list)
+	}
+	return callers
+}
+
 // One issuer: only issueSessionCookie, its form for a signed-in request
 // ("Log in as", Return) and the carry-over write the session cookie with a
 // value, and they are called from exactly the seven sites; no other code
@@ -1276,7 +1339,6 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	callers := map[string][]string{}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -1294,38 +1356,14 @@ func TestSigninProofSourceHasOneIssuer(t *testing.T) {
 				continue
 			}
 			ast.Inspect(fn.Body, func(node ast.Node) bool {
-				switch n := node.(type) {
-				case *ast.CallExpr:
-					selector, ok := n.Fun.(*ast.SelectorExpr)
-					if !ok {
-						return true
-					}
-					switch selector.Sel.Name {
-					case "issueSessionCookie", "issueSessionCookieToSignedIn", "setSessionCookie", "replaceSessionAfterTOTPChange":
-						callers[selector.Sel.Name] = append(callers[selector.Sel.Name], fn.Name.Name)
-					case "sessionCookie":
-						// With any arguments (sessionCookieSites).
-						callers["sessionCookie"] = append(callers["sessionCookie"], fn.Name.Name)
-					case "cookie":
-						// Only with a literal name, or at cookieNameSites.
-						if len(n.Args) == 0 {
-							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
-						} else if literal, isLiteral := n.Args[0].(*ast.BasicLit); !isLiteral || literal.Kind != token.STRING {
-							callers["cookie with a name not a literal"] = append(callers["cookie with a name not a literal"], fn.Name.Name)
-						}
-					}
-				case *ast.Ident:
-					if (n.Name == "hostSessionCookieName" || n.Name == "sessionCookieName") && name != "signin_cookies.go" {
-						t.Errorf("%s (%s) names the session cookie outside signin_cookies.go", fn.Name.Name, name)
-					}
+				if n, ok := node.(*ast.Ident); ok && (n.Name == "hostSessionCookieName" || n.Name == "sessionCookieName") && name != "signin_cookies.go" {
+					t.Errorf("%s (%s) names the session cookie outside signin_cookies.go", fn.Name.Name, name)
 				}
 				return true
 			})
 		}
 	}
-	for _, list := range callers {
-		sort.Strings(list)
-	}
+	callers := signinProofIssuerCallers(t)
 	want := map[string][]string{
 		"issueSessionCookie":               {"issueSessionCookieToSignedIn", "replaceSessionAfterTOTPChange", "setSessionCookie"},
 		"issueSessionCookieToSignedIn":     {"handleImpersonate", "handleUnimpersonate"},
@@ -1492,23 +1530,54 @@ func TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing(t *tes
 
 // signinProofSessionAnswers are the answers that put a new session token in
 // the cookie and hand out its proof (TestSigninProofIsIssuedAtEverySite pins
-// the seven sites). The panel's page (SESSION in web/src/auth/sessionProof.ts)
-// treats exactly these as giving a session: one that arrives without its proof
-// is ended and the sign-in page says why (slice S2, point 4). The web test
-// web/tests/session-proof.test.mjs reads this list.
-var signinProofSessionAnswers = []string{
-	"/api/v1/auth/login",
-	"/api/v1/auth/login/totp",
-	"/api/v1/auth/2fa/setup",
-	"/api/v1/auth/2fa/enable",
-	"/api/v1/auth/2fa/disable",
-	"/api/v1/users/{id}/impersonate",
-	"/api/v1/auth/unimpersonate",
+// the seven sites): each handler that gives a session, by name, with the path
+// the page sees it on. The panel's page (SESSION in
+// web/src/auth/sessionProof.ts) treats exactly these paths as giving a
+// session: one that arrives without its proof is ended and the sign-in page
+// says why (slice S2, point 4). The web test web/tests/session-proof.test.mjs
+// reads the paths here; TestSigninProofSessionAnswersAreThePanelsOwn takes
+// the handlers from the source scan (fix round 1, point 4), so a handler that
+// starts giving a session fails until its path is named here, and then the
+// web test fails until SESSION matches it.
+var signinProofSessionAnswers = map[string]string{
+	"handleLogin":         "/api/v1/auth/login",
+	"handleLoginTOTP":     "/api/v1/auth/login/totp",
+	"handle2FASetup":      "/api/v1/auth/2fa/setup",
+	"handle2FAEnable":     "/api/v1/auth/2fa/enable",
+	"handle2FADisable":    "/api/v1/auth/2fa/disable",
+	"handleImpersonate":   "/api/v1/users/{id}/impersonate",
+	"handleUnimpersonate": "/api/v1/auth/unimpersonate",
 }
 
-// The list is the panel's: each path is served by the handler that hands out
-// the proof, and no other handler does (the source scan pins the issuers).
+// The list is the panel's: the handlers that give a session are the ones the
+// source scan finds calling the issuer or one of its indirections
+// (signinProofIssuerCallers, the scan of TestSigninProofSourceHasOneIssuer),
+// by name, and each path is served by its handler.
 func TestSigninProofSessionAnswersAreThePanelsOwn(t *testing.T) {
+	callers := signinProofIssuerCallers(t)
+	givers := map[string]bool{}
+	for issuer := range signinProofIssuerIndirections {
+		for _, caller := range callers[issuer] {
+			if !signinProofIssuerIndirections[caller] {
+				givers[caller] = true
+			}
+		}
+	}
+	for giver := range givers {
+		if _, named := signinProofSessionAnswers[giver]; !named {
+			t.Errorf("%s gives a session (the source scan finds it calling the session cookie's issuer), but signinProofSessionAnswers does not name its path: "+
+				"add it there and to the page's SESSION (web/src/auth/sessionProof.ts)", giver)
+		}
+	}
+	for handler := range signinProofSessionAnswers {
+		if !givers[handler] {
+			t.Errorf("signinProofSessionAnswers names %s, which the source scan no longer finds giving a session", handler)
+		}
+	}
+	if len(givers) < 7 {
+		t.Fatalf("the source scan found %d handlers that give a session; it lost its way", len(givers))
+	}
+
 	read := func(name string) string {
 		text, err := os.ReadFile(name)
 		if err != nil {
@@ -1517,17 +1586,24 @@ func TestSigninProofSessionAnswersAreThePanelsOwn(t *testing.T) {
 		return string(text)
 	}
 	mainSource, totp, accounts := read("main.go"), read("totp_handlers.go"), read("account_handlers.go")
-	for path, where := range map[string][]string{
-		"/api/v1/auth/login":             {mainSource, `http.HandleFunc("/api/v1/auth/login", panel.handleLogin)`},
-		"/api/v1/auth/login/totp":        {mainSource, `http.HandleFunc("/api/v1/auth/login/totp", panel.handleLoginTOTP)`},
-		"/api/v1/auth/2fa/setup":         {totp, "case \"/api/v1/auth/2fa/setup\":\n\t\tp.handle2FASetup(w, r, c.ID)"},
-		"/api/v1/auth/2fa/enable":        {totp, "case \"/api/v1/auth/2fa/enable\":\n\t\tp.handle2FAEnable(w, r, c.ID)"},
-		"/api/v1/auth/2fa/disable":       {totp, "case \"/api/v1/auth/2fa/disable\":\n\t\tp.handle2FADisable(w, r, c.ID)"},
-		"/api/v1/users/{id}/impersonate": {accounts, `case action == "impersonate" && r.Method == http.MethodPost:`},
-		"/api/v1/auth/unimpersonate":     {mainSource, `http.HandleFunc("/api/v1/auth/unimpersonate", panel.handleUnimpersonate)`},
-	} {
-		if !strings.Contains(where[0], where[1]) {
-			t.Fatalf("%s is not served as the list says (%q)", path, where[1])
+	served := map[string][]string{
+		"handleLogin":         {mainSource, `http.HandleFunc("/api/v1/auth/login", panel.handleLogin)`},
+		"handleLoginTOTP":     {mainSource, `http.HandleFunc("/api/v1/auth/login/totp", panel.handleLoginTOTP)`},
+		"handle2FASetup":      {totp, "case \"/api/v1/auth/2fa/setup\":\n\t\tp.handle2FASetup(w, r, c.ID)"},
+		"handle2FAEnable":     {totp, "case \"/api/v1/auth/2fa/enable\":\n\t\tp.handle2FAEnable(w, r, c.ID)"},
+		"handle2FADisable":    {totp, "case \"/api/v1/auth/2fa/disable\":\n\t\tp.handle2FADisable(w, r, c.ID)"},
+		"handleImpersonate":   {accounts, `case action == "impersonate" && r.Method == http.MethodPost:`},
+		"handleUnimpersonate": {mainSource, `http.HandleFunc("/api/v1/auth/unimpersonate", panel.handleUnimpersonate)`},
+	}
+	for handler, path := range signinProofSessionAnswers {
+		where, listed := served[handler]
+		if !listed {
+			t.Fatalf("%s: say here where it is served, so the test can check its path %s", handler, path)
+		}
+		// "Log in as" is the impersonate action under /api/v1/users/ (handleUserByID).
+		atPath := handler == "handleImpersonate" && path == "/api/v1/users/{id}/impersonate" || strings.Contains(where[1], strconv.Quote(path))
+		if !atPath || !strings.Contains(where[0], where[1]) {
+			t.Fatalf("%s is not served at %s as the list says (%q)", handler, path, where[1])
 		}
 	}
 	for _, path := range []string{`http.HandleFunc("/api/v1/users/", panel.handleUserByID)`, `http.HandleFunc("/api/v1/auth/2fa/setup", panel.handle2FA)`,
@@ -1535,8 +1611,5 @@ func TestSigninProofSessionAnswersAreThePanelsOwn(t *testing.T) {
 		if !strings.Contains(mainSource, path) {
 			t.Fatalf("main.go does not register %s", path)
 		}
-	}
-	if len(signinProofSessionAnswers) != 7 || strings.Count(totp, "p.replaceSessionAfterTOTPChange(r.Context(), w, userID") != 3 {
-		t.Fatal("a session answer was added or removed: the page's list (SESSION) and this one must follow it")
 	}
 }
