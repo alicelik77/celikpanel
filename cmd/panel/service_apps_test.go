@@ -206,7 +206,7 @@ func newServiceAppFixture(t *testing.T) serviceAppFixture {
 	mux.HandleFunc("/api/v1/domains/", base.panel.handleDomainSubroute)
 	mux.HandleFunc(serviceAppsAdminPath, base.panel.handleServiceAppsAdmin)
 	mux.HandleFunc(serviceAppsAdminPath+"/", base.panel.handleServiceAppsAdmin)
-	base.handler = base.panel.requireAuth(mux)
+	base.handler = provingAuth(base.panel, mux)
 	f := serviceAppFixture{accountsFixture: base, native: native}
 	f.exec(t, `INSERT INTO sites (id, domain_id, document_root, project_type, ssl_enabled, ssl_cert_path, ssl_key_path)
 		VALUES (9940, 9902, '/var/www/celikpanel/subscriptions/9802/sites/9902/public_html', 'php', 1, '/etc/ssl/c.pem', '/etc/ssl/c.key')`)

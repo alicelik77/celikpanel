@@ -96,8 +96,13 @@ class PinningTest(unittest.TestCase):
 
     def test_the_guest_scripts_are_valid_python(self):
         compile(set6_trial.PIN_SCRIPT, "pin", "exec")
-        compile(set6_trial.HEADER_SCRIPT.replace("@@COOKIE@@", json.dumps("a-value")), "headers", "exec")
+        compile(set6_trial.HEADER_SCRIPT.replace("@@COOKIE@@", json.dumps("a-value")).replace("@@PROOF@@", json.dumps("p")),
+                "headers", "exec")
         self.assertEqual(set6_trial.HEADER_SCRIPT.count("@@COOKIE@@"), 1)
+        # Slice S2: the session's sign-in proof goes with the cookie and is never shown.
+        self.assertEqual(set6_trial.HEADER_SCRIPT.count("@@PROOF@@"), 1)
+        self.assertIn('headers["X-CelikPanel-Session-Proof"] = PROOF', set6_trial.HEADER_SCRIPT)
+        self.assertIn('"x-celikpanel-session-proof"', set6_trial.HEADER_SCRIPT)
 
 
 class HeaderTest(unittest.TestCase):

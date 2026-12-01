@@ -203,6 +203,30 @@ func SessionHandle(token string) string {
 	return hashToken(token)[:16]
 }
 
+// SessionKey is the key a session's row is looked up by (its token's
+// SHA-256, as stored); it cannot be turned back into the token.
+func SessionKey(token string) string {
+	return hashToken(token)
+}
+
+// Keys reads the SessionKey of every session stored now. It only reads.
+func (s *SessionStore) Keys(ctx context.Context) (map[string]struct{}, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT token_hash FROM sessions")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keys := map[string]struct{}{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		keys[key] = struct{}{}
+	}
+	return keys, rows.Err()
+}
+
 // Touch records that the session was used at `at` and, when given, from
 // which address and browser (alpha.128). A missing row is not an error.
 // Touch, oturumun kullanıldığını (ve verilirse adres ile tarayıcıyı) yazar.

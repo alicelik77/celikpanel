@@ -83,7 +83,7 @@ func TestA144PGPublicCloseIsNotLostWhenThePageIsLeft(t *testing.T) {
 	guard := newRequestIdentityGuard(f.panel.db.GetDB())
 	mux := http.NewServeMux()
 	mux.HandleFunc(pgPublicPath, f.panel.handlePostgreSQLPublicAccess)
-	handler := f.panel.requireAuth(guard.wrap(mux))
+	handler := provingAuth(f.panel, guard.wrap(mux))
 	raw, _ := json.Marshal(map[string]any{"action": "close", "database_id": 9982, "acl": "", "roles": []string{"admin_user", "other_customer"}})
 	request := httptest.NewRequest(http.MethodPost, pgPublicPath, bytes.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")

@@ -45,7 +45,7 @@ func acceptancePanelLicense(t *testing.T, withMarker bool) (*licensing.Manager, 
 
 func acceptanceLicenseRequest(t *testing.T, fixture authzMatrixFixture, method, body string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	handler := fixture.panel.requireAuth(http.HandlerFunc(fixture.panel.handleLicense))
+	handler := provingAuth(fixture.panel, http.HandlerFunc(fixture.panel.handleLicense))
 	var request *http.Request
 	if body == "" {
 		request = httptest.NewRequest(method, panelLicensePath, nil)
@@ -74,7 +74,7 @@ func TestAcceptanceFixtureLicenseOpensGatedRoutesThroughTheLicenseScreen(t *test
 	fixture.panel.license = manager
 	dials := licensing.AcceptanceLicenseServiceDialAttempts()
 	reached := 0
-	gated := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
+	gated := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
 
 	for _, route := range acceptanceGatedPaths() {
 		if w := requestWithToken(gated, route.method, route.path, fixture.tokens[authzMatrixAdminID]); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "license_required") {
@@ -119,7 +119,7 @@ func TestAcceptanceFixtureLicenseOpensGatedRoutesThroughTheLicenseScreen(t *test
 
 func TestAcceptanceFixtureLicenseKeepsGatedRoutesClosedWithoutTheGuestMarker(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
-	gated := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	gated := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	t.Run("never a guest", func(t *testing.T) {
 		manager, _ := acceptancePanelLicense(t, false)
 		fixture.panel.license = manager

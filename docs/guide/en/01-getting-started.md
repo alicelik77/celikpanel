@@ -14,6 +14,8 @@ Open the panel's address in your browser. Whoever gave you your account sends yo
 
 - If you turned on two-factor authentication, the panel asks for the six-digit code from your authenticator app after your password.
 - If you forgot your password, choose **Forgot password?** on the sign-in page. A reset link is sent to your account's email address.
+- Each sign-in gives this browser a sign-in key that the panel's page keeps and sends with every request; the panel does not accept its sign-in without it. A reload and a new tab keep it, unless the browser does not let the panel keep it (some private or hardened modes): the sign-in page then says so, and a reload, a new tab or a closed tab asks for one sign-in. Another browser, the panel at another address or port, or cleared site data asks for one sign-in.
+- If the sign-in page says that something between your browser and the panel removed the panel's sign-in key, the panel cannot be used through that way: whoever runs what stands between your browser and the panel (a proxy or a security program in front of the server, or one on your own network or computer) lets the header `X-CelikPanel-Session-Proof` through in both directions, or the panel is opened directly, not through it. Nothing on the server was changed.
 
 :::note
 CelikPanel never asks for your password by email or by phone. Type it only on your panel's own sign-in page.

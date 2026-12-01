@@ -20,7 +20,7 @@ func siteLimitsMux(f rightsFixture) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", f.rights)
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
-	return f.panel.requireAuth(mux)
+	return provingAuth(f.panel, mux)
 }
 
 func siteLimitsCall(t *testing.T, f rightsFixture, handler http.Handler, userID int, method, path, body string) *httptest.ResponseRecorder {

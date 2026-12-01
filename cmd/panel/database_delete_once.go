@@ -246,7 +246,8 @@ func (p *Panel) databaseDropWithRecord(server *core.DatabaseServer, name string)
 // credential was refused, or no connection was made. A reset connection or
 // a timeout is not among them: the statement may have run.
 func databaseEngineFailedBeforeStatement(err error) bool {
-	if services.ClassifyDatabaseEngineRefusal(err) == services.DatabaseEngineRefusalCredential {
+	switch services.ClassifyDatabaseEngineRefusal(err) {
+	case services.DatabaseEngineRefusalCredential, services.DatabaseEngineRefusalHostNotAllowed:
 		return true
 	}
 	text := strings.ToLower(err.Error())

@@ -739,6 +739,55 @@ out the packages' own files (code, documentation, SQL samples; no secret)
 and runs their `.php` files under the tools' own accounts; the tools' own
 logins guard the databases.
 
+## The sign-in proof is required (security lane A2, slice S2, 1 December 2026)
+
+A browser sends the panel's cookies to every website or service on the
+panel's host name, whatever its port. Since this slice every request the
+panel's port admits with the session cookie must also carry that session's
+sign-in proof (`X-CelikPanel-Session-Proof`), a value only the panel's own
+page keeps (its local storage, which belongs to the panel's exact scheme,
+host and port) and that the panel hands out only with a new session
+(`cmd/panel/signin_proof.go`, `proofRequired`). A request without it is
+refused before anything is done or written.
+
+**What a website or service on the panel's host name can no longer do.**
+It receives the panel's cookies, but it cannot act in the panel with them:
+every panel request with the cookie alone is refused, writes nothing (no
+use is recorded, so it cannot keep a session from going idle; no session is
+ended) and gets no proof. It cannot obtain a database tools pass (minted by
+an `/api/` request that needs the proof). It cannot replace the person's
+sign-in: a cookie it plants does not belong to the proof the person's page
+holds and is refused (`SIGNIN_PROOF_MISMATCH`), so the person never works
+inside another account.
+
+**What it can still do.** Sign the person out: the sign-out is the one
+request accepted without the proof (ending a session gains nothing), and
+planting or flooding cookies evicts the panel's cookie. While a database
+tool is open, reuse that tool's sign-in with the panel cookie and the tools
+cookie together, only from the person's own network address (above). After
+a direct jump from a release before alpha.152, the administrator sessions
+that existed when the panel process whose own start wrote
+`auth.signin_proof_since` started are carried, for one hour of that
+process's running time (a suspended machine does not count the time it was
+suspended; see `docs/RESILIENCE-CONTRACT.md`): within that hour such an
+administrator's cookie alone can do anything that administrator can,
+including creating lasting credentials (an API token, another
+administrator account). A script running on the panel's own pages is not
+defended against.
+
+**Who is affected.** A page of this release always sends the proof. A
+script that signs in with a password and then calls `/api/` with the cookie
+must read `X-CelikPanel-Session-Proof` from the sign-in's answer and send it
+with every request (`deploy/e2e/dns-pair-acceptance/panel_api.py` does). API
+tokens and the remote DNS machine requests are not affected. Something
+between the browser and the panel that removes the header on the way, from
+the panel's answers or from the page's requests (a proxy or a security
+program in front of the server, or one on the person's own network or
+computer), stops the panel from being used through it, licence entry and
+the panel's own update included: the page ends that sign-in and the
+sign-in page says that whoever runs that thing lets the header through in
+both directions, or the panel is opened directly, not through it.
+
 ## The database tools on their own door (security lane A2, slice B1, 30 November 2026)
 
 **Before.** The panel served phpMyAdmin and phpPgAdmin on its own origin
@@ -891,10 +940,15 @@ on that port, and Try again opens the tools.
   session answers them only from the person's own network address (the same
   NAT, a VPN exit, the same IPv6 /64), and there the door gives such a
   request the person's open tool sign-in; from elsewhere the tools cookie is
-  refused. The panel cookie alone, until the sign-in proof is required
-  (slice S2), is the whole panel session from anywhere, and with it a pass
-  and so the person's open tool sign-in too; after S2 it is useless alone.
-  **That host name should still serve the panel alone.**
+  refused. Since the sign-in proof is required (slice S2, below) the panel
+  cookie alone does nothing in the panel and cannot get a pass; on port 1924
+  it opens nothing either (a redemption needs a pass, a tool request the
+  tools cookie). What such a service can still do with both cookies, from
+  the person's own network address and only while a tool is open there (the
+  tools session ends with the panel session, when it is unused for the
+  panel's idle time, or after 24 hours), is reuse that tool's sign-in; a
+  request it makes there that changes something also counts as use of the
+  panel session.
 - Closed by this slice's fix round: a tool's own cookies never reach the
   browser, so such a site can no longer read a live tool sign-in and replay
   it to the tools' local server, nor plant a tool session of its own (from

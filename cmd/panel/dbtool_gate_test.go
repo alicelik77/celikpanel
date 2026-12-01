@@ -113,7 +113,7 @@ func newDoorFixture(t *testing.T) *doorFixture {
 	l.started, l.state, l.names = true, dbToolsStateListening, []string{doorHost}
 	mux := http.NewServeMux()
 	mux.HandleFunc(dbToolsAPIRoot+"/", f.panel.handleDBTools)
-	f.api = f.panel.requireAuth(mux)
+	f.api = provingAuth(f.panel, mux)
 	f.door = f.panel.dbToolsHandler()
 	return f
 }

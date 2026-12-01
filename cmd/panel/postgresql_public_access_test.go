@@ -759,6 +759,6 @@ func pgPublicPost(t *testing.T, f visibleDatabasesFixture, who string, body any)
 	request.Header.Set("Content-Type", "application/json")
 	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: f.tokens[who]})
 	recorder := httptest.NewRecorder()
-	f.panel.requireAuth(mux).ServeHTTP(recorder, request)
+	provingAuth(f.panel, mux).ServeHTTP(recorder, request)
 	return recorder
 }

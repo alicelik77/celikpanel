@@ -1190,14 +1190,19 @@ func writeDatabaseEngineErrorFor(w http.ResponseWriter, r *http.Request, server 
 		return
 	}
 	code := errCodeDatabaseEngineUnreachable
-	if refusal == services.DatabaseEngineRefusalCredential {
+	switch refusal {
+	case services.DatabaseEngineRefusalCredential:
 		code = errCodeDatabaseEngineCredentialRefused
+	case services.DatabaseEngineRefusalHostNotAllowed:
+		code = errCodeDatabaseEngineHostRefused
 	}
 	log.Printf("[409][database] %s: %v", code, err)
 	body := apiErrorBody{Error: message, Code: code, Vars: map[string]string{"engine": databaseEngineDisplayName(driverType)}}
 	if caller := currentCaller(r); caller != nil && caller.hasAccountRole(roleAdmin) {
 		body.Reason = "administrator"
-		if driverType == "mariadb" || driverType == "postgresql" {
+		// A refused address is allowed on the database server itself: no
+		// page of CelikPanel changes it, so none is offered.
+		if (driverType == "mariadb" || driverType == "postgresql") && refusal != services.DatabaseEngineRefusalHostNotAllowed {
 			body.Action = "/components/" + driverType
 		}
 	}

@@ -116,7 +116,7 @@ func newVisibleDatabasesFixture(t *testing.T) visibleDatabasesFixture {
 	mux.HandleFunc("/api/v1/database-users/", func(w http.ResponseWriter, r *http.Request) {
 		f.panel.handleDatabaseSubroute(w, r, "/api/v1/database-users/")
 	})
-	return visibleDatabasesFixture{accessUsersFixture: f, handler: f.panel.requireAuth(mux), tokens: tokens}
+	return visibleDatabasesFixture{accessUsersFixture: f, handler: provingAuth(f.panel, mux), tokens: tokens}
 }
 
 func (f visibleDatabasesFixture) as(t *testing.T, who, method, path, body string) *httptest.ResponseRecorder {

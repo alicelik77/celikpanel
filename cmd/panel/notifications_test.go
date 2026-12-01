@@ -88,7 +88,7 @@ func notificationsFixture(t *testing.T) *usageFixture {
 	mux.HandleFunc(notificationsPath+"/", f.panel.handleNotifications)
 	mux.HandleFunc(notificationPreferencesPath, f.panel.handleNotificationPreferences)
 	mux.HandleFunc(notificationSettingsPath, f.panel.handleNotificationSettings)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	return f
 }
 
@@ -247,7 +247,7 @@ func TestNotificationsListReadsTheLimitAndOutgoingMailStores(t *testing.T) {
 	mux.HandleFunc(notificationsPath+"/", f.panel.handleNotifications)
 	mux.HandleFunc(mailOutgoingNoticesPath+"/", f.panel.handleOutgoingNotices)
 	mux.HandleFunc("/api/v1/rights/", f.panel.handleRightsRoutes)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	clamp := `{"domain_id":9902,"domain":"matrix-customer.example","key":"php.memory_limit_mb","value":1024,"limit":512,"set_by":"plan","set_by_name":"Small"}`
 	f.exec(t, `INSERT INTO rights_notices (kind, user_id, subject, detail) VALUES ('site_limit_clamped', 9703, 'matrix-customer.example php.memory_limit_mb', ?)`, clamp)
 	f.exec(t, `INSERT INTO rights_notices (kind, user_id, subject, detail) VALUES ('site_limit_clamped', 9702, 'matrix-customer.example php.memory_limit_mb', ?)`, clamp)

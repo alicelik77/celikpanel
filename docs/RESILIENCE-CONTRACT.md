@@ -9696,3 +9696,94 @@ until the backup reports ready.
 - **Open.** No lab run. The proof is not required yet (S2); the tools'
   local server on a private socket and larger uploads (C). **No P0 item is
   closed.**
+
+### Branch security/s2-proof-required (security lane A2, slice S2: the sign-in proof is required; no schema change; constitution 1 and 3; invariants 1, 2 and 6; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes the panel's access gate (`requireAuth`,
+  `admitSigninProof`): `proofRequired` is `true`. The sentences of the S1
+  and B1 entries above that say the proof is not required yet describe
+  those branches; this entry replaces them.
+- **Contract.** Every request the panel's port admits with the session
+  cookie (the start-up recovery view included, through the same
+  `requireAuth`) must carry the proof of the session its cookie names; a
+  request without the header counts as `absent`. A refused request is
+  answered 401 (`SIGNIN_PROOF_MISMATCH` for any value other than `absent`,
+  whatever the session's age; for no header or `absent`,
+  `SIGNIN_FROM_BEFORE_UPDATE` on a session from before the first start and
+  `SIGNIN_PROOF_MISSING` otherwise) and writes nothing: no `last_seen`, no
+  session ended, no `Set-Cookie`, no audit row, no log line. The one
+  request accepted without the proof is `POST /api/v1/auth/logout`, which
+  only signs out (it is not counted as use). API tokens and the remote DNS
+  machine requests are decided before the cookie and are unchanged; the
+  anonymous probe of the update still answers 401 `AUTH_REQUIRED`. The
+  database tools' door on port 1924 does not check the proof (a navigation
+  cannot carry a header); its pass is minted by an `/api/` request that
+  needs it, and the panel cookie alone opens nothing there. The page
+  (`web/src/auth/sessionProof.ts`) always sends the header; when an answer
+  that gives a new session (sign-in, its second step, the three two-factor
+  changes, "Log in as", Return) arrives without its proof, or a request
+  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` (the
+  header did not arrive: something on the way removes it from requests),
+  it ends that session with its own sign-out, stays on the sign-in page and
+  says why on every load until the panel's own access check (`auth/me`,
+  `panel/availability`) answers a request that carried the proof, so a
+  sign-in whose answer carries the proof does not hide the reason while
+  requests still lose it. The proof rule gives `SIGNIN_FROM_BEFORE_UPDATE`
+  only for no header or `absent` on a session from before the first start,
+  but the cookie-names transition gives the same code after the proof was
+  accepted (a session cookie under the plain name), so the page reads only
+  `SIGNIN_PROOF_MISSING` as "the header did not arrive".
+- **What it does.** A cookie that a website or service on the panel's host
+  name read is useless alone; a cookie it planted does not put the person
+  into another account; a script that signs in with a password must send
+  the proof from the sign-in's answer.
+- **What it does not do.** Such a service can still sign the person out,
+  and while a database tool is open it can reuse that tool's sign-in with
+  both cookies from the person's own network address. Nothing defends
+  against a script on the panel's own pages.
+- **Schema / version transition.** None; no new row. The row
+  `auth.signin_proof_since` (written by alpha.152's first start, or by this
+  release's first start on a direct jump; never by
+  `--check-startup-readiness`) decides the transition. From alpha.152 or
+  alpha.153: sessions opened by a page of those releases hold their proof,
+  nothing is asked. On a direct jump from an earlier release the carry
+  covers exactly the administrator sessions that existed when the panel
+  process whose own start wrote that row started (read once then, before
+  it served anything), and it lasts at most one hour of that process's
+  running time: it is measured on the process's monotonic clock, so setting
+  the server's clock, back or forward, neither extends it nor adds a
+  session to it, and a suspended machine does not count the time it was
+  suspended (so the update page reaches its end by itself); resellers,
+  customers, team members, "Log in as" sessions and any session opened
+  after that start (whatever its stored time says) sign in once
+  (`SIGNIN_FROM_BEFORE_UPDATE`, or `SIGNIN_PROOF_MISSING` for a session
+  whose stored time is after the recorded moment); a carried session
+  cannot open "Log in as". A start that finds the row already there
+  carries nobody, whatever time it holds: a panel restart inside that hour
+  ends the carry
+  (the administrator signs in once), and a server that already ran
+  alpha.152 or alpha.153 never carries unless the row is missing
+  (alpha.152 could not write it, a database restored from a copy without
+  it, the row deleted by hand); then the administrator sessions that
+  existed when that start ran are usable with the cookie alone for at most
+  that hour of its running time. A
+  session opened after alpha.152's first start by a page of an
+  earlier release holds no proof: this release's page shows
+  `SIGNIN_PROOF_MISSING` and one sign-in ends it; a page of a release
+  before alpha.152 that is still open shows its own words ("your browser
+  did not keep" the sign-in, open the panel at its own address) after each
+  sign-in until it is reloaded, which its words ask for.
+- **Recovery.** An update that returns before the new panel starts leaves
+  nothing of this slice. If alpha.153 runs again, it checks the proof only
+  when present: the page of this release keeps working, and a cookie alone
+  works again until this release runs again; then that release's sessions
+  keep their proofs and nothing more is asked.
+- **Evidence.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
+  `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCarryIsTheSessionsThatExistedAtTheStart`,
+  `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofNoRouteAnswersTheCookieAlone`,
+  `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
+  `TestSigninProofSessionAnswersAreThePanelsOwn` and the others) and
+  `web/tests/session-proof.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run. **No P0 item is closed.**

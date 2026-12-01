@@ -35,6 +35,9 @@ from urllib.parse import parse_qs, urlsplit
 from panel_api import PanelClient, Response
 
 COOKIE = "fake-session-cookie-value-0123456789"
+# The sign-in proof the fake hands out with the session and requires after it, as a panel
+# with the proof required does (slice S2). A test value of the panel's form only.
+PROOF = "f" * 64
 FIXTURE_KEY = "CPK-acce57f1c7" + "0" * 54
 FIXTURE_LABEL = "ACCEPTANCE FIXTURE \u2014 NOT FOR PRODUCTION"
 FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures"
@@ -159,9 +162,12 @@ class FakePanel:
         route, query = parts.path, parse_qs(parts.query)
         if route == "/api/v1/auth/login":
             return json_response(200, {"username": "owner", "role": "admin"},
-                                 [("Set-Cookie", f"celikpanel_session={COOKIE}; Path=/; HttpOnly")])
+                                 [("Set-Cookie", f"celikpanel_session={COOKIE}; Path=/; HttpOnly"),
+                                  ("X-CelikPanel-Session-Proof", PROOF)])
         if headers.get("Cookie") != f"celikpanel_session={COOKIE}":
             return json_response(401, {"error": "authentication required", "code": "AUTH_REQUIRED"})
+        if headers.get("X-CelikPanel-Session-Proof") != PROOF:
+            return json_response(401, {"error": "sign-in proof missing", "code": "SIGNIN_PROOF_MISSING"})
         if route == "/api/v1/auth/me":
             return json_response(200, {"username": "owner", "role": "admin", "effective_role": "admin"})
         if route == "/api/v1/panel/availability":

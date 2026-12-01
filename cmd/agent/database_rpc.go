@@ -521,6 +521,8 @@ func databaseClientMeaning(text string) string {
 		return "this server's database engine refused the credential CelikPanel presented"
 	case services.DatabaseEngineRefusalUnreachable:
 		return "nothing answered at this server's database engine"
+	case services.DatabaseEngineRefusalHostNotAllowed:
+		return "this server's database engine answered and refused the address the connection came from"
 	}
 	lowered := strings.ToLower(text)
 	switch {

@@ -117,7 +117,7 @@ async function api(req, res, path, query) {
     if (state.mode === 'starting' && !startingAllowed.has(key)) {
         coded(res, 503, 'PANEL_STARTING', 'Panel management is still starting. Read-only connection and recovery status remain available.', { 'Retry-After': '3' }); return;
     }
-    if (key === 'POST /api/v1/auth/login') { const body = await readBody(req); if (body.password !== 'correct') { coded(res, 401, 'INVALID_CREDENTIALS', 'invalid credentials'); return; } state.session = true; send(res, 200, user); return; }
+    if (key === 'POST /api/v1/auth/login') { const body = await readBody(req); if (body.password !== 'correct') { coded(res, 401, 'INVALID_CREDENTIALS', 'invalid credentials'); return; } state.session = true; send(res, 200, user, { 'X-CelikPanel-Session-Proof': 'c'.repeat(64) }); return; }
     if (key === 'GET /api/v1/auth/demo') { send(res, 200, []); return; }
     if (key === 'GET /api/v1/panel/access-address') { send(res, 200, { hostname: state.served }); return; }
     if (!state.session) { coded(res, 401, 'AUTH_REQUIRED', 'authentication required'); return; }

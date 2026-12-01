@@ -128,7 +128,7 @@ func runServerSetupDisposableProfileDaemon(t *testing.T, profile string) {
 	mux.HandleFunc("/api/v1/domains/create", p.handleCreateDomain)
 	mux.HandleFunc("/api/v1/domains/", p.handleDomainSubroute)
 	mux.HandleFunc("/api/v1/service/operation", p.handleServiceOperation)
-	gate := newPanelHTTPStartupGate(p.requireRemoteDNSMachineAuth(csrfProtect(p.requireAuth(mux))))
+	gate := newPanelHTTPStartupGate(p.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(p, mux))))
 	server := newPanelHTTPServer(listenAddr(), securityHeaders(true, gate))
 	on, cert, key, err := tlsSettings()
 	if err != nil || !on {

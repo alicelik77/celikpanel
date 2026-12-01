@@ -47,7 +47,7 @@ func newTransferFixture(t *testing.T) transferFixture {
 	mux.HandleFunc("/api/v1/subscriptions/", base.panel.handleSubscriptionEntitlements)
 	mux.HandleFunc(transferRequestsPath, base.panel.handleTransferRequests)
 	mux.HandleFunc(transferRequestsPath+"/", base.panel.handleTransferRequests)
-	return transferFixture{rightsFixture: base, handler: base.panel.requireAuth(mux)}
+	return transferFixture{rightsFixture: base, handler: provingAuth(base.panel, mux)}
 }
 
 func (f transferFixture) do(t *testing.T, userID int, method, path, body string) *httptest.ResponseRecorder {

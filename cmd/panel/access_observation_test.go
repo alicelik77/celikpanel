@@ -25,7 +25,7 @@ func TestAuthObservationUnavailablePreservesSessionAndDeniesRequest(t *testing.T
 			override := &authzUserRepositoryOverride{UserRepository: original, errs: map[int]error{lookupID: errors.New("SQL secret-token private-account")}}
 			f.panel.users = override
 			calls := 0
-			handler := f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(204) }))
+			handler := provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(204) }))
 			for _, method := range []string{"GET", "POST"} {
 				w := requestWithToken(handler, method, "/api/v1/domains", f.tokens[id])
 				if w.Code != 503 || !strings.Contains(w.Body.String(), errCodeAuthStatusUnavailable) || calls != 0 || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "no-store" {
@@ -70,7 +70,7 @@ func TestLicenseObservationUnavailableIsMinimalAndRecoveryIsExact(t *testing.T) 
 	f := newAuthzMatrixFixture(t)
 	seedAdditionalUserSession(t, &f)
 	f.panel.license = nil
-	handler := f.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := provingAuth(f.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == panelLicenseAccessPath {
 			f.panel.handleLicenseAccess(w, r)
 			return

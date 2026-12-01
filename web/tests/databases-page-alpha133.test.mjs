@@ -446,7 +446,7 @@ test('a refused delete says the reason in the reader’s words: the administrato
     assert.ok(has('err.DATABASE_ENGINE_CREDENTIAL_REFUSED{"engine":"MariaDB"}'), text());
     assert.equal(buttonsWith('common.goFix').length, 0, 'a customer is sent to a page they do not have');
     // Both languages carry both sentences, with the same placeholders.
-    for (const key of ['err.DATABASE_ENGINE_CREDENTIAL_REFUSED', 'err.DATABASE_ENGINE_CREDENTIAL_REFUSED.administrator', 'err.DATABASE_ENGINE_UNREACHABLE', 'err.DATABASE_ENGINE_UNREACHABLE.administrator',
+    for (const key of ['err.DATABASE_ENGINE_CREDENTIAL_REFUSED', 'err.DATABASE_ENGINE_CREDENTIAL_REFUSED.administrator', 'err.DATABASE_ENGINE_UNREACHABLE', 'err.DATABASE_ENGINE_UNREACHABLE.administrator', 'err.DATABASE_ENGINE_HOST_REFUSED', 'err.DATABASE_ENGINE_HOST_REFUSED.administrator',
       'err.DATABASE_DELETE_FAILED', 'err.DATABASE_DELETE_UNCONFIRMED', 'err.DATABASE_DELETE_USERS_LEFT', 'err.DATABASE_DELETE_USERS_LEFT.unknown', 'err.DATABASE_DELETE_USERS_LEFT.rights', 'err.DATABASE_DELETE_USERS_LEFT.mixed', 'err.DATABASE_DELETE_USERS_LEFT.exists', 'err.DATABASE_DELETE_USERS_LEFT.unknown_rights', 'err.DATABASE_DELETE_USERS_LEFT.unknown_mixed', 'databases.delete.keptServerShared',
       'err.DATABASE_DELETE_RECORDS_LEFT', 'err.DATABASE_DELETE_UNVERIFIED', 'err.DATABASE_DELETE_UNVERIFIED.administrator', 'err.DATABASE_ENGINE_BUSY', 'databases.delete.lostUsers', 'databases.delete.keptShared', 'databases.delete.keptAccount', 'databases.delete.keptServer',
       'databases.delete.usersUnknown', 'databases.deletedNamed', 'databases.keptNote.otherRights', 'databases.keptNote.unchecked', 'databases.keptNote.server']) {

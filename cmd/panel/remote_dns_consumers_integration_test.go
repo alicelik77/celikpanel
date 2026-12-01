@@ -52,7 +52,7 @@ func newRemoteConsumerIntegrationFixture(t *testing.T) *remoteConsumerIntegratio
 		f.published++
 		return nil
 	}
-	stack := f.receiver.requireRemoteDNSMachineAuth(csrfProtect(f.receiver.requireAuth(http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
+	stack := f.receiver.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.receiver, http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
 	remoteDNSExchange = func(ctx context.Context, endpoint, path, secret string, request, response any) error {
 		if endpoint != "https://dns.authority.test:2083" {
 			return errors.New("unexpected receiver endpoint")
