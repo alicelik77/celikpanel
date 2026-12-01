@@ -278,7 +278,84 @@ updates installed panels, from the panel's own update screen.**
 
 ## Checked in the lab
 
-**OPEN** (filled in after the lab).
+Lab check finished: one run on the pair of test servers, a Debian 13 server
+and an Ubuntu 24.04 server, on 1 December 2026, between about 09:20 and
+10:35 UTC. Both servers started on alpha.153 with an administrator, a
+reseller and a customer signed in, and were updated through the panel's own
+update page. On the Ubuntu 24.04 server CelikPanel's remote access to
+MariaDB was on, with MariaDB's host name lookup off. The browser was
+Chromium. The figures below are as measured; what the lab met is in "Known
+limits".
+
+- **The update** brought the panel back 74 seconds after the press on both
+  servers, and each page said by itself that it had finished. Nobody was
+  signed out: the reseller's and the customer's open tabs went on with their
+  key. A reader outside asked the hosted sites throughout: 709 rounds, no
+  answer lost. The web server, PHP, the sites' programs, MariaDB and
+  PostgreSQL kept their processes and start times. A second update, between
+  two builds of this release, succeeded on both servers, and every open tab
+  went on with the same key.
+- **The key goes with every request.** After a fresh sign-in, in English and
+  in Turkish on both servers, 617 of 617 requests of the page to the panel
+  carried the key.
+- **The cookie alone opens nothing.** A website made for the run on the
+  panel's own host name read the signed-in administrator's cookie. Sent from
+  another machine without the key, with `absent` and with a wrong value, on
+  reading, changing, "Log in as", a database tool's pass, the licence and
+  the update pages' requests, and on port 1924: 31 of 31 refused. Nothing
+  was done, no cookie was set, the sign-in's last use did not move and no
+  audit line was written. The sign-out with the cookie alone ended the
+  sign-in, as these notes say. A planted customer's cookie in the
+  administrator's browser gave the words for a cookie that does not belong
+  to the sign-in; nothing was done or recorded in the customer's account,
+  and one sign-in brought the administrator back. A request with an API
+  token worked without the key.
+- **The key removed on the way** (a proxy made for the run that removes only
+  this header, first from the panel's answers, then only from the page's
+  requests): one sign-in ended at once on the sign-in page with the reason,
+  in English and in Turkish, on every reload and through a second attempt;
+  the sign-in was ended on the server; no loop. With the header let through,
+  one sign-in worked and the notice went by itself. The second step of a
+  two-step sign-in, "Log in as" and "Return to my account" ended the same
+  way. Turning two-step sign-in on through the proxy showed the added
+  sentence; afterwards the authenticator's code signed in directly and new
+  recovery codes were made. Behind the proxy the licence page and the update
+  page showed the sign-in page with the reason.
+- **A browser that cannot write its storage** (made to fail by the lab): the
+  sign-in page said so once; a reload, a new tab and the update page each
+  asked for one sign-in.
+- **The first hour after the record of the first start was missing**
+  (produced on a copy of one server that was thrown away, by removing the
+  record and starting this release): the administrator's sign-in that
+  existed at that start was answered with the cookie alone, as these notes
+  say, but could not start "Log in as"; a reseller's and a customer's were
+  refused; a new administrator sign-in made after the start was refused with
+  the cookie alone, also with the server's clock set back two hours; after a
+  restart of the panel inside the hour the administrator's old cookie alone
+  was refused too.
+- **The database tools** opened from the panel for a customer on both
+  servers (phpMyAdmin on both, phpPgAdmin on Debian 13) and ran a query in
+  each.
+- **MariaDB with host name lookup off** (Ubuntu 24.04): as a customer and as
+  the administrator, creating a database and a user, changing a password,
+  granting and revoking a right and deleting both worked. MariaDB saw the
+  panel's 42 connections as its local account; MariaDB was not restarted,
+  and its accounts, rights and option file were unchanged. The same list
+  worked on Debian 13, where the lookup is on. A record registered at
+  `127.0.0.1` with an account that exists only for `localhost` was refused
+  with the new words, in English and in Turkish.
+- **An update made to fail** (Debian 13, from alpha.153): the server
+  returned to alpha.153 by itself and the page said so; every sign-in from
+  before kept working, and the cookie alone was accepted again, as "Going
+  back to alpha.153" says.
+- **Not checked in the lab:** a direct update from a release before
+  alpha.152 (the pair holds no such state; its first hour was produced as
+  described above); a page of a release before alpha.152 left open; the
+  panel opened at another port (the two test servers are linked, and a
+  linked server refuses a port trial); a browser in which reading the page's
+  storage fails as well (alpha.152's known limit: the page shows its general
+  error); a database server that does not answer at all; browsers other than
+  Chromium.
 
 ## Evidence
 

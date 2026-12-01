@@ -286,7 +286,83 @@ günceller.**
 
 ## Laboratuvarda denenenler
 
-**AÇIK** (laboratuvardan sonra doldurulacak).
+Laboratuvar denetimi bitti: iki deneme sunucusunda, bir Debian 13 ve bir
+Ubuntu 24.04 sunucusunda, 1 Aralık 2026'da yaklaşık 09:20 ile 10:35 UTC
+arasında tek tur. İki sunucu da alpha.153 ile, bir yönetici, bir bayi ve bir
+müşteri giriş yapmışken başladı ve panelin kendi güncelleme sayfasından
+güncellendi. Ubuntu 24.04 sunucusunda CelikPanel'in MariaDB'ye uzaktan
+erişimi açık, MariaDB'nin ana makine adı çözümlemesi kapalıydı. Tarayıcı
+Chromium'du. Aşağıdaki sayılar ölçülenlerdir; laboratuvarın karşılaştıkları
+"Bilinen sınırlar"dadır.
+
+- **Güncelleme** paneli iki sunucuda da düğmeye basıldıktan 74 saniye sonra
+  geri getirdi ve her iki sayfa da bittiğini kendiliğinden söyledi. Kimsenin
+  girişi kapanmadı: bayinin ve müşterinin açık sekmeleri anahtarlarıyla
+  devam etti. Dışarıdan bir okuyucu barındırılan siteleri baştan sona sordu:
+  709 tur, kayıp yanıt yok. Web sunucusu, PHP, sitelerin programları,
+  MariaDB ve PostgreSQL süreçlerini ve başlama zamanlarını korudu. Bu
+  sürümün iki derlemesi arasındaki ikinci güncelleme iki sunucuda da
+  başarıyla bitti ve açık her sekme aynı anahtarla devam etti.
+- **Anahtar her istekle gider.** İki sunucuda, İngilizce ve Türkçe yeni bir
+  girişten sonra sayfanın panele gönderdiği 617 isteğin 617'si anahtarı
+  taşıdı.
+- **Yalnız çerez hiçbir şeyi açmaz.** Bu tur için panelin kendi ana makine
+  adında kurulan bir web sitesi, giriş yapmış yöneticinin çerezini okudu.
+  Çerez başka bir makineden anahtarsız, `absent` ile ve yanlış bir değerle;
+  okuma, değiştirme, "Farklı giriş yap", bir veritabanı aracının geçişi,
+  lisans ve güncelleme sayfalarının istekleri için ve 1924 numaralı portta
+  gönderildi: 31 isteğin 31'i reddedildi. Hiçbir şey yapılmadı, çerez
+  yazılmadı, girişin son kullanımı ilerlemedi, denetim kaydı yazılmadı.
+  Yalnız çerezle çıkış, bu notların söylediği gibi, girişi kapattı.
+  Yöneticinin tarayıcısına konulan bir müşteri çerezi, girişe ait olmayan
+  bir çerezin sözlerini gösterdi; müşterinin hesabında hiçbir şey yapılmadı
+  ya da kaydedilmedi ve tek giriş yöneticiyi geri getirdi. API belirteciyle
+  gelen bir istek anahtarsız çalıştı.
+- **Yolda çıkarılan anahtar** (bu tur için kurulan, yalnız bu başlığı önce
+  panelin yanıtlarından, sonra yalnız sayfanın isteklerinden çıkaran bir
+  vekil sunucu): tek giriş hemen giriş sayfasında, nedeniyle birlikte bitti;
+  İngilizce ve Türkçe, her yeniden yüklemede ve ikinci bir denemede de.
+  Giriş sunucuda kapatıldı; döngü olmadı. Başlığın geçmesine izin verilince
+  tek giriş çalıştı ve bildirim kendiliğinden kalktı. İki adımlı girişin
+  ikinci adımı, "Farklı giriş yap" ve "Hesabıma dön" de aynı biçimde bitti.
+  İki adımlı girişi vekil sunucu üzerinden açmak eklenen cümleyi gösterdi;
+  sonrasında doğrulayıcının kodu doğrudan giriş yaptırdı ve yeni kurtarma
+  kodları üretildi. Vekil sunucunun arkasında lisans sayfası ve güncelleme
+  sayfası, nedeniyle birlikte giriş sayfasını gösterdi.
+- **Deposuna yazamayan bir tarayıcı** (laboratuvarın başarısız kıldığı):
+  giriş sayfası bunu bir kez söyledi; yeniden yükleme, yeni sekme ve
+  güncelleme sayfası birer kez giriş istedi.
+- **İlk açılışın kaydı yokken ilk bir saat** (bir sunucunun atılan bir
+  kopyasında, kayıt silinip bu sürüm başlatılarak üretildi): o açılışta var
+  olan yönetici girişi, bu notların söylediği gibi, yalnız çerezle
+  yanıtlandı ama "Farklı giriş yap" başlatamadı; bir bayinin ve bir
+  müşterinin girişi reddedildi; açılıştan sonra yapılan yeni bir yönetici
+  girişi yalnız çerezle, sunucunun saati iki saat geri alındığında da
+  reddedildi; panel o saat içinde yeniden başlatıldıktan sonra yöneticinin
+  eski çerezi de tek başına reddedildi.
+- **Veritabanı araçları** iki sunucuda da bir müşteri için panelden açıldı
+  (ikisinde phpMyAdmin, Debian 13'te phpPgAdmin) ve her birinde bir sorgu
+  çalıştı.
+- **Ana makine adı çözümlemesi kapalı MariaDB** (Ubuntu 24.04): müşteri ve
+  yönetici olarak bir veritabanı ve bir kullanıcı oluşturmak, parola
+  değiştirmek, bir hak verip geri almak ve ikisini silmek çalıştı. MariaDB
+  panelin 42 bağlantısını yerel hesabı olarak gördü; MariaDB yeniden
+  başlatılmadı; hesapları, hakları ve seçenek dosyası değişmedi. Aynı liste
+  çözümlemenin açık olduğu Debian 13'te de çalıştı. `127.0.0.1` adresinde,
+  hesabı yalnız `localhost` için var olan bir kayıt, İngilizce ve Türkçe
+  yeni sözlerle reddedildi.
+- **Başarısız olması sağlanan bir güncelleme** (Debian 13, alpha.153'ten):
+  sunucu kendiliğinden alpha.153'e döndü ve sayfa bunu söyledi; önceki her
+  giriş çalışmayı sürdürdü ve "alpha.153'e dönmek" bölümünün söylediği gibi
+  yalnız çerez yeniden kabul edildi.
+- **Laboratuvarda denenmeyenler:** alpha.152'den önceki bir sürümden
+  doğrudan güncelleme (iki sunucuda böyle bir durum yok; ilk bir saati
+  yukarıda anlatıldığı gibi üretildi); alpha.152'den önceki bir sürümün açık
+  bırakılmış bir sayfası; panelin başka bir portta açılması (iki deneme
+  sunucusu birbirine bağlı, bağlı bir sunucu port denemesini reddeder);
+  sayfanın deposunu okumanın da başarısız olduğu bir tarayıcı (alpha.152'nin
+  bilinen sınırı: sayfa genel hata sayfasını gösterir); hiç yanıt vermeyen
+  bir veritabanı sunucusu; Chromium dışındaki tarayıcılar.
 
 ## Kanıt
 
