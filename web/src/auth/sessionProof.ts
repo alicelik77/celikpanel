@@ -147,7 +147,8 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
             const login = address.pathname.includes('/login');
             if (!login || await response.clone().json().then(body => !!body && body.totp_required !== true, () => false)) {
                 keep(null, true);
-                await send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } }).catch(() => null);
+                // A sign-out that cannot be sent fails this request too: the session stays unusable from here (no proof).
+                await send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } });
                 if (!login) return new Response(null, { status: 401 });
             }
         }
