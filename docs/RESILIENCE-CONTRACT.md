@@ -9793,7 +9793,8 @@ until the backup reports ready.
 - **Why it is here.** It changes an access gate: which request on the tools'
   door counts as use of the panel session (the idle setting is part of the
   admission), adds two paths of the door's own on port 1924 and changes what
-  the door forwards (a tag in the tools' documents, a body limit).
+  the door forwards (a tag in the tools' documents; a tools' 413 to a
+  document becomes the door's page).
 - **Contract.** `admitSessionCookie` (`cmd/panel/middleware.go`) records no
   use on the tools' door by itself any more: `toolsDoorUse` only prepares
   the record, and the door writes it (`recordToolsDoorUse`) once every
@@ -9803,35 +9804,45 @@ until the backup reports ready.
   `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`) and the door's own
   report `POST /.celikpanel/activity` (`dbtool_activity.go`), which passes
   the same admission as a tool request (`admitDBToolsSession`, shared) plus
-  a present `Sec-Fetch-Site: same-origin`, is limited per tools session and
-  answers 204. `GET /.celikpanel/activity.js` is a constant embedded file
-  that reads no cookie. The door adds one constant tag to a tool's 200
-  `text/html` document (not encoded, at most 4 MiB, a `</head>` it can place
-  outside scripts, styles and comments) and asks for documents with
+  a present `Sec-Fetch-Site: same-origin`, is limited per tools session
+  (asked only after the tools session, its address and its panel cookie
+  matched) and answers 204. `GET /.celikpanel/activity.js` is a constant
+  embedded file that reads no cookie. The door adds one constant tag to a
+  tool's 200 `text/html` document that is not encoded and whose `</head>` it
+  finds within the first 256 KiB, on the document's own bytes as the HTML
+  standard's tokenizer reads them (none where it is not sure); it holds only
+  that part, streams the rest untouched, reads at most 32 documents at once
+  (the next passes untouched), and asks for documents with
   `Accept-Encoding: identity`; every other answer passes byte for byte. A
   tools session's end is recorded with its cause in memory (2000 entries,
-  24 hours; `dbtool_ended.go`); the tools cookie begins with a non-secret
-  name of the panel process. Every removal of a tool (the three callers of
-  `Agent.UninstallService`) marks it being removed first
-  (`dbtool_removal.go`). A request body above 1 MiB is refused with the
-  door's page before anything is forwarded (`dbtool_upload.go`). The status
+  24 hours, told only to the address the session was bound to, of which it
+  keeps a hash; `dbtool_ended.go`); the tools cookie begins with a
+  non-secret name of the panel process. Every removal of a tool (the three
+  callers of `Agent.UninstallService`) marks it being removed inside the
+  admitted change, right before the Agent's removal call, until that call
+  ended (`dbtool_removal.go`). The door sets no body limit of its own (as
+  alpha.153); the tools' server's 413 to a document request becomes the
+  door's page, and an upload the browser stops gets a page of its own
+  (`dbtool_upload.go`). The status
   carries `opening` and `not_let_in` for every role; the firewall step's
   retry stays five minutes (an attempt holds the panel's mutation lock, so
   an administrator's change in that moment is told "busy").
 - **What it does.** An open tool window no longer keeps the panel sign-in
   alive against the idle setting; the person's clicks, keys, wheel and
   touches in it do, at most once a minute. A closed window says the one
-  cause; a tool being removed, a file above the limit and the first
-  minutes after a start are said by the panel, not by nginx's bare pages or
-  by two causes that are not true.
+  cause; a tool being removed, a file above what the tools' server takes and
+  the first minutes after a start are said by the panel, not by nginx's bare
+  pages or by two causes that are not true. A tool's page that gets no tag
+  (its head not within 256 KiB, the scanner not sure, 32 documents being
+  read, an encoded or non-HTML answer) counts less, never more.
 - **What it does not do.** A script on a tool's page can still send the
   report and keep its own person's sessions alive while the window is open;
   a website on the panel's host name with both cookies, from the person's
   own network address, can too (as it can reach the open tool). A browser
-  without fetch metadata is signed out after the idle setting while it
-  works in a tool. The tools' local server, its 1 MiB and its time limits
-  and its loopback address are unchanged (the Agent's slice). One tool at a
-  time in a browser stays.
+  without fetch metadata is signed out after the idle setting even while it
+  works in a tool. The tools' local server, its body limit (nginx's) and its
+  time limits and its loopback address are unchanged (the Agent's slice).
+  One tool at a time in a browser stays.
 - **Schema / version transition.** None. Nothing is written but
   `sessions.last_seen_at` for the two kinds of use; the cause record, the
   removal mark and the limits live in memory.
@@ -9851,8 +9862,14 @@ until the backup reports ready.
   `TestDBToolsAsksOnlyDocumentsUnencoded`,
   `TestDBToolsHeadEndFollowsTheTokenizer`,
   `TestDBToolsActivityTagIsAConstant`,
-  `TestDBToolsPoliciesLetTheSameOriginScriptRun`),
-  `dbtool_ended_test.go`, `dbtool_removal_test.go`, `dbtool_upload_test.go`,
+  `TestDBToolsPoliciesLetTheSameOriginScriptRun`,
+  `TestDBToolsRefusedReportsSpendNobodysLimit`),
+  `dbtool_activity_scan_test.go` (`TestDBToolsTagLandsOnTheDocumentsOwnBytes`,
+  `TestDBToolsHeadScanNeverPanicsAndKeepsTheBytes`),
+  `dbtool_activity_stream_test.go` (`TestDBToolsRewriteHoldsABoundedPart`,
+  `TestDBToolsRewritesInFlightAreLimited`), `dbtool_ended_test.go`,
+  `dbtool_removal_test.go` (with `TestDBToolsRefusedRemovalClosesNoWindow`,
+  `TestDBToolsRemovalMarkOutlivesACancelledRequest`), `dbtool_upload_test.go`,
   `dbtool_opening_test.go`, the updated
   `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
   `web/tests/dbtools-activity-c1.test.mjs`,

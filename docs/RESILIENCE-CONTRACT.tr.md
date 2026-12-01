@@ -9007,7 +9007,7 @@ bağlantıyı tutar.
 - **Neden burada.** Bir erişim kapısını değiştirir: araçların kapısında hangi isteğin panel
   oturumunun kullanımı sayıldığını (boşta kalma ayarı kabulün parçasıdır), 1924 numaralı portta
   kapının kendi iki yolunu ekler ve kapının ilettiğini değiştirir (araçların belgelerinde bir
-  etiket, bir gövde sınırı).
+  etiket; araçların bir belgeye verdiği 413 kapının sayfası olur).
 - **Sözleşme.** `admitSessionCookie` (`cmd/panel/middleware.go`) araçların kapısında artık kendi
   başına kullanım kaydetmez: `toolsDoorUse` kaydı yalnız hazırlar, kapı onu (`recordToolsDoorUse`)
   bütün denetimler, kabulünkiler ve kendisininkiler, geçtikten sonra yazar; panelin portunda hiçbir
@@ -9016,27 +9016,35 @@ bağlantıyı tutar.
   `Sec-Fetch-User: ?1`) ve kapının kendi bildirimi `POST /.celikpanel/activity`'dir
   (`dbtool_activity.go`); bildirim bir araç isteğiyle aynı kabulden (`admitDBToolsSession`, ortak)
   ve ek olarak gönderilmiş bir `Sec-Fetch-Site: same-origin`'den geçer, araç oturumu başına
-  sınırlıdır ve 204 ile yanıtlanır. `GET /.celikpanel/activity.js` hiçbir çerez okumayan, gömülü
-  sabit bir dosyadır. Kapı bir aracın 200 `text/html` belgesine (kodlanmamış, en çok 4 MiB,
-  betiklerin, stillerin ve yorumların dışında yerleştirebildiği bir `</head>`) tek bir sabit etiket
-  ekler ve belgeleri `Accept-Encoding: identity` ile ister; başka her yanıt bayt bayt geçer. Bir
-  araç oturumunun sonu nedeniyle bellekte kaydedilir (2000 kayıt, 24 saat; `dbtool_ended.go`); araç
-  çerezi panel sürecinin gizli olmayan bir adıyla başlar. Bir aracın her kaldırılması
-  (`Agent.UninstallService`'in üç çağıranı) onu önce kaldırılıyor diye işaretler
-  (`dbtool_removal.go`). 1 MiB'tan büyük bir istek gövdesi, hiçbir şey iletilmeden kapının sayfasıyla
-  reddedilir (`dbtool_upload.go`). Durum her rol için `opening` ve `not_let_in` taşır; güvenlik
-  duvarı adımı beş dakika sonra yeniden denemeyi sürdürür (bir deneme panelin değişiklik kilidini
-  tutar, o anda başlayan bir yönetici değişikliğine "meşgul" denir).
+  sınırlıdır (sınıra ancak araç oturumu, adresi ve panel çerezi eşleştikten sonra bakılır) ve 204
+  ile yanıtlanır. `GET /.celikpanel/activity.js` hiçbir çerez okumayan, gömülü sabit bir dosyadır.
+  Kapı, bir aracın kodlanmamış ve `</head>` etiketini ilk 256 KiB içinde, belgenin kendi baytları
+  üzerinde HTML standardının belirteç ayırıcısının okuduğu gibi bulduğu 200 `text/html` belgesine
+  tek bir sabit etiket ekler (emin olmadığı yerde hiç eklemez); yalnız o bölümü tutar, kalanını
+  dokunmadan akıtır, aynı anda en çok 32 belge okur (sonraki dokunulmadan geçer) ve belgeleri
+  `Accept-Encoding: identity` ile ister; başka her yanıt bayt bayt geçer. Bir araç oturumunun sonu
+  nedeniyle bellekte kaydedilir (2000 kayıt, 24 saat; yalnız oturumun bağlandığı adrese söylenir,
+  kayıt o adresin özetini tutar; `dbtool_ended.go`); araç çerezi panel sürecinin gizli olmayan bir
+  adıyla başlar. Bir aracın her kaldırılması (`Agent.UninstallService`'in üç çağıranı) onu, kabul
+  edilmiş değişikliğin içinde Agent'ın kaldırma çağrısından hemen önce, o çağrı bitene kadar
+  kaldırılıyor diye işaretler (`dbtool_removal.go`). Kapı kendi gövde sınırını koymaz (alpha.153'teki
+  gibi); araçların sunucusunun bir belge isteğine verdiği 413 kapının sayfası olur, tarayıcının
+  durdurduğu bir yükleme kendi sayfasını alır (`dbtool_upload.go`). Durum her rol için `opening` ve
+  `not_let_in` taşır; güvenlik duvarı adımı beş dakika sonra yeniden denemeyi sürdürür (bir deneme
+  panelin değişiklik kilidini tutar, o anda başlayan bir yönetici değişikliğine "meşgul" denir).
 - **Yaptığı.** Açık bir araç penceresi panel girişini boşta kalma ayarına karşı artık açık tutmaz;
   kişinin oradaki tıklamaları, tuşları, tekerleği ve dokunuşları dakikada en çok bir kez tutar.
-  Kapanan pencere tek nedeni söyler; kaldırılan bir araç, sınırı aşan bir dosya ve açılıştan sonraki
-  ilk dakikalar nginx'in çıplak sayfalarıyla ya da doğru olmayan iki nedenle değil panelce söylenir.
+  Kapanan pencere tek nedeni söyler; kaldırılan bir araç, araçların sunucusunun aldığından büyük bir
+  dosya ve açılıştan sonraki ilk dakikalar nginx'in çıplak sayfalarıyla ya da doğru olmayan iki
+  nedenle değil panelce söylenir. Etiket almayan bir araç sayfası (başlık bölümü 256 KiB içinde
+  değil, kapı emin değil, 32 belge okunuyor, kodlanmış ya da HTML olmayan bir yanıt) daha az
+  sayılır, hiçbir zaman daha çok değil.
 - **Yapmadığı.** Bir araç sayfasındaki bir betik bildirimi hâlâ gönderebilir ve pencere açık
   kaldıkça kendi kişisinin oturumlarını canlı tutabilir; panelin ana makine adındaki bir web sitesi
   de iki çerezle, kişinin kendi ağ adresinden bunu yapabilir (açık araca da ulaşabildiği gibi).
-  Getirme üst verisi göndermeyen bir tarayıcı bir araçta çalışırken boşta kalma süresinden sonra
-  çıkarılır. Araçların yerel sunucusu, 1 MiB ve zaman sınırları ve yerel adresi değişmez (Agent'ın
-  dilimi). Bir tarayıcıda aynı anda tek araç kalır.
+  Getirme üst verisi göndermeyen bir tarayıcı bir araçta çalışırken bile boşta kalma süresinden
+  sonra çıkarılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve zaman sınırları ve yerel
+  adresi değişmez (Agent'ın dilimi). Bir tarayıcıda aynı anda tek araç kalır.
 - **Şema / sürüm geçişi.** Yok. İki kullanım türü için `sessions.last_seen_at` dışında hiçbir şey
   yazılmaz; neden kaydı, kaldırma işareti ve sınırlar bellekte yaşar.
 - **Kurtarma.** Yeni panel açılmadan geri dönen bir güncelleme bu dilimden hiçbir şey bırakmaz.
@@ -9048,9 +9056,14 @@ bağlantıyı tutar.
   `TestDBToolsActivityReportIsTheOnlyOtherUse`, `TestDBToolsActivityScriptIsTheDoorsConstantFile`,
   `TestDBToolsActivityPathsAreNotThePanels`, `TestDBToolsDoorAddsItsTagOnlyToToolDocuments`,
   `TestDBToolsAsksOnlyDocumentsUnencoded`, `TestDBToolsHeadEndFollowsTheTokenizer`,
-  `TestDBToolsActivityTagIsAConstant`, `TestDBToolsPoliciesLetTheSameOriginScriptRun`),
-  `dbtool_ended_test.go`, `dbtool_removal_test.go`, `dbtool_upload_test.go`,
-  `dbtool_opening_test.go`, güncellenen `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
+  `TestDBToolsActivityTagIsAConstant`, `TestDBToolsPoliciesLetTheSameOriginScriptRun`,
+  `TestDBToolsRefusedReportsSpendNobodysLimit`), `dbtool_activity_scan_test.go`
+  (`TestDBToolsTagLandsOnTheDocumentsOwnBytes`, `TestDBToolsHeadScanNeverPanicsAndKeepsTheBytes`),
+  `dbtool_activity_stream_test.go` (`TestDBToolsRewriteHoldsABoundedPart`,
+  `TestDBToolsRewritesInFlightAreLimited`), `dbtool_ended_test.go`, `dbtool_removal_test.go`
+  (`TestDBToolsRefusedRemovalClosesNoWindow`, `TestDBToolsRemovalMarkOutlivesACancelledRequest`
+  ile), `dbtool_upload_test.go`, `dbtool_opening_test.go`, güncellenen
+  `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
   `web/tests/dbtools-activity-c1.test.mjs`, `web/tests/dbtools-door-c1.test.mjs`; laboratuvar adımları
   çekme isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı. **Hiçbir P0 işi kapanmadı.**

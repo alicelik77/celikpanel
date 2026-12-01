@@ -948,9 +948,12 @@ on that port, and Try again opens the tools.
   no longer leaves the panel) such a program has only what it had in
   alpha.152: the tools' sign-in pages, the packages' own files and their
   PHP under the tools' own accounts; it signs in only with database
-  credentials it already holds. Uploads through phpMyAdmin stay limited to
-  1 MiB (the card sends larger imports to the panel's own Import; since
-  slice C1 the door answers a larger request with its own page).
+  credentials it already holds. Uploads through phpMyAdmin stay limited by
+  the tools' local web server (nginx's default of 1 MiB, or a larger value
+  the server's owner set at nginx's http level; the door adds no limit of
+  its own). The card sends larger imports to the panel's own Import; since
+  slice C1 the door answers that server's refusal of a document with its own
+  page.
 - A page on another origin of the same site can still send the person, as a
   top-level navigation (a link, a form's GET, a window it opens), to an
   address of an open tool; it cannot read the answer, and what such a
@@ -985,13 +988,20 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
 - The report is sent by one small script of the door's own,
   `/.celikpanel/activity.js`, after the person's own pointer, key, wheel or
   touch event in a tool's page (an event a page's script makes is not
-  counted), at most once a minute, as the panel's own pages do. It never
+  counted), at most once a minute, as the panel's own pages do; a report
+  that fails (no network, an answer other than 204) does not start that
+  minute, so the next event may report again after ten seconds. It never
   throws into the tool's page and touches nothing of it. The door adds it to
-  the tools' pages as one constant tag before the first `</head>` (outside
-  scripts, styles and comments) of a 200 `text/html` answer to a document,
-  frame or iframe request that is not encoded and at most 4 MiB; it asks the
-  tool for such documents with `Accept-Encoding: identity`. Every other
-  answer passes byte for byte. The tools' own policies let the same-origin
+  the tools' pages as one constant tag before the first `</head>` of a 200
+  `text/html` answer to a document, frame or iframe request that is not
+  encoded; it asks the tool for such documents with `Accept-Encoding:
+  identity`. It finds that place on the document's own bytes as the HTML
+  standard's tokenizer reads them (comments, scripts with their escaped
+  states, styles, titles and the like, attribute values), and adds nothing
+  where it is not sure. It reads only the document's first 256 KiB (the head
+  of phpMyAdmin's pages is about 10 KiB) and streams the rest untouched, at
+  most 32 documents at once. Every other answer passes byte for byte. The
+  tools' own policies let the same-origin
   file run (phpMyAdmin 5.2.1 and 5.2.2: `script-src 'self' 'unsafe-inline'
   'unsafe-eval'`; phpPgAdmin 7.14.7 sends none; the door's own
   `default-src 'self' ...`).
@@ -1003,7 +1013,9 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   same-origin`, present), passes the same admission as a tool request (one
   tools cookie and one panel cookie of that session, the client address,
   the full admission of the panel session), is limited to 10 a minute per
-  tools session and answers 204 without a body.
+  tools session and answers 204 without a body. The limit is asked only once
+  the tools session, its client address and its own panel cookie matched,
+  so a refused report spends nobody's limit.
 - Someone who only reads with their eyes for longer than the idle setting is
   signed out, as on the panel's own pages.
 
@@ -1020,29 +1032,46 @@ residual of slice B1, above).
 **The window says the one cause** (`dbtool_ended.go`; it said "idle, the
 panel restarted, or another sign-in" at once). Every place that ends a tools
 session records why: the person signed out, "Log in as" (the operator's own
-windows), Return (the windows opened inside the account left), idle (with
-the idle setting's minutes), a newer window pushing the longest unused one
-out, the tool being removed or no longer installed, the panel sign-in ended
-otherwise (password or two-step change, revoked, its 24-hour end). A window
-of another sign-in says so. A restart cannot be remembered in memory, so the
-tools cookie begins with a non-secret name of the panel process that gave it:
-a cookie of another process says "the panel was restarted". The record keeps
-at most 2000 causes for 24 hours and is read by the hash of the whole
-cookie, so only its holder learns the cause; a planted or made-up cookie
-learns "not known".
+windows), "Return to my account" (the windows opened inside the account
+left), idle (with the idle setting's minutes), a newer window pushing the
+longest unused one out, the tool being removed or no longer installed, a
+request of the window that came without the panel's sign-in cookie (the
+tools session ends; the window says the cookie did not come, not that the
+person signed out), the panel sign-in ended otherwise (password or two-step
+change, revoked, its 24-hour end). A restart cannot be remembered in memory,
+so the tools cookie begins with a non-secret name of the panel process that
+gave it. The record keeps at most 2000 causes for 24 hours, is read by the
+hash of the whole cookie and is told only to a request from the client
+address the tools session was bound to (the record keeps a hash of that
+address), so only the cookie's holder there learns the cause. A planted,
+made-up or foreign cookie is shown "the panel was restarted" when it names
+another panel process (made-up or not), "another sign-in" when it is a live
+tools cookie of another sign-in sent from that session's own address (from
+any other address a live cookie is told only that the address is not the
+one it was opened from, as in slice B1), and "not known" otherwise, as is
+the cookie of an ended session sent from another address.
 
-**A tool being removed** (`dbtool_removal.go`). From the moment its removal
-starts - the Components page's Remove, a removal together with another
-component (PostgreSQL takes phpPgAdmin), the security emergency's removal;
-these are the panel's only removals of a component - its windows show the
-door's page (409), no pass is made and none is redeemed; once removed the
-door knows it at once, and a failed removal lets the tool open again.
+**A tool being removed** (`dbtool_removal.go`). From the moment the Agent's
+removal call starts - the Components page's Remove, a removal together with
+another component (PostgreSQL takes phpPgAdmin), the security emergency's
+removal; these are the panel's only removals of a component - until that
+call ended, its windows show the door's page (409), no pass is made and none
+is redeemed; once removed the door knows it at once, and a failed removal
+lets the tool open again. The mark is set inside the admitted change, right
+before the call: a removal refused before it (another change running, the
+host busy) leaves every window as it was; a request that stops waiting does
+not end the mark while the Agent may still be removing.
 
-**A file above what the tools take** (`dbtool_upload.go`). The tools' local
-web server takes request bodies up to nginx's default of 1 MiB. Above it the
-door answers with its own page (413) that names the limit and the panel's
-own Import; a request of unknown length is cut at the limit, so nothing
-beyond it reaches the tool.
+**A file above what the tools take** (`dbtool_upload.go`). The door sets no
+limit of its own: it streams a request's body to the tools' local web
+server, whose limit is nginx's (its default of 1 MiB, or a larger value the
+server's owner set at nginx's http level), as before this slice. When that
+server refuses a body as too large, a document request (an import form)
+gets the door's own page (413), which says that nothing was imported or
+changed and names the panel's own Import; a script's request gets the
+tool's own answer, so the tool can show its error. An upload the browser
+stops before it is whole gets a page of its own instead of "the tools' web
+server did not answer".
 
 **The first minutes after a start.** Every role's tools status says
 `opening` while the step that lets 1924 into CelikPanel's firewall has not
@@ -1072,8 +1101,11 @@ sees the size of, and can open, only the databases it may connect to.
 causes, the removal mark and the limits live in the panel's memory.
 
 **What stays.** A browser that sends no fetch metadata is signed out after
-the idle setting while it works in a tool (above). A tool's document larger
-than 4 MiB, an encoded one or one whose `</head>` the door cannot place with
-certainty gets no script: that window counts less, never more. The tools'
-local server, its 1 MiB and its 60-second limits are unchanged until the
-Agent's slice.
+the idle setting even while it works in a tool (above). A tool's page gets
+no script, and that window counts less, never more, when its head does not
+end within the first 256 KiB, when the door is not sure where the head ends
+(a script's double-escaped state, svg or math, plaintext, an element left
+open), when 32 documents are already being read, and when the answer is
+encoded or not HTML; the page itself then arrives byte for byte. The tools'
+local server, its body limit (nginx's) and its 60-second limit are
+unchanged until the Agent's slice.
