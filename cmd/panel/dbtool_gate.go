@@ -1132,6 +1132,8 @@ const (
 	dbToolsReasonNoPanelCookie dbToolsReason = "no_panel_cookie"
 	// Point 6: the browser's upload stopped before it was whole.
 	dbToolsReasonUploadStopped dbToolsReason = "upload_stopped"
+	// Slice C2: the tools' local server refused the panel's key.
+	dbToolsReasonKeyRefused dbToolsReason = "tools_key"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1265,6 +1267,14 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonNotFound: {
 		"This is not an address of the database tools, so nothing was opened. Open the tool from the panel: Databases, Open.",
 		"Bu, veritabanı araçlarının bir adresi değil; hiçbir şey açılmadı. Aracı panelden açın: Veritabanları, Aç.",
+	},
+	// Slice C2 (dbtool_upstream_key.go): true at the moment the side doors
+	// step switches the tools' server (a request with a body sent then) and
+	// while the key file cannot be used; never names the key or whether the
+	// panel holds one.
+	dbToolsReasonKeyRefused: {
+		"The tools' own web server on this server and the panel do not agree yet on the key that lets only the panel in, so the tool could not open and nothing was sent to it. If CelikPanel changed that server in the last few minutes, reload this page; if this stays, the server administrator opens Problems now in the panel, which says what to do.",
+		"Bu sunucudaki araçların kendi web sunucusu ile panel, yalnız panelin girmesine izin veren anahtar üzerinde henüz anlaşmıyor; araç açılamadı ve ona hiçbir şey gönderilmedi. CelikPanel o sunucuyu son birkaç dakikada değiştirdiyse bu sayfayı yenileyin; böyle kalırsa sunucu yöneticisi paneldeki Şu anki sorunlar'ı açar, ne yapılacağını orada söyler.",
 	},
 	dbToolsReasonToolDown: {
 		"The tools' own web server on this server did not answer, so the tool could not open. The server administrator checks the tool under Components (a stopped web server or PHP-FPM shows in Problems now); then reload this page.",

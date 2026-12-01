@@ -58,6 +58,9 @@ func newDBToolProxy(target *url.URL) http.Handler {
 // into that jar. Without a jar no cookie crosses either way.
 func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	// The tools' key on every request inward (slice C2,
+	// dbtool_upstream_key.go).
+	proxy.Transport = &dbToolsKeyTransport{base: http.DefaultTransport, key: dbToolsKeyMemory}
 	// The documents whose first part the door reads at the same time, in all
 	// and per client address (dbtool_activity.go, fix round 1 after the first
 	// review, point 2; second fix round, point 2).
@@ -98,6 +101,11 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	// who acts. The address of the request (its query) is never logged.
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		switch {
+		case errors.Is(err, errDBToolsKeyRefused):
+			// Slice C2: the tools' server and the panel do not agree on
+			// its key yet; never which key, nor whether the panel has one.
+			writeDBToolsPage(w, r, http.StatusServiceUnavailable, dbToolsReasonKeyRefused)
+			return
 		case errors.Is(err, errDBToolsToolTooLarge):
 			writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
 			return
@@ -158,9 +166,12 @@ func filterToolResponseHeader(header http.Header) []*http.Cookie {
 // sign-in proof, the request identity), and from a tool a header under the
 // panel's names (a sign-in proof among them) must never reach the panel's
 // page, which keeps a proof from any /api/ answer that carries one.
+// Slice C2: "_" is read as "-" (X_CelikPanel_Tools goes too): nginx may read
+// an underscored name as the same variable when its owner allows underscores
+// in headers, and the tools' key header is the panel's own.
 func dropPanelNamedHeaders(header http.Header) {
 	for name := range header {
-		if strings.HasPrefix(strings.ToLower(name), "x-celikpanel-") {
+		if strings.HasPrefix(strings.ReplaceAll(strings.ToLower(name), "_", "-"), "x-celikpanel-") {
 			delete(header, name)
 		}
 	}
