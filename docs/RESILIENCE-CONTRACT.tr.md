@@ -9079,3 +9079,67 @@ bağlantıyı tutar.
   `web/tests/dbtools-activity-c1.test.mjs`, `web/tests/dbtools-door-c1.test.mjs`; laboratuvar adımları
   çekme isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/c2-dbtools-upstream-key (güvenlik kulvarı A2, dilim C2: veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar; şema değişmez; anayasa 1, 2 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Ajanın sunucudaki nginx'te sahip olduğu bir dosyayı
+  (`/etc/nginx/conf.d/celikpanel-dbtools.conf`) değiştirir, bir Ajan dosyası
+  (`/etc/celikpanel/dbtools-upstream.key`), yan kapılar işinin bir alt adımını
+  ve panelin kapısının içeri gönderdiğini ekler: barındırılan sitelerle
+  sunucunun kendisi arasında bir erişim kapısıdır.
+- **Sözleşme.** Ajan anahtarı bir kez üretir (32 rastgele bayt, onaltılık;
+  0640 root:celikpanel; `cmd/agent/dbtools_upstream_key.go`); orada olup tam
+  böyle olmayan bir anahtar dosyası asla kullanılmaz ve kendiliğinden
+  değiştirilmez. Araçların dosyasının anahtarlı biçimi (0600 root) anahtarı
+  taşımayan her isteği sunucu düzeyinde, hiçbir konumdan önce (nginx'in
+  rewrite aşaması) 403 ile geri çevirir; isteği PHP'ye veren her konum
+  `fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""` (nginx o zaman başlığı
+  göndermez) ve `HTTPS on` yazar; `client_max_body_size 8m` ve
+  `fastcgi_read_timeout 300s` yalnız `nginx -T` sunucu sahibinin araçların
+  sunucusunun devraldığı böyle bir değer koymadığını gösterdiğinde yazılır
+  (`dbtools_upstream_limits.go`; belirsiz olan her şey konmuş sayılır).
+  CelikPanel'in önceki biçimlerini anahtarlı biçime yalnız yan kapılar işi
+  (başlangıçtan üç dakika sonra, sunucu sakinken, güncelleme içinde asla) ve
+  yöneticinin Tekrar dene düğmesi geçirir (`dbtools_upstream_step.go`): önce
+  `nginx -T` (sahibin nedenleriyle bir ret hiçbir şeyi değiştirmez), güncel
+  dosyaya dokunulmaz, değilse yazma, `nginx -t`, kesintisiz yeniden yükleme;
+  önce yanıt veren araçlar anahtarla yanıt vermelidir; her ret önceki dosyayı
+  geri koyar. Sahibin dosyası asla yeniden yazılmaz; Şu anki sorunlar satırı
+  eklenecek satırları söyler, anahtarı asla. Kurma, kaldırma ve taşıma
+  dosyanın biçimini korur. Kapı (`cmd/panel/dbtool_upstream_key.go`)
+  anahtarı yalnız araçların sunucusu bir isteği onun için reddettikten sonra
+  okur, bellekte tutar, bir sonraki retten sonra yeniden okur ve gövdesiz bir
+  isteği bir kez daha gönderir; başka her ret kapının kendi sayfasını alır;
+  her `X-CelikPanel-*` başlığı iki yönde de kaldırılır.
+- **Ne yapar.** Bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev
+  ya da başka herhangi bir yerel hesap `127.0.0.1:8306` adresine sorduğunda,
+  araçların hiçbir PHP'si çalışmadan 403 alır. Araçlar kapıdan eskisi gibi
+  açılır. Tek kesinti, biçim yazıldığında (ve yalnız değişmesi gerektiğinde
+  yeniden) sunucu başına bir kesintisiz nginx yeniden yüklemesidir; müşterinin
+  ya da sahibin hiçbir şeyi yeniden başlatılmaz; PHP-FPM'e dokunulmaz.
+- **Ne yapmaz.** root anahtarı okuyabilir; çekirdek bir işçinin belleğini
+  okumasına izin verdiğinde nginx'in işçi hesabının bir süreci de (her işçinin
+  tuttuğu TLS anahtarlarını okuyabileceği gibi); yan kapılar adımı dağıtımın o
+  hesapla çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Aracın
+  kendi penceresindeki bir istek, C1'de olduğu gibi, kişinin geçerli
+  oturumlarıyla kapıdan geçer. Web postasının yerel soketi değişmez.
+- **Şema / sürüm geçişi.** Panelin veritabanında yok. Sunucuda: anahtar
+  dosyası (yeni) ve araçların dosyasının anahtarlı biçimi; ikisini de bir
+  güncelleme yazmaz.
+- **Kurtarma.** Alt adımdan önce geri dönen bir güncelleme ondan hiçbir şey
+  bırakmaz. Ondan sonra önceki sürüm anahtarlı dosyayı CelikPanel dışında
+  değiştirilmiş okur: kapısı anahtar göndermez (araçlar 403 verir), Ajanı
+  araçların kurulmasını, kaldırılmasını ve taşınmasını kendi sözleriyle
+  reddeder. Tek eylem: `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir,
+  sonra aracın PHP sürümü Yönet penceresinde yeniden seçilir (önceki sürüm
+  kendi biçimini yazar). Geride kalan anahtar dosyası zararsızdır; bu sürüm
+  bir sonraki başlangıcında o biçimi onunla yeniden anahtarlar. CelikPanel'i
+  kaldırmak CelikPanel'den hiçbir şeye ihtiyaç duymayan bir dosya bırakır:
+  nginx başlar ve yerel adreste 403 verir.
+- **Kanıt.** `cmd/agent/dbtools_upstream_key_test.go`,
+  `dbtools_upstream_limits_test.go`, `dbtools_upstream_step_test.go`,
+  `dbtools_upstream_orders_test.go`; `cmd/panel/dbtool_upstream_key_test.go`,
+  `dbtool_server_side_doors_test.go`; `web/tests/side-doors-problems.test.mjs`;
+  laboratuvar adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı; gerçek bir nginx başlatılmadı ya da
+  yeniden yüklenmedi. **Hiçbir P0 işi kapanmadı.**
