@@ -48,6 +48,25 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.154" aria-labelledby="h-v0.1.0-alpha.154">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.154">v0.1.0-alpha.154</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.154</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Panelin giriş çerezi artık tek başına çalışmaz: her istek, panelin her girişte kendi sayfasına verdiği giriş anahtarını da taşımalıdır; bu yüzden panelin ana makine adında çerezi okuyan bir web sitesi ya da hizmet artık panelde kişi yerine işlem yapamaz.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-44">CP-2026-44</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">CelikPanel’in MariaDB’ye uzaktan erişiminin açık ve MariaDB’nin ana makine adı çözümlemesinin kapalı olduğu bir sunucuda panel kendi MariaDB’sine MariaDB’nin yerel soketinden yeniden ulaşır; MariaDB’nin reddettiği bir adres artık “yanıt vermedi” diye bildirilmez.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-45">CP-2026-45</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Panelle giriş çereziyle çalışan bir betik, girişin yanıtındaki giriş anahtarını her istekle göndermelidir; API belirteçleri etkilenmez.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Panelin önünde X-CelikPanel-Session-Proof başlığını çıkaran bir şey, panelin onun üzerinden kullanılmasını engeller: başlığın iki yönde de geçmesini sağlayın ya da paneli doğrudan açın.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Panelin kendi ana makine adındaki bir web sitesi ya da hizmet kişinin girişini hâlâ kapatabilir ve açık bir veritabanı aracına kişinin kendi ağ adresinden ulaşabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.154.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.154</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.153" aria-labelledby="h-v0.1.0-alpha.153">
 <header><span class="num">2026-12-01</span><h2 id="h-v0.1.0-alpha.153">v0.1.0-alpha.153</h2></header>
 <div>

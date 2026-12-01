@@ -891,6 +891,46 @@
           "says": "A panel start no longer closes the sites' way to this server's own"
         }
       ]
+    },
+    {
+      "id": "CP-2026-44",
+      "opened": "2026-11-25",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.154",
+      "summary": {
+        "en": "A website or service on the panel’s own host name, on any port, receives the panel’s sign-in cookie, and with that cookie alone it could act as the person in the panel from anywhere.",
+        "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet, hangi portta olursa olsun, panelin giriş çerezini alır ve yalnız o çerezle her yerden panelde kişi yerine işlem yapabiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.148.md:296",
+          "says": "The panel's own host name is shared by every port."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:35",
+          "says": "What it does not do: a cookie that such a website or service read can"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:28",
+          "says": "The sign-in key is now required."
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-45",
+      "opened": "2026-12-01",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.154",
+      "summary": {
+        "en": "On a server where CelikPanel’s remote access to MariaDB is on and MariaDB’s host name lookup had been turned off, the panel could not reach its own MariaDB: creating a database and the panel’s other work in MariaDB failed with “did not answer”, although MariaDB was running.",
+        "tr": "CelikPanel’in MariaDB’ye uzaktan erişiminin açık olduğu ve MariaDB’nin ana makine adı çözümlemesinin kapatıldığı bir sunucuda panel kendi MariaDB’sine ulaşamıyordu: MariaDB çalıştığı halde bir veritabanı oluşturmak ve panelin MariaDB’deki diğer işleri “yanıt vermedi” diyerek başarısız oluyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:183",
+          "says": "What a person saw."
+        }
+      ]
     }
   ]
 }

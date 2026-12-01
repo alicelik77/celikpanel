@@ -1,0 +1,68 @@
+{
+  "version": "v0.1.0-alpha.154",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:5",
+    "says": "A security release: the panel's sign-in cookie alone no longer works."
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "The panel’s sign-in cookie alone no longer works: every request must also carry the sign-in key the panel gives its own page at each sign-in, so a website or service on the panel’s host name that reads the cookie can no longer act as the person in the panel.",
+        "tr": "Panelin giriş çerezi artık tek başına çalışmaz: her istek, panelin her girişte kendi sayfasına verdiği giriş anahtarını da taşımalıdır; bu yüzden panelin ana makine adında çerezi okuyan bir web sitesi ya da hizmet artık panelde kişi yerine işlem yapamaz."
+      },
+      "case": "CP-2026-44",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:28",
+        "says": "The sign-in key is now required."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a server where CelikPanel’s remote access to MariaDB is on and MariaDB’s host name lookup is off, the panel reaches its own MariaDB again through MariaDB’s local socket, and an address MariaDB refuses is no longer reported as “did not answer”.",
+        "tr": "CelikPanel’in MariaDB’ye uzaktan erişiminin açık ve MariaDB’nin ana makine adı çözümlemesinin kapalı olduğu bir sunucuda panel kendi MariaDB’sine MariaDB’nin yerel soketinden yeniden ulaşır; MariaDB’nin reddettiği bir adres artık “yanıt vermedi” diye bildirilmez."
+      },
+      "case": "CP-2026-45",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:183",
+        "says": "What a person saw."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A script that uses the panel with a sign-in cookie must send the sign-in key from the sign-in’s answer with every request; API tokens are not affected.",
+        "tr": "Panelle giriş çereziyle çalışan bir betik, girişin yanıtındaki giriş anahtarını her istekle göndermelidir; API belirteçleri etkilenmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:73",
+        "says": "Scripts and programs that use the panel with a sign-in cookie."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Something in front of the panel that removes the header X-CelikPanel-Session-Proof stops the panel from being used through it: let the header through in both directions, or open the panel directly.",
+        "tr": "Panelin önünde X-CelikPanel-Session-Proof başlığını çıkaran bir şey, panelin onun üzerinden kullanılmasını engeller: başlığın iki yönde de geçmesini sağlayın ya da paneli doğrudan açın."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:80",
+        "says": "Something in front of the panel that removes the header"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A website or service on the panel’s own host name can still sign the person out and reach an open database tool from the person’s own network address, so that host name should serve the panel alone.",
+        "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet kişinin girişini hâlâ kapatabilir ve açık bir veritabanı aracına kişinin kendi ağ adresinden ulaşabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.154.md:151",
+        "says": "A website or service on the panel's own host name"
+      }
+    }
+  ]
+}
