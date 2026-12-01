@@ -151,7 +151,7 @@ func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
 	withCheck := func(check string) string {
 		return strings.Replace(withBlank, "    server_name _;\n", "    server_name _;\n"+check, 1)
 	}
-	fullCheck := "    if ($http_x_celikpanel_tools != \"" + made + "\") {\n        return 403 \"celikpanel-dbtools-key-refused\\n\";\n    }\n"
+	fullCheck := "    if ($http_x_celikpanel_tools != \"" + made + "\") {\n        return 403 \"celikpanel-dbtools-key-refused\\n\";\n    }\n    add_header X-CelikPanel-Tools-Keyed 1 always;\n"
 	// First fix round, point 2: only the full lines, live at the server
 	// level, in a root-only file, count as keyed by the owner.
 	for name, tc := range map[string]struct {
@@ -167,6 +167,9 @@ func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
 		// The first PHP location's blanked parameter (two lines there).
 		"a PHP block not blanked": {strings.Replace(withCheck(fullCheck), `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "access_log off;", 2), 0o600, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`},
 		"readable by others":      {withCheck(fullCheck), 0o644, "mode 0644"},
+		// First fix round, point 3: the keyed form's mark.
+		"the mark missing":            {withCheck(strings.Replace(fullCheck, "    add_header X-CelikPanel-Tools-Keyed 1 always;\n", "", 1)), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
+		"a location's own add_header": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        add_header X-Frame-Options DENY;\n", 1), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
 	} {
 		host = testDBToolsHost(tc.content, tc.mode)
 		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))

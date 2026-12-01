@@ -956,52 +956,38 @@ func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 		url = base + "/webmail/"
 	}
 	// Slice C2: the tools' server in its keyed form answers only requests
-	// that carry the key its file names (dbtools_upstream_key.go).
-	key := ""
-	if tool != phpToolWebmail {
-		key = dbToolsProbeKey()
-	}
+	// that carry the key; the check asks without it first and sends it only
+	// after the server's refusal text, to the server's own nginx
+	// (dbToolsProbeKeying, first fix round, point 3).
+	keying := &dbToolsProbeKeying{tool: tool}
 	// 1. PHP itself, through the tool's socket: the version and extensions.
-	checkRequest, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+phpToolCheckPrefix+tool, nil)
+	checkStatus, checkBody, err := keying.send(client, func() (*http.Request, error) {
+		return http.NewRequestWithContext(probeCtx, http.MethodGet, base+phpToolCheckPrefix+tool, nil)
+	})
 	if err != nil {
 		return err
 	}
-	setDBToolsProbeKey(checkRequest, key)
-	checkResponse, err := client.Do(checkRequest)
-	if err != nil {
-		return &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(tool), err)}
-	}
-	checkBody, err := io.ReadAll(io.LimitReader(checkResponse.Body, phpToolProbeBodyLimit))
-	checkResponse.Body.Close()
-	if err != nil {
-		return fmt.Errorf("%s answer could not be read: %v", phpToolDisplayName(tool), err)
-	}
-	if err := dbToolsKeyRefusal(tool, checkResponse.StatusCode, checkBody); err != nil {
+	if err := dbToolsKeyRefusal(tool, checkStatus, checkBody); err != nil {
 		return err
 	}
-	if err := checkPHPToolCheckResponse(tool, version, checkResponse.StatusCode, checkBody); err != nil {
+	if err := checkPHPToolCheckResponse(tool, version, checkStatus, checkBody); err != nil {
 		return err
 	}
 	// 2. The tool's own page.
-	request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, url, nil)
+	status, body, err := keying.send(client, func() (*http.Request, error) {
+		request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, url, nil)
+		if err == nil {
+			request.Header.Set("Accept", "text/html")
+		}
+		return request, err
+	})
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Accept", "text/html")
-	setDBToolsProbeKey(request, key)
-	response, err := client.Do(request)
-	if err != nil {
-		return &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(tool), err)}
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, phpToolProbeBodyLimit))
-	if err != nil {
-		return fmt.Errorf("%s answer could not be read: %v", phpToolDisplayName(tool), err)
-	}
-	if err := dbToolsKeyRefusal(tool, response.StatusCode, body); err != nil {
+	if err := dbToolsKeyRefusal(tool, status, body); err != nil {
 		return err
 	}
-	if err := checkPHPToolResponse(tool, response.StatusCode, body); err != nil {
+	if err := checkPHPToolResponse(tool, status, body); err != nil {
 		return err
 	}
 	if tool != phpToolWebmail {

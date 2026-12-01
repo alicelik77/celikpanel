@@ -6,11 +6,14 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/loopbackowner"
 )
 
 // The door sends the tools' key inward (slice C2, 1 December 2026; design
@@ -45,8 +48,35 @@ import (
 // bellekte tutar ve her retten sonra yeniden okur; tarayıcıdan gelen böyle bir
 // başlığı asla iletmez; anahtar hiçbir başlıkta, sayfada ya da günlükte geçmez.
 
+// First fix round, point 3 (1 December 2026): the door forwards to nothing
+// but the server's own nginx and holds the key back from anything else.
+//
+//   - Before any request goes to the tools' address, the listener there must
+//     be root's (internal/loopbackowner reads the kernel's socket table; the
+//     answer is kept for a second). Nothing listens: the "tool down" page.
+//     Another account's listener (any account may bind 8306 while nginx is
+//     stopped): the door's own page, nothing forwarded (no cookie, no
+//     sign-in, no key). The table cannot be read: the same refusal with its
+//     own page. Forwarding "as before, without the key" would hand the
+//     person's tool cookies and sign-in to a listener nobody verified, and
+//     after the side doors step it could not open the tools anyway (the
+//     keyed server refuses a request without the key); under the panel's
+//     shipped unit the table is always readable, so only an owner's own
+//     hardening of the unit (ProcSubset=pid, PrivateNetwork=) shows that
+//     page, which names it.
+//   - The keyed form marks every answer (X-CelikPanel-Tools-Keyed, its 403
+//     too). The door stops sending the key as soon as an answer to a keyed
+//     request comes without the mark, and learns it again only from the
+//     refusal text: a form nginx has not loaded, or another server, never
+//     receives it twice. The mark, like every X-CelikPanel-* header, never
+//     goes outward (filterToolResponseHeader).
+//
+// Kapı isteği yalnız sunucunun kendi nginx'ine (root'un dinleyicisi) iletir;
+// işareti taşımayan bir yanıttan sonra anahtarı göndermeyi bırakır.
+
 const (
 	dbToolsUpstreamKeyHeader   = "X-CelikPanel-Tools"
+	dbToolsUpstreamKeyedMark   = "X-CelikPanel-Tools-Keyed"
 	dbToolsUpstreamRefusedText = "celikpanel-dbtools-key-refused"
 	// dbToolsUpstreamRefusedRead bounds what the door reads of a 403 to tell
 	// the key's refusal from a tool's own 403.
@@ -61,7 +91,61 @@ var (
 	// errDBToolsKeyRefused: the tools' local server refused the request for
 	// its key (the door's page says the two do not agree yet).
 	errDBToolsKeyRefused = errors.New("the database tools' local web server and the panel do not agree on its key")
+	// First fix round, point 3: what listens on the tools' address.
+	errDBToolsNoListener      = errors.New("nothing listens on the database tools' local address")
+	errDBToolsForeignListener = errors.New("a program that is not the server's own nginx listens on the database tools' local address")
+	errDBToolsListenerUnknown = errors.New("the kernel's table of listening sockets could not be read")
 )
+
+// dbToolsServerAddr is the tools' local server's address (the Agent's nginx
+// file listens there).
+const dbToolsServerAddr = "127.0.0.1:8306"
+
+// dbToolsListenerFor is the listener check of the door to target: the
+// kernel's table for the tools' own address; none for another target (a
+// test's own server). A variable for tests.
+var dbToolsListenerFor = func(target *url.URL) func() loopbackowner.Verdict {
+	if target == nil || target.Host != dbToolsServerAddr {
+		return nil
+	}
+	cache := &dbToolsListenerCache{read: func() loopbackowner.Verdict {
+		verdict, _ := loopbackowner.Read(8306)
+		return verdict
+	}, now: time.Now}
+	return cache.verdict
+}
+
+// dbToolsListenerCache keeps the kernel's answer for about a second.
+type dbToolsListenerCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	last loopbackowner.Verdict
+	read func() loopbackowner.Verdict
+	now  func() time.Time
+}
+
+func (c *dbToolsListenerCache) verdict() loopbackowner.Verdict {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now := c.now(); c.at.IsZero() || now.Sub(c.at) >= time.Second || now.Before(c.at) {
+		c.last, c.at = c.read(), now
+	}
+	return c.last
+}
+
+// dbToolsListenerError is the door's refusal for what listens there (nil:
+// the server's own nginx).
+func dbToolsListenerError(verdict loopbackowner.Verdict) error {
+	switch verdict {
+	case loopbackowner.Root:
+		return nil
+	case loopbackowner.None:
+		return errDBToolsNoListener
+	case loopbackowner.Other:
+		return errDBToolsForeignListener
+	}
+	return errDBToolsListenerUnknown
+}
 
 // readDBToolsUpstreamKeyFile reads the key file; "" when it cannot be read or
 // does not hold a key in CelikPanel's form (the reason is never logged).
@@ -125,10 +209,24 @@ func (k *dbToolsUpstreamKey) refused(sent string) string {
 	return k.key
 }
 
-// dbToolsKeyTransport puts the key on every request to the tools' server.
+// unmarked records that an answer to a request that carried sent came
+// without the keyed form's mark: the key is not sent again until the tools'
+// server asks for it with its refusal text.
+func (k *dbToolsUpstreamKey) unmarked(sent string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if sent != "" && k.key == sent {
+		k.asked = false
+	}
+}
+
+// dbToolsKeyTransport puts the key on every request to the tools' server,
+// after it made sure the server's own nginx listens there (listener nil:
+// not the tools' address, a test's own server).
 type dbToolsKeyTransport struct {
-	base http.RoundTripper
-	key  *dbToolsUpstreamKey
+	base     http.RoundTripper
+	key      *dbToolsUpstreamKey
+	listener func() loopbackowner.Verdict
 }
 
 // withDBToolsKey is the request as it goes inward: no X-CelikPanel-* header
@@ -148,15 +246,23 @@ func dbToolsReplayable(req *http.Request) bool {
 }
 
 func (t *dbToolsKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.listener != nil {
+		if err := dbToolsListenerError(t.listener()); err != nil {
+			if req.Body != nil {
+				_ = req.Body.Close()
+			}
+			return nil, err
+		}
+	}
 	sent := t.key.current()
-	resp, err := t.base.RoundTrip(withDBToolsKey(req, sent))
+	resp, err := t.send(req, sent)
 	if err != nil || !dbToolsKeyRefusal(resp) {
 		return resp, err
 	}
 	fresh := t.key.refused(sent)
 	if fresh != "" && fresh != sent && dbToolsReplayable(req) {
 		_ = resp.Body.Close()
-		resp, err = t.base.RoundTrip(withDBToolsKey(req, fresh))
+		resp, err = t.send(req, fresh)
 		if err != nil || !dbToolsKeyRefusal(resp) {
 			return resp, err
 		}
@@ -164,6 +270,16 @@ func (t *dbToolsKeyTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	_ = resp.Body.Close()
 	noteDBToolsKeyRefused()
 	return nil, errDBToolsKeyRefused
+}
+
+// send forwards one request with key ("" none); an answer to a keyed request
+// without the keyed form's mark stops the key (unmarked).
+func (t *dbToolsKeyTransport) send(req *http.Request, key string) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(withDBToolsKey(req, key))
+	if err == nil && key != "" && resp.Header.Get(dbToolsUpstreamKeyedMark) == "" {
+		t.key.unmarked(key)
+	}
+	return resp, err
 }
 
 // dbToolsKeyRefusal: the tools' server's own 403 for the key (its refusal

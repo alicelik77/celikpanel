@@ -256,8 +256,17 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 	checks := map[int]int{}        // key check's block → its server block
 	blanked := map[int]bool{}      // blocks that blank the key's parameter
 	var passes []int               // the blocks of the fastcgi_pass lines
+	headers := map[int]bool{}      // blocks with an add_header of their own
+	marked := map[int]bool{}       // blocks whose add_header lines carry the mark
 	for _, s := range statements {
 		depth := len(s.blocks)
+		if s.words[0] == "add_header" && depth > 0 {
+			block := s.scope[depth-1]
+			headers[block] = true
+			if len(s.words) == 4 && s.words[1] == dbToolsKeyedMark && s.words[2] != "" && s.words[3] == "always" {
+				marked[block] = true
+			}
+		}
 		switch {
 		case s.words[0] == "server" && depth == 0 && s.opens != 0:
 			servers[s.opens] = false
@@ -283,6 +292,24 @@ func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
 	}
 	if !keyed {
 		lacks = append(lacks, checkLine)
+	}
+	// The mark (first fix round, point 3): at the level of every server
+	// block, and beside any add_header of a block below it (nginx inherits
+	// add_header only into a block that has none of its own).
+	markLine := fmt.Sprintf("the line %s at the level of each server block and in every block that has an add_header of its own", dbToolsKeyedMarkLine)
+	markMissing := len(servers) == 0
+	for server := range servers {
+		if !marked[server] {
+			markMissing = true
+		}
+	}
+	for block := range headers {
+		if !marked[block] {
+			markMissing = true
+		}
+	}
+	if markMissing {
+		lacks = append(lacks, markLine)
 	}
 	for _, block := range passes {
 		if !blanked[block] {

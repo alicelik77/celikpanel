@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/loopbackowner"
 )
 
 // Slice C2, part 1: the key and the keyed form of the database tools' local
@@ -153,7 +155,7 @@ func TestDBToolsKeyedFormShape(t *testing.T) {
 		if !ok {
 			t.Fatalf("the keyed form must read as nginx text")
 		}
-		ifs, firstLocation, passes := 0, -1, 0
+		ifs, firstLocation, passes, marks := 0, -1, 0, 0
 		blanked := map[string]int{}
 		https := map[string]int{}
 		for i, statement := range statements {
@@ -188,7 +190,19 @@ func TestDBToolsKeyedFormShape(t *testing.T) {
 				if path != "server" {
 					t.Fatalf("%s belongs to the server level", statement.words[0])
 				}
+			case "add_header":
+				// First fix round, point 3: the mark at the server level
+				// only, so the check's if block and every location inherit
+				// it (nginx inherits add_header into a block without one of
+				// its own) and "always" puts it on the 403 too.
+				marks++
+				if path != "server" || strings.Join(statement.words, " ")+";" != dbToolsKeyedMarkLine {
+					t.Fatalf("the mark is the server level's only add_header: %q %v", path, statement.words)
+				}
 			}
+		}
+		if marks != 1 {
+			t.Fatalf("exactly one add_header, the mark: %d", marks)
 		}
 		if ifs != 1 || firstLocation == -1 {
 			t.Fatalf("exactly one key check and the tools' locations: ifs=%d", ifs)
@@ -318,9 +332,14 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 	phpToolDBToolsConfPath = conf
 
 	var got []string
+	unmarked := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.Header.Get(dbToolsKeyHeader))
-		if served := dbToolsServedKey(); served != "" && r.Header.Get(dbToolsKeyHeader) != served {
+		served := dbToolsServedKey()
+		if served != "" && !unmarked {
+			w.Header().Set(dbToolsKeyedMark, "1")
+		}
+		if served != "" && r.Header.Get(dbToolsKeyHeader) != served {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(dbToolsKeyRefusedText + "\n"))
 			return
@@ -346,7 +365,9 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 			t.Fatalf("no key goes to a server whose file does not ask for one")
 		}
 	}
-	// The keyed form: the key is sent on both requests.
+	// The keyed form (first fix round, point 3): the first request goes
+	// without the key; the key goes only after the refusal text, then on the
+	// next request while the answers carry the keyed form's mark.
 	got = nil
 	if err := os.WriteFile(conf, []byte(renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyA, dbToolsServerLimits{})), 0o600); err != nil {
 		t.Fatal(err)
@@ -354,8 +375,28 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 	if err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4"); err != nil {
 		t.Fatalf("the keyed form answers the Agent's key: %v", err)
 	}
-	if len(got) != 2 || got[0] != testDBToolsKeyA || got[1] != testDBToolsKeyA {
-		t.Fatalf("both of the Agent's requests carry the key (%d requests)", len(got))
+	if len(got) != 3 || got[0] != "" || got[1] != testDBToolsKeyA || got[2] != testDBToolsKeyA {
+		t.Fatalf("without, then with the key after the refusal, then with it (%d requests)", len(got))
+	}
+	// Answers without the mark: the next request goes without the key again.
+	got, unmarked = nil, true
+	if err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4"); err != nil {
+		t.Fatalf("%v", err)
+	}
+	if len(got) != 4 || got[0] != "" || got[1] != testDBToolsKeyA || got[2] != "" || got[3] != testDBToolsKeyA {
+		t.Fatalf("an answer without the mark ends the key until the next refusal (%d requests)", len(got))
+	}
+	unmarked = false
+	// Another account's program on the tools' address answers with the
+	// refusal text: the key is never sent to it.
+	oldListener := dbToolsProbeListener
+	dbToolsProbeListener = func() loopbackowner.Verdict { return loopbackowner.Other }
+	got = nil
+	err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+	dbToolsProbeListener = oldListener
+	var listenerErr *phpToolProbeError
+	if !errors.As(err, &listenerErr) || listenerErr.Kind != "tools_listener" || len(got) != 1 || got[0] != "" {
+		t.Fatalf("no key to a listener that is not root's: %v (%d requests)", err, len(got))
 	}
 	// The server asks for another key: said as the key's refusal.
 	dbToolsProbeBase = server.URL
@@ -368,7 +409,7 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 	}))
 	defer refusing.Close()
 	dbToolsProbeBase = refusing.URL
-	err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+	err = probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
 	var typed *phpToolProbeError
 	if !errors.As(err, &typed) || typed.Kind != "key_refused" || testHex64.MatchString(err.Error()) {
 		t.Fatalf("a refusal for the key is said as such, without the key: %v", err)
@@ -415,7 +456,7 @@ func TestDBToolsProbeUsesTheKeyFileForAnOwnersKeyedFile(t *testing.T) {
 	owners = strings.ReplaceAll(owners, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
 	owners = strings.ReplaceAll(owners, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
 	// The owner's own spelling: one line, its own spacing.
-	full := strings.Replace(owners, "    access_log off;\n", "    access_log off;\n    if ( $http_x_celikpanel_tools != \""+testDBToolsKeyA+"\" ) { return 403 \"celikpanel-dbtools-key-refused\\n\"; }\n", 1)
+	full := strings.Replace(owners, "    access_log off;\n", "    access_log off;\n    if ( $http_x_celikpanel_tools != \""+testDBToolsKeyA+"\" ) { return 403 \"celikpanel-dbtools-key-refused\\n\"; }\n    add_header X-CelikPanel-Tools-Keyed 1 always;\n", 1)
 	if err := os.WriteFile(conf, []byte(full), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/loopbackowner"
 )
 
 // The database tools' local server answers only the panel (slice C2,
@@ -70,6 +72,14 @@ const (
 	// wrong key: the panel's door tells it from a tool's own 403 by it (it
 	// holds no secret).
 	dbToolsKeyRefusedText = "celikpanel-dbtools-key-refused"
+	// dbToolsKeyedMark marks every answer of the keyed form, its 403 too
+	// (first fix round, point 3): the server level's add_header ... always
+	// is inherited by the key check's if block and by every location, none
+	// of which has an add_header of its own. The panel's door and the
+	// Agent's check stop sending the key after an answer without it; the
+	// door strips every X-CelikPanel-* header outward.
+	dbToolsKeyedMark     = "X-CelikPanel-Tools-Keyed"
+	dbToolsKeyedMarkLine = "add_header " + dbToolsKeyedMark + " 1 always;"
 	// The two lines the keyed form adds only where the server's owner set no
 	// such value at nginx's http level (dbtools_upstream_limits.go).
 	dbToolsBodyLimitLine   = "client_max_body_size 8m;"
@@ -251,6 +261,7 @@ func renderDBToolsKeyedConfig(tools []string, roots, sockets map[string]string, 
 	fmt.Fprintf(&b, "    if (%s != \"%s\") {\n", dbToolsKeyVariable, key)
 	fmt.Fprintf(&b, "        return 403 \"%s\\n\";\n", dbToolsKeyRefusedText)
 	b.WriteString("    }\n")
+	fmt.Fprintf(&b, "    %s\n", dbToolsKeyedMarkLine)
 	if limits.BodyLimit {
 		fmt.Fprintf(&b, "    %s\n", dbToolsBodyLimitLine)
 	}
@@ -410,6 +421,81 @@ func setDBToolsProbeKey(request *http.Request, key string) {
 	if key != "" {
 		request.Header.Set(dbToolsKeyHeader, key)
 	}
+}
+
+// dbToolsProbeListener is who listens on the tools' address the Agent's check
+// asks (a variable for tests; a test's own server is not the tools' address
+// and counts as the server's own).
+var dbToolsProbeListener = func() loopbackowner.Verdict {
+	if dbToolsProbeBase != "http://"+dbToolsAddr {
+		return loopbackowner.Root
+	}
+	verdict, _ := loopbackowner.Read(8306)
+	return verdict
+}
+
+// dbToolsProbeKeying is one check's dealings with the tools' server (first
+// fix round, point 3, as the panel's door does): every request goes without
+// the key until the server answers with its refusal text; then the same
+// request goes once more with the key, and only to a root listener (the
+// server's own nginx: while nginx is stopped another account may listen
+// there and answer with that text); an answer to a keyed request without
+// the keyed form's mark ends the key for the rest of the check. Webmail's
+// server has no key.
+type dbToolsProbeKeying struct {
+	tool  string
+	asked bool
+	key   string
+}
+
+// send sends the request build makes and answers its status and (bounded)
+// body.
+func (k *dbToolsProbeKeying) send(client *http.Client, build func() (*http.Request, error)) (int, []byte, error) {
+	attempt := func(key string) (int, []byte, http.Header, error) {
+		request, err := build()
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		setDBToolsProbeKey(request, key)
+		response, err := client.Do(request)
+		if err != nil {
+			return 0, nil, nil, &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(k.tool), err)}
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(response.Body, phpToolProbeBodyLimit))
+		if err != nil {
+			return 0, nil, nil, fmt.Errorf("%s answer could not be read: %v", phpToolDisplayName(k.tool), err)
+		}
+		if key != "" && response.Header.Get(dbToolsKeyedMark) == "" {
+			k.asked = false
+		}
+		return response.StatusCode, body, response.Header, nil
+	}
+	sent := ""
+	if k.tool != phpToolWebmail && k.asked {
+		sent = k.key
+	}
+	status, body, _, err := attempt(sent)
+	if err != nil || k.tool == phpToolWebmail || sent != "" || !dbToolsRefusedAnswer(status, body) {
+		return status, body, err
+	}
+	if verdict := dbToolsProbeListener(); verdict != loopbackowner.Root {
+		return 0, nil, &phpToolProbeError{Kind: "tools_listener", Status: status,
+			Message: fmt.Sprintf("the database tools' local address %s is not served by this server's own nginx (a program of another account listens there, or the kernel's list of listening sockets could not be read), so CelikPanel did not send its key", dbToolsAddr)}
+	}
+	key := dbToolsProbeKey()
+	if key == "" {
+		return status, body, nil
+	}
+	k.asked, k.key = true, key
+	status, body, _, err = attempt(key)
+	return status, body, err
+}
+
+// dbToolsRefusedAnswer: the tools' server's own 403 for a missing or wrong
+// key (its fixed refusal text).
+func dbToolsRefusedAnswer(status int, body []byte) bool {
+	return status == http.StatusForbidden && strings.TrimSpace(string(body)) == dbToolsKeyRefusedText
 }
 
 // dbToolsKeyRefusal: the tools' server refused the Agent's request for its

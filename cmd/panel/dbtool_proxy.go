@@ -60,7 +60,9 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	// The tools' key on every request inward (slice C2,
 	// dbtool_upstream_key.go).
-	proxy.Transport = &dbToolsKeyTransport{base: http.DefaultTransport, key: dbToolsKeyMemory}
+	// First fix round, point 3: only to the server's own nginx (a root
+	// listener on the tools' address).
+	proxy.Transport = &dbToolsKeyTransport{base: http.DefaultTransport, key: dbToolsKeyMemory, listener: dbToolsListenerFor(target)}
 	// The documents whose first part the door reads at the same time, in all
 	// and per client address (dbtool_activity.go, fix round 1 after the first
 	// review, point 2; second fix round, point 2).
@@ -105,6 +107,15 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 			// Slice C2: the tools' server and the panel do not agree on
 			// its key yet; never which key, nor whether the panel has one.
 			writeDBToolsPage(w, r, http.StatusServiceUnavailable, dbToolsReasonKeyRefused)
+			return
+		case errors.Is(err, errDBToolsForeignListener):
+			// First fix round, point 3: nothing was forwarded.
+			log.Printf("[dbtools] %v; nothing was forwarded", err)
+			writeDBToolsPage(w, r, http.StatusBadGateway, dbToolsReasonForeignListener)
+			return
+		case errors.Is(err, errDBToolsListenerUnknown):
+			log.Printf("[dbtools] %v; nothing was forwarded", err)
+			writeDBToolsPage(w, r, http.StatusBadGateway, dbToolsReasonListenerUnknown)
 			return
 		case errors.Is(err, errDBToolsToolTooLarge):
 			writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)

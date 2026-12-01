@@ -37,6 +37,10 @@ func (s *testToolsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	want := s.want
 	s.mu.Unlock()
 	_, _ = io.Copy(io.Discard, r.Body)
+	if want != "" {
+		// The keyed form marks every answer, its 403 too.
+		w.Header().Set(dbToolsUpstreamKeyedMark, "1")
+	}
 	if want != "" && r.Header.Get(dbToolsUpstreamKeyHeader) != want {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(dbToolsUpstreamRefusedText + "\n"))
