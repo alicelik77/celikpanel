@@ -276,7 +276,11 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 	}
 	if _, err := p.applySitePool(ctx, site, request); err != nil {
 		if sitePHPOwnServiceHeldError(err) {
-			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, then moves the site again", place.Unit)}
+			var held *siteFileHeldError
+			if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone {
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is no longer on the server, so its PHP does not run and the site was not moved; the administrator chooses the site's PHP version on its PHP settings page, which gives it this release's PHP pool", place.Unit)}
+			}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, or, if it cannot be installed, stops and removes that service on the server (sudo systemctl disable --now %s, then removes its unit file and %s), then moves the site again", place.Unit, place.Unit, place.ConfigPath)}
 		}
 		var held *siteFileHeldError
 		if errors.As(err, &held) {

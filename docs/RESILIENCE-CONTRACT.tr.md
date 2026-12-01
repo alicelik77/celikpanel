@@ -9019,9 +9019,18 @@ bağlantıyı tutar.
   `[site<kimlik>]` bölümünü okur ve üzerinde hiçbir eylem sunmaz. Böyle bir
   site için her havuz yazımı (kaydet, ayarlar, sürüm değişikliği, planın ve
   diskin yeniden yazımı, al, yeniden oluştur, uygula, oluştur, güvenlik acil
-  durumunun taşıması) ve sitenin silinmesi, Ajan'a sorulmadan
-  `SITE_PHP_OWN_SERVICE` ile reddedilir; Ajan aynı yazımları kendisi de
-  reddeder (`per_site_php`). Bir PHP sürümündeki güvenlik acil durumu o
+  durumunun taşıması) ve sitenin silinmesi, Ajan'a o hizmetin birim dosyası
+  ya da yapılandırması sunucuda hâlâ var mı diye bir kez okutulduktan sonra
+  hiçbir şey yazılmadan `SITE_PHP_OWN_SERVICE` ile reddedilir; Ajan aynı
+  yazımları kendisi de reddeder (`per_site_php`). Daha yeni sürüm
+  kurulamıyorsa sunucunun sahibi sitenin hizmetini sunucuda durdurup kaldırır
+  (`sudo systemctl disable --now celikphp-<kimlik>`, ardından
+  `/etc/systemd/system/celikphp-<kimlik>.service` ve
+  `/etc/celikpanel-php/<kimlik>.conf` silinir ve `sudo systemctl
+  daemon-reload` çalıştırılır; yöneticiye gösterilen ret bunları site için
+  yazar); iki dosya da yoksa panel siteyi her site gibi siler, PHP sürümü
+  seçimi ya da havuz sayfasının kaydı siteye bu sürümün kendi havuzunu ve
+  kaydını verir. Bir PHP sürümündeki güvenlik acil durumu o
   sürümün siteye ait hizmetlerini de durdurur (birim dosyalarının
   `ExecStart=` satırından okunur) ve geri açışta yalnız önceden çalışanları
   yeniden başlatır; onları maskelemez. Yeniden başlatma gereksinimi onları

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -26,11 +27,18 @@ type perSitePHPTestAgent struct {
 	inspected []transport.SitePoolRequest
 	poolReads []transport.GetPHPPoolConfigRequest
 	settings  []transport.SitePHPSettingsSite
+	// The site's own PHP service's files on the "server" (fix round): both
+	// there unless a test removes them.
+	unitGone, configGone bool
 }
 
 func (a *perSitePHPTestAgent) InspectSitePool(req *transport.SitePoolRequest, resp *transport.InspectSiteFileResponse) error {
 	a.mu.Lock()
 	a.inspected = append(a.inspected, *req)
+	if req.PHPForm == transport.SitePHPFormPerSite {
+		resp.PHPService = &transport.SitePHPServiceFiles{SiteID: req.SiteID, Unit: fmt.Sprintf("celikphp-%d.service", req.SiteID),
+			UnitFile: !a.unitGone, ConfigFile: !a.configGone}
+	}
 	a.mu.Unlock()
 	// An owner's line in the site's own configuration: the state for which
 	// the shared form's page would offer keep, take and merge.
@@ -211,10 +219,16 @@ func TestASharedFormSiteIsAskedAsBefore(t *testing.T) {
 	}
 }
 
+// perSiteRequestAs is a request of `role` (an administrator or a customer).
+func perSiteRequestAs(method, target, body string, role string) *http.Request {
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	return request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 1, Role: role, AccountType: core.AccountTypeAccount}))
+}
+
 func TestDeletingAPerSitePHPSiteIsRefusedBeforeAnythingChanges(t *testing.T) {
-	panel, _, siteID, _ := perSitePHPFixture(t)
+	panel, domainID, siteID, _ := perSitePHPFixture(t)
 	recorder := httptest.NewRecorder()
-	if !panel.refuseDeleteOfSiteWithOwnPHP(recorder, context.Background(), siteID) {
+	if !panel.refuseDeleteOfSiteWithOwnPHP(recorder, perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
 		t.Fatal("not refused")
 	}
 	var body apiErrorBody
@@ -225,17 +239,161 @@ func TestDeletingAPerSitePHPSiteIsRefusedBeforeAnythingChanges(t *testing.T) {
 	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_fpm_socket = '/var/run/php/php8.2-fpm-site1.sock' WHERE id = ?`, siteID); err != nil {
 		t.Fatal(err)
 	}
-	if panel.refuseDeleteOfSiteWithOwnPHP(httptest.NewRecorder(), context.Background(), siteID) {
+	if panel.refuseDeleteOfSiteWithOwnPHP(httptest.NewRecorder(), perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
 		t.Fatal("a shared-form site was refused")
 	}
 	// The deletion asks before the Agent's build is checked or anything is
 	// recorded.
 	source := readPanelSource(t, "domain_handlers.go")
-	refuse := strings.Index(source, "p.refuseDeleteOfSiteWithOwnPHP(w, ctx, siteID)")
+	refuse := strings.Index(source, "p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID)")
 	build := strings.Index(source, "p.requireMatchingAgentBuild(ctx)")
 	running := strings.Index(source, "p.deletionsRunning.begin(domainID)")
 	if refuse < 0 || build < 0 || running < 0 || refuse > build || refuse > running {
 		t.Fatalf("the refusal is not before the deletion starts (%d %d %d)", refuse, build, running)
+	}
+}
+
+// R3-0 fix round: the way out. While the site's own PHP service is on the
+// server (either of its files), the version choice and the deletion are
+// refused, nothing is written, and an administrator's answer names the real
+// unit, its two files and the commands that remove it; a customer's names no
+// server internals.
+func TestASiteWhoseOwnPHPServiceIsThereIsRefusedWithTheOwnersWay(t *testing.T) {
+	for _, files := range []struct{ unitGone, configGone bool }{{false, false}, {true, false}, {false, true}} {
+		panel, domainID, siteID, agent := perSitePHPFixture(t)
+		agent.unitGone, agent.configGone = files.unitGone, files.configGone
+		ownSocket := fmt.Sprintf("/run/celikphp/%d/php.sock", siteID)
+		unit := fmt.Sprintf("celikphp-%d", siteID)
+
+		for _, version := range []string{"8.2", "8.4"} {
+			recorder := httptest.NewRecorder()
+			panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+version+`"}`, roleAdmin))
+			var body apiErrorBody
+			_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+			if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Reason != "change" ||
+				body.Vars["unit"] != unit || !strings.Contains(body.Vars["command"], "sudo systemctl disable --now "+unit+" && sudo rm -f /etc/systemd/system/"+unit+".service /etc/celikpanel-php/") ||
+				body.Vars["config_file"] != fmt.Sprintf("/etc/celikpanel-php/%d.conf", siteID) || !strings.Contains(body.Error, unit+",") {
+				t.Fatalf("%+v %s: answer %d %s", files, version, recorder.Code, recorder.Body.String())
+			}
+		}
+		// A customer's answer: the code's own words, no unit, file or command.
+		recorder := httptest.NewRecorder()
+		panel.handleDomainPHPPool(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php/pool", domainID), `{"pool_config":{"pm_max_children":3}}`, roleCustomer))
+		var body apiErrorBody
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Vars != nil || strings.Contains(body.Error, "celikphp") {
+			t.Fatalf("%+v customer's pool save: %d %s", files, recorder.Code, recorder.Body.String())
+		}
+		recorder = httptest.NewRecorder()
+		if !panel.refuseDeleteOfSiteWithOwnPHP(recorder, perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
+			t.Fatalf("%+v: the deletion was not refused", files)
+		}
+		body = apiErrorBody{}
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		if body.Reason != "delete" || body.Vars["unit"] != unit || !strings.Contains(body.Error, "then delete the site again here") {
+			t.Fatalf("%+v: deletion answer %s", files, recorder.Body.String())
+		}
+		if len(agent.poolRequests) != 0 || len(agent.vhostSockets) != 0 || len(agent.deleted) != 0 {
+			t.Fatalf("%+v: written: pool %#v vhost %#v deleted %#v", files, agent.poolRequests, agent.vhostSockets, agent.deleted)
+		}
+		if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != ownSocket {
+			t.Fatalf("%+v: the record changed: %q %q", files, version, socket)
+		}
+	}
+}
+
+// With neither file on the server the site's PHP place is gone: its deletion
+// goes ahead as for any site.
+func TestASiteWhoseOwnPHPServiceIsGoneIsDeletedAsAnySite(t *testing.T) {
+	panel, domainID, siteID, agent := perSitePHPFixture(t)
+	agent.unitGone, agent.configGone = true, true
+	if panel.refuseDeleteOfSiteWithOwnPHP(httptest.NewRecorder(), perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
+		t.Fatal("the deletion of a site whose own PHP service is gone was refused")
+	}
+	// The question went to this site's own service only.
+	if len(agent.inspected) != 1 || agent.inspected[0].SiteID != siteID || agent.inspected[0].PHPForm != transport.SitePHPFormPerSite {
+		t.Fatalf("asked %#v", agent.inspected)
+	}
+}
+
+// With neither file on the server, a PHP version choice (the same version or
+// another) and the pool page's save give the site this release's own pool,
+// record and vhost - the pool "create" in the shared form, nothing of the
+// per-site form - and every other pool write is refused with reason "gone".
+func TestAVersionChoiceGivesASiteWhoseOwnPHPServiceIsGoneThisReleasesPool(t *testing.T) {
+	for _, version := range []string{"8.2", "8.4"} {
+		panel, domainID, siteID, agent := perSitePHPFixture(t)
+		agent.unitGone, agent.configGone = true, true
+		agent.poolExists = false
+		site, err := panel.loadSiteFileSite(context.Background(), domainID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Any other write first: refused, its words name the way.
+		_, err = panel.applySitePool(context.Background(), site, panel.sitePoolRequest(context.Background(), site, transport.SitePoolOperationSettings))
+		if classification, ok := classifySiteFileError(err); !ok || classification.Code != errCodeSitePHPOwnService || classification.Reason != "gone" ||
+			!strings.Contains(classification.Message, "Choose the site's PHP version again") {
+			t.Fatalf("settings while gone: %+v %v", classification, err)
+		}
+
+		recorder := httptest.NewRecorder()
+		panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+version+`"}`, roleAdmin))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: answer %d %s", version, recorder.Code, recorder.Body.String())
+		}
+		shared := services.PHPFPMSocketPath(version, fmt.Sprintf("site%d", siteID))
+		if len(agent.poolRequests) != 1 || agent.poolRequests[0].Operation != transport.SitePoolOperationCreate ||
+			agent.poolRequests[0].PHPForm != "" || agent.poolRequests[0].PHPVersion != version || agent.poolRequests[0].SiteID != siteID {
+			t.Fatalf("%s: pool requests %#v", version, agent.poolRequests)
+		}
+		if got, socket := perSiteRecord(t, panel, siteID); got != version || socket != shared {
+			t.Fatalf("%s: record %q %q", version, got, socket)
+		}
+		if len(agent.vhostSockets) != 1 || agent.vhostSockets[0] != shared {
+			t.Fatalf("%s: vhost %#v", version, agent.vhostSockets)
+		}
+	}
+
+	// The pool page's save: the same pool and record first, then the save
+	// into it (a customer's count only).
+	panel, domainID, siteID, agent := perSitePHPFixture(t)
+	agent.unitGone, agent.configGone = true, true
+	agent.poolExists = false
+	recorder := httptest.NewRecorder()
+	panel.handleDomainPHPPool(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php/pool", domainID), `{"pool_config":{"pm_max_children":3}}`, roleCustomer))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("pool save: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if len(agent.poolRequests) != 2 || agent.poolRequests[0].Operation != transport.SitePoolOperationCreate ||
+		agent.poolRequests[1].Operation != transport.SitePoolOperationSave || agent.poolRequests[1].PHPForm != "" ||
+		agent.poolRequests[1].Values == nil || agent.poolRequests[1].Values.PMMaxChildren != 3 || agent.poolRequests[1].Values.PM != "" {
+		t.Fatalf("pool save sent %#v", agent.poolRequests)
+	}
+	if _, socket := perSiteRecord(t, panel, siteID); socket != services.PHPFPMSocketPath("8.2", fmt.Sprintf("site%d", siteID)) {
+		t.Fatalf("record socket %q", socket)
+	}
+}
+
+// A vhost that does not take the shared socket puts the record back and
+// removes the pool written for it: the site is as it was.
+func TestGivingAGoneSiteThisReleasesPoolIsUndoneWhenTheVhostIsRefused(t *testing.T) {
+	panel, domainID, siteID, agent := perSitePHPFixture(t)
+	agent.unitGone, agent.configGone = true, true
+	agent.poolExists = false
+	agent.applyVhost = func(_ *transport.ApplyVhostRequest, resp *transport.ApplyVhostResponse) error {
+		resp.Error = "nginx reload failed"
+		return nil
+	}
+	recorder := httptest.NewRecorder()
+	panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"8.4"}`, roleAdmin))
+	if recorder.Code == http.StatusOK {
+		t.Fatalf("answer %d %s", recorder.Code, recorder.Body.String())
+	}
+	if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != fmt.Sprintf("/run/celikphp/%d/php.sock", siteID) {
+		t.Fatalf("the record was not put back: %q %q", version, socket)
+	}
+	if len(agent.deleted) != 1 || agent.deleted[0].Version != "8.4" || agent.deleted[0].PoolName != fmt.Sprintf("site%d", siteID) {
+		t.Fatalf("the pool written was not removed: %#v", agent.deleted)
 	}
 }
 

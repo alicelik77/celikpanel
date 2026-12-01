@@ -40,6 +40,9 @@ const (
 	PerSitePHPSocketRoot = "/run/celikphp"
 	// PerSitePHPUnitPrefix starts every per-site PHP unit's name.
 	PerSitePHPUnitPrefix = "celikphp-"
+	// PerSitePHPUnitFileDir is where a later release writes the per-site
+	// units' files (R3 design addendum §5.2).
+	PerSitePHPUnitFileDir = "/etc/systemd/system"
 )
 
 // perSitePHPConfigDir holds the per-site masters' configurations (a variable
@@ -48,6 +51,32 @@ var perSitePHPConfigDir = "/etc/celikpanel-php"
 
 // PerSitePHPConfigDir is the folder of the per-site PHP configurations.
 func PerSitePHPConfigDir() string { return perSitePHPConfigDir }
+
+// SetPerSitePHPConfigDirForTest points the per-site configurations at dir
+// (another package's tests); the returned function puts it back.
+func SetPerSitePHPConfigDirForTest(dir string) func() {
+	previous := perSitePHPConfigDir
+	perSitePHPConfigDir = dir
+	return func() { perSitePHPConfigDir = previous }
+}
+
+// PerSitePHPConfigSiteID reads the site number of a per-site configuration
+// path; ok is false for any other path.
+func PerSitePHPConfigSiteID(path string) (int, bool) {
+	name, found := strings.CutPrefix(path, perSitePHPConfigDir+"/")
+	if !found {
+		return 0, false
+	}
+	number, found := strings.CutSuffix(name, ".conf")
+	if !found || number == "" || number[0] == '0' || len(number) > 10 {
+		return 0, false
+	}
+	id, err := strconv.Atoi(number)
+	if err != nil || id < 1 || PerSitePHPConfigPath(id) != path {
+		return 0, false
+	}
+	return id, true
+}
 
 var (
 	// The only per-site socket: the fixed folder, a positive site number

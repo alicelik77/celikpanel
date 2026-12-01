@@ -953,8 +953,9 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		}
 		// R3-0: a site whose PHP runs in a service of its own is not deleted
 		// by this release (it cannot remove that service); refused before
-		// anything changes (site_php_form.go).
-		if p.refuseDeleteOfSiteWithOwnPHP(w, ctx, siteID) {
+		// anything changes, unless that service is no longer on the server
+		// (site_php_form.go).
+		if p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID) {
 			return
 		}
 	}

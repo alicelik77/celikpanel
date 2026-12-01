@@ -9805,8 +9805,17 @@ until the backup reports ready.
   section and offer no action on it. Every pool write for such a site (save,
   settings, version switch, plan and disk re-render, take, recreate, apply,
   create, the security emergency's move) and its deletion are refused with
-  `SITE_PHP_OWN_SERVICE` before the Agent is asked; the Agent refuses the
-  same writes on its own (`per_site_php`). The security emergency on a PHP
+  `SITE_PHP_OWN_SERVICE` before anything is written, after one read of the
+  Agent's whether that service's unit file or configuration is still on the
+  server; the Agent refuses the same writes on its own (`per_site_php`).
+  If the newer release cannot be installed, the owner stops and removes the
+  site's service on the server (`sudo systemctl disable --now
+  celikphp-<id>`, then remove `/etc/systemd/system/celikphp-<id>.service`
+  and `/etc/celikpanel-php/<id>.conf` and run `sudo systemctl
+  daemon-reload`; an administrator's refusal prints these for the site);
+  once neither file is there, the panel deletes the site as any site, and a
+  PHP version choice or the pool page's save gives it this release's own
+  pool and record. The security emergency on a PHP
   version also stops that version's per-site services (read from their unit
   files' `ExecStart=`) and starts them again at the unlock only when they ran
   before; it does not mask them. Restart-needs counts them as PHP. A later

@@ -156,11 +156,10 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 		classification.Detail = file.State
 	case file.Outcome == transport.SiteFileOutcomeMissing:
 		classification.Code = errCodeSiteConfigMissing
-	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHP:
-		// R3-0: the site's PHP runs in a service of its own; nothing written.
-		return agentRPCPlatformErrorClassification{
-			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Message: sitePHPOwnServiceMessage,
-		}
+	case file.Outcome == transport.SiteFileOutcomeRefused && sitePHPOwnServiceReason(file.Reason):
+		// R3-0: the site's PHP runs in a service of its own (or that service
+		// is gone); nothing written.
+		return classifySitePHPOwnService(file)
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State
@@ -345,18 +344,28 @@ func siteFileOutcomeHeld(domain string, file transport.SiteFileResult, agentErro
 func (p *Panel) applySitePool(ctx context.Context, site siteFileSite, request transport.SitePoolRequest) (*transport.SiteFileResult, error) {
 	// R3-0: a site whose PHP runs in a service of its own is never written in
 	// the shared form (a save, the version switch, the plan's or the disk's
-	// re-render, take, recreate, apply, create): refused before the Agent is
-	// asked. The record decides, read here for every caller.
+	// re-render, take, recreate, apply, create): refused before anything is
+	// written. The record decides, read here for every caller. Fix round:
+	// the Agent is first asked (a read) whether that service is still on the
+	// server; when it is not, the refusal says so and names the way on (the
+	// PHP version choice, giveSiteSharedPHPPlace).
 	place, err := p.sitePHPPlace(ctx, site.SiteID)
 	if err != nil {
 		return nil, fmt.Errorf("read the form of the site's PHP: %w", err)
 	}
 	if place.PerSite() || request.PHPForm == transport.SitePHPFormPerSite {
-		log.Printf("site configuration %s %s (%s): refused, the site's PHP runs in %s", site.Domain, transport.SiteFileKindPHPPool, request.Operation, place.Unit)
-		held := sitePHPOwnServiceHeld(site.Domain, place)
+		gone := place.PerSite() && p.sitePHPServiceGone(ctx, site, place)
+		log.Printf("site configuration %s %s (%s): refused, the site's PHP runs in %s (no longer on the server: %v)", site.Domain, transport.SiteFileKindPHPPool, request.Operation, place.Unit, gone)
+		held := sitePHPOwnServiceHeld(site.Domain, place, gone)
 		refused := held.File
 		return &refused, held
 	}
+	return p.sendSitePool(ctx, site, request)
+}
+
+// sendSitePool asks the Agent for one pool operation in the shared form and
+// records its result.
+func (p *Panel) sendSitePool(ctx context.Context, site siteFileSite, request transport.SitePoolRequest) (*transport.SiteFileResult, error) {
 	var response transport.ApplySiteFileResponse
 	if err := p.callAgentContext(ctx, "Agent.ApplySitePool", &request, &response); err != nil {
 		return nil, err

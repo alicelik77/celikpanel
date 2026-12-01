@@ -511,8 +511,12 @@ func (p *Panel) applyUploadBlockNative(ctx context.Context, subscriptionID int, 
 		if _, err := p.applySitePool(ctx, site, request); err != nil {
 			if sitePHPOwnServiceHeldError(err) {
 				// R3-0: the site's own PHP service is not changed by this
-				// release; its uploads stay as they are.
-				notes = append(notes, "php_own_service")
+				// release; its uploads stay as they are. One that is no
+				// longer on the server runs no PHP, so takes no upload.
+				var held *siteFileHeldError
+				if !errors.As(err, &held) || held.File.Reason != transport.SiteFileReasonPerSitePHPGone {
+					notes = append(notes, "php_own_service")
+				}
 				continue
 			}
 			var held *siteFileHeldError

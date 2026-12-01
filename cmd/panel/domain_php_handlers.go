@@ -209,7 +209,7 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 		// version is no longer discoverable.
 		// alpha.127: the progress window follows these steps
 		// (operation_steps.go); a save of the same version only records it.
-		if req.PHPVersion != phpVersion {
+		if req.PHPVersion != phpVersion || place.PerSite() {
 			reportOperationPlan(r.Context(), "check", "pool", "save", "web_server")
 		} else {
 			reportOperationPlan(r.Context(), "check", "save")
@@ -248,20 +248,23 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 		}
 
 		// Only migrate if version is actually changing
-		if req.PHPVersion != phpVersion {
+		if place.PerSite() {
+			// R3-0 fix round: a site whose record names its own PHP
+			// service. While that service is on the server the choice is
+			// refused (nothing changed); once it is gone, the chosen
+			// version — the same one or another — gives the site this
+			// release's own pool, record and vhost (site_php_form.go).
+			if !p.choosePHPOfSiteWithOwnService(w, r, domainID, domain.Name, place, phpVersion, req.PHPVersion) {
+				return
+			}
+		} else if req.PHPVersion != phpVersion {
 			// alpha.128 (alpha.127 lab): with nginx stopped, the vhost
 			// cannot be reloaded to the new socket; the change used to
 			// answer INTERNAL after the pool had moved, and the site gave
 			// 502 until the next vhost write. Nothing is changed while the
 			// web server is known to be stopped; an unknown reading goes
 			// on, and any failure below puts the site back (undo below).
-			if p.webServerKnownStopped(r.Context()) {
-				next, action := " The server administrator must start it; then choose the version again.", ""
-				if callerIsAdministrator(r) {
-					next, action = " Start it on the Services page, then choose the version again.", "/components"
-				}
-				writeCodedError(w, http.StatusConflict, errCodeWebServerStopped,
-					"Nothing was changed: the web server (nginx) is stopped, so "+domain.Name+" cannot be moved to PHP "+req.PHPVersion+" safely."+next, action)
+			if p.refuseWhileWebServerStopped(w, r, domain.Name, req.PHPVersion) {
 				return
 			}
 			// Move the pool to the new version under D-031 (second step,
@@ -501,11 +504,28 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 			writeClientError(w, http.StatusBadRequest, "pm must be dynamic, ondemand or static")
 			return
 		}
+		// R3-0 fix round: a site whose record names its own PHP service.
+		// While that service is on the server the save is refused (nothing
+		// changed); once it is gone, the save first gives the site this
+		// release's own pool and record at its version (site_php_form.go),
+		// then saves into that pool.
+		ownGone := false
+		place, placeErr := p.sitePHPPlace(r.Context(), siteID)
+		if placeErr == nil && place.PerSite() {
+			if !p.sitePHPServiceGone(r.Context(), site, place) {
+				writeServerErrorFor(w, r, sitePHPOwnServiceHeld(site.Domain, place, false))
+				return
+			}
+			ownGone = true
+		}
 		// alpha.128 (docs/SITE-LIMITS.md): the process count stays within the
 		// site's limit (a customer could ask 200 processes before), and the
 		// process manager's details are the administrator's: for anyone else
-		// only the count is taken, the rest stays as the pool has it.
-		if !callerIsAdministrator(r) {
+		// only the count is taken, the rest stays as the pool has it (a pool
+		// about to be written has CelikPanel's defaults).
+		if !callerIsAdministrator(r) && ownGone {
+			saveReq.Values = &transport.SitePoolValues{PMMaxChildren: saveReq.Values.PMMaxChildren}
+		} else if !callerIsAdministrator(r) {
 			var current core.PHPPoolConfig
 			currentReq, reqErr := p.phpPoolConfigRequest(r.Context(), siteID, phpVersion)
 			if reqErr != nil {
@@ -533,6 +553,15 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 		} else {
 			writeServerError(w, err)
 			return
+		}
+		if ownGone {
+			if err := p.giveSiteSharedPHPPlace(r.Context(), site, place, phpVersion); err != nil {
+				writeServerErrorFor(w, r, err)
+				return
+			}
+			values := saveReq.Values
+			saveReq = p.sitePoolRequest(r.Context(), site, transport.SitePoolOperationSave)
+			saveReq.Values = values
 		}
 		if _, err := p.applySitePool(r.Context(), site, saveReq); err != nil {
 			writeServerErrorFor(w, r, err)
@@ -612,6 +641,21 @@ func (p *Panel) webServerKnownStopped(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+// refuseWhileWebServerStopped answers a PHP version change while nginx is
+// known to be stopped (nothing changed) and says whether it did.
+func (p *Panel) refuseWhileWebServerStopped(w http.ResponseWriter, r *http.Request, domainName, version string) bool {
+	if !p.webServerKnownStopped(r.Context()) {
+		return false
+	}
+	next, action := " The server administrator must start it; then choose the version again.", ""
+	if callerIsAdministrator(r) {
+		next, action = " Start it on the Services page, then choose the version again.", "/components"
+	}
+	writeCodedError(w, http.StatusConflict, errCodeWebServerStopped,
+		"Nothing was changed: the web server (nginx) is stopped, so "+domainName+" cannot be moved to PHP "+version+" safely."+next, action)
+	return true
 }
 
 // undoPHPVersionSwitch moves the pool back to the previous version and puts

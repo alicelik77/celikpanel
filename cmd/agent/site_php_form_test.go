@@ -75,6 +75,54 @@ func TestPoolPageReadOfAPerSiteSiteNamesOnlyThatSitesPool(t *testing.T) {
 	}
 }
 
+// R3-0 fix round: the Agent's read of whether a site's own PHP service is
+// still on the server looks at that site's own unit file and configuration
+// only (both from the site number), and anything there counts as there.
+func TestTheOwnPHPServiceReadCannotBeSteeredToAnotherSite(t *testing.T) {
+	units, configs := t.TempDir(), t.TempDir()
+	old := perSitePHPUnitDir
+	perSitePHPUnitDir = units
+	t.Cleanup(func() { perSitePHPUnitDir = old })
+	t.Cleanup(services.SetPerSitePHPConfigDirForTest(configs))
+	writePerSiteUnitFixture(t, units, "celikphp-13.service", "/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/13.conf")
+	if err := os.WriteFile(filepath.Join(configs, "13.conf"), []byte("[global]\n[site13]\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(siteID int, username, socketOf string) transport.SitePHPServiceFiles {
+		t.Helper()
+		var resp transport.InspectSiteFileResponse
+		if err := (&Agent{}).InspectSitePool(&transport.SitePoolRequest{
+			ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID, Username: username, PHPVersion: "8.4",
+			Operation: transport.SitePoolOperationInspect, PHPForm: transport.SitePHPFormPerSite,
+			ExpectedFileSHA256: socketOf,
+		}, &resp); err != nil || resp.Error != "" || resp.PHPService == nil {
+			t.Fatalf("site %d: %v %q %+v", siteID, err, resp.Error, resp.PHPService)
+		}
+		return *resp.PHPService
+	}
+	// Site 12's files are not there, whatever else the request names.
+	if got := ask(12, "site13user", "/run/celikphp/13/php.sock"); got != (transport.SitePHPServiceFiles{SiteID: 12, Unit: "celikphp-12.service"}) {
+		t.Fatalf("site 12 = %+v", got)
+	}
+	if got := ask(13, "site13user", ""); !got.UnitFile || !got.ConfigFile || got.Gone() {
+		t.Fatalf("site 13 = %+v", got)
+	}
+	// A link in site 12's place counts as there (never followed, never gone).
+	if err := os.Symlink(filepath.Join(units, "celikphp-13.service"), filepath.Join(units, "celikphp-12.service")); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(12, "site12user", ""); !got.UnitFile || got.ConfigFile || got.Gone() {
+		t.Fatalf("site 12 with a link = %+v", got)
+	}
+	// A request of the shared form gets no answer about any service.
+	var resp transport.InspectSiteFileResponse
+	_ = (&Agent{}).InspectSitePool(&transport.SitePoolRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: 13,
+		Username: "site13user", PHPVersion: "8.4", Operation: transport.SitePoolOperationInspect}, &resp)
+	if resp.PHPService != nil {
+		t.Fatalf("shared form answered %+v", resp.PHPService)
+	}
+}
+
 func TestRestartNeedsCountsASiteOwnPHPServiceAsPHP(t *testing.T) {
 	item := restartNeedsService("celikphp-12.service", []string{"/usr/lib/x.so"})
 	if item.Interruption != "php" {

@@ -1,13 +1,16 @@
 package main
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // A site's own PHP service, as the Agent reads it (R3-0, 1 Dec 2026).
@@ -22,7 +25,27 @@ import (
 // Sitenin kendi PHP hizmeti: bu sürüm onu yazmaz, yalnız tanır.
 
 // perSitePHPUnitDir is where the per-site PHP units live (a test seam).
-var perSitePHPUnitDir = "/etc/systemd/system"
+var perSitePHPUnitDir = services.PerSitePHPUnitFileDir
+
+// perSitePHPServiceFiles reads (R3-0 fix round) whether site `siteID`'s own
+// PHP service is still on the server: its unit file and its configuration.
+// Both paths come from the site number alone, through this file's and the
+// services package's seams, so a request cannot point the read at another
+// site's files. It reads only: anything at a path (a file, a link, a folder,
+// one that cannot be read) counts as there; only "does not exist" is gone.
+func perSitePHPServiceFiles(siteID int) transport.SitePHPServiceFiles {
+	unit := services.PerSitePHPUnit(siteID)
+	return transport.SitePHPServiceFiles{
+		SiteID: siteID, Unit: unit,
+		UnitFile:   perSitePHPPathThere(filepath.Join(perSitePHPUnitDir, unit)),
+		ConfigFile: perSitePHPPathThere(services.PerSitePHPConfigPath(siteID)),
+	}
+}
+
+func perSitePHPPathThere(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
 
 // perSitePHPUnitReadCap bounds the read of one unit file.
 const perSitePHPUnitReadCap = 64 * 1024
