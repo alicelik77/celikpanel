@@ -132,9 +132,9 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
     const lose = (lost: ProofLost) => {
         mark(sessionProofNotDelivered() === TWO_FACTOR_ON ? TWO_FACTOR_ON : lost);
         keep(null);
-        // A sign-out that cannot be sent does not fail this request: its own answer goes on (the session stays unusable
-        // from here: no proof).
-        return send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } }).catch(() => null);
+        // The sign-out's own outcome changes nothing here: one that cannot be sent does not fail this request, whose own
+        // answer goes on (the session stays unusable from here all the same: no proof).
+        return Promise.allSettled([send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } })]);
     };
     // A copy of an answer's body (a refusal's code, a sign-in's step), or null when it is not JSON: then it is none of
     // the answers looked for here, and the answer itself goes on to the page unchanged.
