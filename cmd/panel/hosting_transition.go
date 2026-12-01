@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -371,7 +372,11 @@ func (p *Panel) transitionHostingWithPolicy(
 			kept = int(previous.AppPort.Int64)
 			// A kept port of one of this server's own services (set before
 			// this rule) is not kept: the save gives the site a free port.
-			if sitesandbox.NodePortRefusal(kept, panelPort()) != "" {
+			// The tools' door (1924) the same: saving is where the port is
+			// chosen again, so the owner's save moves the site off it, while
+			// its vhost and limits keep being rendered until then (slice B1,
+			// second fix round, point 1).
+			if sitesandbox.NodePortRefusal(kept, panelPort()) != "" || kept == panellisten.DBToolsPort {
 				if port == kept {
 					port = 0
 				}

@@ -8821,3 +8821,94 @@ bağlantıyı tutar.
   `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalışması yok. Kanıt henüz zorunlu değil. **Hiçbir P0
   işi kapanmaz.**
+
+### Dal security/b1-dbtools-port (güvenlik kulvarı A2, dilim B1: veritabanı araçları kendi kapılarında, 1924 numaralı portta açılır; şema değişmez; anayasa 1 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 30 Kasım 2026)
+
+- **Neden burada.** Panelin erişim kapısını değiştirir (oturum çerezi
+  okunduktan sonraki kabul, `requireAuth` ve yeni bir kapı tarafından
+  kullanılan tek bir işlev olur), panel sürecine ikinci bir dinleyici ve
+  panelin açılışından sonra bir güvenlik duvarı adımı ekler.
+- **Sözleşme.** `admitSessionCookie` (`cmd/panel/middleware.go`),
+  `requireAuth`'un daha önce kendi içinde yaptığı kabuldür: panelin portunda
+  tam olarak önceki gibi davranır (mevcut `requireAuth`, giriş çerezi ve
+  giriş kanıtı testleri değişmeden geçer). Araçların kapısı
+  (`dbtool_gate.go`) onu `/dbtool/<araç>/` yolları için giriş kanıtı
+  olmadan kullanır (bir sayfa geçişi kanıt taşımaz; yerini tek kullanımlık
+  geçiş ve araç kaydının panel oturumuna bağlılığı alır) ve bir araç
+  isteğini yalnız kişi yaptığında oturumun kullanımı sayar (güvenli olmayan bir
+  yöntemle gönderilen bir form ya da sorgu ya da tarayıcının kullanıcı işaretiyle bir pencerede ya da çerçevede bir sayfa
+  geçişi; düzeltme turu 1, ikinci düzeltme turunun sözleri). Geçiş (`POST
+  /api/v1/dbtools/<araç>/pass`, `dbtool_pass.go`) bir `/api/` isteğinin
+  bütün kapılarından geçer; ekip üyeleri orada reddedilir. Dinleyici
+  (`dbtool_listener.go`) kendi işleyicisi ve panelin TLS yapılandırmasıyla
+  ikinci bir `http.Server`'dır; `main` içinde yalnız açılış kapısı
+  açıldıktan sonra başlar. Bağlanamama, sunmanın sona ermesi ya da bir panik
+  yakalanır, günlüğe yazılır ve gösterilir (Şu anki sorunlar, araç kartı);
+  süreci asla bitirmez. Panelin portunda `/dbtool/` hiçbir çerez okumayan
+  bir yönlendirmedir (`dbToolPanelOriginRedirect`, her kimlik
+  doğrulamadan önce). 1924 numaralı port bir portun yeniden seçildiği yerde
+  ayrılmıştır (`internal/panellisten` `ChoiceRefusal`: panel portu, panel ve
+  Agent tarafından; bir Node.js sitesinin yeni portu, panel tarafından);
+  mevcut bir sitenin işlenip işlenmeyeceğine ya da sınırlarına taşınıp
+  taşınmayacağına karar veren ortak kuralda değildir (ikinci düzeltme
+  turu, 1. madde); kayıtlı portu 1924 olan bir Node.js sitesi portunu ve
+  sahip olduğu her şeyi korur,
+  her bağlanmadan önce sorulur (panelin tanımadığı, 1924'ü kullanan ve o
+  anda durmuş bir program anlaşılamaz); iki aracın katalog girdisi de
+  güvenlik duvarından TCP 1924 ister; istenen küme onu yalnız kapı portu
+  kullanabildiği sürece tutar (hiçbir nedenden çakışma yok, HTTPS açık;
+  ikinci düzeltme turu, 2. madde).
+- **Ne yapar.** phpMyAdmin ve phpPgAdmin panelden kendi kökenlerinde
+  (`https://<ana-makine>:1924`), kendi sayfa kurallarıyla açılır; panelin
+  kökeninde artık hiçbir araç içeriği sunulmaz. Her araç isteği panel
+  girişi, lisans, askı ve rolle yeniden kabul edilir.
+- **Ne yapmaz.** Giriş kanıtı hâlâ zorunlu değildir (dilim S2): o zamana dek
+  panelin ana makine adındaki bir hizmetin okuduğu panel çerezi her yerden
+  bütün panel oturumudur; onunla bir geçiş ve kişinin açık araç girişi de
+  alınır. Araç çerezi ve panel çerezi birlikte açık bir araç oturumuna yalnız
+  kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64)
+  ulaşır. Bir aracın kendi çerezleri panelin belleğinde kalır (düzeltme turu
+  1): böyle bir hizmet artık bir araç girişini okuyamaz ya da yerleştiremez.
+  Araçların yerel sunucusu hâlâ her yerel hesap için `127.0.0.1:8306`'yı
+  dinler; canlı bir araç oturumunun çerezi olmadan yerel bir program
+  alpha.152'de sahip olduğundan fazlasına sahip değildir; phpMyAdmin'den
+  yüklemeler 1 MiB ile sınırlı kalır (dilim C). Aynı sitenin başka bir
+  kökenindeki bir sayfa kişiyi hâlâ sayfa geçişiyle bir araca gönderebilir
+  (yanıtı okuyamaz). Araçların portundaki bir betik kişiyi hâlâ panelden
+  çıkarabilir ve iki araçtan birinde açık olan veritabanı girişiyle iş
+  yapabilir. **O ana makine adı yalnız paneli sunmalıdır.**
+- **Şema / sürüm geçişi.** Şema değişmez. Yazılanlar: güvenlik duvarı adımı
+  1924'ü kendiliğinden içeri aldığında ya da onu ilk kez uygulanmış
+  bulduğunda tek bir `panel_settings` satırı, `dbtools.firewall_opened`
+  (`auth.signin_proof_since` gibi, yalnız gerçek açılışın adımı tarafından
+  yazılır); kapının Şu anki sorunlar türlerinin mevcut `monitoring_alerts`
+  satırları ve uyarı postaları; bir araç isteği panel oturumunun kullanımı
+  olduğunda `sessions.last_seen_at`. Geçişler, araç oturumları ve araçların
+  çerez kavanozları panelin belleğinde yaşar (yeniden başlatma onları
+  bitirir). Güvenlik duvarı adımı mevcut eşitlemeyi (`syncFirewallLocked`,
+  bir Agent güvenlik duvarı işi) kurulum başına en çok bir kez, bir
+  açılıştan en az üç dakika sonra, sunucu sakinken (yeni kabul edilmiş
+  güncelleme, panel ya da Agent değişikliği, makine kilidi ya da paket
+  yöneticisi yokken) ve yalnız duvar açık, bir araç kurulu, 1924
+  uygulanmamış ve uygulanan küme başka yönden CelikPanel'in kendisininken
+  (böylece yalnız o portu değiştirir) kullanır. Daha eski bir sürüm satırı
+  yok sayar. `--check-startup-readiness` bunların hepsinden önce döner:
+  hiçbir şeye bağlanmaz, hiçbir şey yazmaz.
+- **Kurtarma.** Yeni panel başlamadan önce geri dönen bir güncelleme bu
+  dilimden hiçbir şey bırakmaz (dinleyici ve güvenlik duvarı adımı yalnız
+  gerçek açılıştan sonra vardır). Panel kapalıyken "ileriye tamamlanmış"
+  bir açılış: 1924'ü hiçbir şey dinlemez ve güvenlik duvarına
+  dokunulmamıştır. Güncellemenin Agent'ı beklemesi ve defter denetimi asla
+  uzamaz (adımın ilk Agent çağrısı açılıştan üç dakika sonradır). Daha eski
+  bir sürüm yeniden çalışırsa `/dbtool/`'u yeniden panelin kökeninde sunar
+  (önceki gibi görüntülenmez) ve 1924'ü yeniden port olarak kabul eder;
+  1924, o sürümün bir sonraki güvenlik duvarı eşitlemesi kaldırana dek
+  CelikPanel'in duvarında açık kalabilir ve orayı hiçbir şey dinlemez.
+- **Kanıt.** `cmd/panel/dbtool_gate_test.go`, `dbtool_listener_test.go`,
+  `dbtool_fixround1_test.go`, `dbtool_jar_test.go` ve
+  `dbtool_firewall_once_test.go` (`TestDBTools*`), güncellenen rota matrisi
+  ve vekil testi ile `web/tests/dbtools-door-b1.test.mjs`; laboratuvar
+  adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalışması yok. Kanıt henüz zorunlu değil (S2);
+  araçların yerel sunucusunun özel sokete taşınması ve büyük yüklemeler
+  (C). **Hiçbir P0 maddesi kapanmaz.**

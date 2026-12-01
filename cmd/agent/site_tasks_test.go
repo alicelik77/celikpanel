@@ -1162,8 +1162,9 @@ func TestSubmissionExceptionOnlyForCelikPanelsOwnEntries(t *testing.T) {
 		return name + "/inet/service = " + name + "\n" + name + "/inet/type = inet\n" + name + "/inet/private = n\n" + name + "/inet/unprivileged = -\n" +
 			name + "/inet/chroot = y\n" + name + "/inet/wakeup = -\n" + name + "/inet/process_limit = -\n" + name + "/inet/command = smtpd\n"
 	}
-	listeners := []string{"master"}
-	siteSubmissionListeners = func() ([]string, error) { return listeners, nil }
+	postfix := []submissionListener{{PID: 900, PPID: 1, Comm: "master", Inode: "9001"}, {PID: 900, PPID: 1, Comm: "master", Inode: "9002"}}
+	listeners := postfix
+	siteSubmissionListeners = func() ([]submissionListener, error) { return listeners, nil }
 	siteSubmissionPostconf = func(args ...string) ([]byte, error) {
 		switch args[0] {
 		case "-M":
@@ -1179,7 +1180,9 @@ func TestSubmissionExceptionOnlyForCelikPanelsOwnEntries(t *testing.T) {
 		t.Fatalf("CelikPanel's own entries: %s %s", state, why)
 	}
 	cases := map[string]func(){
-		"owner_listener":   func() { listeners = []string{"master", "msmtpd"} },
+		"owner_listener": func() {
+			listeners = append(postfix[:2:2], submissionListener{PID: 950, PPID: 1, Comm: "msmtpd", Inode: "9050"})
+		},
 		"owner_entry":      func() { master += "127.0.0.1:submission inet n - y - - smtpd\n" },
 		"submissions_name": func() { master += "submissions inet n - y - - smtpd\n" },
 		"open_relay": func() {
@@ -1201,7 +1204,7 @@ func TestSubmissionExceptionOnlyForCelikPanelsOwnEntries(t *testing.T) {
 	}
 	baseMaster, baseParams := master, params
 	for name, change := range cases {
-		master, params, listeners = baseMaster, baseParams, []string{"master"}
+		master, params, listeners = baseMaster, baseParams, postfix
 		change()
 		if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why == "" {
 			t.Errorf("%s: %s %q", name, state, why)

@@ -98,7 +98,12 @@ export type ProblemKind =
     | 'site_user_manager_open'
     | 'database_remote_filter_timer'
     | 'database_remote_filter_timer_uncorrected'
-    | 'database_remote_filter_timer_unreadable';
+    | 'database_remote_filter_timer_unreadable'
+    | 'dbtools_port_panel'
+    | 'dbtools_port_site'
+    | 'dbtools_port_other'
+    | 'dbtools_port_unchecked'
+    | 'dbtools_firewall';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -172,7 +177,12 @@ const KINDS: readonly ProblemKind[] = [
     'database_remote_filter_timer',
     'database_remote_filter_timer_uncorrected',
     'database_remote_filter_timer_unreadable',
+    // Slice B1: the database tools' port 1924, held by the panel itself, a
+    // Node.js site or another program, and CelikPanel's firewall for it.
+    'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
 ];
+// Slice B1: the administrator's Try again and Open the port of those lines.
+const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
 const DB_LIMITS_URL = '/api/v1/metrics/database-limits/apply';
 // The outcomes the panel tells apart (review of PR #370, finding 7).
@@ -262,6 +272,10 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'sites') return 'pnow.site_auto_move_unread.body_sites' as TranslationKey;
     // Second review (N3): the panel's own record of the moves cannot be read.
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
+    // Slice B1 fix round (point 4): 1924 not let in, and the panel did not open it by itself.
+    if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
+    // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
+    if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
@@ -297,7 +311,7 @@ export interface Problem {
     value: number;
     since?: string;
     observed_at?: string;
-    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move'; to?: string };
+    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port'; to?: string };
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
     /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
@@ -334,6 +348,8 @@ export function decodeProblems(raw: unknown): ProblemsReport {
         && (p.severity === 'warning' || p.severity === 'critical') && typeof p.value === 'number'
         && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/')
             : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
+            : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other' || p.kind === 'dbtools_port_unchecked'
+            : p.action.kind === 'open_dbtools_port' ? p.kind === 'dbtools_firewall'
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')
@@ -543,6 +559,32 @@ export function ProblemsNow({
         });
     };
 
+    // Slice B1: Try again (bind port 1924 again in the panel; changes nothing on
+    // the server) and Open the port (CelikPanel's firewall sync). One request,
+    // the button busy until the answer; the list reads itself again after it.
+    const dbToolsPort = async (problem: Problem, action: 'listen' | 'firewall') => {
+        setFailed(null);
+        setStarting(problem.key);
+        try {
+            const response = await fetch(DBTOOLS_PORT_URL, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
+            });
+            if (!response.ok) {
+                setFailed({ key: problem.key, text: apiErrorText(await readApiError(response), t, 'pnow.dbtools.failed') });
+                return;
+            }
+            // The answer is the door's state after the action; the list below
+            // is read again either way, so an unreadable answer says nothing here.
+            const answer = await response.json() as { state?: string };
+            if (action === 'listen' && answer.state !== 'listening') setFailed({ key: problem.key, text: t('pnow.dbtools.stillHeld') });
+        } catch {
+            showToast('warning', t('pnow.unknownResult', { name: 'phpMyAdmin / phpPgAdmin' }));
+        } finally {
+            setStarting(null);
+            void handle.retry();
+        }
+    };
+
     // alpha.149: Apply again for database users the limits did not reach. The
     // panel runs it apart from this page (202); this window follows it with
     // reads only, and a second press while it runs follows the same run.
@@ -672,6 +714,15 @@ export function ProblemsNow({
                                         {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 && (
                                             <p className="mt-1 text-sm leading-6 text-fg" data-problem-holding="">{t('holding.disk', { size: sizeWord(problem.holding_bytes ?? 0, locale) })}</p>
                                         )}
+                                        {problem.kind.startsWith('dbtools_port_') && problem.reason === 'firewall_open' && (
+                                            // Slice B1 second fix round (point 2): the port the tools cannot use is still let in.
+                                            <div className="mt-1 text-sm leading-6 text-fg" data-problem-dbtools-firewall-open="">
+                                                <p>{t('pnow.dbtools.firewallOpen')}</p>
+                                                <Button className="mt-2" loading={starting === problem.key} disabled={starting !== null} onClick={() => void dbToolsPort(problem, 'firewall')}>
+                                                    {t('pnow.dbtools.firewallClose')}
+                                                </Button>
+                                            </div>
+                                        )}
                                         {failed?.key === problem.key && <p className="mt-1 text-sm text-danger" role="alert">{failed.text}</p>}
                                         {problem.action.kind === 'reclose' && lastReclose && !lastReclose.running && (lastReclose.error || lastReclose.unknown)
                                             && lastReclose.target === problem.action.to
@@ -696,6 +747,11 @@ export function ProblemsNow({
                                     ) : problem.action.kind === 'retry_move' ? (
                                         <Button className="shrink-0 self-start" loading={starting === problem.key} disabled={starting !== null} onClick={() => void retryMove(problem)} data-problem-retry-move="">
                                             {t('pnow.site_auto_move_failed.action')}
+                                        </Button>
+                                    ) : problem.action.kind === 'retry_dbtools_port' || problem.action.kind === 'open_dbtools_port' ? (
+                                        <Button className="shrink-0 self-start" loading={starting === problem.key} disabled={starting !== null}
+                                            onClick={() => void dbToolsPort(problem, problem.action.kind === 'retry_dbtools_port' ? 'listen' : 'firewall')} data-problem-dbtools-port="">
+                                            {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
                                     ) : problem.action.kind === 'apply_default' ? (
                                         <Button className="shrink-0 self-start" onClick={() => void applyDefault(problem)} data-problem-apply-default="">

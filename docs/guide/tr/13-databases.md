@@ -32,9 +32,11 @@ Sunucunun kendi işleri bu sayfada değildir. Yönetici dışarıdan bağlantıl
 
 ## phpMyAdmin ve phpPgAdmin {#web-tools}
 
-Alan adının **Veritabanları** bölümündeki **Veritabanı web araçları** kutusunda **phpMyAdmin aç** (MariaDB) ya da **phpPgAdmin aç** (PostgreSQL) düğmesi bulunur. Araç panel üzerinden açılır, internete hiçbir zaman açık değildir. Veritabanı kullanıcısı ve parolasıyla giriş yapın; yalnız kendi veritabanlarınızı görürsünüz.
+Alan adının **Veritabanları** bölümündeki **Veritabanı web araçları** kutusunda **phpMyAdmin aç** (MariaDB) ya da **phpPgAdmin aç** (PostgreSQL) düğmesi bulunur. Araç kendi penceresinde, panelin adresinde ama kendi portunda (1924) açılır: düğme bir dakika geçerli, tek kullanımlık bir geçiş üretir ve yalnız panele giriş yapmış olduğunuz bu tarayıcıda çalışır. Araç açıkken panel girişiniz, lisans, askı ve rolünüz her istekte yeniden denetlenir; paneldeki oturumunuz kapanınca araç da kapanır. Araçta çalışmak paneldeki oturumunuzun kullanımı sayılır; kendini yenilemeyi sürdüren açık bir phpMyAdmin penceresi, siz boştayken o oturumun kapanmasını engelleyebilir: bilgisayarın başından ayrılırken aracın penceresini kapatın. Aracın penceresi yalnız açıldığı ağ adresinden çalışır. Veritabanı kullanıcısı ve parolasıyla giriş yapın. phpMyAdmin yalnız o kullanıcının veritabanlarını gösterir; phpPgAdmin sunucudaki her veritabanını adıyla listeler ve yalnız kullanıcının bağlanabildiklerini açar.
 
-Düğme aracın **Bileşenler** sayfasından kurulmasını söylüyorsa onu yönetici kurar.
+Tarayıcı yeni pencereyi engellerse düğmenin altında bir dakika geçerli bir bağlantı çıkar. 1 MB'tan büyük dosyaları veritabanının paneldeki **İçe aktar** düğmesiyle alın. Kutu, 1924 numaralı portun bu tarayıcıdan yanıt verip vermediğini kendiliğinden denetler. Yanıt vermiyorsa ya sunucunun önündeki bir güvenlik duvarı onu kapatıyordur (sunucunun sahibi orada TCP 1924'ü içeri alır) ya da bu tarayıcı panelin o porttaki sertifikasını henüz kabul etmemiştir (kutunun verdiği adresi bir kez açıp kabul edin).
+
+Düğme aracın **Bileşenler** sayfasından kurulmasını söylüyorsa onu yönetici kurar. Kutu 1924 numaralı portun boş olmadığını söylüyorsa (panelin kendisi, bir Node.js sitesi ya da başka bir program kullanıyorsa) ne yapılacağı orada ve **Şu anki sorunlar**'da yazar.
 
 ## Parolalar {#passwords}
 

@@ -839,6 +839,58 @@
           "says": "From this release, a cookie that such a website or service planted or"
         }
       ]
+    },
+    {
+      "id": "CP-2026-41",
+      "opened": "2026-11-24",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.153",
+      "summary": {
+        "en": "phpMyAdmin and phpPgAdmin did not work when opened from the panel: the panel’s own page rules blocked the scripts and frames they need.",
+        "tr": "phpMyAdmin ve phpPgAdmin panelden açıldığında çalışmıyordu: panelin kendi sayfa kuralları onların ihtiyaç duyduğu betikleri ve çerçeveleri engelliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
+          "says": "In every earlier release the tools did not work when opened from the"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-42",
+      "opened": "2026-11-30",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.153",
+      "summary": {
+        "en": "The database tools were served under the panel’s own address: a fault in a tool’s pages could act in the panel as the signed-in person, and a website or service on the panel’s host name could read a person’s sign-in to a tool or put its own into the browser.",
+        "tr": "Veritabanı araçları panelin kendi adresi altında sunuluyordu: bir aracın sayfalarındaki bir hata panelde giriş yapmış kişi olarak işlem yapabiliyordu; panelin ana makine adındaki bir web sitesi ya da hizmet de bir kişinin bir araçtaki girişini okuyabiliyor ya da tarayıcıya kendi girişini koyabiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.152.md:136",
+          "says": "database tools the panel opens are served under the panel's own address."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
+          "says": "The tools are no longer served under the panel's own address."
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-43",
+      "opened": "2026-11-30",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.153",
+      "summary": {
+        "en": "A panel start that fell on a moment when Postfix was serving a connection on port 465 or 587 took Postfix’s own service process for another program and closed those ports to hosted sites: their tasks and programs could not send mail through the server until the next panel start.",
+        "tr": "Postfix’in 465 ya da 587 numaralı portta bir bağlantıya hizmet verdiği âna denk gelen bir panel açılışı, Postfix’in kendi hizmet sürecini başka bir program sanıyor ve bu portları barındırılan sitelere kapatıyordu: sitelerin görevleri ve programları bir sonraki panel açılışına kadar sunucu üzerinden posta gönderemiyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+          "says": "A panel start no longer closes the sites' way to this server's own"
+        }
+      ]
     }
   ]
 }

@@ -924,9 +924,9 @@ func TestSigninProofDBToolProxyStripsPanelHeadersBothWays(t *testing.T) {
 // http.Cookie literal under the session cookie's name with a value anywhere
 // but the builder (signin_cookies.go sessionCookie); a raw Set-Cookie header
 // outside signin_cookies.go and signin_proof.go. The one raw Set-Cookie use
-// left is the database tools' proxy (dbtool_proxy.go
-// dropPanelNamedSetCookies), which writes back only a tool's own cookies
-// after removing every name the panel reserves.
+// left is the database tools' proxy (dbtool_proxy.go takeToolSetCookies),
+// which removes every Set-Cookie of a tool's answer and writes none (B1 fix
+// round, point 2: the tool's cookies stay in the panel's jar).
 //
 // The two builders' call sites are explicit, in every file, the issuer
 // files included (second review, point 4): sessionCookie with any arguments
@@ -1008,7 +1008,7 @@ func sessionCookieWrites(name string, file *ast.File) []string {
 				}
 			case *ast.BasicLit:
 				if n.Kind == token.STRING && strings.EqualFold(strings.Trim(n.Value, "`\""), "Set-Cookie") && !issuerFile &&
-					!(name == "dbtool_proxy.go" && where == "dropPanelNamedSetCookies") {
+					!(name == "dbtool_proxy.go" && where == "takeToolSetCookies") {
 					problems = append(problems, where+" ("+name+") writes a raw Set-Cookie header outside signin_cookies.go and signin_proof.go")
 				}
 			case *ast.CompositeLit:

@@ -99,6 +99,10 @@ type Panel struct {
 	loginLimiter     *rateLimiter
 	demoMode         bool
 	startupGate      *panelHTTPStartupGate
+	// dbTools is the database tools' door on port 1924 (slice B1,
+	// dbtool_gate.go): its passes, tools sessions, listener and firewall
+	// step, in memory only.
+	dbTools dbToolsState
 	// Screens' last-known DNS proofs (alpha.127, display_checks.go).
 	displayChecks displayChecks
 	// Site disk measurements run once per site (alpha.127, domain_usage_handlers.go).
@@ -1337,7 +1341,10 @@ func main() {
 	applicationHandler := panel.requireServerSetupLinkMachine(panel.requireRemoteDNSMachineAuth(csrfProtect(
 		panel.requireAuth(panel.requestIdentities.wrap(http.DefaultServeMux)),
 	)))
-	startupGate := newPanelHTTPStartupGate(applicationHandler)
+	// Slice B1: /dbtool/ on the panel's port is a redirect to the Databases
+	// page, decided before any authentication (it reads no cookie); the tools
+	// are served only on their own door (dbtool_gate.go).
+	startupGate := newPanelHTTPStartupGate(dbToolPanelOriginRedirect(applicationHandler))
 	panel.startupGate = startupGate
 	// JSON reads above 1 KiB are gzip-compressed for a client that accepts
 	// it, never a response that may carry a secret (compression.go).
@@ -1929,7 +1936,12 @@ func main() {
 	// alpha.108 (D-038 §14): the versions offered to customers; read by
 	// every signed-in person, changed by the administrator.
 	http.HandleFunc(offeredVersionsPath, panel.handleOfferedVersions)
-	http.HandleFunc("/dbtool/", panel.handleDBToolProxy)
+	// Slice B1: the database tools' one-time pass and the tools card's status
+	// (dbtool_pass.go); the tools themselves are on their own door.
+	http.HandleFunc(dbToolsAPIRoot+"/", panel.handleDBTools)
+	// The administrator's Try again and Open the port of the door's Problems
+	// now lines (administrator only through /api/v1/metrics/).
+	http.HandleFunc(dbToolsPortActionPath, panel.handleDBToolsPortAction)
 	// alpha.110: /webmail/ only redirects to webmail's own address (or says
 	// where it is set); Roundcube is never served on the panel's origin.
 	http.HandleFunc("/webmail/", panel.handleWebmailEntry)
@@ -2140,6 +2152,21 @@ func main() {
 	// accounts, behind the same admission (postgresql_public_access.go).
 	panel.startPostgreSQLPublicAccess(discoveryCtx)
 	panel.startPanelUpdateDiscovery(discoveryCtx)
+	// Slice B1: the database tools' own door on port 1924, a second listener
+	// of this process with its own handler, opened only now that the startup
+	// gate is open (never by --check-startup-readiness). A failure to bind is
+	// kept and shown (Problems now, the tools card); it never stops the
+	// panel. Its firewall step waits at least three minutes and a quiet server.
+	panel.startDBToolsDoor(server.TLSConfig, tlsOn)
+	if tlsOn {
+		panel.startDBToolsFirewallStep(time.Now())
+	}
+	go func() {
+		<-discoveryCtx.Done()
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		panel.closeDBToolsDoor(closeCtx)
+		closeCancel()
+	}()
 	// alpha.107 (D-038 §12): vendor repositories enabled before this
 	// release are confined once, in their own jobs.
 	protocol := "HTTP"

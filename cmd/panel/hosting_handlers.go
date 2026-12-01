@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -140,7 +141,13 @@ const errCodeAppPortNotAllowed = "APP_PORT_NOT_ALLOWED"
 // inside the range the panel gives Node.js sites and not a port of this
 // server's own services or of the panel (sitesandbox.NodePortRefusal, the
 // rule the Agent applies again). Another site's port is refused separately.
+// The tools' door (1924, slice B1) is refused here and in the hosting save,
+// where a port is newly chosen, but not in NodePortRefusal: a site that holds
+// it from before keeps being rendered (second fix round, point 1).
 func nodeSitePortChoiceRefusal(port int) string {
+	if port == panellisten.DBToolsPort {
+		return fmt.Sprintf("port %d belongs to %s", port, panellisten.DBToolsPortName)
+	}
 	if port < sitesandbox.NodeAssignMin || port > sitesandbox.NodeAssignMax {
 		return fmt.Sprintf("port %d is outside %d-%d", port, sitesandbox.NodeAssignMin, sitesandbox.NodeAssignMax)
 	}

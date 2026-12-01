@@ -7,6 +7,10 @@ type FirewallPort struct {
 	Proto string // "tcp" or "udp"
 }
 
+// DBToolsBrowserPort is the panel's door for the database web tools
+// (internal/panellisten DBToolsPort; a test in cmd/panel keeps them equal).
+const DBToolsBrowserPort = 1924
+
 // ManagedRepo is an official upstream package repository a service can offer as
 // an alternative to the distro's. A distro freezes one major version of a
 // database/runtime per release (Debian bookworm ships exactly one PostgreSQL);
@@ -742,6 +746,10 @@ var ManagedServices = []ManagedService{
 		Kind:        KindTool,
 		SystemNames: []string{},
 		Packages:    map[string][]string{"apt": {"phpmyadmin"}, "pacman": {"phpmyadmin"}},
+		// Slice B1 (30 November 2026): the browser reaches the tools at the
+		// panel's own door on port 1924 (cmd/panel dbtool_gate.go), so
+		// CelikPanel's firewall lets it in exactly while a tool is installed.
+		FirewallPorts: []FirewallPort{{DBToolsBrowserPort, "tcp"}},
 	},
 	{
 		ID:          "phppgadmin",
@@ -757,6 +765,8 @@ var ManagedServices = []ManagedService{
 		// depo paketlerini taşır.
 		Packages:                  map[string][]string{"apt": {"phppgadmin"}},
 		FamilyInstallBlockReasons: map[string]string{"pacman": PHPPgAdminPacmanReason},
+		// Slice B1: as phpMyAdmin (one door for both tools).
+		FirewallPorts: []FirewallPort{{DBToolsBrowserPort, "tcp"}},
 	},
 	{
 		ID:          "postfix",

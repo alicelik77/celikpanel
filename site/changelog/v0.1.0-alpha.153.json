@@ -1,0 +1,69 @@
+{
+  "version": "v0.1.0-alpha.153",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:5",
+    "says": "A security release: the database tools, phpMyAdmin and phpPgAdmin, open"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "phpMyAdmin and phpPgAdmin are no longer served under the panel’s own address: they open in a window of their own on port 1924 of the panel’s host name, every request of a tool is checked against the panel sign-in, and the tools’ own sign-in cookies never reach the browser.",
+        "tr": "phpMyAdmin ve phpPgAdmin artık panelin kendi adresi altında sunulmaz: panelin ana makine adının 1924 numaralı portunda kendi pencerelerinde açılır, bir aracın her isteği panel girişine karşı denetlenir ve araçların kendi giriş çerezleri tarayıcıya hiç ulaşmaz."
+      },
+      "case": "CP-2026-42",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:35",
+        "says": "The tools are no longer served under the panel's own address."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The database tools work when opened from a domain’s Databases page, for administrators, resellers and customers; before, the panel’s own page rules kept them from working.",
+        "tr": "Veritabanı araçları bir alan adının Veritabanları bölümünden açıldığında yöneticiler, bayiler ve müşteriler için çalışır; önceden panelin kendi sayfa kuralları onların çalışmasını engelliyordu."
+      },
+      "case": "CP-2026-41",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:31",
+        "says": "In every earlier release the tools did not work when opened from the"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A panel start no longer takes Postfix’s own service processes for another program on ports 465 and 587, so the tasks and programs of hosted sites keep their way to this server’s own mail submission.",
+        "tr": "Panelin açılışı artık Postfix’in kendi hizmet süreçlerini 465 ve 587 numaralı portlarda başka bir program sanmaz; barındırılan sitelerin görevleri ve programları bu sunucunun kendi posta gönderimine giden yolunu korur."
+      },
+      "case": "CP-2026-43",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:42",
+        "says": "A panel start no longer closes the sites' way to this server's own"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "TCP port 1924 must reach the server: CelikPanel’s own firewall lets it in by itself once, where that changes nothing else in it; a firewall in front of the server is opened by the server’s owner.",
+        "tr": "TCP 1924 numaralı port sunucuya ulaşmalıdır: CelikPanel’in kendi güvenlik duvarı, içinde başka hiçbir şeyi değiştirmeyecekse onu kendiliğinden bir kez içeri alır; sunucunun önündeki bir güvenlik duvarını sunucunun sahibi açar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:61",
+        "says": "CelikPanel's own firewall lets port 1924 in by itself, once."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A website or service on the panel’s own host name receives the panel’s cookie and the tools’ cookie, so that host name should serve the panel alone.",
+        "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet panelin çerezini ve araçların çerezini alır; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:206",
+        "says": "A website or service on the panel's own host name"
+      }
+    }
+  ]
+}

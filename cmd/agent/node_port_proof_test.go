@@ -23,3 +23,22 @@ func TestNodeVhostRefusesAPortOfTheServersOwnServices(t *testing.T) {
 		t.Fatalf("an ordinary Node.js port was refused: %v", err)
 	}
 }
+
+// Slice B1, second fix round, point 1: a Node.js site recorded on 1924 (the
+// panel's tools' door since B1; a port an owner could choose before the port
+// lists existed) keeps everything it had: its vhost is rendered, and so is a
+// certificate operation's rewrite of it (the validation names and the
+// probe). Only a NEW choice of 1924 is refused, by the Panel.
+func TestNodeVhostKeepsASiteOnTheToolsPort(t *testing.T) {
+	req := validApplyVhostRequest(t)
+	req.ProjectType = "node"
+	req.AppPort = 1924
+	if data, err := validatedVhostData(&req); err != nil || data.AppPort != 1924 {
+		t.Fatalf("the vhost of a site on 1924 was refused: %v", err)
+	}
+	req.ACMEChallengeNames = []string{"mail.example.test"}
+	req.ProbeValidation = true
+	if _, err := validatedVhostData(&req); err != nil {
+		t.Fatalf("a certificate operation's rewrite of a site on 1924 was refused: %v", err)
+	}
+}

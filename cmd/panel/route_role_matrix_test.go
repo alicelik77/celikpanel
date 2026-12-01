@@ -185,8 +185,13 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/vpn/setup":             gateAccount, // admin-only in handler
 	"/api/v1/vpn/status":            gateAccount,
 	"/api/v1/vpn/sync":              gateAccount, // admin-only in handler
-	"/dbtool/":                      gateAccount, // engine credentials are the real gate
 	"/webmail/":                     gatePublic,  // a redirect to webmail's own address
+
+	// B1: /dbtool/ on the panel's port is a redirect answered before this
+	// middleware (dbToolPanelOriginRedirect), so it is no route of the mux;
+	// the tools' pass and the card's status are account routes.
+	"/api/v1/dbtools/":             gateAccount, // the tool must be installed; a browser session only (handler)
+	"/api/v1/metrics/dbtools-port": gateAdmin,   // Try again and Open the port of the door's lines
 
 	// Own account, read-only facts and handler-checked surfaces.
 	"/api/v1/auth/email":                 gateTenant, // own address only

@@ -619,7 +619,154 @@ beri yalnız CelikPanel'in kendi sorduklarına yanıt verir: `/webmail/` (Roundc
 noktası, orada çalışan tek PHP), `/webmail/skins/` altındaki stil dosyaları ve CelikPanel'in PHP
 denetimi; geri kalan her şey bulunamaz. Bu değişiklikle o PHP web postasının kendi havuzunda,
 kendi hesabıyla çalışır. Veritabanı araçlarının `127.0.0.1:8306` üzerindeki sunucusuna
-her yerel hesap aynı biçimde, panelin `/dbtool/` yolundan da oturum açmış her panel kullanıcısı
+her yerel hesap aynı biçimde, araçların 1924 numaralı porttaki kendi kapısından da (B1 diliminden
+beri, aşağıda) ekip üyesi olmayan, oturum açmış her panel kullanıcısı
 ulaşır: paketlerin kendi dosyalarını (kod, belgeler, örnek SQL; gizli bilgi yok) verir ve `.php`
 dosyalarını araçların kendi hesaplarıyla çalıştırır; veritabanlarını araçların kendi girişleri
 korur.
+
+## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
+
+**Önce.** Panel phpMyAdmin ve phpPgAdmin'i kendi kökeninde bir vekil üzerinden
+(`/dbtool/<araç>/`), panelin sayfa kuralıyla sunuyordu. Araçlar orada hiç görüntülenmedi
+(phpMyAdmin satır içi betik, phpPgAdmin çerçeve ister) ve aracın içeriği panelin kökenindeydi.
+
+**Şimdi** (`cmd/panel/dbtool_gate.go`, `dbtool_pass.go`, `dbtool_listener.go`,
+`dbtool_firewall.go`; sayfada `web/src/lib/dbToolsOpen.ts` ve `components/DatabaseWebTools.tsx`):
+
+- Panel süreci, açılış kapısı açıldıktan sonra (`--check-startup-readiness` içinde asla) kendi
+  dinleme adresinin 1924 numaralı portunda, kendi işleyicisi ve panelin sertifikasıyla ikinci bir
+  dinleyici açar. Alamadığı port tek eylemli bir Şu anki sorunlar satırıdır: 1924'te panelin
+  kendisi (panel portunu değiştirin), bir Node.js sitesi (o sitenin portunu yeniden kaydedin), başka
+  bir program (sunucu sahibi portu boşaltır, sonra Tekrar dene; panel portu kendi içinde yeniden
+  açar, sunucuda hiçbir şeyi değiştirmez). Bu, paneli, bir güncellemeyi ya da onun otomatik geri
+  dönüşünü asla durdurmaz. Kayıtlı portu 1924 olan bir Node.js sitesi, programı durmuşken de (sunucu
+  açılışı, kendi yeniden başlatması ya da yayını, bir çökme) portunu korur: panel her bağlanmadan önce
+  böyle bir siteyi sorar ve portu asla almaz; okuyamadığı bir denetim (açılışta meşgul bir veritabanı)
+  kendi satırıdır (Tekrar dene yeniden sorar), asla bir bağlanma değildir. Panelin anlayamadığı tek durum, tanımadığı bir programın
+  1924'ü kullanması ve o anda durmuş olmasıdır.
+- **Aç**, `POST /api/v1/dbtools/<araç>/pass` ister (bir `/api/` isteğinin bütün kapıları; ekip
+  üyeleri reddedilir; araç kurulu olmalıdır). Geçiş 32 rastgele bayttır, bellekte özetiyle tutulur,
+  tek kullanımlıktır, 60 saniye geçerlidir; panel oturumuna, hesaba, araca ve ana makine adına
+  bağlıdır; bir oturumun en çok 5 açık geçişi olur. Sayfa tıklamanın içinde boş bir pencere açar,
+  onun bu sayfaya dönüş yolunu keser ve onu `https://<ana-makine>:1924/.celikpanel/enter?t=…`
+  adresine gönderir.
+- Kapı geçişi yalnız aynı oturumun panel çerezi ve panelin kendi istekleriyle aynı kabulden sonra
+  (tek işlev, `admitSessionCookie`) kullanır, kendi çerezinde (`__Host-celikpanel_dbtool`, Secure,
+  HttpOnly, SameSite=Strict, tarayıcıyla biter) bir araç oturumu verir ve `/dbtool/<araç>/`
+  adresine 303 ile yönlendirir. Sonraki her istek tam bir araç çerezi ve araç oturumunun yapıldığı
+  oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
+  yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
+  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Yalnız
+  kişinin yaptığı araç kullanımı panel oturumunun kullanımı sayılır: bir form ya da sorgu göndermek
+  (bir `POST` ya da başka bir güvenli olmayan yöntem) ve aracın bir sayfasını kişinin kendi başlattığı
+  bir sayfa geçişiyle açmak (`Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`; tarayıcı bunu yalnız
+  kişinin bir pencerede ya da çerçevede başlattığı geçişte gönderir). Geri kalan her şey kabul edilir
+  ama boşta kalma saatini ilerletmez: bir araç sayfasının arka planda okunması (`GET`). Bu kural,
+  boşta kalma ayarının açık bir phpMyAdmin penceresine karşı işlemesini sağlamaz. phpMyAdmin
+  gösterdiği her sayfa için (gezinme ağacı, yapılandırması) ve kendiliğinden yenilenecek biçimde
+  ayarlanmış sayfalar için (süreç listesinin otomatik yenilemesi) kendi `POST` isteklerini gönderir ve
+  her biri kullanım sayılır: alpha.153'ün laboratuvar denetiminde (1 Aralık 2026) sıradan bir
+  phpMyAdmin bağlantısına her tıklama oturumun son kullanımını ilerletti ve otomatik yenilemede
+  bırakılan bir phpMyAdmin penceresi bir panel oturumunu boşta kalma ayarını geçtikten sonra da açık
+  tuttu. Panel, kişinin isteğini aracın kendi isteğinden ayırmaz; bir aracın penceresi açılışından 24
+  saat sonra kapanır. phpPgAdmin'de bir tıklama sayfasını aracın çerçevesinde bir geçiş olarak açar ve
+  sayılır. Aynı sitenin
+  başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
+  geçişi kabul edilir; yol temizliğinin değiştireceği ya da kodlanmış nokta, eğik çizgi veya ters eğik
+  çizgi taşıyan bir yol, araca hiçbir şey ulaşmadan reddedilir (404).
+- Kapıdan hiçbir çerez geçmez. Araca giderken kapı tarayıcının bütün `Cookie` başlığını,
+  `Authorization` başlığını, her `X-CelikPanel-*` başlığını ve istemcinin `X-Forwarded-*` ile
+  `Forwarded` başlıklarını kaldırır; `X-Forwarded-Proto: https` ve tek bir `X-Forwarded-For` koyar;
+  araç yalnız kendi kavanozunun çerezlerini alır. Araçtan hiçbir `Set-Cookie` tarayıcıya ulaşmaz: her
+  biri panelin o panel oturumu ve o araç için bellekte tuttuğu bir kavanoza girer (`dbtool_jar.go`;
+  Path RFC 6265'in verdiği gibi, `Max-Age=0`, `Max-Age` olmadan geçmiş bir `Expires` ya da boş
+  değerle silme uygulanır, 0'dan büyük bir `Max-Age` geçmiş bir `Expires`'tan üstün gelir; yalnız
+  silen bir yanıt kavanoz açmaz; `Set-Cookie2` de `Set-Cookie` gibi kaldırılır; kavanoz başına en çok
+  32 çerez ve 16 KiB, önce en eski çerez gider, 4 KiB'tan büyük çerez tutulmaz; hesap başına en çok 10
+  kavanoz, önce o hesabın kendi en uzun süredir kullanılmayanı gider, böylece bir hesap başkalarının
+  araç girişlerini dışarı itemez; toplam en çok 1000 kavanoz, önce en uzun süredir kullanılmayan
+  gider; hiçbir zaman günlüğe yazılmaz). Aç'a yeniden basmak aynı kavanozu bulur. Kavanoz, panel oturumu nasıl biterse bitsin
+  onunla biter (çıkış, parola ya da iki adımlı giriş değişikliği, "Farklı giriş yap" ve Dönüş, 24
+  saatlik son, boşta kalma), araç kaldırılınca ve panel süreciyle biter. Araçtan gelirken kapı ayrıca
+  `Clear-Site-Data`, `X-CelikPanel-*` ve `Service-Worker-Allowed` başlıklarını kaldırır ve kendi
+  kuralını ekler (ikinci bir `Content-Security-Policy`, çerçeve ve form yalnız araçların
+  kökeninden, `X-Frame-Options: SAMEORIGIN`, COOP ve CORP `same-origin`, `nosniff`, `no-referrer`,
+  HSTS). Orada `/api/` 404, başka bir ana makine adı 421'dir; araç oturumu olmayan her istek,
+  araçların nereden açılacağını söyleyen tek küçük sayfayı alır.
+- Panelin kendi portunda `/dbtool/`, hiçbir çerez okumadan Veritabanları sayfasına yönlendirir;
+  panelin sayfaları `Cross-Origin-Opener-Policy: same-origin` taşır.
+- İki araç da kurulu olduğu ve kapı portu kullanabildiği sürece CelikPanel'in güvenlik duvarından TCP
+  1924 ister: panelin kendisi, bir Node.js sitesi ya da başka bir program portu tutarken, site
+  denetimi okunamazken ya da panel HTTPS'siz çalışırken istemez - yoksa portu tutan şeye internetten
+  doğrudan, bir sitenin web sunucusunu, sertifikasını ve askısını atlayarak ulaşılabilirdi. Böyle bir
+  çakışma kayıtlıyken duvar 1924'ü hâlâ içeri alıyorsa çakışmanın kendi satırı bunu söyler ve 1924'ü
+  kapat'ı sunar (aynı güvenlik duvarı güncellemesi; artık 1924'ü dışarıda bırakır). Daha önce aracı
+  olan sunucu, panelin açılışından en az üç dakika sonra, sunucu sakinken, duvar açıksa, 1924
+  uygulanmamışsa ve duvardaki geri kalan her şey CelikPanel'in kendi kurallarıysa bir kez eşitlenir;
+  böylece eşitleme yalnız o portu değiştirir. Bu kurulum başına en çok bir kez olur (`panel_settings`
+  satırı `dbtools.firewall_opened`); ondan sonra eksik bir 1924'ü açmak sahibin işidir. Başka bir fark
+  olduğunda, o bir kezden sonra ya da başarısızlıkta Şu anki sorunlar'da Portu aç düğmeli tek bir
+  satır çıkar (bir kurulumun yaptığı güvenlik duvarı güncellemesinin aynısı); satır okunamaz ya da
+  yazılamazsa satır, panelin bir açılışı kaydedemediğini ve bu yüzden portu kendiliğinden açmadığını
+  söyler. Güvenlik duvarının bir okuması (Şu anki sorunlar'ınki, kartınki, Güvenlik duvarı
+  sayfasınınki) 1924'ü içeri alınmış gösterir göstermez, kim almış olursa olsun, satır kalkar.
+  Duvar kapalıysa hiçbir şeye dokunulmaz; kart portu kişinin tarayıcısından denetler (yanıt veriyor,
+  vermiyor, denetlenemedi). 1924 bir portun yeniden seçildiği yerde reddedilir: panel portu olarak
+  ve bir Node.js sitesinin yeni portu olarak.
+
+**Yazılanlar.** Şema değişmez. Güvenlik duvarı adımı 1924'ü kendiliğinden açtığında (ya da onu ilk
+kez uygulanmış bulduğunda) tek bir `panel_settings` satırı, `dbtools.firewall_opened`; kapının Şu
+anki sorunlar türlerinin (`dbtools_port_*`, `dbtools_firewall`) mevcut `monitoring_alerts` satırları
+ve uyarı postaları; bir araç isteği yukarıda tanımlandığı gibi panel oturumunun kullanımı olduğunda
+`sessions.last_seen_at`. Geçişler, araç oturumları ve araçların çerez kavanozları yalnız bellekte
+yaşar.
+
+**1924 numaralı porttaki bir Node.js sitesi.** Panel Node.js sitelerine 3001'den yukarı (3001-3999)
+port verir, 1924'ü asla vermez; ve 20 Kasım 2026 güvenlik sürümünden beri adı verilen bir port da bu aralıkta olmalıdır;
+bir site 1924'ü ancak sahibinin ondan önceki seçimiyle tutar. Böyle bir site bu sürümle hiçbir şey
+kaybetmez: programı portunu korur (site kayıtlı oldukça kapı portu hiç almaz); web sunucusu
+yapılandırması, sertifika yenilemesi, askıya alma, SSL, takma ad ve posta TLS değişiklikleri ve
+sınırlarının içine taşınması eskisi gibi çalışır - 1924 yalnız bir portun yeniden seçildiği yerde
+reddedilir (bir Node.js sitesinin yeni portu, panel portu), onu zaten tutan bir site için değil.
+Portu taşınana kadar kapalı kalan yalnız veritabanı araçlarıdır (phpMyAdmin, phpPgAdmin); Şu anki
+sorunlar ve araç kartı siteyi adıyla ve nasıl taşınacağıyla söyler. Sahibi sitenin Node.js
+ayarlarını yeniden kaydederek onu taşır: site 3001-3999 arasından boş bir port alır, programı o portu
+dinlemelidir ve Tekrar dene araçları açar.
+
+**Kalanlar.**
+
+- Araçların portundaki bir betik (bir araçtaki açık) iki araçtan birinde açık olan veritabanı
+  girişinin yapabildiği her şeyi yapabilir (iki araç tek kökeni paylaşır), çerez yerleştirerek ya
+  da taşırarak kişiyi panelden çıkarabilir ve kendi penceresinde benzer bir sayfa gösterebilir.
+  Panelde iş yapamaz: panelin deposu başka bir kökenindir, aynı siteden `/api/` istekleri
+  reddedilir, POST istekleri köken denetimine takılır, paneli çerçeveleyemez ve panelin penceresi
+  ondan kesiktir (opener, COOP).
+- Panelin ana makine adındaki bir web sitesi ya da hizmet araç çerezini ve panel çerezini alır
+  (çerezler porta göre değil ana makine adına göre gider). Açık bir araç oturumu onlara yalnız
+  kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64) yanıt verir ve orada kapı
+  böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Yalnız panel
+  çerezi, giriş kanıtı zorunlu olana dek (dilim S2), her yerden bütün panel oturumudur; onunla bir
+  geçiş ve dolayısıyla kişinin açık araç girişi de alınır; S2'den sonra tek başına işe yaramaz. **O ana
+  makine adı hâlâ yalnız paneli sunmalıdır.**
+- Bu dilimin düzeltme turunda kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
+  site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
+  saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
+  da `Domain=` ile kardeş bir addan) yerleştiremez.
+- Araçların yerel sunucusu özel bir sokete taşınana dek (dilim C) kalan: o, barındırılan bir sitenin
+  programı dahil her yerel hesap için `127.0.0.1:8306` üzerinde ulaşılabilir kalır. Canlı bir araç
+  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir program alpha.152'de sahip olduğundan
+  fazlasına sahip değildir: araçların giriş sayfaları, paketlerin kendi dosyaları ve onların araçların
+  kendi hesaplarıyla çalışan PHP'si; yalnız zaten elinde olan veritabanı bilgileriyle giriş yapar.
+  phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (kart büyük içe aktarmaları panelin kendi İçe
+  aktar düğmesine gönderir).
+- Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
+  bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
+  okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
+- Hiç `Sec-Fetch-*` başlığı göndermeyen bir tarayıcı (eski ya da alışılmadık bir tarayıcı) araçları
+  yine kullanabilir: kapı getirme üst verisi olmayan bir isteği kabul eder; bu yüzden böyle bir
+  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve
+  yalnız güvenli olmayan istekleri (bir form, bir sorgu) panel oturumunun kullanımı sayılır - bir
+  sayfa geçişini kişinin kendisininki olarak işaretleyemez.
+- Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
+  aracı yeniden açar.

@@ -827,6 +827,22 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// one of the timer's drop-in files; the journal names the path.
 		return fmt.Sprintf("This server may stay half-started after a restart: the agent could not read the remote database filter's timer file %s or one of its drop-in files, so it is not known whether it closes an ordering loop at boot. The administrator reads which file and why in the agent's journal (sudo journalctl -u celikpanel-agent | grep 'database remote access') and makes that file readable again. The agent reads it again by itself every minute.", subject),
 			fmt.Sprintf("Bu sunucu yeniden başlatıldıktan sonra yarı açılmış kalabilir: ajan uzak veritabanı süzgecinin zamanlayıcı dosyasını (%s) ya da onun ek dosyalarından (drop-in) birini okuyamadı; bu yüzden açılışta bir sıralama döngüsü kurup kurmadığı bilinmiyor. Yönetici hangi dosya olduğunu ve nedenini ajanın günlüğünde okur (sudo journalctl -u celikpanel-agent | grep 'database remote access') ve o dosyayı yeniden okunabilir yapar. Ajan onu her dakika kendiliğinden yeniden okur.", subject)
+	// Slice B1 (dbtool_listener.go): the database tools' port 1924.
+	case "dbtools_port_panel":
+		return "The database tools cannot open: they need port 1924, which the panel itself uses. Change the panel port (Settings, Panel, Panel port); then the tools open.",
+			"Veritabanı araçları açılamıyor: 1924 numaralı porta ihtiyaçları var ve onu panelin kendisi kullanıyor. Panel portunu değiştirin (Ayarlar, Panel, Panel portu); sonra araçlar açılır."
+	case "dbtools_port_site":
+		return fmt.Sprintf("The database tools cannot open: the Node.js site %s uses port 1924, which they need. Save that site's Node.js settings again: it gets a free port, and its program must listen on that port; then press Try again.", subject),
+			fmt.Sprintf("Veritabanı araçları açılamıyor: %s Node.js sitesi onların ihtiyaç duyduğu 1924 numaralı portu kullanıyor. O sitenin Node.js ayarlarını yeniden kaydedin: site boş bir port alır, programı o portu dinlemelidir; sonra Tekrar dene'ye basın.", subject)
+	case "dbtools_port_other":
+		return "The database tools cannot open: another program on this server listens on port 1924. The server owner stops it or moves it (sudo ss -ltnp 'sport = :1924' shows which), then presses Try again in Monitoring.",
+			"Veritabanı araçları açılamıyor: bu sunucudaki başka bir program 1924 numaralı portu dinliyor. Sunucu sahibi onu durdurur ya da taşır (hangisi olduğunu sudo ss -ltnp 'sport = :1924' gösterir), sonra İzleme'de Tekrar dene'ye basar."
+	case "dbtools_port_unchecked":
+		return "The database tools cannot open: the panel could not check which site uses port 1924, so it did not take the port. Press Try again in Monitoring.",
+			"Veritabanı araçları açılamıyor: panel 1924 numaralı portu hangi sitenin kullandığını denetleyemedi, bu yüzden portu almadı. İzleme'de Tekrar dene'ye basın."
+	case "dbtools_firewall":
+		return "CelikPanel's firewall does not let port 1924 in yet, so the database tools cannot be reached from outside. Press Open the port in Monitoring.",
+			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

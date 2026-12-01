@@ -9609,3 +9609,90 @@ until the backup reports ready.
 - **Evidence.** `cmd/panel/signin_proof_test.go` (`TestSigninProof*`) and
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run. The proof is not required yet. **No P0 item is closed.**
+
+### Branch security/b1-dbtools-port (security lane A2, slice B1: the database tools open on their own door, port 1924; no schema change; constitution 1 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-11-30)
+
+- **Why it is here.** It changes the panel's access gate (the admission
+  after the session cookie is read becomes one function, used by
+  `requireAuth` and by a new door), adds a second listener to the panel
+  process and a firewall step after the panel's start.
+- **Contract.** `admitSessionCookie` (`cmd/panel/middleware.go`) is the
+  admission `requireAuth` ran inline before: on the panel's port it behaves
+  exactly as before (the existing `requireAuth`, sign-in cookie and sign-in
+  proof tests run unchanged). The tools' door (`dbtool_gate.go`) uses it for
+  `/dbtool/<tool>/` paths without the sign-in proof (a navigation carries
+  none; the one-time pass and the tools record's binding to the panel
+  session stand in its place) and counts a tool request as use of the
+  session only when the person made it (a form or a query sent - an unsafe
+  method - or a navigation, in a window or a frame, with the browser's user
+  mark; fix round 1, words of the second fix round). The pass (`POST /api/v1/dbtools/<tool>/pass`, `dbtool_pass.go`)
+  goes through every gate of an `/api/` request; team members are refused
+  there. The listener (`dbtool_listener.go`) is a second `http.Server` with
+  its own handler and the panel's TLS configuration, started in `main` only
+  after the startup gate opened; a bind failure, the end of serving or a
+  panic is recovered, logged and shown (Problems now, the tools card) and
+  never ends the process. `/dbtool/` on the panel's port is a redirect that
+  reads no cookie (`dbToolPanelOriginRedirect`, before every
+  authentication). Port 1924 is reserved where a port is newly chosen
+  (`internal/panellisten` `ChoiceRefusal`: the panel port, by the panel and
+  the Agent; a Node.js site's new port, by the panel); it is not in the
+  shared rule that decides whether an existing site is rendered or moved
+  into its limits (second fix round, point 1), so a Node.js site whose
+  recorded port is 1924 keeps it and everything it had, asked for before every bind (a program the
+  panel does not know about that uses 1924 and is stopped at that moment
+  cannot be detected); both tools' catalogue entries ask the firewall for
+  TCP 1924, which the desired set holds only while the door can use the
+  port (no conflict of any cause, HTTPS on; second fix round, point 2).
+- **What it does.** phpMyAdmin and phpPgAdmin open from the panel on their
+  own origin (`https://<host>:1924`), with their own page policy; no tool
+  content is served on the panel's origin any more. Every tool request is
+  admitted again with the panel's sign-in, licence, suspension and role.
+- **What it does not do.** The sign-in proof is still not required (slice
+  S2): until then a panel cookie read by a service on the panel's host name
+  is the whole panel session from anywhere, and with it a pass and the
+  person's open tool sign-in. The tools cookie and the panel cookie together
+  reach an open tools session only from the person's own network address
+  (the same NAT, a VPN exit, the same IPv6 /64). A tool's own cookies stay
+  in the panel's memory (fix round 1): such a service can no longer read or
+  plant a tool sign-in. The tools' local server still listens on
+  `127.0.0.1:8306` for every local account; without a live tool session's
+  cookie a local program has only what it had in alpha.152; uploads through
+  phpMyAdmin stay limited to 1 MiB (slice C). A page on another origin of
+  the same site can still navigate the person into a tool (it cannot read
+  the answer). A script on the tools' port can still sign the person out and
+  act with the database login open in either tool. **That host name should
+  serve the panel alone.**
+- **Schema / version transition.** No schema change. What is written: one
+  `panel_settings` row, `dbtools.firewall_opened` (written like
+  `auth.signin_proof_since`, only by the real start's firewall step), when
+  that step lets 1924 in by itself or first finds it applied; the existing
+  `monitoring_alerts` rows and alert mail of the door's Problems now kinds;
+  `sessions.last_seen_at` when a tool request is use of the panel session.
+  Passes, tools sessions and the tools' cookie jars live in the panel's
+  memory (a restart ends them). The firewall step uses the existing sync
+  (`syncFirewallLocked`, an Agent firewall job) at most once per
+  installation, at least three minutes after a start, on a quiet server (no
+  update just admitted, no panel or Agent change, no host lock or package
+  manager), and only when the firewall is on, a tool is installed, 1924 is
+  not applied and the applied set is otherwise CelikPanel's own (so it
+  changes that one port). An older release ignores the row.
+  `--check-startup-readiness` returns before any of it: it binds nothing
+  and writes nothing.
+- **Recovery.** An update that returns before the new panel starts leaves
+  nothing of this slice (the listener and the firewall step exist only after
+  the real start). A start "completed forward" with the panel down: nothing
+  listens on 1924 and the firewall was not touched. The update's wait for
+  the Agent and its ledger check are never extended (the step's first Agent
+  call is three minutes after the start). If an older release runs again, it
+  serves `/dbtool/` on the panel's origin again (never rendering, as
+  before) and accepts 1924 as a port again; 1924 may stay open in
+  CelikPanel's firewall until that release's next firewall sync removes it,
+  and nothing listens there.
+- **Evidence.** `cmd/panel/dbtool_gate_test.go`,
+  `dbtool_listener_test.go`, `dbtool_fixround1_test.go`,
+  `dbtool_jar_test.go` and `dbtool_firewall_once_test.go` (`TestDBTools*`),
+  the updated route matrix and proxy test, and
+  `web/tests/dbtools-door-b1.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run. The proof is not required yet (S2); the tools'
+  local server on a private socket and larger uploads (C). **No P0 item is
+  closed.**

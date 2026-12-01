@@ -217,6 +217,14 @@ var problemKindOrder = map[string]int{
 	// correct, and a timer file that cannot be read.
 	"database_remote_filter_timer_uncorrected": 61,
 	"database_remote_filter_timer_unreadable":  62,
+	// Slice B1: the database tools' port 1924 and its firewall
+	// (dbtool_listener.go).
+	"dbtools_port_panel": 63,
+	"dbtools_port_site":  64,
+	"dbtools_port_other": 65,
+	"dbtools_firewall":   66,
+	// Second fix round, point 3: the check for a site on 1924 unread.
+	"dbtools_port_unchecked": 67,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -303,6 +311,12 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// alpha.151: the remote database filter's timer an owner changed
 	// (database_remote_filter_timer.go).
 	add(databaseRemoteFilterTimerProblems(), nil)
+	// Slice B1: the database tools' door - port 1924 held by the panel, a
+	// Node.js site or another program, and the firewall that does not let it
+	// in yet (dbtool_listener.go); one line per conflict (a site on 1924 is
+	// not a node_port_reserved line: it keeps being rendered, point 1 of the
+	// second fix round).
+	add(p.dbToolsProblems(observations, unknown == nil), nil)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

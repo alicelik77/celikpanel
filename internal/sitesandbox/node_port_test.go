@@ -29,3 +29,18 @@ func TestNodePortRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Slice B1, second fix round, point 1: 1924 (the panel's tools' door) is not
+// one of the ports that refuse an existing site: a Node.js site that held it
+// before keeps its vhost and its limits; only a new choice is refused (the
+// panel's own rule, cmd/panel nodeSitePortChoiceRefusal).
+func TestNodePortRefusalKeepsASiteOnTheToolsPort(t *testing.T) {
+	if refusal := NodePortRefusal(1924, 1923); refusal != "" {
+		t.Fatalf("an existing site on 1924 is refused: %s", refusal)
+	}
+	p := programProfile()
+	p.Kind, p.Port, p.ExtraPorts = KindNode, 1924, nil
+	if err := p.Validate(); err != nil {
+		t.Fatalf("the limits of a site on 1924 are refused: %v", err)
+	}
+}
