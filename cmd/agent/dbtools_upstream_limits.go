@@ -21,8 +21,10 @@ import (
 // files nginx -T prints are followed by their include lines (relative names
 // against the main file's folder, shell patterns as nginx reads them). Any
 // text that cannot be read so (an unterminated quote, a brace that does not
-// match, a Lua block, a file no include names) makes the answer "set".
-// CelikPanel's own tools' file is skipped: its lines are what is decided.
+// match, a Lua block, a file no include names) makes the answer "set", and
+// so does any file whose printed text is not its content on disk (second
+// fix round, point 4). CelikPanel's own tools' file is skipped: its lines
+// are what is decided.
 //
 // İsteğe bağlı iki satır yalnız sahibin nginx'in http düzeyinde böyle bir değer
 // koymadığı kesinse yazılır; belirsiz olan her şey "koymuş" sayılır.
@@ -216,10 +218,35 @@ func nginxBlocksOutsideHTTP(blocks []string) bool {
 	return false
 }
 
+// nginxDumpTextIs: the text nginx -T printed for a file is that file's
+// content on disk. nginx prints a file's content as it read it, then one
+// line end; the dump's reader drops a carriage return at a line's end; so
+// both are compared with line-end carriage returns and trailing line ends
+// left out. A header line of the dump's shape written inside a file cuts
+// that file's printed text short, so the file it lies in never matches.
+func nginxDumpTextIs(text string, disk []byte) bool {
+	norm := func(s string) string {
+		lines := strings.Split(s, "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], "\r")
+		}
+		return strings.TrimRight(strings.Join(lines, "\n"), "\n")
+	}
+	return norm(text) == norm(string(disk))
+}
+
 // nginxHTTPLevelDirectives answers, for each name, whether nginx's
 // configuration may set it where the tools' server inherits it (true also
-// when that cannot be known). skip is the tools' own file.
-func nginxHTTPLevelDirectives(dump, skip string, names ...string) map[string]bool {
+// when that cannot be known). skip is the tools' own file; read reads a file
+// on disk (the Agent is root).
+//
+// Second fix round, point 4: only what is on disk is trusted. For every file
+// the dump names, the text the dump gives for it must be that file's
+// content on disk; a file that is missing, unreadable or different (an
+// owner's comment of the header's shape naming another file, a file changed
+// since nginx read it) makes the answer "set" for every name, and nothing
+// is written.
+func nginxHTTPLevelDirectives(dump, skip string, read func(string) ([]byte, error), names ...string) map[string]bool {
 	set := map[string]bool{}
 	all := func() map[string]bool {
 		for _, name := range names {
@@ -230,6 +257,12 @@ func nginxHTTPLevelDirectives(dump, skip string, names ...string) map[string]boo
 	files, texts, ok := nginxDumpFiles(dump)
 	if !ok {
 		return all()
+	}
+	for _, file := range files {
+		disk, err := read(file)
+		if err != nil || !nginxDumpTextIs(texts[file], disk) {
+			return all()
+		}
 	}
 	statements := map[string][]nginxStatement{}
 	for _, file := range files {
@@ -322,8 +355,9 @@ func nginxHTTPLevelDirectives(dump, skip string, names ...string) map[string]boo
 	return set
 }
 
-// dbToolsLimitsFrom decides the keyed form's optional lines from nginx -T.
-func dbToolsLimitsFrom(dump, toolsFile string) dbToolsServerLimits {
-	set := nginxHTTPLevelDirectives(dump, toolsFile, "client_max_body_size", "fastcgi_read_timeout")
+// dbToolsLimitsFrom decides the keyed form's optional lines from nginx -T and
+// the files it names as read reads them on disk.
+func dbToolsLimitsFrom(dump, toolsFile string, read func(string) ([]byte, error)) dbToolsServerLimits {
+	set := nginxHTTPLevelDirectives(dump, toolsFile, read, "client_max_body_size", "fastcgi_read_timeout")
 	return dbToolsServerLimits{BodyLimit: !set["client_max_body_size"], ReadTimeout: !set["fastcgi_read_timeout"]}
 }

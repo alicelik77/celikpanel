@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -47,6 +48,62 @@ client_max_body_size 128m;
 fastcgi_read_timeout 600s;
 `
 
+// testNginxDisk is the file seam for a dump whose files are on disk exactly
+// as it printed them.
+func testNginxDisk(dump string) func(string) ([]byte, error) {
+	_, texts, _ := nginxDumpFiles(dump)
+	return func(path string) ([]byte, error) {
+		if text, found := texts[path]; found {
+			return []byte(text), nil
+		}
+		return nil, os.ErrNotExist
+	}
+}
+
+// Second fix round, point 4 (the review's case): an owner's http-level file
+// holds a comment of the dump's header shape naming a file that a
+// server-level include glob matches (for Go's filepath.Match; nginx's glob
+// does not match a dot file), so its http-level client_max_body_size reads
+// as that file's, inside a server; the 8m line would then lower the owner's
+// 100m. Every file the dump names is compared with the file on disk: the
+// owner's file differs (its printed text was cut at the comment), so both
+// directives count as set and nothing is written. The named file may exist
+// on disk or not.
+func TestDBToolsLimitsTrustOnlyWhatIsOnDisk(t *testing.T) {
+	const tools = "/etc/nginx/conf.d/celikpanel-dbtools.conf"
+	glob := strings.Replace(testNginxMain, "include /etc/nginx/celikpanel/site-settings/example.conf;", "include /etc/nginx/celikpanel/site-settings/*.conf;", 1)
+	owners := "# configuration file /etc/nginx/celikpanel/site-settings/.example.conf:\nclient_max_body_size 100m;\n"
+	dump := glob + "\n# configuration file /etc/nginx/conf.d/owner.conf:\n" + owners + "\n"
+	honest := testNginxDisk(glob + "\n# configuration file /etc/nginx/conf.d/owner.conf:\n\n")
+	for name, named := range map[string][]byte{"the named file exists": []byte("# kept for later\n"), "the named file does not exist": nil} {
+		t.Run(name, func(t *testing.T) {
+			read := func(path string) ([]byte, error) {
+				switch path {
+				case "/etc/nginx/conf.d/owner.conf":
+					return []byte(owners), nil
+				case "/etc/nginx/celikpanel/site-settings/.example.conf":
+					if named == nil {
+						return nil, os.ErrNotExist
+					}
+					return named, nil
+				}
+				return honest(path)
+			}
+			if got := dbToolsLimitsFrom(dump, tools, read); got.BodyLimit || got.ReadTimeout {
+				t.Fatalf("a printed text that is not the file's own counts as set for both: %+v", got)
+			}
+		})
+	}
+	// The same files as nginx printed them: the reader's own answer stands.
+	if got := dbToolsLimitsFrom(testNginxMain, tools, testNginxDisk(testNginxMain)); !got.BodyLimit || !got.ReadTimeout {
+		t.Fatalf("files as printed: %+v", got)
+	}
+	// A file missing or unreadable on disk: set.
+	if got := dbToolsLimitsFrom(testNginxMain, tools, func(string) ([]byte, error) { return nil, os.ErrPermission }); got.BodyLimit || got.ReadTimeout {
+		t.Fatalf("an unreadable file counts as set: %+v", got)
+	}
+}
+
 func TestDBToolsLimitsOnlyWhereTheOwnerSetNone(t *testing.T) {
 	const tools = "/etc/nginx/conf.d/celikpanel-dbtools.conf"
 	cases := []struct {
@@ -73,7 +130,7 @@ func TestDBToolsLimitsOnlyWhereTheOwnerSetNone(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := dbToolsLimitsFrom(tc.dump, tools)
+			got := dbToolsLimitsFrom(tc.dump, tools, testNginxDisk(tc.dump))
 			if got.BodyLimit != tc.body || got.ReadTimeout != tc.timer {
 				t.Fatalf("limits %+v, want body=%v timeout=%v", got, tc.body, tc.timer)
 			}

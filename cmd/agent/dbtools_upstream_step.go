@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -72,6 +73,9 @@ type dbToolsServerOps struct {
 	dump   func(ctx context.Context) (string, error)
 	test   func(ctx context.Context) error
 	reload func(ctx context.Context) error
+	// readConf reads a file nginx -T named, on disk (second fix round,
+	// point 4: the dump's text is trusted only where it is the file's).
+	readConf func(path string) ([]byte, error)
 	// probe asks a tool through the tools' server, with the key its file on
 	// disk names (probePHPToolHTTP); version is the tool's PHP version.
 	probe   func(ctx context.Context, tool, version string) error
@@ -106,6 +110,7 @@ func hostDBToolsServerOps() dbToolsServerOps {
 		},
 		test:      bind.nginxTest,
 		reload:    bind.nginxReload,
+		readConf:  os.ReadFile,
 		probe:     bind.httpProbe,
 		version:   func(tool string) string { return phpToolStateFor(tool).version() },
 		fileOwner: dbToolsConfOwnerUID(phpToolDBToolsConfPath),
@@ -149,7 +154,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 		row.Detail = redactDBToolsKey(err.Error(), key)
 		return row
 	}
-	limits := dbToolsLimitsFrom(dump, phpToolDBToolsConfPath)
+	limits := dbToolsLimitsFrom(dump, phpToolDBToolsConfPath, ops.readConf)
 	row.BodyLimit, row.ReadTimeout = limits.BodyLimit, limits.ReadTimeout
 	tools, roots, sockets := dbToolsFormParts(content)
 	// Second fix round, point 1(a): an earlier form becomes the keyed form

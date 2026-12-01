@@ -59,8 +59,9 @@ func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOp
 			}
 			return testNginxMain, nil
 		},
-		test:   func(context.Context) error { h.tests++; return h.testErr },
-		reload: func(context.Context) error { h.reloads++; return h.reloadErr },
+		test:     func(context.Context) error { h.tests++; return h.testErr },
+		reload:   func(context.Context) error { h.reloads++; return h.reloadErr },
+		readConf: testNginxDisk(testNginxMain),
 		probe: func(_ context.Context, tool, _ string) error {
 			h.probes = append(h.probes, tool)
 			answers := h.answersBefore
