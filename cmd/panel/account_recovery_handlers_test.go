@@ -77,7 +77,7 @@ func newRecoveryFixture(t *testing.T) *recoveryFixture {
 	f.panel.registerAccountRecoveryRoutes(mux)
 	mux.HandleFunc("/api/v1/users", f.panel.handleUsers)
 	mux.HandleFunc("/api/v1/team-members", f.panel.handleTeamMembers)
-	f.handler = csrfProtect(f.panel.requireAuth(mux))
+	f.handler = csrfProtect(provingAuth(f.panel, mux))
 	return f
 }
 

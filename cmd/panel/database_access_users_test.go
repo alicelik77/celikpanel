@@ -31,7 +31,7 @@ func newAccessUsersFixture(t *testing.T) accessUsersFixture {
 		(9961, 9941, 'ALL'), (9961, 9942, 'SELECT'), (9962, 9942, 'ALL')`)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
-	return accessUsersFixture{rotationFixture: f, handler: f.panel.requireAuth(mux)}
+	return accessUsersFixture{rotationFixture: f, handler: provingAuth(f.panel, mux)}
 }
 
 func (f accessUsersFixture) call(t *testing.T, userID int, method, path, body string) *httptest.ResponseRecorder {

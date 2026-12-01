@@ -216,7 +216,7 @@ func TestEmergencyWithdrawnInstallsAreRefused(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/services/install", f.panel.handleServiceInstall)
 	mux.HandleFunc("/api/v1/runtimes/node", f.panel.handleNodeRuntimes)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	rec := f.as(t, 9701, http.MethodPost, "/api/v1/services/install", `{"service_id":"php-fpm","package":"php8.5-fpm","request_id":"0123456789abcdef0123456789abcdef"}`)
 	wantStatus(t, rec, http.StatusConflict, errCodeSecurityEmergencyWithdrawn)
 	if !strings.Contains(rec.Body.String(), "Nothing was installed: PHP 8.5 is withdrawn") || !strings.Contains(rec.Body.String(), "re-enables it") {

@@ -89,7 +89,7 @@ func TestLicensePanelGateAcrossRolesStatesAndMethods(t *testing.T) {
 				}
 			}
 			reached := 0
-			handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
+			handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
 			for _, id := range []int{authzMatrixAdminID, authzMatrixResellerID, authzMatrixCustomerID, authzMatrixAdditionalUserID} {
 				for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} {
 					for _, path := range []string{"/api/v1/domains", "/api/v1/domains/9902/backups", "/api/v2/databases", "/dbtool/tool/", "/api/v1/future-management-route"} {
@@ -227,7 +227,7 @@ func TestLicenseUpdateExceptionIsExactAndAdministratorOnly(t *testing.T) {
 			wantLicenseDenied = http.StatusServiceUnavailable
 		}
 		reached := 0
-		handler := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
+		handler := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; w.WriteHeader(204) }))
 		for path, permitted := range allowed {
 			for _, id := range []int{authzMatrixAdminID, authzMatrixResellerID, authzMatrixCustomerID, authzMatrixAdditionalUserID} {
 				for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} {

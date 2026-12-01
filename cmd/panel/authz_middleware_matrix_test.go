@@ -160,7 +160,7 @@ func newAuthzMatrixFixture(t *testing.T) authzMatrixFixture {
 
 	return authzMatrixFixture{
 		panel:   panel,
-		handler: panel.requireAuth(mux),
+		handler: provingAuth(panel, mux),
 		tokens:  tokens,
 	}
 }

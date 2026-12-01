@@ -161,7 +161,7 @@ func TestRemoteDNSHostRecordAnswersBusyWithinTheBoundOverTLS(t *testing.T) {
 		publishes.Add(1)
 		return nil
 	}
-	stack := f.receiver.requireRemoteDNSMachineAuth(csrfProtect(f.receiver.requireAuth(http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
+	stack := f.receiver.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(f.receiver, http.HandlerFunc(f.receiver.handleRemoteDNSMachine))))
 	endpoint, deps, _ := remoteDNSTestTransport(t, stack)
 	remoteDNSExchange = func(ctx context.Context, _, path, secret string, request, response any) error {
 		return remoteDNSHTTPJSONWith(ctx, endpoint, path, secret, request, response, deps)

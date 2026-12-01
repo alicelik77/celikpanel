@@ -39,7 +39,7 @@ func TestRemoteDNSHTTPSProtocolEnrollPublishAndRevoke(t *testing.T) {
 		publishes.Add(1)
 		return nil
 	}
-	stack := receiver.requireRemoteDNSMachineAuth(csrfProtect(receiver.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	stack := receiver.requireRemoteDNSMachineAuth(csrfProtect(provingAuth(receiver, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || !remoteDNSMachineVerified(r) || currentCaller(r) != nil {
 			t.Error("TLS machine request did not retain its narrow identity")
 		}

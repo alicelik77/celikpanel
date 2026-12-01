@@ -495,7 +495,7 @@ func TestRouteRoleMatrixCoversTheRealRouteTable(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
 	memberToken := seedAdditionalUserSession(t, &fixture)
 	pass := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	handler := fixture.panel.requireAuth(pass)
+	handler := provingAuth(fixture.panel, pass)
 
 	registered := registeredPanelRoutes(t)
 	if len(registered) < 100 {

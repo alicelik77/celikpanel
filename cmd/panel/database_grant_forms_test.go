@@ -306,6 +306,6 @@ func grantFormsRequest(t *testing.T, f visibleDatabasesFixture, who string) *htt
 	request := httptest.NewRequest(http.MethodGet, databaseGrantFormsPath, nil)
 	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: f.tokens[who]})
 	recorder := httptest.NewRecorder()
-	f.panel.requireAuth(mux).ServeHTTP(recorder, request)
+	provingAuth(f.panel, mux).ServeHTTP(recorder, request)
 	return recorder
 }

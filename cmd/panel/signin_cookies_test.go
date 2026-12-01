@@ -87,7 +87,7 @@ func newSigninFixture(t *testing.T, since time.Time) *signinFixture {
 	for _, path := range []string{signinTestMeRoute, "/api/v1/auth/login", "/dbtool/phpmyadmin/"} {
 		mux.Handle(path, pass)
 	}
-	fixture.handler = fixture.panel.requireAuth(mux)
+	fixture.handler = provingAuth(fixture.panel, mux)
 	return fixture
 }
 
@@ -334,7 +334,7 @@ func TestSigninTransitionCarriesOverOnlyOnAPIAndNeverCached(t *testing.T) {
 		_, _ = io.WriteString(w, "tool script")
 	})
 	mux.HandleFunc(signinTestMeRoute, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	handler := fixture.panel.requireAuth(mux)
+	handler := provingAuth(fixture.panel, mux)
 	send := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
@@ -492,7 +492,7 @@ func TestSigninLogInAsAndReturnUseTheNewNames(t *testing.T) {
 	// under the __Host- names, through requireAuth as in production.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/auth/unimpersonate", fixture.panel.handleUnimpersonate)
-	handler := fixture.panel.requireAuth(mux)
+	handler := provingAuth(fixture.panel, mux)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/unimpersonate", nil)
 	request.AddCookie(&http.Cookie{Name: hostSessionCookieName, Value: impersonated})
 	request.AddCookie(&http.Cookie{Name: hostImpersonatorCookieName, Value: operator})
@@ -564,7 +564,7 @@ func newSigninBrowser(t *testing.T, fixture *signinFixture) *signinBrowser {
 		}
 		panel.handleImpersonate(w, r, currentCaller(r), target)
 	})
-	server := httptest.NewTLSServer(panel.requireAuth(mux))
+	server := httptest.NewTLSServer(provingAuth(panel, mux))
 	t.Cleanup(server.Close)
 	client := server.Client()
 	jar, err := cookiejar.New(nil)

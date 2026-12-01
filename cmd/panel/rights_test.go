@@ -42,7 +42,7 @@ func newRightsFixture(t *testing.T) rightsFixture {
 	mux.HandleFunc(rightsPathPrefix, base.panel.handleRightsRoutes)
 	mux.HandleFunc(mySubscriptionPath, base.panel.handleMySubscription)
 	mux.HandleFunc(offeredVersionsPath, base.panel.handleOfferedVersions)
-	return rightsFixture{accountsFixture: base, rights: base.panel.requireAuth(mux)}
+	return rightsFixture{accountsFixture: base, rights: provingAuth(base.panel, mux)}
 }
 
 func (f rightsFixture) call(t *testing.T, userID int, method, path, body string) *httptest.ResponseRecorder {

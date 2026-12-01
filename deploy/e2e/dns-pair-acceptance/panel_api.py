@@ -8,6 +8,11 @@
   the value under both names (an older panel reads the plain one, a newer the
   ``__Host-`` one). A panel that carries a session over to the new name answers
   with the new name and the plain one removed; the client follows.
+* Sign-in proof (security lane A2; required since slice S2, 1 December 2026):
+  the answer that gives the session (``POST /api/v1/auth/login``) carries
+  ``X-CelikPanel-Session-Proof``; like the web UI (``web/src/auth/sessionProof.ts``)
+  the client keeps it and sends it with every request while it holds the
+  cookie. A panel without the proof never sends one and ignores the header.
 * CSRF: the Panel has no token; unsafe methods must carry an ``Origin`` equal
   to the request host (``cmd/panel/security.go`` ``csrfProtect``), exactly
   what a browser sends.
@@ -46,6 +51,7 @@ SESSION_COOKIE = "__Host-celikpanel_session"
 PLAIN_SESSION_COOKIE = "celikpanel_session"
 SESSION_COOKIES = (SESSION_COOKIE, PLAIN_SESSION_COOKIE)
 REQUEST_ID_HEADER = "X-CelikPanel-Request-Id"
+SESSION_PROOF_HEADER = "X-CelikPanel-Session-Proof"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -168,6 +174,9 @@ class PanelClient:
         self.cookie: str | None = None
         # The name the panel set the session cookie under (SESSION_COOKIES).
         self.cookie_name: str | None = None
+        # The sign-in proof of that session (SESSION_PROOF_HEADER), when the
+        # panel handed one out.
+        self.proof: str | None = None
         self._polling = 0
         self.mutations: list[dict[str, Any]] = []
         self.last_poll: dict[str, Any] = {}
@@ -183,7 +192,18 @@ class PanelClient:
         if self.cookie:
             names = [self.cookie_name] if getattr(self, "cookie_name", None) else list(SESSION_COOKIES)
             headers["Cookie"] = "; ".join(f"{name}={self.cookie}" for name in names)
+            if getattr(self, "proof", None):
+                headers[SESSION_PROOF_HEADER] = self.proof
         return headers
+
+    def _capture_proof(self, response: Response) -> None:
+        # Only a value of the panel's form is kept (64 lowercase hex, as the
+        # web UI's FORM); a sign-out of this session drops it with the cookie.
+        for value in response.header(SESSION_PROOF_HEADER):
+            value = value.strip()
+            if len(value) == 64 and all(ch in "0123456789abcdef" for ch in value):
+                self.redactor.register(value)
+                self.proof = value
 
     def _capture_cookie(self, response: Response) -> None:
         seen: dict[str, str] = {}
@@ -243,6 +263,9 @@ class PanelClient:
                 raise UnknownOutcome(f"{method} {path}: response lost ({type(exc).__name__}); reconcile by reads") from exc
             raise PanelError(f"GET {path} failed: {exc}") from exc
         self._capture_cookie(response)
+        self._capture_proof(response)
+        if not self.cookie:
+            self.proof = None
         self._record(method, path, body, response, "response", purpose=purpose, headers=headers)
         if method in UNSAFE_METHODS:
             self.mutations.append({"method": method, "path": path, "status": response.status, "purpose": purpose})
@@ -405,6 +428,10 @@ class PanelClient:
             raise PanelError("fresh administrator unexpectedly requires TOTP")
         if not self.cookie:
             raise PanelError("login did not set the session cookie")
+        # A panel that hands out the sign-in proof requires it (slice S2): a
+        # sign-in answer whose proof did not arrive is no usable session.
+        if not self.proof and any(key.lower() == SESSION_PROOF_HEADER.lower() for key, _ in response.headers):
+            raise PanelError("login answered without a usable sign-in proof")
         me = self.get("/api/v1/auth/me", purpose="session identity (usePanelSession.ts)")
         identity = me.json()
         if me.status != 200 or not isinstance(identity, dict) or identity.get("role") != "admin":

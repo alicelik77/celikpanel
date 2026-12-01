@@ -200,7 +200,7 @@ func newEmergencyFixture(t *testing.T) emergencyFixture {
 	mux.HandleFunc(securityNoticesPath+"/", sf.panel.handleSecurityNotices)
 	mux.HandleFunc("/api/v1/domains/", sf.panel.handleDomainSubroute)
 	f := emergencyFixture{accountsFixture: sf.accountsFixture, sus: sf.native, native: native}
-	f.handler = sf.panel.requireAuth(mux)
+	f.handler = provingAuth(sf.panel, mux)
 	hash, err := auth.HashPassword(emergencyTestPassword)
 	if err != nil {
 		t.Fatal(err)

@@ -420,7 +420,7 @@ func TestUsageNoticesAreReadOnlyByTheirRecipient(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(usageNoticesPath, f.panel.handleUsageNotices)
 	mux.HandleFunc(usageNoticesPath+"/", f.panel.handleUsageNotices)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	rec := f.as(t, 9703, http.MethodGet, usageNoticesPath, "")
 	wantStatus(t, rec, http.StatusOK, "")
 	var id int
@@ -493,7 +493,7 @@ func TestTrafficStatusNamesUnmeasuredSitesAndSkipsDomainsBeingDeleted(t *testing
 	f.exec(t, `INSERT INTO traffic_sources (domain_id, state, reason) VALUES (9901, 'unknown', 'vhost_kept'), (9902, 'unknown', 'include_missing')`)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/usage/status", f.panel.handleUsageStatus)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	read := func() usageStatusView {
 		t.Helper()
 		rec := f.as(t, 9701, http.MethodGet, "/api/v1/usage/status", "")

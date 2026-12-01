@@ -28,7 +28,7 @@ func newNodeSandboxFixture(t *testing.T) (serviceAppFixture, *fakeNodeSandbox) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
 	mux.HandleFunc("/api/v1/runtimes/node/", f.panel.handleNodeRuntimeSub)
-	f.handler = f.panel.requireAuth(mux)
+	f.handler = provingAuth(f.panel, mux)
 	// 9902: moves (site account, running); 9903: shared web account.
 	f.exec(t, `UPDATE sites SET project_type = 'node', app_port = 3001, start_command = 'npm start', runtime_version = '22.11.0', app_run_as = 'site' WHERE id = 9940`)
 	f.exec(t, `UPDATE sites SET project_type = 'node', app_port = 3002, start_command = 'node app.js', runtime_version = '22.11.0' WHERE id = 9941`)

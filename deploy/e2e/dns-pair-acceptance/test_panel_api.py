@@ -129,6 +129,34 @@ class PanelClientTest(unittest.TestCase):
         self.assertIn(["Set-Cookie", REDACTED], self.captured[0]["response"]["headers"])
         self.assertEqual(self.client.mutations[0]["path"], "/api/v1/auth/login")
 
+    def test_sign_in_proof_is_kept_sent_and_never_recorded(self) -> None:
+        # Slice S2: the panel requires the sign-in proof with the cookie. The
+        # client keeps the proof the sign-in's answer carries and sends it with
+        # every later request, as the web UI does; it never reaches the record.
+        proof = "a" * 64
+        self.script.on("POST", "/api/v1/auth/login", ok(
+            {"username": "owner", "role": "admin"},
+            headers=[("Set-Cookie", f"__Host-celikpanel_session={COOKIE}; Path=/; HttpOnly; Secure; SameSite=Lax"),
+                     ("X-CelikPanel-Session-Proof", proof)]))
+        self.script.on("GET", "/api/v1/auth/me", ok({"username": "owner", "role": "admin", "effective_role": "admin"}))
+        self.client.login("owner", PASSWORD)
+        self.assertNotIn("X-CelikPanel-Session-Proof", self.script.calls[0][2], "the sign-in itself carries none")
+        self.assertEqual(self.script.calls[1][2]["X-CelikPanel-Session-Proof"], proof)
+        self.script.on("POST", "/api/v1/domains", ok({"id": 1}))
+        self.client.post("/api/v1/domains", {"name": "example.test"})
+        self.assertEqual(self.script.calls[-1][2]["X-CelikPanel-Session-Proof"], proof)
+        self.assertNotIn(proof, json.dumps(self.captured))
+        # Signed out (the cookie removed): the proof goes with it.
+        self.script.on("POST", "/api/v1/auth/logout", ok({}, headers=[
+            ("Set-Cookie", "__Host-celikpanel_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")]))
+        self.client.post("/api/v1/auth/logout")
+        self.assertIsNone(self.client.proof)
+        # A panel without the proof hands none out and the client sends none.
+        self.script.rules.clear()
+        self.login_ok()
+        self.client.login("owner", PASSWORD)
+        self.assertNotIn("X-CelikPanel-Session-Proof", self.script.calls[-1][2])
+
     def test_unsafe_requests_carry_one_request_identity_like_the_web_ui(self) -> None:
         # D-029: the web UI's fetch interceptor names every state-changing
         # request; eight routes are refused without the header.

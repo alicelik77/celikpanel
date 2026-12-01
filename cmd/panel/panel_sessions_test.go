@@ -33,7 +33,7 @@ func throughAuth(panel *Panel, method, path, remote, token string) *httptest.Res
 		request.AddCookie(&http.Cookie{Name: panel.sessionCookieNameInUse(), Value: token})
 	}
 	recorder := httptest.NewRecorder()
-	panel.requireAuth(reached).ServeHTTP(recorder, request)
+	provingAuth(panel, reached).ServeHTTP(recorder, request)
 	return recorder
 }
 

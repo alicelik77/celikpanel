@@ -47,7 +47,7 @@ const stub = dataModule(`import React from '${reactURL}';
  export const PanelAddressHint = () => null, BrandMark = () => null, ThemeSwitcher = () => null, SkinSwitcher = () => null, LanguageSwitcher = () => null;
  export const ShieldCheck = () => null, Users = () => null, User = () => null, Eye = () => null, EyeOff = () => null;
  export const useAccessGuidance = () => null;
- export const takeSessionProofStorageNotice = () => false, takeSessionProofNotDeliveredNotice = () => false;
+ export const takeSessionProofStorageNotice = () => false, sessionProofNotDelivered = () => null;
  export const AddressLink = props => React.createElement('a', { href: props.href }, props.address);
 `);
 const accessURL = dataModule(compile('../src/lib/accessObservation.ts'));

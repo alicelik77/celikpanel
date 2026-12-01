@@ -279,7 +279,7 @@ func TestAPITokenRouteMatrixReachesOnlyTheListedRoutes(t *testing.T) {
 	f := newAPITokenFixture(t)
 	unlimitedAPITokenGuards(f.panel)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	corpus := apiTokenCorpus(t)
 	if len(corpus) < 300 {
 		t.Fatalf("the corpus has only %d paths", len(corpus))
@@ -366,7 +366,7 @@ func TestAPITokenTeamMemberNeverHoldsAToken(t *testing.T) {
 	unlimitedAPITokenGuards(f.panel)
 	full, _ := mintTestAPIToken(t, f.panel, authzMatrixAdditionalUserID, apiTokenScopeManage, time.Now().Add(time.Hour))
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	for route := range apiTokenExpectedRoutes {
 		method, path, _ := strings.Cut(route, " ")
 		probe.reached = false
@@ -379,7 +379,7 @@ func TestAPITokenTeamMemberNeverHoldsAToken(t *testing.T) {
 	// A team member's session cannot reach the token screens either.
 	mux := http.NewServeMux()
 	mux.HandleFunc(apiTokensPath, f.panel.handleAPITokens)
-	recorder := requestWithToken(f.panel.requireAuth(mux), http.MethodGet, apiTokensPath, f.memberSession)
+	recorder := requestWithToken(provingAuth(f.panel, mux), http.MethodGet, apiTokensPath, f.memberSession)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("a team member read the token screen: %d %s", recorder.Code, recorder.Body.String())
 	}
@@ -388,7 +388,7 @@ func TestAPITokenTeamMemberNeverHoldsAToken(t *testing.T) {
 func TestAPITokenWithASessionCookieIsRefused(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	for _, cookie := range []*http.Cookie{
 		{Name: sessionCookieName, Value: f.tokens[authzMatrixCustomerID]},
 		{Name: sessionCookieName, Value: "not-a-session"},
@@ -429,7 +429,7 @@ func TestAPITokenWithASessionCookieIsRefused(t *testing.T) {
 func TestAPITokenCSRFRulesForCookieSessionsAreUnchanged(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := csrfProtect(f.panel.requireAuth(probe.handler()))
+	handler := csrfProtect(provingAuth(f.panel, probe.handler()))
 	send := func(build func(*http.Request)) (*httptest.ResponseRecorder, bool) {
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/domains/9902/dns/records", nil)
 		build(request)
@@ -482,7 +482,7 @@ func TestAPITokenStatesEndATokenAndNameTheReason(t *testing.T) {
 	// sign-in limit has its own test.
 	unlimitedAPITokenGuards(f.panel)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	call := func(token string) (*httptest.ResponseRecorder, bool) {
 		probe.reached = false
 		recorder := httptest.NewRecorder()
@@ -516,7 +516,7 @@ func TestAPITokenStatesEndATokenAndNameTheReason(t *testing.T) {
 	// Revoked through the screen's route.
 	mux := http.NewServeMux()
 	mux.HandleFunc(apiTokensPath+"/", f.panel.handleAPITokenItem)
-	session := f.panel.requireAuth(mux)
+	session := provingAuth(f.panel, mux)
 	id := f.rowIDs["customer/manage"]
 	// Another account cannot remove it.
 	if recorder := requestWithToken(session, http.MethodDelete, fmt.Sprintf("%s/%d", apiTokensPath, id), f.tokens[authzMatrixOutsiderID]); recorder.Code != http.StatusNotFound {
@@ -598,7 +598,7 @@ func TestAPITokenUnknownStoredScopeOnlyReads(t *testing.T) {
 	}
 	probe := &apiTokenProbe{}
 	recorder := httptest.NewRecorder()
-	f.panel.requireAuth(probe.handler()).ServeHTTP(recorder, tokenRequest(http.MethodPost, "/api/v1/domains/9902/dns/records", f.minted["customer/manage"]))
+	provingAuth(f.panel, probe.handler()).ServeHTTP(recorder, tokenRequest(http.MethodPost, "/api/v1/domains/9902/dns/records", f.minted["customer/manage"]))
 	if probe.reached || apiErrorCode(t, recorder) != errCodeAPITokenScope {
 		t.Fatalf("an unknown stored scope changed something: %d %s", recorder.Code, recorder.Body.String())
 	}
@@ -607,7 +607,7 @@ func TestAPITokenUnknownStoredScopeOnlyReads(t *testing.T) {
 func TestAPITokenPermissionFollowsThePlanLayers(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	reach := func(token string) (*httptest.ResponseRecorder, bool) {
 		probe.reached = false
 		recorder := httptest.NewRecorder()
@@ -639,7 +639,7 @@ func TestAPITokenPermissionFollowsThePlanLayers(t *testing.T) {
 	// The screen says the same, and who opens it.
 	mux := http.NewServeMux()
 	mux.HandleFunc(apiTokensPath, f.panel.handleAPITokens)
-	list := requestWithToken(f.panel.requireAuth(mux), http.MethodGet, apiTokensPath, f.tokens[authzMatrixCustomerID])
+	list := requestWithToken(provingAuth(f.panel, mux), http.MethodGet, apiTokensPath, f.tokens[authzMatrixCustomerID])
 	var answer apiTokensAnswer
 	if err := json.Unmarshal(list.Body.Bytes(), &answer); err != nil || answer.CanCreate || answer.RefusedBy != rightsLayerSubscription || answer.GrantorKind != "provider" || answer.GrantorName != "matrix-reseller" || !answer.ServerEnabled {
 		t.Fatalf("list for a customer without the permission: %s", list.Body.String())
@@ -679,7 +679,7 @@ func TestAPITokenCannotReachAnotherTenant(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/domains", f.panel.handleDomains)
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
-	handler := f.panel.requireAuth(mux)
+	handler := provingAuth(f.panel, mux)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, tokenRequest(http.MethodGet, "/api/v1/domains", f.minted["customer/read"]))
@@ -710,7 +710,7 @@ func TestAPITokenCreateShowsTheTokenOnceAndKeepsOnlyItsHash(t *testing.T) {
 	mux.HandleFunc(apiTokensPath, f.panel.handleAPITokens)
 	mux.HandleFunc(apiTokensPath+"/", f.panel.handleAPITokenItem)
 	mux.HandleFunc("/api/v1/domains", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	handler := f.panel.requireAuth(f.panel.requestIdentities.wrap(mux))
+	handler := provingAuth(f.panel, f.panel.requestIdentities.wrap(mux))
 	create := func(session, body, id string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPost, apiTokensPath, strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
@@ -893,7 +893,7 @@ func requireSecretNowhereInDatabase(t *testing.T, p *Panel, secret string) {
 func TestAPITokenRateLimits(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	send := func(token, address string) *httptest.ResponseRecorder {
 		request := tokenRequest(http.MethodGet, "/api/v1/domains", token)
 		request.RemoteAddr = address + ":4000"
@@ -959,7 +959,7 @@ func TestAPITokenAudit(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	handler := f.panel.requireAuth(f.panel.requestIdentities.wrap(mux))
+	handler := provingAuth(f.panel, f.panel.requestIdentities.wrap(mux))
 
 	request := httptest.NewRequest(http.MethodPost, apiTokensPath, strings.NewReader(`{"name":"ci","scope":"manage","expires_days":7,"password":"`+apiTokenTestPassword+`"}`))
 	request.Header.Set(requestIdentityHeader, newTestRequestID(t))
@@ -1042,7 +1042,7 @@ func TestRemoteAPISwitchIsTheAdministratorsAndAudited(t *testing.T) {
 	f := newAPITokenFixture(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc(remoteAPISettingPath, f.panel.handleRemoteAPISetting)
-	handler := csrfProtect(f.panel.requireAuth(mux))
+	handler := csrfProtect(provingAuth(f.panel, mux))
 	put := func(session, body string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPut, remoteAPISettingPath, strings.NewReader(body))
 		request.Header.Set("Origin", "http://example.com")
@@ -1150,7 +1150,7 @@ func TestAPITokenFormat(t *testing.T) {
 func TestAPITokenOtherBearerHeadersAreIgnored(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := csrfProtect(f.panel.requireAuth(probe.handler()))
+	handler := csrfProtect(provingAuth(f.panel, probe.handler()))
 	idToken := "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJvd25lciJ9.c2lnbmF0dXJl"
 	for _, switchValue := range []string{"1", "0"} {
 		if err := f.panel.setSetting(context.Background(), settingRemoteAPIEnabled, switchValue); err != nil {
@@ -1193,7 +1193,7 @@ func TestAPITokenOtherBearerHeadersAreIgnored(t *testing.T) {
 func TestAPITokenSignInFailuresAreAuditedPerMinute(t *testing.T) {
 	f := newAPITokenFixture(t)
 	unlimitedAPITokenGuards(f.panel)
-	handler := f.panel.requireAuth((&apiTokenProbe{}).handler())
+	handler := provingAuth(f.panel, (&apiTokenProbe{}).handler())
 	base := time.Now()
 	apiTokenNow = func() time.Time { return base }
 	defer func() { apiTokenNow = time.Now }()
@@ -1259,7 +1259,7 @@ func TestAPITokenSignInFailuresAreAuditedPerMinute(t *testing.T) {
 func TestAPITokenEndsWhenTheAccountEmailChanges(t *testing.T) {
 	f := newAPITokenFixture(t)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	call := func(token string) *httptest.ResponseRecorder {
 		probe.reached = false
 		recorder := httptest.NewRecorder()
@@ -1320,7 +1320,7 @@ func TestAPITokenCreateNeedsThePasswordAndTwoFactorCode(t *testing.T) {
 	f.panel.requestIdentities = newRequestIdentityGuard(f.panel.db.GetDB())
 	mux := http.NewServeMux()
 	mux.HandleFunc(apiTokensPath, f.panel.handleAPITokens)
-	handler := f.panel.requireAuth(f.panel.requestIdentities.wrap(mux))
+	handler := provingAuth(f.panel, f.panel.requestIdentities.wrap(mux))
 	create := func(body string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPost, apiTokensPath, strings.NewReader(body))
 		request.Header.Set(requestIdentityHeader, newTestRequestID(t))
@@ -1389,7 +1389,7 @@ func TestAPITokenDomainDeleteNeedsConfirmDomain(t *testing.T) {
 	f := newAPITokenFixture(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/domains/", f.panel.handleDomainSubroute)
-	handler := f.panel.requireAuth(mux)
+	handler := provingAuth(f.panel, mux)
 	// The deletion is marked as already running, so a request that passes
 	// the confirmation is answered "already running" and nothing is started.
 	release := f.panel.deletionsRunning.begin(apiTokenTestDomain)
@@ -1440,7 +1440,7 @@ func TestAPITokenOfAnAdministratorFollowsTheAddressList(t *testing.T) {
 	invalidatePanelAccessCache()
 	t.Cleanup(invalidatePanelAccessCache)
 	probe := &apiTokenProbe{}
-	handler := f.panel.requireAuth(probe.handler())
+	handler := provingAuth(f.panel, probe.handler())
 	send := func(token, address string) *httptest.ResponseRecorder {
 		probe.reached = false
 		request := tokenRequest(http.MethodGet, "/api/v1/domains", token)

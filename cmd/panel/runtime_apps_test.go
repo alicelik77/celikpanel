@@ -275,7 +275,7 @@ func newRuntimeFixture(t *testing.T) runtimeFixture {
 	mux.HandleFunc("/api/v1/domains/", base.panel.handleDomainSubroute)
 	mux.HandleFunc(runtimeAppsAdminPath, base.panel.handleRuntimeAppsAdmin)
 	mux.HandleFunc(runtimeAppsAdminPath+"/", base.panel.handleRuntimeAppsAdmin)
-	base.handler = base.panel.requireAuth(mux)
+	base.handler = provingAuth(base.panel, mux)
 	return runtimeFixture{serviceAppFixture: base, rt: rt}
 }
 

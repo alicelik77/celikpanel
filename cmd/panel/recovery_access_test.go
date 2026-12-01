@@ -23,7 +23,7 @@ func TestStartupRecoveryServesExistingAuthenticationAndStaticShellWithoutAgent(t
 	calls := 0
 	gate := newPanelHTTPStartupGate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(204) }))
 	p.startupGate = gate
-	gate.recovery = p.startupRecoveryHandler(web, "", "")
+	gate.recovery = provingHandler(p, p.startupRecoveryHandler(web, "", ""))
 	for _, path := range []string{"/", "/setup", "/activate"} {
 		rr := requestWithHostToken(gate, http.MethodGet, path, "")
 		if rr.Code != 200 || !strings.Contains(rr.Body.String(), "recovery shell fixture") {
@@ -57,7 +57,7 @@ func TestStartupRecoveryServesExistingAuthenticationAndStaticShellWithoutAgent(t
 
 func TestStartupRecoveryNeverReachesManagementMutationsOrProxies(t *testing.T) {
 	p, token := newAuthHandlerTestPanel(t, true)
-	handler := p.startupRecoveryHandler(t.TempDir(), "", "")
+	handler := provingHandler(p, p.startupRecoveryHandler(t.TempDir(), "", ""))
 	for _, path := range []string{"/api/v1/domains", "/api/v1/system/update/start", "/api/v1/server/setup", "/api/v1/panel/license", "/api/v1/recovery/status/retry", "/api/v1/auth/change-password", "/dbtool/phpmyadmin/", "/webmail/"} {
 		for _, method := range []string{"GET", "POST", "PUT", "DELETE", "HEAD"} {
 			rr := requestWithHostToken(handler, method, path, token)
@@ -86,7 +86,7 @@ func TestRecoveryObservationHTTPAuthorizesExactAdminAndExactRequestBeforeRead(t 
 		}
 		return recoveryobs.Status{Schema: recoveryobs.StatusSchema, RequestID: id, Observation: "known", Phase: "recovered", TerminalProof: "rollback_verified", Reason: "rollback_verified", ObservedAt: "2026-09-14T05:53:39Z", PreviousFailure: "update_failed"}
 	}
-	handler := p.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
+	handler := provingAuth(p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
 	for _, id := range []int{authzMatrixResellerID, authzMatrixCustomerID, authzMatrixOutsiderID, 9710} {
 		rr := requestWithToken(handler, "GET", panelRecoveryStatusPath+"?request_id="+recoveryHTTPTestID, f.tokens[id])
 		if rr.Code != 403 || calls != 0 {
@@ -129,7 +129,7 @@ func TestRecoveryWaitingHTTPRemainsAnExactAdminRead(t *testing.T) {
 		}
 		return recoveryobs.Status{Schema: recoveryobs.StatusSchema, RequestID: id, Observation: "known", Phase: "recovering", TerminalProof: "none", Reason: "recovery_running", WaitingFor: "starting", ObservedAt: "2026-09-16T13:36:15Z", PreviousFailure: "update_failed"}
 	}
-	handler := p.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
+	handler := provingAuth(p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
 	path := panelRecoveryStatusPath + "?request_id=" + recoveryHTTPTestID
 	if rr := requestWithHostToken(handler, "GET", path, ""); rr.Code != 401 || calls != 0 {
 		t.Fatal("anonymous wait read")
@@ -154,7 +154,7 @@ func TestRecoveryAutomaticPauseHTTPRemainsAnExactAdminRead(t *testing.T) {
 		}
 		return recoveryobs.Status{Schema: recoveryobs.StatusSchema, RequestID: id, Observation: "known", Phase: "recovery_required", TerminalProof: "none", Reason: "recovery_incomplete", AutomaticRecovery: "paused_retry_limit", ObservedAt: "2026-09-16T13:36:15Z", PreviousFailure: "update_failed"}
 	}
-	handler := p.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
+	handler := provingAuth(p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.serveRecoveryStatus(w, r, read) }))
 	path := panelRecoveryStatusPath + "?request_id=" + recoveryHTTPTestID
 	if rr := requestWithHostToken(handler, "GET", path, ""); rr.Code != 401 || calls != 0 {
 		t.Fatal("anonymous wait read")

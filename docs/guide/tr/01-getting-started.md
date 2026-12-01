@@ -14,6 +14,8 @@ Panelin adresini tarayıcınızda açın. Hesabınızı kim verdiyse bu adresi, 
 
 - İki faktörlü doğrulamayı açtıysanız panel, parolanızdan sonra doğrulama uygulamanızdaki altı haneli kodu sorar.
 - Parolanızı unuttuysanız giriş sayfasında **Parolamı unuttum** bağlantısına basın. Sıfırlama bağlantısı hesabınızdaki e-posta adresine gider.
+- Her giriş bu tarayıcıya, panelin sayfasının saklayıp her istekle gönderdiği bir giriş anahtarı verir; panel girişi bu anahtar olmadan kabul etmez. Sayfayı yeniden yüklemek ve yeni sekme anahtarı korur; ancak tarayıcı panelin anahtarı saklamasına izin vermiyorsa (bazı gizli ya da sıkılaştırılmış kipler) giriş sayfası bunu söyler ve yeniden yükleme, yeni sekme ya da kapanan bir sekme bir kez giriş ister. Başka bir tarayıcı, panelin başka bir adreste ya da bağlantı noktasında açılması ya da silinen site verileri bir kez giriş ister.
+- Giriş sayfası, tarayıcınız ile panel arasındaki bir şeyin panelin giriş anahtarını çıkardığını söylüyorsa panel o yoldan kullanılamaz: tarayıcınız ile panel arasında duran şeyi (sunucunun önündeki bir vekil sunucu ya da güvenlik programı, ya da sizin ağınızdaki ya da bilgisayarınızdaki bir program) kim yönetiyorsa `X-CelikPanel-Session-Proof` başlığının iki yönde de geçmesini sağlar; ya da panel onun üzerinden değil doğrudan açılır. Sunucuda hiçbir şey değişmedi.
 
 :::note
 CelikPanel parolanızı hiçbir zaman e-postayla ya da telefonla istemez. Parolanızı yalnız kendi panelinizin giriş sayfasına yazın.

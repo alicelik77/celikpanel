@@ -97,7 +97,7 @@ def save_state(cell: str, node: str, st: dict) -> None:
 
 def redactor_for(st: dict) -> LabRedactor:
     r = LabRedactor()
-    for key in ("password", "cookie"):
+    for key in ("password", "cookie", "proof"):
         if st.get(key):
             r.register(st[key])
     for code in st.get("join_codes", []):
@@ -195,6 +195,8 @@ def client_for(cell: str, node: str, rec: Recorder, st: dict) -> PanelClient:
     if st.get("cookie"):
         c.cookie = st["cookie"]
         c.cookie_name = st.get("cookie_name")
+        # The sign-in proof the panel requires with the cookie (slice S2).
+        c.proof = st.get("proof")
     return c
 
 
@@ -274,6 +276,7 @@ def cmd_login(a) -> dict:
     identity = c.login(st["username"], st["password"])
     st["cookie"] = c.cookie
     st["cookie_name"] = c.cookie_name
+    st["proof"] = c.proof
     save_state(a.cell, a.node, st)
     out = {"identity_role": identity.get("role"), "pin": st["pin"]}
     lic = c.get("/api/v1/panel/license").json()

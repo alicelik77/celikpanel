@@ -8912,3 +8912,92 @@ bağlantıyı tutar.
 - **Açık.** Laboratuvar çalışması yok. Kanıt henüz zorunlu değil (S2);
   araçların yerel sunucusunun özel sokete taşınması ve büyük yüklemeler
   (C). **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal security/s2-proof-required (güvenlik kulvarı A2, dilim S2: giriş kanıtı zorunlu; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Panelin erişim kapısını (`requireAuth`,
+  `admitSigninProof`) değiştirir: `proofRequired` artık `true`. Yukarıdaki
+  S1 ve B1 kayıtlarının kanıtın henüz zorunlu olmadığını söyleyen cümleleri
+  o dalları anlatır; bu kayıt onların yerini alır.
+- **Sözleşme.** Panelin portunun oturum çereziyle kabul ettiği her istek
+  (aynı `requireAuth` üzerinden açılış kurtarma görünümü dahil), çerezin
+  adlandırdığı oturumun kanıtını taşımalıdır; başlıksız istek `absent`
+  sayılır. Reddedilen istek 401 alır (`absent` dışındaki her değer için,
+  oturum ne kadar eski olursa olsun `SIGNIN_PROOF_MISMATCH`; başlık yoksa
+  ya da `absent` ise ilk açılıştan önceki bir oturumda
+  `SIGNIN_FROM_BEFORE_UPDATE`, değilse `SIGNIN_PROOF_MISSING`) ve hiçbir şey
+  yazmaz: `last_seen` yok, biten oturum yok, `Set-Cookie` yok, denetim
+  satırı yok, günlük satırı yok. Kanıtsız kabul edilen tek istek
+  `POST /api/v1/auth/logout`tur ve yalnız oturumu kapatır (kullanım
+  sayılmaz). API jetonları ve uzak DNS makine istekleri çerezden önce karara
+  bağlanır ve değişmez; güncellemenin anonim yoklaması hâlâ 401
+  `AUTH_REQUIRED` alır. 1924 numaralı porttaki veritabanı araçları kapısı
+  kanıtı denetlemez (bir gezinme başlık taşıyamaz); geçişi kanıt isteyen
+  bir `/api/` isteğiyle verilir ve yalnız panel çerezi orada hiçbir şey
+  açmaz. Sayfa (`web/src/auth/sessionProof.ts`) başlığı her zaman gönderir;
+  yeni oturum veren bir yanıt (giriş, ikinci adımı, üç iki adımlı doğrulama
+  değişikliği, "Farklı giriş yap", Geri dön) kanıtsız gelirse ya da
+  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` alırsa (başlık
+  ulaşmadı: yoldaki bir şey onu isteklerden çıkarıyor) sayfa o oturumu
+  kendi çıkışıyla kapatır, giriş sayfasında kalır ve panelin kendi erişim
+  denetimi (`auth/me`, `panel/availability`) kanıtı taşıyan bir isteğe
+  yanıt verene dek her yüklemede nedenini söyler; böylece yanıtı kanıtı
+  taşıyan bir giriş, istekler onu hâlâ kaybederken nedeni gizlemez. Kanıt
+  kuralı `SIGNIN_FROM_BEFORE_UPDATE` kodunu yalnız başlık yoksa ya da
+  `absent` ise, ilk açılıştan önceki bir oturumda verir; ama çerez adları
+  geçişi aynı kodu kanıt kabul edildikten sonra da verir (düz addaki bir
+  oturum çerezi), bu yüzden sayfa yalnız `SIGNIN_PROOF_MISSING` yanıtını
+  "başlık ulaşmadı" diye okur.
+- **Ne yapar.** Panelin ana makine adındaki bir web sitesinin ya da
+  hizmetin okuduğu çerez tek başına işe yaramaz; yerleştirdiği çerez kişiyi
+  başka bir hesaba sokmaz; parolayla giren bir betik girişin yanıtındaki
+  kanıtı göndermelidir.
+- **Ne yapmaz.** Böyle bir hizmet kişiyi yine oturumdan çıkarabilir ve bir
+  veritabanı aracı açıkken iki çerezle, kişinin kendi ağ adresinden o aracın
+  girişini yeniden kullanabilir. Panelin kendi sayfalarında çalışan bir
+  betiğe karşı koruma yoktur.
+- **Şema / sürüm geçişi.** Yok; yeni satır yok. Geçişe
+  `auth.signin_proof_since` satırı karar verir (alpha.152'nin ilk açılışı ya
+  da doğrudan atlamada bu sürümün ilk açılışı yazar;
+  `--check-startup-readiness` asla yazmaz). alpha.152 ya da alpha.153'ten:
+  o sürümlerin sayfalarının açtığı oturumlar kanıtlarını tutar, hiçbir şey
+  sorulmaz. Daha eski bir sürümden doğrudan atlamada taşıma, o satırı kendi
+  açılışında yazan panel süreci başladığında var olan yönetici
+  oturumlarını, tam olarak onları kapsar (o anda, süreç hiçbir isteğe yanıt
+  vermeden önce bir kez okunur) ve o sürecin çalışma süresinin en çok bir
+  saati boyunca sürer: süre sürecin monoton saatiyle ölçülür, bu yüzden
+  sunucunun saatini geri ya da ileri almak onu uzatmaz ve ona oturum
+  eklemez; uykuya alınan bir makine uykuda geçen süreyi saymaz (güncelleme
+  sayfası sonuna kendiliğinden ulaşır); bayiler, müşteriler,
+  ekip üyeleri, "Farklı giriş yap" oturumları ve o açılıştan sonra açılan
+  her oturum (kayıtlı zamanı ne derse desin) bir kez giriş yapar
+  (`SIGNIN_FROM_BEFORE_UPDATE`, kayıtlı zamanı kaydedilen andan sonra olan
+  oturumda `SIGNIN_PROOF_MISSING`); taşınan oturum "Farklı giriş yap"
+  açamaz. Satırı hazır bulan bir açılış, satırda hangi zaman yazarsa yazsın
+  kimseyi taşımaz: o saat içinde panelin yeniden başlaması taşımayı bitirir
+  (yönetici bir kez giriş yapar); alpha.152 ya da alpha.153'ü zaten
+  çalıştırmış bir sunucu, satır eksik olmadıkça (alpha.152 yazamadıysa,
+  veritabanı satırı olmayan bir kopyadan geri yüklendiyse, satır elle
+  silindiyse) hiç taşımaz; satır eksikse o açılış çalıştığında var olan
+  yönetici oturumları, o açılışın çalışma süresinin en çok o saati boyunca
+  yalnız çerezle kullanılabilir.
+  alpha.152'nin ilk açılışından sonra daha eski bir sürümün sayfasının
+  açtığı oturumun kanıtı yoktur: bu sürümün sayfası `SIGNIN_PROOF_MISSING`
+  gösterir ve bir giriş bunu bitirir; hâlâ açık duran alpha.152'den önceki
+  bir sürümün sayfası her girişten sonra kendi sözlerini ("tarayıcınız
+  girişi saklamadı", paneli kendi adresinden açın) gösterir; bu sözlerin
+  istediği gibi yeniden yüklenene dek böyle kalır.
+- **Kurtarma.** Yeni panel başlamadan dönen bir güncelleme bu dilimden
+  hiçbir şey bırakmaz. alpha.153 yeniden çalışırsa kanıtı yalnız varken
+  denetler: bu sürümün sayfası çalışmaya devam eder ve bu sürüm yeniden
+  çalışana dek yalnız çerez yine işe yarar; sonra o sürümün oturumları
+  kanıtlarını korur ve başka bir şey sorulmaz.
+- **Kanıt.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
+  `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCarryIsTheSessionsThatExistedAtTheStart`,
+  `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofNoRouteAnswersTheCookieAlone`,
+  `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
+  `TestSigninProofSessionAnswersAreThePanelsOwn` ve diğerleri) ve
+  `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalışması yok. **Hiçbir P0 maddesi kapanmaz.**

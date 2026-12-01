@@ -34,6 +34,7 @@ SECRET_HEADERS = frozenset(
         "x-auth-token",
         "x-api-key",
         "x-celikpanel-csrf",
+        "x-celikpanel-session-proof",
     }
 )
 

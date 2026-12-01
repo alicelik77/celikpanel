@@ -175,7 +175,7 @@ func TestALoweredLimitsSitesAreValues(t *testing.T) {
 		status.Sites[0].MemoryCurrentMB = 2000
 		return status, nil
 	}
-	mux := f.panel.requireAuth(http.HandlerFunc(f.panel.handleRightsRoutes))
+	mux := provingAuth(f.panel, http.HandlerFunc(f.panel.handleRightsRoutes))
 	preview := siteLimitsCall(t, f, mux, authzMatrixAdminID, http.MethodPost, "/api/v1/rights/site-memory-default", `{"action":"preview"}`)
 	wantStatus(t, preview, http.StatusOK, "")
 	var answer struct {

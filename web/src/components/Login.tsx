@@ -6,7 +6,7 @@ import { api, type CurrentUser, type DemoAccount } from '../lib/api';
 import { useI18n } from '../i18n';
 import { useAccessGuidance } from '../lib/accessGuidance';
 import { signinRefusal, subscribeSigninRefusal } from '../auth/signinRefusal';
-import { takeSessionProofNotDeliveredNotice, takeSessionProofStorageNotice } from '../auth/sessionProof';
+import { sessionProofNotDelivered, takeSessionProofStorageNotice } from '../auth/sessionProof';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SkinSwitcher } from './SkinSwitcher';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -40,11 +40,13 @@ const LoginDemoAccounts = lazy(() => import('./LoginDemoAccounts').then((module)
 export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: CurrentUser) => void; sessionEnded?: boolean }) {
     const { t, screensReady } = useI18n();
     const guidance = useAccessGuidance();
-    const refusal = useSyncExternalStore(subscribeSigninRefusal, signinRefusal);
-    // Said once per tab: this browser does not let the page keep its sign-in proof (auth/sessionProof.ts).
+    // While the sign-in proof does not get through between this browser and the panel, that is the reason, on every
+    // render of every load (auth/sessionProof.ts): no sign-in can work from here until something in front of the
+    // panel lets it through.
+    const given = useSyncExternalStore(subscribeSigninRefusal, signinRefusal);
+    const refusal = sessionProofNotDelivered() ?? given;
+    // Said once per page load: this browser does not let the page keep its sign-in proof (auth/sessionProof.ts).
     const [proofInMemory] = useState(takeSessionProofStorageNotice);
-    // Said once per tab: a sign-in's answer came without the sign-in proof (auth/sessionProof.ts).
-    const [proofNotDelivered] = useState(takeSessionProofNotDeliveredNotice);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -130,7 +132,6 @@ export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: C
 
                 {(sessionEnded || refusal) && guidance && screensReady && <guidance.SessionEndedNotice reason={refusal} />}
                 {proofInMemory && guidance && screensReady && <guidance.SigninProofStorageNotice />}
-                {proofNotDelivered && guidance && screensReady && <guidance.SigninProofNotDeliveredNotice />}
                 <PanelAddressHint />
                 {pendingToken ? (
                     <form

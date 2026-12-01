@@ -25,7 +25,7 @@ func (f licenseTestTransport) RoundTrip(r *http.Request) (*http.Response, error)
 func TestLicenseActivityAcrossAuthenticatedRoles(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
 	seedAdditionalUserSession(t, &fixture)
-	management := fixture.panel.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	management := provingAuth(fixture.panel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	now := time.Now().Unix()
 	c := licensing.Claims{Format: "celikpanel-license-v1", Product: "celikpanel", LicenseID: strings.Repeat("a", 32), ServerID: strings.Repeat("b", 64),
