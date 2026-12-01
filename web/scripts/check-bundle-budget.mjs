@@ -455,8 +455,9 @@ const screenPartBudgets = {
   // its own - its refusals (err.SITE_PHP_OWN_SERVICE*, moved out of "errors", whose Turkish
   // file had no room), a later release's unfinished move of its PHP and the security
   // emergency's note on such services. A new part, so no existing part's budget is raised;
-  // set with at least 25% headroom from its Turkish file.
-  sitePHPOwn: kib(8, 3),
+  // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
+  // raw and 0.95 KiB gzipped when it was made).
+  sitePHPOwn: kib(5, 1.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
