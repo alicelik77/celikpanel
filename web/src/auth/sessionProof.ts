@@ -26,8 +26,8 @@
  *   is inside try/catch.
  * The module is on the critical boot path (scripts/check-bundle-budget.mjs), so it is kept small.
  *
- * GiriÅŸ kanÄ±tÄ±: panel her giriÅŸte bu sayfaya ikinci bir deÄŸer verir; yalnÄ±z bu sayfa saklar ve panelin /api/ isteklerine
- * baÅŸlÄ±kla ekler. BaÅŸka bir hizmetin koyduÄŸu Ã§erez bu kanÄ±ta ait olmadÄ±ÄŸÄ± iÃ§in reddedilir.
+ * Giriş kanıtı: panel her girişte bu sayfaya ikinci bir değer verir; yalnız bu sayfa saklar ve panelin /api/ isteklerine
+ * başlıkla ekler. Başka bir hizmetin koyduğu çerez bu kanıta ait olmadığı için reddedilir.
  */
 
 const HEADER = 'X-CelikPanel-Session-Proof';
