@@ -273,14 +273,20 @@ func TestDBToolsNextFormKeepsTheFilesForm(t *testing.T) {
 	keyed := renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyB, dbToolsServerLimits{BodyLimit: true})
 
 	ops, _ := testDBToolsKeyOps(t)
-	// No key file: an earlier form and a missing file stay as before.
-	for _, current := range []string{unkeyed, ""} {
-		if isKeyed, _, _, err := dbToolsNextForm(current, ops); isKeyed || err != nil {
-			t.Fatalf("without the step, nothing becomes keyed: %v %v", isKeyed, err)
-		}
+	// No key file: an earlier form stays as it is and makes no key.
+	if isKeyed, _, _, err := dbToolsNextForm(unkeyed, ops); isKeyed || err != nil {
+		t.Fatalf("without the step, an earlier form stays: %v %v", isKeyed, err)
 	}
 	if _, err := os.Stat(ops.path); !os.IsNotExist(err) {
-		t.Fatalf("an install or move before the step makes no key")
+		t.Fatalf("a move of an earlier form before the step makes no key")
+	}
+	// First fix round, point 5: a missing file (a first install) is written
+	// keyed; the key is made.
+	if isKeyed, made, _, err := dbToolsNextForm("", ops); !isKeyed || err != nil || !dbToolsKeyText.MatchString(made) {
+		t.Fatalf("a first install is keyed with a new key: %v %v", isKeyed, err)
+	}
+	if err := os.Remove(ops.path); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(ops.path, []byte(testDBToolsKeyA+"\n"), 0o640); err != nil {
 		t.Fatal(err)

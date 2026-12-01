@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,6 +103,43 @@ func TestDBToolsKeyedFileIsRootOnlyOverAnEarlierFile(t *testing.T) {
 	}
 	if len(testDBToolsTempFiles(t, path)) != 0 {
 		t.Fatalf("no temporary file is left")
+	}
+}
+
+// First fix round, point 5: a tool installed on a server with no tools' file
+// and no key file: the key is made and the file is written keyed, 0600
+// (dbToolsNextForm then the real writer, as configureDBToolsWith does).
+func TestDBToolsFirstInstallIsKeyed(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	path := filepath.Join(t.TempDir(), "celikpanel-dbtools.conf")
+	key, _ := testDBToolsKeyOps(t)
+	keyed, made, limits, err := dbToolsNextForm("", key)
+	if err != nil || !keyed {
+		t.Fatalf("a first install is keyed: %v %v", keyed, err)
+	}
+	if _, err := os.Stat(key.path); err != nil {
+		t.Fatalf("the key is made at the first install: %v", err)
+	}
+	if err := writeDBToolsConfFile(path, []byte(renderDBToolsKeyedConfig(tools, roots, sockets, made, limits))); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, ok := dbToolsKeyedForm(string(content)); !ok || got != made {
+		t.Fatalf("the file asks for the key file's key")
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("written 0600: %v %v", info.Mode().Perm(), err)
+	}
+	// A bad key file still stops the write (its Problems line says why).
+	if err := os.Chmod(key.path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var bad *errDBToolsKey
+	if _, _, _, err := dbToolsNextForm("", key); !errors.As(err, &bad) {
+		t.Fatalf("a bad key file stops the write: %v", err)
 	}
 }
 

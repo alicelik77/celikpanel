@@ -367,31 +367,27 @@ func dbToolsProbeKey() string {
 //   - CelikPanel's earlier forms stay as they are: only the side doors
 //     step turns them into the keyed form (dbtools_upstream_step.go), after
 //     a start, when the server is quiet, never inside an update;
-//   - a missing or empty file is written keyed when the key file is there
-//     (the step ran on this server) and as before when it is not.
+//   - a missing or empty file (a tool installed on a server that had none)
+//     is written keyed, the key made when its file is missing (first fix
+//     round, point 5: this release never writes an open file of its own;
+//     before, an open form was written until the next start). Its optional
+//     lines wait for the side doors step, which reads nginx -T.
 //
 // A key file that is there and bad is an error: nothing keyed is written
 // without a good key, and nothing is written open instead.
 func dbToolsNextForm(current string, ops dbToolsKeyOps) (keyed bool, key string, limits dbToolsServerLimits, err error) {
+	kept := dbToolsServerLimits{}
 	if strings.TrimSpace(current) != "" {
-		_, kept, isKeyed := dbToolsKeyedForm(current)
-		if !isKeyed {
+		var isKeyed bool
+		if _, kept, isKeyed = dbToolsKeyedForm(current); !isKeyed {
 			return false, "", dbToolsServerLimits{}, nil
 		}
-		key, _, err := ensureDBToolsKey(ops)
-		if err != nil {
-			return false, "", dbToolsServerLimits{}, err
-		}
-		return true, key, kept, nil
 	}
-	key, exists, err := readDBToolsKey(ops)
+	key, _, err = ensureDBToolsKey(ops)
 	if err != nil {
 		return false, "", dbToolsServerLimits{}, err
 	}
-	if !exists {
-		return false, "", dbToolsServerLimits{}, nil
-	}
-	return true, key, dbToolsServerLimits{}, nil
+	return true, key, kept, nil
 }
 
 // renderDBToolsNext renders the tools' file in the form dbToolsNextForm

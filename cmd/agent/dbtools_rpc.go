@@ -170,7 +170,8 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	}
 	tools = dbToolsServed(tools, leftOut)
 	// Slice C2: the file keeps its form; a keyed one stays keyed with the
-	// key file's key, and nothing is written without a good key.
+	// key file's key, a missing one is written keyed (first fix round,
+	// point 5), and nothing is written without a good key.
 	conf, err := renderDBToolsNext(tools, installedRoots, sockets)
 	if err != nil {
 		resp.Error = err.Error()
