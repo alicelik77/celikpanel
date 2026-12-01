@@ -505,7 +505,54 @@ test('the page knows every answer that gives a session', () => {
     '/api/v1/users/12', '/api/v1/users/12/impersonate/x', '/api/v1/auth/login/totp/x', '/api/v1/auth/loginx']) {
     assert.doesNotMatch(path, pattern, path);
   }
+  // The other direction (second fix round, point 3): SESSION matches no other path of the panel's API. The corpus is
+  // every /api/ path the page's own source requests (SESSION only ever sees the page's own requests: the wrapper
+  // wraps this page's fetch), with the file's path constants resolved and any other ${…} read as an id, together with
+  // every /api/ path the panel's Go source names (its routes and sub-routes; a route ending in / also with an id).
+  const corpus = apiPathCorpus();
+  const listed = new Set(paths);
+  for (const path of listed) assert.ok(corpus.has(path), `the corpus holds the listed ${path}: the scan resolves the page's own paths`);
+  assert.ok(corpus.size > 300, `the corpus has only ${corpus.size} paths`);
+  const beyond = regexp => [...corpus].filter(path => regexp.test(path) && !listed.has(path));
+  assert.deepEqual(beyond(pattern), [], 'SESSION matches a path that the panel\'s list of session-giving answers does not name');
+  // The check sees a path added to SESSION alone (a read of the page, a route of the panel).
+  for (const added of ['auth\\/password', 'users\\/\\d+\\/suspension', 'auth\\/sessions']) {
+    const widened = new RegExp(pattern.source.replace('^\\/api\\/v1\\/(', `^\\/api\\/v1\\/(${added}|`));
+    assert.notEqual(widened.source, pattern.source);
+    assert.ok(beyond(widened).length > 0, `the corpus would not show ${added} added to SESSION alone`);
+  }
 });
+
+// Every /api/ path the page's source (web/src) and the panel's Go source (cmd/panel, no tests) spell.
+function apiPathCorpus() {
+  const corpus = new Set();
+  const files = [];
+  const walk = (dir, keep) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path, keep);
+      else if (keep(name)) files.push(path);
+    }
+  };
+  walk(fileURLToPath(new URL('../src/', import.meta.url)), name => /\.(ts|tsx)$/.test(name) && !/\.test\./.test(name));
+  const pageFiles = files.length;
+  walk(fileURLToPath(new URL('../../cmd/panel/', import.meta.url)), name => name.endsWith('.go') && !name.endsWith('_test.go'));
+  const constant = /const\s+([A-Z][A-Z0-9_]*)\s*=\s*(['"`])(\/api\/[^'"`]*)\2/g;
+  const global = new Map();
+  const texts = files.map(file => readFileSync(file, 'utf8'));
+  texts.slice(0, pageFiles).forEach(text => { for (const [, name, , value] of text.matchAll(constant)) if (!global.has(name)) global.set(name, value); });
+  texts.forEach((text, index) => {
+    if (index < pageFiles) {
+      const own = new Map([...text.matchAll(constant)].map(([, name, , value]) => [name, value]));
+      text = text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => own.get(name) ?? global.get(name) ?? all).replace(/\$\{[^}]*\}/g, '12');
+    }
+    for (const [, path] of text.matchAll(/['"`](\/api\/[^'"`\s?#]*)/g)) {
+      corpus.add(path);
+      if (path.endsWith('/')) corpus.add(path + '12');
+    }
+  });
+  return corpus;
+}
 
 test('every access to storage is inside try/catch', () => {
   const text = source('../src/auth/sessionProof.ts');
