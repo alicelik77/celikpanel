@@ -9787,3 +9787,73 @@ until the backup reports ready.
   `TestSigninProofSessionAnswersAreThePanelsOwn` and the others) and
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run. **No P0 item is closed.**
+
+### Branch security/c1-dbtools-activity (security lane A2, slice C1: the idle setting holds against an open tool window; the tools' door says what happened; no schema change; constitution 1 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes an access gate: which request on the tools'
+  door counts as use of the panel session (the idle setting is part of the
+  admission), adds two paths of the door's own on port 1924 and changes what
+  the door forwards (a tag in the tools' documents, a body limit).
+- **Contract.** `admitSessionCookie` (`cmd/panel/middleware.go`) records no
+  use on the tools' door by itself any more: `toolsDoorUse` only prepares
+  the record, and the door writes it (`recordToolsDoorUse`) once every
+  check, the admission's and its own, passed; on the panel's port nothing
+  changed (`panelDoor`, the existing tests unchanged). Use on the tools'
+  door is only a navigation the person started (`dbToolsRequestIsUse`:
+  `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`) and the door's own
+  report `POST /.celikpanel/activity` (`dbtool_activity.go`), which passes
+  the same admission as a tool request (`admitDBToolsSession`, shared) plus
+  a present `Sec-Fetch-Site: same-origin`, is limited per tools session and
+  answers 204. `GET /.celikpanel/activity.js` is a constant embedded file
+  that reads no cookie. The door adds one constant tag to a tool's 200
+  `text/html` document (not encoded, at most 4 MiB, a `</head>` it can place
+  outside scripts, styles and comments) and asks for documents with
+  `Accept-Encoding: identity`; every other answer passes byte for byte. A
+  tools session's end is recorded with its cause in memory (2000 entries,
+  24 hours; `dbtool_ended.go`); the tools cookie begins with a non-secret
+  name of the panel process. Every removal of a tool (the three callers of
+  `Agent.UninstallService`) marks it being removed first
+  (`dbtool_removal.go`). A request body above 1 MiB is refused with the
+  door's page before anything is forwarded (`dbtool_upload.go`). The status
+  carries `opening` and `not_let_in` for every role; the firewall step's
+  retry is one minute.
+- **What it does.** An open tool window no longer keeps the panel sign-in
+  alive against the idle setting; the person's clicks, keys, wheel and
+  touches in it do, at most once a minute. A closed window says the one
+  cause; a tool being removed, a file above the limit and the first
+  minutes after a start are said by the panel, not by nginx's bare pages or
+  by two causes that are not true.
+- **What it does not do.** A script on a tool's page can still send the
+  report and keep its own person's sessions alive while the window is open;
+  a website on the panel's host name with both cookies, from the person's
+  own network address, can too (as it can reach the open tool). A browser
+  without fetch metadata is signed out after the idle setting while it
+  works in a tool. The tools' local server, its 1 MiB and its time limits
+  and its loopback address are unchanged (the Agent's slice). One tool at a
+  time in a browser stays.
+- **Schema / version transition.** None. Nothing is written but
+  `sessions.last_seen_at` for the two kinds of use; the cause record, the
+  removal mark and the limits live in memory.
+- **Recovery.** An update that returns before the new panel starts leaves
+  nothing of this slice. If alpha.154 runs again: its door counts every tool
+  `POST` as use again (the known limit returns), answers
+  `/.celikpanel/activity.js` and `/.celikpanel/activity` with its own page,
+  so a tag in a page left open does nothing, and treats this release's
+  tools cookies as unknown (the person opens the tool again); nothing stored
+  needs undoing.
+- **Evidence.** `cmd/panel/dbtool_activity_test.go`
+  (`TestDBToolsUseIsOnlyThePersonsNavigation`,
+  `TestDBToolsActivityReportIsTheOnlyOtherUse`,
+  `TestDBToolsActivityScriptIsTheDoorsConstantFile`,
+  `TestDBToolsActivityPathsAreNotThePanels`,
+  `TestDBToolsDoorAddsItsTagOnlyToToolDocuments`,
+  `TestDBToolsAsksOnlyDocumentsUnencoded`,
+  `TestDBToolsHeadEndFollowsTheTokenizer`,
+  `TestDBToolsActivityTagIsAConstant`,
+  `TestDBToolsPoliciesLetTheSameOriginScriptRun`),
+  `dbtool_ended_test.go`, `dbtool_removal_test.go`, `dbtool_upload_test.go`,
+  `dbtool_opening_test.go`, the updated
+  `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
+  `web/tests/dbtools-activity-c1.test.mjs`,
+  `web/tests/dbtools-door-c1.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run. **No P0 item is closed.**

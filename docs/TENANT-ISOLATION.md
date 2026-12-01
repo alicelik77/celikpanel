@@ -829,23 +829,11 @@ and a tool's content sat on the panel's origin.
   session the tools session was made for, the client address of the
   redemption (IPv6 by /64), and passes the full admission again: a revoked,
   idle, suspended, unlicensed or refused session, an ended "Log in as" or a
-  removed tool closes the tool at the next request. Only tool use the person
-  made counts as use of the panel session: sending a form or a query (a
-  `POST` or another unsafe method) and opening a page of the tool as a
-  navigation the person made (`Sec-Fetch-Mode: navigate` with
-  `Sec-Fetch-User: ?1`, which a browser sends only for a navigation the
-  person started, in a window or a frame). Everything else is admitted but
-  does not move the idle clock: a background read (`GET`) of a tool's page.
-  This rule does not make the idle setting hold against an open phpMyAdmin
-  window. phpMyAdmin sends `POST` requests of its own for every page it
-  shows (its navigation tree, its configuration) and for pages set to
-  refresh by themselves (the process list's auto refresh), and each counts
-  as use: in the lab check of alpha.153 (1 December 2026) every click on an
-  ordinary phpMyAdmin link moved the session's last use, and a phpMyAdmin
-  window left on auto refresh kept a panel session alive past the idle
-  setting. The panel does not tell a person's request from the tool's own;
-  a tool's window ends 24 hours after it was opened. A click in phpPgAdmin
-  opens its page in the tool's frame as a navigation and counts. From
+  removed tool closes the tool at the next request. Which tool request is
+  use of the panel session is said in the slice C1 section below: until
+  C1 every `POST` of a tool counted, and an open phpMyAdmin window kept a
+  panel session alive past the idle setting (lab of alpha.153, 1 December
+  2026). From
   another origin of the same site (a sibling
   host name, another port of this one) only a top-level navigation is
   taken; a path that path cleaning would change, or that carries an encoded
@@ -908,8 +896,8 @@ and a tool's content sat on the panel's origin.
 first finds it applied); the existing `monitoring_alerts` rows and alert
 mail of the door's Problems now kinds (`dbtools_port_*`,
 `dbtools_firewall`); and `sessions.last_seen_at` when a tool request is use
-of the panel session as defined above. Passes, tools sessions and the
-tools' cookie jars live in memory only.
+of the panel session as defined in the slice C1 section below. Passes,
+tools sessions and the tools' cookie jars live in memory only.
 
 **A Node.js site on port 1924.** The panel assigns Node.js sites ports
 from 3001 upwards (3001 to 3999), never 1924, and since the security release of 20 November 2026
@@ -946,9 +934,9 @@ on that port, and Try again opens the tools.
   tools cookie). What such a service can still do with both cookies, from
   the person's own network address and only while a tool is open there (the
   tools session ends with the panel session, when it is unused for the
-  panel's idle time, or after 24 hours), is reuse that tool's sign-in; a
-  request it makes there that changes something also counts as use of the
-  panel session.
+  panel's idle time, or after 24 hours), is reuse that tool's sign-in; and
+  by sending the door's activity report there itself (slice C1, below) it
+  can keep that panel session from going idle while it repeats it.
 - Closed by this slice's fix round: a tool's own cookies never reach the
   browser, so such a site can no longer read a live tool sign-in and replay
   it to the tools' local server, nor plant a tool session of its own (from
@@ -961,7 +949,8 @@ on that port, and Try again opens the tools.
   alpha.152: the tools' sign-in pages, the packages' own files and their
   PHP under the tools' own accounts; it signs in only with database
   credentials it already holds. Uploads through phpMyAdmin stay limited to
-  1 MiB (the card sends larger imports to the panel's own Import).
+  1 MiB (the card sends larger imports to the panel's own Import; since
+  slice C1 the door answers a larger request with its own page).
 - A page on another origin of the same site can still send the person, as a
   top-level navigation (a link, a form's GET, a window it opens), to an
   address of an open tool; it cannot read the answer, and what such a
@@ -969,7 +958,119 @@ on that port, and Try again opens the tools.
 - A browser that sends no `Sec-Fetch-*` headers at all (an old or unusual
   one) can still use the tools: the door admits a request without fetch
   metadata, so its same-site requests from another origin are not told
-  apart from its own, and only its unsafe requests (a form, a query) count
-  as use of the panel session - it cannot mark a navigation as the person's.
+  apart from its own, and since slice C1 nothing it sends counts as use of
+  the panel session on the tools' door (it cannot mark a navigation as the
+  person's, and the activity report needs `Sec-Fetch-Site: same-origin`): it
+  is signed out after the idle setting while it works in a tool.
 - Passes and tools sessions live in memory only: a panel restart ends them,
   and the person opens the tool again.
+
+## The idle setting holds against an open tool window; the door says what happened (security lane A2, slice C1, 1 December 2026)
+
+**Idle.** Using a tool counts as using the panel: a click, a key or a scroll
+in the tool's window keeps your panel sign-in, at most once a minute. A tool
+page that refreshes or checks by itself does not, so a tool window left open
+ends with the panel's idle setting.
+
+In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
+
+- No request a tool sends counts as use by itself, whatever its method
+  (phpMyAdmin sends `POST` requests by itself after every page, as a
+  keep-alive and on auto refresh). Use on the tools' door is only a
+  navigation the person started (`Sec-Fetch-Mode: navigate` with
+  `Sec-Fetch-User: ?1`, in a window or a frame) and the door's own activity
+  report, `POST /.celikpanel/activity`. A use moves the panel session's last
+  use and the tools session's only once every check of the request passed;
+  a refused request writes nothing.
+- The report is sent by one small script of the door's own,
+  `/.celikpanel/activity.js`, after the person's own pointer, key, wheel or
+  touch event in a tool's page (an event a page's script makes is not
+  counted), at most once a minute, as the panel's own pages do. It never
+  throws into the tool's page and touches nothing of it. The door adds it to
+  the tools' pages as one constant tag before the first `</head>` (outside
+  scripts, styles and comments) of a 200 `text/html` answer to a document,
+  frame or iframe request that is not encoded and at most 4 MiB; it asks the
+  tool for such documents with `Accept-Encoding: identity`. Every other
+  answer passes byte for byte. The tools' own policies let the same-origin
+  file run (phpMyAdmin 5.2.1 and 5.2.2: `script-src 'self' 'unsafe-inline'
+  'unsafe-eval'`; phpPgAdmin 7.14.7 sends none; the door's own
+  `default-src 'self' ...`).
+- Both paths exist only on port 1924 and are answered by the door, never by
+  a tool. The script holds no secret, reads no cookie and is the same for
+  everybody (so it never tells whether a tools session exists); it answers
+  only under the panel's host name and never to another site. The report
+  must say it comes from the tools' own origin (`Sec-Fetch-Site:
+  same-origin`, present), passes the same admission as a tool request (one
+  tools cookie and one panel cookie of that session, the client address,
+  the full admission of the panel session), is limited to 10 a minute per
+  tools session and answers 204 without a body.
+- Someone who only reads with their eyes for longer than the idle setting is
+  signed out, as on the panel's own pages.
+
+What a script on a tool's page (a flaw in a tool) can still do: send the
+report itself, and so keep its own person's panel and tools sessions alive
+while that window is open; it can already act as that person inside the
+tool. It cannot make a navigation with the user mark without a real user
+gesture. A website on the panel's host name cannot make a browser send the
+report (its requests are same-site, the report needs same-origin); with both
+cookies, from the person's own network address, it can send it from a server
+and keep those sessions alive, as it can reach the open tool there (the
+residual of slice B1, above).
+
+**The window says the one cause** (`dbtool_ended.go`; it said "idle, the
+panel restarted, or another sign-in" at once). Every place that ends a tools
+session records why: the person signed out, "Log in as" (the operator's own
+windows), Return (the windows opened inside the account left), idle (with
+the idle setting's minutes), a newer window pushing the longest unused one
+out, the tool being removed or no longer installed, the panel sign-in ended
+otherwise (password or two-step change, revoked, its 24-hour end). A window
+of another sign-in says so. A restart cannot be remembered in memory, so the
+tools cookie begins with a non-secret name of the panel process that gave it:
+a cookie of another process says "the panel was restarted". The record keeps
+at most 2000 causes for 24 hours and is read by the hash of the whole
+cookie, so only its holder learns the cause; a planted or made-up cookie
+learns "not known".
+
+**A tool being removed** (`dbtool_removal.go`). From the moment its removal
+starts - the Components page's Remove, a removal together with another
+component (PostgreSQL takes phpPgAdmin), the security emergency's removal;
+these are the panel's only removals of a component - its windows show the
+door's page (409), no pass is made and none is redeemed; once removed the
+door knows it at once, and a failed removal lets the tool open again.
+
+**A file above what the tools take** (`dbtool_upload.go`). The tools' local
+web server takes request bodies up to nginx's default of 1 MiB. Above it the
+door answers with its own page (413) that names the limit and the panel's
+own Import; a request of unknown length is cut at the limit, so nothing
+beyond it reaches the tool.
+
+**The first minutes after a start.** Every role's tools status says
+`opening` while the step that lets 1924 into CelikPanel's firewall has not
+ended and the firewall does not let it in yet (read at most once a minute):
+a customer's or a reseller's card then says that the panel opens the port by
+itself within minutes. After the step ended without letting it in, the
+status says `not_let_in` and their card says that the administrator lets it
+in from Problems now; the administrator's own firewall line is unchanged.
+The step tries again after one minute (it was five); its first wait of three
+minutes stays.
+
+**One tool at a time** in a browser stays: the browser holds one tools
+cookie, so opening one tool closes the other's window (this also keeps a
+flaw in one tool from using the other tool's open sign-in). The card says so
+beside the Open buttons and the door's page says what happened.
+
+**phpPgAdmin's list of databases.** phpPgAdmin shows every database user the
+names and owners of all databases on the server, because PostgreSQL shows
+that list to every user; hiding it in phpPgAdmin would hide nothing. A user
+sees the size of, and can open, only the databases it may connect to.
+
+**What is written.** Nothing new: no schema step, no settings row.
+`sessions.last_seen_at` only for the two kinds of use above. The record of
+causes, the removal mark and the limits live in the panel's memory.
+
+**What stays.** A browser that sends no fetch metadata is signed out after
+the idle setting while it works in a tool (above). A tool's document larger
+than 4 MiB, an encoded one or one whose `</head>` the door cannot place with
+certainty gets no script: that window counts less, never more. The tools'
+local server, its 1 MiB and its 60-second limits are unchanged until the
+Agent's slice.
