@@ -33,6 +33,10 @@ interface DoorStatus {
     cause?: string;
     site?: string;
     firewall?: string;
+    // Slice C1, every role: CelikPanel's firewall lets 1924 in by itself within minutes of the panel's start
+    // (opening), or that step ended without letting it in (not_let_in).
+    opening?: boolean;
+    not_let_in?: boolean;
 }
 
 function decodeStatus(raw: unknown): DoorStatus {
@@ -43,6 +47,8 @@ function decodeStatus(raw: unknown): DoorStatus {
         cause: typeof body.cause === 'string' ? body.cause : undefined,
         site: typeof body.site === 'string' ? body.site : undefined,
         firewall: typeof body.firewall === 'string' ? body.firewall : undefined,
+        opening: body.opening === true,
+        not_let_in: body.not_let_in === true,
     };
 }
 
@@ -221,16 +227,21 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     );
 
     // Beside the Open buttons: a port that does not answer names both causes the check cannot tell apart, and the
-    // tools' address to open once for the certificate.
+    // tools' address to open once for the certificate. Slice C1: when the panel knows the cause - its own firewall
+    // lets 1924 in by itself in the first minutes after a start, or that step ended without letting it in - a
+    // customer or a reseller reads that cause instead (the administrator's own firewall line above says it).
+    const knownCause = !isAdmin && check && check !== 'checking' && check.kind === 'no_answer'
+        ? (door?.opening ? say('dbtd.check.opening') : door?.not_let_in ? say('dbtd.check.notLetIn') : null)
+        : null;
     const checkLine = check && (
         <div className="mt-2 text-xs text-fg" role="status" data-dbtools-check={check === 'checking' ? 'checking' : check.kind}>
             <p>
                 {check === 'checking' ? say('dbtd.checking')
                     : check.kind === 'answers' ? say('dbtd.check.answers')
-                        : check.kind === 'no_answer' ? say('dbtd.check.noAnswer')
+                        : check.kind === 'no_answer' ? (knownCause ?? say('dbtd.check.noAnswer'))
                             : check.why === 'not_https' ? say('dbtd.check.notHttps') : say('dbtd.check.blocked')}
             </p>
-            {check !== 'checking' && check.kind === 'no_answer' && (
+            {check !== 'checking' && check.kind === 'no_answer' && !knownCause && (
                 <a href={`${address}/`} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline underline-offset-2 max-sm:min-h-11"
                     data-dbtools-cert-link="">
                     {say('dbtd.check.certLink', { address })}

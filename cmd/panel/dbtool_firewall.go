@@ -56,10 +56,13 @@ import (
 
 var (
 	dbToolsFirewallFirstWait = 3 * time.Minute
-	dbToolsFirewallRetry     = 5 * time.Minute
-	dbToolsFirewallAttempts  = 12
-	dbToolsFirewallSleep     = time.Sleep
-	dbToolsFirewallNow       = time.Now
+	// Slice C1: an attempt that could not run (a busy server, the Agent not
+	// answering) is tried again after one minute, no longer five, so the
+	// tools open sooner after a start; 60 attempts keep the step's hour.
+	dbToolsFirewallRetry    = time.Minute
+	dbToolsFirewallAttempts = 60
+	dbToolsFirewallSleep    = time.Sleep
+	dbToolsFirewallNow      = time.Now
 
 	// dbToolsFirewallQuiet: no update just admitted, the Agent connected and
 	// the server's mutation readiness ready (database_remote_start.go).
@@ -142,6 +145,22 @@ type dbToolsFirewallState struct {
 	since      time.Time
 	observed   string
 	observedAt time.Time
+	// stepRunning: the step after the start has not ended (slice C1: the
+	// card's "opening" for every role, dbToolsStatus).
+	stepRunning bool
+}
+
+// setStepRunning keeps whether the step after the start is still running.
+func (f *dbToolsFirewallState) setStepRunning(running bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stepRunning = running
+}
+
+func (f *dbToolsFirewallState) running() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stepRunning
 }
 
 const (
@@ -215,7 +234,9 @@ func dbToolsFirewallStateOf(status transport.FirewallStatusResponse) string {
 // startDBToolsFirewallStep runs the step once after the start, in the
 // background. It never returns an error and never panics into the panel.
 func (p *Panel) startDBToolsFirewallStep(startedAt time.Time) {
+	p.dbTools.firewall.setStepRunning(true)
 	go func() {
+		defer p.dbTools.firewall.setStepRunning(false)
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				log.Printf("[dbtools] the firewall step for port %d stopped (%v); it runs again at the next start", panellisten.DBToolsPort, recovered)

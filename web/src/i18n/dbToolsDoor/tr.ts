@@ -38,6 +38,8 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.checking': '1924 numaralı port bu tarayıcıdan denetleniyor…',
     'dbtd.check.answers': '1924 numaralı port bu tarayıcıdan yanıt veriyor.',
     'dbtd.check.noAnswer': 'Bu tarayıcı 1924 numaralı porta ulaşamıyor; bir araç şu anda açılmaz. Denetim iki nedeni birbirinden ayıramaz: sunucunun önündeki bir güvenlik duvarı (sağlayıcıda ya da kendi ağınızda) portu kapatıyor - sunucunun sahibi orada TCP 1924’ü içeri alır; ya da bu tarayıcı panelin bu porttaki sertifikasını henüz kabul etmedi - aşağıdaki araç adresini bir kez açın, sertifikayı panelde yaptığınız gibi kabul edin, sonra yeniden denetleyin.',
+    'dbtd.check.opening': 'Veritabanı araçlarına panel başladıktan birkaç dakika sonra ulaşılır: CelikPanel’in güvenlik duvarı o zaman portlarını kendiliğinden içeri alır. Kimsenin bir şey yapması gerekmiyor; birkaç dakika sonra Aç’a yeniden basın.',
+    'dbtd.check.notLetIn': 'Veritabanı araçlarına henüz ulaşılamıyor: sunucunun güvenlik duvarı portlarını içeri almıyor. Sunucunun yöneticisi portu Şu anki sorunlar’dan içeri alır.',
     'dbtd.check.certLink': 'Sertifikasını kabul etmek için {address} adresini açın',
     'dbtd.off': 'Veritabanı araçları yalnız panelin kendisi HTTPS ile sunulduğunda açılır ve bu panel HTTPS olmadan çalışıyor. Sunucunun sahibi /etc/celikpanel/panel.env dosyasında CELIKPANEL_TLS=1 yazar ve paneli yeniden başlatır (sudo systemctl restart celikpanel-panel); sonra araçlar açılır.',
     'dbtd.check.notHttps': 'Panel HTTPS ile açılmadığı için bu tarayıcı 1924 numaralı portu denetleyemedi; yanıt verip vermediği bilinmiyor.',
