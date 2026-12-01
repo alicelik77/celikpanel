@@ -54,8 +54,10 @@ const budgets = {
   // slice S1) must be installed before the page's first request, so it is
   // boot-critical too: it adds 0.74 KiB gzip to a path that had 0.09 KiB left
   // (109.91 of 110). The gzip ceiling is raised by 1 KiB for it; the raw
-  // ceiling stays (357.02 of 361 KiB).
-  boot: { raw: 361 * 1024, gzip: 111 * 1024 },
+  // ceiling stays (357.02 of 361 KiB). Slice S2's first fix round (a proof
+  // removed from requests ends in its reason) needs 0.08 KiB more after
+  // the module was made smaller: 111.01 KiB measured, so 112 KiB gzip.
+  boot: { raw: 361 * 1024, gzip: 112 * 1024 },
   route: { raw: 280 * 1024, gzip: 80 * 1024 },
 }
 
