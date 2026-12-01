@@ -302,7 +302,8 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   a connection and for a while after (since alpha.153; before, a decision
   taken at such a moment called Postfix itself another program)
   (`cmd/agent/site_tasks_mail.go`). A process that ends while it is being
-  read is left out; one that cannot be read counts as another program.
+  read is left out; a listening socket left without any holder, and a
+  process that cannot be read, count as another program.
   With an owner's own entry or another program on those ports (an msmtpd,
   an stunnel to a smarthost, a program named `smtpd` that master did not
   start), or no submission service at all, the file has no

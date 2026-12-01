@@ -237,7 +237,8 @@ tablosuna asla girmez.
   hizmetinin `smtpd` süreci, bir bağlantıya hizmet ederken ve ardından bir süre ana sürecin dinleyen
   soketini tutar (alpha.153'ten beri; önceden böyle bir anda verilen karar Postfix'in kendisini başka
   bir program sayıyordu) (`cmd/agent/site_tasks_mail.go`). Okunurken sona eren bir süreç hesaba
-  katılmaz; okunamayan bir süreç başka bir program sayılır. Bu portlarda sahibin kendi kaydı ya da
+  katılmaz; onu tutan hiçbir süreç kalmamış dinleyen bir soket ve okunamayan bir süreç başka bir
+  program sayılır. Bu portlarda sahibin kendi kaydı ya da
   başka bir program (bir msmtpd, bir akıllı sunucuya giden stunnel, ana sürecin başlatmadığı `smtpd`
   adlı bir program) varsa ya da hiç gönderim hizmeti yoksa dosyada ayrık
   yoktur ve sitenin Genel Bakış kartı, sitelerin görevlerinin ve programlarının bu sunucu üzerinden

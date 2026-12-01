@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +40,9 @@ import (
 //     it while it serves a connection and for its idle time after (an
 //     msmtpd, an stunnel, another MTA, a program merely named smtpd whose
 //     parent is not that master, an orphan there is the owner's;
-//     postfixOwnHolder).
+//     postfixOwnHolder). A process that ends while it is being read is left
+//     out; a listening socket left without any holder, and a process that
+//     cannot be read, count as another program (submissionListeners).
 //
 // Otherwise the block keeps 465 and 587 closed to sites, and the screens say
 // that sites' tasks and programs cannot send mail through this server, and
@@ -89,8 +92,10 @@ type submissionHolding struct {
 // entered by the child after the exec) and passes it the service's
 // listening sockets, so a submission smtpd's parent is that master, and the
 // socket it holds is one master holds too - on Debian 13 and Ubuntu 24.04
-// alike (postfix@-.service starts master through postmulti/postfix-script;
-// master's own parent does not matter). Nothing weaker is accepted: a
+// alike (Debian 13: postfix.service, ExecStart=postfix debian-systemd-start;
+// Ubuntu 24.04: postfix@-.service through postmulti, mail_service_verify.go;
+// either way master's own parent does not matter). Nothing weaker is
+// accepted: a
 // process whose parent is not that master (an orphan after master went, a
 // program merely named smtpd, a child of a master that does not hold the
 // socket) stays the owner's, so a moment in which Postfix stops or
@@ -250,9 +255,10 @@ var submissionHolderStat = os.ReadFile
 // A holder that is gone by the time its stat is read (no /proc/<pid> any
 // more) holds nothing now and is left out: a Postfix smtpd ending between
 // the two reads neither counts as another program nor makes anything
-// Postfix's. A holder still there whose stat cannot be read is "unknown"
-// (the owner's). Listening sockets with no holder left are "unknown" too,
-// as before.
+// Postfix's. A holder still there whose stat cannot be read (or parsed) is
+// "unknown" (the owner's). Each listening socket left without any holder
+// in the scan is "unknown" too (the owner's), whatever the other sockets'
+// holders are.
 func submissionListeners() ([]submissionListener, error) {
 	inodes := map[string]bool{}
 	for _, table := range []string{"net/tcp", "net/tcp6"} {
@@ -324,8 +330,23 @@ func submissionListeners() ([]submissionListener, error) {
 			out = append(out, submissionListener{PID: pid, PPID: ppid, Comm: comm, Inode: inode})
 		}
 	}
-	if len(out) == 0 {
-		out = append(out, submissionListener{Comm: "unknown"})
+	// Review of #387: every listening socket left without a holder (its only
+	// holder ended between the reads, or its fd folder could not be read)
+	// is "unknown", also while other sockets have holders - a foreign
+	// listener restarting during the scan never ends in "ours".
+	covered := map[string]bool{}
+	for _, l := range out {
+		covered[l.Inode] = true
+	}
+	var orphaned []string
+	for inode := range inodes {
+		if !covered[inode] {
+			orphaned = append(orphaned, inode)
+		}
+	}
+	sort.Strings(orphaned)
+	for _, inode := range orphaned {
+		out = append(out, submissionListener{Comm: "unknown", Inode: inode})
 	}
 	return out, nil
 }

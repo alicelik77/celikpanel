@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,19 +28,26 @@ type submissionProcess struct {
 
 // fakeSubmissionProc writes net/tcp (587 on inode 4242, 465 on 4343, plus a
 // port 25 listener and an established 587 connection that do not count),
-// net/tcp6 (465 on inode 4545, a socket of its own for a foreign program)
-// and the processes, and points procRoot at it.
+// net/tcp6 (465 on inode 4545, listed only when a process holds it: a
+// listening socket without holder is "unknown") and the processes, and
+// points procRoot at it.
 func fakeSubmissionProc(t *testing.T, procs ...submissionProcess) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "proc")
+	tcp6 := "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+	for _, p := range procs {
+		if slices.Contains(p.sockets, "4545") {
+			tcp6 += "   0: 00000000000000000000000000000000:01D1 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4545 1 0000000000000000 100 0 0 10 0\n"
+			break
+		}
+	}
 	tcp := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n" +
 		"   0: 00000000:024B 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4242 1 0000000000000000 100 0 0 10 0\n" +
 		"   1: 00000000:01D1 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4343 1 0000000000000000 100 0 0 10 0\n" +
 		"   2: 00000000:0019 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 2525 1 0000000000000000 100 0 0 10 0\n" +
 		"   3: 0100007F:024B 0100007F:C350 01 00000000:00000000 00:00000000 00000000     0        0 7777 1 0000000000000000 20 4 30 10 -1\n"
 	writeTaskFile(t, filepath.Join(root, "net", "tcp"), tcp)
-	writeTaskFile(t, filepath.Join(root, "net", "tcp6"), "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"+
-		"   0: 00000000000000000000000000000000:01D1 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4545 1 0000000000000000 100 0 0 10 0\n")
+	writeTaskFile(t, filepath.Join(root, "net", "tcp6"), tcp6)
 	for _, p := range procs {
 		dir := filepath.Join(root, fmt.Sprint(p.pid))
 		writeTaskFile(t, filepath.Join(dir, "stat"), fmt.Sprintf("%d (%s) S %d %d %d 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 100 1000 100\n", p.pid, p.comm, p.ppid, p.pid, p.pid))
@@ -156,7 +164,8 @@ func TestSubmissionForeignHoldersStayTheOwners(t *testing.T) {
 // of its sockets and the read of its stat holds nothing any more and is left
 // out (on bf7af8985 it was named "" and made the exception "owner"); one
 // still there whose stat cannot be read is "unknown" (the owner's); when no
-// holder is left at all, "unknown" as before.
+// holder is left at all, "unknown" (TestSubmissionSocketWithoutHolderIsUnknown
+// for a socket without holder beside held ones).
 func TestSubmissionHolderGoneBetweenReads(t *testing.T) {
 	useOursPostconf(t)
 	root := fakeSubmissionProc(t, submissionTestMaster, submissionProcess{pid: 1300, ppid: 1200, comm: "smtpd", sockets: []string{"4242"}})
@@ -190,6 +199,80 @@ func TestSubmissionHolderGoneBetweenReads(t *testing.T) {
 	gone = map[string]bool{"1200": true, "1300": true}
 	if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why != "a program other than Postfix listens on 465 or 587 (unknown)" {
 		t.Fatalf("all holders gone: %s %q", state, why)
+	}
+}
+
+// TestSubmissionSocketWithoutHolderIsUnknown (review of #387): a listening
+// socket left without any holder in the scan is "unknown" (the owner's) also
+// while master's sockets keep their holders; on c76a16b08 it was dropped and
+// the answer was "ours".
+func TestSubmissionSocketWithoutHolderIsUnknown(t *testing.T) {
+	procs := []submissionProcess{submissionTestMaster,
+		{pid: 1300, ppid: 1200, comm: "smtpd", sockets: []string{"4242"}},
+		{pid: 1600, ppid: 1, comm: "stunnel4", sockets: []string{"4545"}}}
+	const unknown = "a program other than Postfix listens on 465 or 587 (unknown)"
+
+	// The foreign listener's only holder ends between the reads.
+	useOursPostconf(t)
+	root := fakeSubmissionProc(t, procs...)
+	submissionHolderStat = func(path string) ([]byte, error) {
+		if filepath.Base(filepath.Dir(path)) == "1600" {
+			if err := os.RemoveAll(filepath.Join(root, "1600")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return os.ReadFile(path)
+	}
+	if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why != unknown {
+		t.Errorf("foreign holder gone: %s %q", state, why)
+	}
+
+	// The foreign listener's fd folder cannot be read.
+	useOursPostconf(t)
+	submissionHolderStat = os.ReadFile
+	root = fakeSubmissionProc(t, procs...)
+	if err := os.RemoveAll(filepath.Join(root, "1600", "fd")); err != nil {
+		t.Fatal(err)
+	}
+	if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why != unknown {
+		t.Errorf("fd folder unreadable: %s %q", state, why)
+	}
+}
+
+// TestSubmissionHolderPins (review of #387): master and its child sharing a
+// tcp6 socket are ours; a stat that is there but cannot be parsed is
+// "unknown"; when master's own stat cannot be read, its children count as
+// another program.
+func TestSubmissionHolderPins(t *testing.T) {
+	const unknown = "a program other than Postfix listens on 465 or 587 (unknown)"
+	useOursPostconf(t)
+	fakeSubmissionProc(t, submissionProcess{pid: 1200, ppid: 1, comm: "master", sockets: []string{"4242", "4343", "4545"}},
+		submissionProcess{pid: 1300, ppid: 1200, comm: "smtpd", sockets: []string{"4545"}})
+	if state, why := siteSubmissionState(); state != transport.MailSubmissionOurs {
+		t.Fatalf("tcp6 child: %s %q", state, why)
+	}
+
+	useOursPostconf(t)
+	root := fakeSubmissionProc(t, submissionTestMaster, submissionProcess{pid: 1300, ppid: 1200, comm: "smtpd", sockets: []string{"4242"}})
+	writeTaskFile(t, filepath.Join(root, "1300", "stat"), "garbage\n")
+	if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why != unknown {
+		t.Fatalf("unparseable stat: %s %q", state, why)
+	}
+
+	useOursPostconf(t)
+	root = fakeSubmissionProc(t, submissionTestMaster, submissionProcess{pid: 1300, ppid: 1200, comm: "smtpd", sockets: []string{"4242"}})
+	if err := os.Remove(filepath.Join(root, "1200", "stat")); err != nil {
+		t.Fatal(err)
+	}
+	listeners, err := submissionListeners()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if foreign := foreignSubmissionListeners(listeners); len(foreign) != 2 || foreign[0] != "unknown" || foreign[1] != "smtpd" {
+		t.Fatalf("master's stat unreadable: foreign %q", foreign)
+	}
+	if state, why := siteSubmissionState(); state != transport.MailSubmissionOwner || why != unknown {
+		t.Fatalf("master's stat unreadable: %s %q", state, why)
 	}
 }
 
