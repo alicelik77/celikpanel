@@ -38,7 +38,13 @@ import (
 //     past, an empty value) deletes it from the jar; Path is honoured as RFC
 //     6265 gives it (default path, path-match, one cookie per name and
 //     path); Domain, Secure, SameSite and HttpOnly are not needed (the jar
-//     is one host and one tool) and are ignored;
+//     is one host and one tool) and are ignored: a Secure cookie goes to the
+//     tool over the loopback's plain HTTP, as the tool was told the request
+//     is HTTPS (X-Forwarded-Proto) and the browser's leg is HTTPS only;
+//   - a name is kept whatever prefix it carries ("__Secure-", "__Host-":
+//     Debian 13's phpMyAdmin 5.2.2 uses "__Secure-" over HTTPS; fix round
+//     3); only a name of the panel's own cookies is never kept
+//     (panelReservedCookieName);
 //   - bounded: dbToolsJarCookiesMax cookies and dbToolsJarBytesMax bytes per
 //     jar (the oldest cookie of the jar goes first), a cookie above
 //     dbToolsJarCookieBytesMax is not kept, dbToolsJarsPerAccountMax jars per

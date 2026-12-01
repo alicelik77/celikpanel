@@ -25,18 +25,18 @@ import (
 // November 2026): towards the tool the proxy removes the panel's sign-in
 // cookies under every name they have had (the "Log in as" cookie holds the
 // administrator's own session), the tools' own cookie and the Authorization
-// header; from the tool it drops any cookie a tool tries to set under the
-// panel's names or with the __Host- or __Secure- prefixes, which a response
-// could otherwise use to overwrite the panel's sign-in or the tools session,
-// and any cookie without a name (a browser keeps "=celikpanel_session=x" as a
-// nameless cookie and sends it back as "celikpanel_session=x"), and
-// Clear-Site-Data, with which a tool could sign the person out of the panel.
+// header; from the tool it removes Clear-Site-Data, with which a tool could
+// sign the person out of the panel, and (before B1) dropped every cookie a
+// tool tried to set under the panel's names, with the __Host- or __Secure-
+// prefixes or without a name.
 // Every X-CelikPanel-* header is removed both ways (security lane A2, S1: the
 // page's sign-in proof never reaches a tool, and a tool can never hand the
 // page one). Since B1's fix round (point 2) no cookie crosses the door at all:
 // the browser's Cookie header is dropped whole, every Set-Cookie of a tool is
-// taken into the panel's jar of that panel session and tool (dbtool_jar.go),
-// and the tool receives only the jar's cookies. B1 adds: towards the tool the client's X-Forwarded-* and
+// taken into the panel's jar of that panel session and tool (dbtool_jar.go;
+// whatever prefix its name carries, only a panel name is never kept:
+// panelReservedCookieName), and the tool receives only the jar's cookies.
+// B1 adds: towards the tool the client's X-Forwarded-* and
 // Forwarded are removed, X-Forwarded-Proto is https (phpMyAdmin's HTTPS
 // detection reads it) and the proxy sets one X-Forwarded-For with the real
 // address; from the tool Service-Worker-Allowed is removed. Informational
@@ -222,11 +222,30 @@ func takeToolSetCookies(header http.Header) []*http.Cookie {
 	return (&http.Response{Header: http.Header{"Set-Cookie": values}}).Cookies()
 }
 
-// panelReservedCookieName: a name the panel's own cookies use ("celikpanel",
-// "__Host-", "__Secure-", without regard to case); the jar never keeps one.
+// panelReservedCookieName: a name of the panel's own cookies - one that
+// begins with "celikpanel", also behind a "__Host-" or "__Secure-" prefix,
+// without regard to case; the jar never keeps one. The refusal is kept
+// although a jar's cookie goes back only to the same tool, because neither
+// tool sets such a name (phpMyAdmin 5.2.1 and 5.2.2, phpPgAdmin 7.14.7), so
+// it costs no tool anything and the jar never holds a value under the name
+// of the panel's own sign-in.
+//
+// Any other name is kept whatever prefix it carries (fix round 3, 1
+// December 2026): the "__Host-"/"__Secure-" refusal dates from when a tool's
+// cookies still reached the browser; since fix round 1 they stay in the jar
+// and reach only the tool, so the prefix protects nothing there, and Debian
+// 13's phpMyAdmin 5.2.2 names its cookies "__Secure-phpMyAdmin_https",
+// "__Secure-pma_lang_https", ... over HTTPS (Config::getCookieName):
+// refusing them dropped its session and nobody could sign in (lab label 182,
+// 30 November 2026).
 func panelReservedCookieName(name string) bool {
 	lower := strings.ToLower(name)
-	return strings.HasPrefix(lower, "celikpanel") || strings.HasPrefix(lower, "__host-") || strings.HasPrefix(lower, "__secure-")
+	if rest, found := strings.CutPrefix(lower, "__host-"); found {
+		lower = rest
+	} else if rest, found := strings.CutPrefix(lower, "__secure-"); found {
+		lower = rest
+	}
+	return strings.HasPrefix(lower, "celikpanel")
 }
 
 // dbToolPanelOriginRedirect answers /dbtool and /dbtool/… on the panel's own
