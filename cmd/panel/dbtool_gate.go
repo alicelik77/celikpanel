@@ -1179,9 +1179,11 @@ var dbToolsWords = map[dbToolsReason][2]string{
 		"This browser now reaches the server from another network address than when the tool was opened, so the tool's sign-in was not used. Open the tool again from the panel.",
 		"Bu tarayıcı sunucuya artık araç açıldığındakinden başka bir ağ adresinden ulaşıyor; aracın girişi kullanılmadı. Aracı panelden yeniden açın.",
 	},
+	// Slice C1: one tool at a time in a browser (the one tools cookie), said
+	// as what happened (design addendum Point 5 (c)).
 	dbToolsReasonOtherTool: {
-		"This window was opened for the other database tool. Open this tool from the panel: Databases, Open.",
-		"Bu pencere öteki veritabanı aracı için açıldı. Bu aracı panelden açın: Veritabanları, Aç.",
+		"This window was closed because the other database tool was opened in this browser; one tool at a time is open in a browser. Open this tool again from the panel: Databases, Open.",
+		"Bu tarayıcıda öteki veritabanı aracı açıldığı için bu pencere kapatıldı; bir tarayıcıda aynı anda tek araç açık olur. Bu aracı panelden yeniden açın: Veritabanları, Aç.",
 	},
 	dbToolsReasonLicence: {
 		"The panel's licence is not active, so the database tools are closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the tool again.",

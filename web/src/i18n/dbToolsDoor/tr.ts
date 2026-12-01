@@ -4,6 +4,7 @@ import type { DbToolsDoorKey } from './en';
 
 export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.opening': '{name} açılıyor…',
+    'dbtd.oneAtATime': 'Bir tarayıcıda aynı anda tek araç açık olur: phpMyAdmin’i açmak açık bir phpPgAdmin penceresini kapatır, tersi de öyle.',
     'dbtd.where': 'Araçlar kendi pencerelerinde, {address} adresinde açılır.',
     'dbtd.import': '1 MB’tan büyük dosyalar: bu sayfada veritabanının panelin kendi İçe aktar düğmesini kullanın; araçlar 1 MB’a kadar dosya alır.',
     'dbtd.blocked': 'Tarayıcı panelin yeni pencere açmasına izin vermedi. {name} aracını bir dakika içinde bu bağlantıyla açın:',

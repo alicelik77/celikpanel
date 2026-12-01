@@ -105,6 +105,8 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     const relevant = tools.filter((tl) => engines.has(tl.engine));
     if (relevant.length === 0) return null;
     const anyInstalled = relevant.some((tl) => installed.has(tl.id));
+    // Slice C1: one tools cookie per browser, so opening one tool closes the other's window; said before Open is pressed.
+    const bothInstalled = relevant.length === 2 && relevant.every((tl) => installed.has(tl.id));
     const held = door?.state === 'conflict';
     const address = `https://${window.location.hostname}:${DB_TOOLS_PORT}`;
 
@@ -301,6 +303,7 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                     ),
                 )}
             </div>
+            {bothInstalled && <p className="mt-2 text-xs text-fg-muted" data-dbtools-one-at-a-time="">{say('dbtd.oneAtATime')}</p>}
             {anyInstalled && listening && checkLine}
             {anyInstalled && (
                 <div className="mt-3 space-y-1 text-xs text-fg-muted">
