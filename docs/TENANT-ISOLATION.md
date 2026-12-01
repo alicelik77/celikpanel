@@ -764,8 +764,14 @@ inside another account.
 request accepted without the proof (ending a session gains nothing), and
 planting or flooding cookies evicts the panel's cookie. While a database
 tool is open, reuse that tool's sign-in with the panel cookie and the tools
-cookie together, only from the person's own network address (above). A
-script running on the panel's own pages is not defended against.
+cookie together, only from the person's own network address (above). For
+one hour after a direct jump from a release before alpha.152 (only in the
+panel process whose own start wrote `auth.signin_proof_since`; see
+`docs/RESILIENCE-CONTRACT.md`), an administrator's session from before the
+update is carried: within that hour that administrator's cookie alone can
+do anything that administrator can, including creating lasting credentials
+(an API token, another administrator account). A script running on the
+panel's own pages is not defended against.
 
 **Who is affected.** A page of this release always sends the proof. A
 script that signs in with a password and then calls `/api/` with the cookie

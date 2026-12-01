@@ -645,8 +645,12 @@ bir hesabın içinde çalışmaz.
 **Hâlâ yapabildikleri.** Kişiyi oturumdan çıkarmak: çıkış, kanıtsız kabul edilen tek istektir (oturumu
 bitirmek bir kazanç sağlamaz); çerez yerleştirmek ya da taşırmak panelin çerezini düşürür. Bir
 veritabanı aracı açıkken panel çerezi ve araç çereziyle birlikte, yalnız kişinin kendi ağ adresinden, o
-aracın girişini yeniden kullanmak (yukarıda). Panelin kendi sayfalarında çalışan bir betiğe karşı
-koruma yoktur.
+aracın girişini yeniden kullanmak (yukarıda). alpha.152'den önceki bir sürümden doğrudan atlamadan
+sonraki bir saat boyunca (yalnız `auth.signin_proof_since` satırını kendi açılışında yazan panel
+sürecinde; bkz. `docs/RESILIENCE-CONTRACT.tr.md`) güncellemeden önceki bir yönetici oturumu taşınır:
+o saat içinde o yöneticinin çerezi tek başına, o yöneticinin yapabildiği her şeyi yapabilir; kalıcı
+giriş bilgileri oluşturmak da buna dahildir (bir API jetonu, başka bir yönetici hesabı). Panelin kendi
+sayfalarında çalışan bir betiğe karşı koruma yoktur.
 
 **Kimi etkiler.** Bu sürümün sayfası kanıtı her zaman gönderir. Parolayla girip sonra çerezle `/api/`
 çağıran bir betik, girişin yanıtından `X-CelikPanel-Session-Proof` başlığını okumalı ve her istekle
@@ -772,8 +776,8 @@ dinlemelidir ve Tekrar dene araçları açar.
   kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64) yanıt verir ve orada kapı
   böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Giriş
   kanıtı zorunlu olduğundan beri (dilim S2, aşağıda) yalnız panel çerezi panelde hiçbir şey yapamaz ve
-  geçiş alamaz; 1924 numaralı portta da hiçbir şey açmaz (kullanım bir geçiş, araç isteği araç
-  çerezini ister). Böyle bir hizmetin iki çerezle hâlâ yapabileceği, yalnız kişinin kendi ağ
+  geçiş alamaz; 1924 numaralı portta da hiçbir şey açmaz (orada girmek için bir geçiş, bir araç
+  isteği için de araç çerezi gerekir). Böyle bir hizmetin iki çerezle hâlâ yapabileceği, yalnız kişinin kendi ağ
   adresinden ve yalnız orada bir araç açıkken (araç oturumu panel oturumuyla, panelin boşta kalma
   süresi boyunca kullanılmayınca ya da 24 saat sonra biter), o aracın girişini yeniden kullanmaktır;
   orada bir şeyi değiştiren isteği panel oturumunun kullanımı da sayılır.
