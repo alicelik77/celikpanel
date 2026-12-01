@@ -9803,7 +9803,10 @@ until the backup reports ready.
   door is only a navigation the person started (`dbToolsRequestIsUse`:
   `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`) and the door's own
   report `POST /.celikpanel/activity` (`dbtool_activity.go`), which passes
-  the same admission as a tool request (`admitDBToolsSession`, shared) plus
+  the same admission as a tool request (`admitDBToolsSession`, shared; it
+  checks the client address right after the host name, before the
+  session's tool, life and idle time: a request from another address gets
+  only the address words and changes nothing) plus
   a present `Sec-Fetch-Site: same-origin`, is limited per tools session
   (asked only after the tools session, its address and its panel cookie
   matched) and answers 204. `GET /.celikpanel/activity.js` is a constant
@@ -9812,7 +9815,9 @@ until the backup reports ready.
   finds within the first 256 KiB, on the document's own bytes as the HTML
   standard's tokenizer reads them (none where it is not sure); it holds only
   that part, streams the rest untouched, reads at most 32 documents at once
-  (the next passes untouched), and asks for documents with
+  and 4 for one client address (the next passes untouched), finds the place
+  with work linear in the document's length, adds no tag to a download
+  (`Content-Disposition` other than inline), and asks for documents with
   `Accept-Encoding: identity`; every other answer passes byte for byte. A
   tools session's end is recorded with its cause in memory (2000 entries,
   24 hours, told only to the address the session was bound to, of which it
@@ -9833,8 +9838,9 @@ until the backup reports ready.
   cause; a tool being removed, a file above what the tools' server takes and
   the first minutes after a start are said by the panel, not by nginx's bare
   pages or by two causes that are not true. A tool's page that gets no tag
-  (its head not within 256 KiB, the scanner not sure, 32 documents being
-  read, an encoded or non-HTML answer) counts less, never more.
+  (its head not within 256 KiB, the scanner not sure, 32 documents or 4 of
+  the same address being read, a download, an encoded or non-HTML answer)
+  counts less, never more.
 - **What it does not do.** A script on a tool's page can still send the
   report and keep its own person's sessions alive while the window is open;
   a website on the panel's host name with both cookies, from the person's
@@ -9867,9 +9873,16 @@ until the backup reports ready.
   `dbtool_activity_scan_test.go` (`TestDBToolsTagLandsOnTheDocumentsOwnBytes`,
   `TestDBToolsHeadScanNeverPanicsAndKeepsTheBytes`),
   `dbtool_activity_stream_test.go` (`TestDBToolsRewriteHoldsABoundedPart`,
-  `TestDBToolsRewritesInFlightAreLimited`), `dbtool_ended_test.go`,
+  `TestDBToolsRewritesInFlightAreLimited`,
+  `TestDBToolsRewritesShareIsPerClientAddress`),
+  `dbtool_activity_linear_test.go` (`TestDBToolsHeadScanIsLinear`),
+  `dbtool_activity_round2_test.go` (`TestDBToolsDownloadGetsNoTag`,
+  `TestDBToolsFirstPartIsNoLargerThanTheDeclaredLength`),
+  `dbtool_address_test.go` (`TestDBToolsAnotherAddressIsToldOnlyTheAddress`),
+  `dbtool_ended_test.go`,
   `dbtool_removal_test.go` (with `TestDBToolsRefusedRemovalClosesNoWindow`,
-  `TestDBToolsRemovalMarkOutlivesACancelledRequest`), `dbtool_upload_test.go`,
+  `TestDBToolsRemovalMarkOutlivesACancelledRequest`,
+  `TestDBToolsRefusedRemovalCallLeavesTrueWords`), `dbtool_upload_test.go`,
   `dbtool_opening_test.go`, the updated
   `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
   `web/tests/dbtools-activity-c1.test.mjs`,

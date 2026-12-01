@@ -988,9 +988,12 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
 - The report is sent by one small script of the door's own,
   `/.celikpanel/activity.js`, after the person's own pointer, key, wheel or
   touch event in a tool's page (an event a page's script makes is not
-  counted), at most once a minute, as the panel's own pages do; a report
-  that fails (no network, an answer other than 204) does not start that
-  minute, so the next event may report again after ten seconds. It never
+  counted), at most once a minute, as the panel's own pages do; after a
+  definite refusal (401, 403 or 409: the window's sign-in has ended, is not
+  this browser's or comes from another address, or the tool is being
+  removed) that page sends no more reports; a report that fails otherwise
+  (no network, another answer than 204) does not start that minute, so the
+  next event may report again after ten seconds. It never
   throws into the tool's page and touches nothing of it. The door adds it to
   the tools' pages as one constant tag before the first `</head>` of a 200
   `text/html` answer to a document, frame or iframe request that is not
@@ -1000,7 +1003,11 @@ In detail (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   states, styles, titles and the like, attribute values), and adds nothing
   where it is not sure. It reads only the document's first 256 KiB (the head
   of phpMyAdmin's pages is about 10 KiB) and streams the rest untouched, at
-  most 32 documents at once. Every other answer passes byte for byte. The
+  most 32 documents at once and at most 4 of them for one client address
+  (so a client that opens documents and does not read them holds only its
+  own share); finding that place costs at most a few times the bytes read,
+  whatever the document. A download (`Content-Disposition` other than
+  inline) gets no tag. Every other answer passes byte for byte. The
   tools' own policies let the same-origin
   file run (phpMyAdmin 5.2.1 and 5.2.2: `script-src 'self' 'unsafe-inline'
   'unsafe-eval'`; phpPgAdmin 7.14.7 sends none; the door's own
@@ -1046,10 +1053,14 @@ address the tools session was bound to (the record keeps a hash of that
 address), so only the cookie's holder there learns the cause. A planted,
 made-up or foreign cookie is shown "the panel was restarted" when it names
 another panel process (made-up or not), "another sign-in" when it is a live
-tools cookie of another sign-in sent from that session's own address (from
-any other address a live cookie is told only that the address is not the
-one it was opened from, as in slice B1), and "not known" otherwise, as is
-the cookie of an ended session sent from another address.
+tools cookie of another sign-in sent from that session's own address, and
+"not known" otherwise, as is the cookie of an ended session sent from
+another address. From any other address a live tools cookie, alone or with
+its panel cookie, for a tool or for the activity report, is told only that
+the address is not the one it was opened from: the door checks the address
+right after the host name, before the session's tool, life and idle time,
+so such a request learns none of them, ends no session, moves no clock and
+writes no record.
 
 **A tool being removed** (`dbtool_removal.go`). From the moment the Agent's
 removal call starts - the Components page's Remove, a removal together with
@@ -1104,8 +1115,12 @@ causes, the removal mark and the limits live in the panel's memory.
 the idle setting even while it works in a tool (above). A tool's page gets
 no script, and that window counts less, never more, when its head does not
 end within the first 256 KiB, when the door is not sure where the head ends
-(a script's double-escaped state, svg or math, plaintext, an element left
-open), when 32 documents are already being read, and when the answer is
-encoded or not HTML; the page itself then arrives byte for byte. The tools'
+(a script's double-escaped state, svg or math, plaintext, a select,
+frameset or template before the head's end, an element left open), when 32
+documents are already being read or 4 from the same client address, when
+the answer is a download (`Content-Disposition` other than inline), and
+when it is encoded or not HTML; the page itself then arrives byte for byte.
+After a definite refusal of its report (401, 403 or 409) a page sends no
+more reports, so that window counts no more either. The tools'
 local server, its body limit (nginx's) and its 60-second limit are
 unchanged until the Agent's slice.

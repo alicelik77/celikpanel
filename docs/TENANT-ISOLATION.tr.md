@@ -822,17 +822,21 @@ Ayrıntısı (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
   bir istek hiçbir şey yazmaz.
 - Bildirimi kapının kendi küçük betiği `/.celikpanel/activity.js`, kişinin bir araç sayfasındaki kendi
   işaretçi, tuş, tekerlek ya da dokunma olayından sonra (bir sayfa betiğinin ürettiği olay sayılmaz),
-  panelin kendi sayfalarında olduğu gibi dakikada en çok bir kez gönderir; başarısız olan bir bildirim
-  (ağ yok, 204'ten başka bir yanıt) o dakikayı başlatmaz, bu yüzden bir sonraki olay on saniye sonra
-  yeniden bildirebilir. Aracın sayfasına hiçbir zaman hata fırlatmaz ve onun hiçbir şeyine dokunmaz.
+  panelin kendi sayfalarında olduğu gibi dakikada en çok bir kez gönderir; kesin bir retten sonra
+  (401, 403 ya da 409: pencerenin girişi bitmiş, bu tarayıcının değil ya da başka bir adresten
+  geliyor, ya da araç kaldırılıyor) o sayfa bir daha bildirim göndermez; başka bir nedenle başarısız
+  olan bir bildirim (ağ yok, 204'ten başka bir yanıt) o dakikayı başlatmaz, bu yüzden bir sonraki olay
+  on saniye sonra yeniden bildirebilir. Aracın sayfasına hiçbir zaman hata fırlatmaz ve onun hiçbir şeyine dokunmaz.
   Kapı onu araçların sayfalarına tek bir sabit etiket olarak, bir belge, çerçeve ya da iç çerçeve
   isteğine verilen, kodlanmamış 200 `text/html` yanıtının ilk `</head>` etiketinden önce ekler; böyle
   belgeleri araçtan `Accept-Encoding: identity` ile ister. O yeri belgenin kendi baytları üzerinde,
   HTML standardının belirteç ayırıcısının okuduğu gibi bulur (yorumlar, kaçışlı durumlarıyla
   betikler, stiller, başlıklar ve benzerleri, öznitelik değerleri) ve emin olmadığı yere hiçbir şey
   eklemez. Belgenin yalnız ilk 256 KiB'ını okur (phpMyAdmin sayfalarının başlık bölümü yaklaşık
-  10 KiB'tır) ve kalanını dokunmadan akıtır; aynı anda en çok 32 belge. Başka her yanıt bayt bayt
-  aynen geçer. Araçların kendi kuralları aynı kökenden gelen dosyanın çalışmasına izin verir
+  10 KiB'tır) ve kalanını dokunmadan akıtır; aynı anda en çok 32 belge, bunların da en çok 4'ü bir
+  istemci adresinden (böylece belge açıp okumayan bir istemci yalnız kendi payını tutar); o yeri
+  bulmak, belge ne olursa olsun, okunan baytların en çok birkaç katına mal olur. Bir indirme (satır içi
+  olmayan bir `Content-Disposition`) etiket almaz. Başka her yanıt bayt bayt aynen geçer. Araçların kendi kuralları aynı kökenden gelen dosyanın çalışmasına izin verir
   (phpMyAdmin 5.2.1 ve 5.2.2: `script-src 'self' 'unsafe-inline' 'unsafe-eval'`; phpPgAdmin 7.14.7
   hiç göndermez; kapının kendi `default-src 'self' ...` kuralı).
 - İki yol da yalnız 1924 numaralı portta vardır ve onlara bir araç değil kapı yanıt verir. Betik
@@ -868,9 +872,13 @@ nedeni 24 saat tutar, bütün çerezin özetiyle okunur ve yalnız araç oturumu
 adresinden gelen bir isteğe söylenir (kayıt o adresin yalnız özetini tutar); böylece nedeni yalnız
 çerezin oradaki sahibi öğrenir. Yerleştirilmiş, uydurulmuş ya da başkasına ait bir çerez, başka bir
 panel sürecini adlandırıyorsa (uydurulmuş olsun olmasın) "panel yeniden başlatıldı", o oturumun kendi
-adresinden gönderilen başka bir girişin canlı araç çereziyse "başka bir giriş" (başka her adresten
-canlı bir çereze, dilim B1'deki gibi, yalnız adresin açıldığı adres olmadığı söylenir), aksi hâlde
+adresinden gönderilen başka bir girişin canlı araç çereziyse "başka bir giriş", aksi hâlde
 "bilinmiyor" görür; bitmiş bir oturumun başka bir adresten gönderilen çerezi de "bilinmiyor" görür.
+Başka her adresten gelen canlı bir araç çerezine - tek başına ya da panel çereziyle, bir araç için ya
+da etkinlik bildirimi için - yalnız adresin onun açıldığı adres olmadığı söylenir: kapı adresi ana
+makine adından hemen sonra, oturumun aracından, ömründen ve boşta kalma süresinden önce denetler; bu
+yüzden böyle bir istek bunların hiçbirini öğrenmez, hiçbir oturumu bitirmez, hiçbir saati ilerletmez ve
+hiçbir kayıt yazmaz.
 
 **Kaldırılan bir araç** (`dbtool_removal.go`). Agent'ın kaldırma çağrısı başladığı andan o çağrı
 bitene kadar - Bileşenler sayfasının Kaldır'ı, başka bir bileşenle birlikte kaldırma (PostgreSQL
@@ -915,6 +923,9 @@ yukarıdaki iki kullanım türü için. Neden kaydı, kaldırma işareti ve sın
 süresinden sonra çıkarılır (yukarıda). Bir araç sayfası şu durumlarda betiği almaz ve o pencere daha az
 sayılır, hiçbir zaman daha çok değil: başlık bölümü ilk 256 KiB içinde bitmiyorsa, kapı başlık
 bölümünün nerede bittiğinden emin değilse (bir betiğin çift kaçışlı durumu, svg ya da math,
-plaintext, açık bırakılmış bir öğe), aynı anda 32 belge okunuyorsa ve yanıt kodlanmışsa ya da HTML
-değilse; sayfanın kendisi o zaman bayt bayt gelir. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
+plaintext, başlık bölümü bitmeden bir select, frameset ya da template, açık bırakılmış bir öğe), aynı
+anda 32 belge ya da aynı istemci adresinden 4 belge okunuyorsa, yanıt bir indirmeyse (satır içi olmayan
+bir `Content-Disposition`) ve yanıt kodlanmışsa ya da HTML değilse; sayfanın kendisi o zaman bayt bayt
+gelir. Bildirimi kesin olarak reddedilen (401, 403 ya da 409) bir sayfa bir daha bildirim göndermez;
+o pencere de artık sayılmaz. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
 60 saniyelik sınırı Agent'ın dilimine kadar değişmez.
