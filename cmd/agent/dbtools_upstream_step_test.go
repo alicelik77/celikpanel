@@ -261,6 +261,10 @@ func TestDBToolsServerStepRefusalsPutBack(t *testing.T) {
 		if row.State != transport.SideDoorsDBToolsKeyBad || row.Path != key.path || len(host.written) != 0 || host.dumps != 0 {
 			t.Fatalf("no keyed write without a good key: %+v", row)
 		}
+		// First fix round, point 6: what is true now, for an earlier form.
+		if !strings.Contains(row.Detail, "does not ask for a key yet: the tools open through the panel as before") {
+			t.Fatalf("the line says the tools still open: %s", row.Detail)
+		}
 		assertNoKeyIn(t, row)
 	})
 	t.Run("no tools' file", func(t *testing.T) {
@@ -311,6 +315,9 @@ func TestDBToolsServerReadChangesNothing(t *testing.T) {
 	row := readDBToolsServerWith(host.ops(t, key))
 	if row.State != transport.SideDoorsDBToolsKeyBad || len(host.written) != 0 || host.reloads != 0 || host.dumps != 0 {
 		t.Fatalf("a bad key file is said; the read changes nothing: %+v", row)
+	}
+	if !strings.Contains(row.Detail, "asks for its key: the panel opens the tools only while it can still read that same key") {
+		t.Fatalf("the line says what is true for a keyed server: %s", row.Detail)
 	}
 	assertNoKeyIn(t, row)
 }

@@ -8,7 +8,7 @@ export const enDbToolsDoor = {
     'dbtd.opening': 'Opening {name}…',
     'dbtd.oneAtATime': 'One tool at a time in a browser: opening phpMyAdmin closes an open phpPgAdmin window, and the other way round.',
     'dbtd.where': 'The tools open in a window of their own, at {address}.',
-    'dbtd.import': 'Large files: use the panel’s own Import of the database on this page. The tools take only smaller files; phpMyAdmin’s Import page names its limit, and a file above what this server takes gets the tools’ own page that says so.',
+    'dbtd.import': 'Large files: use the panel’s own Import of the database on this page. The tools take only smaller files: phpMyAdmin’s Import page names its limit, and a larger file is refused with a message that says so.',
     'dbtd.blocked': 'The browser did not let the panel open a new window. Open {name} with this link within a minute:',
     'dbtd.blockedLink': 'Open {name}',
     'dbtd.linkOld': 'That link is more than a minute old. Press Open {name} again.',

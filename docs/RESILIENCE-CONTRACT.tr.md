@@ -9104,25 +9104,54 @@ bağlantıyı tutar.
   `nginx -T` (sahibin nedenleriyle bir ret hiçbir şeyi değiştirmez), güncel
   dosyaya dokunulmaz, değilse yazma, `nginx -t`, kesintisiz yeniden yükleme;
   önce yanıt veren araçlar anahtarla yanıt vermelidir; her ret önceki dosyayı
-  geri koyar. Sahibin dosyası asla yeniden yazılmaz; Şu anki sorunlar satırı
-  eklenecek satırları söyler, anahtarı asla. Kurma, kaldırma ve taşıma
-  dosyanın biçimini korur. Kapı (`cmd/panel/dbtool_upstream_key.go`)
-  anahtarı yalnız araçların sunucusu bir isteği onun için reddettikten sonra
-  okur, bellekte tutar, bir sonraki retten sonra yeniden okur ve gövdesiz bir
-  isteği bir kez daha gönderir; başka her ret kapının kendi sayfasını alır;
-  her `X-CelikPanel-*` başlığı iki yönde de kaldırılır.
+  geri koyar. Anahtarlı biçim önceki 0644 bir dosyanın üzerine de tam 0600
+  ve root'un olarak yayımlanır (yazıcının `ForceMode` seçeneği; geçici
+  dosyası ilk baytından itibaren bu kiptedir) ve geri okunur; öyle olmayan
+  bir dosya nginx onu okumadan geri konur, geri konan anahtarlı biçim de
+  0600 olur (ilk düzeltme turu, 1. madde). Sahibin dosyası asla yeniden
+  yazılmaz; Şu anki sorunlar satırı eklenecek satırları tam olarak söyler
+  (ret metniyle anahtar denetimi, işaret, `fastcgi_pass` içeren her blokta
+  boş parametre, yalnız root'un okuduğu bir dosya), anahtarı asla; dosya
+  ancak nginx'in sözcük çözümleyicisi bu satırları sunucu düzeyinde canlı
+  bulursa ve dosya root'un ve 0600 ise sahibince anahtarlanmış sayılır
+  (2. madde). Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
+  dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde). Bunlar ve
+  alt adım aynı anda çalışamaz: hepsi sunucunun tek değişiklik kirası
+  altındaki bir hizmet değişikliğinin adımlarıdır. Kapı
+  (`cmd/panel/dbtool_upstream_key.go`) `127.0.0.1:8306` üzerindeki
+  dinleyici root'un değilse hiçbir şey iletmez (çekirdeğin soket tablosu,
+  `internal/loopbackowner`, bir saniye tutulur; başka bir hesabın
+  dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını alır);
+  anahtarı yalnız araçların sunucusu bir isteği ret metniyle onun için
+  reddettikten sonra okur, bellekte tutar, bir sonraki retten sonra yeniden
+  okur ve gövdesiz bir isteği bir kez daha gönderir, anahtarlı biçimin
+  işaretini (`X-CelikPanel-Tools-Keyed`) taşımayan bir yanıttan sonra onu
+  göndermeyi bırakır (3. madde); başka her ret kapının kendi sayfasını
+  alır; her `X-CelikPanel-*` başlığı iki yönde de kaldırılır. Ajanın kendi
+  denetimi önce anahtarsız sorar ve anahtarı yalnız ret metninden sonra,
+  root'un dinleyicisine gönderir. Sınırları okuyan kodun kesinlikle
+  okuyamadığı bir yapılandırma dökümü (iki kez yazılmış bir ad, açık bir
+  bloğun içinde bir başlık satırı) değer konmuş sayılır (4. madde).
 - **Ne yapar.** Bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev
   ya da başka herhangi bir yerel hesap `127.0.0.1:8306` adresine sorduğunda,
   araçların hiçbir PHP'si çalışmadan 403 alır. Araçlar kapıdan eskisi gibi
-  açılır. Tek kesinti, biçim yazıldığında (ve yalnız değişmesi gerektiğinde
-  yeniden) sunucu başına bir kesintisiz nginx yeniden yüklemesidir; müşterinin
-  ya da sahibin hiçbir şeyi yeniden başlatılmaz; PHP-FPM'e dokunulmaz.
+  açılır. Tek kesinti, dosyanın her yazılışında bir kesintisiz nginx yeniden
+  yüklemesidir (alt adım onu sunucu başına bir kez ve yalnız değişmesi
+  gerektiğinde yeniden yazar; kurma, kaldırma ya da taşıma eskisi gibi bir
+  kez yükler); müşterinin ya da sahibin hiçbir şeyi yeniden başlatılmaz;
+  PHP-FPM'e dokunulmaz.
 - **Ne yapmaz.** root anahtarı okuyabilir; çekirdek bir işçinin belleğini
   okumasına izin verdiğinde nginx'in işçi hesabının bir süreci de (her işçinin
   tuttuğu TLS anahtarlarını okuyabileceği gibi); yan kapılar adımı dağıtımın o
-  hesapla çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Aracın
-  kendi penceresindeki bir istek, C1'de olduğu gibi, kişinin geçerli
-  oturumlarıyla kapıdan geçer. Web postasının yerel soketi değişmez.
+  hesapla çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Daha
+  eski bir açık kalır: araçların PHP-FPM soketleri web sunucusunun hesabınındır
+  (kip 0660, `cmd/agent/php_tool_pool.go`); bu yüzden o hesabın bir süreci
+  nginx'i aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. nginx
+  durmuşken başka bir hesap 8306'yı dinleyebilir, ama ne kapı ne Ajan ona
+  değeri olan bir şey gönderir (ilk düzeltme turundan önce kapı isteklerini
+  oraya iletirdi). Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
+  kişinin geçerli oturumlarıyla kapıdan geçer. Web postasının yerel soketi
+  değişmez.
 - **Şema / sürüm geçişi.** Panelin veritabanında yok. Sunucuda: anahtar
   dosyası (yeni) ve araçların dosyasının anahtarlı biçimi; ikisini de bir
   güncelleme yazmaz.
@@ -9130,7 +9159,9 @@ bağlantıyı tutar.
   bırakmaz. Ondan sonra önceki sürüm anahtarlı dosyayı CelikPanel dışında
   değiştirilmiş okur: kapısı anahtar göndermez (araçlar 403 verir), Ajanı
   araçların kurulmasını, kaldırılmasını ve taşınmasını kendi sözleriyle
-  reddeder. Tek eylem: `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir,
+  reddeder ve her başlangıçta, kendisine yanıt vermeyen araçları denerken
+  kendi hesabında çalışan her araç için nginx'i bir kez kesintisiz yeniden
+  yükler. Tek eylem: `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir,
   sonra aracın PHP sürümü Yönet penceresinde yeniden seçilir (önceki sürüm
   kendi biçimini yazar). Geride kalan anahtar dosyası zararsızdır; bu sürüm
   bir sonraki başlangıcında o biçimi onunla yeniden anahtarlar. CelikPanel'i
@@ -9138,8 +9169,13 @@ bağlantıyı tutar.
   nginx başlar ve yerel adreste 403 verir.
 - **Kanıt.** `cmd/agent/dbtools_upstream_key_test.go`,
   `dbtools_upstream_limits_test.go`, `dbtools_upstream_step_test.go`,
-  `dbtools_upstream_orders_test.go`; `cmd/panel/dbtool_upstream_key_test.go`,
-  `dbtool_server_side_doors_test.go`; `web/tests/side-doors-problems.test.mjs`;
-  laboratuvar adımları çekme isteğinde.
+  `dbtools_upstream_orders_test.go`, `dbtools_upstream_mode_linux_test.go`
+  (geçici bir klasörde gerçek yazıcı);
+  `internal/secureconfigwriter/writer_linux_test.go`,
+  `internal/loopbackowner/loopbackowner_test.go`;
+  `cmd/panel/dbtool_upstream_key_test.go`,
+  `dbtool_upstream_listener_test.go`, `dbtool_server_side_doors_test.go`;
+  `web/tests/side-doors-problems.test.mjs`; laboratuvar adımları çekme
+  isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı; gerçek bir nginx başlatılmadı ya da
   yeniden yüklenmedi. **Hiçbir P0 işi kapanmadı.**

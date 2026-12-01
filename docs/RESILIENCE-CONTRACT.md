@@ -9919,26 +9919,52 @@ until the backup reports ready.
   first (a refusal for the owner's reasons changes nothing), a current file
   left alone, otherwise write, `nginx -t`, a graceful reload, and the tools
   that answered before must answer with the key; any refusal puts the
-  previous file back. An owner's file is never rewritten; its Problems line
-  names the lines to add, never the key. Installs, removals and moves keep
-  the form the file has. The door (`cmd/panel/dbtool_upstream_key.go`)
-  reads the key only after the tools' server refused a request for it,
+  previous file back. The keyed form is published exactly 0600 and root's
+  even over an earlier 0644 file (the writer's `ForceMode`; its temporary
+  file has that mode from its first byte) and read back; a file that is not
+  so is put back before nginx reads it, and a keyed form put back is 0600
+  too (first fix round, point 1). An owner's file is never rewritten; its
+  Problems line names the exact lines to add (the key check with the
+  refusal text, the mark, the empty parameter in every block with a
+  `fastcgi_pass`, a root-only file), never the key; it counts as keyed by
+  its owner only when nginx's lexer finds those lines live at the server
+  level and the file is root's and 0600 (point 2). Installs, removals and
+  moves keep the form the file has; a missing file is written keyed, the
+  key made then (point 5). They and the step cannot overlap: all are steps
+  of a service mutation under the host's one mutation lease. The door
+  (`cmd/panel/dbtool_upstream_key.go`) forwards nothing unless the
+  listener on `127.0.0.1:8306` is root's (the kernel's socket table,
+  `internal/loopbackowner`, kept for a second; another account's listener
+  or an unreadable table gets the door's own page); it reads the key only
+  after the tools' server refused a request for it with its refusal text,
   keeps it in memory, reads it again at the next refusal and sends a
-  request without a body once more; any other refusal gets the door's own
-  page; every `X-CelikPanel-*` header is removed both ways.
+  request without a body once more, and stops sending it after an answer
+  without the keyed form's mark (`X-CelikPanel-Tools-Keyed`, point 3); any
+  other refusal gets the door's own page; every `X-CelikPanel-*` header is
+  removed both ways. The Agent's own check asks without the key first and
+  sends it only after the refusal text, to a root listener. A
+  configuration dump the limits' reader cannot read with certainty (a name
+  printed twice, a header line inside an open block) counts as set
+  (point 4).
 - **What it does.** A site's program, a PHP site, a scheduled task or any
   other local account that asks `127.0.0.1:8306` gets 403 before any PHP
   of the tools runs. The tools open through the door as before. The only
-  disturbance is one graceful nginx reload per server when the form is
-  written (and again only when it must change); nothing of a customer's or
-  the owner's is restarted; PHP-FPM is not touched.
+  disturbance is one graceful nginx reload per write of the file (the step
+  writes it once per server, and again only when it must change; an
+  install, a removal or a move reloads once, as before); nothing of a
+  customer's or the owner's is restarted; PHP-FPM is not touched.
 - **What it does not do.** Root can read the key, and so can a process of
   nginx's worker account where the kernel lets it read a worker's memory
   (as it could read the TLS keys every worker holds); the side doors step
   turns the distribution's own PHP pool of that account off where nothing
-  uses it. A request inside the tools' own window still goes
-  through the door with the person's rightful sessions, as in C1. Webmail's
-  local socket is unchanged.
+  uses it. An older gap stays open: the tools' PHP-FPM sockets are the web
+  server account's (mode 0660, `cmd/agent/php_tool_pool.go`), so a process
+  of that account can talk FastCGI to the tools' PHP directly, past nginx.
+  With nginx stopped, another account may listen on 8306, but neither the
+  door nor the Agent sends it anything of value (before the first fix
+  round the door forwarded its requests there). A request inside the
+  tools' own window still goes through the door with the person's rightful
+  sessions, as in C1. Webmail's local socket is unchanged.
 - **Schema / version transition.** None in the panel's database. On the
   server: the key file (new) and the tools' file in its keyed form; neither
   is written by an update.
@@ -9946,7 +9972,9 @@ until the backup reports ready.
   of it. After it, the earlier release reads the keyed file as changed
   outside CelikPanel: its door sends no key (the tools answer 403), its
   Agent refuses installs, removals and moves of the tools with its own
-  words. The one action: delete
+  words, and at each start reloads nginx gracefully once per tool on its
+  own account while it tries the tools, which do not answer it. The one
+  action: delete
   `/etc/nginx/conf.d/celikpanel-dbtools.conf`, then choose the tool's PHP
   version again in its Manage window (the earlier release writes its own
   form). The key file left behind is harmless; this release keys that form
@@ -9955,8 +9983,12 @@ until the backup reports ready.
   loopback address.
 - **Evidence.** `cmd/agent/dbtools_upstream_key_test.go`,
   `dbtools_upstream_limits_test.go`, `dbtools_upstream_step_test.go`,
-  `dbtools_upstream_orders_test.go`; `cmd/panel/dbtool_upstream_key_test.go`,
-  `dbtool_server_side_doors_test.go`; `web/tests/side-doors-problems.test.mjs`;
-  lab steps in the pull request.
+  `dbtools_upstream_orders_test.go`, `dbtools_upstream_mode_linux_test.go`
+  (the real writer on a temporary folder);
+  `internal/secureconfigwriter/writer_linux_test.go`,
+  `internal/loopbackowner/loopbackowner_test.go`;
+  `cmd/panel/dbtool_upstream_key_test.go`,
+  `dbtool_upstream_listener_test.go`, `dbtool_server_side_doors_test.go`;
+  `web/tests/side-doors-problems.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real nginx was started or reloaded. **No P0 item
   is closed.**

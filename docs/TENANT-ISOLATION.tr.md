@@ -976,27 +976,51 @@ ulaşıyordu. Artık:
   asla) çalıştıktan sonra CelikPanel'in
   `/etc/nginx/conf.d/celikpanel-dbtools.conf` biçimi yalnız root'un okuduğu
   (0600) ve `X-CelikPanel-Tools` başlığı anahtar olmayan her isteği 403 ile
-  geri çeviren bir dosya olur. Denetim, nginx'in konum aramadan önce
-  çalıştırdığı, sunucu bloğunun kendi rewrite yönergesidir; bu yüzden onsuz
-  hiçbir durağan dosyaya, PHP denetimine ya da araçların PHP'sine ulaşılmaz.
-  Araçların PHP'si başlığı hiç almaz: isteği PHP'ye veren her konum o
-  parametreyi boş yazar, nginx de o zaman başlığı göndermez.
-- **Panelin kapısı onu, yalnız onu gönderir.** Kapı anahtarı araçların
-  sunucusu onu ilk istediğinde okur, bellekte tutar ve bir sonraki retten
-  sonra yeniden okur; bir tarayıcının gönderdiği her `X-CelikPanel-*`
-  başlığını (`-` yerine `_` ile olanı da) kaldırır ve dışarıya ondan hiçbir
-  şey gitmez. Anahtarla yanıtlayamadığı bir ret kapının kendi sayfasını
-  alır: araçların sunucusu ile panel henüz anlaşmıyor, yönetici Şu anki
-  sorunlar'ı okur.
+  geri çeviren bir dosya olur. Önceki dosya 0644 olsa da 0600 ve root'un
+  olarak yazılır (geçici dosyası da ilk baytından itibaren) ve her
+  yazmadan sonra geri okunur: öyle olmayan bir dosya nginx onu okumadan
+  geri konur. Araç dosyası olmayan bir sunucuya kurulan araç hemen
+  anahtarlı biçimi alır (anahtar o zaman üretilir). Denetim, nginx'in konum
+  aramadan önce çalıştırdığı, sunucu bloğunun kendi rewrite yönergesidir;
+  bu yüzden onsuz hiçbir durağan dosyaya, PHP denetimine ya da araçların
+  PHP'sine ulaşılmaz. Araçların PHP'si başlığı hiç almaz: isteği PHP'ye
+  veren her konum o parametreyi boş yazar, nginx de o zaman başlığı
+  göndermez. Anahtarlı biçimin her yanıtı, 403'ü de, `X-CelikPanel-Tools-Keyed`
+  işaretini taşır.
+- **Panelin kapısı onu yalnız sunucunun kendi nginx'ine gönderir.** Kapı
+  `127.0.0.1:8306` adresine herhangi bir isteği iletmeden önce çekirdeğin
+  dinleyen soketler tablosunu okur: oradaki dinleyici root'un olmalıdır
+  (nginx dinleyen soketlerini root olarak açar). Başka bir hesabın
+  dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını alır ve
+  hiçbir şey iletilmez: ne istek, ne çerez, ne giriş, ne anahtar; hiçbir
+  şey dinlemiyorsa "araç yanıt vermiyor" sayfası gelir. Kapı anahtarı
+  araçların sunucusu onu ret metniyle ilk istediğinde okur, bellekte tutar
+  ve bir sonraki retten sonra yeniden okur; işareti taşımayan bir yanıt
+  gelir gelmez onu göndermeyi bırakır. Bir tarayıcının gönderdiği her
+  `X-CelikPanel-*` başlığını (`-` yerine `_` ile olanı da) kaldırır ve
+  dışarıya ondan, işaret de dahil, hiçbir şey gitmez. Anahtarla
+  yanıtlayamadığı bir ret kapının kendi sayfasını alır: araçların sunucusu
+  ile panel henüz anlaşmıyor, yönetici Şu anki sorunlar'ı okur. Ajanın
+  araçları kendi denetimi önce anahtarsız sorar, anahtarı yalnız ret
+  metninden sonra ve yalnız root'un dinleyicisine gönderir, işaretsiz bir
+  yanıttan sonra bırakır.
 - **Sunucu sahibinin dosyası sahibinin kalır.** CelikPanel dışında
   değiştirilmiş bir araç dosyası asla yeniden yazılmaz; Şu anki sorunlar
-  eklenecek satırları söyler (anahtar kendi dosyasından okunur, asla
-  gösterilmez). nginx yapılandırmasını başka bir dosyanın nedeniyle
-  reddettiğinde hiçbir şey değişmez ve nginx'in ilk satırı aktarılır.
+  eklenecek satırları tam olarak söyler (anahtar kendi dosyasından okunur,
+  asla gösterilmez): `celikpanel-dbtools-key-refused` ret metniyle anahtar
+  denetimi, işaret, `fastcgi_pass` içeren her blokta boş parametre ve
+  yalnız root'un okuduğu bir dosya. Dosya ancak bu satırlar sunucu
+  düzeyinde canlı nginx yapılandırmasıysa (yorumda değil, bir konumun
+  içinde değil) ve dosya root'un ve 0600 ise sahibince anahtarlanmış
+  sayılır; değilse satır kalır ve eksik olanı söyler. nginx yapılandırmasını
+  başka bir dosyanın nedeniyle reddettiğinde hiçbir şey değişmez ve
+  nginx'in ilk satırı aktarılır.
 - **Yüklemeler ve süre.** Anahtarlı biçim phpMyAdmin'in 8 MiB'a kadar dosya
   almasına ve PHP'yi 300 saniye beklemesine izin verir; yalnız sunucu sahibi
   nginx'in http düzeyinde böyle bir değer koymadıysa (koyduysa o geçerli
-  kalır). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
+  kalır; CelikPanel'in kesinlikle okuyamadığı bir yapılandırma dökümü,
+  dökümün kendi dosya başlığı biçiminde bir sahip yorumu da dahil, değer
+  konmuş sayılır). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
   değiştirilmez.
 
 Yerel bir hesabın hâlâ yapabildiği: `127.0.0.1:8306` adresine sormak ve
@@ -1013,15 +1037,26 @@ TLS anahtarlarını okuyabileceği gibi; yan kapılar adımı dağıtımın o he
 çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Panelin kendi
 portu `/dbtool/` isteğini yalnız Veritabanları sayfasına yönlendirir; web
 postasının yerel sunucusu araçları sunmaz. nginx durursa herhangi bir hesap
-onun yerine 8306'yı dinleyip kapının isteklerini (açık pencerelerin araç
-çerezleriyle) alabilir; bu dilimden önce de böyleydi; nginx çalıştığı sürece
-portu tutar.
+onun yerine yine 8306'yı dinleyebilir, ama bu dilimin ilk düzeltme
+turundan beri hiçbir şey almaz: ne kapı ne Ajanın denetimi root'un olmayan
+bir dinleyiciye anahtarsız bir istekten başka bir şey gönderir, kapı onu
+bile göndermez (önceden böyle bir dinleyici kapının isteklerini açık
+pencerelerin araç çerezleriyle alırdı). Bu dilimin kapatmadığı daha eski
+bir açık: araçların PHP-FPM soketleri web sunucusunun hesabınındır (kip
+0660, `cmd/agent/php_tool_pool.go` içindeki `listen.owner` ve
+`listen.group`); bu yüzden o hesapla çalışan bir süreç, nginx'i ve anahtar
+denetimini aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. Yan
+kapılar adımı dağıtımın o hesapla çalışan kendi PHP havuzunu hiçbir şey
+kullanmıyorsa kapatır; bir şey kullandığı için açık kaldığı yerde orada
+çalışan PHP bunu yapabilir.
 
 Geri dönüş: alt adımdan önce geri dönen bir güncelleme bu dilimden hiçbir şey
 bırakmaz. Alt adımdan sonra önceki sürüm yeniden çalışırsa kapısı anahtar
 göndermez ve araçlar 403 verir; Ajanı anahtarlı dosyayı CelikPanel dışında
 değiştirilmiş okur ve araçların kurulmasını, kaldırılmasını ve taşınmasını
-kendi sözleriyle reddeder. Tek eylem:
+kendi sözleriyle reddeder; her başlangıçta, kendisine yanıt vermeyen
+araçları denerken kendi hesabında çalışan her araç için nginx'i bir kez kesintisiz
+yeniden yükler (bu sürüm dosyanın her yazılışında bir kez yükler). Tek eylem:
 `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir, sonra aracın PHP sürümü
 Yönet penceresinde yeniden seçilir. CelikPanel'i kaldırmak CelikPanel'den
 hiçbir şeye ihtiyaç duymayan bir dosya bırakır: nginx başlar ve yerel adreste

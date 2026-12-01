@@ -115,7 +115,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	content := string(previous.content)
 	key, _, keyErr := ensureDBToolsKey(ops.key)
 	keyBad := func() *transport.SideDoorsDBToolsServer {
-		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, keyErr.Error()
+		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, dbToolsKeyBadDetail(keyErr, content)
 		return row
 	}
 	if !previous.exists || strings.TrimSpace(content) == "" {
@@ -204,6 +204,20 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	}
 	row.State = transport.SideDoorsDBToolsWritten
 	return row
+}
+
+// dbToolsKeyBadDetail is the key_bad line's detail: why the key file cannot
+// be used and what that means for the tools now (first fix round, point 6),
+// from the tools' file as it is.
+func dbToolsKeyBadDetail(keyErr error, content string) string {
+	now := "the tools' local web server does not ask for a key yet: the tools open through the panel as before, and they still answer every account of this server"
+	switch _, _, keyed := dbToolsKeyedForm(content); {
+	case strings.TrimSpace(content) == "":
+		now = "there is no tools' web server file yet, so no tool is served; an install writes nothing until the key file is good"
+	case keyed:
+		now = "the tools' local web server asks for its key: the panel opens the tools only while it can still read that same key from this file"
+	}
+	return keyErr.Error() + "; " + now
 }
 
 // dbToolsOwnerFileRow says what an owner's own tools' file lacks. It counts
@@ -366,7 +380,7 @@ func readDBToolsServerWith(ops dbToolsServerOps) *transport.SideDoorsDBToolsServ
 	if !file.exists || strings.TrimSpace(content) == "" {
 		row.State = transport.SideDoorsDBToolsNoConfig
 		if keyErr != nil {
-			row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, keyErr.Error()
+			row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, dbToolsKeyBadDetail(keyErr, content)
 		}
 		return row
 	}
@@ -383,7 +397,7 @@ func readDBToolsServerWith(ops dbToolsServerOps) *transport.SideDoorsDBToolsServ
 	row.BodyLimit, row.ReadTimeout = limits.BodyLimit, limits.ReadTimeout
 	switch {
 	case keyErr != nil:
-		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, keyErr.Error()
+		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, dbToolsKeyBadDetail(keyErr, content)
 	case !exists:
 		row.State, row.Detail = transport.SideDoorsDBToolsOutOfStep, "the key file "+ops.key.path+" is missing, so the panel cannot send the key the tools' server asks for"
 	case served != key:

@@ -845,8 +845,8 @@ func alertLine(item pendingAlertMail) (string, string) {
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
 	// Slice C2: the database tools' local server (side_doors.go).
 	case "dbtools_server_key":
-		return "The database tools' key file on this server cannot be used, so the panel and the tools' local server cannot agree. Monitoring says what the server owner does.",
-			"Bu sunucudaki veritabanı araçlarının anahtar dosyası kullanılamıyor; panel ile araçların yerel sunucusu anlaşamıyor. Sunucu sahibinin ne yapacağı İzleme'de."
+		return "The database tools' key file on this server cannot be used, so CelikPanel writes nothing with it. Monitoring says what it means for the tools now and what the server owner does.",
+			"Bu sunucudaki veritabanı araçlarının anahtar dosyası kullanılamıyor; CelikPanel onunla hiçbir şey yazmıyor. Bunun araçlar için şu an anlamı ve sunucu sahibinin ne yapacağı İzleme'de."
 	case "dbtools_server_owner_config":
 		return "The database tools' local server was changed on this server and still answers every account of it. Monitoring names the lines the server owner adds.",
 			"Veritabanı araçlarının yerel sunucusu bu sunucuda değiştirildi ve hâlâ sunucunun her hesabını yanıtlıyor. Sunucu sahibinin ekleyeceği satırlar İzleme'de."
@@ -854,8 +854,8 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return "nginx refuses its configuration for a reason outside the database tools' file, so CelikPanel did not change the tools' server. Monitoring quotes nginx.",
 			"nginx yapılandırmasını veritabanı araçlarının dosyası dışındaki bir nedenle reddediyor; CelikPanel araçların sunucusunu değiştirmedi. nginx'in sözü İzleme'de."
 	case "dbtools_server_failed":
-		return "The database tools' local server could not be set to answer only the panel; it was put back. Monitoring offers Try again.",
-			"Veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlayacak biçime getirilemedi; geri konuldu. İzleme Tekrar dene'yi önerir."
+		return "The database tools' local server does not answer only the panel as it should. Monitoring says what CelikPanel found and offers Try again.",
+			"Veritabanı araçlarının yerel sunucusu olması gerektiği gibi yalnız paneli yanıtlamıyor. CelikPanel'in bulduğu ve Tekrar dene İzleme'de."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}
