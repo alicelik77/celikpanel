@@ -38,10 +38,21 @@ import (
 //     the previous file back (and checks and reloads it when nginx had
 //     loaded the new one) and says how far it went.
 //
-// The key file is made before the tools' file is written, so the panel
-// finds it at the first refusal; the panel sends the key only after the
-// tools' server asked for it (cmd/panel/dbtool_upstream_key.go), so a key
-// never reaches PHP through an earlier form that does not blank it.
+// The key file is written before the tools' file, so the panel finds it at
+// the first refusal. A key lives only as long as the keyed form it was
+// written for (second fix round, point 1): turning a form that does not
+// check the key into the keyed form makes a NEW key first (the key file's
+// earlier key is not reused); rewriting a keyed form keeps its key; putting
+// an earlier form back after nginx had loaded the keyed one replaces the key
+// file's key once more. The panel's door sends the key only after the tools'
+// server refused a request with its refusal text, and stops at the first
+// answer that shows the server no longer checks it
+// (cmd/panel/dbtool_upstream_key.go); so when the keyed form is taken back
+// (the put-back below, or the owner's own replacement), only the door's
+// requests sent before the earlier form's first answer came back (usually
+// one) can carry its key to that form's PHP: after the put-back that key is
+// already worth nothing; after the owner's replacement it is the key file's
+// key, which nothing checks any more, until the next keying makes a new one.
 //
 // Yan kapıların C2 alt adımı: araçların yerel sunucusu yalnız yan kapı
 // işinde (başlangıçtan en az üç dakika sonra, sunucu sakinken, güncelleme
@@ -113,7 +124,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 		return row
 	}
 	content := string(previous.content)
-	key, _, keyErr := ensureDBToolsKey(ops.key)
+	key, created, keyErr := ensureDBToolsKey(ops.key)
 	keyBad := func() *transport.SideDoorsDBToolsServer {
 		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, dbToolsKeyBadDetail(keyErr, content)
 		return row
@@ -140,6 +151,18 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	limits := dbToolsLimitsFrom(dump, phpToolDBToolsConfPath)
 	row.BodyLimit, row.ReadTimeout = limits.BodyLimit, limits.ReadTimeout
 	tools, roots, sockets := dbToolsFormParts(content)
+	// Second fix round, point 1(a): an earlier form becomes the keyed form
+	// with a NEW key (one made just now is new already); a keyed form that
+	// is rewritten keeps its key.
+	_, _, wasKeyed := dbToolsKeyedForm(content)
+	if !wasKeyed && !created {
+		fresh, err := renewDBToolsKey(ops.key)
+		if err != nil {
+			keyErr = err
+			return keyBad()
+		}
+		key = fresh
+	}
 	next := renderDBToolsKeyedConfig(tools, roots, sockets, key, limits)
 	if dbToolsKeyedFileSafe(previous, []byte(next), ops.fileOwner) == nil {
 		row.State = transport.SideDoorsDBToolsKeyed
@@ -175,6 +198,18 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 		}
 		if err := ops.reload(undoCtx); err != nil {
 			return fmt.Sprintf("the previous file was put back, but nginx did not reload it (%v); the server administrator reloads nginx", err)
+		}
+		// Second fix round, point 1(b): nginx runs the earlier form again,
+		// which does not check the key; the panel's door may still send the
+		// key it learned once to it, so that key is replaced now. (When the
+		// put-back's check or reload failed, nginx still runs the keyed form
+		// with the key: it is kept, so the tools stay open, and the next
+		// keying makes a new one.)
+		if !wasKeyed {
+			if _, err := renewDBToolsKey(ops.key); err != nil {
+				return fmt.Sprintf("the previous file was put back and nginx reloaded it, but the key could not be replaced (%v)", err)
+			}
+			return "the previous file was put back and nginx reloaded it; the key the keyed form asked for was replaced"
 		}
 		return "the previous file was put back and nginx reloaded it"
 	}

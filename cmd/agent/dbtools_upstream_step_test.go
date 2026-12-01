@@ -280,6 +280,82 @@ func TestDBToolsServerStepRefusalsPutBack(t *testing.T) {
 	})
 }
 
+// Second fix round, point 1: a key lives only as long as the keyed form it
+// was written for. Keying a form that does not check the key makes a new
+// key; rewriting a keyed form keeps it; putting an earlier form back after
+// nginx had loaded the keyed one replaces the key the panel's door may have
+// learned from the keyed form.
+func TestDBToolsServerStepKeyLivesOnlyWithItsKeyedForm(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	earlier := renderDBToolsConfig(tools, roots, sockets)
+	keyFileWith := func(t *testing.T) (dbToolsKeyOps, string) {
+		key, _ := testDBToolsKeyOps(t)
+		if _, _, err := ensureDBToolsKey(key); err != nil {
+			t.Fatal(err)
+		}
+		held, _, _ := readDBToolsKey(key)
+		return key, held
+	}
+	t.Run("keying an earlier form makes a new key", func(t *testing.T) {
+		key, held := keyFileWith(t)
+		host := testDBToolsHost(earlier, 0o644)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		now, _, _ := readDBToolsKey(key)
+		written, _, ok := dbToolsKeyedForm(host.written[0])
+		if row.State != transport.SideDoorsDBToolsWritten || !ok || written == held || written != now {
+			t.Fatalf("the keyed form asks for a new key, the key file holds it: %+v", row)
+		}
+		assertNoKeyIn(t, row)
+	})
+	t.Run("rewriting a keyed form keeps its key", func(t *testing.T) {
+		key, held := keyFileWith(t)
+		// Keyed without its optional lines: the step rewrites it with them.
+		host := testDBToolsHost(renderDBToolsKeyedConfig(tools, roots, sockets, held, dbToolsServerLimits{}), 0o600)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		now, _, _ := readDBToolsKey(key)
+		written, limits, _ := dbToolsKeyedForm(host.written[0])
+		if row.State != transport.SideDoorsDBToolsWritten || written != held || now != held || limits != (dbToolsServerLimits{BodyLimit: true, ReadTimeout: true}) {
+			t.Fatalf("a rewritten keyed form keeps the key: %+v", row)
+		}
+	})
+	t.Run("an earlier form put back after nginx loaded the keyed one", func(t *testing.T) {
+		key, _ := keyFileWith(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.answersAfter = map[string]bool{"phpmyadmin": true}
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		// What the panel's door could have learned: the key of the keyed
+		// form nginx ran.
+		learned, _, _ := dbToolsKeyedForm(host.written[0])
+		now, _, _ := readDBToolsKey(key)
+		if row.State != transport.SideDoorsDBToolsFailed || host.reloads != 2 || string(host.file.content) != earlier || now == learned || !dbToolsKeyText.MatchString(now) {
+			t.Fatalf("after the put-back the key file's key differs from the one the door learned: %+v", row)
+		}
+		if !strings.Contains(row.Detail, "the key the keyed form asked for was replaced") {
+			t.Fatalf("the line says the key was replaced: %s", row.Detail)
+		}
+		assertNoKeyIn(t, row)
+	})
+	t.Run("a put-back nginx did not load keeps the key nginx still runs", func(t *testing.T) {
+		key, _ := keyFileWith(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.reloadErr = errors.New("reload failed")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		learned, _, _ := dbToolsKeyedForm(host.written[0])
+		if now, _, _ := readDBToolsKey(key); row.State != transport.SideDoorsDBToolsFailed || now != learned {
+			t.Fatalf("nginx still runs the keyed form: its key stays: %+v", row)
+		}
+	})
+	t.Run("a keyed form put back keeps its key", func(t *testing.T) {
+		key, held := keyFileWith(t)
+		host := testDBToolsHost(renderDBToolsKeyedConfig(tools, roots, sockets, held, dbToolsServerLimits{}), 0o600)
+		host.answersAfter = map[string]bool{"phpmyadmin": true}
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if now, _, _ := readDBToolsKey(key); row.State != transport.SideDoorsDBToolsFailed || host.reloads != 2 || now != held {
+			t.Fatalf("the keyed form put back still asks for its key: %+v", row)
+		}
+	})
+}
+
 func TestDBToolsServerReadChangesNothing(t *testing.T) {
 	tools, roots, sockets := testDBToolsParts()
 	key, _ := testDBToolsKeyOps(t)

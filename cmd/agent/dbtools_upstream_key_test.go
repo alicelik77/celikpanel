@@ -45,8 +45,21 @@ func testDBToolsKeyOps(t *testing.T) (dbToolsKeyOps, *struct{ uid, gid uint32 })
 			}
 			return os.Chmod(path, 0o640)
 		},
-		random: bytes.NewReader(bytes.Repeat([]byte{0x5a}, 64)),
+		random: &testDBToolsCounter{},
 	}, who
+}
+
+// testDBToolsCounter stands for the random source: each key the tests make
+// gets bytes of its own (a counter, obviously not random), so a new key is
+// told from the one before it.
+type testDBToolsCounter struct{ next byte }
+
+func (c *testDBToolsCounter) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = c.next
+		c.next++
+	}
+	return len(p), nil
 }
 
 func TestDBToolsKeyMadeOnceAndKept(t *testing.T) {
@@ -304,9 +317,11 @@ func TestDBToolsNextFormKeepsTheFilesForm(t *testing.T) {
 	if !isKeyed || err != nil || key != testDBToolsKeyA || limits != (dbToolsServerLimits{BodyLimit: true}) {
 		t.Fatalf("a keyed form stays keyed: %v same=%v %+v %v", isKeyed, key == testDBToolsKeyA, limits, err)
 	}
-	// A missing file after the step is written keyed.
-	if isKeyed, key, _, err := dbToolsNextForm("", ops); !isKeyed || err != nil || key != testDBToolsKeyA {
-		t.Fatalf("after the step a new file is keyed: %v %v", isKeyed, err)
+	// A missing file after the step is written keyed, with a NEW key (second
+	// fix round, point 1: the deleted keyed file took its key with it).
+	isKeyed, key, _, err = dbToolsNextForm("", ops)
+	if now, _, _ := readDBToolsKey(ops); !isKeyed || err != nil || key == testDBToolsKeyA || key != now {
+		t.Fatalf("after the step a new file is keyed with a new key: %v %v", isKeyed, err)
 	}
 	// A bad key file: nothing keyed and nothing open is written.
 	if err := os.Chmod(ops.path, 0o644); err != nil {

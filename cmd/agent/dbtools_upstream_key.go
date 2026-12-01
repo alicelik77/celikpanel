@@ -30,8 +30,14 @@ import (
 //     root, group celikpanel (the panel's own group; the panel's unit runs
 //     as celikpanel:celikpanel and already reads agent.token, 0640, in the
 //     same folder, which its unit leaves readable: ProtectSystem=strict makes
-//     /etc read-only, not hidden). The key is kept across every rewrite; a
-//     missing file is made again, a file that is not exactly so (another
+//     /etc read-only, not hidden). A key lives only as long as the keyed form
+//     it was written for (second fix round, point 1): a new key is made
+//     whenever a form that does not check it (an earlier form, or no file)
+//     becomes the keyed form, and when the side doors step puts an earlier
+//     form back after nginx had loaded the keyed one (renewDBToolsKey); a
+//     keyed form that is only rewritten (a tool installed, removed or moved,
+//     its optional lines changed) keeps its key. A missing file is made
+//     again, a file that is not exactly so (another
 //     mode, owner or group, not a plain file, empty, not a key) is never
 //     used and never replaced by itself: nothing keyed is written and
 //     Problems now says what the server owner does.
@@ -207,26 +213,47 @@ func ensureDBToolsKey(ops dbToolsKeyOps) (key string, created bool, err error) {
 	if err != nil || exists {
 		return key, false, err
 	}
+	key, err = makeDBToolsKey(ops)
+	return key, err == nil, err
+}
+
+// renewDBToolsKey replaces the key file's key with a new one (second fix
+// round, point 1): a key lives only as long as the keyed form it was written
+// for. It runs when a form that does not check the key (an earlier form, or
+// no file) is turned into the keyed form, and when the side doors step puts
+// an earlier form back after nginx had loaded the keyed one, so the key the
+// panel's door may still send once to the earlier form's PHP is worth
+// nothing. A key file that is there and bad is never replaced here either.
+func renewDBToolsKey(ops dbToolsKeyOps) (string, error) {
+	if _, _, err := readDBToolsKey(ops); err != nil {
+		return "", err
+	}
+	return makeDBToolsKey(ops)
+}
+
+// makeDBToolsKey writes a new key to the key file (0640 root:celikpanel,
+// atomically) and reads it back.
+func makeDBToolsKey(ops dbToolsKeyOps) (string, error) {
 	gid, err := ops.panelGID()
 	if err != nil {
-		return "", false, &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be made: the group %s could not be found (%v)", dbToolsKeyGroup, err)}
+		return "", &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be made: the group %s could not be found (%v)", dbToolsKeyGroup, err)}
 	}
 	raw := make([]byte, 32)
 	if _, err := io.ReadFull(ops.random, raw); err != nil {
-		return "", false, &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be made: no random bytes (%v)", err)}
+		return "", &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be made: no random bytes (%v)", err)}
 	}
 	made := hex.EncodeToString(raw)
 	if err := ops.write(ops.path, []byte(made+"\n"), gid); err != nil {
-		return "", false, &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be written (%s)", redactDBToolsKey(err.Error(), made))}
+		return "", &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be written (%s)", redactDBToolsKey(err.Error(), made))}
 	}
 	again, _, err := readDBToolsKey(ops)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if again != made {
-		return "", false, &errDBToolsKey{Path: ops.path, Reason: "did not read back as it was written"}
+		return "", &errDBToolsKey{Path: ops.path, Reason: "did not read back as it was written"}
 	}
-	return made, true, nil
+	return made, nil
 }
 
 // redactDBToolsKey removes the key, and any run of 64 hexadecimal characters,
@@ -368,22 +395,26 @@ func dbToolsProbeKey() string {
 //     step turns them into the keyed form (dbtools_upstream_step.go), after
 //     a start, when the server is quiet, never inside an update;
 //   - a missing or empty file (a tool installed on a server that had none)
-//     is written keyed, the key made when its file is missing (first fix
-//     round, point 5: this release never writes an open file of its own;
-//     before, an open form was written until the next start). Its optional
-//     lines wait for the side doors step, which reads nginx -T.
+//     is written keyed (first fix round, point 5: this release never writes
+//     an open file of its own; before, an open form was written until the
+//     next start), with a NEW key (second fix round, point 1: a key lives
+//     only as long as the keyed form it was written for; a keyed file that
+//     was deleted took its key with it). Its optional lines wait for the
+//     side doors step, which reads nginx -T.
 //
 // A key file that is there and bad is an error: nothing keyed is written
 // without a good key, and nothing is written open instead.
 func dbToolsNextForm(current string, ops dbToolsKeyOps) (keyed bool, key string, limits dbToolsServerLimits, err error) {
 	kept := dbToolsServerLimits{}
-	if strings.TrimSpace(current) != "" {
+	if strings.TrimSpace(current) == "" {
+		key, err = renewDBToolsKey(ops)
+	} else {
 		var isKeyed bool
 		if _, kept, isKeyed = dbToolsKeyedForm(current); !isKeyed {
 			return false, "", dbToolsServerLimits{}, nil
 		}
+		key, _, err = ensureDBToolsKey(ops)
 	}
-	key, _, err = ensureDBToolsKey(ops)
 	if err != nil {
 		return false, "", dbToolsServerLimits{}, err
 	}

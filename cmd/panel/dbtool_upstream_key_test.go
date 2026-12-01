@@ -113,6 +113,36 @@ func TestDBToolsDoorSendsNoKeyToAServerThatDoesNotAsk(t *testing.T) {
 	}
 }
 
+// Second fix round, point 1(c): a server that marks every answer but never
+// refuses (it checks nothing) never receives the key from a door that holds
+// none: only the refusal text makes the door send it.
+func TestDBToolsDoorNeverSendsTheKeyForTheMarkAlone(t *testing.T) {
+	var seen []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get(dbToolsUpstreamKeyHeader))
+		w.Header().Set(dbToolsUpstreamKeyedMark, "1")
+		_, _ = w.Write([]byte("tool page"))
+	}))
+	defer upstream.Close()
+	_, _, keyFile, _ := testDoorWithKey(t, "")
+	writeTestKey(t, keyFile, testDoorKeyA)
+	target, _ := url.Parse(upstream.URL)
+	door := newDBToolProxyWithJars(target, nil)
+	for i := 0; i < 3; i++ {
+		if w := doorGet(door, "/dbtool/phpmyadmin/", nil); w.Code != http.StatusOK {
+			t.Fatalf("%d", w.Code)
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatalf("three requests: %d", len(seen))
+	}
+	for _, sent := range seen {
+		if sent != "" {
+			t.Fatalf("the mark alone never makes the door send the key")
+		}
+	}
+}
+
 func TestDBToolsDoorLearnsTheKeyAndAReplacedOne(t *testing.T) {
 	tools, door, keyFile, clock := testDoorWithKey(t, testDoorKeyA)
 	writeTestKey(t, keyFile, testDoorKeyA)

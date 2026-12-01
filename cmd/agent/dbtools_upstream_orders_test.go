@@ -16,8 +16,9 @@ import (
 // only the 8306 form and alpha.103's (exactly the two comparisons its
 // managedDBToolsConfig makes), so the keyed form reads to it as changed
 // outside CelikPanel, with the words below; after the owner deletes the file
-// it writes the 8306 form again, and this release keys that one again with
-// the key it kept.
+// it writes the 8306 form again, and this release keys that one again with a
+// NEW key (second fix round, point 1: the key file left behind is not
+// reused).
 func TestDBToolsOrderTheEarlierReleaseAfterTheStep(t *testing.T) {
 	tools, roots, sockets := testDBToolsParts()
 	keyed := renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyA, dbToolsServerLimits{BodyLimit: true, ReadTimeout: true})
@@ -40,8 +41,9 @@ func TestDBToolsOrderTheEarlierReleaseAfterTheStep(t *testing.T) {
 	}
 	host := testDBToolsHost(renderDBToolsConfig(tools, roots, sockets), 0o644)
 	row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
-	if row.State != transport.SideDoorsDBToolsWritten || !strings.Contains(host.written[0], `"`+testDBToolsKeyA+`"`) {
-		t.Fatalf("this release keys it again with the kept key: %+v", row)
+	now, _, _ := readDBToolsKey(key)
+	if row.State != transport.SideDoorsDBToolsWritten || strings.Contains(host.written[0], testDBToolsKeyA) || now == testDBToolsKeyA || !strings.Contains(host.written[0], `"`+now+`"`) {
+		t.Fatalf("this release keys it again with a new key: %+v", row)
 	}
 }
 
@@ -86,9 +88,10 @@ func TestDBToolsOrderTheLeftoverFileNeedsNothingOfCelikPanels(t *testing.T) {
 }
 
 // A tool installed, removed or moved after the step: the file stays keyed
-// (dbToolsNextForm); the last tool removed deletes the file, and the next
-// install writes it keyed again because the key file is there. A key file
-// made bad in between stops that write rather than writing it open.
+// with its key (dbToolsNextForm); the last tool removed deletes the file,
+// and the next install writes it keyed again, with a new key (second fix
+// round, point 1). A key file made bad in between stops that write rather
+// than writing it open.
 func TestDBToolsOrderToolsChangedAfterTheStep(t *testing.T) {
 	tools, roots, sockets := testDBToolsParts()
 	key, _ := testDBToolsKeyOps(t)
@@ -104,8 +107,9 @@ func TestDBToolsOrderToolsChangedAfterTheStep(t *testing.T) {
 		t.Fatalf("a change of tools keeps the keyed form: %v %v", isKeyed, err)
 	}
 	// Every tool removed (no file), then one installed again.
-	if isKeyed, got, _, err := dbToolsNextForm("", key); !isKeyed || got != made || err != nil {
-		t.Fatalf("an install after the step is keyed: %v %v", isKeyed, err)
+	isKeyed, got, _, err = dbToolsNextForm("", key)
+	if now, _, _ := readDBToolsKey(key); !isKeyed || got == made || got != now || err != nil {
+		t.Fatalf("an install after the step is keyed with a new key: %v %v", isKeyed, err)
 	}
 	if err := os.Chmod(key.path, 0o644); err != nil {
 		t.Fatal(err)

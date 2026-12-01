@@ -28,10 +28,14 @@ import (
 //   - reads the key only after the tools' server asked for it (its 403 with
 //     the refusal text), keeps it in memory and reads the file again at the
 //     next refusal (at most once a second), so a key the Agent made or
-//     replaced is taken up at once, without a restart. A server that does
-//     not ask for a key (its earlier form, before the step) never receives
-//     one, so the key never reaches PHP through a form that does not blank
-//     it;
+//     replaced is taken up at once, without a restart. A server that never
+//     answered with the refusal text (its earlier form, before the step)
+//     never receives one. When the keyed form is taken back (the step's
+//     put-back, or the owner's own file), the requests already sent with
+//     the key before the earlier form's first answer came back (usually one)
+//     reach that form's PHP with it; the Agent then replaces the key at its
+//     put-back, or makes a new one at the next keying (second fix round,
+//     point 1), so that key opens nothing;
 //   - after a refusal, sends a request that has no body (GET, HEAD) once
 //     more with the key read again: the moment the step switches the server
 //     is not seen by a person;
@@ -67,9 +71,9 @@ import (
 //   - The keyed form marks every answer (X-CelikPanel-Tools-Keyed, its 403
 //     too). The door stops sending the key as soon as an answer to a keyed
 //     request comes without the mark, and learns it again only from the
-//     refusal text: a form nginx has not loaded, or another server, never
-//     receives it twice. The mark, like every X-CelikPanel-* header, never
-//     goes outward (filterToolResponseHeader).
+//     refusal text (dbToolsUpstreamKey states the rule). The mark,
+//     like every X-CelikPanel-* header, never goes outward
+//     (filterToolResponseHeader).
 //
 // Kapı isteği yalnız sunucunun kendi nginx'ine (root'un dinleyicisi) iletir;
 // işareti taşımayan bir yanıttan sonra anahtarı göndermeyi bırakır.
@@ -167,6 +171,15 @@ func readDBToolsUpstreamKeyFile() string {
 }
 
 // dbToolsUpstreamKey is the door's memory of the key.
+//
+// When the door sends the key (second fix round, point 1): only after the
+// tools' server answered a request with its fixed refusal text (refused sets
+// asked; nothing else does), and only while each answer to a request sent
+// with the key carries the keyed form's mark (the first one without it
+// clears asked: unmarked). Any other answer to a request sent without the
+// key, marked or not, leaves the door sending none: a server that lets such
+// a request through checks nothing, so the mark alone never makes the door
+// send the key.
 type dbToolsUpstreamKey struct {
 	mu     sync.Mutex
 	key    string
