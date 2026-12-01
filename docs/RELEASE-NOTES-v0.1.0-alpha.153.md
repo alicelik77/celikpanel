@@ -128,6 +128,14 @@ owner updates installed panels, from the panel's own update screen.**
   may let 1924 in through CelikPanel's firewall once, as described above
   (one update of CelikPanel's own rules, which restarts nothing), and
   records that in one setting.
+- **For the first minutes after the update the tools do not open from
+  outside the server,** until the panel has let port 1924 in through
+  CelikPanel's firewall (in the lab, eight minutes after the updated panel
+  had started). In those minutes Open gives an empty window. The
+  administrator's box says that CelikPanel's firewall does not let the port
+  in yet; a customer's or reseller's box says that port 1924 does not answer
+  and names a firewall in front of the server or the certificate, which is
+  not the cause in those minutes.
 - **About three minutes after the updated panel has started,** the panel
   decides again, as at every start since alpha.150, whether hosted sites
   may reach this server's own ports 465 and 587. Where an earlier start
@@ -147,28 +155,28 @@ owner updates installed panels, from the panel's own update screen.**
   signed in: it does not ask again while that panel sign-in lasts. In
   another browser, or after a new sign-in to the panel, the tool asks
   again.
-- **What ends a tool's window.** A tool closes with the panel sign-in it
-  was opened from: signing out of the panel; a password change, which ends
-  the account's sign-ins; "Log in as" (the tools the administrator had
-  open) and "Return to my account" (the tools opened inside "Log in as");
-  the panel's idle setting (see the next point). It also closes when the
-  tool is removed, when the panel restarts (also at a later update), when
-  the browser reaches the server from another network address, and 24
-  hours after it was opened; while the account is suspended or the licence
-  is not active, its requests are refused. The window's next click shows
-  a short page that says why, for example "Your sign-in to the panel has
-  ended, so the tool is closed too. Sign in to the panel, then open the
-  tool again from Databases." After signing in where the page asks for it,
-  one press of Open continues.
-- **What counts as use for the idle setting.** Sending a form or a query
-  in a tool, and opening a page of the tool yourself, count as use of your
-  panel sign-in. Reading alone does not: phpMyAdmin's ordinary link clicks
-  load in the background and do not count, while a click in phpPgAdmin
-  opens a page in the tool's frame and counts. A tool page that refreshes
-  by itself does not count either. So a person who only reads in
-  phpMyAdmin for longer than the idle setting, without touching the
-  panel's own tab, is signed out of the panel and opens the tool again
-  after signing in.
+- **What ends a tool's window.** A tool closes with the panel sign-in it was
+  opened from: signing out of the panel; a password change, which ends the
+  account's sign-ins; "Log in as" (the tools the administrator had open) and
+  "Return to my account" (the tools opened inside "Log in as"); the panel's
+  idle setting (see the next point). It also closes when the tool is
+  removed, when the panel restarts (also at a later update), when the
+  browser reaches the server from another network address, and 24 hours
+  after it was opened; while the account is suspended or the licence is not
+  active, its requests are refused. The window's next click shows a short
+  page that says the tool's sign-in has ended and where to open it again;
+  after a password change, for example: "Your sign-in to the panel has
+  ended, so the tool is closed too. Sign in to the panel, then open the tool
+  again from Databases." After signing in where the page asks for it, one
+  press of Open continues.
+- **What counts as use for the idle setting.** Work in a tool counts as use
+  of your panel sign-in: sending a form or a query, opening a page of the
+  tool yourself, and the requests phpMyAdmin itself sends for each page it
+  shows. A phpMyAdmin page that is set to refresh by itself (the process
+  list with auto refresh on, for example) keeps sending such requests, so
+  while it stays open the idle setting does not end that panel sign-in.
+  Close the tool's window when you leave the computer; a tool's window ends
+  24 hours after it was opened at the latest.
 - **Files above 1 MB** go through the panel's own **Import** of the
   database on the Databases page; the tools take files up to 1 MB, and the
   box says so.
@@ -245,10 +253,12 @@ where the tools are opened from.
 
 ## Known limits
 
-- **Reading alone does not keep the panel sign-in.** A person who only
-  reads in phpMyAdmin for longer than the panel's idle setting, without
-  touching the panel's own tab, is signed out of the panel and opens the
-  tool again after signing in.
+- **An open phpMyAdmin window can keep the panel sign-in past the idle
+  setting.** phpMyAdmin sends requests of its own for every page it shows
+  and for pages set to refresh by themselves, and the panel counts them as
+  use. While such a window stays open and keeps sending, the idle setting
+  does not end that panel sign-in; the window itself ends 24 hours after it
+  was opened.
 - **A browser that has not accepted the panel's certificate for port
   1924** shows its own certificate warning in the tool's window, and the
   box's check says that the port does not answer. Open the tools' address
@@ -260,7 +270,20 @@ where the tools are opened from.
   cannot listen on it while the panel runs. Such a program should use
   another port.
 - **Files above 1 MB** cannot be imported through phpMyAdmin; use the
-  panel's own Import.
+  panel's own Import. phpMyAdmin's own page names a larger limit; a file
+  above 1 MB sent there is answered with the web server's plain "413 Request
+  Entity Too Large" page.
+- **One tool at a time in a browser.** Opening the other tool closes the
+  first tool's window; that window says so at its next click.
+- **After signing out of the panel, "Log in as" or "Return to my account"**
+  the closed tool's page names three possible causes (the sign-in was idle,
+  the panel restarted, or the window belongs to another sign-in) and not the
+  one that happened. What it tells you to do is right: open the tool again
+  from Databases.
+- **phpPgAdmin's page keeps one small cookie of its own in the browser:**
+  which branches of its tree are open. It holds no sign-in. The browser
+  sends it to the panel and to websites on the panel's host name like any
+  cookie of that host name; no tool receives it.
 - **A tool's window works only from the network address it was opened
   from**: after a change of network (another Wi-Fi, a mobile connection, a
   VPN), press Open again.
@@ -285,7 +308,79 @@ where the tools are opened from.
 
 ## Checked in the lab
 
-**OPEN** (filled in after the lab).
+Lab check finished: two runs on the pair of test servers, a Debian 13 server
+and an Ubuntu 24.04 server. The first run, on 30 November 2026, stopped on
+two defects: nobody could sign in to phpMyAdmin on Debian 13 (the tools'
+cookie store dropped the cookies that phpMyAdmin 5.2.2 names with a
+`__Secure-` prefix), and a panel start closed ports 465 and 587 to the
+sites. Both were corrected, and the second run, on 1 December 2026 between
+about 01:35 and 03:41 UTC, checked the corrected release. Both servers
+started on alpha.152 with an administrator, a reseller and a customer signed
+in, and were updated through the panel's own update page. The browser was
+Chromium. The figures below are as measured in the second run; what the lab
+met is in "Known limits".
+
+- **The update** brought the panel back 69 seconds after the press on Debian
+  13 and 87 seconds on Ubuntu 24.04, and each page said by itself that it
+  had finished. Nobody was signed out. A reader outside asked a site of each
+  server every few seconds: 105 rounds, no answer lost. The web server, PHP,
+  the sites' programs, MariaDB and PostgreSQL kept their processes and start
+  times. A second update, between two builds of this release, also ended by
+  itself and signed nobody out.
+- **The three sign-ins the first run stopped on:** a customer signed in to
+  phpMyAdmin on Debian 13 and on Ubuntu 24.04 and to phpPgAdmin on Debian 13
+  and ran queries in each.
+- **The tools through the door:** a customer, a reseller and the
+  administrator browsed, selected, changed, created and dropped, exported
+  and imported (under 1 MB) in both tools on Debian 13; a customer and the
+  administrator in phpMyAdmin on Ubuntu 24.04, also in Turkish. The
+  browser's console showed no blocked content.
+- **The tools' cookies stayed in the panel:** about 1,400 answers of the
+  door carried no cookie of a tool. The browser held the panel's cookie, the
+  door's cookie and the one cookie phpPgAdmin's own page writes (see "Known
+  limits").
+- **The firewall step:** port 1924 was not let in during the first minutes
+  and was let in by itself eight minutes after the panel's start on both
+  servers, once; CelikPanel's firewall differed from before only by that
+  port, and was identical after the second update. Closed again by hand and
+  the panel restarted: it stayed closed, Problems now showed the line with
+  **Open the port**, and one press opened it. With another program on port
+  1924 the panel said so, named the command and offered **Close port 1924**.
+  With the port closed in front of the browser, the box said that the port
+  does not answer and gave the address to open once.
+- **What ends a tool's window:** signing out, a password change, "Log in as"
+  and "Return to my account", a panel restart and removing the tool each
+  closed the tool at its next click; pressing Open again in the same sign-in
+  found the tool still signed in, another browser was asked.
+- **The idle setting:** a reseller who ran a query every few minutes stayed
+  signed in. A customer's clicks on phpMyAdmin's ordinary links each counted
+  as use, and an administrator who left phpMyAdmin's process list on auto
+  refresh stayed signed in past the idle setting; see "Known limits".
+- **Refused at the door:** a pass used a second time, after a minute or in
+  another browser; both cookies from another network address; another
+  account's cookies; requests from another website; a background script; a
+  cookie planted for the tool by a website on the panel's host name, which
+  never reached the tool. A website on the panel's host name received the
+  panel's and the door's cookies and, with the panel's cookie alone, opened
+  the person's tool sign-in from another machine, as "What this release does
+  not protect against" says.
+- **Ports 465 and 587:** on alpha.152 the defect was produced at the first
+  try, and five sends of a site's every-minute task were lost. On this
+  release the panel was started four times, two of them while a Postfix
+  service process was serving on the port, and decided each time that the
+  ports are Postfix's own: 76 sends, 76 arrived. A program that is not
+  Postfix's, given Postfix's listening socket, was found, and the ports were
+  closed to the sites until it was gone and the panel had started again.
+- **An update made to fail** (Debian 13, from alpha.152): the server
+  returned to alpha.152 by itself and the page said so; nothing listened on
+  port 1924, the firewall was unchanged and no setting of this release had
+  been written.
+- **Not checked in the lab:** a hosted Node.js site already on port 1924
+  (the pair has none); the panel's own port set to 1924; a panel served
+  without HTTPS; a browser that has not accepted the certificate on port
+  1924; a reseller in the tools on Ubuntu 24.04; planting a tool cookie on
+  Ubuntu 24.04; framing a tool from another page (headers only); the webmail
+  and user-guide windows after the update; browsers other than Chromium.
 
 ## Evidence
 

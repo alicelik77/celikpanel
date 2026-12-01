@@ -61,7 +61,7 @@
         "tr": "Panelin kendi ana makine adındaki bir web sitesi ya da hizmet panelin çerezini ve araçların çerezini alır; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:198",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:206",
         "says": "A website or service on the panel's own host name"
       }
     }

@@ -786,13 +786,18 @@ and a tool's content sat on the panel's origin.
   navigation the person made (`Sec-Fetch-Mode: navigate` with
   `Sec-Fetch-User: ?1`, which a browser sends only for a navigation the
   person started, in a window or a frame). Everything else is admitted but
-  does not keep the session from going idle: phpMyAdmin's ordinary link
-  clicks load in the background (they are reads, not navigations) and a
-  tool page that refreshes or polls by itself does not count either; a
-  click in phpPgAdmin opens its page in the tool's frame as a navigation and
-  counts. So a person who only reads in phpMyAdmin for longer than the idle
-  setting, without touching the panel's own tab, is signed out and opens the
-  tool again after signing in. From another origin of the same site (a sibling
+  does not move the idle clock: a background read (`GET`) of a tool's page.
+  This rule does not make the idle setting hold against an open phpMyAdmin
+  window. phpMyAdmin sends `POST` requests of its own for every page it
+  shows (its navigation tree, its configuration) and for pages set to
+  refresh by themselves (the process list's auto refresh), and each counts
+  as use: in the lab check of alpha.153 (1 December 2026) every click on an
+  ordinary phpMyAdmin link moved the session's last use, and a phpMyAdmin
+  window left on auto refresh kept a panel session alive past the idle
+  setting. The panel does not tell a person's request from the tool's own;
+  a tool's window ends 24 hours after it was opened. A click in phpPgAdmin
+  opens its page in the tool's frame as a navigation and counts. From
+  another origin of the same site (a sibling
   host name, another port of this one) only a top-level navigation is
   taken; a path that path cleaning would change, or that carries an encoded
   dot, slash or backslash, is refused (404) before anything reaches a
