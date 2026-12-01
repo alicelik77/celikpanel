@@ -33,6 +33,11 @@ type nginxStatement struct {
 	file   string
 	blocks []string
 	words  []string
+	// scope numbers the blocks around the statement (one number per block
+	// instance, in blocks' order); opens is the number of the block the
+	// statement opens (0 for a directive that ends with ";").
+	scope []int
+	opens int
 }
 
 // nginxDumpFiles splits nginx -T's output into its files, in its order (the
@@ -71,6 +76,8 @@ func nginxDumpFiles(dump string) (names []string, texts map[string]string, ok bo
 // inside a word. ok is false for text it cannot read with certainty.
 func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 	var blocks []string
+	var scope []int
+	opened := 0
 	var words []string
 	var word strings.Builder
 	inWord := false
@@ -122,7 +129,7 @@ func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 		case ch == ';':
 			endWord()
 			if len(words) > 0 {
-				out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
+				out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words, scope: append([]int(nil), scope...)})
 			}
 			words = nil
 		case ch == '{' && inWord && strings.HasSuffix(word.String(), "$"):
@@ -140,8 +147,10 @@ func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 			if len(words) == 0 || strings.HasSuffix(words[0], "_by_lua_block") || strings.HasSuffix(words[0], "_lua_block") {
 				return nil, false
 			}
-			out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
+			opened++
+			out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words, scope: append([]int(nil), scope...), opens: opened})
 			blocks = append(blocks, words[0])
+			scope = append(scope, opened)
 			words = nil
 		case ch == '}':
 			endWord()
@@ -149,6 +158,7 @@ func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 				return nil, false
 			}
 			blocks = blocks[:len(blocks)-1]
+			scope = scope[:len(scope)-1]
 		case ch == '\\' && i+1 < len(runes):
 			word.WriteRune(ch)
 			i++

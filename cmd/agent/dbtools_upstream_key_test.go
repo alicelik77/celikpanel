@@ -374,3 +374,64 @@ func TestDBToolsProbeSendsTheServedKey(t *testing.T) {
 		t.Fatalf("a refusal for the key is said as such, without the key: %v", err)
 	}
 }
+
+// First fix round, point 2: for an owner's own file that carries the full
+// key check, the Agent's own check uses the key file's key and passes; an
+// owner's file with the lines missing never receives it.
+func TestDBToolsProbeUsesTheKeyFileForAnOwnersKeyedFile(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "celikpanel-dbtools.conf")
+	oldConf, oldBase, oldOps := phpToolDBToolsConfPath, dbToolsProbeBase, dbToolsProbeKeyOps
+	t.Cleanup(func() { phpToolDBToolsConfPath, dbToolsProbeBase, dbToolsProbeKeyOps = oldConf, oldBase, oldOps })
+	phpToolDBToolsConfPath = conf
+	key, _ := testDBToolsKeyOps(t)
+	if err := os.WriteFile(key.path, []byte(testDBToolsKeyA+"\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(key.path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	dbToolsProbeKeyOps = func() dbToolsKeyOps { return key }
+
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get(dbToolsKeyHeader))
+		if r.Header.Get(dbToolsKeyHeader) != testDBToolsKeyA {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(dbToolsKeyRefusedText + "\n"))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, phpToolCheckPrefix) {
+			_, _ = w.Write([]byte("celikpanel-php-check:ok:8.4.1"))
+			return
+		}
+		_, _ = w.Write([]byte("<html><title>phpMyAdmin</title></html>"))
+	}))
+	defer server.Close()
+	dbToolsProbeBase = server.URL
+
+	owners := strings.Replace(renderDBToolsConfig(tools, roots, sockets), "    server_name _;\n", "    server_name _;\n    access_log off;\n", 1)
+	owners = strings.ReplaceAll(owners, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
+	owners = strings.ReplaceAll(owners, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
+	// The owner's own spelling: one line, its own spacing.
+	full := strings.Replace(owners, "    access_log off;\n", "    access_log off;\n    if ( $http_x_celikpanel_tools != \""+testDBToolsKeyA+"\" ) { return 403 \"celikpanel-dbtools-key-refused\\n\"; }\n", 1)
+	if err := os.WriteFile(conf, []byte(full), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4"); err != nil {
+		t.Fatalf("an owner's keyed file answers the key file's key: %v", err)
+	}
+	// The lines missing (the plain return): the key file's key is never sent.
+	got = nil
+	plain := strings.Replace(owners, "    access_log off;\n", "    access_log off;\n    if ($http_x_celikpanel_tools != \""+testDBToolsKeyA+"\") { return 403; }\n", 1)
+	if err := os.WriteFile(conf, []byte(plain), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = probePHPToolHTTP(context.Background(), phpToolPHPMyAdmin, "8.4")
+	for _, sent := range got {
+		if sent != "" {
+			t.Fatalf("no key goes to an owner's file that lacks the lines")
+		}
+	}
+}

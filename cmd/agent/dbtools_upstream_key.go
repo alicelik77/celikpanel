@@ -325,6 +325,30 @@ func dbToolsServedKey() string {
 	return ""
 }
 
+// dbToolsProbeKeyOps is the key file the Agent's own check reads for an
+// owner's file (a variable for tests).
+var dbToolsProbeKeyOps = hostDBToolsKeyOps
+
+// dbToolsProbeKey is the key the Agent's own check sends: the key
+// CelikPanel's keyed form on disk names; for an owner's own file that carries
+// the key check (dbToolsOwnerFileLacks finds nothing missing), the key file's
+// key (first fix round, point 2); "" otherwise, so no key goes to a server
+// that does not blank it from PHP.
+func dbToolsProbeKey() string {
+	content := readFileString(phpToolDBToolsConfPath)
+	if key, _, keyed := dbToolsKeyedForm(content); keyed {
+		return key
+	}
+	if strings.TrimSpace(content) == "" || managedDBToolsConfig(content) {
+		return ""
+	}
+	key, exists, err := readDBToolsKey(dbToolsProbeKeyOps())
+	if err != nil || !exists || len(dbToolsOwnerFileLacks(content, key, true)) != 0 {
+		return ""
+	}
+	return key
+}
+
 // dbToolsNextForm decides the form of the next write of the tools' file by
 // an install, a removal or a move (current is the file's content now):
 //   - a keyed form stays keyed, with the key file's key and the optional

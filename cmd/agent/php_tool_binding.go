@@ -959,7 +959,7 @@ func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 	// that carry the key its file names (dbtools_upstream_key.go).
 	key := ""
 	if tool != phpToolWebmail {
-		key = dbToolsServedKey()
+		key = dbToolsProbeKey()
 	}
 	// 1. PHP itself, through the tool's socket: the version and extensions.
 	checkRequest, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+phpToolCheckPrefix+tool, nil)

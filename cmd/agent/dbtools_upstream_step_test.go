@@ -136,7 +136,7 @@ func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
 	if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || host.reloads != 0 || host.dumps != 0 {
 		t.Fatalf("an owner's file is never rewritten nor reloaded: %+v", row)
 	}
-	for _, want := range []string{`if ($http_x_celikpanel_tools != "<the key in`, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "chmod 600"} {
+	for _, want := range []string{`if ($http_x_celikpanel_tools != "<the key in`, `return 403 "celikpanel-dbtools-key-refused\n"; }`, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "chmod 600", "mode 0644"} {
 		if !strings.Contains(row.Detail, want) {
 			t.Fatalf("the line names what to add (%q): %s", want, row.Detail)
 		}
@@ -145,12 +145,39 @@ func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
 	if _, err := os.Stat(key.path); err != nil {
 		t.Fatalf("the key is made so that the owner can copy it into the file")
 	}
-	// The owner added the lines with the key and made the file root's only.
 	made, _, _ := readDBToolsKey(key)
-	keyedByOwner := strings.Replace(owners, "    server_name _;\n", "    server_name _;\n    if ($http_x_celikpanel_tools != \""+made+"\") { return 403; }\n", 1)
-	keyedByOwner = strings.ReplaceAll(keyedByOwner, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
-	keyedByOwner = strings.ReplaceAll(keyedByOwner, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
-	host = testDBToolsHost(keyedByOwner, 0o600)
+	withBlank := strings.ReplaceAll(owners, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
+	withBlank = strings.ReplaceAll(withBlank, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
+	withCheck := func(check string) string {
+		return strings.Replace(withBlank, "    server_name _;\n", "    server_name _;\n"+check, 1)
+	}
+	fullCheck := "    if ($http_x_celikpanel_tools != \"" + made + "\") {\n        return 403 \"celikpanel-dbtools-key-refused\\n\";\n    }\n"
+	// First fix round, point 2: only the full lines, live at the server
+	// level, in a root-only file, count as keyed by the owner.
+	for name, tc := range map[string]struct {
+		content string
+		mode    os.FileMode
+		missing string
+	}{
+		"the plain return 403":    {withCheck("    if ($http_x_celikpanel_tools != \"" + made + "\") { return 403; }\n"), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
+		"the lines commented out": {withCheck(strings.ReplaceAll(fullCheck, "    ", "    # ")), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
+		"inside a location":       {strings.Replace(withBlank, "        index index.php;\n", "        index index.php;\n"+strings.ReplaceAll(fullCheck, "    ", "        "), 1), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
+		"after a break":           {withCheck("    break;\n" + fullCheck), 0o600, "before any other if"},
+		"another key":             {withCheck(strings.Replace(fullCheck, made, testDBToolsKeyB, 1)), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
+		// The first PHP location's blanked parameter (two lines there).
+		"a PHP block not blanked": {strings.Replace(withCheck(fullCheck), `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "access_log off;", 2), 0o600, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`},
+		"readable by others":      {withCheck(fullCheck), 0o644, "mode 0644"},
+	} {
+		host = testDBToolsHost(tc.content, tc.mode)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || !strings.Contains(row.Detail, tc.missing) {
+			t.Fatalf("%s: the owner's file with lines missing names them (%q): %+v", name, tc.missing, row)
+		}
+		assertNoKeyIn(t, row)
+	}
+	// The full lines, the blanked parameter, root's and 0600: kept, nobody
+	// needs to act.
+	host = testDBToolsHost(withCheck(fullCheck), 0o600)
 	if row := closeDBToolsServerWith(context.Background(), host.ops(t, key)); row.State != transport.SideDoorsDBToolsOwnerKeyed || len(host.written) != 0 {
 		t.Fatalf("an owner's file that carries the key is kept and needs nobody: %+v", row)
 	}

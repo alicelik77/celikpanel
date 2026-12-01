@@ -92,9 +92,9 @@ func hostDBToolsServerOps() dbToolsServerOps {
 			}
 			return string(out), nil
 		},
-		test:    bind.nginxTest,
-		reload:  bind.nginxReload,
-		probe:   bind.httpProbe,
+		test:      bind.nginxTest,
+		reload:    bind.nginxReload,
+		probe:     bind.httpProbe,
 		version:   func(tool string) string { return phpToolStateFor(tool).version() },
 		fileOwner: dbToolsConfOwnerUID(phpToolDBToolsConfPath),
 	}
@@ -126,7 +126,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 		return row
 	}
 	if !managedDBToolsConfig(content) {
-		return dbToolsOwnerFileRow(row, previous, key, keyErr)
+		return dbToolsOwnerFileRow(row, previous, key, keyErr, ops.fileOwner)
 	}
 	if keyErr != nil {
 		return keyBad()
@@ -206,23 +206,24 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	return row
 }
 
-// dbToolsOwnerFileRow says what an owner's own tools' file lacks: the key
-// check at its server level, the blanked parameter beside each fastcgi_pass,
-// and that only root reads it. The key itself is never named; the owner
-// reads it from the key file.
-func dbToolsOwnerFileRow(row *transport.SideDoorsDBToolsServer, file mailFileSnapshot, key string, keyErr error) *transport.SideDoorsDBToolsServer {
-	content := string(file.content)
+// dbToolsOwnerFileRow says what an owner's own tools' file lacks. It counts
+// as keyed by the owner only when nginx would really run the lines (first
+// fix round, point 2): read with the nginx lexer (a commented line, a line
+// inside a location or a quote that does not close does not count), every
+// server block of the file has, at its own level and before any other if,
+// return, rewrite, break or set there, the key check with the key file's
+// key whose block returns 403 with the refusal text the panel's door and the
+// Agent's check wait for; every block with a fastcgi_pass blanks the key's
+// parameter; and the file is a plain file, 0600, root's. The key itself is
+// never named; the owner reads it from the key file.
+func dbToolsOwnerFileRow(row *transport.SideDoorsDBToolsServer, file mailFileSnapshot, key string, keyErr error, owner int) *transport.SideDoorsDBToolsServer {
 	var lacks []string
 	if keyErr != nil {
 		lacks = append(lacks, keyErr.Error())
-	} else if !strings.Contains(content, fmt.Sprintf("if (%s != \"%s\")", dbToolsKeyVariable, key)) {
-		lacks = append(lacks, fmt.Sprintf(`the line if (%s != "<the key in %s>") { return 403; } at its server level`, dbToolsKeyVariable, dbToolsKeyPath))
 	}
-	if passes := strings.Count(content, "fastcgi_pass "); strings.Count(content, fmt.Sprintf(`fastcgi_param %s "";`, dbToolsKeyParam)) < passes {
-		lacks = append(lacks, fmt.Sprintf(`the line fastcgi_param %s ""; beside each fastcgi_pass`, dbToolsKeyParam))
-	}
-	if file.mode.Perm()&0o077 != 0 {
-		lacks = append(lacks, "to be readable by root only (chmod 600)")
+	lacks = append(lacks, dbToolsOwnerFileLacks(string(file.content), key, keyErr == nil)...)
+	if file.mode != 0o600 || file.uid != owner {
+		lacks = append(lacks, fmt.Sprintf("to be root's and readable by root only (it is mode %04o, owner %d; chown root:root and chmod 600)", uint32(file.mode), file.uid))
 	}
 	if len(lacks) == 0 {
 		row.State = transport.SideDoorsDBToolsOwnerKeyed
@@ -231,6 +232,93 @@ func dbToolsOwnerFileRow(row *transport.SideDoorsDBToolsServer, file mailFileSna
 	row.State = transport.SideDoorsDBToolsOwnerConfig
 	row.Detail = redactDBToolsKey(fmt.Sprintf("%s was changed outside CelikPanel, so CelikPanel does not rewrite it; it still answers every account of this server: it lacks %s", phpToolDBToolsConfPath, strings.Join(lacks, "; ")), key)
 	return row
+}
+
+// dbToolsOwnerCheckLines are the exact lines an owner's file needs at its
+// server level (the key itself never: the owner reads it from its file).
+func dbToolsOwnerCheckLines() string {
+	return fmt.Sprintf(`if (%s != "<the key in %s>") { return 403 "%s\n"; }`, dbToolsKeyVariable, dbToolsKeyPath, dbToolsKeyRefusedText)
+}
+
+// dbToolsOwnerFileLacks reads an owner's tools' file as nginx would and says
+// which lines it lacks; keyKnown is false when the key file cannot be used
+// (the check is then said as missing without comparing a key).
+func dbToolsOwnerFileLacks(content, key string, keyKnown bool) []string {
+	checkLine := fmt.Sprintf("the lines %s at the level of each server block, before any other if, return, rewrite, break or set there", dbToolsOwnerCheckLines())
+	blankLine := fmt.Sprintf(`the line fastcgi_param %s ""; in every block that has a fastcgi_pass`, dbToolsKeyParam)
+	statements, ok := nginxStatements(phpToolDBToolsConfPath, content)
+	if !ok {
+		return []string{checkLine + " (its text cannot be read as nginx configuration: a quote or a brace does not match)", blankLine}
+	}
+	var lacks []string
+	servers := map[int]bool{}      // server block → keyed
+	firstRewrite := map[int]bool{} // server block → a rewrite directive seen
+	checks := map[int]int{}        // key check's block → its server block
+	blanked := map[int]bool{}      // blocks that blank the key's parameter
+	var passes []int               // the blocks of the fastcgi_pass lines
+	for _, s := range statements {
+		depth := len(s.blocks)
+		switch {
+		case s.words[0] == "server" && depth == 0 && s.opens != 0:
+			servers[s.opens] = false
+		case depth == 1 && s.blocks[0] == "server" && dbToolsRewriteDirective(s.words[0]):
+			server := s.scope[0]
+			if !firstRewrite[server] && s.words[0] == "if" && s.opens != 0 && keyKnown && dbToolsKeyCondition(s.words[1:], key) {
+				checks[s.opens] = server
+			}
+			firstRewrite[server] = true
+		case depth == 2 && s.blocks[0] == "server" && s.blocks[1] == "if" && s.words[0] == "return":
+			if server, isCheck := checks[s.scope[1]]; isCheck && len(s.words) == 3 && s.words[1] == "403" && strings.TrimSpace(s.words[2]) == dbToolsKeyRefusedText {
+				servers[server] = true
+			}
+		case s.words[0] == "fastcgi_param" && len(s.words) == 3 && s.words[1] == dbToolsKeyParam && s.words[2] == "" && depth > 0:
+			blanked[s.scope[depth-1]] = true
+		case s.words[0] == "fastcgi_pass" && depth > 0:
+			passes = append(passes, s.scope[depth-1])
+		}
+	}
+	keyed := len(servers) > 0
+	for _, isKeyed := range servers {
+		keyed = keyed && isKeyed
+	}
+	if !keyed {
+		lacks = append(lacks, checkLine)
+	}
+	for _, block := range passes {
+		if !blanked[block] {
+			lacks = append(lacks, blankLine)
+			break
+		}
+	}
+	return lacks
+}
+
+// dbToolsRewriteDirective: a directive of nginx's rewrite module, which runs
+// in order at the server level before any location is chosen.
+func dbToolsRewriteDirective(name string) bool {
+	switch name {
+	case "if", "return", "rewrite", "break", "set":
+		return true
+	}
+	return false
+}
+
+// dbToolsKeyCondition: an if's words compare the key header with key, as
+// ($http_x_celikpanel_tools != "key") in any of nginx's spacings.
+func dbToolsKeyCondition(words []string, key string) bool {
+	var tokens []string
+	for i, word := range words {
+		if i == 0 {
+			word = strings.TrimPrefix(word, "(")
+		}
+		if i == len(words)-1 {
+			word = strings.TrimSuffix(word, ")")
+		}
+		if word != "" {
+			tokens = append(tokens, word)
+		}
+	}
+	return len(tokens) == 3 && tokens[0] == dbToolsKeyVariable && tokens[1] == "!=" && tokens[2] == key
 }
 
 // readDBToolsServerWith is the hourly read: what can be said without
@@ -259,7 +347,7 @@ func readDBToolsServerWith(ops dbToolsServerOps) *transport.SideDoorsDBToolsServ
 		if keyErr == nil && !exists {
 			keyErr = &errDBToolsKey{Path: ops.key.path, Reason: "is missing (it is made at the panel's next start or by Try again)"}
 		}
-		return dbToolsOwnerFileRow(row, file, key, keyErr)
+		return dbToolsOwnerFileRow(row, file, key, keyErr, ops.fileOwner)
 	}
 	served, limits, keyed := dbToolsKeyedForm(content)
 	if !keyed {
