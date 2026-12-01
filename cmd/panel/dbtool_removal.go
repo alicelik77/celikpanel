@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"sync"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // A database tool being removed (slice C1, 1 December 2026; design addendum
@@ -12,7 +16,7 @@ import (
 // the Agent removes the package and rewrites the tools' local web server
 // while a window is open: for those seconds the window met the local web
 // server's bare "404 Not Found". Now every path that removes a tool marks it
-// "being removed" from the moment its removal starts:
+// "being removed" while the Agent removes it (dbToolRemovalCall):
 //
 //   - handleServiceUninstall's own removal (POST /api/v1/service/uninstall
 //     for phpmyadmin or phppgadmin, the Components page's Remove),
@@ -22,11 +26,19 @@ import (
 //   - the security emergency's removal (panelEmergencyNative.removePackage);
 //
 // these are the only callers of Agent.UninstallService (the Agent's other
-// paths move the tools between PHP versions; none removes one). While the
-// mark stands the door closes the tool's windows with its own page (409),
-// mints no pass for it and redeems none. When the removal succeeded the
-// door's installed read says "not installed" at once; when it failed the
-// mark goes and the next request reads the Agent again.
+// paths move the tools between PHP versions; none removes one). The mark is
+// set, and the tool's windows end, only inside the admitted mutation,
+// immediately before the Agent's removal call (fix round 1 after the first
+// review, point 4): a removal refused before it (the panel's own lock, a busy
+// lease, the Agent refusing the lease) leaves every window as it was. The
+// mark ends with the removal call itself: at its answer, and when the
+// request or the mutation stops waiting first (a cancelled request, a lost
+// lease) only once the Agent's answer came or the call's own time ran out,
+// as the Agent may still be removing meanwhile. While the mark stands the
+// door closes the tool's windows with its own page (409), mints no pass for
+// it and redeems none. When the removal went through the door's installed
+// read says "not installed" at once; otherwise the mark goes and the next
+// request reads the Agent again.
 //
 // Bir aracın kaldırılması başlar başlamaz kapı onun pencerelerini kendi
 // sayfasıyla kapatır; web sunucusunun çıplak 404'ü görünmez.
@@ -61,6 +73,46 @@ func (p *Panel) beginDBToolRemoval(serviceID, pkg string) func(removed bool) {
 			marks.mu.Unlock()
 			p.dbTools.installed.afterRemoval(serviceID, removed, time.Now())
 		})
+	}
+}
+
+// dbToolRemovalCall makes the Agent's removal call for serviceID (pkg: one
+// version of it) through call, which answers into the response it is given.
+// ctx is the admitted mutation's own. For anything but a whole database tool
+// it is call itself. For a tool it marks the tool being removed and ends its
+// windows right before the call, and ends the mark when the call ended (the
+// outcome: removed when the call answered without a refusal, or the Agent
+// says the change was applied). The call itself does not stop with ctx: when
+// ctx ends first the answer is the context's error, as before, while the call
+// is still waited for (up to its own time limit, agent_rpc_policy.go), so the
+// mark stays as long as the Agent may still be removing.
+func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
+	if _, tool := dbToolNames[serviceID]; !tool || pkg != "" || p == nil {
+		return call(ctx, resp)
+	}
+	end := p.beginDBToolRemoval(serviceID, pkg)
+	type outcome struct {
+		answer transport.UninstallServiceResponse
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		var got outcome
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				got.err = fmt.Errorf("the removal call of %s stopped: %v", serviceID, recovered)
+			}
+			end(got.err == nil && (got.answer.Error == "" || got.answer.MutationApplied))
+			done <- got
+		}()
+		got.err = call(context.WithoutCancel(ctx), &got.answer)
+	}()
+	select {
+	case got := <-done:
+		*resp = got.answer
+		return got.err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

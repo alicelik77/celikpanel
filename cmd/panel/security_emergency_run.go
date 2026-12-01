@@ -331,15 +331,14 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 		pkg = "php" + version + "-fpm"
 	}
 	var resp transport.UninstallServiceResponse
-	// A database tool's windows close with the door's own page from here
-	// on (slice C1, dbtool_removal.go).
-	endToolRemoval := p.beginDBToolRemoval(service, pkg)
-	// Ended once: by the outcome below, or as failed if anything stops
-	// this function before it.
-	defer endToolRemoval(false)
 	err := p.withStandaloneAgentMutation(ctx, "service_uninstall", service, pkg, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{ServiceMutationBinding: binding, ID: service, Package: pkg}
-		if err := p.callAgentContext(callCtx, "Agent.UninstallService", &request, &resp); err != nil {
+		// A database tool's windows close with the door's own page from here,
+		// inside the admitted mutation, while the Agent removes it (slice C1,
+		// dbtool_removal.go).
+		if err := p.dbToolRemovalCall(callCtx, service, pkg, &resp, func(ctx context.Context, answer *transport.UninstallServiceResponse) error {
+			return p.callAgentContext(ctx, "Agent.UninstallService", &request, answer)
+		}); err != nil {
 			return err
 		}
 		if resp.Error != "" && !resp.MutationApplied {
@@ -347,7 +346,6 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 		}
 		return nil
 	})
-	endToolRemoval(err == nil)
 	if resp.Error != "" && !resp.MutationApplied {
 		if resp.ErrorCode == errCodeRemovalToolsBound {
 			return "", &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s; move the PHP tools to another version in the PHP-FPM drawer, then continue this removal", resp.Error)}
