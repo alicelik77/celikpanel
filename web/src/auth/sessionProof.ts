@@ -132,8 +132,9 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
     const lose = (lost: ProofLost) => {
         mark(sessionProofNotDelivered() === TWO_FACTOR_ON ? TWO_FACTOR_ON : lost);
         keep(null);
-        // A sign-out that cannot be sent fails this request too: the session stays unusable from here (no proof).
-        return send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } });
+        // A sign-out that cannot be sent does not fail this request: its own answer goes on (the session stays unusable
+        // from here: no proof).
+        return send('/api/v1/auth/logout', { method: 'POST', headers: { [HEADER]: 'absent' } }).catch(() => null);
     };
     // A copy of an answer's body (a refusal's code, a sign-in's step), or null when it is not JSON: then it is none of
     // the answers looked for here, and the answer itself goes on to the page unchanged.
@@ -178,8 +179,9 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
                 if (!login) return new Response(null, { status: 401 });
             }
         }
+        // Not when no proof is held any more (this page ended its session): "absent" would only be refused.
         const now = storedSessionProof();
-        if (spare && now !== sent && response.status === 401 && !init?.signal?.aborted && REFUSALS.test((await bodyOf(response))?.code)) {
+        if (spare && now && now !== sent && response.status === 401 && !init?.signal?.aborted && REFUSALS.test((await bodyOf(response))?.code)) {
             used = now;
             response = await send(spare, proofed(now));
             take(response);

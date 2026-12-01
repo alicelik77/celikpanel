@@ -396,6 +396,46 @@ test('a stored proof answered "from before the update" is a proof lost on the wa
   assert.equal(sent.filter(item => item.url.endsWith('/auth/logout')).length, 1, 'one sign-out');
 });
 
+// Second fix round, point 2 (a): a request that left with the stored proof while another one took the not-delivered
+// branch (which ends the session and drops the proof) is not sent once more with "absent": its refusal goes on.
+test('a request that left with the proof is not sent again once the page ended its session', async () => {
+  const storage = memoryStorage();
+  storage.setItem('celikpanel.signin-proof', PROOF_A);
+  let release;
+  const late = new Promise(resolve => { release = resolve; });
+  const { window: w, sent, module } = await page({
+    storage,
+    reply: ({ url }) => url.endsWith('/auth/logout') ? new Response(null, { status: 204 })
+      : url.endsWith('/domains') ? late.then(() => problem(401, 'SIGNIN_PROOF_MISSING')) : problem(401, 'SIGNIN_PROOF_MISSING'),
+  });
+  const slow = w.fetch('/api/v1/domains', { method: 'PUT', body: '{}' });
+  await w.fetch('/api/v1/auth/me');
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED);
+  assert.equal(storage.getItem('celikpanel.signin-proof'), null, 'the page ended its session');
+  release();
+  assert.equal((await slow).status, 401, 'the refusal goes on to the page');
+  assert.deepEqual(sent.filter(item => item.url.endsWith('/domains')).map(item => item.proof), [PROOF_A], 'sent once, never again with "absent"');
+  assert.equal(sent.filter(item => item.url.endsWith('/auth/logout')).length, 1, 'one sign-out');
+});
+
+// Second fix round, point 2 (b): the page's own sign-out in the not-delivered branch that fails at the network level
+// does not make the request fail: the answer the page was going to get is returned.
+test('a sign-out that cannot be sent does not fail the request that lost its proof', async () => {
+  for (const [path, answer, status] of [['/api/v1/auth/me', () => problem(401, 'SIGNIN_PROOF_MISSING'), 401],
+    ['/api/v1/auth/login', json({ username: 'admin' }), 200], ['/api/v1/auth/2fa/disable', json({ success: true }), 401]]) {
+    const storage = memoryStorage();
+    storage.setItem('celikpanel.signin-proof', PROOF_A);
+    const { window: w, sent, module } = await page({
+      storage,
+      reply: ({ url }) => { if (url.endsWith('/auth/logout')) throw new TypeError('Failed to fetch'); return answer(); },
+    });
+    const response = await w.fetch(path, { method: 'POST', body: '{}' });
+    assert.equal(response.status, status, `${path}: the answer, not "cannot reach"`);
+    assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, path);
+    assert.equal(sent.at(-1).url, '/api/v1/auth/logout', `${path}: the sign-out was tried`);
+  }
+});
+
 test('"Log in as", Return and the two-factor changes answered without the proof end in the reason, not in a half-signed-in page', async () => {
   for (const path of ['/api/v1/users/12/impersonate', '/api/v1/auth/unimpersonate', '/api/v1/auth/2fa/setup', '/api/v1/auth/2fa/enable', '/api/v1/auth/2fa/disable']) {
     const storage = memoryStorage();
