@@ -237,6 +237,11 @@ const (
 	// Ve komsusu; kimse calismayan bir sunucuda parola degistirmeye
 	// gonderilmesin diye ayri tutulur.
 	errCodeDatabaseEngineUnreachable = "DATABASE_ENGINE_UNREACHABLE"
+	// The engine answered and refused the address the connection came from
+	// (MariaDB ERROR 1130), also when its client wraps that in ERROR 2002: not
+	// "nothing answered" (lab, 1 Dec 2026).
+	// Motor yanıt verdi ve bağlantının geldiği adresi reddetti (ERROR 1130).
+	errCodeDatabaseEngineHostRefused = "DATABASE_ENGINE_HOST_REFUSED"
 	// The three SSH escape-hatch outcomes, told apart so the screen can offer
 	// a way forward on the only one that has one.
 	// Üç SSH kaçış-yolu sonucu; yalnız birinin bir çıkışı olduğu için ekran

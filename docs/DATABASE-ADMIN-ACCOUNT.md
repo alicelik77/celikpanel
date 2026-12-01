@@ -30,7 +30,11 @@ not let them do is worse than one that says nothing.
 operator's root.**
 
 The account is called `celikpanel_admin`. The panel generates its password,
-seals it, and connects as that account from then on. Whatever the operator's
+seals it, and connects as that account from then on - on MariaDB through the
+machine's unix socket, where `celikpanel_admin@localhost` matches whether
+MariaDB looks host names up or not (until 1 December 2026 it connected over
+TCP to `localhost`, which stops matching when the lookup is off; see
+DATABASE-REMOTE-ACCESS.md, "Host name lookup"). Whatever the operator's
 own way into the engine is — a root password they set, unix socket
 authentication, peer authentication — it is exactly as it was before
 CelikPanel arrived, and exactly as it will be after CelikPanel is removed.

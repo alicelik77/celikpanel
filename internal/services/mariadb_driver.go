@@ -12,6 +12,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/dbremote"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // MariaDBDriver implements DatabaseDriver for MariaDB
@@ -82,19 +83,41 @@ func (d *MariaDBDriver) writeMySQLClientFile() (string, func(), error) {
 			return fail(fmt.Errorf(`write MySQL client password: %w`, err))
 		}
 	}
-	if d.host != `` {
-		if err := writeOption(`host`, d.host); err != nil {
+	if mariaDBConnectsThroughTheSocket(d.host, d.port, d.username) {
+		// The machine's own MariaDB is reached through its unix socket, where
+		// the client always arrives as `localhost` and so matches the panel's
+		// account `celikpanel_admin@localhost` whatever the engine's host name
+		// lookup is. Over TCP the client arrives from 127.0.0.1 or ::1, which
+		// matches `localhost` only while MariaDB looks host names up; with
+		// `skip-name-resolve` (CelikPanel's own remote access file writes it
+		// after the administrator agreed) every statement was refused with
+		// ERROR 1130 "Host '::1' is not allowed to connect" (lab, 1 Dec 2026).
+		// The socket path is the one the client's own option files name, as
+		// for `mysql` typed at the server; the port does not apply to it.
+		// Makinenin kendi MariaDB'sine unix soketinden bağlanılır: istemci
+		// orada her zaman `localhost` olarak gelir ve ad çözümlemesi kapalı
+		// olsa da `celikpanel_admin@localhost` hesabıyla eşleşir.
+		if err := writeOption(`host`, `localhost`); err != nil {
 			return fail(fmt.Errorf(`write MySQL client host: %w`, err))
 		}
-	}
-	if d.port > 0 {
-		if _, err := fmt.Fprintln(file, `port=`+fmt.Sprint(d.port)); err != nil {
-			return fail(fmt.Errorf(`write MySQL client port: %w`, err))
-		}
-	}
-	if d.host != `` || d.port > 0 {
-		if _, err := fmt.Fprintln(file, `protocol=tcp`); err != nil {
+		if _, err := fmt.Fprintln(file, `protocol=socket`); err != nil {
 			return fail(fmt.Errorf(`write MySQL client protocol: %w`, err))
+		}
+	} else {
+		if d.host != `` {
+			if err := writeOption(`host`, d.host); err != nil {
+				return fail(fmt.Errorf(`write MySQL client host: %w`, err))
+			}
+		}
+		if d.port > 0 {
+			if _, err := fmt.Fprintln(file, `port=`+fmt.Sprint(d.port)); err != nil {
+				return fail(fmt.Errorf(`write MySQL client port: %w`, err))
+			}
+		}
+		if d.host != `` || d.port > 0 {
+			if _, err := fmt.Fprintln(file, `protocol=tcp`); err != nil {
+				return fail(fmt.Errorf(`write MySQL client protocol: %w`, err))
+			}
 		}
 	}
 	if err := file.Close(); err != nil {
@@ -111,6 +134,27 @@ func (d *MariaDBDriver) writeMySQLClientFile() (string, func(), error) {
 		return ``, nil, fmt.Errorf(`MySQL client file mode is %o, want 600`, info.Mode().Perm())
 	}
 	return path, cleanup, nil
+}
+
+// mariaDBSocketEnginePort is the port autodiscovery records for the machine's
+// own MariaDB (database_server_types.default_port; cmd/panel uses the same
+// rule in databaseRecordIsOurLocalEngine).
+const mariaDBSocketEnginePort = 3306
+
+// mariaDBConnectsThroughTheSocket: CelikPanel's own account on a record at
+// `localhost` on the socket engine's port (or none) - the machine's own
+// MariaDB, where the Agent opened that account as `celikpanel_admin@localhost`
+// (cmd/agent/database_admin_account.go) - is reached through the socket.
+// Every other record keeps the TCP connection to exactly what it names, as
+// before: another machine, an address such as 127.0.0.1 or ::1, `localhost`
+// on another port (a second instance), or an account an administrator
+// registered (which may exist only for an address).
+// CelikPanel'in kendi hesabı, `localhost` ve soket motorunun portundaki
+// kayıtta soketten bağlanır; diğer her kayıt önceki gibi TCP ile bağlanır.
+func mariaDBConnectsThroughTheSocket(host string, port int, username string) bool {
+	return strings.EqualFold(strings.TrimSpace(host), `localhost`) &&
+		(port == 0 || port == mariaDBSocketEnginePort) &&
+		strings.TrimSpace(username) == transport.DatabaseAdminAccountName
 }
 
 // NewMariaDBDriver creates a new MariaDB driver

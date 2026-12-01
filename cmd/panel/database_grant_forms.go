@@ -431,7 +431,10 @@ func grantFormsEngineReason(err error) (state, reason string) {
 	switch services.ClassifyDatabaseEngineRefusal(err) {
 	case services.DatabaseEngineRefusalCredential:
 		return grantFormsBlocked, grantFormsReasonCredential
-	case services.DatabaseEngineRefusalUnreachable:
+	case services.DatabaseEngineRefusalUnreachable, services.DatabaseEngineRefusalHostNotAllowed:
+		// A refused address (ERROR 1130) keeps the reason its wrapped form
+		// always had here: this block has no words of its own for it yet, and
+		// "reached from this one" names where it is fixed.
 		return grantFormsBlocked, grantFormsReasonUnreachable
 	}
 	return grantFormsBlocked, grantFormsReasonNoRights

@@ -134,7 +134,8 @@ func dbLimitClassOf(err error) (string, string) {
 		return dbLimitAgent, dbReasonAgent
 	}
 	text := strings.ToLower(err.Error())
-	if services.ClassifyDatabaseEngineRefusal(err) == services.DatabaseEngineRefusalCredential ||
+	if refusal := services.ClassifyDatabaseEngineRefusal(err); refusal == services.DatabaseEngineRefusalCredential ||
+		refusal == services.DatabaseEngineRefusalHostNotAllowed ||
 		strings.Contains(text, "too many connections") || strings.Contains(text, "too many clients") || strings.Contains(text, "max_user_connections") {
 		// The server answered and refused the connection: nothing ran.
 		return dbLimitConnection, dbReasonConnection

@@ -311,7 +311,7 @@ test('a refusal whose only words are the server\'s is said plainly, with them un
 });
 
 test('a coded sentence never reaches the reader with an unfilled {placeholder} (alpha.133 round 5)', () => {
-  for (const code of ['DATABASE_ENGINE_CREDENTIAL_REFUSED', 'DATABASE_ENGINE_UNREACHABLE']) {
+  for (const code of ['DATABASE_ENGINE_CREDENTIAL_REFUSED', 'DATABASE_ENGINE_UNREACHABLE', 'DATABASE_ENGINE_HOST_REFUSED']) {
     for (const translate of [t, tr]) {
       for (const reason of [undefined, 'administrator']) {
         const filled = apiError.apiErrorText({ message: 'raw english', code, reason, vars: { engine: 'MariaDB' } }, translate);
@@ -322,6 +322,24 @@ test('a coded sentence never reaches the reader with an unfilled {placeholder} (
       }
     }
   }
+});
+
+// Lab, 1 Dec 2026: MariaDB answered and refused the address CelikPanel connected from (ERROR 1130),
+// and the words said it did not answer. The refused address has words of its own: the engine answered,
+// nothing was changed, who acts, and where (on the engine itself - no page of CelikPanel, so no button).
+test('a refused address says the engine answered and where it is fixed, in both languages', () => {
+  const vars = { engine: 'MariaDB' };
+  for (const [translate, answered, notAnswered, here] of [[t, /answered/, /did not answer/, /this server/], [tr, /yanıt verdi/, /yanıt vermedi/, /bu sunucu/]]) {
+    for (const reason of [undefined, 'administrator']) {
+      const text = apiError.apiErrorText({ message: 'raw english', code: 'DATABASE_ENGINE_HOST_REFUSED', reason, vars }, translate);
+      assert.match(text, answered, text);
+      assert.doesNotMatch(text, notAnswered, text);
+      assert.match(text, here, text);
+    }
+  }
+  assert.equal(t('err.DATABASE_ENGINE_HOST_REFUSED.administrator', vars), 'MariaDB answered but does not allow the account CelikPanel connects with from the address CelikPanel connects from, so nothing was changed. You fix it on MariaDB itself: allow that account from this server’s address (for an engine on this machine, also from 127.0.0.1 and ::1 when its host name lookup is off). Then try again.');
+  assert.equal(tr('err.DATABASE_ENGINE_HOST_REFUSED', vars), 'MariaDB yanıt verdi ama CelikPanel’in hesabının CelikPanel’in bağlandığı yerden oturum açmasına izin vermedi; bu yüzden hiçbir şey değişmedi. Bunu yalnız sunucu yöneticisi düzeltebilir: MariaDB üzerindeki CelikPanel hesabına bu sunucudan izin vermesini ondan isteyin. Sonra yeniden deneyin.');
+  assert.equal(apiError.apiErrorActionLabel({ code: 'DATABASE_ENGINE_HOST_REFUSED', reason: 'administrator' }, t), '');
 });
 
 // --- No leftovers -----------------------------------------------------------------------------

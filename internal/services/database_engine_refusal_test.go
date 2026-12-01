@@ -177,6 +177,49 @@ func TestWrapDatabaseEngineFailureLeavesUnreadableOutputAlone(t *testing.T) {
 	}
 }
 
+// Lab, 1 Dec 2026: MariaDB answered and refused the address the panel
+// connected from (ERROR 1130); under TLS its client reports that inside
+// ERROR 2002, which this reader used to take for "nothing answered". The
+// lab's literal messages (mariadb_socket_connection_test.go) are the cases,
+// beside the true "cannot connect" and the credential refusals in the same
+// wrapping.
+func TestClassifyDatabaseEngineRefusalTellsARefusedHostFromNoAnswer(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		output string
+		want   DatabaseEngineRefusal
+	}{
+		{"refused ::1 inside the TLS 2002 (lab)", labHostRefusedTLSv6, DatabaseEngineRefusalHostNotAllowed},
+		{"refused 127.0.0.1 inside the TLS 2002 (lab)", labHostRefusedTLSv4, DatabaseEngineRefusalHostNotAllowed},
+		{"refused 127.0.0.1 without TLS (lab, --skip-ssl)", labHostRefusedPlain, DatabaseEngineRefusalHostNotAllowed},
+		{"no engine at the socket", "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)", DatabaseEngineRefusalUnreachable},
+		{"no engine at the address", "ERROR 2003 (HY000): Can't connect to MySQL server on '127.0.0.1' (111)", DatabaseEngineRefusalUnreachable},
+		{"a wrong password inside the TLS 2002", "ERROR 2002 (HY000): Received error packet before completion of TLS handshake. The authenticity of the following error cannot be verified: 1045 - Access denied for user 'celikpanel_admin'@'localhost' (using password: YES)", DatabaseEngineRefusalCredential},
+		{"an account that may not sign in this way (1698)", "ERROR 1698 (28000): Access denied for user 'celikpanel_admin'@'localhost'", DatabaseEngineRefusalCredential},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wrapped := WrapDatabaseEngineFailure(errors.New("MariaDB command failed: exit status 1"), []byte(c.output+"\n"))
+			if got := ClassifyDatabaseEngineRefusal(wrapped); got != c.want {
+				t.Fatalf("classification = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// The refused address has its own sentence: the engine answered, so it is
+// never told to start; it names who acts and where.
+func TestDatabaseHostRefusedMessageSaysTheEngineAnswered(t *testing.T) {
+	message := DatabaseEngineRefusalMessage("mariadb", DatabaseEngineRefusalHostNotAllowed)
+	for _, want := range []string{"is running and answering", "from the address CelikPanel connects from", "administrator allows that account from this server's address"} {
+		if !strings.Contains(message, want) {
+			t.Fatalf("message %q lacks %q", message, want)
+		}
+	}
+	if strings.Contains(message, "Nothing answered") || strings.Contains(message, "Start the engine") {
+		t.Fatalf("a refused address is still told the engine is down: %q", message)
+	}
+}
+
 func TestWrapDatabaseEngineFailureNamesAnEngineThatIsNotRunning(t *testing.T) {
 	notRunning := []byte("ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)\n")
 	wrapped := WrapDatabaseEngineFailure(errors.New("MariaDB command failed: exit status 1"), notRunning)

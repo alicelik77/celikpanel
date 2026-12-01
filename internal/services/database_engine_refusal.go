@@ -35,7 +35,7 @@ import (
 type DatabaseEngineRefusal int
 
 const (
-	// DatabaseEngineRefusalNone: the failure is not one of the two this file
+	// DatabaseEngineRefusalNone: the failure is not one of those this file
 	// can name. Everything unrecognised lands here, so a new failure mode is
 	// reported as itself rather than mislabelled as one of these.
 	// DatabaseEngineRefusalNone: basarisizlik bu dosyanin adlandirabildigi iki
@@ -52,6 +52,14 @@ const (
 	// DatabaseEngineRefusalUnreachable: kayitli adres ve portta yanit veren
 	// olmadi.
 	DatabaseEngineRefusalUnreachable
+	// DatabaseEngineRefusalHostNotAllowed: MariaDB answered and refused the
+	// place the connection came from before any credential was checked
+	// (ERROR 1130 "Host '...' is not allowed to connect"). Its client wraps
+	// that answer in ERROR 2002 when it arrives before TLS, which used to read
+	// as "nothing answered" (lab, 1 Dec 2026).
+	// DatabaseEngineRefusalHostNotAllowed: MariaDB yanıt verdi ve bağlantının
+	// geldiği yeri reddetti (ERROR 1130).
+	DatabaseEngineRefusalHostNotAllowed
 )
 
 // Both clients report the same two facts in their own words. The credential
@@ -76,6 +84,19 @@ var databaseCredentialRefusalPhrases = []string{
 	"ident authentication failed",
 	"28p01",
 	"28000",
+}
+
+// The host refusal is read before the unreachable phrases: the MariaDB client
+// reports it inside "ERROR 2002 (HY000): Received error packet before
+// completion of TLS handshake. ... 1130 - Host '::1' is not allowed to connect
+// to this MariaDB server", and an engine that sent an error packet answered.
+// Ana makine reddi erişilemez ifadelerinden önce okunur: istemci onu
+// ERROR 2002 içinde bildirir; hata paketi gönderen motor yanıt vermiştir.
+var databaseHostRefusalPhrases = []string{
+	// MariaDB / MySQL server, ERROR 1130, alone or inside the client's 2002.
+	"error 1130",
+	"1130 - host",
+	"is not allowed to connect to this",
 }
 
 var databaseUnreachablePhrases = []string{
@@ -176,6 +197,11 @@ func classifyDatabaseEngineText(raw string) DatabaseEngineRefusal {
 			return DatabaseEngineRefusalCredential
 		}
 	}
+	for _, phrase := range databaseHostRefusalPhrases {
+		if strings.Contains(text, phrase) {
+			return DatabaseEngineRefusalHostNotAllowed
+		}
+	}
 	for _, phrase := range databaseUnreachablePhrases {
 		if strings.Contains(text, phrase) {
 			return DatabaseEngineRefusalUnreachable
@@ -223,6 +249,12 @@ const (
 	databaseUnreachableMessage = "Nothing answered at the address recorded " +
 		"for this database server. Start the engine on that server, or " +
 		"correct the address and port recorded here, and try again."
+
+	databaseHostRefusedMessage = "This database server is running and " +
+		"answering, but it does not let the account CelikPanel connects with " +
+		"sign in from the address CelikPanel connects from, so nothing was " +
+		"changed. The server's administrator allows that account from this " +
+		"server's address on the database server itself, then tries again."
 )
 
 // DatabaseEngineRefusalMessage is the operator's sentence for a named
@@ -238,6 +270,8 @@ func DatabaseEngineRefusalMessage(
 	switch refusal {
 	case DatabaseEngineRefusalUnreachable:
 		return databaseUnreachableMessage
+	case DatabaseEngineRefusalHostNotAllowed:
+		return databaseHostRefusedMessage
 	case DatabaseEngineRefusalCredential:
 		switch driverType {
 		case "mariadb":
