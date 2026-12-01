@@ -951,6 +951,12 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
+		// R3-0: a site whose PHP runs in a service of its own is not deleted
+		// by this release (it cannot remove that service); refused before
+		// anything changes (site_php_form.go).
+		if p.refuseDeleteOfSiteWithOwnPHP(w, ctx, siteID) {
+			return
+		}
 	}
 	// Deletion may ask the privileged agent to converge the domain mail
 	// runtime (when the panel's records show one) and to tear down the site.

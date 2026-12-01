@@ -90,16 +90,19 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Determine pool name from socket or site ID
-	poolName := fmt.Sprintf("site%d", siteID)
-	if phpFPMSocket != nil && *phpFPMSocket != "" {
-		// Extract pool name from socket path
-		// e.g., /var/run/php/php8.3-fpm-site12.sock -> site12
-		parts := strings.Split(*phpFPMSocket, "-")
-		if len(parts) >= 2 {
-			poolName = strings.TrimSuffix(parts[len(parts)-1], ".sock")
-		}
+	// The pool's name and where it is read come from the site's record
+	// (R3-0, site_php_form.go): the shared form's pool site<id>, or the pool
+	// section of the site's own PHP service.
+	recordedSocket := ""
+	if phpFPMSocket != nil {
+		recordedSocket = *phpFPMSocket
 	}
+	place, placeErr := services.SitePHPPlaceOf(siteID, phpVersion, recordedSocket)
+	if placeErr != nil {
+		writeServerError(w, placeErr)
+		return
+	}
+	poolName := place.PoolName
 
 	if r.Method == "GET" {
 		availableVersions := domainPHPAvailableVersions(phpVersion, nil)
@@ -139,10 +142,7 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 
 		// Get pool config from agent
 		var poolConfig core.PHPPoolConfig
-		req := transport.GetPHPPoolConfigRequest{
-			Version:  phpVersion,
-			PoolName: poolName,
-		}
+		req := poolConfigRequestFor(place, phpVersion)
 
 		err = p.callAgent("Agent.GetPHPPoolConfig", req, &poolConfig)
 		if err != nil {
@@ -436,16 +436,12 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	poolName := fmt.Sprintf("site%d", siteID)
-
 	if r.Method == "GET" {
 		var poolConfig core.PHPPoolConfig
-		req := struct {
-			Version  string `json:"version"`
-			PoolName string `json:"pool_name"`
-		}{
-			Version:  phpVersion,
-			PoolName: poolName,
+		req, reqErr := p.phpPoolConfigRequest(r.Context(), siteID, phpVersion)
+		if reqErr != nil {
+			writeServerError(w, reqErr)
+			return
 		}
 
 		err = p.callAgent("Agent.GetPHPPoolConfig", req, &poolConfig)
@@ -511,7 +507,12 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 		// only the count is taken, the rest stays as the pool has it.
 		if !callerIsAdministrator(r) {
 			var current core.PHPPoolConfig
-			if err := p.callAgent("Agent.GetPHPPoolConfig", transport.GetPHPPoolConfigRequest{Version: phpVersion, PoolName: poolName}, &current); err != nil {
+			currentReq, reqErr := p.phpPoolConfigRequest(r.Context(), siteID, phpVersion)
+			if reqErr != nil {
+				writeServerError(w, reqErr)
+				return
+			}
+			if err := p.callAgent("Agent.GetPHPPoolConfig", currentReq, &current); err != nil {
 				writeServerError(w, err)
 				return
 			}

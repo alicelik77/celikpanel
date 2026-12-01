@@ -110,6 +110,18 @@ const (
 	// (php-fpm -t for a pool; D-031 second step), or the service manager did
 	// not take it; the previous file was put back.
 	SiteFileReasonConfigRefused = "config_refused"
+	// SiteFileReasonPerSitePHP (R3-0): the site's PHP runs in a PHP service
+	// of its own (services.SitePHPPlaceOf), which this release reads and
+	// never writes; the shared form's pool was not written over it.
+	SiteFileReasonPerSitePHP = "per_site_php"
+)
+
+// The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the
+// distribution's shared PHP-FPM service of its version, or a PHP service of
+// the site's own. On the wire "" is the shared form (every earlier request).
+const (
+	SitePHPFormShared  = "shared"
+	SitePHPFormPerSite = "per_site"
 )
 
 // SiteConfigExists: site creation found a vhost file at the site's path that
@@ -401,6 +413,9 @@ type SitePHPSettingsSite struct {
 	Domain     string
 	Username   string
 	PHPVersion string
+	// PHPForm (R3-0, additive): SitePHPFormPerSite reads the site's own PHP
+	// service's configuration instead of a pool file; "" is the shared form.
+	PHPForm string `json:",omitempty"`
 }
 
 // SitePHPSettingsRequest asks the Agent for what the sites' pools and the
@@ -529,6 +544,11 @@ type SitePoolRequest struct {
 	// PHPLimits (alpha.128) are the ceilings every render keeps the pool
 	// within (a lowered plan ceiling takes effect at the next render).
 	PHPLimits SitePHPLimits `json:",omitempty"`
+	// PHPForm (R3-0, additive) is the form the site's record names
+	// (services.SitePHPPlaceOf): SitePHPFormPerSite inspects the site's own
+	// PHP service's configuration and refuses every write; "" is the shared
+	// form.
+	PHPForm string `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

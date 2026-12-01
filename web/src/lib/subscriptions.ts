@@ -34,7 +34,7 @@ export interface SubscriptionUsage {
         uploads_blocked: boolean;
         /** FTP/SFTP and PHP were brought to uploads_blocked (alpha.118). */
         uploads_applied?: boolean;
-        /** ftp_kept, php_kept, ssh_open (comma-separated) or "error:<detail>". */
+        /** ftp_kept, php_kept, php_own_service, ssh_open (comma-separated) or "error:<detail>". */
         uploads_note?: string;
     };
 }

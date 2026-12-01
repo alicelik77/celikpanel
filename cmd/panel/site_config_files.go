@@ -156,6 +156,11 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 		classification.Detail = file.State
 	case file.Outcome == transport.SiteFileOutcomeMissing:
 		classification.Code = errCodeSiteConfigMissing
+	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHP:
+		// R3-0: the site's PHP runs in a service of its own; nothing written.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Message: sitePHPOwnServiceMessage,
+		}
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State
@@ -261,6 +266,12 @@ func (p *Panel) sitePoolRequest(ctx context.Context, site siteFileSite, operatio
 	// alpha.128: every render keeps the pool within the site's limits
 	// (a lowered plan ceiling takes effect at the next render).
 	request.PHPLimits = p.sitePHPLimits(ctx, site.DomainID)
+	// R3-0: the form the site's record names (site_php_form.go). A record
+	// that cannot be read leaves the shared form here; applySitePool reads
+	// it again and refuses every write it cannot read.
+	if place, err := p.sitePHPPlace(ctx, site.SiteID); err == nil {
+		request.PHPForm = sitePHPWireForm(place)
+	}
 	return request
 }
 
@@ -332,6 +343,20 @@ func siteFileOutcomeHeld(domain string, file transport.SiteFileResult, agentErro
 
 // applySitePool sends one pool operation and records its result.
 func (p *Panel) applySitePool(ctx context.Context, site siteFileSite, request transport.SitePoolRequest) (*transport.SiteFileResult, error) {
+	// R3-0: a site whose PHP runs in a service of its own is never written in
+	// the shared form (a save, the version switch, the plan's or the disk's
+	// re-render, take, recreate, apply, create): refused before the Agent is
+	// asked. The record decides, read here for every caller.
+	place, err := p.sitePHPPlace(ctx, site.SiteID)
+	if err != nil {
+		return nil, fmt.Errorf("read the form of the site's PHP: %w", err)
+	}
+	if place.PerSite() || request.PHPForm == transport.SitePHPFormPerSite {
+		log.Printf("site configuration %s %s (%s): refused, the site's PHP runs in %s", site.Domain, transport.SiteFileKindPHPPool, request.Operation, place.Unit)
+		held := sitePHPOwnServiceHeld(site.Domain, place)
+		refused := held.File
+		return &refused, held
+	}
 	var response transport.ApplySiteFileResponse
 	if err := p.callAgentContext(ctx, "Agent.ApplySitePool", &request, &response); err != nil {
 		return nil, err
@@ -400,10 +425,12 @@ func (p *Panel) inspectOtherSiteFile(ctx context.Context, site siteFileSite, kin
 	var response transport.InspectSiteFileResponse
 	var method string
 	var err error
+	ownPHP := false
 	switch kind {
 	case transport.SiteFileKindPHPPool:
 		method = "Agent.InspectSitePool"
 		request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationInspect)
+		ownPHP = request.PHPForm == transport.SitePHPFormPerSite
 		err = p.callAgentContext(ctx, method, &request, &response)
 	case transport.SiteFileKindAppUnit:
 		method = "Agent.InspectAppUnit"
@@ -431,6 +458,18 @@ func (p *Panel) inspectOtherSiteFile(ctx context.Context, site siteFileSite, kin
 	}
 	file := response.File
 	view = fileView(view, file, response.Diff, response.DiffTruncated)
+	if ownPHP {
+		// R3-0: the site's own PHP service's configuration is shown as it
+		// is; this release offers no action that writes it (keep, take,
+		// merge, recreate), only reading it again.
+		actions := []string{}
+		for _, action := range view.Actions {
+			if action == siteConfigActionRecheck {
+				actions = append(actions, action)
+			}
+		}
+		view.Actions = actions
+	}
 	if observe {
 		p.observeOtherSiteFile(ctx, site, view, file)
 	}

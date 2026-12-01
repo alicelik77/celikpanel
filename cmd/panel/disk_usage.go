@@ -419,8 +419,9 @@ type subscriptionDiskView struct {
 	SuspendOn      string `json:"suspend_on,omitempty"`
 	UploadsBlocked bool   `json:"uploads_blocked"`
 	// UploadsApplied: FTP/SFTP and PHP were brought to UploadsBlocked.
-	// UploadsNote: codes the screen explains (ftp_kept, php_kept, ssh_open,
-	// or "error:<detail>" while it is retried).
+	// UploadsNote: codes the screen explains (ftp_kept, php_kept,
+	// php_own_service (R3-0), ssh_open, or "error:<detail>" while it is
+	// retried).
 	UploadsApplied bool   `json:"uploads_applied"`
 	UploadsNote    string `json:"uploads_note,omitempty"`
 }
@@ -508,6 +509,12 @@ func (p *Panel) applyUploadBlockNative(ctx context.Context, subscriptionID int, 
 		request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationApply)
 		request.Uploads = transport.SitePoolUploadsFor(blocked)
 		if _, err := p.applySitePool(ctx, site, request); err != nil {
+			if sitePHPOwnServiceHeldError(err) {
+				// R3-0: the site's own PHP service is not changed by this
+				// release; its uploads stay as they are.
+				notes = append(notes, "php_own_service")
+				continue
+			}
 			var held *siteFileHeldError
 			if errors.As(err, &held) {
 				notes = append(notes, "php_kept")

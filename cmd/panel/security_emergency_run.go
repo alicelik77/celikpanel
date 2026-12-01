@@ -255,13 +255,12 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT id, php_fpm_socket FROM sites WHERE domain_id = ?`, domainID).Scan(&siteID, &socket); err != nil {
 		return err
 	}
-	poolName := fmt.Sprintf("site%d", siteID)
-	if socket.Valid && socket.String != "" {
-		parts := strings.Split(socket.String, "-")
-		if len(parts) >= 2 {
-			poolName = strings.TrimSuffix(parts[len(parts)-1], ".sock")
-		}
+	// R3-0: the pool's name comes from the site's record (site_php_form.go).
+	place, err := services.SitePHPPlaceOf(siteID, from, socket.String)
+	if err != nil {
+		return err
 	}
+	poolName := place.PoolName
 	site, err := p.loadSiteFileSite(ctx, domainID)
 	if err != nil {
 		return err
@@ -276,6 +275,9 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		request.NewPHPVersion = to
 	}
 	if _, err := p.applySitePool(ctx, site, request); err != nil {
+		if sitePHPOwnServiceHeldError(err) {
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, then moves the site again", place.Unit)}
+		}
 		var held *siteFileHeldError
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}

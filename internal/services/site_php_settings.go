@@ -409,12 +409,32 @@ func (pm *PHPPoolManager) ReadSitePHPSettings(site transport.SitePHPSettingsSite
 		state.Error = err.Error()
 		return state
 	}
-	managedConfigMutationMu.Lock()
-	file := sitePoolFile(request, site.PHPVersion, nil, nil, transport.SiteFileTriggerChange)
-	inspected := file.inspect()
-	managedConfigMutationMu.Unlock()
-	state.PoolState = inspected.state
-	content := inspected.content
+	var content []byte
+	switch site.PHPForm {
+	case transport.SitePHPFormPerSite:
+		// R3-0: the pool section of the site's own PHP service
+		// configuration; the [global] section is the master's.
+		inspected := inspectSiteFileWith(PerSitePHPConfigPath(site.SiteID), ManagedHeaderPrefixINI, nil, "")
+		state.PoolState = inspected.state
+		if inspected.exists && inspected.content != nil {
+			section, err := perSitePoolSection(inspected.content, site.SiteID)
+			if err != nil {
+				state.Error = boundedSiteFileDetail(err.Error())
+				return state
+			}
+			content = section
+		}
+	case "", transport.SitePHPFormShared:
+		managedConfigMutationMu.Lock()
+		file := sitePoolFile(request, site.PHPVersion, nil, nil, transport.SiteFileTriggerChange)
+		inspected := file.inspect()
+		managedConfigMutationMu.Unlock()
+		state.PoolState = inspected.state
+		content = inspected.content
+	default:
+		state.Error = fmt.Sprintf("unknown PHP form %q", site.PHPForm)
+		return state
+	}
 	state.Own = sitePHPSettingsIn(content)
 	if values, found := poolValuesIn(content); found {
 		state.Processes = values.maxChildren

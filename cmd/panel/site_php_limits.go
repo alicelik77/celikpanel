@@ -182,9 +182,12 @@ func sitePHPOwnProcesses(read transport.SitePHPSettingsState) int {
 // readSitePHPSettings asks the Agent for one site's pool and server values.
 func (p *Panel) readSitePHPSettings(ctx context.Context, site siteFileSite) (transport.SitePHPSettingsState, error) {
 	var response transport.SitePHPSettingsResponse
+	settingsSite, err := p.sitePHPSettingsSite(ctx, site)
+	if err != nil {
+		return transport.SitePHPSettingsState{}, err
+	}
 	request := transport.SitePHPSettingsRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
-		Sites: []transport.SitePHPSettingsSite{{SiteID: site.SiteID, Domain: site.Domain,
-			Username: services.SiteUsername(site.Domain), PHPVersion: site.PHPVersion}}}
+		Sites: []transport.SitePHPSettingsSite{settingsSite}}
 	if err := p.callAgentContext(ctx, "Agent.SitePHPSettingsV1", &request, &response); err != nil {
 		return transport.SitePHPSettingsState{}, err
 	}

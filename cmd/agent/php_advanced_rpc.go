@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -12,7 +13,21 @@ import (
 func (a *Agent) GetPHPPoolConfig(req transport.GetPHPPoolConfigRequest, resp *transport.PHPPoolConfig) error {
 	log.Printf("Getting pool config for %s (PHP %s)", req.PoolName, req.Version)
 
-	config, err := a.phpManager.PoolManager.GetPoolConfig(req.Version, req.PoolName)
+	var config *transport.PHPPoolConfig
+	var err error
+	switch req.PHPForm {
+	case transport.SitePHPFormPerSite:
+		// R3-0: the pool section of the site's own PHP service; the pool
+		// name must be that site's.
+		if req.SiteID < 1 || req.PoolName != fmt.Sprintf("site%d", req.SiteID) {
+			return fmt.Errorf("the pool name does not belong to site %d", req.SiteID)
+		}
+		config, err = a.phpManager.PoolManager.GetPerSitePoolConfig(req.SiteID)
+	case "", transport.SitePHPFormShared:
+		config, err = a.phpManager.PoolManager.GetPoolConfig(req.Version, req.PoolName)
+	default:
+		return fmt.Errorf("unknown PHP form %q", req.PHPForm)
+	}
 	if err != nil {
 		return err
 	}

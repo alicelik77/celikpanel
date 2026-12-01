@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -41,23 +42,31 @@ var emergencySystemctl = func(args ...string) ([]byte, error) {
 var emergencyUnitCandidates = func(service, version string) ([]string, error) {
 	switch service {
 	case "php-fpm":
-		units := []string{}
-		for _, instance := range phpInstances() {
-			if instance.Version == version && instance.Unit != "" {
-				units = append(units, instance.Unit)
-			}
-		}
-		if len(units) == 0 {
-			// A version whose package was removed keeps its mask.
-			units = append(units, "php"+version+"-fpm")
-		}
-		return units, nil
+		return emergencyPHPUnits(phpInstances(), version), nil
 	case "mariadb":
 		return []string{"mariadb", "mysql"}, nil
 	case "postgresql":
 		return append([]string{"postgresql"}, unitsMatching(`^postgresql@.+$`)...), nil
 	}
 	return nil, fmt.Errorf("a security emergency stop is not supported for %q", service)
+}
+
+// emergencyPHPUnits names PHP `version`'s units: the shared PHP-FPM service
+// of the version (from the host's instances), and the sites of that version
+// whose PHP runs in a service of their own (R3-0, celikphp-<id>), which stop
+// with it.
+func emergencyPHPUnits(instances []core.ServiceInstance, version string) []string {
+	units := []string{}
+	for _, instance := range instances {
+		if instance.Version == version && instance.Unit != "" {
+			units = append(units, instance.Unit)
+		}
+	}
+	if len(units) == 0 {
+		// A version whose package was removed keeps its mask.
+		units = append(units, "php"+version+"-fpm")
+	}
+	return append(units, perSitePHPUnitsOfVersion(version)...)
 }
 
 // emergencyLockMu serializes emergency lock calls.
@@ -161,6 +170,18 @@ func (a *Agent) EmergencyUnitsInspectV1(req *transport.EmergencyUnitsInspectRequ
 
 var emergencyLockedState = transport.EmergencyUnitState{Present: true, Active: false, Masked: true}
 
+// emergencyLockedStateOf is the state a lock leaves a unit in. A site's own
+// PHP service (R3-0) is stopped and not masked: its unit file lives in
+// /etc/systemd/system, where systemctl mask cannot place its link, and this
+// release does not change that file. Keeping it stopped across a reboot is
+// left to the release that writes those units.
+func emergencyLockedStateOf(unit string) transport.EmergencyUnitState {
+	if perSitePHPUnit(unit) {
+		return transport.EmergencyUnitState{Present: true, Active: false, Masked: false}
+	}
+	return emergencyLockedState
+}
+
 // SetEmergencyUnitLockV1 locks or unlocks the component's units. Locking
 // always converges (stopping and masking is never wrong in an emergency); an
 // unlock changes a unit only while it is still exactly as the lock left it.
@@ -193,7 +214,7 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			if unit.State.Active {
 				steps = append(steps, []string{"stop", unit.Unit + ".service"})
 			}
-			if !unit.State.Masked {
+			if !unit.State.Masked && emergencyLockedStateOf(unit.Unit).Masked {
 				steps = append(steps, []string{"mask", unit.Unit + ".service"})
 			}
 		}
@@ -206,7 +227,7 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			}
 			target := before
 			target.Present = true
-			switch suspensionDecide(unit.State, target, emergencyLockedState) {
+			switch suspensionDecide(unit.State, target, emergencyLockedStateOf(unit.Unit)) {
 			case suspensionConflict:
 				conflicts = append(conflicts, fmt.Sprintf("%s (running %v, masked %v)", unit.Unit, unit.State.Active, unit.State.Masked))
 			case suspensionChange:
@@ -236,7 +257,8 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 	}
 	resp.Units = after
 	for _, unit := range after {
-		wanted := !unit.State.Active && unit.State.Masked
+		// A site's own PHP service is locked once it is stopped (R3-0).
+		wanted := !unit.State.Active && (unit.State.Masked || perSitePHPUnit(unit.Unit))
 		if !req.Lock {
 			before, known := req.Before[unit.Unit]
 			if !known || containsPrefix(conflicts, unit.Unit+" ") {
