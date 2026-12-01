@@ -17,6 +17,7 @@ import (
 type testDBToolsServer struct {
 	file      mailFileSnapshot
 	written   []string
+	snapshots int
 	restored  int
 	tests     int
 	reloads   int
@@ -37,7 +38,7 @@ func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOp
 	return dbToolsServerOps{
 		key:            key,
 		nginxInstalled: func() bool { return true },
-		snapshot:       func() (mailFileSnapshot, error) { return h.file, nil },
+		snapshot:       func() (mailFileSnapshot, error) { h.snapshots++; return h.file, nil },
 		write: func(content []byte) error {
 			h.written = append(h.written, string(content))
 			mode := dbToolsConfMode(content)
@@ -113,9 +114,15 @@ func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
 			if got, limits, ok := dbToolsKeyedForm(host.written[0]); !ok || got != made || limits != (dbToolsServerLimits{BodyLimit: true, ReadTimeout: true}) {
 				t.Fatalf("the written form asks for the key file's key, with both lines where the owner set none")
 			}
-			// The file as it is after the write (first fix round, point 1).
-			if host.file.mode != 0o600 || host.file.uid != 0 || string(host.file.content) != host.written[0] {
-				t.Fatalf("written root-only: the file is %04o, owner %d", uint32(host.file.mode), host.file.uid)
+			// The step read the file back after its write, before nginx was
+			// asked (first fix round, point 1). (That the real writer leaves
+			// the keyed file 0600 root's is shown through the real writer:
+			// TestDBToolsKeyedFileIsRootOnlyOverAnEarlierFile; that the
+			// read-back refuses a file others can read: "the written file is
+			// readable by others" below. Second fix round, point 5: the
+			// stub's own mode alone proved nothing.)
+			if host.snapshots != 2 {
+				t.Fatalf("the file is read before and once after its write: %d reads", host.snapshots)
 			}
 			assertNoKeyIn(t, row)
 			// The next start: current, nothing written or reloaded.

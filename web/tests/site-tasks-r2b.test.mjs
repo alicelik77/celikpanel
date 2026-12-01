@@ -111,7 +111,8 @@ test('the Problems now lines are known kinds with words, and the two re-closes a
     }
   }
   for (const kind of ['cron_owner_removed', 'linger_owner_removed']) assert.ok(en[`pnow.${kind}.confirm`] && tr[`pnow.${kind}.confirm`]);
-  assert.match(problems, /const RECLOSE = \['at', 'stock_pool', 'cron', 'linger'\];/);
+  // Slice C2: the database tools' local server's Try again is a re-close of the side doors job too.
+  assert.match(problems, /const RECLOSE = \['at', 'stock_pool', 'cron', 'linger', 'dbtools_server'\];/);
   // alpha.150 (D-048): no "Move all"; a site the panel could not move by itself has Try again.
   assert.doesNotMatch(problems, /move_all|MoveAllSites/);
   assert.match(problems, /problem\.action\.kind === 'retry_move' \?/);

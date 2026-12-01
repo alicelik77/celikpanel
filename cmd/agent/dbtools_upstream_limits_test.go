@@ -126,7 +126,11 @@ func TestDBToolsLimitsOnlyWhereTheOwnerSetNone(t *testing.T) {
 		{"an owner's comment names a server-level file", strings.Replace(testNginxMain,
 			"\n# configuration file /etc/nginx/sites-enabled/example.conf:",
 			"\n# configuration file /etc/nginx/conf.d/owner.conf:\n# configuration file /etc/nginx/celikpanel/site-settings/example.conf:\nclient_max_body_size 100m;\n\n# configuration file /etc/nginx/sites-enabled/example.conf:", 1), false, false},
-		{"a header line inside an open block", testNginxMain + "\n# configuration file /etc/nginx/conf.d/owner.conf:\nserver {\n# configuration file /etc/nginx/conf.d/other.conf:\n    listen 81;\n}\n", false, false},
+		// Second fix round, point 5: a header line inside an open block cuts
+		// both texts into text that does not read as whole nginx text (the
+		// reader's brace check refuses it; the dump's splitter had a check of
+		// its own for this that could never change the answer, now gone).
+		{"a header line inside an open block leaves unreadable text", testNginxMain + "\n# configuration file /etc/nginx/conf.d/owner.conf:\nserver {\n# configuration file /etc/nginx/conf.d/other.conf:\n    listen 81;\n}\n", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -102,7 +102,9 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	if len(tools) == 0 {
 		_ = os.Remove(dbToolsConfPath)
 		if out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx"); err != nil {
-			resp.Error = commandFailureDetail("nginx reload", out, err)
+			// Slice C2, second fix round, point 5: nginx's own words pass the
+			// key's redaction as every other text about the tools' file.
+			resp.Error = redactDBToolsKey(commandFailureDetail("nginx reload", out, err), "")
 			return
 		}
 		resp.Configured = true
@@ -209,7 +211,7 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 		return
 	}
 	if out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx"); err != nil {
-		resp.Error = commandFailureDetail("nginx reload", out, err)
+		resp.Error = redactDBToolsKey(commandFailureDetail("nginx reload", out, err), "")
 		return
 	}
 
