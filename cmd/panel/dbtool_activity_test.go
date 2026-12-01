@@ -242,6 +242,27 @@ func TestDBToolsActivityReportIsTheOnlyOtherUse(t *testing.T) {
 	}
 }
 
+// A refused report spends nobody's limit (fix round 1 after the first review,
+// point 3): ten reports with the person's tools cookie from another address
+// or with another sign-in's panel cookie are refused, and the person's own
+// next report still answers 204.
+func TestDBToolsRefusedReportsSpendNobodysLimit(t *testing.T) {
+	f := newDoorFixture(t)
+	tools := f.open(t, doorCustomerID, "phpmyadmin")
+	for i := 0; i < 10; i++ {
+		foreign := doorRequest{method: http.MethodPost, cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), tools}, headers: activityReport, remote: "198.51.100.7:5000"}
+		if i%2 == 1 {
+			foreign = doorRequest{method: http.MethodPost, cookies: []*http.Cookie{panelCookie(f.tokens[doorAdminID]), tools}, headers: activityReport}
+		}
+		if recorder := f.send(t, dbToolsActivityPath, foreign); recorder.Code != http.StatusForbidden {
+			t.Fatalf("foreign report %d: %d", i, recorder.Code)
+		}
+	}
+	if recorder := f.send(t, dbToolsActivityPath, doorRequest{method: http.MethodPost, cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), tools}, headers: activityReport}); recorder.Code != http.StatusNoContent {
+		t.Fatalf("the person's own report after ten foreign ones: %d", recorder.Code)
+	}
+}
+
 // The script: the door's constant file with the door's headers, the same for
 // everybody (it reads no cookie: it never tells whether a tools session
 // exists), only under the panel's host name and never to another site.

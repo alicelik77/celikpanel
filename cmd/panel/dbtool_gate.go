@@ -913,8 +913,9 @@ func (p *Panel) serveDBTool(w http.ResponseWriter, r *http.Request, tool string)
 // past its life, the client address of the redemption, exactly one panel
 // session cookie that is the record's, the full admission of that panel
 // session (with use recorded only after it all passed), the record's
-// account, the tool installed. limit, when set, is asked once the record is
-// known (the activity report's own rate). It writes every refusal itself and
+// account, the tool installed. limit, when set, is asked once the record,
+// the client address and the panel cookie matched (the activity report's own
+// rate; a refusal before that touches no limiter). It writes every refusal itself and
 // answers ok false then; nothing of a refused request counts as use.
 func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool string, use bool, limit *rateLimiter, now time.Time) (*http.Request, string, dbToolSession, bool) {
 	values := nonEmpty(cookieValues(r, dbToolsCookieName))
@@ -949,11 +950,6 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 	}
 	if record.tool != tool {
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherTool)
-		return nil, "", dbToolSession{}, false
-	}
-	if limit != nil && !limit.allow(dbToolsHash(value)) {
-		w.Header().Set("Retry-After", "60")
-		writeDBToolsPage(w, r, http.StatusTooManyRequests, dbToolsReasonTooMany)
 		return nil, "", dbToolSession{}, false
 	}
 	access := p.panelAccess(r.Context())
@@ -991,6 +987,17 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		// that session is told.
 		p.expireDBToolsCookie(w)
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherSignin)
+		return nil, "", dbToolSession{}, false
+	}
+	// The report's own rate, asked only now (fix round 1 after the first
+	// review, point 3): the tools session is live, the request comes from
+	// its client address and carries its own panel session's cookie, so a
+	// holder of the tools cookie's value alone (elsewhere, or without that
+	// panel cookie) is refused before it and cannot use up the rightful
+	// person's reports.
+	if limit != nil && !limit.allow(dbToolsHash(value)) {
+		w.Header().Set("Retry-After", "60")
+		writeDBToolsPage(w, r, http.StatusTooManyRequests, dbToolsReasonTooMany)
 		return nil, "", dbToolSession{}, false
 	}
 	// A tool's request is admitted under its own path; the activity report
