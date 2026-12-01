@@ -53,15 +53,17 @@ test('it reports only after an event, at most once a minute, to the door\'s own 
   assert.equal(page.sent.length, 2, 'nothing is sent without an event, however long');
 });
 
-// Fix round 1 after the first review, point 5 (c): a report that fails (no network, an answer other than 204)
-// does not start the minute; the next real event may report again after ten seconds. A 204 starts the minute.
+// Fix round 1 after the first review, point 5 (c): a report that fails (no network, an answer other than 204 that is
+// not a definite refusal) does not start the minute; the next real event may report again after ten seconds. A 204
+// starts the minute.
 test('a report that fails does not start the minute: the next event may report again after ten seconds', async () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const failures = {
     'no network': () => Promise.reject(new TypeError('Failed to fetch')),
     'too many (429)': () => Promise.resolve({ status: 429 }),
-    'signed out (401)': () => Promise.resolve({ status: 401 }),
-    'refused (403)': () => Promise.resolve({ status: 403 }),
+    'the door could not check (503)': () => Promise.resolve({ status: 503 }),
+    'misdirected (421)': () => Promise.resolve({ status: 421 }),
+    'an answer without a status': () => Promise.resolve(undefined),
     'a fetch that throws': () => { throw new Error('blocked'); },
   };
   for (const [name, failure] of Object.entries(failures)) {
@@ -82,6 +84,25 @@ test('a report that fails does not start the minute: the next event may report a
   page.advance(10_000);
   page.fire('keydown');
   assert.equal(page.sent.length, 1, 'a 204 did not start the minute');
+});
+
+// Second fix round, point 5 (c): a definite refusal (401: the window's sign-in ended; 403: not this browser's,
+// another address, another sign-in; 409: the tool is being removed or no longer installed) stops the reports for
+// good in that page, however long and however many events follow.
+test('after a definite refusal (401, 403, 409) the page reports no more', async () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  for (const status of [401, 403, 409]) {
+    const calls = [];
+    const page = run({ fetchImpl: (url) => { calls.push(url); return Promise.resolve({ status }); } });
+    page.fire('pointerdown');
+    await settle();
+    for (const wait of [10_000, 60_000, 60 * 60_000]) {
+      page.advance(wait);
+      for (const name of ['pointerdown', 'keydown', 'wheel', 'touchstart']) page.fire(name);
+      await settle();
+    }
+    assert.equal(calls.length, 1, `${status}: reported again after a definite refusal`);
+  }
 });
 
 test('an event a page\'s script makes (not trusted) is not reported', () => {

@@ -42,7 +42,8 @@ import (
 // The script reaches the tools' pages as ONE constant tag, inserted by the
 // door before the first </head> of a tool's HTML document
 // (dbToolsInjectActivityTag): only a 200 text/html answer to a document,
-// frame or iframe request, not encoded, whose head ends within its first
+// frame or iframe request, not encoded, not a download (Content-Disposition
+// other than inline), whose head ends within its first
 // dbToolsInjectPrefix bytes, while fewer than dbToolsRewritesMax such
 // answers are being read, and fewer than dbToolsRewritesPerClient for the
 // same client address; everything else passes byte for byte (that window
@@ -235,7 +236,8 @@ func dbToolsAskUnencoded(r *http.Request) {
 // of a tool's document. It changes an answer only when every condition
 // holds: a request for a document (dbToolsDocumentRequest; a form sent as a
 // navigation included, not HEAD), status 200, Content-Type text/html, no
-// Content-Encoding (or identity), a free place among the dbToolsRewritesMax
+// Content-Encoding (or identity), no Content-Disposition but inline, a free
+// place among the dbToolsRewritesMax
 // answers being read and in the client address's own share of them
 // (dbToolsRewrites; taken without waiting), and a </head> end tag within the
 // first dbToolsInjectPrefix bytes (dbToolsHeadScan). The door
@@ -261,6 +263,15 @@ func dbToolsInjectActivityTag(resp *http.Response, rewrites *dbToolsRewrites) er
 	if encoding := strings.TrimSpace(resp.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return nil
 	}
+	// A download is not a page (second fix round, point 5 (b)): an answer
+	// with Content-Disposition attachment - or any disposition that is not
+	// plainly inline, which browsers treat as attachment (RFC 6266, 4.2) -
+	// passes untouched.
+	if disposition := strings.TrimSpace(resp.Header.Get("Content-Disposition")); disposition != "" {
+		if kind, _, err := mime.ParseMediaType(disposition); err != nil || kind != "inline" {
+			return nil
+		}
+	}
 	client := dbToolsClientKey(resp.Request.RemoteAddr)
 	if !rewrites.take(client) {
 		// As many documents as the door reads at once, in all or from this
@@ -279,7 +290,12 @@ func dbToolsInjectActivityTag(resp *http.Response, rewrites *dbToolsRewrites) er
 		}
 	}()
 	original := resp.Body
-	part := make([]byte, dbToolsInjectPrefix)
+	// No larger than the length the tool declared (point 5 (e)).
+	size := dbToolsInjectPrefix
+	if resp.ContentLength >= 0 && resp.ContentLength < int64(size) {
+		size = int(resp.ContentLength)
+	}
+	part := make([]byte, size)
 	filled, at, _, err := dbToolsReadHead(original, part)
 	if err != nil {
 		return err
@@ -436,8 +452,11 @@ func dbToolsHeadEnd(doc []byte) int {
 //
 // It gives up for good (final true) where following the standard would need
 // the tree builder or more states than this: a script's double-escaped state
-// ("<script" inside "<!--" in a script), plaintext, and svg or math (foreign
-// content, where style is not raw text and CDATA sections exist). Otherwise
+// ("<script" inside "<!--" in a script), plaintext, svg or math (foreign
+// content, where style is not raw text and CDATA sections exist), and a
+// select, frameset or template start tag before the head's end (second fix
+// round, point 5 (a): inside them a browser's tree builder ignores or keeps
+// apart tags this scanner would read as raw text). Otherwise
 // -1 means "not in these bytes": more of the document may still show it.
 // Whatever the input, it never panics and never answers an offset that is
 // not the start of "</head" in doc.
@@ -551,7 +570,8 @@ func (s *dbToolsScan) headEnd(from int) (at int, final bool, resume int) {
 				return -1, false, i
 			}
 			switch {
-			case dbToolsNameIs(name, "plaintext"), dbToolsNameIs(name, "svg"), dbToolsNameIs(name, "math"):
+			case dbToolsNameIs(name, "plaintext"), dbToolsNameIs(name, "svg"), dbToolsNameIs(name, "math"),
+				dbToolsNameIs(name, "select"), dbToolsNameIs(name, "frameset"), dbToolsNameIs(name, "template"):
 				return -1, true, i
 			case dbToolsNameIs(name, "script"):
 				closing, gaveUp := s.scriptEnd(end)

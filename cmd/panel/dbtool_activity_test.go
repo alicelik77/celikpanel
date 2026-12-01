@@ -552,6 +552,17 @@ func TestDBToolsHeadEndFollowsTheTokenizer(t *testing.T) {
 		"<head><script><!-- <script> </script></head>",         // double-escaped: given up
 		"<head><svg><style></style></svg></head>",              // foreign content: given up
 		"<head><math></math></head>",
+		// Second fix round, point 5 (a): select, frameset, template before the
+		// head's end: given up.
+		"<html><head><select><style><script>var a=\"</style></head>\";</script>",
+		"<head><select></select></head>",
+		"<head><SELECT name=x></head>",
+		"<head><frameset></frameset></head>",
+		"<head><template><style></style></template></head>",
+		"<head><Template></head>",
+		"<head><selected>|</head>", // not select
+		"<head><templates>|</head>",
+		"<head></select>|</head>", // an end tag alone gives nothing up
 		"<head><title>a</title2></title>|</head>",
 		"<head><TITLE>a</TiTlE>|</head>",
 		"<head><noscript></head></noscript>|</head>",

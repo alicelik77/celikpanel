@@ -135,7 +135,7 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
             }
             const byCode: Record<string, DbToolsDoorKey> = {
                 DBTOOL_NOT_INSTALLED: 'dbtd.notInstalled',
-            DBTOOL_REMOVING: 'dbtd.removing',
+                DBTOOL_REMOVING: 'dbtd.removing',
                 DBTOOLS_STATE_UNKNOWN: 'dbtd.stateUnknown',
                 DBTOOLS_TOO_MANY_PASSES: 'dbtd.tooMany',
             };

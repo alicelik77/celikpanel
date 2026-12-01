@@ -269,11 +269,18 @@ func TestDBToolsRefusedRemovalClosesNoWindow(t *testing.T) {
 }
 
 // A request that stops waiting does not end the mark while the Agent may
-// still be removing: the mark ends with the removal call itself.
+// still be removing: the mark ends with the removal call itself, whose own
+// context does not end with the request's. After the cancel the test waits
+// until the stand-in call has either seen its own context end (as it would
+// if it were given the request's context: it then returns and the mark
+// goes) or answered, still running, that its context is live; only then is
+// the mark checked (second fix round, point 5 (d): before, the check raced
+// the stand-in's return and passed either way).
 func TestDBToolsRemovalMarkOutlivesACancelledRequest(t *testing.T) {
 	p := &Panel{}
 	ctx, cancel := context.WithCancel(context.Background())
-	calling, answer := make(chan struct{}), make(chan struct{})
+	calling, answer, probe := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	ended := make(chan bool, 1) // the stand-in's word: its context ended (true) or is live (false)
 	var resp transport.UninstallServiceResponse
 	returned := make(chan error, 1)
 	go func() {
@@ -281,13 +288,18 @@ func TestDBToolsRemovalMarkOutlivesACancelledRequest(t *testing.T) {
 			close(calling)
 			// As the panel's RPC client does: it stops waiting when its
 			// context ends, while the Agent goes on removing.
-			select {
-			case <-answer:
-			case <-callCtx.Done():
-				return callCtx.Err()
+			for {
+				select {
+				case <-answer:
+					got.Removed = true
+					return nil
+				case <-callCtx.Done():
+					ended <- true
+					return callCtx.Err()
+				case <-probe:
+					ended <- callCtx.Err() != nil
+				}
 			}
-			got.Removed = true
-			return nil
 		})
 	}()
 	<-calling
@@ -302,6 +314,17 @@ func TestDBToolsRemovalMarkOutlivesACancelledRequest(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the cancelled request kept waiting")
+	}
+	// The stand-in's own word, without a clock: either it already saw its
+	// context end, or it takes the probe and says whether it has.
+	var callEnded bool
+	select {
+	case callEnded = <-ended:
+	case probe <- struct{}{}:
+		callEnded = <-ended
+	}
+	if callEnded {
+		t.Fatal("the removal call's own context ended with the request: the mark would end while the Agent may still be removing")
 	}
 	if !p.dbToolRemoving("phpmyadmin") {
 		t.Fatal("the mark ended with the request while the Agent may still be removing")
