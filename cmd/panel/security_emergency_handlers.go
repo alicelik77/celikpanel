@@ -62,6 +62,10 @@ type emergencyEffectView struct {
 	Target string `json:"target"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// Note (R3-0 fix round, additive): "site_php_not_locked" when a lock
+	// left sites' own PHP services stopped but not masked; the screen says
+	// in the reader's language that they start again after a restart.
+	Note string `json:"note,omitempty"`
 }
 
 type emergencyOperationView struct {
@@ -434,7 +438,8 @@ func (p *Panel) emergencyDetail(ctx context.Context, e securityEmergency, full b
 			if effectFinished(effect.State) {
 				ov.Done++
 			}
-			ov.Effects = append(ov.Effects, emergencyEffectView{Kind: effect.Kind, Target: effect.Target, State: effect.State, Detail: effect.Detail})
+			ov.Effects = append(ov.Effects, emergencyEffectView{Kind: effect.Kind, Target: effect.Target, State: effect.State, Detail: effect.Detail,
+				Note: emergencyEffectNote(effect.Kind, effect.Detail)})
 		}
 		view.Operation = ov
 	}

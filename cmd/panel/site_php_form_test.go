@@ -437,6 +437,28 @@ func TestALaterReleasesPHPMoveReachesTheCardAndProblemsWithItsReason(t *testing.
 	}
 }
 
+// R3-0 fix round: the emergency's lock does not mask a site's own PHP
+// service, so its result line names those apart, as stopped and not locked,
+// and the screen's note says they start again after a restart. Without such
+// a service the line is exactly the earlier one and carries no note.
+func TestTheEmergencyLockNamesSitesOwnPHPServicesAsStoppedNotLocked(t *testing.T) {
+	line := emergencyLockText("stopped and locked (masked): ", "", []string{"php8.4-fpm", "celikphp-12", "celikphp-x"})
+	if line != "stopped and locked (masked): php8.4-fpm, celikphp-x; stopped, not locked: celikphp-12 (they start again if the server restarts while the emergency lasts)" {
+		t.Fatalf("line %q", line)
+	}
+	if note := emergencyEffectNote(emergencyEffectUnits, line); note != "site_php_not_locked" {
+		t.Fatalf("note %q", note)
+	}
+	if again := emergencyLockText("already stopped and locked: ", "already ", []string{"php8.4-fpm", "celikphp-12"}); again !=
+		"already stopped and locked: php8.4-fpm; already stopped, not locked: celikphp-12 (they start again if the server restarts while the emergency lasts)" {
+		t.Fatalf("again %q", again)
+	}
+	plain := emergencyLockText("stopped and locked (masked): ", "", []string{"php8.4-fpm"})
+	if plain != "stopped and locked (masked): php8.4-fpm" || emergencyEffectNote(emergencyEffectUnits, plain) != "" {
+		t.Fatalf("without a per-site service %q", plain)
+	}
+}
+
 func TestSiteAutoMarksKeepALaterReleasesPHPPart(t *testing.T) {
 	panel, _ := newDomainAliasFixture(t)
 	stored := `{"version":"later+abc","sites":{"5":{"state":"moved","at":"2026-12-01T00:00:00Z","part":"php"}},"php":{"batch":[5],"pending_reload":"8.4"}}`

@@ -38,6 +38,13 @@ test('the refusals name the newer release and the owner\'s way; only an administ
   assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.delete'], /daha yeni CelikPanel sürümü/);
 });
 
+test('the emergency says that sites\' own PHP services were stopped, not locked, and start again after a restart', () => {
+  const screen = read('../src/components/SecurityEmergency.tsx');
+  assert.ok(screen.includes("effect.note === 'site_php_not_locked' && ") && screen.includes("t('emg.effect.sitePHPNotLocked')"));
+  assert.match(enSitePHPOwnScreens['emg.effect.sitePHPNotLocked'], /stopped but not locked: they start again if the server restarts while the emergency lasts/);
+  assert.match(trSitePHPOwnScreens['emg.effect.sitePHPNotLocked'], /durduruldu ama kilitlenmedi: acil durum sürerken sunucu yeniden başlarsa yeniden çalışırlar/);
+});
+
 test('a newer release\'s unfinished PHP move is its own line, with no program and no Try again', () => {
   const later = { move_interrupted: { at: '2026-12-02T08:00:00Z', units: {}, kept: true, reason: 'later_release' } };
   const ours = { move_interrupted: { at: '2026-12-02T08:00:00Z', units: { 'celikapp-3.service': 'unknown' }, kept: true } };

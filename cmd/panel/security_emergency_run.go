@@ -246,6 +246,44 @@ func (p *Panel) putNodeSiteBackStopped(ctx context.Context, original hostingRunt
 	return nil
 }
 
+// emergencySitePHPNotLocked marks, in a lock's result line, the sites' own
+// PHP services (R3-0): the lock stops them but does not mask them, so they
+// start again if the server restarts while the emergency lasts. The
+// operation's view reads it (emergencyEffectNote).
+const (
+	emergencySitePHPNotLocked = "stopped, not locked: "
+	emergencySitePHPRestarts  = " (they start again if the server restarts while the emergency lasts)"
+)
+
+// emergencyLockText is a lock's result line (R3-0 fix round): the units it
+// stopped and masked after `locked`, and apart from them the sites' own PHP
+// services, which it only stopped.
+func emergencyLockText(locked, again string, names []string) string {
+	var masked, stopped []string
+	for _, name := range names {
+		if _, ok := services.PerSitePHPUnitSiteID(name); ok {
+			stopped = append(stopped, name)
+		} else {
+			masked = append(masked, name)
+		}
+	}
+	text := locked + strings.Join(masked, ", ")
+	if len(stopped) > 0 {
+		text += "; " + again + emergencySitePHPNotLocked + strings.Join(stopped, ", ") + emergencySitePHPRestarts
+	}
+	return text
+}
+
+// emergencyEffectNote is the screens' code for an effect's result line:
+// "site_php_not_locked" when a lock left sites' own PHP services stopped but
+// not masked.
+func emergencyEffectNote(kind, detail string) string {
+	if kind == emergencyEffectUnits && strings.Contains(detail, emergencySitePHPNotLocked) {
+		return "site_php_not_locked"
+	}
+	return ""
+}
+
 // moveSitePHPVersion is the site PHP change of the PHP settings page
 // (domain_php_handlers.go) for one site: the pool moves (D-031 rules), the
 // record follows, the vhost is rendered.
@@ -714,7 +752,7 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 			names = append(names, unit.Unit)
 		}
 		if lock {
-			return applyResult(resp.SuspensionApplyResult, "stopped and locked (masked): "+strings.Join(names, ", "), "already stopped and locked: "+strings.Join(names, ", "))
+			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names), emergencyLockText("already stopped and locked: ", "already ", names))
 		}
 		if resp.Error != "" && !resp.Conflict && !resp.Applied {
 			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again", resp.Error)
