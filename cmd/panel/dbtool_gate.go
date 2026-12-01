@@ -934,7 +934,7 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		// Why it ended, told only to the holder of this cookie: the record
 		// of its end, a cookie of another panel process (a restart), or
 		// nothing known (dbtool_ended.go).
-		cause, minutes := p.dbTools.whyEnded(value, time.Now())
+		cause, minutes := p.dbTools.whyEnded(value, dbToolsClientKey(r.RemoteAddr), time.Now())
 		p.expireDBToolsCookie(w)
 		p.serveDBToolsAnonymousN(w, r, cause, minutes)
 		return nil, "", dbToolSession{}, false
@@ -974,7 +974,13 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 	cookie, ok, reason := p.dbToolsPanelCookie(r)
 	if !ok {
 		if reason == dbToolsReasonSignedOut {
-			p.dbTools.endSession(value, dbToolsReasonSignedOut, 0)
+			// No panel cookie came with the request (B1 ends the tools session
+			// then: this browser no longer proves the panel session). That is
+			// what the window says and what is recorded, not "signed out":
+			// the panel session itself may still be live (fix round 1 after
+			// the first review, point 5a).
+			reason = dbToolsReasonNoPanelCookie
+			p.dbTools.endSession(value, reason, 0)
 			p.dbTools.jars.endSession(record.panelSessionHash)
 			p.expireDBToolsCookie(w)
 		}
@@ -1119,6 +1125,9 @@ const (
 	dbToolsReasonOtherSignin  dbToolsReason = "other_signin"
 	dbToolsReasonRemoving     dbToolsReason = "removing"
 	dbToolsReasonTooLarge     dbToolsReason = "too_large"
+	// Fix round 1 after the first review, point 5a: a window's request came
+	// without the panel's sign-in cookie.
+	dbToolsReasonNoPanelCookie dbToolsReason = "no_panel_cookie"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1161,6 +1170,10 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonUnknown: {
 		"This window's sign-in to the tool is not known to the panel, so it was not used. Open the tool again from the panel: Databases, Open.",
 		"Bu pencerenin araca girişi panelce bilinmiyor; kullanılmadı. Aracı panelden yeniden açın: Veritabanları, Aç.",
+	},
+	dbToolsReasonNoPanelCookie: {
+		"This window's request came without the panel's sign-in cookie, so this tool window was closed. If you are still signed in to the panel, open the tool again from Databases; if not, sign in to the panel first.",
+		"Bu pencerenin isteği panelin giriş çerezi olmadan geldi; bu araç penceresi kapatıldı. Panele girişiniz sürüyorsa aracı Veritabanları bölümünden yeniden açın; sürmüyorsa önce panele giriş yapın.",
 	},
 	dbToolsReasonOtherSignin: {
 		"This window's sign-in to the tool belongs to another sign-in to the panel than this browser's, so it was not used. Open the tool again from the panel: Databases, Open.",

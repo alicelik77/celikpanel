@@ -53,6 +53,37 @@ test('it reports only after an event, at most once a minute, to the door\'s own 
   assert.equal(page.sent.length, 2, 'nothing is sent without an event, however long');
 });
 
+// Fix round 1 after the first review, point 5 (c): a report that fails (no network, an answer other than 204)
+// does not start the minute; the next real event may report again after ten seconds. A 204 starts the minute.
+test('a report that fails does not start the minute: the next event may report again after ten seconds', async () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const failures = {
+    'no network': () => Promise.reject(new TypeError('Failed to fetch')),
+    'too many (429)': () => Promise.resolve({ status: 429 }),
+    'signed out (401)': () => Promise.resolve({ status: 401 }),
+    'refused (403)': () => Promise.resolve({ status: 403 }),
+    'a fetch that throws': () => { throw new Error('blocked'); },
+  };
+  for (const [name, failure] of Object.entries(failures)) {
+    const calls = [];
+    const page = run({ fetchImpl: (url) => { calls.push(url); return failure(); } });
+    page.fire('pointerdown');
+    await settle();
+    page.advance(9_999);
+    page.fire('keydown');
+    assert.equal(calls.length, 1, `${name}: again within ten seconds`);
+    page.advance(1);
+    page.fire('keydown');
+    assert.equal(calls.length, 2, `${name}: not again after ten seconds`);
+  }
+  const page = run();
+  page.fire('pointerdown');
+  await settle();
+  page.advance(10_000);
+  page.fire('keydown');
+  assert.equal(page.sent.length, 1, 'a 204 did not start the minute');
+});
+
 test('an event a page\'s script makes (not trusted) is not reported', () => {
   const page = run();
   page.fire('pointerdown', false);

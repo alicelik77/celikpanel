@@ -130,6 +130,39 @@ func TestDBToolsClosedWindowSaysTheOneCause(t *testing.T) {
 	if f.reached != 0 {
 		t.Fatal("a refused window reached the tool")
 	}
+
+	// Fix round 1 after the first review, point 5b: the cause is told only
+	// to a request from the address the tools session was bound to.
+	g := newDoorFixture(t)
+	gTools := g.open(t, doorCustomerID, "phpmyadmin")
+	g.panel.endDBToolsForSession(g.tokens[doorCustomerID], dbToolsReasonEndedLogInAs)
+	for _, elsewhere := range []string{"198.51.100.7:5000", "[2001:db8:1::5]:5000"} {
+		saysCause(t, g.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{panelCookie(g.tokens[doorCustomerID]), gTools}, remote: elsewhere}), dbToolsReasonUnknown, 0)
+	}
+	saysCause(t, toolRequest(g, doorCustomerID, gTools), dbToolsReasonEndedLogInAs, 0)
+}
+
+// A window's request that carries the tools cookie but no panel cookie, from
+// the person's own address (fix round 1 after the first review, point 5a):
+// the tools session ends as in B1, and the window says - now and in the
+// record - that the panel's sign-in cookie did not come, not that the person
+// signed out; the panel session itself is untouched.
+func TestDBToolsWindowWithoutThePanelCookieSaysSo(t *testing.T) {
+	f := newDoorFixture(t)
+	tools := f.open(t, doorCustomerID, "phpmyadmin")
+	recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{tools}})
+	if recorder.Code != http.StatusUnauthorized || f.reached != 0 {
+		t.Fatalf("without the panel cookie: %d, tool reached %d", recorder.Code, f.reached)
+	}
+	saysCause(t, recorder, dbToolsReasonNoPanelCookie, 0)
+	if _, live := f.panel.dbTools.session(tools.Value); live {
+		t.Fatal("the tools session stayed")
+	}
+	saysCause(t, f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), tools}}), dbToolsReasonNoPanelCookie, 0)
+	again := f.open(t, doorCustomerID, "phpmyadmin")
+	if recorder := f.send(t, "/dbtool/phpmyadmin/", doorRequest{cookies: []*http.Cookie{panelCookie(f.tokens[doorCustomerID]), again}}); recorder.Code != http.StatusOK {
+		t.Fatalf("the panel session after that: %d", recorder.Code)
+	}
 }
 
 func setDoorIdle(t *testing.T, f *doorFixture, minutes int) {
@@ -159,13 +192,28 @@ func TestDBToolsEndedRecordIsTheHoldersOnlyAndBounded(t *testing.T) {
 		t.Fatal("another process name with the same random part found the session")
 	}
 	f.panel.endDBToolsForSession(f.tokens[doorCustomerID], dbToolsReasonEndedSignOut)
-	if cause, _ := f.panel.dbTools.whyEnded(tools.Value, time.Now()); cause != dbToolsReasonEndedSignOut {
+	here := dbToolsClientKey(doorClient)
+	if cause, _ := f.panel.dbTools.whyEnded(tools.Value, here, time.Now()); cause != dbToolsReasonEndedSignOut {
 		t.Fatalf("holder: %s", cause)
 	}
-	if cause, _ := f.panel.dbTools.whyEnded(instance+"."+strings.Repeat("B", 43), time.Now()); cause != dbToolsReasonUnknown {
+	// Fix round 1 after the first review, point 5b: the same value from
+	// another address learns nothing.
+	for _, elsewhere := range []string{"198.51.100.7:5000", "[2001:db8:1::5]:5000", ""} {
+		if cause, _ := f.panel.dbTools.whyEnded(tools.Value, dbToolsClientKey(elsewhere), time.Now()); cause != dbToolsReasonUnknown {
+			t.Fatalf("the holder of the value elsewhere learned %s", cause)
+		}
+	}
+	f.panel.dbTools.mu.Lock()
+	for _, ended := range f.panel.dbTools.ended {
+		if strings.Contains(ended.client, "203.0.113") {
+			t.Error("the record keeps the client address itself")
+		}
+	}
+	f.panel.dbTools.mu.Unlock()
+	if cause, _ := f.panel.dbTools.whyEnded(instance+"."+strings.Repeat("B", 43), here, time.Now()); cause != dbToolsReasonUnknown {
 		t.Fatalf("another cookie of this process learned %s", cause)
 	}
-	if cause, _ := f.panel.dbTools.whyEnded(tools.Value, time.Now().Add(dbToolsEndedLife)); cause != dbToolsReasonUnknown {
+	if cause, _ := f.panel.dbTools.whyEnded(tools.Value, here, time.Now().Add(dbToolsEndedLife)); cause != dbToolsReasonUnknown {
 		t.Fatalf("after a day: %s", cause)
 	}
 	// Bounded: the oldest record goes first.

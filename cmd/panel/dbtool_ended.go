@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"strings"
 	"time"
@@ -28,10 +29,13 @@ import (
 //     with a non-secret name of the panel process that gave it (11 random
 //     characters, a dot, then the 32 random bytes): a cookie of another
 //     process means "the panel restarted";
-//   - the cause is read by the hash of the cookie the window sent, so only
-//     the holder of that cookie learns it; a planted or made-up cookie learns
-//     "not known" (or, with a made-up process name, "restarted"): nothing of
-//     anybody else's session.
+//   - the cause is read by the hash of the cookie the window sent, and told
+//     only to a request from the client address the tools session was bound
+//     to (fix round 1 after the first review, point 5b; the record keeps a
+//     hash of that address), so only the holder of that cookie there learns
+//     it; the same value from elsewhere, a planted or a made-up cookie learns
+//     "not known" (or "restarted" for a cookie that names another panel
+//     process, made-up or not): nothing of anybody else's session.
 //
 // The prefix changes nothing in what a cookie admits: a tools session is
 // still found only by the hash of the whole value (session), a value is at
@@ -51,6 +55,10 @@ type dbToolsEnded struct {
 	cause   dbToolsReason
 	at      time.Time
 	minutes int // the idle setting, for the idle words
+	// client is the hash of the client address the tools session was bound
+	// to (dbToolsClientKey): the cause is told only to a request from there
+	// (fix round 1 after the first review, point 5b). Only the hash is kept.
+	client string
 }
 
 // dbToolsInstanceRandom names a panel process; swapped by tests.
@@ -77,9 +85,11 @@ func (s *dbToolsState) instanceLocked() (string, error) {
 // endLocked ends the tools session under key (the hash of its cookie) and
 // records why. Called with s.mu held.
 func (s *dbToolsState) endLocked(key string, cause dbToolsReason, now time.Time, minutes int) {
-	if _, live := s.sessions[key]; !live {
+	session, live := s.sessions[key]
+	if !live {
 		return
 	}
+	client := dbToolsHash("client:" + session.client)
 	delete(s.sessions, key)
 	if s.ended == nil {
 		s.ended = map[string]dbToolsEnded{}
@@ -100,19 +110,24 @@ func (s *dbToolsState) endLocked(key string, cause dbToolsReason, now time.Time,
 		}
 		delete(s.ended, oldestKey)
 	}
-	s.ended[key] = dbToolsEnded{cause: cause, at: now, minutes: minutes}
+	s.ended[key] = dbToolsEnded{cause: cause, at: now, minutes: minutes, client: client}
 }
 
-// whyEnded says why the tools session of a cookie value is not there: its
-// recorded cause (with the idle minutes), "restarted" for a cookie another
-// panel process gave, otherwise "not known".
-func (s *dbToolsState) whyEnded(value string, now time.Time) (dbToolsReason, int) {
+// whyEnded says why the tools session of a cookie value is not there, to a
+// request from client (dbToolsClientKey): its recorded cause (with the idle
+// minutes) when the request comes from the address the session was bound
+// to, "restarted" for a cookie another panel process gave, otherwise "not
+// known" (a holder of the cookie's value elsewhere learns nothing).
+func (s *dbToolsState) whyEnded(value, client string, now time.Time) (dbToolsReason, int) {
 	if value == "" || len(value) > 128 {
 		return dbToolsReasonUnknown, 0
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ended, ok := s.ended[dbToolsHash(value)]; ok && now.Sub(ended.at) < dbToolsEndedLife {
+		if subtle.ConstantTimeCompare([]byte(ended.client), []byte(dbToolsHash("client:"+client))) != 1 {
+			return dbToolsReasonUnknown, 0
+		}
 		return ended.cause, ended.minutes
 	}
 	instance, _, found := strings.Cut(value, ".")

@@ -848,7 +848,7 @@ ulaşabildiği gibi (yukarıdaki dilim B1'in kalanı).
 
 **Pencere tek nedeni söyler** (`dbtool_ended.go`; önceden "kullanılmadı, panel yeniden başladı ya da
 başka bir girişe ait" diye üçünü birden söylüyordu). Bir araç oturumunu bitiren her yer nedenini
-kaydeder: kişi çıkış yaptı, "Farklı giriş yap" (operatörün kendi pencereleri), Dönüş (bırakılan hesabın
+kaydeder: kişi çıkış yaptı, "Farklı giriş yap" (operatörün kendi pencereleri), "Hesabıma dön" (bırakılan hesabın
 içinde açılan pencereler), boşta kalma (boşta kalma ayarının dakikalarıyla), en uzun süredir
 kullanılmayanı dışarı iten daha yeni bir pencere, aracın kaldırılması ya da artık kurulu olmaması,
 panel girişinin başka bir nedenle bitmesi (parola ya da iki adımlı giriş değişikliği, iptal, 24 saatlik
