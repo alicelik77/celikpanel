@@ -8937,13 +8937,17 @@ bağlantıyı tutar.
   açmaz. Sayfa (`web/src/auth/sessionProof.ts`) başlığı her zaman gönderir;
   yeni oturum veren bir yanıt (giriş, ikinci adımı, üç iki adımlı doğrulama
   değişikliği, "Farklı giriş yap", Geri dön) kanıtsız gelirse ya da
-  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` ya da
-  `SIGNIN_FROM_BEFORE_UPDATE` alırsa (başlık ulaşmadı: yoldaki bir şey onu
-  isteklerden çıkarıyor) sayfa o oturumu
+  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` alırsa (başlık
+  ulaşmadı: yoldaki bir şey onu isteklerden çıkarıyor) sayfa o oturumu
   kendi çıkışıyla kapatır, giriş sayfasında kalır ve panelin kendi erişim
   denetimi (`auth/me`, `panel/availability`) kanıtı taşıyan bir isteğe
   yanıt verene dek her yüklemede nedenini söyler; böylece yanıtı kanıtı
-  taşıyan bir giriş, istekler onu hâlâ kaybederken nedeni gizlemez.
+  taşıyan bir giriş, istekler onu hâlâ kaybederken nedeni gizlemez. Kanıt
+  kuralı `SIGNIN_FROM_BEFORE_UPDATE` kodunu yalnız başlık yoksa ya da
+  `absent` ise, ilk açılıştan önceki bir oturumda verir; ama çerez adları
+  geçişi aynı kodu kanıt kabul edildikten sonra da verir (düz addaki bir
+  oturum çerezi), bu yüzden sayfa yalnız `SIGNIN_PROOF_MISSING` yanıtını
+  "başlık ulaşmadı" diye okur.
 - **Ne yapar.** Panelin ana makine adındaki bir web sitesinin ya da
   hizmetin okuduğu çerez tek başına işe yaramaz; yerleştirdiği çerez kişiyi
   başka bir hesaba sokmaz; parolayla giren bir betik girişin yanıtındaki
@@ -8963,8 +8967,8 @@ bağlantıyı tutar.
   vermeden önce bir kez okunur) ve o sürecin çalışma süresinin en çok bir
   saati boyunca sürer: süre sürecin monoton saatiyle ölçülür, bu yüzden
   sunucunun saatini geri ya da ileri almak onu uzatmaz ve ona oturum
-  eklemez; duraklatılan ya da uykuya alınan bir makine duraklamayı saymaz
-  (güncelleme sayfası sonuna kendiliğinden ulaşır); bayiler, müşteriler,
+  eklemez; uykuya alınan bir makine uykuda geçen süreyi saymaz (güncelleme
+  sayfası sonuna kendiliğinden ulaşır); bayiler, müşteriler,
   ekip üyeleri, "Farklı giriş yap" oturumları ve o açılıştan sonra açılan
   her oturum (kayıtlı zamanı ne derse desin) bir kez giriş yapar
   (`SIGNIN_FROM_BEFORE_UPDATE`, kayıtlı zamanı kaydedilen andan sonra olan

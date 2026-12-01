@@ -9722,14 +9722,17 @@ until the backup reports ready.
   (`web/src/auth/sessionProof.ts`) always sends the header; when an answer
   that gives a new session (sign-in, its second step, the three two-factor
   changes, "Log in as", Return) arrives without its proof, or a request
-  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` or
-  `SIGNIN_FROM_BEFORE_UPDATE` (the header did not arrive: something on the
-  way removes it from requests),
+  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` (the
+  header did not arrive: something on the way removes it from requests),
   it ends that session with its own sign-out, stays on the sign-in page and
   says why on every load until the panel's own access check (`auth/me`,
   `panel/availability`) answers a request that carried the proof, so a
   sign-in whose answer carries the proof does not hide the reason while
-  requests still lose it.
+  requests still lose it. The proof rule gives `SIGNIN_FROM_BEFORE_UPDATE`
+  only for no header or `absent` on a session from before the first start,
+  but the cookie-names transition gives the same code after the proof was
+  accepted (a session cookie under the plain name), so the page reads only
+  `SIGNIN_PROOF_MISSING` as "the header did not arrive".
 - **What it does.** A cookie that a website or service on the panel's host
   name read is useless alone; a cookie it planted does not put the person
   into another account; a script that signs in with a password must send
@@ -9749,8 +9752,8 @@ until the backup reports ready.
   it served anything), and it lasts at most one hour of that process's
   running time: it is measured on the process's monotonic clock, so setting
   the server's clock, back or forward, neither extends it nor adds a
-  session to it, and a paused or suspended machine does not count the
-  pause (so the update page reaches its end by itself); resellers,
+  session to it, and a suspended machine does not count the time it was
+  suspended (so the update page reaches its end by itself); resellers,
   customers, team members, "Log in as" sessions and any session opened
   after that start (whatever its stored time says) sign in once
   (`SIGNIN_FROM_BEFORE_UPDATE`, or `SIGNIN_PROOF_MISSING` for a session

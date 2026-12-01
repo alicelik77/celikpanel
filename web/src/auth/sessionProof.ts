@@ -186,11 +186,12 @@ export function withSessionProof(send: typeof fetch): typeof fetch {
             response = await send(spare, proofed(now));
             take(response);
         }
-        // A stored proof of the proof's form answered "missing" or "from before the update" (both only for no header or
-        // `absent`): the header did not arrive (a wrong value is a mismatch), so something on the way removes it from
-        // this page's requests even though answers carry it. Once per proof: requests that left with it at the same time
-        // find none stored any more.
-        if (used && response.status === 401 && /^SIGNIN_(PROOF_MISSING|FROM_BEFORE_UPDATE)$/.test((await bodyOf(response))?.code) && used === storedSessionProof()) await lose('proofNotDelivered');
+        // A stored proof of the proof's form answered "missing": the header did not arrive (a wrong value is a
+        // mismatch), so something on the way removes it from this page's requests even though answers carry it. Once
+        // per proof: requests that left with it at the same time find none stored any more. "From before the update" is
+        // not read that way: the panel also gives it once the proof was accepted (the cookie-names transition), and
+        // earlier releases give it for a wrong value.
+        if (used && response.status === 401 && (await bodyOf(response))?.code === 'SIGNIN_PROOF_MISSING' && used === storedSessionProof()) await lose('proofNotDelivered');
         else if (used && response.ok && CHECK.test(path)) mark(null);
         // This page's own sign-out: the proof goes with the session.
         if (path === '/api/v1/auth/logout' && (init?.method ?? request?.method)?.toUpperCase() === 'POST') keep(null);

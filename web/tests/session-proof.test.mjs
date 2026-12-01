@@ -359,10 +359,7 @@ test('a proof removed from the page\'s requests ends in the reason, not in a loo
   assert.equal((await reloaded.window.fetch('/api/v1/domains')).status, 200);
 });
 
-// Second fix round, point 1 (c): the panel answers SIGNIN_FROM_BEFORE_UPDATE, like SIGNIN_PROOF_MISSING, only for no
-// header or "absent" (a wrong value is a mismatch whatever the session's age), so a stored proof answered either way
-// did not arrive. This test listed [PROOF_A, 'SIGNIN_FROM_BEFORE_UPDATE'] as "not lost" before; it moved to the next
-// test, and "from before the update" with no proof held stays this browser's own state.
+// "From before the update" with no proof held is this browser's own state; with a stored proof see the next test.
 test('only a stored proof answered "missing" is a proof lost on the way', async () => {
   // No proof held ("absent" sent): SIGNIN_PROOF_MISSING is this browser's own state (site data cleared, another
   // address), not something on the way: no mark, no sign-out. A mismatch, a sign-in from before the update with no
@@ -378,22 +375,25 @@ test('only a stored proof answered "missing" is a proof lost on the way', async 
   }
 });
 
-test('a stored proof answered "from before the update" is a proof lost on the way too', async () => {
+// Third fix round: the panel also answers SIGNIN_FROM_BEFORE_UPDATE once the proof was accepted (the cookie-names
+// transition, cmd/panel/middleware.go and signin_cookies.go), and earlier releases give it for a wrong value, so a
+// stored proof answered that way is not a proof lost on the way: the person reads "updated" once.
+test('a stored proof answered "from before the update" is not a proof lost on the way', async () => {
   const storage = memoryStorage();
   storage.setItem('celikpanel.signin-proof', PROOF_A);
-  const { window: w, sent, module } = await page({ storage, reply: endsOk(() => problem(401, 'SIGNIN_FROM_BEFORE_UPDATE')) });
+  const answer = problem(401, 'SIGNIN_FROM_BEFORE_UPDATE');
+  const { window: w, sent, module } = await page({ storage, reply: endsOk(() => answer) });
   const first = await w.fetch('/api/v1/auth/me');
   assert.equal(sent[0].proof, PROOF_A, 'the read left with the stored proof');
-  assert.equal(first.status, 401, 'the refusal is passed on');
-  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, 'the not-delivered reason, not "signed in before the update"');
-  assert.equal(storage.getItem('celikpanel.signin-proof'), null);
-  assert.deepEqual([sent.at(-1).url, sent.at(-1).proof], ['/api/v1/auth/logout', 'absent'], 'signed out by the page');
-  // No loop: the next read sends "absent" and nothing more.
-  const count = sent.length;
-  await w.fetch('/api/v1/auth/me');
-  assert.equal(sent.length, count + 1);
-  assert.equal(sent.at(-1).proof, 'absent');
-  assert.equal(sent.filter(item => item.url.endsWith('/auth/logout')).length, 1, 'one sign-out');
+  assert.equal(first, answer, 'the answer goes on to the page unchanged');
+  assert.equal(sent.length, 1, 'no sign-out by the page, nothing sent again');
+  assert.equal(module.sessionProofNotDelivered(), null, 'no "lost" mark');
+  assert.equal(storage.getItem(LOST), null);
+  assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A, 'the proof is kept');
+  const refusal = await import(dataModule(ts.transpileModule(source('../src/auth/signinRefusal.ts'), {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },
+  }).outputText));
+  assert.equal(await refusal.refusalOf(first), 'beforeUpdate', 'the sign-in page shows the "updated" words');
 });
 
 // Second fix round, point 2 (a): a request that left with the stored proof while another one took the not-delivered

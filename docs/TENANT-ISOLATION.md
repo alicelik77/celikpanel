@@ -768,8 +768,8 @@ cookie together, only from the person's own network address (above). After
 a direct jump from a release before alpha.152, the administrator sessions
 that existed when the panel process whose own start wrote
 `auth.signin_proof_since` started are carried, for one hour of that
-process's running time (a paused or suspended machine does not count the
-pause; see `docs/RESILIENCE-CONTRACT.md`): within that hour such an
+process's running time (a suspended machine does not count the time it was
+suspended; see `docs/RESILIENCE-CONTRACT.md`): within that hour such an
 administrator's cookie alone can do anything that administrator can,
 including creating lasting credentials (an API token, another
 administrator account). A script running on the panel's own pages is not

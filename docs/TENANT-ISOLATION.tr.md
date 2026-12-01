@@ -647,9 +647,9 @@ bitirmek bir kazanç sağlamaz); çerez yerleştirmek ya da taşırmak panelin �
 veritabanı aracı açıkken panel çerezi ve araç çereziyle birlikte, yalnız kişinin kendi ağ adresinden, o
 aracın girişini yeniden kullanmak (yukarıda). alpha.152'den önceki bir sürümden doğrudan atlamadan
 sonra, `auth.signin_proof_since` satırını kendi açılışında yazan panel süreci başladığında var olan
-yönetici oturumları, o sürecin çalışma süresinin bir saati boyunca taşınır (duraklatılan ya da uykuya
-alınan bir makine duraklamayı saymaz; bkz. `docs/RESILIENCE-CONTRACT.tr.md`): o saat içinde böyle bir
-yöneticinin çerezi tek başına, o yöneticinin yapabildiği her şeyi yapabilir; kalıcı giriş bilgileri
+yönetici oturumları, o sürecin çalışma süresinin bir saati boyunca taşınır (uykuya alınan bir makine
+uykuda geçen süreyi saymaz; bkz. `docs/RESILIENCE-CONTRACT.tr.md`): o saat içinde böyle bir yöneticinin
+çerezi tek başına, o yöneticinin yapabildiği her şeyi yapabilir; kalıcı giriş bilgileri
 oluşturmak da buna dahildir (bir API jetonu, başka bir yönetici hesabı). Panelin kendi sayfalarında
 çalışan bir betiğe karşı koruma yoktur.
 
