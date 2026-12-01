@@ -451,6 +451,10 @@ const screenPartBudgets = {
   // so no existing part's budget is raised; set with at least 25% headroom from its Turkish
   // file when it was made (1.74 / 0.70 KiB with its first five keys; room for the words of the update start's other answers).
   updateRefusals: kib(12, 4.2),
+  // Slice C2 (1 Dec 2026): the Problems now lines of the database tools'
+  // local server (pnow.dbtools_server_*). A new part, so no existing part's
+  // budget is raised; set with at least 25% headroom from its Turkish file.
+  dbtoolsServer: kib(8, 3),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

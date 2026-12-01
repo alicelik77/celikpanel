@@ -103,7 +103,11 @@ export type ProblemKind =
     | 'dbtools_port_site'
     | 'dbtools_port_other'
     | 'dbtools_port_unchecked'
-    | 'dbtools_firewall';
+    | 'dbtools_firewall'
+    | 'dbtools_server_key'
+    | 'dbtools_server_owner_config'
+    | 'dbtools_server_nginx_owner'
+    | 'dbtools_server_failed';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -180,6 +184,9 @@ const KINDS: readonly ProblemKind[] = [
     // Slice B1: the database tools' port 1924, held by the panel itself, a
     // Node.js site or another program, and CelikPanel's firewall for it.
     'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
+    // Slice C2: the database tools' local server that still answers every
+    // local account, or whose key the panel cannot use; Try again.
+    'dbtools_server_key', 'dbtools_server_owner_config', 'dbtools_server_nginx_owner', 'dbtools_server_failed',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
@@ -205,7 +212,7 @@ export function dbLimitsLine(problem: { name?: string; reason?: string; value: n
 // The doors the administrator may close again after the server owner undid them.
 // The action of a site's default memory limit fixed for the server's earlier memory (S4 R2a).
 const SITE_MEMORY_DEFAULT_URL = '/api/v1/rights/site-memory-default';
-const RECLOSE = ['at', 'stock_pool', 'cron', 'linger'];
+const RECLOSE = ['at', 'stock_pool', 'cron', 'linger', 'dbtools_server'];
 const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names'] as const;
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */

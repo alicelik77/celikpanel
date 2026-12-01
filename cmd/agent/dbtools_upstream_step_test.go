@@ -1,0 +1,262 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// Slice C2, part 2: the side doors' sub-step that keys the tools' server.
+
+// testDBToolsServer is a recorded host: the tools' file in memory, nginx's
+// commands and the tools' answers as the test sets them.
+type testDBToolsServer struct {
+	file      mailFileSnapshot
+	written   []string
+	restored  int
+	tests     int
+	reloads   int
+	dumps     int
+	probes    []string
+	dumpErr   error
+	testErr   error
+	reloadErr error
+	// answers: whether a tool answers before (false) or after (true) the
+	// write.
+	answersBefore, answersAfter map[string]bool
+}
+
+func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOps {
+	return dbToolsServerOps{
+		key:            key,
+		nginxInstalled: func() bool { return true },
+		snapshot:       func() (mailFileSnapshot, error) { return h.file, nil },
+		write: func(content []byte) error {
+			h.written = append(h.written, string(content))
+			h.file = mailFileSnapshot{path: h.file.path, exists: true, content: content, mode: dbToolsConfMode(content)}
+			return nil
+		},
+		restore: func(previous mailFileSnapshot) error {
+			h.restored++
+			h.file = previous
+			return nil
+		},
+		dump: func(context.Context) (string, error) {
+			h.dumps++
+			if h.dumpErr != nil {
+				return "", h.dumpErr
+			}
+			return testNginxMain, nil
+		},
+		test:   func(context.Context) error { h.tests++; return h.testErr },
+		reload: func(context.Context) error { h.reloads++; return h.reloadErr },
+		probe: func(_ context.Context, tool, _ string) error {
+			h.probes = append(h.probes, tool)
+			answers := h.answersBefore
+			if len(h.written) > 0 && h.restored == 0 {
+				answers = h.answersAfter
+			}
+			if answers[tool] {
+				return nil
+			}
+			return errors.New("it did not answer")
+		},
+		version: func(string) string { return "8.4" },
+	}
+}
+
+func testDBToolsHost(content string, mode os.FileMode) *testDBToolsServer {
+	return &testDBToolsServer{
+		file:          mailFileSnapshot{path: "/etc/nginx/conf.d/celikpanel-dbtools.conf", exists: content != "", content: []byte(content), mode: mode},
+		answersBefore: map[string]bool{"phpmyadmin": true, "phppgadmin": true},
+		answersAfter:  map[string]bool{"phpmyadmin": true, "phppgadmin": true},
+	}
+}
+
+func assertNoKeyIn(t *testing.T, row *transport.SideDoorsDBToolsServer) {
+	t.Helper()
+	if testHex64.MatchString(row.Detail) || testHex64.MatchString(row.Path) {
+		t.Fatalf("the step's answer must never carry the key")
+	}
+}
+
+func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	for name, earlier := range map[string]string{
+		"8306 form":     renderDBToolsConfig(tools, roots, sockets),
+		"alpha.103":     legacyRenderDBToolsConfig(tools, roots, sockets),
+		"keyed, other":  renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyB, dbToolsServerLimits{}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			key, _ := testDBToolsKeyOps(t)
+			host := testDBToolsHost(earlier, 0o644)
+			row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+			if row.State != transport.SideDoorsDBToolsWritten || len(host.written) != 1 || host.tests != 1 || host.reloads != 1 || host.restored != 0 {
+				t.Fatalf("CelikPanel's own form is keyed once, checked and reloaded: %+v written=%d tests=%d reloads=%d", row, len(host.written), host.tests, host.reloads)
+			}
+			made, _, err := readDBToolsKey(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, limits, ok := dbToolsKeyedForm(host.written[0]); !ok || got != made || limits != (dbToolsServerLimits{BodyLimit: true, ReadTimeout: true}) {
+				t.Fatalf("the written form asks for the key file's key, with both lines where the owner set none")
+			}
+			if dbToolsConfMode([]byte(host.written[0])) != 0o600 {
+				t.Fatalf("written root-only")
+			}
+			assertNoKeyIn(t, row)
+			// The next start: current, nothing written or reloaded.
+			host.file.uid = 0
+			again := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+			if again.State != transport.SideDoorsDBToolsKeyed || len(host.written) != 1 || host.reloads != 1 {
+				t.Fatalf("a current keyed file is left alone: %+v", again)
+			}
+		})
+	}
+}
+
+func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	owners := strings.Replace(renderDBToolsConfig(tools, roots, sockets), "    server_name _;\n", "    server_name _;\n    access_log off;\n", 1)
+	key, _ := testDBToolsKeyOps(t)
+	host := testDBToolsHost(owners, 0o644)
+	row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+	if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || host.reloads != 0 || host.dumps != 0 {
+		t.Fatalf("an owner's file is never rewritten nor reloaded: %+v", row)
+	}
+	for _, want := range []string{`if ($http_x_celikpanel_tools != "<the key in`, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "chmod 600"} {
+		if !strings.Contains(row.Detail, want) {
+			t.Fatalf("the line names what to add (%q): %s", want, row.Detail)
+		}
+	}
+	assertNoKeyIn(t, row)
+	if _, err := os.Stat(key.path); err != nil {
+		t.Fatalf("the key is made so that the owner can copy it into the file")
+	}
+	// The owner added the lines with the key and made the file root's only.
+	made, _, _ := readDBToolsKey(key)
+	keyedByOwner := strings.Replace(owners, "    server_name _;\n", "    server_name _;\n    if ($http_x_celikpanel_tools != \""+made+"\") { return 403; }\n", 1)
+	keyedByOwner = strings.ReplaceAll(keyedByOwner, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
+	keyedByOwner = strings.ReplaceAll(keyedByOwner, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
+	host = testDBToolsHost(keyedByOwner, 0o600)
+	if row := closeDBToolsServerWith(context.Background(), host.ops(t, key)); row.State != transport.SideDoorsDBToolsOwnerKeyed || len(host.written) != 0 {
+		t.Fatalf("an owner's file that carries the key is kept and needs nobody: %+v", row)
+	}
+}
+
+func TestDBToolsServerStepRefusalsPutBack(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	earlier := renderDBToolsConfig(tools, roots, sockets)
+	t.Run("nginx refuses its configuration for the owner's reason", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.dumpErr = errors.New("nginx: [emerg] unknown directive \"foo\" in /etc/nginx/sites-enabled/x:3")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsNginxOwner || len(host.written) != 0 || host.reloads != 0 || !strings.Contains(row.Detail, "sites-enabled/x:3") {
+			t.Fatalf("nothing changes and nginx's line is said: %+v", row)
+		}
+	})
+	t.Run("nginx -t refuses the keyed form", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.testErr = errors.New("nginx: [emerg] invalid condition \"" + testDBToolsKeyA + "\"")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.restored != 1 || host.reloads != 0 || string(host.file.content) != earlier {
+			t.Fatalf("the previous file is put back, nothing reloaded: %+v", row)
+		}
+		assertNoKeyIn(t, row)
+	})
+	t.Run("the reload fails", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.reloadErr = errors.New("reload failed")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.restored != 1 || string(host.file.content) != earlier {
+			t.Fatalf("the previous file is put back: %+v", row)
+		}
+	})
+	t.Run("a tool that answered does not answer with the key", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.answersAfter = map[string]bool{"phpmyadmin": true}
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.restored != 1 || host.reloads != 2 || string(host.file.content) != earlier || !strings.Contains(row.Detail, "phpPgAdmin") {
+			t.Fatalf("put back, checked and reloaded again: %+v reloads=%d", row, host.reloads)
+		}
+	})
+	t.Run("a tool that was already down does not hold the step back", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost(earlier, 0o644)
+		host.answersBefore = map[string]bool{"phpmyadmin": true}
+		host.answersAfter = map[string]bool{"phpmyadmin": true}
+		if row := closeDBToolsServerWith(context.Background(), host.ops(t, key)); row.State != transport.SideDoorsDBToolsWritten {
+			t.Fatalf("only the tools that answered before must answer after: %+v", row)
+		}
+	})
+	t.Run("a bad key file stops it before anything is written", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		if err := os.WriteFile(key.path, []byte(testDBToolsKeyA+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		host := testDBToolsHost(earlier, 0o644)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsKeyBad || row.Path != key.path || len(host.written) != 0 || host.dumps != 0 {
+			t.Fatalf("no keyed write without a good key: %+v", row)
+		}
+		assertNoKeyIn(t, row)
+	})
+	t.Run("no tools' file", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		host := testDBToolsHost("", 0)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsNoConfig || len(host.written) != 0 {
+			t.Fatalf("nothing to close: %+v", row)
+		}
+		if _, err := os.Stat(key.path); err != nil {
+			t.Fatalf("the key is made so that every later write is keyed")
+		}
+	})
+}
+
+func TestDBToolsServerReadChangesNothing(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	key, _ := testDBToolsKeyOps(t)
+	// An earlier form before the step: only the step decides.
+	host := testDBToolsHost(renderDBToolsConfig(tools, roots, sockets), 0o644)
+	if row := readDBToolsServerWith(host.ops(t, key)); row.State != "" {
+		t.Fatalf("an earlier form is the step's to decide: %+v", row)
+	}
+	if _, err := os.Stat(key.path); !os.IsNotExist(err) {
+		t.Fatalf("a read makes no key")
+	}
+	keyed := renderDBToolsKeyedConfig(tools, roots, sockets, testDBToolsKeyA, dbToolsServerLimits{})
+	host = testDBToolsHost(keyed, 0o600)
+	if row := readDBToolsServerWith(host.ops(t, key)); row.State != transport.SideDoorsDBToolsOutOfStep {
+		t.Fatalf("a keyed file without its key file is out of step: %+v", row)
+	}
+	if err := os.WriteFile(key.path, []byte(testDBToolsKeyA+"\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(key.path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if row := readDBToolsServerWith(host.ops(t, key)); row.State != transport.SideDoorsDBToolsKeyed {
+		t.Fatalf("keyed and in step: %+v", row)
+	}
+	host.file.mode = 0o644
+	if row := readDBToolsServerWith(host.ops(t, key)); row.State != transport.SideDoorsDBToolsOutOfStep {
+		t.Fatalf("a keyed file others can read is out of step: %+v", row)
+	}
+	if err := os.Chmod(key.path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	row := readDBToolsServerWith(host.ops(t, key))
+	if row.State != transport.SideDoorsDBToolsKeyBad || len(host.written) != 0 || host.reloads != 0 || host.dumps != 0 {
+		t.Fatalf("a bad key file is said; the read changes nothing: %+v", row)
+	}
+	assertNoKeyIn(t, row)
+}

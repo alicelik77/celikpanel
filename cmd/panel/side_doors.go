@@ -210,6 +210,17 @@ func (p *Panel) applySideDoorsAnswer(ctx context.Context, state *transport.SideD
 				p.recordAudit(auditRecord{Action: "php_fpm.stock_pool.failed:" + pool.Version, ResourceType: "service", Details: details})
 			}
 		}
+		// Slice C2: the tools' local server keyed, or why not (the answer
+		// never carries the key).
+		if server := response.State.DBToolsServer; server != nil {
+			details := auditDetailsText(map[string]any{"path": server.Path, "detail": server.Detail, "automatic": true})
+			switch server.State {
+			case transport.SideDoorsDBToolsWritten:
+				p.recordAudit(auditRecord{Action: "dbtools.server.keyed", ResourceType: "service", Details: details})
+			case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsKeyBad, transport.SideDoorsDBToolsNginxOwner:
+				p.recordAudit(auditRecord{Action: "dbtools.server.failed:" + server.State, ResourceType: "service", Details: details})
+			}
+		}
 		// 21 Nov 2026 (side_doors_jobs.go): at and the site crontabs.
 		p.auditSiteAt(response.State.At)
 		p.recordSiteCrontabsOutside(ctx, siteJobsCheckedAt(response.State), response.State.SiteCrontabs)
@@ -265,6 +276,10 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 		}
 		if fresh.Linger != nil {
 			out.Linger = fresh.Linger
+		}
+		// Slice C2: the database tools' local server keyed again.
+		if fresh.DBToolsServer != nil {
+			out.DBToolsServer = fresh.DBToolsServer
 		}
 		for _, row := range fresh.StockPools {
 			replaced := false
@@ -328,6 +343,11 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 			out.At = &at
 		}
 		out.SiteCrontabs = fresh.SiteCrontabs
+		// Slice C2: what the read can say of the tools' local server; an
+		// earlier form is the step's to decide (State "").
+		if fresh.DBToolsServer != nil && fresh.DBToolsServer.State != "" {
+			out.DBToolsServer = fresh.DBToolsServer
+		}
 		return out
 	}
 	return previous
@@ -441,7 +461,37 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 			})
 		}
 	}
+	if line, ok := dbToolsServerProblem(state.DBToolsServer, state.CheckedAt); ok {
+		problems = append(problems, line)
+	}
 	return problems
+}
+
+// dbToolsServerProblem is the Problems now line of the database tools' local
+// server (slice C2): who acts and the one action (Try again runs only that
+// sub-step, as at a start). Nothing in it can carry the key: the Agent's
+// answer never does. Nobody acts while the step has not run yet: the tools
+// work as before (no line).
+func dbToolsServerProblem(server *transport.SideDoorsDBToolsServer, checkedAt string) (monitoringProblem, bool) {
+	if server == nil {
+		return monitoringProblem{}, false
+	}
+	action := monitoringProblemAction{Kind: "reclose", To: transport.SideDoorsReCloseDBToolsServer}
+	line := monitoringProblem{Severity: "warning", Subject: server.Path, Name: server.Detail, ObservedAt: checkedAt, Action: action}
+	switch server.State {
+	case transport.SideDoorsDBToolsOwnerConfig:
+		line.Kind, line.Actor = "dbtools_server_owner_config", "server_owner"
+	case transport.SideDoorsDBToolsKeyBad:
+		line.Kind, line.Actor, line.Severity = "dbtools_server_key", "server_owner", "critical"
+	case transport.SideDoorsDBToolsNginxOwner:
+		line.Kind, line.Actor = "dbtools_server_nginx_owner", "server_owner"
+	case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsOutOfStep:
+		line.Kind, line.Actor = "dbtools_server_failed", "administrator"
+	default:
+		return monitoringProblem{}, false
+	}
+	line.Key = line.Kind
+	return line, true
 }
 
 // sideDoorsToolConfPath is the web server configuration CelikPanel writes
@@ -488,7 +538,7 @@ func (p *Panel) handleSideDoorsReClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch request.Target {
-	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger:
+	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer:
 		request.Version = ""
 	case transport.SideDoorsReCloseStockPool:
 		if !sideDoorsPHPVersion.MatchString(request.Version) {
@@ -669,6 +719,11 @@ func sideDoorState(state *transport.SideDoorsState, target, version string) stri
 			return ""
 		}
 		return state.Linger.State
+	case transport.SideDoorsReCloseDBToolsServer:
+		if state.DBToolsServer == nil {
+			return ""
+		}
+		return state.DBToolsServer.State
 	}
 	for _, pool := range state.StockPools {
 		if pool.Version == version {
@@ -680,6 +735,15 @@ func sideDoorState(state *transport.SideDoorsState, target, version string) stri
 
 // sideDoorClosed: the target is closed after the step.
 func sideDoorClosed(state *transport.SideDoorsState, target, version string) bool {
+	// Slice C2: keyed now or already, nothing to close, or the owner's own
+	// file that carries the key.
+	if target == transport.SideDoorsReCloseDBToolsServer {
+		switch sideDoorState(state, target, version) {
+		case transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsNoConfig, transport.SideDoorsDBToolsOwnerKeyed:
+			return true
+		}
+		return false
+	}
 	switch sideDoorState(state, target, version) {
 	case transport.SideDoorsAtWritten, transport.SideDoorsAtCurrent:
 		return target == transport.SideDoorsReCloseAt || target == transport.SideDoorsReCloseCron || target == transport.SideDoorsReCloseLinger

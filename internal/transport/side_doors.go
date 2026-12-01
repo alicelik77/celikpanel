@@ -31,6 +31,8 @@ type SideDoorsRequest struct {
 const (
 	SideDoorsReCloseAt        = "at"
 	SideDoorsReCloseStockPool = "stock_pool"
+	// Slice C2: the database tools' local server keyed again (only that).
+	SideDoorsReCloseDBToolsServer = "dbtools_server"
 )
 
 // SideDoorsResponse is Agent.CloseSideDoorsV1's answer.
@@ -73,6 +75,55 @@ type SideDoorsState struct {
 	// UserManagers (second fix round): the site accounts' own service
 	// managers closed (masked) or still open, and why.
 	UserManagers *SideDoorsUserManagers `json:"user_managers,omitempty"`
+	// DBToolsServer (slice C2, 1 Dec 2026): the database tools' local server
+	// answers only the panel's key. Absent from an older Agent.
+	DBToolsServer *SideDoorsDBToolsServer `json:"dbtools_server,omitempty"`
+}
+
+// The database tools' local server's states (slice C2).
+const (
+	// nginx is not installed: there is no tools' server.
+	SideDoorsDBToolsNotInstalled = "not_installed"
+	// No tools' file (no tool is served): nothing to close; the key is ready
+	// and every file written from now on is keyed.
+	SideDoorsDBToolsNoConfig = "no_config"
+	// CelikPanel's keyed form, current: only the panel's key is answered.
+	SideDoorsDBToolsKeyed = "keyed"
+	// Written in the keyed form now (checked, reloaded, the tools answer).
+	SideDoorsDBToolsWritten = "written"
+	// The server owner changed the tools' file: kept as it is; Detail says
+	// what it lacks.
+	SideDoorsDBToolsOwnerConfig = "owner_config"
+	// The owner's own file carries the key check and keeps PHP from it, and
+	// only root reads it: kept, nobody needs to act.
+	SideDoorsDBToolsOwnerKeyed = "owner_keyed"
+	// The key file is there but not exactly as CelikPanel writes it (Path is
+	// the key file): nothing keyed is written.
+	SideDoorsDBToolsKeyBad = "key_bad"
+	// nginx refuses its configuration for a reason outside the tools' file:
+	// nothing was changed (Detail: nginx's first line, without the key).
+	SideDoorsDBToolsNginxOwner = "nginx_owner"
+	// Writing, checking, reloading or the tools' answer failed: the previous
+	// file was put back (Detail says how far).
+	SideDoorsDBToolsFailed = "failed"
+	// Read again (hourly): CelikPanel's keyed file and the key file do not
+	// agree (the key file is missing or holds another key, or the tools' file
+	// is readable by other accounts); Try again writes it again.
+	SideDoorsDBToolsOutOfStep = "out_of_step"
+)
+
+// SideDoorsDBToolsServer is what the step found and did about the database
+// tools' local server. No field ever carries the key.
+type SideDoorsDBToolsServer struct {
+	State string `json:"state"`
+	// Path: the file the line is about (the tools' web server file, or the
+	// key file for key_bad).
+	Path   string `json:"path,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// The keyed form's optional lines (written only where the server's owner
+	// set no such value at nginx's http level).
+	BodyLimit   bool `json:"body_limit,omitempty"`
+	ReadTimeout bool `json:"read_timeout,omitempty"`
 }
 
 // `at` states.
