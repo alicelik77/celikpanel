@@ -278,11 +278,14 @@ func TestSigninProofLeavesAPITokensAndRemoteDNSAlone(t *testing.T) {
 // The transition with the proof required (slice S2; in S1 this test pinned
 // "every pre-proof session is carried, with or without the header"). A
 // direct jump from a release without the proof: this release's first start
-// wrote auth.signin_proof_since ten minutes ago.
+// wrote auth.signin_proof_since ten minutes ago, so this process carries for
+// fifty minutes more (fix round 1, point 2: the carry is the process's that
+// wrote the row, signinProofCarryUntil, not "an hour after the stored time").
 func TestSigninProofTransition(t *testing.T) {
 	f := newProofFixture(t)
 	since := time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
 	f.panel.signinProofSince = since
+	f.panel.signinProofCarryUntil = signinProofMonotonic() + 50*time.Minute
 	// Sessions opened before the first start of the proof have none.
 	for _, id := range []int{signinAdminID, signinCustomerID} {
 		f.openedAt(t, id, since.Add(-2*time.Hour))
@@ -347,9 +350,9 @@ func TestSigninProofTransition(t *testing.T) {
 	}
 
 	// After the hour the administrator signs in once too, and nothing is
-	// written.
-	f.panel.signinProofSince = time.Now().Add(-61 * time.Minute).UTC().Truncate(time.Second)
-	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	// written. (Fix round 1, point 2: the hour is over on the process's clock;
+	// the stored moment is left as it was.)
+	f.panel.signinProofCarryUntil = signinProofMonotonic() - time.Minute
 	for _, proof := range [][]string{nil, {"absent"}} {
 		seen := f.lastSeen(t, admin)
 		recorder := f.send(t, http.MethodPost, sessionActivityPath, admin, proof...)
@@ -418,6 +421,102 @@ func TestSigninProofSinceIsWrittenOnceAndAFailureCarriesNothing(t *testing.T) {
 	}
 }
 
+// Fix round 1, point 2 (1 December 2026): the one-hour carry belongs only to
+// the panel process whose own start wrote auth.signin_proof_since (its INSERT
+// OR IGNORE inserted), and it is measured on that process's monotonic clock
+// (signinProofMonotonic, the test seam): a start that finds the row carries
+// nobody, whatever time the row holds; a restart inside the hour ends the
+// carry; the carry ends an hour after the start that wrote the row; the
+// server's clock set back does not extend it.
+func TestSigninProofCarryBelongsToTheStartThatWroteTheRow(t *testing.T) {
+	if !strings.Contains(signinProofProcessStart.String(), " m=") {
+		t.Fatal("the process's clock has no monotonic reading, so setting the server's clock would move the carry")
+	}
+	clock := time.Duration(0)
+	previous := signinProofMonotonic
+	signinProofMonotonic = func() time.Duration { return clock }
+	t.Cleanup(func() { signinProofMonotonic = previous })
+
+	f := newProofFixture(t)
+	admin := f.tokens[signinAdminID]
+	carried := func(t *testing.T, step string) bool {
+		t.Helper()
+		recorder := f.send(t, http.MethodGet, signinTestMeRoute, admin)
+		if recorder.Code == http.StatusNoContent {
+			return true
+		}
+		if recorder.Code != http.StatusUnauthorized || signinErrorCode(t, recorder) != errCodeSigninFromBeforeUpdate {
+			t.Fatalf("%s: %d %s", step, recorder.Code, recorder.Body.String())
+		}
+		return false
+	}
+	writeRow := func(at time.Time) {
+		t.Helper()
+		if _, err := f.panel.db.GetDB().Exec(`INSERT OR REPLACE INTO panel_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)`,
+			settingSigninProofSince, at.UTC().Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A start that finds the row, written a minute ago (a server that already
+	// ran a release with the proof, or a restart): no carry, the
+	// administrator's session from before it signs in once.
+	written := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
+	writeRow(written)
+	clock = 10 * time.Minute
+	f.panel.loadSigninProofSince(context.Background())
+	if !f.panel.signinProofSince.Equal(written) || f.panel.signinProofCarryUntil != 0 {
+		t.Fatalf("a start that found the row: since %v, carry until %v", f.panel.signinProofSince, f.panel.signinProofCarryUntil)
+	}
+	f.openedAt(t, signinAdminID, written.Add(-time.Hour))
+	if carried(t, "a start that found the row") {
+		t.Fatal("a start that found the row (written a minute ago) carried an administrator's session from before it")
+	}
+
+	// The start that writes the row carries for its first hour, not after.
+	if _, err := f.panel.db.GetDB().Exec(`DELETE FROM panel_settings WHERE key = ?`, settingSigninProofSince); err != nil {
+		t.Fatal(err)
+	}
+	f.panel.loadSigninProofSince(context.Background())
+	if f.panel.signinProofSince.IsZero() || f.panel.signinProofCarryUntil != clock+signinProofAdministratorCarry {
+		t.Fatalf("the start that wrote the row: since %v, carry until %v", f.panel.signinProofSince, f.panel.signinProofCarryUntil)
+	}
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	clock += 59 * time.Minute
+	if !carried(t, "inside the hour") {
+		t.Fatal("the start that wrote the row did not carry the administrator inside its hour")
+	}
+	clock += time.Minute
+	if carried(t, "after the hour") {
+		t.Fatal("the carry outlived its hour")
+	}
+
+	// The server's clock set back after that start: the stored moment now
+	// looks a minute old, but the process's clock says the hour is over.
+	f.panel.signinProofSince = time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	if carried(t, "the server's clock set back") {
+		t.Fatal("setting the server's clock back extended the carry")
+	}
+
+	// A restart inside the hour: the new start finds the row and carries
+	// nobody (the administrator signs in once).
+	clock = 0
+	if _, err := f.panel.db.GetDB().Exec(`DELETE FROM panel_settings WHERE key = ?`, settingSigninProofSince); err != nil {
+		t.Fatal(err)
+	}
+	f.panel.loadSigninProofSince(context.Background())
+	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
+	if !carried(t, "the first start") {
+		t.Fatal("the start that wrote the row did not carry")
+	}
+	clock = 5 * time.Minute
+	f.panel.loadSigninProofSince(context.Background())
+	if f.panel.signinProofCarryUntil != 0 || carried(t, "a restart inside the hour") {
+		t.Fatal("a restart inside the hour carried on")
+	}
+}
+
 // The rule is one function for S1 and S2: S2 flips proofRequired, nothing else.
 func TestSigninProofRuleForBothSlices(t *testing.T) {
 	if !proofRequired {
@@ -451,13 +550,17 @@ func TestSigninProofRuleForBothSlices(t *testing.T) {
 		{"wrong", signinProofInput{header: "x", present: true, session: fresh}, want{code: errCodeSigninProofMismatch}, want{code: errCodeSigninProofMismatch}},
 		{"logout absent", signinProofInput{header: "absent", present: true, session: fresh, logout: true}, want{pass: true}, want{pass: true}},
 		{"logout no header", signinProofInput{session: fresh, logout: true}, want{pass: true}, want{pass: true}},
-		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true, carried: true}, want{pass: true, carried: true}},
-		{"old admin no header in the hour", signinProofInput{session: old, now: since.Add(30 * time.Minute), administrator: role(true, nil)}, want{pass: true}, want{pass: true, carried: true}},
-		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(2 * time.Hour), administrator: role(true, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, now: since.Add(time.Minute), administrator: role(false, readFailed)}, want{pass: true, carried: true}, want{err: true}},
-		{"old wrong proof in the hour", signinProofInput{header: "x", present: true, session: old, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
-		{"old Log in as absent", signinProofInput{header: "absent", present: true, session: logInAs, now: since.Add(time.Minute), administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
+		// Fix round 1, point 2: "in the hour" is on the process's clock, before
+		// the carryUntil of the start that wrote the first moment (an hour after
+		// it loaded); a start that found the row has carryUntil zero.
+		{"old admin absent in the hour", signinProofInput{header: "absent", present: true, session: old, clock: 30 * time.Minute, carryUntil: time.Hour, administrator: role(true, nil)}, want{pass: true, carried: true}, want{pass: true, carried: true}},
+		{"old admin no header in the hour", signinProofInput{session: old, clock: 30 * time.Minute, carryUntil: time.Hour, administrator: role(true, nil)}, want{pass: true}, want{pass: true, carried: true}},
+		{"old admin absent after the hour", signinProofInput{header: "absent", present: true, session: old, clock: 2 * time.Hour, carryUntil: time.Hour, administrator: role(true, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old admin absent, a start that found the row", signinProofInput{header: "absent", present: true, session: old, clock: time.Minute, administrator: role(true, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old customer absent in the hour", signinProofInput{header: "absent", present: true, session: old, clock: time.Minute, carryUntil: time.Hour, administrator: role(false, nil)}, want{pass: true, carried: true}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old admin, account unreadable", signinProofInput{header: "absent", present: true, session: old, clock: time.Minute, carryUntil: time.Hour, administrator: role(false, readFailed)}, want{pass: true, carried: true}, want{err: true}},
+		{"old wrong proof in the hour", signinProofInput{header: "x", present: true, session: old, clock: time.Minute, carryUntil: time.Hour, administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
+		{"old Log in as absent", signinProofInput{header: "absent", present: true, session: logInAs, clock: time.Minute, carryUntil: time.Hour, administrator: role(true, nil)}, want{code: errCodeSigninFromBeforeUpdate}, want{code: errCodeSigninFromBeforeUpdate}},
 	} {
 		for slice, w := range map[bool]want{false: c.s1, true: c.s2} {
 			in := c.in
@@ -760,7 +863,10 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 	// first hour for the earlier page (no header) and for this release's page
 	// ("absent"): "Log in as" is refused either way, and nothing is created.
 	// (In S1 the header-less request was not carried and "Log in as" ran.)
+	// This process wrote the first moment ten minutes ago (fix round 1,
+	// point 2: only that process carries).
 	f.panel.signinProofSince = time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	f.panel.signinProofCarryUntil = signinProofMonotonic() + 50*time.Minute
 	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
 	for _, proof := range [][]string{nil, {signinProofAbsent}} {
 		if me := do(http.MethodGet, signinTestMeRoute, map[string]string{hostSessionCookieName: operator}, proof...); me.Code != http.StatusOK {
@@ -839,6 +945,8 @@ func TestSigninProofLogInAsAndReturnNeedTheSessionsProof(t *testing.T) {
 func TestSigninProofCarriedLogInAsIsRefusedWhenTheProofIsRequired(t *testing.T) {
 	f := newProofFixture(t)
 	f.panel.signinProofSince = time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	// This process wrote that moment (fix round 1, point 2: only it carries).
+	f.panel.signinProofCarryUntil = signinProofMonotonic() + 50*time.Minute
 	f.openedAt(t, signinAdminID, f.panel.signinProofSince.Add(-time.Hour))
 	operator := f.tokens[signinAdminID]
 	count := func(query string) int {

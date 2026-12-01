@@ -96,9 +96,14 @@ type Panel struct {
 	// hands out the sign-in proof (signin_proof.go); zero when unknown, which
 	// carries no session from before it.
 	signinProofSince time.Time
-	loginLimiter     *rateLimiter
-	demoMode         bool
-	startupGate      *panelHTTPStartupGate
+	// signinProofCarryUntil ends the carry of administrator sessions from
+	// before signinProofSince, on this process's monotonic clock
+	// (signinProofMonotonic); set only by the start that wrote that moment
+	// (loadSigninProofSince), zero otherwise: no carry.
+	signinProofCarryUntil time.Duration
+	loginLimiter          *rateLimiter
+	demoMode              bool
+	startupGate           *panelHTTPStartupGate
 	// dbTools is the database tools' door on port 1924 (slice B1,
 	// dbtool_gate.go): its passes, tools sessions, listener and firewall
 	// step, in memory only.

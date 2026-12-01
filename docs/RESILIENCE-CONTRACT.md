@@ -9736,11 +9736,20 @@ until the backup reports ready.
   `--check-startup-readiness`) decides the transition. From alpha.152 or
   alpha.153: sessions opened by a page of those releases hold their proof,
   nothing is asked. On a direct jump from an earlier release an
-  administrator's session from before the update is carried for at most one
-  hour after the first start (so the update page reaches its end by
-  itself); resellers, customers, team members and "Log in as" sessions sign
-  in once (`SIGNIN_FROM_BEFORE_UPDATE`); a carried session cannot open "Log
-  in as". A session opened after alpha.152's first start by a page of an
+  administrator's session from before the update is carried, only by the
+  panel process whose own start wrote that row and for at most one hour of
+  that process, measured on its monotonic clock so that setting the
+  server's clock back cannot extend it (so the update page reaches its end
+  by itself); resellers, customers, team members and "Log in as" sessions
+  sign in once (`SIGNIN_FROM_BEFORE_UPDATE`); a carried session cannot open
+  "Log in as". A start that finds the row already there carries nobody,
+  whatever time it holds: a panel restart inside that hour ends the carry
+  (the administrator signs in once), and a server that already ran
+  alpha.152 or alpha.153 never carries unless the row is missing
+  (alpha.152 could not write it, a database restored from a copy without
+  it, the row deleted by hand); then administrator sessions from before
+  that start are usable with the cookie alone for at most that hour. A
+  session opened after alpha.152's first start by a page of an
   earlier release holds no proof: this release's page shows
   `SIGNIN_PROOF_MISSING` and one sign-in ends it; a page of a release
   before alpha.152 that is still open shows its own words ("your browser
@@ -9752,7 +9761,8 @@ until the backup reports ready.
   works again until this release runs again; then that release's sessions
   keep their proofs and nothing more is asked.
 - **Evidence.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
-  `TestSigninProofTransition`, `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
   `TestSigninProofSessionAnswersAreThePanelsOwn` and the others) and
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.

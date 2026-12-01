@@ -8951,10 +8951,19 @@ bağlantıyı tutar.
   `--check-startup-readiness` asla yazmaz). alpha.152 ya da alpha.153'ten:
   o sürümlerin sayfalarının açtığı oturumlar kanıtlarını tutar, hiçbir şey
   sorulmaz. Daha eski bir sürümden doğrudan atlamada güncellemeden önceki
-  yönetici oturumu ilk açılıştan sonra en çok bir saat taşınır (güncelleme
-  sayfası sonuna kendiliğinden ulaşır); bayiler, müşteriler, ekip üyeleri ve
-  "Farklı giriş yap" oturumları bir kez giriş yapar
-  (`SIGNIN_FROM_BEFORE_UPDATE`); taşınan oturum "Farklı giriş yap" açamaz.
+  yönetici oturumu yalnız o satırı kendi açılışında yazan panel süreci
+  tarafından ve o sürecin en çok bir saati boyunca taşınır; süre sürecin
+  monoton saatiyle ölçülür, bu yüzden sunucunun saatini geri almak onu
+  uzatmaz (güncelleme sayfası sonuna kendiliğinden ulaşır); bayiler,
+  müşteriler, ekip üyeleri ve "Farklı giriş yap" oturumları bir kez giriş
+  yapar (`SIGNIN_FROM_BEFORE_UPDATE`); taşınan oturum "Farklı giriş yap"
+  açamaz. Satırı hazır bulan bir açılış, satırda hangi zaman yazarsa yazsın
+  kimseyi taşımaz: o saat içinde panelin yeniden başlaması taşımayı bitirir
+  (yönetici bir kez giriş yapar); alpha.152 ya da alpha.153'ü zaten
+  çalıştırmış bir sunucu, satır eksik olmadıkça (alpha.152 yazamadıysa,
+  veritabanı satırı olmayan bir kopyadan geri yüklendiyse, satır elle
+  silindiyse) hiç taşımaz; satır eksikse o açılıştan önceki yönetici
+  oturumları en çok o saat boyunca yalnız çerezle kullanılabilir.
   alpha.152'nin ilk açılışından sonra daha eski bir sürümün sayfasının
   açtığı oturumun kanıtı yoktur: bu sürümün sayfası `SIGNIN_PROOF_MISSING`
   gösterir ve bir giriş bunu bitirir; hâlâ açık duran alpha.152'den önceki
@@ -8967,7 +8976,8 @@ bağlantıyı tutar.
   çalışana dek yalnız çerez yine işe yarar; sonra o sürümün oturumları
   kanıtlarını korur ve başka bir şey sorulmaz.
 - **Kanıt.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
-  `TestSigninProofTransition`, `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
+  `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,
   `TestSigninProofSessionAnswersAreThePanelsOwn` ve diğerleri) ve
   `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
