@@ -219,36 +219,10 @@ func dbToolsInjectActivityTag(resp *http.Response, slots chan struct{}) error {
 	release := func() { once.Do(func() { <-slots }) }
 	original := resp.Body
 	part := make([]byte, dbToolsInjectPrefix)
-	// The part is scanned at its first bytes, then after every further KiB,
-	// and at the end of the body or of the part: a tool's local server that
-	// sends its answer in very small reads costs the door no more than a
-	// few hundred scans of at most the part.
-	filled, scanned, at, idle := 0, 0, -1, 0
-	for {
-		n, err := original.Read(part[filled:])
-		filled += n
-		if n > 0 {
-			idle = 0
-		} else if err == nil {
-			if idle++; idle > 100 {
-				err = io.ErrNoProgress
-			}
-		}
-		if err != nil && err != io.EOF {
-			release()
-			return err
-		}
-		end := err == io.EOF || filled == len(part)
-		if filled > scanned && (end || scanned == 0 || filled-scanned >= 1<<10) {
-			scanned = filled
-			var final bool
-			if at, final = dbToolsHeadScan(part[:filled]); at >= 0 || final {
-				break
-			}
-		}
-		if end {
-			break
-		}
+	filled, at, _, err := dbToolsReadHead(original, part)
+	if err != nil {
+		release()
+		return err
 	}
 	body := &dbToolsPrefixedBody{rest: original, release: release}
 	if at < 0 {
@@ -266,6 +240,57 @@ func dbToolsInjectActivityTag(resp *http.Response, slots chan struct{}) error {
 	resp.Header.Del("Last-Modified")
 	resp.Header.Del("Accept-Ranges")
 	return nil
+}
+
+// dbToolsReadHead reads the first part of a tool's document into part until
+// it knows where the head ends: the head's end found, the scanner given up,
+// the part full, or the end of the body. It returns how much it read, the
+// head's end in part (-1: none), and how many bytes its scans examined in
+// all (for the tests' linear bound); a failed read is returned.
+//
+// The part is scanned at its first bytes, then again as more arrives, and at
+// the end of the body or of the part. Each scan resumes where the previous
+// one stopped at an unfinished token (dbToolsScan.headEnd: before it, the
+// scanner is in the tokenizer's data state, so nothing earlier can change),
+// and scans again only once the new bytes are at least 1 KiB AND at least as
+// many as that unfinished token, which it reads again (second fix round,
+// point 1 (b): before, every further KiB started again from the beginning,
+// and a hostile document cost about 35 s of CPU). So every scan
+// examines at most twice the bytes that arrived since the last one, and all
+// scans of one document examine at most about three times the part (stated
+// and tested: TestDBToolsHeadScanIsLinear), while an ordinary page, whose
+// tokens are short, is still looked at after every further KiB, so the door
+// never holds a head that has ended for longer than before.
+func dbToolsReadHead(body io.Reader, part []byte) (filled, at, examined int, err error) {
+	scan := dbToolsScan{}
+	scanned, resume, idle := 0, 0, 0
+	at = -1
+	for {
+		n, readErr := body.Read(part[filled:])
+		filled += n
+		if n > 0 {
+			idle = 0
+		} else if readErr == nil {
+			if idle++; idle > 100 {
+				readErr = io.ErrNoProgress
+			}
+		}
+		if readErr != nil && readErr != io.EOF {
+			return filled, -1, scan.examined, readErr
+		}
+		end := readErr == io.EOF || filled == len(part)
+		if filled > scanned && (end || scanned == 0 || filled-scanned >= max(1<<10, scanned-resume)) {
+			scanned = filled
+			scan.doc = part[:filled]
+			var final bool
+			if at, final, resume = scan.headEnd(resume); at >= 0 || final {
+				return filled, at, scan.examined, nil
+			}
+		}
+		if end {
+			return filled, -1, scan.examined, nil
+		}
+	}
 }
 
 // dbToolsPrefixedBody is a tool's body after the door read its first part:
@@ -356,102 +381,136 @@ func dbToolsHeadEnd(doc []byte) int {
 // Whatever the input, it never panics and never answers an offset that is
 // not the start of "</head" in doc.
 func dbToolsHeadScan(doc []byte) (at int, final bool) {
+	scan := dbToolsScan{doc: doc}
+	at, final, _ = scan.headEnd(0)
+	return at, final
+}
+
+// dbToolsScan is one reading of a document's first bytes by the scanner
+// (dbToolsHeadScan). examined counts the bytes its searches and walks went
+// over (second fix round, point 1): each search stops at the token it looks
+// for, and no search runs on to the end of the document for a token that
+// has already ended, so one scan examines each byte about once
+// (TestDBToolsHeadScanIsLinear holds it to at most twice the document).
+type dbToolsScan struct {
+	doc      []byte
+	examined int
+}
+
+// indexByte is the offset of the first c in doc from i on, or -1.
+func (s *dbToolsScan) indexByte(i int, c byte) int {
+	at := bytes.IndexByte(s.doc[i:], c)
+	if at < 0 {
+		s.examined += len(s.doc) - i
+		return -1
+	}
+	s.examined += at + 1
+	return i + at
+}
+
+// headEnd scans from from, a position where the tokenizer is in its data
+// state (0, or a resume a previous scan of a shorter part of the same
+// document returned). resume is where this scan stopped at an unfinished
+// token (or the end): a later scan of more of the document may begin there.
+func (s *dbToolsScan) headEnd(from int) (at int, final bool, resume int) {
+	doc := s.doc
 	n := len(doc)
-	for i := 0; i < n; {
-		lt := bytes.IndexByte(doc[i:], '<')
+	i := from
+	for i < n {
+		lt := s.indexByte(i, '<')
 		if lt < 0 {
-			return -1, false
+			return -1, false, n
 		}
-		i += lt
+		i = lt
 		if i+1 >= n {
-			return -1, false
+			return -1, false, i
 		}
 		switch next := doc[i+1]; {
 		case next == '!':
 			if dbToolsHasPrefix(doc[i:], "<!--") {
-				end := dbToolsCommentEnd(doc, i+4)
+				end := s.commentEnd(i + 4)
 				if end < 0 {
-					return -1, false
+					return -1, false, i
 				}
 				i = end
 				continue
 			}
 			// "<!-" may still become "<!--".
 			if i+2 >= n || (doc[i+2] == '-' && i+3 >= n) {
-				return -1, false
+				return -1, false, i
 			}
 			// A doctype, a CDATA section outside foreign content, or a bogus
 			// comment: each ends at the first ">".
-			end := bytes.IndexByte(doc[i+2:], '>')
+			end := s.indexByte(i+2, '>')
 			if end < 0 {
-				return -1, false
+				return -1, false, i
 			}
-			i += 2 + end + 1
+			i = end + 1
 		case next == '?':
-			end := bytes.IndexByte(doc[i+2:], '>')
+			end := s.indexByte(i+2, '>')
 			if end < 0 {
-				return -1, false
+				return -1, false, i
 			}
-			i += 2 + end + 1
+			i = end + 1
 		case next == '/':
 			if i+2 >= n {
-				return -1, false
+				return -1, false, i
 			}
 			switch c := doc[i+2]; {
 			case dbToolsASCIILetter(c):
-				nameEnd := dbToolsTagNameEnd(doc, i+2)
+				nameEnd := s.tagNameEnd(i + 2)
 				if nameEnd < 0 {
-					return -1, false
+					return -1, false, i
 				}
 				if dbToolsNameIs(doc[i+2:nameEnd], "head") {
-					return i, true
+					return i, true, i
 				}
-				end := dbToolsTagEnd(doc, nameEnd)
+				end := s.tagEnd(nameEnd)
 				if end < 0 {
-					return -1, false
+					return -1, false, i
 				}
 				i = end
 			case c == '>':
 				i += 3
 			default:
-				end := bytes.IndexByte(doc[i+2:], '>')
+				end := s.indexByte(i+2, '>')
 				if end < 0 {
-					return -1, false
+					return -1, false, i
 				}
-				i += 2 + end + 1
+				i = end + 1
 			}
 		case dbToolsASCIILetter(next):
-			nameEnd := dbToolsTagNameEnd(doc, i+1)
+			nameEnd := s.tagNameEnd(i + 1)
 			if nameEnd < 0 {
-				return -1, false
+				return -1, false, i
 			}
 			name := doc[i+1 : nameEnd]
-			end := dbToolsTagEnd(doc, nameEnd)
+			end := s.tagEnd(nameEnd)
 			if end < 0 {
-				return -1, false
+				return -1, false, i
 			}
 			switch {
 			case dbToolsNameIs(name, "plaintext"), dbToolsNameIs(name, "svg"), dbToolsNameIs(name, "math"):
-				return -1, true
+				return -1, true, i
 			case dbToolsNameIs(name, "script"):
-				closing, gaveUp := dbToolsScriptEnd(doc, end)
+				closing, gaveUp := s.scriptEnd(end)
 				if closing < 0 {
-					return -1, gaveUp
+					return -1, gaveUp, i
 				}
-				if end = dbToolsTagEnd(doc, closing+len("</script")); end < 0 {
-					return -1, false
+				if end = s.tagEnd(closing + len("</script")); end < 0 {
+					return -1, false, i
 				}
 			default:
 				for _, raw := range []string{"title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "noscript"} {
 					if !dbToolsNameIs(name, raw) {
 						continue
 					}
-					closing := dbToolsRawTextEnd(doc, end, raw)
+					closing := s.rawTextEnd(end, raw)
 					if closing < 0 {
-						return -1, false
+						return -1, false, i
 					}
-					if end = dbToolsTagEnd(doc, closing+2+len(raw)); end < 0 {
-						return -1, false
+					if end = s.tagEnd(closing + 2 + len(raw)); end < 0 {
+						return -1, false, i
 					}
 					break
 				}
@@ -462,7 +521,7 @@ func dbToolsHeadScan(doc []byte) (at int, final bool) {
 			i++
 		}
 	}
-	return -1, false
+	return -1, false, i
 }
 
 // dbToolsASCIILetter: an ASCII letter, the only start of a tag name.
@@ -505,23 +564,38 @@ func dbToolsNameIs(name []byte, lower string) bool {
 	return len(name) == len(lower) && dbToolsFoldedPrefix(name, lower)
 }
 
-// dbToolsTagNameEnd is the offset of the byte that ends the tag name starting
-// at i (a space, "/" or ">"), or -1 when the bytes end first.
-func dbToolsTagNameEnd(doc []byte, i int) int {
+// tagNameEnd is the offset of the byte that ends the tag name starting at i
+// (a space, "/" or ">"), or -1 when the bytes end first.
+func (s *dbToolsScan) tagNameEnd(i int) int {
+	doc, start := s.doc, i
 	for ; i < len(doc); i++ {
 		if c := doc[i]; dbToolsTagSpace(c) || c == '/' || c == '>' {
+			s.examined += i + 1 - start
 			return i
 		}
 	}
+	s.examined += len(doc) - start
 	return -1
 }
 
-// dbToolsTagEnd is the offset after the ">" that ends a tag whose name ended
-// at i, or -1. Its states are the standard's: before an attribute's name, the
+// tagEnd is the offset after the ">" that ends a tag whose name ended at i,
+// or -1. Its states are the standard's: before an attribute's name, the
 // name, after it, before its value, a value in double or single quotes, an
 // unquoted value, after a quoted value, a self-closing tag. Only a quote right
 // after "=" (spaces allowed between) opens a value that a ">" does not end.
-func dbToolsTagEnd(doc []byte, i int) int {
+func (s *dbToolsScan) tagEnd(i int) int {
+	start := i
+	end := s.tagEndWalk(i)
+	if end < 0 {
+		s.examined += len(s.doc) - start
+	} else {
+		s.examined += end - start
+	}
+	return end
+}
+
+func (s *dbToolsScan) tagEndWalk(i int) int {
+	doc := s.doc
 	const (
 		tagName = iota
 		beforeName
@@ -597,44 +671,55 @@ func dbToolsTagEnd(doc []byte, i int) int {
 	return -1
 }
 
-// dbToolsCommentEnd is the offset after the ">" that ends a comment whose
-// "<!--" ended at i, or -1. The standard's comment states end a comment at
-// the first "-->" or "--!>" after "<!--", and at once on "<!-->" and
-// "<!--->"; a "<!--" inside a comment ends nothing by itself.
-func dbToolsCommentEnd(doc []byte, i int) int {
+// commentEnd is the offset after the ">" that ends a comment whose "<!--"
+// ended at i, or -1. The standard's comment states end a comment at the
+// first "-->" or "--!>" after "<!--", and at once on "<!-->" and "<!--->";
+// a "<!--" inside a comment ends nothing by itself. One pass from ">" to
+// ">" finds the first of either (second fix round, point 1 (a): a search for
+// "--!>" ran on to the end of the document for every comment, also when
+// "-->" had already ended it).
+func (s *dbToolsScan) commentEnd(i int) int {
+	doc := s.doc
 	rest := doc[i:]
 	switch {
 	case len(rest) == 0:
 		return -1
 	case rest[0] == '>':
+		s.examined++
 		return i + 1
 	case rest[0] == '-' && len(rest) == 1:
 		return -1
 	case rest[0] == '-' && rest[1] == '>':
+		s.examined += 2
 		return i + 2
 	}
-	end := -1
-	if at := bytes.Index(rest, []byte("-->")); at >= 0 {
-		end = at + 3
+	for k := i; ; {
+		gt := s.indexByte(k, '>')
+		if gt < 0 {
+			return -1
+		}
+		if gt-i >= 2 && doc[gt-1] == '-' && doc[gt-2] == '-' {
+			return gt + 1
+		}
+		if gt-i >= 3 && doc[gt-1] == '!' && doc[gt-2] == '-' && doc[gt-3] == '-' {
+			return gt + 1
+		}
+		k = gt + 1
 	}
-	if at := bytes.Index(rest, []byte("--!>")); at >= 0 && (end < 0 || at+4 < end) {
-		end = at + 4
-	}
-	if end < 0 {
-		return -1
-	}
-	return i + end
 }
 
-// dbToolsRawTextEnd is the offset of the "</" of the end tag that ends the
-// RCDATA or RAWTEXT element name (lower case) whose text begins at i: "</",
-// the name in any ASCII case, then a space, "/" or ">". -1: not in doc.
-func dbToolsRawTextEnd(doc []byte, i int, name string) int {
+// rawTextEnd is the offset of the "</" of the end tag that ends the RCDATA
+// or RAWTEXT element name (lower case) whose text begins at i: "</", the
+// name in any ASCII case, then a space, "/" or ">". -1: not in doc.
+func (s *dbToolsScan) rawTextEnd(i int, name string) int {
+	doc := s.doc
 	for i < len(doc) {
 		at := bytes.Index(doc[i:], []byte("</"))
 		if at < 0 {
+			s.examined += len(doc) - i
 			return -1
 		}
+		s.examined += at + 2
 		i += at
 		after := i + 2 + len(name)
 		if dbToolsFoldedPrefix(doc[i+2:], name) {
@@ -650,13 +735,24 @@ func dbToolsRawTextEnd(doc []byte, i int, name string) int {
 	return -1
 }
 
-// dbToolsScriptEnd is the offset of the "</script" that ends a script whose
-// text begins at i, following the standard's script data states: in
-// ordinary script data "<!--" begins the escaped states, where "-->" goes
-// back to ordinary script data and "</script" still ends the script; a
-// "<script" there begins the double-escaped state, where "</script" does not
-// end it: given up (gaveUp true). -1 with gaveUp false: not in doc.
-func dbToolsScriptEnd(doc []byte, i int) (closing int, gaveUp bool) {
+// scriptEnd is the offset of the "</script" that ends a script whose text
+// begins at i, following the standard's script data states: in ordinary
+// script data "<!--" begins the escaped states, where "-->" goes back to
+// ordinary script data and "</script" still ends the script; a "<script"
+// there begins the double-escaped state, where "</script" does not end it:
+// given up (gaveUp true). -1 with gaveUp false: not in doc. One walk, each
+// byte once.
+func (s *dbToolsScan) scriptEnd(i int) (closing int, gaveUp bool) {
+	closing, gaveUp = dbToolsScriptWalk(s.doc, i)
+	if closing < 0 {
+		s.examined += len(s.doc) - i
+	} else {
+		s.examined += closing - i
+	}
+	return closing, gaveUp
+}
+
+func dbToolsScriptWalk(doc []byte, i int) (closing int, gaveUp bool) {
 	escaped := false
 	dashes := 0
 	for i < len(doc) {
