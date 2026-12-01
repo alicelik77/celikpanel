@@ -226,102 +226,405 @@ type dbToolsBody struct {
 }
 
 // dbToolsHeadEnd is the offset of the first </head> end tag of an HTML
-// document, or -1. It follows the HTML tokenizer far enough not to be misled:
-// it skips comments, doctypes and processing instructions, the contents of
-// script, style, title, textarea, xmp, iframe, noembed, noframes and
-// noscript elements, and quoted attribute values; it gives up (-1: no tag
-// added) on what it does not follow (plaintext, a "<!--" inside a script,
-// an element left open).
+// document, or -1 (dbToolsHeadScan).
 func dbToolsHeadEnd(doc []byte) int {
-	lower := bytes.ToLower(doc)
-	n := len(lower)
-	nameEnd := func(i int) bool {
-		return i >= n || lower[i] == '>' || lower[i] == '/' || lower[i] == ' ' || lower[i] == '\t' || lower[i] == '\n' || lower[i] == '\r' || lower[i] == '\f'
-	}
-	// tagEnd is the offset after the '>' closing the tag that starts at i,
-	// honouring quoted attribute values, or -1.
-	tagEnd := func(i int) int {
-		var quote byte
-		for ; i < n; i++ {
-			c := lower[i]
-			switch {
-			case quote != 0:
-				if c == quote {
-					quote = 0
-				}
-			case c == '"' || c == '\'':
-				quote = c
-			case c == '>':
-				return i + 1
-			}
-		}
-		return -1
-	}
-	rawText := []string{"script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes", "noscript"}
+	at, _ := dbToolsHeadScan(doc)
+	return at
+}
+
+// dbToolsHeadScan finds where the first </head> end tag of an HTML document
+// begins, following the tokenizer of the HTML standard (WHATWG HTML, 13.2.5
+// "Tokenization") far enough not to be misled (fix round 1 after the first
+// review, point 1):
+//
+//   - it works on the document's own bytes: only ASCII letters are folded
+//     for a tag name, as the standard does, so no other character changes an
+//     offset (bytes.ToLower did: "İ" 2 bytes to 1, the Kelvin sign 3 to 1,
+//     "Ⱥ" 2 to 3, an invalid byte 1 to 3, which moved the tag into the tool's
+//     own script and could cut out of range);
+//   - comments as the standard ends them: "-->", "--!>", and the abrupt
+//     "<!-->" and "<!--->"; "<!" of anything else, "<?" and "</" not followed
+//     by a letter are bogus comments ending at the first ">"; "</>" is
+//     nothing;
+//   - start and end tags with their attributes: a quote begins a value only
+//     right after "=", so a quote inside an attribute's name or an unquoted
+//     value is an ordinary character, as in the standard;
+//   - the text of title and textarea (RCDATA), style, xmp, iframe, noembed,
+//     noframes and noscript (RAWTEXT) runs to the element's own end tag;
+//   - script data with its escaped states: "<!--" in a script does not end
+//     anything, and "</script" still ends the script inside it; "-->" returns
+//     to ordinary script data;
+//   - an end tag is one only when the byte after its name is there: a
+//     document cut after "</head" is not known to end the head.
+//
+// It gives up for good (final true) where following the standard would need
+// the tree builder or more states than this: a script's double-escaped state
+// ("<script" inside "<!--" in a script), plaintext, and svg or math (foreign
+// content, where style is not raw text and CDATA sections exist). Otherwise
+// -1 means "not in these bytes": more of the document may still show it.
+// Whatever the input, it never panics and never answers an offset that is
+// not the start of "</head" in doc.
+func dbToolsHeadScan(doc []byte) (at int, final bool) {
+	n := len(doc)
 	for i := 0; i < n; {
-		lt := bytes.IndexByte(lower[i:], '<')
+		lt := bytes.IndexByte(doc[i:], '<')
 		if lt < 0 {
-			return -1
+			return -1, false
 		}
 		i += lt
-		switch {
-		case bytes.HasPrefix(lower[i:], []byte("<!--")):
-			end := bytes.Index(lower[i+4:], []byte("-->"))
-			if end < 0 {
-				return -1
+		if i+1 >= n {
+			return -1, false
+		}
+		switch next := doc[i+1]; {
+		case next == '!':
+			if dbToolsHasPrefix(doc[i:], "<!--") {
+				end := dbToolsCommentEnd(doc, i+4)
+				if end < 0 {
+					return -1, false
+				}
+				i = end
+				continue
 			}
-			i += 4 + end + 3
-		case bytes.HasPrefix(lower[i:], []byte("<!")) || bytes.HasPrefix(lower[i:], []byte("<?")):
-			end := bytes.IndexByte(lower[i:], '>')
-			if end < 0 {
-				return -1
+			// "<!-" may still become "<!--".
+			if i+2 >= n || (doc[i+2] == '-' && i+3 >= n) {
+				return -1, false
 			}
-			i += end + 1
-		case bytes.HasPrefix(lower[i:], []byte("</head")) && nameEnd(i+6):
-			return i
-		case bytes.HasPrefix(lower[i:], []byte("<plaintext")) && nameEnd(i+10):
-			return -1
-		case i+1 < n && lower[i+1] >= 'a' && lower[i+1] <= 'z':
-			end := tagEnd(i + 1)
+			// A doctype, a CDATA section outside foreign content, or a bogus
+			// comment: each ends at the first ">".
+			end := bytes.IndexByte(doc[i+2:], '>')
 			if end < 0 {
-				return -1
+				return -1, false
 			}
-			raw := ""
-			for _, name := range rawText {
-				if bytes.HasPrefix(lower[i+1:], []byte(name)) && nameEnd(i+1+len(name)) {
-					raw = name
+			i += 2 + end + 1
+		case next == '?':
+			end := bytes.IndexByte(doc[i+2:], '>')
+			if end < 0 {
+				return -1, false
+			}
+			i += 2 + end + 1
+		case next == '/':
+			if i+2 >= n {
+				return -1, false
+			}
+			switch c := doc[i+2]; {
+			case dbToolsASCIILetter(c):
+				nameEnd := dbToolsTagNameEnd(doc, i+2)
+				if nameEnd < 0 {
+					return -1, false
+				}
+				if dbToolsNameIs(doc[i+2:nameEnd], "head") {
+					return i, true
+				}
+				end := dbToolsTagEnd(doc, nameEnd)
+				if end < 0 {
+					return -1, false
+				}
+				i = end
+			case c == '>':
+				i += 3
+			default:
+				end := bytes.IndexByte(doc[i+2:], '>')
+				if end < 0 {
+					return -1, false
+				}
+				i += 2 + end + 1
+			}
+		case dbToolsASCIILetter(next):
+			nameEnd := dbToolsTagNameEnd(doc, i+1)
+			if nameEnd < 0 {
+				return -1, false
+			}
+			name := doc[i+1 : nameEnd]
+			end := dbToolsTagEnd(doc, nameEnd)
+			if end < 0 {
+				return -1, false
+			}
+			switch {
+			case dbToolsNameIs(name, "plaintext"), dbToolsNameIs(name, "svg"), dbToolsNameIs(name, "math"):
+				return -1, true
+			case dbToolsNameIs(name, "script"):
+				closing, gaveUp := dbToolsScriptEnd(doc, end)
+				if closing < 0 {
+					return -1, gaveUp
+				}
+				if end = dbToolsTagEnd(doc, closing+len("</script")); end < 0 {
+					return -1, false
+				}
+			default:
+				for _, raw := range []string{"title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "noscript"} {
+					if !dbToolsNameIs(name, raw) {
+						continue
+					}
+					closing := dbToolsRawTextEnd(doc, end, raw)
+					if closing < 0 {
+						return -1, false
+					}
+					if end = dbToolsTagEnd(doc, closing+2+len(raw)); end < 0 {
+						return -1, false
+					}
 					break
 				}
 			}
 			i = end
-			if raw != "" {
-				// The element's text runs to its own end tag (a "/>" does not
-				// close these elements in HTML).
-				closing := []byte("</" + raw)
-				for {
-					at := bytes.Index(lower[i:], closing)
-					if at < 0 {
-						return -1
-					}
-					if raw == "script" && bytes.Contains(lower[i:i+at], []byte("<!--")) {
-						// The tokenizer's escaped script states: not followed here.
-						return -1
-					}
-					i += at
-					if nameEnd(i + len(closing)) {
-						break
-					}
-					i += len(closing)
-				}
-				end := tagEnd(i + 2)
-				if end < 0 {
-					return -1
-				}
-				i = end
-			}
 		default:
+			// A "<" that opens nothing is text.
 			i++
 		}
 	}
+	return -1, false
+}
+
+// dbToolsASCIILetter: an ASCII letter, the only start of a tag name.
+func dbToolsASCIILetter(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// dbToolsTagSpace: the characters that end a tag name or separate attributes
+// (tab, line feed, form feed, space; a carriage return becomes a line feed
+// before the tokenizer sees it).
+func dbToolsTagSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+}
+
+// dbToolsHasPrefix: b begins with prefix exactly.
+func dbToolsHasPrefix(b []byte, prefix string) bool {
+	return len(b) >= len(prefix) && string(b[:len(prefix)]) == prefix
+}
+
+// dbToolsFoldedPrefix: b begins with lower (ASCII lower case), folding only
+// ASCII upper-case letters of b.
+func dbToolsFoldedPrefix(b []byte, lower string) bool {
+	if len(b) < len(lower) {
+		return false
+	}
+	for k := 0; k < len(lower); k++ {
+		c := b[k]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lower[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// dbToolsNameIs: a tag name is lower, folding only ASCII letters.
+func dbToolsNameIs(name []byte, lower string) bool {
+	return len(name) == len(lower) && dbToolsFoldedPrefix(name, lower)
+}
+
+// dbToolsTagNameEnd is the offset of the byte that ends the tag name starting
+// at i (a space, "/" or ">"), or -1 when the bytes end first.
+func dbToolsTagNameEnd(doc []byte, i int) int {
+	for ; i < len(doc); i++ {
+		if c := doc[i]; dbToolsTagSpace(c) || c == '/' || c == '>' {
+			return i
+		}
+	}
 	return -1
+}
+
+// dbToolsTagEnd is the offset after the ">" that ends a tag whose name ended
+// at i, or -1. Its states are the standard's: before an attribute's name, the
+// name, after it, before its value, a value in double or single quotes, an
+// unquoted value, after a quoted value, a self-closing tag. Only a quote right
+// after "=" (spaces allowed between) opens a value that a ">" does not end.
+func dbToolsTagEnd(doc []byte, i int) int {
+	const (
+		tagName = iota
+		beforeName
+		attrName
+		afterName
+		beforeValue
+		doubleQuoted
+		singleQuoted
+		unquoted
+		afterQuoted
+		selfClosing
+	)
+	state := tagName
+	for ; i < len(doc); i++ {
+		c := doc[i]
+		space := dbToolsTagSpace(c)
+		switch state {
+		case tagName, beforeName, afterQuoted, selfClosing:
+			switch {
+			case c == '>':
+				return i + 1
+			case space:
+				state = beforeName
+			case c == '/':
+				state = selfClosing
+			default:
+				// A character after a quoted value or "/" is a parse error that
+				// begins a new attribute's name, as "=" does there.
+				state = attrName
+			}
+		case attrName, afterName:
+			switch {
+			case c == '>':
+				return i + 1
+			case space:
+				state = afterName
+			case c == '/':
+				state = selfClosing
+			case c == '=':
+				state = beforeValue
+			default:
+				state = attrName
+			}
+		case beforeValue:
+			switch {
+			case space:
+			case c == '"':
+				state = doubleQuoted
+			case c == '\'':
+				state = singleQuoted
+			case c == '>':
+				return i + 1
+			default:
+				state = unquoted
+			}
+		case doubleQuoted:
+			if c == '"' {
+				state = afterQuoted
+			}
+		case singleQuoted:
+			if c == '\'' {
+				state = afterQuoted
+			}
+		case unquoted:
+			switch {
+			case c == '>':
+				return i + 1
+			case space:
+				state = beforeName
+			}
+		}
+	}
+	return -1
+}
+
+// dbToolsCommentEnd is the offset after the ">" that ends a comment whose
+// "<!--" ended at i, or -1. The standard's comment states end a comment at
+// the first "-->" or "--!>" after "<!--", and at once on "<!-->" and
+// "<!--->"; a "<!--" inside a comment ends nothing by itself.
+func dbToolsCommentEnd(doc []byte, i int) int {
+	rest := doc[i:]
+	switch {
+	case len(rest) == 0:
+		return -1
+	case rest[0] == '>':
+		return i + 1
+	case rest[0] == '-' && len(rest) == 1:
+		return -1
+	case rest[0] == '-' && rest[1] == '>':
+		return i + 2
+	}
+	end := -1
+	if at := bytes.Index(rest, []byte("-->")); at >= 0 {
+		end = at + 3
+	}
+	if at := bytes.Index(rest, []byte("--!>")); at >= 0 && (end < 0 || at+4 < end) {
+		end = at + 4
+	}
+	if end < 0 {
+		return -1
+	}
+	return i + end
+}
+
+// dbToolsRawTextEnd is the offset of the "</" of the end tag that ends the
+// RCDATA or RAWTEXT element name (lower case) whose text begins at i: "</",
+// the name in any ASCII case, then a space, "/" or ">". -1: not in doc.
+func dbToolsRawTextEnd(doc []byte, i int, name string) int {
+	for i < len(doc) {
+		at := bytes.Index(doc[i:], []byte("</"))
+		if at < 0 {
+			return -1
+		}
+		i += at
+		after := i + 2 + len(name)
+		if dbToolsFoldedPrefix(doc[i+2:], name) {
+			if after >= len(doc) {
+				return -1
+			}
+			if c := doc[after]; dbToolsTagSpace(c) || c == '/' || c == '>' {
+				return i
+			}
+		}
+		i += 2
+	}
+	return -1
+}
+
+// dbToolsScriptEnd is the offset of the "</script" that ends a script whose
+// text begins at i, following the standard's script data states: in
+// ordinary script data "<!--" begins the escaped states, where "-->" goes
+// back to ordinary script data and "</script" still ends the script; a
+// "<script" there begins the double-escaped state, where "</script" does not
+// end it: given up (gaveUp true). -1 with gaveUp false: not in doc.
+func dbToolsScriptEnd(doc []byte, i int) (closing int, gaveUp bool) {
+	escaped := false
+	dashes := 0
+	for i < len(doc) {
+		c := doc[i]
+		if c != '<' {
+			switch {
+			case !escaped:
+			case c == '-':
+				dashes++
+			case c == '>' && dashes >= 2:
+				escaped, dashes = false, 0
+			default:
+				dashes = 0
+			}
+			i++
+			continue
+		}
+		dashes = 0
+		after := i + len("</script")
+		if dbToolsFoldedPrefix(doc[i:], "</script") {
+			if after >= len(doc) {
+				return -1, false
+			}
+			if c := doc[after]; dbToolsTagSpace(c) || c == '/' || c == '>' {
+				return i, false
+			}
+		}
+		// (A "</scr" or "<!-" cut by the end of doc reaches the end below:
+		// not in doc, more bytes decide.)
+		if !escaped {
+			if dbToolsHasPrefix(doc[i:], "<!--") {
+				// The standard is now in "script data escaped dash dash": a
+				// ">" right away goes back to ordinary script data.
+				escaped, dashes = true, 2
+				i += 4
+				continue
+			}
+			i++
+			continue
+		}
+		// Escaped: "<" and a letter may begin the double-escaped state.
+		if i+1 < len(doc) && dbToolsASCIILetter(doc[i+1]) {
+			nameEnd := i + 1
+			for nameEnd < len(doc) && dbToolsASCIILetter(doc[nameEnd]) {
+				nameEnd++
+			}
+			if nameEnd >= len(doc) {
+				return -1, false
+			}
+			if c := doc[nameEnd]; (dbToolsTagSpace(c) || c == '/' || c == '>') && dbToolsNameIs(doc[i+1:nameEnd], "script") {
+				return -1, true
+			}
+			i = nameEnd
+			continue
+		}
+		if i+1 >= len(doc) {
+			return -1, false
+		}
+		i++
+	}
+	return -1, false
 }

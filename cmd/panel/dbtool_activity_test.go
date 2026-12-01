@@ -490,6 +490,31 @@ func TestDBToolsHeadEndFollowsTheTokenizer(t *testing.T) {
 		"<head><plaintext></head>",
 		"<head><!-- open </head>",
 		"<head><meta content=\"open></head>",
+		// Fix round 1 after the first review, point 1: where the standard's
+		// tokenizer differs from a plain search.
+		"<head><!-->|</head>",                                  // an abrupt empty comment
+		"<head><!--->|</head>",                                 // the same with one dash
+		"<head><!-- a --!> |</head> -->",                       // "--!>" ends a comment
+		"<head><!-- a --!-> </head> -->|</head>",               // "--!->" does not
+		"<head><meta name=a\"b content=x>|</head>",             // a quote inside an unquoted value
+		"<head><meta x\"y=1>|</head>",                          // a quote inside an attribute's name
+		"<head><meta content = 'x>y' >|</head>",                // spaces around "="
+		"<head></p title=\"</head>\">|</head>",                 // an end tag's quoted attribute
+		"<head></ x>|</head>",                                  // a bogus comment "</ x>"
+		"<head></>|</head>",                                    // "</>" is nothing
+		"<head><script>// <!--\nx();\n// --></script>|</head>", // phpPgAdmin's script
+		"<head><script><!-- x </script>|</head>",               // "</script" ends an escaped script
+		"<head><script><!-- x --> </head></script>|</head>",    // "-->" back to script data
+		"<head><script><!--></head></script>|</head>",          // "<!-->" in a script
+		"<head><script><!-- <b> </script>|</head>",             // a tag that is not script in it
+		"<head><script><!-- <script> </script></head>",         // double-escaped: given up
+		"<head><svg><style></style></svg></head>",              // foreign content: given up
+		"<head><math></math></head>",
+		"<head><title>a</title2></title>|</head>",
+		"<head><TITLE>a</TiTlE>|</head>",
+		"<head><noscript></head></noscript>|</head>",
+		"<head>x</head", // cut after the name: not known to end the head
+		"<head>x|</HEAD/>",
 	} {
 		doc := strings.Replace(want, "|", "", 1)
 		at := dbToolsHeadEnd([]byte(doc))
@@ -498,7 +523,7 @@ func TestDBToolsHeadEndFollowsTheTokenizer(t *testing.T) {
 			got = doc[:at] + "|" + doc[at:]
 		}
 		if got != want {
-			t.Fatalf("%q: got %q", doc, got)
+			t.Errorf("%q: got %q", doc, got)
 		}
 	}
 }
