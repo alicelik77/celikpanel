@@ -764,26 +764,29 @@ inside another account.
 request accepted without the proof (ending a session gains nothing), and
 planting or flooding cookies evicts the panel's cookie. While a database
 tool is open, reuse that tool's sign-in with the panel cookie and the tools
-cookie together, only from the person's own network address (above). For
-one hour after a direct jump from a release before alpha.152 (only in the
-panel process whose own start wrote `auth.signin_proof_since`; see
-`docs/RESILIENCE-CONTRACT.md`), an administrator's session from before the
-update is carried: within that hour that administrator's cookie alone can
-do anything that administrator can, including creating lasting credentials
-(an API token, another administrator account). A script running on the
-panel's own pages is not defended against.
+cookie together, only from the person's own network address (above). After
+a direct jump from a release before alpha.152, the administrator sessions
+that existed when the panel process whose own start wrote
+`auth.signin_proof_since` started are carried, for one hour of that
+process's running time (a paused or suspended machine does not count the
+pause; see `docs/RESILIENCE-CONTRACT.md`): within that hour such an
+administrator's cookie alone can do anything that administrator can,
+including creating lasting credentials (an API token, another
+administrator account). A script running on the panel's own pages is not
+defended against.
 
 **Who is affected.** A page of this release always sends the proof. A
 script that signs in with a password and then calls `/api/` with the cookie
 must read `X-CelikPanel-Session-Proof` from the sign-in's answer and send it
 with every request (`deploy/e2e/dns-pair-acceptance/panel_api.py` does). API
-tokens and the remote DNS machine requests are not affected. Something in
-front of the panel that removes the header on the way, from the panel's
-answers or from the page's requests (a proxy, a security program), stops
-the panel from being used through it, licence entry and the panel's own
-update included: the page ends that sign-in and the sign-in page says that
-the administrator lets the header through in both directions or the panel
-is opened directly.
+tokens and the remote DNS machine requests are not affected. Something
+between the browser and the panel that removes the header on the way, from
+the panel's answers or from the page's requests (a proxy or a security
+program in front of the server, or one on the person's own network or
+computer), stops the panel from being used through it, licence entry and
+the panel's own update included: the page ends that sign-in and the
+sign-in page says that whoever runs that thing lets the header through in
+both directions, or the panel is opened directly, not through it.
 
 ## The database tools on their own door (security lane A2, slice B1, 30 November 2026)
 

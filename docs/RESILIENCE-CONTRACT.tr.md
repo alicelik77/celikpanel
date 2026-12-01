@@ -8922,8 +8922,10 @@ bağlantıyı tutar.
 - **Sözleşme.** Panelin portunun oturum çereziyle kabul ettiği her istek
   (aynı `requireAuth` üzerinden açılış kurtarma görünümü dahil), çerezin
   adlandırdığı oturumun kanıtını taşımalıdır; başlıksız istek `absent`
-  sayılır. Reddedilen istek 401 alır (`SIGNIN_PROOF_MISSING`,
-  `SIGNIN_PROOF_MISMATCH` ya da `SIGNIN_FROM_BEFORE_UPDATE`) ve hiçbir şey
+  sayılır. Reddedilen istek 401 alır (`absent` dışındaki her değer için,
+  oturum ne kadar eski olursa olsun `SIGNIN_PROOF_MISMATCH`; başlık yoksa
+  ya da `absent` ise ilk açılıştan önceki bir oturumda
+  `SIGNIN_FROM_BEFORE_UPDATE`, değilse `SIGNIN_PROOF_MISSING`) ve hiçbir şey
   yazmaz: `last_seen` yok, biten oturum yok, `Set-Cookie` yok, denetim
   satırı yok, günlük satırı yok. Kanıtsız kabul edilen tek istek
   `POST /api/v1/auth/logout`tur ve yalnız oturumu kapatır (kullanım
@@ -8935,8 +8937,9 @@ bağlantıyı tutar.
   açmaz. Sayfa (`web/src/auth/sessionProof.ts`) başlığı her zaman gönderir;
   yeni oturum veren bir yanıt (giriş, ikinci adımı, üç iki adımlı doğrulama
   değişikliği, "Farklı giriş yap", Geri dön) kanıtsız gelirse ya da
-  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` alırsa (başlık
-  ulaşmadı: yoldaki bir şey onu isteklerden çıkarıyor) sayfa o oturumu
+  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` ya da
+  `SIGNIN_FROM_BEFORE_UPDATE` alırsa (başlık ulaşmadı: yoldaki bir şey onu
+  isteklerden çıkarıyor) sayfa o oturumu
   kendi çıkışıyla kapatır, giriş sayfasında kalır ve panelin kendi erişim
   denetimi (`auth/me`, `panel/availability`) kanıtı taşıyan bir isteğe
   yanıt verene dek her yüklemede nedenini söyler; böylece yanıtı kanıtı
@@ -8954,20 +8957,26 @@ bağlantıyı tutar.
   da doğrudan atlamada bu sürümün ilk açılışı yazar;
   `--check-startup-readiness` asla yazmaz). alpha.152 ya da alpha.153'ten:
   o sürümlerin sayfalarının açtığı oturumlar kanıtlarını tutar, hiçbir şey
-  sorulmaz. Daha eski bir sürümden doğrudan atlamada güncellemeden önceki
-  yönetici oturumu yalnız o satırı kendi açılışında yazan panel süreci
-  tarafından ve o sürecin en çok bir saati boyunca taşınır; süre sürecin
-  monoton saatiyle ölçülür, bu yüzden sunucunun saatini geri almak onu
-  uzatmaz (güncelleme sayfası sonuna kendiliğinden ulaşır); bayiler,
-  müşteriler, ekip üyeleri ve "Farklı giriş yap" oturumları bir kez giriş
-  yapar (`SIGNIN_FROM_BEFORE_UPDATE`); taşınan oturum "Farklı giriş yap"
+  sorulmaz. Daha eski bir sürümden doğrudan atlamada taşıma, o satırı kendi
+  açılışında yazan panel süreci başladığında var olan yönetici
+  oturumlarını, tam olarak onları kapsar (o anda, süreç hiçbir isteğe yanıt
+  vermeden önce bir kez okunur) ve o sürecin çalışma süresinin en çok bir
+  saati boyunca sürer: süre sürecin monoton saatiyle ölçülür, bu yüzden
+  sunucunun saatini geri ya da ileri almak onu uzatmaz ve ona oturum
+  eklemez; duraklatılan ya da uykuya alınan bir makine duraklamayı saymaz
+  (güncelleme sayfası sonuna kendiliğinden ulaşır); bayiler, müşteriler,
+  ekip üyeleri, "Farklı giriş yap" oturumları ve o açılıştan sonra açılan
+  her oturum (kayıtlı zamanı ne derse desin) bir kez giriş yapar
+  (`SIGNIN_FROM_BEFORE_UPDATE`, kayıtlı zamanı kaydedilen andan sonra olan
+  oturumda `SIGNIN_PROOF_MISSING`); taşınan oturum "Farklı giriş yap"
   açamaz. Satırı hazır bulan bir açılış, satırda hangi zaman yazarsa yazsın
   kimseyi taşımaz: o saat içinde panelin yeniden başlaması taşımayı bitirir
   (yönetici bir kez giriş yapar); alpha.152 ya da alpha.153'ü zaten
   çalıştırmış bir sunucu, satır eksik olmadıkça (alpha.152 yazamadıysa,
   veritabanı satırı olmayan bir kopyadan geri yüklendiyse, satır elle
-  silindiyse) hiç taşımaz; satır eksikse o açılıştan önceki yönetici
-  oturumları en çok o saat boyunca yalnız çerezle kullanılabilir.
+  silindiyse) hiç taşımaz; satır eksikse o açılış çalıştığında var olan
+  yönetici oturumları, o açılışın çalışma süresinin en çok o saati boyunca
+  yalnız çerezle kullanılabilir.
   alpha.152'nin ilk açılışından sonra daha eski bir sürümün sayfasının
   açtığı oturumun kanıtı yoktur: bu sürümün sayfası `SIGNIN_PROOF_MISSING`
   gösterir ve bir giriş bunu bitirir; hâlâ açık duran alpha.152'den önceki
@@ -8981,6 +8990,7 @@ bağlantıyı tutar.
   kanıtlarını korur ve başka bir şey sorulmaz.
 - **Kanıt.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
   `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCarryIsTheSessionsThatExistedAtTheStart`,
   `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
   `TestSigninProofNoRouteAnswersTheCookieAlone`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,

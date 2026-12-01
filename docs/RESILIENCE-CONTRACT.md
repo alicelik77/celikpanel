@@ -9707,8 +9707,10 @@ until the backup reports ready.
   cookie (the start-up recovery view included, through the same
   `requireAuth`) must carry the proof of the session its cookie names; a
   request without the header counts as `absent`. A refused request is
-  answered 401 (`SIGNIN_PROOF_MISSING`, `SIGNIN_PROOF_MISMATCH` or
-  `SIGNIN_FROM_BEFORE_UPDATE`) and writes nothing: no `last_seen`, no
+  answered 401 (`SIGNIN_PROOF_MISMATCH` for any value other than `absent`,
+  whatever the session's age; for no header or `absent`,
+  `SIGNIN_FROM_BEFORE_UPDATE` on a session from before the first start and
+  `SIGNIN_PROOF_MISSING` otherwise) and writes nothing: no `last_seen`, no
   session ended, no `Set-Cookie`, no audit row, no log line. The one
   request accepted without the proof is `POST /api/v1/auth/logout`, which
   only signs out (it is not counted as use). API tokens and the remote DNS
@@ -9720,8 +9722,9 @@ until the backup reports ready.
   (`web/src/auth/sessionProof.ts`) always sends the header; when an answer
   that gives a new session (sign-in, its second step, the three two-factor
   changes, "Log in as", Return) arrives without its proof, or a request
-  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` (the
-  header did not arrive: something on the way removes it from requests),
+  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` or
+  `SIGNIN_FROM_BEFORE_UPDATE` (the header did not arrive: something on the
+  way removes it from requests),
   it ends that session with its own sign-out, stays on the sign-in page and
   says why on every load until the panel's own access check (`auth/me`,
   `panel/availability`) answers a request that carried the proof, so a
@@ -9740,20 +9743,27 @@ until the backup reports ready.
   release's first start on a direct jump; never by
   `--check-startup-readiness`) decides the transition. From alpha.152 or
   alpha.153: sessions opened by a page of those releases hold their proof,
-  nothing is asked. On a direct jump from an earlier release an
-  administrator's session from before the update is carried, only by the
-  panel process whose own start wrote that row and for at most one hour of
-  that process, measured on its monotonic clock so that setting the
-  server's clock back cannot extend it (so the update page reaches its end
-  by itself); resellers, customers, team members and "Log in as" sessions
-  sign in once (`SIGNIN_FROM_BEFORE_UPDATE`); a carried session cannot open
-  "Log in as". A start that finds the row already there carries nobody,
-  whatever time it holds: a panel restart inside that hour ends the carry
+  nothing is asked. On a direct jump from an earlier release the carry
+  covers exactly the administrator sessions that existed when the panel
+  process whose own start wrote that row started (read once then, before
+  it served anything), and it lasts at most one hour of that process's
+  running time: it is measured on the process's monotonic clock, so setting
+  the server's clock, back or forward, neither extends it nor adds a
+  session to it, and a paused or suspended machine does not count the
+  pause (so the update page reaches its end by itself); resellers,
+  customers, team members, "Log in as" sessions and any session opened
+  after that start (whatever its stored time says) sign in once
+  (`SIGNIN_FROM_BEFORE_UPDATE`, or `SIGNIN_PROOF_MISSING` for a session
+  whose stored time is after the recorded moment); a carried session
+  cannot open "Log in as". A start that finds the row already there
+  carries nobody, whatever time it holds: a panel restart inside that hour
+  ends the carry
   (the administrator signs in once), and a server that already ran
   alpha.152 or alpha.153 never carries unless the row is missing
   (alpha.152 could not write it, a database restored from a copy without
-  it, the row deleted by hand); then administrator sessions from before
-  that start are usable with the cookie alone for at most that hour. A
+  it, the row deleted by hand); then the administrator sessions that
+  existed when that start ran are usable with the cookie alone for at most
+  that hour of its running time. A
   session opened after alpha.152's first start by a page of an
   earlier release holds no proof: this release's page shows
   `SIGNIN_PROOF_MISSING` and one sign-in ends it; a page of a release
@@ -9767,6 +9777,7 @@ until the backup reports ready.
   keep their proofs and nothing more is asked.
 - **Evidence.** `cmd/panel/signin_proof_test.go` (`TestSigninProofIsRequired`,
   `TestSigninProofTransition`, `TestSigninProofCarryBelongsToTheStartThatWroteTheRow`,
+  `TestSigninProofCarryIsTheSessionsThatExistedAtTheStart`,
   `TestSigninProofCookieAloneNeitherKeepsNorEndsASession`,
   `TestSigninProofNoRouteAnswersTheCookieAlone`,
   `TestSigninProofDBToolsPassNeedsTheProofAndTheCookieAloneOpensNothing`,

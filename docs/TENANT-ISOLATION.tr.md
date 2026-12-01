@@ -646,19 +646,22 @@ bir hesabın içinde çalışmaz.
 bitirmek bir kazanç sağlamaz); çerez yerleştirmek ya da taşırmak panelin çerezini düşürür. Bir
 veritabanı aracı açıkken panel çerezi ve araç çereziyle birlikte, yalnız kişinin kendi ağ adresinden, o
 aracın girişini yeniden kullanmak (yukarıda). alpha.152'den önceki bir sürümden doğrudan atlamadan
-sonraki bir saat boyunca (yalnız `auth.signin_proof_since` satırını kendi açılışında yazan panel
-sürecinde; bkz. `docs/RESILIENCE-CONTRACT.tr.md`) güncellemeden önceki bir yönetici oturumu taşınır:
-o saat içinde o yöneticinin çerezi tek başına, o yöneticinin yapabildiği her şeyi yapabilir; kalıcı
-giriş bilgileri oluşturmak da buna dahildir (bir API jetonu, başka bir yönetici hesabı). Panelin kendi
-sayfalarında çalışan bir betiğe karşı koruma yoktur.
+sonra, `auth.signin_proof_since` satırını kendi açılışında yazan panel süreci başladığında var olan
+yönetici oturumları, o sürecin çalışma süresinin bir saati boyunca taşınır (duraklatılan ya da uykuya
+alınan bir makine duraklamayı saymaz; bkz. `docs/RESILIENCE-CONTRACT.tr.md`): o saat içinde böyle bir
+yöneticinin çerezi tek başına, o yöneticinin yapabildiği her şeyi yapabilir; kalıcı giriş bilgileri
+oluşturmak da buna dahildir (bir API jetonu, başka bir yönetici hesabı). Panelin kendi sayfalarında
+çalışan bir betiğe karşı koruma yoktur.
 
 **Kimi etkiler.** Bu sürümün sayfası kanıtı her zaman gönderir. Parolayla girip sonra çerezle `/api/`
 çağıran bir betik, girişin yanıtından `X-CelikPanel-Session-Proof` başlığını okumalı ve her istekle
 göndermelidir (`deploy/e2e/dns-pair-acceptance/panel_api.py` böyle yapar). API jetonları ve uzak DNS
-makine istekleri etkilenmez. Panelin önünde bu başlığı yolda, panelin yanıtlarından ya da sayfanın
-isteklerinden çıkaran bir şey (bir vekil sunucu, bir güvenlik programı) panelin onun üzerinden
-kullanılmasını, lisans girişi ve panelin kendi güncellemesi dahil, engeller: sayfa o girişi kapatır ve
-giriş sayfası, yöneticinin başlığı iki yönde de geçirmesini ya da panelin doğrudan açılmasını söyler.
+makine istekleri etkilenmez. Tarayıcı ile panel arasında bu başlığı yolda, panelin yanıtlarından ya da
+sayfanın isteklerinden çıkaran bir şey (sunucunun önündeki bir vekil sunucu ya da güvenlik programı, ya
+da kişinin kendi ağındaki ya da bilgisayarındaki bir program) panelin onun üzerinden kullanılmasını,
+lisans girişi ve panelin kendi güncellemesi dahil, engeller: sayfa o girişi kapatır ve giriş sayfası, o
+şeyi kim yönetiyorsa başlığın iki yönde de geçmesini sağlamasını ya da panelin onun üzerinden değil
+doğrudan açılmasını söyler.
 
 ## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
 
