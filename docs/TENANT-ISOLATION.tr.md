@@ -655,9 +655,10 @@ sayfalarında çalışan bir betiğe karşı koruma yoktur.
 **Kimi etkiler.** Bu sürümün sayfası kanıtı her zaman gönderir. Parolayla girip sonra çerezle `/api/`
 çağıran bir betik, girişin yanıtından `X-CelikPanel-Session-Proof` başlığını okumalı ve her istekle
 göndermelidir (`deploy/e2e/dns-pair-acceptance/panel_api.py` böyle yapar). API jetonları ve uzak DNS
-makine istekleri etkilenmez. Panelin önünde panelin yanıtlarından bu başlığı çıkaran bir şey (bir vekil
-sunucu, bir güvenlik programı) panelin onun üzerinden kullanılmasını engeller: sayfa o girişi kapatır
-ve giriş sayfası, yöneticinin başlığı geçirmesini ya da panelin doğrudan açılmasını söyler.
+makine istekleri etkilenmez. Panelin önünde bu başlığı yolda, panelin yanıtlarından ya da sayfanın
+isteklerinden çıkaran bir şey (bir vekil sunucu, bir güvenlik programı) panelin onun üzerinden
+kullanılmasını, lisans girişi ve panelin kendi güncellemesi dahil, engeller: sayfa o girişi kapatır ve
+giriş sayfası, yöneticinin başlığı iki yönde de geçirmesini ya da panelin doğrudan açılmasını söyler.
 
 ## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
 

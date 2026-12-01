@@ -216,10 +216,16 @@ test('storage blocked: the proof lives in memory for the tab and the sign-in pag
 // must not enter the panel, be refused and sign in again for ever: it ends that session with its own sign-out (which
 // needs no proof), stays on the sign-in page and says why on every load while it lasts.
 const json = body => () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-const LOST = 'celikpanel.signin-proof.not-delivered';
+const LOST = 'celikpanel.signin-proof.lost';
 const endsOk = answer => ({ url }) => url.endsWith('/auth/logout') ? new Response(null, { status: 204 }) : answer();
 
-test('a sign-in answered without the proof: the session is ended, the reason is kept for every load, and a proof clears it', async () => {
+const NOT_DELIVERED = 'proofNotDelivered';
+const available = () => new Response(JSON.stringify({ schema: 'celikpanel-panel-availability/v1', state: 'ready' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+// Fix round 1, point 1: the reason is cleared only when the panel's own access check (auth/me, panel/availability)
+// answers a request that carried the stored proof, not by a sign-in's answer alone (it can carry the proof while the
+// page's requests lose it). The two earlier assertions "a stored proof clears it" changed for that.
+test('a sign-in answered without the proof: the session is ended, the reason is kept for every load, and a working sign-in clears it', async () => {
   const storage = memoryStorage();
   storage.setItem('celikpanel.signin-proof', PROOF_A);
   let answer = json({ totp_required: true, pending_token: 'pending' });
@@ -229,15 +235,15 @@ test('a sign-in answered without the proof: the session is ended, the reason is 
   await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
   answer = () => problem(401, 'INVALID_CREDENTIALS');
   await w.fetch('/api/v1/auth/login/totp', { method: 'POST', body: '{}' });
-  assert.equal(module.sessionProofNotDelivered(), false);
+  assert.equal(module.sessionProofNotDelivered(), null);
   assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_A);
   assert.equal(sent.filter(item => item.url.endsWith('/auth/logout')).length, 0);
   // The second step gives a session and its answer carries no proof.
   answer = json({ username: 'admin' });
   const second = await w.fetch('/api/v1/auth/login/totp', { method: 'POST', body: '{}' });
   assert.equal(second.status, 200, 'a sign-in\'s own answer is returned as it is: its first read lands on the sign-in page with no error line');
-  assert.equal(module.sessionProofNotDelivered(), true, 'remembered');
-  assert.equal(storage.getItem(LOST), '1', 'kept for every tab and after a reload');
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, 'remembered');
+  assert.equal(storage.getItem(LOST), NOT_DELIVERED, 'kept for every tab and after a reload');
   assert.equal(storage.getItem('celikpanel.signin-proof'), null, 'the proof of the earlier sign-in is dropped');
   const end = sent.at(-1);
   assert.equal(end.url, '/api/v1/auth/logout', 'the session that sign-in opened is ended at once');
@@ -248,34 +254,123 @@ test('a sign-in answered without the proof: the session is ended, the reason is 
   await w.fetch('/api/v1/auth/me');
   assert.equal(sent.at(-1).proof, 'absent');
   await w.fetch('/api/v1/auth/logout', { method: 'POST' });
-  assert.equal(module.sessionProofNotDelivered(), true, 'a sign-out keeps it');
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, 'a sign-out keeps it');
   // The next page on this browser: the reason holds on every load, not once.
   const next = await page({ storage, reply: endsOk(() => answer()) });
-  assert.equal(next.module.sessionProofNotDelivered(), true);
-  assert.equal(next.module.sessionProofNotDelivered(), true, 'asked again, still true');
+  assert.equal(next.module.sessionProofNotDelivered(), NOT_DELIVERED);
+  assert.equal(next.module.sessionProofNotDelivered(), NOT_DELIVERED, 'asked again, still there');
   await next.window.fetch('/api/v1/auth/me');
   assert.equal(next.sent.at(-1).proof, 'absent');
   // A plain sign-in without the proof again: ended again, still the reason.
   answer = json({ username: 'admin' });
   await next.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
   assert.equal(next.sent.at(-1).url, '/api/v1/auth/logout');
-  assert.equal(next.module.sessionProofNotDelivered(), true);
-  // A sign-in whose answer carries the proof clears it by itself; nothing is ended.
+  assert.equal(next.module.sessionProofNotDelivered(), NOT_DELIVERED);
+  // A sign-in whose answer carries the proof: kept, nothing ended; the reason stays until the access check answers.
   answer = () => withProofHeader(PROOF_B);
   const before = next.sent.length;
   await next.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
   assert.equal(next.sent.length, before + 1, 'no sign-out after a sign-in that carried its proof');
-  assert.equal(next.module.sessionProofNotDelivered(), false, 'cleared by a stored proof');
-  assert.equal(storage.getItem(LOST), null);
+  assert.equal(next.module.sessionProofNotDelivered(), NOT_DELIVERED, 'not cleared by the sign-in\'s answer alone');
+  // A read that is not the access check does not clear it either; the access check with the proof does.
   answer = () => new Response(null, { status: 204 });
   await next.window.fetch('/api/v1/domains');
   assert.equal(next.sent.at(-1).proof, PROOF_B);
+  assert.equal(next.module.sessionProofNotDelivered(), NOT_DELIVERED);
+  answer = available;
+  await next.window.fetch('/api/v1/panel/availability');
+  assert.equal(next.module.sessionProofNotDelivered(), null, 'cleared: the proof got through both ways');
+  assert.equal(storage.getItem(LOST), null);
   // With storage blocked: the mark lives in memory for the tab, the session is ended all the same.
   answer = json({ username: 'admin' });
   const closed = await page({ storage: blockedStorage(), reply: endsOk(() => answer()) });
   await closed.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
-  assert.equal(closed.module.sessionProofNotDelivered(), true);
+  assert.equal(closed.module.sessionProofNotDelivered(), NOT_DELIVERED);
   assert.equal(closed.sent.at(-1).url, '/api/v1/auth/logout');
+});
+
+// Fix round 1, point 1: something on the way removes the header from the page's REQUESTS and lets it through in the
+// panel's answers. The fake panel below keeps one session per sign-in and answers as cmd/panel does: the right proof
+// passes, a missing header or "absent" is SIGNIN_PROOF_MISSING; the sign-out needs no proof. `dropping` is the thing on
+// the way.
+function panelBehind() {
+  const state = { dropping: true, session: null, issued: 0, signedOut: 0 };
+  const reply = ({ url, proof, init }) => {
+    const arriving = state.dropping ? null : proof;
+    if (url.endsWith('/auth/login')) {
+      state.issued += 1;
+      state.session = (state.issued % 2 ? 'c' : 'd').repeat(64);
+      return new Response(JSON.stringify({ username: 'admin' }), { status: 200, headers: { [HEADER]: state.session, 'Content-Type': 'application/json' } });
+    }
+    if (url.endsWith('/auth/logout') && init?.method === 'POST') {
+      state.signedOut += 1;
+      state.session = null;
+      return new Response(null, { status: 204 });
+    }
+    if (!state.session) return problem(401, 'AUTH_REQUIRED');
+    if (arriving === state.session) return url.endsWith('/panel/availability') ? available() : new Response('{}', { status: 200 });
+    return problem(401, arriving === null || arriving === 'absent' ? 'SIGNIN_PROOF_MISSING' : 'SIGNIN_PROOF_MISMATCH');
+  };
+  return { state, reply };
+}
+
+test('a proof removed from the page\'s requests ends in the reason, not in a loop', async () => {
+  const storage = memoryStorage();
+  const panel = panelBehind();
+  const { window: w, sent, module } = await page({ storage, reply: panel.reply });
+  // The sign-in works and its answer carries the proof: the page keeps it, nothing is ended.
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  assert.equal(storage.getItem('celikpanel.signin-proof'), 'c'.repeat(64));
+  assert.equal(module.sessionProofNotDelivered(), null);
+  // The first read carries the stored proof; it is removed on the way and the panel answers SIGNIN_PROOF_MISSING.
+  const first = await w.fetch('/api/v1/panel/availability');
+  assert.equal(sent.at(-2).proof, 'c'.repeat(64), 'the read left with the stored proof');
+  assert.equal(first.status, 401, 'the refusal is passed on: the sign-in page is drawn at once');
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, 'the reason, not "site data cleared"');
+  assert.equal(storage.getItem(LOST), NOT_DELIVERED, 'for every load');
+  assert.equal(storage.getItem('celikpanel.signin-proof'), null, 'the proof of a session this browser cannot use is dropped');
+  assert.deepEqual([sent.at(-1).url, sent.at(-1).proof], ['/api/v1/auth/logout', 'absent'], 'the session is signed out by the page');
+  assert.equal(panel.state.signedOut, 1);
+  assert.equal(panel.state.session, null, 'the session is ended on the panel');
+  // No loop: further reads (other parts of the page) send nothing more and do not sign out again.
+  const count = sent.length;
+  await w.fetch('/api/v1/auth/me');
+  assert.equal(sent.length, count + 1, 'one read, no second sign-out');
+  assert.equal(panel.state.signedOut, 1);
+  // The next sign-in does not hide the reason (its answer alone proves nothing); two reads that leave with the same
+  // proof at once end that session once.
+  await w.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, 'the reason stays readable across the sign-in');
+  await Promise.all([w.fetch('/api/v1/auth/me'), w.fetch('/api/v1/panel/availability')]);
+  assert.equal(panel.state.signedOut, 2, 'one sign-out for both');
+  assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED);
+  // A new load of the page: the reason is there before anything is sent.
+  const reloaded = await page({ storage, reply: panel.reply });
+  assert.equal(reloaded.module.sessionProofNotDelivered(), NOT_DELIVERED);
+  // The cause is gone: one sign-in works and the reason goes.
+  panel.state.dropping = false;
+  await reloaded.window.fetch('/api/v1/auth/login', { method: 'POST', body: '{}' });
+  const ok = await reloaded.window.fetch('/api/v1/panel/availability');
+  assert.equal(ok.status, 200);
+  assert.equal(reloaded.module.sessionProofNotDelivered(), null, 'the reason goes once a sign-in works');
+  assert.equal(storage.getItem(LOST), null);
+  assert.equal(panel.state.signedOut, 2, 'nothing more was signed out');
+  assert.equal((await reloaded.window.fetch('/api/v1/domains')).status, 200);
+});
+
+test('only a stored proof answered "missing" is a proof lost on the way', async () => {
+  // No proof held ("absent" sent): SIGNIN_PROOF_MISSING is this browser's own state (site data cleared, another
+  // address), not something on the way: no mark, no sign-out. A mismatch, a sign-in from before the update or no
+  // session neither.
+  for (const [stored, code] of [[null, 'SIGNIN_PROOF_MISSING'], [PROOF_A, 'SIGNIN_PROOF_MISMATCH'], [PROOF_A, 'SIGNIN_FROM_BEFORE_UPDATE'], [PROOF_A, 'AUTH_REQUIRED']]) {
+    const storage = memoryStorage();
+    if (stored) storage.setItem('celikpanel.signin-proof', stored);
+    const { window: w, sent, module } = await page({ storage, reply: () => problem(401, code) });
+    await w.fetch('/api/v1/auth/me');
+    assert.equal(sent.length, 1, `${code}: nothing more is sent`);
+    assert.equal(module.sessionProofNotDelivered(), null, code);
+    assert.equal(storage.getItem('celikpanel.signin-proof'), stored, `${code}: the proof is kept`);
+  }
 });
 
 test('"Log in as", Return and the two-factor changes answered without the proof end in the reason, not in a half-signed-in page', async () => {
@@ -287,17 +382,20 @@ test('"Log in as", Return and the two-factor changes answered without the proof 
     const response = await w.fetch(path, { method: 'POST', body: '{}' });
     assert.equal(sent[0].proof, PROOF_A, `${path}: the request itself carries the session's proof`);
     assert.equal(response.status, 401, `${path}: refused for the page, so the global watch draws the sign-in page at once`);
-    assert.equal(module.sessionProofNotDelivered(), true, path);
+    assert.equal(module.sessionProofNotDelivered(), NOT_DELIVERED, path);
     assert.equal(storage.getItem('celikpanel.signin-proof'), null, `${path}: the old proof no longer fits the new cookie`);
     assert.deepEqual([sent.at(-1).url, sent.at(-1).proof], ['/api/v1/auth/logout', 'absent'], `${path}: the new session is ended`);
-    // The same answer with its proof: kept, nothing ended, the answer passed on.
+    // The same answer with its proof: kept, nothing ended, the answer passed on; the access check then clears the
+    // reason (fix round 1, point 1: not the answer alone).
     answer = () => withProofHeader(PROOF_B);
     const count = sent.length;
     const fine = await w.fetch(path, { method: 'POST', body: '{}' });
     assert.equal(fine.status, 200, path);
     assert.equal(sent.length, count + 1, `${path}: no sign-out`);
     assert.equal(storage.getItem('celikpanel.signin-proof'), PROOF_B, path);
-    assert.equal(module.sessionProofNotDelivered(), false, path);
+    answer = available;
+    await w.fetch('/api/v1/auth/me');
+    assert.equal(module.sessionProofNotDelivered(), null, path);
   }
   // Answers that give no session are never read for it: a refused change, new recovery codes, any other path.
   for (const [path, reply] of [['/api/v1/users/12/impersonate', () => problem(409, 'X')], ['/api/v1/auth/2fa/recovery/regenerate', json({ codes: [] })],
@@ -305,7 +403,7 @@ test('"Log in as", Return and the two-factor changes answered without the proof 
     const { window: w, sent, module } = await page({ reply });
     await w.fetch(path, { method: 'POST', body: '{}' });
     assert.equal(sent.length, 1, `${path}: nothing more is sent`);
-    assert.equal(module.sessionProofNotDelivered(), false, path);
+    assert.equal(module.sessionProofNotDelivered(), null, path);
   }
 });
 
@@ -338,7 +436,7 @@ test('every access to storage is inside try/catch', () => {
     const above = lines.slice(0, index).join('\n');
     assert.ok(above.lastIndexOf('try {') > above.lastIndexOf('} catch'), `line ${index + 1} is outside try: ${line.trim()}`);
   });
-  assert.equal(seen, 8, 'the scan sees the eight storage accesses');
+  assert.equal(seen, 3, 'the scan sees the three storage accesses (fix round 1: one reader and one writer for the proof, the reason and the check at load)');
 });
 
 test('the refusals are the sign-in page\'s reasons, in English and Turkish', async () => {
@@ -371,18 +469,18 @@ test('the refusals are the sign-in page\'s reasons, in English and Turkish', asy
   const login = source('../src/components/Login.tsx');
   assert.match(login, /useState\(takeSessionProofStorageNotice\)/);
   assert.match(login, /proofInMemory && guidance && screensReady && <guidance\.SigninProofStorageNotice \/>/);
-  // A sign-in answered without the proof (slice S2, point 4): the reason, read on every render of every load (no
-  // useState, no "said once"), in place of any other; EN and TR.
-  assert.match(login, /const refusal = sessionProofNotDelivered\(\) \? 'proofNotDelivered' : given;/);
+  // The proof not getting through (slice S2, point 4; fix round 1, point 1: in either direction): the reason, read on
+  // every render of every load (no useState, no "said once"), in place of any other; EN and TR.
+  assert.match(login, /const refusal = sessionProofNotDelivered\(\) \?\? given;/);
   assert.match(login, /\(sessionEnded \|\| refusal\) && guidance && screensReady && <guidance\.SessionEndedNotice reason=\{refusal\} \/>/);
   assert.doesNotMatch(login, /takeSessionProofNotDeliveredNotice|SigninProofNotDeliveredNotice/);
   assert.doesNotMatch(source('../src/auth/sessionProof.ts'), /takeSessionProofNotDeliveredNotice/);
   assert.equal(value('screens/setup/en', 'accessHold.signinProofNotDelivered'),
-    "Something between this browser and the panel removed the panel's sign-in key from the panel's answer, so this browser could not keep it, and the panel cannot be used from here: it requires that key with every request. This browser was signed out again; nothing on the server was changed. The server's administrator lets the header X-CelikPanel-Session-Proof through whatever stands in front of the panel, such as a proxy or a security program, or the panel is opened directly, not through it. Then sign in again; this notice goes away by itself.");
+    "Something on the way between this browser and the panel removed the panel's sign-in key, so the panel cannot be used from here: it requires that key with every request. This browser was signed out again; nothing on the server was changed. The server's administrator lets the header X-CelikPanel-Session-Proof through whatever stands in front of the panel, such as a proxy or a security program, in both directions, or the panel is opened directly, not through it. Then sign in again; this notice goes away by itself once a sign-in works.");
   assert.equal(value('screens/setup/tr', 'accessHold.signinProofNotDelivered'),
-    'Bu tarayıcı ile panel arasındaki bir şey, panelin giriş anahtarını panelin yanıtından çıkardı; bu yüzden bu tarayıcı onu saklayamadı ve panel buradan kullanılamıyor: panel bu anahtarı her istekte ister. Bu tarayıcıdaki giriş yeniden kapatıldı; sunucuda hiçbir şey değişmedi. Sunucu yöneticisi, panelin önündeki şeyin (örneğin bir vekil sunucunun ya da bir güvenlik programının) X-CelikPanel-Session-Proof başlığını geçirmesini sağlar ya da panel onun üzerinden değil doğrudan açılır. Sonra yeniden giriş yapın; bu bildirim kendiliğinden kalkar.');
+    'Bu tarayıcı ile panel arasındaki yolda bir şey panelin giriş anahtarını çıkardı; bu yüzden panel buradan kullanılamıyor: panel bu anahtarı her istekte ister. Bu tarayıcıdaki giriş yeniden kapatıldı; sunucuda hiçbir şey değişmedi. Sunucu yöneticisi, panelin önündeki şeyin (örneğin bir vekil sunucunun ya da bir güvenlik programının) X-CelikPanel-Session-Proof başlığını iki yönde de geçirmesini sağlar ya da panel onun üzerinden değil doğrudan açılır. Sonra yeniden giriş yapın; bir giriş çalışınca bu bildirim kendiliğinden kalkar.');
   for (const file of ['screens/setup/en', 'screens/setup/tr']) {
-    assert.doesNotMatch(value(file, 'accessHold.signinProofNotDelivered'), /as before for now|şimdilik eskisi gibi/, 'the alpha.152 words are no longer true');
+    assert.doesNotMatch(value(file, 'accessHold.signinProofNotDelivered'), /as before for now|şimdilik eskisi gibi|answer|yanıtından/, 'neither the alpha.152 words nor "from the answer" alone');
   }
 });
 

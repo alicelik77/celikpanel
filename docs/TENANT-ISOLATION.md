@@ -778,10 +778,12 @@ script that signs in with a password and then calls `/api/` with the cookie
 must read `X-CelikPanel-Session-Proof` from the sign-in's answer and send it
 with every request (`deploy/e2e/dns-pair-acceptance/panel_api.py` does). API
 tokens and the remote DNS machine requests are not affected. Something in
-front of the panel that removes the header from the panel's answers (a
-proxy, a security program) stops the panel from being used through it: the
-page ends that sign-in and the sign-in page says that the administrator lets
-the header through or the panel is opened directly.
+front of the panel that removes the header on the way, from the panel's
+answers or from the page's requests (a proxy, a security program), stops
+the panel from being used through it, licence entry and the panel's own
+update included: the page ends that sign-in and the sign-in page says that
+the administrator lets the header through in both directions or the panel
+is opened directly.
 
 ## The database tools on their own door (security lane A2, slice B1, 30 November 2026)
 

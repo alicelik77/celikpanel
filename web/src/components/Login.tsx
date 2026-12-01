@@ -40,10 +40,11 @@ const LoginDemoAccounts = lazy(() => import('./LoginDemoAccounts').then((module)
 export function Login({ onSuccess, sessionEnded = false }: { onSuccess: (user: CurrentUser) => void; sessionEnded?: boolean }) {
     const { t, screensReady } = useI18n();
     const guidance = useAccessGuidance();
-    // While a sign-in's answer comes without the sign-in proof, that is the reason, on every render of every load
-    // (auth/sessionProof.ts): no sign-in can work from here until something in front of the panel lets it through.
+    // While the sign-in proof does not get through between this browser and the panel, that is the reason, on every
+    // render of every load (auth/sessionProof.ts): no sign-in can work from here until something in front of the
+    // panel lets it through.
     const given = useSyncExternalStore(subscribeSigninRefusal, signinRefusal);
-    const refusal = sessionProofNotDelivered() ? 'proofNotDelivered' : given;
+    const refusal = sessionProofNotDelivered() ?? given;
     // Said once per page load: this browser does not let the page keep its sign-in proof (auth/sessionProof.ts).
     const [proofInMemory] = useState(takeSessionProofStorageNotice);
     const [username, setUsername] = useState('');

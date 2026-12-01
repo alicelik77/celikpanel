@@ -8934,9 +8934,13 @@ bağlantıyı tutar.
   bir `/api/` isteğiyle verilir ve yalnız panel çerezi orada hiçbir şey
   açmaz. Sayfa (`web/src/auth/sessionProof.ts`) başlığı her zaman gönderir;
   yeni oturum veren bir yanıt (giriş, ikinci adımı, üç iki adımlı doğrulama
-  değişikliği, "Farklı giriş yap", Geri dön) kanıtsız gelirse sayfa o
-  oturumu kendi çıkışıyla kapatır, giriş sayfasında kalır ve bir girişin
-  yanıtı kanıtı yeniden taşıyana dek her yüklemede nedenini söyler.
+  değişikliği, "Farklı giriş yap", Geri dön) kanıtsız gelirse ya da
+  saklanan kanıtla giden bir istek `SIGNIN_PROOF_MISSING` alırsa (başlık
+  ulaşmadı: yoldaki bir şey onu isteklerden çıkarıyor) sayfa o oturumu
+  kendi çıkışıyla kapatır, giriş sayfasında kalır ve panelin kendi erişim
+  denetimi (`auth/me`, `panel/availability`) kanıtı taşıyan bir isteğe
+  yanıt verene dek her yüklemede nedenini söyler; böylece yanıtı kanıtı
+  taşıyan bir giriş, istekler onu hâlâ kaybederken nedeni gizlemez.
 - **Ne yapar.** Panelin ana makine adındaki bir web sitesinin ya da
   hizmetin okuduğu çerez tek başına işe yaramaz; yerleştirdiği çerez kişiyi
   başka bir hesaba sokmaz; parolayla giren bir betik girişin yanıtındaki

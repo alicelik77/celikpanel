@@ -9719,9 +9719,14 @@ until the backup reports ready.
   needs it, and the panel cookie alone opens nothing there. The page
   (`web/src/auth/sessionProof.ts`) always sends the header; when an answer
   that gives a new session (sign-in, its second step, the three two-factor
-  changes, "Log in as", Return) arrives without its proof, it ends that
-  session with its own sign-out, stays on the sign-in page and says why on
-  every load until a sign-in's answer carries the proof again.
+  changes, "Log in as", Return) arrives without its proof, or a request
+  that left with the stored proof is answered `SIGNIN_PROOF_MISSING` (the
+  header did not arrive: something on the way removes it from requests),
+  it ends that session with its own sign-out, stays on the sign-in page and
+  says why on every load until the panel's own access check (`auth/me`,
+  `panel/availability`) answers a request that carried the proof, so a
+  sign-in whose answer carries the proof does not hide the reason while
+  requests still lose it.
 - **What it does.** A cookie that a website or service on the panel's host
   name read is useless alone; a cookie it planted does not put the person
   into another account; a script that signs in with a password must send
