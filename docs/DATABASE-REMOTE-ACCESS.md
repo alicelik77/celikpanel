@@ -246,7 +246,19 @@ connection by address. Programs that connect through `localhost` (the
 socket) are unaffected, but a program on the server that connects through
 `127.0.0.1` with a `user@localhost` account, or any account written with a
 host name, stops matching. CelikPanel cannot see how every local program
-connects, so the administrator decides, with that warning. CelikPanel refuses
+connects, so the administrator decides, with that warning.
+
+CelikPanel's own connection to this machine's MariaDB (its account
+`celikpanel_admin@localhost` on the record at `localhost`, port 3306) goes
+through the socket, so it keeps matching with the lookup off. Until the
+correction of 1 December 2026 it connected over TCP to `localhost` and was
+one of the programs above: with the lookup off MariaDB refused every
+statement of it with ERROR 1130 ("Host '::1' is not allowed to connect"),
+and the panel said the engine did not answer. A refused address is now named
+as such (`DATABASE_ENGINE_HOST_REFUSED`). A record an administrator
+registered - another address such as `127.0.0.1`, another port, or an
+account of their own - is still reached over TCP exactly as recorded, so its
+account must match that address. CelikPanel refuses
 on its own when an account names a host (`NAME_ACCOUNTS`, listed), and never
 writes over an owner's own `skip-name-resolve` setting in MariaDB's option
 files (`OWNER_NAME_RESOLVE`, with the file).
@@ -512,8 +524,10 @@ No endpoint, stored format or Agent behaviour changed for this move.
   Components (no automatic restart); turning MariaDB's host name lookup off
   takes effect at that restart too.
 - Turning MariaDB's host name lookup off needs the administrator's agreement
-  (it changes how local programs connecting through 127.0.0.1 match);
-  until then MariaDB rules wait.
+  (it changes how local programs connecting through 127.0.0.1 match;
+  CelikPanel's own account connects through the socket and is not among
+  them since the correction of 1 December 2026); until then MariaDB rules
+  wait.
 - The PostgreSQL Fail2ban layer works only over a package-default
   `log_line_prefix`, without `logging_collector`, with English messages.
 - An owner's own `shared_preload_libraries` in PostgreSQL is never rewritten;
