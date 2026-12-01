@@ -873,6 +873,12 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var resp transport.UninstallServiceResponse
+	// A database tool's windows close with the door's own page from here
+	// on (slice C1, dbtool_removal.go).
+	endToolRemoval := p.beginDBToolRemoval(req.ServiceID, req.Package)
+	// Ended once: by the outcome below, or as failed if anything stops
+	// this function before it.
+	defer endToolRemoval(false)
 	err = p.withStandaloneAgentMutation(r.Context(), "service_uninstall", req.ServiceID, req.Package, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{
 			ServiceMutationBinding: binding,
@@ -887,6 +893,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	endToolRemoval(err == nil)
 	if err != nil && resp.Error == "" {
 		p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason(err.Error()), "service", 0)
 		if len(movedTools) > 0 {

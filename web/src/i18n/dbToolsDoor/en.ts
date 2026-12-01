@@ -14,6 +14,7 @@ export const enDbToolsDoor = {
     'dbtd.noAnswer': 'The panel did not answer, so {name} did not open. Check the connection, then press Open {name} again.',
     'dbtd.refused': '{name} did not open: {reason}',
     'dbtd.notInstalled': '{name} is not installed on this server. The server administrator installs it under Components; then press Open {name} again.',
+    'dbtd.removing': '{name} is being removed from this server, so it does not open. The server administrator can install it again under Components.',
     'dbtd.stateUnknown': 'The panel could not check whether {name} is installed, so it did not open. Press Open {name} again in a moment.',
     'dbtd.tooMany': 'Open was pressed too often in a short time. Wait a minute, then press Open {name} again.',
     'dbtd.starting': 'The panel is still starting, so the tools cannot open yet. Press Open again in a moment.',

@@ -261,6 +261,12 @@ func (p *Panel) removeComponentInOperation(ctx context.Context, id string) *serv
 		return nil
 	}
 	var resp transport.UninstallServiceResponse
+	// A database tool's windows close with the door's own page from here
+	// on (slice C1, dbtool_removal.go).
+	endToolRemoval := p.beginDBToolRemoval(id, "")
+	// Ended once: by the outcome below, or as failed if anything stops
+	// this function before it.
+	defer endToolRemoval(false)
 	err := p.withStandaloneAgentMutation(ctx, "service_uninstall", id, "", func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{ServiceMutationBinding: binding, ID: id}
 		if err := p.callAgentContext(callCtx, "Agent.UninstallService", &request, &resp); err != nil {
@@ -271,6 +277,7 @@ func (p *Panel) removeComponentInOperation(ctx context.Context, id string) *serv
 		}
 		return nil
 	})
+	endToolRemoval(err == nil)
 	if err != nil {
 		code := "removal_failed"
 		if refusal, _, ok := uninstallRefusalCode(resp); ok {

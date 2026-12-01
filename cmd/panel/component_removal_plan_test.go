@@ -268,6 +268,9 @@ func (a *serviceOperationTestAgent) UninstallService(req *transport.InstallServi
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.mutationEvents = append(a.mutationEvents, "uninstall:"+req.ID)
+	if a.onUninstall != nil {
+		a.onUninstall(req.ID)
+	}
 	a.installed[req.ID] = false
 	for unit := range a.active {
 		if svc := core.ServiceForUnit(unit); (svc != nil && svc.ID == req.ID) || unit == req.ID {

@@ -12,6 +12,7 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.noAnswer': 'Panel yanıt vermedi; {name} açılmadı. Bağlantıyı denetleyin, sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.refused': '{name} açılmadı: {reason}',
     'dbtd.notInstalled': '{name} bu sunucuda kurulu değil. Sunucu yöneticisi onu Bileşenler’de kurar; sonra {name} aracını aç düğmesine yeniden basın.',
+    'dbtd.removing': '{name} bu sunucudan kaldırılıyor; açılmıyor. Sunucu yöneticisi onu Bileşenler’de yeniden kurabilir.',
     'dbtd.stateUnknown': 'Panel {name} aracının kurulu olup olmadığını denetleyemedi; araç açılmadı. Bir süre sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.tooMany': 'Aç düğmesine kısa sürede çok sık basıldı. Bir dakika bekleyin, sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.starting': 'Panel hâlâ açılıyor; araçlar henüz açılamaz. Bir süre sonra Aç’a yeniden basın.',

@@ -132,6 +132,8 @@ type dbToolsState struct {
 	// activity: the limits of the activity report and its script
 	// (dbtool_activity.go).
 	activity dbToolsActivityLimits
+	// removal: the tools being removed (dbtool_removal.go).
+	removal dbToolsRemoval
 
 	proxyOnce sync.Once
 	proxy     http.Handler
@@ -675,6 +677,8 @@ func (p *Panel) serveDBToolsAnonymousN(w http.ResponseWriter, r *http.Request, r
 	switch {
 	case reason == dbToolsReasonNotFound:
 		status = http.StatusNotFound
+	case reason == dbToolsReasonRemoving || reason == dbToolsReasonNotInstalled:
+		status = http.StatusConflict
 	case reason != dbToolsReasonStart || dbToolOfPath(r.URL.Path) != "" || r.URL.Path == dbToolsActivityPath:
 		status = http.StatusForbidden
 	}
@@ -754,6 +758,10 @@ func (p *Panel) serveDBToolsEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	if caller := currentCaller(admitted); caller == nil || caller.ID != pass.userID {
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonPass)
+		return
+	}
+	if p.dbToolRemoving(pass.tool) {
+		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonRemoving)
 		return
 	}
 	if installed, known := p.dbToolInstalled(r.Context(), pass.tool, false); known && !installed {
@@ -1011,6 +1019,12 @@ func (p *Panel) admitDBToolsSession(w http.ResponseWriter, r *http.Request, tool
 		writeDBToolsPage(w, r, http.StatusForbidden, dbToolsReasonOtherSignin)
 		return nil, "", dbToolSession{}, false
 	}
+	if p.dbToolRemoving(tool) {
+		p.dbTools.endTool(tool, dbToolsReasonRemoving)
+		p.expireDBToolsCookie(w)
+		writeDBToolsPage(w, r, http.StatusConflict, dbToolsReasonRemoving)
+		return nil, "", dbToolSession{}, false
+	}
 	if installed, known := p.dbToolInstalled(r.Context(), tool, false); known && !installed {
 		p.dbTools.endTool(tool, dbToolsReasonNotInstalled)
 		p.expireDBToolsCookie(w)
@@ -1060,17 +1074,7 @@ func (p *Panel) writeDBToolsRefusal(w http.ResponseWriter, r *http.Request, refu
 type dbToolsReason string
 
 const (
-	dbToolsReasonStart dbToolsReason = "start"
-	// Why a tools session ended (slice C1, dbtool_ended.go).
-	dbToolsReasonEndedSignOut                = dbToolsReason("ended_sign_out")
-	dbToolsReasonEndedLogInAs                = dbToolsReason("ended_log_in_as")
-	dbToolsReasonEndedReturn                 = dbToolsReason("ended_return")
-	dbToolsReasonEndedIdle                   = dbToolsReason("ended_idle")
-	dbToolsReasonRestarted                   = dbToolsReason("restarted")
-	dbToolsReasonEvicted                     = dbToolsReason("evicted")
-	dbToolsReasonEvictedAll                  = dbToolsReason("evicted_all")
-	dbToolsReasonUnknown                     = dbToolsReason("unknown")
-	dbToolsReasonOtherSignin                 = dbToolsReason("other_signin")
+	dbToolsReasonStart         dbToolsReason = "start"
 	dbToolsReasonPass          dbToolsReason = "pass"
 	dbToolsReasonCrossSite     dbToolsReason = "cross_site"
 	dbToolsReasonSignedOut     dbToolsReason = "signed_out"
@@ -1088,6 +1092,18 @@ const (
 	dbToolsReasonServiceWorker dbToolsReason = "service_worker"
 	dbToolsReasonToolDown      dbToolsReason = "tool_down"
 	dbToolsReasonNotFound      dbToolsReason = "not_found"
+	// Why a tools session ended (slice C1, dbtool_ended.go) and a tool
+	// being removed (dbtool_removal.go).
+	dbToolsReasonEndedSignOut dbToolsReason = "ended_sign_out"
+	dbToolsReasonEndedLogInAs dbToolsReason = "ended_log_in_as"
+	dbToolsReasonEndedReturn  dbToolsReason = "ended_return"
+	dbToolsReasonEndedIdle    dbToolsReason = "ended_idle"
+	dbToolsReasonRestarted    dbToolsReason = "restarted"
+	dbToolsReasonEvicted      dbToolsReason = "evicted"
+	dbToolsReasonEvictedAll   dbToolsReason = "evicted_all"
+	dbToolsReasonUnknown      dbToolsReason = "unknown"
+	dbToolsReasonOtherSignin  dbToolsReason = "other_signin"
+	dbToolsReasonRemoving     dbToolsReason = "removing"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1182,6 +1198,10 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonRefused: {
 		"The panel refused this request for your sign-in, so it did not go to the tool. Open the panel: it says why and what to do.",
 		"Panel girişiniz için bu isteği reddetti; istek araca gitmedi. Paneli açın: nedenini ve ne yapılacağını orada söyler.",
+	},
+	dbToolsReasonRemoving: {
+		"This tool is being removed from this server, so its window was closed. The server administrator can install it again under Components.",
+		"Bu araç sunucudan kaldırılıyor; penceresi kapatıldı. Sunucu yöneticisi onu Bileşenler'de yeniden kurabilir.",
 	},
 	dbToolsReasonNotInstalled: {
 		"This tool is no longer installed on this server, so its window was closed. The server administrator installs it again under Components if it is needed.",
