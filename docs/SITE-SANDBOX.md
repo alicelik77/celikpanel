@@ -1675,9 +1675,10 @@ account then leaves cron (`crontab -e` is closed for it, §9.5) and its future t
 Try again (next to a move that did not bring the site inside) and the move of a site put back on
 purpose read a **preview** first
 (what becomes what, the settings and paused tasks that come along, a task that calls a
-set-user-id program, and a task that sends mail: after the move it sends only by SMTP on port
-465 or 587, through this server's own submission service where the server offers it to sites
-or through an outside mail provider, and never on port 25, §3). A line that
+set-user-id program, and a task that sends mail: after the move port 25 is refused to it and it
+sends by SMTP on port 465 or 587, through this server's own submission service where the server
+offers it to sites or through an outside mail provider, §3; other ports are not the mail rule's
+business). A line that
 cannot be translated, and a line not made in CelikPanel that the administrator has not kept
 (S4 R1), keep the **whole** crontab in cron and are named; nothing is half-moved (the
 worker then marks the site "left": its programs go in, its tasks stay in cron, and the card

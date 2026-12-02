@@ -242,6 +242,11 @@ var egressDestinations = map[string][]egressDestination{
 		{"127.0.0.1", true}, {"::1", true},
 		{"a public IPv4 address configured on an interface", true}, {"a public IPv6 address configured on an interface", true},
 	},
+	// These rows pin the MODEL's label (viaLo false: what the rule can know
+	// about such an address), not the kernel's routing; this test does not
+	// show that the kernel really sends such traffic out of a non-lo
+	// interface. The lab's item for a host whose public address is mapped
+	// one-to-one by the provider is what proves the real case.
 	destNotOnInterface: {
 		{"this server's public IPv4 address mapped one-to-one by the provider, not on an interface", false},
 		{"this server's public IPv6 address not on an interface", false},
@@ -265,6 +270,8 @@ func TestEgressMailDecisionTable(t *testing.T) {
 		want      string
 	}{
 		{25, destConfigured, false, "refuse"}, {25, destConfigured, true, "refuse"},
+		// destNotOnInterface rows: the model's label, not kernel routing (see
+		// egressDestinations); the lab's item for such a host proves it.
 		{25, destNotOnInterface, false, "refuse"}, {25, destNotOnInterface, true, "refuse"},
 		{25, destOther, false, "refuse"}, {25, destOther, true, "refuse"},
 		{465, destConfigured, false, "refuse"}, {465, destConfigured, true, "accept"},

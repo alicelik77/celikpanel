@@ -71,7 +71,7 @@ export const enSiteTasksScreens = {
     'slim.tasks.rows': 'The site’s {n} tasks become timers inside the limits; settings and paused tasks come with them. Nothing restarts and no running task stops.',
     'slim.tasks.none': 'The site has no scheduled tasks now; from now on its tasks run inside its limits.',
     'slim.tasks.blocking': 'These lines keep all of the site’s tasks in cron: {list}. Delete them, or keep them on the Scheduled tasks screen (administrator), then move again.',
-    'slim.tasks.mail': 'A task that sends mail can then send it only on port 465 or 587: with a mailbox’s name and password, connecting to this server’s own host name, or with its own account at an outside mail provider.',
+    'slim.tasks.mail': 'Port 25 is then closed to a task that sends mail; it sends on port 465 or 587: with a mailbox’s name and password, connecting to this server’s own host name, or with its own account at an outside mail provider.',
     'slim.tasks.privileged': 'These tasks call a program that needs extra rights (set-user-id, such as sudo, crontab, ping or sendmail); inside the limits it runs without them and may fail: {list}.',
     'slim.tasks.previewUnknown': 'What the move makes of the site’s scheduled tasks could not be read now. The move still checks every line itself and moves nothing by half.',
     'slim.tasks.step': 'Moving the scheduled tasks',

@@ -137,3 +137,17 @@ test('tasks card: with the owner’s program on 465 or 587 it says CelikPanel op
   assert.match(en['slim.tasks.mailAbsent'], /^CelikPanel’s mail sending service is not set up on this server, so sites’ tasks and programs cannot send through it\./);
   assert.match(tr['slim.tasks.mailAbsent'], /^Bu sunucuda CelikPanel’in posta gönderme hizmeti yok; sitelerin görev ve programları onunla gönderemez\./);
 });
+
+test('tasks card: the mail sentence says what the rule does (port 25 refused; 465 and 587 are where mail goes), not "only"', async () => {
+  // Other ports are not the mail rule's business: the sentence must not
+  // claim mail can go nowhere but 465 and 587.
+  const { enSiteTasksScreens: en } = await import('../src/i18n/screens/siteTasks/en.ts');
+  const { trSiteTasksScreens: tr } = await import('../src/i18n/screens/siteTasks/tr.ts');
+  assert.doesNotMatch(en['slim.tasks.mail'], /\bonly\b/);
+  assert.doesNotMatch(tr['slim.tasks.mail'], /yalnız|sadece/);
+  assert.match(en['slim.tasks.mail'], /^Port 25 is then closed to a task that sends mail; it sends on port 465 or 587:/);
+  assert.match(tr['slim.tasks.mail'], /^E-posta gönderen göreve bundan sonra 25 numaralı port kapalıdır; 465 ya da 587 portundan gönderir:/);
+  for (const doc of ['../../docs/SITE-SANDBOX.md', '../../docs/SITE-SANDBOX.tr.md']) {
+    assert.doesNotMatch(read(doc), /sends only by SMTP on port|taşımadan sonra yalnız 465/, doc);
+  }
+});

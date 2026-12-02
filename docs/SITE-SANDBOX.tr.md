@@ -1482,9 +1482,10 @@ sitenin programlarından önce, aynı basışta. Crontab'ı olmayan bir site de 
 çıkar (`crontab -e` onun için kapanır, §9.5) ve gelecekteki görevleri zamanlayıcıdır. Tekrar dene (siteyi
 içeri almayan bir taşımanın yanında) ve bilerek geri konan bir sitenin taşıması önce bir **ön izleme**
 okur (neyin neye dönüştüğü, birlikte gelen ayarlar ve duraklatılmış görevler, set-user-id bir
-program çağıran bir görev ve e-posta gönderen bir görev: taşımadan sonra yalnız 465 ya da 587
-numaralı porttan SMTP ile gönderir; sunucu bunu sitelere açıyorsa bu sunucunun kendi gönderim
-hizmetiyle ya da dışarıdaki bir posta sağlayıcısıyla, 25 numaralı porttan asla, §3). Çevrilemeyen bir satır ve
+program çağıran bir görev ve e-posta gönderen bir görev: taşımadan sonra 25 numaralı port ona
+kapalıdır ve 465 ya da 587 numaralı porttan SMTP ile gönderir; sunucu bunu sitelere açıyorsa bu
+sunucunun kendi gönderim hizmetiyle ya da dışarıdaki bir posta sağlayıcısıyla, §3; öbür portlar
+posta kuralının işi değildir). Çevrilemeyen bir satır ve
 CelikPanel'de yapılmamış, yöneticinin tutmadığı bir satır (S4 R1) **bütün** crontab'ı cron'da tutar
 ve adı söylenir; hiçbir şey yarım taşınmaz (işçi siteyi o zaman "bırakıldı" diye işaretler: programları
 girer, görevleri cron'da kalır ve kart satırları kimin yapacağıyla söyler; Şu anki sorunlar'da yapılacak

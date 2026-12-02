@@ -61,7 +61,7 @@ export const trSiteTasksScreens: Record<SiteTasksScreenKey, string> = {
     'slim.tasks.rows': 'Sitenin {n} görevi sınırların içinde zamanlayıcıya dönüşür; ayarlar ve duraklatılmış görevler de onlarla gelir. Hiçbir şey yeniden başlamaz, çalışan bir görev durmaz.',
     'slim.tasks.none': 'Sitenin şu an zamanlanmış görevi yok; bundan sonra görevleri sınırları içinde çalışır.',
     'slim.tasks.blocking': 'Şu satırlar sitenin bütün görevlerini cron’da tutuyor: {list}. Onları silin ya da Zamanlanmış görevler ekranında tutun (yönetici), sonra yeniden taşıyın.',
-    'slim.tasks.mail': 'E-posta gönderen bir görev bundan sonra yalnız 465 ya da 587 portundan gönderebilir: bu sunucunun adına bağlanıp bir posta kutusunun adı ve parolasıyla ya da dışarıdaki bir posta hizmetindeki hesabıyla.',
+    'slim.tasks.mail': 'E-posta gönderen göreve bundan sonra 25 numaralı port kapalıdır; 465 ya da 587 portundan gönderir: bu sunucunun adına bağlanıp bir posta kutusunun adı ve parolasıyla ya da dışarıdaki bir posta hizmetindeki hesabıyla.',
     'slim.tasks.privileged': 'Şu görevler ek yetki isteyen bir program çağırıyor (sudo, crontab, ping ya da sendmail gibi set-user-id programlar); sınırların içinde o yetki olmadan çalışır ve başarısız olabilir: {list}.',
     'slim.tasks.previewUnknown': 'Taşımanın sitenin zamanlanmış görevlerinden ne yapacağı şu an okunamadı. Taşıma yine her satırı kendisi denetler ve hiçbir şeyi yarım taşımaz.',
     'slim.tasks.step': 'Zamanlanmış görevler taşınıyor',
