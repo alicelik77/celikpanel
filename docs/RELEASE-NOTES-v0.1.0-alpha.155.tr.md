@@ -139,7 +139,8 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
     Veritabanları, Aç."
   - boşta kalma ayarı: "Bu araç penceresinde {n} dakika (panelin boşta kalma
     süresi) hiçbir şey yapılmadı; kapatıldı. Aracı panelden yeniden açın:
-    Veritabanları, Aç."
+    Veritabanları, Aç." Bu sözler çoğu zaman görülmez: "Bilinen
+    sınırlar"a bakın.
   - panelin yeniden başlaması: yukarıdaki sözler.
   - panelin tuttuğundan fazla pencere: "Bu girişte panelin tuttuğundan (beş)
     fazla araç penceresi açıldı; en uzun süredir kullanılmayan bu pencere
@@ -288,6 +289,18 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   müşterinin ya da bayinin Veritabanları sayfası, denetiminin birbirinden
   ayıramadığı iki nedeni yeniden sayar: sunucunun önündeki bir güvenlik
   duvarı ya da sertifika.
+- **Sunucu sahibinin 1924 numaralı portu yeniden kapattığı yerde** bir
+  müşterinin ya da bayinin Veritabanları sayfası, panel açıldıktan sonraki
+  ilk dakikalarda araçlara kendiliğinden ulaşılacağını söyler; oysa panel o
+  portu ikinci kez içeri almaz. Panelin adımı çalıştıktan sonra
+  (laboratuvarda açılıştan sekiz buçuk dakika sonra) sayfa, sunucunun
+  yöneticisinin portu Şu anki sorunlar'dan içeri aldığını söyler.
+- **Boşta kalma nedeniyle kapanışın sözleri çoğu zaman görülmez.** Kapanışla
+  karşılaşan ilk isteğe bu söylenir ve pencerenin girişi onunla birlikte
+  kaldırılır. Bu istek çoğunlukla aracın sayfasının kendiliğinden gönderdiği
+  bir istek ya da kişinin kendi basışının bildirimidir; ardından gelen
+  tıklama araçların panelden açıldığını söyleyen genel sayfayı okur. Aracı
+  Veritabanları bölümünden yeniden açmak işi sürdürür.
 - **PHP'si kendine ait bir PHP hizmetinde çalışan bir site** yalnız, böyle
   bir hizmeti kurmuş daha yeni bir CelikPanel sürümünü çalıştırmış ve sonra
   bu sürüme geri alınmış bir sunucuda bulunur. Bu sürümde böyle bir site
@@ -300,7 +313,12 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   sürümünü PHP ayarları sayfasında yeniden seçmek siteye bu sürümün kendi
   PHP havuzunu verir ve site herhangi bir site gibi silinebilir. O zamana
   kadar böyle bir sitenin PHP'sindeki bir değişiklik hangi panel ekranından
-  gelirse gelsin reddedilir.
+  gelirse gelsin reddedilir. Hizmet gittikten sonra iki şey olması gerektiği
+  gibi değildir: sitenin havuz sayfası yalnız havuz yapılandırmasının
+  kullanılamadığını söyler, nedenini söylemez; PHP ayarları sayfası da
+  sitenin zaten sahip olduğu sürümün yeniden seçilmesine izin vermez; bu
+  yüzden tek PHP sürümü olan bir sunucuda önce Bileşenler'den başka bir
+  sürüm kurulur, sonra o seçilir.
 - **Bir PHP sürümündeki güvenlik acil durumu** o sürümün sitelere ait PHP
   hizmetlerini de durdurur ama kilitlemez: acil durum sürerken sunucu
   yeniden başlarsa yeniden çalışırlar; acil durumun sonucu bunu söyler.
@@ -318,7 +336,83 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## Laboratuvarda denenenler
 
-**AÇIK** (laboratuvardan sonra doldurulacak).
+Laboratuvar denetimi bitti: iki deneme sunucusunda, bir Debian 13 ve bir
+Ubuntu 24.04 sunucusunda, 2 Aralık 2026'da yaklaşık 02:10 ile 04:10 UTC
+arasında tek tur. İki sunucu da alpha.154 ile, bir yönetici, bir bayi ve bir
+müşteri giriş yapmışken başladı ve panelin kendi güncelleme sayfasından
+güncellendi. Tarayıcı Chromium'du. Aşağıdaki sayılar ölçülenlerdir;
+laboratuvarın karşılaştıkları "Bilinen sınırlar"dadır.
+
+- **Güncelleme** paneli iki sunucuda da düğmeye basıldıktan 76 saniye sonra
+  geri getirdi ve her iki sayfa da bittiğini kendiliğinden söyledi. Kimsenin
+  girişi kapanmadı: bayinin ve müşterinin açık sekmeleri devam etti.
+  Dışarıdan bir okuyucu her sunucunun bir sitesini birkaç saniyede bir sordu
+  ve hiçbir yanıt kaybetmedi. Web sunucusu, PHP, sitelerin programları,
+  MariaDB ve PostgreSQL süreçlerini ve başlama zamanlarını korudu. Bu
+  sürümün iki derlemesi arasındaki ikinci güncelleme iki sunucuda da
+  kendiliğinden bitti ve kimsenin girişini kapatmadı; açık araç pencereleri
+  panelin yeniden başlamasının sözlerini gösterdi ve Aç'a bir kez basmak işi
+  sürdürdü.
+- **Araçların sayfaları bozulmaz.** Bir müşteri iki sunucuda phpMyAdmin'i,
+  Debian 13'te phpPgAdmin'i açtı ve her birinde bir sorgu çalıştırdı. Her
+  araç sayfası ve phpPgAdmin'in her çerçevesi, panelin tek betik satırını
+  bir kez, sayfanın başlık bölümünün sonunda taşıdı ve betik yüklendi;
+  tarayıcının konsolu engellenen içerik ya da betik hatası göstermedi.
+  Adında Türkçe büyük harfler olan bir veritabanı ve bir tablo, yeniden
+  yüklemede ve yeni sekmede de bütün olarak açıldı; aynı sayfanın sunucunun
+  kendisinden alınan haliyle karşılaştırıldığında yalnız o tek satır ve
+  phpMyAdmin'in oturuma özgü kendi değerleri farklıydı.
+- **15 dakikalık boşta kalma ayarı:** otomatik yenilemede bırakılan ve
+  dokunulmayan bir phpMyAdmin işlem listesi, iki denemede de son gerçek
+  hareketten 14–15 dakika sonra kapandı. phpMyAdmin'de yalnız tıklayıp
+  kaydıran bir okuyucu, yalnız sorgu kutusuna yazan biri ve phpPgAdmin'in
+  çerçevelerinde tıklayan biri denemenin 20 dakikası boyunca girişli kaldı.
+- **Kapanan bir pencerenin söyledikleri:** çıkış, "Farklı giriş yap",
+  "Hesabıma dön", boşta kalma nedeniyle kapanış, panelin yeniden başlaması,
+  öbür aracın açılması, aracın kaldırılması ve panelin çerezi olmadan gelen
+  bir istek, bu notlarda alıntılanan sözleri Türkçe ve İngilizce verdi.
+  Başka bir ağ adresinden pencereye yalnız adresin açıldığı adres olmadığı
+  söylendi ve kişinin penceresi çalışmayı sürdürdü.
+- **Kaldırılan bir araç:** müşterinin kaldırma başladıktan beş saniye
+  sonraki tıklaması panelin kendi sayfasını gösterdi, hiçbir zaman web
+  sunucusunun "Not Found" sayfasını değil; Aç, aracın kaldırılmakta olduğunu
+  söyledi; araç yeniden kurulunca açıldı.
+- **Dosyalar:** phpMyAdmin'e gönderilen 1,5 MB'lık bir dosya panelin kendi
+  sayfasını aldı ve hiçbir şey içe aktarılmadı; 0,5 MB'lık bir dosya içe
+  aktarıldı. Sunucu sahibi araçların web sunucusunu 8 MB alacak biçimde
+  ayarladığında 1,5 MB'lık dosya içe aktarıldı.
+- **Bir açılıştan sonraki ilk dakikalar:** bir sunucunun kopyasında portun
+  açılış kaydı kaldırıldığında bir müşterinin Veritabanları sayfası,
+  araçlara panel başladıktan birkaç dakika sonra ulaşılacağını söyledi;
+  panel portu açılışından sekiz buçuk dakika sonra kendiliğinden içeri aldı
+  ve araç açıldı. Port sunucu sahibi tarafından yeniden kapatıldığında
+  sayfa, adımdan sonra, yöneticinin portu Şu anki sorunlar'dan içeri
+  aldığını söyledi ve oradaki tek basış portu açtı.
+- **Başka yerden bildirilen etkinlik:** bu tur için panelin kendi ana makine
+  adında kurulan bir web sitesindeki betik reddedildi ve hiçbir şeyi
+  değiştirmedi; başka bir ağ adresinden gelen iki çereze yalnız adres
+  söylendi; kişinin kendi adresinden gelen bildirim, bu notların söylediği
+  gibi, sayıldı. Aynı anda gönderilen on bir bildirim: dokuzu sayıldı, ikisi
+  reddedildi (o dakikada biri zaten sayılmıştı), bir dakika sonra biri
+  yeniden sayıldı. Başka yerden gelen on reddedilmiş bildirim kişinin kendi
+  hakkını tüketmedi.
+- **PHP'si kendine ait bir hizmette çalışıyormuş gibi görünecek biçimde elle
+  hazırlanan bir site** (bir sunucunun atılan bir kopyasında): sayfaları
+  okundu; bir ayar kaydı, bir PHP sürümü seçimi ve silinmesi nedeniyle
+  reddedildi; yönetici hizmetin adını, dosyalarını ve komutları, bir müşteri
+  yalın cümleyi okudu. Hizmet o komutlarla kaldırıldığında sürüm seçimi
+  siteye bu sürümün PHP havuzunu verdi ve site yeniden PHP sundu; böyle
+  ikinci bir site silindi. Böyle bir sitenin bulunmadığı sunucuların
+  kendisinde PHP ekranları tam olarak alpha.154'teki gibi yanıt verdi; bir
+  PHP ayarı değiştirilip geri alındı.
+- **Başarısız olması sağlanan bir güncelleme** (Debian 13, alpha.154'ten):
+  sunucu kendiliğinden alpha.154'e döndü ve sayfa bunu söyledi.
+- **Laboratuvarda denenmeyenler:** PHP'si gerçekten kendine ait bir hizmette
+  çalışan bir site (böyle bir hizmeti kuran bir sürüm yok); başlamadan önce
+  reddedilen bir kaldırma; Veritabanları sayfasının "kaldırılıyor"
+  cümlesinin Türkçesi; otomatik yenilemesi boşta kalma nedeniyle kapanışla
+  karşılaştığında phpMyAdmin'in kendi sayfasının ne gösterdiği; Chromium
+  dışındaki tarayıcılar.
 
 ## Kanıt
 

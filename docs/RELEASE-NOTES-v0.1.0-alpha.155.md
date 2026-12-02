@@ -127,7 +127,8 @@ the owner updates installed panels, from the panel's own update screen.**
     from your own account: Databases, Open."
   - the idle setting: "Nothing was done in this tool window for {n}
     minutes, the panel's idle setting, so it was closed. Open the tool again
-    from the panel: Databases, Open."
+    from the panel: Databases, Open." These words are often not seen: see
+    "Known limits".
   - a panel restart: the words above.
   - more windows than the panel keeps: "More tool windows were opened in
     this sign-in than the panel keeps (five), so this one, unused the
@@ -268,18 +269,35 @@ the owner updates installed panels, from the panel's own update screen.**
   customer's or reseller's Databases page names again the two causes its
   check cannot tell apart: a firewall in front of the server, or the
   certificate.
+- **Where the server's owner closed port 1924 again,** a customer's or
+  reseller's Databases page says for the first minutes after a panel start
+  that the tools become reachable by themselves, although the panel does not
+  let that port in a second time. After the panel's step has run (eight and
+  a half minutes after the start in the lab) the page says that the server's
+  administrator lets the port in from Problems now.
+- **The words for an idle end are often not seen.** The first request that
+  meets the end is told so, and the window's sign-in is removed with it.
+  That request is mostly one the tool's page sends by itself, or the report
+  of the person's own press; the click that follows then reads the general
+  page that says the tools open from the panel. Opening the tool again from
+  Databases continues.
 - **A site whose PHP runs in a PHP service of its own** exists only on a
-  server that ran a newer CelikPanel release that set the service up and
-  was then taken back to this one. On this release such a site keeps
-  serving and is shown, but its PHP cannot be changed: every change to its
-  PHP pool, PHP settings or PHP version and its deletion are refused before
-  anything is written, with the reason. The server's administrator reads
-  the service's name, its two files and the commands that stop and remove
-  it. The way out: install again the release that set it up, or stop and
-  remove that service on the server; once it is gone, choosing the site's
-  PHP version again on its PHP settings page gives the site this release's
-  own PHP pool, and the site can be deleted as any site. Until then a
-  change to such a site's PHP from any panel screen is refused.
+  server that ran a newer CelikPanel release that set the service up and was
+  then taken back to this one. On this release such a site keeps serving and
+  is shown, but its PHP cannot be changed: every change to its PHP pool, PHP
+  settings or PHP version and its deletion are refused before anything is
+  written, with the reason. The server's administrator reads the service's
+  name, its two files and the commands that stop and remove it. The way out:
+  install again the release that set it up, or stop and remove that service
+  on the server; once it is gone, choosing the site's PHP version again on
+  its PHP settings page gives the site this release's own PHP pool, and the
+  site can be deleted as any site. Until then a change to such a site's PHP
+  from any panel screen is refused. Two things are not as they should be
+  once the service is gone: the site's pool page says only that the pool
+  configuration is not available, not why; and the PHP settings page does
+  not let the version the site already has be chosen again, so on a server
+  with a single PHP version another version is installed under Components
+  first and then chosen.
 - **The security emergency** on a PHP version also stops the sites' own PHP
   services of that version, but does not lock them: they start again if
   the server restarts while the emergency lasts, and the emergency's result
@@ -297,7 +315,80 @@ the owner updates installed panels, from the panel's own update screen.**
 
 ## Checked in the lab
 
-**OPEN** (filled in after the lab).
+Lab check finished: one run on the pair of test servers, a Debian 13 server
+and an Ubuntu 24.04 server, on 2 December 2026, between about 02:10 and
+04:10 UTC. Both servers started on alpha.154 with an administrator, a
+reseller and a customer signed in, and were updated through the panel's own
+update page. The browser was Chromium. The figures below are as measured;
+what the lab met is in "Known limits".
+
+- **The update** brought the panel back 76 seconds after the press on both
+  servers, and each page said by itself that it had finished. Nobody was
+  signed out: the reseller's and the customer's open tabs went on. A reader
+  outside asked a hosted site of each server every few seconds and lost no
+  answer. The web server, PHP, the sites' programs, MariaDB and PostgreSQL
+  kept their processes and start times. A second update, between two builds
+  of this release, ended by itself on both and signed nobody out; open tool
+  windows showed the words for a panel restart, and one press of Open
+  continued.
+- **The tools' pages stay whole.** A customer opened phpMyAdmin on both
+  servers and phpPgAdmin on Debian 13 and ran a query in each. Every tool
+  page, and every frame of phpPgAdmin, carried the panel's one script line
+  once, at the end of the page's head, and the script loaded; the browser's
+  console showed no blocked content and no script error. A database and a
+  table with Turkish capital letters in their names opened whole, on a
+  reload and in a new tab; compared with the same page fetched on the server
+  itself, only that one line and phpMyAdmin's own per-session values
+  differed.
+- **The idle setting at 15 minutes:** a phpMyAdmin process list left on auto
+  refresh and not touched ended 14 to 15 minutes after the last real act, in
+  two runs. A reader who only clicked and scrolled in phpMyAdmin, someone
+  who only typed in the query box, and someone clicking through phpPgAdmin's
+  frames each stayed signed in for the 20 minutes of the check.
+- **What a closed window says:** signing out, "Log in as", "Return to my
+  account", the idle end, a panel restart, the other tool opened, the tool's
+  removal and a request without the panel's cookie each gave the words these
+  notes quote, in English and in Turkish. From another network address the
+  window was told only that the address is not the one it was opened from,
+  and the person's window went on working.
+- **A tool being removed:** the customer's next click, five seconds after
+  the removal started, showed the panel's own page and never the web
+  server's "Not Found"; Open said that the tool is being removed; installed
+  again, the tool opened.
+- **Files:** a 1.5 MB file sent to phpMyAdmin got the panel's own page and
+  nothing was imported; a 0.5 MB file was imported. With the tools' web
+  server set to take 8 MB by the server's owner, the 1.5 MB file was
+  imported.
+- **The first minutes after a start:** with the record of the port's opening
+  removed on a copy of a server, a customer's Databases page said that the
+  tools become reachable a few minutes after the panel starts; the panel let
+  the port in by itself eight and a half minutes after its start, and the
+  tool opened. With the port closed again by the owner, the page said after
+  the step that the administrator lets it in from Problems now, and one
+  press there opened it.
+- **Activity reported from elsewhere:** a script on a website made for the
+  run on the panel's own host name was refused and changed nothing; both
+  cookies from another network address were told only the address; from the
+  person's own address the report counted, as these notes say. Eleven
+  reports sent at once: nine counted and two were refused (one had already
+  counted in that minute), and a minute later one counted again. Ten refused
+  reports from elsewhere did not use up the person's own.
+- **A site made to look as if its PHP ran in a service of its own** (by
+  hand, on a copy of a server that was thrown away): its pages were read; a
+  settings save, a PHP version choice and its deletion were refused with the
+  reason, the administrator read the service's name, its files and the
+  commands, a customer the plain sentence. With the service removed by those
+  commands, the version choice gave the site this release's PHP pool and the
+  site served PHP again; a second such site was deleted. On the servers
+  themselves, where no such site exists, the PHP screens answered exactly as
+  on alpha.154, and a PHP setting was changed and changed back.
+- **An update made to fail** (Debian 13, from alpha.154): the server
+  returned to alpha.154 by itself and the page said so.
+- **Not checked in the lab:** a site whose PHP really runs in a service of
+  its own (no release sets one up); a removal that is refused before it
+  starts; the Databases page's "being removed" sentence in Turkish; what
+  phpMyAdmin's own page shows when its auto refresh meets the idle end;
+  browsers other than Chromium.
 
 ## Evidence
 

@@ -73,7 +73,7 @@
         "tr": "Getirme üst verisi (fetch metadata) göndermeyen bir tarayıcının girişi, içinde bir veritabanı aracında çalışılırken bile boşta kalma ayarından sonra kapanır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:163",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:164",
         "says": "(an old or unusual one) is"
       }
     },
@@ -84,7 +84,7 @@
         "tr": "Bir veritabanı aracının kendi sayfasındaki bir betik, o pencere açık kaldıkça kendi kişisinin panel girişini açık tutabilir; panelin ana makine adındaki bir web sitesi ya da hizmet de bunu kişinin kendi ağ adresinden yapabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:194",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:195",
         "says": "A script on a tool's own page"
       }
     }
