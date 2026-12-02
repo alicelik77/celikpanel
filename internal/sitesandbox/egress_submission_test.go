@@ -10,20 +10,25 @@ import (
 )
 
 // TestEgressSubmissionExceptionOnlyWhereWritten (S4 R2b fix round, review
-// finding 5): without the exception every mail port is refused for members,
-// loopback included; with it (written only while 465/587 are CelikPanel's
-// own submission entries, cmd/agent/site_tasks_mail.go) a member may reach
-// ports 465 and 587 at this server's own addresses - traffic to any local
-// address leaves through "lo", so the server's host name reaches the name
-// its certificate carries - and port 25 stays refused everywhere.
+// finding 5; 2 December 2026): without the exception ports 465 and 587 at
+// this server's own addresses are refused for members; with it (written only
+// while 465/587 are CelikPanel's own submission entries,
+// cmd/agent/site_tasks_mail.go) a member may reach them there - traffic to
+// any local address leaves through "lo", so the server's host name reaches
+// the name its certificate carries. Port 25 stays refused everywhere, in
+// both forms.
 func TestEgressSubmissionExceptionOnlyWhereWritten(t *testing.T) {
-	reject := "\t\tmeta l4proto tcp tcp dport { 25, 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name \"smtp_rejects\" reject with tcp reset\n"
+	reject := "\t\toifname \"lo\" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name \"smtp_rejects\" reject with tcp reset\n"
+	reject25 := "\t\tmeta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name \"smtp_rejects\" reject with tcp reset\n"
 	closed := EgressRulesetWith(false)
 	if EgressRuleset() != closed {
 		t.Fatal("the plain ruleset is not the closed one")
 	}
-	if strings.Contains(closed, " accept\n") || !strings.Contains(closed, reject) {
+	if strings.Contains(closed, " accept\n") || !strings.Contains(closed, reject) || !strings.Contains(closed, reject25) {
 		t.Fatalf("closed ruleset:\n%s", closed)
+	}
+	if open := EgressRulesetWith(true); !strings.Contains(open, reject25) {
+		t.Fatalf("port 25 is not refused everywhere with the exception:\n%s", open)
 	}
 	if !strings.Contains(closed, "cannot send mail through this server") {
 		t.Fatalf("the closed file does not say sites cannot send mail through this server:\n%s", closed)
