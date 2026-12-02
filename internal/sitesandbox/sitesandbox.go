@@ -342,8 +342,9 @@ var siteIDPart = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 // install unit, a runtime app's unit or its build (celikrtbuild, a Python
 // app's environment build), or a Node.js site's unit or its install step
 // (celikapp, celikappinst; alpha.127; celikgit, the Git deploy of alpha.128),
-// or a site's own PHP service (celikphp, R3a).
-var unitNamePattern = regexp.MustCompile(`^((celiksvc|celiksvcinst|celikrt|celikrtbuild|celikapp|celikappinst|celikgit|celikphp)-[1-9][0-9]{0,9}|celikcron-[1-9][0-9]{0,9}-[1-9][0-9]{0,3})\.service$`)
+// or a site's own PHP service (celikphp, R3a) and that site's tool steps
+// (celiktool, R3a second part: tool.go).
+var unitNamePattern = regexp.MustCompile(`^((celiksvc|celiksvcinst|celikrt|celikrtbuild|celikapp|celikappinst|celikgit|celikphp|celiktool)-[1-9][0-9]{0,9}|celikcron-[1-9][0-9]{0,9}-[1-9][0-9]{0,3})\.service$`)
 
 var phpUnitPattern = regexp.MustCompile(`^celikphp-([1-9][0-9]{0,9})\.service$`)
 

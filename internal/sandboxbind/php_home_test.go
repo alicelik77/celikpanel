@@ -46,4 +46,12 @@ func TestOnlyASitesPHPServiceBindsTheWholeHome(t *testing.T) {
 	if err := KindFits("celikapp-12.service", docroot); err != nil {
 		t.Fatalf("a Node.js site binds its document root: %v", err)
 	}
+	// R3a second part: a site's tool step has its PHP service's view, the
+	// whole site home, and only that.
+	if err := KindFits("celiktool-12.service", home); err != nil {
+		t.Fatalf("the site's tool step may bind the home: %v", err)
+	}
+	if r, ok := AsRefusal(KindFits("celiktool-12.service", docroot)); !ok || r.Code != CodeNotReal {
+		t.Fatal("a tool step bound a folder below the home")
+	}
 }

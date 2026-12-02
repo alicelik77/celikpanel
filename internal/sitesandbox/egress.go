@@ -180,13 +180,13 @@ if ! "$nft" list chain inet ` + EgressTable + ` output 2>/dev/null | grep -q '@`
 fi
 status=0
 # A list that cannot be read is said and fails the run; what is in the set stays.
-if ! listed=$(systemctl list-units --type=service --state=active,activating,reloading --plain --no-legend --no-pager 'celiksvc-*.service' 'celiksvcinst-*.service' 'celikrt-*.service' 'celikrtbuild-*.service' 'celikapp-*.service' 'celikappinst-*.service' 'celikgit-*.service' 'celikphp-*.service' 'celikcron-*.service'); then
+if ! listed=$(systemctl list-units --type=service --state=active,activating,reloading --plain --no-legend --no-pager 'celiksvc-*.service' 'celiksvcinst-*.service' 'celikrt-*.service' 'celikrtbuild-*.service' 'celikapp-*.service' 'celikappinst-*.service' 'celikgit-*.service' 'celikphp-*.service' 'celiktool-*.service' 'celikcron-*.service'); then
 	echo "celikpanel-egress: the running sandboxed units could not be listed; those already in the SMTP block stay in it"
 	status=1
 fi
 for unit in $(printf '%s\n' "$listed" | awk '{print $1}'); do
 	case "$unit" in
-		celiksvc-[0-9]*.service|celiksvcinst-[0-9]*.service|celikrt-[0-9]*.service|celikrtbuild-[0-9]*.service|celikapp-[0-9]*.service|celikappinst-[0-9]*.service|celikgit-[0-9]*.service|celikphp-[0-9]*.service|celikcron-[0-9]*-[0-9]*.service) ;;
+		celiksvc-[0-9]*.service|celiksvcinst-[0-9]*.service|celikrt-[0-9]*.service|celikrtbuild-[0-9]*.service|celikapp-[0-9]*.service|celikappinst-[0-9]*.service|celikgit-[0-9]*.service|celikphp-[0-9]*.service|celiktool-[0-9]*.service|celikcron-[0-9]*-[0-9]*.service) ;;
 		*) continue ;;
 	esac
 	# Whether its helper loads the block: a reading that fails counts as yes.

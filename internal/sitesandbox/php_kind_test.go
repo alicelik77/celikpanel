@@ -78,7 +78,7 @@ func TestThePHPKindsDirectivesDifferOnlyWhereTheDesignSays(t *testing.T) {
 
 func TestTheEgressGuardReaddsASitesPHPService(t *testing.T) {
 	guard := EgressGuardScriptText()
-	for _, want := range []string{"'celikphp-*.service'", "|celikphp-[0-9]*.service|"} {
+	for _, want := range []string{"'celikphp-*.service'", "|celikphp-[0-9]*.service|", "'celiktool-*.service'", "|celiktool-[0-9]*.service|"} {
 		if !strings.Contains(guard, want) {
 			t.Errorf("the guard does not take %s", want)
 		}

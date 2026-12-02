@@ -23,13 +23,25 @@ import (
 // to an earlier release writes that release's guard back: it then re-adds no
 // celikphp-* cgroup after an "nft flush ruleset" (the service's own
 // ExecStartPre adds it again at its next start).
+//
+// R3a's second part (2 Dec 2026) adds one more name, celiktool-*.service (a
+// site's tool step), and nothing else; R3a's first part's text was sha256
+// 127dd3bf41c3497034154df21c899fe66aa8fa5475094d11b868c8a6ec6b83f6. A step
+// lasts minutes and its own ExecStartPre adds it; a guard of an earlier
+// release does not re-add a step's cgroup after an "nft flush ruleset" made
+// while that step runs.
 func TestTheGuardIsTheNextReleasesByteForByte(t *testing.T) {
 	text := EgressGuardScriptText()
 	sum := sha256.Sum256([]byte(text))
-	if got := hex.EncodeToString(sum[:]); got != "127dd3bf41c3497034154df21c899fe66aa8fa5475094d11b868c8a6ec6b83f6" {
-		t.Errorf("the guard's text is not R3a's (sha256 %s)", got)
+	if got := hex.EncodeToString(sum[:]); got != "aab4998a6ca5c53a633aa3d0c0c244fc93fc1a1b4b4a2d60f4b6704515bd1f34" {
+		t.Errorf("the guard's text is not R3a second part's (sha256 %s)", got)
 	}
-	earlier := strings.NewReplacer(" 'celikphp-*.service'", "", "|celikphp-[0-9]*.service", "").Replace(text)
+	firstPart := strings.NewReplacer(" 'celiktool-*.service'", "", "|celiktool-[0-9]*.service", "").Replace(text)
+	firstSum := sha256.Sum256([]byte(firstPart))
+	if got := hex.EncodeToString(firstSum[:]); got != "127dd3bf41c3497034154df21c899fe66aa8fa5475094d11b868c8a6ec6b83f6" {
+		t.Errorf("without its tool steps the guard is not R3a first part's (sha256 %s)", got)
+	}
+	earlier := strings.NewReplacer(" 'celikphp-*.service'", "", "|celikphp-[0-9]*.service", "").Replace(firstPart)
 	earlierSum := sha256.Sum256([]byte(earlier))
 	if got := hex.EncodeToString(earlierSum[:]); got != "ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3" {
 		t.Errorf("without its PHP services the guard is not alpha.150's (sha256 %s)", got)

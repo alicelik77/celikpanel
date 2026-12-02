@@ -149,13 +149,14 @@ func PlanFor(appDir string, siteUID uint32) (Plan, error) {
 func (p Plan) HomeFolder() bool { return p.AppDir == p.Home }
 
 // KindFits says whether a unit may bind the plan's folder: a site's own PHP
-// service (celikphp-<id>) binds exactly the site home and nothing else; every
-// other sandboxed unit binds a folder below the home, never the home itself.
-// The helper reads the folder from the unit's own BindPaths=, so this keeps
-// an edited program unit from binding the whole home (the pool's sessions,
-// other applications' folders) into its sandbox.
+// service (celikphp-<id>) and that site's tool steps (celiktool-<id>, R3a
+// second part: they have the service's view) bind exactly the site home and
+// nothing else; every other sandboxed unit binds a folder below the home,
+// never the home itself. The helper reads the folder from the unit's own
+// BindPaths=, so this keeps an edited program unit from binding the whole
+// home (the pool's sessions, other applications' folders) into its sandbox.
 func KindFits(unit string, plan Plan) error {
-	if sitesandbox.PHPUnit(unit) != plan.HomeFolder() {
+	if sitesandbox.HomeUnit(unit) != plan.HomeFolder() {
 		if plan.HomeFolder() {
 			return refused(CodeNotReal, plan.AppDir, "is a site home, which only the site's own PHP service binds")
 		}
