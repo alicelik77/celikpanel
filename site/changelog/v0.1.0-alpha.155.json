@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.155",
-  "published": "",
+  "published": "2026-12-02",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:7",
     "says": "A security release: an open database tool window no longer keeps the"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-46",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:29",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:31",
         "says": "The idle setting holds against an open tool window."
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-47",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:38",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:40",
         "says": "A closed tool window names the one cause."
       }
     },
@@ -39,7 +39,7 @@
       },
       "case": "CP-2026-48",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:52",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:54",
         "says": "gets the panel's own page, which"
       }
     },
@@ -51,7 +51,7 @@
       },
       "case": "CP-2026-49",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:56",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:58",
         "says": "A customer's or reseller's"
       }
     },
@@ -62,7 +62,7 @@
         "tr": "Panel, PHP’si kendine ait bir PHP hizmetinde çalışan bir siteyi okuyabilir; böylece daha yeni bir sürümden bu sürüme geri alınmış bir sunucu böyle bir siteyi sunmayı ve göstermeyi sürdürür. Bu sürüm böyle bir hizmet kurmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:65",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:67",
         "says": "A preparatory step for sites whose PHP runs in a service of its own."
       }
     },
@@ -73,7 +73,7 @@
         "tr": "Getirme üst verisi (fetch metadata) göndermeyen bir tarayıcının girişi, içinde bir veritabanı aracında çalışılırken bile boşta kalma ayarından sonra kapanır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:164",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:166",
         "says": "(an old or unusual one) is"
       }
     },
@@ -84,7 +84,7 @@
         "tr": "Bir veritabanı aracının kendi sayfasındaki bir betik, o pencere açık kaldıkça kendi kişisinin panel girişini açık tutabilir; panelin ana makine adındaki bir web sitesi ya da hizmet de bunu kişinin kendi ağ adresinden yapabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:195",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:197",
         "says": "A script on a tool's own page"
       }
     }

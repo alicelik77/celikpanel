@@ -947,7 +947,7 @@
           "says": "An open phpMyAdmin window can keep the panel sign-in past the idle"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:29",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:31",
           "says": "The idle setting holds against an open tool window."
         }
       ]
@@ -967,7 +967,7 @@
           "says": "the closed tool's page names three possible causes"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:38",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:40",
           "says": "A closed tool window names the one cause."
         }
       ]
@@ -987,7 +987,7 @@
           "says": "above 1 MB sent there is answered with the web server's plain"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:52",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:54",
           "says": "gets the panel's own page, which"
         }
       ]
@@ -1007,7 +1007,7 @@
           "says": "a customer's or reseller's box says that port 1924 does not answer"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:56",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:58",
           "says": "A customer's or reseller's"
         }
       ]
