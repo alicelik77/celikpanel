@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -193,9 +194,12 @@ func reachUnitFile(recorded string) (services.ManagedSiteFile, error) {
 }
 
 // reachNFT runs nft with stdin as its input (a test seam). The launch names
-// nft literally.
+// nft literally, with an empty environment and a one-minute deadline
+// (internal/hostcmd's privileged launch list names it).
 var reachNFT = func(stdin string, args ...string) ([]byte, error) {
-	cmd := exec.Command("/usr/sbin/nft", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/nft", args...)
 	cmd.Env = []string{}
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
