@@ -222,6 +222,11 @@ func classifySitePHPOwnService(file transport.SiteFileResult) agentRPCPlatformEr
 	return classification
 }
 
+// errCodeDomainDeleteStepRunning refuses a domain's deletion while an
+// application of the site is being set up or removed (R3a fix round, L-S3
+// and A-M6; domain_handlers.go).
+const errCodeDomainDeleteStepRunning = "DOMAIN_DELETE_STEP_RUNNING"
+
 // sitePHPUnderEmergencyMessage is the refusal of the same version applied
 // again while the security emergency keeps the site's PHP stopped (R3a fix
 // round, L-M4): the reason, who acts (the customer), the next action and how

@@ -49,6 +49,31 @@ func TestAPoolRequestCarriesTheSitesIdentityAndItsRefusalHasItsWords(t *testing.
 	}
 }
 
+// L-S3 and A-M6 (3): a domain's deletion is refused while an application of
+// the site is being set up or removed, with words that say what runs, to
+// wait and then delete again; nothing reaches the Agent.
+func TestADeletionWaitsForTheSitesApplicationStep(t *testing.T) {
+	panel, domainID, _, agent := perSitePHPFixture(t)
+	installMu := appInstallMutex(domainID)
+	installMu.Lock()
+	writes := len(agent.ownWrites)
+	recorder := httptest.NewRecorder()
+	panel.handleDeleteDomain(recorder, perSiteRequestAs(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", domainID), "", roleAdmin))
+	installMu.Unlock()
+	var refusal apiErrorBody
+	if recorder.Code != http.StatusConflict || json.Unmarshal(recorder.Body.Bytes(), &refusal) != nil ||
+		refusal.Code != errCodeDomainDeleteStepRunning || refusal.Vars["domain"] == "" || !strings.Contains(refusal.Error, "Nothing was deleted") {
+		t.Fatalf("deletion during an application step: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if len(agent.ownWrites) != writes {
+		t.Fatal("the refused deletion reached the Agent")
+	}
+	var count int
+	if err := panel.db.GetDB().QueryRow(`SELECT COUNT(*) FROM domains WHERE id = ?`, domainID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("the domain is gone: %d %v", count, err)
+	}
+}
+
 // L-S2 and L-M6: the success answer of a PHP version choice says what the
 // site's own PHP service adds (a file kept as the owner changed it, its
 // limits not confirmed, a service that stays stopped); nothing when there is

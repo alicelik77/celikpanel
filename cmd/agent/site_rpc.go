@@ -108,6 +108,10 @@ type siteLifecycleOps struct {
 	perSitePHPHost   func(version string) (code, detail string)
 	writePerSitePHP  func(perSitePHPRequest) error
 	removePerSitePHP func(siteID int) ([]string, error)
+	// R3a fix round (L-S3, A-M6): a deletion first closes the site for tool
+	// steps (site_tool_step.go closeSiteToolSteps); the returned function
+	// opens it again when the deletion ends. Nil skips it.
+	closeToolSteps func(siteID int) (func(), error)
 }
 
 func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
@@ -197,6 +201,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		removeChallengeRoot: removeSiteChallengeRoot,
 		measureBackups:      measureKeptBackups,
 		removePerSitePHP:    removePerSitePHPService,
+		closeToolSteps:      closeSiteToolSteps,
 		perSitePHPHost: func(version string) (string, string) {
 			ctx, cancel := context.WithTimeout(context.Background(), perSitePHPCallTimeout)
 			defer cancel()
@@ -835,6 +840,24 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		if err != nil {
 			failures = append(failures, siteLifecycleFailure{step, err})
 		}
+	}
+
+	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
+	// for tool steps (an application's setup, a WordPress read or update): a
+	// step that runs is killed, its unit celiktool-<id> cleared, and no new
+	// one starts until the deletion ends. While a step cannot be stopped the
+	// deletion does not go on: nothing was removed, it is reported
+	// incomplete and a repeated deletion tries again.
+	if ops.closeToolSteps != nil {
+		reopen, err := ops.closeToolSteps(req.SiteID)
+		if err != nil {
+			failures = append(failures, siteLifecycleFailure{"tool step", err})
+			logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+			resp.Success = false
+			resp.Error = "site cleanup incomplete: an application step of the site still runs; nothing was removed"
+			return nil
+		}
+		defer reopen()
 	}
 
 	// 1. Remove, validate and reload the vhost as one rollback-capable nginx

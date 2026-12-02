@@ -98,6 +98,51 @@ type siteToolCall struct {
 	readOnly []string
 	stdout   io.Writer
 	stderr   io.Writer
+	// form is the operation's decision (nil: none was carried).
+	form *siteToolForm
+}
+
+// siteToolForm is whether a site is in the new form, decided ONCE when an
+// operation (an application's setup or removal, a WordPress read, update or
+// copy) begins and carried through all its steps (R3a fix round, L-S3 and
+// A-M6): a later step never changes runner. filesThere: the site's own PHP
+// service's unit or configuration was on the server then; a step that finds
+// both gone (the site was deleted meanwhile) is refused.
+type siteToolForm struct {
+	newForm, filesThere bool
+}
+
+// decideSiteToolForm makes that decision for siteID.
+func decideSiteToolForm(siteID int) *siteToolForm {
+	form := &siteToolForm{newForm: siteToolNewForm(siteID)}
+	if siteID > 0 {
+		files := perSitePHPServiceFiles(siteID)
+		form.filesThere = files.UnitFile || files.ConfigFile
+	}
+	return form
+}
+
+// siteToolFormKey carries an operation's decisions (one per site) in its
+// context.
+type siteToolFormKey struct{}
+
+// withSiteToolForms decides once for each of the operation's sites (a copy
+// has two) and carries the decisions through its calls.
+func withSiteToolForms(ctx context.Context, siteIDs ...int) context.Context {
+	forms := map[int]*siteToolForm{}
+	for _, id := range siteIDs {
+		forms[id] = decideSiteToolForm(id)
+	}
+	return context.WithValue(ctx, siteToolFormKey{}, forms)
+}
+
+// siteToolFormOf is the operation's decision for siteID: the one carried by
+// ctx, or one made now when none was carried.
+func siteToolFormOf(ctx context.Context, siteID int) *siteToolForm {
+	if forms, ok := ctx.Value(siteToolFormKey{}).(map[int]*siteToolForm); ok && forms[siteID] != nil {
+		return forms[siteID]
+	}
+	return decideSiteToolForm(siteID)
 }
 
 // siteToolNewForm reports whether a site's PHP runs in a service of its own:
@@ -185,6 +230,63 @@ func siteToolLock(ctx context.Context, siteID int) (func(), error) {
 	}
 }
 
+// siteToolClosed holds the sites whose deletion runs (R3a fix round, L-S3
+// and A-M6): no tool step of theirs starts, by either runner.
+var siteToolClosed sync.Map
+
+// siteToolStepClosed says whether the site's deletion runs.
+func siteToolStepClosed(siteID int) bool {
+	_, closed := siteToolClosed.Load(siteID)
+	return closed
+}
+
+// siteToolCloseWait bounds how long a deletion waits for a running step of
+// the site to end after it was killed; siteToolCloseTry is how often the
+// kill is sent again meanwhile (a step that was about to start is killed
+// too).
+var (
+	siteToolCloseWait = 30 * time.Second
+	siteToolCloseTry  = time.Second
+)
+
+// closeSiteToolSteps closes a site for tool steps before its deletion: the
+// site is marked closed (no new step starts), a running step is killed
+// (SIGKILL to every process of celiktool-<id>), the site's step lock is
+// taken (held until the deletion ends) and the unit is cleared. It returns
+// the function that opens the site again; an error when a step still holds
+// the lock after siteToolCloseWait or the unit cannot be cleared (the site
+// is then open again and nothing of it was removed).
+func closeSiteToolSteps(siteID int) (func(), error) {
+	siteToolClosed.Store(siteID, true)
+	unit := sitesandbox.ToolUnitName(siteID)
+	deadline := time.Now().Add(siteToolCloseWait)
+	var unlock func()
+	for unlock == nil {
+		siteToolKill(unit)
+		wait := siteToolCloseTry
+		if left := time.Until(deadline); left < wait {
+			wait = left
+		}
+		if wait <= 0 {
+			siteToolClosed.Delete(siteID)
+			return nil, fmt.Errorf("a tool step of the site (%s) still runs %v after it was stopped", unit, siteToolCloseWait)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
+		unlock, _ = siteToolLock(ctx, siteID)
+		cancel()
+	}
+	if err := siteToolClear(unit); err != nil {
+		unlock()
+		siteToolClosed.Delete(siteID)
+		return nil, err
+	}
+	log.Printf("site %d: closed for tool steps while it is deleted", siteID)
+	return func() {
+		unlock()
+		siteToolClosed.Delete(siteID)
+	}, nil
+}
+
 // siteToolRuntimeMax is RuntimeMaxSec=: a minute above the caller's time.
 func siteToolRuntimeMax(ctx context.Context) int {
 	deadline, ok := ctx.Deadline()
@@ -203,6 +305,10 @@ func siteToolRuntimeMax(ctx context.Context) int {
 // a *siteToolError for the outcomes above, or ctx's error when the time ended
 // (the unit is then stopped).
 func runSiteToolStep(ctx context.Context, call siteToolCall) error {
+	if siteToolStepClosed(call.siteID) {
+		log.Printf("site tool step of site %d was not started: the site is being deleted", call.siteID)
+		return &siteToolError{Outcome: siteToolNotStarted, Detail: "the site is being deleted"}
+	}
 	unlock, err := siteToolLock(ctx, call.siteID)
 	if err != nil {
 		return err
@@ -212,6 +318,16 @@ func runSiteToolStep(ctx context.Context, call siteToolCall) error {
 	notStarted := func(detail string) error {
 		log.Printf("site tool step of site %d was not started: %s", call.siteID, detail)
 		return &siteToolError{Outcome: siteToolNotStarted, Detail: detail}
+	}
+	// R3a fix round (L-S3, A-M6): never while the site is deleted, and never
+	// for a site whose own PHP service's files were there when the operation
+	// began and are gone now (the deletion removed them): such a step is
+	// refused, not run by the earlier runner.
+	if siteToolStepClosed(call.siteID) {
+		return notStarted("the site is being deleted")
+	}
+	if call.form != nil && call.form.filesThere && !perSitePHPServiceFiles(call.siteID).UnitFile && !perSitePHPServiceFiles(call.siteID).ConfigFile {
+		return notStarted("the site's own PHP service was removed while the operation ran (the site was deleted)")
 	}
 	caps := siteToolCaps(ctx)
 	// The sandbox is the site's own PHP service's, from the function that
@@ -439,7 +555,7 @@ var wordpressRunInToolStep = func(ctx context.Context, site wordpressToolSite, d
 		siteID: site.SiteID, account: account, dir: dir, argv: argv, stdin: stdin, umask: "0027",
 		env: []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "LANG=C",
 			"HOME=" + account.Home, "USER=" + account.Name},
-		readOnly: siteToolReadOnly(argv), stdout: stdout, stderr: stderr,
+		readOnly: siteToolReadOnly(argv), stdout: stdout, stderr: stderr, form: siteToolFormOf(ctx, site.SiteID),
 	})
 	if err == nil {
 		return stdout.buffer.Bytes(), nil

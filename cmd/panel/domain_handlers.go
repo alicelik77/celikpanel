@@ -881,6 +881,20 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// failures ends, so the automatic backoff starts afresh
 	// (domain_deletion_finish_backoff.go).
 	p.clearDomainDeletionFinish(ctx, domainID)
+	// R3a fix round (L-S3, A-M6): not while an application of the site is
+	// being set up or removed (the catalogue holds appInstallMutex for its
+	// whole operation): the person waits for it to end, then deletes again.
+	// Held through the deletion, so none starts meanwhile. A WordPress read,
+	// update or copy has no such Panel gate; the Agent's deletion stops its
+	// step and refuses the next (site_tool_step.go closeSiteToolSteps).
+	installMu := appInstallMutex(domainID)
+	if !installMu.TryLock() {
+		writeCodedErrorVars(w, http.StatusConflict, errCodeDomainDeleteStepRunning,
+			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the site's Applications tab shows it), then delete the domain again.",
+			"", nil, map[string]string{"domain": domain.Name})
+		return
+	}
+	defer installMu.Unlock()
 	// alpha.118: an AI or automation app on the domain is removed first.
 	if p.refuseDomainDeleteWithServiceApp(w, r, domainID) {
 		return

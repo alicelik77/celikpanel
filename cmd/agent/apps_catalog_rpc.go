@@ -112,6 +112,9 @@ type catalogSite struct {
 	sitesDir string
 	username string
 	phpLine  string
+	// form is the runner, decided once when the operation resolves the site
+	// (R3a fix round, L-S3 and A-M6) and kept for every step of it.
+	form *siteToolForm
 }
 
 // resolveCatalogSite validates the request's identity against the catalog
@@ -146,6 +149,7 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 		app:    app, domain: domain, docRoot: docRoot, siteHome: home,
 		sitesDir: filepath.Dir(home), username: username,
 		phpLine: appcatalog.PHPLine(site.PHPVersion),
+		form:    decideSiteToolForm(site.SiteID),
 	}, nil
 }
 
@@ -611,8 +615,18 @@ var catalogSearchPath = []string{"/usr/local/bin", "/usr/bin", "/bin"}
 // site exactly as before (catalogRunAsSiteUser). The answer is the same in
 // both: the last 64 KiB of the output, "it did not finish in time", "it ended
 // with exit code N", and the tool step's own outcomes (siteToolError).
+//
+// R3a fix round (L-S3, A-M6): the runner is the one decided when the
+// operation resolved the site (site.form), for every step of it; no step of
+// a site whose deletion runs starts, by either runner.
 func catalogRunStep(ctx context.Context, site catalogSite, dir string, argv []string, stdin []byte) (string, error) {
-	if !siteToolNewForm(site.siteID) {
+	if siteToolStepClosed(site.siteID) {
+		return "", &siteToolError{Outcome: siteToolNotStarted, Detail: "the site is being deleted"}
+	}
+	if site.form == nil {
+		site.form = decideSiteToolForm(site.siteID)
+	}
+	if !site.form.newForm {
 		return catalogRunAsSiteUser(ctx, site.username, dir, argv, stdin)
 	}
 	return catalogRunInToolStep(ctx, site, dir, argv, stdin)
@@ -641,7 +655,7 @@ var catalogRunInToolStep = func(ctx context.Context, site catalogSite, dir strin
 		siteID: site.siteID, account: account, dir: dir, argv: words, stdin: stdin, umask: "0027",
 		env: []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.Home, "USER=" + account.Name,
 			"LOGNAME=" + account.Name, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
-		readOnly: siteToolReadOnly(words), stdout: out, stderr: out,
+		readOnly: siteToolReadOnly(words), stdout: out, stderr: out, form: site.form,
 	})
 	text := strings.TrimSpace(out.String())
 	var exit *siteToolExitError

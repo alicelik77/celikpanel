@@ -75,7 +75,13 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 		}
 		return nil, err
 	}
-	if siteToolNewForm(site.SiteID) {
+	// R3a fix round (L-S3, A-M6): the runner the operation decided when it
+	// began (carried by ctx from the WordPress entry points); never while the
+	// site is deleted.
+	if siteToolStepClosed(site.SiteID) {
+		return nil, &siteToolError{Outcome: siteToolNotStarted, Detail: "the site is being deleted"}
+	}
+	if siteToolFormOf(ctx, site.SiteID).newForm {
 		return wordpressRunInToolStep(ctx, wordpressToolSite{SiteID: site.SiteID, Username: site.Username, Home: filepath.Clean(account.HomeDir)}, dir, stdin, binary, args)
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
