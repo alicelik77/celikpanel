@@ -103,7 +103,14 @@ export type ProblemKind =
     | 'dbtools_port_site'
     | 'dbtools_port_other'
     | 'dbtools_port_unchecked'
-    | 'dbtools_firewall';
+    | 'dbtools_firewall'
+    | 'reach_not_installed'
+    | 'reach_missing'
+    | 'reach_not_loadable'
+    | 'reach_turned_off'
+    | 'reach_file_changed'
+    | 'reach_owner_file_broken'
+    | 'reach_entry_failed';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -180,7 +187,13 @@ const KINDS: readonly ProblemKind[] = [
     // Slice B1: the database tools' port 1924, held by the panel itself, a
     // Node.js site or another program, and CelikPanel's firewall for it.
     'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
+    // R4a: the reach table (what websites may reach on this server), with Try again.
+    'reach_not_installed', 'reach_missing', 'reach_not_loadable', 'reach_turned_off', 'reach_file_changed',
+    'reach_owner_file_broken', 'reach_entry_failed',
 ];
+// R4a: the administrator's Try again of the reach table's lines; the panel
+// answers when the step has run (up to a few minutes).
+const REACH_URL = '/api/v1/metrics/reach';
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -313,7 +326,7 @@ export interface Problem {
     value: number;
     since?: string;
     observed_at?: string;
-    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port'; to?: string };
+    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port' | 'retry_reach'; to?: string };
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
     /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
@@ -352,6 +365,7 @@ export function decodeProblems(raw: unknown): ProblemsReport {
             : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
             : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other' || p.kind === 'dbtools_port_unchecked'
             : p.action.kind === 'open_dbtools_port' ? p.kind === 'dbtools_firewall'
+            : p.action.kind === 'retry_reach' ? p.kind.startsWith('reach_') && p.kind !== 'reach_turned_off'
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')
@@ -587,6 +601,29 @@ export function ProblemsNow({
         }
     };
 
+    // R4a: Try again of the reach table's lines. The panel runs the step in
+    // the request (it waits for any other change on the server) and answers
+    // the table's state after it; the list reads itself again either way.
+    const retryReach = async (problem: Problem) => {
+        await followOperation({
+            progressTitle: t('pnow.reach.progress'),
+            action: async (report) => {
+                report.steps([{ id: 'reach', label: t('pnow.reach.step'), state: 'running', since: Date.now() }]);
+                const title = t(problemTitleKey(problem), problemVars(problem, t));
+                try {
+                    const response = await fetch(REACH_URL, { method: 'POST' });
+                    if (!response.ok) return { state: 'failed', title, reason: apiErrorText(await readApiError(response), t, 'err.REACH_NOT_RUN') };
+                    const answer = await response.json() as { state?: string; clear?: boolean };
+                    return answer.clear === true ? { state: 'done', message: t('pnow.reach.done') } : { state: 'blocked', title, reason: t('pnow.reach.still') };
+                } catch {
+                    return { state: 'unknown', reason: t('pnow.reach.unknown') };
+                } finally {
+                    void handle.retry();
+                }
+            },
+        });
+    };
+
     // alpha.149: Apply again for database users the limits did not reach. The
     // panel runs it apart from this page (202); this window follows it with
     // reads only, and a second press while it runs follows the same run.
@@ -753,6 +790,10 @@ export function ProblemsNow({
                                     ) : problem.action.kind === 'retry_dbtools_port' || problem.action.kind === 'open_dbtools_port' ? (
                                         <Button className="shrink-0 self-start" loading={starting === problem.key} disabled={starting !== null}
                                             onClick={() => void dbToolsPort(problem, problem.action.kind === 'retry_dbtools_port' ? 'listen' : 'firewall')} data-problem-dbtools-port="">
+                                            {t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                        </Button>
+                                    ) : problem.action.kind === 'retry_reach' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void retryReach(problem)} data-problem-retry-reach="">
                                             {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
                                     ) : problem.action.kind === 'apply_default' ? (

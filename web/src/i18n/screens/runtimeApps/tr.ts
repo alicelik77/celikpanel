@@ -384,6 +384,7 @@ export const trRuntimeAppsScreens: Record<RuntimeAppsScreenKey, string> = {
     'runtime.req.nested_too_deep': 'gereksinim dosyaları dört düzeyden daha derin ekleniyor.',
     'runtime.reason.build_files': 'Kurulumun girdi dosyaları sunucuya yazılamadı, bu yüzden hiçbir şey kurulmadı. Yeniden deneyin; tekrarlanırsa yönetici /run/celikpanel-rtbuild klasörünü denetler.',
     'runtime.reason.build_record': 'Sunucu kurulumu kayda geçiremedi, bu yüzden kurulum başlatılmadı. Yeniden deneyin; tekrarlanırsa yönetici sunucunun diskini denetler.',
+    'runtime.reason.reach_entry': 'CelikPanel bu programın bu sunucuda kendi portunda yanıt vermesini sağlayamadı; bu yüzden program başlatılmadı ve başka hiçbir şey değiştirilmedi. Yönetici nedenini İzleme’de görür; düzeltilince yeniden yayına alın.',
     'runtime.risk.pypi_packages': 'PyPI’dan kendi ortamına paket kurabilir',
     'runtime.risk.pypi_third_party': 'PyPI paketleri başkalarının kodudur. CelikPanel yalnız dosyanın PyPI’ın yayımladığı özetle eşleştiğini denetler, paketin ne yaptığını denetlemez.',
     'runtime.risk.interpreter_exec': 'Bir Python uygulaması sunucunun başka programlarını başlatabilir ve çalışırken kod üretebilir; neye ulaşabileceklerini yalnız korumalı alan sınırlar.',

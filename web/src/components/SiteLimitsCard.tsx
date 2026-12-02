@@ -364,6 +364,15 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
                     )}
                 </div>
             )}
+            {/* R4a: the server owner's own reach entries, read-only (CelikPanel never changes their file). */}
+            {view.reach && (view.reach.owner_ports.length > 0 || view.reach.owner_any.length > 0) && (
+                <div className="mt-3" data-site-limits-reach="">
+                    <h3 className="text-xs font-semibold text-fg">{t('slim.reach.title')}</h3>
+                    {view.reach.owner_ports.length > 0 && <p className="mt-1 text-sm text-fg-muted">{t('slim.reach.ownerPorts', { list: view.reach.owner_ports.join(', ') })}</p>}
+                    {view.reach.owner_any.length > 0 && <p className="mt-1 text-sm text-fg-muted">{t('slim.reach.ownerAny', { list: view.reach.owner_any.join(', ') })}</p>}
+                    {view.reach.owner_file && <p className="mt-1 text-xs text-fg-subtle">{t('slim.reach.file', { file: view.reach.owner_file })}</p>}
+                </div>
+            )}
             {view.busy && <p className="mt-2 text-sm text-fg-muted">{t('slim.move.busy')}</p>}
             {/* alpha.150 (D-048): while the panel moves sites by itself, one calm line; nothing to press. */}
             {(auto?.total ?? 0) > 0 && (
@@ -440,7 +449,7 @@ export async function moveSiteIntoLimits(domainId: number, view: SiteLimitsView,
         // CelikPanel's own; otherwise the card says sites cannot send through it.
         const mail = !p.mail ? '' : p.mail_submission === 'owner' ? t('slim.tasks.mailOwner')
             : p.mail_submission === 'absent' ? t('slim.tasks.mailAbsent')
-                : p.mail_submission === 'owner_file' ? t('slim.tasks.mailOwnerFile') : t('slim.tasks.mail');
+                : p.mail_submission === 'owner_file' ? t('slim.tasks.mailOwnerFile') : `${t('slim.tasks.mail')} ${t('reach.tasksMail')}`;
         return [n > 0 ? t('slim.tasks.rows', { n }) : t('slim.tasks.none'), n > 0 ? t('stasks.timers') : '', mail,
             privileged ? t('slim.tasks.privileged', { list: privileged }) : ''].filter(Boolean).join(' ');
     };

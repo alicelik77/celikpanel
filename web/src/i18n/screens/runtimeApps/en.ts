@@ -404,6 +404,7 @@ export const enRuntimeAppsScreens = {
     'runtime.req.nested_too_deep': 'requirements files are included more than four levels deep.',
     'runtime.reason.build_files': 'The build’s input files could not be written on the server, so nothing was built. Try again; if it repeats, the administrator checks /run/celikpanel-rtbuild.',
     'runtime.reason.build_record': 'The server could not record the build, so it was not started. Try again; if it repeats, the administrator checks the server’s disk.',
+    'runtime.reason.reach_entry': 'CelikPanel could not let this program answer on its own port on this server, so it was not started and nothing else was changed. The administrator sees why in Monitoring; once it is corrected, deploy again.',
     'runtime.risk.pypi_packages': 'Install packages from PyPI into its own environment',
     'runtime.risk.pypi_third_party': 'PyPI packages are other people’s code. CelikPanel checks only that a file matches PyPI’s published hash, not what the package does.',
     'runtime.risk.interpreter_exec': 'A Python app may start other programs of the server and generate code while it runs; only the sandbox limits what they can reach.',

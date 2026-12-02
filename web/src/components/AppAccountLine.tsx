@@ -96,7 +96,8 @@ export function AppAccountLine({ domainId }: { domainId: number }) {
 }
 
 // Where separation is shared today (D-038 §6), said plainly as a fact.
-export function IsolationFact({ kind }: { kind: 'tools' | 'mail' }) {
+// R4a: a cache server is closed to websites (the reach table).
+export function IsolationFact({ kind }: { kind: 'tools' | 'mail' | 'cache' }) {
     const { t } = useI18n();
-    return <p className="text-sm leading-6 text-fg-subtle" data-isolation-fact={kind}>{t(kind === 'tools' ? 'life.isolation.tools' : 'life.isolation.mail')}</p>;
+    return <p className="text-sm leading-6 text-fg-subtle" data-isolation-fact={kind}>{t(kind === 'tools' ? 'life.isolation.tools' : kind === 'cache' ? 'reach.cache' : 'life.isolation.mail')}</p>;
 }

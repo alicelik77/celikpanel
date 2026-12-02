@@ -57,7 +57,7 @@ function decodeView(raw: unknown): NodeSandboxView {
 }
 
 const WHY = new Set(['not_running', 'not_listening', 'listens_elsewhere', 'port_taken', 'property_mismatch', 'unit_edited',
-    'shared_account', 'app_folder_not_real', 'app_folder_not_owned', 'agent_unreachable']);
+    'shared_account', 'app_folder_not_real', 'app_folder_not_owned', 'agent_unreachable', 'reach_entry']);
 
 // A request identity for one press: kept after a lost answer, so a second
 // press answers the first instead of starting again (D-029).
