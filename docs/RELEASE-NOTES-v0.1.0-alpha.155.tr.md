@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.155.md)
 
+> **Yayımlandı**, 2 Aralık 2026 (UTC): sürüm commit'i `1eddcbeeb`, GitHub ön sürümü 16:29:34Z, indirme portalı yaklaşık 16:33Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: açık bir veritabanı aracı penceresi artık panel
 girişini panelin boşta kalma ayarından uzun süre açık tutmaz.** Yalnız
 kişinin aracın penceresindeki kendi tıklamaları, tuşları, kaydırmaları ve
