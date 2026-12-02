@@ -843,6 +843,28 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "dbtools_firewall":
 		return "CelikPanel's firewall does not let port 1924 in yet, so the database tools cannot be reached from outside. Press Open the port in Monitoring.",
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
+	// R4a (site_reach.go): what websites may reach on this server.
+	case "reach_not_installed":
+		return fmt.Sprintf("Websites on this server are not yet limited in what they may reach here: CelikPanel could not put its reach table in place (%s). Websites keep working. Press Try again in Monitoring; if it fails again, the agent's journal says why (sudo journalctl -u celikpanel-agent | grep 'site reach').", subject),
+			fmt.Sprintf("Bu sunucudaki web sitelerinin burada nelere ulaşabileceği henüz sınırlanmadı: CelikPanel erişim tablosunu yerine koyamadı (%s). Siteler çalışmaya devam ediyor. İzleme'de Tekrar dene'ye basın; yine olmazsa nedenini ajanın günlüğü söyler (sudo journalctl -u celikpanel-agent | grep 'site reach').", subject)
+	case "reach_missing":
+		return "The reach table is not loaded on this server now (someone ran nft flush ruleset, or it was not loaded at boot), so websites can reach this server's other services, such as Redis and the mail signing service. Websites keep working. The server owner runs sudo systemctl restart celikpanel-reach.service, or presses Try again in Monitoring.",
+			"Erişim tablosu şu anda bu sunucuda yüklü değil (biri nft flush ruleset çalıştırdı ya da açılışta yüklenmedi); bu yüzden web siteleri bu sunucunun Redis ve posta imzalama hizmeti gibi diğer hizmetlerine ulaşabiliyor. Siteler çalışmaya devam ediyor. Sunucu sahibi sudo systemctl restart celikpanel-reach.service komutunu çalıştırır ya da İzleme'de Tekrar dene'ye basar."
+	case "reach_not_loadable":
+		return fmt.Sprintf("nft refuses the reach table %s: %s. Websites keep working, but while it is not loaded they can reach this server's other services. The server owner checks the file (sudo nft -c -f %s shows the line); if it was changed on this server, they put CelikPanel's text back, then press Try again in Monitoring.", name, subject, name),
+			fmt.Sprintf("nft erişim tablosunu (%s) kabul etmiyor: %s. Siteler çalışmaya devam ediyor, ama tablo yüklü değilken bu sunucunun diğer hizmetlerine ulaşabiliyorlar. Sunucu sahibi dosyayı denetler (sudo nft -c -f %s satırı gösterir); dosya bu sunucuda değiştirildiyse CelikPanel'in metnini geri koyar, sonra İzleme'de Tekrar dene'ye basar.", name, subject, name)
+	case "reach_turned_off":
+		return "The server owner turned off celikpanel-reach.service, so websites on this server are not limited in what they may reach here and their programs can answer on any port. CelikPanel leaves it off. To turn it on again: sudo systemctl enable --now celikpanel-reach.service.",
+			"Sunucu sahibi celikpanel-reach.service hizmetini kapattı; bu yüzden bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlı değil ve programları her portta yanıt verebilir. CelikPanel onu kapalı bırakır. Yeniden açmak için: sudo systemctl enable --now celikpanel-reach.service."
+	case "reach_file_changed":
+		return fmt.Sprintf("CelikPanel's reach table file %s was changed on this server. CelikPanel keeps it and loads it as it is, so a new website program whose port is not in it does not start. The server owner either puts CelikPanel's text back (it is in %s) or adds the port to the file, then presses Try again in Monitoring.", subject, name),
+			fmt.Sprintf("CelikPanel'in erişim tablosu dosyası (%s) bu sunucuda değiştirildi. CelikPanel onu korur ve olduğu gibi yükler; bu yüzden portu dosyada olmayan yeni bir site programı başlamaz. Sunucu sahibi ya CelikPanel'in metnini geri koyar (%s dosyasında) ya da portu dosyaya ekler, sonra İzleme'de Tekrar dene'ye basar.", subject, name)
+	case "reach_owner_file_broken":
+		return fmt.Sprintf("Your additions in %s are not loaded: nft says %s. CelikPanel's table stays in force without them, so what that file allows websites is refused now. Correct the file and run sudo nft -f %s, or press Try again in Monitoring after correcting it.", subject, item.name, subject),
+			fmt.Sprintf("%s dosyasındaki eklemeleriniz yüklenmedi: nft %s diyor. CelikPanel'in tablosu onlarsız yürürlükte kalır; bu yüzden o dosyanın sitelere izin verdiği şeyler şu anda reddediliyor. Dosyayı düzeltip sudo nft -f %s komutunu çalıştırın ya da düzelttikten sonra İzleme'de Tekrar dene'ye basın.", subject, item.name, subject)
+	case "reach_entry_failed":
+		return fmt.Sprintf("The site %s is not in the reach table: its system account could not be checked. Its programs and PHP can still reach this server's other services. Open the site to see what is wrong with its account, then press Try again in Monitoring.", subject),
+			fmt.Sprintf("%s sitesi erişim tablosunda değil: sistem hesabı denetlenemedi. Programları ve PHP'si bu sunucunun diğer hizmetlerine hâlâ ulaşabiliyor. Hesabındaki sorunu görmek için siteyi açın, sonra İzleme'de Tekrar dene'ye basın.", subject)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

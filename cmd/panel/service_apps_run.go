@@ -317,6 +317,9 @@ func (p *Panel) runServiceAppUninstall(ctx context.Context, native serviceAppNat
 	if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM service_app_installs WHERE id = ?`, in.ID); err != nil {
 		return err
 	}
+	// R4a: the app is gone; its two ports leave the reach table at the next
+	// sync (site_reach.go).
+	markReachChanged()
 	return p.succeedServiceAppOperation(ctx, op.ID, message)
 }
 

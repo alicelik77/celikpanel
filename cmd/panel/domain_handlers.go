@@ -1125,6 +1125,9 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				p.recordDomainDeletionStageFailure(ctx, domainID, domain.Name, domainDeletionStageSite, err, false))
 			return
 		}
+		// R4a: the Agent took the account out of the reach table; the next
+		// sync follows the records (site_reach.go).
+		markReachChanged()
 		// S4 R2a: a limits file of the site the server owner had changed is
 		// moved aside, not removed; the audit log names where it is.
 		if len(agentResp.SliceFilesAside) > 0 {

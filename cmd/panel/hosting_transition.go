@@ -588,6 +588,12 @@ func (p *Panel) compareAndSwapHostingState(
 	if affected != 1 {
 		return errHostingConcurrentChange
 	}
+	// R4a: a Node.js site's port given, changed or freed: the reach table
+	// follows at the next sync (the Agent added the new port before the
+	// program started; site_reach.go).
+	if from.AppPort != to.AppPort || from.ProjectType != to.ProjectType {
+		markReachChanged()
+	}
 	return nil
 }
 

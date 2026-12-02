@@ -189,6 +189,8 @@ func reconcileInstalledDBServers(
 		}
 		if affected == 1 {
 			claimed = append(claimed, typeName)
+			// R4a: a database port recorded (site_reach.go).
+			markReachChanged()
 		}
 		if affected == 0 {
 			var registered bool

@@ -94,6 +94,10 @@ type siteLifecycleOps struct {
 	// masked (a new account's written, a deleted account's removed;
 	// side_doors_user_manager.go). Nil skips it.
 	syncUserManagers func() error
+	// R4a: the site's account in the reach table (site_reach.go): put in
+	// after it is made, taken out with its ports after it is deleted. Nil
+	// skips it.
+	reachAccount func(username string, remove bool) error
 	// S4 R2a second fix round (review B4): an earlier installation's slice
 	// file and drop-in folder of the new site's id, moved aside together
 	// before anything of the new site exists. Nil skips it.
@@ -147,6 +151,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		createSiteTasks:   createSiteTasks,
 		removeSiteTasks:   removeSiteTasks,
 		syncUserManagers:  syncSiteUserManagers,
+		reachAccount:      reachSiteAccount,
 		applyLayout:       applyHostingLayout,
 		applyVhost:        a.nginxGen.ApplyVhost,
 		applySiteVhost:    a.nginxGen.ApplyManagedVhost,
@@ -682,6 +687,13 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 			log.Printf("CreateSite %s: %v", req.Domain, err)
 		}
 	}
+	// R4a: the new account is in the reach table from its first moment; a
+	// failure is logged and the step after the next Panel start puts it in.
+	if ops.reachAccount != nil {
+		if err := ops.reachAccount(req.Username, false); err != nil {
+			log.Printf("CreateSite %s: the reach table: %v", req.Domain, err)
+		}
+	}
 	return nil
 }
 
@@ -861,6 +873,13 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	if ops.syncUserManagers != nil {
 		if err := ops.syncUserManagers(); err != nil {
 			log.Printf("DeleteSite %s: %v", req.Domain, err)
+		}
+	}
+	// R4a: the deleted account and its ports leave the reach table (a port
+	// a process of it still listens on stays until the next step).
+	if ops.reachAccount != nil {
+		if err := ops.reachAccount(username, true); err != nil {
+			log.Printf("DeleteSite %s: the reach table: %v", req.Domain, err)
 		}
 	}
 

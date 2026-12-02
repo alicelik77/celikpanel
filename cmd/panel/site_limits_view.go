@@ -549,6 +549,9 @@ type siteLimitsView struct {
 	// the panel moves sites into their limits by itself, and the one move
 	// action the card still offers (site_auto_move.go).
 	AutoMove *siteAutoMoveView `json:"auto_move,omitempty"`
+	// Reach (R4a, administrator only): what the server owner allows this
+	// site's account on this server beyond CelikPanel's list (site_reach.go).
+	Reach *siteReachView `json:"reach,omitempty"`
 }
 
 func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -667,6 +670,11 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 			kept := status.MoveInterrupted != nil && status.MoveInterrupted.Kept
 			view.AutoMove = p.siteAutoMoveViewOf(ctx, site.SiteID, view.NeedsMove > 0 || tasksOutside, kept)
 		}
+	}
+	// R4a (administrator only): the server owner's own reach entries for this
+	// site, read-only (site_reach.go).
+	if admin {
+		view.Reach = siteReachCard(site.Domain)
 	}
 	// A reader's reading keeps the administrator's Problems now line current
 	// (written only when the list changed).

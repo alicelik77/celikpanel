@@ -438,5 +438,8 @@ func (p *Panel) runRuntimeAppRemove(ctx context.Context, native runtimeAppNative
 	if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM runtime_apps WHERE id = ?`, a.ID); err != nil {
 		return err
 	}
+	// R4a: the program is gone; its port leaves the reach table at the next
+	// sync (site_reach.go).
+	markReachChanged()
 	return p.succeedRuntimeAppOperation(ctx, op.ID, message)
 }
