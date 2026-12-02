@@ -475,7 +475,10 @@ release wrote has no helper line and stays out.
 **Not covered:** port 2525 and other ports a mail provider may offer, mail sent
 through HTTP mail APIs, and a program's own outbound traffic in general (ports
 465 and 587 at other servers are allowed on purpose, above). A program's outbound traffic is also not
-counted against the subscription's traffic.
+counted against the subscription's traffic. The table sees a connection's destination after the
+owner's own NAT rules (their output NAT runs before it): an owner's redirect of port 25 to another
+port, or of outside traffic to a local listener on another port, is judged by where it lands, so it
+is outside what the rule can see.
 
 ## 4. Native files and owner independence (D-022, D-031)
 

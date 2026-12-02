@@ -372,6 +372,10 @@ taşımadığı için dışarıda kalır.
 **Kapsam dışı:** 2525 numaralı port ve bir posta sağlayıcısının sunabileceği başka portlar, web
 posta API'leri üzerinden gönderilen e-posta ve programın kendi genel dış trafiği (başka
 sunuculardaki 465 ve 587 numaralı portlara yukarıda anlatıldığı gibi bilerek izin verilir). Programın dış trafiği aboneliğin trafiğine de sayılmaz.
+Tablo bir bağlantının hedefini sahibin kendi NAT kurallarından sonra görür (onların çıkış NAT'ı
+ondan önce çalışır): sahibin 25 numaralı portu başka bir porta ya da dışarıya giden trafiği başka
+bir porttaki yerel bir dinleyiciye yönlendirmesi, vardığı yere göre değerlendirilir; bu yüzden
+kuralın görebildiğinin dışındadır.
 
 ## 4. Yerel dosyalar ve sahibin bağımsızlığı (D-022, D-031)
 
