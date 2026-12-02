@@ -68,3 +68,68 @@ func TestReachEveryProgramStartWritesItsEntry(t *testing.T) {
 		t.Fatalf("the start paths were not found: %v", found)
 	}
 }
+
+// reachFuncBodies prints every function body of the named files.
+func reachFuncBodies(t *testing.T, names ...string) map[string]string {
+	t.Helper()
+	fset := token.NewFileSet()
+	out := map[string]string{}
+	for _, name := range names {
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			var b strings.Builder
+			if err := printer.Fprint(&b, fset, fn.Body); err != nil {
+				t.Fatal(err)
+			}
+			out[fn.Name.Name] = b.String()
+		}
+	}
+	return out
+}
+
+// TestReachWritersTakeTheLock (review L-M2, L-M5): every function that
+// writes the reach record takes the lock the boot unit's nft steps share
+// (reachNoteRefused is called with it held, by reachEnsurePortsOnHost).
+func TestReachWritersTakeTheLock(t *testing.T) {
+	bodies := reachFuncBodies(t, "site_reach.go")
+	writers := 0
+	for name, body := range bodies {
+		if !strings.Contains(body, "saveReachModel(") || name == "reachNoteRefused" {
+			continue
+		}
+		writers++
+		if !strings.Contains(body, "reachLock()") {
+			t.Errorf("%s writes the reach record without the lock", name)
+		}
+	}
+	if !strings.Contains(bodies["readReachState"], "reachLock()") {
+		t.Error("the read is not stamped inside the lock")
+	}
+	if writers < 5 {
+		t.Fatalf("the writers were not found (%d)", writers)
+	}
+}
+
+// TestReachStoppedUnitsAreWrittenAnyway (review L-S5): a program written to
+// stay stopped is never refused for its entry; the failure is kept.
+func TestReachStoppedUnitsAreWrittenAnyway(t *testing.T) {
+	bodies := reachFuncBodies(t, "app_rpc.go", "service_apps.go")
+	for name, want := range map[string][2]string{
+		"ApplyAppUnit":         {"if req.KeepStopped || req.NoStart {", "reachEnsureRunAsStopped("},
+		"ServiceAppActivateV1": {"if req.KeepStopped {", "reachMarkStopped("},
+	} {
+		// The first such branch of the function is the reach entry's.
+		body := bodies[name]
+		at := strings.Index(body, want[0])
+		if at < 0 || !strings.Contains(body[at:min(len(body), at+400)], want[1]) {
+			t.Errorf("%s refuses a unit that stays stopped for its reach entry", name)
+		}
+	}
+}

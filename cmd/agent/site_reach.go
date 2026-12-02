@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,10 +50,21 @@ import (
 // (checked with nft -c before it replaces the earlier one), then the loaded
 // table by "add element" lines in one transaction (adding what is there
 // already is no error) - the whole table is not loaded again. Entries are
-// taken away by loading the whole file again (also one transaction), and
-// never while a listener of that account holds that port: a running program
-// never loses its entry, whatever order the steps run in.
+// taken away by loading the whole file again (also one transaction).
 //
+// Fix round (the two reviews):
+//   - The panel's records decide who owns a port (A-B2): giving port P to
+//     an account takes every other account's P out in the same write; a
+//     port no record names is kept only within reachRecentKeep of the start
+//     path that added it, whatever listens there; a port another account's
+//     listener holds is refused (A-S6) and skipped by the allocators.
+//   - "Loaded" and "turned off for the next boot" are two facts (L-B1):
+//     whenever the table is loaded, every start path and sync adds its
+//     entries to it, whatever the record or the unit say.
+//   - The boot unit's nft steps and the Agent's write-and-load share one
+//     lock, reachLockPath (L-M2).
+//
+// Interruption points, with the lock held for each write-and-load:
 // Interruption points (what is on disk, what is loaded, what follows):
 //  1. before the record is written: nothing changed; the start fails or the
 //     step runs again at the next Panel start.
@@ -75,12 +87,27 @@ var (
 )
 
 // reachModel is the Agent's record.
+//
+// Fix round fields (an earlier build of this branch's record, which exists
+// only in labs, has none of them: they read as absent - false, nil - with no
+// migration; its "installed" record then counts as an installation whose
+// unit CelikPanel has not enabled yet, which the next step finishes):
+// enabled_once (review L-S1) and last_refused (review L-S7).
 type reachModel struct {
 	// Installed: the step put the table on this server (until then a start
-	// path only records its entry: there is no table to add it to).
-	Installed     bool             `json:"installed"`
+	// path only records its entry and adds it to a table that is loaded).
+	Installed bool `json:"installed"`
+	// EnabledOnce: CelikPanel enabled the boot unit once (written only after
+	// "systemctl enable" succeeded). Before that a disabled or missing unit
+	// is an unfinished installation the next step finishes; after it, it is
+	// the server owner's "off" (review L-S1, L-S2).
+	EnabledOnce   bool             `json:"enabled_once,omitempty"`
 	Sites         []reachModelSite `json:"sites"`
 	DatabasePorts []int            `json:"database_ports"`
+	// LastRefused is the last program start refused because its entry could
+	// not be written (review L-S7); it goes when a later write for that site
+	// succeeds.
+	LastRefused *transport.ReachRefusedStart `json:"last_refused,omitempty"`
 }
 
 type reachModelSite struct {
@@ -242,10 +269,84 @@ var reachNFT = func(stdin string, args ...string) ([]byte, error) {
 // reachSupported: this server has the nft program.
 var reachSupported = func() bool { return sandboxRunner.Exists(sitesandbox.NFT) }
 
+// reachNoTable: nft's answer when the table (or one of its objects) is not
+// in the kernel ("No such file or directory", both supported versions).
+func reachNoTable(output string) bool {
+	return strings.Contains(output, "No such file or directory")
+}
+
 // reachLoaded reads whether the table with its rules is loaded (read-only).
-var reachLoaded = func() bool {
+// Only nft's "no such table" answer is "not loaded"; any other error is a
+// failure with its reason (review L-M1).
+var reachLoaded = func() (bool, error) {
 	out, err := reachNFT("", "list", "chain", "inet", sitesandbox.ReachTable, "output")
-	return err == nil && strings.Contains(string(out), "@"+sitesandbox.ReachSiteSet)
+	if err != nil {
+		if reachNoTable(string(out)) {
+			return false, nil
+		}
+		return false, fmt.Errorf("nft could not read the reach table: %s", reachFirstLine(out, err))
+	}
+	return strings.Contains(string(out), "@"+sitesandbox.ReachSiteSet), nil
+}
+
+func reachFirstLine(out []byte, err error) string {
+	if line := sitesandbox.NFTFirstLine(string(out)); line != "" {
+		return line
+	}
+	return err.Error()
+}
+
+// reachApplyLoaded applies element lines to the LOADED table in one nft
+// transaction (adding what is there already is no error). The add is
+// attempted whatever any record says (review L-B1, L-S6): a table that is
+// not in the kernel answers "no such table", which is no failure - the
+// file holds the entries for the next load; any other answer is a failure
+// with nft's reason (review L-M1).
+func reachApplyLoaded(delta string) error {
+	if delta == "" {
+		return nil
+	}
+	out, err := reachNFT(delta, "-f", "-")
+	if err == nil {
+		return nil
+	}
+	if reachNoTable(string(out)) {
+		return nil
+	}
+	return fmt.Errorf("nft could not change the loaded reach table: %s", reachFirstLine(out, err))
+}
+
+// reachApplyOnce is the activation of a write that adds element lines: it
+// runs once. When it fails the file is put back and its activation is called
+// again to put the earlier state back; for element lines that second call
+// must do nothing (nft -f is atomic: the refused lines changed nothing), or
+// it would add the entries the write was refused for.
+func reachApplyOnce(delta string) func(string) error {
+	done := false
+	return func(string) error {
+		if done {
+			return nil
+		}
+		done = true
+		return reachApplyLoaded(delta)
+	}
+}
+
+// reachLockPath is the lock the boot unit's two nft steps and the Agent's
+// write-and-load share (review L-M2), so the unit never loads a file the
+// Agent replaced a moment later over the entry the Agent just added.
+var reachLockPath = sitesandbox.ReachLockFile
+
+// reachLock takes the Agent's own lock and the shared file lock; the
+// returned function releases both. A lock file that cannot be opened is
+// said in the journal and the work goes on (the Agent's own lock holds).
+func reachLock() func() {
+	reachMu.Lock()
+	release := reachFileLock(reachLockPath)
+	return func() {
+		release()
+		reachMu.Unlock()
+	}
 }
 
 // reachListeners are the (uid, port) pairs of the TCP sockets that listen on
@@ -430,15 +531,16 @@ func reachEnsureOwnerFile() error {
 	return f.Close()
 }
 
-// reachEnsureUnit writes the boot unit and enables it when it was written
-// (an owner's later "systemctl disable" is the owner's choice: kept).
-func reachEnsureUnit() error {
-	path := ""
+// reachEnsureUnit writes the boot unit (a new text of a later release too)
+// and, until CelikPanel enabled it once, enables it; model.EnabledOnce is
+// set only after "systemctl enable" succeeded (review L-S1). It is called
+// only when the owner has not turned the table off (reachOffReason).
+func reachEnsureUnit(model *reachModel) error {
 	f, err := reachUnitFile("")
 	if err != nil {
 		return err
 	}
-	path = f.Path
+	path := f.Path
 	f.RecordedSHA256 = readSandboxLedger()[path].RenderSHA256
 	result, err := services.ApplyManagedSiteFile(f, nil, nil)
 	if err != nil {
@@ -452,25 +554,48 @@ func reachEnsureUnit() error {
 		if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 			return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 		}
-		if out, err := appUnitSystemctl(systemctlArgs("enable", sitesandbox.ReachUnit)...); err != nil {
-			return fmt.Errorf("systemctl enable %s: %v: %s", sitesandbox.ReachUnit, err, strings.TrimSpace(string(out)))
-		}
 	case transport.SiteFileOutcomeUnchanged, transport.SiteFileOutcomeKept:
 	default:
 		return fmt.Errorf("%s could not be written (%s %s): %s", path, result.Outcome, result.Reason, result.Detail)
 	}
+	if !model.EnabledOnce {
+		if out, err := appUnitSystemctl(systemctlArgs("enable", sitesandbox.ReachUnit)...); err != nil {
+			return fmt.Errorf("systemctl enable %s: %v: %s", sitesandbox.ReachUnit, err, strings.TrimSpace(string(out)))
+		}
+		model.EnabledOnce = true
+	}
 	return nil
 }
 
-// reachTurnedOff: the table was put in place and the server's owner turned
-// its boot unit off since (systemctl disable): CelikPanel does not load it.
-func reachTurnedOff(model reachModel) bool {
-	if !model.Installed {
+// reachUnitPresent: the boot unit's file is on this server (a test reads
+// the test folder through reachUnitFile).
+func reachUnitPresent() bool {
+	f, err := reachUnitFile("")
+	if err != nil {
 		return false
 	}
+	_, err = os.Lstat(f.Path)
+	return err == nil
+}
+
+// reachOffReason is how the server's owner turned the table off for the
+// next boot: "" when not. Only after CelikPanel enabled the unit once
+// (review L-S1): before that a disabled or missing unit is an unfinished
+// installation. After it, a unit file that is gone is the owner's "off"
+// too (review L-S2): nothing is recreated without the administrator's press.
+func reachOffReason(model reachModel) string {
+	if !model.Installed || !model.EnabledOnce {
+		return ""
+	}
+	if !reachUnitPresent() {
+		return transport.ReachOffUnitRemoved
+	}
 	out, _ := appUnitSystemctl(systemctlArgs("is-enabled", sitesandbox.ReachUnit)...)
-	state := strings.TrimSpace(string(out))
-	return state == "disabled" || state == "masked"
+	switch strings.TrimSpace(string(out)) {
+	case "disabled", "masked", "masked-runtime":
+		return transport.ReachOffDisabled
+	}
+	return ""
 }
 
 // reachAccount is a site's account as a start path knows it.
@@ -490,11 +615,29 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	if account.UID < sitesandbox.ReachMinUID || account.Name == "" {
 		return fmt.Errorf("the site's account %q (uid %d) cannot be put in the reach table", account.Name, account.UID)
 	}
-	reachMu.Lock()
-	defer reachMu.Unlock()
+	ports = uniqueSortedPorts(ports)
+	unlock := reachLock()
+	defer unlock()
 	model, err := loadReachModel()
 	if err != nil {
 		return err
+	}
+	refuse := func(cause string, err error) error {
+		reachNoteRefused(&model, account, ports, cause, err)
+		return err
+	}
+	// A port another account's program listens on is not given (review
+	// A-S6): who acts is the site's owner (another port) or the
+	// administrator (free it).
+	if reachSupported() {
+		listeners := reachListeners()
+		for _, p := range ports {
+			for pair := range listeners {
+				if pair[1] == p && pair[0] != account.UID {
+					return refuse(transport.ReachCausePortHeld, errReachPortHeld{port: p, holder: reachHolderKind(pair[0], model)})
+				}
+			}
+		}
 	}
 	site := model.site(account.Name)
 	if site == nil {
@@ -503,71 +646,212 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	}
 	if site.UID != account.UID {
 		// The account was made again with another uid: the record follows.
-		site.UID, site.Ports = account.UID, nil
+		site.UID, site.Ports, site.AddedAt = account.UID, nil, nil
 	}
 	site.Ports = uniqueSortedPorts(append(site.Ports, ports...))
 	if site.AddedAt == nil {
 		site.AddedAt = map[string]string{}
 	}
-	for _, p := range uniqueSortedPorts(ports) {
+	for _, p := range ports {
 		site.AddedAt[strconv.Itoa(p)] = reachClock().UTC().Format(time.RFC3339)
 	}
-	if err := saveReachModel(model); err != nil {
-		return fmt.Errorf("the reach table's record could not be written: %v", err)
-	}
-	if !model.Installed || !reachSupported() {
-		return nil
-	}
-	if reachTurnedOff(model) {
-		reachWriteWhileOff(model)
-		return nil
-	}
+	// One port, one account in a write (review A-B2 point 2): every other
+	// account's entry for these ports leaves in the same transaction.
 	delta := sitesandbox.ReachElementLines(sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: account.UID, Ports: ports}}})
-	addLoaded := func(string) error {
-		// Not loaded (flushed, or the boot unit did not run): the file has
-		// the entry and is what the guard, the boot unit or the step loads.
-		if delta == "" || !reachLoaded() {
-			return nil
-		}
-		if out, err := reachNFT(delta, "-f", "-"); err != nil {
-			return fmt.Errorf("nft could not add the port to the loaded table: %s", sitesandbox.NFTFirstLine(string(out)))
-		}
+	delta += reachTakeFromOthers(&model, account.Name, ports)
+	if err := saveReachModel(model); err != nil {
+		return refuse(transport.ReachCauseRecord, fmt.Errorf("the reach table's record could not be written: %v", err))
+	}
+	if !reachSupported() {
 		return nil
 	}
-	err = reachWriteFile(model, addLoaded)
-	var kept errReachFileKept
-	if errors.As(err, &kept) && reachFileHolds(kept.path, account.UID, ports) {
-		// The owner's version of the file already holds every entry: it
-		// stays as it is, the loaded table gets them now.
-		return addLoaded("")
+	apply := reachApplyOnce(delta)
+	switch {
+	case !model.Installed:
+		// Not installed by the step yet: a table that is loaded anyway (a
+		// step cut between its load and its record) gets the entry
+		// (review L-B1, L-S6).
+		err = apply("")
+	case reachOffReason(model) != "":
+		// Turned off for the next boot: the file keeps up; a table that is
+		// still loaded gets the entry (review L-B1).
+		reachWriteWhileOff(model)
+		err = apply("")
+	default:
+		err = reachWriteFile(model, apply)
+		var kept errReachFileKept
+		if errors.As(err, &kept) {
+			switch {
+			case len(ports) == 0:
+				// Membership only narrows a site: the loaded table gets it
+				// whatever the owner's version of the file says (A-S1).
+				err = apply("")
+			case reachFileHolds(kept.path, account.UID, ports):
+				// The owner's version already holds every entry.
+				err = apply("")
+			default:
+				return refuse(transport.ReachCauseKeptFile, err)
+			}
+		}
 	}
-	return err
+	if err != nil {
+		cause := transport.ReachCauseSet
+		if !strings.Contains(err.Error(), "nft could not change the loaded reach table") {
+			cause = transport.ReachCauseRecord
+		}
+		return refuse(cause, err)
+	}
+	if model.LastRefused != nil && model.LastRefused.Account == account.Name {
+		model.LastRefused = nil
+		if err := saveReachModel(model); err != nil {
+			log.Printf("site reach: clear the last refused start: %v", err)
+		}
+	}
+	return nil
+}
+
+// errReachPortHeld: another account's program listens on the port.
+type errReachPortHeld struct {
+	port   int
+	holder string
+}
+
+func (e errReachPortHeld) Error() string {
+	return fmt.Sprintf("port %d is in use by %s on this server, so it was not given to this program; the site's owner chooses another port, or the administrator frees that one", e.port, e.holder)
+}
+
+// reachHolderKind names the KIND of account that holds a port, never
+// another customer's name (the words may reach a customer).
+func reachHolderKind(uid int, model reachModel) string {
+	switch {
+	case uid == 0:
+		return "the system administrator's account (root)"
+	case uid < sitesandbox.ReachMinUID:
+		return "a system service"
+	}
+	for _, s := range model.Sites {
+		if s.UID == uid {
+			return "another website's program"
+		}
+	}
+	return "another account's program"
+}
+
+// reachTakeFromOthers takes ports out of every other account's entries in
+// the record and returns the element lines that take them out of the
+// loaded table in the same transaction ("add" before "delete": deleting an
+// element that is not loaded would refuse the whole transaction).
+func reachTakeFromOthers(model *reachModel, account string, ports []int) string {
+	give := map[int]bool{}
+	for _, p := range ports {
+		give[p] = true
+	}
+	t := "inet " + sitesandbox.ReachTable + " " + sitesandbox.ReachOwnSet
+	var b strings.Builder
+	for i := range model.Sites {
+		s := &model.Sites[i]
+		if s.Account == account {
+			continue
+		}
+		kept := []int{}
+		for _, p := range s.Ports {
+			if give[p] && s.UID >= sitesandbox.ReachMinUID {
+				el := strconv.Itoa(s.UID) + " . " + strconv.Itoa(p)
+				b.WriteString("add element " + t + " { " + el + " }\ndelete element " + t + " { " + el + " }\n")
+				delete(s.AddedAt, strconv.Itoa(p))
+				continue
+			}
+			kept = append(kept, p)
+		}
+		s.Ports = kept
+	}
+	return b.String()
+}
+
+// reachNoteRefused keeps the last refused start in the record (review
+// L-S7); the panel shows it to the administrator until a later write for
+// that site succeeds.
+func reachNoteRefused(model *reachModel, account reachAccount, ports []int, cause string, err error) {
+	model.LastRefused = &transport.ReachRefusedStart{Account: account.Name, UID: account.UID, Ports: ports, Cause: cause,
+		Detail: sitesandbox.NFTFirstLine(err.Error()), At: reachClock().UTC().Format(time.RFC3339)}
+	if err := saveReachModel(*model); err != nil {
+		log.Printf("site reach: keep the refused start: %v", err)
+	}
+}
+
+// reachMarkStopped: the program whose entry failed was to stay stopped,
+// and its unit was written anyway (review L-S5).
+func reachMarkStopped(account string) {
+	unlock := reachLock()
+	defer unlock()
+	model, err := loadReachModel()
+	if err != nil || model.LastRefused == nil || model.LastRefused.Account != account {
+		return
+	}
+	model.LastRefused.Stopped = true
+	if err := saveReachModel(model); err != nil {
+		log.Printf("site reach: keep the refused start: %v", err)
+	}
+}
+
+// reachEnsureRunAsStopped is reachEnsureRunAs for a unit that is written to
+// stay stopped (KeepStopped, NoStart; the security emergency's put-back):
+// the entry is attempted, its failure is kept for the administrator's line
+// and never refuses the write (review L-S5).
+func reachEnsureRunAsStopped(name string, ports ...int) {
+	if err := reachEnsureRunAs(name, ports...); err != nil {
+		log.Printf("site reach: %s: the entry of a program that stays stopped was not written: %v", name, err)
+		reachMarkStopped(name)
+	}
 }
 
 // reachWriteWhileOff keeps the file current while the server's owner has
 // turned the table off, without loading it: the table they turn on again
-// (systemctl enable --now) then holds every port given meanwhile, so no
-// program is refused for an entry that was not written. A failure only goes
-// to the journal: nothing is limited while the table is off.
+// then holds every port given meanwhile, so no program is refused for an
+// entry that was not written. A failure only goes to the journal.
 func reachWriteWhileOff(model reachModel) {
 	if err := reachWriteFile(model, nil); err != nil {
 		log.Printf("site reach: the table is turned off; its file was not brought up to date: %v", err)
 	}
 }
 
-// reachFileHolds: the file names every "uid . port" entry (the owner's kept
-// version of CelikPanel's file).
-func reachFileHolds(path string, uid int, ports []int) bool {
+var reachElementLineRE = regexp.MustCompile(`^\s*add element inet ` + sitesandbox.ReachTable + ` ([a-z_0-9]+) \{ ([^}]*) \}\s*$`)
+
+// reachFileElements reads the "add element" lines of a reach file exactly
+// (review L-M3): set name -> its elements as written ("1012", "1012 . 3001",
+// "5432"). Elements written another way (inside a set's declaration) are
+// not read: a file the owner rewrote so is then said not to hold them, and
+// the start is refused with that reason rather than guessed.
+func reachFileElements(path string) (map[string]map[string]bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		m := reachElementLineRE.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if out[m[1]] == nil {
+			out[m[1]] = map[string]bool{}
+		}
+		for _, el := range strings.Split(m[2], ",") {
+			out[m[1]][strings.Join(strings.Fields(el), " ")] = true
+		}
+	}
+	return out, nil
+}
+
+// reachFileHolds: the file names the account in site_uids and every
+// "uid . port" entry in own_ports, exactly (the owner's kept version).
+func reachFileHolds(path string, uid int, ports []int) bool {
+	els, err := reachFileElements(path)
+	if err != nil || !els[sitesandbox.ReachSiteSet][strconv.Itoa(uid)] {
 		return false
 	}
-	text := string(raw)
-	if len(ports) == 0 {
-		return strings.Contains(text, strconv.Itoa(uid))
-	}
 	for _, p := range ports {
-		if !strings.Contains(text, strconv.Itoa(uid)+" . "+strconv.Itoa(p)) {
+		if !els[sitesandbox.ReachOwnSet][strconv.Itoa(uid)+" . "+strconv.Itoa(p)] {
 			return false
 		}
 	}
@@ -582,8 +866,8 @@ func reachFileHolds(path string, uid int, ports []int) bool {
 var reachAddDatabasePorts = reachAddDatabasePortsOnHost
 
 func reachAddDatabasePortsOnHost(ports ...int) error {
-	reachMu.Lock()
-	defer reachMu.Unlock()
+	unlock := reachLock()
+	defer unlock()
 	model, err := loadReachModel()
 	if err != nil {
 		return err
@@ -592,15 +876,8 @@ func reachAddDatabasePortsOnHost(ports ...int) error {
 	if err := saveReachModel(model); err != nil {
 		return fmt.Errorf("the reach table's record could not be written: %v", err)
 	}
-	if !model.Installed || !reachSupported() {
-		return nil
-	}
-	if reachTurnedOff(model) {
-		reachWriteWhileOff(model)
-		return nil
-	}
 	valid := uniqueSortedPorts(ports)
-	if len(valid) == 0 {
+	if !reachSupported() || len(valid) == 0 {
 		return nil
 	}
 	parts := make([]string, len(valid))
@@ -608,15 +885,28 @@ func reachAddDatabasePortsOnHost(ports ...int) error {
 		parts[i] = strconv.Itoa(p)
 	}
 	delta := "add element inet " + sitesandbox.ReachTable + " " + sitesandbox.ReachServerTCPSet + " { " + strings.Join(parts, ", ") + " }\n"
-	return reachWriteFile(model, func(string) error {
-		if !reachLoaded() {
-			return nil
+	apply := reachApplyOnce(delta)
+	switch {
+	case !model.Installed:
+		return apply("")
+	case reachOffReason(model) != "":
+		reachWriteWhileOff(model)
+		return apply("")
+	}
+	err = reachWriteFile(model, apply)
+	var kept errReachFileKept
+	if errors.As(err, &kept) {
+		// The owner's version of the file: it must hold the port already
+		// (review L-M4), else the change stops with the reason.
+		els, readErr := reachFileElements(kept.path)
+		for _, p := range valid {
+			if readErr != nil || !els[sitesandbox.ReachServerTCPSet][strconv.Itoa(p)] {
+				return err
+			}
 		}
-		if out, err := reachNFT(delta, "-f", "-"); err != nil {
-			return fmt.Errorf("nft could not open the database port to sites: %s", sitesandbox.NFTFirstLine(string(out)))
-		}
-		return nil
-	})
+		return apply("")
+	}
+	return err
 }
 
 // reachSiteAccount puts a new site's account in the table, or takes a
@@ -668,14 +958,15 @@ func reachEnsureRunAs(name string, ports ...int) error {
 
 // reachForgetPorts takes ports of a site account out after its program is
 // gone (all of them, and the account itself, when ports is empty and all is
-// set). A port a listener of that account still holds keeps its entry until
-// the next step. Failing leaves a wider entry, never a narrower one. (A
-// seam like reachEnsurePorts.)
+// set). A port a listener of that account still holds keeps its entry only
+// within reachRecentKeep of the start path that added it (review A-B2: a
+// listener alone never keeps a freed port). Failing leaves a wider entry,
+// never a narrower one. (A seam like reachEnsurePorts.)
 var reachForgetPorts = reachForgetPortsOnHost
 
 func reachForgetPortsOnHost(accountName string, all bool, ports ...int) error {
-	reachMu.Lock()
-	defer reachMu.Unlock()
+	unlock := reachLock()
+	defer unlock()
 	model, err := loadReachModel()
 	if err != nil {
 		return err
@@ -685,13 +976,15 @@ func reachForgetPortsOnHost(accountName string, all bool, ports ...int) error {
 		return nil
 	}
 	listeners := reachListeners()
+	now := reachClock()
 	drop := map[int]bool{}
 	for _, p := range ports {
 		drop[p] = true
 	}
 	kept := []int{}
 	for _, p := range site.Ports {
-		if (all || drop[p]) && !listeners[[2]int{site.UID, p}] {
+		if (all || drop[p]) && !(listeners[[2]int{site.UID, p}] && site.recent(p, now)) {
+			delete(site.AddedAt, strconv.Itoa(p))
 			continue
 		}
 		kept = append(kept, p)
@@ -710,12 +1003,19 @@ func reachForgetPortsOnHost(accountName string, all bool, ports ...int) error {
 	if err := saveReachModel(model); err != nil {
 		return err
 	}
-	if !model.Installed || !reachSupported() || reachTurnedOff(model) {
+	if !model.Installed || !reachSupported() {
+		return nil
+	}
+	if reachOffReason(model) != "" {
+		// Removing follows the records as before: the file keeps up, the
+		// table the owner keeps loaded is not loaded again.
+		reachWriteWhileOff(model)
 		return nil
 	}
 	return reachWriteFile(model, func(path string) error {
-		if !reachLoaded() {
-			return nil
+		loaded, err := reachLoaded()
+		if err != nil || !loaded {
+			return err
 		}
 		return reachLoadBase(path)
 	})
@@ -735,49 +1035,77 @@ var reachLookupSite = func(site transport.ReachSiteRecord) (reachAccount, error)
 var reachNow = func() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 // syncReach rebuilds the record from the Panel's records and, when the table
-// is installed or install is asked, writes and loads it. Entries of the
-// record a listener of that account still holds are kept (a program that
-// runs never loses its port by a step that read the records a moment before
-// its port was recorded).
+// is installed or install is asked, writes and loads it.
+//   - Membership rests on the account lookup alone (review A-S1: it only
+//     narrows what a site may do); its programs' ports need the full proof
+//     (the account's home is the site's). Every site that fails either is
+//     named (Unresolved), with ports or without.
+//   - A port no record names is kept only when a start path added it within
+//     reachRecentKeep AND no other site's record names it (review A-B2):
+//     its program's record may follow its start; a listener alone keeps
+//     nothing.
 func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	state := transport.ReachState{CheckedAt: reachNow(), FilePath: reachFilePath(), OwnerFile: reachOwnerFilePath()}
 	if !reachSupported() {
 		state.State = transport.ReachUnsupported
 		return state
 	}
-	reachMu.Lock()
-	defer reachMu.Unlock()
+	unlock := reachLock()
+	defer unlock()
+	// Taken inside the lock (review L-M5): a later answer is a later state.
+	state.CheckedAt = reachNow()
 	previous, err := loadReachModel()
 	if err != nil {
 		state.State, state.LoadError = transport.ReachNotInstalled, err.Error()
 		return state
 	}
 	listeners := reachListeners()
-	model := reachModel{Installed: previous.Installed}
-	seen := map[string]bool{}
+	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, LastRefused: previous.LastRefused}
+	unresolved := map[string]bool{}
 	for _, site := range req.Sites {
-		account, err := reachLookupSite(site)
-		if err != nil {
-			if len(site.Ports) > 0 {
-				state.Unresolved = append(state.Unresolved, site.Domain)
+		member, err := reachLookupName(services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain))))
+		if err != nil || member.UID < sitesandbox.ReachMinUID {
+			if err == nil {
+				err = fmt.Errorf("its account %s is a system account", member.Name)
 			}
-			log.Printf("site reach: %s: %v; its ports have no entry", site.Domain, err)
+			unresolved[site.Domain] = true
+			log.Printf("site reach: %s: %v; it is not in the table", site.Domain, err)
 			continue
 		}
-		if seen[account.Name] {
-			s := model.site(account.Name)
-			s.Ports = uniqueSortedPorts(append(s.Ports, site.Ports...))
+		ports := uniqueSortedPorts(site.Ports)
+		if proven, err := reachLookupSite(site); err != nil || proven.UID != member.UID {
+			if err == nil {
+				err = fmt.Errorf("its account %s does not belong to it", member.Name)
+			}
+			unresolved[site.Domain] = true
+			log.Printf("site reach: %s: %v; it is limited, its programs' ports have no entry", site.Domain, err)
+			ports = nil
+		}
+		if s := model.site(member.Name); s != nil {
+			s.Ports = uniqueSortedPorts(append(s.Ports, ports...))
 			continue
 		}
-		seen[account.Name] = true
-		model.Sites = append(model.Sites, reachModelSite{Account: account.Name, UID: account.UID, Ports: uniqueSortedPorts(site.Ports)})
+		model.Sites = append(model.Sites, reachModelSite{Account: member.Name, UID: member.UID, Ports: ports})
 	}
-	// What a listener of the same account holds stays, and so does what a
-	// start path added a short while ago (its record may follow its start).
+	for domain := range unresolved {
+		state.Unresolved = append(state.Unresolved, domain)
+	}
+	sort.Strings(state.Unresolved)
+	named := map[int]string{}
+	for _, s := range model.Sites {
+		for _, p := range s.Ports {
+			named[p] = s.Account
+		}
+	}
+	// What a start path added a short while ago stays while no other site's
+	// record names that port (its own record may follow its start).
 	now := reachClock()
 	for _, old := range previous.Sites {
 		for _, p := range old.Ports {
-			if !listeners[[2]int{old.UID, p}] && !old.recent(p, now) {
+			if !old.recent(p, now) {
+				continue
+			}
+			if holder, ok := named[p]; ok && holder != old.Account {
 				continue
 			}
 			s := model.site(old.Account)
@@ -798,17 +1126,45 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		}
 	}
 	model.DatabasePorts = uniqueSortedPorts(append(append([]int{}, req.DatabasePorts...), reachEnginePorts(listeners)...))
-	if !model.Installed && !req.Install {
+	state.LastRefused = model.LastRefused
+	// Every element of the records: what a loaded table gets in any state.
+	elements := sitesandbox.ReachElementLines(model.input())
+	loaded, loadedErr := reachLoaded()
+	off := reachOffReason(model)
+	if req.TurnOn {
+		// The administrator's press is the owner's will: the unit is
+		// written and enabled again, the owner's file made if it is gone.
+		off, model.EnabledOnce = "", false
+	}
+	if !model.Installed && !req.Install && !req.TurnOn {
 		if err := saveReachModel(model); err != nil {
 			state.LoadError = err.Error()
+		}
+		// A table loaded although the record does not say so (a step cut
+		// between its load and its record) gets the entries (review L-S6).
+		if loaded {
+			if err := reachApplyLoaded(elements); err != nil {
+				state.LoadError = err.Error()
+			}
 		}
 		state.State = transport.ReachNotInstalled
 		return state
 	}
-	if reachTurnedOff(model) {
+	if off != "" {
+		// Turned off for the next boot. Loaded or not is another fact
+		// (review L-B1): a loaded table keeps getting the entries.
 		_ = saveReachModel(model)
 		reachWriteWhileOff(model)
-		state.State = transport.ReachTurnedOff
+		state.OffReason, state.State = off, transport.ReachTurnedOff
+		if loadedErr != nil {
+			state.LoadError = loadedErr.Error()
+		}
+		if loaded {
+			state.State = transport.ReachOffLoaded
+			if err := reachApplyLoaded(elements); err != nil {
+				state.LoadError = err.Error()
+			}
+		}
 		return state
 	}
 	if err := saveReachModel(model); err != nil {
@@ -817,11 +1173,18 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	err = reachWriteFile(model, reachLoadBase)
 	var kept errReachFileKept
-	switch {
-	case errors.As(err, &kept):
-		// The owner's version of the file decides; it is loaded as it is.
+	if errors.As(err, &kept) {
+		// The owner's version of the file decides its rules; it is loaded
+		// as it is, then the sets CelikPanel keeps current get the records'
+		// elements (review A-S1). If its text lacks those sets, that is a
+		// line of its own.
 		state.FileKept, state.PendingPath = true, kept.pending
 		err = reachLoadBase(reachFilePath())
+		if err == nil && elements != "" {
+			if out, addErr := reachNFT(elements, "-f", "-"); addErr != nil {
+				state.KeptSetsMissing = reachFirstLine(out, addErr)
+			}
+		}
 	}
 	if err != nil {
 		state.LoadError = sitesandbox.NFTFirstLine(err.Error())
@@ -832,17 +1195,24 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		}
 		return state
 	}
-	if !model.Installed {
-		model.Installed = true
-		if err := saveReachModel(model); err != nil {
-			log.Printf("site reach: record that the table is in place: %v", err)
+	firstInstall := !model.Installed
+	model.Installed = true
+	if err := saveReachModel(model); err != nil {
+		log.Printf("site reach: record that the table is in place: %v", err)
+	}
+	// The owner's file is created at the first installation (and by the
+	// press); one the owner removed later is not made again (review L-S2).
+	if firstInstall || req.TurnOn {
+		if err := reachEnsureOwnerFile(); err != nil {
+			log.Printf("site reach: the owner's file %s could not be created: %v", reachOwnerFilePath(), err)
 		}
 	}
-	if err := reachEnsureOwnerFile(); err != nil {
-		log.Printf("site reach: the owner's file %s could not be created: %v", reachOwnerFilePath(), err)
+	unitErr := reachEnsureUnit(&model)
+	if err := saveReachModel(model); err != nil {
+		log.Printf("site reach: record that the unit is enabled: %v", err)
 	}
-	if err := reachEnsureUnit(); err != nil {
-		state.State, state.LoadError = transport.ReachNotInstalled, sitesandbox.NFTFirstLine(err.Error())
+	if unitErr != nil {
+		state.State, state.LoadError = transport.ReachNotInstalled, sitesandbox.NFTFirstLine(unitErr.Error())
 		return state
 	}
 	state.OwnerError = reachLoadOwner()
@@ -858,11 +1228,17 @@ func readReachState() transport.ReachState {
 		state.State = transport.ReachUnsupported
 		return state
 	}
+	// The read waits for a write in flight and is stamped inside the lock
+	// (review L-M5); it changes nothing.
+	unlock := reachLock()
+	defer unlock()
+	state.CheckedAt = reachNow()
 	model, err := loadReachModel()
 	if err != nil {
 		state.State, state.LoadError = transport.ReachNotInstalled, err.Error()
 		return state
 	}
+	state.LastRefused = model.LastRefused
 	if !model.Installed {
 		state.State = transport.ReachNotInstalled
 		return state
@@ -872,10 +1248,19 @@ func readReachState() transport.ReachState {
 		state.FileKept = true
 		state.PendingPath = result.PendingPath
 	}
+	loaded, loadedErr := reachLoaded()
+	off := reachOffReason(model)
+	state.OffReason = off
 	switch {
-	case reachTurnedOff(model):
+	case off != "" && loaded:
+		state.State = transport.ReachOffLoaded
+	case off != "":
 		state.State = transport.ReachTurnedOff
-	case reachLoaded():
+		return state
+	case loadedErr != nil:
+		state.State, state.LoadError = transport.ReachNotLoadable, loadedErr.Error()
+		return state
+	case loaded:
 		state.State = transport.ReachInPlace
 	default:
 		state.State = transport.ReachMissing
@@ -947,6 +1332,33 @@ func (a *Agent) SyncReachV1(req *transport.ReachSyncRequest, resp *transport.Rea
 	defer finishStep()
 	state := syncReach(req)
 	resp.State = &state
+	return nil
+}
+
+// readReachHeld lists the ports a new program must not be given (review
+// A-B2 point 3, A-S6): every port a TCP listener of any account holds now
+// and every port the Agent's record gives to a site. Read-only.
+func readReachHeld() transport.ReachHeldPorts {
+	held := transport.ReachHeldPorts{Listening: []int{}, Recorded: []int{}}
+	for pair := range reachListeners() {
+		held.Listening = append(held.Listening, pair[1])
+	}
+	held.Listening = uniqueSortedPorts(held.Listening)
+	model, err := loadReachModel()
+	if err != nil {
+		held.Error = err.Error()
+		return held
+	}
+	for _, s := range model.Sites {
+		held.Recorded = append(held.Recorded, s.Ports...)
+	}
+	held.Recorded = uniqueSortedPorts(held.Recorded)
+	return held
+}
+
+// ReachHeldPortsV1 answers readReachHeld; it changes nothing.
+func (a *Agent) ReachHeldPortsV1(_ *transport.ReachHeldRequest, resp *transport.ReachHeldPorts) error {
+	*resp = readReachHeld()
 	return nil
 }
 

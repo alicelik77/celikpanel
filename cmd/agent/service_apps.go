@@ -979,8 +979,14 @@ func (a *Agent) ServiceAppActivateV1(req *transport.ServiceAppActivateRequest, r
 		return nil
 	}
 	// R4a: the app's port and its second port are in the reach table before
-	// it starts (site_reach.go).
-	if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+	// it starts (site_reach.go). An app written to stay stopped is written
+	// anyway; the failure is kept for the administrator (review L-S5).
+	if req.KeepStopped {
+		if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+			log.Printf("site reach: install %d stays stopped; its entry was not written: %v", req.Target.InstallID, err)
+			reachMarkStopped(sc.account.Name)
+		}
+	} else if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "reach_entry", err.Error())
 		return nil
 	}
