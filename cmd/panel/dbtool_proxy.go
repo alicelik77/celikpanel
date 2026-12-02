@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -57,6 +58,10 @@ func newDBToolProxy(target *url.URL) http.Handler {
 // into that jar. Without a jar no cookie crosses either way.
 func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	// The documents whose first part the door reads at the same time, in all
+	// and per client address (dbtool_activity.go, fix round 1 after the first
+	// review, point 2; second fix round, point 2).
+	rewrites := &dbToolsRewrites{}
 	director := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		director(req)
@@ -70,6 +75,9 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		// The tools' door is HTTPS only; the reverse proxy adds one
 		// X-Forwarded-For with the client's address after this.
 		req.Header.Set("X-Forwarded-Proto", "https")
+		// A document the door may add its activity tag to is asked for
+		// unencoded (slice C1, dbtool_activity.go).
+		dbToolsAskUnencoded(req)
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		cookies := filterToolResponseHeader(resp.Header)
@@ -77,11 +85,28 @@ func newDBToolProxyWithJars(target *url.URL, jars *dbToolsJars) http.Handler {
 		if key, ok := dbToolsJarOf(resp.Request); ok && jars != nil {
 			jars.store(key, cookies, resp.Request.URL.Path, time.Now())
 		}
-		return nil
+		// A body the tools' server refused as too large, for a document: the
+		// door's own page (slice C1, dbtool_upload.go).
+		if err := dbToolsRefuseTooLarge(resp); err != nil {
+			return err
+		}
+		// The door's activity script in a tool's document (slice C1); every
+		// other answer passes byte for byte.
+		return dbToolsInjectActivityTag(resp, rewrites)
 	}
 	// The tools' local server does not answer: the door's page says so and
 	// who acts. The address of the request (its query) is never logged.
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		switch {
+		case errors.Is(err, errDBToolsToolTooLarge):
+			writeDBToolsPage(w, r, http.StatusRequestEntityTooLarge, dbToolsReasonTooLarge)
+			return
+		case dbToolsUploadStopped(r):
+			// The browser's upload stopped before it was whole: not the
+			// tools' server's doing (dbtool_upload.go).
+			writeDBToolsPage(w, r, http.StatusBadRequest, dbToolsReasonUploadStopped)
+			return
+		}
 		log.Printf("[dbtools] the database tools' local web server did not answer: %v", err)
 		writeDBToolsPage(w, r, http.StatusBadGateway, dbToolsReasonToolDown)
 	}

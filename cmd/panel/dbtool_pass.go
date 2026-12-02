@@ -33,6 +33,7 @@ const (
 	errCodeDBToolsBrowserOnly     = "DBTOOLS_BROWSER_ONLY"
 	errCodeDBToolsTooManyPasses   = "DBTOOLS_TOO_MANY_PASSES"
 	errCodeDBToolsHostInvalid     = "DBTOOLS_HOST_INVALID"
+	errCodeDBToolRemoving         = "DBTOOL_REMOVING"
 )
 
 // dbToolsOffMessage: the panel runs without HTTPS, so there is no door.
@@ -95,6 +96,11 @@ func (p *Panel) mintDBToolPass(w http.ResponseWriter, r *http.Request, tool stri
 		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Error: message, Code: code, Reason: reason})
 		return
 	}
+	if p.dbToolRemoving(tool) {
+		writeCodedError(w, http.StatusConflict, errCodeDBToolRemoving,
+			"This tool is being removed from this server, so it does not open. The server administrator can install it again under Components.", "")
+		return
+	}
 	installed, known := p.dbToolInstalled(r.Context(), tool, true)
 	if !known {
 		writeCodedError(w, http.StatusServiceUnavailable, errCodeDBToolsStateUnknown,
@@ -102,7 +108,7 @@ func (p *Panel) mintDBToolPass(w http.ResponseWriter, r *http.Request, tool stri
 		return
 	}
 	if !installed {
-		p.dbTools.endTool(tool)
+		p.dbTools.endTool(tool, dbToolsReasonNotInstalled)
 		writeCodedError(w, http.StatusConflict, errCodeDBToolNotInstalled,
 			"This tool is not installed on this server. The server administrator installs it under Components; then press Open again.", "")
 		return

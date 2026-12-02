@@ -333,7 +333,12 @@ func (n panelEmergencyNative) removePackage(ctx context.Context, service, versio
 	var resp transport.UninstallServiceResponse
 	err := p.withStandaloneAgentMutation(ctx, "service_uninstall", service, pkg, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{ServiceMutationBinding: binding, ID: service, Package: pkg}
-		if err := p.callAgentContext(callCtx, "Agent.UninstallService", &request, &resp); err != nil {
+		// A database tool's windows close with the door's own page from here,
+		// inside the admitted mutation, while the Agent removes it (slice C1,
+		// dbtool_removal.go).
+		if err := p.dbToolRemovalCall(callCtx, service, pkg, &resp, func(ctx context.Context, answer *transport.UninstallServiceResponse) error {
+			return p.callAgentContext(ctx, "Agent.UninstallService", &request, answer)
+		}); err != nil {
 			return err
 		}
 		if resp.Error != "" && !resp.MutationApplied {

@@ -263,7 +263,12 @@ func (p *Panel) removeComponentInOperation(ctx context.Context, id string) *serv
 	var resp transport.UninstallServiceResponse
 	err := p.withStandaloneAgentMutation(ctx, "service_uninstall", id, "", func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{ServiceMutationBinding: binding, ID: id}
-		if err := p.callAgentContext(callCtx, "Agent.UninstallService", &request, &resp); err != nil {
+		// A database tool's windows close with the door's own page from here,
+		// inside the admitted mutation, while the Agent removes it (slice C1,
+		// dbtool_removal.go).
+		if err := p.dbToolRemovalCall(callCtx, id, "", &resp, func(ctx context.Context, answer *transport.UninstallServiceResponse) error {
+			return p.callAgentContext(ctx, "Agent.UninstallService", &request, answer)
+		}); err != nil {
 			return err
 		}
 		if resp.Error != "" && !resp.MutationApplied {

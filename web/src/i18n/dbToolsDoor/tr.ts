@@ -4,6 +4,7 @@ import type { DbToolsDoorKey } from './en';
 
 export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.opening': '{name} açılıyor…',
+    'dbtd.oneAtATime': 'Bir tarayıcıda aynı anda tek araç açık olur: phpMyAdmin’i açmak açık bir phpPgAdmin penceresini kapatır, tersi de öyle.',
     'dbtd.where': 'Araçlar kendi pencerelerinde, {address} adresinde açılır.',
     'dbtd.import': '1 MB’tan büyük dosyalar: bu sayfada veritabanının panelin kendi İçe aktar düğmesini kullanın; araçlar 1 MB’a kadar dosya alır.',
     'dbtd.blocked': 'Tarayıcı panelin yeni pencere açmasına izin vermedi. {name} aracını bir dakika içinde bu bağlantıyla açın:',
@@ -12,6 +13,7 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.noAnswer': 'Panel yanıt vermedi; {name} açılmadı. Bağlantıyı denetleyin, sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.refused': '{name} açılmadı: {reason}',
     'dbtd.notInstalled': '{name} bu sunucuda kurulu değil. Sunucu yöneticisi onu Bileşenler’de kurar; sonra {name} aracını aç düğmesine yeniden basın.',
+    'dbtd.removing': '{name} bu sunucudan kaldırılıyor; açılmıyor. Sunucu yöneticisi onu Bileşenler’de yeniden kurabilir.',
     'dbtd.stateUnknown': 'Panel {name} aracının kurulu olup olmadığını denetleyemedi; araç açılmadı. Bir süre sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.tooMany': 'Aç düğmesine kısa sürede çok sık basıldı. Bir dakika bekleyin, sonra {name} aracını aç düğmesine yeniden basın.',
     'dbtd.starting': 'Panel hâlâ açılıyor; araçlar henüz açılamaz. Bir süre sonra Aç’a yeniden basın.',
@@ -37,6 +39,8 @@ export const trDbToolsDoor: Record<DbToolsDoorKey, string> = {
     'dbtd.checking': '1924 numaralı port bu tarayıcıdan denetleniyor…',
     'dbtd.check.answers': '1924 numaralı port bu tarayıcıdan yanıt veriyor.',
     'dbtd.check.noAnswer': 'Bu tarayıcı 1924 numaralı porta ulaşamıyor; bir araç şu anda açılmaz. Denetim iki nedeni birbirinden ayıramaz: sunucunun önündeki bir güvenlik duvarı (sağlayıcıda ya da kendi ağınızda) portu kapatıyor - sunucunun sahibi orada TCP 1924’ü içeri alır; ya da bu tarayıcı panelin bu porttaki sertifikasını henüz kabul etmedi - aşağıdaki araç adresini bir kez açın, sertifikayı panelde yaptığınız gibi kabul edin, sonra yeniden denetleyin.',
+    'dbtd.check.opening': 'Veritabanı araçlarına panel başladıktan birkaç dakika sonra ulaşılır: CelikPanel’in güvenlik duvarı o zaman portlarını kendiliğinden içeri alır. Kimsenin bir şey yapması gerekmiyor; birkaç dakika sonra Aç’a yeniden basın.',
+    'dbtd.check.notLetIn': 'Veritabanı araçlarına henüz ulaşılamıyor: sunucunun güvenlik duvarı portlarını içeri almıyor. Sunucunun yöneticisi portu Şu anki sorunlar’dan içeri alır.',
     'dbtd.check.certLink': 'Sertifikasını kabul etmek için {address} adresini açın',
     'dbtd.off': 'Veritabanı araçları yalnız panelin kendisi HTTPS ile sunulduğunda açılır ve bu panel HTTPS olmadan çalışıyor. Sunucunun sahibi /etc/celikpanel/panel.env dosyasında CELIKPANEL_TLS=1 yazar ve paneli yeniden başlatır (sudo systemctl restart celikpanel-panel); sonra araçlar açılır.',
     'dbtd.check.notHttps': 'Panel HTTPS ile açılmadığı için bu tarayıcı 1924 numaralı portu denetleyemedi; yanıt verip vermediği bilinmiyor.',
