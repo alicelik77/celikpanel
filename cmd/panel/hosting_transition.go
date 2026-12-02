@@ -430,24 +430,42 @@ func (p *Panel) transitionHostingWithPolicy(
 	// file the owner changed is kept), then the socket is recorded with the
 	// type, then the vhost is applied. A pool this transition wrote is
 	// removed again when the transition is undone.
+	//
+	// R3a (B): a site whose record names no shared pool gets its own PHP
+	// service instead, through the new PHP site's writer, where the server
+	// can hold one (hosting_php_own_service.go); a change away from PHP
+	// removes that service once nginx no longer sends PHP to it.
 	var createdPool *hostingCreatedPool
+	var createdOwnPHP *hostingCreatedOwnPHP
 	if target.ProjectType == "php" && previous.ProjectType != "php" {
 		version, err := p.hostingPHPVersion(ctx, previous, phpPolicy)
 		if err != nil {
 			return 0, err
 		}
-		createdPool, err = p.ensureHostingPHPPool(ctx, previous, version)
-		if err != nil {
-			return 0, err
+		own := false
+		if hostingTakesOwnPHPService(previous) {
+			if own, err = p.ensureHostingOwnPHPService(ctx, previous, version); err != nil {
+				return 0, err
+			}
 		}
 		target.PHPVersion = sql.NullString{String: version, Valid: true}
-		target.PHPSocket = sql.NullString{
-			String: services.PHPFPMSocketPath(version, fmt.Sprintf("site%d", previous.SiteID)),
-			Valid:  true,
+		if own {
+			createdOwnPHP = &hostingCreatedOwnPHP{SiteID: previous.SiteID}
+			target.PHPSocket = sql.NullString{String: services.PerSitePHPSocketPath(previous.SiteID), Valid: true}
+		} else {
+			createdPool, err = p.ensureHostingPHPPool(ctx, previous, version)
+			if err != nil {
+				return 0, err
+			}
+			target.PHPSocket = sql.NullString{
+				String: services.PHPFPMSocketPath(version, fmt.Sprintf("site%d", previous.SiteID)),
+				Valid:  true,
+			}
 		}
 	}
 	undoCreatedPool := func(err error) error {
 		p.removeCreatedHostingPool(createdPool, err)
+		p.removeCreatedHostingOwnPHP(createdOwnPHP, err)
 		return err
 	}
 
@@ -483,6 +501,14 @@ func (p *Panel) transitionHostingWithPolicy(
 	if previous.ProjectType == "node" && target.ProjectType != "node" {
 		if err := p.removeHostingApp(ctx, previous.SiteID); err != nil {
 			return 0, p.compensateHostingFailure(err, previous, target, true)
+		}
+	}
+
+	// R3a (B): the site's own PHP service goes once nginx no longer sends PHP
+	// to it, as a site's deletion removes it.
+	if previous.ProjectType == "php" && target.ProjectType != "php" && hostingHasOwnPHPService(previous) {
+		if err := p.leaveHostingOwnPHPService(ctx, previous, target); err != nil {
+			return 0, err
 		}
 	}
 

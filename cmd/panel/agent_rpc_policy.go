@@ -199,7 +199,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.DeletePHPPool Agent.TogglePHPExtension Agent.UpdateConfig
 		Agent.UpdateExtendedPHPConfig Agent.UpdateMySQLConfig Agent.UpdatePHPConfig
 		Agent.UpdatePHPConfiguration Agent.UpdatePHPPoolConfig Agent.ApplySitePool
-		Agent.SetPanelListenPortV1
+		Agent.SetPanelListenPortV1 Agent.RemoveSitePHPServiceV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityHostingSite, `
 		Agent.CreateSite Agent.DeleteSite Agent.InstallWordPress Agent.ApplyFileAccessV1
@@ -571,6 +571,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.EnsureDKIMKey":                agentRPCDatabaseTimeout,
 	"Agent.ImportMailAccount":            agentRPCDatabaseTimeout,
 	"Agent.ApplySitePool":                agentRPCDatabaseTimeout,
+	"Agent.RemoveSitePHPServiceV1":       agentRPCDatabaseTimeout,
 	"Agent.ApplySiteSettingsIncludeV1":   agentRPCDatabaseTimeout,
 	"Agent.SecureDNSZoneV2":              agentRPCDatabaseTimeout,
 	"Agent.SyncDNSZoneV2":                agentRPCDatabaseTimeout,

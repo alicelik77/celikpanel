@@ -171,6 +171,24 @@ func (s SitePHPServiceState) Stopped() bool {
 	return s.ActiveState == "failed" || (s.ActiveState == "inactive" && s.UnitFileState == "enabled")
 }
 
+// RemoveSitePHPServiceRequest asks the Agent to remove one site's own PHP
+// service the way a site's deletion does (R3a part 5, B): when the site
+// stops being a PHP site, or when a switch to PHP that wrote it is undone.
+// The Panel sends it only after nginx no longer sends PHP to that service.
+type RemoveSitePHPServiceRequest struct {
+	ExpectedBuildCommit string
+	SiteID              int
+}
+
+// RemoveSitePHPServiceResponse: Removed is true once no file of the service
+// is left loaded (nothing there counts as removed); Aside names the files an
+// owner had changed, moved aside and kept; Error says why it was not removed.
+type RemoveSitePHPServiceResponse struct {
+	Removed bool
+	Aside   []string
+	Error   string
+}
+
 // SiteConfigExists: site creation found a vhost file at the site's path that
 // CelikPanel did not leave unchanged; it was kept and the site was not
 // created. Additive CreateSiteResponse.ErrorCode.

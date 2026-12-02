@@ -17,8 +17,9 @@ import (
 // write": nothing but the functions listed in intendedWriters and
 // perSiteReferences (each with why) writes a per-site PHP unit, a per-site PHP
 // configuration or the per-site socket into a site's record or vhost. R3a's
-// writers are a new PHP site's creation and the changes of such a site; an
-// old-form site is never given the new form by them. Proved on the source, the
+// writers are a new PHP site's creation, the changes of such a site and a
+// site with no PHP pool changed to PHP; an old-form site is never given the
+// new form by them. Proved on the source, the
 // way the lane's other "only this function writes X" tests are, with three
 // nets:
 //
@@ -175,6 +176,13 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "reads the per-site units' states (intendedWriters: systemctl show)",
 	"cmd/panel/security_emergency_run.go:emergencySiteOwnPHPBefore":          "reads the lock's before-image of a site's own service for the move",
 	"cmd/panel/site_php_service_problems.go:sitePHPServiceProblems":          "compares a site's record with its own socket for the Problems line (read)",
+	// R3a (B): a site's type changed to PHP gets its own PHP service through
+	// the Agent's writer (the version choice of such a site), and its record
+	// the socket once that service answers; a change away removes it
+	// (TestASiteChangedToPHPGetsItsOwnPHPServiceThroughTheSameWriter).
+	"cmd/panel/hosting_php_own_service.go:ensureHostingOwnPHPService": "sends the switch to PHP to the Agent's writer of the site's own service",
+	"cmd/panel/hosting_php_own_service.go:hostingHasOwnPHPService":    "reads whether the record names the site's own socket",
+	"cmd/panel/hosting_transition.go:transitionHostingWithPolicy":     "records the site's own socket once its service was written and answers",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)
