@@ -224,6 +224,9 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
         return <div className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-fg-muted">{t('svcapps.sandbox.unknown')}</div>;
     }
     const reduced = sandbox.level === 'reduced';
+    // An owner-kept mail block file decides which mail ports apps reach; the
+    // card then says only that, not what CelikPanel's own file would allow.
+    const egressKept = sandbox.egress_file === 'owner_edited' || sandbox.egress_file === 'foreign' || sandbox.egress_file === 'unknown_origin';
     return (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
             <div className="flex items-center gap-2 font-semibold text-fg">
@@ -236,10 +239,11 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
                 </ul>
             )}
             <p className="text-fg-muted">
-                {sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
-                {' '}{t('svcapps.sandbox.smtpNotCovered')}
+                {egressKept ? t('svcapps.sandbox.smtpOwnerFile')
+                    : <>{sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
+                        {' '}{t('svcapps.sandbox.smtpNotCovered')}</>}
             </p>
-            {(sandbox.egress_file === 'owner_edited' || sandbox.egress_file === 'foreign' || sandbox.egress_file === 'unknown_origin') && (
+            {egressKept && (
                 <p className="text-warning">{t('svcapps.sandbox.egressKept')}</p>
             )}
             {sandbox.edited > 0 && <p className="text-warning">{t('svcapps.sandbox.edited', { count: sandbox.edited })}</p>}

@@ -13,6 +13,7 @@ export const trServiceAppsAdminScreens: Record<ServiceAppsAdminScreenKey, string
     'svcapps.sandbox.smtp': 'Uygulamalar 25 numaralı porttan hiçbir yere (yerel posta sunucusu dahil) e-posta gönderemez. Dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587 numaralı porttan, bu sunucunun kendi posta hizmeti üzerinden ise sunucu bunu sunuyorsa yalnız bir posta kutusunun adı ve parolasıyla gönderebilirler. {count} deneme reddedildi.',
     'svcapps.sandbox.smtpIdle': 'Posta engeli ilk uygulama başlarken yüklenir.',
     'svcapps.sandbox.smtpNotCovered': 'Kapsam dışı: 2525 portu ve posta API’leri.',
+    'svcapps.sandbox.smtpOwnerFile': 'Sunucu sahibi posta engeli için kendi dosyasını tutuyor; uygulamaların hangi posta portlarına ulaşabileceğine o dosya karar verir.',
     'svcapps.sandbox.egressKept': 'egress.nft sunucuda değiştirilmiş; CelikPanel onu korur, kendi metnini yanına koyar (.celikpanel-pending). Dosyanız yüklenmezse uygulamalar başlamaz.',
     'svcapps.sandbox.edited': '{count} uygulamanın hizmet dosyası sunucuda değiştirilmiş; değiştirilmez. Değişiklikleri ek klasörüne taşıyın, sonra yeniden uygulayın.',
     'svcapps.sandbox.needs': '{count} uygulama önceki korumayla çalışıyor ({running} tanesi açık). Uygulamak her çalışanı bir kez yeniden başlatır ve korumasını kanıtlar; durmuş olanlar durur kalır. Kim yapar: siz.',

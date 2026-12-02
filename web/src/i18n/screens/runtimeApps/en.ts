@@ -68,7 +68,7 @@ export const enRuntimeAppsScreens = {
     'runtime.risk.other_ports': 'Listening on any port but its own, and reaching other inside services',
     'runtime.risk.system_interpreters': 'Starting anything outside its own folder (/bin/sh, python3 and other system programs)',
     'runtime.risk.https_only': 'Visitors reach it only over HTTPS at the domain’s address, through the web server',
-    'runtime.risk.outbound_open': 'Outgoing connections to the internet are open, except port 25 and the metadata address; mail can go out through an outside mail provider on port 465 or 587',
+    'runtime.risk.outbound_open': 'Outgoing connections to the internet are open, except port 25 and the metadata address; mail can go out through an outside mail provider on port 465 or 587, unless the server’s owner keeps their own file for the mail block, which then decides',
     'runtime.risk.outbound_abuse': 'A program can be used to attack or flood other servers on the internet; the server’s address carries the blame.',
     'runtime.risk.mail_apis': 'Mail sent through port 2525 or a provider’s HTTP mail API is not blocked.',
     'runtime.risk.cpu_memory_share': 'Within its limits a program shares the server’s processor and memory with every other site.',

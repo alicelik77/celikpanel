@@ -20,6 +20,7 @@ export const enServiceAppsAdminScreens = {
     'svcapps.sandbox.smtp': 'Apps cannot send mail on port 25 anywhere, the local mail server included. They can send through an outside mail provider on port 465 or 587, and through this server’s own mail service only with a mailbox’s name and password, where the server offers it. {count} attempts refused.',
     'svcapps.sandbox.smtpIdle': 'The mail block loads when the first app starts.',
     'svcapps.sandbox.smtpNotCovered': 'Not covered: port 2525 and mail APIs.',
+    'svcapps.sandbox.smtpOwnerFile': 'The server’s owner keeps their own file for the mail block; that file decides which mail ports apps can reach.',
     'svcapps.sandbox.egressKept': 'egress.nft was changed on the server; CelikPanel keeps it and puts its own text beside it (.celikpanel-pending). If your file does not load, apps do not start.',
     'svcapps.sandbox.edited': '{count} apps have a service file changed on the server; they are not changed. Move the changes to the drop-in folder, then apply again.',
     'svcapps.sandbox.needs': '{count} apps run in an earlier protection ({running} running). Applying restarts each running app once and proves its protection; stopped apps stay stopped. Who acts: you.',

@@ -28,6 +28,9 @@ interface NodeSandboxView {
     level?: string;
     gaps: string[];
     systemd_version?: number;
+    // The mail block file's D-031 state: an owner-kept file decides which
+    // mail ports the sites reach.
+    egress_file?: string;
     sandboxed: number;
     needs_move: Site[];
     running: number;
@@ -89,6 +92,7 @@ export function NodeSandboxCard() {
     const names = (sites: Site[]) => sites.map((s) => s.name).join(', ');
     const why = (o: Outcome) => `${o.domain} (${t((WHY.has(o.reason) ? `nodesandbox.why.${o.reason}` : 'nodesandbox.why.other') as TranslationKey)})`;
     const reduced = v.level === 'reduced';
+    const egressKept = v.egress_file === 'owner_edited' || v.egress_file === 'foreign' || v.egress_file === 'unknown_origin';
 
     const move = async () => {
         const count = v.needs_move.length;
@@ -137,7 +141,7 @@ export function NodeSandboxCard() {
                 {t(reduced ? 'nodesandbox.reduced' : 'nodesandbox.full', { systemd: v.systemd_version ?? '?' })}
                 {reduced && ' ' + v.gaps.map((gap) => t(`svcapps.sandbox.gap.${gap}` as TranslationKey)).join(' ')}
             </p>
-            {v.sandboxed > 0 && <p className="text-fg-muted">{t('nodesandbox.inside', { count: v.sandboxed })}</p>}
+            {v.sandboxed > 0 && <p className="text-fg-muted">{t(egressKept ? 'nodesandbox.insideOwnerFile' : 'nodesandbox.inside', { count: v.sandboxed })}</p>}
             {busy && <p className="text-fg-muted">{t('nodesandbox.busy')}</p>}
             {v.needs_move.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
