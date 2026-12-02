@@ -223,9 +223,14 @@ tablosuna asla girmez.
   - **25 numaralı port her adrese reddedilir**, 127.0.0.1 ve ::1 dahil: postanın girişsiz
     aktarıldığı port budur;
   - **bu sunucunun kendi adreslerindeki 465 ve 587 numaralı portlar reddedilir**, aşağıdaki tek
-    ayrık dışında. Sunucunun kendi adreslerinden herhangi birine (127.0.0.1, ::1 ve genel
-    adresleri) giden trafik yerel arabirimden çıkar; bu yüzden kural `oifname "lo"` ile eşleşir ve
-    hiçbir adres anmaz;
+    ayrık dışında. Bu sunucunun arabirimlerinden birinde tanımlı herhangi bir adrese (127.0.0.1,
+    ::1 ve orada tanımlı genel adresler) giden trafik yerel arabirimden çıkar; bu yüzden kural
+    `oifname "lo"` ile eşleşir ve hiçbir adres anmaz. "Bu sunucunun kendi adresleri" tam olarak
+    bunlardır: bir arabirimde tanımlı olmayan genel adres (sağlayıcının bire bir özel bir adrese
+    eşlediği bir bulut adresi) ve yerel trafiği bir VRF üzerinden yönlendiren bir sunucu kapsam
+    dışıdır. Orada bir site bu sunucunun 465 ve 587 numaralı portlarına, ayrık olsun olmasın,
+    internetteki her istemci gibi ulaşır; yani internetin ulaştığına ulaşır. 25 numaralı port
+    yine reddedilir;
   - **başka her sunucunun 465 ve 587 numaralı portlarına izin verilir** (2 Aralık 2026'dan önce
     reddediliyordu). Site o posta sağlayıcısında oradaki kendi hesabıyla giriş yapar; bu yüzden bu
     sunucunun adresi girişsiz posta göndermez. Bir WordPress SMTP eklentisi, bir görev ya da bir
@@ -251,8 +256,9 @@ tablosuna asla girmez.
 - **Bu sunucuya gönderim, yalnız güvenli olduğu yerde (S4 R2b, 22 Kasım 2026, düzeltme turunda
   daraltıldı; kümedeki her birim için geçerlidir, bir sitenin programları da zamanlanmış görevleri
   de).** Reddetme kuralından önceki bir kural, yerel arabirimden (`oifname "lo"`) çıkan 465 ve 587
-  numaralı port bağlantılarını kabul eder: bu sunucunun kendi adreslerinden herhangi birine giden
-  trafik oradan çıkar; 127.0.0.1, ::1 ve sunucunun genel adresleri aynı. Böylece sunucunun adına
+  numaralı port bağlantılarını kabul eder: bu sunucunun arabirimlerinde tanımlı herhangi bir adrese
+  giden trafik oradan çıkar; 127.0.0.1, ::1 ve sunucunun tanımlı genel adresleri aynı (arabirimde
+  tanımlı olmayan bir genel adres değil, yukarıda). Böylece sunucunun adına
   bağlanan bir görev, sertifikanın taşıdığı ada ulaşır. Ajan bu kuralı **yalnız** `master.cf`
   içindeki iki gönderim kaydı da CelikPanel'in kendi, değişmemiş kayıtlarıyken
   (`submission/inet` ve `smtps/inet`, `cmd/agent/mail_submission_rpc.go`'nun yazdığı biçimde) ve

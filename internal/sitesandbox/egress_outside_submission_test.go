@@ -221,34 +221,60 @@ func egressDecision(rules []egressRule, port int, viaLo, member bool) (string, b
 
 type egressDestination struct {
 	name  string
-	viaLo bool // the kernel sends traffic to every local address through lo
+	viaLo bool // the kernel sends traffic to an address configured on one of its interfaces through lo
 }
 
-var (
-	egressLocal = []egressDestination{
-		{"127.0.0.1", true}, {"::1", true},
-		{"this server's public IPv4 address", true}, {"this server's public IPv6 address", true},
-	}
-	egressOutside = []egressDestination{
-		{"another server's IPv4 address", false}, {"another server's IPv6 address", false},
-	}
+// The destination kinds by what the rule can know: whether the traffic
+// leaves through "lo". The kernel sends traffic to an address configured on
+// one of this server's interfaces through lo; traffic to this server's
+// public address that is NOT on an interface (a cloud address the provider
+// maps one-to-one onto a private one) leaves like traffic to any other
+// server, so the rule treats it as another server (docs/SITE-SANDBOX.md
+// section 3).
+const (
+	destConfigured     = "an address configured on this server"
+	destNotOnInterface = "this server's address that is not on an interface"
+	destOther          = "another server"
 )
 
-// TestEgressMailDecisionTable: (port, destination, exception) -> what a
+var egressDestinations = map[string][]egressDestination{
+	destConfigured: {
+		{"127.0.0.1", true}, {"::1", true},
+		{"a public IPv4 address configured on an interface", true}, {"a public IPv6 address configured on an interface", true},
+	},
+	destNotOnInterface: {
+		{"this server's public IPv4 address mapped one-to-one by the provider, not on an interface", false},
+		{"this server's public IPv6 address not on an interface", false},
+	},
+	destOther: {
+		{"another server's IPv4 address", false}, {"another server's IPv6 address", false},
+	},
+}
+
+// TestEgressMailDecisionTable: (port, destination kind, exception) -> what a
 // site's program or task meets, derived from the rendered rules in their
-// order. Port 2525 and other ports were never covered by the block.
+// order. Port 2525 and other ports were never covered by the block. This
+// server's address that is not on an interface is treated as another server:
+// 465 and 587 there are reached as from the internet, with or without the
+// exception; port 25 stays refused.
 func TestEgressMailDecisionTable(t *testing.T) {
 	cases := []struct {
 		port      int
-		local     bool
+		dest      string
 		exception bool
 		want      string
 	}{
-		{25, true, false, "refuse"}, {25, true, true, "refuse"}, {25, false, false, "refuse"}, {25, false, true, "refuse"},
-		{465, true, false, "refuse"}, {465, true, true, "accept"}, {465, false, false, "accept"}, {465, false, true, "accept"},
-		{587, true, false, "refuse"}, {587, true, true, "accept"}, {587, false, false, "accept"}, {587, false, true, "accept"},
-		{2525, true, false, "accept"}, {2525, false, false, "accept"}, {2525, true, true, "accept"}, {2525, false, true, "accept"},
-		{443, true, false, "accept"}, {443, false, false, "accept"}, {443, true, true, "accept"}, {443, false, true, "accept"},
+		{25, destConfigured, false, "refuse"}, {25, destConfigured, true, "refuse"},
+		{25, destNotOnInterface, false, "refuse"}, {25, destNotOnInterface, true, "refuse"},
+		{25, destOther, false, "refuse"}, {25, destOther, true, "refuse"},
+		{465, destConfigured, false, "refuse"}, {465, destConfigured, true, "accept"},
+		{465, destNotOnInterface, false, "accept"}, {465, destNotOnInterface, true, "accept"},
+		{465, destOther, false, "accept"}, {465, destOther, true, "accept"},
+		{587, destConfigured, false, "refuse"}, {587, destConfigured, true, "accept"},
+		{587, destNotOnInterface, false, "accept"}, {587, destNotOnInterface, true, "accept"},
+		{587, destOther, false, "accept"}, {587, destOther, true, "accept"},
+		{2525, destConfigured, false, "accept"}, {2525, destOther, false, "accept"}, {2525, destConfigured, true, "accept"}, {2525, destOther, true, "accept"},
+		{443, destConfigured, false, "accept"}, {443, destOther, false, "accept"}, {443, destConfigured, true, "accept"}, {443, destOther, true, "accept"},
 	}
 	rules := map[bool][]egressRule{}
 	for _, exception := range []bool{false, true} {
@@ -257,9 +283,9 @@ func TestEgressMailDecisionTable(t *testing.T) {
 		}
 	}
 	for _, c := range cases {
-		dests := egressOutside
-		if c.local {
-			dests = egressLocal
+		dests := egressDestinations[c.dest]
+		if len(dests) == 0 {
+			t.Fatalf("no destinations of kind %q", c.dest)
 		}
 		for _, d := range dests {
 			got, counted := egressDecision(rules[c.exception], c.port, d.viaLo, true)

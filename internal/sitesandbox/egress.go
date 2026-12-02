@@ -16,11 +16,16 @@ import (
 //     without a login).
 //   - Ports 465 and 587 at this server's own addresses are refused, with one
 //     exception (S4 R2b, 22 Nov 2026; narrowed in its fix round): this
-//     server's own submission services. Traffic to a local address leaves
-//     through the loopback interface, so `oifname "lo"` covers 127.0.0.1,
-//     ::1 and the server's public addresses, IPv4 and IPv6 alike, and a task
-//     that connects to the server's host name reaches the name its
-//     certificate carries. The Agent writes the exception ONLY while the
+//     server's own submission services. Traffic to an address configured on
+//     one of this server's interfaces leaves through the loopback interface,
+//     so `oifname "lo"` covers 127.0.0.1, ::1 and the server's configured
+//     public addresses, IPv4 and IPv6 alike, and a task that connects to the
+//     server's host name reaches the name its certificate carries. A public
+//     address that is not on an interface (a cloud address the provider maps
+//     one-to-one onto a private one) and a host that routes local traffic
+//     through a VRF are not covered: there a site reaches this server's 465
+//     and 587 the way any internet client does, with or without the
+//     exception; port 25 stays refused. The Agent writes the exception ONLY while the
 //     listeners on 465 and 587 are CelikPanel's own unchanged submission
 //     entries that take nothing but SASL-authenticated clients
 //     (smtpd_client_restrictions=permit_sasl_authenticated,reject,

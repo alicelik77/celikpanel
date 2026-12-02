@@ -285,9 +285,16 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   - **port 25 is refused on every address**, 127.0.0.1 and ::1 included: it is
     where mail is handed on without a login;
   - **ports 465 and 587 at this server's own addresses are refused**, with the
-    one exception below. Traffic to any of this server's own addresses
-    (127.0.0.1, ::1 and its public addresses) leaves through the loopback
-    interface, so the rule matches `oifname "lo"` and names no address;
+    one exception below. Traffic to any address configured on one of this
+    server's interfaces (127.0.0.1, ::1 and the public addresses configured
+    there) leaves through the loopback interface, so the rule matches
+    `oifname "lo"` and names no address. "This server's own addresses" means
+    exactly those: a public address that is not on an interface (a cloud
+    address the provider maps one-to-one onto a private one) and a host that
+    routes local traffic through a VRF are not covered. There a site reaches
+    this server's 465 and 587 the way any internet client does, with or
+    without the exception, so it reaches what the internet reaches; port 25
+    stays refused;
   - **ports 465 and 587 at every other server are allowed** (before 2 December
     2026 they were refused). The site signs in at that mail provider with an
     account of its own there, so this server's address sends no mail without
@@ -315,8 +322,9 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   2026, narrowed in its fix round; it applies to every unit in the set, a
   site's programs and its scheduled tasks alike).** One rule before the
   reject accepts TCP to ports 465 and 587 that leaves through the loopback
-  interface (`oifname "lo"`): traffic to any of this server's own addresses
-  does, 127.0.0.1, ::1 and its public addresses alike, so a task that
+  interface (`oifname "lo"`): traffic to any address configured on this
+  server's interfaces does, 127.0.0.1, ::1 and its configured public
+  addresses alike (not a public address that is not on an interface, above), so a task that
   connects to the server's host name reaches the name its certificate
   carries. The Agent writes this rule **only while** both submission
   entries in `master.cf` are CelikPanel's own, unchanged ones
