@@ -34,11 +34,16 @@ import (
 //     exception and the screens say that sites cannot send mail through this
 //     server.
 //   - Ports 465 and 587 at every other server are allowed (new on 2 December
-//     2026; before, they were refused): the site signs in at that mail
-//     provider with an account of its own there, so this server's address
-//     sends no mail without a login. This is what lets a site (a WordPress
-//     SMTP plugin, a task) send through an outside mail provider. The rule
-//     names no outside address, so nothing has to be kept current.
+//     2026; before, they were refused). This is what lets a site (a WordPress
+//     SMTP plugin, a task) send through an outside mail provider, signing in
+//     with an account of its own there. This server's own mail service still
+//     takes no mail from a site without a mailbox's login. Another server
+//     that accepts mail from this server's address WITHOUT a login on 465 or
+//     587 (a mail container on this machine reached over its bridge, a relay
+//     on the local network, a provider that authorises by address) lets
+//     sites send through it; its owner gives such a relay a login
+//     requirement. The rule names no outside address, so nothing has to be
+//     kept current.
 //
 // The rule is written so that the two forms differ by one line, the accept
 // of this server's own 465 and 587, which an owner deletes by hand to close

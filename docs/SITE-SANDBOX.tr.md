@@ -232,10 +232,14 @@ tablosuna asla girmez.
     internetteki her istemci gibi ulaşır; yani internetin ulaştığına ulaşır. 25 numaralı port
     yine reddedilir;
   - **başka her sunucunun 465 ve 587 numaralı portlarına izin verilir** (2 Aralık 2026'dan önce
-    reddediliyordu). Site o posta sağlayıcısında oradaki kendi hesabıyla giriş yapar; bu yüzden bu
-    sunucunun adresi girişsiz posta göndermez. Bir WordPress SMTP eklentisi, bir görev ya da bir
-    program böylece dışarıdaki bir posta sağlayıcısı üzerinden gönderebilir. Kural dışarıdaki hiçbir
-    adresi anmaz: güncel tutulması gereken bir şey yoktur.
+    reddediliyordu). Bir WordPress SMTP eklentisi, bir görev ya da bir program böylece dışarıdaki
+    bir posta sağlayıcısı üzerinden, oradaki kendi hesabıyla giriş yaparak gönderebilir. Bu
+    sunucunun kendi posta hizmeti bir siteden posta kutusu girişi olmadan yine posta almaz. Bu
+    sunucunun adresinden gelen postayı 465 ya da 587'de **girişsiz** kabul eden başka bir sunucu —
+    bu makinedeki, köprüsü üzerinden ulaşılan bir posta kapsayıcısı, yerel ağdaki bir aktarıcı, adrese
+    göre yetki veren bir sağlayıcı — sitelerin onun üzerinden göndermesine izin verir: sahibi böyle
+    bir aktarıcıya giriş zorunluluğu koyar. Kural dışarıdaki hiçbir adresi anmaz: güncel tutulması
+    gereken bir şey yoktur.
 
   Her ret `smtp_rejects` adlı sayaca yazılır. Çıkış zincirinin iki biçimi tek satırla, ayrığın
   kabul satırıyla ayrılır:
@@ -251,8 +255,10 @@ tablosuna asla girmez.
   oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
   ```
 
-  Sunucunun bir kapsayıcı köprüsü ya da özel ağı "bu sunucu" değildir: oradaki 465 ve 587 başka
-  bir sunucunun portu sayılır.
+  Bir kapsayıcı köprüsünün bu makinedeki kendi adresi (köprü arabiriminin adresi) burada
+  tanımlıdır; yani yereldir ve yerel arabirim gibi reddedilir. Köprünün arkasındaki kapsayıcılar
+  ve özel bir ağın öteki makineleri başka sunucu sayılır: onların 465 ve 587 numaralı portlarına
+  izin verilir.
 - **Bu sunucuya gönderim, yalnız güvenli olduğu yerde (S4 R2b, 22 Kasım 2026, düzeltme turunda
   daraltıldı; kümedeki her birim için geçerlidir, bir sitenin programları da zamanlanmış görevleri
   de).** Reddetme kuralından önceki bir kural, yerel arabirimden (`oifname "lo"`) çıkan 465 ve 587
@@ -298,8 +304,10 @@ tablosuna asla girmez.
   istemciler için bir ayrık saymıyor). Bir sitenin kodu aynı anda çok oturum açabilir; bu tahmini
   yavaşlatır ama durdurmaz. 2 Aralık 2026'dan beri bir sitenin kodu başka sunucuların 465 ve 587
   numaralı portlarına da ulaşıp orada parola deneyebilir, internetteki her istemci gibi; o
-  sağlayıcının neye izin verdiği kendi işidir. Bu sunucunun adresinden ise bir posta kutusunun
-  parolası olmadan yine gönderemez.
+  sağlayıcının neye izin verdiği kendi işidir. Bu sunucunun kendi posta hizmeti üzerinden bir posta
+  kutusunun parolası olmadan yine gönderemez; bu sunucunun adresini 465 ya da 587'de girişsiz kabul
+  eden başka bir sunucu üzerinden (yukarıda) ise, o sunucunun sahibi giriş isteyene kadar
+  gönderebilir.
 - Program kendi portunda 0.0.0.0 açsa bile dışarıdan gelen yeni bağlantı düşürülür.
 - Dosyayı yeniden yüklemek zararsızdır ve tek seferde (atomik) olur. Yalnız iki zincir
   boşaltılıp yeniden doldurulur; kümedeki üyeler ve sayaç korunur. Bu, nft 1.1.3 üzerinde bir

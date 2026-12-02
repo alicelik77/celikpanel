@@ -296,11 +296,15 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
     without the exception, so it reaches what the internet reaches; port 25
     stays refused;
   - **ports 465 and 587 at every other server are allowed** (before 2 December
-    2026 they were refused). The site signs in at that mail provider with an
-    account of its own there, so this server's address sends no mail without
-    a login. A WordPress SMTP plugin, a task or a program can so send through
-    an outside mail provider. The rule names no outside address: nothing has
-    to be kept current.
+    2026 they were refused). A WordPress SMTP plugin, a task or a program can
+    so send through an outside mail provider, signing in with an account of
+    its own there. This server's own mail service still takes no mail from a
+    site without a mailbox's login. Another server that accepts mail from
+    this server's address **without** a login on 465 or 587 — a mail
+    container on this machine reached over its bridge, a relay on the local
+    network, a provider that authorises by address — lets sites send
+    through it: the owner gives such a relay a login requirement. The rule
+    names no outside address: nothing has to be kept current.
 
   Every refusal is counted in the named counter `smtp_rejects`. The two forms
   of the output chain differ by one line, the exception's accept:
@@ -316,8 +320,10 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
   ```
 
-  A container bridge or a private network of the server's is not "this
-  server": its 465 and 587 count as another server's.
+  A container bridge's own address on this machine (the bridge interface's
+  address) is configured here, so it is local and refused like loopback;
+  the containers behind the bridge, and a private network's other hosts,
+  count as other servers: their 465 and 587 are allowed.
 - **Submission to this server, only where it is safe (S4 R2b, 22 November
   2026, narrowed in its fix round; it applies to every unit in the set, a
   site's programs and its scheduled tasks alike).** One rule before the
@@ -377,8 +383,10 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   once, so this slows guessing but does not stop it. Since 2 December 2026 a
   site's code can also reach other servers' 465 and 587 and try passwords
   there, as any client on the internet can; what that provider allows is its
-  own matter. It still cannot send from this server's address without a
-  mailbox's password.
+  own matter. Through this server's own mail service it still cannot send
+  without a mailbox's password; through another server that accepts this
+  server's address without a login on 465 or 587 (above) it can, until that
+  server's owner requires a login.
 - The input chain drops new connections from outside (not `lo`) to a socket
   of a set member. A program that opens 0.0.0.0 on its own port cannot be
   reached from outside.
