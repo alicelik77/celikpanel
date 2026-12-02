@@ -67,6 +67,30 @@ func TestReachEveryProgramStartWritesItsEntry(t *testing.T) {
 	if len(found) < 3 {
 		t.Fatalf("the start paths were not found: %v", found)
 	}
+	// Decision D-1 (fix round): a program started through a control path
+	// gets its entry first too - a unit written to stay stopped may lack it
+	// (review L-S5). Each control function writes the entry before its
+	// systemctl steps, and refuses the start with reach_entry.
+	bodies := reachFuncBodies(t, "app_rpc.go", "service_apps.go", "runtime_apps.go")
+	for name, steps := range map[string]string{
+		"ControlAppUnit":      `exec.Command("systemctl"`,
+		"ServiceAppControlV1": "for _, step := range steps",
+		"RuntimeAppControlV1": "for _, s := range steps",
+	} {
+		body := bodies[name]
+		at, run := -1, strings.Index(body, steps)
+		for _, w := range writers {
+			if i := strings.Index(body, w); i >= 0 && (at < 0 || i < at) {
+				at = i
+			}
+		}
+		if body == "" || run < 0 {
+			t.Fatalf("%s or its systemctl steps were not found", name)
+		}
+		if at < 0 || at > run || !strings.Contains(body, `"reach_entry"`) {
+			t.Errorf("%s starts a program without writing its reach entry first (decision D-1)", name)
+		}
+	}
 }
 
 // reachFuncBodies prints every function body of the named files.

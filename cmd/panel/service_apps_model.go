@@ -156,6 +156,13 @@ func (in serviceAppInstall) target() transport.ServiceAppTarget {
 		DomainID: in.DomainID, Domain: in.Domain, AppID: in.AppID}
 }
 
+// control is the Agent's start, stop or restart request for the install. It
+// carries the install's ports (R4a fix round, decision D-1): a start or
+// restart puts their reach entries in place before the app starts.
+func (in serviceAppInstall) control(action string) transport.ServiceAppControlRequest {
+	return transport.ServiceAppControlRequest{Target: in.target(), Action: action, Port: in.Port, AuxPort: in.AuxPort}
+}
+
 // serviceAppOperation is one row of service_app_operations.
 type serviceAppOperation struct {
 	ID         string `json:"id"`

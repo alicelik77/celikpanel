@@ -155,6 +155,11 @@ type ServiceAppControlRequest struct {
 	ExpectedBuildCommit string           `json:"expected_build_commit"`
 	Target              ServiceAppTarget `json:"target"`
 	Action              string           `json:"action"`
+	// Port and AuxPort (R4a fix round, decision D-1; additive): the
+	// install's ports as the records hold them. A start or restart puts
+	// their reach entries in place first, as ServiceAppActivateV1 does.
+	Port    int `json:"port,omitempty"`
+	AuxPort int `json:"aux_port,omitempty"`
 }
 
 // ServiceAppLogsRequest reads the last Lines journal lines (redacted) of the

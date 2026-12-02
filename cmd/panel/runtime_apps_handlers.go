@@ -869,7 +869,7 @@ func (p *Panel) handleRuntimeAppControl(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	resp, err := p.runtimeAppNativeOps().control(ctx, transport.RuntimeAppControlRequest{Target: a.target(), Action: req.Action})
+	resp, err := p.runtimeAppNativeOps().control(ctx, a.control(req.Action))
 	if err != nil {
 		writeRuntimeAppRefusal(w, http.StatusBadGateway, "agent_unreachable", "The server did not answer, so the result is unknown. Read the status again before you retry.", nil)
 		return

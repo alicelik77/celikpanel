@@ -200,6 +200,41 @@ func TestReachAllocatorsSkipHeldPorts(t *testing.T) {
 	}
 }
 
+// TestReachControlRequestsCarryThePort (fix round, decision D-1): every
+// start or restart the Panel sends - a Node.js site's, a service app's, a
+// runtime app's - carries the program's account and port from the records,
+// so the Agent puts its reach entry in place before the program starts. The
+// requests are made only by the three helpers (a new literal fails here).
+func TestReachControlRequestsCarryThePort(t *testing.T) {
+	panel, _, _, userID := newServiceStateAtomicPanel(t)
+	seedNodeSite(t, panel, userID, "site")
+	control := panel.appControlRequest(context.Background(), 9103, "start")
+	if control.RunAsUser != "app_example" || control.Port != 3001 || control.SiteID != 9103 {
+		t.Fatalf("Node.js start: %+v", control)
+	}
+	if stop := panel.appControlRequest(context.Background(), 9103, "stop"); stop.Port != 0 || stop.RunAsUser != "" {
+		t.Fatalf("a stop needs no entry: %+v", stop)
+	}
+	if rt := (runtimeApp{ID: 12, Port: 30010}).control("restart"); rt.Port != 30010 || rt.Action != "restart" || rt.Target.AppID != 12 {
+		t.Fatalf("runtime app: %+v", rt)
+	}
+	if svc := (serviceAppInstall{ID: 5, Port: 21000, AuxPort: 21001}).control("start"); svc.Port != 21000 || svc.AuxPort != 21001 || svc.Target.InstallID != 5 {
+		t.Fatalf("service app: %+v", svc)
+	}
+	helpers := map[string]string{
+		"transport.RuntimeAppControlRequest{":                "runtime_apps_model.go",
+		"transport.ServiceAppControlRequest{":                "service_apps_model.go",
+		"transport.AppControlRequest{SiteID: siteID, Action": "site_reach.go",
+	}
+	for name, text := range readPanelSources(t) {
+		for literal, home := range helpers {
+			if strings.Count(text, literal) > 0 && name != home {
+				t.Errorf("%s makes %s itself: a start must carry the program's port (decision D-1)", name, literal)
+			}
+		}
+	}
+}
+
 func readPanelSources(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob("*.go")

@@ -207,6 +207,13 @@ func (a runtimeApp) target() transport.RuntimeAppTarget {
 		DomainID: a.DomainID, Domain: a.Domain}
 }
 
+// control is the Agent's start, stop or restart request for the app. It
+// carries the app's port (R4a fix round, decision D-1): a start or restart
+// puts its reach entry in place before the app starts.
+func (a runtimeApp) control(action string) transport.RuntimeAppControlRequest {
+	return transport.RuntimeAppControlRequest{Target: a.target(), Action: action, Port: a.Port}
+}
+
 // spec is the unit's description for an offering's limits and level.
 func (a runtimeApp) spec(o runtimeOffering, ok bool) transport.RuntimeAppSpec {
 	limits := runtimeLimitsFor(a.Kind, o, ok)

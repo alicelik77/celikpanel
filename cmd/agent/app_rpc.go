@@ -541,6 +541,15 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 		if req.Slice != nil && req.Slice.SiteID == req.SiteID {
 			siteUnitIntoSliceBeforeStart(name, req.Slice)
 		}
+		// R4a fix round (decision D-1): the program's port is in the reach
+		// table before it starts, as at the unit's write (a unit written to
+		// stay stopped may lack it, review L-S5); an entry that cannot be
+		// written stops the start with the same reason.
+		if err := reachEnsureRunAs(req.RunAsUser, req.Port); err != nil {
+			resp.Error = "the application was not started: reach_entry: " + err.Error()
+			resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
+			return nil
+		}
 	}
 	if out, err := exec.Command("systemctl", systemctlArgs(req.Action, name)...).CombinedOutput(); err != nil {
 		resp.Error = fmt.Sprintf("%v: %s", err, strings.TrimSpace(string(out)))

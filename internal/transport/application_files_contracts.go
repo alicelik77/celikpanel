@@ -83,6 +83,13 @@ type AppControlRequest struct {
 	// Slice (alpha.149, additive): the site's slice and its limits; a start
 	// of a unit that does not run writes it into the slice first.
 	Slice *SiteSlice `json:"slice,omitempty"`
+	// RunAsUser and Port (R4a fix round, decision D-1; additive): the
+	// program's account and port as the records hold them. A start or
+	// restart puts the port's reach entry in place first, as the unit's
+	// write does (ApplyAppUnit); an entry that cannot be written stops the
+	// start with its reason.
+	RunAsUser string `json:"run_as_user,omitempty"`
+	Port      int    `json:"port,omitempty"`
 }
 
 type AppStatusResponse struct {

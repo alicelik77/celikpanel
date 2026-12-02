@@ -176,6 +176,10 @@ type RuntimeAppControlRequest struct {
 	ExpectedBuildCommit string           `json:"expected_build_commit"`
 	Target              RuntimeAppTarget `json:"target"`
 	Action              string           `json:"action"`
+	// Port (R4a fix round, decision D-1; additive): the app's port as the
+	// records hold it. A start or restart puts its reach entry in place
+	// first, as RuntimeAppRenderV1 does.
+	Port int `json:"port,omitempty"`
 }
 
 // RuntimeAppStatusRequest reads an app; it never changes anything. Proof

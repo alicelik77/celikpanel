@@ -349,7 +349,7 @@ func (p *Panel) stopRuntimeApps(ctx context.Context, offeringID string, kind sit
 	native := p.runtimeAppNativeOps()
 	for _, a := range apps {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		resp, err := native.control(callCtx, transport.RuntimeAppControlRequest{Target: a.target(), Action: "stop"})
+		resp, err := native.control(callCtx, a.control("stop"))
 		cancel()
 		switch {
 		case err != nil:

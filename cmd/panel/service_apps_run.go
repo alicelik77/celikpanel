@@ -197,7 +197,7 @@ func (p *Panel) runServiceAppOperation(ctx context.Context, opID string, input *
 			status, err := native.status(ctx, statusReq)
 			if err == nil && status.Error == "" {
 				if len(status.Exposed) > 0 || status.Squatted {
-					_, _ = native.control(ctx, transport.ServiceAppControlRequest{Target: in.target(), Action: "stop"})
+					_, _ = native.control(ctx, in.control("stop"))
 					reason, why := "exposed", "the application listened on an address other than 127.0.0.1 ("+fmt.Sprint(status.Exposed)+"), so it was stopped"
 					if status.Squatted {
 						reason, why = "port_taken", fmt.Sprintf("another program already listens on 127.0.0.1:%d, so the application was stopped", in.Port)
@@ -207,7 +207,7 @@ func (p *Panel) runServiceAppOperation(ctx context.Context, opID string, input *
 				}
 				if status.Serving {
 					if status.SandboxProof != nil && !status.SandboxProof.OK {
-						_, _ = native.control(ctx, transport.ServiceAppControlRequest{Target: in.target(), Action: "stop"})
+						_, _ = native.control(ctx, in.control("stop"))
 						p.failServiceAppOperation(ctx, op, transport.ServiceAppVerifiedFailure, "sandbox_proof", serviceAppSandboxProofFailure(status.SandboxProof))
 						return nil
 					}

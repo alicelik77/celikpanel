@@ -1130,6 +1130,17 @@ func (a *Agent) ServiceAppControlV1(req *transport.ServiceAppControlRequest, res
 	// alpha.149 (lab O2): a program that does not run starts inside its
 	// site's limits (site_slice_start.go); a running one is not moved.
 	if req.Action != "stop" {
+		// R4a fix round (decision D-1): the install's ports are in the reach
+		// table before it starts, as at the unit's write (a unit written to
+		// stay stopped may lack them, review L-S5); the same refusal otherwise.
+		sc, ok := resolveServiceApp(req.Target, resp)
+		if !ok {
+			return nil
+		}
+		if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+			serviceAppStep(resp, transport.ServiceAppPrerequisite, "reach_entry", err.Error())
+			return nil
+		}
 		siteUnitIntoSliceBeforeStart(name, req.Target.Slice)
 	}
 	for _, step := range steps {

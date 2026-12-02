@@ -227,7 +227,7 @@ func (p *Panel) handleDomainApp(w http.ResponseWriter, r *http.Request, domainID
 		var resp transport.AppApplyResponse
 		// alpha.149 (lab O2): a start of a program that does not run writes it
 		// into its site's limits first (the Agent never moves a running one).
-		control := &transport.AppControlRequest{SiteID: siteID, Action: action}
+		control := p.appControlRequest(r.Context(), siteID, action)
 		if action != "stop" {
 			control.Slice = p.siteSliceForDomain(r.Context(), domainID)
 		}

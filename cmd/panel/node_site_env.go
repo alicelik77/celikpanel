@@ -65,7 +65,7 @@ var (
 			return false, nil
 		}
 		var resp transport.AppApplyResponse
-		if err := p.callAgentContext(ctx, "Agent.ControlAppUnit", &transport.AppControlRequest{SiteID: siteID, Action: "restart"}, &resp); err != nil {
+		if err := p.callAgentContext(ctx, "Agent.ControlAppUnit", p.appControlRequest(ctx, siteID, "restart"), &resp); err != nil {
 			return true, err
 		}
 		if resp.Error != "" {

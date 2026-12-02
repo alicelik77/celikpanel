@@ -205,6 +205,31 @@ func (p *Panel) readReachHeld(ctx context.Context) map[int]bool {
 	return out
 }
 
+// appControlRequest is the Agent's start, stop or restart request for a
+// Node.js site's program. A start or restart carries the program's account
+// and port from the records (fix round, decision D-1): the Agent puts the
+// port's reach entry in place before the program starts, as at the unit's
+// write. A record that cannot be read sends the request without them: the
+// start goes ahead as before, and the journal says why.
+func (p *Panel) appControlRequest(ctx context.Context, siteID int, action string) *transport.AppControlRequest {
+	control := &transport.AppControlRequest{SiteID: siteID, Action: action}
+	if action == "stop" || p == nil || p.db == nil {
+		return control
+	}
+	var domainID int
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT domain_id FROM sites WHERE id = ?`, siteID).Scan(&domainID); err != nil {
+		log.Printf("site reach: site %d: its program's port could not be read for the start: %v", siteID, err)
+		return control
+	}
+	state, err := p.loadHostingRuntimeState(ctx, domainID)
+	if err != nil || !state.AppPort.Valid {
+		log.Printf("site reach: site %d: its program's port could not be read for the start: %v", siteID, err)
+		return control
+	}
+	control.RunAsUser, control.Port = hostingAppAccount(state), int(state.AppPort.Int64)
+	return control
+}
+
 // syncReachThroughAgent sends the records in the step's own job (a seam).
 var syncReachThroughAgent = func(p *Panel, ctx context.Context, install bool) (*transport.ReachState, error) {
 	req, err := p.reachRecords(ctx)

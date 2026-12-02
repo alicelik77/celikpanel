@@ -842,7 +842,7 @@ func (p *Panel) handleServiceAppControl(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	resp, err := p.serviceAppNativeOps().control(ctx, transport.ServiceAppControlRequest{Target: in.target(), Action: req.Action})
+	resp, err := p.serviceAppNativeOps().control(ctx, in.control(req.Action))
 	if err != nil {
 		writeServiceAppRefusal(w, http.StatusBadGateway, "agent_unreachable", "The server did not answer, so the result is unknown. Read the status again before you retry.", nil)
 		return
