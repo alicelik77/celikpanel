@@ -363,6 +363,27 @@ func TestReachTurnedOffByOwner(t *testing.T) {
 	if read := readReachState(); read.State != transport.ReachTurnedOff {
 		t.Fatalf("read %+v", read)
 	}
+	// While it is off, the file keeps up (nothing is loaded), so the table
+	// the owner turns on again holds every port given meanwhile.
+	h.calls = nil
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatal(err)
+	}
+	if err := reachAddDatabasePorts(5440); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(reachFilePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "1020 . 30000") || !strings.Contains(string(raw), "5440") {
+		t.Fatalf("the file did not keep up while the table was off:\n%s", raw)
+	}
+	for _, c := range h.calls {
+		if strings.HasPrefix(c, "nft -f") {
+			t.Fatalf("loaded while turned off: %q", h.calls)
+		}
+	}
 }
 
 // TestReachReadState: missing table, refused file, owner's broken file.

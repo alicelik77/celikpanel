@@ -466,7 +466,11 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	if err := saveReachModel(model); err != nil {
 		return fmt.Errorf("the reach table's record could not be written: %v", err)
 	}
-	if !model.Installed || !reachSupported() || reachTurnedOff(model) {
+	if !model.Installed || !reachSupported() {
+		return nil
+	}
+	if reachTurnedOff(model) {
+		reachWriteWhileOff(model)
 		return nil
 	}
 	delta := sitesandbox.ReachElementLines(sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: account.UID, Ports: ports}}})
@@ -489,6 +493,17 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 		return addLoaded("")
 	}
 	return err
+}
+
+// reachWriteWhileOff keeps the file current while the server's owner has
+// turned the table off, without loading it: the table they turn on again
+// (systemctl enable --now) then holds every port given meanwhile, so no
+// program is refused for an entry that was not written. A failure only goes
+// to the journal: nothing is limited while the table is off.
+func reachWriteWhileOff(model reachModel) {
+	if err := reachWriteFile(model, nil); err != nil {
+		log.Printf("site reach: the table is turned off; its file was not brought up to date: %v", err)
+	}
 }
 
 // reachFileHolds: the file names every "uid . port" entry (the owner's kept
@@ -528,7 +543,11 @@ func reachAddDatabasePortsOnHost(ports ...int) error {
 	if err := saveReachModel(model); err != nil {
 		return fmt.Errorf("the reach table's record could not be written: %v", err)
 	}
-	if !model.Installed || !reachSupported() || reachTurnedOff(model) {
+	if !model.Installed || !reachSupported() {
+		return nil
+	}
+	if reachTurnedOff(model) {
+		reachWriteWhileOff(model)
 		return nil
 	}
 	valid := uniqueSortedPorts(ports)
@@ -739,6 +758,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	if reachTurnedOff(model) {
 		_ = saveReachModel(model)
+		reachWriteWhileOff(model)
 		state.State = transport.ReachTurnedOff
 		return state
 	}
