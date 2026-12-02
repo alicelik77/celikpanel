@@ -1775,7 +1775,8 @@ Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği,
 payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
 üç farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
 `PrivatePIDs=` yok ve sitenin bütün ev dizini boş barındırma ağacına bağlanır. Bir ev dizininin
-tamamını yalnız `celikphp-*` birimi bağlayabilir; yardımcı başka her birimi reddeder.
+tamamını yalnız `celikphp-*` birimi ve sitenin araç adımı `celiktool-*` (§10.1) bağlayabilir;
+yardımcı başka her birimi reddeder.
 `SocketBindDeny=any` (çekirdeğin uyguladığı yerde): PHP'si hiçbir portu dinlemez. SMTP engelinin
 listesindedir (§3).
 
@@ -1850,3 +1851,88 @@ sonraki yeniden açılışta başlamaz ve sitenin PHP sayfaları hata verir (alp
 yoktur; bu sürümün "Şu anki sorunlar" satırı da devre dışı hizmeti saymaz, yalnız sitenin
 "çalışmıyor" satırı gösterir). Çıkış yolu `sudo systemctl enable --now celikphp-<kimlik>` ya da bu
 sürümde sitenin PHP sürümünün yanındaki Uygula'dır.
+
+### 10.1 Böyle bir site için panelin kendi adımları (R3a, ikinci bölüm)
+
+*R3a ikinci bölüm (#397 numaralı istek, 2 Aralık 2026) · Kaynakta var, bileşen testlerinden
+geçti (birimin özellikleri systemd 249, 252, 255, 256, 257, 258 ve 262 için sabitlendi;
+`systemd-run`'ın kendisi çalıştırılmadı). Laboratuvar turu açık (liste istekte).*
+
+**Ne taşınır.** PHP'si kendine ait bir hizmette çalışan bir site için panelin o sitenin hesabıyla
+uygulama kataloğu (kurucu, ondan sonraki adımlar, sitenin klasörüne yazdığı dosyalar, kaldırmanın
+izin sıfırlaması ve silmesi) ve WordPress araçları (envanter, doğrulanmış çekirdek ve eklenti
+dosyalarının kopyası, WordPress'in kendi veritabanı adımı, bakım kipini açma ve kapama, bir
+kopyanın kaynak siteyi okuması) için çalıştırdığı her komut geçici `celiktool-<site kimliği>.service`
+birimi olarak çalışır:
+
+```
+systemd-run --unit=celiktool-<kimlik>.service --uid=<site hesabı> --gid=<site grubu> \
+  --working-directory=<site evindeki klasör> --wait --pipe --collect --quiet \
+  [--setenv=<çalıştırıcının ortamı>] --property=RuntimeMaxSec=<süre + 60> \
+  --property=<koruma> -- <program> <sözcükler>
+```
+
+**Koruması sitenin kendi PHP hizmetininkidir.** Özellikler `celikphp-<kimlik>` ile aynı işlevle
+(§10'daki php türünün yönergeleri, hizmetin kendi profilinden) üretilir; adım sitenin dilimi
+`celiksite_<kimlik>.slice` içindedir, bu yüzden belleği, görevleri ve işlemci payı sitenin
+sınırlarına sayılır. Tam olarak iki satır farklıdır ve her birinin bir kez geçtiği denetlenir: site
+evi adımın kendi bağlama noktasından bağlanır (yardımcı onu `celikphp-<kimlik>` için olduğu gibi
+`celiktool-<kimlik>` için de bağlar; başka hiçbir birim bütün bir evi bağlayamaz) ve `UMask=`
+hizmetin `0022`'si değil, çalıştırıcının kendi `0027`'sidir. Bir ekleme: panelin araç klasörleri
+(`/var/lib/celikpanel-wordpress-tools`, `/var/lib/celikpanel-app-setup`) adımın görünümünde boş
+ve salt-okur bir klasördür; yalnız komutun adını verdiği dosyalar salt-okur olarak geri bağlanır.
+SMTP engeli (§3) ve bağlama birimi, her korumalı birimdeki aynı yardımcı satırlarından gelir;
+çıkış bekçisinin listeleri `celiktool-*` adını tanır.
+
+**Komut satırında ya da ortamda gizli bilgi yok.** systemd geçici bir birimin komutunu ve ortamını
+her yerel hesaba gösterir ve başlangıcını günlüğe yazar. Katalog kurucusunun gizli bilgileri önceden
+olduğu gibi standart girişten (`--pipe`) geçer; WordPress araçları hiç gizli bilgi geçirmez. `$`
+içeren bir sözcük reddedilir (systemd-run onu desteklenen bazı sürümlerde açar, bazılarında açmaz);
+bu yüzden `sh -c <metin>` ya da `php -r <kod>` biçimindeki bir katalog adımı sabit bir betik olarak
+çalışır: `/var/lib/celikpanel-app-setup/steps/<sha256>.sh|.php`, root'un, `0644`, içeriğiyle
+adlandırılır, adıma salt-okur bağlanır.
+
+**Yaşamı.**
+
+- Bir sitede aynı anda bir adım çalışır; ikincisi onu bekler, en çok kendi süresi bitene kadar.
+- Bu adla kalmış bir birim, adım başlamadan önce durdurulur ve gitmiş olmalıdır.
+- *Çağıranın süresi biter* (kataloğun ya da WordPress aracının kendi sınırı): birim öldürülür
+  (`SIGKILL`) ve temizlenir; cevap çalıştırıcının kendi "zamanında bitmedi" cevabıdır. Bu sürenin
+  bir dakika üstündeki `RuntimeMaxSec=`, Ajan'ın kendisi gittiğinde systemd'nin son güvencesidir
+  (süre yoksa 7 500 saniye).
+- *Ajan yeniden başlar:* bir isteğe hizmet etmeden önce, önceki bir Ajan'ın bıraktığı her
+  `celiktool-*` birimini öldürür ve temizler; böylece böyle bir adım, alt süreçlerinin her zaman
+  yaptığı gibi Ajan'ıyla birlikte biter. İşlemi, Ajan'ı durmuş bir işlem gibi cevap verir.
+- Buradaki hiçbir şey sitenin PHP hizmetini ya da ziyaretçilere hizmet eden bir şeyi yeniden
+  yüklemez, yeniden başlatmaz, durdurmaz.
+
+**İnsanların okuduğu** (D-024). Programının kendi çıkış koduyla biten bir adım önceki gibi cevap
+verir. Üç sonuç yenidir ve systemd'nin birim hakkındaki kendi günlük satırlarıyla (`_PID=1`; adımın
+bir süreci böyle bir satır yazamaz) ve sitenin dilim sayaçlarıyla ayrılır:
+
+- *başlamadı* (systemd ana süreç oluşturmadı ya da süreç systemd'nin kendi hazırlık adımlarından
+  birinde, 200–245 durumuyla düştü): sunucunun yöneticisi işlem yapar; yöneticinin cümlesi
+  `sudo journalctl -u celiktool-<kimlik> -n 50` komutunu anar, müşterininki hiçbir birim anmaz;
+- *sitenin bellek sınırı* (systemd'nin `oom-kill` sonucu ya da dilimin `oom_kill` sayacı arttı):
+  başka hiçbir şey durdurulmadı; site daha az kullandığında yeniden başlatın ya da daha büyük plan;
+- *sitenin görev sınırı* (dilimin `pids` sınır sayacı arttı): aynısı, süreçler için.
+
+Katalog `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` ya da `APP_STEP_SITE_TASKS` ile, WordPress
+araçları `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT` ya da
+`WORDPRESS_SITE_TASK_LIMIT` ile cevap verir; aynı işlemi yeniden başlatmak kaldığı yerden sürdürür.
+Site kartı değişmez: adımın kullanımı zaten sitenin dilimine sayılır.
+
+**Olduğu gibi kalanlar.**
+
+- Önceki biçimdeki bir site (PHP'si ortak havuzda) her zaman sahip olduğu çalıştırıcıları korur:
+  ek grup olmadan ve korumasız, kendi hesabıyla; testler iki biçimi de sabitler.
+- Bir adım, sitenin kendi PHP hizmeti gibi hesabının ek gruplarıyla çalışır (onları systemd
+  verir); önceki çalıştırıcılar hiç ek grup vermezdi.
+- Veritabanı araçlarının istemcileri, çalışma ortamı ve hizmet uygulamalarının sabit klasör ve
+  dosya komutları, sitenin PHP yapılandırma denetimi ve SQLite sahip işçisi müşteri kodu değil,
+  sabit programlar çalıştırır ve çalıştıkları yerde kalır. Node.js ve Python derlemeleri, Git
+  dağıtımları, hizmet uygulamaları ve zamanlanmış görevler zaten sitenin diliminde çalışıyordu.
+
+**alpha.155'e dönüş.** alpha.155 bu adımları yeniden kendi çalıştırıcılarıyla çalıştırır. `steps/`
+betikleri ve bekçi metnindeki `celiktool` adları yerinde kalır, zararsızdır. Sürüm düşürüldüğü anda
+çalışan bir adımı alpha.155'in Ajan'ı durdurmaz; adım kendi `RuntimeMaxSec=` süresinde biter.

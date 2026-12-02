@@ -9211,3 +9211,67 @@ bağlantıyı tutar.
   olan sitelerin taşınması, katalog kurucuları ve WordPress araçlarının
   sitenin sınırları içine alınması (ikinci bölüm). **Hiçbir P0 maddesi
   kapanmaz.**
+
+### Dal sandbox/r3a-php-service (R3a, ikinci bölüm: PHP'si kendine ait bir hizmette çalışan sitenin katalog kurucuları ve WordPress araçları o sitenin sınırları ve koruması içinde çalışır; önceki biçimdeki sitelere dokunulmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
+
+- **Neden burada.** Panelin bir site hesabıyla komut çalıştırdığı yeri
+  değiştirir (yaşam döngüsü ve yerel hizmet sahipliği): birinci bölümün
+  biçimindeki bir site için her uygulama kataloğu adımı (kurucu, ondan
+  sonraki adımlar, dosya yazmaları, kaldırma) ve her WordPress aracı adımı
+  (envanter, doğrulanmış kopyalar, WordPress'in veritabanı adımı, bakım,
+  bir kopyanın kaynağını okuması), Ajan'ın hiçbir koruması olmayan doğrudan
+  alt süreci yerine, sitenin diliminde ve sitenin kendi PHP hizmetinin
+  korumasıyla geçici `celiktool-<site kimliği>.service` birimi
+  (`systemd-run --wait --pipe --collect --quiet`) olarak çalışır. Tam
+  açıklama: SITE-SANDBOX.tr.md §10.1; erişim: TENANT-ISOLATION.tr.md §3a.
+- **Sözleşme.** Adımın özellikleri, php türünün site hizmeti için kendi
+  yönergeleriyle üretilir; tam olarak iki satır değiştirilir (adımın kendi
+  ev bağlama kaynağı, çalıştırıcının `UMask=0027`'si) ve panelin araç
+  klasörleri boş ve salt-okur gösterilir, yalnız adı verilen dosyalar geri
+  bağlanır. Birimin komutunda ya da ortamında hiçbir gizli bilgi taşınmaz
+  (yalnız standart giriş); `$` içeren sözcük reddedilir, bu yüzden
+  `sh -c`/`php -r` metinleri `/var/lib/celikpanel-app-setup/steps` altında
+  içerikle adlandırılmış, root'a ait sabit betiklere dönüşür. Bir sitede
+  aynı anda bir adım; bu adla kalmış birim adımdan önce temizlenir.
+  Çağıranın süresi bitince birim öldürülür ve temizlenir, çalıştırıcının
+  kendi süre aşımı cevabı döner; bir dakika üstündeki `RuntimeMaxSec=`
+  systemd'nin son güvencesidir. Başlayan Ajan, hizmet vermeden önce her
+  `celiktool-*` birimini öldürür ve temizler. Programın kendi çıkış kodu
+  dışındaki sonuçlar (başlamadı, sitenin bellek sınırı, görev sınırı)
+  systemd'nin kendi günlük satırlarından (`_PID=1`) ve dilimin
+  sayaçlarından ayrılır; kendi kodları ve sözleri vardır (birimi ve günlük
+  komutunu yalnız yöneticiler okur). Ziyaretçilere hizmet eden hiçbir şey
+  yeniden yüklenmez, yeniden başlatılmaz, durdurulmaz.
+- **Yapmadıkları.** Önceki biçimdeki bir site için hiçbir şeyi değiştirmez
+  (çalıştırıcıları, ortamı ve grupları önceki gibidir; testler iki biçimi de
+  sabitler), var olan hiçbir siteyi taşımaz; veritabanı araçlarının
+  istemcilerini, çalışma ortamı ve hizmet uygulamalarının sabit komutlarını,
+  PHP yapılandırma denetimini ve SQLite sahip işçisini (müşteri kodu değil,
+  sabit programlar) değiştirmez. Bir adım, sitenin kendi PHP hizmeti gibi
+  hesabının ek gruplarıyla çalışır; önceki çalıştırıcılar hiç ek grup
+  vermezdi. Site kartı değişmez.
+- **Şema / sürüm geçişi.** Yok. Taşıma eklemeli: kataloğun kurulum ve
+  kaldırma cevaplarında `StepLimit`, WordPress kodları
+  `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT`,
+  `WORDPRESS_SITE_TASK_LIMIT`; bunları bilmeyen bir panel çalıştırıcının
+  metnini önceki gibi gösterir. Giden posta korumasının listeleri ve
+  bağlama yardımcısının bütün ev kuralı `celiktool` adını tanır.
+- **Kurtarma.** Kesilen bir adım, Ajan'ı önceden durduğundaki gibi
+  öldürülmüş bir adımdır: katalog ve WordPress işlemlerinin kendi kurtarması
+  (yeniden başlatın; kaldığı yerden sürer) değişmez. alpha.155'e dönüş: bu
+  adımları yeniden kendi çalıştırıcılarıyla çalıştırır; `steps/` betikleri
+  ve koruma metnindeki `celiktool` adları kalır, zararsızdır; sürüm
+  düşürüldüğü anda çalışan bir adımı alpha.155'in Ajan'ı durdurmaz, adım
+  kendi `RuntimeMaxSec=` süresinde biter.
+- **Kanıt.** Bileşen testleri: `internal/sitesandbox/tool_test.go`
+  (systemd 249, 252, 255, 256, 257, 258 ve 262'de özellikler, retler),
+  `egress_r2b_test.go` ve `php_kind_test.go` (koruma),
+  `internal/sandboxbind/php_home_test.go`, `cmd/agent/site_tool_step_test.go`
+  (iki çalıştırıcının iki biçimi, betikler, süre aşımında öldürme, sonuçlar,
+  sitede aynı anda bir adım, Ajan başlangıcı),
+  `cmd/panel/site_tool_step_words_test.go`,
+  `internal/services/site_php_form_writers_test.go`,
+  `web/tests/site-tool-steps-r3a2.test.mjs`. `systemd-run` çalıştırılmadı;
+  hiçbir birim başlatılmadı.
+- **Açık.** Laboratuvar turu (çekme isteği); var olan sitelerin taşınması.
+  **Hiçbir P0 maddesi kapanmaz.**

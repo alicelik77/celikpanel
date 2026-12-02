@@ -1951,7 +1951,8 @@ It runs as the site's account, in the site's slice `celiksite_<id>.slice` (its m
 and processor share count in the site's limits; the unit has no limits of its own), under the
 site sandbox of §1 with three differences for PHP: `UMask=0022` (uploads stay readable for the
 web server), no `PrivatePIDs=` and the whole site home bound into the empty hosting tree. Only a
-`celikphp-*` unit may bind a whole home; the helper refuses every other unit. `SocketBindDeny=any`
+`celikphp-*` unit and a site's tool step `celiktool-*` (§10.1) may bind a whole home; the helper
+refuses every other unit. `SocketBindDeny=any`
 (where the kernel enforces it): its PHP listens on no port. It is in the SMTP block's list (§3).
 
 **What protects it, and its life.**
@@ -2025,3 +2026,90 @@ started but stays disabled, so after the next reboot it does not start and the s
 answer with an error (alpha.155 has no line for it; this release's Problems now line does not
 count a disabled service either, only the site's "down" line shows it). The way out is `sudo
 systemctl enable --now celikphp-<id>`, or Apply beside the site's PHP version in this release.
+
+### 10.1 The panel's own steps for such a site (R3a, second part)
+
+*R3a part two (pull request #397, 2 December 2026) · In source and component-tested (the
+unit's properties pinned for systemd 249, 252, 255, 256, 257, 258 and 262; `systemd-run`
+itself was not run). The lab round is open (the list is in the pull request).*
+
+**What moves.** For a site whose PHP runs in a service of its own, every command the panel
+runs as that site's account for the application catalogue (the installer, the steps after it,
+the files it writes in the site's folder, the removal's permission reset and delete) and for
+the WordPress tools (the inventory, the copy of verified core and plugin files, WordPress's own
+database step, maintenance on and off, a copy's reading of its source site) runs as the
+transient unit `celiktool-<site id>.service`:
+
+```
+systemd-run --unit=celiktool-<id>.service --uid=<site account> --gid=<site group> \
+  --working-directory=<folder in the site home> --wait --pipe --collect --quiet \
+  [--setenv=<the runner's environment>] --property=RuntimeMaxSec=<time + 60> \
+  --property=<the sandbox> -- <program> <words>
+```
+
+**Its sandbox is the site's own PHP service's.** The properties are rendered by the same
+function as `celikphp-<id>` (the php kind's directives of §10, from the service's own profile),
+in the site's slice `celiksite_<id>.slice`, so its memory, tasks and processor share count in
+the site's limits. Exactly two lines differ, each checked to appear once: the site home is
+bound from the step's own mount point (the helper binds it for `celiktool-<id>` as for
+`celikphp-<id>`; no other unit may bind a whole home), and `UMask=` is the runner's own `0027`,
+not the service's `0022`. One addition: the panel's tool folders
+(`/var/lib/celikpanel-wordpress-tools`, `/var/lib/celikpanel-app-setup`) are an empty
+read-only folder in the step's view, with only the files the command names bound back
+read-only. The SMTP block (§3) and the bind unit come from the same helper lines as every
+sandboxed unit; the egress guard's lists name `celiktool-*`.
+
+**No secret on the command line or in the environment.** systemd shows a transient unit's
+command and environment to every local account and writes its start into the journal. A
+catalogue installer's secrets travel on standard input (`--pipe`), as before; the WordPress
+tools pass none. A word holding `$` is refused (systemd-run expands it on some supported
+versions and not on others), so a catalogue step written as `sh -c <text>` or `php -r <code>`
+runs as a fixed script: `/var/lib/celikpanel-app-setup/steps/<sha256>.sh|.php`, root's, `0644`,
+named by its content, bound read-only into the step.
+
+**Its life.**
+
+- One step runs at a time per site; a second waits for it, at most until its own time ends.
+- A unit of that name left over is stopped and must be gone before a step starts.
+- *The caller's time ends* (the catalogue's or the WordPress tool's own limit): the unit is
+  killed (`SIGKILL`) and cleared, and the answer is the runner's own "did not finish in time".
+  `RuntimeMaxSec=` a minute above that time is systemd's backstop when the Agent itself is gone
+  (with no deadline: 7 500 seconds).
+- *The Agent restarts:* before it serves a request, it kills and clears every `celiktool-*`
+  unit an earlier Agent left, so such a step ends with its Agent, as its child processes always
+  did. Its operation answers as an operation whose Agent stopped.
+- Nothing here reloads, restarts or stops the site's PHP service or anything that serves
+  visitors.
+
+**What people read** (D-024). A step that ended by its program's own exit code answers as
+before. Three outcomes are new and told apart by systemd's own journal lines about the unit
+(`_PID=1`; a process of the step cannot write one) and the site's slice counters:
+
+- *not started* (systemd made no main process, or it failed in one of systemd's own set-up
+  steps, status 200–245): the server's administrator acts; the administrator's sentence names
+  `sudo journalctl -u celiktool-<id> -n 50`, a customer's names no unit;
+- *the site's memory limit* (systemd's `oom-kill` result, or the slice's `oom_kill` counter
+  rose): nothing else was stopped; start again when the site uses less, or a larger plan;
+- *the site's task limit* (the slice's `pids` limit counter rose): the same, for processes.
+
+The catalogue answers with `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` or
+`APP_STEP_SITE_TASKS`, the WordPress tools with `WORDPRESS_TOOL_NOT_STARTED`,
+`WORDPRESS_SITE_MEMORY_LIMIT` or `WORDPRESS_SITE_TASK_LIMIT`; starting the same action again
+continues where it stopped. The site card is unchanged: the step's use already counts in the
+site's slice.
+
+**What stays as it was.**
+
+- A site in the earlier form (PHP in the shared pool) keeps the runners it always had, as its
+  account with no supplementary groups and no sandbox; the tests pin both forms.
+- A step runs with its account's supplementary groups, as the site's own PHP service does
+  (systemd sets them); the earlier runners set none.
+- The database tools' clients, the fixed folder and file commands of the runtime and service
+  applications, the site's PHP configuration check and the SQLite owner worker run fixed
+  programs, not customer code, and stay where they ran. Node.js and Python builds, Git deploys,
+  service applications and scheduled tasks already ran in the site's slice.
+
+**Going back to alpha.155.** alpha.155 runs these steps with its own runners again. The
+`steps/` scripts and the `celiktool` names in the guard's text are left and harmless. A step
+running at the moment of the downgrade is not stopped by alpha.155's Agent; it ends at its
+`RuntimeMaxSec=`.

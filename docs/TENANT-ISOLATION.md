@@ -170,6 +170,15 @@ provider on 587 or 465 included). `/etc/passwd` and the names in `/etc/nginx` an
 (`ProtectProc=invisible`, systemd 247 and later). What a site can reach inside the server is
 the next lane's work (R4).
 
+**The panel's own steps for such a site** (R3a second part, same pull request): an application
+catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
+file copies, database step and maintenance switch run as `celiktool-<id>` with exactly this
+sandbox, in the site's slice, plus an empty read-only view of the panel's tool folders with only
+the named files bound back ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10.1). Before, they ran as the
+site's account outside any sandbox, so an installer or WordPress's own database step ran code
+the site controls with more reach than the site's PHP has. A site in the earlier form keeps the
+earlier runners until it moves.
+
 ## 4. Open (proposals, not built)
 
 - One group per site for nginx instead of the web server's group on every

@@ -15,6 +15,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/backupspec"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -214,7 +215,28 @@ func (p *Panel) handleWordPressStatus(w http.ResponseWriter, r *http.Request, do
 	// The database name is not shown to the screen (it is not needed there).
 	status.DatabaseName, status.TablePrefix = "", ""
 	answer["status"] = status
+	if unit := wordpressToolUnitForAdministrator(r, target.SiteID, status.Code, operations); unit != "" {
+		answer["tool_unit"] = unit
+	}
 	_ = json.NewEncoder(w).Encode(answer)
+}
+
+// wordpressToolUnitForAdministrator names a site's tool step (R3a second
+// part) to an administrator only, and only when the status or a listed
+// operation says a step could not be started: the screen then shows the
+// journal command. A customer never gets it.
+func wordpressToolUnitForAdministrator(r *http.Request, siteID int, statusCode string, operations []wordpressOperationView) string {
+	if siteID <= 0 || !callerIsAdministrator(r) {
+		return ""
+	}
+	notStarted := statusCode == transport.WordPressCodeToolNotStarted
+	for _, op := range operations {
+		notStarted = notStarted || op.Code == transport.WordPressCodeToolNotStarted
+	}
+	if !notStarted {
+		return ""
+	}
+	return strings.TrimSuffix(sitesandbox.ToolUnitName(siteID), ".service")
 }
 
 // wordpressDatabaseLinked: the site's database is one of this domain's

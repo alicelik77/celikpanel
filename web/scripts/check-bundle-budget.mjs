@@ -465,6 +465,12 @@ const screenPartBudgets = {
   // set with at least 25% headroom from its Turkish file (its strings measure about 2.4 KiB
   // raw when it was made).
   sitePHPService: kib(3.5, 1.4),
+  // R3a second part (2 Dec 2026): what the application catalogue and the WordPress tools
+  // say when a site's tool step could not be started inside the site's protection or the
+  // site's memory or process limit ended it. A part of its own, so the two screens' words
+  // for a tool step stay together and no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file (1.91 / 0.62 KiB when it was made).
+  siteToolSteps: kib(3.5, 1.4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -54,6 +54,9 @@ interface WPState {
     project_type: string;
     auto_minor_core: boolean;
     database_linked?: boolean;
+    // R3a second part: the site's tool step, given to an administrator only
+    // when a step could not be started (for the journal command).
+    tool_unit?: string;
     operations: WPOperation[];
     status: {
         detected: boolean;
@@ -79,7 +82,18 @@ const decodeTargets = (raw: unknown): { domain_id: number; domain: string }[] =>
     return list as { domain_id: number; domain: string }[];
 };
 
-function OperationGuidance({ op }: { op: WPOperation }) {
+// R3a second part: a WordPress step of a site whose PHP runs in a service of
+// its own that could not be started, or that the site's limits ended.
+// Sitenin koruması içinde başlamayan ya da sitenin sınırına takılan adım.
+const WP_STEP_CODES = ['WORDPRESS_TOOL_NOT_STARTED', 'WORDPRESS_SITE_MEMORY_LIMIT', 'WORDPRESS_SITE_TASK_LIMIT'];
+
+function ToolUnitLine({ code, unit }: { code?: string; unit?: string }) {
+    const { t } = useI18n();
+    if (code !== 'WORDPRESS_TOOL_NOT_STARTED' || !unit) return null;
+    return <p className="text-xs text-fg-muted">{t('wpt.toolNotStartedAdmin', { unit })}</p>;
+}
+
+function OperationGuidance({ op, toolUnit }: { op: WPOperation; toolUnit?: string }) {
     const { t } = useI18n();
     const detail = op.detail ?? '';
     if (op.open) {
@@ -95,7 +109,7 @@ function OperationGuidance({ op }: { op: WPOperation }) {
         case 'applied':
             return <Guidance tone="success" title={t('wpt.op.applied', { detail })}>{backup}</Guidance>;
         case 'failed':
-            return <Guidance tone="failed" title={t('wpt.op.failed', { detail: why })} who={whoWord(t, 'you')} next={t('wpt.op.failedNext')}>{backup}</Guidance>;
+            return <Guidance tone="failed" title={t('wpt.op.failed', { detail: why })} who={whoWord(t, op.code === 'WORDPRESS_TOOL_NOT_STARTED' ? 'administrator' : 'you')} next={t('wpt.op.failedNext')}>{backup}<ToolUnitLine code={op.code} unit={toolUnit} /></Guidance>;
         case 'rolled_back':
             return <Guidance tone="failed" title={t('wpt.op.rolled_back', { detail })} who={whoWord(t, 'you')} next={t('wpt.op.rolledBackNext')}>{backup}</Guidance>;
         default:
@@ -111,7 +125,9 @@ function OperationGuidance({ op }: { op: WPOperation }) {
             }
             return (
                 <Guidance tone="unknown" title={t('wpt.op.needs_review', { detail })} who={whoWord(t, 'you')}
-                    next={t('wpt.op.needsReviewNext', { backup: op.backup_name ?? '—' })} />
+                    next={t('wpt.op.needsReviewNext', { backup: op.backup_name ?? '—' })}>
+                    <ToolUnitLine code={op.code} unit={toolUnit} />
+                </Guidance>
             );
     }
 }
@@ -312,6 +328,15 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
                             </Guidance>
                         );
                     }
+                    if (s.code && WP_STEP_CODES.includes(s.code)) {
+                        // The status could not be read inside the site's protection, or the site's limits ended it.
+                        return (
+                            <Guidance tone="failed" title={t(`err.${s.code}` as TranslationKey)}
+                                who={whoWord(t, s.code === 'WORDPRESS_TOOL_NOT_STARTED' ? 'administrator' : 'you')} next={t('wpt.toolLimitNext')}>
+                                <ToolUnitLine code={s.code} unit={value.tool_unit} />
+                            </Guidance>
+                        );
+                    }
                     if (!s.detected) return <Guidance tone="blocked" title={t('wpt.notDetected')} who={whoWord(t, 'you')} next={t('wpt.notDetectedNext')} />;
                     const latest = value.operations[0];
                     const locked = busy || stale || running;
@@ -319,7 +344,7 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
                     const updatable = s.plugins.filter((p) => p.update_version && p.verifiable);
                     return (
                         <div className="space-y-4">
-                            {latest && <OperationGuidance op={latest} />}
+                            {latest && <OperationGuidance op={latest} toolUnit={value.tool_unit} />}
                             <ErrorBanner error={failure} sentence="wpt.startFailed" />
                             {!s.updates_checked && <Guidance tone="unknown" title={t('wpt.updatesNotChecked')} who={whoWord(t, 'you')} next={t('wpt.check')} />}
 

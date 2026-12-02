@@ -16,6 +16,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/mariadbgrant"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -59,6 +60,12 @@ const (
 	errCodeAppInstallFailed     = "APP_INSTALL_FAILED"
 	errCodeAppOperationState    = "APP_OPERATION_STATE"
 	errCodeAppRemoveConfirm     = "APP_REMOVE_CONFIRMATION"
+	// R3a second part: a step of a site whose PHP runs in a service of its
+	// own did not end by its program (transport.SetupCatalogAppResponse's
+	// StepLimit).
+	errCodeAppStepNotStarted = "APP_STEP_NOT_STARTED"
+	errCodeAppStepSiteMemory = "APP_STEP_SITE_MEMORY"
+	errCodeAppStepSiteTasks  = "APP_STEP_SITE_TASKS"
 )
 
 // Operation states (migration 058).
@@ -796,6 +803,10 @@ func (p *Panel) runCatalogAppSetup(w http.ResponseWriter, r *http.Request, opera
 			detail += "\n" + strings.Join(tail, "\n")
 		}
 		_ = p.setCatalogAppStatus(operationID, appOpSetupFailed, firstNonEmpty(setup.ErrorKind, transport.AppFailSetup), detail)
+		if writeCatalogStepLimit(w, r, app, operationID, firstNonEmpty(setup.ErrorKind, transport.AppFailSetup), setup.StepLimit, setup.Error,
+			identity.SiteID, installerOutputTail(setup.Output, databasePassword, adminPassword)) {
+			return
+		}
 		writeCatalogAgentFailure(w, app, operationID, firstNonEmpty(setup.ErrorKind, transport.AppFailSetup), setup.Error,
 			installerOutputTail(setup.Output, databasePassword, adminPassword)...)
 		return
@@ -943,6 +954,38 @@ func writeCatalogAgentFailure(w http.ResponseWriter, app appcatalog.App, operati
 	default:
 		writeCodedErrorVars(w, http.StatusBadGateway, errCodeAppInstallFailed, firstNonEmpty(message, app.Name+" could not be installed"), "", details, vars)
 	}
+}
+
+// writeCatalogStepLimit answers a step that did not end by its own program
+// (R3a second part): the site's memory or process limit ended it, or the
+// server could not start it inside the site's protection. Only an
+// administrator's answer names the step's unit (reason "administrator",
+// vars.unit), for the journal command. false: limit is "" (nothing written).
+func writeCatalogStepLimit(w http.ResponseWriter, r *http.Request, app appcatalog.App, operationID, kind, limit, message string, siteID int, details []string) bool {
+	vars := map[string]string{"app": app.Name, "operation_id": operationID, "kind": kind}
+	if len(details) == 0 {
+		details = nil
+	}
+	body := apiErrorBody{Error: message, Details: details, Vars: vars}
+	status := http.StatusConflict
+	switch limit {
+	case transport.AppStepMemory:
+		body.Code = errCodeAppStepSiteMemory
+	case transport.AppStepTasks:
+		body.Code = errCodeAppStepSiteTasks
+	case transport.AppStepNotStarted:
+		body.Code, status = errCodeAppStepNotStarted, http.StatusBadGateway
+		if siteID > 0 && callerIsAdministrator(r) {
+			body.Reason = "administrator"
+			vars["unit"] = strings.TrimSuffix(sitesandbox.ToolUnitName(siteID), ".service")
+		}
+	default:
+		return false
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+	return true
 }
 
 // installerOutputTail is the end of an application installer's own output,
@@ -1334,9 +1377,10 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 		return
 	}
 	var resp transport.RemoveCatalogAppResponse
+	identity := appSiteIdentity(target, domainID, site.phpVersion)
 	callErr := p.callAgent("Agent.RemoveCatalogAppV1", &transport.RemoveCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), AppID: app.ID,
-		Site: appSiteIdentity(target, domainID, site.phpVersion), RemoveData: req.RemoveData && req.RemoveDatabase,
+		Site: identity, RemoveData: req.RemoveData && req.RemoveDatabase,
 	}, &resp)
 	if callErr != nil {
 		_ = p.setCatalogAppStatus(op.OperationID, appOpNeedsReview, transport.AppFailInternal,
@@ -1346,6 +1390,9 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 	}
 	if resp.Error != "" {
 		_ = p.setCatalogAppStatus(op.OperationID, appOpNeedsReview, resp.ErrorKind, resp.Error)
+		if writeCatalogStepLimit(w, r, app, op.OperationID, resp.ErrorKind, resp.StepLimit, resp.Error, identity.SiteID, nil) {
+			return
+		}
 		writeCatalogAgentFailure(w, app, op.OperationID, resp.ErrorKind, resp.Error)
 		return
 	}

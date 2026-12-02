@@ -154,6 +154,15 @@ adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlid
 (`ProtectProc=invisible`, systemd 247 ve sonrası). Bir sitenin sunucu içinde ulaşabildikleri
 sonraki kulvarın (R4) işidir.
 
+**Panelin böyle bir site için kendi adımları** (R3a ikinci bölüm, aynı istek): bir uygulama
+kataloğunun kurucusu, ondan sonraki adımlar ve kaldırması ile WordPress araçlarının envanteri,
+dosya kopyaları, veritabanı adımı ve bakım anahtarı, tam olarak bu korumayla, sitenin diliminde
+`celiktool-<kimlik>` olarak çalışır; buna ek olarak panelin araç klasörleri boş ve salt-okur
+görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+§10.1). Önceden bunlar sitenin hesabıyla, hiçbir koruma olmadan çalışıyordu; bu yüzden bir kurucu
+ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
+erişimle çalıştırıyordu. Önceki biçimdeki bir site, taşınana kadar önceki çalıştırıcıları korur.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında

@@ -10019,3 +10019,65 @@ until the backup reports ready.
 - **Open.** The lab round on Debian 13 and Ubuntu 24.04 (pull request);
   moving existing sites, the catalogue installers and WordPress tools inside
   the site's limits (the second part). **No P0 item is closed.**
+
+### Branch sandbox/r3a-php-service (R3a, second part: the catalogue installers and WordPress tools of a site whose PHP runs in a service of its own run inside that site's limits and sandbox; earlier-form sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
+
+- **Why it is here.** It changes where the panel runs commands as a site's
+  account (lifecycle and native service ownership): for a site in the form
+  of the first part, every application catalogue step (installer, the steps
+  after it, its file writes, the removal) and every WordPress tool step
+  (inventory, verified copies, WordPress's database step, maintenance, a
+  copy's reading of its source) runs as the transient unit
+  `celiktool-<site id>.service` (`systemd-run --wait --pipe --collect
+  --quiet`) in the site's slice, with the sandbox of the site's own PHP
+  service, instead of a direct child of the Agent outside any sandbox. Full
+  description: SITE-SANDBOX.md §10.1; reach: TENANT-ISOLATION.md §3a.
+- **Contract.** The step's properties are rendered by the php kind's own
+  directives for the site's service, with exactly two lines substituted (the
+  step's own home bind source, the runner's `UMask=0027`) and the panel's
+  tool folders shown empty and read-only with only the named files bound
+  back. No secret travels in the unit's command or environment (stdin only);
+  a word with `$` is refused, so `sh -c`/`php -r` texts become fixed,
+  content-named root scripts under `/var/lib/celikpanel-app-setup/steps`.
+  One step per site at a time; a leftover unit of that name is cleared before
+  a step. When the caller's time ends the unit is killed and cleared and the
+  runner's own time-out answer is returned; `RuntimeMaxSec=` a minute above
+  is systemd's backstop. An Agent that starts kills and clears every
+  `celiktool-*` unit before serving. Outcomes beyond the program's own exit
+  code are told apart (not started, the site's memory limit, its task limit)
+  from systemd's own journal lines (`_PID=1`) and the slice's counters, with
+  their own codes and words (administrators alone read the unit and the
+  journal command). Nothing reloads, restarts or stops a service that serves
+  visitors.
+- **What it does not do.** It changes nothing for an earlier-form site (its
+  runners, environment and groups are as before; tests pin both forms),
+  moves no existing site, and does not change the database tools' clients,
+  the fixed commands of runtime and service applications, the PHP
+  configuration check or the SQLite owner worker (fixed programs, not
+  customer code). A step runs with its account's supplementary groups, as
+  the site's own PHP service does; the earlier runners set none. The site
+  card is unchanged.
+- **Schema / version transition.** None. Transport additive: `StepLimit` on
+  the catalogue's setup and removal answers, the WordPress codes
+  `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT`,
+  `WORDPRESS_SITE_TASK_LIMIT`; a panel that does not know them shows the
+  runner's text as before. The egress guard's lists and the bind helper's
+  whole-home rule gain `celiktool`.
+- **Recovery.** An interrupted step is a killed step, as when its Agent
+  stopped before: the catalogue and WordPress operations' own recovery
+  (start again; it continues where it stopped) is unchanged. Going back to
+  alpha.155: it runs these steps with its own runners again; the `steps/`
+  scripts and the guard text's `celiktool` names stay and are harmless; a
+  step running at the downgrade is not stopped by alpha.155's Agent and ends
+  at its `RuntimeMaxSec=`.
+- **Evidence.** Component tests: `internal/sitesandbox/tool_test.go` (the
+  properties on systemd 249, 252, 255, 256, 257, 258 and 262, the
+  refusals), `egress_r2b_test.go` and `php_kind_test.go` (the guard),
+  `internal/sandboxbind/php_home_test.go`, `cmd/agent/site_tool_step_test.go`
+  (both forms of both runners, the scripts, the time-out kill, the outcomes,
+  one step at a time, the Agent start), `cmd/panel/site_tool_step_words_test.go`,
+  `internal/services/site_php_form_writers_test.go`,
+  `web/tests/site-tool-steps-r3a2.test.mjs`. `systemd-run` was not run; no
+  unit was started.
+- **Open.** The lab round (pull request); moving existing sites. **No P0
+  item is closed.**
