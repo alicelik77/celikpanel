@@ -248,3 +248,10 @@ func perSitePHPConfigFile(request transport.SitePoolRequest, version, home strin
 		NewGroupID:           groupID,
 	}
 }
+
+// PerSitePHPConfigFileForService is the configuration a new site's own PHP
+// service is written with (the Agent's writer, trigger "create"): the
+// request's version and limits, a new site's defaults, no own settings yet.
+func PerSitePHPConfigFileForService(request transport.SitePoolRequest, home string, groupID int) ManagedSiteFile {
+	return perSitePHPConfigFile(request, request.PHPVersion, home, groupID, nil, nil, transport.SiteFileTriggerCreate)
+}

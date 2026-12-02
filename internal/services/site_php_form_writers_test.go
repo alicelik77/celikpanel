@@ -79,6 +79,12 @@ var writePrimitives = map[string]bool{
 // writes or removes them (TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices).
 var intendedWriters = map[string]string{
 	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1": "the security emergency stops and starts celikphp-* (never masks, writes or removes them)",
+	// R3a part 2: the one writer of a site's own PHP service and its undo, and
+	// the deletion's removal (TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven,
+	// TestEveryFailureOfTheWriterLeavesNoHalfMadeService, TestADeletedSiteNeverLeavesItsPHPServiceRunning).
+	"cmd/agent/site_php_service.go:writePerSitePHPService":  "writes, starts and proves a new site's own PHP service (one recoverable operation)",
+	"cmd/agent/site_php_service.go:perSitePHPUndo":          "takes back only what one writer operation wrote",
+	"cmd/agent/site_php_service.go:removePerSitePHPService": "a site deletion stops, disables and removes the site's own PHP service",
 }
 
 // perSiteReferences is net 3's list: every function (file:function, or
@@ -111,6 +117,13 @@ var perSiteReferences = map[string]string{
 	"internal/services/site_php_service.go:RenderPerSitePHPUnit": "renders the unit's text (no write)",
 	"internal/services/site_php_service.go:perSitePHPConfigBody": "renders the configuration's text (no write)",
 	"internal/services/site_php_service.go:perSitePHPConfigFile": "the configuration as a managed file (no write; the writer applies it)",
+	// R3a part 2: the Agent's writer and removal (intendedWriters) and their helpers.
+	"cmd/agent/site_php_service.go:<package>":               "the seam of the services' runtime folders",
+	"cmd/agent/site_php_service.go:perSitePHPUnitFile":      "the unit's file of a site number (path only)",
+	"cmd/agent/site_php_service.go:perSitePHPAnswers":       "pings the site's own socket (read)",
+	"cmd/agent/site_php_service.go:writePerSitePHPService":  "the writer (intendedWriters)",
+	"cmd/agent/site_php_service.go:perSitePHPUndo":          "the writer's undo (intendedWriters)",
+	"cmd/agent/site_php_service.go:removePerSitePHPService": "the deletion's removal (intendedWriters)",
 	// The Panel's reads and refusals.
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPSettings": "reads the place for the pool's name and the version choice's refusal or way out",
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the save's refusal or way out",
