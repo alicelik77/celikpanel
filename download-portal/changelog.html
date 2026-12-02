@@ -48,6 +48,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.155" aria-labelledby="h-v0.1.0-alpha.155">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.155">v0.1.0-alpha.155</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.155</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">An open database tool window no longer keeps the panel sign-in alive past the panel’s idle setting: only the person’s own clicks, keys, scrolling and touches in the tool’s window, and a page of the tool the person opens, count as use.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-46">CP-2026-46</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A closed database tool window names the one cause that closed it, instead of three possible causes.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-47">CP-2026-47</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A file larger than the database tools take gets the panel’s own page, which says that nothing was imported and names the panel’s own Import, instead of the web server’s plain “413” page.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-48">CP-2026-48</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">In the first minutes after the panel starts, a customer’s or reseller’s Databases page says that the tools become reachable within a few minutes by themselves, instead of naming a firewall in front of the server or the certificate.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-49">CP-2026-49</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The panel can read a site whose PHP runs in a PHP service of its own, so that a server taken back to this release from a newer one keeps serving and showing such a site; this release sets up no such service.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A browser that sends no fetch metadata is signed out after the idle setting even while someone works in a database tool in it.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A script on a database tool’s own page can keep its own person’s panel sign-in alive while that window is open, and a website or service on the panel’s host name can do so from the person’s own network address, so that host name should serve the panel alone.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.155.md">Full release notes of v0.1.0-alpha.155</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.154" aria-labelledby="h-v0.1.0-alpha.154">
 <header><span class="num">2026-12-01</span><h2 id="h-v0.1.0-alpha.154">v0.1.0-alpha.154</h2></header>
 <div>

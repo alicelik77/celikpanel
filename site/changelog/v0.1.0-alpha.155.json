@@ -1,0 +1,92 @@
+{
+  "version": "v0.1.0-alpha.155",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:5",
+    "says": "A security release: an open database tool window no longer keeps the"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "An open database tool window no longer keeps the panel sign-in alive past the panel’s idle setting: only the person’s own clicks, keys, scrolling and touches in the tool’s window, and a page of the tool the person opens, count as use.",
+        "tr": "Açık bir veritabanı aracı penceresi artık panel girişini panelin boşta kalma ayarından uzun süre açık tutmaz: yalnız kişinin aracın penceresindeki kendi tıklamaları, tuşları, kaydırmaları ve dokunuşları ile kişinin açtığı bir araç sayfası kullanım sayılır."
+      },
+      "case": "CP-2026-46",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:29",
+        "says": "The idle setting holds against an open tool window."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A closed database tool window names the one cause that closed it, instead of three possible causes.",
+        "tr": "Kapanan bir veritabanı aracı penceresi, üç olası neden yerine onu kapatan tek nedeni söyler."
+      },
+      "case": "CP-2026-47",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:38",
+        "says": "A closed tool window names the one cause."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A file larger than the database tools take gets the panel’s own page, which says that nothing was imported and names the panel’s own Import, instead of the web server’s plain “413” page.",
+        "tr": "Veritabanı araçlarının aldığından büyük bir dosya, web sunucusunun düz “413” sayfası yerine panelin kendi sayfasını alır; bu sayfa hiçbir şeyin içe aktarılmadığını söyler ve panelin kendi İçe aktar düğmesini gösterir."
+      },
+      "case": "CP-2026-48",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:52",
+        "says": "gets the panel's own page, which"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "In the first minutes after the panel starts, a customer’s or reseller’s Databases page says that the tools become reachable within a few minutes by themselves, instead of naming a firewall in front of the server or the certificate.",
+        "tr": "Panel açıldıktan sonraki ilk dakikalarda bir müşterinin ya da bayinin Veritabanları sayfası, sunucunun önündeki bir güvenlik duvarını ya da sertifikayı anmak yerine araçlara birkaç dakika içinde kendiliğinden ulaşılacağını söyler."
+      },
+      "case": "CP-2026-49",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:56",
+        "says": "A customer's or reseller's"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The panel can read a site whose PHP runs in a PHP service of its own, so that a server taken back to this release from a newer one keeps serving and showing such a site; this release sets up no such service.",
+        "tr": "Panel, PHP’si kendine ait bir PHP hizmetinde çalışan bir siteyi okuyabilir; böylece daha yeni bir sürümden bu sürüme geri alınmış bir sunucu böyle bir siteyi sunmayı ve göstermeyi sürdürür. Bu sürüm böyle bir hizmet kurmaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:65",
+        "says": "A preparatory step for sites whose PHP runs in a service of its own."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A browser that sends no fetch metadata is signed out after the idle setting even while someone works in a database tool in it.",
+        "tr": "Getirme üst verisi (fetch metadata) göndermeyen bir tarayıcının girişi, içinde bir veritabanı aracında çalışılırken bile boşta kalma ayarından sonra kapanır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:163",
+        "says": "(an old or unusual one) is"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A script on a database tool’s own page can keep its own person’s panel sign-in alive while that window is open, and a website or service on the panel’s host name can do so from the person’s own network address, so that host name should serve the panel alone.",
+        "tr": "Bir veritabanı aracının kendi sayfasındaki bir betik, o pencere açık kaldıkça kendi kişisinin panel girişini açık tutabilir; panelin ana makine adındaki bir web sitesi ya da hizmet de bunu kişinin kendi ağ adresinden yapabilir; bu nedenle bu ana makine adı yalnız panel için kullanılmalıdır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:194",
+        "says": "A script on a tool's own page"
+      }
+    }
+  ]
+}
