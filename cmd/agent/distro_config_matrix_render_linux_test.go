@@ -1591,6 +1591,19 @@ func renderMatrixSiteTasks(t *testing.T, h *matrixHost, dir, sliceTarget string,
 		Validator: "nftables", Source: "internal/sitesandbox/egress.go EgressRulesetWith(false)", Target: "/run/celikpanel-matrix/egress-closed.nft"}
 	c.File(c.Target, []byte(sitesandbox.EgressRulesetWith(false)), 0o600)
 	h.write(t, c)
+	// R4a: the reach table with two sites (one with a program's second
+	// port) and two database ports, and the same followed by the server
+	// owner's file with its two example lines on (the boot unit's two steps).
+	reach := sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: 1012, Ports: []int{3001}}, {UID: 1013, Ports: []int{21000, 21001}}}, DatabasePorts: []int{3306, 5432}}
+	c = &configmatrix.Case{ID: "nftables.sandbox-reach", Program: "nftables", Variant: "what websites may reach on this server (CelikPanel's part)",
+		Validator: "nftables", Source: "internal/sitesandbox/reach.go ReachRuleset", Target: "/run/celikpanel-matrix/reach.nft"}
+	c.File(c.Target, []byte(sitesandbox.ReachRuleset(reach)), 0o600)
+	h.write(t, c)
+	ownerOn := strings.ReplaceAll(sitesandbox.ReachOwnerTemplate(), "# add element", "add element")
+	c = &configmatrix.Case{ID: "nftables.sandbox-reach-owner", Program: "nftables", Variant: "what websites may reach, with the server owner's file and its examples",
+		Validator: "nftables", Source: "internal/sitesandbox/reach.go ReachRuleset + ReachOwnerTemplate", Target: "/run/celikpanel-matrix/reach-owner.nft"}
+	c.File(c.Target, []byte(sitesandbox.ReachRuleset(reach)+ownerOn), 0o600)
+	h.write(t, c)
 
 	ruleSource := "cmd/agent/side_doors_cron.go lingerRuleText"
 	if h.release == "ubuntu-22.04" {

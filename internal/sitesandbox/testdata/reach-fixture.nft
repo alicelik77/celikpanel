@@ -1,0 +1,73 @@
+# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
+# A site's account (its uid) may reach at this server's own addresses only DNS (53), the web
+# server (80, 443), the database engines, the mail sign-in ports (110, 143, 465, 587, 993, 995;
+# at most 4 at a time), FTP (21), its own programs' ports and what you allow in
+# /etc/celikpanel-reach/allow.nft. A program of a site never completes a connection on a port that is
+# not its own. Other servers are not affected by this table.
+# CelikPanel writes this file again when sites or their ports change; your own additions
+# belong in /etc/celikpanel-reach/allow.nft, which CelikPanel never rewrites.
+# Loaded at boot by celikpanel-reach.service. It works without CelikPanel.
+# See it: nft list table inet celikpanel_reach
+# Load it again: systemctl restart celikpanel-reach.service
+# Remove it: systemctl disable celikpanel-reach.service && nft delete table inet celikpanel_reach
+#
+# CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
+# veritabanlari, posta girisi, FTP, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+table inet celikpanel_reach {
+	set site_uids {
+		typeof meta skuid
+	}
+	set own_ports {
+		typeof meta skuid . th dport
+	}
+	set owner_allow {
+		typeof meta skuid . th dport
+	}
+	set owner_any {
+		type inet_service
+		flags interval
+	}
+	set server_tcp {
+		type inet_service
+	}
+	set server_udp {
+		type inet_service
+	}
+	set mail_conns {
+		typeof meta skuid
+		flags dynamic
+	}
+	counter port_guard_dropped {
+	}
+	counter mail_guess_refused {
+	}
+	counter reach_refused {
+	}
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
+flush chain inet celikpanel_reach output
+flush set inet celikpanel_reach site_uids
+flush set inet celikpanel_reach own_ports
+flush set inet celikpanel_reach server_tcp
+flush set inet celikpanel_reach server_udp
+add element inet celikpanel_reach site_uids { 1012, 1013 }
+add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
+add element inet celikpanel_reach server_tcp { 21, 53, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
+add element inet celikpanel_reach server_udp { 53 }
+table inet celikpanel_reach {
+	chain output {
+		meta skuid != @site_uids accept
+		tcp flags & (syn | ack) == syn | ack meta skuid . tcp sport != @own_ports meta skuid . tcp sport != @owner_allow counter name "port_guard_dropped" drop
+		fib daddr type != local accept
+		ct state != new accept
+		meta skuid . th dport @own_ports accept
+		meta skuid . th dport @owner_allow accept
+		th dport @owner_any accept
+		meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
+		meta l4proto tcp tcp dport @server_tcp accept
+		meta l4proto udp udp dport @server_udp accept
+		meta skuid @site_uids counter name "reach_refused" reject
+	}
+}
