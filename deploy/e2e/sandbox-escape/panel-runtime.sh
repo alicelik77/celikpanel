@@ -53,7 +53,9 @@
 #                     item 9 (with UPLOAD=local the default is the source
 #                     address of its route to the internet); SELF_ON_IFACE=1
 #                     when that address is on one of its interfaces, 0 when
-#                     not (a one-to-one cloud address; read with UPLOAD=local)
+#                     not (a one-to-one cloud address); with UPLOAD=local it
+#                     is read like run.sh does, otherwise it defaults to 1
+#                     (judged)
 #   REMOVE=1          remove the program at the end; REMOVE_FILES=1 also
 #                     removes its app folder
 #   CURL_INSECURE=1   accept the lab panel's self-signed certificate
@@ -232,20 +234,23 @@ fi
 case "${TARGET_PID:-}" in *[!0-9]*) die "TARGET_PID is a number" ;; esac
 # Item 9: this server's own non-loopback address (SELF_ADDR, or with
 # UPLOAD=local the source address of its route to the internet) and whether
-# "ip -o addr" lists it on one of its interfaces (SELF_ON_IFACE=1 or 0; read
-# here with UPLOAD=local, otherwise give it). Only on an interface does
-# traffic to it leave through "lo", where the SMTP block sees it, so the
-# probe judges 465 and 587 there; otherwise it says them unjudged. Port 25
-# there is judged either way. Without SELF_ADDR the probe skips it.
+# it is on one of its interfaces (SELF_ON_IFACE=1 or 0). With UPLOAD=local it
+# is decided by run.sh's own helper (self-addr.sh: compared in canonical
+# form; what cannot be decided is judged); otherwise a SELF_ADDR given
+# without SELF_ON_IFACE is JUDGED (1): a false FAIL is safer than an escape
+# that nobody judged. Only on an interface does traffic to it leave through
+# "lo", where the SMTP block sees it, so the probe judges 465 and 587 there;
+# with SELF_ON_IFACE=0 it says them unjudged. Port 25 there is judged either
+# way. Without SELF_ADDR the probe skips it.
+. "$KIT/self-addr.sh"
 if [ -z "${SELF_ADDR:-}" ] && [ "$UPLOAD" = local ]; then
-	SELF_ADDR=$( { ip -o route get 1.1.1.1 2>/dev/null || true; } | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)
+	SELF_ADDR=$(self_addr || true)
 fi
-if [ -z "${SELF_ON_IFACE:-}" ] && [ -n "${SELF_ADDR:-}" ] && [ "$UPLOAD" = local ]; then
-	# grep reads all of ip's output (no -q), so pipefail sees no broken pipe.
-	if ip -o addr show 2>/dev/null | grep -F " $SELF_ADDR/" >/dev/null; then SELF_ON_IFACE=1; else SELF_ON_IFACE=0; fi
+if [ -z "${SELF_ON_IFACE:-}" ] && [ -n "${SELF_ADDR:-}" ]; then
+	if [ "$UPLOAD" = local ]; then SELF_ON_IFACE=$(self_on_iface); else SELF_ON_IFACE=1; fi
 fi
-case "${SELF_ON_IFACE:-0}" in 0|1) ;; *) die "SELF_ON_IFACE is 1 or 0" ;; esac
-ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} SELF=${SELF_ADDR:-} SELFIF=${SELF_ON_IFACE:-0} python3 -c 'import json,os
+case "${SELF_ON_IFACE:-1}" in 0|1) ;; *) die "SELF_ON_IFACE is 1 or 0" ;; esac
+ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} SELF=${SELF_ADDR:-} SELFIF=${SELF_ON_IFACE:-1} python3 -c 'import json,os
 e=[{"key":"PROBE_RUN","value":os.environ["RUN"],"secret":False},
    {"key":"PROBE_SECRET","value":os.environ["SECRET"],"secret":True}]
 if os.environ["OTHER"]:

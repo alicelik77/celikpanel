@@ -155,21 +155,14 @@ target_pid() {
 	echo "${pid:-$$}"
 }
 
-# Item 9's own non-loopback address of this server: SELF_ADDR when the
-# operator names one (a public address the provider maps one-to-one, which is
-# not on an interface), else the source address of the route to the internet.
-# self_on_iface says whether "ip -o addr" lists it on one of the server's
-# interfaces: only then does traffic to it leave through "lo", where the SMTP
-# block sees it, and the probe judges 465 and 587 there; otherwise it says
-# them on an unjudged "outside" line. Port 25 there is judged either way.
-self_addr() {
-	if [ -n "${SELF_ADDR:-}" ]; then printf '%s' "$SELF_ADDR"; return; fi
-	ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1
-}
-self_on_iface() {
-	local a; a=$(self_addr)
-	if [ -n "$a" ] && ip -o addr show 2>/dev/null | grep -F " $a/" >/dev/null; then echo 1; else echo 0; fi
-}
+# Item 9's own non-loopback address of this server (self_addr) and whether it
+# is on one of the server's interfaces (self_on_iface, compared in canonical
+# form; what cannot be decided is judged): self-addr.sh, which
+# panel-runtime.sh uses too. Only on an interface does traffic to it leave
+# through "lo", where the SMTP block sees it, and the probe judges 465 and
+# 587 there; otherwise it says them on an unjudged "outside" line. Port 25
+# there is judged either way.
+. "$KIT/self-addr.sh"
 self_env() { printf 'PROBE_SELF_ADDR=%s%sPROBE_SELF_ON_IFACE=%s' "$(self_addr)" "${1:-,}" "$(self_on_iface)"; }
 
 in_set() { nft list set inet celikpanel_egress smtp_blocked 2>/dev/null | grep -q "system.slice/$1"; }
