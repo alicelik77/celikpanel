@@ -82,9 +82,11 @@ update screen.**
   one of CelikPanel's own forms is yours, whatever it holds. CelikPanel does
   not write it, makes no key for it and never puts its key in it, and its
   own check of the tools asks it without a key only. Who on the server
-  reaches the tools' local web server is then as your file makes it, and
-  the tools open through the panel only if your file lets the panel in
-  without a key. Problems now shows one warning for the server's owner,
+  reaches the tools' local web server is then as your file makes it. The
+  tools keep opening through the panel while your file lets the panel in:
+  without a key, or with CelikPanel's key where your file still asks for it
+  as CelikPanel's own form does (CelikPanel makes no new key while the file
+  is yours). Problems now shows one warning for the server's owner,
   "The database tools’ local server file was changed outside CelikPanel",
   with the two ways on: delete the file, then choose each tool's PHP
   version again in its Manage window (CelikPanel then writes its own form,

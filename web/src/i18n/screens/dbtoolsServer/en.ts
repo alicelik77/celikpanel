@@ -11,9 +11,11 @@
 // sunucusunun Şu anki sorunlar satırları; anahtar hiçbir satırda geçmez.
 
 export const enDbtoolsServerScreens = {
-    // Third fix round, point 1: an owner’s own file has one state, whatever it holds.
+    // Third fix round, point 1: an owner’s own file has one state, whatever it holds. Lab of 2 Dec 2026:
+    // the door sends the key to a file that answers with CelikPanel’s refusal and mark, so an edited copy
+    // of CelikPanel’s form keeps opening the tools; the line says so (cmd/panel/dbtool_upstream_key.go).
     'pnow.dbtools_server_owner_config.title': 'The database tools’ local server file was changed outside CelikPanel',
-    'pnow.dbtools_server_owner_config.body': '{domain} was changed outside CelikPanel. CelikPanel does not manage that file and does not put its key in it, so whether other accounts on this server can reach the tools’ local server is as that file makes it, and the tools open through the panel only if that file lets the panel in without a key. The server owner chooses one of two ways: delete the file, then choose each tool’s PHP version again in its Manage window (CelikPanel then writes its own form, which answers only the panel) and press Try again; or keep the file as it is.',
+    'pnow.dbtools_server_owner_config.body': '{domain} was changed outside CelikPanel. CelikPanel does not manage that file and does not put its key in it, so whether other accounts on this server can reach the tools’ local server is as that file makes it. The tools keep opening through the panel while that file lets the panel in: without a key, or with CelikPanel’s key where the file still asks for it as CelikPanel’s own form does. The server owner chooses one of two ways: delete the file, then choose each tool’s PHP version again in its Manage window (CelikPanel then writes its own form, which answers only the panel) and press Try again; or keep the file as it is.',
     'pnow.dbtools_server_owner_config.action': 'Try again',
     'pnow.dbtools_server_owner_config.confirm': 'CelikPanel reads {domain} again and changes nothing in it. The line goes when the file is gone or is CelikPanel’s own form again.',
     'pnow.dbtools_server_key.title': 'The database tools’ key file cannot be used',

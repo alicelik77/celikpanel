@@ -112,6 +112,30 @@ test('the database tools’ owner file line teaches no lines and names no key fi
   assert.match(trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /olduğu gibi bırakır/);
 });
 
+// alpha.156 lab (2 Dec 2026): an owner who added one comment line to CelikPanel’s keyed file still
+// had the tools open through the panel, because the door sends the key to a file that answers with
+// CelikPanel’s refusal and mark (cmd/panel/dbtool_upstream_key.go). The line, the release notes and
+// the isolation document say when the tools keep opening; “only if … without a key” must not return.
+test('the owner file line says the tools keep opening while the file lets the panel in, with or without the key', () => {
+  const en = enDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'];
+  const tr = trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'];
+  assert.match(en, /The tools keep opening through the panel while that file lets the panel in: without a key, or with CelikPanel’s key where the file still asks for it as CelikPanel’s own form does\./);
+  assert.match(tr, /O dosya panele izin verdiği sürece araçlar panelden açılmaya devam eder: anahtarsız ya da dosya hâlâ CelikPanel’in anahtarını CelikPanel’in kendi biçimi gibi istiyorsa o anahtarla\./);
+  const flat = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const texts = {
+    'the English line': en,
+    'the Turkish line': tr,
+    'the English notes': flat('../../docs/RELEASE-NOTES-v0.1.0-alpha.156.md'),
+    'the Turkish notes': flat('../../docs/RELEASE-NOTES-v0.1.0-alpha.156.tr.md'),
+    'TENANT-ISOLATION.md': flat('../../docs/TENANT-ISOLATION.md'),
+    'TENANT-ISOLATION.tr.md': flat('../../docs/TENANT-ISOLATION.tr.md'),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    assert.ok(!/open through the panel only if (that|your) file lets the panel in without a key/.test(text), `${name}: the old English claim`);
+    assert.ok(!/panelden (de )?yalnız (o dosya|dosyanız) panele anahtarsız izin veriyorsa/.test(text), `${name}: the old Turkish claim`);
+  }
+});
+
 test('a move that could not give the tool its own account is said in the reader’s language with the server’s words', () => {
   const source = readFileSync(new URL('../src/lib/phpTools.ts', import.meta.url), 'utf8');
   const kinds = source.match(/const CAUSE_KINDS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/);

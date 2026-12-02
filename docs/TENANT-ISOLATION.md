@@ -1230,11 +1230,16 @@ panel sign-in, licence, suspension or limit in front. Now:
   warning for the server's owner: the file was changed outside CelikPanel;
   CelikPanel does not manage it and does not put its key in it, so whether
   other accounts on the server reach the tools' local server is as that
-  file makes it, and the tools open through the panel only if that file
-  lets the panel in without a key. The two ways on: delete the file and
-  choose each tool's PHP version again in its Manage window (CelikPanel
-  then writes its own form, which answers only the panel) and press Try
-  again; or keep the file as it is. When nginx refuses its configuration
+  file makes it; the tools keep opening through the panel while that file
+  lets the panel in: without a key, or with CelikPanel's key where the file
+  still asks for it as CelikPanel's own form does. (The door sends the key
+  after the refusal text and keeps sending it while the answers carry the
+  mark; without the mark a page load is sent again with the key, but a
+  form gets the door's own page. No new key is made while the file is the
+  owner's.) The two ways on: delete the file and choose each tool's PHP
+  version again in its Manage window (CelikPanel then writes its own form,
+  which answers only the panel) and press Try again; or keep the file as it
+  is. When nginx refuses its configuration
   for another file's reason, nothing is changed and nginx's first line is
   quoted.
 - **Current means loaded.** A file already in CelikPanel's current keyed

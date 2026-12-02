@@ -1031,8 +1031,13 @@ ulaşıyordu. Artık:
   Şu anki sorunlar sunucu sahibine tek bir uyarı gösterir: dosya CelikPanel
   dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz,
   bu yüzden sunucudaki diğer hesapların araçların yerel sunucusuna ulaşıp
-  ulaşamayacağı o dosyanın belirlediği gibidir ve araçlar panelden yalnız o
-  dosya panele anahtarsız izin veriyorsa açılır. İki yol: dosyayı silmek ve
+  ulaşamayacağı o dosyanın belirlediği gibidir; o dosya panele izin verdiği
+  sürece araçlar panelden açılmaya devam eder: anahtarsız ya da dosya hâlâ
+  CelikPanel'in anahtarını CelikPanel'in kendi biçimi gibi istiyorsa o
+  anahtarla. (Kapı anahtarı ret metninden sonra gönderir ve yanıtlar işareti
+  taşıdıkça göndermeyi sürdürür; işaret yoksa bir sayfa yüklemesi anahtarla
+  yeniden gönderilir, ama bir form kapının kendi sayfasını alır. Dosya
+  sahibinken yeni bir anahtar üretilmez.) İki yol: dosyayı silmek ve
   her aracın PHP sürümünü Yönet penceresinde yeniden seçmek (CelikPanel o
   zaman yalnız paneli yanıtlayan kendi biçimini yazar), sonra Tekrar dene'ye
   basmak; ya da dosyayı olduğu gibi bırakmak. nginx yapılandırmasını başka

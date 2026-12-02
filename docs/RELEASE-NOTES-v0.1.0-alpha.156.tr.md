@@ -87,13 +87,15 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   sizindir. CelikPanel onu yazmaz, onun için anahtar üretmez, anahtarını ona
   asla koymaz; araçları kendi denetimi de ona yalnız anahtarsız sorar.
   Sunucuda araçların yerel web sunucusuna kimin ulaştığı o zaman dosyanızın
-  belirlediği gibidir; araçlar panelden de yalnız dosyanız panele anahtarsız
-  izin veriyorsa açılır. Şu anki sorunlar sunucunun sahibi için tek bir
-  uyarı gösterir, "Veritabanı araçlarının yerel sunucu dosyası CelikPanel
-  dışında değiştirildi", ve iki yolu söyler: dosyayı silmek, sonra her
-  aracın PHP sürümünü Yönet penceresinde yeniden seçmek (CelikPanel o zaman
-  yalnız paneli yanıtlayan kendi biçimini yazar) ve Tekrar dene'ye basmak;
-  ya da dosyayı olduğu gibi bırakmak.
+  belirlediği gibidir. Dosyanız panele izin verdiği sürece araçlar panelden
+  açılmaya devam eder: anahtarsız ya da dosyanız hâlâ CelikPanel'in
+  anahtarını CelikPanel'in kendi biçimi gibi istiyorsa o anahtarla (dosya
+  sizinken CelikPanel yeni bir anahtar üretmez). Şu anki sorunlar sunucunun
+  sahibi için tek bir uyarı gösterir, "Veritabanı araçlarının yerel sunucu
+  dosyası CelikPanel dışında değiştirildi", ve iki yolu söyler: dosyayı
+  silmek, sonra her aracın PHP sürümünü Yönet penceresinde yeniden seçmek
+  (CelikPanel o zaman yalnız paneli yanıtlayan kendi biçimini yazar) ve
+  Tekrar dene'ye basmak; ya da dosyayı olduğu gibi bırakmak.
 
 ## Güncellemeden sonra ne beklenir
 
