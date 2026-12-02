@@ -193,6 +193,24 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	unlock := services.LockManagedConfigs()
 	defer unlock()
 
+	// R3a fix round (L-M3, documented, not built in this round): an Agent or
+	// Panel cut short inside a switch can leave the version the screen shows
+	// (the record) different from the one that runs, in three windows:
+	//   a. after step 2 wrote the unit for `to` and daemon-reload, before the
+	//      restart: the running master is still `from`'s program; any later
+	//      start (a reboot, a crash) starts `to`'s while the record says
+	//      `from`;
+	//   b. after the restart on `to`, before the Panel's record takes `to`:
+	//      `to` runs, the record says `from`;
+	//   c. a put-back that did not complete (Restore unconfirmed): the
+	//      answer says so and the log names the state left.
+	// The way back today: choose the version the screen shows again (it
+	// writes the unit for that version and starts the service where it did
+	// not run); a running master on another program takes the unit's program
+	// at its next restart (the administrator: systemctl restart
+	// celikphp-<id>). The state read does not yet compare the unit's program
+	// with the record and with the running master's.
+
 	// 1. The configuration at the new version, checked by the new version's
 	// program as the site's account; nothing is reloaded yet (the running
 	// service keeps its own copy in memory). A configuration the switch
