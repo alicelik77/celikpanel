@@ -29,6 +29,22 @@ type ReachSyncRequest struct {
 	// records (MariaDB, every PostgreSQL cluster).
 	DatabasePorts []int `json:"database_ports"`
 	Install       bool  `json:"install"`
+	// TurnOn is the administrator's one press on an "off" line (review L-S2
+	// decision): what is missing is written again, the unit enabled, the
+	// table loaded. An explicit press is the owner's will; safe twice.
+	TurnOn bool `json:"turn_on,omitempty"`
+}
+
+// ReachHeldRequest is Agent.ReachHeldPortsV1's request (nothing changed).
+type ReachHeldRequest struct{}
+
+// ReachHeldPorts are the ports a new program must not be given (review
+// A-B2 point 3, A-S6): every TCP port a listener of any account holds now,
+// and every port the Agent's reach record gives to a site.
+type ReachHeldPorts struct {
+	Listening []int  `json:"listening"`
+	Recorded  []int  `json:"recorded"`
+	Error     string `json:"error,omitempty"`
 }
 
 // ReachReadRequest is Agent.ReadReachV1's request (nothing is changed).
@@ -48,10 +64,46 @@ const (
 	// ReachNotLoadable: the file is there, nft refuses it (LoadError).
 	ReachNotLoadable = "not_loadable"
 	// ReachTurnedOff: the server's owner turned the boot unit off
-	// (systemctl disable); CelikPanel does not load the table again.
+	// (systemctl disable, or removed its file: OffReason) AND the table is
+	// not loaded; CelikPanel does not load the table again by itself.
 	ReachTurnedOff = "turned_off"
+	// ReachOffLoaded (fix round, review L-B1): the owner turned the boot unit
+	// off (OffReason) but the table is still loaded: its limits hold until
+	// the server restarts, and CelikPanel keeps adding the entries of new
+	// programs to it meanwhile.
+	ReachOffLoaded = "off_loaded"
 	// ReachUnsupported: this server has no nft program.
 	ReachUnsupported = "unsupported"
+)
+
+// The owner's ways of turning the table off (ReachState.OffReason).
+const (
+	ReachOffDisabled    = "disabled"
+	ReachOffUnitRemoved = "unit_removed"
+)
+
+// ReachRefusedStart is the last program start the Agent refused because the
+// program's entry could not be written (review L-S7).
+type ReachRefusedStart struct {
+	Account string `json:"account"`
+	UID     int    `json:"uid"`
+	Ports   []int  `json:"ports"`
+	// Cause: ReachCauseSet, ReachCauseRecord, ReachCauseKeptFile or
+	// ReachCausePortHeld.
+	Cause  string `json:"cause"`
+	Detail string `json:"detail,omitempty"`
+	At     string `json:"at"`
+	// Stopped: the program was to stay stopped; its unit was written anyway
+	// and the entry is still missing (review L-S5).
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+// Why a program's entry could not be written.
+const (
+	ReachCauseSet      = "set"       // the loaded table refused the change
+	ReachCauseRecord   = "record"    // the Agent's record or file could not be written
+	ReachCauseKeptFile = "kept_file" // the owner's version of CelikPanel's file lacks the entry
+	ReachCausePortHeld = "port_held" // another account's program listens on the port
 )
 
 // ReachOwnerEntry is one site account's entries in the server owner's file
@@ -65,6 +117,13 @@ type ReachOwnerEntry struct {
 // ReachState is what the Agent found and did.
 type ReachState struct {
 	State string `json:"state"`
+	// OffReason: how the owner turned it off (ReachTurnedOff, ReachOffLoaded).
+	OffReason string `json:"off_reason,omitempty"`
+	// KeptSetsMissing (review A-S1): the owner's version of CelikPanel's file
+	// lacks the sets CelikPanel keeps current; nft's first line.
+	KeptSetsMissing string `json:"kept_sets_missing,omitempty"`
+	// LastRefused: the last program start refused for its entry (L-S7).
+	LastRefused *ReachRefusedStart `json:"last_refused,omitempty"`
 	// LoadError is nft's first line when it refused CelikPanel's file.
 	LoadError string `json:"load_error,omitempty"`
 	// FileKept: the server's owner changed CelikPanel's file; it is kept and
