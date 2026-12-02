@@ -56,6 +56,30 @@ func (pm *PHPPoolManager) GetPoolConfig(phpVersion, poolName string) (*core.PHPP
 	if err != nil {
 		return nil, fmt.Errorf("read pool file: %w", err)
 	}
+	return parsePoolConfig(content, poolName, PHPFPMSocketPath(phpVersion, poolName), true)
+}
+
+// GetPerSitePoolConfig (R3-0) reads the pool section of site `siteID`'s own
+// PHP service configuration (services.PerSitePHPConfigPath) for the pool
+// page. It writes nothing. The section must listen on that site's own socket;
+// the master runs as the site's account, so the section names no user or
+// group of its own (one it names is still checked).
+func (pm *PHPPoolManager) GetPerSitePoolConfig(siteID int) (*core.PHPPoolConfig, error) {
+	if siteID < 1 {
+		return nil, fmt.Errorf("a positive site identity is required")
+	}
+	_, section, err := readPerSitePHPConfig(siteID)
+	if err != nil {
+		return nil, fmt.Errorf("read the PHP service configuration: %w", err)
+	}
+	return parsePoolConfig(section, sitePoolName(siteID), PerSitePHPSocketPath(siteID), false)
+}
+
+// parsePoolConfig reads one pool section. identityRequired: the shared
+// form's pool names its user, group and socket owners (each must be valid);
+// otherwise only the ones present are checked.
+func parsePoolConfig(content []byte, poolName, expectedListen string, identityRequired bool) (*core.PHPPoolConfig, error) {
+	var err error
 	config := &core.PHPPoolConfig{Name: poolName, PM: "dynamic", PMMaxChildren: 5, ListenMode: "0660"}
 	sectionSeen := false
 	scanner := bufio.NewScanner(strings.NewReader(string(content)))
@@ -112,11 +136,13 @@ func (pm *PHPPoolManager) GetPoolConfig(phpVersion, poolName string) (*core.PHPP
 		return nil, fmt.Errorf("pool section %q is missing", poolName)
 	}
 	for key, value := range map[string]string{"user": config.User, "group": config.Group, "listen.owner": config.ListenOwner, "listen.group": config.ListenGroup} {
+		if !identityRequired && value == "" {
+			continue
+		}
 		if err := validatePoolIdentity(key, value); err != nil {
 			return nil, err
 		}
 	}
-	expectedListen := PHPFPMSocketPath(phpVersion, poolName)
 	if config.Listen != expectedListen {
 		return nil, fmt.Errorf("pool listen path %q does not match managed socket %q", config.Listen, expectedListen)
 	}

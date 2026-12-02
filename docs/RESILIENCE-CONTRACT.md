@@ -9894,3 +9894,57 @@ until the backup reports ready.
   `web/tests/dbtools-activity-c1.test.mjs`,
   `web/tests/dbtools-door-c1.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run. **No P0 item is closed.**
+
+### Branch sandbox/r3-0-php-readers (R3-0: the panel and the Agent read and accept a site whose PHP runs in a PHP service of its own; nothing writes that form; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes the native service ownership of hosted PHP
+  only in what is read: the R3 lane will move each PHP site out of the
+  distribution's shared `php<ver>-fpm` into `celikphp-<id>.service`
+  (configuration `/etc/celikpanel-php/<id>.conf`, socket
+  `/run/celikphp/<id>/php.sock`). This release must understand that form so
+  that a server taken back to it from a later release keeps serving and
+  showing such sites.
+- **Contract.** The site's recorded socket (`sites.php_fpm_socket`) is the
+  one source of its form (`services.SitePHPPlaceOf`). The Agent's vhost
+  check accepts `/run/celikphp/<id>/php.sock` for that site's own number
+  only. The pool page, the PHP settings screen, a plan's preview and the
+  site configuration page read the site's own configuration's `[site<id>]`
+  section. The site configuration page offers no action on it but Check
+  again; the pool page and the PHP settings screen still show their
+  controls, and a save there is refused with the reason (below). Every pool write for such a site (save,
+  settings, version switch, plan and disk re-render, take, recreate, apply,
+  create, the security emergency's move) and its deletion are refused with
+  `SITE_PHP_OWN_SERVICE` before anything is written, after one read of the
+  Agent's whether that service's unit file or configuration is still on the
+  server; the Agent refuses the same writes on its own (`per_site_php`).
+  If the newer release cannot be installed, the owner stops and removes the
+  site's service on the server (`sudo systemctl disable --now
+  celikphp-<id>`, then remove `/etc/systemd/system/celikphp-<id>.service`
+  and `/etc/celikpanel-php/<id>.conf` and run `sudo systemctl
+  daemon-reload`; an administrator's refusal prints these for the site);
+  once neither file is there, the panel deletes the site as any site, and a
+  PHP version choice or the pool page's save gives it this release's own
+  pool and record. The security emergency on a PHP
+  version also stops that version's per-site services (read from their unit
+  files' `ExecStart=`) and starts them again at the unlock only when they ran
+  before; it does not mask them. Restart-needs counts them as PHP. A later
+  release's site-move record (version 4 with a `php` part) and a `php` part
+  of `site_auto_move_v1` are kept byte for byte, never settled or rewritten.
+- **What it does not do.** It writes no unit, configuration, socket, record
+  or vhost of the new form, starts nothing and moves nothing (a source scan
+  proves it). It does not keep a per-site service stopped across a reboot
+  during an emergency (the mask cannot be placed beside a unit file in
+  `/etc/systemd/system`); that is the writing release's to decide.
+- **Schema / version transition.** None; no settings row. The transport
+  fields are additive (`PHPForm`, `SiteID`); an empty form is the shared
+  form, as every earlier request.
+- **Recovery.** Going back to alpha.154 leaves nothing: nothing of the new
+  form exists on any server, and nothing was written. On a server where no
+  site is in the new form nothing anyone sees changes.
+- **Evidence.** `internal/services/site_php_form_test.go`,
+  `internal/services/site_php_form_writers_test.go`
+  (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
+  `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; each
+  test fails with its part taken out (listed in the pull request).
+- **Open.** No lab run (there is no per-site service to read yet). **No P0
+  item is closed.**

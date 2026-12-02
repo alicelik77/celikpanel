@@ -59,7 +59,8 @@ export interface SiteLimitsView {
     drop_ins?: string[];
     /** kept: the put-back did not complete; no site is moved until it is settled ("Try again"). */
     /** tasks* (S4 R2b, alpha.150): the kept record is of the site's scheduled tasks. */
-    move_interrupted?: { at: string; units: Record<string, string>; kept?: boolean; tasks?: string; tasks_step?: string; tasks_site?: number; tasks_account?: string; tasks_running?: string };
+    /** reason 'later_release' (R3-0 fix round): a newer release's unfinished move of the site's PHP; no Try again. */
+    move_interrupted?: { at: string; units: Record<string, string>; kept?: boolean; tasks?: string; tasks_step?: string; tasks_site?: number; tasks_account?: string; tasks_running?: string; reason?: string };
     /**
      * Database users' values the panel did not write (alpha.149): origin `owner` for a firm limit only an
      * administrator account can set (temporary files, the connection limit); `on_user` for a default changed on
@@ -329,6 +330,15 @@ export function putBackSplit(answer: MoveAnswer): { back: string[]; asWere: stri
     return { back, asWere, left };
 }
 
+/**
+ * R3-0 fix round: the kept record is a newer CelikPanel release's unfinished move of the
+ * site's PHP. This release neither finishes nor undoes it, so the card names no program
+ * and offers no Try again.
+ */
+export function keptByLaterRelease(view: SiteLimitsView): boolean {
+    return view.move_interrupted?.kept === true && view.move_interrupted.reason === 'later_release';
+}
+
 /** A kept record's state of one program (alpha.149: unverified, not_answering). */
 export type KeptState = 'failed' | 'unknown' | 'starting' | 'waiting' | 'unverified' | 'not_answering';
 const KEPT: readonly string[] = ['failed', 'unknown', 'starting', 'waiting', 'unverified', 'not_answering'];
@@ -336,7 +346,7 @@ const KEPT: readonly string[] = ['failed', 'unknown', 'starting', 'waiting', 'un
 /** The programs a kept move record left, with their state: failed (put back, not running), unknown, starting, waiting (not restarted yet), unverified, not_answering. */
 export function keptUnits(view: SiteLimitsView): { unit: string; state: KeptState }[] {
     const record = view.move_interrupted;
-    if (!record?.kept) return [];
+    if (!record?.kept || keptByLaterRelease(view)) return [];
     return Object.entries(record.units ?? {})
         .filter((e): e is [string, KeptState] => KEPT.includes(e[1]))
         .map(([unit, state]) => ({ unit, state }))

@@ -159,6 +159,10 @@ func restartInterruption(unit string, svc *core.ManagedService) string {
 		return "panel"
 	case name == "ssh" || name == "sshd":
 		return "ssh"
+	case perSitePHPUnit(name):
+		// R3-0: a site's own PHP service (celikphp-<id>) is PHP: restarting
+		// it interrupts that site's PHP.
+		return "php"
 	case svc == nil:
 		return "other"
 	case svc.ID == "php-fpm":

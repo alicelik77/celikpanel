@@ -282,6 +282,11 @@ func validateSitePoolRequest(request transport.SitePoolRequest) error {
 	default:
 		return fmt.Errorf("unknown uploads state %q", request.Uploads)
 	}
+	switch request.PHPForm {
+	case "", transport.SitePHPFormShared, transport.SitePHPFormPerSite:
+	default:
+		return fmt.Errorf("unknown PHP form %q", request.PHPForm)
+	}
 	return validatePoolIdentity("user", request.Username)
 }
 
@@ -291,10 +296,42 @@ func (pm *PHPPoolManager) InspectSitePool(request transport.SitePoolRequest) (tr
 	if err := validateSitePoolRequest(request); err != nil {
 		return transport.SiteFileResult{}, "", false, err
 	}
+	if request.PHPForm == transport.SitePHPFormPerSite {
+		// R3-0: the site's own PHP service's configuration, classified by
+		// its own header alone. This release has no text of its own for it
+		// (it never writes it), so there is no difference to show.
+		return inspectPerSitePHPConfig(request.SiteID), "", false, nil
+	}
 	managedConfigMutationMu.Lock()
 	defer managedConfigMutationMu.Unlock()
 	result, diff, truncated := InspectManagedSiteFile(sitePoolFile(request, request.PHPVersion, nil, nil, transport.SiteFileTriggerChange))
 	return result, diff, truncated, nil
+}
+
+// inspectPerSitePHPConfig classifies site `siteID`'s own PHP service
+// configuration as a pool file (R3-0). It reads only.
+func inspectPerSitePHPConfig(siteID int) transport.SiteFileResult {
+	path := PerSitePHPConfigPath(siteID)
+	inspected := inspectSiteFileWith(path, ManagedHeaderPrefixINI, nil, "")
+	return transport.SiteFileResult{
+		Kind:       transport.SiteFileKindPHPPool,
+		Path:       path,
+		State:      inspected.state,
+		Reason:     inspected.reason,
+		Detail:     inspected.detail,
+		FileSHA256: inspected.fileSHA,
+	}
+}
+
+// perSitePHPRefused is the answer to every write asked of a site whose PHP
+// runs in a service of its own (R3-0): nothing is written, neither the shared
+// form's pool nor the site's own configuration.
+func perSitePHPRefused(siteID int) transport.SiteFileResult {
+	result := inspectPerSitePHPConfig(siteID)
+	result.Outcome = transport.SiteFileOutcomeRefused
+	result.Reason = transport.SiteFileReasonPerSitePHP
+	result.Detail = "the site's PHP runs in " + PerSitePHPUnit(siteID) + ", which this release does not change"
+	return result
 }
 
 // ApplySitePool is every write of a site's pool: a save of the pool page's
@@ -305,9 +342,21 @@ func (pm *PHPPoolManager) ApplySitePool(request transport.SitePoolRequest) (tran
 	if err := validateSitePoolRequest(request); err != nil {
 		return transport.SiteFileResult{}, err
 	}
+	if refused, ok := perSitePHPWriteRefused(request); ok {
+		return refused, nil
+	}
 	managedConfigMutationMu.Lock()
 	defer managedConfigMutationMu.Unlock()
 	return applySitePoolLocked(request)
+}
+
+// perSitePHPWriteRefused answers a write asked for a site whose record names
+// its own PHP service (R3-0): refused, nothing written.
+func perSitePHPWriteRefused(request transport.SitePoolRequest) (transport.SiteFileResult, bool) {
+	if request.PHPForm != transport.SitePHPFormPerSite {
+		return transport.SiteFileResult{}, false
+	}
+	return perSitePHPRefused(request.SiteID), true
 }
 
 func phpValidate(version string) func() error {

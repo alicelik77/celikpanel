@@ -26,7 +26,7 @@ export type EmergencyStep = 'stop' | 'move' | 'remove' | 'reenable' | 'cancel' |
 export interface EmergencyDetail {
     emergency: { id: string; component: EmergencyComponent; version: string; name: string; reason: string; stage: string; withdrawn: boolean; recommended?: string };
     guidance: { result: string; reason: string; who_acts: string; next_action: string; resumes: string };
-    operation: null | { id: string; kind: string; state: string; done: number; total: number; last_error?: string; effects: { kind: string; target: string; state: string; detail?: string }[] };
+    operation: null | { id: string; kind: string; state: string; done: number; total: number; last_error?: string; effects: { kind: string; target: string; state: string; detail?: string; note?: string }[] };
     preview: { sites: EmergencySite[]; customers: { id: number; name: string; sites: number }[]; resellers: { id: number; name: string; sites: number }[]; offered_by: string[]; notes: string[] };
     notices: { total: number; seen: number; mail_sent: number; mail_pending: number; mail_failed: number; no_address: number; mail_not_available: number };
     confirm_name: string;

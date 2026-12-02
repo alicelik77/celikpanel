@@ -225,8 +225,13 @@ func (p *Panel) previewLoweredCeilings(ctx context.Context, preview *rightsPrevi
 	}
 	request := transport.SitePHPSettingsRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit)}
 	for _, site := range sites {
-		request.Sites = append(request.Sites, transport.SitePHPSettingsSite{SiteID: site.SiteID, Domain: site.Domain,
-			Username: services.SiteUsername(site.Domain), PHPVersion: site.PHPVersion})
+		settingsSite, err := p.sitePHPSettingsSite(ctx, site)
+		if err != nil {
+			preview.SitesUnread = true
+			preview.Message += " The sites' own PHP values could not be read now, so it is not known how many use more than a lowered limit; confirm to save anyway."
+			return nil
+		}
+		request.Sites = append(request.Sites, settingsSite)
 	}
 	var response transport.SitePHPSettingsResponse
 	if err := p.callAgentContext(ctx, "Agent.SitePHPSettingsV1", &request, &response); err != nil || response.Error != "" || len(response.Sites) != len(sites) {
