@@ -145,6 +145,32 @@ type SitePHPServiceFiles struct {
 // Gone says that neither file is on the server.
 func (f SitePHPServiceFiles) Gone() bool { return !f.UnitFile && !f.ConfigFile }
 
+// SitePHPServiceState is one site's own PHP service as systemd reports it
+// (R3a part 5; Agent.SitePHPServicesV1, a read): the unit and its ActiveState
+// ("active", "failed", "inactive", …) and UnitFileState ("enabled",
+// "disabled", …). Read for Problems now and the site's PHP page.
+type SitePHPServiceState struct {
+	SiteID        int
+	Unit          string
+	ActiveState   string
+	UnitFileState string
+}
+
+// SitePHPServicesResponse lists every site's own PHP service on the server
+// (each unit file celikphp-<id>.service in /etc/systemd/system); Error says
+// why the list could not be read (never an empty list then).
+type SitePHPServicesResponse struct {
+	Services []SitePHPServiceState
+	Error    string
+}
+
+// SitePHPServiceStopped says whether a site's own PHP service is not running
+// when it should: it failed, or it is enabled (starts at boot) and inactive.
+// One its owner or the security emergency stopped and disabled is not.
+func (s SitePHPServiceState) Stopped() bool {
+	return s.ActiveState == "failed" || (s.ActiveState == "inactive" && s.UnitFileState == "enabled")
+}
+
 // SiteConfigExists: site creation found a vhost file at the site's path that
 // CelikPanel did not leave unchanged; it was kept and the site was not
 // created. Additive CreateSiteResponse.ErrorCode.
@@ -578,6 +604,15 @@ type SitePoolRequest struct {
 	// site whose PHP runs in a service of its own: a version switch, or the
 	// same version chosen again, writes that service's unit in its slice.
 	Slice *SiteSlice `json:",omitempty"`
+	// OwnServiceEnable and OwnServiceStart (R3a part 5, additive) are sent
+	// only by the security emergency's move of a site whose own PHP service
+	// its lock stopped and disabled on the version the site leaves: after the
+	// switch that service is enabled again (only where the lock disabled it)
+	// and started and proven to answer (only where it ran before the lock),
+	// on the new version. A failure puts the previous version's files back
+	// and leaves the service stopped and disabled, as the lock left it.
+	OwnServiceEnable bool `json:",omitempty"`
+	OwnServiceStart  bool `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

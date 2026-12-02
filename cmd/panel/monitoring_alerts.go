@@ -843,6 +843,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "dbtools_firewall":
 		return "CelikPanel's firewall does not let port 1924 in yet, so the database tools cannot be reached from outside. Press Open the port in Monitoring.",
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
+	case "site_php_stopped":
+		// R3a part 5: name is the site's own PHP service (celikphp-<id>).
+		return fmt.Sprintf("The website %s's own PHP service %s is not running, so its PHP pages answer with an error. Open the site's PHP settings and press Apply PHP again; on the server, systemctl status %s and journalctl -u %s say why it stopped.", subject, item.name, item.name, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s çalışmıyor; PHP sayfaları hata veriyor. Sitenin PHP ayarlarını açıp PHP'yi yeniden uygula'ya basın; sunucuda systemctl status %s ve journalctl -u %s neden durduğunu söyler.", subject, item.name, item.name, item.name)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

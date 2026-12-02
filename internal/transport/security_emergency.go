@@ -14,6 +14,14 @@ type EmergencyUnitState struct {
 	Active bool `json:"active"`
 	// Masked: the unit cannot be started (masked or masked-runtime).
 	Masked bool `json:"masked"`
+	// Disabled (R3a part 5, additive) is read for a site's own PHP service
+	// (celikphp-<id>) only: its unit file is "disabled", so it does not
+	// start at boot. systemctl mask cannot hold such a unit (its file is in
+	// /etc/systemd/system), so a lock stops and disables it instead, and an
+	// unlock enables only one the lock disabled. Always false for every
+	// other unit, and false in a before-image an earlier release stored
+	// (which never disabled one), so those compare as before.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // EmergencyUnitObservation is one unit of the component.

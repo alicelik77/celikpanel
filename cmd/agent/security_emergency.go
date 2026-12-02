@@ -19,7 +19,9 @@ import (
 // that component's systemd units itself and locks them through systemd: stop,
 // then mask, so they stay stopped after a reboot and without the Panel
 // (D-022). An unlock is compare-and-set against the before-image the Panel
-// stored first: unmask, and start only a unit that ran before.
+// stored first: unmask, and start only a unit that ran before. A site's own
+// PHP service of the version (R3a part 5) is stopped and disabled instead of
+// masked, and an unlock enables it again only where the lock disabled it.
 //
 // Güvenlik acil durumu, Agent tarafı: bileşenin birimleri systemd ile
 // durdurulur ve maskelenir; geri açma ön görüntüye göre karşılaştır-ve-yaz.
@@ -89,8 +91,9 @@ func validEmergencyTarget(service, version string) error {
 }
 
 type emergencyUnitShow struct {
-	id    string
-	state transport.EmergencyUnitState
+	id        string
+	state     transport.EmergencyUnitState
+	fileState string
 }
 
 func readEmergencyUnit(unit string) (emergencyUnitShow, error) {
@@ -115,6 +118,7 @@ func readEmergencyUnit(unit string) (emergencyUnitShow, error) {
 	fileState := props["UnitFileState"]
 	show.state.Masked = load == "masked" || fileState == "masked" || fileState == "masked-runtime"
 	show.state.Present = load == "loaded" || show.state.Masked
+	show.fileState = fileState
 	switch active {
 	case "active", "activating", "reloading":
 		show.state.Active = true
@@ -143,6 +147,12 @@ func inspectEmergencyUnits(service, version string) ([]transport.EmergencyUnitOb
 			continue
 		}
 		seen[show.id] = true
+		if perSitePHPUnit(show.id) {
+			// R3a part 5: a site's own PHP service is kept from starting at
+			// boot by "disabled" (it cannot be masked); every other unit leaves
+			// this false, so its states compare exactly as before.
+			show.state.Disabled = show.fileState == "disabled"
+		}
 		units = append(units, transport.EmergencyUnitObservation{Unit: show.id, State: show.state})
 	}
 	sort.Slice(units, func(i, j int) bool { return units[i].Unit < units[j].Unit })
@@ -171,15 +181,34 @@ func (a *Agent) EmergencyUnitsInspectV1(req *transport.EmergencyUnitsInspectRequ
 var emergencyLockedState = transport.EmergencyUnitState{Present: true, Active: false, Masked: true}
 
 // emergencyLockedStateOf is the state a lock leaves a unit in. A site's own
-// PHP service (R3-0) is stopped and not masked: its unit file lives in
-// /etc/systemd/system, where systemctl mask cannot place its link, and this
-// release does not change that file. Keeping it stopped across a reboot is
-// left to the release that writes those units.
+// PHP service is stopped and disabled, not masked (R3a part 5): its unit file
+// lives in /etc/systemd/system, where systemctl mask refuses to place its link
+// ("File … already exists") and mask --runtime has no effect (lab, 2 Dec
+// 2026, item 10). "disabled" holds across daemon-reload and a reboot (the
+// same item), needs no file of CelikPanel's in the owner's drop-in folder
+// (celikphp-<id>.service.d, which CelikPanel never writes) and leaves the
+// service startable by its owner by hand, as every native unit. A drop-in
+// with ConditionPathExists= would also hold, but it would be a file in that
+// folder and would make every start, CelikPanel's own included, succeed
+// silently without running anything.
 func emergencyLockedStateOf(unit string) transport.EmergencyUnitState {
 	if perSitePHPUnit(unit) {
-		return transport.EmergencyUnitState{Present: true, Active: false, Masked: false}
+		return transport.EmergencyUnitState{Present: true, Active: false, Masked: false, Disabled: true}
 	}
 	return emergencyLockedState
+}
+
+// emergencyEarlierSitePHPLock is the state alpha.155's lock (R3-0) left a
+// site's own PHP service in: stopped, still enabled. An unlock by this release
+// takes it as locked too, so a lock taken before the update is undone.
+var emergencyEarlierSitePHPLock = transport.EmergencyUnitState{Present: true, Active: false, Masked: false, Disabled: false}
+
+// emergencyUnlockFrom is the locked state an unlock compares a unit with.
+func emergencyUnlockFrom(unit transport.EmergencyUnitObservation) transport.EmergencyUnitState {
+	if perSitePHPUnit(unit.Unit) && unit.State == emergencyEarlierSitePHPLock {
+		return emergencyEarlierSitePHPLock
+	}
+	return emergencyLockedStateOf(unit.Unit)
 }
 
 // SetEmergencyUnitLockV1 locks or unlocks the component's units. Locking
@@ -217,6 +246,9 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			if !unit.State.Masked && emergencyLockedStateOf(unit.Unit).Masked {
 				steps = append(steps, []string{"mask", unit.Unit + ".service"})
 			}
+			if !unit.State.Disabled && emergencyLockedStateOf(unit.Unit).Disabled {
+				steps = append(steps, []string{"disable", unit.Unit + ".service"})
+			}
 		}
 	} else {
 		for _, unit := range current {
@@ -227,12 +259,17 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			}
 			target := before
 			target.Present = true
-			switch suspensionDecide(unit.State, target, emergencyLockedStateOf(unit.Unit)) {
+			switch suspensionDecide(unit.State, target, emergencyUnlockFrom(unit)) {
 			case suspensionConflict:
 				conflicts = append(conflicts, fmt.Sprintf("%s (running %v, masked %v)", unit.Unit, unit.State.Active, unit.State.Masked))
 			case suspensionChange:
 				if unit.State.Masked && !target.Masked {
 					steps = append(steps, []string{"unmask", unit.Unit + ".service"})
+				}
+				// Enabled again only when the lock disabled it (before, it
+				// was not disabled): one its owner had disabled stays so.
+				if unit.State.Disabled && !target.Disabled {
+					steps = append(steps, []string{"enable", unit.Unit + ".service"})
 				}
 				if target.Active {
 					steps = append(steps, []string{"start", unit.Unit + ".service"})
@@ -257,14 +294,15 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 	}
 	resp.Units = after
 	for _, unit := range after {
-		// A site's own PHP service is locked once it is stopped (R3-0).
-		wanted := !unit.State.Active && (unit.State.Masked || perSitePHPUnit(unit.Unit))
+		// A site's own PHP service is locked once it is stopped and disabled
+		// (R3a part 5).
+		wanted := !unit.State.Active && (unit.State.Masked || (perSitePHPUnit(unit.Unit) && unit.State.Disabled))
 		if !req.Lock {
 			before, known := req.Before[unit.Unit]
 			if !known || containsPrefix(conflicts, unit.Unit+" ") {
 				continue
 			}
-			wanted = unit.State.Active == before.Active && unit.State.Masked == before.Masked
+			wanted = unit.State.Active == before.Active && unit.State.Masked == before.Masked && unit.State.Disabled == before.Disabled
 		}
 		if !wanted {
 			resp.Error = fmt.Sprintf("%s does not read as wanted after the change (running %v, masked %v)", unit.Unit, unit.State.Active, unit.State.Masked)

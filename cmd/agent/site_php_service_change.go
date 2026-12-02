@@ -201,18 +201,40 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	}
 	// 3. daemon-reload; the service restarts once on the new program (only
 	// when it ran: a stopped one stays stopped) and is proven to answer.
+	// R3a part 5: the security emergency's move of a site whose service its
+	// lock stopped and disabled enables it again where the lock disabled it
+	// and starts it where it ran before the lock, on the new version.
+	resumed, enabled := !wasActive && req.OwnServiceStart, false
+	if err == nil && !wasActive && req.OwnServiceEnable {
+		if out, enableErr := appUnitSystemctl(systemctlArgs("enable", unit)...); enableErr != nil {
+			err = fmt.Errorf("systemctl enable %s: %v: %s", unit, enableErr, strings.TrimSpace(string(out)))
+		} else {
+			enabled = true
+		}
+	}
 	if err == nil {
-		err = perSitePHPTake(ctx, req.SiteID, unit, wasActive, perSitePHPServiceFor(write, account, caps), caps)
+		err = perSitePHPTake(ctx, req.SiteID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
 		return configResult, nil
 	}
 	// Put back: the previous version's files, daemon-reload, the service
-	// started again as it was, proven.
+	// started again as it was, proven. One this move started or enabled is
+	// stopped and disabled again first, as the emergency's lock left it.
+	var lockErr error
+	if resumed || enabled {
+		args := []string{"stop", unit}
+		if enabled {
+			args = []string{"disable", "--now", unit}
+		}
+		if out, stopErr := appUnitSystemctl(systemctlArgs(args...)...); stopErr != nil {
+			lockErr = fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), stopErr, strings.TrimSpace(string(out)))
+		}
+	}
 	back := write
 	back.Version = from
-	backErr := perSitePHPPutBack(ctx, req, account, back, wasActive, caps)
+	backErr := errors.Join(lockErr, perSitePHPPutBack(ctx, req, account, back, wasActive, caps))
 	configResult.Outcome, configResult.Reason = transport.SiteFileOutcomeFailed, transport.SiteFileReasonReloadFailed
 	configResult.Detail = boundedDetail("PHP "+to+": "+err.Error(), nil)
 	configResult.Restore = transport.SiteFileRestoreConfirmed

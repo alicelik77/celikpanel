@@ -145,6 +145,51 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	}
 }
 
+// R3a part 5: the one tie between a site's own PHP service and its version's
+// shared PHP-FPM service is PartOf=, so (lab, 2 Dec 2026, item 9) a package
+// upgrade's or an owner's restart of php<ver>-fpm restarts the site's service
+// when it runs and leaves it stopped when it is stopped, a stop of php<ver>-fpm
+// stops it, and a start of php<ver>-fpm never starts it. No Requires=, Wants=,
+// BindsTo= or Requisite= on the shared service: the site's service starts at
+// boot by its own [Install] line, and a shared service that fails or is
+// stopped by its owner never keeps it from starting.
+func TestASitesOwnPHPServiceIsTiedToItsVersionByPartOfAlone(t *testing.T) {
+	perSiteFixtureHost(t)
+	for _, version := range []string{"8.4", "8.3"} {
+		if err := os.MkdirAll(filepath.Join(phpEtcDir, version, "fpm", "pool.d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		service := perSiteFixtureService()
+		service.Version = version
+		text, err := RenderPerSitePHPUnit(service)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared := PerSitePHPSharedUnit(version)
+		var partOf []string
+		for _, line := range strings.Split(text, "\n") {
+			key, value, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			switch key {
+			case "PartOf":
+				partOf = append(partOf, value)
+			case "Requires", "Wants", "BindsTo", "Requisite", "Upholds", "PropagatesStopTo", "PropagatesReloadTo", "StopPropagatedFrom", "ReloadPropagatedFrom":
+				if strings.Contains(value, "fpm") {
+					t.Errorf("PHP %s: %s=%s ties the site's service to the shared service beyond PartOf=", version, key, value)
+				}
+			}
+		}
+		if len(partOf) != 1 || partOf[0] != shared {
+			t.Fatalf("PHP %s: PartOf lines %q, want exactly %q", version, partOf, shared)
+		}
+		if !strings.Contains(text, "\n[Install]\nWantedBy=multi-user.target\n") {
+			t.Fatalf("PHP %s: the site's service does not start at boot by itself", version)
+		}
+	}
+}
+
 func TestThePerSitePHPUnitLeavesOutWhatAnOlderSystemdLacks(t *testing.T) {
 	perSiteFixtureHost(t)
 	service := perSiteFixtureService()

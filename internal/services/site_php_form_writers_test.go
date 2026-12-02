@@ -52,6 +52,8 @@ var perSiteFormNames = map[string]bool{
 	"perSitePHPUnitDir": true, "readPerSitePHPConfig": true, "perSitePoolSection": true,
 	"perSitePHPUnit": true, "PerSitePHPUnitSiteID": true, "PerSitePHPSocketSiteID": true,
 	"emergencyLockedStateOf": true, "perSitePHPServiceFiles": true, "perSitePoolListensOnItsOwnSocket": true,
+	// R3a part 5: the seam of a version's units and the list of all of them.
+	"perSitePHPVersionUnits": true, "perSitePHPServiceUnits": true,
 }
 
 // placeReaders read where a site's PHP runs: the shared form's writers use
@@ -78,7 +80,7 @@ var writePrimitives = map[string]bool{
 // the emergency's own systemctl seam (emergencySystemctl). It never masks,
 // writes or removes them (TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices).
 var intendedWriters = map[string]string{
-	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1": "the security emergency stops and starts celikphp-* (never masks, writes or removes them)",
+	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1": "the security emergency stops and disables celikphp-*, and enables and starts again only what it stopped (never masks, writes or removes them)",
 	// R3a part 2: the one writer of a site's own PHP service and its undo, and
 	// the deletion's removal (TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven,
 	// TestEveryFailureOfTheWriterLeavesNoHalfMadeService, TestADeletedSiteNeverLeavesItsPHPServiceRunning).
@@ -92,6 +94,12 @@ var intendedWriters = map[string]string{
 	"cmd/agent/site_php_service_change.go:switchPerSitePHPService": "moves one site's own PHP service to another version (checked first, put back on failure)",
 	"cmd/agent/site_php_service_change.go:perSitePHPPutBack":       "writes the previous version's files of one site's service back",
 	"internal/services/site_php_service.go:ApplyPerSitePHPConfig":  "writes one site's own PHP configuration under D-031 (owner's change kept)",
+	// R3a part 5: the server's own PHP events reach the version's sites' own
+	// services (TestAServerPHPChangeReloadsTheVersionsOwnServicesOneByOne), and
+	// the read of their states runs systemctl show, a program, so the net
+	// counts it (TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine).
+	"cmd/agent/site_php_service_events.go:reloadPerSitePHPServicesOfVersion": "reloads (restarts once on refusal) each running site's own service of a version after its server settings changed",
+	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "runs systemctl show only (a read; it starts, stops and writes nothing)",
 }
 
 // perSiteReferences is net 3's list: every function (file:function, or
@@ -158,6 +166,15 @@ var perSiteReferences = map[string]string{
 	"cmd/panel/site_php_form.go:phpPoolConfigRequest":          "the pool page's read of a place",
 	"cmd/panel/site_php_form.go:poolConfigRequestFor":          "the pool page's read of a place",
 	"cmd/panel/site_php_form.go:sitePHPSettingsSite":           "the PHP settings screen's read of a place",
+	// R3a part 5: the server's own events and the reads they need.
+	"cmd/agent/security_emergency.go:inspectEmergencyUnits":                  "reads whether a per-site unit is disabled (read)",
+	"cmd/agent/security_emergency.go:emergencyUnlockFrom":                    "takes an earlier release's lock of a per-site unit as locked (read)",
+	"cmd/agent/site_php_service_events.go:<package>":                         "the seam of a version's per-site units",
+	"cmd/agent/site_php_service_events.go:reloadPerSitePHPServicesOfVersion": "the reload after a server change (intendedWriters)",
+	"cmd/agent/site_php_service_state.go:perSitePHPServiceUnits":             "lists the per-site units' files (read)",
+	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "reads the per-site units' states (intendedWriters: systemctl show)",
+	"cmd/panel/security_emergency_run.go:emergencySiteOwnPHPBefore":          "reads the lock's before-image of a site's own service for the move",
+	"cmd/panel/site_php_service_problems.go:sitePHPServiceProblems":          "compares a site's record with its own socket for the Problems line (read)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

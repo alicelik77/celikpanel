@@ -62,9 +62,11 @@ type emergencyEffectView struct {
 	Target string `json:"target"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
-	// Note (R3-0 fix round, additive): "site_php_not_locked" when a lock
-	// left sites' own PHP services stopped but not masked; the screen says
-	// in the reader's language that they start again after a restart.
+	// Note (R3-0 fix round, additive): "site_php_not_locked" when alpha.155's
+	// lock left sites' own PHP services stopped but not masked (the screen
+	// says they start again after a restart); "site_php_disabled" (R3a part
+	// 5) when this release's lock stopped and disabled them (the screen says
+	// they do not start at boot and are not locked against their owner).
 	Note string `json:"note,omitempty"`
 }
 

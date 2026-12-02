@@ -116,7 +116,7 @@ func (f *fakeEmergencyNative) setAppUnit(ctx context.Context, req transport.SetA
 	return f.apps.setAppUnit(ctx, req)
 }
 
-func (f *fakeEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, _ bool) error {
+func (f *fakeEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, _ bool, _ transport.EmergencyUnitState) error {
 	f.mu.Lock()
 	err := f.moveFail[domainID]
 	f.mu.Unlock()

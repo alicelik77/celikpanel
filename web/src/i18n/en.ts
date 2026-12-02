@@ -110,6 +110,7 @@ import type { SiteTasksScreenKey } from './screens/siteTasks/en';
 import type { SiteTasksProblemsScreenKey } from './screens/siteTasksProblems/en';
 import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
+import type { SitePHPServiceScreenKey } from './screens/sitePHPService/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -647,5 +648,6 @@ export type ScreenKey =
     | SiteTasksScreenKey
     | SiteTasksProblemsScreenKey
     | UpdateRefusalsScreenKey
-    | SitePHPOwnScreenKey;
+    | SitePHPOwnScreenKey
+    | SitePHPServiceScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

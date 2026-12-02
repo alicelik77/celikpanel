@@ -217,11 +217,18 @@ func TestAPerSitePHPSiteIsNeverWrittenInTheSharedForm(t *testing.T) {
 	// socket, never the shared form's.
 	for _, sourceGone := range []bool{false, true} {
 		agent.ownWrites = nil
-		if err := panel.moveSitePHPVersion(context.Background(), domainID, "8.2", "8.4", sourceGone); err != nil {
+		// R3a part 5: the lock's before-image says the service ran and was
+		// enabled (sourceGone false) or was stopped and disabled by its owner
+		// (true); the move asks for exactly that again on the new version.
+		ownService := transport.EmergencyUnitState{Present: true, Active: !sourceGone, Disabled: sourceGone}
+		if err := panel.moveSitePHPVersion(context.Background(), domainID, "8.2", "8.4", sourceGone, ownService); err != nil {
 			t.Fatalf("emergency move (source gone %v): %v", sourceGone, err)
 		}
 		if len(agent.ownWrites) != 1 || agent.ownWrites[0].Operation != transport.SitePoolOperationSwitch || agent.ownWrites[0].NewPHPVersion != "8.4" {
 			t.Fatalf("emergency move sent %#v", agent.ownWrites)
+		}
+		if w := agent.ownWrites[0]; w.OwnServiceStart != !sourceGone || w.OwnServiceEnable != !sourceGone {
+			t.Fatalf("emergency move (before %+v) asked start %v enable %v", ownService, w.OwnServiceStart, w.OwnServiceEnable)
 		}
 		if version, socket := perSiteRecord(t, panel, siteID); version != "8.4" || socket != ownSocket || len(agent.poolRequests) != 0 {
 			t.Fatalf("the emergency's move wrote: %q %q %#v", version, socket, agent.poolRequests)
@@ -501,21 +508,27 @@ func TestALaterReleasesPHPMoveReachesTheCardAndProblemsWithItsReason(t *testing.
 	}
 }
 
-// R3-0 fix round: the emergency's lock does not mask a site's own PHP
-// service, so its result line names those apart, as stopped and not locked,
-// and the screen's note says they start again after a restart. Without such
-// a service the line is exactly the earlier one and carries no note.
-func TestTheEmergencyLockNamesSitesOwnPHPServicesAsStoppedNotLocked(t *testing.T) {
+// R3-0 fix round, R3a part 5: the emergency's lock does not mask a site's
+// own PHP service (it cannot), so its result line names those apart: since
+// R3a part 5 stopped and disabled, so they stay stopped across a reboot, and
+// the screen's note says that. alpha.155's line (stopped, not locked) is still
+// read with its own note. Without such a service the line is exactly the
+// earlier one and carries no note.
+func TestTheEmergencyLockNamesSitesOwnPHPServicesAsStoppedAndDisabled(t *testing.T) {
 	line := emergencyLockText("stopped and locked (masked): ", "", []string{"php8.4-fpm", "celikphp-12", "celikphp-x"})
-	if line != "stopped and locked (masked): php8.4-fpm, celikphp-x; stopped, not locked: celikphp-12 (they start again if the server restarts while the emergency lasts)" {
+	if line != "stopped and locked (masked): php8.4-fpm, celikphp-x; stopped and kept from starting at boot (disabled, not masked): celikphp-12" {
 		t.Fatalf("line %q", line)
 	}
-	if note := emergencyEffectNote(emergencyEffectUnits, line); note != "site_php_not_locked" {
+	if note := emergencyEffectNote(emergencyEffectUnits, line); note != "site_php_disabled" {
 		t.Fatalf("note %q", note)
 	}
 	if again := emergencyLockText("already stopped and locked: ", "already ", []string{"php8.4-fpm", "celikphp-12"}); again !=
-		"already stopped and locked: php8.4-fpm; already stopped, not locked: celikphp-12 (they start again if the server restarts while the emergency lasts)" {
+		"already stopped and locked: php8.4-fpm; already stopped and kept from starting at boot (disabled, not masked): celikphp-12" {
 		t.Fatalf("again %q", again)
+	}
+	earlier := "stopped and locked (masked): php8.4-fpm; stopped, not locked: celikphp-12 (they start again if the server restarts while the emergency lasts)"
+	if note := emergencyEffectNote(emergencyEffectUnits, earlier); note != "site_php_not_locked" {
+		t.Fatalf("alpha.155's line: note %q", note)
 	}
 	plain := emergencyLockText("stopped and locked (masked): ", "", []string{"php8.4-fpm"})
 	if plain != "stopped and locked (masked): php8.4-fpm" || emergencyEffectNote(emergencyEffectUnits, plain) != "" {

@@ -103,7 +103,8 @@ export type ProblemKind =
     | 'dbtools_port_site'
     | 'dbtools_port_other'
     | 'dbtools_port_unchecked'
-    | 'dbtools_firewall';
+    | 'dbtools_firewall'
+    | 'site_php_stopped';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -180,6 +181,9 @@ const KINDS: readonly ProblemKind[] = [
     // Slice B1: the database tools' port 1924, held by the panel itself, a
     // Node.js site or another program, and CelikPanel's firewall for it.
     'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
+    // R3a part 5: a site's own PHP service that does not run (its words: the
+    // screen part sitePHPService).
+    'site_php_stopped',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';

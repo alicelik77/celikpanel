@@ -173,6 +173,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
 		Agent.ReadSideDoorsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
+		Agent.SitePHPServicesV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -722,6 +723,9 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.UndoSiteTasksMoveV1":     agentRPCDeploymentTimeout,
 	"Agent.SiteTasksMovedV1":        agentRPCStandardReadTimeout,
 	"Agent.RebuildSiteTaskSourceV1": agentRPCMutationTimeout,
+
+	// R3a part 5: the sites' own PHP services as systemd reports them (a read).
+	"Agent.SitePHPServicesV1": agentRPCStandardReadTimeout,
 
 	// alpha.128 ops: server maintenance (G29 reboot, G31 certificate requests;
 	// an RSA 4096 key can take a few seconds to make).

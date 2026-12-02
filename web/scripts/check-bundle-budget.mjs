@@ -458,6 +458,13 @@ const screenPartBudgets = {
   // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
   // raw and 0.95 KiB gzipped when it was made).
   sitePHPOwn: kib(5, 1.75),
+  // R3a parts 5 and 6 (2 Dec 2026): what a site's own PHP service shows once this release
+  // writes them - the site's PHP page, the Problems now line of such a service that does not
+  // run and the security emergency's note that its lock keeps them from starting at boot. A
+  // new part beside sitePHPOwn, which has no room, so no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file (its strings measure about 2.4 KiB
+  // raw when it was made).
+  sitePHPService: kib(3.5, 1.4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

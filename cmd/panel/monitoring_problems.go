@@ -225,6 +225,9 @@ var problemKindOrder = map[string]int{
 	"dbtools_firewall":   66,
 	// Second fix round, point 3: the check for a site on 1924 unread.
 	"dbtools_port_unchecked": 67,
+	// R3a part 5: a site's own PHP service that does not run
+	// (site_php_service_problems.go).
+	"site_php_stopped": 68,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -317,6 +320,9 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// not a node_port_reserved line: it keeps being rendered, point 1 of the
 	// second fix round).
 	add(p.dbToolsProblems(observations, unknown == nil), nil)
+	// R3a part 5: sites' own PHP services that do not run
+	// (site_php_service_problems.go).
+	add(p.sitePHPServiceProblems(ctx, now), nil)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

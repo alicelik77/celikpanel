@@ -6,8 +6,10 @@
 // release's unfinished move of its PHP on the site's card and in Problems now
 // (slim.kept.laterRelease, pnow.site_move_kept.body_later_release; the parts
 // of those prefixes have no room), and the security emergency's note that it
-// stops such services without locking them (emg.effect.sitePHPNotLocked). A
-// new part, so no existing part's budget is raised.
+// stops such services without locking them (emg.effect.sitePHPNotLocked; since
+// R3a part 5 only beside a line alpha.155 wrote: this release's lock disables
+// them, emg.effect.sitePHPDisabled in "sitePHPService"). A new part, so no
+// existing part's budget is raised.
 //
 // EKRAN katalogu parçası "sitePHPOwn": PHP'si kendine ait bir hizmette
 // çalışan sitenin retleri ve o hizmet kaldırıldığında izlenecek yol.

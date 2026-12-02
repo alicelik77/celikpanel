@@ -42,7 +42,10 @@ func (a *Agent) TogglePHPExtension(req transport.PHPExtensionRequest, resp *tran
 	} else {
 		err = a.phpManager.DisableExtension(req.Version, req.Extension)
 	}
-
+	if err == nil {
+		// R3a part 5: the sites' own PHP services of the version too.
+		afterPHPServerChange(req.Version, "extension "+req.Extension)
+	}
 	return err
 }
 
@@ -63,5 +66,9 @@ func (a *Agent) GetPHPConfiguration(req transport.PHPVersionRequest, resp *trans
 func (a *Agent) UpdatePHPConfiguration(req transport.PHPConfigRequest, resp *transport.Empty) error {
 	log.Printf("Updating PHP %s configuration", req.Version)
 
-	return a.phpManager.UpdateConfig(req.Version, &req.Config)
+	if err := a.phpManager.UpdateConfig(req.Version, &req.Config); err != nil {
+		return err
+	}
+	afterPHPServerChange(req.Version, "php.ini") // R3a part 5
+	return nil
 }
