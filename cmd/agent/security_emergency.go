@@ -239,15 +239,31 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 	var steps [][]string
 	var conflicts []string
 	if req.Lock {
+		// R3a fix round (L-M4): kept from starting first, stopped in the same
+		// step (`mask --now`, `disable --now`: systemd masks or disables,
+		// then stops), so a lock cut short never leaves a stopped unit that
+		// starts again at boot; only a unit already kept from starting is
+		// stopped alone.
 		for _, unit := range current {
-			if unit.State.Active {
+			locked := emergencyLockedStateOf(unit.Unit)
+			needMask, needDisable := !unit.State.Masked && locked.Masked, !unit.State.Disabled && locked.Disabled
+			running := unit.State.Active
+			if needMask {
+				step := []string{"mask"}
+				if running && !needDisable {
+					step, running = append(step, "--now"), false
+				}
+				steps = append(steps, append(step, unit.Unit+".service"))
+			}
+			if needDisable {
+				step := []string{"disable"}
+				if running {
+					step, running = append(step, "--now"), false
+				}
+				steps = append(steps, append(step, unit.Unit+".service"))
+			}
+			if running {
 				steps = append(steps, []string{"stop", unit.Unit + ".service"})
-			}
-			if !unit.State.Masked && emergencyLockedStateOf(unit.Unit).Masked {
-				steps = append(steps, []string{"mask", unit.Unit + ".service"})
-			}
-			if !unit.State.Disabled && emergencyLockedStateOf(unit.Unit).Disabled {
-				steps = append(steps, []string{"disable", unit.Unit + ".service"})
 			}
 		}
 	} else {
@@ -279,7 +295,7 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 	}
 	for _, step := range steps {
 		if out, err := emergencySystemctl(step...); err != nil {
-			resp.Error = fmt.Sprintf("systemctl %s %s failed: %v: %s", step[0], step[1], err, strings.TrimSpace(string(out)))
+			resp.Error = fmt.Sprintf("systemctl %s failed: %v: %s", strings.Join(step, " "), err, strings.TrimSpace(string(out)))
 			if after, readErr := inspectEmergencyUnits(req.Service, req.Version); readErr == nil {
 				resp.Units = after
 			}

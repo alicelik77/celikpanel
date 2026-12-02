@@ -180,6 +180,12 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 	var calls []string
 	emergencySystemctl = func(args ...string) ([]byte, error) {
 		calls = append(calls, strings.Join(args, " "))
+		// R3a fix round (L-M4): `disable --now`, `mask --now` stop the unit
+		// after disabling or masking it.
+		if len(args) > 2 && args[1] == "--now" {
+			args = append([]string{args[0]}, args[2:]...)
+			defer func() { state[strings.TrimSuffix(args[1], ".service")].Active = false }()
+		}
 		unit := strings.TrimSuffix(args[1], ".service")
 		s := state[unit]
 		if s == nil {
