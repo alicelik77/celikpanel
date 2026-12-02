@@ -349,6 +349,11 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP moved between the shared PHP service and its own service (%s) while it was being moved, so it was not moved; move the site again", place.Unit)}
 		}
 		var held *siteFileHeldError
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPIdentity {
+			// R3a fix round (A-S2): the site's account was not proved to be
+			// this site's; nothing was written.
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's system account could not be proved to belong to this site (%s), so the site was not moved; the administrator checks the account on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail))}
+		}
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
 		}

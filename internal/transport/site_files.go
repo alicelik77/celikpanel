@@ -119,6 +119,11 @@ const (
 	// configuration is on the server any more (SitePHPServiceFiles); the
 	// site's PHP does not run, and nothing was written.
 	SiteFileReasonPerSitePHPGone = "per_site_php_gone"
+	// SiteFileReasonPerSitePHPIdentity (R3a fix round, A-S2): a change of a
+	// site whose PHP runs in a service of its own did not prove that the
+	// account it names is this site's (no subscription and domain sent, or
+	// the account's home is not this site's home); nothing was written.
+	SiteFileReasonPerSitePHPIdentity = "per_site_php_identity"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the
@@ -635,6 +640,15 @@ type SitePoolRequest struct {
 	// and leaves the service stopped and disabled, as the lock left it.
 	OwnServiceEnable bool `json:",omitempty"`
 	OwnServiceStart  bool `json:",omitempty"`
+	// SubscriptionID and DomainID (R3a fix round, A-S2; additive) are the
+	// site's immutable identity. For a site whose PHP runs in a service of
+	// its own the Agent derives the site home from them and proves that the
+	// account named by Username lives there before it writes anything; a
+	// request without them (an earlier Panel) or whose account lives
+	// elsewhere is refused (SiteFileReasonPerSitePHPIdentity), never taken
+	// by the name alone. The shared form does not read them.
+	SubscriptionID int `json:",omitempty"`
+	DomainID       int `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

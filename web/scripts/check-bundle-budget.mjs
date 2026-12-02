@@ -471,6 +471,12 @@ const screenPartBudgets = {
   // for a tool step stay together and no existing part's budget changes; set with at least
   // 25% headroom from its Turkish file (1.91 / 0.62 KiB when it was made).
   siteToolSteps: kib(3.5, 1.4),
+  // R3a fix round (3 Dec 2026): what a change of a site's own PHP service says after the
+  // two independent reviews (the account not proved, Apply during the security emergency,
+  // a kept file, a version chosen for a stopped service, a deletion while an application
+  // step runs). A part of its own, so no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file.
+  sitePHPChange: kib(3.5, 1.4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

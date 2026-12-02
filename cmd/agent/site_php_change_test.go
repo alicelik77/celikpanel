@@ -21,9 +21,6 @@ import (
 func perSitePHPChangeHost(t *testing.T, active string) *perSitePHPHost {
 	t.Helper()
 	h := fakePerSitePHPHost(t)
-	oldHome := perSitePHPHomeOf
-	t.Cleanup(func() { perSitePHPHomeOf = oldHome })
-	perSitePHPHomeOf = func(string) (string, error) { return perSitePHPFixtureRequest().Home, nil }
 	if err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +33,8 @@ func perSitePHPChangeRequest(operation string) transport.SitePoolRequest {
 	return transport.SitePoolRequest{
 		SiteID: fixture.SiteID, Username: fixture.Username, PHPVersion: fixture.Version,
 		Operation: operation, PHPForm: transport.SitePHPFormPerSite, Slice: fixture.Slice,
+		// R3a fix round (A-S2): the fixture's home is subscription 3's site 7.
+		SubscriptionID: 3, DomainID: 7,
 	}
 }
 

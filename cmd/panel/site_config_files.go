@@ -160,6 +160,13 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 		// R3-0: the site's PHP runs in a service of its own (or that service
 		// is gone); nothing written.
 		return classifySitePHPOwnService(file)
+	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHPIdentity:
+		// R3a fix round (A-S2): the site's account was not proved to be this
+		// site's; nothing written. The Agent's line is the administrator's.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "identity", Message: sitePHPOwnServiceIdentityMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State
@@ -254,10 +261,14 @@ func (p *Panel) sitePoolRequest(ctx context.Context, site siteFileSite, operatio
 		PHPVersion:          site.PHPVersion,
 		Operation:           operation,
 		RecordedSHA256:      p.recordedSiteFileSHA256(ctx, site.SiteID, transport.SiteFileKindPHPPool),
+		// R3a fix round (A-S2): the site's immutable identity, from which the
+		// Agent proves the account of a site with its own PHP service.
+		DomainID: site.DomainID,
 	}
 	// alpha.118 (D-044): every render of the pool carries the disk state
 	// (PHP uploads off while the subscription's disk is full).
 	if subID, err := p.domainSubscriptionID(ctx, site.DomainID); err == nil {
+		request.SubscriptionID = subID
 		if blocked, err := subscriptionUploadsBlocked(ctx, p.db.GetDB(), subID); err == nil {
 			request.Uploads = transport.SitePoolUploadsFor(blocked)
 		}

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os/user"
-	"path/filepath"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -47,27 +45,34 @@ import (
 // Sitenin kendi PHP hizmetine her değişiklik yalnız o hizmeti yeniden yükler
 // ya da yeniden başlatır; ortak PHP-FPM hizmetine ve başka sitelere dokunmaz.
 
-// perSitePHPHomeOf is the site home of a site's account (a seam): the
-// account's home, which must be a site home under the hosting base.
-var perSitePHPHomeOf = func(username string) (string, error) {
-	account, err := user.Lookup(username)
+// perSitePHPAccountOf is the site's account (the one source of User=), proved
+// as a site's creation proves it (R3a fix round, A-S2): the site home is
+// derived from the request's subscription and domain, never from the
+// account, and the account named by the request must live exactly there
+// (serviceAppLookupAccountByName). Two domain names can derive the same
+// account name; a request without that identity (an earlier Panel), or whose
+// account lives in another site's home, is refused: nothing is written and
+// the name alone is never taken.
+func perSitePHPAccountOf(req transport.SitePoolRequest) (serviceAppAccount, *transport.SiteFileResult) {
+	refuse := func(detail string) (serviceAppAccount, *transport.SiteFileResult) {
+		return serviceAppAccount{}, &transport.SiteFileResult{
+			Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(req.SiteID),
+			State: transport.SiteFileStateUnknown, Outcome: transport.SiteFileOutcomeRefused,
+			Reason: transport.SiteFileReasonPerSitePHPIdentity, Detail: boundedDetail(detail, nil),
+		}
+	}
+	if req.SubscriptionID < 1 || req.DomainID < 1 {
+		return refuse("the change did not name the site's subscription and domain, so the account " + req.Username + " could not be proved to be this site's; nothing was changed")
+	}
+	home, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
 	if err != nil {
-		return "", fmt.Errorf("the site's system account %s is missing", username)
+		return refuse(err.Error() + "; nothing was changed")
 	}
-	home := filepath.Clean(account.HomeDir)
-	if !hostingpath.IsSiteHome(home) {
-		return "", fmt.Errorf("the account %s is not a site's account", username)
-	}
-	return home, nil
-}
-
-// perSitePHPAccountOf is the site's account (the one source of User=).
-func perSitePHPAccountOf(username string) (serviceAppAccount, error) {
-	home, err := perSitePHPHomeOf(username)
+	account, err := serviceAppLookupAccountByName(req.Username, home)
 	if err != nil {
-		return serviceAppAccount{}, err
+		return refuse(err.Error() + " (its home must be " + home + "); nothing was changed")
 	}
-	return serviceAppLookupAccountByName(username, home)
+	return account, nil
 }
 
 // perSitePHPGone is the refusal of a change of a site whose own PHP service
@@ -102,13 +107,16 @@ func applyPerSitePHPPool(req transport.SitePoolRequest) (transport.SiteFileResul
 	if req.SiteID < 1 {
 		return transport.SiteFileResult{}, errors.New("a positive site identity is required")
 	}
+	// R3a fix round (A-S2): the account is proved to be this site's before
+	// anything else is read or written.
+	account, refused := perSitePHPAccountOf(req)
+	if refused != nil {
+		log.Printf("site %d: a change of its own PHP service was refused: %s", req.SiteID, refused.Detail)
+		return *refused, nil
+	}
 	files := perSitePHPServiceFiles(req.SiteID)
 	if files.Gone() && req.Operation != transport.SitePoolOperationSwitch {
 		return perSitePHPGone(req.SiteID, "the site's own PHP service "+files.Unit+" is no longer on the server; choosing the site's PHP version again sets it up again"), nil
-	}
-	account, err := perSitePHPAccountOf(req.Username)
-	if err != nil {
-		return transport.SiteFileResult{}, err
 	}
 	if req.Operation == transport.SitePoolOperationSwitch {
 		return switchPerSitePHPService(req, account, files)

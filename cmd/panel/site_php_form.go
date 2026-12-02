@@ -60,6 +60,11 @@ const (
 		"Open the page again and make the change again."
 	sitePHPServiceGoneMessage = "This site's own PHP service is no longer (all) on the server, so the site's PHP may not run now. " +
 		"Nothing was changed. Apply the site's PHP version again on its PHP settings page: CelikPanel sets that service up again and the site serves PHP again."
+	// R3a fix round (A-S2): the server could not prove that the site's
+	// system account is this site's (the screens' words:
+	// err.SITE_PHP_OWN_SERVICE.identity).
+	sitePHPOwnServiceIdentityMessage = "CelikPanel could not confirm on the server that the system account of this site's PHP belongs to this site, so nothing was changed and the site keeps running as it did. " +
+		"The server administrator checks that account on the server (the details name it and where it should live); then make the change again."
 	// An administrator's words: %[1]s the unit, %[2]s the command that shows
 	// it, %[3]s the command that shows its log.
 	sitePHPOwnServiceChangeAdmin = "This site's PHP moved between the server's shared PHP service and its own PHP service, %[1]s, while this change was being made, so nothing was changed and the site keeps serving. " +
