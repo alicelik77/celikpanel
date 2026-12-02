@@ -1023,21 +1023,29 @@ ulaşıyordu. Artık:
   değiştirdiğinde ise o anahtar, artık hiçbir şeyin denetlemediği anahtar
   dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini üretene
   kadar.
-- **Sunucu sahibinin dosyası sahibinin kalır.** CelikPanel dışında
-  değiştirilmiş bir araç dosyası asla yeniden yazılmaz; Şu anki sorunlar
-  eklenecek satırları tam olarak söyler (anahtar kendi dosyasından okunur,
-  asla gösterilmez): `celikpanel-dbtools-key-refused` ret metniyle anahtar
-  denetimi, işaret, `fastcgi_pass` içeren her blokta boş parametre ve
-  yalnız root'un okuduğu bir dosya. Dosya ancak bu satırlar sunucu
-  düzeyinde canlı nginx yapılandırmasıysa (yorumda değil, bir konumun
-  içinde değil), denetimin `if` bloğunda `return 403` satırından başka bir
-  şey yoksa, ondan önce sunucu düzeyinde bir `include` yoksa, anahtar ve ret
-  metni ters eğik çizgisiz yazılmışsa (metni bitiren `\n` dışında),
-  dosyada `proxy_pass`, `grpc_pass`, `uwsgi_pass` ya da `scgi_pass` yoksa
-  ve dosya root'un ve 0600 ise sahibince anahtarlanmış sayılır; değilse
-  satır kalır ve eksik olanı söyler. nginx yapılandırmasını
-  başka bir dosyanın nedeniyle reddettiğinde hiçbir şey değişmez ve
-  nginx'in ilk satırı aktarılır.
+- **Sunucu sahibinin dosyası sahibinin kalır.** CelikPanel'in kendi
+  biçimlerinden biri olmayan bir araç dosyası, içinde ne olursa olsun,
+  sunucu sahibinindir: CelikPanel onu asla yazmaz, onun için anahtar
+  üretmez, anahtarını asla ona koymaz ve araçları kendi denetimi ona yalnız
+  anahtarsız sorar. CelikPanel yalnız kendi yazdığı dosyayı anahtarlar.
+  Şu anki sorunlar sunucu sahibine tek bir uyarı gösterir: dosya CelikPanel
+  dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz,
+  bu yüzden sunucudaki diğer hesapların araçların yerel sunucusuna ulaşıp
+  ulaşamayacağı o dosyanın belirlediği gibidir ve araçlar panelden yalnız o
+  dosya panele anahtarsız izin veriyorsa açılır. İki yol: dosyayı silmek ve
+  her aracın PHP sürümünü Yönet penceresinde yeniden seçmek (CelikPanel o
+  zaman yalnız paneli yanıtlayan kendi biçimini yazar), sonra Tekrar dene'ye
+  basmak; ya da dosyayı olduğu gibi bırakmak. nginx yapılandırmasını başka
+  bir dosyanın nedeniyle reddettiğinde hiçbir şey değişmez ve nginx'in ilk
+  satırı aktarılır.
+- **Güncel, yüklenmiş demektir.** CelikPanel'in güncel anahtarlı biçimindeki
+  bir dosya yeniden yazılmaz ve yalnız araçların sunucusu anahtarsız bir
+  isteği geri çeviriyorsa, yani nginx onu yüklemişse güncel sayılır (bir
+  yazma ile onun yeniden yüklenmesi arasındaki bir çökmeden sonra nginx
+  önceki, açık biçimi sunmayı sürdürürdü). Değilse nginx yapılandırması
+  denetlenir (`nginx -t`), nginx bir kez kesintisiz yeniden yüklenir ve soru
+  yeniden sorulur; yine geri çevirmeyen bir sunucu Şu anki sorunlar'da
+  yalnız paneli yanıtlamıyor olarak gösterilir.
 - **Yüklemeler ve süre.** Anahtarlı biçim phpMyAdmin'in 8 MiB'a kadar dosya
   almasına ve PHP'yi 300 saniye beklemesine izin verir; yalnız sunucu sahibi
   nginx'in http düzeyinde böyle bir değer koymadıysa (koyduysa o geçerli
@@ -1080,7 +1088,10 @@ bir açık: araçların PHP-FPM soketleri web sunucusunun hesabınındır (kip
 denetimini aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. Yan
 kapılar adımı dağıtımın o hesapla çalışan kendi PHP havuzunu hiçbir şey
 kullanmıyorsa kapatır; bir şey kullandığı için açık kaldığı yerde orada
-çalışan PHP bunu yapabilir.
+çalışan PHP bunu yapabilir. Sunucu sahibinin kendi eliyle doğan bir kalıntı:
+kapı araçların sunucusunun ret metnine anahtarla karşılık verir, bu yüzden
+CelikPanel'in ret metnini kendi araç dosyasına yazan bir sahibe kapı
+anahtarı gönderir; CelikPanel o dosyanın anahtarla ne yaptığını denetlemez.
 
 Geri dönüş: alt adımdan önce geri dönen bir güncelleme bu dilimden hiçbir şey
 bırakmaz. Alt adımdan sonra önceki sürüm yeniden çalışırsa kapısı anahtar

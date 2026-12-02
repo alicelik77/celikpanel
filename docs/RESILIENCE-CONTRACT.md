@@ -9922,22 +9922,24 @@ until the backup reports ready.
   inside an update) and the administrator's Try again turn CelikPanel's own
   earlier forms into the keyed form (`dbtools_upstream_step.go`): `nginx -T`
   first (a refusal for the owner's reasons changes nothing), a current file
-  left alone, otherwise write, `nginx -t`, a graceful reload, and the tools
+  not written, otherwise write, `nginx -t`, a graceful reload, and the tools
   that answered before must answer with the key; any refusal puts the
-  previous file back. The keyed form is published exactly 0600 and root's
+  previous file back. "Current" includes "loaded" (third fix round, point
+  3): the tools' server is asked once without the key through the Agent's
+  checked dial; only its refusal makes the file current; otherwise
+  `nginx -t` and one graceful reload, the question again, and a server that
+  still does not refuse is "failed". The keyed form is published exactly 0600 and root's
   even over an earlier 0644 file (the writer's `ForceMode`; its temporary
   file has that mode from its first byte) and read back; a file that is not
   so is put back before nginx reads it, and a keyed form put back is 0600
-  too (first fix round, point 1). An owner's file is never rewritten; its
-  Problems line names the exact lines to add (the key check with the
-  refusal text, the mark, the empty parameter in every block with a
-  `fastcgi_pass`, a root-only file), never the key; it counts as keyed by
-  its owner only when nginx's lexer finds those lines live at the server
-  level and the file is root's and 0600 (point 2), the check's `if` block
-  holds only its `return 403`, no server-level `include` comes before it,
-  the key and refusal text carry no backslash but the text's closing `\n`,
-  and the file has no `proxy_pass`, `grpc_pass`, `uwsgi_pass` or
-  `scgi_pass` (second fix round, point 3). Installs, removals and
+  too (first fix round, point 1). A tools' file that is not exactly one of
+  CelikPanel's own forms is the server owner's, whatever it holds (third
+  fix round, point 1): it is never written, no key is made for it or put in
+  it, the Agent's own check asks it without a key only, and it has one
+  state (`owner_config`) with one warning line for the server's owner (what
+  was found, what it means, the two ways on: delete it and choose each
+  tool's PHP version again so that CelikPanel writes its own form, or keep
+  it). CelikPanel keys only the file it wrote itself. Installs, removals and
   moves keep the form the file has; a missing file is written keyed, the
   key made then (point 5). They and the step cannot overlap: all are steps
   of a service mutation under the host's one mutation lease. The door
@@ -9964,7 +9966,8 @@ until the backup reports ready.
   other local account that asks `127.0.0.1:8306` gets 403 before any PHP
   of the tools runs. The tools open through the door as before. The only
   disturbance is one graceful nginx reload per write of the file (the step
-  writes it once per server, and again only when it must change; an
+  writes it once per server, and again only when it must change, and
+  reloads a current file once only when nginx has not loaded it; an
   install, a removal or a move reloads once, as before); nothing of a
   customer's or the owner's is restarted; PHP-FPM is not touched.
 - **What it does not do.** Root can read the key, and so can a process of
@@ -9988,7 +9991,10 @@ until the backup reports ready.
   carry the key to that form's PHP: after the step's put-back that key has
   been replaced; after the owner's own replacement it is the key file's
   key, which nothing checks any more, until the next keying makes a new
-  one. A request inside the
+  one. A residual of the server owner's own doing: the door answers the
+  refusal text with the key, so an owner who writes CelikPanel's refusal
+  text into a tools' file of their own will be sent the key by the door;
+  CelikPanel does not check what that file does with it. A request inside the
   tools' own window still goes through the door with the person's rightful
   sessions, as in C1. Webmail's local socket is unchanged.
 - **Schema / version transition.** None in the panel's database. On the

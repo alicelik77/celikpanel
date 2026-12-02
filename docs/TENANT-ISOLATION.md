@@ -1222,20 +1222,29 @@ panel sign-in, licence, suspension or limit in front. Now:
   server owner replaces the keyed file with one that does not check the
   key, it is the key file's key, which nothing checks any more, until the
   next keying makes a new one.
-- **The server owner's file stays the owner's.** A tools' file changed
-  outside CelikPanel is never rewritten; Problems now names the exact lines
-  to add (the key is read from its file, never shown): the key check with
-  the refusal text `celikpanel-dbtools-key-refused`, the mark, the empty
-  parameter in every block that has a `fastcgi_pass`, and a root-only file.
-  The file counts as keyed by its owner only when those lines are live
-  nginx configuration at the server level (not in a comment, not inside a
-  location), the check's `if` block holds nothing but its `return 403`, no
-  `include` stands at the server level before it, the key and the refusal
-  text are written without a backslash (but the text's closing `\n`), the
-  file has no `proxy_pass`, `grpc_pass`, `uwsgi_pass` or `scgi_pass`, and
-  the file is root's and 0600; otherwise the line stays and names what is
-  missing. When nginx refuses its configuration for another file's reason,
-  nothing is changed and nginx's first line is quoted.
+- **The server owner's file stays the owner's.** A tools' file that is not
+  exactly one of CelikPanel's own forms is the server owner's, whatever it
+  holds: CelikPanel never writes it, makes no key for it, never puts its
+  key in it, and its own check of the tools asks it without a key only.
+  CelikPanel keys only the file it wrote itself. Problems now shows one
+  warning for the server's owner: the file was changed outside CelikPanel;
+  CelikPanel does not manage it and does not put its key in it, so whether
+  other accounts on the server reach the tools' local server is as that
+  file makes it, and the tools open through the panel only if that file
+  lets the panel in without a key. The two ways on: delete the file and
+  choose each tool's PHP version again in its Manage window (CelikPanel
+  then writes its own form, which answers only the panel) and press Try
+  again; or keep the file as it is. When nginx refuses its configuration
+  for another file's reason, nothing is changed and nginx's first line is
+  quoted.
+- **Current means loaded.** A file already in CelikPanel's current keyed
+  form is not written again, and it counts as current only when the tools'
+  server refuses a request without the key, i.e. nginx has loaded it (after
+  a crash between a write and its reload nginx would still serve the
+  earlier, open form). Otherwise nginx's configuration is checked
+  (`nginx -t`), nginx is reloaded gracefully once, and the question is
+  asked again; a server that still does not refuse is shown in Problems
+  now as not answering only the panel.
 - **Uploads and time.** The keyed form lets phpMyAdmin take files up to
   8 MiB and wait 300 seconds for PHP, only where the server's owner set no
   such value at nginx's http level (where one is set, it keeps applying;
@@ -1277,7 +1286,10 @@ so a process running as that account can talk FastCGI to the tools' PHP
 directly, past nginx and its key check. The side doors step turns the
 distribution's own PHP pool of that account off where nothing uses it;
 where it stays on because something uses it, the PHP that runs in it can
-do this.
+do this. One residual of the server owner's own doing: the door answers the
+tools' server's refusal text with the key, so an owner who writes
+CelikPanel's refusal text into a tools' file of their own will be sent the
+key by the door; CelikPanel does not check what that file does with it.
 
 Going back: an update that returns before the step leaves nothing of this
 slice. If the earlier release runs again after the step, its door sends no

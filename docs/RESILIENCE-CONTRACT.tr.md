@@ -9108,23 +9108,25 @@ bağlantıyı tutar.
   (başlangıçtan üç dakika sonra, sunucu sakinken, güncelleme içinde asla) ve
   yöneticinin Tekrar dene düğmesi geçirir (`dbtools_upstream_step.go`): önce
   `nginx -T` (sahibin nedenleriyle bir ret hiçbir şeyi değiştirmez), güncel
-  dosyaya dokunulmaz, değilse yazma, `nginx -t`, kesintisiz yeniden yükleme;
+  dosya yazılmaz, değilse yazma, `nginx -t`, kesintisiz yeniden yükleme;
   önce yanıt veren araçlar anahtarla yanıt vermelidir; her ret önceki dosyayı
-  geri koyar. Anahtarlı biçim önceki 0644 bir dosyanın üzerine de tam 0600
+  geri koyar. "Güncel", "yüklenmiş" demektir (üçüncü düzeltme turu, 3.
+  madde): araçların sunucusuna Ajanın denetlenen bağlantısıyla bir kez
+  anahtarsız sorulur; dosyayı yalnız onun reddi güncel yapar; değilse
+  `nginx -t` ve bir kesintisiz yeniden yükleme, soru yeniden sorulur, yine
+  geri çevirmeyen bir sunucu "başarısız"dır. Anahtarlı biçim önceki 0644 bir dosyanın üzerine de tam 0600
   ve root'un olarak yayımlanır (yazıcının `ForceMode` seçeneği; geçici
   dosyası ilk baytından itibaren bu kiptedir) ve geri okunur; öyle olmayan
   bir dosya nginx onu okumadan geri konur, geri konan anahtarlı biçim de
-  0600 olur (ilk düzeltme turu, 1. madde). Sahibin dosyası asla yeniden
-  yazılmaz; Şu anki sorunlar satırı eklenecek satırları tam olarak söyler
-  (ret metniyle anahtar denetimi, işaret, `fastcgi_pass` içeren her blokta
-  boş parametre, yalnız root'un okuduğu bir dosya), anahtarı asla; dosya
-  ancak nginx'in sözcük çözümleyicisi bu satırları sunucu düzeyinde canlı
-  bulursa ve dosya root'un ve 0600 ise (2. madde), denetimin `if` bloğunda
-  yalnız `return 403` satırı varsa, ondan önce sunucu düzeyinde bir
-  `include` yoksa, anahtar ve ret metni metni bitiren `\n` dışında ters
-  eğik çizgi taşımıyorsa ve dosyada `proxy_pass`, `grpc_pass`, `uwsgi_pass`
-  ya da `scgi_pass` yoksa (ikinci düzeltme turu, 3. madde) sahibince
-  anahtarlanmış sayılır. Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
+  0600 olur (ilk düzeltme turu, 1. madde). CelikPanel'in kendi
+  biçimlerinden biri olmayan bir araç dosyası, içinde ne olursa olsun,
+  sunucu sahibinindir (üçüncü düzeltme turu, 1. madde): asla yazılmaz, onun
+  için anahtar üretilmez ya da ona anahtar konmaz, Ajanın kendi denetimi
+  ona yalnız anahtarsız sorar ve tek bir durumu (`owner_config`) ile sunucu
+  sahibine tek bir uyarı satırı vardır (bulunan, anlamı, iki yol: onu
+  silmek ve CelikPanel kendi biçimini yazsın diye her aracın PHP sürümünü
+  yeniden seçmek ya da olduğu gibi bırakmak). CelikPanel yalnız kendi
+  yazdığı dosyayı anahtarlar. Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
   dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde). Bunlar ve
   alt adım aynı anda çalışamaz: hepsi sunucunun tek değişiklik kirası
   altındaki bir hizmet değişikliğinin adımlarıdır. Kapı
@@ -9152,7 +9154,8 @@ bağlantıyı tutar.
   araçların hiçbir PHP'si çalışmadan 403 alır. Araçlar kapıdan eskisi gibi
   açılır. Tek kesinti, dosyanın her yazılışında bir kesintisiz nginx yeniden
   yüklemesidir (alt adım onu sunucu başına bir kez ve yalnız değişmesi
-  gerektiğinde yeniden yazar; kurma, kaldırma ya da taşıma eskisi gibi bir
+  gerektiğinde yeniden yazar, güncel bir dosyayı da yalnız nginx onu
+  yüklememişse bir kez yeniden yükler; kurma, kaldırma ya da taşıma eskisi gibi bir
   kez yükler); müşterinin ya da sahibin hiçbir şeyi yeniden başlatılmaz;
   PHP-FPM'e dokunulmaz.
 - **Ne yapmaz.** root anahtarı okuyabilir; çekirdek bir işçinin belleğini
@@ -9176,7 +9179,10 @@ bağlantıyı tutar.
   PHP'sine götürür: adımın geri koymasından sonra o anahtar değiştirilmiştir;
   sahibin kendi değiştirmesinden sonra ise artık hiçbir şeyin denetlemediği
   anahtar dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini
-  üretene kadar. Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
+  üretene kadar. Sunucu sahibinin kendi eliyle doğan bir kalıntı: kapı ret
+  metnine anahtarla karşılık verir, bu yüzden CelikPanel'in ret metnini
+  kendi araç dosyasına yazan bir sahibe kapı anahtarı gönderir; CelikPanel o
+  dosyanın anahtarla ne yaptığını denetlemez. Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
   kişinin geçerli oturumlarıyla kapıdan geçer. Web postasının yerel soketi
   değişmez.
 - **Şema / sürüm geçişi.** Panelin veritabanında yok. Sunucuda: anahtar
