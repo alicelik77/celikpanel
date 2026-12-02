@@ -1258,6 +1258,14 @@ panel sign-in, licence, suspension or limit in front. Now:
   content on disk, which is what an owner's comment shaped like the dump's
   own file header produces).
   PHP's own limits, set by the PHP version's `php.ini`, are not changed.
+  The two lines are written by the side doors step only: a keyed form
+  written where there was no tools' file (a tool installed on a server that
+  then had none, or a tool's PHP version chosen after the file was deleted)
+  has neither until the step runs again at the next panel start (or by Try
+  again on one of its lines in Problems now, where one is shown); until
+  then nginx's own defaults apply (1 MiB, 60 seconds), and a larger file
+  gets the door's own page. Installs, removals and moves keep the lines a
+  keyed form has.
 
 What a local account can still do: ask `127.0.0.1:8306` and get 403 before
 any PHP of the tools runs; nginx compares the header with the key in full

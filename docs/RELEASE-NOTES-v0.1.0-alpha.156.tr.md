@@ -48,7 +48,10 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   yüklenen dosyalar için kendi sınırı, PHP sürümünün kendi ayarlarında
   belirlenir ve çoğu zaman 2 MB'tır; o sınır geçerli kalır ve phpMyAdmin'in
   İçe aktar sayfası onu yazar. Sunucunun sahibinin kendi değerini ayarladığı
-  yerde o değer geçerli kalır.
+  yerde o değer geçerli kalır. Bu iki değer panelin bir açılıştan sonraki
+  adımıyla gelir (bkz. "Güncellemeden sonra ne beklenir"); hiç dosya
+  yokken yazılan bir araç dosyası onları panelin bir sonraki açılışında
+  alır (bkz. "Bilinen sınırlar").
 - **Veritabanları kutusu artık bir sayı söylemez.** "Araçlar 1 MB’a kadar
   dosya alır" diyordu; sunucunun sahibi daha büyük bir sınır ayarladıysa bu
   doğru değildi. Artık şunu söyler: "Büyük dosyalar: bu sayfada veritabanının
@@ -106,9 +109,9 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   açılıştan sonraki kendi adımıyla: panel açıldıktan yaklaşık üç dakika
   sonra, sunucu sakinken, bir güncelleme sırasında asla; sunucu meşgulken
   yaklaşık bir saat boyunca her beş dakikada bir yeniden dener, olmazsa
-  panelin bir sonraki açılışında. Sunucunun yöneticisi adımı Şu anki
-  sorunlar'daki satırının Tekrar dene düğmesiyle hemen de çalıştırabilir.
-  Adım çalışana kadar araçların yerel web sunucusu alpha.155'teki gibi
+  panelin bir sonraki açılışında. Şu anki sorunlar araçların yerel sunucusu
+  için bir satır gösterdiğinde yönetici adımı o satırın Tekrar dene
+  düğmesiyle hemen çalıştırabilir. Adım çalışana kadar araçların yerel web sunucusu alpha.155'teki gibi
   yanıt verir.
 - **Ne yapar.** Önce anahtar dosyasını, sonra araçların dosyasını anahtarı
   isteyen biçimde yazar, nginx yapılandırmasını denetler (`nginx -t`) ve
@@ -118,7 +121,12 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   yazılmaz; sonraki açılışlarda hiçbir şey yeniden yüklenmez. İki aracın da
   kurulu olmadığı bir sunucu yalnız anahtar dosyasını alır; orada hiçbir
   şey yeniden yüklenmez. Sonradan kurulan bir araç hemen anahtarı isteyen
-  biçimde yazılır.
+  biçimde yazılır. O anda araçların dosyası yoksa (o sırada hiç aracı
+  olmayan bir sunucu ya da silinmiş bir dosya), bir aracı kurmanın ya da
+  bir aracın PHP sürümünü Yönet penceresinde seçmenin yazdığı biçimde daha
+  büyük dosya ve daha uzun bekleme değerleri henüz yoktur: panelin adımı
+  onları panelin bir sonraki açılışında, nginx'in bir kez daha kesintisiz
+  yeniden yüklenmesiyle ekler.
 - **Barındırılan bir sitenin ziyaretçisi neyi fark eder: olağan kullanımda
   hiçbir şeyi.** Kesintisiz yeniden yükleme nginx'in kendi işidir: nginx
   yeni yapılandırmayla yeni çalışan süreçler başlatır, eskilerinin
@@ -260,7 +268,8 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   sunucusu, alpha.155'teki gibi sunucudaki her hesabı yanıtlar ve sunucunun
   sahibi daha fazlasını ayarlamadıysa 1 MB'a kadar dosya alır. Sunucu bir
   açılıştan sonra yaklaşık bir saat meşgul kalırsa adım bir sonraki açılışı
-  ya da Tekrar dene'yi bekler.
+  ya da, Şu anki sorunlar araçların yerel sunucusu için bir satır
+  gösterdiğinde, o satırın Tekrar dene düğmesini bekler.
 - **nginx durmuşken başka bir hesap araçların yerel portunu alabilir;** nginx
   o zaman o program durdurulana kadar açılamaz. Panelin, sunucunun kendi web
   sunucusu olmayan bir program için gösterdiği sayfa ve Bileşenler'deki
@@ -271,6 +280,21 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   8 MB'tan küçük bir dosyayı phpMyAdmin kendi sözleriyle geri çevirir; 8
   MB'tan büyük bir dosya panelin kendi İçe aktar düğmesini gösteren panelin
   kendi sayfasını alır.
+- **Hiç dosya yokken yazılan bir araç dosyası** (o sırada hiç aracı olmayan
+  bir sunucuya kurulan bir araç ya da dosya silindikten sonra PHP sürümü
+  seçilen bir araç) anahtarı hemen ister, ama panelin adımı panelin bir
+  sonraki açılışında çalışana kadar, sunucunun sahibi daha fazlasını
+  ayarlamadıysa yalnız 1 MB'a kadar dosya alır ve yalnız 60 saniye bekler.
+  Bu arada bir araçta gönderilen 1 MB'tan büyük bir dosya, phpMyAdmin'in
+  İçe aktar sayfası daha büyük bir sınır yazsa da panelin kendi İçe aktar
+  düğmesini gösteren panelin kendi sayfasını alır; bir araçta bir dakikadan
+  uzun süren bir iş web sunucusunun kendi zaman aşımı sayfasıyla biter. Bu
+  arada büyük dosyaları panelin kendi İçe aktar düğmesi alır. Sunucunun
+  sahibi paneli sunucuda yeniden başlatarak adımı öne alabilir
+  (`sudo systemctl restart celikpanel-panel`): yaklaşık üç dakika sonra,
+  sunucu sakinken adım iki değeri nginx'in bir kez kesintisiz yeniden
+  yüklenmesiyle ekler; açık bir araç penceresi o zaman Aç'a bir kez
+  basılmasını ister.
 - **Sahibe ait bir araç dosyası** yalnız paneli yanıtlar hale getirilmez;
   Şu anki sorunlar uyarısı dosya kalkana ya da yeniden CelikPanel'in kendi
   biçiminde olana kadar kalır.

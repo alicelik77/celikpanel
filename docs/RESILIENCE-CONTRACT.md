@@ -9995,7 +9995,9 @@ until the backup reports ready.
   tool's PHP version again so that CelikPanel writes its own form, or keep
   it). CelikPanel keys only the file it wrote itself. Installs, removals and
   moves keep the form the file has; a missing file is written keyed, the
-  key made then (point 5). They and the step cannot overlap: all are steps
+  key made then (point 5), without the two optional lines, which only the
+  step writes: they come at its next run (the next start, or Try again on
+  one of its Problems now lines where one is shown). They and the step cannot overlap: all are steps
   of a service mutation under the host's one mutation lease. The door
   (`cmd/panel/dbtool_upstream_key.go`) connects to `127.0.0.1:8306` only
   when the listener there is root's: the kernel's socket table

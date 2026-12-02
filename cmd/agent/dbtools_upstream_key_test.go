@@ -319,9 +319,16 @@ func TestDBToolsNextFormKeepsTheFilesForm(t *testing.T) {
 	}
 	// A missing file after the step is written keyed, with a NEW key (second
 	// fix round, point 1: the deleted keyed file took its key with it).
-	isKeyed, key, _, err = dbToolsNextForm("", ops)
+	isKeyed, key, limits, err = dbToolsNextForm("", ops)
 	if now, _, _ := readDBToolsKey(ops); !isKeyed || err != nil || key == testDBToolsKeyA || key != now {
 		t.Fatalf("after the step a new file is keyed with a new key: %v %v", isKeyed, err)
+	}
+	// alpha.156 lab (2 Dec 2026): such a file has neither optional line; only
+	// the side doors step writes them, at its next run. The release notes say
+	// so ("A tools' file written where there was none"); if this changes,
+	// they change with it.
+	if limits != (dbToolsServerLimits{}) {
+		t.Fatalf("a file written where there was none waits for the step for its optional lines: %+v", limits)
 	}
 	// A bad key file: nothing keyed and nothing open is written.
 	if err := os.Chmod(ops.path, 0o644); err != nil {

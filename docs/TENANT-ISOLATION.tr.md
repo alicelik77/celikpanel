@@ -1058,7 +1058,15 @@ ulaşıyordu. Artık:
   konmuş sayılır, herhangi bir dosyasının metni o dosyanın diskteki içeriği
   olmayan bir döküm de; dökümün kendi dosya başlığı biçimindeki bir sahip
   yorumu tam bunu doğurur). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
-  değiştirilmez.
+  değiştirilmez. Bu iki satırı yalnız yan kapılar adımı yazar: araç dosyası
+  yokken yazılan anahtarlı bir biçim (o sırada hiç aracı olmayan bir
+  sunucuya kurulan bir araç ya da dosya silindikten sonra PHP sürümü
+  seçilen bir araç) adım bir sonraki panel başlangıcında (ya da Şu anki
+  sorunlar'da bir satırı gösteriliyorsa onun Tekrar dene düğmesiyle)
+  yeniden çalışana kadar ikisini de taşımaz; o zamana kadar nginx'in kendi
+  varsayılanları (1 MiB, 60 saniye) geçerlidir ve daha büyük bir dosya
+  kapının kendi sayfasını alır. Kurma, kaldırma ve taşıma anahtarlı bir
+  biçimin taşıdığı satırları korur.
 
 Yerel bir hesabın hâlâ yapabildiği: `127.0.0.1:8306` adresine sormak ve
 araçların hiçbir PHP'si çalışmadan 403 almak; nginx başlığı anahtarla, önce

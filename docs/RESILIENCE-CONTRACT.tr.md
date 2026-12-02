@@ -9184,7 +9184,10 @@ bağlantıyı tutar.
   silmek ve CelikPanel kendi biçimini yazsın diye her aracın PHP sürümünü
   yeniden seçmek ya da olduğu gibi bırakmak). CelikPanel yalnız kendi
   yazdığı dosyayı anahtarlar. Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
-  dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde). Bunlar ve
+  dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde); iki isteğe
+  bağlı satır olmadan, çünkü onları yalnız adım yazar: adımın bir sonraki
+  çalışmasıyla gelirler (bir sonraki başlangıç ya da Şu anki sorunlar'da bir
+  satırı gösteriliyorsa onun Tekrar dene düğmesi). Bunlar ve
   alt adım aynı anda çalışamaz: hepsi sunucunun tek değişiklik kirası
   altındaki bir hizmet değişikliğinin adımlarıdır. Kapı
   (`cmd/panel/dbtool_upstream_key.go`) `127.0.0.1:8306` adresine yalnız

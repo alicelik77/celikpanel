@@ -45,7 +45,10 @@ update screen.**
   the tools' work (until now 60). PHP's own limit for uploaded files, set by
   the PHP version's own settings and often 2 MB, still applies, and
   phpMyAdmin's Import page names it. Where the server's owner set a value of
-  their own, it keeps applying.
+  their own, it keeps applying. The two values come with the panel's step
+  after a start (see "What to expect after updating"); a tools' file
+  written where there was none gets them at the panel's next start (see
+  "Known limits").
 - **The Databases box no longer names a figure.** It said "the tools take
   files up to 1 MB", which was not true where the server's owner had set a
   larger limit. It now says: "Large files: use the panel’s own Import of the
@@ -102,9 +105,10 @@ update screen.**
   after a start: about three minutes after the panel has started, when the
   server is quiet, never during an update; while the server is busy it
   tries again every five minutes for about an hour, and otherwise at the
-  panel's next start. The server's administrator can also run it at once
-  with Try again on its line in Problems now. Until it has run, the tools'
-  local web server answers as in alpha.155.
+  panel's next start. Where Problems now shows a line for the tools' local
+  server, the administrator can run the step at once with that line's Try
+  again. Until it has run, the tools' local web server answers as in
+  alpha.155.
 - **What it does.** It writes the key file and then the tools' file in the
   form that asks for the key, checks nginx's configuration (`nginx -t`) and
   reloads nginx gracefully, once per write; then each tool that answered
@@ -113,6 +117,11 @@ update screen.**
   and nothing is reloaded at later starts. A server where neither tool is
   installed gets only the key file; nothing is reloaded there. A tool
   installed later is written in the form that asks for the key at once.
+  Where the tools' file was missing at that moment (a server that then had
+  no tool, or a file that was deleted), the form written by installing a
+  tool, or by choosing a tool's PHP version in its Manage window, does not
+  yet have the larger-file and longer-wait values: the panel's step adds
+  them at the panel's next start, with one more graceful reload of nginx.
 - **What a visitor of a hosted site notices: nothing in ordinary use.** A
   graceful reload is nginx's own: nginx starts new worker processes with
   the new configuration and lets the old ones finish the requests they are
@@ -246,7 +255,7 @@ update screen.**
 - **Until the panel's step has run after a start,** the tools' local web
   server answers every account on the server, as in alpha.155, and takes
   files up to 1 MB unless the server's owner set more. If the server stays busy for about an hour after a
-  start, the step waits for the next start or for Try again.
+  start, the step waits for the next start, or for Try again where Problems now shows a line for the tools' local server.
 - **While nginx is stopped, another account can take the tools' local
   port,** and nginx then cannot start until that program is stopped. The
   panel's page for a program that is not the server's own web server, and
@@ -256,6 +265,20 @@ update screen.**
 - **PHP's own limit for uploaded files** is not changed: a file above it
   and below 8 MB is refused by phpMyAdmin with its own words, and a file
   above 8 MB gets the panel's own page that names the panel's own Import.
+- **A tools' file written where there was none** (a tool installed on a
+  server that then had no tool, or a tool's PHP version chosen after the
+  file was deleted) asks for the key at once, but until the panel's step
+  runs at the panel's next start it takes files only up to 1 MB and waits
+  only 60 seconds, unless the server's owner set more. Meanwhile a file
+  above 1 MB sent in a tool gets the panel's own page that names the
+  panel's own Import, even where phpMyAdmin's Import page names a larger
+  limit, and work in a tool that takes longer than a minute ends with the
+  web server's own time-out page. The panel's own Import takes large files
+  meanwhile. The server's owner can bring the step sooner by restarting the
+  panel on the server (`sudo systemctl restart celikpanel-panel`): about
+  three minutes later, when the server is quiet, the step adds the two
+  values with one graceful reload of nginx; an open tool window then asks
+  for one press of Open.
 - **An owner's own tools' file** is not made to answer only the panel; the
   Problems now warning stays until the file is gone or is CelikPanel's own
   form again.
