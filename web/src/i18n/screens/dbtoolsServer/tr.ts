@@ -16,7 +16,7 @@ export const trDbtoolsServerScreens: Record<DbtoolsServerScreenKey, string> = {
     'pnow.dbtools_server_nginx_owner.action': 'Tekrar dene',
     'pnow.dbtools_server_nginx_owner.confirm': 'CelikPanel nginx yapılandırmasını yeniden okur; nginx kabul ederse veritabanı araçlarının dosyası anahtarla yazılır, denetlenir ve nginx kesintisiz yeniden yüklenir (siteler çalışmaya devam eder). Her ret önceki dosyayı geri koyar.',
     'pnow.dbtools_server_failed.title': 'Veritabanı araçlarının yerel sunucusu henüz yalnız paneli yanıtlamıyor',
-    'pnow.dbtools_server_failed.body': '{domain} olması gerektiği gibi yalnız panelin anahtarını yanıtlamıyor. CelikPanel’in bulduğu: {other}. Yönetici Tekrar dene’ye basar: CelikPanel dosyayı anahtarla yeniden yazar, başarısız bir yazma önceki dosyayı geri koyar; böyle kalırsa sunucu yöneticisi nginx’i sudo nginx -t ile denetler.',
+    'pnow.dbtools_server_failed.body': '{domain} olması gerektiği gibi yalnız panelin anahtarını yanıtlamıyor. CelikPanel’in bulduğu: {other}. Yönetici Tekrar dene’ye basar: CelikPanel dosyayı değişmesi gerekiyorsa anahtarla yeniden yazar, nginx onu henüz yüklemediyse nginx’i bir kez yeniden yükler; başarısız bir yazma önceki dosyayı geri koyar; böyle kalırsa sunucu yöneticisi nginx’i sudo nginx -t ile denetler.',
     'pnow.dbtools_server_failed.action': 'Tekrar dene',
     'pnow.dbtools_server_failed.confirm': 'CelikPanel veritabanı araçlarının dosyasını anahtarla yeniden yazar, nginx yapılandırmasını denetler ve nginx’i kesintisiz yeniden yükler (siteler çalışmaya devam eder); araçlar anahtarla yanıt vermelidir. Her ret önceki dosyayı geri koyar.',
     'dashboard.audit.action.dbtools.server.keyed': 'veritabanı araçlarının yerel sunucusunu yalnız paneli yanıtlayacak biçime getirdi',

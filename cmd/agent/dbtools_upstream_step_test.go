@@ -32,6 +32,12 @@ type testDBToolsServer struct {
 	// publishMode, when set, is the mode the recorded write leaves on disk
 	// whatever it was asked (a writer that kept an existing file's mode).
 	publishMode os.FileMode
+	// Third fix round, point 3: the tools' server refuses a request without
+	// the key once nginx has reloaded openUntilReloads times (0: from the
+	// start), never when neverRefuses; keyless counts the questions.
+	openUntilReloads int
+	neverRefuses     bool
+	keyless          int
 }
 
 func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOps {
@@ -75,6 +81,13 @@ func (h *testDBToolsServer) ops(t *testing.T, key dbToolsKeyOps) dbToolsServerOp
 			return errors.New("it did not answer")
 		},
 		version: func(string) string { return "8.4" },
+		keyless: func(context.Context) (bool, string) {
+			h.keyless++
+			if h.neverRefuses || h.reloads < h.openUntilReloads {
+				return false, "it answered 200 without the key"
+			}
+			return true, ""
+		},
 	}
 }
 
@@ -133,6 +146,74 @@ func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Third fix round, point 3: "the file is current" also means nginx has
+// loaded it. A current keyed file is never written; the tools' server is
+// asked once without the key; only when it does not refuse are nginx -t and
+// one graceful reload run and the question asked again.
+func TestDBToolsServerStepCurrentMeansLoaded(t *testing.T) {
+	tools, roots, sockets := testDBToolsParts()
+	current := func(t *testing.T) (dbToolsKeyOps, *testDBToolsServer) {
+		key, _ := testDBToolsKeyOps(t)
+		if _, _, err := ensureDBToolsKey(key); err != nil {
+			t.Fatal(err)
+		}
+		held, _, _ := readDBToolsKey(key)
+		return key, testDBToolsHost(renderDBToolsKeyedConfig(tools, roots, sockets, held, dbToolsServerLimits{BodyLimit: true, ReadTimeout: true}), 0o600)
+	}
+	t.Run("a refusing server: no reload", func(t *testing.T) {
+		key, host := current(t)
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsKeyed || host.keyless != 1 || host.tests != 0 || host.reloads != 0 || len(host.written) != 0 || len(host.probes) != 0 {
+			t.Fatalf("current and loaded: one question, nothing else: %+v asks=%d tests=%d reloads=%d", row, host.keyless, host.tests, host.reloads)
+		}
+	})
+	t.Run("an open server: one reload, then done", func(t *testing.T) {
+		key, host := current(t)
+		host.openUntilReloads = 1
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsKeyed || host.keyless != 2 || host.tests != 1 || host.reloads != 1 || len(host.written) != 0 || host.restored != 0 {
+			t.Fatalf("nginx -t, one reload, asked again, no write: %+v asks=%d tests=%d reloads=%d", row, host.keyless, host.tests, host.reloads)
+		}
+		assertNoKeyIn(t, row)
+	})
+	t.Run("still open after the reload: failed, one reload only", func(t *testing.T) {
+		key, host := current(t)
+		host.neverRefuses = true
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.keyless != 2 || host.tests != 1 || host.reloads != 1 || len(host.written) != 0 || host.restored != 0 {
+			t.Fatalf("failed after one reload, nothing written: %+v asks=%d tests=%d reloads=%d", row, host.keyless, host.tests, host.reloads)
+		}
+		if !strings.Contains(row.Detail, "after nginx was reloaded once") || !strings.Contains(row.Detail, "the file was not changed") {
+			t.Fatalf("the line says what was found: %s", row.Detail)
+		}
+		assertNoKeyIn(t, row)
+		// The next start does the same, once again: one reload per run, no loop
+		// inside a run.
+		_ = closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if host.reloads != 2 || len(host.written) != 0 {
+			t.Fatalf("one reload per run: %d", host.reloads)
+		}
+	})
+	t.Run("nginx -t refuses for the owner's reason", func(t *testing.T) {
+		key, host := current(t)
+		host.neverRefuses = true
+		host.testErr = errors.New("nginx: [emerg] unknown directive \"foo\" in /etc/nginx/sites-enabled/x:3")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsNginxOwner || host.reloads != 0 || len(host.written) != 0 || !strings.Contains(row.Detail, "sites-enabled/x:3") {
+			t.Fatalf("nothing changes and nginx's line is said: %+v", row)
+		}
+	})
+	t.Run("the reload fails", func(t *testing.T) {
+		key, host := current(t)
+		host.neverRefuses = true
+		host.reloadErr = errors.New("nginx.service is not active, cannot reload")
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.keyless != 1 || host.reloads != 1 || len(host.written) != 0 || !strings.Contains(row.Detail, "did not reload") {
+			t.Fatalf("failed, the file unchanged: %+v", row)
+		}
+	})
 }
 
 // testDBToolsOwnerShapes are tools' files the server owner wrote or changed:

@@ -25,7 +25,7 @@ export const enDbtoolsServerScreens = {
     'pnow.dbtools_server_nginx_owner.action': 'Try again',
     'pnow.dbtools_server_nginx_owner.confirm': 'CelikPanel reads nginx’s configuration again; when nginx accepts it, the database tools’ file is written with the key, checked and nginx reloads gracefully (sites keep running). Any refusal puts the previous file back.',
     'pnow.dbtools_server_failed.title': 'The database tools’ local server does not answer only the panel yet',
-    'pnow.dbtools_server_failed.body': '{domain} does not answer only the panel’s key as it should. What CelikPanel found: {other}. The administrator presses Try again: CelikPanel writes the file with the key again, and a write that fails puts the previous file back; if this stays, the server administrator checks nginx with sudo nginx -t.',
+    'pnow.dbtools_server_failed.body': '{domain} does not answer only the panel’s key as it should. What CelikPanel found: {other}. The administrator presses Try again: CelikPanel writes the file with the key again where it must change, or reloads nginx once where nginx has not loaded it yet, and a write that fails puts the previous file back; if this stays, the server administrator checks nginx with sudo nginx -t.',
     'pnow.dbtools_server_failed.action': 'Try again',
     'pnow.dbtools_server_failed.confirm': 'CelikPanel writes the database tools’ file with the key again, checks nginx’s configuration and reloads nginx gracefully (sites keep running); the tools must answer with the key. Any refusal puts the previous file back.',
     'dashboard.audit.action.dbtools.server.keyed': 'set the database tools’ local server to answer only the panel',

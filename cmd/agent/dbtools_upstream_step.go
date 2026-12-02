@@ -33,8 +33,13 @@ import (
 //     accepted before), so nothing is changed and the first line is said.
 //     The same dump decides the two optional lines
 //     (dbtools_upstream_limits.go).
-//  4. A file already in the current keyed form, root's and 0600, is left
-//     alone: no write, no reload.
+//  4. A file already in the current keyed form, root's and 0600, is not
+//     written. "Current" also means nginx has loaded it (third fix round,
+//     point 3: a crash between a write and its reload would leave nginx
+//     serving the earlier, open form): the tools' server is asked once
+//     without the key; a refusal means it is current; any other answer
+//     makes nginx -t and one graceful reload, then the same question again,
+//     and a server that still does not refuse is "failed".
 //  5. Otherwise: which tools answer now is asked; the keyed form is written
 //     (0600 root), nginx -t checks it, nginx reloads gracefully (the one
 //     disturbance, as every write of this file has always done), and each
@@ -82,6 +87,10 @@ type dbToolsServerOps struct {
 	// disk names (probePHPToolHTTP); version is the tool's PHP version.
 	probe   func(ctx context.Context, tool, version string) error
 	version func(tool string) string
+	// keyless asks the tools' server once without the key, through the
+	// Agent's checked dial (third fix round, point 3): refused is true only
+	// for the keyed form's own refusal; seen says what came instead.
+	keyless func(ctx context.Context) (refused bool, seen string)
 	// fileOwner is the owner the keyed file must have: root (a test on a
 	// temporary folder: its own account).
 	fileOwner int
@@ -115,6 +124,7 @@ func hostDBToolsServerOps() dbToolsServerOps {
 		readConf:  os.ReadFile,
 		probe:     bind.httpProbe,
 		version:   func(tool string) string { return phpToolStateFor(tool).version() },
+		keyless:   dbToolsServerRefusesKeyless,
 		fileOwner: dbToolsConfOwnerUID(phpToolDBToolsConfPath),
 	}
 }
@@ -173,8 +183,7 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	}
 	next := renderDBToolsKeyedConfig(tools, roots, sockets, key, limits)
 	if dbToolsKeyedFileSafe(previous, []byte(next), ops.fileOwner) == nil {
-		row.State = transport.SideDoorsDBToolsKeyed
-		return row
+		return dbToolsCurrentLoaded(ctx, ops, row, key)
 	}
 	// Which tools answer as the server is now: only those must answer after.
 	answered := []string{}
@@ -246,6 +255,38 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 		}
 	}
 	row.State = transport.SideDoorsDBToolsWritten
+	return row
+}
+
+// dbToolsCurrentLoaded decides a file already in the current keyed form
+// (third fix round, point 3): it is current only when nginx has loaded it,
+// i.e. the tools' server refuses a request without the key. Otherwise nginx
+// -t (a refusal is the owner's reason: CelikPanel's form was accepted
+// before, so nothing is changed and nginx's first line is said, as for the
+// dump) and one graceful reload, then the question once more. The file is
+// never written here.
+func dbToolsCurrentLoaded(ctx context.Context, ops dbToolsServerOps, row *transport.SideDoorsDBToolsServer, key string) *transport.SideDoorsDBToolsServer {
+	refused, seen := ops.keyless(ctx)
+	if refused {
+		row.State = transport.SideDoorsDBToolsKeyed
+		return row
+	}
+	if err := ops.test(ctx); err != nil {
+		row.State, row.Detail = transport.SideDoorsDBToolsNginxOwner, redactDBToolsKey(err.Error(), key)
+		return row
+	}
+	if err := ops.reload(ctx); err != nil {
+		row.State = transport.SideDoorsDBToolsFailed
+		row.Detail = redactDBToolsKey(fmt.Sprintf("the tools' web server file is CelikPanel's current keyed form, but the tools' local server answered a request without the key (%s) and nginx did not reload (%v); the file was not changed; the server administrator reloads nginx (sudo systemctl reload nginx)", seen, err), key)
+		return row
+	}
+	if refused, seen = ops.keyless(ctx); refused {
+		row.State = transport.SideDoorsDBToolsKeyed
+		row.Detail = "nginx had not loaded the current keyed file; it was reloaded once and now refuses requests without the key"
+		return row
+	}
+	row.State = transport.SideDoorsDBToolsFailed
+	row.Detail = redactDBToolsKey(fmt.Sprintf("the tools' web server file is CelikPanel's current keyed form, but the tools' local server still answers a request without the key after nginx was reloaded once (%s); the file was not changed; the server administrator checks which configuration nginx runs for 127.0.0.1:8306 (sudo nginx -T) and what listens there (sudo ss -ltnp)", seen), key)
 	return row
 }
 

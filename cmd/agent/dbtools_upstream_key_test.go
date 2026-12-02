@@ -484,6 +484,42 @@ func TestDBToolsProbeFollowsNoRedirect(t *testing.T) {
 	}
 }
 
+// Third fix round, point 3: the step's question whether nginx has loaded the
+// keyed file goes without the key, through the Agent's checked dial: a
+// refusal text is "loaded", any other answer is not, and a listener that is
+// not root's is sent nothing.
+func TestDBToolsServerRefusesKeylessAsksThroughTheCheckedDial(t *testing.T) {
+	oldBase, oldListener := dbToolsProbeBase, dbToolsProbeListener
+	t.Cleanup(func() { dbToolsProbeBase, dbToolsProbeListener = oldBase, oldListener })
+	refusing := true
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get(dbToolsKeyHeader))
+		if refusing {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(dbToolsKeyRefusedText + "\n"))
+			return
+		}
+		http.Redirect(w, r, "/dbtool/", http.StatusFound)
+	}))
+	defer server.Close()
+	dbToolsProbeBase = server.URL
+	checks := 0
+	verdict := loopbackowner.Root
+	dbToolsProbeListener = func() loopbackowner.Verdict { checks++; return verdict }
+	if refused, _ := dbToolsServerRefusesKeyless(context.Background()); !refused || len(got) != 1 || got[0] != "" || checks != 1 {
+		t.Fatalf("the keyed form's refusal, asked once without the key over a checked connection: %v %d %d", refused, len(got), checks)
+	}
+	refusing = false
+	if refused, seen := dbToolsServerRefusesKeyless(context.Background()); refused || len(got) != 2 || !strings.Contains(seen, "302") {
+		t.Fatalf("any other answer (a redirect, not followed) is not the refusal: %v %q %d", refused, seen, len(got))
+	}
+	verdict = loopbackowner.Other
+	if refused, _ := dbToolsServerRefusesKeyless(context.Background()); refused || len(got) != 2 {
+		t.Fatalf("a listener that is not root's is sent nothing: %v %d", refused, len(got))
+	}
+}
+
 // Third fix round, point 1: the Agent's own check asks an owner's file
 // without a key only, whatever it holds, even when that file refuses with
 // CelikPanel's refusal text and the key file holds the key it compares.

@@ -480,6 +480,37 @@ func dbToolsProbeTransport() *http.Transport {
 	}
 }
 
+// dbToolsServerRefusesKeyless asks the tools' local server once, without the
+// key, as the Agent's own check does (dbToolsProbeTransport: a new connection
+// checked immediately before it is made, to a root listener only; no
+// redirect followed). refused is true only for the keyed form's own refusal
+// (third fix round, point 3: the side doors step's test that nginx has
+// loaded the current keyed file); seen says what came instead, without the
+// key.
+func dbToolsServerRefusesKeyless(ctx context.Context) (refused bool, seen string) {
+	askCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	client := &http.Client{Transport: dbToolsProbeTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	request, err := http.NewRequestWithContext(askCtx, http.MethodGet, dbToolsProbeBase+"/", nil)
+	if err != nil {
+		return false, redactDBToolsKey(err.Error(), "")
+	}
+	response, err := client.Do(request)
+	if errors.Is(err, errDBToolsProbeListener) {
+		return false, "what listens on " + dbToolsAddr + " is not this server's own nginx, or could not be told, so nothing was sent to it"
+	}
+	if err != nil {
+		return false, redactDBToolsKey("it did not answer: "+err.Error(), "")
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 512))
+	if dbToolsRefusedAnswer(response.StatusCode, body) {
+		return true, ""
+	}
+	return false, fmt.Sprintf("it answered %d without the key", response.StatusCode)
+}
+
 // dbToolsProbeKeying is one check's dealings with the tools' server (first
 // fix round, point 3, as the panel's door does): every request goes without
 // the key until the server answers with its refusal text; then the same
