@@ -270,15 +270,18 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 		}
 
 		// Only migrate if version is actually changing
+		ownServiceNote := ""
 		if place.PerSite() {
 			// R3-0 fix round: a site whose record names its own PHP
 			// service. While that service is on the server the choice is
 			// refused (nothing changed); once it is gone, the chosen
 			// version — the same one or another — gives the site this
 			// release's own pool, record and vhost (site_php_form.go).
-			if !p.choosePHPOfSiteWithOwnService(w, r, domainID, domain.Name, place, phpVersion, req.PHPVersion) {
+			made, note := p.choosePHPOfSiteWithOwnService(w, r, domainID, domain.Name, place, phpVersion, req.PHPVersion)
+			if !made {
 				return
 			}
+			ownServiceNote = note
 		} else if req.PHPVersion != phpVersion {
 			// alpha.128 (alpha.127 lab): with nginx stopped, the vhost
 			// cannot be reloaded to the new socket; the change used to
@@ -371,10 +374,16 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 			})
 		}
 
-		json.NewEncoder(w).Encode(map[string]string{
+		answer := map[string]string{
 			"status":  "success",
 			"message": "PHP version updated",
-		})
+		}
+		// R3a fix round (L-S2, L-M6): additive; what the site's own PHP
+		// service adds to "changed" (sitePHPOwnNote*).
+		if ownServiceNote != "" {
+			answer["own_service"] = ownServiceNote
+		}
+		json.NewEncoder(w).Encode(answer)
 	}
 }
 

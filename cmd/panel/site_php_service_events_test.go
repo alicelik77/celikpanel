@@ -165,12 +165,43 @@ func TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine(t *testing.T) {
 	}
 	for _, quiet := range []transport.SitePHPServiceState{
 		{SiteID: siteID, Unit: unit, ActiveState: "active", UnitFileState: "enabled"},
-		{SiteID: siteID, Unit: unit, ActiveState: "inactive", UnitFileState: "disabled"},
 		{SiteID: siteID, Unit: unit, ActiveState: "activating", UnitFileState: "enabled"},
 	} {
 		if got := read(quiet); len(got) != 0 {
 			t.Fatalf("%+v made a line: %+v", quiet, got)
 		}
+	}
+	// R3a fix round (L-S1): stopped and disabled outside the emergency's lock
+	// is a line too (Apply starts and enables it); under the lock of the
+	// site's PHP version it is not (the emergency's screen says so), and the
+	// site's PHP page does not call it stopped either.
+	stoppedDisabled := transport.SitePHPServiceState{SiteID: siteID, Unit: unit, ActiveState: "inactive", UnitFileState: "disabled"}
+	if got := read(stoppedDisabled); len(got) != 1 || got[0].Reason != "disabled" {
+		t.Fatalf("a stopped and disabled service outside the lock: %+v", got)
+	}
+	var version string
+	if err := panel.db.GetDB().QueryRow(`SELECT php_version FROM sites WHERE id = ?`, siteID).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO security_emergencies (id, component, version, reason, stage) VALUES ('emergency-php-lock-000001', 'php', ?, 'CVE-2026-0001', 'stopped')`, version); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(stoppedDisabled); len(got) != 0 {
+		t.Fatalf("a service under the emergency's lock made a line: %+v", got)
+	}
+	if panel.sitePHPOwnServiceStopped(context.Background(), siteID) {
+		t.Fatal("the site's PHP page calls a service under the emergency's lock stopped")
+	}
+	if _, err := panel.db.GetDB().Exec(`DELETE FROM security_emergencies WHERE id = 'emergency-php-lock-000001'`); err != nil {
+		t.Fatal(err)
+	}
+	// R3a fix round (L-S2): a running service with a file kept as the owner
+	// changed it is an administrator's warning line.
+	owner := transport.SitePHPServiceState{SiteID: siteID, Unit: unit, ActiveState: "active", UnitFileState: "enabled", OwnerFiles: []string{"/etc/celikpanel-php/1.conf"}}
+	if got := read(owner); len(got) != 1 || got[0].Kind != "site_php_owner_file" || got[0].Severity != "warning" || got[0].Actor != "administrator" {
+		t.Fatalf("a service run from the owner's file: %+v", got)
+	} else if _, ok := problemKindOrder[got[0].Kind]; !ok {
+		t.Fatal("the owner's file line has no place in the list's order")
 	}
 	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_fpm_socket = '/run/php/php8.2-fpm-site1.sock' WHERE id = ?`, siteID); err != nil {
 		t.Fatal(err)

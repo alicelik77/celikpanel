@@ -28,6 +28,16 @@ func perSitePHPChangeHost(t *testing.T, active string) *perSitePHPHost {
 	return h
 }
 
+// perSitePHPEnabledHost is that harness with the unit enabled, as the writer
+// left it (R3a fix round, L-S1: an undo disables only what its own call
+// enabled, so the harness says what systemd would).
+func perSitePHPEnabledHost(t *testing.T, active string) *perSitePHPHost {
+	t.Helper()
+	h := perSitePHPChangeHost(t, active)
+	h.unitFileState = "enabled"
+	return h
+}
+
 func perSitePHPChangeRequest(operation string) transport.SitePoolRequest {
 	fixture := perSitePHPFixtureRequest()
 	return transport.SitePoolRequest{
@@ -188,7 +198,7 @@ func TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure(t *testing.T) {
 // The version a site has, applied again to a service that runs, never stops
 // it: a failed proof or ping is reported and the service keeps running.
 func TestApplyingTheVersionAgainNeverStopsARunningService(t *testing.T) {
-	h := perSitePHPChangeHost(t, "active")
+	h := perSitePHPEnabledHost(t, "active")
 	h.pingFails = true
 	choose := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
 	choose.NewPHPVersion = choose.PHPVersion
@@ -231,7 +241,7 @@ func TestAGoneServiceIsRefusedForEveryChangeButTheVersionChoice(t *testing.T) {
 	if result, err := applyPerSitePHPPool(choose); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
 		t.Fatalf("choose again: %+v %v", result, err)
 	}
-	if want := []string{"daemon-reload", "enable --now celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
+	if want := []string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("choose again: systemctl %q, want %q", h.calls, want)
 	}
 

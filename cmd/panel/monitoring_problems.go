@@ -231,6 +231,9 @@ var problemKindOrder = map[string]int{
 	// R3a fix round: such a service runs, but its socket folder is not as
 	// it made it (site_php_service_problems.go).
 	"site_php_socket_unsafe": 68,
+	// R3a fix round (L-S2): such a service runs from a file the owner
+	// changed, kept; its limits there are the owner's.
+	"site_php_owner_file": 69,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

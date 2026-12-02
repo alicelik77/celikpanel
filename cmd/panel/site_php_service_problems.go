@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log"
 	"net/url"
 	"strconv"
@@ -25,8 +27,10 @@ import (
 // PHP <version> again", which starts that service again and checks that it
 // answers (the line then goes away by itself). On the server: systemctl
 // status celikphp-<id> and journalctl -u celikphp-<id> say why it stopped.
-// One the security emergency or its owner stopped and disabled is not a line
-// (it is meant to be stopped).
+// R3a fix round (L-S1): one stopped and disabled is a line too (Apply starts
+// and enables it); only one the security emergency's lock stopped is not (the
+// emergency's own screen says so). A service that runs from a file the owner
+// changed (kept, L-S2) is an administrator's warning line.
 //
 // Reading this never starts anything: the Agent's read (Agent.SitePHPServicesV1)
 // runs in the background at most once a minute; the line comes from the last
@@ -76,6 +80,11 @@ func (p *Panel) sitePHPOwnServiceStopped(ctx context.Context, siteID int) bool {
 	}
 	states, _, _ := p.sitePHPServiceStates(time.Now())
 	if !find(states) {
+		return false
+	}
+	// R3a fix round (L-S1): the emergency's lock owns that state.
+	var locked bool
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT `+sitePHPEmergencyLockSQL+` FROM sites s WHERE s.id = ?`, siteID).Scan(&locked); err == nil && locked {
 		return false
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -160,11 +169,28 @@ func (p *Panel) sitePHPServiceStates(now time.Time) ([]transport.SitePHPServiceS
 	return states, at, read
 }
 
+// sitePHPEmergencyLockSQL is true for a site (s) whose PHP version is under a
+// security emergency's lock (stopped or removed): the lock owns its own PHP
+// service's stopped and disabled state (R3a fix round, L-S1 and L-M4).
+const sitePHPEmergencyLockSQL = `EXISTS (SELECT 1 FROM security_emergencies e
+	WHERE e.component = 'php' AND e.stage IN ('stopped', 'removed') AND e.version = s.php_version)`
+
+// sitePHPUnderEmergencyLock says whether the site of domainID has its PHP
+// version under that lock.
+func sitePHPUnderEmergencyLock(ctx context.Context, q sqlQueryer, domainID int) (bool, error) {
+	var locked bool
+	err := q.QueryRowContext(ctx, `SELECT `+sitePHPEmergencyLockSQL+` FROM sites s WHERE s.domain_id = ?`, domainID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return locked, err
+}
+
 // sitePHPServiceProblemLines turns a reading into the lines.
 func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
 	for _, state := range states {
-		if state.Stopped() || state.SocketUnsafe != "" {
+		if state.Stopped() || state.SocketUnsafe != "" || len(state.OwnerFiles) > 0 {
 			stopped = append(stopped, state)
 		}
 	}
@@ -173,9 +199,12 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 	}
 	// Only a site whose record names its own PHP service (the one source of
 	// the form); a unit of a site that is not (or no longer) in that form is
-	// not this line's.
+	// not this line's. R3a fix round (L-S1): a service the security
+	// emergency's lock stopped is not a line (the emergency's own screen says
+	// so); every other stopped one is, disabled or not.
 	names := map[int]string{}
-	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT s.id, d.name, COALESCE(s.php_fpm_socket, '') FROM sites s JOIN domains d ON d.id = s.domain_id`)
+	locked := map[int]bool{}
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT s.id, d.name, COALESCE(s.php_fpm_socket, ''), `+sitePHPEmergencyLockSQL+` FROM sites s JOIN domains d ON d.id = s.domain_id`)
 	if err != nil {
 		return nil
 	}
@@ -183,14 +212,32 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 	for rows.Next() {
 		var id int
 		var name, socket string
-		if rows.Scan(&id, &name, &socket) == nil && socket == services.PerSitePHPSocketPath(id) {
-			names[id] = name
+		var lock bool
+		if rows.Scan(&id, &name, &socket, &lock) == nil && socket == services.PerSitePHPSocketPath(id) {
+			names[id], locked[id] = name, lock
 		}
 	}
 	var problems []monitoringProblem
 	for _, state := range stopped {
 		domain, ok := names[state.SiteID]
 		if !ok {
+			continue
+		}
+		if state.Stopped() && locked[state.SiteID] {
+			continue
+		}
+		if len(state.OwnerFiles) > 0 {
+			// R3a fix round (L-S2): the service runs from a file the owner
+			// changed, kept; the site's limits in it are the owner's. Who
+			// acts: the administrator, on the site's configuration files
+			// (CelikPanel's own text: take or recreate).
+			problems = append(problems, monitoringProblem{
+				Key: "site_php_owner:" + strconv.Itoa(state.SiteID), Kind: "site_php_owner_file", Severity: "warning", Actor: "administrator",
+				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),
+				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=config"},
+			})
+		}
+		if !state.Stopped() && state.SocketUnsafe == "" {
 			continue
 		}
 		if !state.Stopped() {
@@ -204,9 +251,15 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			})
 			continue
 		}
+		reason := state.ActiveState
+		if state.ActiveState == "inactive" && state.Disabled() {
+			// Stopped and disabled outside the lock: Apply starts it and
+			// enables it again (L-S1).
+			reason = "disabled"
+		}
 		problems = append(problems, monitoringProblem{
 			Key: "site_php:" + strconv.Itoa(state.SiteID), Kind: "site_php_stopped", Severity: "critical", Actor: "administrator",
-			Subject: domain, Name: state.Unit, Reason: state.ActiveState, ObservedAt: metricsTime(at),
+			Subject: domain, Name: state.Unit, Reason: reason, ObservedAt: metricsTime(at),
 			Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=php"},
 		})
 	}

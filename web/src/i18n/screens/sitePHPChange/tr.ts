@@ -9,4 +9,7 @@ export const trSitePHPChangeScreens: Record<SitePHPChangeScreenKey, string> = {
     'php.reappliedUnconfirmed': 'PHP {version} yeniden uygulandı ve sitenin PHP’si yanıt veriyor; ama kendi PHP hizmeti sunucuda değiştirilmiş bir dosyayla çalışıyor ve CelikPanel sitenin sınırlarının ve korumasının o dosyada geçerli olduğunu doğrulayamadı. Hizmet durdurulmadı. Ona CelikPanel’in kendi dosyasını vermek için sitenin Yapılandırma dosyası bölümünü açın ve CelikPanel’in metnini alın.',
     'php.changedStopped': 'Site için PHP {version} seçildi. Kendi PHP hizmeti önceden çalışmıyordu ve başlatılmadı; bu yüzden sitenin PHP sayfaları hâlâ hata veriyor. Başlatmak için sürümün yanındaki Uygula’ya basın.',
     'err.DOMAIN_DELETE_STEP_RUNNING': 'Hiçbir şey silinmedi: {domain} üzerinde şu anda bir uygulama kuruluyor ya da kaldırılıyor. Bu iş bitene kadar bekleyin (sitenin Uygulamalar sekmesi gösterir), sonra alan adını yeniden silin.',
+    'pnow.site_php_owner_file.title': '{domain} sitesinin PHP’si sunucuda değiştirilmiş bir dosyadan çalışıyor',
+    'pnow.site_php_owner_file.body': '{domain} sitesinin kendi PHP hizmeti {other}, sunucuda değiştirilmiş bir dosyadan çalışıyor. CelikPanel o dosyayı korudu; bu yüzden sitenin sınırları ve koruması o dosyada yazdığı gibidir. Değişiklik kalacaksa bir şey yapmak gerekmez. Kalmayacaksa yönetici sitenin yapılandırma dosyalarını açar, CelikPanel’in metnini alır ve sitenin PHP sürümünün yanındaki Uygula’ya basar; bu satır bir sonraki okumada kalkar.',
+    'pnow.site_php_owner_file.action': 'Yapılandırma dosyalarını aç',
 };

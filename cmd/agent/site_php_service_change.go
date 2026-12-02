@@ -149,9 +149,24 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	write := perSitePHPRequest{SiteID: req.SiteID, Username: account.Name, Version: to, Home: account.Home, Limits: req.PHPLimits, Slice: req.Slice}
 	if from == to || files.Gone() {
 		// Written again where a part of it is missing (all of it when both
-		// files are gone, at the chosen version), started and proven.
-		err := perSitePHPRewrite(ctx, write)
+		// files are gone, at the chosen version), started and proven. R3a
+		// fix round (L-S2): a file the owner changed is kept and the service
+		// is started from it; the answer says so (and, when the sandbox proof
+		// could not confirm the site's limits on it, that too: the service is
+		// then not stopped).
+		write.KeepOwnerFiles = true
+		outcome, err := perSitePHPRewrite(ctx, write)
 		result := perSitePHPConfigResult(req.SiteID)
+		if err == nil && outcome.LimitsUnconfirmed != "" {
+			result.Outcome, result.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPLimitsUnconfirmed
+			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", ")+"; "+outcome.LimitsUnconfirmed, nil)
+			return result, nil
+		}
+		if err == nil && len(outcome.Kept) > 0 {
+			result.Outcome, result.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPKept
+			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", "), nil)
+			return result, nil
+		}
 		if err != nil {
 			if files.Gone() && perSitePHPErrorCode(err) == PerSitePHPHostCannot {
 				// This host cannot hold a site's own service at all: the
@@ -225,6 +240,13 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
+		if !wasActive && !resumed {
+			// R3a fix round (L-M6): a service that was not running was
+			// switched and left stopped (CelikPanel does not start what was
+			// stopped); the answer says so and the screen offers its start.
+			configResult.ServiceActive = transport.SiteFileServiceActiveFalse
+			log.Printf("site %d: its own PHP service was not running and stays stopped on PHP %s", req.SiteID, to)
+		}
 		return configResult, nil
 	}
 	// Put back: the previous version's files, daemon-reload, the service
@@ -254,8 +276,8 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 }
 
 // perSitePHPRewrite writes a site's own PHP service again at its version (a
-// seam: writePerSitePHPService).
-var perSitePHPRewrite = writePerSitePHPService
+// seam: writePerSitePHPServiceKeeping).
+var perSitePHPRewrite = writePerSitePHPServiceKeeping
 
 // applyPerSitePHPUnitFile writes a site's own PHP service's unit (D-031).
 func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFileResult, error) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -107,6 +108,13 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 		if state.ActiveState == "active" || state.ActiveState == "reloading" {
 			if err := perSitePHPSocketCheck(id, perSitePHPAccountUID(props["User"])); err != nil {
 				state.SocketUnsafe = err.Error()
+			}
+		}
+		// R3a fix round (L-S2): a file kept as the owner changed it has
+		// CelikPanel's own text beside it (one Lstat each; nothing is read).
+		for _, path := range []string{services.PerSitePHPConfigPath(id), filepath.Join(perSitePHPUnitDir, unit)} {
+			if info, err := os.Lstat(path + services.SiteFilePendingSuffix); err == nil && info.Mode().IsRegular() {
+				state.OwnerFiles = append(state.OwnerFiles, path)
 			}
 		}
 		states = append(states, state)

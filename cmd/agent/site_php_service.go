@@ -100,6 +100,21 @@ type perSitePHPRequest struct {
 	Home     string
 	Limits   transport.SitePHPLimits
 	Slice    *transport.SiteSlice
+	// KeepOwnerFiles (R3a fix round, L-S2): the same version applied again
+	// to a site whose service is there. A file the owner changed is kept
+	// (D-031) and the service is started from it and proven to answer,
+	// instead of the whole operation being refused. A site's creation never
+	// sets it: a file in the way of a new site is refused.
+	KeepOwnerFiles bool
+}
+
+// perSitePHPOutcome is what a write that succeeded left (R3a fix round,
+// L-S2): the files of the owner's it kept, and why the sandbox proof could
+// not confirm the site's limits on a service that runs from such a file (it
+// is then not stopped: the server is the owner's).
+type perSitePHPOutcome struct {
+	Kept              []string
+	LimitsUnconfirmed string
 }
 
 // Seams (tests replace them).
@@ -231,102 +246,241 @@ func perSitePHPUnitFile(siteID int) string {
 // service runs and answers on its socket; on any error nothing this call
 // wrote is left (the error says so when the undo could not finish).
 func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
+	_, err := writePerSitePHPServiceKeeping(ctx, req)
+	return err
+}
+
+// writePerSitePHPServiceKeeping is the operation with what it left (R3a fix
+// round). It reads the unit's active and enabled states before it acts and
+// its undo takes back only what this call did (L-S1): it stops only what it
+// started, disables only what it enabled, removes only the files it created
+// and puts back the bytes of a file it replaced; the error then says the
+// state the service was left in. A service it starts has its failed state
+// and start count cleared first (L-M7: Apply after the start limit). A
+// service that ran before and whose configuration this call changed is
+// reloaded, gracefully (L-M5); an unchanged one reloads nothing. With
+// KeepOwnerFiles an owner's file is kept and used (L-S2).
+func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (perSitePHPOutcome, error) {
+	var outcome perSitePHPOutcome
 	if code, why := perSitePHPHostRefusal(ctx, req.Version); code != "" {
-		return &perSitePHPError{Code: code, Detail: why, Undone: true}
+		return outcome, &perSitePHPError{Code: code, Detail: why, Undone: true}
 	}
 	caps := perSitePHPCaps(ctx)
 	account, err := serviceAppLookupAccountByName(req.Username, req.Home)
 	if err != nil {
-		return &perSitePHPError{Code: PerSitePHPAccount, Detail: err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPAccount, Detail: err.Error(), Undone: true}
 	}
 	service := perSitePHPServiceFor(req, account, caps)
 	unitText, err := services.RenderPerSitePHPUnit(service)
 	if err != nil {
-		return &perSitePHPError{Code: PerSitePHPHostCannot, Detail: err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPHostCannot, Detail: err.Error(), Undone: true}
 	}
 	if err := perSitePHPPrepareSandbox(caps); err != nil {
-		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
 	}
 	if err := ensurePerSitePHPConfigDir(); err != nil {
-		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
 	}
 	if code, detail := sandboxFolderRefusal(account.Home, account.UID); code != "" {
-		return &perSitePHPError{Code: code, Detail: detail, Undone: true}
+		return outcome, &perSitePHPError{Code: code, Detail: detail, Undone: true}
 	}
 	if req.Slice == nil || req.Slice.SiteID != req.SiteID {
-		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the site's limits were not sent with the request", Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the site's limits were not sent with the request", Undone: true}
 	}
 	if err := perSitePHPEnsureSlice(req.Slice); err != nil {
-		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the site's limits file: " + err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the site's limits file: " + err.Error(), Undone: true}
 	}
 	if err := perSitePHPSessions(account); err != nil {
-		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the sessions folder: " + err.Error(), Undone: true}
+		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the sessions folder: " + err.Error(), Undone: true}
 	}
 
-	var written perSitePHPWritten
+	// R3a fix round (L-S1): the service's states before this call acts; the
+	// undo takes back only what this call changed.
+	unit := services.PerSitePHPUnit(req.SiteID)
+	ranBefore := nodeSiteActive(unit) == "active"
+	enabledBefore := perSitePHPUnitFileState(unit) == "enabled"
+
+	written := perSitePHPWritten{wasActive: ranBefore}
 	fail := func(code, detail string) error {
 		undoErr := perSitePHPUndo(req.SiteID, written)
 		e := &perSitePHPError{Code: code, Detail: detail, Undone: undoErr == nil}
 		if undoErr != nil {
 			e.Detail += "; what this attempt wrote could not all be taken back: " + undoErr.Error()
 		}
+		e.Detail += "; " + perSitePHPLeftState(unit)
 		return e
+	}
+	// keep: an owner's file in the way (L-S2: only with KeepOwnerFiles).
+	keep := func(result transport.SiteFileResult) bool {
+		return req.KeepOwnerFiles && result.Outcome == transport.SiteFileOutcomeKept
 	}
 
 	config := services.PerSitePHPConfigFileForService(transport.SitePoolRequest{
 		SiteID: req.SiteID, Username: account.Name, PHPVersion: req.Version,
 		Operation: transport.SitePoolOperationCreate, PHPLimits: req.Limits,
 	}, account.Home, account.GID)
-	result, err := services.ApplyManagedSiteFile(config, func() error {
+	checkConfig := func() error {
 		return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.Version), config.Path)
-	}, nil)
-	if err != nil || !services.SiteFileApplied(result.Outcome) {
-		if result.Outcome == transport.SiteFileOutcomeFailed {
-			return fail(PerSitePHPConfigRefused, boundedDetail(result.Detail, err))
-		}
-		return fail(PerSitePHPFileKept, perSitePHPKeptDetail(result, err))
 	}
-	written.config = result.Outcome != transport.SiteFileOutcomeUnchanged
-	written.configSHA = result.FileSHA256
-	recordPerSitePHPLedger(config.Path, perSitePHPConfigLedgerKind, result.RenderSHA256)
+	written.configBefore = perSitePHPPreviousFile(config.Path)
+	result, err := services.ApplyManagedSiteFile(config, checkConfig, nil)
+	switch {
+	case err == nil && services.SiteFileApplied(result.Outcome):
+		written.config = result.Outcome != transport.SiteFileOutcomeUnchanged
+		written.configSHA = result.FileSHA256
+		recordPerSitePHPLedger(config.Path, perSitePHPConfigLedgerKind, result.RenderSHA256)
+	case result.Outcome == transport.SiteFileOutcomeFailed:
+		return outcome, fail(PerSitePHPConfigRefused, boundedDetail(result.Detail, err))
+	case err == nil && keep(result):
+		// The owner's configuration is kept and the service runs from it; the
+		// version's own check must still accept it (the master would refuse
+		// it at its start).
+		if err := checkConfig(); err != nil {
+			return outcome, fail(PerSitePHPConfigRefused, boundedDetail("the configuration changed on the server: "+err.Error(), nil))
+		}
+		outcome.Kept = append(outcome.Kept, config.Path)
+	default:
+		return outcome, fail(PerSitePHPFileKept, perSitePHPKeptDetail(result, err))
+	}
 
 	unitFile := perSitePHPUnitFile(req.SiteID)
+	written.unitBefore = perSitePHPPreviousFile(unitFile)
 	unitResult, err := services.ApplyManagedSiteFile(services.ManagedSiteFile{
 		Kind: perSitePHPUnitLedgerKind, Path: unitFile, HeaderPrefix: services.ManagedHeaderPrefixHash, Body: unitText,
 		Trigger: transport.SiteFileTriggerCreate, RecordedSHA256: readSandboxLedger()[unitFile].RenderSHA256,
 		IncludeDir: unitFile + ".d",
 	}, nil, nil)
-	if err != nil || !services.SiteFileApplied(unitResult.Outcome) {
-		return fail(PerSitePHPFileKept, perSitePHPKeptDetail(unitResult, err))
+	switch {
+	case err == nil && services.SiteFileApplied(unitResult.Outcome):
+		written.unit = unitResult.Outcome != transport.SiteFileOutcomeUnchanged
+		written.unitSHA = unitResult.FileSHA256
+		recordPerSitePHPLedger(unitFile, perSitePHPUnitLedgerKind, unitResult.RenderSHA256)
+	case err == nil && keep(unitResult):
+		outcome.Kept = append(outcome.Kept, unitFile)
+	default:
+		return outcome, fail(PerSitePHPFileKept, perSitePHPKeptDetail(unitResult, err))
 	}
-	written.unit = unitResult.Outcome != transport.SiteFileOutcomeUnchanged
-	written.unitSHA = unitResult.FileSHA256
-	recordPerSitePHPLedger(unitFile, perSitePHPUnitLedgerKind, unitResult.RenderSHA256)
 
-	unit := services.PerSitePHPUnit(req.SiteID)
-	// R3a part 4: a service that already ran (its version applied again)
-	// was not started by this operation; a failure below leaves it running
-	// as it was and takes back only the files written here.
-	ranBefore := nodeSiteActive(unit) == "active"
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
-		return fail(PerSitePHPNotStarted, "systemctl daemon-reload: "+strings.TrimSpace(string(out)))
+		return outcome, fail(PerSitePHPNotStarted, "systemctl daemon-reload: "+strings.TrimSpace(string(out)))
 	}
-	written.started = !ranBefore
+	if !ranBefore {
+		// L-M7: a service stopped by its start limit (or failed) starts
+		// again at Apply; its failed state and start count are cleared first.
+		// The unit's limit itself stays.
+		_, _ = appUnitSystemctl(systemctlArgs("reset-failed", unit)...)
+	}
+	written.started, written.enabled = !ranBefore, !enabledBefore
 	if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", unit)...); err != nil {
-		return fail(PerSitePHPNotStarted, "systemctl enable --now "+unit+": "+strings.TrimSpace(string(out))+
+		return outcome, fail(PerSitePHPNotStarted, "systemctl enable --now "+unit+": "+strings.TrimSpace(string(out))+
 			" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
 	}
+	if ranBefore && written.config {
+		// L-M5: a running service whose configuration this call changed
+		// takes it by a graceful reload; nothing changed, nothing reloads.
+		written.reloaded = true
+		if err := reloadPerSitePHPService(req.SiteID); err != nil {
+			return outcome, fail(PerSitePHPNotStarted, err.Error())
+		}
+	}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
-		return fail(PerSitePHPProofFailed, proof.Code+": "+proof.Detail)
+		if len(outcome.Kept) == 0 {
+			return outcome, fail(PerSitePHPProofFailed, proof.Code+": "+proof.Detail)
+		}
+		// L-S2: a service that runs from the owner's own file is not stopped
+		// for it (the server is the owner's); the answer and the log say
+		// that its limits are not confirmed.
+		outcome.LimitsUnconfirmed = boundedDetail(proof.Code+": "+proof.Detail, nil)
+		log.Printf("site %d: its own PHP service runs from a file changed on the server (%s); the site's limits and protection could not be confirmed in it (%s); it was not stopped", req.SiteID, strings.Join(outcome.Kept, ", "), outcome.LimitsUnconfirmed)
 	}
 	if err := perSitePHPAnswers(req.SiteID, account.UID); err != nil {
 		var unsafe *perSitePHPError
 		if errors.As(err, &unsafe) {
-			return fail(unsafe.Code, unsafe.Detail)
+			return outcome, fail(unsafe.Code, unsafe.Detail)
 		}
-		return fail(PerSitePHPPingFailed, err.Error())
+		return outcome, fail(PerSitePHPPingFailed, err.Error())
 	}
-	return nil
+	if len(outcome.Kept) > 0 {
+		log.Printf("site %d: its own PHP service was applied again with the file(s) changed on the server kept: %s", req.SiteID, strings.Join(outcome.Kept, ", "))
+	}
+	return outcome, nil
+}
+
+// perSitePHPLeftState says the state a failed write left the service in (a
+// read; R3a fix round, L-S1).
+func perSitePHPLeftState(unit string) string {
+	active, enabled := nodeSiteActive(unit), perSitePHPUnitFileState(unit)
+	if enabled == "" {
+		enabled = "unknown"
+	}
+	return "the service " + strings.TrimSuffix(unit, ".service") + " is left " + active + " and " + enabled
+}
+
+// perSitePHPPrevious is a file's bytes, mode and owner before a write
+// replaces it (nil when there was no regular file).
+type perSitePHPPrevious struct {
+	content  []byte
+	mode     os.FileMode
+	uid, gid int
+	// ledgerRender is the file's ledger row before the write.
+	ledgerRender string
+}
+
+func perSitePHPPreviousFile(path string) *perSitePHPPrevious {
+	previous := perSitePHPPreviousBytes(path)
+	if previous != nil {
+		previous.ledgerRender = readSandboxLedger()[path].RenderSHA256
+	}
+	return previous
+}
+
+func perSitePHPPreviousBytes(path string) *perSitePHPPrevious {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	uid, gid, _, ok := ownerAndType(info)
+	if !ok {
+		return nil
+	}
+	return &perSitePHPPrevious{content: content, mode: info.Mode().Perm(), uid: uid, gid: gid}
+}
+
+// putBackPerSitePHPFile writes a replaced file's previous bytes back, with
+// its mode and owner, while the file is still the bytes this operation wrote
+// (sha); atomically, by a rename in the same folder.
+func putBackPerSitePHPFile(path, sha string, previous *perSitePHPPrevious) error {
+	current, err := sandboxFileSHA256(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && current != sha {
+		return fmt.Errorf("%s changed since it was written; it is left as it is", path)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".back-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(previous.content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, previous.mode); err != nil {
+		return err
+	}
+	if err := os.Lchown(name, previous.uid, previous.gid); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // perSitePHPCallTimeout bounds one host check or one write of a site's own PHP
@@ -395,36 +549,66 @@ func perSitePHPAnswers(siteID, uid int) error {
 	}
 }
 
-// perSitePHPWritten is what one operation wrote (the undo takes back only
-// that).
+// perSitePHPWritten is what one operation did (the undo takes back only
+// that). R3a fix round (L-S1): started and enabled are kept apart (a service
+// that was enabled before is never disabled by the undo, one that ran before
+// is never stopped), and a file that existed before is put back, not removed.
 type perSitePHPWritten struct {
-	config, unit       bool
-	configSHA, unitSHA string
-	started            bool
+	config, unit               bool
+	configSHA, unitSHA         string
+	configBefore, unitBefore   *perSitePHPPrevious
+	started, enabled, reloaded bool
+	wasActive                  bool
 }
 
-// perSitePHPUndo takes back what one operation wrote: the unit stopped and
-// disabled, the files it wrote removed while they are still those bytes,
-// daemon-reload, their ledger rows. It goes on after a failure and reports
-// every one.
+// perSitePHPUndo takes back what one operation did: what it started is
+// stopped, what it enabled is disabled, a file it created is removed and a
+// file it replaced gets its previous bytes back, each only while it is still
+// the bytes this operation wrote; daemon-reload; a service that ran before
+// and was reloaded is reloaded again on the bytes put back; ledger rows of
+// removed files. It goes on after a failure and reports every one.
 func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 	var errs []error
 	unit := services.PerSitePHPUnit(siteID)
-	if written.started {
-		if out, err := appUnitSystemctl(systemctlArgs("disable", "--now", unit)...); err != nil {
-			errs = append(errs, fmt.Errorf("systemctl disable --now %s: %v: %s", unit, err, strings.TrimSpace(string(out))))
+	var undo []string
+	switch {
+	case written.started && written.enabled:
+		undo = []string{"disable", "--now", unit}
+	case written.started:
+		undo = []string{"stop", unit}
+	case written.enabled:
+		undo = []string{"disable", unit}
+	}
+	if undo != nil {
+		if out, err := appUnitSystemctl(systemctlArgs(undo...)...); err != nil {
+			errs = append(errs, fmt.Errorf("systemctl %s: %v: %s", strings.Join(undo, " "), err, strings.TrimSpace(string(out))))
 		}
 	}
+	takeBack := func(path, kind, sha string, before *perSitePHPPrevious) error {
+		if before == nil {
+			return removePerSitePHPFileIf(path, sha)
+		}
+		if err := putBackPerSitePHPFile(path, sha, before); err != nil {
+			return err
+		}
+		if before.ledgerRender != "" {
+			recordPerSitePHPLedger(path, kind, before.ledgerRender)
+		}
+		return nil
+	}
 	if written.unit {
-		errs = append(errs, removePerSitePHPFileIf(perSitePHPUnitFile(siteID), written.unitSHA))
+		errs = append(errs, takeBack(perSitePHPUnitFile(siteID), perSitePHPUnitLedgerKind, written.unitSHA, written.unitBefore))
 	}
 	if written.config {
-		errs = append(errs, removePerSitePHPFileIf(services.PerSitePHPConfigPath(siteID), written.configSHA))
+		errs = append(errs, takeBack(services.PerSitePHPConfigPath(siteID), perSitePHPConfigLedgerKind, written.configSHA, written.configBefore))
 	}
-	if written.unit || written.started {
+	if written.unit || written.started || written.enabled {
 		if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 			errs = append(errs, fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out))))
 		}
+	}
+	if written.reloaded && written.wasActive && written.config {
+		errs = append(errs, reloadPerSitePHPService(siteID))
 	}
 	return errors.Join(errs...)
 }

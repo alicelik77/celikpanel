@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -43,5 +46,65 @@ func TestAPoolRequestCarriesTheSitesIdentityAndItsRefusalHasItsWords(t *testing.
 	}
 	if len(classification.AdminDetails) != 1 {
 		t.Fatalf("the Agent's line must reach an administrator only: %+v", classification)
+	}
+}
+
+// L-S2 and L-M6: the success answer of a PHP version choice says what the
+// site's own PHP service adds (a file kept as the owner changed it, its
+// limits not confirmed, a service that stays stopped); nothing when there is
+// nothing to add.
+// L-M4: Apply of the same version is refused while the security emergency's
+// lock holds the site's PHP version, with the emergency's own words, and
+// nothing reaches the Agent; another version is the way on and is taken.
+func TestAVersionChoiceSaysWhatTheSitesOwnServiceAddsAndApplyWaitsForTheLock(t *testing.T) {
+	panel, domainID, siteID, agent := perSitePHPFixture(t)
+	var version string
+	if err := panel.db.GetDB().QueryRow(`SELECT php_version FROM sites WHERE id = ?`, siteID).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	other := "8.4"
+	if version == other {
+		other = "8.2"
+	}
+	choose := func(to string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+to+`"}`, roleAdmin))
+		return recorder
+	}
+	for _, c := range []struct {
+		name, to, want string
+		answer         func(*transport.SiteFileResult)
+	}{
+		{"applied again", version, "", nil},
+		{"kept", version, sitePHPOwnNoteKept, func(f *transport.SiteFileResult) {
+			f.Outcome, f.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPKept
+		}},
+		{"limits not confirmed", version, sitePHPOwnNoteLimitsUnconfirmed, func(f *transport.SiteFileResult) {
+			f.Outcome, f.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPLimitsUnconfirmed
+		}},
+		{"stays stopped", other, sitePHPOwnNoteStopped, func(f *transport.SiteFileResult) { f.ServiceActive = transport.SiteFileServiceActiveFalse }},
+		{"back, running", version, "", nil},
+	} {
+		agent.ownAnswer = c.answer
+		recorder := choose(c.to)
+		var body map[string]string
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &body) != nil || body["own_service"] != c.want {
+			t.Fatalf("%s: %d %s, want own_service %q", c.name, recorder.Code, recorder.Body.String(), c.want)
+		}
+	}
+	agent.ownAnswer = nil
+
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO security_emergencies (id, component, version, reason, stage) VALUES ('emergency-php-lock-000002', 'php', ?, 'CVE-2026-0001', 'stopped')`, version); err != nil {
+		t.Fatal(err)
+	}
+	writes := len(agent.ownWrites)
+	recorder := choose(version)
+	var refusal apiErrorBody
+	if recorder.Code != http.StatusConflict || json.Unmarshal(recorder.Body.Bytes(), &refusal) != nil ||
+		refusal.Code != errCodeEmergencyMaintenance || refusal.Reason != "own_php" || len(agent.ownWrites) != writes {
+		t.Fatalf("Apply under the lock: %d %s (%d writes)", recorder.Code, recorder.Body.String(), len(agent.ownWrites)-writes)
+	}
+	if recorder := choose(other); recorder.Code != http.StatusOK {
+		t.Fatalf("another version under the lock: %d %s", recorder.Code, recorder.Body.String())
 	}
 }

@@ -139,7 +139,7 @@ func TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven(t *test
 	}
 	want := []string{
 		"prepare", "slice", "sessions", "check php-fpm8.4",
-		"systemctl daemon-reload", "systemctl enable --now celikphp-12.service",
+		"systemctl daemon-reload", "systemctl reset-failed celikphp-12.service", "systemctl enable --now celikphp-12.service",
 		"prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping",
 	}
 	if !reflect.DeepEqual(h.order, want) {
@@ -191,11 +191,11 @@ func TestEveryFailureOfTheWriterLeavesNoHalfMadeService(t *testing.T) {
 	}{
 		{"the FPM program refuses the configuration", func(h *perSitePHPHost) { h.testFails = true }, PerSitePHPConfigRefused, nil},
 		{"the start fails", func(h *perSitePHPHost) { h.failOn = "enable" }, PerSitePHPNotStarted,
-			[]string{"daemon-reload", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		{"the proof fails", func(h *perSitePHPHost) { h.proofFails = true }, PerSitePHPProofFailed,
-			[]string{"daemon-reload", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		{"the ping does not answer", func(h *perSitePHPHost) { h.pingFails = true }, PerSitePHPPingFailed,
-			[]string{"daemon-reload", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		// The undo still removes both files and reloads again (that reload
 		// fails here too, so the error says the undo did not finish).
 		{"daemon-reload fails", func(h *perSitePHPHost) { h.failOn = "daemon-reload" }, PerSitePHPNotStarted,

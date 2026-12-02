@@ -35,6 +35,9 @@ type perSitePHPTestAgent struct {
 	// "server" can hold a site's own PHP service at all.
 	ownWrites  []transport.SitePoolRequest
 	hostCannot bool
+	// R3a fix round: changes the answer to a per-site write (kept, limits
+	// not confirmed, stays stopped).
+	ownAnswer func(*transport.SiteFileResult)
 }
 
 // ApplySitePool answers a per-site write as the Agent's applyPerSitePHPPool
@@ -55,6 +58,9 @@ func (a *perSitePHPTestAgent) ApplySitePool(req *transport.SitePoolRequest, resp
 		file.State, file.Outcome, file.Reason = transport.SiteFileStateUnknown, transport.SiteFileOutcomeRefused, transport.SiteFileReasonPerSitePHPGone
 	} else if req.Operation == transport.SitePoolOperationSwitch {
 		a.unitGone, a.configGone = false, false
+	}
+	if a.ownAnswer != nil {
+		a.ownAnswer(&file)
 	}
 	resp.File = &file
 	return nil

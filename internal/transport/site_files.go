@@ -124,6 +124,15 @@ const (
 	// account it names is this site's (no subscription and domain sent, or
 	// the account's home is not this site's home); nothing was written.
 	SiteFileReasonPerSitePHPIdentity = "per_site_php_identity"
+	// R3a fix round (L-S2), with a successful outcome (unchanged) of the
+	// same PHP version applied again to a site's own PHP service: the
+	// owner's changed file was kept and the service runs from it and
+	// answers (per_site_php_kept); and the sandbox proof could not confirm
+	// the site's limits and protection on it, so the service was left
+	// running (per_site_php_limits_unconfirmed). An earlier Panel reads the
+	// outcome alone: applied.
+	SiteFileReasonPerSitePHPKept              = "per_site_php_kept"
+	SiteFileReasonPerSitePHPLimitsUnconfirmed = "per_site_php_limits_unconfirmed"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the
@@ -163,6 +172,12 @@ type SitePHPServiceState struct {
 	// sends "", read as "not checked") says why a running service's socket
 	// folder is not root's with only the service's own socket in it.
 	SocketUnsafe string
+	// OwnerFiles (R3a fix round, L-S2; additive: an Agent without it sends
+	// none) are the service's files that were changed on the server and
+	// kept, CelikPanel's own text waiting beside each (<file>.celikpanel-
+	// pending): the service runs from the owner's file, and the site's limits
+	// in it are the owner's.
+	OwnerFiles []string `json:",omitempty"`
 }
 
 // SitePHPServicesResponse lists every site's own PHP service on the server
@@ -173,11 +188,19 @@ type SitePHPServicesResponse struct {
 	Error    string
 }
 
-// SitePHPServiceStopped says whether a site's own PHP service is not running
-// when it should: it failed, or it is enabled (starts at boot) and inactive.
-// One its owner or the security emergency stopped and disabled is not.
+// SitePHPServiceStopped says whether a site's own PHP service is not running:
+// it failed, or it is inactive, enabled or not. R3a fix round (L-S1): a
+// stopped and disabled service of a site whose record says it runs is a
+// shown state with its press (Apply), never a silent one; only the security
+// emergency's lock, which owns that state and says so, is left out (by the
+// Panel, which knows the lock).
 func (s SitePHPServiceState) Stopped() bool {
-	return s.ActiveState == "failed" || (s.ActiveState == "inactive" && s.UnitFileState == "enabled")
+	return s.ActiveState == "failed" || s.ActiveState == "inactive"
+}
+
+// Disabled says whether the service does not start at boot.
+func (s SitePHPServiceState) Disabled() bool {
+	return s.UnitFileState != "enabled"
 }
 
 // RemoveSitePHPServiceRequest asks the Agent to remove one site's own PHP

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -221,6 +222,21 @@ func classifySitePHPOwnService(file transport.SiteFileResult) agentRPCPlatformEr
 	return classification
 }
 
+// sitePHPUnderEmergencyMessage is the refusal of the same version applied
+// again while the security emergency keeps the site's PHP stopped (R3a fix
+// round, L-M4): the reason, who acts (the customer), the next action and how
+// the site resumes (it starts again on the other version).
+const sitePHPUnderEmergencyMessage = "This site's PHP was stopped because its PHP version has a security problem, so it is not started again on that version. Choose another PHP version for the site; the site starts again there."
+
+// writeSitePHPUnderEmergency answers that refusal: 409,
+// SECURITY_EMERGENCY_MAINTENANCE with reason "own_php".
+func writeSitePHPUnderEmergency(w http.ResponseWriter, version string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: sitePHPUnderEmergencyMessage, Code: errCodeEmergencyMaintenance, Reason: "own_php",
+		Vars: map[string]string{"version": version}})
+}
+
 // A site's deletion is no longer refused for its own PHP service (R3a, 2 Dec
 // 2026): the Agent's DeleteSite stops, disables and removes that service
 // before the site's limits, account and home go, and reports the deletion
@@ -231,32 +247,49 @@ func classifySitePHPOwnService(file transport.SiteFileResult) agentRPCPlatformEr
 // that service is on the server (or whether it is cannot be read); once it
 // is gone, the chosen version — the same one or another — gives the site this
 // release's own PHP place. It reports whether the change was made (false:
-// the answer is written).
-func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) bool {
+// the answer is written) and, R3a fix round, what the answer adds
+// (sitePHPOwnNote*: an owner's file kept, its limits not confirmed, the
+// service left stopped).
+func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) (bool, string) {
 	ctx := r.Context()
 	site, err := p.loadSiteFileSite(ctx, domainID)
 	if err != nil {
 		writeServerError(w, err)
-		return false
+		return false, ""
 	}
 	site.PHPVersion = from
+	// R3a fix round (L-M4): while the security emergency keeps this site's
+	// PHP stopped and disabled, Apply of the same version would start it:
+	// refused with the emergency's own words (another version is the
+	// emergency's way on).
+	if from == to {
+		under, err := sitePHPUnderEmergencyLock(ctx, p.db.GetDB(), domainID)
+		if err != nil {
+			writeServerError(w, err)
+			return false, ""
+		}
+		if under {
+			writeSitePHPUnderEmergency(w, to)
+			return false, ""
+		}
+	}
 	reportOperationStep(ctx, "pool")
 	// R3a part 4: the site's own service moves to the chosen version (the
 	// same version, or a service that is gone: it is written again where a
 	// part of it is missing, all of it when it is gone). Only a host that
 	// cannot hold such a service at all answers "gone" to that; the site
 	// then gets this release's shared PHP place below, as R3-0's way out.
-	made, hostCannot := p.switchSiteOwnPHPService(w, r, site, place, from, to)
+	made, hostCannot, note := p.switchSiteOwnPHPService(w, r, site, place, from, to)
 	if !hostCannot {
-		return made
+		return made, note
 	}
 	log.Printf("site %s: its own PHP service is gone and this server cannot hold one; it gets the shared PHP-FPM pool at PHP %s", domainName, to)
 	if p.refuseWhileWebServerStopped(w, r, domainName, to) {
-		return false
+		return false, ""
 	}
 	if err := p.giveSiteSharedPHPPlace(ctx, site, place, to); err != nil {
 		writeServerErrorFor(w, r, err)
-		return false
+		return false, ""
 	}
 	reportOperationStep(ctx, "save")
 	reportOperationStep(ctx, "web_server")
@@ -268,7 +301,7 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 			"site": domainName, "component": "php-fpm", "from": from, "to": to, "own_service_gone": place.Unit,
 		})
 	}
-	return true
+	return true, ""
 }
 
 // switchSiteOwnPHPService is the PHP version choice of a site whose own PHP
@@ -281,18 +314,20 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 // socket does not depend on the version. It reports whether the change was
 // made (false: the answer is written, unless hostCannot: the service is gone
 // and this server cannot hold one, nothing was written or answered).
-func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, site siteFileSite, place services.SitePHPPlace, from, to string) (made, hostCannot bool) {
+func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, site siteFileSite, place services.SitePHPPlace, from, to string) (made, hostCannot bool, note string) {
 	ctx := r.Context()
 	request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 	request.NewPHPVersion = to
-	if _, err := p.applySitePool(ctx, site, request); err != nil {
+	file, err := p.applySitePool(ctx, site, request)
+	if err != nil {
 		var held *siteFileHeldError
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone && p.sitePHPServiceGone(ctx, site, place) {
-			return false, true
+			return false, true, ""
 		}
 		writeServerErrorFor(w, r, err)
-		return false, false
+		return false, false, ""
 	}
+	note = sitePHPOwnNote(file, from, to)
 	reportOperationStep(ctx, "save")
 	result, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, updated_at = datetime('now') WHERE id = ? AND php_fpm_socket = ?`, to, site.SiteID, place.Socket)
 	if err == nil {
@@ -309,7 +344,7 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 		writeServerErrorFor(w, r, err)
-		return false, false
+		return false, false, ""
 	}
 	reportOperationStep(ctx, "web_server")
 	if from != to {
@@ -321,7 +356,39 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			"site": site.Domain, "component": "php-fpm", "from": from, "to": to, "own_service": place.Unit,
 		})
 	}
-	return true, false
+	return true, false, note
+}
+
+// The success answer's own_service (R3a fix round, L-S2 and L-M6): what the
+// customer is told beside "changed". Additive: an older screen ignores it.
+const (
+	// sitePHPOwnNoteKept: the same version applied again kept a file the
+	// owner had changed (its pending copy beside it) and the service answers.
+	sitePHPOwnNoteKept = "kept"
+	// sitePHPOwnNoteLimitsUnconfirmed: as kept, but the site's limits could
+	// not be confirmed on its running service.
+	sitePHPOwnNoteLimitsUnconfirmed = "limits_unconfirmed"
+	// sitePHPOwnNoteStopped: the service was stopped before another version
+	// was chosen and stays stopped on that version.
+	sitePHPOwnNoteStopped = "stopped"
+)
+
+// sitePHPOwnNote reads the Agent's answer for the success answer's
+// own_service: "" when there is nothing to add.
+func sitePHPOwnNote(file *transport.SiteFileResult, from, to string) string {
+	if file == nil {
+		return ""
+	}
+	switch file.Reason {
+	case transport.SiteFileReasonPerSitePHPLimitsUnconfirmed:
+		return sitePHPOwnNoteLimitsUnconfirmed
+	case transport.SiteFileReasonPerSitePHPKept:
+		return sitePHPOwnNoteKept
+	}
+	if from != to && file.ServiceActive == transport.SiteFileServiceActiveFalse {
+		return sitePHPOwnNoteStopped
+	}
+	return ""
 }
 
 // restoreGoneSitePHPPlace gives a site whose own PHP service is gone its PHP
