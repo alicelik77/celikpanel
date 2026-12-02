@@ -574,7 +574,8 @@ const (
 var (
 	// The per-site socket in the packaged PHP-FPM's own runtime directory:
 	// `/run/php` (Debian, Sury) or `/run/php-fpm` (Arch's single PHP-FPM;
-	// services.PHPFPMSocketPath). Nothing else is a managed socket.
+	// services.PHPFPMSocketPath). Besides it only the site's own PHP
+	// service's socket is a managed socket (validatePHPSocket, R3-0).
 	phpSocketPattern = regexp.MustCompile(
 		`^/(?:var/)?run/php(?:-fpm)?/php[0-9]{1,2}\.[0-9]{1,2}-fpm-site([1-9][0-9]*)\.sock$`,
 	)
@@ -815,6 +816,16 @@ func normalizeVhostServerNames(raw []string) ([]string, error) {
 func validatePHPSocket(socket string, siteID int) error {
 	if socket != strings.TrimSpace(socket) || containsNginxUnsafeScalar(socket) {
 		return fmt.Errorf("PHP-FPM socket path is invalid")
+	}
+	// R3-0: the site's own PHP service's socket, /run/celikphp/<id>/php.sock
+	// (services.PerSitePHPSocketPath), for this site's own number only. A
+	// later release writes that form; this one renders what the site's
+	// record names.
+	if ownSiteID, ok := services.PerSitePHPSocketSiteID(socket); ok {
+		if ownSiteID != siteID {
+			return fmt.Errorf("PHP-FPM socket does not belong to this site")
+		}
+		return nil
 	}
 	match := phpSocketPattern.FindStringSubmatch(socket)
 	if len(match) != 2 {

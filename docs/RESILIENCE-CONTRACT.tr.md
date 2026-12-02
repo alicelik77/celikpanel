@@ -9080,6 +9080,63 @@ bağlantıyı tutar.
   çekme isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı. **Hiçbir P0 işi kapanmadı.**
 
+### Dal sandbox/r3-0-php-readers (R3-0: panel ve Ajan PHP'si kendine ait bir PHP hizmetinde çalışan siteyi okur ve kabul eder; bu biçimi hiçbir şey yazmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Barındırılan PHP'nin yerel hizmet sahipliğini yalnız
+  okunan tarafta değiştirir: R3 kulvarı her PHP sitesini dağıtımın ortak
+  `php<sürüm>-fpm` hizmetinden `celikphp-<kimlik>.service` hizmetine
+  taşıyacak (yapılandırma `/etc/celikpanel-php/<kimlik>.conf`, soket
+  `/run/celikphp/<kimlik>/php.sock`). Daha yeni bir sürümden bu sürüme
+  döndürülen sunucu bu siteleri sunmaya ve göstermeye devam etsin diye bu
+  sürüm o biçimi anlamalıdır.
+- **Sözleşme.** Sitenin biçimini tek kaynak olarak kayıtlı soketi
+  (`sites.php_fpm_socket`) söyler (`services.SitePHPPlaceOf`). Ajan'ın
+  vhost denetimi `/run/celikphp/<kimlik>/php.sock` yolunu yalnız o sitenin
+  kendi numarası için kabul eder. Havuz sayfası, PHP ayarları ekranı, planın
+  önizlemesi ve site yapılandırması sayfası sitenin kendi yapılandırmasının
+  `[site<kimlik>]` bölümünü okur. Site yapılandırması sayfası onun üzerinde
+  Yeniden kontrol et dışında hiçbir eylem sunmaz; havuz sayfası ve PHP ayarları
+  ekranı denetimlerini göstermeye devam eder ve oradaki kayıt nedeniyle
+  birlikte reddedilir (aşağıda). Böyle bir
+  site için her havuz yazımı (kaydet, ayarlar, sürüm değişikliği, planın ve
+  diskin yeniden yazımı, al, yeniden oluştur, uygula, oluştur, güvenlik acil
+  durumunun taşıması) ve sitenin silinmesi, Ajan'a o hizmetin birim dosyası
+  ya da yapılandırması sunucuda hâlâ var mı diye bir kez okutulduktan sonra
+  hiçbir şey yazılmadan `SITE_PHP_OWN_SERVICE` ile reddedilir; Ajan aynı
+  yazımları kendisi de reddeder (`per_site_php`). Daha yeni sürüm
+  kurulamıyorsa sunucunun sahibi sitenin hizmetini sunucuda durdurup kaldırır
+  (`sudo systemctl disable --now celikphp-<kimlik>`, ardından
+  `/etc/systemd/system/celikphp-<kimlik>.service` ve
+  `/etc/celikpanel-php/<kimlik>.conf` silinir ve `sudo systemctl
+  daemon-reload` çalıştırılır; yöneticiye gösterilen ret bunları site için
+  yazar); iki dosya da yoksa panel siteyi her site gibi siler, PHP sürümü
+  seçimi ya da havuz sayfasının kaydı siteye bu sürümün kendi havuzunu ve
+  kaydını verir. Bir PHP sürümündeki güvenlik acil durumu o
+  sürümün siteye ait hizmetlerini de durdurur (birim dosyalarının
+  `ExecStart=` satırından okunur) ve geri açışta yalnız önceden çalışanları
+  yeniden başlatır; onları maskelemez. Yeniden başlatma gereksinimi onları
+  PHP sayar. Daha yeni bir sürümün site taşıma kaydı (`php` bölümlü 4.
+  sürüm) ve `site_auto_move_v1` içindeki `php` bölümü bayt bayt korunur,
+  hiçbir zaman kapatılmaz ya da yeniden yazılmaz.
+- **Yapmadığı.** Yeni biçimin hiçbir birimini, yapılandırmasını, soketini,
+  kaydını ya da vhost'unu yazmaz, hiçbir şey başlatmaz ve taşımaz (bir
+  kaynak taraması bunu kanıtlar). Acil durumda siteye ait hizmeti yeniden
+  açılışta durmuş tutmaz (`/etc/systemd/system` içindeki birim dosyasının
+  yanına maske konamaz); buna yazan sürüm karar verir.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Taşıma alanları eklemelidir
+  (`PHPForm`, `SiteID`); boş biçim, önceki her istekte olduğu gibi ortak
+  biçimdir.
+- **Kurtarma.** alpha.154'e dönmek hiçbir şey bırakmaz: yeni biçimden hiçbir
+  sunucuda bir şey yoktur ve hiçbir şey yazılmadı. Hiçbir sitenin yeni
+  biçimde olmadığı sunucuda kimsenin gördüğü hiçbir şey değişmez.
+- **Kanıt.** `internal/services/site_php_form_test.go`,
+  `internal/services/site_php_form_writers_test.go`
+  (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
+  `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; her
+  test kendi parçası çıkarılınca başarısız olur (çekme isteğinde listelenir).
+- **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
+  yok). **Hiçbir P0 maddesi kapanmaz.**
+
 ### Dal security/c2-dbtools-upstream-key (güvenlik kulvarı A2, dilim C2: veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar; şema değişmez; anayasa 1, 2 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
 
 - **Neden burada.** Ajanın sunucudaki nginx'te sahip olduğu bir dosyayı

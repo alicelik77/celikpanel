@@ -233,6 +233,8 @@ function EmergencyCard({ id, onChanged }: { id: string; onChanged: () => void })
                                 <span className="font-mono text-xs text-fg-muted">{effect.target}</span>
                                 <span className={effect.state === 'failed' ? 'text-danger' : 'text-fg'}>{t(effectKey[effect.state] ?? 'emg.effect.pending')}</span>
                                 {effect.detail && <span className="text-fg-muted">{effect.detail}</span>}
+                                {/* R3-0 fix round: sites' own PHP services are stopped, not locked. */}
+                                {effect.note === 'site_php_not_locked' && <span className="text-warning" data-emergency-effect-note={effect.note}>{t('emg.effect.sitePHPNotLocked')}</span>}
                             </li>
                         ))}
                     </ul>

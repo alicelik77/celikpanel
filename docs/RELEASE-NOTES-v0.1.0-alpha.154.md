@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.154.tr.md)
 
+> **Published** on 2026-12-01 (UTC): release commit `4e106d35c`, GitHub pre-release at 21:10:58Z, download portal at about 21:15Z (public check 27/27).
+
 **A security release: the panel's sign-in cookie alone no longer works.
 Every request to the panel must also carry the sign-in key that the panel
 gives its own page at each sign-in.** One correction comes with it: on a

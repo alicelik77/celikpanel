@@ -246,6 +246,44 @@ func (p *Panel) putNodeSiteBackStopped(ctx context.Context, original hostingRunt
 	return nil
 }
 
+// emergencySitePHPNotLocked marks, in a lock's result line, the sites' own
+// PHP services (R3-0): the lock stops them but does not mask them, so they
+// start again if the server restarts while the emergency lasts. The
+// operation's view reads it (emergencyEffectNote).
+const (
+	emergencySitePHPNotLocked = "stopped, not locked: "
+	emergencySitePHPRestarts  = " (they start again if the server restarts while the emergency lasts)"
+)
+
+// emergencyLockText is a lock's result line (R3-0 fix round): the units it
+// stopped and masked after `locked`, and apart from them the sites' own PHP
+// services, which it only stopped.
+func emergencyLockText(locked, again string, names []string) string {
+	var masked, stopped []string
+	for _, name := range names {
+		if _, ok := services.PerSitePHPUnitSiteID(name); ok {
+			stopped = append(stopped, name)
+		} else {
+			masked = append(masked, name)
+		}
+	}
+	text := locked + strings.Join(masked, ", ")
+	if len(stopped) > 0 {
+		text += "; " + again + emergencySitePHPNotLocked + strings.Join(stopped, ", ") + emergencySitePHPRestarts
+	}
+	return text
+}
+
+// emergencyEffectNote is the screens' code for an effect's result line:
+// "site_php_not_locked" when a lock left sites' own PHP services stopped but
+// not masked.
+func emergencyEffectNote(kind, detail string) string {
+	if kind == emergencyEffectUnits && strings.Contains(detail, emergencySitePHPNotLocked) {
+		return "site_php_not_locked"
+	}
+	return ""
+}
+
 // moveSitePHPVersion is the site PHP change of the PHP settings page
 // (domain_php_handlers.go) for one site: the pool moves (D-031 rules), the
 // record follows, the vhost is rendered.
@@ -255,13 +293,12 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT id, php_fpm_socket FROM sites WHERE domain_id = ?`, domainID).Scan(&siteID, &socket); err != nil {
 		return err
 	}
-	poolName := fmt.Sprintf("site%d", siteID)
-	if socket.Valid && socket.String != "" {
-		parts := strings.Split(socket.String, "-")
-		if len(parts) >= 2 {
-			poolName = strings.TrimSuffix(parts[len(parts)-1], ".sock")
-		}
+	// R3-0: the pool's name comes from the site's record (site_php_form.go).
+	place, err := services.SitePHPPlaceOf(siteID, from, socket.String)
+	if err != nil {
+		return err
 	}
+	poolName := place.PoolName
 	site, err := p.loadSiteFileSite(ctx, domainID)
 	if err != nil {
 		return err
@@ -276,6 +313,13 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		request.NewPHPVersion = to
 	}
 	if _, err := p.applySitePool(ctx, site, request); err != nil {
+		if sitePHPOwnServiceHeldError(err) {
+			var held *siteFileHeldError
+			if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone {
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is no longer on the server, so its PHP does not run and the site was not moved; the administrator chooses the site's PHP version on its PHP settings page, which gives it this release's PHP pool", place.Unit)}
+			}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, or, if it cannot be installed, stops and removes that service on the server (sudo systemctl disable --now %s, then removes its unit file and %s), then moves the site again", place.Unit, place.Unit, place.ConfigPath)}
+		}
 		var held *siteFileHeldError
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
@@ -713,7 +757,7 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 			names = append(names, unit.Unit)
 		}
 		if lock {
-			return applyResult(resp.SuspensionApplyResult, "stopped and locked (masked): "+strings.Join(names, ", "), "already stopped and locked: "+strings.Join(names, ", "))
+			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names), emergencyLockText("already stopped and locked: ", "already ", names))
 		}
 		if resp.Error != "" && !resp.Conflict && !resp.Applied {
 			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again", resp.Error)

@@ -1,0 +1,234 @@
+package services
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// R3-0's "no writer": nothing in this release writes a per-site PHP unit, a
+// per-site PHP configuration or the per-site socket into a site's record or
+// vhost. Proved on the source, the way the lane's other "only this function
+// writes X" tests are, with three nets:
+//
+//  1. The new form's names (/etc/celikpanel-php, /run/celikphp, a
+//     celikphp-<number> unit) are spelled as text in one file only,
+//     internal/services/site_php_form.go, which defines the readers' helpers.
+//  2. No function that uses those helpers (or the per-site form's wire value)
+//     also calls anything that writes a file, runs a program or writes the
+//     database (writePrimitives), except the one intended exception below.
+//     This net sees a writer only when the per-site name and the write are in
+//     the SAME function: a helper that returns a per-site path and another
+//     function that writes it pass it.
+//  3. The second net (fix round, 2 Dec 2026) closes that gap the cheap way:
+//     every function and package-level declaration outside site_php_form.go
+//     that refers to a per-site helper, or reads where a site's PHP runs
+//     (SitePHPPlaceOf, the Panel's sitePHPPlace, whose place carries the
+//     per-site socket, unit and configuration path), is listed below with
+//     why. A new reference anywhere - the first half of a split writer - fails
+//     until a reviewer lists it; a listed one that is gone fails too, so the
+//     list stays what is true.
+//
+// Hiçbir şey yeni biçimi yazmaz: adları tek dosyada; onları kullanan hiçbir
+// işlev yazmaz; onlara başvuran her işlev aşağıda gerekçesiyle listelidir.
+
+// perSiteFormNames are the identifiers that reach the new form.
+var perSiteFormNames = map[string]bool{
+	"PerSitePHPSocketPath": true, "PerSitePHPConfigPath": true, "PerSitePHPUnit": true,
+	"PerSitePHPConfigDir": true, "PerSitePHPSocketRoot": true, "PerSitePHPUnitPrefix": true,
+	"PerSitePHPUnitFileDir": true, "PerSitePHPConfigSiteID": true, "SetPerSitePHPConfigDirForTest": true,
+	"perSitePHPConfigDir": true, "SitePHPFormPerSite": true, "perSitePHPUnitsOfVersion": true,
+	"perSitePHPUnitDir": true, "readPerSitePHPConfig": true, "perSitePoolSection": true,
+	"perSitePHPUnit": true, "PerSitePHPUnitSiteID": true, "PerSitePHPSocketSiteID": true,
+	"emergencyLockedStateOf": true, "perSitePHPServiceFiles": true, "perSitePoolListensOnItsOwnSocket": true,
+}
+
+// placeReaders read where a site's PHP runs: the shared form's writers use
+// them for the pool's name (and are refused before writing for a per-site
+// site, which the Panel's tests prove), so they are not in the first list;
+// the second net lists every function that uses them.
+var placeReaders = map[string]bool{"SitePHPPlaceOf": true, "sitePHPPlace": true, "SitePHPFormOf": true}
+
+// writePrimitives are calls that write a file, run a program or write the
+// database (checked against the code on 2 Dec 2026: each exists).
+var writePrimitives = map[string]bool{
+	"WriteFile": true, "Create": true, "OpenFile": true, "Rename": true, "Remove": true, "RemoveAll": true,
+	"MkdirAll": true, "Mkdir": true, "Symlink": true, "Link": true, "Chmod": true, "Chown": true, "Lchown": true,
+	"writePrivateFile": true, "writeUnitBytes": true, "atomicWriteManagedConfig": true, "deleteManagedConfigLocked": true,
+	"ApplyManagedSiteFile": true, "applySitePoolLocked": true, "removeManagedConfigFile": true,
+	"Command": true, "CommandContext": true, "serviceMutationCommand": true, "runServiceMutationCombinedOutput": true,
+	"appUnitSystemctl": true, "emergencySystemctl": true, "siteMoveCall": true,
+	"ExecContext": true, "Exec": true, "setSetting": true,
+}
+
+// intendedWriters is the ONE intended exception of net 2: the security
+// emergency's lock of a PHP version stops the version's sites' own PHP
+// services and its unlock starts again only those that ran before, through
+// the emergency's own systemctl seam (emergencySystemctl). It never masks,
+// writes or removes them (TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices).
+var intendedWriters = map[string]string{
+	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1": "the security emergency stops and starts celikphp-* (never masks, writes or removes them)",
+}
+
+// perSiteReferences is net 3's list: every function (file:function, or
+// file:<package> for a package-level declaration) outside
+// internal/services/site_php_form.go that refers to a per-site helper or a
+// place reader, and why it may.
+var perSiteReferences = map[string]string{
+	// The Agent's reads of the new form.
+	"cmd/agent/php_advanced_rpc.go:GetPHPPoolConfig":              "reads the pool section of the site's own configuration for the pool page",
+	"cmd/agent/restart_needs.go:restartInterruption":              "counts a celikphp-<id> unit as PHP (read)",
+	"cmd/agent/security_emergency.go:emergencyPHPUnits":           "names the version's per-site units for the emergency (read of their unit files)",
+	"cmd/agent/security_emergency.go:emergencyLockedStateOf":      "the state a lock leaves a per-site unit in (not masked)",
+	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1":      "the intended exception (intendedWriters)",
+	"cmd/agent/site_php_form.go:<package>":                        "the seam of the per-site units' folder",
+	"cmd/agent/site_php_form.go:perSitePHPServiceFiles":           "reads whether the site's own service's two files are there (Lstat)",
+	"cmd/agent/site_php_form.go:perSitePHPUnit":                   "recognises a per-site unit's name",
+	"cmd/agent/site_php_form.go:perSitePHPUnitsOfVersion":         "lists the per-site units of a version (read)",
+	"cmd/agent/site_pool_rpc.go:InspectSitePool":                  "answers whether the site's own service is there (read)",
+	"cmd/agent/vhost_rpc.go:validatePHPSocket":                    "accepts the site's own socket for its own number only",
+	"internal/services/php_pool_manager.go:GetPerSitePoolConfig":  "reads the site's own configuration for the pool page",
+	"internal/services/site_php_settings.go:ReadSitePHPSettings":  "reads the site's own configuration for the PHP settings screen",
+	"internal/services/site_pool_file.go:InspectSitePool":         "classifies the site's own configuration (read)",
+	"internal/services/site_pool_file.go:inspectPerSitePHPConfig": "classifies the site's own configuration (read)",
+	"internal/services/site_pool_file.go:perSitePHPRefused":       "the Agent's refusal of every write for such a site",
+	"internal/services/site_pool_file.go:perSitePHPWriteRefused":  "the Agent's refusal of every write for such a site",
+	"internal/services/site_pool_file.go:validateSitePoolRequest": "accepts the per-site form's wire value",
+	"internal/transport/site_files.go:<package>":                  "defines the per-site form's wire value",
+	// The Panel's reads and refusals.
+	"cmd/panel/domain_php_handlers.go:handleDomainPHPSettings": "reads the place for the pool's name and the version choice's refusal or way out",
+	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the save's refusal or way out",
+	"cmd/panel/security_emergency_run.go:moveSitePHPVersion":   "reads the place for the pool's name (refused for a per-site site)",
+	"cmd/panel/security_emergency_run.go:emergencyLockText":    "names per-site units apart in the lock's result line",
+	"cmd/panel/site_config_files.go:sitePoolRequest":           "sends the form the record names (reads and refusals)",
+	"cmd/panel/site_config_files.go:applySitePool":             "refuses every write for a per-site site",
+	"cmd/panel/site_config_files.go:inspectOtherSiteFile":      "offers only Check again for a per-site site",
+	"cmd/panel/site_php_form.go:sitePHPOwnServiceAdminWords":   "names the unit, its two files and the commands in an administrator's refusal",
+	"cmd/panel/site_php_form.go:sitePHPPlace":                  "the Panel's place reader",
+	"cmd/panel/site_php_form.go:sitePHPWireForm":               "the wire form of a place",
+	"cmd/panel/site_php_form.go:phpPoolConfigRequest":          "the pool page's read of a place",
+	"cmd/panel/site_php_form.go:poolConfigRequestFor":          "the pool page's read of a place",
+	"cmd/panel/site_php_form.go:sitePHPSettingsSite":           "the PHP settings screen's read of a place",
+	"cmd/panel/site_php_form.go:refuseDeleteOfSiteWithOwnPHP":  "refuses the deletion while the site's own service is there",
+}
+
+var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)
+
+// perSiteFormDefinitions is the one file that defines the new form's names.
+const perSiteFormDefinitions = "internal/services/site_php_form.go"
+
+func TestNothingInThisReleaseWritesThePerSitePHPForm(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var scanned int
+	referenced := map[string]bool{}
+	for _, tree := range []string{"cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			rel = filepath.ToSlash(rel)
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			scanned++
+			ast.Inspect(file, func(node ast.Node) bool {
+				lit, ok := node.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				value, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					value = lit.Value
+				}
+				if perSiteFormLiteral.MatchString(value) && rel != perSiteFormDefinitions {
+					t.Errorf("%s: the per-site PHP form is spelled outside site_php_form.go: %q", fset.Position(lit.Pos()), value)
+				}
+				return true
+			})
+			for _, decl := range file.Decls {
+				var body ast.Node
+				key := rel + ":<package>"
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
+					if d.Body == nil {
+						continue
+					}
+					body, key = d.Body, rel+":"+d.Name.Name
+				case *ast.GenDecl:
+					body = d
+				default:
+					continue
+				}
+				usesForm, refers, writes := false, false, []string{}
+				ast.Inspect(body, func(node ast.Node) bool {
+					switch n := node.(type) {
+					case *ast.Ident:
+						if perSiteFormNames[n.Name] {
+							usesForm, refers = true, true
+						}
+						if placeReaders[n.Name] {
+							refers = true
+						}
+					case *ast.CallExpr:
+						name := ""
+						switch callee := n.Fun.(type) {
+						case *ast.Ident:
+							name = callee.Name
+						case *ast.SelectorExpr:
+							name = callee.Sel.Name
+						}
+						if writePrimitives[name] {
+							writes = append(writes, name)
+						}
+					}
+					return true
+				})
+				if usesForm && len(writes) > 0 && intendedWriters[key] == "" {
+					t.Errorf("%s uses the per-site PHP form and calls %v", key, writes)
+				}
+				if refers && rel != perSiteFormDefinitions {
+					referenced[key] = true
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned < 500 {
+		t.Fatalf("only %d source files were scanned", scanned)
+	}
+	var unlisted, stale []string
+	for key := range referenced {
+		if perSiteReferences[key] == "" {
+			unlisted = append(unlisted, key)
+		}
+	}
+	for key := range perSiteReferences {
+		if !referenced[key] {
+			stale = append(stale, key)
+		}
+	}
+	sort.Strings(unlisted)
+	sort.Strings(stale)
+	for _, key := range unlisted {
+		t.Errorf("%s refers to the per-site PHP form or a site's PHP place and is not in the reviewed list (perSiteReferences): a reader is listed with why; a writer of the new form does not belong in this release", key)
+	}
+	for _, key := range stale {
+		t.Errorf("%s is listed but no longer refers to the per-site PHP form", key)
+	}
+}

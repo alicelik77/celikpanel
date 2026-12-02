@@ -451,6 +451,13 @@ const screenPartBudgets = {
   // so no existing part's budget is raised; set with at least 25% headroom from its Turkish
   // file when it was made (1.74 / 0.70 KiB with its first five keys; room for the words of the update start's other answers).
   updateRefusals: kib(12, 4.2),
+  // R3-0 fix round (2 Dec 2026): what the screens say of a site whose PHP runs in a service of
+  // its own - its refusals (err.SITE_PHP_OWN_SERVICE*, moved out of "errors", whose Turkish
+  // file had no room), a later release's unfinished move of its PHP and the security
+  // emergency's note on such services. A new part, so no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
+  // raw and 0.95 KiB gzipped when it was made).
+  sitePHPOwn: kib(5, 1.75),
   // Slice C2 (1 Dec 2026): the Problems now lines of the database tools'
   // local server (pnow.dbtools_server_*). A new part, so no existing part's
   // budget is raised; set with at least 25% headroom from its Turkish file.

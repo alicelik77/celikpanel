@@ -87,6 +87,7 @@ export const enPlanUsageScreens = {
     'myPlan.uploadsSSH': 'Accounts with a command line (SSH) can still write files; only FTP and SFTP are read-only.',
     'myPlan.uploadsFTPKept': 'The server’s file access settings were changed by hand, so FTP and SFTP stay writable; the server administrator decides.',
     'myPlan.uploadsPHPKept': 'A site’s PHP settings file was changed by hand, so that site still takes uploads; the server administrator decides.',
+    'myPlan.uploadsPHPOwnService': 'A site’s PHP runs in a PHP service of its own, which a newer CelikPanel release set up and this release does not change, so that site still takes uploads. The server administrator installs the newer CelikPanel release again from the panel’s update page.',
 } as const;
 
 export type PlanUsageScreenKey = keyof typeof enPlanUsageScreens;

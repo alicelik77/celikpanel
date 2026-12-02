@@ -1239,6 +1239,11 @@ func (p *Panel) noteSiteMoveKept(ctx context.Context, statuses []transport.SiteS
 			if status.MoveInterrupted.Tasks != "" {
 				tasks[key] = siteMoveTasksRunning(status.MoveInterrupted.TasksRunning)
 			}
+			if status.MoveInterrupted.Reason == transport.SiteMoveReasonLaterRelease {
+				// R3-0 fix round: a newer release's unfinished PHP move,
+				// kept in the same row's word for the site (no new row).
+				tasks[key] = transport.SiteMoveReasonLaterRelease
+			}
 		} else {
 			delete(next, key)
 		}
@@ -1289,7 +1294,10 @@ const settingSiteMoveStopped = "site_move_stopped_v1"
 
 // settingSiteMoveTasks (alpha.150) keeps, per site whose kept record is of
 // its scheduled tasks, how they run now as the Agent said it: "none",
-// "timers", "cron", or "unknown". Written only when it changes.
+// "timers", "cron", or "unknown". Written only when it changes. R3-0 fix
+// round: "later_release" for a site whose kept record is a newer release's
+// unfinished move of its PHP (an earlier release reading it shows the plain
+// line).
 const settingSiteMoveTasks = "site_move_tasks_v1"
 
 // siteMoveTasksRunning is the stored word of a kept tasks record's state.
@@ -1366,7 +1374,11 @@ func siteMoveKeptProblem(raw, stoppedRaw, tasksRaw string, names map[string]stri
 	}
 	reason := ""
 	for key := range kept {
-		if names[key] == open && tasks[key] != "" {
+		if names[key] == open && tasks[key] == transport.SiteMoveReasonLaterRelease {
+			// R3-0 fix round: a newer release's unfinished PHP move; the
+			// line says so and offers no Try again.
+			reason = transport.SiteMoveReasonLaterRelease
+		} else if names[key] == open && tasks[key] != "" {
 			reason = "tasks_" + tasks[key]
 		}
 	}

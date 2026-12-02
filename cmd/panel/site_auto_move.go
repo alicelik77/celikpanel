@@ -168,6 +168,11 @@ type siteAutoMark struct {
 type siteAutoMarks struct {
 	Version string                  `json:"version"`
 	Sites   map[string]siteAutoMark `json:"sites,omitempty"`
+	// PHP (R3-0) is the part a later release keeps of its moves of sites'
+	// PHP into services of their own (R3 design addendum §6.1, R3b: "gains a
+	// php part"). This release moves nothing of PHP: it does not read the
+	// part, and keeps it byte for byte on every write of the marks.
+	PHP json.RawMessage `json:"php,omitempty"`
 }
 
 // siteAutoMarkCarries: a mark kept across versions (G4).
@@ -216,6 +221,7 @@ func (p *Panel) readSiteAutoMarks(ctx context.Context) (siteAutoMarks, error) {
 	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
 		return marks, err
 	}
+	marks.PHP = stored.PHP
 	for k, v := range stored.Sites {
 		if stored.Version == marks.Version {
 			marks.Sites[k] = v

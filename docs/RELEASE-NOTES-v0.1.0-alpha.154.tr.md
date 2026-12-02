@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.154.md)
 
+> **Yayımlandı**, 1 Aralık 2026 (UTC): sürüm commit'i `4e106d35c`, GitHub ön sürümü 21:10:58Z, indirme portalı yaklaşık 21:15Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: panelin giriş çerezi artık tek başına çalışmaz.
 Panele giden her istek, panelin her girişte kendi sayfasına verdiği giriş
 anahtarını da taşımalıdır.** Yanında bir düzeltme gelir: CelikPanel'in
