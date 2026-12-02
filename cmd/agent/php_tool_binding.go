@@ -930,16 +930,26 @@ func checkPHPToolCheckResponse(tool, version string, status int, body []byte) er
 	return nil
 }
 
+// dbToolsProbeBase is the tools' local server as the Agent asks it (a
+// variable so a test can point it at its own server).
+var dbToolsProbeBase = "http://" + dbToolsAddr
+
 // probePHPToolHTTP asks the tool through the same local server the Panel
 // proxies to: webmail over its Unix socket, the database tools on the
 // loopback address.
 func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	client := &http.Client{Timeout: 20 * time.Second}
-	base := "http://" + dbToolsAddr
+	// Slice C2, second fix round, point 2: the database tools' server is
+	// asked only over connections checked immediately before they are made
+	// (each request a new one) and never through a redirect: an answer that
+	// redirects is judged as it is.
+	client := &http.Client{Timeout: 20 * time.Second, Transport: dbToolsProbeTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	base := dbToolsProbeBase
 	url := base + "/dbtool/" + tool + "/"
 	if tool == phpToolWebmail {
+		client.CheckRedirect = nil
 		socket, err := webmailSocketPathForNginx()
 		if err != nil {
 			return err
@@ -951,39 +961,39 @@ func probePHPToolHTTP(ctx context.Context, tool, version string) error {
 		base = "http://webmail.internal"
 		url = base + "/webmail/"
 	}
+	// Slice C2: the tools' server in its keyed form answers only requests
+	// that carry the key; the check asks without it first and sends it only
+	// after the server's refusal text (dbToolsProbeKeying, first fix round,
+	// point 3), every request only to the server's own nginx.
+	keying := &dbToolsProbeKeying{tool: tool}
 	// 1. PHP itself, through the tool's socket: the version and extensions.
-	checkRequest, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+phpToolCheckPrefix+tool, nil)
+	checkStatus, checkBody, err := keying.send(client, func() (*http.Request, error) {
+		return http.NewRequestWithContext(probeCtx, http.MethodGet, base+phpToolCheckPrefix+tool, nil)
+	})
 	if err != nil {
 		return err
 	}
-	checkResponse, err := client.Do(checkRequest)
-	if err != nil {
-		return &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(tool), err)}
+	if err := dbToolsKeyRefusal(tool, checkStatus, checkBody); err != nil {
+		return err
 	}
-	checkBody, err := io.ReadAll(io.LimitReader(checkResponse.Body, phpToolProbeBodyLimit))
-	checkResponse.Body.Close()
-	if err != nil {
-		return fmt.Errorf("%s answer could not be read: %v", phpToolDisplayName(tool), err)
-	}
-	if err := checkPHPToolCheckResponse(tool, version, checkResponse.StatusCode, checkBody); err != nil {
+	if err := checkPHPToolCheckResponse(tool, version, checkStatus, checkBody); err != nil {
 		return err
 	}
 	// 2. The tool's own page.
-	request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, url, nil)
+	status, body, err := keying.send(client, func() (*http.Request, error) {
+		request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, url, nil)
+		if err == nil {
+			request.Header.Set("Accept", "text/html")
+		}
+		return request, err
+	})
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Accept", "text/html")
-	response, err := client.Do(request)
-	if err != nil {
-		return &phpToolProbeError{Kind: "no_answer", Message: fmt.Sprintf("%s did not answer: %v", phpToolDisplayName(tool), err)}
+	if err := dbToolsKeyRefusal(tool, status, body); err != nil {
+		return err
 	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, phpToolProbeBodyLimit))
-	if err != nil {
-		return fmt.Errorf("%s answer could not be read: %v", phpToolDisplayName(tool), err)
-	}
-	if err := checkPHPToolResponse(tool, response.StatusCode, body); err != nil {
+	if err := checkPHPToolResponse(tool, status, body); err != nil {
 		return err
 	}
 	if tool != phpToolWebmail {
@@ -1481,12 +1491,18 @@ func renderPHPToolConfig(tool, socket string) (string, []byte, error) {
 			tools = append(tools, id)
 		}
 	}
-	return phpToolDBToolsConfPath, []byte(renderDBToolsConfig(tools, roots, sockets)), nil
+	// Slice C2: the form the file has now (keyed or not) is kept.
+	conf, err := renderDBToolsNext(tools, roots, sockets)
+	if err != nil {
+		return "", nil, err
+	}
+	return phpToolDBToolsConfPath, []byte(conf), nil
 }
 
 // writePHPToolConfFile publishes a tool's configuration atomically (a
 // temporary file renamed into place): webmail's root-only 0600 as before,
-// the database tools' 0644 owned by root.
+// the database tools' owned by root, 0600 in the keyed form that holds the
+// key (slice C2), 0644 otherwise.
 // Bir aracın yapılandırması atomik yayımlanır.
 func writePHPToolConfFile(path string, content []byte) error {
 	if path == phpToolWebmailConfPath {
@@ -1501,11 +1517,94 @@ func writePHPToolConfFile(path string, content []byte) error {
 
 // writeDBToolsConfFile is the atomic write of the database tools'
 // configuration; a variable so unprivileged tests can use a plain write.
+//
+// The keyed form (slice C2) holds the key: it is published exactly 0600,
+// root's, even over an existing file of another mode (the writer keeps an
+// existing file's mode otherwise, so on a server that had the 0644 file the
+// key would have been readable by every account), its temporary file has
+// that mode from its first byte, and the file on disk is read back: a plain
+// file, 0600, root's, holding what was written; otherwise the write is an
+// error and every caller puts the previous file back (first fix round,
+// point 1). An earlier form keeps the writer's behaviour.
 var writeDBToolsConfFile = func(path string, content []byte) error {
+	if dbToolsConfMode(content) == 0o600 {
+		return writeDBToolsKeyedConfFile(path, content)
+	}
 	if path != dbToolsConfPath {
 		return secureWriteConfig(path, content, 0o644)
 	}
 	return secureWriteConfigOwnedBy(path, content, 0o644, 0, 0)
+}
+
+// writeDBToolsKeyedConfFile publishes a keyed form exactly 0600, owned by
+// root (on a test's temporary folder: by the test's own account), and checks
+// the file on disk.
+func writeDBToolsKeyedConfFile(path string, content []byte) error {
+	var owner *secureConfigOwner
+	if path == dbToolsConfPath {
+		owner = &secureConfigOwner{uid: 0, gid: 0}
+	}
+	if err := secureWriteConfigExactMode(path, content, 0o600, owner); err != nil {
+		return err
+	}
+	return checkDBToolsKeyedFile(path, content)
+}
+
+// dbToolsConfOwnerUID is the owner the tools' keyed file must have: root,
+// or the test's own account for a file on a temporary folder.
+func dbToolsConfOwnerUID(path string) int {
+	if path == dbToolsConfPath {
+		return 0
+	}
+	return os.Geteuid()
+}
+
+// checkDBToolsKeyedFile: the tools' file on disk is a plain file holding
+// content, mode 0600, root's. Its error names the file's mode and owner,
+// never its content.
+func checkDBToolsKeyedFile(path string, content []byte) error {
+	file, err := snapshotMailFile(path)
+	if err != nil {
+		return fmt.Errorf("%s could not be read back after it was written (%v)", path, err)
+	}
+	return dbToolsKeyedFileSafe(file, content, dbToolsConfOwnerUID(path))
+}
+
+// dbToolsKeyedFileSafe: the snapshot is the keyed content, 0600, owned by
+// uid (a snapshot is only ever of a plain file).
+func dbToolsKeyedFileSafe(file mailFileSnapshot, content []byte, uid int) error {
+	switch {
+	case !file.exists:
+		return fmt.Errorf("%s is missing after it was written", file.path)
+	case !bytes.Equal(file.content, content):
+		return fmt.Errorf("%s does not hold what was written", file.path)
+	case file.mode != 0o600 || file.uid != uid:
+		return fmt.Errorf("%s is not readable by root only after it was written (mode %04o, owner %d)", file.path, uint32(file.mode), file.uid)
+	}
+	return nil
+}
+
+// restoreDBToolsConfFile puts the tools' file back: a keyed form exactly
+// 0600 and root's, read back as at a write; an earlier form, or a file that
+// was not there, as restoreMailFile does (the mode it had).
+func restoreDBToolsConfFile(snapshot mailFileSnapshot) error {
+	if !snapshot.exists || dbToolsConfMode(snapshot.content) != 0o600 {
+		return restoreMailFile(snapshot)
+	}
+	if err := writeDBToolsKeyedConfFile(snapshot.path, snapshot.content); err != nil {
+		return fmt.Errorf("restore %s: %w", snapshot.path, err)
+	}
+	return nil
+}
+
+// restorePHPToolConfFile puts a tool's configuration back (the Manage
+// window's move, the PHP check's location): the database tools' file by
+// restoreDBToolsConfFile, webmail's as before.
+func restorePHPToolConfFile(snapshot mailFileSnapshot) error {
+	if snapshot.path == phpToolDBToolsConfPath {
+		return restoreDBToolsConfFile(snapshot)
+	}
+	return restoreMailFile(snapshot)
 }
 
 // errPHPToolConfigOwnerEdited: the tool's configuration is not the form
@@ -1580,16 +1679,16 @@ func legacyRenderDBToolsConfig(tools []string, roots, sockets map[string]string)
 
 // managedDBToolsConfig: the content is one of the forms CelikPanel writes,
 // for the tools, roots and sockets it names (an owner's edit of a
-// fastcgi_pass line alone is still CelikPanel's form with that socket).
+// fastcgi_pass line alone is still CelikPanel's form with that socket):
+// alpha.103's, the 8306 form since alpha.104, and the keyed form since slice
+// C2, with any key and either optional line (dbToolsKeyedForm).
 func managedDBToolsConfig(content string) bool {
-	var tools []string
-	roots := map[string]string{}
-	for _, match := range dbToolLocationBlock.FindAllStringSubmatch(content, -1) {
-		tools = append(tools, match[1])
-		roots[match[1]] = match[2]
+	tools, roots, sockets := dbToolsFormParts(content)
+	if content == renderDBToolsConfig(tools, roots, sockets) || content == legacyRenderDBToolsConfig(tools, roots, sockets) {
+		return true
 	}
-	sockets := parseDBToolsFPMSockets(content)
-	return content == renderDBToolsConfig(tools, roots, sockets) || content == legacyRenderDBToolsConfig(tools, roots, sockets)
+	_, _, keyed := dbToolsKeyedForm(content)
+	return keyed
 }
 
 func managedWebmailConfig(content string) bool {
@@ -1658,18 +1757,19 @@ func hostPHPToolBindOps() phpToolBindOps {
 		render:       renderPHPToolConfig,
 		snapshotConf: snapshotMailFile,
 		writeConf:    writePHPToolConfFile,
-		restoreConf:  restoreMailFile,
+		restoreConf:  restorePHPToolConfFile,
+		// nginx's words never carry the tools' key out (slice C2).
 		nginxTest: func(ctx context.Context) error {
 			out, err := serviceMutationCommand(ctx, "nginx", "-t").CombinedOutput()
 			if err != nil {
-				return errors.New(firstLine(string(out)))
+				return errors.New(redactDBToolsKey(firstLine(string(out)), ""))
 			}
 			return nil
 		},
 		nginxReload: func(ctx context.Context) error {
 			out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx")
 			if err != nil {
-				return errors.New(commandFailureDetail("nginx reload", out, err))
+				return errors.New(redactDBToolsKey(commandFailureDetail("nginx reload", out, err), ""))
 			}
 			return nil
 		},
@@ -1864,13 +1964,12 @@ func currentFormPHPToolConfig(tool, content string) (string, error) {
 		}
 		return renderWebmailNginxConfig(listen, alias[1], parseWebmailFPMSocket(content)), nil
 	}
-	var tools []string
-	roots := map[string]string{}
-	for _, match := range dbToolLocationBlock.FindAllStringSubmatch(content, -1) {
-		tools = append(tools, match[1])
-		roots[match[1]] = match[2]
+	tools, roots, sockets := dbToolsFormParts(content)
+	// A keyed form (slice C2) stays keyed, with its own key and lines.
+	if key, limits, keyed := dbToolsKeyedForm(content); keyed {
+		return renderDBToolsKeyedConfig(tools, roots, sockets, key, limits), nil
 	}
-	return renderDBToolsConfig(tools, roots, parseDBToolsFPMSockets(content)), nil
+	return renderDBToolsConfig(tools, roots, sockets), nil
 }
 
 // ensurePHPToolCheckLocationWith adds the tool's check location when its

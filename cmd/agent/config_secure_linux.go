@@ -134,7 +134,26 @@ type secureConfigWriteOptions struct {
 	// ait olmalidir.
 	publishedOwner         *secureConfigOwner
 	beforeFinalParentProof func()
+	// forceMode publishes exactly the asked mode over an existing file (the
+	// temporary file has it from its first byte); every other caller keeps an
+	// existing file's mode as before (slice C2, first fix round, point 1).
+	forceMode bool
 }
+
+// secureWriteConfigExactMode publishes a managed file with exactly mode, even
+// over an existing file of another mode, owned by owner when one is given.
+// The database tools' keyed nginx file (slice C2) is its only caller.
+func secureWriteConfigExactMode(path string, content []byte, mode os.FileMode, owner *secureConfigOwner) error {
+	return secureWriteConfigReplacingSnapshotWithOptions(path, content, mode, nil, secureConfigWriteOptions{
+		publishedOwner:         owner,
+		forceMode:              true,
+		beforeFinalParentProof: secureWriteExactModeHook,
+	})
+}
+
+// secureWriteExactModeHook is a test seam: it runs just before the temporary
+// file of secureWriteConfigExactMode is renamed into place.
+var secureWriteExactModeHook func()
 
 func sameSecureConfigStat(left, right unix.Stat_t) bool {
 	return left.Dev == right.Dev && left.Ino == right.Ino &&
@@ -300,6 +319,7 @@ func secureWriteConfigReplacingSnapshotWithOptions(
 		ParentValidator:        parentValidator,
 		BeforeFinalParentProof: options.beforeFinalParentProof,
 		PathRefused:            errConfigPathRefused,
+		ForceMode:              options.forceMode,
 	})
 }
 

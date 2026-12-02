@@ -79,3 +79,46 @@ func TestWriteRefusesSymlinkParent(t *testing.T) {
 		t.Fatalf("outside target created: %v", err)
 	}
 }
+
+// ForceMode (slice C2, first fix round, point 1): over an existing 0644 file
+// the published file has exactly the asked 0600, and so has the temporary
+// file from the moment it is created; without the option the existing mode
+// is kept as before.
+func TestWriteForceModeOverAnExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "celikpanel-dbtools.conf")
+	if err := os.WriteFile(path, []byte("earlier\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var created []uint32
+	afterTempCreate = func(parentFD int, name string) {
+		var st unix.Stat_t
+		if err := unix.Fstatat(parentFD, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			t.Fatal(err)
+		}
+		created = append(created, st.Mode&0o777)
+	}
+	t.Cleanup(func() { afterTempCreate = nil })
+	if err := Write(path, []byte("private\n"), 0o600, nil, Options{ForceMode: true}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("published mode = %v (%v), want 0600", info.Mode().Perm(), err)
+	}
+	if len(created) != 1 || created[0]&0o077 != 0 {
+		t.Fatalf("the temporary file was created with %04o, readable by others", created)
+	}
+	// The default is unchanged: an existing file's mode is kept.
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(path, []byte("ordinary\n"), 0o600, nil, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("without ForceMode the existing mode is kept: %v %v", info.Mode().Perm(), err)
+	}
+}

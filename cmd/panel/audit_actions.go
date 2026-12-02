@@ -104,6 +104,9 @@ var auditActionNames = []string{
 	"database.user.add",
 	"database.user.password",
 	"database.user.remove",
+	// Slice C2: the database tools' local server keyed by the side doors step.
+	"dbtools.server.failed",
+	"dbtools.server.keyed",
 	"deletion_hold.adopt",
 	"deletion_hold.gone",
 	"deletion_hold.left",

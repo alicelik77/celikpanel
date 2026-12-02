@@ -39,6 +39,9 @@ import { trSiteTasksProblemsScreens as trSiteTasksSplit } from '../src/i18n/scre
 // alpha.151: the line of the remote database filter's timer the server's owner changed, in the security part.
 import { enSecurityScreens } from '../src/i18n/screens/security/en.ts';
 import { trSecurityScreens } from '../src/i18n/screens/security/tr.ts';
+// Slice C2: the database tools' local server's lines.
+import { enDbtoolsServerScreens } from '../src/i18n/screens/dbtoolsServer/en.ts';
+import { trDbtoolsServerScreens } from '../src/i18n/screens/dbtoolsServer/tr.ts';
 const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit };
 
 const kinds = ['tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed'];
@@ -60,8 +63,8 @@ test('every kind the list shows has a title, body and action in English and Turk
   // own words fetched with the line (src/i18n/dbLimitsWords); S4 R2b's lines
   // (tasks, cron.allow, lingering) in the siteTasks part; alpha.150's line of a site the panel could
   // not move by itself in the site limits lane, loaded with Problems now (src/i18n/siteLimitsLane).
-  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens };
-  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens };
+  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens };
+  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens };
   for (const kind of shown) {
     // alpha.143: mail_signing and mail_autoresponder_foreign have one body
     // per state instead of one body (their own tests check them).
@@ -89,6 +92,24 @@ test('the side doors lines name the thing, say who acts and stay in their own pa
     assert.equal(enProblemsNowScreens[`pnow.${kind}.title`], undefined, `${kind} is not added to the problemsNow part`);
   }
   assert.deepEqual(Object.keys(trSideDoorsScreens).sort(), Object.keys(enSideDoorsScreens).sort());
+});
+
+// Slice C2, third fix round, point 1: the owner’s own tools’ file has one line that says what was
+// found, what it means and the two ways on; it teaches no lines and never sends anyone to the key.
+test('the database tools’ owner file line teaches no lines and names no key file', () => {
+  for (const words of [enDbtoolsServerScreens, trDbtoolsServerScreens]) {
+    for (const part of ['title', 'body', 'action', 'confirm']) {
+      const text = words[`pnow.dbtools_server_owner_config.${part}`];
+      assert.ok(text, `pnow.dbtools_server_owner_config.${part}`);
+      for (const taught of ['dbtools-upstream.key', 'add_header', 'fastcgi_param', 'chmod', 'return 403', '$http_']) {
+        assert.ok(!text.includes(taught), `${part} teaches nothing (${taught})`);
+      }
+    }
+  }
+  assert.match(enDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /does not put its key in it/);
+  assert.match(enDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /keep the file as it is/);
+  assert.match(trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /anahtarını ona koymaz/);
+  assert.match(trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /olduğu gibi bırakır/);
 });
 
 test('a move that could not give the tool its own account is said in the reader’s language with the server’s words', () => {

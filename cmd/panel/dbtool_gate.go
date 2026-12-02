@@ -1132,6 +1132,13 @@ const (
 	dbToolsReasonNoPanelCookie dbToolsReason = "no_panel_cookie"
 	// Point 6: the browser's upload stopped before it was whole.
 	dbToolsReasonUploadStopped dbToolsReason = "upload_stopped"
+	// Slice C2: the tools' local server refused the panel's key.
+	dbToolsReasonKeyRefused dbToolsReason = "tools_key"
+	// Slice C2, first fix round, point 3: another account's program listens
+	// on the tools' address, or the kernel's table of listeners cannot be
+	// read; nothing was forwarded.
+	dbToolsReasonForeignListener dbToolsReason = "tools_listener"
+	dbToolsReasonListenerUnknown dbToolsReason = "tools_listener_unknown"
 )
 
 // dbToolsWords are the page's sentences, English and Turkish: the reason,
@@ -1265,6 +1272,25 @@ var dbToolsWords = map[dbToolsReason][2]string{
 	dbToolsReasonNotFound: {
 		"This is not an address of the database tools, so nothing was opened. Open the tool from the panel: Databases, Open.",
 		"Bu, veritabanı araçlarının bir adresi değil; hiçbir şey açılmadı. Aracı panelden açın: Veritabanları, Aç.",
+	},
+	// Slice C2 (dbtool_upstream_key.go): true at the moment the side doors
+	// step switches the tools' server (a request with a body sent then) and
+	// while the key file cannot be used; never names the key or whether the
+	// panel holds one.
+	dbToolsReasonKeyRefused: {
+		"The tools' own web server on this server and the panel do not agree yet on the key that lets only the panel in, so the tool could not open and nothing was sent to it. If CelikPanel changed that server in the last few minutes, reload this page; if this stays, the server administrator opens Problems now in the panel, which says what to do.",
+		"Bu sunucudaki araçların kendi web sunucusu ile panel, yalnız panelin girmesine izin veren anahtar üzerinde henüz anlaşmıyor; araç açılamadı ve ona hiçbir şey gönderilmedi. CelikPanel o sunucuyu son birkaç dakikada değiştirdiyse bu sayfayı yenileyin; böyle kalırsa sunucu yöneticisi paneldeki Şu anki sorunlar'ı açar, ne yapılacağını orada söyler.",
+	},
+	// Slice C2, first fix round, point 3 (dbtool_upstream_key.go): nothing
+	// was forwarded to a listener that is not root's, or that could not be
+	// told.
+	dbToolsReasonForeignListener: {
+		"A program that is not this server's own web server (nginx) listens on the tools' local address 127.0.0.1:8306, so the panel sent nothing to it: no request, no sign-in, no cookie. The server administrator looks at what listens on port 8306 (sudo ss -ltnp 'sport = :8306'), stops it and makes sure nginx runs (sudo systemctl start nginx); then reload this page.",
+		"Araçların yerel adresi 127.0.0.1:8306'da bu sunucunun kendi web sunucusu (nginx) olmayan bir program dinliyor; panel ona hiçbir şey göndermedi: ne istek, ne giriş, ne çerez. Sunucu yöneticisi 8306 numaralı portta neyin dinlediğine bakar (sudo ss -ltnp 'sport = :8306'), onu durdurur ve nginx'in çalıştığından emin olur (sudo systemctl start nginx); sonra bu sayfayı yenileyin.",
+	},
+	dbToolsReasonListenerUnknown: {
+		"The panel could not read the kernel's list of listening sockets (/proc/net/tcp), so it cannot tell whether this server's own web server answers on the tools' local address, and it sent nothing there. The server administrator checks the panel's service: a ProcSubset=pid line added to celikpanel-panel.service hides that list; remove it and restart the panel (sudo systemctl restart celikpanel-panel); then reload this page.",
+		"Panel çekirdeğin dinleyen soketler listesini (/proc/net/tcp) okuyamadı; araçların yerel adresinde bu sunucunun kendi web sunucusunun yanıt verip vermediğini bilemiyor ve oraya hiçbir şey göndermedi. Sunucu yöneticisi panelin hizmetini denetler: celikpanel-panel.service dosyasına eklenmiş bir ProcSubset=pid satırı bu listeyi gizler; satırı kaldırıp paneli yeniden başlatır (sudo systemctl restart celikpanel-panel); sonra bu sayfayı yenileyin.",
 	},
 	dbToolsReasonToolDown: {
 		"The tools' own web server on this server did not answer, so the tool could not open. The server administrator checks the tool under Components (a stopped web server or PHP-FPM shows in Problems now); then reload this page.",

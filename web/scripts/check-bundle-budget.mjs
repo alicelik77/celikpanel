@@ -458,6 +458,10 @@ const screenPartBudgets = {
   // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
   // raw and 0.95 KiB gzipped when it was made).
   sitePHPOwn: kib(5, 1.75),
+  // Slice C2 (1 Dec 2026): the Problems now lines of the database tools'
+  // local server (pnow.dbtools_server_*). A new part, so no existing part's
+  // budget is raised; set with at least 25% headroom from its Turkish file.
+  dbtoolsServer: kib(8, 3),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

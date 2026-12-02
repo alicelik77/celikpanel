@@ -58,6 +58,10 @@ import (
 // yapılandırma düzenlemek değil, makineyi ya da paneli devralmaktır.
 var forbiddenPrefixes = []string{
 	"/etc/celikpanel/",
+	// Slice C2: the database tools' file holds the key their local server
+	// asks the panel for; it never reaches a browser (the editor would show
+	// it). The scanner does not list conf.d today; this keeps it so.
+	"/etc/nginx/conf.d/celikpanel-dbtools.conf",
 	"/etc/systemd/",
 	"/etc/cron.d/",
 	"/etc/cron.hourly/",

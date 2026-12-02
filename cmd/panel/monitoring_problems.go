@@ -225,6 +225,14 @@ var problemKindOrder = map[string]int{
 	"dbtools_firewall":   66,
 	// Second fix round, point 3: the check for a site on 1924 unread.
 	"dbtools_port_unchecked": 67,
+	// Slice C2: the database tools' local server that still answers every
+	// local account, or whose key the panel cannot use (side_doors.go).
+	"dbtools_server_key":          68,
+	"dbtools_server_owner_config": 69,
+	"dbtools_server_nginx_owner":  70,
+	"dbtools_server_failed":       71,
+	// Third fix round, point 5(a): the key file could not be written.
+	"dbtools_server_key_write": 72,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
