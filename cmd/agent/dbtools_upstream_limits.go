@@ -35,16 +35,6 @@ type nginxStatement struct {
 	file   string
 	blocks []string
 	words  []string
-	// raw is each word as written (without its quotes, escapes not read):
-	// this reader and nginx read some backslash escapes differently, so a
-	// reader that must be certain looks for a backslash here (second fix
-	// round, point 3).
-	raw []string
-	// scope numbers the blocks around the statement (one number per block
-	// instance, in blocks' order); opens is the number of the block the
-	// statement opens (0 for a directive that ends with ";").
-	scope []int
-	opens int
 }
 
 // nginxDumpFiles splits nginx -T's output into its files, in its order (the
@@ -94,17 +84,13 @@ func nginxDumpFiles(dump string) (names []string, texts map[string]string, ok bo
 // inside a word. ok is false for text it cannot read with certainty.
 func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 	var blocks []string
-	var scope []int
-	opened := 0
-	var words, raws []string
-	var word, raw strings.Builder
+	var words []string
+	var word strings.Builder
 	inWord := false
 	endWord := func() {
 		if inWord {
 			words = append(words, word.String())
-			raws = append(raws, raw.String())
 			word.Reset()
-			raw.Reset()
 			inWord = false
 		}
 	}
@@ -123,10 +109,8 @@ func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 			quote := ch
 			i++
 			for ; i < len(runes) && runes[i] != quote; i++ {
-				raw.WriteRune(runes[i])
 				if runes[i] == '\\' && i+1 < len(runes) {
 					i++
-					raw.WriteRune(runes[i])
 					switch runes[i] {
 					case 'n':
 						word.WriteRune('\n')
@@ -151,49 +135,40 @@ func nginxStatements(file, text string) (out []nginxStatement, ok bool) {
 		case ch == ';':
 			endWord()
 			if len(words) > 0 {
-				out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words, raw: raws, scope: append([]int(nil), scope...)})
+				out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
 			}
-			words, raws = nil, nil
+			words = nil
 		case ch == '{' && inWord && strings.HasSuffix(word.String(), "$"):
 			// "${name}" inside a word is a variable, not a block.
 			word.WriteRune(ch)
-			raw.WriteRune(ch)
 			for i++; i < len(runes) && runes[i] != '}'; i++ {
 				word.WriteRune(runes[i])
-				raw.WriteRune(runes[i])
 			}
 			if i >= len(runes) {
 				return nil, false
 			}
 			word.WriteRune('}')
-			raw.WriteRune('}')
 		case ch == '{':
 			endWord()
 			if len(words) == 0 || strings.HasSuffix(words[0], "_by_lua_block") || strings.HasSuffix(words[0], "_lua_block") {
 				return nil, false
 			}
-			opened++
-			out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words, raw: raws, scope: append([]int(nil), scope...), opens: opened})
+			out = append(out, nginxStatement{file: file, blocks: append([]string(nil), blocks...), words: words})
 			blocks = append(blocks, words[0])
-			scope = append(scope, opened)
-			words, raws = nil, nil
+			words = nil
 		case ch == '}':
 			endWord()
 			if len(words) > 0 || len(blocks) == 0 {
 				return nil, false
 			}
 			blocks = blocks[:len(blocks)-1]
-			scope = scope[:len(scope)-1]
 		case ch == '\\' && i+1 < len(runes):
 			word.WriteRune(ch)
-			raw.WriteRune(ch)
 			i++
 			word.WriteRune(runes[i])
-			raw.WriteRune(runes[i])
 			inWord = true
 		default:
 			word.WriteRune(ch)
-			raw.WriteRune(ch)
 			inWord = true
 		}
 	}

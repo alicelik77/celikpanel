@@ -2,7 +2,7 @@
 // now lines of the database tools' local server, which answers only the
 // panel's key once the side doors step turned it (cmd/panel/side_doors.go,
 // dbToolsServerProblem). Each says what is wrong, who acts and the one next
-// action; none ever names the key (the owner reads it from its file). A new
+// action; none ever names the key or asks anyone to copy it. A new
 // part, so no existing part's budget is raised.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
@@ -11,10 +11,11 @@
 // sunucusunun Şu anki sorunlar satırları; anahtar hiçbir satırda geçmez.
 
 export const enDbtoolsServerScreens = {
-    'pnow.dbtools_server_owner_config.title': 'The database tools’ local server still answers every account on this server',
-    'pnow.dbtools_server_owner_config.body': '{domain} was changed on the server, so CelikPanel does not rewrite it. Until it carries the panel’s key check, a program of any site on this server can open the tools’ sign-in pages without the panel. What CelikPanel found: {other}. The server owner adds to each server block of the file, before any other if, return, rewrite, break or set there, the lines if ($http_x_celikpanel_tools != "<the key in /etc/celikpanel/dbtools-upstream.key>") { return 403 "celikpanel-dbtools-key-refused\\n"; } (the refusal text exactly so: the panel sends its key only after it) and the line add_header X-CelikPanel-Tools-Keyed 1 always; (also in every block that has an add_header of its own: without it the panel stops sending its key), adds fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""; to every block that has a fastcgi_pass, makes the file root’s and readable by root only (chown root:root and chmod 600) and presses Try again. Nothing else stands in that if block, no include comes before it, those lines have no other backslash, and the file has no proxy_pass, grpc_pass, uwsgi_pass or scgi_pass. Or deletes the file and chooses the tool’s PHP version again in its Manage window: CelikPanel then writes its own form, which carries the key.',
+    // Third fix round, point 1: an owner’s own file has one state, whatever it holds.
+    'pnow.dbtools_server_owner_config.title': 'The database tools’ local server file was changed outside CelikPanel',
+    'pnow.dbtools_server_owner_config.body': '{domain} was changed outside CelikPanel. CelikPanel does not manage that file and does not put its key in it, so whether other accounts on this server can reach the tools’ local server is as that file makes it, and the tools open through the panel only if that file lets the panel in without a key. The server owner chooses one of two ways: delete the file, then choose each tool’s PHP version again in its Manage window (CelikPanel then writes its own form, which answers only the panel) and press Try again; or keep the file as it is.',
     'pnow.dbtools_server_owner_config.action': 'Try again',
-    'pnow.dbtools_server_owner_config.confirm': 'CelikPanel reads {domain} again. A file the server owner changed stays as it is; the line goes when it carries the key check and the mark line add_header X-CelikPanel-Tools-Keyed 1 always;, keeps PHP from the key and is readable by root only.',
+    'pnow.dbtools_server_owner_config.confirm': 'CelikPanel reads {domain} again and changes nothing in it. The line goes when the file is gone or is CelikPanel’s own form again.',
     'pnow.dbtools_server_key.title': 'The database tools’ key file cannot be used',
     'pnow.dbtools_server_key.body': '{domain} is not as CelikPanel writes it, so CelikPanel does not use it and writes nothing with it. What CelikPanel read, and what it means for the tools now: {other}. The server owner deletes that file, then presses Try again: CelikPanel makes a new key and writes the tools’ file with it.',
     'pnow.dbtools_server_key.action': 'Try again',

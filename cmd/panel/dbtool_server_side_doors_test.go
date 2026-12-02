@@ -33,12 +33,17 @@ func TestDBToolsServerProblemLines(t *testing.T) {
 		if _, ordered := problemKindOrder[tc.kind]; !ordered {
 			t.Fatalf("%s has its place in the list", tc.kind)
 		}
+		// Third fix round, point 1: the owner's own file is one warning for the
+		// server's owner.
+		if tc.state == transport.SideDoorsDBToolsOwnerConfig && lines[0].Severity != "warning" {
+			t.Fatalf("the owner's file is a warning: %+v", lines[0])
+		}
 		if en, _ := alertLine(pendingAlertMail{kind: tc.kind}); en == "A monitored problem lasts. Open Monitoring for details." {
 			t.Fatalf("%s has its own alert words", tc.kind)
 		}
 	}
 	// Nobody acts: no line (also while the step has not run: no state).
-	for _, quiet := range []string{transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsNoConfig, transport.SideDoorsDBToolsOwnerKeyed, transport.SideDoorsDBToolsNotInstalled, ""} {
+	for _, quiet := range []string{transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsNoConfig, transport.SideDoorsDBToolsNotInstalled, ""} {
 		raw, _ := json.Marshal(transport.SideDoorsState{DBToolsServer: &transport.SideDoorsDBToolsServer{State: quiet}})
 		if lines := sideDoorsProblems(string(raw)); len(lines) != 0 {
 			t.Fatalf("%q needs nobody: %+v", quiet, lines)
@@ -70,7 +75,7 @@ func TestDBToolsServerStateMerges(t *testing.T) {
 		t.Fatalf("Try again replaces only the tools' server: %+v", out)
 	}
 	for state, closed := range map[string]bool{
-		transport.SideDoorsDBToolsWritten: true, transport.SideDoorsDBToolsKeyed: true, transport.SideDoorsDBToolsNoConfig: true, transport.SideDoorsDBToolsOwnerKeyed: true,
+		transport.SideDoorsDBToolsWritten: true, transport.SideDoorsDBToolsKeyed: true, transport.SideDoorsDBToolsNoConfig: true,
 		transport.SideDoorsDBToolsFailed: false, transport.SideDoorsDBToolsKeyBad: false, transport.SideDoorsDBToolsOwnerConfig: false, transport.SideDoorsDBToolsNginxOwner: false,
 	} {
 		answer := &transport.SideDoorsState{DBToolsServer: &transport.SideDoorsDBToolsServer{State: state}}

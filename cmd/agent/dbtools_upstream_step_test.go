@@ -135,74 +135,94 @@ func TestDBToolsServerStepKeysCelikPanelsForm(t *testing.T) {
 	}
 }
 
-func TestDBToolsServerStepNeverRewritesTheOwnersFile(t *testing.T) {
+// testDBToolsOwnerShapes are tools' files the server owner wrote or changed:
+// without a check of their own, with one (the refusal text, the mark and the
+// blanked parameter as CelikPanel's form has them, with key), with includes
+// before or after it, and CelikPanel's keyed form with a line added.
+func testDBToolsOwnerShapes(key string) map[string]string {
 	tools, roots, sockets := testDBToolsParts()
 	owners := strings.Replace(renderDBToolsConfig(tools, roots, sockets), "    server_name _;\n", "    server_name _;\n    access_log off;\n", 1)
-	key, _ := testDBToolsKeyOps(t)
-	host := testDBToolsHost(owners, 0o644)
-	row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
-	if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || host.reloads != 0 || host.dumps != 0 {
-		t.Fatalf("an owner's file is never rewritten nor reloaded: %+v", row)
-	}
-	for _, want := range []string{`if ($http_x_celikpanel_tools != "<the key in`, `return 403 "celikpanel-dbtools-key-refused\n"; }`, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "chmod 600", "mode 0644"} {
-		if !strings.Contains(row.Detail, want) {
-			t.Fatalf("the line names what to add (%q): %s", want, row.Detail)
-		}
-	}
-	assertNoKeyIn(t, row)
-	if _, err := os.Stat(key.path); err != nil {
-		t.Fatalf("the key is made so that the owner can copy it into the file")
-	}
-	made, _, _ := readDBToolsKey(key)
 	withBlank := strings.ReplaceAll(owners, "            fastcgi_pass", "            fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n            fastcgi_pass")
 	withBlank = strings.ReplaceAll(withBlank, "        fastcgi_pass", "        fastcgi_param HTTP_X_CELIKPANEL_TOOLS \"\";\n        fastcgi_pass")
-	withCheck := func(check string) string {
-		return strings.Replace(withBlank, "    server_name _;\n", "    server_name _;\n"+check, 1)
+	check := "    if ($http_x_celikpanel_tools != \"" + key + "\") {\n        return 403 \"celikpanel-dbtools-key-refused\\n\";\n    }\n    add_header X-CelikPanel-Tools-Keyed 1 always;\n"
+	with := func(lines string) string {
+		return strings.Replace(withBlank, "    server_name _;\n", "    server_name _;\n"+lines, 1)
 	}
-	fullCheck := "    if ($http_x_celikpanel_tools != \"" + made + "\") {\n        return 403 \"celikpanel-dbtools-key-refused\\n\";\n    }\n    add_header X-CelikPanel-Tools-Keyed 1 always;\n"
-	// First fix round, point 2: only the full lines, live at the server
-	// level, in a root-only file, count as keyed by the owner.
-	for name, tc := range map[string]struct {
-		content string
-		mode    os.FileMode
-		missing string
-	}{
-		"the plain return 403":    {withCheck("    if ($http_x_celikpanel_tools != \"" + made + "\") { return 403; }\n"), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
-		"the lines commented out": {withCheck(strings.ReplaceAll(fullCheck, "    ", "    # ")), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
-		"inside a location":       {strings.Replace(withBlank, "        index index.php;\n", "        index index.php;\n"+strings.ReplaceAll(fullCheck, "    ", "        "), 1), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
-		"after a break":           {withCheck("    break;\n" + fullCheck), 0o600, "before any other if"},
-		"another key":             {withCheck(strings.Replace(fullCheck, made, testDBToolsKeyB, 1)), 0o600, `return 403 "celikpanel-dbtools-key-refused\n"`},
-		// The first PHP location's blanked parameter (two lines there).
-		"a PHP block not blanked": {strings.Replace(withCheck(fullCheck), `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`, "access_log off;", 2), 0o600, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS "";`},
-		"readable by others":      {withCheck(fullCheck), 0o644, "mode 0644"},
-		// First fix round, point 3: the keyed form's mark.
-		"the mark missing":            {withCheck(strings.Replace(fullCheck, "    add_header X-CelikPanel-Tools-Keyed 1 always;\n", "", 1)), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
-		"a location's own add_header": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        add_header X-Frame-Options DENY;\n", 1), 0o600, "add_header X-CelikPanel-Tools-Keyed 1 always;"},
-		// Second fix round, point 3 (the review's cases): nginx would not
-		// refuse first, or the header would be handed on, or the text cannot
-		// be read for certain.
-		"an include before the check": {withCheck("    include /etc/nginx/snippets/tools-extra.conf;\n" + fullCheck), 0o600, "no include at the level of a server block before the key check"},
-		"a break inside the check":    {withCheck(strings.Replace(fullCheck, "{\n        return 403", "{\n        break;\n        return 403", 1)), 0o600, "with nothing else in that if block"},
-		"a rewrite last inside the check": {withCheck(strings.Replace(fullCheck, "{\n        return 403", "{\n        rewrite ^ /dbtool/phpmyadmin/ last;\n        return 403", 1)), 0o600,
-			"with nothing else in that if block"},
-		"a location with proxy_pass": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        proxy_pass http://127.0.0.1:9000;\n", 1), 0o600, "no proxy_pass, grpc_pass, uwsgi_pass or scgi_pass in the file (it has proxy_pass"},
-		"a grpc_pass and a uwsgi_pass": {strings.Replace(withCheck(fullCheck), "        index index.php;\n", "        index index.php;\n        grpc_pass grpc://127.0.0.1:9001;\n        uwsgi_pass 127.0.0.1:9002;\n", 1), 0o600,
-			"(it has grpc_pass, uwsgi_pass"},
-		"a backslash in the key":          {withCheck(strings.Replace(fullCheck, made, made[:5]+`\`+made[5:], 1)), 0o600, "written without a backslash"},
-		"a backslash in the refusal text": {withCheck(strings.Replace(fullCheck, `refused\n`, `refuse\d\n`, 1)), 0o600, "written without a backslash"},
-	} {
-		host = testDBToolsHost(tc.content, tc.mode)
-		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
-		if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || !strings.Contains(row.Detail, tc.missing) {
-			t.Fatalf("%s: the owner's file with lines missing names them (%q): %+v", name, tc.missing, row)
+	return map[string]string{
+		"a line added, no check of its own": owners,
+		"a check of its own":                with(check),
+		"an include before its check":       with("    include /etc/nginx/snippets/tools-extra.conf;\n" + check),
+		"an include after its check":        with(check + "    include /etc/nginx/snippets/tools-extra.conf;\n"),
+		"only the refusal, nothing blanked": strings.Replace(owners, "    server_name _;\n", "    server_name _;\n    if ($http_x_celikpanel_tools != \""+key+"\") { return 403 \"celikpanel-dbtools-key-refused\\n\"; }\n", 1),
+		"CelikPanel's keyed form edited":    strings.Replace(renderDBToolsKeyedConfig(tools, roots, sockets, key, dbToolsServerLimits{}), "    server_name _;\n", "    server_name _;\n    client_max_body_size 64m;\n", 1),
+	}
+}
+
+// Third fix round, point 1: a tools' file that is not exactly one of
+// CelikPanel's own forms is the owner's, whatever it holds: one state, never
+// written, nothing asked of nginx, no key made for it or put in it, and its
+// answer names no key and teaches no lines. (Until this round a file with a
+// check of its own, root's and 0600, counted as keyed by its owner.)
+func TestDBToolsServerStepOwnersFileHasOneState(t *testing.T) {
+	for name, content := range testDBToolsOwnerShapes(testDBToolsKeyA) {
+		for _, mode := range []os.FileMode{0o600, 0o644} {
+			for _, keyFile := range []bool{false, true} {
+				key, _ := testDBToolsKeyOps(t)
+				if keyFile {
+					if err := os.WriteFile(key.path, []byte(testDBToolsKeyA+"\n"), 0o640); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(key.path, 0o640); err != nil {
+						t.Fatal(err)
+					}
+				}
+				host := testDBToolsHost(content, mode)
+				host.file.uid = 0
+				row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+				if row.State != transport.SideDoorsDBToolsOwnerConfig || len(host.written) != 0 || host.restored != 0 || host.dumps != 0 || host.tests != 0 || host.reloads != 0 || len(host.probes) != 0 {
+					t.Fatalf("%s (%04o, key file %v): the owner's file, nothing written or asked: %+v", name, mode, keyFile, row)
+				}
+				for _, want := range []string{"was changed outside CelikPanel", "does not put its key in it"} {
+					if !strings.Contains(row.Detail, want) {
+						t.Fatalf("%s: the answer says what was found and what it means (%q): %s", name, want, row.Detail)
+					}
+				}
+				for _, taught := range []string{"<the key", "add_header", "fastcgi_param", "chmod", "return 403"} {
+					if strings.Contains(row.Detail, taught) {
+						t.Fatalf("%s: the answer teaches no lines (%q)", name, taught)
+					}
+				}
+				assertNoKeyIn(t, row)
+				if data, err := os.ReadFile(key.path); keyFile != (err == nil) || (keyFile && string(data) != testDBToolsKeyA+"\n") {
+					t.Fatalf("%s: no key is made or replaced for an owner's file", name)
+				}
+				if read := readDBToolsServerWith(host.ops(t, key)); read.State != transport.SideDoorsDBToolsOwnerConfig || read.Detail != row.Detail {
+					t.Fatalf("%s: the hourly read says the same: %+v", name, read)
+				}
+			}
 		}
-		assertNoKeyIn(t, row)
 	}
-	// The full lines, the blanked parameter, root's and 0600: kept, nobody
-	// needs to act.
-	host = testDBToolsHost(withCheck(fullCheck), 0o600)
-	if row := closeDBToolsServerWith(context.Background(), host.ops(t, key)); row.State != transport.SideDoorsDBToolsOwnerKeyed || len(host.written) != 0 {
-		t.Fatalf("an owner's file that carries the key is kept and needs nobody: %+v", row)
+}
+
+// Third fix round, point 1(b): the state "keyed by the owner" and its checker
+// are gone from the source (the names are put together here so that this
+// file does not hold them).
+func TestDBToolsOwnerKeyedStateIsGone(t *testing.T) {
+	removed := []string{"owner" + "_keyed", "Owner" + "Keyed", "dbToolsOwner" + "FileLacks", "dbToolsOwner" + "CheckLines", "dbToolsKey" + "Condition", "dbToolsRaw" + "Escaped", "dbToolsProbe" + "KeyOps"}
+	for _, path := range []string{
+		"dbtools_upstream_step.go", "dbtools_upstream_key.go", "dbtools_upstream_limits.go",
+		"../../internal/transport/side_doors.go", "../panel/side_doors.go", "../panel/monitoring_alerts.go",
+		"../../web/src/i18n/screens/dbtoolsServer/en.ts", "../../web/src/i18n/screens/dbtoolsServer/tr.ts",
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range removed {
+			if strings.Contains(string(data), name) {
+				t.Fatalf("%s still holds %s", path, name)
+			}
+		}
 	}
 }
 

@@ -94,6 +94,24 @@ test('the side doors lines name the thing, say who acts and stay in their own pa
   assert.deepEqual(Object.keys(trSideDoorsScreens).sort(), Object.keys(enSideDoorsScreens).sort());
 });
 
+// Slice C2, third fix round, point 1: the owner’s own tools’ file has one line that says what was
+// found, what it means and the two ways on; it teaches no lines and never sends anyone to the key.
+test('the database tools’ owner file line teaches no lines and names no key file', () => {
+  for (const words of [enDbtoolsServerScreens, trDbtoolsServerScreens]) {
+    for (const part of ['title', 'body', 'action', 'confirm']) {
+      const text = words[`pnow.dbtools_server_owner_config.${part}`];
+      assert.ok(text, `pnow.dbtools_server_owner_config.${part}`);
+      for (const taught of ['dbtools-upstream.key', 'add_header', 'fastcgi_param', 'chmod', 'return 403', '$http_']) {
+        assert.ok(!text.includes(taught), `${part} teaches nothing (${taught})`);
+      }
+    }
+  }
+  assert.match(enDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /does not put its key in it/);
+  assert.match(enDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /keep the file as it is/);
+  assert.match(trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /anahtarını ona koymaz/);
+  assert.match(trDbtoolsServerScreens['pnow.dbtools_server_owner_config.body'], /olduğu gibi bırakır/);
+});
+
 test('a move that could not give the tool its own account is said in the reader’s language with the server’s words', () => {
   const source = readFileSync(new URL('../src/lib/phpTools.ts', import.meta.url), 'utf8');
   const kinds = source.match(/const CAUSE_KINDS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/);

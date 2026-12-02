@@ -91,12 +91,10 @@ const (
 	SideDoorsDBToolsKeyed = "keyed"
 	// Written in the keyed form now (checked, reloaded, the tools answer).
 	SideDoorsDBToolsWritten = "written"
-	// The server owner changed the tools' file: kept as it is; Detail says
-	// what it lacks.
+	// The tools' file is not exactly one of CelikPanel's own forms, so it is
+	// the server owner's: never written and never sent the key, whatever it
+	// holds (third fix round, point 1: the one state of an owner's file).
 	SideDoorsDBToolsOwnerConfig = "owner_config"
-	// The owner's own file carries the key check and keeps PHP from it, and
-	// only root reads it: kept, nobody needs to act.
-	SideDoorsDBToolsOwnerKeyed = "owner_keyed"
 	// The key file is there but not exactly as CelikPanel writes it (Path is
 	// the key file): nothing keyed is written.
 	SideDoorsDBToolsKeyBad = "key_bad"

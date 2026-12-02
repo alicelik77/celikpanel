@@ -735,11 +735,11 @@ func sideDoorState(state *transport.SideDoorsState, target, version string) stri
 
 // sideDoorClosed: the target is closed after the step.
 func sideDoorClosed(state *transport.SideDoorsState, target, version string) bool {
-	// Slice C2: keyed now or already, nothing to close, or the owner's own
-	// file that carries the key.
+	// Slice C2: keyed now or already, or nothing to close (an owner's own
+	// file is never closed by CelikPanel: third fix round, point 1).
 	if target == transport.SideDoorsReCloseDBToolsServer {
 		switch sideDoorState(state, target, version) {
-		case transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsNoConfig, transport.SideDoorsDBToolsOwnerKeyed:
+		case transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsNoConfig:
 			return true
 		}
 		return false

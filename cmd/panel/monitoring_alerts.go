@@ -848,8 +848,8 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return "The database tools' key file on this server cannot be used, so CelikPanel writes nothing with it. Monitoring says what it means for the tools now and what the server owner does.",
 			"Bu sunucudaki veritabanı araçlarının anahtar dosyası kullanılamıyor; CelikPanel onunla hiçbir şey yazmıyor. Bunun araçlar için şu an anlamı ve sunucu sahibinin ne yapacağı İzleme'de."
 	case "dbtools_server_owner_config":
-		return "The database tools' local server was changed on this server and still answers every account of it. Monitoring names the lines the server owner adds.",
-			"Veritabanı araçlarının yerel sunucusu bu sunucuda değiştirildi ve hâlâ sunucunun her hesabını yanıtlıyor. Sunucu sahibinin ekleyeceği satırlar İzleme'de."
+		return "The database tools' local server file was changed outside CelikPanel, so CelikPanel does not manage it and does not put its key in it. Monitoring says the server owner's two ways on.",
+			"Veritabanı araçlarının yerel sunucu dosyası CelikPanel dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz. Sunucu sahibinin iki seçeneği İzleme'de."
 	case "dbtools_server_nginx_owner":
 		return "nginx refuses its configuration for a reason outside the database tools' file, so CelikPanel did not change the tools' server. Monitoring quotes nginx.",
 			"nginx yapılandırmasını veritabanı araçlarının dosyası dışındaki bir nedenle reddediyor; CelikPanel araçların sunucusunu değiştirmedi. nginx'in sözü İzleme'de."
