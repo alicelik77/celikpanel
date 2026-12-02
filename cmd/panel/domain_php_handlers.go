@@ -25,6 +25,10 @@ type DomainPHPSettingsResponse struct {
 	AvailableVersions []string            `json:"available_versions"`
 	PoolName          string              `json:"pool_name"`
 	PoolConfig        *core.PHPPoolConfig `json:"pool_config,omitempty"`
+	// OwnService (R3a part 4): the site's PHP runs in a PHP service of its
+	// own; the version it already has can be chosen again (which sets that
+	// service up again where a part of it is missing). No name of it.
+	OwnService bool `json:"own_service,omitempty"`
 }
 
 // UpdateDomainPHPRequest represents a request to update domain PHP settings
@@ -172,6 +176,7 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 				PHPVersion:        phpVersion,
 				AvailableVersions: availableVersions,
 				PoolName:          poolName,
+				OwnService:        place.PerSite(),
 			})
 			return
 		}
@@ -183,6 +188,7 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 			AvailableVersions: availableVersions,
 			PoolName:          poolName,
 			PoolConfig:        &poolConfig,
+			OwnService:        place.PerSite(),
 		})
 		return
 	}
@@ -449,6 +455,17 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 
 		err = p.callAgent("Agent.GetPHPPoolConfig", req, &poolConfig)
 		if err != nil {
+			// R3a part 4 (R3-0's gap): a site whose own PHP service is no
+			// longer on the server has no configuration to read; the page
+			// says so and names the way on, instead of an internal error.
+			if req.PHPForm == transport.SitePHPFormPerSite {
+				if site, siteErr := p.loadSiteFileSite(r.Context(), domainID); siteErr == nil {
+					if place, placeErr := p.sitePHPPlace(r.Context(), siteID); placeErr == nil && p.sitePHPServiceGone(r.Context(), site, place) {
+						writeServerErrorFor(w, r, sitePHPOwnServiceHeld(site.Domain, place, true))
+						return
+					}
+				}
+			}
 			writeServerError(w, err)
 			return
 		}
@@ -505,17 +522,14 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// R3-0 fix round: a site whose record names its own PHP service.
-		// While that service is on the server the save is refused (nothing
-		// changed); once it is gone, the save first gives the site this
-		// release's own pool and record at its version (site_php_form.go),
-		// then saves into that pool.
+		// While that service is on the server the save goes to it (R3a part
+		// 4: its own configuration, a reload of that service alone); once
+		// it is gone, the save first sets that service up again at the
+		// site's version (on a host that cannot hold one: this release's
+		// shared pool and record, site_php_form.go), then saves into it.
 		ownGone := false
 		place, placeErr := p.sitePHPPlace(r.Context(), siteID)
-		if placeErr == nil && place.PerSite() {
-			if !p.sitePHPServiceGone(r.Context(), site, place) {
-				writeServerErrorFor(w, r, sitePHPOwnServiceHeld(site.Domain, place, false))
-				return
-			}
+		if placeErr == nil && place.PerSite() && p.sitePHPServiceGone(r.Context(), site, place) {
 			ownGone = true
 		}
 		// alpha.128 (docs/SITE-LIMITS.md): the process count stays within the
@@ -555,7 +569,7 @@ func (p *Panel) handleDomainPHPPool(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ownGone {
-			if err := p.giveSiteSharedPHPPlace(r.Context(), site, place, phpVersion); err != nil {
+			if _, err := p.restoreGoneSitePHPPlace(r.Context(), site, place, phpVersion); err != nil {
 				writeServerErrorFor(w, r, err)
 				return
 			}

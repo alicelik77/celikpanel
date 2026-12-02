@@ -304,10 +304,19 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		return err
 	}
 	var request transport.SitePoolRequest
-	if sourceGone {
+	switch {
+	case place.PerSite():
+		// R3a part 4: a site whose PHP runs in a service of its own moves
+		// with that service (the new version's program checks it first; one
+		// restart of that service alone; put back on failure). Its socket
+		// does not depend on the version, so the record keeps it.
+		site.PHPVersion = from
+		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
+		request.NewPHPVersion = to
+	case sourceGone:
 		site.PHPVersion = to
 		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationCreate)
-	} else {
+	default:
 		site.PHPVersion = from
 		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 		request.NewPHPVersion = to
@@ -316,15 +325,25 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		if sitePHPOwnServiceHeldError(err) {
 			var held *siteFileHeldError
 			if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone {
-				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is no longer on the server, so its PHP does not run and the site was not moved; the administrator chooses the site's PHP version on its PHP settings page, which gives it this release's PHP pool", place.Unit)}
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is not (all) on the server, so the site was not moved; the administrator applies the site's PHP version again on its PHP settings page, which sets that service up again (systemctl status %s shows it), then moves the site again", place.Unit, strings.TrimSuffix(place.Unit, ".service"))}
 			}
-			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, or, if it cannot be installed, stops and removes that service on the server (sudo systemctl disable --now %s, then removes its unit file and %s), then moves the site again", place.Unit, place.Unit, place.ConfigPath)}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP moved between the shared PHP service and its own service (%s) while it was being moved, so it was not moved; move the site again", place.Unit)}
 		}
 		var held *siteFileHeldError
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
 		}
 		return unknownResult(err)
+	}
+	if place.PerSite() {
+		result, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, updated_at = datetime('now') WHERE domain_id = ? AND php_fpm_socket = ?`,
+			to, domainID, place.Socket)
+		if err == nil {
+			if rows, rowsErr := result.RowsAffected(); rowsErr != nil || rows != 1 {
+				err = errors.New("the site's record changed while its PHP service was being moved")
+			}
+		}
+		return err
 	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, php_fpm_socket = ?, updated_at = datetime('now') WHERE domain_id = ?`,
 		to, services.PHPFPMSocketPath(to, poolName), domainID); err != nil {

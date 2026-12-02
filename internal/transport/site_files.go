@@ -574,6 +574,10 @@ type SitePoolRequest struct {
 	// PHP service's configuration and refuses every write; "" is the shared
 	// form.
 	PHPForm string `json:",omitempty"`
+	// Slice (R3a, additive) is the site's limits, sent with a request for a
+	// site whose PHP runs in a service of its own: a version switch, or the
+	// same version chosen again, writes that service's unit in its slice.
+	Slice *SiteSlice `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

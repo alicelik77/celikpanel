@@ -420,7 +420,8 @@ type subscriptionDiskView struct {
 	UploadsBlocked bool   `json:"uploads_blocked"`
 	// UploadsApplied: FTP/SFTP and PHP were brought to UploadsBlocked.
 	// UploadsNote: codes the screen explains (ftp_kept, php_kept,
-	// php_own_service (R3-0), ssh_open, or "error:<detail>" while it is
+	// php_own_service (a site's own PHP service not all on the server,
+	// R3a), ssh_open, or "error:<detail>" while it is
 	// retried).
 	UploadsApplied bool   `json:"uploads_applied"`
 	UploadsNote    string `json:"uploads_note,omitempty"`
@@ -510,13 +511,12 @@ func (p *Panel) applyUploadBlockNative(ctx context.Context, subscriptionID int, 
 		request.Uploads = transport.SitePoolUploadsFor(blocked)
 		if _, err := p.applySitePool(ctx, site, request); err != nil {
 			if sitePHPOwnServiceHeldError(err) {
-				// R3-0: the site's own PHP service is not changed by this
-				// release; its uploads stay as they are. One that is no
-				// longer on the server runs no PHP, so takes no upload.
-				var held *siteFileHeldError
-				if !errors.As(err, &held) || held.File.Reason != transport.SiteFileReasonPerSitePHPGone {
-					notes = append(notes, "php_own_service")
-				}
+				// R3a part 4: a site's own PHP service takes the uploads line
+				// as any pool (a reload of that service alone). Refused only
+				// when it is not (all) on the server or its PHP moved
+				// meanwhile: its uploads could not be changed, and the line
+				// says the way on.
+				notes = append(notes, "php_own_service")
 				continue
 			}
 			var held *siteFileHeldError

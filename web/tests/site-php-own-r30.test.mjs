@@ -25,18 +25,36 @@ test('the part has the same keys and placeholders in both languages and names no
   }
 });
 
-test('the refusals name the newer release and the owner\'s way; only an administrator\'s carry the unit and the commands', () => {
+test('the refusals say what happened and the way on; only an administrator\'s carry the unit and the commands that show it', () => {
   for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
     // Everyone's sentence has no value to fill and names no server internals.
     assert.ok(!/\{|celikphp|systemctl|\/etc\//.test(words['err.SITE_PHP_OWN_SERVICE']));
     for (const key of ['err.SITE_PHP_OWN_SERVICE.change']) {
-      for (const value of ['{unit}', '{command}', '{unit_file}', '{config_file}']) assert.ok(words[key].includes(value), `${key} ${value}`);
+      for (const value of ['{unit}', '{status}', '{journal}']) assert.ok(words[key].includes(value), `${key} ${value}`);
+      // R3a part 4: no command that removes the service.
+      assert.ok(!/\{command\}|rm -f|disable/.test(words[key]), key);
     }
     assert.ok(!/\{/.test(words['err.SITE_PHP_OWN_SERVICE.gone']));
     // R3a: a site whose PHP runs in a service of its own is deleted as any site.
     assert.equal(words['err.SITE_PHP_OWN_SERVICE.delete'], undefined);
   }
-  assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.change'], /daha yeni CelikPanel sürümü/);
+  assert.match(enSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.gone'], /Apply the site’s PHP version again/);
+  assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.gone'], /PHP sürümünü yeniden uygulayın/);
+});
+
+// R3a part 4 (R3-0's screen gap): the version a site whose PHP runs in a
+// service of its own already has can be applied again on its PHP settings page.
+test('the version a site with its own PHP service has can be applied again', () => {
+  const page = read('../src/components/DomainPHPSettings.tsx');
+  assert.ok(page.includes('ownService: body.own_service === true'));
+  assert.ok(page.includes("if (readOnly || !settled || (again && !ownService)) return;"));
+  assert.ok(page.includes('(!pending && !shown.value.ownService)'));
+  assert.ok(page.includes("t('php.reapplyConfirm', { version: selectedVersion })"));
+  for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
+    for (const key of ['php.reapplyConfirm', 'php.reapplied']) {
+      assert.ok(words[key].includes('{version}') && !/celikphp|systemctl|\/etc\//.test(words[key]), key);
+    }
+  }
 });
 
 // R3a: a new PHP site whose own PHP service could not be set up was not

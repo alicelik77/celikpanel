@@ -49,6 +49,8 @@ interface PHPSettings {
     pool_config: PoolConfig | null;
     /** The tenant-safe list a team member may pick from. */
     availableVersions: string[];
+    /** R3a: the site's PHP runs in a service of its own; its version can be applied again. */
+    ownService: boolean;
 }
 
 const poolFields: (keyof PoolConfig)[] = ['pm', 'pm_max_children', 'pm_start_servers', 'pm_min_spare_servers', 'pm_max_spare_servers', 'user', 'group'];
@@ -97,6 +99,7 @@ function decodePHPSettings(raw: unknown): PHPSettings {
         pool_name: typeof body.pool_name === 'string' ? body.pool_name : '',
         pool_config: (pool as PoolConfig | null | undefined) ?? null,
         availableVersions: parseAvailablePHPVersions(body.available_versions),
+        ownService: body.own_service === true,
     };
 }
 
@@ -169,13 +172,19 @@ export function DomainPHPSettings({
     const resetPool = pool.reset;
     useEffect(() => resetPool(), [domainId, resetPool]);
 
+    // R3a: a site whose PHP runs in a service of its own can apply the version
+    // it already has again: that service is set up again where a part of it
+    // is missing (the way on when the page says it is gone).
+    // Kendi PHP hizmeti olan site mevcut sürümünü yeniden uygulayabilir.
+    const ownService = settings.remote.state === 'known' && settings.remote.value.ownService;
+    const again = selectedVersion === currentVersion;
     const handleVersionChange = async () => {
-        if (readOnly || !settled || selectedVersion === currentVersion) return;
+        if (readOnly || !settled || (again && !ownService)) return;
         if (isAdditionalUser && !versions.includes(selectedVersion)) return;
         // A version that no longer receives security fixes asks its own
         // confirmation, and the server is told it was confirmed.
-        const unsupported = supportConfirmation(t, locale, support, 'php', selectedVersion, 'choose');
-        await confirmAction({ message: unsupported || t('php.changeConfirm', { from: currentVersion, to: selectedVersion }),
+        const unsupported = again ? '' : supportConfirmation(t, locale, support, 'php', selectedVersion, 'choose');
+        await confirmAction({ message: unsupported || (again ? t('php.reapplyConfirm', { version: selectedVersion }) : t('php.changeConfirm', { from: currentVersion, to: selectedVersion })),
             progressTitle: t('opstep.php.title', { name: domainName, version: selectedVersion }),
             action: async (report) => {
                 setSaving(true);
@@ -205,7 +214,7 @@ export function DomainPHPSettings({
                         setPicked(null);
                         return;
                     }
-                    showToast('success', t('php.changed', { version: selectedVersion }));
+                    showToast('success', t(again ? 'php.reapplied' : 'php.changed', { version: selectedVersion }));
                     answer.settle();
                     onVersionChange(selectedVersion);
                     setPicked(null);
@@ -306,7 +315,7 @@ export function DomainPHPSettings({
                                     variant="primary"
                                     icon={Save}
                                     onClick={handleVersionChange}
-                                    disabled={readOnly || saving || !canSave || !pending || (isAdditionalUser && !versions.includes(selectedVersion))}
+                                    disabled={readOnly || saving || !canSave || (!pending && !shown.value.ownService) || (isAdditionalUser && !versions.includes(selectedVersion))}
                                     loading={saving}
                                 >
                                     {saving ? t('php.applying') : t('php.apply')}

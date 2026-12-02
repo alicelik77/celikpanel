@@ -249,6 +249,75 @@ func perSitePHPConfigFile(request transport.SitePoolRequest, version, home strin
 	}
 }
 
+// PerSitePHPServiceChange is how one change reaches a site's own PHP
+// service (R3a part 4; the Agent supplies them): Validate is the version's
+// FPM program's own -t, run as the site's account; Reload reloads only that
+// site's service, gracefully, and only while it runs (a stopped service
+// reads its configuration when it next starts); Active is its systemd
+// ActiveState (what follows a put-back).
+type PerSitePHPServiceChange struct {
+	Home     string
+	GroupID  int
+	Validate func() error
+	Reload   func() error
+	Active   func() string
+}
+
+// ApplyPerSitePHPConfig is every write of a site's own PHP service's
+// configuration but its creation and a version switch (R3a part 4): a save
+// of the pool page, the site's own PHP settings, the plan's and the disk's
+// re-render (apply) and the configuration page's take and recreate. The
+// values come from the same function as the shared form's pool
+// (sitePoolFileForOperation), the file is written under D-031 (an owner's
+// change kept), checked by the site's own FPM program and taken by a reload
+// of that site's service alone: nothing reloads the shared service or any
+// other site.
+// Sitenin kendi PHP hizmetinin yapılandırmasına her yazım: yalnız o sitenin
+// hizmeti yeniden yüklenir.
+func ApplyPerSitePHPConfig(request transport.SitePoolRequest, change PerSitePHPServiceChange) (transport.SiteFileResult, error) {
+	if err := validateSitePoolRequest(request); err != nil {
+		return transport.SiteFileResult{}, err
+	}
+	if request.PHPForm != transport.SitePHPFormPerSite {
+		return transport.SiteFileResult{}, errors.New("the site's PHP does not run in a service of its own")
+	}
+	if !sitesandbox.SiteHomeFolder(change.Home) {
+		return transport.SiteFileResult{}, fmt.Errorf("%s is not a site home", change.Home)
+	}
+	switch request.Operation {
+	case transport.SitePoolOperationCreate, transport.SitePoolOperationSwitch:
+		result := inspectPerSitePHPConfig(request.SiteID)
+		result.Outcome, result.Reason = transport.SiteFileOutcomeRefused, transport.SiteFileReasonNotApplicable
+		result.Detail = "a site's own PHP service is created with the site and moves to another PHP version with its unit"
+		return result, nil
+	}
+	managedConfigMutationMu.Lock()
+	defer managedConfigMutationMu.Unlock()
+	file, err := sitePoolFileForOperation(request, func(r transport.SitePoolRequest, version string, values *poolValues, own *transport.SitePHPSettings, trigger string) ManagedSiteFile {
+		return perSitePHPConfigFile(r, version, change.Home, change.GroupID, values, own, trigger)
+	})
+	if err != nil {
+		return transport.SiteFileResult{}, err
+	}
+	file.ServiceActive = change.Active
+	return ApplyManagedSiteFile(file, change.Validate, change.Reload)
+}
+
+// PerSitePHPConfigFileForSwitch is a site's own PHP service's configuration
+// at another PHP version (the Agent's switch, trigger "change": an owner's
+// change is kept and nothing moves): the values and own settings the file
+// holds, the version's server values, the uploads line as the request says.
+func PerSitePHPConfigFileForSwitch(request transport.SitePoolRequest, version, home string, groupID int) ManagedSiteFile {
+	return perSitePHPConfigFile(request, version, home, groupID, nil, nil, transport.SiteFileTriggerChange)
+}
+
+// LockManagedConfigs holds the lock every managed configuration write takes
+// (a switch of a site's own PHP service writes two files under it).
+func LockManagedConfigs() func() {
+	managedConfigMutationMu.Lock()
+	return managedConfigMutationMu.Unlock
+}
+
 // PerSitePHPConfigFileForService is the configuration a new site's own PHP
 // service is written with (the Agent's writer, trigger "create"): the
 // request's version and limits, a new site's defaults, no own settings yet.

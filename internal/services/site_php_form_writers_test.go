@@ -85,6 +85,13 @@ var intendedWriters = map[string]string{
 	"cmd/agent/site_php_service.go:writePerSitePHPService":  "writes, starts and proves a new site's own PHP service (one recoverable operation)",
 	"cmd/agent/site_php_service.go:perSitePHPUndo":          "takes back only what one writer operation wrote",
 	"cmd/agent/site_php_service.go:removePerSitePHPService": "a site deletion stops, disables and removes the site's own PHP service",
+	// R3a part 4: every change of such a site touches that site's service
+	// alone (TestEveryChangeOfASiteWithItsOwnPHPReloadsOnlyThatService,
+	// TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure).
+	"cmd/agent/site_php_service_change.go:reloadPerSitePHPService": "reloads one site's own PHP service while it runs",
+	"cmd/agent/site_php_service_change.go:switchPerSitePHPService": "moves one site's own PHP service to another version (checked first, put back on failure)",
+	"cmd/agent/site_php_service_change.go:perSitePHPPutBack":       "writes the previous version's files of one site's service back",
+	"internal/services/site_php_service.go:ApplyPerSitePHPConfig":  "writes one site's own PHP configuration under D-031 (owner's change kept)",
 }
 
 // perSiteReferences is net 3's list: every function (file:function, or
@@ -128,15 +135,24 @@ var perSiteReferences = map[string]string{
 	// gives its vhost its own socket; the writer above writes the service
 	// (TestANewPHPSiteGetsItsOwnPHPServiceBeforeItsVhostNamesIt).
 	"cmd/agent/site_php_service.go:createSitePHPForm": "a new PHP site's form: its own socket for its vhost where the host holds one (read, no write)",
+	// R3a part 4: the changes of such a site (intendedWriters) and their helpers.
+	"cmd/agent/site_pool_rpc.go:ApplySitePool":                     "sends a per-site site's change to its own service's path",
+	"cmd/agent/site_php_service_change.go:applyPerSitePHPPool":     "routes a per-site site's change (gone: refused)",
+	"cmd/agent/site_php_service_change.go:perSitePHPGone":          "the refusal of a change of a service that is gone",
+	"cmd/agent/site_php_service_change.go:reloadPerSitePHPService": "the reload (intendedWriters)",
+	"cmd/agent/site_php_service_change.go:switchPerSitePHPService": "the version switch (intendedWriters)",
+	"cmd/agent/site_php_service_change.go:perSitePHPPutBack":       "the switch's put-back (intendedWriters)",
+	"cmd/agent/site_php_service_change.go:perSitePHPConfigResult":  "classifies the site's own configuration (read)",
+	"internal/services/site_php_service.go:ApplyPerSitePHPConfig":  "the configuration's write (intendedWriters)",
 	// The Panel's reads and refusals.
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPSettings": "reads the place for the pool's name and the version choice's refusal or way out",
-	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the save's refusal or way out",
+	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the read's and the save's way out of a service that is gone",
 	"cmd/panel/security_emergency_run.go:moveSitePHPVersion":   "reads the place for the pool's name (refused for a per-site site)",
 	"cmd/panel/security_emergency_run.go:emergencyLockText":    "names per-site units apart in the lock's result line",
 	"cmd/panel/site_config_files.go:sitePoolRequest":           "sends the form the record names (reads and refusals)",
-	"cmd/panel/site_config_files.go:applySitePool":             "refuses every write for a per-site site",
+	"cmd/panel/site_config_files.go:applySitePool":             "refuses a write whose form is not the record's; sends a per-site site's write with its slice",
 	"cmd/panel/site_config_files.go:inspectOtherSiteFile":      "offers only Check again for a per-site site",
-	"cmd/panel/site_php_form.go:sitePHPOwnServiceAdminWords":   "names the unit, its two files and the commands in an administrator's refusal",
+	"cmd/panel/site_php_form.go:sitePHPOwnServiceAdminWords":   "names the unit and the commands that show it in an administrator's refusal",
 	"cmd/panel/site_php_form.go:sitePHPPlace":                  "the Panel's place reader",
 	"cmd/panel/site_php_form.go:sitePHPWireForm":               "the wire form of a place",
 	"cmd/panel/site_php_form.go:phpPoolConfigRequest":          "the pool page's read of a place",

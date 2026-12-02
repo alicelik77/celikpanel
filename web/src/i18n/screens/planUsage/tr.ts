@@ -82,5 +82,5 @@ export const trPlanUsageScreens: Record<PlanUsageScreenKey, string> = {
     'myPlan.uploadsSSH': 'Komut satırı (SSH) olan hesaplar dosya yazmaya devam edebilir; yalnız FTP ve SFTP salt okunurdur.',
     'myPlan.uploadsFTPKept': 'Sunucunun dosya erişimi ayarları elle değiştirildiği için FTP ve SFTP yazılabilir kalır; sunucu yöneticisi karar verir.',
     'myPlan.uploadsPHPKept': 'Bir sitenin PHP ayar dosyası elle değiştirildiği için o site yükleme almaya devam eder; sunucu yöneticisi karar verir.',
-    'myPlan.uploadsPHPOwnService': 'Bir sitenin PHP’si kendine ait bir PHP hizmetinde çalışıyor; bu hizmeti CelikPanel’in daha yeni bir sürümü kurdu ve bu sürüm onu değiştirmez, bu yüzden o site yükleme almaya devam eder. Sunucu yöneticisi daha yeni CelikPanel sürümünü panelin güncelleme sayfasından yeniden kurar.',
+    'myPlan.uploadsPHPOwnService': 'Bir sitenin kendi PHP hizmeti sunucuda (tam olarak) yok; bu yüzden yüklemeleri değiştirilemedi. Sunucu yöneticisi o sitenin PHP sürümünü PHP ayarları sayfasında yeniden uygular; yüklemeler sonra diskin durumunu kendiliğinden izler.',
 };

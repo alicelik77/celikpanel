@@ -388,26 +388,45 @@ func phpReload(version string) func() error {
 
 func applySitePoolLocked(request transport.SitePoolRequest) (transport.SiteFileResult, error) {
 	version := request.PHPVersion
+	if request.Operation == transport.SitePoolOperationSwitch {
+		return switchSitePoolLocked(request)
+	}
+	file, err := sitePoolFileForOperation(request, sitePoolFile)
+	if err != nil {
+		return transport.SiteFileResult{}, err
+	}
+	return ApplyManagedSiteFile(file, phpValidate(version), phpReload(version))
+}
+
+// sitePoolFileFunc renders one site's pool text for an operation: the shared
+// form's pool file (sitePoolFile) or a site's own PHP service's configuration
+// (perSitePHPConfigFile). values and own nil: as the file holds them.
+type sitePoolFileFunc func(request transport.SitePoolRequest, version string, values *poolValues, own *transport.SitePHPSettings, trigger string) ManagedSiteFile
+
+// sitePoolFileForOperation is the file an operation other than a switch
+// writes, the same for both forms (R3a: one function decides the values, so a
+// site's own PHP service takes exactly the shared form's settings).
+func sitePoolFileForOperation(request transport.SitePoolRequest, render sitePoolFileFunc) (ManagedSiteFile, error) {
+	version := request.PHPVersion
 	switch request.Operation {
 	case transport.SitePoolOperationSave:
 		if request.Values == nil {
-			return transport.SiteFileResult{}, fmt.Errorf("a pool save needs its values")
+			return ManagedSiteFile{}, fmt.Errorf("a pool save needs its values")
 		}
-		current := sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerChange)
+		current := render(request, version, nil, nil, transport.SiteFileTriggerChange)
 		fallback, _ := poolValuesIn([]byte(current.Body))
 		values := poolValuesFromRequest(*request.Values, fallback)
 		// The pool page's explicit count replaces a kept own count.
 		own := sitePHPSettingsIn([]byte(current.Body))
 		own.Processes = 0
-		return ApplyManagedSiteFile(sitePoolFile(request, version, &values, &own, transport.SiteFileTriggerChange),
-			phpValidate(version), phpReload(version))
+		return render(request, version, &values, &own, transport.SiteFileTriggerChange), nil
 	case transport.SitePoolOperationSettings:
 		// alpha.128: the site's own PHP values; the pool's other values are
 		// kept, its process count only changes when one is sent.
 		if err := ValidateSitePHPSettings(request.PHPSettings); err != nil {
-			return transport.SiteFileResult{}, err
+			return ManagedSiteFile{}, err
 		}
-		current := sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerChange)
+		current := render(request, version, nil, nil, transport.SiteFileTriggerChange)
 		values, found := poolValuesIn([]byte(current.Body))
 		if !found {
 			values = defaultPoolValues()
@@ -423,24 +442,17 @@ func applySitePoolLocked(request transport.SitePoolRequest) (transport.SiteFileR
 			}
 		}
 		values = values.clamped().withinProcesses(request.PHPLimits)
-		return ApplyManagedSiteFile(sitePoolFile(request, version, &values, &own, transport.SiteFileTriggerChange),
-			phpValidate(version), phpReload(version))
+		return render(request, version, &values, &own, transport.SiteFileTriggerChange), nil
 	case transport.SitePoolOperationTake:
-		return ApplyManagedSiteFile(sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerTake),
-			phpValidate(version), phpReload(version))
+		return render(request, version, nil, nil, transport.SiteFileTriggerTake), nil
 	case transport.SitePoolOperationRecreate:
-		return ApplyManagedSiteFile(sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerRecreate),
-			phpValidate(version), phpReload(version))
+		return render(request, version, nil, nil, transport.SiteFileTriggerRecreate), nil
 	case transport.SitePoolOperationApply:
-		return ApplyManagedSiteFile(sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerChange),
-			phpValidate(version), phpReload(version))
+		return render(request, version, nil, nil, transport.SiteFileTriggerChange), nil
 	case transport.SitePoolOperationCreate:
-		return ApplyManagedSiteFile(sitePoolFile(request, version, nil, nil, transport.SiteFileTriggerCreate),
-			phpValidate(version), phpReload(version))
-	case transport.SitePoolOperationSwitch:
-		return switchSitePoolLocked(request)
+		return render(request, version, nil, nil, transport.SiteFileTriggerCreate), nil
 	}
-	return transport.SiteFileResult{}, fmt.Errorf("unknown pool operation %q", request.Operation)
+	return ManagedSiteFile{}, fmt.Errorf("unknown pool operation %q", request.Operation)
 }
 
 // switchSitePoolLocked moves a site's pool to another PHP version. The source

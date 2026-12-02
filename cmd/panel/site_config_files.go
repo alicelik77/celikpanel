@@ -349,16 +349,26 @@ func (p *Panel) applySitePool(ctx context.Context, site siteFileSite, request tr
 	// the Agent is first asked (a read) whether that service is still on the
 	// server; when it is not, the refusal says so and names the way on (the
 	// PHP version choice, giveSiteSharedPHPPlace).
+	//
+	// R3a part 4: this release writes that form. Every write of such a site
+	// goes to the Agent in that form (the site's own configuration, and its
+	// unit for a version choice; only that site's service is reloaded or
+	// restarted); the Agent answers "gone" when the service is no longer on
+	// the server, and the refusal then names the way on as before. A request
+	// whose form differs from the record (the record changed meanwhile) is
+	// refused before anything is written.
 	place, err := p.sitePHPPlace(ctx, site.SiteID)
 	if err != nil {
 		return nil, fmt.Errorf("read the form of the site's PHP: %w", err)
 	}
-	if place.PerSite() || request.PHPForm == transport.SitePHPFormPerSite {
-		gone := place.PerSite() && p.sitePHPServiceGone(ctx, site, place)
-		log.Printf("site configuration %s %s (%s): refused, the site's PHP runs in %s (no longer on the server: %v)", site.Domain, transport.SiteFileKindPHPPool, request.Operation, place.Unit, gone)
-		held := sitePHPOwnServiceHeld(site.Domain, place, gone)
+	if place.PerSite() != (request.PHPForm == transport.SitePHPFormPerSite) {
+		log.Printf("site configuration %s %s (%s): refused, the request's PHP form %q is not the record's (%s)", site.Domain, transport.SiteFileKindPHPPool, request.Operation, request.PHPForm, place.Socket)
+		held := sitePHPOwnServiceHeld(site.Domain, place, false)
 		refused := held.File
 		return &refused, held
+	}
+	if place.PerSite() && request.Slice == nil {
+		request.Slice = p.siteSliceForDomain(ctx, site.DomainID)
 	}
 	return p.sendSitePool(ctx, site, request)
 }

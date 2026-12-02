@@ -31,6 +31,33 @@ type perSitePHPTestAgent struct {
 	// The site's own PHP service's files on the "server" (fix round): both
 	// there unless a test removes them.
 	unitGone, configGone bool
+	// R3a part 4: the writes sent in the per-site form, and whether this
+	// "server" can hold a site's own PHP service at all.
+	ownWrites  []transport.SitePoolRequest
+	hostCannot bool
+}
+
+// ApplySitePool answers a per-site write as the Agent's applyPerSitePHPPool
+// does (gone: refused for every change but the version choice, which sets
+// the service up again unless the host cannot hold one); a shared-form
+// write goes to the shared form's fake.
+func (a *perSitePHPTestAgent) ApplySitePool(req *transport.SitePoolRequest, resp *transport.ApplySiteFileResponse) error {
+	if req.PHPForm != transport.SitePHPFormPerSite {
+		return a.phpHostingTestAgent.ApplySitePool(req, resp)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ownWrites = append(a.ownWrites, *req)
+	file := transport.SiteFileResult{Kind: transport.SiteFileKindPHPPool, Path: fmt.Sprintf("/etc/celikpanel-php/%d.conf", req.SiteID),
+		State: transport.SiteFileManagedUnchanged, Outcome: transport.SiteFileOutcomeWritten}
+	gone := a.unitGone && a.configGone
+	if (gone && req.Operation != transport.SitePoolOperationSwitch) || (gone && a.hostCannot) {
+		file.State, file.Outcome, file.Reason = transport.SiteFileStateUnknown, transport.SiteFileOutcomeRefused, transport.SiteFileReasonPerSitePHPGone
+	} else if req.Operation == transport.SitePoolOperationSwitch {
+		a.unitGone, a.configGone = false, false
+	}
+	resp.File = &file
+	return nil
 }
 
 func (a *perSitePHPTestAgent) InspectSitePool(req *transport.SitePoolRequest, resp *transport.InspectSiteFileResponse) error {
@@ -51,7 +78,11 @@ func (a *perSitePHPTestAgent) InspectSitePool(req *transport.SitePoolRequest, re
 func (a *perSitePHPTestAgent) GetPHPPoolConfig(req transport.GetPHPPoolConfigRequest, resp *transport.PHPPoolConfig) error {
 	a.mu.Lock()
 	a.poolReads = append(a.poolReads, req)
+	gone := a.unitGone && a.configGone
 	a.mu.Unlock()
+	if gone && req.PHPForm == transport.SitePHPFormPerSite {
+		return fmt.Errorf("read %s: no such file or directory", "/etc/celikpanel-php/"+fmt.Sprint(req.SiteID)+".conf")
+	}
 	*resp = transport.PHPPoolConfig{Name: req.PoolName, PM: "ondemand", PMMaxChildren: 7}
 	return nil
 }
@@ -111,54 +142,93 @@ func perSiteRecord(t *testing.T, panel *Panel, siteID int) (string, string) {
 	return version, socket
 }
 
+// R3a part 4: every write of such a site goes to the Agent in the per-site
+// form (its own service; never the shared form's pool), with the site's
+// slice; the version choice moves its own service and the record keeps its
+// own socket, the vhost unchanged. A request whose form is not the record's
+// is refused before anything is sent.
 func TestAPerSitePHPSiteIsNeverWrittenInTheSharedForm(t *testing.T) {
 	panel, domainID, siteID, agent := perSitePHPFixture(t)
 	ownSocket := fmt.Sprintf("/run/celikphp/%d/php.sock", siteID)
 
-	// The PHP version switch: refused before the Agent is asked.
 	recorder := postPHPVersion(panel, domainID, "8.4")
-	if recorder.Code != http.StatusConflict || phpSwitchAnswerCode(t, recorder) != errCodeSitePHPOwnService {
+	if recorder.Code != http.StatusOK {
 		t.Fatalf("switch answer %d %s", recorder.Code, recorder.Body.String())
 	}
+	if len(agent.ownWrites) != 1 || agent.ownWrites[0].Operation != transport.SitePoolOperationSwitch ||
+		agent.ownWrites[0].PHPVersion != "8.2" || agent.ownWrites[0].NewPHPVersion != "8.4" || agent.ownWrites[0].Slice == nil {
+		t.Fatalf("switch sent %#v", agent.ownWrites)
+	}
+	if version, socket := perSiteRecord(t, panel, siteID); version != "8.4" || socket != ownSocket {
+		t.Fatalf("switch record: %q %q", version, socket)
+	}
 	// Every other pool write (the pool page, the settings, the plan's and the
-	// disk's re-render, take, recreate, create).
+	// disk's re-render, take, recreate).
 	site, err := panel.loadSiteFileSite(context.Background(), domainID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, operation := range []string{
+	agent.ownWrites = nil
+	operations := []string{
 		transport.SitePoolOperationSave, transport.SitePoolOperationSettings, transport.SitePoolOperationApply,
-		transport.SitePoolOperationTake, transport.SitePoolOperationRecreate, transport.SitePoolOperationCreate,
-		transport.SitePoolOperationSwitch,
-	} {
+		transport.SitePoolOperationTake, transport.SitePoolOperationRecreate,
+	}
+	for _, operation := range operations {
 		request := panel.sitePoolRequest(context.Background(), site, operation)
 		if request.PHPForm != transport.SitePHPFormPerSite {
 			t.Fatalf("%s: form %q", operation, request.PHPForm)
 		}
-		file, err := panel.applySitePool(context.Background(), site, request)
-		if !sitePHPOwnServiceHeldError(err) || file == nil || file.Reason != transport.SiteFileReasonPerSitePHP ||
-			file.Path != fmt.Sprintf("/etc/celikpanel-php/%d.conf", siteID) {
+		if file, err := panel.applySitePool(context.Background(), site, request); err != nil || file == nil || file.Outcome != transport.SiteFileOutcomeWritten {
 			t.Fatalf("%s: %+v, %v", operation, file, err)
 		}
-		classification, ok := classifySiteFileError(err)
-		if !ok || classification.Code != errCodeSitePHPOwnService || classification.Status != http.StatusConflict {
-			t.Fatalf("%s: classified %+v", operation, classification)
+	}
+	if len(agent.ownWrites) != len(operations) {
+		t.Fatalf("own writes %#v", agent.ownWrites)
+	}
+	for _, sent := range agent.ownWrites {
+		if sent.PHPForm != transport.SitePHPFormPerSite || sent.Slice == nil || sent.SiteID != siteID {
+			t.Fatalf("sent %#v", sent)
 		}
 	}
+	// A request in the shared form for this site (its record changed
+	// meanwhile) is refused; an administrator's words name the unit and the
+	// commands that show it, nothing that removes it.
+	shared := panel.sitePoolRequest(context.Background(), site, transport.SitePoolOperationSave)
+	shared.PHPForm = ""
+	file, err := panel.applySitePool(context.Background(), site, shared)
+	if !sitePHPOwnServiceHeldError(err) || file == nil || file.Reason != transport.SiteFileReasonPerSitePHP {
+		t.Fatalf("mismatch: %+v, %v", file, err)
+	}
+	classification, ok := classifySiteFileError(err)
+	unit := fmt.Sprintf("celikphp-%d", siteID)
+	if !ok || classification.Code != errCodeSitePHPOwnService || classification.Reason != "change" ||
+		classification.AdminVars["status"] != "systemctl status "+unit || classification.AdminVars["journal"] != "journalctl -u "+unit ||
+		strings.Contains(classification.AdminMessage, "rm -f") || strings.Contains(classification.Message, "celikphp") {
+		t.Fatalf("mismatch classified %+v", classification)
+	}
 	if len(agent.poolRequests) != 0 || len(agent.vhostSockets) != 0 {
-		t.Fatalf("the Agent was asked to write: pool %#v vhost %#v", agent.poolRequests, agent.vhostSockets)
+		t.Fatalf("the shared form or the vhost was written: pool %#v vhost %#v", agent.poolRequests, agent.vhostSockets)
 	}
-	if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != ownSocket {
-		t.Fatalf("the record was rewritten: %q %q", version, socket)
+	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_version = '8.2' WHERE id = ?`, siteID); err != nil {
+		t.Fatal(err)
 	}
-	// The emergency's move of the site to another version is refused with the
-	// same reason, the record untouched.
-	if err := panel.moveSitePHPVersion(context.Background(), domainID, "8.2", "8.4", false); err == nil ||
-		!strings.Contains(err.Error(), "celikphp-") {
-		t.Fatalf("emergency move: %v", err)
-	}
-	if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != ownSocket || len(agent.poolRequests) != 0 {
-		t.Fatalf("the emergency's move wrote: %q %q %#v", version, socket, agent.poolRequests)
+	// The emergency's move of the site to another version (its source
+	// present or removed) moves its own service; the record keeps its own
+	// socket, never the shared form's.
+	for _, sourceGone := range []bool{false, true} {
+		agent.ownWrites = nil
+		if err := panel.moveSitePHPVersion(context.Background(), domainID, "8.2", "8.4", sourceGone); err != nil {
+			t.Fatalf("emergency move (source gone %v): %v", sourceGone, err)
+		}
+		if len(agent.ownWrites) != 1 || agent.ownWrites[0].Operation != transport.SitePoolOperationSwitch || agent.ownWrites[0].NewPHPVersion != "8.4" {
+			t.Fatalf("emergency move sent %#v", agent.ownWrites)
+		}
+		if version, socket := perSiteRecord(t, panel, siteID); version != "8.4" || socket != ownSocket || len(agent.poolRequests) != 0 {
+			t.Fatalf("the emergency's move wrote: %q %q %#v", version, socket, agent.poolRequests)
+		}
+		if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_version = '8.2' WHERE id = ?`, siteID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -237,65 +307,99 @@ func TestAPerSitePHPSiteIsDeletedAsAnySite(t *testing.T) {
 	}
 }
 
-// R3-0 fix round: the way out. While the site's own PHP service is on the
-// server (either of its files), the version choice and the deletion are
-// refused, nothing is written, and an administrator's answer names the real
-// unit, its two files and the commands that remove it; a customer's names no
-// server internals.
-func TestASiteWhoseOwnPHPServiceIsThereIsRefusedWithTheOwnersWay(t *testing.T) {
+// R3a part 4 (R3-0's gap): while the site's own PHP service is on the server
+// (either of its files), the version it has can be chosen again and another
+// version chosen, and a customer's pool save goes to that service: nothing
+// is refused, nothing of the shared form or the vhost is written, and the
+// record keeps its own socket.
+func TestASiteWhoseOwnPHPServiceIsThereTakesEveryChange(t *testing.T) {
 	for _, files := range []struct{ unitGone, configGone bool }{{false, false}, {true, false}, {false, true}} {
 		panel, domainID, siteID, agent := perSitePHPFixture(t)
 		agent.unitGone, agent.configGone = files.unitGone, files.configGone
 		ownSocket := fmt.Sprintf("/run/celikphp/%d/php.sock", siteID)
-		unit := fmt.Sprintf("celikphp-%d", siteID)
 
 		for _, version := range []string{"8.2", "8.4"} {
 			recorder := httptest.NewRecorder()
 			panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+version+`"}`, roleAdmin))
-			var body apiErrorBody
-			_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-			if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Reason != "change" ||
-				body.Vars["unit"] != unit || !strings.Contains(body.Vars["command"], "sudo systemctl disable --now "+unit+" && sudo rm -f /etc/systemd/system/"+unit+".service /etc/celikpanel-php/") ||
-				body.Vars["config_file"] != fmt.Sprintf("/etc/celikpanel-php/%d.conf", siteID) || !strings.Contains(body.Error, unit+",") {
+			if recorder.Code != http.StatusOK {
 				t.Fatalf("%+v %s: answer %d %s", files, version, recorder.Code, recorder.Body.String())
 			}
+			last := agent.ownWrites[len(agent.ownWrites)-1]
+			if last.Operation != transport.SitePoolOperationSwitch || last.NewPHPVersion != version {
+				t.Fatalf("%+v %s: sent %#v", files, version, last)
+			}
+			if got, socket := perSiteRecord(t, panel, siteID); got != version || socket != ownSocket {
+				t.Fatalf("%+v %s: record %q %q", files, version, got, socket)
+			}
 		}
-		// A customer's answer: the code's own words, no unit, file or command.
+		// A customer's pool save: to the site's own service, the count only.
 		recorder := httptest.NewRecorder()
 		panel.handleDomainPHPPool(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php/pool", domainID), `{"pool_config":{"pm_max_children":3}}`, roleCustomer))
-		var body apiErrorBody
-		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-		if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Vars != nil || strings.Contains(body.Error, "celikphp") {
-			t.Fatalf("%+v customer's pool save: %d %s", files, recorder.Code, recorder.Body.String())
+		last := agent.ownWrites[len(agent.ownWrites)-1]
+		if recorder.Code != http.StatusOK || last.Operation != transport.SitePoolOperationSave || last.Values == nil || last.Values.PMMaxChildren != 3 {
+			t.Fatalf("%+v customer's pool save: %d %s; sent %#v", files, recorder.Code, recorder.Body.String(), last)
 		}
 		if len(agent.poolRequests) != 0 || len(agent.vhostSockets) != 0 || len(agent.deleted) != 0 {
 			t.Fatalf("%+v: written: pool %#v vhost %#v deleted %#v", files, agent.poolRequests, agent.vhostSockets, agent.deleted)
 		}
-		if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != ownSocket {
-			t.Fatalf("%+v: the record changed: %q %q", files, version, socket)
-		}
 	}
 }
 
-// With neither file on the server, a PHP version choice (the same version or
-// another) and the pool page's save give the site this release's own pool,
-// record and vhost - the pool "create" in the shared form, nothing of the
-// per-site form - and every other pool write is refused with reason "gone".
-func TestAVersionChoiceGivesASiteWhoseOwnPHPServiceIsGoneThisReleasesPool(t *testing.T) {
+// R3a part 4: with neither file on the server, the PHP settings screen says
+// the site has its own service and the pool page says why it cannot read it;
+// every write but the version choice is refused "gone" with the way on; the
+// version choice (the same version or another) sets the site's own service
+// up again, the record keeping its own socket and the vhost unchanged.
+func TestAVersionChoiceSetsUpAGoneServiceAgain(t *testing.T) {
 	for _, version := range []string{"8.2", "8.4"} {
 		panel, domainID, siteID, agent := perSitePHPFixture(t)
 		agent.unitGone, agent.configGone = true, true
-		agent.poolExists = false
 		site, err := panel.loadSiteFileSite(context.Background(), domainID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Any other write first: refused, its words name the way.
 		_, err = panel.applySitePool(context.Background(), site, panel.sitePoolRequest(context.Background(), site, transport.SitePoolOperationSettings))
 		if classification, ok := classifySiteFileError(err); !ok || classification.Code != errCodeSitePHPOwnService || classification.Reason != "gone" ||
-			!strings.Contains(classification.Message, "Choose the site's PHP version again") {
+			!strings.Contains(classification.Message, "Apply the site's PHP version again") {
 			t.Fatalf("settings while gone: %+v %v", classification, err)
 		}
+		read := httptest.NewRecorder()
+		panel.handleDomainPHPPool(read, perSiteRequestAs(http.MethodGet, fmt.Sprintf("/api/v1/domains/%d/php/pool", domainID), "", roleCustomer))
+		var body apiErrorBody
+		_ = json.Unmarshal(read.Body.Bytes(), &body)
+		if read.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Reason != "gone" || strings.Contains(read.Body.String(), "celikphp") {
+			t.Fatalf("pool page while gone: %d %s", read.Code, read.Body.String())
+		}
+		settings := httptest.NewRecorder()
+		panel.handleDomainPHPSettings(settings, perSiteRequestAs(http.MethodGet, fmt.Sprintf("/api/v1/domains/%d/php", domainID), "", roleAdmin))
+		if !strings.Contains(settings.Body.String(), `"own_service":true`) {
+			t.Fatalf("settings read: %s", settings.Body.String())
+		}
+
+		recorder := httptest.NewRecorder()
+		panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+version+`"}`, roleAdmin))
+		last := agent.ownWrites[len(agent.ownWrites)-1]
+		if recorder.Code != http.StatusOK || last.Operation != transport.SitePoolOperationSwitch || last.NewPHPVersion != version {
+			t.Fatalf("%s: answer %d %s; sent %#v", version, recorder.Code, recorder.Body.String(), last)
+		}
+		if got, socket := perSiteRecord(t, panel, siteID); got != version || socket != fmt.Sprintf("/run/celikphp/%d/php.sock", siteID) {
+			t.Fatalf("%s: record %q %q", version, got, socket)
+		}
+		if len(agent.poolRequests) != 0 || len(agent.vhostSockets) != 0 {
+			t.Fatalf("%s: shared form or vhost written: %#v %#v", version, agent.poolRequests, agent.vhostSockets)
+		}
+	}
+}
+
+// On a host that cannot hold a site's own PHP service at all, a version
+// choice (the same version or another) and the pool page's save give a site
+// whose own service is gone this release's shared pool, record and vhost -
+// the pool "create" in the shared form (R3-0's way out).
+func TestAVersionChoiceGivesASiteWhoseOwnPHPServiceIsGoneThisReleasesPool(t *testing.T) {
+	for _, version := range []string{"8.2", "8.4"} {
+		panel, domainID, siteID, agent := perSitePHPFixture(t)
+		agent.unitGone, agent.configGone, agent.hostCannot = true, true, true
+		agent.poolExists = false
 
 		recorder := httptest.NewRecorder()
 		panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+version+`"}`, roleAdmin))
@@ -318,7 +422,7 @@ func TestAVersionChoiceGivesASiteWhoseOwnPHPServiceIsGoneThisReleasesPool(t *tes
 	// The pool page's save: the same pool and record first, then the save
 	// into it (a customer's count only).
 	panel, domainID, siteID, agent := perSitePHPFixture(t)
-	agent.unitGone, agent.configGone = true, true
+	agent.unitGone, agent.configGone, agent.hostCannot = true, true, true
 	agent.poolExists = false
 	recorder := httptest.NewRecorder()
 	panel.handleDomainPHPPool(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php/pool", domainID), `{"pool_config":{"pm_max_children":3}}`, roleCustomer))
@@ -339,7 +443,7 @@ func TestAVersionChoiceGivesASiteWhoseOwnPHPServiceIsGoneThisReleasesPool(t *tes
 // removes the pool written for it: the site is as it was.
 func TestGivingAGoneSiteThisReleasesPoolIsUndoneWhenTheVhostIsRefused(t *testing.T) {
 	panel, domainID, siteID, agent := perSitePHPFixture(t)
-	agent.unitGone, agent.configGone = true, true
+	agent.unitGone, agent.configGone, agent.hostCannot = true, true, true
 	agent.poolExists = false
 	agent.applyVhost = func(_ *transport.ApplyVhostRequest, resp *transport.ApplyVhostResponse) error {
 		resp.Error = "nginx reload failed"

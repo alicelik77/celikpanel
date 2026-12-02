@@ -1,0 +1,299 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os/user"
+	"path/filepath"
+	"strings"
+
+	"github.com/alicelik/celikpanel/internal/hostingpath"
+	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// Every change of a site whose PHP runs in a service of its own (R3a part 4,
+// 2 Dec 2026). The Panel's pool writes for such a site (the pool page's save,
+// the site's own PHP settings, the plan's and the disk's re-render, the
+// configuration page's take and recreate, the PHP version choice) reach this
+// instead of the shared form's pool:
+//
+//   - a write of the configuration (services.ApplyPerSitePHPConfig): the same
+//     values as the shared form's pool, D-031 (an owner's change kept),
+//     checked by the version's own FPM program run as the site's account,
+//     taken by a graceful reload of that site's service alone while it runs;
+//   - the version switch (switchPerSitePHPService): the new version's program
+//     checks the configuration before anything else is changed; then the unit
+//     names the new program, the service restarts once (graceful) and is
+//     proven to answer; any failure puts the previous version's files back
+//     and starts it again. A unit runs one program at a time under the fixed
+//     name, so the old and the new cannot answer side by side: the stop of
+//     the old comes right before the start of the new, after every check
+//     that can be made before it;
+//   - the same version chosen again: the service is written again where a
+//     part of it is missing (writePerSitePHPService: only absent files are
+//     written), started and proven: the way on when its unit file is gone.
+//
+// Nothing here reloads, restarts or stops the shared PHP-FPM service or
+// another site's service. A site whose service's two files are both gone is
+// refused with the "gone" reason for every change but the version choice,
+// which sets the service up again at the chosen version; on a host that
+// cannot hold such a service at all that choice is refused "gone" too, and
+// the Panel then gives the site the shared form's pool (R3-0's way out).
+//
+// Sitenin kendi PHP hizmetine her değişiklik yalnız o hizmeti yeniden yükler
+// ya da yeniden başlatır; ortak PHP-FPM hizmetine ve başka sitelere dokunmaz.
+
+// perSitePHPHomeOf is the site home of a site's account (a seam): the
+// account's home, which must be a site home under the hosting base.
+var perSitePHPHomeOf = func(username string) (string, error) {
+	account, err := user.Lookup(username)
+	if err != nil {
+		return "", fmt.Errorf("the site's system account %s is missing", username)
+	}
+	home := filepath.Clean(account.HomeDir)
+	if !hostingpath.IsSiteHome(home) {
+		return "", fmt.Errorf("the account %s is not a site's account", username)
+	}
+	return home, nil
+}
+
+// perSitePHPAccountOf is the site's account (the one source of User=).
+func perSitePHPAccountOf(username string) (serviceAppAccount, error) {
+	home, err := perSitePHPHomeOf(username)
+	if err != nil {
+		return serviceAppAccount{}, err
+	}
+	return serviceAppLookupAccountByName(username, home)
+}
+
+// perSitePHPGone is the refusal of a change of a site whose own PHP service
+// is not (all) on the server: nothing is written; the Panel words the way on.
+func perSitePHPGone(siteID int, detail string) transport.SiteFileResult {
+	result := transport.SiteFileResult{
+		Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(siteID),
+		State: transport.SiteFileStateUnknown, Outcome: transport.SiteFileOutcomeRefused,
+		Reason: transport.SiteFileReasonPerSitePHPGone, Detail: detail,
+	}
+	return result
+}
+
+// reloadPerSitePHPService reloads one site's service while it runs (USR2:
+// the master re-reads its configuration and replaces its workers after their
+// request). A stopped service (suspended by the security emergency, stopped
+// by the owner) is left stopped: it reads the file when it next starts.
+func reloadPerSitePHPService(siteID int) error {
+	unit := services.PerSitePHPUnit(siteID)
+	if nodeSiteActive(unit) != "active" {
+		return nil
+	}
+	if out, err := appUnitSystemctl(systemctlArgs("reload", unit)...); err != nil {
+		return fmt.Errorf("systemctl reload %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
+	}
+	return nil
+}
+
+// applyPerSitePHPPool is the Agent's ApplySitePool for a site whose record
+// names its own PHP service.
+func applyPerSitePHPPool(req transport.SitePoolRequest) (transport.SiteFileResult, error) {
+	if req.SiteID < 1 {
+		return transport.SiteFileResult{}, errors.New("a positive site identity is required")
+	}
+	files := perSitePHPServiceFiles(req.SiteID)
+	if files.Gone() && req.Operation != transport.SitePoolOperationSwitch {
+		return perSitePHPGone(req.SiteID, "the site's own PHP service "+files.Unit+" is no longer on the server; choosing the site's PHP version again sets it up again"), nil
+	}
+	account, err := perSitePHPAccountOf(req.Username)
+	if err != nil {
+		return transport.SiteFileResult{}, err
+	}
+	if req.Operation == transport.SitePoolOperationSwitch {
+		return switchPerSitePHPService(req, account, files)
+	}
+	if !files.UnitFile {
+		return perSitePHPGone(req.SiteID, "the unit file of "+files.Unit+" is no longer on the server; choosing the site's PHP version again writes it"), nil
+	}
+	unit := services.PerSitePHPUnit(req.SiteID)
+	config := services.PerSitePHPConfigPath(req.SiteID)
+	return services.ApplyPerSitePHPConfig(req, services.PerSitePHPServiceChange{
+		Home: account.Home, GroupID: account.GID,
+		Validate: func() error {
+			return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.PHPVersion), config)
+		},
+		Reload: func() error { return reloadPerSitePHPService(req.SiteID) },
+		Active: func() string { return nodeSiteActive(unit) },
+	})
+}
+
+// switchPerSitePHPService moves a site's own PHP service to another PHP
+// version, or writes it again at its own version (the same version chosen
+// again). Its answer is the configuration's result, as a pool switch's.
+func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAccount, files transport.SitePHPServiceFiles) (transport.SiteFileResult, error) {
+	from, to := req.PHPVersion, req.NewPHPVersion
+	if err := services.ValidatePHPVersion(to); err != nil {
+		return transport.SiteFileResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), perSitePHPCallTimeout)
+	defer cancel()
+	write := perSitePHPRequest{SiteID: req.SiteID, Username: account.Name, Version: to, Home: account.Home, Limits: req.PHPLimits, Slice: req.Slice}
+	if from == to || files.Gone() {
+		// Written again where a part of it is missing (all of it when both
+		// files are gone, at the chosen version), started and proven.
+		err := perSitePHPRewrite(ctx, write)
+		result := perSitePHPConfigResult(req.SiteID)
+		if err != nil {
+			if files.Gone() && perSitePHPErrorCode(err) == PerSitePHPHostCannot {
+				// This host cannot hold a site's own service at all: the
+				// Panel gives the site the shared form's pool (R3-0's way).
+				return perSitePHPGone(req.SiteID, "this server cannot hold the site's own PHP service: "+err.Error()), nil
+			}
+			result.Outcome, result.Reason, result.Detail = transport.SiteFileOutcomeFailed, perSitePHPErrorCode(err), boundedDetail(err.Error(), nil)
+			return result, nil
+		}
+		result.Outcome = transport.SiteFileOutcomeWritten
+		return result, nil
+	}
+	if !files.UnitFile || !files.ConfigFile {
+		return perSitePHPGone(req.SiteID, "a part of "+files.Unit+" is missing; choose PHP "+from+" again first, which writes it again"), nil
+	}
+	if code, why := perSitePHPHostRefusal(ctx, to); code != "" {
+		result := perSitePHPConfigResult(req.SiteID)
+		result.Outcome, result.Reason, result.Detail = transport.SiteFileOutcomeRefused, code, why
+		return result, nil
+	}
+	caps := perSitePHPCaps(ctx)
+	unit := services.PerSitePHPUnit(req.SiteID)
+	wasActive := nodeSiteActive(unit) == "active"
+	unlock := services.LockManagedConfigs()
+	defer unlock()
+
+	// 1. The configuration at the new version, checked by the new version's
+	// program as the site's account; nothing is reloaded yet (the running
+	// service keeps its own copy in memory). A configuration the switch
+	// leaves unchanged is checked by the new program all the same.
+	checkNew := func() error {
+		return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(to), services.PerSitePHPConfigPath(req.SiteID))
+	}
+	configResult, err := services.ApplyManagedSiteFile(
+		services.PerSitePHPConfigFileForSwitch(req, to, account.Home, account.GID), checkNew, nil)
+	if err != nil || !services.SiteFileApplied(configResult.Outcome) {
+		return configResult, err
+	}
+	if configResult.Outcome == transport.SiteFileOutcomeUnchanged {
+		if err := checkNew(); err != nil {
+			configResult.Outcome, configResult.Reason = transport.SiteFileOutcomeFailed, transport.SiteFileReasonConfigRefused
+			configResult.Restore = transport.SiteFileRestoreConfirmed
+			configResult.Detail = boundedDetail("PHP "+to+" refuses the site's configuration: "+err.Error(), nil)
+			return configResult, nil
+		}
+	}
+	// 2. The unit naming the new program (D-031: an owner's change kept).
+	unitText, err := services.RenderPerSitePHPUnit(perSitePHPServiceFor(write, account, caps))
+	if err == nil {
+		var unitResult transport.SiteFileResult
+		unitResult, err = applyPerSitePHPUnitFile(req.SiteID, unitText, transport.SiteFileTriggerChange)
+		if err == nil && !services.SiteFileApplied(unitResult.Outcome) {
+			err = errors.New(perSitePHPKeptDetail(unitResult, nil))
+		}
+	}
+	// 3. daemon-reload; the service restarts once on the new program (only
+	// when it ran: a stopped one stays stopped) and is proven to answer.
+	if err == nil {
+		err = perSitePHPTake(ctx, req.SiteID, unit, wasActive, perSitePHPServiceFor(write, account, caps), caps)
+	}
+	if err == nil {
+		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
+		return configResult, nil
+	}
+	// Put back: the previous version's files, daemon-reload, the service
+	// started again as it was, proven.
+	back := write
+	back.Version = from
+	backErr := perSitePHPPutBack(ctx, req, account, back, wasActive, caps)
+	configResult.Outcome, configResult.Reason = transport.SiteFileOutcomeFailed, transport.SiteFileReasonReloadFailed
+	configResult.Detail = boundedDetail("PHP "+to+": "+err.Error(), nil)
+	configResult.Restore = transport.SiteFileRestoreConfirmed
+	if backErr != nil {
+		configResult.Restore = transport.SiteFileRestoreUnconfirmed
+		return configResult, fmt.Errorf("switch the PHP service of site %d to PHP %s: %w; rollback incomplete: %v", req.SiteID, to, err, backErr)
+	}
+	return configResult, nil
+}
+
+// perSitePHPRewrite writes a site's own PHP service again at its version (a
+// seam: writePerSitePHPService).
+var perSitePHPRewrite = writePerSitePHPService
+
+// applyPerSitePHPUnitFile writes a site's own PHP service's unit (D-031).
+func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFileResult, error) {
+	unitFile := perSitePHPUnitFile(siteID)
+	result, err := services.ApplyManagedSiteFile(services.ManagedSiteFile{
+		Kind: perSitePHPUnitLedgerKind, Path: unitFile, HeaderPrefix: services.ManagedHeaderPrefixHash, Body: text,
+		Trigger: trigger, RecordedSHA256: readSandboxLedger()[unitFile].RenderSHA256, IncludeDir: unitFile + ".d",
+	}, nil, nil)
+	if err == nil && services.SiteFileApplied(result.Outcome) {
+		recordPerSitePHPLedger(unitFile, perSitePHPUnitLedgerKind, result.RenderSHA256)
+	}
+	return result, err
+}
+
+// perSitePHPTake makes systemd and the service take what was written:
+// daemon-reload, then (when it ran) one restart and the proof.
+func perSitePHPTake(ctx context.Context, siteID int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) error {
+	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
+		return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if !wasActive {
+		return nil
+	}
+	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
+		return fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
+	}
+	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
+		return fmt.Errorf("%s: %s", proof.Code, proof.Detail)
+	}
+	return perSitePHPAnswers(siteID)
+}
+
+// perSitePHPPutBack writes the previous version's configuration and unit
+// again and makes the service take them.
+func perSitePHPPutBack(ctx context.Context, req transport.SitePoolRequest, account serviceAppAccount, back perSitePHPRequest, wasActive bool, caps sitesandbox.Caps) error {
+	var errs []error
+	if result, err := services.ApplyManagedSiteFile(services.PerSitePHPConfigFileForSwitch(req, back.Version, account.Home, account.GID), nil, nil); err != nil {
+		errs = append(errs, err)
+	} else if !services.SiteFileApplied(result.Outcome) {
+		errs = append(errs, errors.New(perSitePHPKeptDetail(result, nil)))
+	}
+	service := perSitePHPServiceFor(back, account, caps)
+	if text, err := services.RenderPerSitePHPUnit(service); err != nil {
+		errs = append(errs, err)
+	} else if result, err := applyPerSitePHPUnitFile(req.SiteID, text, transport.SiteFileTriggerChange); err != nil {
+		errs = append(errs, err)
+	} else if !services.SiteFileApplied(result.Outcome) {
+		errs = append(errs, errors.New(perSitePHPKeptDetail(result, nil)))
+	}
+	if len(errs) == 0 {
+		errs = append(errs, perSitePHPTake(ctx, req.SiteID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps))
+	}
+	return errors.Join(errs...)
+}
+
+// perSitePHPConfigResult is the configuration's classification (a read).
+func perSitePHPConfigResult(siteID int) transport.SiteFileResult {
+	result, _, _ := services.InspectManagedSiteFile(services.ManagedSiteFile{
+		Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(siteID), HeaderPrefix: services.ManagedHeaderPrefixINI,
+	})
+	return result
+}
+
+// perSitePHPErrorCode is the code of a writer's error ("" for another).
+func perSitePHPErrorCode(err error) string {
+	var failed *perSitePHPError
+	if errors.As(err, &failed) {
+		return failed.Code
+	}
+	return PerSitePHPNotStarted
+}
