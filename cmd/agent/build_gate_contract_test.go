@@ -471,6 +471,14 @@ func protectedBuildGateOperations() []buildGateOperation {
 			},
 		},
 		{
+			name: "RemoveSitePHPServiceV1",
+			run: func(expected string) string {
+				var response transport.RemoveSitePHPServiceResponse
+				_ = agent.RemoveSitePHPServiceV1(&transport.RemoveSitePHPServiceRequest{ExpectedBuildCommit: expected}, &response)
+				return response.Error
+			},
+		},
+		{
 			name: "ApplySiteSettingsIncludeV1",
 			run: func(expected string) string {
 				var response transport.SiteSettingsIncludeResponse

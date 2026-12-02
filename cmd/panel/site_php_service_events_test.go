@@ -87,6 +87,9 @@ func TestThePHPPageNamesTheSitesOwnServiceToTheAdministratorOnly(t *testing.T) {
 		sitePHPServiceProblemReading = sitePHPServiceReading{}
 	})
 	startSitePHPServiceRead, sitePHPServiceReadNeedsAgent = func(run func()) { run() }, false
+	// A reading an earlier test of the package left (tried within the last
+	// minute, with other sites' states) would answer instead of this one.
+	sitePHPServiceProblemReading = sitePHPServiceReading{}
 	unit := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
 	active := "failed"
 	calls := 0
