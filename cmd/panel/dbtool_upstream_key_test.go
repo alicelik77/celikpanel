@@ -174,6 +174,40 @@ func TestDBToolsDoorLearnsTheKeyAndAReplacedOne(t *testing.T) {
 	}
 }
 
+// Third fix round, point 2: the door learned key A; the server stopped asking
+// (an answer without the mark: the keyed form was taken back); then it was
+// keyed again with key B, which the key file now holds. The next page load
+// is sent again with B and succeeds: the door forgot A when the server
+// stopped asking, so the refusal reads the file (before, A was handed out
+// once more without reading it and the person saw the "do not agree" page).
+func TestDBToolsDoorReadsTheKeyFileAgainAfterAReKeying(t *testing.T) {
+	tools, door, keyFile, _ := testDoorWithKey(t, testDoorKeyA)
+	writeTestKey(t, keyFile, testDoorKeyA)
+	if w := doorGet(door, "/dbtool/phpmyadmin/", nil); w.Code != http.StatusOK {
+		t.Fatalf("key A learned at the refusal: %d", w.Code)
+	}
+	tools.mu.Lock()
+	tools.want = ""
+	tools.mu.Unlock()
+	if w := doorGet(door, "/dbtool/phpmyadmin/", nil); w.Code != http.StatusOK {
+		t.Fatalf("the earlier form answers: %d", w.Code)
+	}
+	// Keyed again, with B; the clock has not moved (a second has not passed
+	// since the file was last read).
+	tools.mu.Lock()
+	tools.want, tools.seen = testDoorKeyB, nil
+	tools.mu.Unlock()
+	writeTestKey(t, keyFile, testDoorKeyB)
+	w := doorGet(door, "/dbtool/phpmyadmin/", nil)
+	if w.Code != http.StatusOK || w.Body.String() != "tool page" {
+		t.Fatalf("the page load after a re-keying is sent again with the new key and is not seen: %d", w.Code)
+	}
+	if len(tools.seen) != 2 || tools.seen[0].Get(dbToolsUpstreamKeyHeader) != "" || tools.seen[1].Get(dbToolsUpstreamKeyHeader) != testDoorKeyB {
+		t.Fatalf("one request without a key, then one with B (%d requests)", len(tools.seen))
+	}
+	assertNoDoorKey(t, w)
+}
+
 func TestDBToolsDoorRefusalIsItsOwnPage(t *testing.T) {
 	t.Run("a request with a body is not sent twice", func(t *testing.T) {
 		tools, door, keyFile, _ := testDoorWithKey(t, testDoorKeyA)

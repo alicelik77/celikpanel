@@ -243,12 +243,16 @@ func (k *dbToolsUpstreamKey) refused(sent string) string {
 
 // unmarked records that an answer to a request that carried sent came
 // without the keyed form's mark: the key is not sent again until the tools'
-// server asks for it with its refusal text.
+// server asks for it with its refusal text. The door also forgets the key it
+// held (third fix round, point 2): the server that asks next has been keyed
+// again, with a new key, so the next refusal reads the key file at once
+// instead of handing the old key out once more (which showed the "do not
+// agree" page once after every re-keying).
 func (k *dbToolsUpstreamKey) unmarked(sent string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if sent != "" && k.key == sent {
-		k.asked = false
+		k.asked, k.key, k.readAt = false, "", time.Time{}
 	}
 }
 
