@@ -61,9 +61,68 @@ var (
 	sitePHPServiceReadNeedsAgent = true
 )
 
+// sitePHPOwnServiceStopped says whether site siteID's own PHP service is not
+// running (for the site's PHP page). The last reading answers; when it says
+// "not running", the service is read again at once, so a page read just after
+// Apply started it again does not say it is stopped.
+func (p *Panel) sitePHPOwnServiceStopped(ctx context.Context, siteID int) bool {
+	find := func(states []transport.SitePHPServiceState) bool {
+		for _, state := range states {
+			if state.SiteID == siteID {
+				return state.Stopped()
+			}
+		}
+		return false
+	}
+	states, _, _ := p.sitePHPServiceStates(time.Now())
+	if !find(states) {
+		return false
+	}
+	readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	resp, err := sitePHPServicesCall(readCtx, p)
+	if err != nil || resp.Error != "" {
+		return true // the last reading stands
+	}
+	c := &sitePHPServiceProblemReading
+	c.mu.Lock()
+	c.read, c.states, c.at = true, resp.Services, time.Now()
+	c.mu.Unlock()
+	return find(resp.Services)
+}
+
+// markSiteDownByOwnPHP gives a site's "down" line the reason
+// "own_php_stopped" when the same site's own PHP service is not running: the
+// screen then names that cause and its fix instead of the general check of
+// the server's web server and PHP (R3a part 6).
+func markSiteDownByOwnPHP(problems []monitoringProblem) {
+	stopped := map[string]bool{}
+	for _, problem := range problems {
+		if problem.Kind == "site_php_stopped" {
+			stopped[problem.Subject] = true
+		}
+	}
+	for i := range problems {
+		if problems[i].Kind == "site_down" && stopped[problems[i].Subject] {
+			problems[i].Reason = "own_php_stopped"
+			problems[i].Action = monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(problems[i].Subject) + "?tab=php"}
+		}
+	}
+}
+
 // sitePHPServiceProblems is the Problems now lines of the sites' own PHP
 // services that do not run.
 func (p *Panel) sitePHPServiceProblems(ctx context.Context, now time.Time) []monitoringProblem {
+	states, at, read := p.sitePHPServiceStates(now)
+	if !read {
+		return nil
+	}
+	return p.sitePHPServiceProblemLines(ctx, states, at)
+}
+
+// sitePHPServiceStates is the last reading of the sites' own PHP services;
+// a reading starts in the background when the last one is a minute old.
+func (p *Panel) sitePHPServiceStates(now time.Time) ([]transport.SitePHPServiceState, time.Time, bool) {
 	c := &sitePHPServiceProblemReading
 	c.mu.Lock()
 	due := !c.refreshing && (c.triedAt.IsZero() || now.Sub(c.triedAt) >= sitePHPServiceReadFresh)
@@ -98,9 +157,11 @@ func (p *Panel) sitePHPServiceProblems(ctx context.Context, now time.Time) []mon
 	c.mu.Lock()
 	states, at, read := append([]transport.SitePHPServiceState(nil), c.states...), c.at, c.read
 	c.mu.Unlock()
-	if !read {
-		return nil
-	}
+	return states, at, read
+}
+
+// sitePHPServiceProblemLines turns a reading into the lines.
+func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
 	for _, state := range states {
 		if state.Stopped() {

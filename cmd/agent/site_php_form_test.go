@@ -124,8 +124,9 @@ func TestTheOwnPHPServiceReadCannotBeSteeredToAnotherSite(t *testing.T) {
 }
 
 func TestRestartNeedsCountsASiteOwnPHPServiceAsPHP(t *testing.T) {
+	// R3a part 6: one site's PHP ("php_site"), not every PHP site of a version.
 	item := restartNeedsService("celikphp-12.service", []string{"/usr/lib/x.so"})
-	if item.Interruption != "php" {
+	if item.Interruption != "php_site" {
 		t.Fatalf("interruption = %q", item.Interruption)
 	}
 	if got := restartInterruption("celikphp-x.service", nil); got != "other" {

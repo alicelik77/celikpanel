@@ -246,14 +246,48 @@ func TestAPerSitePHPSiteIsReadFromItsOwnService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The site configuration page: the own configuration, no action offered.
+	// The site configuration page: the own configuration; an owner's line in
+	// it is offered keep, take and merge (R3a part 6: each true: take writes
+	// CelikPanel's text, checked and reloaded in that site's service alone).
 	view, file, err := panel.inspectOtherSiteFile(context.Background(), site, transport.SiteFileKindPHPPool, false)
 	if err != nil || file == nil {
 		t.Fatalf("inspect: %v", err)
 	}
 	if len(agent.inspected) != 1 || agent.inspected[0].PHPForm != transport.SitePHPFormPerSite ||
-		view.Path != fmt.Sprintf("/etc/celikpanel-php/%d.conf", siteID) || len(view.Actions) != 0 {
+		view.Path != fmt.Sprintf("/etc/celikpanel-php/%d.conf", siteID) || strings.Join(view.Actions, " ") != "keep take merge" || !view.ownPHP {
 		t.Fatalf("inspect sent %#v; view %+v", agent.inspected, view)
+	}
+	// Without the service's unit file the Agent refuses every write but the
+	// version choice: nothing that writes is offered (the PHP page's Apply
+	// sets the service up again).
+	agent.unitGone = true
+	if view, _, err = panel.inspectOtherSiteFile(context.Background(), site, transport.SiteFileKindPHPPool, false); err != nil || strings.Join(view.Actions, " ") != "keep merge" {
+		t.Fatalf("without the unit file: %v %q", err, view.Actions)
+	}
+	// An action that is not offered is refused before anything is sent: a
+	// "take" posted anyway writes nothing.
+	agent.ownWrites = nil
+	take := httptest.NewRecorder()
+	takeRequest := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/site-config/take", domainID), nil)
+	takeRequest = takeRequest.WithContext(context.WithValue(takeRequest.Context(), callerKey, &Caller{ID: 1, Role: roleAdmin, AccountType: core.AccountTypeAccount}))
+	panel.handleOtherSiteFileAction(take, takeRequest, domainID, "take", siteConfigActionRequest{
+		Kind: transport.SiteFileKindPHPPool, FileSHA256: strings.Repeat("a", 64), RenderSHA256: strings.Repeat("b", 64)})
+	if take.Code != http.StatusConflict || !strings.Contains(take.Body.String(), errCodeSiteConfigNotApplicable) || len(agent.ownWrites) != 0 {
+		t.Fatalf("take without the unit file: %d %s, writes %#v", take.Code, take.Body.String(), agent.ownWrites)
+	}
+	agent.unitGone = false
+	for _, offered := range [][]string{{"recreate"}, {"keep", "take", "merge", "recheck"}, {"apply"}} {
+		for _, unitThere := range []bool{true, false} {
+			got := sitePHPOwnConfigActions(offered, &transport.SitePHPServiceFiles{UnitFile: unitThere})
+			for _, action := range got {
+				if !unitThere && (action == "take" || action == "recreate" || action == "apply") {
+					t.Fatalf("%q offered without the unit file", action)
+				}
+			}
+			if unitThere && len(got) != len(offered) {
+				t.Fatalf("%v became %v", offered, got)
+			}
+		}
 	}
 
 	// The pool page reads the site's own service's pool section.

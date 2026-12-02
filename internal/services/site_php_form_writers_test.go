@@ -160,7 +160,7 @@ var perSiteReferences = map[string]string{
 	"cmd/panel/security_emergency_run.go:emergencyLockText":    "names per-site units apart in the lock's result line",
 	"cmd/panel/site_config_files.go:sitePoolRequest":           "sends the form the record names (reads and refusals)",
 	"cmd/panel/site_config_files.go:applySitePool":             "refuses a write whose form is not the record's; sends a per-site site's write with its slice",
-	"cmd/panel/site_config_files.go:inspectOtherSiteFile":      "offers only Check again for a per-site site",
+	"cmd/panel/site_config_files.go:inspectOtherSiteFile":      "offers a per-site site's file only the actions that are true for it (sitePHPOwnConfigActions)",
 	"cmd/panel/site_php_form.go:sitePHPOwnServiceAdminWords":   "names the unit and the commands that show it in an administrator's refusal",
 	"cmd/panel/site_php_form.go:sitePHPPlace":                  "the Panel's place reader",
 	"cmd/panel/site_php_form.go:sitePHPWireForm":               "the wire form of a place",
@@ -175,7 +175,10 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_service_state.go:perSitePHPServiceUnits":             "lists the per-site units' files (read)",
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "reads the per-site units' states (intendedWriters: systemctl show)",
 	"cmd/panel/security_emergency_run.go:emergencySiteOwnPHPBefore":          "reads the lock's before-image of a site's own service for the move",
-	"cmd/panel/site_php_service_problems.go:sitePHPServiceProblems":          "compares a site's record with its own socket for the Problems line (read)",
+	"cmd/panel/site_php_service_problems.go:sitePHPServiceProblemLines":      "compares a site's record with its own socket for the Problems line (read)",
+	// R3a part 6: the site's PHP page names the site's own service (its unit
+	// to the administrator only) and says when it does not run.
+	"cmd/panel/domain_php_handlers.go:withOwnService": "names the site's own service on its PHP page (read; the unit to the administrator only)",
 	// R3a (B): a site's type changed to PHP gets its own PHP service through
 	// the Agent's writer (the version choice of such a site), and its record
 	// the socket once that service answers; a change away removes it

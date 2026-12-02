@@ -18,8 +18,12 @@ export const enSitePHPServiceScreens = {
     'php.ownStopped': 'This site’s own PHP service is not running, so its PHP pages answer with an error. Press Apply beside its PHP version: CelikPanel starts that service again and checks that it answers.',
     'php.reloadWarningOwn': 'Changing the version restarts this site’s own PHP service once; its pages may answer with an error for a moment. No other site is touched.',
     'pnow.site_php_stopped.title': 'The PHP of {domain} is not running',
-    'pnow.site_php_stopped.body': '{domain} runs its PHP in a service of its own, {other}, and that service has stopped, so the site’s PHP pages answer with an error. The administrator opens the site’s PHP settings and presses Apply beside its PHP version: CelikPanel starts the service again and checks that it answers, and this line goes away. If it stops again, systemctl status {other} and journalctl -u {other} on the server say why.',
+    'pnow.site_php_stopped.body': '{domain} runs its PHP in a service of its own, {other}, and that service has stopped, so the site’s PHP pages answer with an error. The administrator opens the site’s PHP settings and presses Apply beside its PHP version: CelikPanel starts the service again and checks that it answers, and this line goes away. If it stops again, sudo systemctl status {other} and sudo journalctl -u {other} on the server say why.',
     'pnow.site_php_stopped.action': 'Open its PHP settings',
+    // The site's "down" line when the cause is that service (R3a part 6).
+    'pnow.site_down.body_own_php': 'The site answers with an error because its own PHP service is not running (the line about its PHP here). The administrator opens the site’s PHP settings and presses Apply beside its PHP version: CelikPanel starts the service again, and this line goes away at the next good check.',
+    // The Restarts card: a site's own PHP service serves that one site.
+    'life.restarts.interruption.php_site': 'Restarting it interrupts this one site’s PHP for about a second; no other site is touched.',
     'emg.effect.sitePHPDisabled': 'The sites’ own PHP services named here were stopped and do not start when the server restarts. They are not locked like the shared PHP service: the server’s owner can still start one by hand. Re-enabling this version starts again those that ran before.',
 } as const;
 

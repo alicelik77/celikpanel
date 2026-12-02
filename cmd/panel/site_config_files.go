@@ -477,22 +477,39 @@ func (p *Panel) inspectOtherSiteFile(ctx context.Context, site siteFileSite, kin
 	}
 	file := response.File
 	view = fileView(view, file, response.Diff, response.DiffTruncated)
-	if ownPHP {
-		// R3-0: the site's own PHP service's configuration is shown as it
-		// is; this release offers no action that writes it (keep, take,
-		// merge, recreate), only reading it again.
-		actions := []string{}
-		for _, action := range view.Actions {
-			if action == siteConfigActionRecheck {
-				actions = append(actions, action)
-			}
-		}
-		view.Actions = actions
-	}
 	if observe {
 		p.observeOtherSiteFile(ctx, site, view, file)
 	}
-	return p.siteConfigViewFor(ctx, site.SiteID, view), &file, nil
+	view = p.siteConfigViewFor(ctx, site.SiteID, view)
+	if ownPHP {
+		view.Actions = sitePHPOwnConfigActions(view.Actions, response.PHPService)
+		view.ownPHP = true
+	}
+	return view, &file, nil
+}
+
+// sitePHPOwnConfigActions are the configuration page's actions on a site's
+// own PHP service's configuration (R3a part 6), each one true: keep (a
+// record), merge (the owner's own edit) and check again always; take, apply
+// and recreate (CelikPanel's text written, checked by the site's own PHP-FPM
+// program and taken by a reload of that site's service alone) only while the
+// service's unit file is there - without it the Agent refuses every write
+// but the version choice, so the way on is "Apply" on the site's PHP page,
+// which sets the whole service up again.
+func sitePHPOwnConfigActions(actions []string, service *transport.SitePHPServiceFiles) []string {
+	unitThere := service != nil && service.UnitFile
+	kept := []string{}
+	for _, action := range actions {
+		switch action {
+		case "keep", "merge", siteConfigActionRecheck:
+			kept = append(kept, action)
+		case "take", "recreate", siteConfigActionApply:
+			if unitThere {
+				kept = append(kept, action)
+			}
+		}
+	}
+	return kept
 }
 
 // observeOtherSiteFile records the page's read of a pool or unit when the row
@@ -654,6 +671,12 @@ func (p *Panel) handleOtherSiteFileAction(w http.ResponseWriter, r *http.Request
 	}
 	if err != nil {
 		writeSiteConfigNotRead(w, site.Domain, err)
+		return
+	}
+	if view.ownPHP && !containsString(view.Actions, action) {
+		// R3a part 6: a site's own PHP service's file takes only the actions
+		// offered for it (sitePHPOwnConfigActions).
+		writeCodedError(w, http.StatusConflict, errCodeSiteConfigNotApplicable, siteConfigNotApplicableMessage, "")
 		return
 	}
 	switch action {

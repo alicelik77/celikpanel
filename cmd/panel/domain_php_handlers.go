@@ -29,6 +29,24 @@ type DomainPHPSettingsResponse struct {
 	// own; the version it already has can be chosen again (which sets that
 	// service up again where a part of it is missing). No name of it.
 	OwnService bool `json:"own_service,omitempty"`
+	// R3a part 6: OwnServiceStopped - the last reading has that service not
+	// running (the page shows it with its fix, Apply); OwnServiceUnit - its
+	// name, for an administrator only (a customer never sees a unit name).
+	OwnServiceStopped bool   `json:"own_service_stopped,omitempty"`
+	OwnServiceUnit    string `json:"own_service_unit,omitempty"`
+}
+
+// withOwnService fills the PHP page's lines of a site's own PHP service.
+func (p *Panel) withOwnService(r *http.Request, response DomainPHPSettingsResponse, place services.SitePHPPlace, siteID int) DomainPHPSettingsResponse {
+	if !place.PerSite() {
+		return response
+	}
+	response.OwnService = true
+	response.OwnServiceStopped = p.sitePHPOwnServiceStopped(r.Context(), siteID)
+	if callerIsAdministrator(r) {
+		response.OwnServiceUnit = strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
+	}
+	return response
 }
 
 // UpdateDomainPHPRequest represents a request to update domain PHP settings
@@ -170,26 +188,24 @@ func (p *Panel) handleDomainPHPSettings(w http.ResponseWriter, r *http.Request) 
 			// o PHP sürümündeki tüm siteleri düşürebilirdi. Bunun yerine havuz
 			// yok diye bildirilir; havuz oluşturmak sayfa yüklemenin değil, site
 			// oluşturma yolunun işidir.
-			json.NewEncoder(w).Encode(DomainPHPSettingsResponse{
+			json.NewEncoder(w).Encode(p.withOwnService(r, DomainPHPSettingsResponse{
 				DomainID:          domainID,
 				DomainName:        domain.Name,
 				PHPVersion:        phpVersion,
 				AvailableVersions: availableVersions,
 				PoolName:          poolName,
-				OwnService:        place.PerSite(),
-			})
+			}, place, siteID))
 			return
 		}
 
-		json.NewEncoder(w).Encode(DomainPHPSettingsResponse{
+		json.NewEncoder(w).Encode(p.withOwnService(r, DomainPHPSettingsResponse{
 			DomainID:          domainID,
 			DomainName:        domain.Name,
 			PHPVersion:        phpVersion,
 			AvailableVersions: availableVersions,
 			PoolName:          poolName,
 			PoolConfig:        &poolConfig,
-			OwnService:        place.PerSite(),
-		})
+		}, place, siteID))
 		return
 	}
 

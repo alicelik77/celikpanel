@@ -279,6 +279,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // Second review (N3): the panel's own record of the moves cannot be read.
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
     // Slice B1 fix round (point 4): 1924 not let in, and the panel did not open it by itself.
+    // R3a part 6: the site is down because its own PHP service is not running (its own line names the service).
+    if (problem.kind === 'site_down' && problem.reason === 'own_php_stopped') return 'pnow.site_down.body_own_php' as TranslationKey;
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;

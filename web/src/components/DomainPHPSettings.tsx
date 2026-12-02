@@ -51,6 +51,10 @@ interface PHPSettings {
     availableVersions: string[];
     /** R3a: the site's PHP runs in a service of its own; its version can be applied again. */
     ownService: boolean;
+    /** R3a part 6: that service is not running now (its fix: Apply). */
+    ownServiceStopped: boolean;
+    /** R3a part 6: its name, sent to an administrator only. */
+    ownServiceUnit: string;
 }
 
 const poolFields: (keyof PoolConfig)[] = ['pm', 'pm_max_children', 'pm_start_servers', 'pm_min_spare_servers', 'pm_max_spare_servers', 'user', 'group'];
@@ -100,6 +104,8 @@ function decodePHPSettings(raw: unknown): PHPSettings {
         pool_config: (pool as PoolConfig | null | undefined) ?? null,
         availableVersions: parseAvailablePHPVersions(body.available_versions),
         ownService: body.own_service === true,
+        ownServiceStopped: body.own_service === true && body.own_service_stopped === true,
+        ownServiceUnit: typeof body.own_service_unit === 'string' && /^celikphp-[0-9]+$/.test(body.own_service_unit) ? body.own_service_unit : '',
     };
 }
 
@@ -293,7 +299,13 @@ export function DomainPHPSettings({
                 return (
                     <div>
                         <ResultUnknown answer={answer} className="mb-4" />
-                        <FormSection title={t('php.version')} description={pending ? t('php.reloadWarning') : undefined}>
+                        <FormSection title={t('php.version')} description={pending ? t(shown.value.ownService ? 'php.reloadWarningOwn' : 'php.reloadWarning') : undefined}>
+                            {/* R3a part 6: a site whose PHP runs in a service of its own; the
+                                problem and its fix (Apply, beside it) together; the service's
+                                name and commands for an administrator only. */}
+                            {shown.value.ownServiceStopped && (
+                                <p role="alert" className="mb-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" data-own-php-stopped="">{t('php.ownStopped')}</p>
+                            )}
                             <div className="flex gap-2">
                                 <select
                                     value={selectedVersion}
@@ -321,6 +333,16 @@ export function DomainPHPSettings({
                                     {saving ? t('php.applying') : t('php.apply')}
                                 </Button>
                             </div>
+                            {shown.value.ownService && (
+                                <p className="mt-2 text-xs text-fg-muted" data-own-php="">
+                                    {t('php.own')}
+                                    {shown.value.ownServiceUnit && <>{' '}{t('php.ownAdmin', {
+                                        unit: shown.value.ownServiceUnit,
+                                        status: `sudo systemctl status ${shown.value.ownServiceUnit}`,
+                                        journal: `sudo journalctl -u ${shown.value.ownServiceUnit}`,
+                                    })}</>}
+                                </p>
+                            )}
                             <SupportLine table={support} component="php" version={selectedVersion} />
                             {offered && (
                                 <OfferedVersionNote component="php" version={currentVersion} offered={isOffered(offered, 'php', currentVersion)} restricted={offered.restricted} />

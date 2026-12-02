@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/rpc"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -70,6 +74,52 @@ func TestACreatedSiteWithItsOwnPHPServiceCountsAsAUserOfItsVersion(t *testing.T)
 	}
 }
 
+// R3a part 6: the site's PHP page says that the site's PHP runs in a service
+// of its own; the service's name (and so the commands that show it) goes to an
+// administrator only; "not running" is shown when the last reading says so
+// and a read at once confirms it, so a page read just after Apply started it
+// again does not say it is stopped.
+func TestThePHPPageNamesTheSitesOwnServiceToTheAdministratorOnly(t *testing.T) {
+	panel, _, siteID, _ := perSitePHPFixture(t)
+	oldStart, oldCall, oldNeeds := startSitePHPServiceRead, sitePHPServicesCall, sitePHPServiceReadNeedsAgent
+	t.Cleanup(func() {
+		startSitePHPServiceRead, sitePHPServicesCall, sitePHPServiceReadNeedsAgent = oldStart, oldCall, oldNeeds
+		sitePHPServiceProblemReading = sitePHPServiceReading{}
+	})
+	startSitePHPServiceRead, sitePHPServiceReadNeedsAgent = func(run func()) { run() }, false
+	unit := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
+	active := "failed"
+	calls := 0
+	sitePHPServicesCall = func(context.Context, *Panel) (transport.SitePHPServicesResponse, error) {
+		calls++
+		return transport.SitePHPServicesResponse{Services: []transport.SitePHPServiceState{{SiteID: siteID, Unit: unit, ActiveState: active, UnitFileState: "enabled"}}}, nil
+	}
+	place, err := services.SitePHPPlaceOf(siteID, "8.2", services.PerSitePHPSocketPath(siteID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := func(role string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/domains/1/php", nil)
+		return r.WithContext(context.WithValue(r.Context(), callerKey, &Caller{ID: 1, Role: role, AccountType: core.AccountTypeAccount}))
+	}
+	admin := panel.withOwnService(as(roleAdmin), DomainPHPSettingsResponse{}, place, siteID)
+	if !admin.OwnService || !admin.OwnServiceStopped || admin.OwnServiceUnit != unit {
+		t.Fatalf("administrator's page %+v", admin)
+	}
+	customer := panel.withOwnService(as(roleCustomer), DomainPHPSettingsResponse{}, place, siteID)
+	if !customer.OwnService || !customer.OwnServiceStopped || customer.OwnServiceUnit != "" {
+		t.Fatalf("customer's page %+v: a customer never sees a unit name", customer)
+	}
+	active = "active" // Apply started it again; the last reading still says failed
+	if page := panel.withOwnService(as(roleAdmin), DomainPHPSettingsResponse{}, place, siteID); page.OwnServiceStopped {
+		t.Fatalf("the page says stopped after the service runs again (%d reads)", calls)
+	}
+	shared, _ := services.SitePHPPlaceOf(siteID, "8.2", "/run/php/php8.2-fpm-site1.sock")
+	if page := panel.withOwnService(as(roleAdmin), DomainPHPSettingsResponse{}, shared, siteID); page.OwnService || page.OwnServiceUnit != "" {
+		t.Fatalf("a shared-form site's page %+v", page)
+	}
+}
+
 // A site's own PHP service that does not run is one Problems now line, for
 // the administrator, with the site's PHP settings as the action; one the
 // emergency or its owner stopped and disabled is not, nor a unit of a site
@@ -104,7 +154,7 @@ func TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine(t *testing.T) {
 	if _, ok := problemKindOrder[p.Kind]; !ok {
 		t.Fatal("the kind has no place in the list's order")
 	}
-	if en, tr := alertLine(pendingAlertMail{kind: p.Kind, subject: p.Subject, name: p.Name}); !strings.Contains(en, "journalctl -u "+unit) || !strings.Contains(tr, "systemctl status "+unit) {
+	if en, tr := alertLine(pendingAlertMail{kind: p.Kind, subject: p.Subject, name: p.Name}); !strings.Contains(en, "sudo journalctl -u "+unit) || !strings.Contains(tr, "sudo systemctl status "+unit) {
 		t.Fatalf("alert words %q / %q", en, tr)
 	}
 	if got := read(transport.SitePHPServiceState{SiteID: siteID, Unit: unit, ActiveState: "inactive", UnitFileState: "enabled"}); len(got) != 1 {
@@ -124,5 +174,32 @@ func TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine(t *testing.T) {
 	}
 	if got := read(transport.SitePHPServiceState{SiteID: siteID, Unit: unit, ActiveState: "failed", UnitFileState: "enabled"}); len(got) != 0 {
 		t.Fatalf("a site in the shared form got the line: %+v", got)
+	}
+}
+
+// R3a part 6: the "site down" line of a site whose own PHP service does not
+// run names that cause and opens the site's PHP settings, instead of sending
+// the administrator to the server's web server and shared PHP; another site's
+// "down" line is left as it was.
+func TestASiteDownBecauseItsOwnPHPStoppedSaysSo(t *testing.T) {
+	general := monitoringProblemAction{Kind: "open", To: "/monitoring"}
+	problems := []monitoringProblem{
+		{Key: "site:a", Kind: "site_down", Subject: "a.example.test", Reason: "http_502", Action: general},
+		{Key: "site:b", Kind: "site_down", Subject: "b.example.test", Reason: "http_502", Action: general},
+		{Key: "site_php:1", Kind: "site_php_stopped", Subject: "a.example.test", Name: "celikphp-1"},
+	}
+	markSiteDownByOwnPHP(problems)
+	if problems[0].Reason != "own_php_stopped" || problems[0].Action.To != "/domains/a.example.test?tab=php" {
+		t.Fatalf("the down line of the site whose own PHP stopped: %+v", problems[0])
+	}
+	if problems[1].Reason != "http_502" || problems[1].Action != general {
+		t.Fatalf("another site's down line changed: %+v", problems[1])
+	}
+	source, err := os.ReadFile("monitoring_problems.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), "markSiteDownByOwnPHP(") {
+		t.Fatal("the Problems now list does not mark a site down by its own PHP")
 	}
 }

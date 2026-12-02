@@ -57,3 +57,31 @@ test('everyone\'s words on the PHP page name no unit, file or command; the admin
     for (const value of ['{unit}', '{status}', '{journal}']) assert.ok(words['php.ownAdmin'].includes(value), value);
   }
 });
+
+test('the PHP page shows the own-service lines from the server\'s answer only, the unit only when the server gave it', () => {
+  const page = read('../src/components/DomainPHPSettings.tsx');
+  // The unit is taken only in its own shape; the server gives it to an administrator only.
+  assert.ok(page.includes("/^celikphp-[0-9]+$/.test(body.own_service_unit)"));
+  assert.ok(page.includes("ownServiceStopped: body.own_service === true && body.own_service_stopped === true"));
+  // "Not running" is the problem and its fix together, beside the version's Apply.
+  assert.match(page, /\{shown\.value\.ownServiceStopped && \(\s*<p role="alert"[^>]*data-own-php-stopped="">\{t\('php\.ownStopped'\)\}<\/p>/);
+  assert.match(page, /\{shown\.value\.ownService && \(\s*<p [^>]*data-own-php="">/);
+  assert.match(page, /\{shown\.value\.ownServiceUnit && <>\{' '\}\{t\('php\.ownAdmin'/);
+  // Both commands need root on the server: they are shown with sudo.
+  assert.ok(page.includes('status: `sudo systemctl status ${shown.value.ownServiceUnit}`') && page.includes('journal: `sudo journalctl -u ${shown.value.ownServiceUnit}`'));
+  assert.ok(page.includes("t(shown.value.ownService ? 'php.reloadWarningOwn' : 'php.reloadWarning')"));
+});
+
+test('a site down because its own PHP stopped names that cause; the Restarts card says one site\'s PHP', () => {
+  const problems = read('../src/components/ProblemsNow.tsx');
+  assert.ok(problems.includes("problem.kind === 'site_down' && problem.reason === 'own_php_stopped') return 'pnow.site_down.body_own_php'"));
+  const restarts = read('../src/components/RestartsCard.tsx');
+  assert.match(restarts, /const INTERRUPTIONS = new Set\(\[[^\]]*'php_site'/);
+  assert.match(enSitePHPServiceScreens['life.restarts.interruption.php_site'], /this one site’s PHP/);
+  assert.match(trSitePHPServiceScreens['life.restarts.interruption.php_site'], /yalnız bu sitenin PHP’sini/);
+  for (const words of both) {
+    for (const key of ['pnow.site_down.body_own_php', 'life.restarts.interruption.php_site']) {
+      assert.ok(!/\{|celikphp|systemctl|journalctl/.test(words[key]), `${key}: ${words[key]}`);
+    }
+  }
+});

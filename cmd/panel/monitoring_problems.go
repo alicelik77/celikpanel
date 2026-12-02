@@ -323,6 +323,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// R3a part 5: sites' own PHP services that do not run
 	// (site_php_service_problems.go).
 	add(p.sitePHPServiceProblems(ctx, now), nil)
+	markSiteDownByOwnPHP(report.Problems)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {
