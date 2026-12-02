@@ -38,6 +38,9 @@ import (
 //   - sitesandbox.ReachOwnerFile: the server owner's file, created once with
 //     comments, never written again.
 //   - sitesandbox.ReachUnit: the boot unit (enabled when it is written).
+//   - sitesandbox.ReachGuardTimer: the table's own guard (decision D-2),
+//     which restarts the boot unit within 30 seconds when the table is gone
+//     while the unit is enabled; the SMTP guard has no part in it.
 //
 // Loading: the base file by itself first (nft -f, one transaction), then the
 // owner's file as a second step; a failure of the second step keeps the base
@@ -92,7 +95,10 @@ var (
 // only in labs, has none of them: they read as absent - false, nil - with no
 // migration; its "installed" record then counts as an installation whose
 // unit CelikPanel has not enabled yet, which the next step finishes):
-// enabled_once (review L-S1) and last_refused (review L-S7).
+// enabled_once (review L-S1) and last_refused (review L-S7); and
+// guard_enabled_once (decision D-2): a record of an earlier build of this
+// branch reads it as absent, so the next step puts the guard in place and
+// starts its timer once - unless the owner turned the table off.
 type reachModel struct {
 	// Installed: the step put the table on this server (until then a start
 	// path only records its entry and adds it to a table that is loaded).
@@ -101,9 +107,15 @@ type reachModel struct {
 	// "systemctl enable" succeeded). Before that a disabled or missing unit
 	// is an unfinished installation the next step finishes; after it, it is
 	// the server owner's "off" (review L-S1, L-S2).
-	EnabledOnce   bool             `json:"enabled_once,omitempty"`
-	Sites         []reachModelSite `json:"sites"`
-	DatabasePorts []int            `json:"database_ports"`
+	EnabledOnce bool `json:"enabled_once,omitempty"`
+	// GuardEnabledOnce: CelikPanel put the table's own guard in place and
+	// enabled and started its timer once (decision D-2; written only after
+	// that succeeded). After it, a guard file the owner removed is not made
+	// again and a timer the owner disabled is not enabled again, except by
+	// the administrator's "Turn on again".
+	GuardEnabledOnce bool             `json:"guard_enabled_once,omitempty"`
+	Sites            []reachModelSite `json:"sites"`
+	DatabasePorts    []int            `json:"database_ports"`
 	// LastRefused is the last program start refused because its entry could
 	// not be written (review L-S7); it goes when a later write for that site
 	// succeeds.
@@ -535,28 +547,63 @@ func reachEnsureOwnerFile() error {
 // and, until CelikPanel enabled it once, enables it; model.EnabledOnce is
 // set only after "systemctl enable" succeeded (review L-S1). It is called
 // only when the owner has not turned the table off (reachOffReason).
+//
+// The table's own guard (decision D-2) is written beside it - its fixed
+// script, its oneshot unit and its timer, D-031 managed files like the unit
+// (a file the owner changed is kept and used as it is) - and its timer is
+// enabled and started once (model.GuardEnabledOnce, set only after that
+// succeeded). After that a guard file the owner removed is not made again
+// and a timer the owner disabled stays disabled; the administrator's "Turn
+// on again" clears both marks.
 func reachEnsureUnit(model *reachModel) error {
 	f, err := reachUnitFile("")
 	if err != nil {
 		return err
 	}
-	path := f.Path
-	f.RecordedSHA256 = readSandboxLedger()[path].RenderSHA256
-	result, err := services.ApplyManagedSiteFile(f, nil, nil)
+	guard, err := reachGuardFiles()
 	if err != nil {
-		return fmt.Errorf("%s: %v", path, err)
+		return err
 	}
-	switch result.Outcome {
-	case transport.SiteFileOutcomeWritten, transport.SiteFileOutcomeRecreated, transport.SiteFileOutcomeTaken:
-		if err := setSandboxLedgerEntry(path, f.Kind, result.RenderSHA256); err != nil {
-			log.Printf("site reach: record the unit: %v", err)
+	reload := false
+	files := []services.ManagedSiteFile{f}
+	for _, g := range guard {
+		if model.GuardEnabledOnce {
+			if _, err := os.Lstat(g.Path); errors.Is(err, os.ErrNotExist) {
+				log.Printf("site reach: %s was removed on this server after CelikPanel put the guard in place; it is not made again (Turn on again does)", g.Path)
+				continue
+			}
 		}
+		files = append(files, g.managed(""))
+	}
+	for _, file := range files {
+		path := file.Path
+		file.RecordedSHA256 = readSandboxLedger()[path].RenderSHA256
+		result, err := services.ApplyManagedSiteFile(file, nil, nil)
+		if err != nil {
+			return fmt.Errorf("%s: %v", path, err)
+		}
+		switch result.Outcome {
+		case transport.SiteFileOutcomeWritten, transport.SiteFileOutcomeRecreated, transport.SiteFileOutcomeTaken:
+			if err := setSandboxLedgerEntry(path, file.Kind, result.RenderSHA256); err != nil {
+				log.Printf("site reach: record %s: %v", path, err)
+			}
+			reload = reload || strings.HasSuffix(path, ".service") || strings.HasSuffix(path, ".timer")
+		case transport.SiteFileOutcomeUnchanged:
+			if readSandboxLedger()[path].RenderSHA256 != result.RenderSHA256 {
+				if err := setSandboxLedgerEntry(path, file.Kind, result.RenderSHA256); err != nil {
+					log.Printf("site reach: record %s: %v", path, err)
+				}
+			}
+		case transport.SiteFileOutcomeKept:
+			log.Printf("site reach: %s was changed on this server and is kept (%s); CelikPanel's text is in %s", path, result.State, result.PendingPath)
+		default:
+			return fmt.Errorf("%s could not be written (%s %s): %s", path, result.Outcome, result.Reason, result.Detail)
+		}
+	}
+	if reload {
 		if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 			return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 		}
-	case transport.SiteFileOutcomeUnchanged, transport.SiteFileOutcomeKept:
-	default:
-		return fmt.Errorf("%s could not be written (%s %s): %s", path, result.Outcome, result.Reason, result.Detail)
 	}
 	if !model.EnabledOnce {
 		if out, err := appUnitSystemctl(systemctlArgs("enable", sitesandbox.ReachUnit)...); err != nil {
@@ -564,7 +611,27 @@ func reachEnsureUnit(model *reachModel) error {
 		}
 		model.EnabledOnce = true
 	}
+	if !model.GuardEnabledOnce {
+		if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", sitesandbox.ReachGuardTimer)...); err != nil {
+			return fmt.Errorf("systemctl enable --now %s: %v: %s", sitesandbox.ReachGuardTimer, err, strings.TrimSpace(string(out)))
+		}
+		model.GuardEnabledOnce = true
+	}
 	return nil
+}
+
+// reachGuardFiles are the table's own guard (decision D-2): its fixed
+// script beside CelikPanel's file, its oneshot unit and its timer.
+func reachGuardFiles() ([]sandboxNativeFile, error) {
+	dir, err := sandboxUnitDir()
+	if err != nil {
+		return nil, err
+	}
+	return []sandboxNativeFile{
+		{Kind: "sandbox_reach_guard", Path: filepath.Join(sandboxEgressDir, filepath.Base(sitesandbox.ReachGuardScript)), Body: sitesandbox.ReachGuardScriptText()},
+		{Kind: "sandbox_reach_guard_unit", Path: filepath.Join(dir, sitesandbox.ReachGuardUnit), Body: sitesandbox.ReachGuardServiceText()},
+		{Kind: "sandbox_reach_guard_timer", Path: filepath.Join(dir, sitesandbox.ReachGuardTimer), Body: sitesandbox.ReachGuardTimerText()},
+	}, nil
 }
 
 // reachUnitPresent: the boot unit's file is on this server (a test reads
@@ -1060,7 +1127,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		return state
 	}
 	listeners := reachListeners()
-	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, LastRefused: previous.LastRefused}
+	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, GuardEnabledOnce: previous.GuardEnabledOnce, LastRefused: previous.LastRefused}
 	unresolved := map[string]bool{}
 	for _, site := range req.Sites {
 		member, err := reachLookupName(services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain))))
@@ -1132,9 +1199,10 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	loaded, loadedErr := reachLoaded()
 	off := reachOffReason(model)
 	if req.TurnOn {
-		// The administrator's press is the owner's will: the unit is
-		// written and enabled again, the owner's file made if it is gone.
-		off, model.EnabledOnce = "", false
+		// The administrator's press is the owner's will: the unit and the
+		// guard are written and enabled again, the owner's file made if it
+		// is gone.
+		off, model.EnabledOnce, model.GuardEnabledOnce = "", false, false
 	}
 	if !model.Installed && !req.Install && !req.TurnOn {
 		if err := saveReachModel(model); err != nil {

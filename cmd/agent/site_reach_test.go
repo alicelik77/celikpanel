@@ -237,11 +237,88 @@ func TestReachSyncInstallsBaseThenOwner(t *testing.T) {
 		t.Fatal("the unit is enabled for boot only; the table was loaded directly")
 	}
 	model, err := loadReachModel()
-	if err != nil || !model.Installed || !model.EnabledOnce || len(model.Sites) != 3 {
+	if err != nil || !model.Installed || !model.EnabledOnce || !model.GuardEnabledOnce || len(model.Sites) != 3 {
 		t.Fatalf("record: %+v %v", model, err)
 	}
 	if !h.loadedOwn["1013 . 21001"] || !h.loadedUIDs["1014"] {
 		t.Fatalf("loaded: %v %v", h.loadedUIDs, h.loadedOwn)
+	}
+	// The table's own guard (decision D-2): its script, unit and timer are
+	// written and the timer is enabled and started, after the units' reload.
+	for path, body := range h.guardFiles() {
+		raw, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(raw), body) {
+			t.Fatalf("the guard's %s: %v\n%s", path, err, raw)
+		}
+	}
+	reload, timer := h.has("systemctl daemon-reload"), h.has("systemctl enable --now "+sitesandbox.ReachGuardTimer)
+	if reload < 0 || timer < reload {
+		t.Fatalf("the guard's timer: %q", h.calls)
+	}
+}
+
+// guardFiles are the reach guard's files in the test folder with CelikPanel's
+// text for each.
+func (h *reachHost) guardFiles() map[string]string {
+	return map[string]string{
+		filepath.Join(h.dir, "lib", "reach-guard.sh"):              sitesandbox.ReachGuardScriptText(),
+		filepath.Join(h.dir, "units", sitesandbox.ReachGuardUnit):  sitesandbox.ReachGuardServiceText(),
+		filepath.Join(h.dir, "units", sitesandbox.ReachGuardTimer): sitesandbox.ReachGuardTimerText(),
+	}
+}
+
+// TestReachGuardPutInPlaceOnce (decision D-2): the guard is put in place and
+// its timer started once; afterwards a guard file the owner removed is not
+// made again, a guard file the owner changed is kept, the timer is not
+// enabled again - until the administrator's "Turn on again", which writes
+// and starts it again. A record without the mark (an earlier build of this
+// branch) gets the guard at the next step.
+func TestReachGuardPutInPlaceOnce(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	timer := filepath.Join(h.dir, "units", sitesandbox.ReachGuardTimer)
+	script := filepath.Join(h.dir, "lib", "reach-guard.sh")
+	if err := os.Remove(timer); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte("# the owner's own guard\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.calls = nil
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace {
+		t.Fatalf("%+v", state)
+	}
+	if _, err := os.Stat(timer); !errors.Is(err, os.ErrNotExist) || h.has("systemctl enable --now "+sitesandbox.ReachGuardTimer) >= 0 {
+		t.Fatalf("the owner's removed timer came back: %q", h.calls)
+	}
+	if raw := mustRead(t, script); string(raw) != "# the owner's own guard\nexit 0\n" {
+		t.Fatalf("the owner's guard was overwritten:\n%s", raw)
+	}
+	req := reachRecords()
+	req.TurnOn = true
+	h.calls = nil
+	if state := syncReach(req); state.State != transport.ReachInPlace {
+		t.Fatalf("%+v", state)
+	}
+	if _, err := os.Stat(timer); err != nil || h.has("systemctl enable --now "+sitesandbox.ReachGuardTimer) < 0 {
+		t.Fatalf("Turn on again did not put the timer back: %v %q", err, h.calls)
+	}
+	// An earlier build's record (no mark): the next step starts the timer.
+	model, _ := loadReachModel()
+	model.GuardEnabledOnce = false
+	if err := saveReachModel(model); err != nil {
+		t.Fatal(err)
+	}
+	h.calls = nil
+	syncReach(reachRecords())
+	if h.has("systemctl enable --now "+sitesandbox.ReachGuardTimer) < 0 {
+		t.Fatalf("a record without the mark did not get the guard: %q", h.calls)
+	}
+	// The owner turned the table off: the guard is not touched.
+	h.enabled, h.calls = "disabled", nil
+	syncReach(reachRecords())
+	if h.hasPrefix("systemctl enable") {
+		t.Fatalf("an off table's guard was enabled: %q", h.calls)
 	}
 }
 

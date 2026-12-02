@@ -53,9 +53,11 @@ import (
 // The base file holds CelikPanel's part only. The server owner's own file
 // ReachOwnerFile (created once, never rewritten) is loaded as a second step,
 // so a broken owner's file never leaves the server without the base table.
-// The boot unit ReachUnit loads both; the SMTP guard timer loads them again
-// within 30 seconds after "nft flush ruleset". The table is not a start
-// condition of any site unit. It works without CelikPanel (D-022).
+// The boot unit ReachUnit loads both; the table's own guard (ReachGuardTimer,
+// fix round decision D-2) loads them again within 30 seconds after "nft
+// flush ruleset" while ReachUnit is enabled. The SMTP guard (egress.go) has
+// no part in it. The table is not a start condition of any site unit. It
+// works without CelikPanel (D-022).
 
 const (
 	// ReachFile is CelikPanel's part of the table (D-031 header).
@@ -64,6 +66,13 @@ const (
 	ReachTable = "celikpanel_reach"
 	// ReachUnit loads the table at boot, before the network is up.
 	ReachUnit = "celikpanel-reach.service"
+	// The table's own guard (fix round, decision D-2): ReachGuardTimer runs
+	// ReachGuardUnit, which runs ReachGuardScript; its last finding is kept
+	// in ReachGuardStateFile (one journal line per change).
+	ReachGuardScript    = EgressDir + "/reach-guard.sh"
+	ReachGuardUnit      = "celikpanel-reach-guard.service"
+	ReachGuardTimer     = "celikpanel-reach-guard.timer"
+	ReachGuardStateFile = "/run/celikpanel-reach-guard.state"
 	// ReachLockFile is the lock the unit's nft steps and the Agent's write
 	// and load share (fix round, review L-M2); flock is util-linux's, part
 	// of every supported system's base installation.
@@ -362,10 +371,10 @@ func ReachRuleset(in ReachInput) string {
 # this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
 # belong in ` + ReachOwnerFile + `, which CelikPanel never rewrites.
-# Loaded at boot by ` + ReachUnit + `. It works without CelikPanel.
-# See it: nft list table ` + t + `
+# Loaded at boot by ` + ReachUnit + ` and again after "nft flush ruleset" by ` + ReachGuardTimer + `.
+# It works without CelikPanel. See it: nft list table ` + t + `
 # Load it again: systemctl restart ` + ReachUnit + `
-# Remove it: systemctl disable ` + ReachUnit + ` && nft delete table ` + t + `
+# Remove it: systemctl disable --now ` + ReachGuardTimer + `; systemctl disable ` + ReachUnit + `; nft delete table ` + t + `
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
 # veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
@@ -472,8 +481,8 @@ func ReachElementLines(in ReachInput) string {
 // at boot never empties this table after it was loaded.
 func ReachUnitText() string {
 	return `# CelikPanel: loads what websites may reach on this server (docs/SITE-SANDBOX.md, "The reach table").
-# It works without CelikPanel. Removing it: systemctl disable ` + ReachUnit + `
-# and nft delete table inet ` + ReachTable + `
+# It works without CelikPanel. Removing it: systemctl disable --now ` + ReachGuardTimer + `,
+# systemctl disable ` + ReachUnit + ` and nft delete table inet ` + ReachTable + `
 [Unit]
 Description=CelikPanel: what websites may reach on this server
 DefaultDependencies=no
@@ -491,6 +500,109 @@ ExecStart=-` + ReachFlock + ` ` + ReachLockFile + ` /bin/sh -c 'if [ -e ` + Reac
 
 [Install]
 WantedBy=sysinit.target
+`
+}
+
+// ReachGuardTimerSchedule is the reach guard's timer lines: the ONE place
+// they are kept (the SMTP guard's own timer has the same lines today; the
+// lab measurement of how soon a flushed table must come back may change
+// these alone).
+const ReachGuardTimerSchedule = `OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=5s
+`
+
+// ReachGuardScriptText is the reach table's own guard (fix round, decision
+// D-2; reviews L-S3, L-M6): a fixed shell text run by ReachGuardUnit from
+// ReachGuardTimer, without CelikPanel. When ReachUnit is enabled, its file
+// is there and the table is not loaded (only nft's "No such file or
+// directory" counts as not loaded, or a listing without the table's rule;
+// any other nft error: nothing is done and it is said once), it restarts
+// ReachUnit, which loads CelikPanel's file and the owner's under the shared
+// lock. It does nothing in every "off" state (the unit disabled, masked or
+// its file removed). It always exits 0: a load that fails is ReachUnit's
+// failed state, which the panel's state read sees, never a failed guard.
+// Its journal line is written once per change of what it found (the last
+// finding is kept in ReachGuardStateFile), not at every run. The SMTP
+// guard (egress.go) is not touched by this table.
+func ReachGuardScriptText() string {
+	return `# CelikPanel: keeps what websites may reach on this server loaded (docs/SITE-SANDBOX.md, "The reach table").
+# Run by ` + ReachGuardUnit + ` every 30 seconds; it works without CelikPanel.
+# When ` + ReachUnit + ` is enabled, its file is there and the table is gone (for example after
+# "nft flush ruleset"), it restarts that unit, which loads CelikPanel's file and yours again.
+# While that unit is disabled or its file removed (the table turned off) it does nothing.
+# It always ends with success: a load that fails shows as ` + ReachUnit + ` failed.
+# It writes a journal line when what it finds changes, not at every run.
+set -u
+nft=` + NFT + `
+state=` + ReachGuardStateFile + `
+note() {
+	last=$(cat "$state" 2>/dev/null || true)
+	[ "$last" = "$1" ] && return 0
+	printf '%s\n' "$1" > "$state" 2>/dev/null || true
+	[ -z "$2" ] || echo "celikpanel-reach-guard: $2"
+	return 0
+}
+if ! [ -f ` + ReachFile + ` ] || ! systemctl is-enabled --quiet ` + ReachUnit + `; then
+	note off "` + ReachUnit + ` is not enabled or its file ` + ReachFile + ` is not there: the table is turned off, nothing is loaded"
+	exit 0
+fi
+if listed=$("$nft" list chain inet ` + ReachTable + ` output 2>&1); then
+	case "$listed" in
+		*'@` + ReachSiteSet + `'*)
+			note loaded ""
+			exit 0
+			;;
+	esac
+else
+	case "$listed" in
+		*'No such file or directory'*) ;;
+		*)
+			note unreadable "nft could not read the reach table, so nothing was done: $(printf '%s\n' "$listed" | head -n 1)"
+			exit 0
+			;;
+	esac
+fi
+if systemctl restart ` + ReachUnit + `; then
+	note reloaded "the reach table was gone; ` + ReachUnit + ` loaded it again"
+else
+	note failed "the reach table is gone and ` + ReachUnit + ` could not load it (systemctl status ` + ReachUnit + ` says why); it is tried again every 30 seconds"
+fi
+exit 0
+`
+}
+
+// ReachGuardServiceText is the reach guard's oneshot unit. Its own lines go
+// to the journal at "notice"; systemd's start and finish lines every 30
+// seconds (info) do not.
+func ReachGuardServiceText() string {
+	return `# CelikPanel: loads what websites may reach on this server again after "nft flush ruleset" (docs/SITE-SANDBOX.md, "The reach table").
+# It works without CelikPanel. Turning it off: systemctl disable --now ` + ReachGuardTimer + `
+[Unit]
+Description=CelikPanel: keeps what websites may reach on this server loaded
+After=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh ` + ReachGuardScript + `
+SyslogLevel=notice
+LogLevelMax=notice
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+`
+}
+
+// ReachGuardTimerText runs the reach guard at boot and every 30 seconds.
+func ReachGuardTimerText() string {
+	return `# CelikPanel: loads what websites may reach on this server again after "nft flush ruleset" (docs/SITE-SANDBOX.md, "The reach table").
+[Unit]
+Description=CelikPanel: keeps what websites may reach on this server loaded
+
+[Timer]
+` + ReachGuardTimerSchedule + `
+[Install]
+WantedBy=timers.target
 `
 }
 

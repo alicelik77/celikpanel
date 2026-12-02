@@ -7,10 +7,10 @@
 # this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
 # belong in /etc/celikpanel-reach/allow.nft, which CelikPanel never rewrites.
-# Loaded at boot by celikpanel-reach.service. It works without CelikPanel.
-# See it: nft list table inet celikpanel_reach
+# Loaded at boot by celikpanel-reach.service and again after "nft flush ruleset" by celikpanel-reach-guard.timer.
+# It works without CelikPanel. See it: nft list table inet celikpanel_reach
 # Load it again: systemctl restart celikpanel-reach.service
-# Remove it: systemctl disable celikpanel-reach.service && nft delete table inet celikpanel_reach
+# Remove it: systemctl disable --now celikpanel-reach-guard.timer; systemctl disable celikpanel-reach.service; nft delete table inet celikpanel_reach
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
 # veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
