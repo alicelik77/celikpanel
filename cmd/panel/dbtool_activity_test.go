@@ -156,7 +156,13 @@ func TestDBToolsActivityReportIsTheOnlyOtherUse(t *testing.T) {
 			return report(f, other, activityReport)
 		}},
 		{"a made-up tools cookie", func(t *testing.T, f *doorFixture, tools *http.Cookie) doorRequest {
-			return report(f, &http.Cookie{Name: dbToolsCookieName, Value: "x" + tools.Value[1:]}, activityReport)
+			// The real value's first character is random (the process name), so
+			// the made-up one replaces it with a character it certainly is not.
+			first := "x"
+			if tools.Value[0] == 'x' {
+				first = "y"
+			}
+			return report(f, &http.Cookie{Name: dbToolsCookieName, Value: first + tools.Value[1:]}, activityReport)
 		}},
 		{"another client address", func(t *testing.T, f *doorFixture, tools *http.Cookie) doorRequest {
 			request := report(f, tools, activityReport)
