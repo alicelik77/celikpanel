@@ -281,9 +281,14 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 	}
 	reportOperationStep(ctx, "save")
 	reportOperationStep(ctx, "web_server")
-	p.auditDetailed(r, "site.php_place:"+domainName+":"+to, "domain", domainID, map[string]any{
-		"site": domainName, "component": "php-fpm", "from": from, "to": to, "own_service_gone": place.Unit,
-	})
+	// The audit's own action for a site's PHP version (its words exist);
+	// the details say that the site's own service was gone. Another version
+	// is recorded by the handler, as for any site.
+	if from == to {
+		p.auditDetailed(r, "site.php_version:"+domainName+":"+from+"->"+to, "domain", domainID, map[string]any{
+			"site": domainName, "component": "php-fpm", "from": from, "to": to, "own_service_gone": place.Unit,
+		})
+	}
 	return true
 }
 
