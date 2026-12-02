@@ -16,11 +16,17 @@ import (
 // only its readings, which now fail towards keeping a cgroup blocked
 // (egress_a150_test.go); its text is pinned here, and a return to alpha.149
 // writes that release's guard back, which still takes every task.
+//
+// R4a (2 Dec 2026) adds one line that loads the reach table again
+// (reach_guard_test.go); alpha.150's text was SHA-256 ad775de890b7312e…
+// (ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3). A
+// return to an earlier release writes that release's guard back, without
+// the line; the reach unit itself still loads the table at boot.
 func TestTheGuardIsTheNextReleasesByteForByte(t *testing.T) {
 	text := EgressGuardScriptText()
 	sum := sha256.Sum256([]byte(text))
-	if got := hex.EncodeToString(sum[:]); got != "ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3" {
-		t.Errorf("the guard's text is not alpha.150's (sha256 %s)", got)
+	if got := hex.EncodeToString(sum[:]); got != "44dbe123703dace088d1dfce988aca393a9bcd5f7da3e2c0dc44c2a0bfb4c3d5" {
+		t.Errorf("the guard's text is not R4a's (sha256 %s)", got)
 	}
 	for _, want := range []string{
 		`'celikcron-*.service'`,
