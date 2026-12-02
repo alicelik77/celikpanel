@@ -111,9 +111,20 @@ type SetupCatalogAppResponse struct {
 	Detail    string `json:"detail,omitempty"`
 	Error     string `json:"error,omitempty"`
 	ErrorKind string `json:"error_kind,omitempty"`
+	// StepLimit (R3a second part): a step of a site whose PHP runs in a
+	// service of its own did not end by its program: AppStepNotStarted,
+	// AppStepMemory or AppStepTasks. Additive.
+	StepLimit string `json:"step_limit,omitempty"`
 	// Output is the end of the installer's output with every secret removed.
 	Output string `json:"output,omitempty"`
 }
+
+// A catalogue step's StepLimit (R3a second part).
+const (
+	AppStepNotStarted = "not_started" // the server could not start the step inside the site's protection
+	AppStepMemory     = "memory"      // the site's memory limit ended the step
+	AppStepTasks      = "tasks"       // the site reached its number of processes
+)
 
 type RemoveCatalogAppRequest struct {
 	ExpectedBuildCommit string          `json:"expected_build_commit"`
@@ -137,4 +148,6 @@ type RemoveCatalogAppResponse struct {
 	Detail      string   `json:"detail,omitempty"`
 	Error       string   `json:"error,omitempty"`
 	ErrorKind   string   `json:"error_kind,omitempty"`
+	// StepLimit: as SetupCatalogAppResponse's (R3a second part).
+	StepLimit string `json:"step_limit,omitempty"`
 }

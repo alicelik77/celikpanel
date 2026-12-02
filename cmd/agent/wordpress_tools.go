@@ -293,7 +293,7 @@ func classifyWordPressRunError(err error) (string, string) {
 	if errors.Is(err, errWordPressPHPMissing) {
 		return transport.WordPressCodePHPMissing, err.Error()
 	}
-	return "", boundedText(err.Error(), 400)
+	return wordpressToolCode(err), boundedText(err.Error(), 400)
 }
 
 var errWordPressPHPMissing = errors.New("the PHP command line for this site is not installed")
@@ -981,6 +981,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	resp.Changed = true
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -991,6 +992,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 			continue
 		}
 		if _, err := wordpressRunAsSite(ctx, req.Site, docRoot, nil, "cp", "-R", "-T", "--", filepath.Join(stage, name), filepath.Join(docRoot, name)); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "copy " + name + ": " + boundedText(err.Error(), 200)
 			_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 			return
@@ -1002,6 +1004,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	}
 	_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 	if err != nil {
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "WordPress's database step did not finish: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -1101,6 +1104,7 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 	resp.Changed = true
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -1110,12 +1114,14 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 		live := filepath.Join(plugins, item.slug)
 		old := filepath.Join(plugins, "."+item.slug+suffix)
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "mv", "-T", "--", live, old); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "set aside " + item.slug + ": " + boundedText(err.Error(), 200)
 			resp.RolledBack = putBack()
 			return
 		}
 		done = append(done, swapped{live: live, old: old})
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "cp", "-R", "-T", "--", item.staged, live); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "copy " + item.slug + ": " + boundedText(err.Error(), 200)
 			resp.RolledBack = putBack()
 			return

@@ -186,6 +186,10 @@ var perSiteReferences = map[string]string{
 	"cmd/panel/hosting_php_own_service.go:ensureHostingOwnPHPService": "sends the switch to PHP to the Agent's writer of the site's own service",
 	"cmd/panel/hosting_php_own_service.go:hostingHasOwnPHPService":    "reads whether the record names the site's own socket",
 	"cmd/panel/hosting_transition.go:transitionHostingWithPolicy":     "records the site's own socket once its service was written and answers",
+	// R3a second part: the catalogue's and the WordPress tools' commands of
+	// such a site run as its tool step (TestCatalogStepRunsAsTheSitesToolStep,
+	// TestCatalogStepOfAnEarlierFormSiteKeepsItsRunner).
+	"cmd/agent/site_tool_step.go:<package>": "siteToolNewForm reads whether the site's own service's files or their record are there (read)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

@@ -103,6 +103,8 @@ func catalogSiteLock(siteID int) *sync.Mutex {
 }
 
 type catalogSite struct {
+	// siteID decides the runner (R3a second part: catalogRunStep).
+	siteID   int
 	app      appcatalog.App
 	domain   string
 	docRoot  string
@@ -140,7 +142,8 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 		return catalogSite{}, errors.New("invalid hosting identity")
 	}
 	return catalogSite{
-		app: app, domain: domain, docRoot: docRoot, siteHome: home,
+		siteID: site.SiteID,
+		app:    app, domain: domain, docRoot: docRoot, siteHome: home,
 		sitesDir: filepath.Dir(home), username: username,
 		phpLine: appcatalog.PHPLine(site.PHPVersion),
 	}, nil
@@ -499,6 +502,7 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 			output, runErr := runSetupStep(ctx, site, step)
 			resp.Output = scrubSecrets(output, secrets)
 			if runErr != nil {
+				resp.StepLimit = catalogStepLimit(runErr)
 				return fail(transport.AppFailSetup, "%s's own installer did not finish (%s: %v). The site stays closed with a \"being set up\" page. Retry the setup; if it fails again, remove the application and install it again", site.app.Name, step.name, runErr)
 			}
 		}
@@ -512,6 +516,7 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 		output, runErr := runSetupStep(ctx, site, step)
 		if runErr != nil {
 			resp.Output = scrubSecrets(output, secrets)
+			resp.StepLimit = catalogStepLimit(runErr)
 			return fail(transport.AppFailSetup, "%s is set up, but finishing it failed (%s: %v). The site stays closed; retry the setup", site.app.Name, step.name, runErr)
 		}
 	}
@@ -585,7 +590,68 @@ func runSetupStep(ctx context.Context, site catalogSite, step setupStep) (string
 	if err != nil {
 		return "", err
 	}
-	return catalogRunAsSiteUser(ctx, site.username, site.docRoot, args, stdin)
+	return catalogRunStep(ctx, site, site.docRoot, args, stdin)
+}
+
+// catalogStepLimit is the StepLimit of a step's error ("" for any other).
+func catalogStepLimit(err error) string {
+	var tool *siteToolError
+	if errors.As(err, &tool) {
+		return tool.Outcome
+	}
+	return ""
+}
+
+// catalogSearchPath is the PATH runAsSiteUser's shell searches.
+var catalogSearchPath = []string{"/usr/local/bin", "/usr/bin", "/bin"}
+
+// catalogRunStep runs one catalogue command as the site's account (R3a
+// second part): for a site whose PHP runs in a service of its own, as the
+// site's tool step inside the site's limits and protection; for any other
+// site exactly as before (catalogRunAsSiteUser). The answer is the same in
+// both: the last 64 KiB of the output, "it did not finish in time", "it ended
+// with exit code N", and the tool step's own outcomes (siteToolError).
+func catalogRunStep(ctx context.Context, site catalogSite, dir string, argv []string, stdin []byte) (string, error) {
+	if !siteToolNewForm(site.siteID) {
+		return catalogRunAsSiteUser(ctx, site.username, dir, argv, stdin)
+	}
+	return catalogRunInToolStep(ctx, site, dir, argv, stdin)
+}
+
+var catalogRunInToolStep = func(ctx context.Context, site catalogSite, dir string, argv []string, stdin []byte) (string, error) {
+	if len(argv) == 0 {
+		return "", errors.New("empty command")
+	}
+	account, err := serviceAppLookupAccountByName(site.username, site.siteHome)
+	if err != nil {
+		return "", err
+	}
+	if dir != account.Home && !strings.HasPrefix(dir, account.Home+"/") {
+		return "", errors.New("the site user does not belong to this site")
+	}
+	words, err := siteToolArgv(argv)
+	if err != nil {
+		return "", err
+	}
+	if words[0], err = siteToolProgram(words[0], catalogSearchPath); err != nil {
+		return "", err
+	}
+	out := &tailBuffer{limit: 64 << 10}
+	err = runSiteToolStep(ctx, siteToolCall{
+		siteID: site.siteID, account: account, dir: dir, argv: words, stdin: stdin, umask: "0027",
+		env: []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.Home, "USER=" + account.Name,
+			"LOGNAME=" + account.Name, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
+		readOnly: siteToolReadOnly(words), stdout: out, stderr: out,
+	})
+	text := strings.TrimSpace(out.String())
+	var exit *siteToolExitError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
+		return text, fmt.Errorf("it did not finish in time")
+	case errors.As(err, &exit):
+		return text, fmt.Errorf("it ended with exit code %d", exit.code)
+	}
+	return text, err
 }
 
 // ---- step 3: removal ----
@@ -652,6 +718,7 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 		defer cancel()
 		if len(targets) > 0 {
 			if err := removeCatalogRemovalTargets(ctx, site, targets); err != nil {
+				resp.StepLimit = catalogStepLimit(err)
 				// What could not be removed stays; the placeholder page goes back
 				// beside it (never over a file) so visitors see the site's page
 				// instead of an error, and the record says the removal continues.
@@ -659,7 +726,7 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 				// sayfayı görsün diye yer tutucu (bir dosyanın üzerine yazmadan) konur.
 				placeholderPath := filepath.Join(site.docRoot, placeholderName)
 				_, existed := os.Lstat(placeholderPath)
-				if _, err := catalogRunAsSiteUser(ctx, site.username, site.docRoot,
+				if _, err := catalogRunStep(ctx, site, site.docRoot,
 					[]string{"sh", "-c", `set -C; umask 027; cat > "$1"`, "sh", placeholderPath}, placeholderContent); err == nil && existed != nil {
 					// The placeholder now under that name is CelikPanel's own,
 					// not the application's: a continued removal leaves it
@@ -673,7 +740,7 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 			}
 		}
 		resp.KeptEntries = catalogKeptEntries(site.docRoot, record.Entries, placeholderName)
-		if _, err := catalogRunAsSiteUser(ctx, site.username, site.docRoot,
+		if _, err := catalogRunStep(ctx, site, site.docRoot,
 			[]string{"sh", "-c", `set -C; umask 027; [ -e "$1" ] || cat > "$1"`, "sh", filepath.Join(site.docRoot, placeholderName)}, placeholderContent); err != nil {
 			resp.Detail = "the placeholder page could not be put back"
 		}
@@ -703,8 +770,9 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 			if req.RemoveData {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 				defer cancel()
-				if _, err := catalogRunAsSiteUser(ctx, site.username, site.siteHome,
+				if _, err := catalogRunStep(ctx, site, site.siteHome,
 					[]string{"rm", "-rf", "--one-file-system", "--", dataDir}, nil); err != nil {
+					resp.StepLimit = catalogStepLimit(err)
 					return fail(transport.AppFailPublish, "%s was removed, but its data folder %s could not be removed (%v); retry the removal", site.app.Name, dataDir, err)
 				}
 				resp.DataRemoved = true

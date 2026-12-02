@@ -722,6 +722,13 @@ func main() {
 	// else reads or writes limits.
 	cleanupSiteSliceRuntime()
 	startClock.step("site limits pushed for a moment, cleaned up")
+	// R3a second part: a site's tool step (celiktool-<id>) an earlier Agent
+	// left running is stopped before anything is reconciled or served; its
+	// operation answers as when the Agent stopped (site_tool_step.go).
+	for _, note := range stopLeftoverSiteToolSteps(appUnitSystemctl) {
+		log.Printf("[site tool steps] %s", note)
+	}
+	startClock.step("site tool steps of an earlier Agent")
 
 	// A ledger that cannot be brought up is a reason to refuse mutations, not a
 	// reason to leave the host without an agent. Exiting here is what turned a

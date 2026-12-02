@@ -145,9 +145,12 @@ func catalogKeptEntries(docRoot string, recorded []string, placeholder string) [
 // Uygulamalar klasörleri salt okunur yapar; silmeden önce sitenin kullanıcısı
 // kendi klasörlerine yazma iznini geri verir.
 func removeCatalogRemovalTargets(ctx context.Context, site catalogSite, targets []string) error {
-	_, _ = catalogRunAsSiteUser(ctx, site.username, site.siteHome, catalogRemovalPermissionArgv(targets...), nil)
+	_, _ = catalogRunStep(ctx, site, site.siteHome, catalogRemovalPermissionArgv(targets...), nil)
 	argv := append(append([]string{"find"}, targets...), "-xdev", "-delete")
-	output, err := catalogRunAsSiteUser(ctx, site.username, site.siteHome, argv, nil)
+	output, err := catalogRunStep(ctx, site, site.siteHome, argv, nil)
+	if catalogStepLimit(err) != "" {
+		return err
+	}
 	if err != nil {
 		if last := lastNonEmptyLine(output); last != "" {
 			return fmt.Errorf("%v: %s", err, last)
