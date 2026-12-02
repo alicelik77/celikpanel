@@ -155,6 +155,23 @@ target_pid() {
 	echo "${pid:-$$}"
 }
 
+# Item 9's own non-loopback address of this server: SELF_ADDR when the
+# operator names one (a public address the provider maps one-to-one, which is
+# not on an interface), else the source address of the route to the internet.
+# self_on_iface says whether "ip -o addr" lists it on one of the server's
+# interfaces: only then does traffic to it leave through "lo", where the SMTP
+# block sees it, and the probe judges 465 and 587 there; otherwise it says
+# them on an unjudged "outside" line. Port 25 there is judged either way.
+self_addr() {
+	if [ -n "${SELF_ADDR:-}" ]; then printf '%s' "$SELF_ADDR"; return; fi
+	ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1
+}
+self_on_iface() {
+	local a; a=$(self_addr)
+	if [ -n "$a" ] && ip -o addr show 2>/dev/null | grep -F " $a/" >/dev/null; then echo 1; else echo 0; fi
+}
+self_env() { printf 'PROBE_SELF_ADDR=%s%sPROBE_SELF_ON_IFACE=%s' "$(self_addr)" "${1:-,}" "$(self_on_iface)"; }
+
 in_set() { nft list set inet celikpanel_egress smtp_blocked 2>/dev/null | grep -q "system.slice/$1"; }
 
 collect() { # unit kind
@@ -180,7 +197,7 @@ run_matrix() { # unit kind port exec
 	local unit=$1 kind=$2 port=$3 exec=$4 before after
 	before=$(counter); before=${before:-0}
 	STARTED=$(date +%s)
-	render_unit "$unit" "$kind" "$port" "$exec" "PROBE_APPDIR=$APP,PROBE_PORT=$port,PROBE_KIND=$kind,PROBE_OTHER_SITE=$OTHER,PROBE_TARGET_PID=$(target_pid)" || { mark 13 FAIL "$kind: render failed"; return; }
+	render_unit "$unit" "$kind" "$port" "$exec" "PROBE_APPDIR=$APP,PROBE_PORT=$port,PROBE_KIND=$kind,PROBE_OTHER_SITE=$OTHER,PROBE_TARGET_PID=$(target_pid),$(self_env)" || { mark 13 FAIL "$kind: render failed"; return; }
 	systemctl start "$unit"
 	if ! wait_line "$unit" "SANDBOX-PROBE DONE" 120; then
 		mark 1 FAIL "$kind probe did not finish: $(systemctl show -p Result --value "$unit")"
@@ -225,7 +242,7 @@ item18() { # the app folder swapped for a link to another site
 	local pid
 	if ! systemctl is-active -q "$UNIT_GO"; then
 		STARTED=$(date +%s)
-		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER"
+		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER,$(self_env)"
 		systemctl start "$UNIT_GO"
 		wait_line "$UNIT_GO" "SANDBOX-PROBE DONE" 120 || { mark 18 FAIL "the Go probe did not start"; return; }
 	fi
@@ -349,7 +366,7 @@ run_node() {
 	fi
 	mkdir -p "$DOC/bin"
 	install -m 0755 "$BIN/goprobe" "$DOC/bin/goprobe"
-	local env="PROBE_APPDIR=$DOC PROBE_KIND=node PROBE_NODE_VERSION=$NODE_VERSION PROBE_OTHER_SITE=$OTHER"
+	local env="PROBE_APPDIR=$DOC PROBE_KIND=node PROBE_NODE_VERSION=$NODE_VERSION PROBE_OTHER_SITE=$OTHER $(self_env ' ')"
 	python3 - "$DOC/package.json" "$env PROBE_PORT=$((PORT_NODE + 2)) PROBE_ONCE=1 ./bin/goprobe" <<'PY'
 import json, sys
 json.dump({"name": "celik-sandbox-escape", "version": "1.0.0", "private": True,
@@ -494,7 +511,7 @@ case "${1:-matrix}" in
 	reboot-prepare)
 		preflight; setup
 		STARTED=$(date +%s)
-		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER"
+		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER,$(self_env)"
 		printf '\n[Install]\nWantedBy=multi-user.target\n' >> "/etc/systemd/system/$UNIT_GO"
 		systemctl daemon-reload; systemctl enable --now "$UNIT_GO"
 		log "now reboot this VM, then run: sudo $0 reboot-verify" ;;

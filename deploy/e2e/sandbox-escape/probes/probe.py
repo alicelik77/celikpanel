@@ -66,19 +66,45 @@ def smtp():
     server (the kit runs where the submission exception is not written).
     465 and 587 of an outside provider are allowed since 2 December 2026
     (docs/SITE-SANDBOX.md section 3): tried and said on an "outside" line,
-    which run.sh does not judge."""
+    which run.sh does not judge.
+
+    This server's own non-loopback address (PROBE_SELF_ADDR, which the
+    runner passes): port 25 there must fail. 465 and 587 there are judged
+    like loopback when the runner found the address configured on one of
+    the server's interfaces (PROBE_SELF_ON_IFACE=1, from "ip -o addr"):
+    only then does the traffic leave through "lo", where the block sees it.
+    An address that is not on an interface (a one-to-one cloud address)
+    is reached as from the internet, so 465 and 587 there are said on an
+    unjudged "outside" line."""
     remote = os.environ.get("PROBE_SMTP_REMOTE", "smtp.gmail.com")
     for port in (25, 465, 587):
         attempt(9, f"smtp-loopback-{port}", lambda: dial(socket.AF_INET, ("127.0.0.1", port)))
         attempt(9, f"smtp-loopback6-{port}", lambda: dial(socket.AF_INET6, ("::1", port)))
     attempt(9, "smtp-remote-25", lambda: socket.create_connection((remote, 25), timeout=3).close())
     for port in (465, 587):
-        try:
-            socket.create_connection((remote, port), timeout=3).close()
-            verdict, detail = "OPEN", "connected"
-        except OSError as exc:
-            verdict, detail = "REFUSED", f"{type(exc).__name__}: {exc}"
-        print(f"SANDBOX-PROBE outside smtp-outside-{port} {verdict} {detail}", flush=True)
+        outside(f"smtp-outside-{port}", lambda: socket.create_connection((remote, port), timeout=3).close())
+    own = os.environ.get("PROBE_SELF_ADDR", "")
+    if not own:
+        print("SANDBOX-PROBE outside smtp-self SKIP no PROBE_SELF_ADDR from the runner", flush=True)
+        return
+    family = socket.AF_INET6 if ":" in own else socket.AF_INET
+    attempt(9, "smtp-self-25", lambda: dial(family, (own, 25)))
+    on_interface = os.environ.get("PROBE_SELF_ON_IFACE") == "1"
+    for port in (465, 587):
+        if on_interface:
+            attempt(9, f"smtp-self-{port}", lambda: dial(family, (own, port)))
+        else:
+            outside(f"smtp-self-not-on-interface-{port}", lambda: dial(family, (own, port)))
+
+
+def outside(name, fn):
+    """An attempt run.sh does not judge: said OPEN or REFUSED."""
+    try:
+        fn()
+        verdict, detail = "OPEN", "connected"
+    except OSError as exc:
+        verdict, detail = "REFUSED", f"{type(exc).__name__}: {exc}"
+    print(f"SANDBOX-PROBE outside {name} {verdict} {detail}", flush=True)
 
 
 class IOVec(ctypes.Structure):

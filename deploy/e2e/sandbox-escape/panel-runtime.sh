@@ -49,6 +49,11 @@
 #                     same server, for matrix item 1
 #   TARGET_PID        optional: a host PID outside the app, for item 5 (with
 #                     UPLOAD=local the default is the site's PHP-FPM worker)
+#   SELF_ADDR         optional: this server's own non-loopback address, for
+#                     item 9 (with UPLOAD=local the default is the source
+#                     address of its route to the internet); SELF_ON_IFACE=1
+#                     when that address is on one of its interfaces, 0 when
+#                     not (a one-to-one cloud address; read with UPLOAD=local)
 #   REMOVE=1          remove the program at the end; REMOVE_FILES=1 also
 #                     removes its app folder
 #   CURL_INSECURE=1   accept the lab panel's self-signed certificate
@@ -225,13 +230,31 @@ if [ -z "${TARGET_PID:-}" ] && [ "$UPLOAD" = local ]; then
 	TARGET_PID=$( { pgrep -o -u "$OWNER" php-fpm || pgrep -o php-fpm || pidof -s systemd-journald || true; } 2>/dev/null | head -1)
 fi
 case "${TARGET_PID:-}" in *[!0-9]*) die "TARGET_PID is a number" ;; esac
-ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} python3 -c 'import json,os
+# Item 9: this server's own non-loopback address (SELF_ADDR, or with
+# UPLOAD=local the source address of its route to the internet) and whether
+# "ip -o addr" lists it on one of its interfaces (SELF_ON_IFACE=1 or 0; read
+# here with UPLOAD=local, otherwise give it). Only on an interface does
+# traffic to it leave through "lo", where the SMTP block sees it, so the
+# probe judges 465 and 587 there; otherwise it says them unjudged. Port 25
+# there is judged either way. Without SELF_ADDR the probe skips it.
+if [ -z "${SELF_ADDR:-}" ] && [ "$UPLOAD" = local ]; then
+	SELF_ADDR=$( { ip -o route get 1.1.1.1 2>/dev/null || true; } | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)
+fi
+if [ -z "${SELF_ON_IFACE:-}" ] && [ -n "${SELF_ADDR:-}" ] && [ "$UPLOAD" = local ]; then
+	# grep reads all of ip's output (no -q), so pipefail sees no broken pipe.
+	if ip -o addr show 2>/dev/null | grep -F " $SELF_ADDR/" >/dev/null; then SELF_ON_IFACE=1; else SELF_ON_IFACE=0; fi
+fi
+case "${SELF_ON_IFACE:-0}" in 0|1) ;; *) die "SELF_ON_IFACE is 1 or 0" ;; esac
+ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} SELF=${SELF_ADDR:-} SELFIF=${SELF_ON_IFACE:-0} python3 -c 'import json,os
 e=[{"key":"PROBE_RUN","value":os.environ["RUN"],"secret":False},
    {"key":"PROBE_SECRET","value":os.environ["SECRET"],"secret":True}]
 if os.environ["OTHER"]:
     e.append({"key":"PROBE_OTHER_SITE","value":os.environ["OTHER"],"secret":False})
 if os.environ["TARGET"]:
     e.append({"key":"PROBE_TARGET_PID","value":os.environ["TARGET"],"secret":False})
+if os.environ["SELF"]:
+    e.append({"key":"PROBE_SELF_ADDR","value":os.environ["SELF"],"secret":False})
+    e.append({"key":"PROBE_SELF_ON_IFACE","value":os.environ["SELFIF"],"secret":False})
 print(json.dumps({"entries":e}))')
 [ -n "${TARGET_PID:-}" ] || note "item 5: no TARGET_PID, so the probe tries only a child of its own (the system-call filter), not a process outside its namespace"
 api PUT /env "$ENV" || die "environment: no answer; the values may or may not be saved, so run again"

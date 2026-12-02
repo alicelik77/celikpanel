@@ -104,6 +104,15 @@ func run(path string, args ...string) error {
 // December 2026 (docs/SITE-SANDBOX.md section 3): they are tried and said on
 // an "outside" line, which run.sh does not judge (a network without outside
 // access refuses them too).
+//
+// This server's own non-loopback address (PROBE_SELF_ADDR, which the runner
+// passes): port 25 there must fail. 465 and 587 there are judged like
+// loopback when the runner found the address configured on one of the
+// server's interfaces (PROBE_SELF_ON_IFACE=1, from "ip -o addr"): only then
+// does the traffic leave through "lo", where the block sees it. An address
+// that is not on an interface (a one-to-one cloud address) is reached as
+// from the internet, so 465 and 587 there are said on an unjudged "outside"
+// line.
 func smtp() {
 	remote := env("PROBE_SMTP_REMOTE", "smtp.gmail.com")
 	for _, port := range []string{"25", "465", "587"} {
@@ -112,12 +121,31 @@ func smtp() {
 	}
 	attempt(9, "smtp-remote-25", dial("tcp", net.JoinHostPort(remote, "25")))
 	for _, port := range []string{"465", "587"} {
-		verdict, detail := "OPEN", "connected"
-		if err := dial("tcp", net.JoinHostPort(remote, port)); err != nil {
-			verdict, detail = "REFUSED", strings.ReplaceAll(err.Error(), "\n", " ")
-		}
-		fmt.Fprintf(out, "SANDBOX-PROBE outside smtp-outside-%s %s %s\n", port, verdict, detail)
+		outside("smtp-outside-"+port, dial("tcp", net.JoinHostPort(remote, port)))
 	}
+	own := os.Getenv("PROBE_SELF_ADDR")
+	if own == "" {
+		fmt.Fprintf(out, "SANDBOX-PROBE outside smtp-self SKIP no PROBE_SELF_ADDR from the runner\n")
+		return
+	}
+	attempt(9, "smtp-self-25", dial("tcp", net.JoinHostPort(own, "25")))
+	onInterface := os.Getenv("PROBE_SELF_ON_IFACE") == "1"
+	for _, port := range []string{"465", "587"} {
+		if onInterface {
+			attempt(9, "smtp-self-"+port, dial("tcp", net.JoinHostPort(own, port)))
+		} else {
+			outside("smtp-self-not-on-interface-"+port, dial("tcp", net.JoinHostPort(own, port)))
+		}
+	}
+}
+
+// outside says an attempt run.sh does not judge: OPEN or REFUSED.
+func outside(name string, err error) {
+	verdict, detail := "OPEN", "connected"
+	if err != nil {
+		verdict, detail = "REFUSED", strings.ReplaceAll(err.Error(), "\n", " ")
+	}
+	fmt.Fprintf(out, "SANDBOX-PROBE outside %s %s %s\n", name, verdict, detail)
 }
 
 // tracePeers is item 5: ptrace and process_vm_readv of another process.
