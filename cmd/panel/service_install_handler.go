@@ -879,7 +879,12 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 			ID:                     req.ServiceID,
 			Package:                req.Package,
 		}
-		if err := p.callAgentContext(callCtx, "Agent.UninstallService", &request, &resp); err != nil {
+		// A database tool's windows close with the door's own page from here,
+		// inside the admitted mutation, while the Agent removes it (slice C1,
+		// dbtool_removal.go).
+		if err := p.dbToolRemovalCall(callCtx, req.ServiceID, req.Package, &resp, func(ctx context.Context, answer *transport.UninstallServiceResponse) error {
+			return p.callAgentContext(ctx, "Agent.UninstallService", &request, answer)
+		}); err != nil {
 			return err
 		}
 		if resp.Error != "" && !resp.MutationApplied {

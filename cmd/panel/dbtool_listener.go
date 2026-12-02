@@ -480,6 +480,16 @@ type dbToolsStatusAnswer struct {
 	// Site and Firewall only for the administrator.
 	Site     string `json:"site,omitempty"`
 	Firewall string `json:"firewall,omitempty"`
+	// Opening (every role, slice C1): the door listens, the step after the
+	// start that lets 1924 in has not ended, and the last read of
+	// CelikPanel's firewall says 1924 is not let in yet: the tools become
+	// reachable within minutes by themselves.
+	Opening bool `json:"opening,omitempty"`
+	// NotLetIn (every role, slice C1): that step ended without letting 1924
+	// in (the owner's firewall differs, it was opened once already, its row
+	// could not be kept, or the sync failed) and no read since shows it let
+	// in: the administrator lets it in from Problems now.
+	NotLetIn bool `json:"not_let_in,omitempty"`
 }
 
 func (p *Panel) dbToolsStatus(r *http.Request, admin bool) dbToolsStatusAnswer {
@@ -492,6 +502,17 @@ func (p *Panel) dbToolsStatus(r *http.Request, admin bool) dbToolsStatusAnswer {
 	if admin {
 		answer.Site = view.Site
 		answer.Firewall = p.dbToolsFirewallView(r.Context())
+	}
+	if view.State == dbToolsStateListening {
+		// At most one read of the firewall a minute (dbToolsFirewallObserved),
+		// and only while there is something to say.
+		if p.dbTools.firewall.running() {
+			answer.Opening = p.dbToolsFirewallObserved(r.Context()) == dbToolsFirewallNotApplied
+		} else if shown, _, _ := p.dbTools.firewall.failure(); shown {
+			// A read that shows 1924 let in ends the line, whoever let it in.
+			p.dbToolsFirewallObserved(r.Context())
+			answer.NotLetIn, _, _ = p.dbTools.firewall.failure()
+		}
 	}
 	return answer
 }

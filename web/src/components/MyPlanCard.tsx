@@ -97,6 +97,7 @@ function UploadNotes({ disk }: { disk: NonNullable<MyPlanSubscription['usage']['
     if (codes.includes('ssh_open')) lines.push(t('myPlan.uploadsSSH'));
     if (codes.includes('ftp_kept')) lines.push(t('myPlan.uploadsFTPKept'));
     if (codes.includes('php_kept')) lines.push(t('myPlan.uploadsPHPKept'));
+    if (codes.includes('php_own_service')) lines.push(t('myPlan.uploadsPHPOwnService'));
     if (lines.length === 0) return null;
     return <ul className="mt-1 list-disc pl-5 text-xs" data-my-plan-upload-notes="">{lines.map((line) => <li key={line}>{line}</li>)}</ul>;
 }

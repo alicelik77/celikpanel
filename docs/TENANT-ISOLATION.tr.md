@@ -695,21 +695,10 @@ doğrudan açılmasını söyler.
   adresine 303 ile yönlendirir. Sonraki her istek tam bir araç çerezi ve araç oturumunun yapıldığı
   oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
   yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
-  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Yalnız
-  kişinin yaptığı araç kullanımı panel oturumunun kullanımı sayılır: bir form ya da sorgu göndermek
-  (bir `POST` ya da başka bir güvenli olmayan yöntem) ve aracın bir sayfasını kişinin kendi başlattığı
-  bir sayfa geçişiyle açmak (`Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`; tarayıcı bunu yalnız
-  kişinin bir pencerede ya da çerçevede başlattığı geçişte gönderir). Geri kalan her şey kabul edilir
-  ama boşta kalma saatini ilerletmez: bir araç sayfasının arka planda okunması (`GET`). Bu kural,
-  boşta kalma ayarının açık bir phpMyAdmin penceresine karşı işlemesini sağlamaz. phpMyAdmin
-  gösterdiği her sayfa için (gezinme ağacı, yapılandırması) ve kendiliğinden yenilenecek biçimde
-  ayarlanmış sayfalar için (süreç listesinin otomatik yenilemesi) kendi `POST` isteklerini gönderir ve
-  her biri kullanım sayılır: alpha.153'ün laboratuvar denetiminde (1 Aralık 2026) sıradan bir
-  phpMyAdmin bağlantısına her tıklama oturumun son kullanımını ilerletti ve otomatik yenilemede
-  bırakılan bir phpMyAdmin penceresi bir panel oturumunu boşta kalma ayarını geçtikten sonra da açık
-  tuttu. Panel, kişinin isteğini aracın kendi isteğinden ayırmaz; bir aracın penceresi açılışından 24
-  saat sonra kapanır. phpPgAdmin'de bir tıklama sayfasını aracın çerçevesinde bir geçiş olarak açar ve
-  sayılır. Aynı sitenin
+  sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Hangi
+  araç isteğinin panel oturumunun kullanımı sayıldığı aşağıdaki dilim C1 bölümünde yazar: C1'e dek
+  bir aracın her `POST` isteği sayılıyordu ve açık bir phpMyAdmin penceresi bir panel oturumunu boşta
+  kalma ayarını geçtikten sonra da açık tutuyordu (alpha.153 laboratuvarı, 1 Aralık 2026). Aynı sitenin
   başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
   geçişi kabul edilir; yol temizliğinin değiştireceği ya da kodlanmış nokta, eğik çizgi veya ters eğik
   çizgi taşıyan bir yol, araca hiçbir şey ulaşmadan reddedilir (404).
@@ -756,8 +745,8 @@ doğrudan açılmasını söyler.
 **Yazılanlar.** Şema değişmez. Güvenlik duvarı adımı 1924'ü kendiliğinden açtığında (ya da onu ilk
 kez uygulanmış bulduğunda) tek bir `panel_settings` satırı, `dbtools.firewall_opened`; kapının Şu
 anki sorunlar türlerinin (`dbtools_port_*`, `dbtools_firewall`) mevcut `monitoring_alerts` satırları
-ve uyarı postaları; bir araç isteği yukarıda tanımlandığı gibi panel oturumunun kullanımı olduğunda
-`sessions.last_seen_at`. Geçişler, araç oturumları ve araçların çerez kavanozları yalnız bellekte
+ve uyarı postaları; bir araç isteği aşağıdaki dilim C1 bölümünde tanımlandığı gibi panel oturumunun
+kullanımı olduğunda `sessions.last_seen_at`. Geçişler, araç oturumları ve araçların çerez kavanozları yalnız bellekte
 yaşar.
 
 **1924 numaralı porttaki bir Node.js sitesi.** Panel Node.js sitelerine 3001'den yukarı (3001-3999)
@@ -789,7 +778,8 @@ dinlemelidir ve Tekrar dene araçları açar.
   isteği için de araç çerezi gerekir). Böyle bir hizmetin iki çerezle hâlâ yapabileceği, yalnız kişinin kendi ağ
   adresinden ve yalnız orada bir araç açıkken (araç oturumu panel oturumuyla, panelin boşta kalma
   süresi boyunca kullanılmayınca ya da 24 saat sonra biter), o aracın girişini yeniden kullanmaktır;
-  orada bir şeyi değiştiren isteği panel oturumunun kullanımı da sayılır.
+  kapının etkinlik bildirimini oraya kendisi göndererek de (dilim C1, aşağıda), bunu yineledikçe o
+  panel oturumunun boşta kalıp bitmesini engelleyebilir.
 - Bu dilimin düzeltme turunda kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
   site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
   saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
@@ -799,15 +789,165 @@ dinlemelidir ve Tekrar dene araçları açar.
   oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir program alpha.152'de sahip olduğundan
   fazlasına sahip değildir: araçların giriş sayfaları, paketlerin kendi dosyaları ve onların araçların
   kendi hesaplarıyla çalışan PHP'si; yalnız zaten elinde olan veritabanı bilgileriyle giriş yapar.
-  phpMyAdmin'den yüklemeler 1 MiB ile sınırlı kalır (kart büyük içe aktarmaları panelin kendi İçe
-  aktar düğmesine gönderir).
+  phpMyAdmin'den yüklemeler araçların yerel web sunucusunun sınırıyla sınırlı kalır (nginx'in
+  varsayılanı olan 1 MiB ya da sunucunun sahibinin nginx'in http düzeyinde koyduğu daha büyük bir
+  değer; kapı kendi sınırını eklemez). Kart büyük içe aktarmaları panelin kendi İçe aktar düğmesine
+  gönderir; dilim C1'den beri kapı, o sunucunun bir belgeyi reddetmesine kendi sayfasıyla yanıt verir.
 - Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
   bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
   okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
 - Hiç `Sec-Fetch-*` başlığı göndermeyen bir tarayıcı (eski ya da alışılmadık bir tarayıcı) araçları
   yine kullanabilir: kapı getirme üst verisi olmayan bir isteği kabul eder; bu yüzden böyle bir
-  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve
-  yalnız güvenli olmayan istekleri (bir form, bir sorgu) panel oturumunun kullanımı sayılır - bir
-  sayfa geçişini kişinin kendisininki olarak işaretleyemez.
+  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve dilim
+  C1'den beri araçların kapısında gönderdiği hiçbir şey panel oturumunun kullanımı sayılmaz (bir
+  sayfa geçişini kişinin kendisininki olarak işaretleyemez, etkinlik bildirimi de `Sec-Fetch-Site:
+  same-origin` ister): bir araçta çalışırken boşta kalma süresinden sonra çıkarılır.
 - Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
   aracı yeniden açar.
+
+## Boşta kalma ayarı açık bir araç penceresine karşı da işler; kapı ne olduğunu söyler (güvenlik kulvarı A2, dilim C1, 1 Aralık 2026)
+
+**Boşta kalma.** Bir aracı kullanmak paneli kullanmak sayılır: aracın penceresinde bir tıklama, tuş ya
+da kaydırma panel girişinizi, dakikada en çok bir kez, açık tutar. Kendiliğinden yenilenen ya da
+denetleyen bir araç sayfası tutmaz; açık bırakılan araç penceresi panelin boşta kalma süresiyle kapanır.
+
+Ayrıntısı (`cmd/panel/dbtool_activity.go`, `dbtool_activity.js`):
+
+- Bir aracın gönderdiği hiçbir istek, yöntemi ne olursa olsun, kendi başına kullanım sayılmaz
+  (phpMyAdmin her sayfadan sonra, oturumu canlı tutmak için ve otomatik yenilemede kendiliğinden
+  `POST` istekleri gönderir). Araçların kapısında kullanım yalnız kişinin başlattığı bir sayfa geçişi
+  (`Sec-Fetch-Mode: navigate` ile `Sec-Fetch-User: ?1`, bir pencerede ya da çerçevede) ve kapının
+  kendi etkinlik bildirimi `POST /.celikpanel/activity`'dir. Bir kullanım, panel oturumunun ve araç
+  oturumunun son kullanımını yalnız isteğin bütün denetimleri geçtikten sonra ilerletir; reddedilen
+  bir istek hiçbir şey yazmaz.
+- Bildirimi kapının kendi küçük betiği `/.celikpanel/activity.js`, kişinin bir araç sayfasındaki kendi
+  işaretçi, tuş, tekerlek ya da dokunma olayından sonra (bir sayfa betiğinin ürettiği olay sayılmaz),
+  panelin kendi sayfalarında olduğu gibi dakikada en çok bir kez gönderir. 409'dan (araç kaldırılıyor
+  ya da kurulu değil: kapı onun bütün pencerelerini kapatmıştır) sonra o sayfa bir daha bildirim
+  göndermez. 401 ya da 403'ten sonra, 204'ten sonraki gibi tam bir dakika bekler; böylece araç oturumu
+  geri gelen bir sayfa kendiliğinden yeniden sayılır, oturumu gitmiş bir sayfa ise dakikada en çok bir
+  reddedilen bildirim gönderir. 401, pencerenin girişinin bittiği (araç oturumunun 24 saati ya da boşta
+  kalma süresi doldu, panelin giriş çerezi gelmedi, panel girişinin kendisi bitti: araç oturumu da
+  onunla biter) ya da iki panel giriş çerezinin (ya da iki "Farklı giriş yap" çerezinin) geldiği
+  anlamına gelir; ikincisi hiçbir şeyi bitirmez. 403 şunlardan biri demektir: bildirim araçların kendi
+  kökeninden geldiğini söylemedi; araç çerezi gelmedi ya da zaten bitmiş bir araç oturumunu
+  adlandırıyor; iki araç çerezi geldi; istek, araç oturumunun açıldığı istemci adresinden başka bir
+  adresten geliyor (IPv4 ile IPv6 arasında gidip gelen ya da ağ değiştiren bir tarayıcı); araç çerezi
+  başka bir girişe ait (kapı onu siler); panel girişi artık başka bir hesabı adlandırıyor (araç
+  oturumu biter); ya da panelin kendi kabulü reddetti: lisans yok, hesap ya da aboneliği askıya
+  alınmış, bir ekip üyesinin kapsamı, panelin adres listesi ya da o kabulün başka bir reddi. İki araç
+  çerezi, başka bir adres, araçların kökenini taşımayan bir bildirim ve panel kabulünün retleri araç
+  oturumunu canlı bırakır; neden ortadan kalkınca oturum yeniden kullanılabilir. Başka bir nedenle
+  başarısız olan bir bildirim (ağ yok, 204, 401, 403 ya da 409'dan başka bir yanıt) o dakikayı
+  başlatmaz, bu yüzden bir sonraki olay on saniye sonra yeniden bildirebilir. Aracın sayfasına hiçbir
+  zaman hata fırlatmaz ve onun hiçbir şeyine dokunmaz.
+  Kapı onu araçların sayfalarına tek bir sabit etiket olarak, bir belge, çerçeve ya da iç çerçeve
+  isteğine verilen, kodlanmamış 200 `text/html` yanıtının ilk `</head>` etiketinden önce ekler; böyle
+  belgeleri araçtan `Accept-Encoding: identity` ile ister. O yeri belgenin kendi baytları üzerinde,
+  HTML standardının belirteç ayırıcısının okuduğu gibi bulur (yorumlar, kaçışlı durumlarıyla
+  betikler, stiller, başlıklar ve benzerleri, öznitelik değerleri) ve emin olmadığı yere hiçbir şey
+  eklemez. Belgenin yalnız ilk 256 KiB'ını okur (phpMyAdmin sayfalarının başlık bölümü yaklaşık
+  10 KiB'tır) ve kalanını dokunmadan akıtır; aynı anda en çok 32 belge, bunların da en çok 4'ü bir
+  istemci adresinden (böylece belge açıp okumayan bir istemci yalnız kendi payını tutar). Panele
+  ortak bir adresten ulaşan kişiler bu dördü paylaşır; bir IPv6 istemcisi /64'üyle sayılır. Yanıtlarını
+  okumayan bir istemci yerlerini yazma başarısız olana dek tutar; bu yüzden her biri kendi meşru araç
+  oturumuna sahip birkaç böyle adres bir süre bütün yerleri yine alabilir ve sayfalar o zaman etiketsiz
+  geçer (o pencere daha az sayılır, hiçbir zaman daha çok değil). O yeri
+  bulmak, belge ne olursa olsun, okunan baytların en çok birkaç katına mal olur. Bir indirme (satır içi
+  olmayan bir `Content-Disposition`) etiket almaz. Başka her yanıt bayt bayt aynen geçer. Araçların kendi kuralları aynı kökenden gelen dosyanın çalışmasına izin verir
+  (phpMyAdmin 5.2.1 ve 5.2.2: `script-src 'self' 'unsafe-inline' 'unsafe-eval'`; phpPgAdmin 7.14.7
+  hiç göndermez; kapının kendi `default-src 'self' ...` kuralı).
+- İki yol da yalnız 1924 numaralı portta vardır ve onlara bir araç değil kapı yanıt verir. Betik
+  hiçbir gizli bilgi taşımaz, hiçbir çerez okumaz ve herkes için aynıdır (bu yüzden bir araç
+  oturumunun var olup olmadığını hiç söylemez); yalnız panelin ana makine adı altında yanıt verir ve
+  başka bir siteye hiç vermez. Bildirim, araçların kendi kökeninden geldiğini söylemelidir
+  (`Sec-Fetch-Site: same-origin`, gönderilmiş olarak), bir araç isteğiyle aynı kabulden geçer (o
+  oturumun tek bir araç çerezi ve tek bir panel çerezi, istemci adresi, panel oturumunun bütün kabulü),
+  araç oturumu başına dakikada 10 ile sınırlıdır ve gövdesiz 204 ile yanıtlanır. Sınıra ancak araç
+  oturumu, istemci adresi ve kendi panel çerezi eşleştikten sonra bakılır; bu yüzden reddedilen bir
+  bildirim kimsenin sınırını harcamaz.
+- Boşta kalma süresinden uzun yalnız gözleriyle okuyan kişi, panelin kendi sayfalarında olduğu gibi
+  çıkarılır.
+
+Bir araç sayfasındaki bir betiğin (bir araçtaki açık) hâlâ yapabileceği: bildirimi kendisi göndermek
+ve böylece o pencere açık kaldıkça kendi kişisinin panel ve araç oturumlarını canlı tutmak; o kişi
+olarak araçta zaten iş yapabilir. Gerçek bir kullanıcı hareketi olmadan kullanıcı işaretli bir sayfa
+geçişi yapamaz. Panelin ana makine adındaki bir web sitesi bir tarayıcıya bildirimi göndertemez
+(onun istekleri same-site'tır, bildirim same-origin ister); iki çerezle ve kişinin kendi ağ
+adresinden, onu bir sunucudan gönderip o oturumları canlı tutabilir, tıpkı oradan açık araca
+ulaşabildiği gibi (yukarıdaki dilim B1'in kalanı).
+
+**Pencere tek nedeni söyler** (`dbtool_ended.go`; önceden "kullanılmadı, panel yeniden başladı ya da
+başka bir girişe ait" diye üçünü birden söylüyordu). Bir araç oturumunu bitiren her yer nedenini
+kaydeder: kişi çıkış yaptı, "Farklı giriş yap" (operatörün kendi pencereleri), "Hesabıma dön"
+(bırakılan hesabın içinde açılan pencereler), boşta kalma (boşta kalma ayarının dakikalarıyla), en
+uzun süredir kullanılmayanı dışarı iten daha yeni bir pencere, aracın kaldırılması ya da artık kurulu
+olmaması, pencerenin panelin giriş çerezi olmadan gelen bir isteği (araç oturumu biter; pencere kişinin
+çıkış yaptığını değil, çerezin gelmediğini söyler), panel girişinin başka bir nedenle bitmesi (parola
+ya da iki adımlı giriş değişikliği, iptal, 24 saatlik son). Yeniden başlama bellekte hatırlanamaz; bu
+yüzden araç çerezi, onu veren panel sürecinin gizli olmayan bir adıyla başlar. Kayıt en çok 2000
+nedeni 24 saat tutar, bütün çerezin özetiyle okunur ve yalnız araç oturumunun bağlandığı istemci
+adresinden gelen bir isteğe söylenir (kayıt o adresin yalnız özetini tutar); böylece nedeni yalnız
+çerezin oradaki sahibi öğrenir. Yerleştirilmiş, uydurulmuş ya da başkasına ait bir çerez, başka bir
+panel sürecini adlandırıyorsa (uydurulmuş olsun olmasın) "panel yeniden başlatıldı", o oturumun kendi
+adresinden gönderilen başka bir girişin canlı araç çereziyse "başka bir giriş", aksi hâlde
+"bilinmiyor" görür; bitmiş bir oturumun başka bir adresten gönderilen çerezi de "bilinmiyor" görür.
+Başka her adresten gelen canlı bir araç çerezine - tek başına ya da panel çereziyle, bir araç için ya
+da etkinlik bildirimi için - yalnız adresin onun açıldığı adres olmadığı söylenir: kapı adresi ana
+makine adından hemen sonra, oturumun aracından, ömründen ve boşta kalma süresinden önce denetler; bu
+yüzden böyle bir istek bunların hiçbirini öğrenmez, hiçbir oturumu bitirmez, hiçbir saati ilerletmez ve
+hiçbir kayıt yazmaz.
+
+**Kaldırılan bir araç** (`dbtool_removal.go`). Agent'ın kaldırma çağrısı başladığı andan o çağrı
+bitene kadar - Bileşenler sayfasının Kaldır'ı, başka bir bileşenle birlikte kaldırma (PostgreSQL
+phpPgAdmin'i de götürür), güvenlik acil durumunun kaldırması; panelin bir bileşeni kaldırdığı yalnız
+bunlardır - pencereleri kapının sayfasını gösterir (409), geçiş üretilmez ve hiçbiri kullanılmaz;
+kaldırılınca kapı bunu hemen bilir, başarısız bir kaldırma aracın yeniden açılmasına izin verir.
+İşaret, kabul edilmiş değişikliğin içinde, çağrıdan hemen önce konur: ondan önce reddedilen bir
+kaldırma (başka bir değişiklik sürüyor, sunucu meşgul) hiçbir pencereye dokunmaz; beklemeyi bırakan
+bir istek, Agent hâlâ kaldırıyor olabilirken işareti kaldırmaz.
+
+**Araçların aldığından büyük bir dosya** (`dbtool_upload.go`). Kapı kendi sınırını koymaz: bir isteğin
+gövdesini araçların yerel web sunucusuna akıtır; o sunucunun sınırı, bu dilimden önce olduğu gibi,
+nginx'inkidir (varsayılanı 1 MiB ya da sunucunun sahibinin nginx'in http düzeyinde koyduğu daha büyük
+bir değer). O sunucu bir gövdeyi fazla büyük diye reddederse, bir belge isteği (bir içe aktarma formu)
+hiçbir şeyin içe aktarılmadığını ya da değişmediğini söyleyen ve panelin kendi İçe aktar düğmesini
+gösteren kapının kendi sayfasını (413) alır; bir betiğin isteği aracın kendi yanıtını alır, böylece araç
+kendi hatasını gösterebilir. Tarayıcının tamamlanmadan durdurduğu bir yükleme "araçların web sunucusu
+yanıt vermedi" yerine kendi sayfasını alır.
+
+**Açılıştan sonraki ilk dakikalar.** 1924'ü CelikPanel'in güvenlik duvarından içeri alan adım bitmemiş
+ve duvar onu henüz içeri almıyorken (dakikada en çok bir kez okunur) her rolün araç durumu `opening`
+der: müşterinin ya da bayinin kartı o zaman panelin portu birkaç dakika içinde kendiliğinden açtığını
+söyler. Adım portu içeri almadan bittikten sonra durum `not_let_in` der ve onların kartı, yöneticinin
+portu Şu anki sorunlar'dan içeri aldığını söyler; yöneticinin kendi güvenlik duvarı satırı değişmez.
+Adım, önceden olduğu gibi beş dakika sonra yeniden dener ve üç dakikalık ilk beklemesi kalır: bir
+deneme Agent'ı okurken panelin sunucu değişikliği kilidini tutar ve o anda başlatılan bir yönetici
+kurulumuna ya da kaldırmasına başka bir işlemin sürdüğü söylenir; bu yüzden denemeler seyrek kalır.
+
+**Bir tarayıcıda aynı anda tek araç** kalır: tarayıcı tek bir araç çerezi tutar, bu yüzden bir aracı
+açmak ötekinin penceresini kapatır (bu, bir araçtaki açığın öteki aracın açık girişini kullanmasını da
+önler). Kart bunu Aç düğmelerinin yanında söyler, kapının sayfası ne olduğunu söyler.
+
+**phpPgAdmin'in veritabanı listesi.** phpPgAdmin her veritabanı kullanıcısına sunucudaki bütün
+veritabanlarının adını ve sahibini gösterir, çünkü PostgreSQL bu listeyi her kullanıcıya gösterir;
+phpPgAdmin'de gizlemek hiçbir şeyi gizlemez. Bir kullanıcı yalnız bağlanabildiği veritabanlarının
+boyutunu görür ve yalnız onları açabilir.
+
+**Yazılanlar.** Yeni bir şey yok: şema adımı yok, ayar satırı yok. `sessions.last_seen_at` yalnız
+yukarıdaki iki kullanım türü için. Neden kaydı, kaldırma işareti ve sınırlar panelin belleğinde yaşar.
+
+**Kalanlar.** Hiç getirme üst verisi göndermeyen bir tarayıcı bir araçta çalışırken bile boşta kalma
+süresinden sonra çıkarılır (yukarıda). Bir araç sayfası şu durumlarda betiği almaz ve o pencere daha az
+sayılır, hiçbir zaman daha çok değil: başlık bölümü ilk 256 KiB içinde bitmiyorsa, kapı başlık
+bölümünün nerede bittiğinden emin değilse (bir betiğin çift kaçışlı durumu, svg ya da math,
+plaintext, başlık bölümü bitmeden bir select, frameset ya da template, açık bırakılmış bir öğe), aynı
+anda 32 belge ya da aynı istemci adresinden 4 belge okunuyorsa (panele o adresten ulaşan herkesçe
+paylaşılır; bir IPv6 istemcisi /64'üyle sayılır; yanıtlarını okumayan bir istemci yerlerini yazma
+başarısız olana dek tutar, bu yüzden kendi araç oturumları olan birkaç böyle adres bir süre bütün
+yerleri alabilir), yanıt bir indirmeyse (satır içi olmayan
+bir `Content-Disposition`) ve yanıt kodlanmışsa ya da HTML değilse; sayfanın kendisi o zaman bayt bayt
+gelir. Bildirimi 409 alan (araç kaldırılıyor ya da kurulu değil) bir sayfa bir daha bildirim
+göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, böylece araç oturumu
+geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
+60 saniyelik sınırı Agent'ın dilimine kadar değişmez.

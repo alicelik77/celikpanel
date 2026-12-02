@@ -171,6 +171,10 @@ type serviceOperationTestAgent struct {
 	// real Agent does while the host is busy (HOST_MUTATION_BUSY).
 	beginBusyReason string
 
+	// onUninstall, when set, is called at each UninstallService (slice C1:
+	// what the panel's own state is while the Agent removes a component).
+	onUninstall func(id string)
+
 	installStarted chan struct{}
 	releaseInstall <-chan struct{}
 	startOnce      sync.Once

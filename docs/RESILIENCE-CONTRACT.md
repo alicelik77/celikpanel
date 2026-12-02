@@ -9787,3 +9787,164 @@ until the backup reports ready.
   `TestSigninProofSessionAnswersAreThePanelsOwn` and the others) and
   `web/tests/session-proof.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run. **No P0 item is closed.**
+
+### Branch security/c1-dbtools-activity (security lane A2, slice C1: the idle setting holds against an open tool window; the tools' door says what happened; no schema change; constitution 1 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes an access gate: which request on the tools'
+  door counts as use of the panel session (the idle setting is part of the
+  admission), adds two paths of the door's own on port 1924 and changes what
+  the door forwards (a tag in the tools' documents; a tools' 413 to a
+  document becomes the door's page).
+- **Contract.** `admitSessionCookie` (`cmd/panel/middleware.go`) records no
+  use on the tools' door by itself any more: `toolsDoorUse` only prepares
+  the record, and the door writes it (`recordToolsDoorUse`) once every
+  check, the admission's and its own, passed; on the panel's port nothing
+  changed (`panelDoor`, the existing tests unchanged). Use on the tools'
+  door is only a navigation the person started (`dbToolsRequestIsUse`:
+  `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`) and the door's own
+  report `POST /.celikpanel/activity` (`dbtool_activity.go`), which passes
+  the same admission as a tool request (`admitDBToolsSession`, shared; it
+  checks the client address right after the host name, before the
+  session's tool, life and idle time: a request from another address gets
+  only the address words and changes nothing) plus
+  a present `Sec-Fetch-Site: same-origin`, is limited per tools session
+  (asked only after the tools session, its address and its panel cookie
+  matched) and answers 204. `GET /.celikpanel/activity.js` is a constant
+  embedded file that reads no cookie. The door adds one constant tag to a
+  tool's 200 `text/html` document that is not encoded and whose `</head>` it
+  finds within the first 256 KiB, on the document's own bytes as the HTML
+  standard's tokenizer reads them (none where it is not sure); it holds only
+  that part, streams the rest untouched, reads at most 32 documents at once
+  and 4 for one client address (the next passes untouched; people who reach
+  the panel from one shared address share those four, an IPv6 client counts
+  by its /64, and a client that does not read its answers holds its places
+  until the write fails, so several such addresses, each with a rightful
+  tools session of its own, can still take all the places for a while, and
+  pages then pass without the tag), finds the place
+  with work linear in the document's length, adds no tag to a download
+  (`Content-Disposition` other than inline), and asks for documents with
+  `Accept-Encoding: identity`; every other answer passes byte for byte. A
+  tools session's end is recorded with its cause in memory (2000 entries,
+  24 hours, told only to the address the session was bound to, of which it
+  keeps a hash; `dbtool_ended.go`); the tools cookie begins with a
+  non-secret name of the panel process. Every removal of a tool (the three
+  callers of `Agent.UninstallService`) marks it being removed inside the
+  admitted change, right before the Agent's removal call, until that call
+  ended (`dbtool_removal.go`). The door sets no body limit of its own (as
+  alpha.153); the tools' server's 413 to a document request becomes the
+  door's page, and an upload the browser stops gets a page of its own
+  (`dbtool_upload.go`). The status
+  carries `opening` and `not_let_in` for every role; the firewall step's
+  retry stays five minutes (an attempt holds the panel's mutation lock, so
+  an administrator's change in that moment is told "busy").
+- **What it does.** An open tool window no longer keeps the panel sign-in
+  alive against the idle setting; the person's clicks, keys, wheel and
+  touches in it do, at most once a minute. A closed window says the one
+  cause; a tool being removed, a file above what the tools' server takes and
+  the first minutes after a start are said by the panel, not by nginx's bare
+  pages or by two causes that are not true. A tool's page that gets no tag
+  (its head not within 256 KiB, the scanner not sure, 32 documents or 4 of
+  the same address - shared by everybody behind it, an IPv6 client by its
+  /64 - being read, a download, an encoded or non-HTML answer) counts less,
+  never more.
+- **What it does not do.** A script on a tool's page can still send the
+  report and keep its own person's sessions alive while the window is open;
+  a website on the panel's host name with both cookies, from the person's
+  own network address, can too (as it can reach the open tool). A browser
+  without fetch metadata is signed out after the idle setting even while it
+  works in a tool. The tools' local server, its body limit (nginx's) and its
+  time limits and its loopback address are unchanged (the Agent's slice).
+  One tool at a time in a browser stays.
+- **Schema / version transition.** None. Nothing is written but
+  `sessions.last_seen_at` for the two kinds of use; the cause record, the
+  removal mark and the limits live in memory.
+- **Recovery.** An update that returns before the new panel starts leaves
+  nothing of this slice. If alpha.154 runs again: its door counts every tool
+  `POST` as use again (the known limit returns), answers
+  `/.celikpanel/activity.js` and `/.celikpanel/activity` with its own page,
+  so a tag in a page left open does nothing, and treats this release's
+  tools cookies as unknown (the person opens the tool again); nothing stored
+  needs undoing.
+- **Evidence.** `cmd/panel/dbtool_activity_test.go`
+  (`TestDBToolsUseIsOnlyThePersonsNavigation`,
+  `TestDBToolsActivityReportIsTheOnlyOtherUse`,
+  `TestDBToolsActivityScriptIsTheDoorsConstantFile`,
+  `TestDBToolsActivityPathsAreNotThePanels`,
+  `TestDBToolsDoorAddsItsTagOnlyToToolDocuments`,
+  `TestDBToolsAsksOnlyDocumentsUnencoded`,
+  `TestDBToolsHeadEndFollowsTheTokenizer`,
+  `TestDBToolsActivityTagIsAConstant`,
+  `TestDBToolsPoliciesLetTheSameOriginScriptRun`,
+  `TestDBToolsRefusedReportsSpendNobodysLimit`),
+  `dbtool_activity_scan_test.go` (`TestDBToolsTagLandsOnTheDocumentsOwnBytes`,
+  `TestDBToolsHeadScanNeverPanicsAndKeepsTheBytes`),
+  `dbtool_activity_stream_test.go` (`TestDBToolsRewriteHoldsABoundedPart`,
+  `TestDBToolsRewritesInFlightAreLimited`,
+  `TestDBToolsRewritesShareIsPerClientAddress`),
+  `dbtool_activity_linear_test.go` (`TestDBToolsHeadScanIsLinear`),
+  `dbtool_activity_round2_test.go` (`TestDBToolsDownloadGetsNoTag`,
+  `TestDBToolsFirstPartIsNoLargerThanTheDeclaredLength`),
+  `dbtool_address_test.go` (`TestDBToolsAnotherAddressIsToldOnlyTheAddress`),
+  `dbtool_ended_test.go`,
+  `dbtool_removal_test.go` (with `TestDBToolsRefusedRemovalClosesNoWindow`,
+  `TestDBToolsRemovalMarkOutlivesACancelledRequest`,
+  `TestDBToolsRefusedRemovalCallLeavesTrueWords`), `dbtool_upload_test.go`,
+  `dbtool_opening_test.go`, the updated
+  `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
+  `web/tests/dbtools-activity-c1.test.mjs`,
+  `web/tests/dbtools-door-c1.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run. **No P0 item is closed.**
+
+### Branch sandbox/r3-0-php-readers (R3-0: the panel and the Agent read and accept a site whose PHP runs in a PHP service of its own; nothing writes that form; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes the native service ownership of hosted PHP
+  only in what is read: the R3 lane will move each PHP site out of the
+  distribution's shared `php<ver>-fpm` into `celikphp-<id>.service`
+  (configuration `/etc/celikpanel-php/<id>.conf`, socket
+  `/run/celikphp/<id>/php.sock`). This release must understand that form so
+  that a server taken back to it from a later release keeps serving and
+  showing such sites.
+- **Contract.** The site's recorded socket (`sites.php_fpm_socket`) is the
+  one source of its form (`services.SitePHPPlaceOf`). The Agent's vhost
+  check accepts `/run/celikphp/<id>/php.sock` for that site's own number
+  only. The pool page, the PHP settings screen, a plan's preview and the
+  site configuration page read the site's own configuration's `[site<id>]`
+  section. The site configuration page offers no action on it but Check
+  again; the pool page and the PHP settings screen still show their
+  controls, and a save there is refused with the reason (below). Every pool write for such a site (save,
+  settings, version switch, plan and disk re-render, take, recreate, apply,
+  create, the security emergency's move) and its deletion are refused with
+  `SITE_PHP_OWN_SERVICE` before anything is written, after one read of the
+  Agent's whether that service's unit file or configuration is still on the
+  server; the Agent refuses the same writes on its own (`per_site_php`).
+  If the newer release cannot be installed, the owner stops and removes the
+  site's service on the server (`sudo systemctl disable --now
+  celikphp-<id>`, then remove `/etc/systemd/system/celikphp-<id>.service`
+  and `/etc/celikpanel-php/<id>.conf` and run `sudo systemctl
+  daemon-reload`; an administrator's refusal prints these for the site);
+  once neither file is there, the panel deletes the site as any site, and a
+  PHP version choice or the pool page's save gives it this release's own
+  pool and record. The security emergency on a PHP
+  version also stops that version's per-site services (read from their unit
+  files' `ExecStart=`) and starts them again at the unlock only when they ran
+  before; it does not mask them. Restart-needs counts them as PHP. A later
+  release's site-move record (version 4 with a `php` part) and a `php` part
+  of `site_auto_move_v1` are kept byte for byte, never settled or rewritten.
+- **What it does not do.** It writes no unit, configuration, socket, record
+  or vhost of the new form, starts nothing and moves nothing (a source scan
+  proves it). It does not keep a per-site service stopped across a reboot
+  during an emergency (the mask cannot be placed beside a unit file in
+  `/etc/systemd/system`); that is the writing release's to decide.
+- **Schema / version transition.** None; no settings row. The transport
+  fields are additive (`PHPForm`, `SiteID`); an empty form is the shared
+  form, as every earlier request.
+- **Recovery.** Going back to alpha.154 leaves nothing: nothing of the new
+  form exists on any server, and nothing was written. On a server where no
+  site is in the new form nothing anyone sees changes.
+- **Evidence.** `internal/services/site_php_form_test.go`,
+  `internal/services/site_php_form_writers_test.go`
+  (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
+  `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; each
+  test fails with its part taken out (listed in the pull request).
+- **Open.** No lab run (there is no per-site service to read yet). **No P0
+  item is closed.**

@@ -138,7 +138,20 @@ type SiteSliceMoveRecovery struct {
 	// (SiteTasksRunNone, SiteTasksRunTimers, SiteTasksRunCron; "" when it is
 	// not known), so that the screens say it instead of "may".
 	TasksRunning string `json:"tasks_running,omitempty"`
+	// Reason (R3-0 fix round; additive) says why a Kept record is kept when
+	// it is not a put-back of this release that did not complete:
+	// SiteMoveReasonLaterRelease. Units is then empty and Try again cannot
+	// settle it.
+	Reason string `json:"reason,omitempty"`
 }
+
+// SiteMoveReasonLaterRelease: the record is a newer CelikPanel release's
+// move of the site's PHP into a service of its own, which that release had
+// not finished when the server went back to this one. This release neither
+// finishes nor undoes it and keeps the record as it is; installing the newer
+// release again finishes it. While it is kept no other site is moved into
+// its limits.
+const SiteMoveReasonLaterRelease = "later_release"
 
 // How a site's scheduled tasks run while a tasks record is kept
 // (SiteSliceMoveRecovery.TasksRunning).

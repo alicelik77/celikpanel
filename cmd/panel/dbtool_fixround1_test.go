@@ -143,6 +143,13 @@ func TestDBToolsToolPollingDoesNotKeepThePanelAwake(t *testing.T) {
 			t.Fatalf("poll %v: %d", headers, recorder.Code)
 		}
 	}
+	// Slice C1: a tool's own POST (phpMyAdmin's tree, configuration,
+	// keep-alive, auto refresh) is not use either.
+	for _, headers := range polls[:1] {
+		if recorder := f.send(t, "/dbtool/phpmyadmin/index.php?route=/server/status/processes/refresh", doorRequest{method: http.MethodPost, cookies: signedIn, headers: headers}); recorder.Code != http.StatusOK {
+			t.Fatalf("tool POST %v: %d", headers, recorder.Code)
+		}
+	}
 	if !lastSeen().Equal(before) || !toolsLastUse().Equal(beforeTools) {
 		t.Fatalf("a request without the person's mark moved the idle clock: %v -> %v, tools %v -> %v", before, lastSeen(), beforeTools, toolsLastUse())
 	}
@@ -157,12 +164,14 @@ func TestDBToolsToolPollingDoesNotKeepThePanelAwake(t *testing.T) {
 	if _, err := f.panel.sessions.ValidateIdentity(context.Background(), f.tokens[doorCustomerID]); err == nil {
 		t.Fatal("the panel session outlived its idle time under a polling tool")
 	}
-	// A change and a navigation the person made are use.
+	// A navigation the person made is use, a form sent as one too (slice C1:
+	// a tool's own POST is not; the door's activity report is,
+	// TestDBToolsActivityReportIsTheOnlyOtherUse).
 	for _, c := range []struct {
 		method  string
 		headers map[string]string
 	}{
-		{http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}},
+		{http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-User": "?1", "Sec-Fetch-Dest": "document"}},
 		{http.MethodGet, map[string]string{"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-User": "?1", "Sec-Fetch-Dest": "document"}},
 	} {
 		g := newDoorFixture(t)

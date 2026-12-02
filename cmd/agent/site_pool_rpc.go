@@ -39,6 +39,12 @@ func (a *Agent) InspectSitePool(req *transport.SitePoolRequest, resp *transport.
 		return nil
 	}
 	resp.File, resp.Diff, resp.DiffTruncated = file, diff, truncated
+	if req.PHPForm == transport.SitePHPFormPerSite {
+		// R3-0 fix round: whether the site's own PHP service is still on the
+		// server (read only; the paths come from the site number alone).
+		files := perSitePHPServiceFiles(req.SiteID)
+		resp.PHPService = &files
+	}
 	return nil
 }
 

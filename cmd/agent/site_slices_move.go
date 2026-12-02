@@ -178,6 +178,45 @@ type siteMoveJournal struct {
 	// Tasks (S4 R2b): the move of the site's crontab into timers or its undo
 	// (site_tasks_move.go); a record holds either units or tasks.
 	Tasks *siteTasksJournal `json:"tasks,omitempty"`
+	// PHP (R3-0): the part a later release writes when it moves a site's PHP
+	// into a service of its own (record version siteMoveJournalVersionPHP,
+	// R3 design addendum §3.1). This release moves nothing of PHP: it keeps
+	// the part byte for byte and never settles, rewrites or removes such a
+	// record (siteMoveRecordOfLaterPHP).
+	PHP json.RawMessage `json:"php,omitempty"`
+}
+
+// siteMoveJournalVersionPHP is the move record's version that carries a PHP
+// part (written by a later release, read by this one).
+const siteMoveJournalVersionPHP = 4
+
+// siteMoveRecordOfLaterPHP says whether the record is a later release's move
+// of a site's PHP, which this release can neither finish nor undo.
+func siteMoveRecordOfLaterPHP(journal *siteMoveJournal) bool {
+	if journal == nil {
+		return false
+	}
+	part := strings.TrimSpace(string(journal.PHP))
+	return (part != "" && part != "null") || journal.Version >= siteMoveJournalVersionPHP
+}
+
+// keepLaterPHPMoveRecord answers a recovery of such a record: the record
+// stays exactly as it is, and its outcome carries its own reason
+// (transport.SiteMoveReasonLaterRelease, fix round): the site's card and
+// Problems now say that a newer release was moving the site's PHP, that this
+// release neither finishes nor undoes it and that installing the newer
+// release again finishes it, and offer no Try again (it could never settle
+// it here). No program of this release is named: none was moved. Nothing
+// new is moved while it stays.
+func keepLaterPHPMoveRecord(journal *siteMoveJournal) *siteMoveRecovered {
+	log.Printf("site slice: the record %s is a later CelikPanel release's move of site %d's PHP (record version %d); this release moves nothing of PHP, so the record is kept as it is", siteMoveJournalPath, journal.SiteID, journal.Version)
+	record := transport.SiteSliceMoveRecovery{At: time.Now().UTC().Format(time.RFC3339), Units: map[string]string{}, Kept: true,
+		Reason: transport.SiteMoveReasonLaterRelease}
+	changeSiteMoveOutcomes(func(all map[string]transport.SiteSliceMoveRecovery) bool {
+		all[strconv.Itoa(journal.SiteID)] = record
+		return true
+	})
+	return &siteMoveRecovered{siteID: journal.SiteID, record: record}
 }
 
 // writePrivateFile writes a file of the Agent's private folder durably: a
@@ -465,10 +504,10 @@ func siteMoveRecordSettled(journal *siteMoveJournal, record transport.SiteSliceM
 // lock, then siteSliceMu) and only if it is free at once; otherwise the
 // closing is left for the next read.
 func resolveKeptSiteMove(journal *siteMoveJournal, look map[string]map[string]string) map[string]transport.SiteSliceMoveRecovery {
-	if journal.Tasks != nil {
+	if journal.Tasks != nil || siteMoveRecordOfLaterPHP(journal) {
 		// A record of a site's scheduled tasks (S4 R2b) is settled only by
 		// an action (the Agent's start, Try again, the next move's attempt),
-		// never by a reading.
+		// never by a reading; a later release's PHP move (R3-0) not at all.
 		return readSiteMoveOutcomes()
 	}
 	site := strconv.Itoa(journal.SiteID)
@@ -1920,6 +1959,9 @@ func recoverSiteSliceMoveAtStart() *siteMoveRecovered {
 	if journal == nil {
 		return nil
 	}
+	if siteMoveRecordOfLaterPHP(journal) {
+		return keepLaterPHPMoveRecord(journal)
+	}
 	if journal.Tasks != nil {
 		return recoverSiteTasksRecord(journal, time.Now().Add(siteMoveStartBound), true)
 	}
@@ -2129,6 +2171,9 @@ func recoverSiteSliceMove(deadline time.Time, tryAgain bool) *siteMoveRecovered 
 	journal := loadSiteMoveJournalForRecovery()
 	if journal == nil {
 		return nil
+	}
+	if siteMoveRecordOfLaterPHP(journal) {
+		return keepLaterPHPMoveRecord(journal)
 	}
 	if journal.Tasks != nil {
 		return recoverSiteTasksRecord(journal, deadline, false)

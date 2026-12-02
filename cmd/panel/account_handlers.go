@@ -683,7 +683,7 @@ func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Cal
 		p.setImpersonatorCookie(w, orig)
 		// The operator's open database tools (their sessions and the
 		// tools' sign-ins the door keeps) end here (slice B1).
-		p.endDBToolsForSession(orig)
+		p.endDBToolsForSession(orig, dbToolsReasonEndedLogInAs)
 	}
 	// A browser-session cookie (no expiry); the new session's proof only for
 	// a request that carried its own session's proof.
@@ -764,7 +764,7 @@ func (p *Panel) handleUnimpersonate(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	// What the database tools' door kept for the "Log in as" session ends
 	// with it (slice B1).
-	p.endDBToolsForSession(curValue)
+	p.endDBToolsForSession(curValue, dbToolsReasonEndedReturn)
 	if revokeErr != nil {
 		// The browser must not keep a token whose server-side revocation is
 		// uncertain. Do not claim that the original session was restored.

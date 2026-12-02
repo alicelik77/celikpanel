@@ -9001,3 +9001,138 @@ bağlantıyı tutar.
   `TestSigninProofSessionAnswersAreThePanelsOwn` ve diğerleri) ve
   `web/tests/session-proof.test.mjs`; laboratuvar adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalışması yok. **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal security/c1-dbtools-activity (güvenlik kulvarı A2, dilim C1: boşta kalma ayarı açık bir araç penceresine karşı da işler; araçların kapısı ne olduğunu söyler; şema değişmez; anayasa 1 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Bir erişim kapısını değiştirir: araçların kapısında hangi isteğin panel
+  oturumunun kullanımı sayıldığını (boşta kalma ayarı kabulün parçasıdır), 1924 numaralı portta
+  kapının kendi iki yolunu ekler ve kapının ilettiğini değiştirir (araçların belgelerinde bir
+  etiket; araçların bir belgeye verdiği 413 kapının sayfası olur).
+- **Sözleşme.** `admitSessionCookie` (`cmd/panel/middleware.go`) araçların kapısında artık kendi
+  başına kullanım kaydetmez: `toolsDoorUse` kaydı yalnız hazırlar, kapı onu (`recordToolsDoorUse`)
+  bütün denetimler, kabulünkiler ve kendisininkiler, geçtikten sonra yazar; panelin portunda hiçbir
+  şey değişmedi (`panelDoor`, mevcut testler değişmeden). Araçların kapısında kullanım yalnız
+  kişinin başlattığı bir sayfa geçişi (`dbToolsRequestIsUse`: `Sec-Fetch-Mode: navigate` ile
+  `Sec-Fetch-User: ?1`) ve kapının kendi bildirimi `POST /.celikpanel/activity`'dir
+  (`dbtool_activity.go`); bildirim bir araç isteğiyle aynı kabulden (`admitDBToolsSession`, ortak;
+  istemci adresini ana makine adından hemen sonra, oturumun aracından, ömründen ve boşta kalma
+  süresinden önce denetler: başka bir adresten gelen istek yalnız adres sözlerini alır ve hiçbir şeyi
+  değiştirmez) ve ek olarak gönderilmiş bir `Sec-Fetch-Site: same-origin`'den geçer, araç oturumu başına
+  sınırlıdır (sınıra ancak araç oturumu, adresi ve panel çerezi eşleştikten sonra bakılır) ve 204
+  ile yanıtlanır. `GET /.celikpanel/activity.js` hiçbir çerez okumayan, gömülü sabit bir dosyadır.
+  Kapı, bir aracın kodlanmamış ve `</head>` etiketini ilk 256 KiB içinde, belgenin kendi baytları
+  üzerinde HTML standardının belirteç ayırıcısının okuduğu gibi bulduğu 200 `text/html` belgesine
+  tek bir sabit etiket ekler (emin olmadığı yerde hiç eklemez); yalnız o bölümü tutar, kalanını
+  dokunmadan akıtır, aynı anda en çok 32 belge, bir istemci adresinden en çok 4 belge okur (sonraki
+  dokunulmadan geçer; panele ortak bir adresten ulaşan kişiler bu dördü paylaşır, bir IPv6 istemcisi
+  /64'üyle sayılır ve yanıtlarını okumayan bir istemci yerlerini yazma başarısız olana dek tutar; bu
+  yüzden her biri kendi meşru araç oturumuna sahip birkaç böyle adres bir süre bütün yerleri yine
+  alabilir ve sayfalar o zaman etiketsiz geçer), o yeri belgenin uzunluğuyla doğrusal bir işle bulur, indirmelere (satır içi
+  olmayan `Content-Disposition`) etiket eklemez ve belgeleri `Accept-Encoding: identity` ile ister;
+  başka her yanıt bayt bayt geçer. Bir araç oturumunun sonu
+  nedeniyle bellekte kaydedilir (2000 kayıt, 24 saat; yalnız oturumun bağlandığı adrese söylenir,
+  kayıt o adresin özetini tutar; `dbtool_ended.go`); araç çerezi panel sürecinin gizli olmayan bir
+  adıyla başlar. Bir aracın her kaldırılması (`Agent.UninstallService`'in üç çağıranı) onu, kabul
+  edilmiş değişikliğin içinde Agent'ın kaldırma çağrısından hemen önce, o çağrı bitene kadar
+  kaldırılıyor diye işaretler (`dbtool_removal.go`). Kapı kendi gövde sınırını koymaz (alpha.153'teki
+  gibi); araçların sunucusunun bir belge isteğine verdiği 413 kapının sayfası olur, tarayıcının
+  durdurduğu bir yükleme kendi sayfasını alır (`dbtool_upload.go`). Durum her rol için `opening` ve
+  `not_let_in` taşır; güvenlik duvarı adımı beş dakika sonra yeniden denemeyi sürdürür (bir deneme
+  panelin değişiklik kilidini tutar, o anda başlayan bir yönetici değişikliğine "meşgul" denir).
+- **Yaptığı.** Açık bir araç penceresi panel girişini boşta kalma ayarına karşı artık açık tutmaz;
+  kişinin oradaki tıklamaları, tuşları, tekerleği ve dokunuşları dakikada en çok bir kez tutar.
+  Kapanan pencere tek nedeni söyler; kaldırılan bir araç, araçların sunucusunun aldığından büyük bir
+  dosya ve açılıştan sonraki ilk dakikalar nginx'in çıplak sayfalarıyla ya da doğru olmayan iki
+  nedenle değil panelce söylenir. Etiket almayan bir araç sayfası (başlık bölümü 256 KiB içinde
+  değil, kapı emin değil, 32 belge ya da aynı adresten - o adresin arkasındaki herkesçe paylaşılan,
+  bir IPv6 istemcisi için /64'ü - 4 belge okunuyor, bir indirme, kodlanmış ya da
+  HTML olmayan bir yanıt) daha az sayılır, hiçbir zaman daha çok değil.
+- **Yapmadığı.** Bir araç sayfasındaki bir betik bildirimi hâlâ gönderebilir ve pencere açık
+  kaldıkça kendi kişisinin oturumlarını canlı tutabilir; panelin ana makine adındaki bir web sitesi
+  de iki çerezle, kişinin kendi ağ adresinden bunu yapabilir (açık araca da ulaşabildiği gibi).
+  Getirme üst verisi göndermeyen bir tarayıcı bir araçta çalışırken bile boşta kalma süresinden
+  sonra çıkarılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve zaman sınırları ve yerel
+  adresi değişmez (Agent'ın dilimi). Bir tarayıcıda aynı anda tek araç kalır.
+- **Şema / sürüm geçişi.** Yok. İki kullanım türü için `sessions.last_seen_at` dışında hiçbir şey
+  yazılmaz; neden kaydı, kaldırma işareti ve sınırlar bellekte yaşar.
+- **Kurtarma.** Yeni panel açılmadan geri dönen bir güncelleme bu dilimden hiçbir şey bırakmaz.
+  alpha.154 yeniden çalışırsa: kapısı her araç `POST` isteğini yeniden kullanım sayar (bilinen sınır
+  geri gelir), `/.celikpanel/activity.js` ve `/.celikpanel/activity` isteklerine kendi sayfasıyla
+  yanıt verir, böylece açık bırakılmış bir sayfadaki etiket hiçbir şey yapmaz, ve bu sürümün araç
+  çerezlerini bilinmeyen sayar (kişi aracı yeniden açar); geri alınacak kayıtlı bir şey yoktur.
+- **Kanıt.** `cmd/panel/dbtool_activity_test.go` (`TestDBToolsUseIsOnlyThePersonsNavigation`,
+  `TestDBToolsActivityReportIsTheOnlyOtherUse`, `TestDBToolsActivityScriptIsTheDoorsConstantFile`,
+  `TestDBToolsActivityPathsAreNotThePanels`, `TestDBToolsDoorAddsItsTagOnlyToToolDocuments`,
+  `TestDBToolsAsksOnlyDocumentsUnencoded`, `TestDBToolsHeadEndFollowsTheTokenizer`,
+  `TestDBToolsActivityTagIsAConstant`, `TestDBToolsPoliciesLetTheSameOriginScriptRun`,
+  `TestDBToolsRefusedReportsSpendNobodysLimit`), `dbtool_activity_scan_test.go`
+  (`TestDBToolsTagLandsOnTheDocumentsOwnBytes`, `TestDBToolsHeadScanNeverPanicsAndKeepsTheBytes`),
+  `dbtool_activity_stream_test.go` (`TestDBToolsRewriteHoldsABoundedPart`,
+  `TestDBToolsRewritesInFlightAreLimited`, `TestDBToolsRewritesShareIsPerClientAddress`),
+  `dbtool_activity_linear_test.go` (`TestDBToolsHeadScanIsLinear`), `dbtool_activity_round2_test.go`
+  (`TestDBToolsDownloadGetsNoTag`, `TestDBToolsFirstPartIsNoLargerThanTheDeclaredLength`),
+  `dbtool_address_test.go` (`TestDBToolsAnotherAddressIsToldOnlyTheAddress`), `dbtool_ended_test.go`,
+  `dbtool_removal_test.go` (`TestDBToolsRefusedRemovalClosesNoWindow`,
+  `TestDBToolsRemovalMarkOutlivesACancelledRequest`, `TestDBToolsRefusedRemovalCallLeavesTrueWords`
+  ile), `dbtool_upload_test.go`, `dbtool_opening_test.go`, güncellenen
+  `TestDBToolsToolPollingDoesNotKeepThePanelAwake`;
+  `web/tests/dbtools-activity-c1.test.mjs`, `web/tests/dbtools-door-c1.test.mjs`; laboratuvar adımları
+  çekme isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı. **Hiçbir P0 işi kapanmadı.**
+
+### Dal sandbox/r3-0-php-readers (R3-0: panel ve Ajan PHP'si kendine ait bir PHP hizmetinde çalışan siteyi okur ve kabul eder; bu biçimi hiçbir şey yazmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Barındırılan PHP'nin yerel hizmet sahipliğini yalnız
+  okunan tarafta değiştirir: R3 kulvarı her PHP sitesini dağıtımın ortak
+  `php<sürüm>-fpm` hizmetinden `celikphp-<kimlik>.service` hizmetine
+  taşıyacak (yapılandırma `/etc/celikpanel-php/<kimlik>.conf`, soket
+  `/run/celikphp/<kimlik>/php.sock`). Daha yeni bir sürümden bu sürüme
+  döndürülen sunucu bu siteleri sunmaya ve göstermeye devam etsin diye bu
+  sürüm o biçimi anlamalıdır.
+- **Sözleşme.** Sitenin biçimini tek kaynak olarak kayıtlı soketi
+  (`sites.php_fpm_socket`) söyler (`services.SitePHPPlaceOf`). Ajan'ın
+  vhost denetimi `/run/celikphp/<kimlik>/php.sock` yolunu yalnız o sitenin
+  kendi numarası için kabul eder. Havuz sayfası, PHP ayarları ekranı, planın
+  önizlemesi ve site yapılandırması sayfası sitenin kendi yapılandırmasının
+  `[site<kimlik>]` bölümünü okur. Site yapılandırması sayfası onun üzerinde
+  Yeniden kontrol et dışında hiçbir eylem sunmaz; havuz sayfası ve PHP ayarları
+  ekranı denetimlerini göstermeye devam eder ve oradaki kayıt nedeniyle
+  birlikte reddedilir (aşağıda). Böyle bir
+  site için her havuz yazımı (kaydet, ayarlar, sürüm değişikliği, planın ve
+  diskin yeniden yazımı, al, yeniden oluştur, uygula, oluştur, güvenlik acil
+  durumunun taşıması) ve sitenin silinmesi, Ajan'a o hizmetin birim dosyası
+  ya da yapılandırması sunucuda hâlâ var mı diye bir kez okutulduktan sonra
+  hiçbir şey yazılmadan `SITE_PHP_OWN_SERVICE` ile reddedilir; Ajan aynı
+  yazımları kendisi de reddeder (`per_site_php`). Daha yeni sürüm
+  kurulamıyorsa sunucunun sahibi sitenin hizmetini sunucuda durdurup kaldırır
+  (`sudo systemctl disable --now celikphp-<kimlik>`, ardından
+  `/etc/systemd/system/celikphp-<kimlik>.service` ve
+  `/etc/celikpanel-php/<kimlik>.conf` silinir ve `sudo systemctl
+  daemon-reload` çalıştırılır; yöneticiye gösterilen ret bunları site için
+  yazar); iki dosya da yoksa panel siteyi her site gibi siler, PHP sürümü
+  seçimi ya da havuz sayfasının kaydı siteye bu sürümün kendi havuzunu ve
+  kaydını verir. Bir PHP sürümündeki güvenlik acil durumu o
+  sürümün siteye ait hizmetlerini de durdurur (birim dosyalarının
+  `ExecStart=` satırından okunur) ve geri açışta yalnız önceden çalışanları
+  yeniden başlatır; onları maskelemez. Yeniden başlatma gereksinimi onları
+  PHP sayar. Daha yeni bir sürümün site taşıma kaydı (`php` bölümlü 4.
+  sürüm) ve `site_auto_move_v1` içindeki `php` bölümü bayt bayt korunur,
+  hiçbir zaman kapatılmaz ya da yeniden yazılmaz.
+- **Yapmadığı.** Yeni biçimin hiçbir birimini, yapılandırmasını, soketini,
+  kaydını ya da vhost'unu yazmaz, hiçbir şey başlatmaz ve taşımaz (bir
+  kaynak taraması bunu kanıtlar). Acil durumda siteye ait hizmeti yeniden
+  açılışta durmuş tutmaz (`/etc/systemd/system` içindeki birim dosyasının
+  yanına maske konamaz); buna yazan sürüm karar verir.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Taşıma alanları eklemelidir
+  (`PHPForm`, `SiteID`); boş biçim, önceki her istekte olduğu gibi ortak
+  biçimdir.
+- **Kurtarma.** alpha.154'e dönmek hiçbir şey bırakmaz: yeni biçimden hiçbir
+  sunucuda bir şey yoktur ve hiçbir şey yazılmadı. Hiçbir sitenin yeni
+  biçimde olmadığı sunucuda kimsenin gördüğü hiçbir şey değişmez.
+- **Kanıt.** `internal/services/site_php_form_test.go`,
+  `internal/services/site_php_form_writers_test.go`
+  (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
+  `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; her
+  test kendi parçası çıkarılınca başarısız olur (çekme isteğinde listelenir).
+- **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
+  yok). **Hiçbir P0 maddesi kapanmaz.**

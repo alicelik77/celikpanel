@@ -10,7 +10,7 @@ import { readRemote, useRemote } from '../lib/remote';
 import { startVisibleReads } from '../lib/visibleReads';
 import { unitText, whoText } from '../lib/settingLimits';
 import {
-    appliedOf, dbOwnerByOrigin, decodeMoveAnswer, decodeSiteLimits, eventAtSiteLimit, eventKey, followsAutoMove, keptUnits, limitOf, lowerUnits, MOVE_WAIT_SECONDS, moveReasonWords, moveRefusedBeforeAnything, moveSteps, moveWhyKey, tasksMovedBy, tasksOnlyWhyKey,
+    appliedOf, dbOwnerByOrigin, decodeMoveAnswer, decodeSiteLimits, eventAtSiteLimit, eventKey, followsAutoMove, keptByLaterRelease, keptUnits, limitOf, lowerUnits, MOVE_WAIT_SECONDS, moveReasonWords, moveRefusedBeforeAnything, moveSteps, moveWhyKey, tasksMovedBy, tasksOnlyWhyKey,
     newMoveRequestID, notMovedReason, putBackSplit, type DbOwnerSetting, type MoveReason, type SiteLimitKey, type SiteLimitValue, type SiteLimitsView,
 } from '../lib/siteLimits';
 import {
@@ -287,7 +287,13 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
             {edited && <p className="mb-2 text-sm text-warning">{t('slim.sliceEdited')}</p>}
             {(view.drop_ins ?? []).length > 0 && <p className="mb-2 text-sm text-fg-muted" data-site-limits-dropins="">{t('slim.dropIns', { list: (view.drop_ins ?? []).join(', ') })}</p>}
             {(view.apply_total ?? 0) > 0 && <p className="mb-2 text-sm text-fg-muted" role="status">{t('slim.applying', { done: view.apply_done ?? 0, total: view.apply_total ?? 0 })}</p>}
-            {view.move_interrupted?.kept ? (
+            {keptByLaterRelease(view) ? (
+                // R3-0 fix round: a newer release's unfinished move of the site's PHP. This
+                // release neither finishes nor undoes it: no program is named, no Try again.
+                <div className="mb-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-fg" role="status" data-site-limits-kept="later_release">
+                    <p>{t('slim.kept.laterRelease')}</p>
+                </div>
+            ) : view.move_interrupted?.kept ? (
                 <div className="mb-2 space-y-1 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-fg" role="status" data-site-limits-kept="">
                     <p>{t('slim.kept', { time: formatDateTime(view.move_interrupted.at, locale) })}</p>
                     {view.move_interrupted.tasks && (

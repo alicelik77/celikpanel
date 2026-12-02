@@ -69,7 +69,13 @@ func TestFirewallSyncAfterSetupChildWaitsWhileTheHostIsBusy(t *testing.T) {
 }
 
 func TestFirewallSyncAfterComponentsInstallFailsNamingTheBusyHostPastTheBound(t *testing.T) {
-	shortenFirewallSyncHostBusyWait(t, 30*time.Millisecond)
+	// The bound must leave room for a second try after the first one: with
+	// 30 ms a first try that alone took longer (a loaded machine under the
+	// race detector, 2 Dec 2026) ended the wait after one refusal and the
+	// count below failed. Two seconds are far past any single try; the
+	// tries come 100 ms apart so the wait is not a thousand log lines.
+	shortenFirewallSyncHostBusyWait(t, 2*time.Second)
+	firewallSyncHostBusyInterval = 100 * time.Millisecond
 	agent := setupFirewallAgent()
 	p, _ := newPanelCertificateSagaTestPanel(t, agent)
 	op, err := p.createServiceOperationRequest(context.Background(), serviceOperationKindInstall, "nginx", "", mustServiceOperationRequestID(t), serviceOperationActor{})
