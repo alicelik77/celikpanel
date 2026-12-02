@@ -54,6 +54,40 @@ func TestACatalogueStepAtTheSitesLimitsAnswersWithItsOwnCode(t *testing.T) {
 	}
 }
 
+// The setup and the removal both answer a step the site's limits ended with
+// that code, and keep the operation where Retry or Remove again continues it.
+func TestTheCatalogueSetupAndRemovalAnswerAStepAtTheSitesLimits(t *testing.T) {
+	f, agent := newCatalogFixture(t)
+	agent.setup = transport.SetupCatalogAppResponse{ErrorKind: transport.AppFailSetup, StepLimit: transport.AppStepMemory,
+		Error: "Joomla's own installer did not finish (the step was ended because the site reached the memory its plan gives)"}
+	recorder := installCatalogApp(t, f, "joomla")
+	var body apiErrorBody
+	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+	if recorder.Code != http.StatusConflict || body.Code != errCodeAppStepSiteMemory {
+		t.Fatalf("setup: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if _, status := latestCatalogOperation(t, f); status != appOpSetupFailed {
+		t.Fatalf("setup: the operation is %s", status)
+	}
+
+	f, agent = newCatalogFixture(t)
+	if recorder := installCatalogApp(t, f, "drupal"); recorder.Code != http.StatusOK {
+		t.Fatalf("install: %d %s", recorder.Code, recorder.Body.String())
+	}
+	op, _ := latestCatalogOperation(t, f)
+	agent.remove = transport.RemoveCatalogAppResponse{ErrorKind: transport.AppFailRemove, StepLimit: transport.AppStepTasks,
+		Error: "removing Drupal stopped part way; Press Remove again"}
+	recorder = appOperation(t, f, http.MethodDelete, op, "remove", `{"confirm":"wordpress.example"}`)
+	body = apiErrorBody{}
+	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+	if recorder.Code != http.StatusConflict || body.Code != errCodeAppStepSiteTasks {
+		t.Fatalf("removal: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if _, status := latestCatalogOperation(t, f); status != appOpNeedsReview {
+		t.Fatalf("removal: the operation is %s", status)
+	}
+}
+
 func TestTheWordPressToolsNameTheStepToAnAdministratorOnly(t *testing.T) {
 	failed := []wordpressOperationView{{Code: transport.WordPressCodeToolNotStarted}}
 	if got := wordpressToolUnitForAdministrator(toolStepRequestAs(roleAdmin), 12, "", failed); got != "celiktool-12" {

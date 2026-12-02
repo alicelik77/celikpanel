@@ -447,6 +447,13 @@ func TestWordPressCommandRunsAsTheSitesToolStep(t *testing.T) {
 	if code, _ := classifyWordPressRunError(err); code != "" {
 		t.Fatalf("a time-out got the code %s", code)
 	}
+	// The site's memory limit ended it: the tools' own code.
+	f.run = func(context.Context, []string, []byte, io.Writer, io.Writer) (int, error) { return 137, nil }
+	f.lines = []string{"celiktool-12.service: Main process exited, code=killed, status=9/KILL", "celiktool-12.service: Failed with result 'oom-kill'."}
+	_, err = wordpressRunAsSite(context.Background(), site, home+"/public_html", nil, "/usr/bin/true")
+	if code, _ := classifyWordPressRunError(err); code != transport.WordPressCodeSiteMemory {
+		t.Fatalf("%v: code %q", err, code)
+	}
 }
 
 func TestWordPressCommandOfAnEarlierFormSiteKeepsItsRunner(t *testing.T) {
@@ -512,5 +519,42 @@ func TestAgentStartStopsLeftoverToolSteps(t *testing.T) {
 	notes = stopLeftoverSiteToolSteps(func(...string) ([]byte, error) { return []byte("bus down"), errors.New("exit 1") })
 	if len(notes) != 1 || !strings.Contains(notes[0], "could not be listed") {
 		t.Fatalf("%v", notes)
+	}
+}
+
+// The setup and the removal carry a step's limit in their answer
+// (StepLimit), so the panel can say which limit ended it.
+func TestCatalogSetupAndRemovalCarryTheStepsLimit(t *testing.T) {
+	previousForm, previousRun := siteToolNewForm, catalogRunInToolStep
+	t.Cleanup(func() { siteToolNewForm, catalogRunInToolStep = previousForm, previousRun })
+	siteToolNewForm = func(int) bool { return true }
+	outcome := siteToolMemory
+	catalogRunInToolStep = func(context.Context, catalogSite, string, []string, []byte) (string, error) {
+		return "", &siteToolError{Outcome: outcome}
+	}
+	previousPrepend := setupPrependPath
+	setupPrependPath = filepath.Join(t.TempDir(), "prepend.php")
+	t.Cleanup(func() { setupPrependPath = previousPrepend })
+
+	site := newCatalogTestSite(t, "8.3")
+	useRecordingIncludes(t)
+	writeMarkers(t, site.docRoot, catalogTestApp(t, "nextcloud"))
+	var setup transport.SetupCatalogAppResponse
+	_ = (&Agent{}).SetupCatalogAppV1(&transport.SetupCatalogAppRequest{
+		OperationID: strings.Repeat("ef", 16), AppID: "nextcloud", Site: site.site,
+		DBName: "shop_nc", DBUser: "shop_nc", DBPass: "x1234567890", AdminPass: "Admin1234567890", AdminEmail: "o@example.test",
+	}, &setup)
+	if setup.Configured || setup.StepLimit != transport.AppStepMemory {
+		t.Fatalf("setup: %+v", setup)
+	}
+
+	outcome = siteToolTasks
+	site = newCatalogTestSite(t, "8.3")
+	useRecordingIncludes(t)
+	writeMarkers(t, site.docRoot, catalogTestApp(t, "drupal"))
+	var removal transport.RemoveCatalogAppResponse
+	_ = (&Agent{}).RemoveCatalogAppV1(&transport.RemoveCatalogAppRequest{AppID: "drupal", Site: site.site}, &removal)
+	if removal.Error == "" || removal.StepLimit != transport.AppStepTasks {
+		t.Fatalf("removal: %+v", removal)
 	}
 }
