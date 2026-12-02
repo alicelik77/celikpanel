@@ -2,11 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -30,12 +34,15 @@ func TestAServerPHPChangeReloadsTheVersionsOwnServicesOneByOne(t *testing.T) {
 	}
 	active := map[string]string{"celikphp-11.service": "active", "celikphp-12.service": "active", "celikphp-13.service": "inactive", "celikphp-14.service": "active"}
 	var calls []string
+	var mu sync.Mutex // R3a fix round (L-M2): eight at once
 	appUnitSystemctl = func(args ...string) ([]byte, error) {
 		if args[0] == "show" {
 			return []byte(active[args[1]] + "\n"), nil
 		}
 		call := strings.Join(args, " ")
+		mu.Lock()
 		calls = append(calls, call)
+		mu.Unlock()
 		switch call {
 		case "reload celikphp-12.service", "reload celikphp-14.service", "restart celikphp-14.service":
 			return []byte("Job failed"), errors.New("exit status 1")
@@ -43,7 +50,8 @@ func TestAServerPHPChangeReloadsTheVersionsOwnServicesOneByOne(t *testing.T) {
 		return nil, nil
 	}
 	failed := reloadPerSitePHPServicesOfVersion("8.4")
-	want := []string{"reload celikphp-11.service", "reload celikphp-12.service", "restart celikphp-12.service", "reload celikphp-14.service", "restart celikphp-14.service"}
+	want := []string{"reload celikphp-11.service", "reload celikphp-12.service", "reload celikphp-14.service", "restart celikphp-12.service", "restart celikphp-14.service"}
+	sort.Strings(calls)
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("systemctl %q\nwant %q", calls, want)
 	}
@@ -53,6 +61,63 @@ func TestAServerPHPChangeReloadsTheVersionsOwnServicesOneByOne(t *testing.T) {
 	calls = nil
 	if failed := reloadPerSitePHPServicesOfVersion("8.3"); len(failed) != 0 || len(calls) != 0 {
 		t.Fatalf("another version: %q %q", failed, calls)
+	}
+}
+
+// R3a fix round (L-M2): 200 sites' own services of a version, each reload
+// taking 20 ms here: never more than eight at once, every one reloaded once,
+// and the event's wait is about a twenty-fifth of one after another.
+func TestAServerPHPChangeReloads200ServicesEightAtOnce(t *testing.T) {
+	oldUnits, oldSystemctl := perSitePHPVersionUnits, appUnitSystemctl
+	t.Cleanup(func() { perSitePHPVersionUnits, appUnitSystemctl = oldUnits, oldSystemctl })
+	var units []string
+	for i := 1; i <= 200; i++ {
+		units = append(units, fmt.Sprintf("celikphp-%d", i))
+	}
+	perSitePHPVersionUnits = func(string) []string { return units }
+	var (
+		mu               sync.Mutex
+		running, maximum int
+		reloaded         = map[string]int{}
+	)
+	const each = 20 * time.Millisecond
+	appUnitSystemctl = func(args ...string) ([]byte, error) {
+		if args[0] == "show" {
+			return []byte("active\n"), nil
+		}
+		mu.Lock()
+		running++
+		if running > maximum {
+			maximum = running
+		}
+		reloaded[args[1]]++
+		mu.Unlock()
+		time.Sleep(each)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return nil, nil
+	}
+	started := time.Now()
+	if failed := reloadPerSitePHPServicesOfVersion("8.4"); len(failed) != 0 {
+		t.Fatalf("failures %q", failed)
+	}
+	took := time.Since(started)
+	if maximum > perSitePHPReloadsAtOnce || maximum < 2 {
+		t.Fatalf("%d reloads at once, want at most %d (and more than one)", maximum, perSitePHPReloadsAtOnce)
+	}
+	if len(reloaded) != 200 {
+		t.Fatalf("%d services reloaded, want 200", len(reloaded))
+	}
+	for unit, n := range reloaded {
+		if n != 1 {
+			t.Fatalf("%s reloaded %d times", unit, n)
+		}
+	}
+	serial := 200 * each
+	t.Logf("200 services, %v each: %v eight at once (%v one after another), at most %d at once", each, took.Round(time.Millisecond), serial, maximum)
+	if took > serial/2 {
+		t.Fatalf("took %v, one after another is %v", took, serial)
 	}
 }
 
@@ -89,13 +154,23 @@ type emergencyHost struct {
 type emergencyHostUnit struct{ active, enabled, masked bool }
 
 func (h *emergencyHost) systemctl(args ...string) ([]byte, error) {
+	call := strings.Join(args, " ")
+	// R3a fix round (L-M4): `disable --now` and `mask --now` stop the unit
+	// after disabling or masking it.
+	now := len(args) > 2 && args[1] == "--now"
+	if now {
+		args = append([]string{args[0]}, args[2:]...)
+	}
 	unit := strings.TrimSuffix(args[1], ".service")
 	u := h.units[unit]
 	if u == nil {
 		return nil, errors.New("unknown unit")
 	}
 	if args[0] != "show" {
-		h.calls = append(h.calls, strings.Join(args, " "))
+		h.calls = append(h.calls, call)
+	}
+	if now && (args[0] == "disable" || args[0] == "mask") && !(args[0] == "mask" && strings.HasPrefix(unit, "celikphp-")) {
+		defer func() { u.active = false }()
 	}
 	switch args[0] {
 	case "show":
@@ -197,6 +272,16 @@ func TestTheEmergencyKeepsSitesOwnPHPServicesStoppedAcrossAReboot(t *testing.T) 
 		if strings.HasPrefix(call, "mask celikphp-") || strings.Contains(call, "celikphp-13") {
 			t.Fatalf("the lock called systemctl %s", call)
 		}
+	}
+	// R3a fix round (L-M4): each unit is kept from starting and stopped in
+	// one step, disabled (or masked) first; one already disabled is only
+	// stopped; none is stopped and then disabled.
+	wantLock := []string{"disable --now celikphp-12.service", "disable celikphp-14.service", "stop celikphp-15.service", "mask --now php8.4-fpm.service"}
+	got := append([]string(nil), host.calls...)
+	sort.Strings(got)
+	sort.Strings(wantLock)
+	if !reflect.DeepEqual(got, wantLock) {
+		t.Fatalf("lock steps %q, want %q", host.calls, wantLock)
 	}
 	host.reboot()
 	for name, u := range host.units {

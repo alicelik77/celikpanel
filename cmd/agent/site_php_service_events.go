@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"log"
+	"sort"
 	"strings"
+	"sync"
 )
 
 // The server's own PHP events reach the sites' own PHP services (R3a part 5,
@@ -18,7 +20,7 @@ import (
 //     before; when that fails, the change is put back as before and no site's
 //     own service is touched;
 //   - then every site's own service of that version that runs is reloaded,
-//     one by one (USR2: graceful, its requests in flight finish within its own
+//     eight at a time (R3a fix round, L-M2; USR2: graceful, its requests in flight finish within its own
 //     process_control_timeout). One whose reload is refused is restarted once
 //     (graceful too: KillSignal=SIGQUIT). A failure of one never stops the
 //     others: each gets its own reload;
@@ -41,30 +43,60 @@ import (
 // perSitePHPUnitsOfVersion, which reads their unit files).
 var perSitePHPVersionUnits = perSitePHPUnitsOfVersion
 
+// perSitePHPReloadsAtOnce is how many sites' own services a server event
+// reloads at the same time (R3a fix round, L-M2): each reload is its own
+// service's, so a few at once shorten the event's wait without one site's
+// reload waiting for all others.
+const perSitePHPReloadsAtOnce = 8
+
 // reloadPerSitePHPServicesOfVersion reloads every running site's own PHP
-// service of PHP `version` after the version's server settings changed. It
-// returns one line per service that did not take them (it is then restarted
-// once; a line says what is true after that).
+// service of PHP `version` after the version's server settings changed, at
+// most perSitePHPReloadsAtOnce at once. It returns one line per service that
+// did not take them (it is then restarted once; a line says what is true
+// after that), sorted by unit.
 func reloadPerSitePHPServicesOfVersion(version string) []string {
-	var failed []string
+	var (
+		mu     sync.Mutex
+		failed []string
+		wg     sync.WaitGroup
+	)
+	slots := make(chan struct{}, perSitePHPReloadsAtOnce)
 	for _, name := range perSitePHPVersionUnits(version) {
-		unit := name + ".service"
-		if nodeSiteActive(unit) != "active" {
-			continue // stopped: it reads the settings when it next starts
-		}
-		out, err := appUnitSystemctl(systemctlArgs("reload", unit)...)
-		if err == nil {
-			continue
-		}
-		why := fmt.Sprintf("systemctl reload %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
-		if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
-			why += fmt.Sprintf("; systemctl restart %s: %v: %s; it is not running now (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), name)
-		} else {
-			why += "; it was restarted instead and runs with the new settings"
-		}
-		failed = append(failed, why)
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(name string) {
+			defer func() { <-slots; wg.Done() }()
+			if why := reloadPerSitePHPServiceForEvent(name); why != "" {
+				mu.Lock()
+				failed = append(failed, why)
+				mu.Unlock()
+			}
+		}(name)
 	}
+	wg.Wait()
+	sort.Strings(failed)
 	return failed
+}
+
+// reloadPerSitePHPServiceForEvent reloads one running site's own service
+// (restarted once when the reload is refused); "" when it took the settings
+// or is stopped (it reads them when it next starts).
+func reloadPerSitePHPServiceForEvent(name string) string {
+	unit := name + ".service"
+	if nodeSiteActive(unit) != "active" {
+		return ""
+	}
+	out, err := appUnitSystemctl(systemctlArgs("reload", unit)...)
+	if err == nil {
+		return ""
+	}
+	why := fmt.Sprintf("systemctl reload %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
+		why += fmt.Sprintf("; systemctl restart %s: %v: %s; it is not running now (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), name)
+	} else {
+		why += "; it was restarted instead and runs with the new settings"
+	}
+	return why
 }
 
 // afterPHPServerChange is the step after a change of PHP `version`'s server
