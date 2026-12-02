@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { mailBlockMissing, mailBlockState } from '../src/lib/mailBlock.ts';
+import { MAIL_BLOCK_KEPT_STATES, mailBlockKept, mailBlockMissing, mailBlockState } from '../src/lib/mailBlock.ts';
 import { enNodeSandboxScreens } from '../src/i18n/screens/nodeSandbox/en.ts';
 import { trNodeSandboxScreens } from '../src/i18n/screens/nodeSandbox/tr.ts';
 
@@ -58,4 +58,20 @@ test('tasks card and the move preview: the panel says nothing of the mail ports 
   const card = read('../src/components/SiteLimitsCard.tsx');
   assert.match(card, /\(tasks\.mail_submission === 'owner' \|\| tasks\.mail_submission === 'absent' \|\| tasks\.mail_submission === 'owner_file'\) &&/);
   assert.match(card, /p\.mail_submission === 'ours' \? t\('slim\.tasks\.mail'\) : ''/);
+});
+
+test('an unreadable mail block file is the owner’s: the screens say that file decides', () => {
+  // A link, not a regular file, or too large: the Agent writes nothing and
+  // what nft loads from that path is the owner's.
+  assert.equal(mailBlockKept('unreadable'), true);
+  assert.equal(mailBlockState(['bpf_missing'], 'unreadable'), 'kept');
+  for (const state of ['owner_edited', 'foreign', 'unknown_origin', 'unreadable']) assert.ok(MAIL_BLOCK_KEPT_STATES.includes(state));
+  for (const state of ['absent', 'managed_unchanged', 'unknown', '']) assert.equal(mailBlockKept(state), false, state);
+  // The panel's list for the tasks card is the same.
+  const panel = read('../../cmd/panel/site_tasks.go');
+  assert.match(panel, /case transport\.SiteFileOwnerEdited, transport\.SiteFileForeign, transport\.SiteFileUnknownOrigin, transport\.SiteFileUnreadable:/);
+  // The apps card's warning says CelikPanel's text waits beside the file:
+  // not so beside an unreadable one, where nothing is written.
+  const card = read('../src/components/AdminServiceApps.tsx');
+  assert.match(card, /\{egressKept && sandbox\.egress_file !== 'unreadable' && \(\s*<p className="text-warning">\{t\('svcapps\.sandbox\.egressKept'\)\}/);
 });

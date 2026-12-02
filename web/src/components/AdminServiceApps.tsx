@@ -249,7 +249,8 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
                             {' '}{t('svcapps.sandbox.smtpNotCovered')}</>}
                 </p>
             )}
-            {egressKept && (
+            {/* CelikPanel's text waits beside a kept file; beside an unreadable one it writes nothing. */}
+            {egressKept && sandbox.egress_file !== 'unreadable' && (
                 <p className="text-warning">{t('svcapps.sandbox.egressKept')}</p>
             )}
             {sandbox.edited > 0 && <p className="text-warning">{t('svcapps.sandbox.edited', { count: sandbox.edited })}</p>}

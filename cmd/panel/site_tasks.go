@@ -111,8 +111,10 @@ func (p *Panel) siteTasksViewOf(ctx context.Context, siteID int) *siteTasksView 
 // says how it last WROTE the mail block's file, so it is said only where that
 // file is in force: on a host that cannot hold the block (its gaps name it:
 // sitesandbox.EgressEnforced) nothing is said of the mail ports, since no
-// mail port is closed to sites there. A host level that could not be read
-// keeps the record. A screen's read: the last verified host level
+// mail port is closed to sites there; where the block's file is the server
+// owner's (mailBlockFileKept) the card says that this file decides
+// (owner_file), whatever the Agent last recorded. A host level that could not
+// be read keeps the record. A screen's read: the last verified host level
 // (display_checks.go), never asked when there is no record to say.
 func (p *Panel) mailSubmissionOnScreen(ctx context.Context, recorded string) string {
 	if recorded == "" {
@@ -133,7 +135,25 @@ func mailSubmissionForHost(recorded string, caps transport.SandboxCapsResponse, 
 			return ""
 		}
 	}
+	if mailBlockFileKept(caps.EgressFile) {
+		return transport.MailSubmissionOwnerFile
+	}
 	return recorded
+}
+
+// mailBlockFileKept: the mail block's file on the server is the owner's and
+// decides (D-031 states; web/src/lib/mailBlock.ts has the same list). Kept
+// files (changed, replaced, of unknown origin) wait with CelikPanel's text
+// beside them; an unreadable one (a link, not a regular file, too large) gets
+// nothing written at all: the Agent's sandbox step stops at it without
+// recording anything (cmd/agent/sandbox_probe.go ensureSandboxEgress), so its
+// earlier record may say what an earlier file did.
+func mailBlockFileKept(state string) bool {
+	switch state {
+	case transport.SiteFileOwnerEdited, transport.SiteFileForeign, transport.SiteFileUnknownOrigin, transport.SiteFileUnreadable:
+		return true
+	}
+	return false
 }
 
 // handleDomainSiteTaskSource: GET (what it would contain) or POST

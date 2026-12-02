@@ -17,7 +17,9 @@ import { trRuntimeAppsScreens } from '../src/i18n/screens/runtimeApps/tr.ts';
 import { MAIL_BLOCK_KEPT_STATES } from '../src/lib/mailBlock.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const KEPT = ['owner_edited', 'foreign', 'unknown_origin'];
+// Second fix round: unreadable too (a link, not a regular file, too large):
+// CelikPanel writes nothing and what nft loads from that path is the owner's.
+const KEPT = ['owner_edited', 'foreign', 'unknown_origin', 'unreadable'];
 
 // Second fix round: the kept states live in one place (lib/mailBlock.ts),
 // which both cards read.

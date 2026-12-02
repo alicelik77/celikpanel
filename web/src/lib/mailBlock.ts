@@ -18,8 +18,13 @@
 /** The gaps under which this host holds no mail block (internal/sitesandbox/caps.go: EgressEnforced). */
 const MAIL_BLOCK_GAPS: readonly string[] = ['nft_cgroup_missing', 'cgroup_v2_missing'];
 
-/** The block's file states (D-031) in which the file on the server is the owner's and decides. */
-export const MAIL_BLOCK_KEPT_STATES: readonly string[] = ['owner_edited', 'foreign', 'unknown_origin'];
+/**
+ * The block's file states (D-031) in which the file on the server is the owner's and decides:
+ * changed, replaced or of unknown origin (kept, CelikPanel's text waits beside it), and
+ * unreadable (a link, not a regular file, or too large: CelikPanel writes nothing, and what
+ * nft loads from that path is the owner's).
+ */
+export const MAIL_BLOCK_KEPT_STATES: readonly string[] = ['owner_edited', 'foreign', 'unknown_origin', 'unreadable'];
 
 export type MailBlockState = 'missing' | 'kept' | 'ours';
 
