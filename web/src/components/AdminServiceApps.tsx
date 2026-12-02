@@ -10,6 +10,7 @@ import { useRemote } from '../lib/remote';
 import { decodeAdminServiceApps, newOperationID, type AdminSandboxView, type AdminServiceAppEntry, type SandboxRefreshResult } from '../lib/serviceApps';
 import { ServiceAppRisk } from './ServiceAppRisk';
 import { runtimeLine } from '../lib/serviceAppRuntime';
+import { mailBlockState } from '../lib/mailBlock';
 
 // The administrator's offering of AI and automation apps (alpha.118, D-042:
 // third-party software is gated at the "offer" step). Installed is not
@@ -226,7 +227,10 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
     const reduced = sandbox.level === 'reduced';
     // An owner-kept mail block file decides which mail ports apps reach; the
     // card then says only that, not what CelikPanel's own file would allow.
-    const egressKept = sandbox.egress_file === 'owner_edited' || sandbox.egress_file === 'foreign' || sandbox.egress_file === 'unknown_origin';
+    // Where this host holds no block at all, the gap line above says so and
+    // nothing more is said of mail (lib/mailBlock.ts).
+    const mail = mailBlockState(sandbox.gaps, sandbox.egress_file);
+    const egressKept = mail === 'kept';
     return (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
             <div className="flex items-center gap-2 font-semibold text-fg">
@@ -238,11 +242,13 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
                     {sandbox.gaps.map((gap) => <li key={gap}>{t(('svcapps.sandbox.gap.' + gap) as TranslationKey)}</li>)}
                 </ul>
             )}
-            <p className="text-fg-muted">
-                {egressKept ? t('svcapps.sandbox.smtpOwnerFile')
-                    : <>{sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
-                        {' '}{t('svcapps.sandbox.smtpNotCovered')}</>}
-            </p>
+            {mail !== 'missing' && (
+                <p className="text-fg-muted">
+                    {egressKept ? t('svcapps.sandbox.smtpOwnerFile')
+                        : <>{sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
+                            {' '}{t('svcapps.sandbox.smtpNotCovered')}</>}
+                </p>
+            )}
             {egressKept && (
                 <p className="text-warning">{t('svcapps.sandbox.egressKept')}</p>
             )}

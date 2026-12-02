@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -101,8 +102,38 @@ func (p *Panel) siteTasksViewOf(ctx context.Context, siteID int) *siteTasksView 
 	view.Reappeared = resp.Reappeared[key]
 	view.BySite = resp.ReappearedBySite[key]
 	view.Recovery = resp.Recovery[key]
-	view.MailSubmission = resp.MailSubmission
+	view.MailSubmission = p.mailSubmissionOnScreen(ctx, resp.MailSubmission)
 	return view
+}
+
+// mailSubmissionOnScreen is what the tasks card and the move's preview say of
+// mail (second fix round of the mail rule, 2 Dec 2026). The Agent's record
+// says how it last WROTE the mail block's file, so it is said only where that
+// file is in force: on a host that cannot hold the block (its gaps name it:
+// sitesandbox.EgressEnforced) nothing is said of the mail ports, since no
+// mail port is closed to sites there. A host level that could not be read
+// keeps the record. A screen's read: the last verified host level
+// (display_checks.go), never asked when there is no record to say.
+func (p *Panel) mailSubmissionOnScreen(ctx context.Context, recorded string) string {
+	if recorded == "" {
+		return ""
+	}
+	caps, _, err := p.displayChecks.ready().sandbox.get(ctx, "sandbox", p.runtimeHostLevel)
+	return mailSubmissionForHost(recorded, caps, err == nil)
+}
+
+// mailSubmissionForHost decides mailSubmissionOnScreen from the host's
+// sandbox answer (known: it was read).
+func mailSubmissionForHost(recorded string, caps transport.SandboxCapsResponse, known bool) string {
+	if !known {
+		return recorded
+	}
+	for _, gap := range caps.Gaps {
+		if gap == string(sitesandbox.GapNFTCgroup) || gap == string(sitesandbox.GapCgroupV2) {
+			return ""
+		}
+	}
+	return recorded
 }
 
 // handleDomainSiteTaskSource: GET (what it would contain) or POST
@@ -190,6 +221,9 @@ func (p *Panel) handleDomainSiteLimitsPreview(w http.ResponseWriter, r *http.Req
 		writeServiceAppRefusal(w, http.StatusServiceUnavailable, "agent_unreachable",
 			"The server did not answer, so what the move would do is not known. Read this page again.", nil)
 		return
+	}
+	if resp.Mail {
+		resp.MailSubmission = p.mailSubmissionOnScreen(ctx, resp.MailSubmission)
 	}
 	writeRightsJSON(w, http.StatusOK, resp)
 }

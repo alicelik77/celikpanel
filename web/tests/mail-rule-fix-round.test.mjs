@@ -14,12 +14,17 @@ import { trNodeSandboxScreens } from '../src/i18n/screens/nodeSandbox/tr.ts';
 import { enRuntimeAppsScreens } from '../src/i18n/screens/runtimeApps/en.ts';
 import { trRuntimeAppsScreens } from '../src/i18n/screens/runtimeApps/tr.ts';
 
+import { MAIL_BLOCK_KEPT_STATES } from '../src/lib/mailBlock.ts';
+
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const KEPT = ['owner_edited', 'foreign', 'unknown_origin'];
 
+// Second fix round: the kept states live in one place (lib/mailBlock.ts),
+// which both cards read.
 test('apps screen: with an owner-kept mail block file it says only that the file decides', () => {
   const card = read('../src/components/AdminServiceApps.tsx');
-  for (const state of KEPT) assert.match(card, new RegExp(`const egressKept = [^;]*'${state}'`), `${state} counts as kept`);
+  for (const state of KEPT) assert.ok(MAIL_BLOCK_KEPT_STATES.includes(state), `${state} counts as kept`);
+  assert.match(card, /const mail = mailBlockState\(sandbox\.gaps, sandbox\.egress_file\);\s*const egressKept = mail === 'kept';/);
   // The sentence that names open ports is not shown for a kept file.
   assert.match(card, /egressKept \? t\('svcapps\.sandbox\.smtpOwnerFile'\)\s*:\s*<>\{sandbox\.egress_loaded \? t\('svcapps\.sandbox\.smtp'/);
   for (const words of [enServiceAppsAdminScreens, trServiceAppsAdminScreens]) {
@@ -34,11 +39,12 @@ test('apps screen: with an owner-kept mail block file it says only that the file
 test('Node.js card: with an owner-kept mail block file it says only that the file decides', () => {
   const card = read('../src/components/NodeSandboxCard.tsx');
   assert.match(card, /egress_file\?: string;/);
-  for (const state of KEPT) assert.match(card, new RegExp(`const egressKept = [^;]*'${state}'`), `${state} counts as kept`);
-  assert.match(card, /t\(egressKept \? 'nodesandbox\.insideOwnerFile' : 'nodesandbox\.inside', \{ count: v\.sandboxed \}\)/);
+  for (const state of KEPT) assert.ok(MAIL_BLOCK_KEPT_STATES.includes(state), `${state} counts as kept`);
+  assert.match(card, /const mail = mailBlockState\(v\.gaps, v\.egress_file\);/);
+  assert.match(card, /t\(mail === 'kept' \? 'nodesandbox\.insideOwnerFile' : 'nodesandbox\.insideMail'\)/);
   for (const words of [enNodeSandboxScreens, trNodeSandboxScreens]) {
     const text = words['nodesandbox.insideOwnerFile'];
-    assert.ok(text && text.includes('{count}'), 'the sentence exists in both languages with its count');
+    assert.ok(text, 'the sentence exists in both languages');
     assert.ok(!/465|587|\b25\b/.test(text), `it names no mail port: ${text}`);
   }
   // The panel sends the state the card reads.
@@ -46,12 +52,12 @@ test('Node.js card: with an owner-kept mail block file it says only that the fil
 });
 
 test('Node.js card: the sentence says where mail can go, not that the rule asks for a login', () => {
-  const en = enNodeSandboxScreens['nodesandbox.inside'];
-  const tr = trNodeSandboxScreens['nodesandbox.inside'];
+  const en = enNodeSandboxScreens['nodesandbox.insideMail'];
+  const tr = trNodeSandboxScreens['nodesandbox.insideMail'];
   assert.doesNotMatch(en, /with a login/);
   assert.doesNotMatch(tr, /bir girişle/);
-  assert.match(en, /cannot send mail on port 25; its mail can go on port 465 or 587 to an outside mail provider, or to this server’s own mail service where CelikPanel opens it to sites\./);
-  assert.match(tr, /25 numaralı porttan e-posta gönderemez; e-postası 465 ya da 587 numaralı porttan dışarıdaki bir posta sağlayıcısına ya da, CelikPanel onu sitelere açtıysa, bu sunucunun kendi posta hizmetine gidebilir\./);
+  assert.match(en, /cannot send mail on port 25; their mail can go on port 465 or 587 to an outside mail provider, or to this server’s own mail service where CelikPanel opens it to sites\./);
+  assert.match(tr, /25 numaralı porttan e-posta gönderemezler; e-postaları 465 ya da 587 numaralı porttan dışarıdaki bir posta sağlayıcısına ya da, CelikPanel onu sitelere açtıysa, bu sunucunun kendi posta hizmetine gidebilir\./);
 });
 
 test('tasks move preview: the mail ports sentence only where the block was written with its exception', () => {

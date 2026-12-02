@@ -17,6 +17,7 @@ import { Button } from './ui';
 import { useRemote } from '../lib/remote';
 import { readApiError, apiErrorText } from '../lib/apiError';
 import { confirmAction, type OperationEnd } from '../lib/confirmAction';
+import { mailBlockState } from '../lib/mailBlock';
 
 interface Site {
     domain_id: number;
@@ -29,7 +30,7 @@ interface NodeSandboxView {
     gaps: string[];
     systemd_version?: number;
     // The mail block file's D-031 state: an owner-kept file decides which
-    // mail ports the sites reach.
+    // mail ports the sites reach (lib/mailBlock.ts).
     egress_file?: string;
     sandboxed: number;
     needs_move: Site[];
@@ -92,7 +93,10 @@ export function NodeSandboxCard() {
     const names = (sites: Site[]) => sites.map((s) => s.name).join(', ');
     const why = (o: Outcome) => `${o.domain} (${t((WHY.has(o.reason) ? `nodesandbox.why.${o.reason}` : 'nodesandbox.why.other') as TranslationKey)})`;
     const reduced = v.level === 'reduced';
-    const egressKept = v.egress_file === 'owner_edited' || v.egress_file === 'foreign' || v.egress_file === 'unknown_origin';
+    // The mail sentence only where the block is in force: none where this
+    // host holds no block (the gap line above says so), the owner's file
+    // deciding where it is kept, else CelikPanel's own rule.
+    const mail = mailBlockState(v.gaps, v.egress_file);
 
     const move = async () => {
         const count = v.needs_move.length;
@@ -141,7 +145,12 @@ export function NodeSandboxCard() {
                 {t(reduced ? 'nodesandbox.reduced' : 'nodesandbox.full', { systemd: v.systemd_version ?? '?' })}
                 {reduced && ' ' + v.gaps.map((gap) => t(`svcapps.sandbox.gap.${gap}` as TranslationKey)).join(' ')}
             </p>
-            {v.sandboxed > 0 && <p className="text-fg-muted">{t(egressKept ? 'nodesandbox.insideOwnerFile' : 'nodesandbox.inside', { count: v.sandboxed })}</p>}
+            {v.sandboxed > 0 && (
+                <p className="text-fg-muted">
+                    {t('nodesandbox.inside', { count: v.sandboxed })}
+                    {mail !== 'missing' && ' ' + t(mail === 'kept' ? 'nodesandbox.insideOwnerFile' : 'nodesandbox.insideMail')}
+                </p>
+            )}
             {busy && <p className="text-fg-muted">{t('nodesandbox.busy')}</p>}
             {v.needs_move.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
