@@ -137,6 +137,8 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	fmt.Fprintf(&b, "#   systemctl status %s ; journalctl -u %s ; systemctl reload %s\n", unit, unit, unit)
 	fmt.Fprintf(&b, "# Its PHP-FPM settings are in %s. Your own unit settings go in\n", config)
 	fmt.Fprintf(&b, "# %s/%s.service.d/*.conf (systemd drop-ins); CelikPanel never writes or removes them.\n", PerSitePHPUnitFileDir, unit)
+	fmt.Fprintf(&b, "# It starts with the server and with %s; a stop or restart of %s stops or restarts it; systemctl disable %s keeps it from starting with either.\n",
+		PerSitePHPSharedUnit(s.Version), PerSitePHPSharedUnit(s.Version), unit)
 	b.WriteString("# An edit to this file is kept: CelikPanel then shows the difference and asks before writing it again.\n")
 	b.WriteString("# Sitenin kendi PHP hizmeti; CelikPanel olmadan da calisir. Bu dosyadaki bir degisiklik korunur.\n")
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
@@ -160,6 +162,11 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 		b.WriteString(line + "\n")
 	}
 	fmt.Fprintf(&b, "ExecStart=%s -F -O -y %s\n", PerSitePHPProgramPath(s.Version), config)
+	// R3a fix round (A-B1): once the master is ready, root takes the socket
+	// folder from the account and checks, following no link, that the
+	// master's own socket is the one entry in it; anything else fails the
+	// start (internal/sandboxbind/php_socket_linux.go).
+	fmt.Fprintf(&b, "ExecStartPost=+%s %s\n", sitesandbox.SiteHelperPath, strings.Join(sitesandbox.PHPSocketLockArgs(s.SiteID), " "))
 	for _, line := range post {
 		b.WriteString(line + "\n")
 	}
@@ -173,7 +180,10 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	for _, line := range sandbox {
 		b.WriteString(line + "\n")
 	}
-	b.WriteString("\n[Install]\nWantedBy=multi-user.target\n")
+	// R3a fix round (L-S4): an owner's stop and start of the version's shared
+	// service (or a package step that does that) starts the site's service
+	// again natively; a disable removes both links.
+	fmt.Fprintf(&b, "\n[Install]\nWantedBy=multi-user.target %s\n", PerSitePHPSharedUnit(s.Version))
 	return b.String(), nil
 }
 

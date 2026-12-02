@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -75,6 +76,9 @@ const (
 	PerSitePHPNotStarted    = "php_service_not_started"
 	PerSitePHPProofFailed   = "php_service_proof_failed"
 	PerSitePHPPingFailed    = "php_service_ping_failed"
+	// PerSitePHPSocketUnsafe (R3a fix round, A-B1): the socket folder is not
+	// root's with the master's own socket in it, so nothing connected to it.
+	PerSitePHPSocketUnsafe = "php_service_socket_unsafe"
 )
 
 // perSitePHPError is a refusal or failure with its code; Undone says the
@@ -127,12 +131,67 @@ var (
 		return sandboxProof(ctx, profile.Unit, profile, caps, nil)
 	}
 	perSitePHPPingSocket = fastCGIPing
+	// perSitePHPSocketCheck is every root reader's check before it connects
+	// (R3a fix round, A-B1).
+	perSitePHPSocketCheck = func(siteID, uid int) error {
+		if uid < 1 {
+			return errors.New("the site's account is unknown")
+		}
+		return sandboxbind.CheckPHPSocket(perSitePHPRuntimeRoot, siteID, uint32(uid))
+	}
 	// perSitePHPSettle bounds the wait for a started service to answer.
 	perSitePHPSettle = 15 * time.Second
 	// perSitePHPRuntimeRoot holds the services' runtime folders (systemd's
 	// RuntimeDirectory=celikphp/<id>; a test seam).
 	perSitePHPRuntimeRoot = services.PerSitePHPSocketRoot
 )
+
+// perSitePHPConfigDirOwner is the configuration folder's owner and group:
+// root's (a test seam).
+var perSitePHPConfigDirOwner = [2]int{0, 0}
+
+// perSitePHPConfigDirMode lets every account pass through the folder to its
+// own file (the site's master and its -t check open <id>.conf by name) and
+// nobody list it; each file keeps others out by its own mode (root:<site
+// group> 0640).
+const perSitePHPConfigDirMode = 0o711
+
+// ensurePerSitePHPConfigDir makes /etc/celikpanel-php root:root 0711, or
+// repairs the mode and group of a folder that is root's (R3a fix round, L-B1
+// and A-M7). The Agent runs with UMask=0027 and Group=celikpanel, so the
+// earlier MkdirAll(0755) made it root:celikpanel 0750, which no site account
+// can pass: every new PHP site was refused at its -t check. The mode is set
+// explicitly, never left to the umask; no link is followed (Lstat, and the
+// folder's parent /etc is root's). A folder that is not root's, or not a
+// folder, is refused with its reason and nothing is written in it.
+func ensurePerSitePHPConfigDir() error {
+	dir := services.PerSitePHPConfigDir()
+	if err := os.Mkdir(dir, perSitePHPConfigDirMode); err != nil && !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("make %s: %v", dir, err)
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("%s: %v", dir, err)
+	}
+	uid, gid, _, ok := ownerAndType(info)
+	if !info.IsDir() || !ok {
+		return fmt.Errorf("%s is not a folder; the administrator moves it aside, then tries again", dir)
+	}
+	if uid != perSitePHPConfigDirOwner[0] {
+		return fmt.Errorf("%s does not belong to root; the administrator gives it back to root (chown root:root %s), then tries again", dir, dir)
+	}
+	if gid != perSitePHPConfigDirOwner[1] {
+		if err := os.Lchown(dir, perSitePHPConfigDirOwner[0], perSitePHPConfigDirOwner[1]); err != nil {
+			return fmt.Errorf("give %s to root's group: %v", dir, err)
+		}
+	}
+	if info.Mode().Perm() != perSitePHPConfigDirMode || info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+		if err := os.Chmod(dir, perSitePHPConfigDirMode); err != nil {
+			return fmt.Errorf("set the mode of %s: %v", dir, err)
+		}
+	}
+	return nil
+}
 
 // perSitePHPServiceFor is the render input of a request on this host.
 func perSitePHPServiceFor(req perSitePHPRequest, account serviceAppAccount, caps sitesandbox.Caps) services.PerSitePHPService {
@@ -186,6 +245,9 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 		return &perSitePHPError{Code: PerSitePHPHostCannot, Detail: err.Error(), Undone: true}
 	}
 	if err := perSitePHPPrepareSandbox(caps); err != nil {
+		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
+	}
+	if err := ensurePerSitePHPConfigDir(); err != nil {
 		return &perSitePHPError{Code: PerSitePHPPrepare, Detail: err.Error(), Undone: true}
 	}
 	if code, detail := sandboxFolderRefusal(account.Home, account.UID); code != "" {
@@ -257,7 +319,11 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		return fail(PerSitePHPProofFailed, proof.Code+": "+proof.Detail)
 	}
-	if err := perSitePHPAnswers(req.SiteID); err != nil {
+	if err := perSitePHPAnswers(req.SiteID, account.UID); err != nil {
+		var unsafe *perSitePHPError
+		if errors.As(err, &unsafe) {
+			return fail(unsafe.Code, unsafe.Detail)
+		}
 		return fail(PerSitePHPPingFailed, err.Error())
 	}
 	return nil
@@ -307,10 +373,20 @@ func refuseCreateSitePHPService(reply *transport.CreateSiteResponse, domain, sta
 }
 
 // perSitePHPAnswers waits up to perSitePHPSettle for the FPM ping through the
-// site's socket.
-func perSitePHPAnswers(siteID int) error {
+// site's socket. R3a fix round (A-B1): before every connection, the socket
+// folder is checked without following a link (root's, 0711; php.sock a
+// socket of the site's account uid); a failed check is its own cause
+// (PerSitePHPSocketUnsafe), never "not answering", and nothing connects.
+func perSitePHPAnswers(siteID, uid int) error {
 	deadline := time.Now().Add(perSitePHPSettle)
 	for {
+		if err := perSitePHPSocketCheck(siteID, uid); err != nil {
+			if _, refused := sandboxbind.AsPHPSocketRefusal(err); refused || time.Now().After(deadline) {
+				return &perSitePHPError{Code: PerSitePHPSocketUnsafe, Detail: err.Error()}
+			}
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
 		err := perSitePHPPingSocket(services.PerSitePHPSocketPath(siteID), services.PerSitePHPPingPath)
 		if err == nil || time.Now().After(deadline) {
 			return err

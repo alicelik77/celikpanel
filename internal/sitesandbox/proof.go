@@ -124,8 +124,13 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	e["Requires"] = Expectation{Value: BindUnit(p.Unit), Contains: true}
 	e["After"] = Expectation{Value: BindUnit(p.Unit), Contains: true}
 	if c.EgressEnforced() {
-		e["ExecStartPre"] = Expectation{Value: "argv[]=" + HelperCommand(EgressAddArgs(p.Unit)), Contains: true}
-		e["ExecStopPost"] = Expectation{Value: "argv[]=" + HelperCommand(EgressRemoveArgs(p.Unit)), Contains: true}
+		e["ExecStartPre"] = Expectation{Value: "argv[]=" + UnitHelperCommand(p.Unit, EgressAddArgs(p.Unit)), Contains: true}
+		e["ExecStopPost"] = Expectation{Value: "argv[]=" + UnitHelperCommand(p.Unit, EgressRemoveArgs(p.Unit)), Contains: true}
+	}
+	if p.Kind == KindPHP {
+		// R3a fix round (A-B1): the step that gives the socket folder to root
+		// once the service's own master listens in it.
+		e["ExecStartPost"] = Expectation{Value: "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketLockArgs(p.SiteID), " "), Contains: true}
 	}
 	e["BindPaths"] = Expectation{Value: BindSource(p.Unit) + ":" + p.AppDir, Contains: true}
 	if p.RuntimeDir != "" {

@@ -132,9 +132,11 @@ func TestToolRunArgsForm(t *testing.T) {
 		"--unit=celiktool-12.service", "--uid=shop_example_com", "--gid=shop_example_com",
 		"--working-directory=" + phpKindHome + "/public_html", "--wait", "--pipe", "--collect", "--quiet",
 		"--setenv=PATH=/usr/local/bin:/usr/bin:/bin", "--property=RuntimeMaxSec=7500",
-		"--property=Requires=celikpanel-sandbox@celiktool-12.service", "--property=After=celikpanel-sandbox@celiktool-12.service",
+		"--property=Requires=celikpanel-sitebind@celiktool-12.service", "--property=After=celikpanel-sitebind@celiktool-12.service",
 		"--property=Slice=celiksite_12.slice", "--property=UMask=0027",
-		"--property=ExecStartPre=+" + HelperCommand(EgressAddArgs("celiktool-12.service")),
+		// R3a fix round (L-B2): the sites' own helper copy, never HelperPath.
+		"--property=ExecStartPre=+" + SiteHelperPath + " " + strings.Join(EgressAddArgs("celiktool-12.service"), " "),
+		"--property=InaccessiblePaths=" + withOptional(InaccessiblePaths) + " -" + PHPHiddenBus,
 	} {
 		if !strings.Contains("\n"+text+"\n", "\n"+want+"\n") {
 			t.Errorf("missing %s", want)

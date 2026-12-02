@@ -20,6 +20,12 @@ export const enSitePHPServiceScreens = {
     'pnow.site_php_stopped.title': 'The PHP of {domain} is not running',
     'pnow.site_php_stopped.body': '{domain} runs its PHP in a service of its own, {other}, and that service has stopped, so the site’s PHP pages answer with an error. The administrator opens the site’s PHP settings and presses Apply beside its PHP version: CelikPanel starts the service again and checks that it answers, and this line goes away. If it stops again, sudo systemctl status {other} and sudo journalctl -u {other} on the server say why.',
     'pnow.site_php_stopped.action': 'Open its PHP settings',
+    // R3a fix round: it runs, but its socket folder is not as the service made it.
+    'pnow.site_php_socket_unsafe.title': 'The PHP socket of {domain} is not as its service made it',
+    'pnow.site_php_socket_unsafe.body': '{domain}’s own PHP service {other} runs, but its socket folder is not root’s with only that service’s socket in it. CelikPanel does not connect to it and changed nothing; the web server may not reach this site’s PHP. The administrator restarts the service on the server with sudo systemctl restart {other}, which makes the folder anew, and this line goes away at the next reading. If it comes back, the site’s own files put something there: look at them before the next start.',
+    'pnow.site_php_socket_unsafe.action': 'Open its PHP settings',
+    // R3a fix round: a new site's PHP service refused by the server itself (not "Try again").
+    'err.SITE_PHP_SERVICE_FAILED.refused': 'The site {domain} was not created: this server refused to set up its own PHP service, for a reason on the server itself. Nothing was left behind and no other site was touched. Trying again will not help until the server administrator fixes that reason (the details and the panel’s log name it); then create the site again.',
     // The site's "down" line when the cause is that service (R3a part 6).
     'pnow.site_down.body_own_php': 'The site answers with an error because its own PHP service is not running (the line about its PHP here). The administrator opens the site’s PHP settings and presses Apply beside its PHP version: CelikPanel starts the service again, and this line goes away at the next good check.',
     // The Restarts card: a site's own PHP service serves that one site.

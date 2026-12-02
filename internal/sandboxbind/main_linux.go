@@ -145,7 +145,7 @@ func CheckAppFolder(appDir string, uid uint32) error {
 	return Check(plan)
 }
 
-const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | ftp-bind|ftp-unbind --login=<login> ..."
+const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | php-socket-lock --site=<site number> | ftp-bind|ftp-unbind --login=<login> ..."
 
 // Main is the helper's command line:
 //
@@ -167,6 +167,17 @@ func Main(args []string, stderr io.Writer) int {
 	switch args[0] {
 	case "ftp-bind", "ftp-unbind":
 		return ftpMain(args, stderr)
+	case "php-socket-lock":
+		// A site's own PHP service's ExecStartPost=+ (R3a fix round):
+		// php_socket_linux.go.
+		fs := flag.NewFlagSet("sandbox-helper php-socket-lock", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		site := fs.String("site", "", "the site's number")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		return phpSocketLockMain(*site, stderr)
 	case "bind", "unbind", "egress-add", "egress-remove":
 	default:
 		fmt.Fprintln(stderr, usage)

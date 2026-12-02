@@ -154,6 +154,10 @@ type SitePHPServiceState struct {
 	Unit          string
 	ActiveState   string
 	UnitFileState string
+	// SocketUnsafe (R3a fix round, A-B1; additive: an Agent without it
+	// sends "", read as "not checked") says why a running service's socket
+	// folder is not root's with only the service's own socket in it.
+	SocketUnsafe string
 }
 
 // SitePHPServicesResponse lists every site's own PHP service on the server

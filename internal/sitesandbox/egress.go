@@ -161,6 +161,10 @@ table inet ` + EgressTable + ` {
 // holds a process (S4 R2a third fix round wrote those parts into alpha.148's
 // and alpha.149's guard already).
 //
+// R3a fix round: a site's own PHP service and its tool steps call their own
+// helper copy, SiteHelperPath (L-B2), so the guard takes a unit whose
+// ExecStartPre names that copy too.
+//
 // alpha.150 (S4 R2b): every reading that decides "not in use, leave it out"
 // fails towards "in use, keep it blocked": a unit whose ExecStartPre cannot
 // be read is added as if its helper loaded the block, and a task cgroup whose
@@ -191,7 +195,7 @@ for unit in $(printf '%s\n' "$listed" | awk '{print $1}'); do
 	esac
 	# Whether its helper loads the block: a reading that fails counts as yes.
 	if pre=$(systemctl show -P ExecStartPre "$unit"); then
-		printf '%s\n' "$pre" | grep -q -F -e 'argv[]=` + HelperPath + ` egress-add ' -e 'argv[]=` + TaskHelperPath + ` egress-add ' || continue
+		printf '%s\n' "$pre" | grep -q -F -e 'argv[]=` + HelperPath + ` egress-add ' -e 'argv[]=` + TaskHelperPath + ` egress-add ' -e 'argv[]=` + SiteHelperPath + ` egress-add ' || continue
 	fi
 	if ! cgroup=$(systemctl show -P ControlGroup "$unit"); then
 		echo "celikpanel-egress: where $unit runs could not be read; it is added at the next run"

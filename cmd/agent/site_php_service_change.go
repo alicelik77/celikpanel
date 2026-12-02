@@ -213,7 +213,7 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		}
 	}
 	if err == nil {
-		err = perSitePHPTake(ctx, req.SiteID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
+		err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
@@ -263,10 +263,19 @@ func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFi
 }
 
 // perSitePHPTake makes systemd and the service take what was written:
-// daemon-reload, then (when it ran) one restart and the proof.
-func perSitePHPTake(ctx context.Context, siteID int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) error {
+// daemon-reload, then (when it ran) one restart and the proof. R3a fix round
+// (L-S4): the unit's install section names the version's shared service, so
+// an enabled unit is enabled again (reenable): the link to the previous
+// version's service goes, the new version's is made; a disabled unit stays
+// disabled.
+func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) error {
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if perSitePHPUnitFileState(unit) == "enabled" {
+		if out, err := appUnitSystemctl(systemctlArgs("reenable", unit)...); err != nil {
+			return fmt.Errorf("systemctl reenable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+		}
 	}
 	if !wasActive {
 		return nil
@@ -277,7 +286,17 @@ func perSitePHPTake(ctx context.Context, siteID int, unit string, wasActive bool
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		return fmt.Errorf("%s: %s", proof.Code, proof.Detail)
 	}
-	return perSitePHPAnswers(siteID)
+	return perSitePHPAnswers(siteID, uid)
+}
+
+// perSitePHPUnitFileState is the unit's UnitFileState ("enabled",
+// "disabled", ...; "" when it cannot be read). It reads only.
+func perSitePHPUnitFileState(unit string) string {
+	out, err := appUnitSystemctl(systemctlArgs("show", unit, "--property=UnitFileState", "--value")...)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // perSitePHPPutBack writes the previous version's configuration and unit
@@ -298,7 +317,7 @@ func perSitePHPPutBack(ctx context.Context, req transport.SitePoolRequest, accou
 		errs = append(errs, errors.New(perSitePHPKeptDetail(result, nil)))
 	}
 	if len(errs) == 0 {
-		errs = append(errs, perSitePHPTake(ctx, req.SiteID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps))
+		errs = append(errs, perSitePHPTake(ctx, req.SiteID, account.UID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps))
 	}
 	return errors.Join(errs...)
 }

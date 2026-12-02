@@ -164,7 +164,7 @@ func (p *Panel) sitePHPServiceStates(now time.Time) ([]transport.SitePHPServiceS
 func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
 	for _, state := range states {
-		if state.Stopped() {
+		if state.Stopped() || state.SocketUnsafe != "" {
 			stopped = append(stopped, state)
 		}
 	}
@@ -191,6 +191,17 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 	for _, state := range stopped {
 		domain, ok := names[state.SiteID]
 		if !ok {
+			continue
+		}
+		if !state.Stopped() {
+			// R3a fix round (A-B1): it runs, but its socket folder is not as
+			// the service made it (the Agent's read connected to nothing and
+			// changed nothing). Who acts: the administrator, on the server.
+			problems = append(problems, monitoringProblem{
+				Key: "site_php_socket:" + strconv.Itoa(state.SiteID), Kind: "site_php_socket_unsafe", Severity: "critical", Actor: "administrator",
+				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),
+				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=php"},
+			})
 			continue
 		}
 		problems = append(problems, monitoringProblem{

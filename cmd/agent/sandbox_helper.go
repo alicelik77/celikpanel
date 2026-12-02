@@ -42,19 +42,31 @@ func sandboxHelperMode() bool {
 		return false
 	}
 	name := filepath.Base(os.Args[0])
-	return name == sitesandbox.HelperName || name == sitesandbox.TaskHelperName
+	return name == sitesandbox.HelperName || name == sitesandbox.TaskHelperName || name == sitesandbox.SiteHelperName
 }
 
-// sandboxHelperCopies are the helper's two copies and their ledger kinds
-// (S4 R2b second fix round). Sites' scheduled tasks call the second one: a
-// release before R2b replaces the first with its own copy, which refuses
-// the task units' names, and never touches the second, so going back to
-// such a release does not stop the tasks (docs/SITE-SANDBOX.md section
-// 9.4). Both are installed, checked and repaired by the same code; neither
-// is removed (units name them, and they keep working without CelikPanel).
+// sandboxHelperCopies are the helper's copies and their ledger kinds (S4 R2b
+// second fix round). Sites' scheduled tasks call the second one: a release
+// before R2b replaces the first with its own copy, which refuses the task
+// units' names, and never touches the second, so going back to such a
+// release does not stop the tasks (docs/SITE-SANDBOX.md section 9.4). A
+// site's own PHP service and its tool steps call the third (R3a fix round,
+// L-B2), for the same reason: alpha.155 replaces the first two with its own
+// copy, which refuses celikphp-* and celiktool-*, and never touches the
+// third. All are installed, checked and repaired by the same code; none is
+// removed (units name them, and they keep working without CelikPanel).
 var sandboxHelperCopies = []struct{ name, kind string }{
 	{sitesandbox.HelperName, "sandbox_helper"},
 	{sitesandbox.TaskHelperName, "sandbox_task_helper"},
+	{sitesandbox.SiteHelperName, "sandbox_site_helper"},
+}
+
+// sandboxBindTemplates are the bind templates and their ledger kinds: every
+// sandboxed unit's, and the one a site's own PHP service and its tool steps
+// use, which calls the third copy (R3a fix round, L-B2).
+var sandboxBindTemplates = []struct{ name, kind, body string }{
+	{sitesandbox.BindTemplate, "sandbox_bind_template", sitesandbox.BindTemplateText()},
+	{sitesandbox.SiteBindTemplate, "sandbox_site_bind_template", sitesandbox.SiteBindTemplateText()},
 }
 
 // sandboxHelperSource is the running binary (the open inode, even after an
@@ -96,7 +108,16 @@ func ensureSandboxBindTemplate() error {
 	if err != nil {
 		return err
 	}
-	file := sandboxNativeFile{Kind: "sandbox_bind_template", Path: filepath.Join(dir, sitesandbox.BindTemplate), Body: sitesandbox.BindTemplateText()}
+	for _, t := range sandboxBindTemplates {
+		if err := ensureSandboxBindTemplateFile(sandboxNativeFile{Kind: t.kind, Path: filepath.Join(dir, t.name), Body: t.body}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureSandboxBindTemplateFile writes one bind template (D-031).
+func ensureSandboxBindTemplateFile(file sandboxNativeFile) error {
 	ledger := readSandboxLedger()
 	result, err := services.ApplyManagedSiteFile(file.managed(ledger[file.Path].RenderSHA256), nil, nil)
 	if err != nil {

@@ -30,11 +30,27 @@ import (
 // lasts minutes and its own ExecStartPre adds it; a guard of an earlier
 // release does not re-add a step's cgroup after an "nft flush ruleset" made
 // while that step runs.
+//
+// R3a fix round (3 Dec 2026, L-B2) adds one more helper path to the guard's
+// reading of a unit's ExecStartPre, SiteHelperPath (the copy a site's own PHP
+// service and its tool steps call), and nothing else; R3a second part's text
+// was sha256 aab4998a6ca5c53a633aa3d0c0c244fc93fc1a1b4b4a2d60f4b6704515bd1f34.
+// The branch sandbox/r4a-reach-table changes one guard line too: whichever
+// joins second computes this hash again.
 func TestTheGuardIsTheNextReleasesByteForByte(t *testing.T) {
-	text := EgressGuardScriptText()
-	sum := sha256.Sum256([]byte(text))
-	if got := hex.EncodeToString(sum[:]); got != "aab4998a6ca5c53a633aa3d0c0c244fc93fc1a1b4b4a2d60f4b6704515bd1f34" {
-		t.Errorf("the guard's text is not R3a second part's (sha256 %s)", got)
+	fixRound := EgressGuardScriptText()
+	sum := sha256.Sum256([]byte(fixRound))
+	if got := hex.EncodeToString(sum[:]); got != "32f7fadf588c0629c196acd81c0e7ad7bfb0ec5b9ae24109a5d3e33211666777" {
+		t.Errorf("the guard's text is not R3a fix round's (sha256 %s)", got)
+	}
+	siteHelper := ` -e 'argv[]=` + SiteHelperPath + ` egress-add '`
+	if strings.Count(fixRound, siteHelper) != 1 {
+		t.Fatalf("the guard does not read the sites' helper path once")
+	}
+	text := strings.Replace(fixRound, siteHelper, "", 1)
+	secondSum := sha256.Sum256([]byte(text))
+	if got := hex.EncodeToString(secondSum[:]); got != "aab4998a6ca5c53a633aa3d0c0c244fc93fc1a1b4b4a2d60f4b6704515bd1f34" {
+		t.Errorf("without the sites' helper path the guard is not R3a second part's (sha256 %s)", got)
 	}
 	firstPart := strings.NewReplacer(" 'celiktool-*.service'", "", "|celiktool-[0-9]*.service", "").Replace(text)
 	firstSum := sha256.Sum256([]byte(firstPart))

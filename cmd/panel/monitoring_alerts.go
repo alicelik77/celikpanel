@@ -847,6 +847,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// R3a part 5: name is the site's own PHP service (celikphp-<id>).
 		return fmt.Sprintf("The website %s's own PHP service %s is not running, so its PHP pages answer with an error. Open the site's PHP settings and press Apply beside its PHP version; on the server, sudo systemctl status %s and sudo journalctl -u %s say why it stopped.", subject, item.name, item.name, item.name),
 			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s çalışmıyor; PHP sayfaları hata veriyor. Sitenin PHP ayarlarını açıp PHP sürümünün yanındaki Uygula'ya basın; sunucuda sudo systemctl status %s ve sudo journalctl -u %s neden durduğunu söyler.", subject, item.name, item.name, item.name)
+	case "site_php_socket_unsafe":
+		// R3a fix round: name is the site's own PHP service (celikphp-<id>).
+		return fmt.Sprintf("The website %s's own PHP service %s runs, but its socket folder is not root's with only that service's socket in it; CelikPanel does not connect to it and changed nothing. On the server, sudo systemctl restart %s makes the folder anew; if this comes back, the site's own files put something there.", subject, item.name, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s çalışıyor, ama soket klasörü yalnız o hizmetin soketini tutan, root'a ait bir klasör değil; CelikPanel ona bağlanmaz ve hiçbir şeyi değiştirmedi. Sunucuda sudo systemctl restart %s klasörü yeniden kurar; yine gelirse oraya bir şey koyan sitenin kendi dosyalarıdır.", subject, item.name, item.name)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

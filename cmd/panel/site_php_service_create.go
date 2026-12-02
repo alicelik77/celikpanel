@@ -36,7 +36,22 @@ const (
 	sitePHPServiceFileKept       = "file_kept"
 	sitePHPServiceFailed         = "failed"
 	sitePHPServiceUnconfirmed    = "unconfirmed"
+	// sitePHPServiceRefused (R3a fix round, L-M1): a verified refusal of the
+	// server (its preparation, the configuration's own check, the site's
+	// account or folder, the sandbox's proof, the socket folder): trying
+	// again changes nothing until the administrator fixes the named cause.
+	sitePHPServiceRefused = "refused"
 )
+
+// sitePHPServiceRefusedCodes are the Agent's codes of a verified refusal
+// (cmd/agent/site_php_service.go, sandboxbind's folder codes); every other
+// code (not started, no answer in time, the systemd version unread) is
+// "failed": Try again.
+var sitePHPServiceRefusedCodes = map[string]bool{
+	"php_service_prepare": true, "php_service_config_refused": true, "php_service_account": true,
+	"php_service_proof_failed": true, "php_service_socket_unsafe": true,
+	"app_folder_not_real": true, "app_folder_not_owned": true, "app_folder_unreadable": true,
+}
 
 // The server's own sentences (the screens' are web/src/i18n, err.SITE_PHP_SERVICE_FAILED.<reason>).
 var sitePHPServiceFailedMessages = map[string]string{
@@ -48,6 +63,8 @@ var sitePHPServiceFailedMessages = map[string]string{
 		"Try again. If it fails again, the server administrator reads the reason in the details, fixes it, then creates the site again.",
 	sitePHPServiceUnconfirmed: "The site {domain} was not created: its own PHP service could not be set up, and CelikPanel could not confirm that everything made for the site was removed, so the domain stays in the list. " +
 		"Delete the domain there, then create the site again. The server administrator reads the reason in the details.",
+	sitePHPServiceRefused: "The site {domain} was not created: this server refused to set up its own PHP service, for a reason on the server itself. Nothing was left behind and no other site was touched. " +
+		"Trying again will not help until the server administrator fixes that reason (the details and the panel's log name it); then create the site again.",
 }
 
 // sitePHPServiceFailure finds the refusal in a creation's error; confirmed
@@ -69,6 +86,8 @@ func sitePHPServiceFailedReason(failed *services.SitePHPServiceFailedError, conf
 		return sitePHPServiceProgramMissing
 	case failed.Reason == "php_service_file_kept":
 		return sitePHPServiceFileKept
+	case sitePHPServiceRefusedCodes[failed.Reason]:
+		return sitePHPServiceRefused
 	}
 	return sitePHPServiceFailed
 }

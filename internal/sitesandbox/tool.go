@@ -184,7 +184,7 @@ func ToolHelperLines(siteID int, c Caps) []string {
 	bind := BindUnit(unit)
 	lines := []string{"Requires=" + bind, "After=" + bind}
 	if c.EgressEnforced() {
-		lines = append(lines, "ExecStartPre=+"+HelperCommand(EgressAddArgs(unit)), "ExecStopPost=-+"+HelperCommand(EgressRemoveArgs(unit)))
+		lines = append(lines, "ExecStartPre=+"+UnitHelperCommand(unit, EgressAddArgs(unit)), "ExecStopPost=-+"+UnitHelperCommand(unit, EgressRemoveArgs(unit)))
 	}
 	return lines
 }

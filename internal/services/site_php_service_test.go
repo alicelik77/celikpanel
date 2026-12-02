@@ -44,6 +44,7 @@ const perSiteFixtureUnit = `# The PHP service of site 12 (PHP 8.4), written by C
 #   systemctl status celikphp-12 ; journalctl -u celikphp-12 ; systemctl reload celikphp-12
 # Its PHP-FPM settings are in /etc/celikpanel-php/12.conf. Your own unit settings go in
 # /etc/systemd/system/celikphp-12.service.d/*.conf (systemd drop-ins); CelikPanel never writes or removes them.
+# It starts with the server and with php8.4-fpm.service; a stop or restart of php8.4-fpm.service stops or restarts it; systemctl disable celikphp-12 keeps it from starting with either.
 # An edit to this file is kept: CelikPanel then shows the difference and asks before writing it again.
 # Sitenin kendi PHP hizmeti; CelikPanel olmadan da calisir. Bu dosyadaki bir degisiklik korunur.
 # celikpanel-sandbox-generation: 3
@@ -54,8 +55,8 @@ After=network.target
 PartOf=php8.4-fpm.service
 StartLimitIntervalSec=300
 StartLimitBurst=5
-Requires=celikpanel-sandbox@celikphp-12.service
-After=celikpanel-sandbox@celikphp-12.service
+Requires=celikpanel-sitebind@celikphp-12.service
+After=celikpanel-sitebind@celikphp-12.service
 
 [Service]
 Type=notify
@@ -63,9 +64,10 @@ User=shop_example_com
 Group=shop_example_com
 RuntimeDirectory=celikphp/12
 RuntimeDirectoryMode=0711
-ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikphp-12.service
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-add --unit=celikphp-12.service
 ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf
-ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikphp-12.service
+ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12
+ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=3
@@ -100,7 +102,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 UMask=0022
 TemporaryFileSystem=/var/www/celikpanel:ro
 BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7
-InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/dbus
 IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
 LogRateLimitIntervalSec=30s
 LogRateLimitBurst=1000
@@ -110,7 +112,7 @@ SocketBindDeny=any
 ProtectControlGroups=strict
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target php8.4-fpm.service
 `
 
 func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
@@ -142,6 +144,21 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	}
 	if execStarts != 1 {
 		t.Fatalf("%d ExecStart lines, R3-0's form is exactly one", execStarts)
+	}
+	// R3a fix round: A-B1's root step right after the start (the sites' own
+	// helper copy, the site's number only); L-B2: every helper call and the
+	// bind unit are the ones no earlier release manages; A-M5: the system bus
+	// is hidden.
+	for _, want := range []string{
+		"ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf\nExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12\n",
+		"Requires=celikpanel-sitebind@celikphp-12.service\n", " -/run/dbus\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(text, "/sandbox-helper ") || strings.Contains(text, "celikpanel-sandbox@") {
+		t.Errorf("the unit calls a helper copy or bind template an earlier release manages")
 	}
 }
 
@@ -184,8 +201,14 @@ func TestASitesOwnPHPServiceIsTiedToItsVersionByPartOfAlone(t *testing.T) {
 		if len(partOf) != 1 || partOf[0] != shared {
 			t.Fatalf("PHP %s: PartOf lines %q, want exactly %q", version, partOf, shared)
 		}
-		if !strings.Contains(text, "\n[Install]\nWantedBy=multi-user.target\n") {
-			t.Fatalf("PHP %s: the site's service does not start at boot by itself", version)
+		// R3a fix round (L-S4): it starts at boot by itself AND with its
+		// version's shared service (an owner's stop and start of it, or a
+		// package step that does that, brings the site back).
+		if !strings.Contains(text, "\n[Install]\nWantedBy=multi-user.target "+shared+"\n") {
+			t.Fatalf("PHP %s: the site's service does not start at boot and with %s", version, shared)
+		}
+		if !strings.Contains(text, "# It starts with the server and with "+shared+"; a stop or restart of "+shared+" stops or restarts it;") {
+			t.Fatalf("PHP %s: the unit's header does not say what starts and stops it", version)
 		}
 	}
 }

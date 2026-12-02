@@ -228,6 +228,9 @@ var problemKindOrder = map[string]int{
 	// R3a part 5: a site's own PHP service that does not run
 	// (site_php_service_problems.go).
 	"site_php_stopped": 68,
+	// R3a fix round: such a service runs, but its socket folder is not as
+	// it made it (site_php_service_problems.go).
+	"site_php_socket_unsafe": 68,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

@@ -101,6 +101,9 @@ var intendedWriters = map[string]string{
 	// counts it (TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine).
 	"cmd/agent/site_php_service_events.go:reloadPerSitePHPServicesOfVersion": "reloads (restarts once on refusal) each running site's own service of a version after its server settings changed",
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "runs systemctl show only (a read; it starts, stops and writes nothing)",
+	// R3a fix round (L-B1, A-M7): the writer's precondition makes or repairs
+	// the configurations' folder root:root 0711 (TestTheConfigurationFolderIsPassableUnderTheAgentsUmask).
+	"cmd/agent/site_php_service.go:ensurePerSitePHPConfigDir": "makes the per-site configurations' folder root:root 0711, or repairs a root folder's mode (the writer's precondition)",
 }
 
 // perSiteReferences is net 3's list: every function (file:function, or
@@ -190,6 +193,14 @@ var perSiteReferences = map[string]string{
 	// such a site run as its tool step (TestCatalogStepRunsAsTheSitesToolStep,
 	// TestCatalogStepOfAnEarlierFormSiteKeepsItsRunner).
 	"cmd/agent/site_tool_step.go:<package>": "siteToolNewForm reads whether the site's own service's files or their record are there (read)",
+	// R3a fix round: the writer's folder precondition (intendedWriters) and
+	// the sites' helper's root step and readers' check of the socket folder
+	// (no write but the folder's owner and mode in the step, which the unit
+	// itself runs: TestThePHPSocketStepRefusesEverythingElse).
+	"cmd/agent/site_php_service.go:ensurePerSitePHPConfigDir":          "the configurations' folder (intendedWriters)",
+	"internal/sandboxbind/php_socket_linux.go:Lock":                    "the unit's own root step: gives its socket folder to root after checking it (run by systemd, never by the Agent)",
+	"internal/sandboxbind/php_socket_linux.go:phpSocketLockMain":       "names the unit in the step's journal line",
+	"internal/sandboxbind/php_socket_linux.go:ProductionPHPSocketLock": "the step's runtime root (read)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

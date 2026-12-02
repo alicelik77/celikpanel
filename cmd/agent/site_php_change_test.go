@@ -179,7 +179,7 @@ func TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure(t *testing.T) {
 	if !unitNames("php-fpm8.3") {
 		t.Fatal("the unit does not name the new version's program")
 	}
-	wantOrder := []string{"check php-fpm8.3", "systemctl daemon-reload", "systemctl restart celikphp-12.service", "prove", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping"}
+	wantOrder := []string{"check php-fpm8.3", "systemctl daemon-reload", "systemctl restart celikphp-12.service", "prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping"}
 	if !reflect.DeepEqual(h.order, wantOrder) {
 		t.Fatalf("switch: order %q, want %q", h.order, wantOrder)
 	}

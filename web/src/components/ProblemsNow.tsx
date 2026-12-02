@@ -104,7 +104,8 @@ export type ProblemKind =
     | 'dbtools_port_other'
     | 'dbtools_port_unchecked'
     | 'dbtools_firewall'
-    | 'site_php_stopped';
+    | 'site_php_stopped'
+    | 'site_php_socket_unsafe';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -184,6 +185,8 @@ const KINDS: readonly ProblemKind[] = [
     // R3a part 5: a site's own PHP service that does not run (its words: the
     // screen part sitePHPService).
     'site_php_stopped',
+    // R3a fix round: such a service's socket folder is not as it made it.
+    'site_php_socket_unsafe',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';

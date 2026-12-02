@@ -29,6 +29,25 @@ var InaccessiblePaths = []string{
 	"/var/spool/postfix",
 }
 
+// PHPHiddenBus is hidden from a site's own PHP service and its tool steps
+// besides InaccessiblePaths (R3a fix round, A-M5): the system bus. Through it
+// every local account can read the properties of every unit (a step's
+// command line among them), and nothing PHP-FPM, a site's PHP code or a step
+// needs goes through it: account lookups read /etc/passwd or systemd's
+// userdb (varlink under /run/systemd/userdb), name lookups /etc/resolv.conf
+// or resolved's varlink socket (/run/systemd/resolve), the start's readiness
+// the notify socket (/run/systemd/notify), mail the sendmail program; none
+// of these lies under /run/dbus. The other kinds are unchanged in this round.
+const PHPHiddenBus = "/run/dbus"
+
+// inaccessiblePathsOf is the kind's hidden paths.
+func inaccessiblePathsOf(k Kind) []string {
+	if k == KindPHP {
+		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus)
+	}
+	return InaccessiblePaths
+}
+
 // DeniedAddresses are never reachable from a sandboxed program: link-local
 // (the cloud metadata service at 169.254.169.254) and the metadata
 // addresses some providers put elsewhere.
@@ -160,7 +179,7 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		// (systemd drops one at the same path as a duplicate of the bind).
 		{line: "TemporaryFileSystem=" + hostingpath.HostingBase() + ":ro"},
 		{line: "BindPaths=" + BindSource(p.Unit) + ":" + p.AppDir},
-		{line: "InaccessiblePaths=" + withOptional(InaccessiblePaths)},
+		{line: "InaccessiblePaths=" + withOptional(inaccessiblePathsOf(p.Kind))},
 		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true},
 		{line: "LogRateLimitIntervalSec=30s"},
 		{line: "LogRateLimitBurst=1000"},

@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/services"
@@ -44,31 +46,68 @@ func perSitePHPServiceUnits() ([]string, error) {
 	return units, nil
 }
 
-// readPerSitePHPServiceStates reads every site's own PHP service.
+// perSitePHPAccountUID resolves a unit's User= to its uid (-1 when it cannot
+// be read); a seam.
+var perSitePHPAccountUID = func(name string) int {
+	account, err := user.Lookup(name)
+	if err != nil {
+		return -1
+	}
+	uid, err := strconv.Atoi(account.Uid)
+	if err != nil {
+		return -1
+	}
+	return uid
+}
+
+// readPerSitePHPServiceStates reads every site's own PHP service: ONE
+// `systemctl show` for all of them (R3a fix round, L-M2), whose answer holds
+// one block per unit, in the order asked, separated by an empty line. R3a fix
+// round (A-B1): for a running one, its socket folder is checked as every root
+// reader checks it before it connects (root's, 0711, php.sock a socket of the
+// unit's account, no link followed); a failed check is SocketUnsafe. Nothing
+// is changed and nothing connects.
 func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 	units, err := perSitePHPServiceUnits()
 	if err != nil {
 		return nil, err
 	}
 	states := []transport.SitePHPServiceState{}
-	for _, unit := range units {
-		id, _ := services.PerSitePHPUnitSiteID(unit)
-		out, err := appUnitSystemctl(systemctlArgs("show", unit, "--property=ActiveState,UnitFileState")...)
-		if err != nil {
-			return nil, fmt.Errorf("systemctl show %s: %v", unit, err)
-		}
-		state := transport.SitePHPServiceState{SiteID: id, Unit: strings.TrimSuffix(unit, ".service")}
-		for _, line := range strings.Split(string(out), "\n") {
-			key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
-			switch key {
-			case "ActiveState":
-				state.ActiveState = value
-			case "UnitFileState":
-				state.UnitFileState = value
+	if len(units) == 0 {
+		return states, nil
+	}
+	args := append(append([]string{"show"}, units...), "--property=Id,ActiveState,UnitFileState,User")
+	out, err := appUnitSystemctl(systemctlArgs(args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("systemctl show of %d PHP services: %v", len(units), err)
+	}
+	blocks := map[string]map[string]string{}
+	for _, block := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n\n") {
+		props := map[string]string{}
+		for _, line := range strings.Split(block, "\n") {
+			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+			if ok {
+				props[key] = value
 			}
 		}
-		if state.ActiveState == "" {
+		if props["Id"] != "" {
+			blocks[props["Id"]] = props
+		}
+	}
+	for _, unit := range units {
+		props := blocks[unit]
+		if props == nil || props["ActiveState"] == "" {
 			return nil, fmt.Errorf("systemctl returned no state for %s", unit)
+		}
+		id, _ := services.PerSitePHPUnitSiteID(unit)
+		state := transport.SitePHPServiceState{
+			SiteID: id, Unit: strings.TrimSuffix(unit, ".service"),
+			ActiveState: props["ActiveState"], UnitFileState: props["UnitFileState"],
+		}
+		if state.ActiveState == "active" || state.ActiveState == "reloading" {
+			if err := perSitePHPSocketCheck(id, perSitePHPAccountUID(props["User"])); err != nil {
+				state.SocketUnsafe = err.Error()
+			}
 		}
 		states = append(states, state)
 	}

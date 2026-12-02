@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -28,10 +29,14 @@ type perSitePHPHost struct {
 	proofFails bool
 	pingFails  bool
 	testFails  bool
-	order      []string
-	units      string
-	configs    string
-	runtime    string
+	// socketUnsafe: the socket folder's check refuses with this reason.
+	socketUnsafe string
+	// unitFileState: what "systemctl show UnitFileState" answers.
+	unitFileState string
+	order         []string
+	units         string
+	configs       string
+	runtime       string
 }
 
 func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
@@ -41,8 +46,20 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 	oldTest, oldProve, oldPing, oldSettle, oldRuntime := perSitePHPConfigTest, perSitePHPProve, perSitePHPPingSocket, perSitePHPSettle, perSitePHPRuntimeRoot
 	oldSystemctl, oldLookup, oldRefusal, oldSupport := appUnitSystemctl, serviceAppLookupAccountByName, sandboxFolderRefusal, siteSliceHostSupport
 	oldUnitDir, oldLedger := perSitePHPUnitDir, sandboxLedgerPath
+	oldDirOwner, oldSocketCheck := perSitePHPConfigDirOwner, perSitePHPSocketCheck
 	restoreConfigs := services.SetPerSitePHPConfigDirForTest(h.configs)
+	// R3a fix round: the configurations' folder is this test's own ("root"
+	// here), and the socket folder's check answers as h says.
+	perSitePHPConfigDirOwner = [2]int{os.Getuid(), os.Getgid()}
+	perSitePHPSocketCheck = func(siteID, uid int) error {
+		h.order = append(h.order, "socket check")
+		if h.socketUnsafe != "" {
+			return &sandboxbind.PHPSocketRefusal{Reason: h.socketUnsafe}
+		}
+		return nil
+	}
 	t.Cleanup(func() {
+		perSitePHPConfigDirOwner, perSitePHPSocketCheck = oldDirOwner, oldSocketCheck
 		perSitePHPCaps, perSitePHPProgramPresent, perSitePHPPrepareSandbox, perSitePHPEnsureSlice, perSitePHPSessions = oldCaps, oldProgram, oldPrepare, oldSlice, oldSessions
 		perSitePHPConfigTest, perSitePHPProve, perSitePHPPingSocket, perSitePHPSettle, perSitePHPRuntimeRoot = oldTest, oldProve, oldPing, oldSettle, oldRuntime
 		appUnitSystemctl, serviceAppLookupAccountByName, sandboxFolderRefusal, siteSliceHostSupport = oldSystemctl, oldLookup, oldRefusal, oldSupport
@@ -89,6 +106,9 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 	appUnitSystemctl = func(args ...string) ([]byte, error) {
 		call := strings.Join(args, " ")
 		if args[0] == "show" {
+			if strings.Contains(call, "--property=UnitFileState") {
+				return []byte(h.unitFileState + "\n"), nil
+			}
 			return []byte(h.active + "\n"), nil
 		}
 		h.calls = append(h.calls, call)
@@ -120,7 +140,7 @@ func TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven(t *test
 	want := []string{
 		"prepare", "slice", "sessions", "check php-fpm8.4",
 		"systemctl daemon-reload", "systemctl enable --now celikphp-12.service",
-		"prove", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping",
+		"prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping",
 	}
 	if !reflect.DeepEqual(h.order, want) {
 		t.Fatalf("order:\n got %q\nwant %q", h.order, want)
