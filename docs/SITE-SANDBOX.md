@@ -1923,3 +1923,152 @@ lingering user manager, no user manager at an SFTP login. Its PHP (until R3) and
 programs run where CelikPanel starts them; a user manager that already lingered keeps running
 until the owner ends it, and a process a finished task left behind keeps running inside the
 site's limits until the administrator ends it (§9.2).
+
+## 10. The reach table: what a site may reach on its own server (R4a)
+
+*R4a (2 December 2026) · In source and component-tested; the rendered file passes
+`nft -c` with nft 1.1.3, and the configuration matrix checks it on the supported systems. The
+lab round on Debian 13 and Ubuntu 24.04 is still open; until it has run, this section describes
+the design, not a proven server.*
+
+§3 keeps a site's programs from sending mail on their own. Until R4a nothing limited what a
+site's code could reach **on this server itself**: Redis and Memcached have no password, the
+mail signing service and the outgoing mail limits speak to anyone on 127.0.0.1, the panel does
+not apply the administrator's address list to 127.0.0.1, and one site's Node.js program or app
+could be called straight on its port by another site, around the web server's password-protected
+folders and suspension page. The reach table closes those doors with one native nftables table,
+keyed on the account a packet comes from (`meta skuid`, the site account's uid). It covers every
+process of a site's account: its programs, its tasks, its PHP (in the shared PHP service as well
+as in its own) and an SSH session.
+
+### 10.1 What the table allows
+
+A site's account may reach at this server's own addresses (127.0.0.1, ::1 and the server's
+public addresses):
+
+- DNS (53), the web server (80, 443), FTP (21);
+- the database engines' ports (MariaDB's and every PostgreSQL cluster's on this server);
+- the mail sign-in ports 110, 143, 465, 587, 993 and 995, **at most four connections at a time**
+  per site account (slow password guessing is all that remains);
+- its own programs' ports (a Node.js site's, an app's and its second port, an uploaded program's);
+- what the server owner allows in their own file (§10.3).
+
+Everything else at this server's own addresses is refused at once (the connection is reset or
+refused; nothing waits). Other sites' programs, Redis (6379), Memcached (11211), the mail signing
+service (8891), the outgoing mail limits (10040), Rspamd (11332–11334), the panel (1923) and the
+tools' door (1924) through 127.0.0.1 are among them. Connections to other servers are not touched
+by this table (§3 still applies to mail). Accounts that are not a site's (root, the web server,
+the database engines, the mail services) are not touched at all.
+
+**The port guard.** A site's program can still open a listening socket on any free port, but a
+connection to it is never completed: the table drops the answer of the connection's first step
+(SYN-ACK) from a site's account unless the port is that account's own or the owner allowed it.
+So a site cannot take over another program's port while that program restarts and receive its
+connections. FTP's passive ports are not affected: vsftpd opens them under its own account.
+
+A site calls another site by its public name (through the web server), never on its program's
+port.
+
+### 10.2 The files and the unit
+
+- `/usr/lib/celikpanel-sandbox/reach.nft` — CelikPanel's file (D-031 header, its SHA-256 in the
+  sandbox ledger). It declares the table and its sets and counters, empties the sets CelikPanel
+  fills (sites, their ports, the server's ports) and fills them again, and writes the rules, all
+  in one `nft -f` transaction: a reload never leaves a moment without the table. CelikPanel writes
+  it again when sites or their ports change; it is checked with `nft --check -f` before it is
+  loaded, and when nft refuses it the previous file is put back and loaded. A file changed on this
+  server is kept and loaded as it is; CelikPanel's text goes beside it
+  (`reach.nft.celikpanel-pending`) and Problems now names both.
+- `/etc/celikpanel-reach/allow.nft` — the server owner's file (§10.3). CelikPanel creates it once
+  and never writes it again.
+- `/etc/systemd/system/celikpanel-reach.service` — loads CelikPanel's file and then the owner's
+  file at boot, before the network is up (like the distribution's `nftables.service`), and works
+  without CelikPanel. A mistake in the owner's file never leaves the server without CelikPanel's
+  table: that second step's failure is ignored and nft's words go to the journal.
+- The SMTP guard (§3, every 30 seconds) also restarts `celikpanel-reach.service` when the table's
+  rule is gone (someone ran `nft flush ruleset`), its file is there and the unit is enabled.
+
+The table is put in place by the step after a Panel start (a few minutes later, when the server
+is quiet, never during an update), together with every site and port the panel records. A program
+whose port is not in the table yet is given its entry **before it starts**: the Agent adds it to
+the file and to the loaded table first, and if that fails the program is not started and says why
+(no program is ever refused at run time because its entry came late). An entry is removed only
+when its site or program is gone from the panel's records, no process of that account listens on
+the port and it was not added in the last 15 minutes. The Agent's own record of what it put in the
+table is `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`; nothing is added to the
+panel's database. While the owner has turned the table off the Agent still keeps the file current
+(it does not load it), so the table the owner turns on again holds every port given meanwhile.
+
+### 10.3 Allowing a service of your own
+
+Put lines in `/etc/celikpanel-reach/allow.nft` and load it with `sudo nft -f
+/etc/celikpanel-reach/allow.nft` (it is also loaded at every boot and after every reload of
+CelikPanel's file). The file starts with two `flush set` lines, so it is always the whole list.
+
+Every website may reach a service of yours on port 9200:
+
+```
+add element inet celikpanel_reach owner_any { 9200 }
+```
+
+Only the site whose account has uid 1012 (`getent passwd 1012` shows which) may reach port 9200
+here, or listen on it for others:
+
+```
+add element inet celikpanel_reach owner_allow { 1012 . 9200 }
+```
+
+The administrator's site card lists the owner's entries for that site and for every site, read
+only. A file nft refuses is named in Problems now with nft's message; CelikPanel's table stays in
+force without the owner's additions until the file is corrected.
+
+### 10.4 Seeing it, and removing it
+
+```
+sudo nft list table inet celikpanel_reach
+sudo nft list counter inet celikpanel_reach reach_refused       # refused connections
+sudo nft list counter inet celikpanel_reach port_guard_dropped  # answers on a port not the site's own
+sudo nft list counter inet celikpanel_reach mail_guess_refused  # a fifth mail connection at once
+```
+
+The server owner turns it off with
+
+```
+sudo systemctl disable celikpanel-reach.service
+sudo nft delete table inet celikpanel_reach
+```
+
+CelikPanel then leaves it off (the guard does not load it again; Problems now says it is off and
+how to turn it on: `sudo systemctl enable --now celikpanel-reach.service`). **After the panel is
+removed the table stays loaded and loads at every boot**; the commands above remove it, and the
+files can then be deleted.
+
+### 10.5 Going back to an earlier release
+
+An earlier release does not know the table. What is loaded stays loaded, and the unit loads it at
+every boot: the sites that existed keep the narrower reach, and their programs keep their entries
+and keep answering. But that release never adds or removes an entry:
+
+- a site created after going back is not in the table at all, so it reaches everything, as before
+  R4a;
+- a **new port given to a site that existed** (a Node.js site switched on, an app installed, an
+  uploaded program created after going back) has no entry, so that program cannot answer on it —
+  visitors' requests to it through the web server never complete.
+
+So the one action by hand after going back is to turn the table off, with the two commands of
+§10.4 (`sudo systemctl disable celikpanel-reach.service` and `sudo nft delete table inet
+celikpanel_reach`). When this release is installed again, CelikPanel respects that choice: Problems
+now says the table is off and gives the command that turns it on
+(`sudo systemctl enable --now celikpanel-reach.service`); the next step after a Panel start then
+brings it up to date.
+
+### 10.6 What a site can still do
+
+- On Ubuntu 24.04 (and wherever systemd lacks BPF), a site's program can hold a port of this
+  server or of CelikPanel while that service restarts; the service cannot start until it lets go.
+  It receives nothing (the port guard). The panel names the service that could not start.
+- Try mailbox passwords on this server slowly, four connections at a time.
+- Sites still in the shared PHP service are inside the table like every site, but still see other
+  customers' names and processes until they are moved into their own PHP service.
+- An account given the SSH right runs uploaded programs outside the site's limits, never outside
+  its reach.

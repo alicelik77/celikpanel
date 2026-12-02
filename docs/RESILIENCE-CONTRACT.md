@@ -9948,3 +9948,57 @@ until the backup reports ready.
   test fails with its part taken out (listed in the pull request).
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
+
+### Branch sandbox/r4a-reach-table (R4a: what a site may reach on its own server, one native nftables table by the site account's uid; no schema change; constitution 1 and 3; invariants 1, 2 and 3; D-022; D-024; D-025; D-031; 2026-12-02)
+
+- **Why it is here.** It adds a native service CelikPanel owns on the
+  server (a table, its file, the owner's file and a boot unit) and access
+  gates for hosted programs: a site's program is not started until its own
+  port's entry is written, and a PostgreSQL cluster is not made or moved
+  until its port is open to sites.
+- **Contract.** `/usr/lib/celikpanel-sandbox/reach.nft` is a D-031 managed
+  file: checked with `nft --check`, loaded in one atomic `nft -f`, the
+  previous file put back and loaded when nft refuses the new one, a file
+  changed on the server kept and loaded as it is (CelikPanel's text beside
+  it, named in Problems now). `/etc/celikpanel-reach/allow.nft` is the
+  owner's: created once, never rewritten, loaded after CelikPanel's file;
+  its refusal never leaves the server without CelikPanel's table.
+  `celikpanel-reach.service` loads both at boot before the network, without
+  CelikPanel; the SMTP guard restarts it when the table's rule is gone and
+  the unit is enabled. A unit the owner disabled is left off (Problems now
+  gives the command); its file is still kept current, never loaded. An
+  entry is written before its program starts; one is removed only when the
+  records no longer hold it, no process of that account listens on it and
+  it is older than 15 minutes. Every state has its Problems line with who
+  acts (`docs/SITE-SANDBOX.md` §10).
+- **What it does not do.** It does not touch any account that is not a
+  site's, connections to other servers, the mail table's rules or its
+  helper, or unix sockets. It does not match on addresses CelikPanel must
+  keep current (`fib daddr type local`). PostgreSQL's same-name roles over
+  the local socket, names, `SocketBindDeny` for tasks and PHP, and the
+  panel's own port are not in this slice.
+- **Schema / version transition.** None; no settings row. The Agent's own
+  record is `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`.
+  Two RPCs are added (`Agent.SyncReachV1` in its own job step,
+  `Agent.ReadReachV1` read-only); an earlier Panel never calls them, and
+  this Panel treats an earlier Agent's "can't find method" as "not yet".
+- **Recovery.** A reload is one transaction; a flush is repaired within 30
+  seconds by the guard; a broken owner's file leaves CelikPanel's table in
+  force. Going back to an earlier release leaves the table loaded and
+  loading at boot; that release adds no entry, so a port given to an
+  existing site afterwards cannot answer: the owner's one action is
+  `sudo systemctl disable celikpanel-reach.service` and
+  `sudo nft delete table inet celikpanel_reach`. After the panel is removed
+  the table stays; the same two commands remove it.
+- **Evidence.** `internal/sitesandbox/reach_test.go` (golden file, verdict
+  walker, port guard, unit, owner template),
+  `internal/sitesandbox/reach_guard_test.go`, `cmd/agent/site_reach_test.go`,
+  `cmd/agent/site_reach_source_test.go`, `cmd/panel/site_reach_test.go`, the
+  configuration matrix's `nftables.sandbox-reach` cases, and
+  `web/tests/reach-r4a.test.mjs`; `nft -c` (1.1.3) on the rendered files.
+- **Open.** The lab round on Debian 13 and Ubuntu 24.04 (the pull request's
+  list) has not run: the port guard on a real loopback, every unit kind and
+  shared PHP refused and answered as listed, a reboot with a broken owner's
+  file, an update that returns by itself before the step leaves no table,
+  and an app that opens a second local port of its own (it is refused by
+  design). **No P0 item is closed.**

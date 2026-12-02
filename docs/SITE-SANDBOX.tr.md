@@ -1747,3 +1747,151 @@ crontab yok, `at` işi yok (R1), kalıcı oturumda kullanıcı yöneticisi yok, 
 yöneticisi yok. PHP'si (R3'e kadar) ve programları CelikPanel'in başlattığı yerde çalışır; daha önce
 kalıcı oturum açmış bir kullanıcı yöneticisi sahip bitirene kadar, biten bir görevin geride bıraktığı
 bir süreç de yönetici bitirene kadar sitenin sınırları içinde çalışmayı sürdürür (§9.2).
+
+## 10. Erişim tablosu: bir sitenin kendi sunucusunda nelere ulaşabileceği (R4a)
+
+*R4a (2 Aralık 2026) · Kaynakta ve bileşen testlerinde; yazılan dosya nft 1.1.3 ile `nft -c`
+denetiminden geçer, yapılandırma matrisi onu desteklenen sistemlerde denetler. Debian 13 ve
+Ubuntu 24.04 laboratuvar turu hâlâ açık; o yapılana dek bu bölüm kanıtlanmış bir sunucuyu değil
+tasarımı anlatır.*
+
+§3 bir sitenin programlarının kendi başına posta göndermesini engeller. R4a'ya kadar bir sitenin
+kodunun **bu sunucunun kendisinde** nelere ulaşabileceğini hiçbir şey sınırlamıyordu: Redis ve
+Memcached'in parolası yok, posta imzalama hizmeti ve giden posta sınırları 127.0.0.1'den gelen
+herkesle konuşur, panel yöneticinin adres listesini 127.0.0.1'e uygulamaz ve bir sitenin Node.js
+programına ya da uygulamasına başka bir site web sunucusunun parola korumalı klasörlerini ve askıya
+alma sayfasını aşarak doğrudan portundan ulaşabiliyordu. Erişim tablosu bu kapıları tek bir yerel
+nftables tablosuyla kapatır; tablo paketin geldiği hesaba göre çalışır (`meta skuid`, site hesabının
+uid'i). Bir site hesabının her sürecini kapsar: programlarını, görevlerini, PHP'sini (ortak PHP
+hizmetinde de kendi hizmetinde de) ve bir SSH oturumunu.
+
+### 10.1 Tablonun izin verdikleri
+
+Bir site hesabı bu sunucunun kendi adreslerinde (127.0.0.1, ::1 ve sunucunun genel adresleri)
+yalnız şunlara ulaşabilir:
+
+- DNS (53), web sunucusu (80, 443), FTP (21);
+- veritabanı motorlarının portları (bu sunucudaki MariaDB'nin ve her PostgreSQL kümesinin);
+- posta giriş portları 110, 143, 465, 587, 993 ve 995, site hesabı başına **aynı anda en çok dört
+  bağlantı** (geriye yalnız yavaş parola denemesi kalır);
+- kendi programlarının portları (Node.js sitesininki, bir uygulamanınki ve ikinci portu, yüklenen
+  bir programınki);
+- sunucu sahibinin kendi dosyasında izin verdikleri (§10.3).
+
+Bu sunucunun kendi adreslerindeki diğer her şey anında reddedilir (bağlantı sıfırlanır ya da
+reddedilir; hiçbir şey beklemez). Başka sitelerin programları, Redis (6379), Memcached (11211),
+posta imzalama hizmeti (8891), giden posta sınırları (10040), Rspamd (11332–11334), panel (1923)
+ve araçların kapısı (1924) 127.0.0.1 üzerinden bunlar arasındadır. Başka sunuculara bağlantılara
+bu tablo dokunmaz (posta için §3 geçerli kalır). Bir siteye ait olmayan hesaplara (root, web
+sunucusu, veritabanı motorları, posta hizmetleri) hiç dokunulmaz.
+
+**Port koruması.** Bir sitenin programı boş herhangi bir portta dinleyen bir soket açabilir, ama
+ona gelen bağlantı hiçbir zaman tamamlanmaz: tablo, port o hesabın kendi portu değilse ya da sahip
+izin vermediyse, bağlantının ilk adımının yanıtını (SYN-ACK) site hesabından çıkarken düşürür. Böylece
+bir site, başka bir program yeniden başlarken onun portunu ele geçirip bağlantılarını alamaz. FTP'nin
+pasif portları etkilenmez: vsftpd onları kendi hesabıyla açar.
+
+Bir site başka bir siteyi programının portundan değil, genel adıyla (web sunucusu üzerinden) çağırır.
+
+### 10.2 Dosyalar ve birim
+
+- `/usr/lib/celikpanel-sandbox/reach.nft` — CelikPanel'in dosyası (D-031 başlığı, SHA-256'sı
+  kum havuzu kaydında). Tabloyu, kümelerini ve sayaçlarını tanımlar, CelikPanel'in doldurduğu
+  kümeleri (siteler, portları, sunucunun portları) boşaltıp yeniden doldurur ve kuralları yazar;
+  hepsi tek bir `nft -f` işleminde: yeniden yükleme tablosuz bir an bırakmaz. Siteler ya da
+  portları değişince CelikPanel onu yeniden yazar; yüklenmeden önce `nft --check -f` ile denetlenir,
+  nft reddederse önceki dosya geri konup yüklenir. Bu sunucuda değiştirilmiş bir dosya korunur ve
+  olduğu gibi yüklenir; CelikPanel'in metni yanına konur (`reach.nft.celikpanel-pending`) ve Şu
+  anki sorunlar ikisini de adlandırır.
+- `/etc/celikpanel-reach/allow.nft` — sunucu sahibinin dosyası (§10.3). CelikPanel onu bir kez
+  oluşturur ve bir daha hiç yazmaz.
+- `/etc/systemd/system/celikpanel-reach.service` — açılışta, ağ kalkmadan önce (dağıtımın
+  `nftables.service`'i gibi) önce CelikPanel'in dosyasını, sonra sahibin dosyasını yükler ve
+  CelikPanel olmadan da çalışır. Sahibin dosyasındaki bir hata sunucuyu hiçbir zaman CelikPanel'in
+  tablosu olmadan bırakmaz: ikinci adımın hatası yok sayılır, nft'nin sözleri günlüğe gider.
+- SMTP koruyucusu (§3, 30 saniyede bir) tablonun kuralı gitmişse (biri `nft flush ruleset`
+  çalıştırdı), dosyası duruyorsa ve birim etkinse `celikpanel-reach.service`'i de yeniden başlatır.
+
+Tabloyu Panel başladıktan sonraki adım yerine koyar (birkaç dakika sonra, sunucu sakinken, hiçbir
+zaman bir güncelleme sırasında değil); panelin kaydettiği her site ve port da onunla birlikte gelir.
+Portu henüz tabloda olmayan bir programın kaydı **program başlamadan önce** yazılır: Ajan onu önce
+dosyaya ve yüklü tabloya ekler; bu olmazsa program başlatılmaz ve nedenini söyler (hiçbir program
+kaydı geç geldiği için çalışırken reddedilmez). Bir kayıt yalnız sitesi ya da programı panelin
+kayıtlarından gitmişse, o hesabın hiçbir süreci portta dinlemiyorsa ve son 15 dakikada eklenmemişse
+kaldırılır. Ajan'ın tabloya koyduklarının kendi kaydı
+`/var/lib/celikpanel-agent-private/sandbox/reach-model.json` dosyasıdır; panelin veritabanına hiçbir
+şey eklenmez. Sahip tabloyu kapattığında da Ajan dosyayı güncel tutar (yüklemez); böylece sahibin
+yeniden açtığı tablo arada verilen her portu içerir.
+
+### 10.3 Kendi hizmetinize izin vermek
+
+Satırları `/etc/celikpanel-reach/allow.nft` dosyasına yazın ve `sudo nft -f
+/etc/celikpanel-reach/allow.nft` ile yükleyin (her açılışta ve CelikPanel'in dosyası her yeniden
+yüklendiğinde de yüklenir). Dosya iki `flush set` satırıyla başlar; bu yüzden her zaman listenin
+tamamıdır.
+
+Her web sitesi 9200 numaralı porttaki bir hizmetinize ulaşabilsin:
+
+```
+add element inet celikpanel_reach owner_any { 9200 }
+```
+
+Yalnız hesabının uid'i 1012 olan site (`getent passwd 1012` hangisi olduğunu gösterir) buradaki 9200
+numaralı porta ulaşabilsin ya da başkaları için onu dinleyebilsin:
+
+```
+add element inet celikpanel_reach owner_allow { 1012 . 9200 }
+```
+
+Yöneticinin site kartı sahibin o site için ve her site için girdiği kayıtları salt okunur listeler.
+nft'nin reddettiği bir dosya Şu anki sorunlar'da nft'nin iletisiyle adlandırılır; dosya düzeltilene
+dek CelikPanel'in tablosu sahibin eklemeleri olmadan yürürlükte kalır.
+
+### 10.4 Görmek ve kaldırmak
+
+```
+sudo nft list table inet celikpanel_reach
+sudo nft list counter inet celikpanel_reach reach_refused       # reddedilen bağlantılar
+sudo nft list counter inet celikpanel_reach port_guard_dropped  # sitenin kendi portu olmayan porttan yanıtlar
+sudo nft list counter inet celikpanel_reach mail_guess_refused  # aynı anda beşinci posta bağlantısı
+```
+
+Sunucu sahibi onu şöyle kapatır:
+
+```
+sudo systemctl disable celikpanel-reach.service
+sudo nft delete table inet celikpanel_reach
+```
+
+CelikPanel bundan sonra onu kapalı bırakır (koruyucu yeniden yüklemez; Şu anki sorunlar kapalı
+olduğunu ve açma komutunu söyler: `sudo systemctl enable --now celikpanel-reach.service`). **Panel
+kaldırıldıktan sonra tablo yüklü kalır ve her açılışta yüklenir**; yukarıdaki komutlar onu kaldırır,
+sonra dosyalar silinebilir.
+
+### 10.5 Önceki bir sürüme geri dönmek
+
+Önceki bir sürüm tabloyu tanımaz. Yüklü olan yüklü kalır ve birim onu her açılışta yükler: var olan
+siteler dar erişimlerini korur, programları kayıtlarını korur ve yanıt vermeyi sürdürür. Ama o sürüm
+hiçbir kayıt eklemez ya da kaldırmaz:
+
+- geri döndükten sonra oluşturulan bir site tabloda hiç yoktur; R4a'dan önceki gibi her şeye ulaşır;
+- **var olan bir siteye verilen yeni bir portun** (geri döndükten sonra açılan bir Node.js sitesi,
+  kurulan bir uygulama, oluşturulan yüklenmiş bir program) kaydı yoktur; bu yüzden o program o portta
+  yanıt veremez: ziyaretçilerin web sunucusu üzerinden ona gelen istekleri hiç tamamlanmaz.
+
+Bu yüzden geri döndükten sonra elle yapılacak tek iş, §10.4'ün iki komutuyla tabloyu kapatmaktır
+(`sudo systemctl disable celikpanel-reach.service` ve `sudo nft delete table inet
+celikpanel_reach`). Bu sürüm yeniden kurulduğunda CelikPanel bu seçime uyar: Şu anki sorunlar
+tablonun kapalı olduğunu söyler ve açma komutunu verir (`sudo systemctl enable --now
+celikpanel-reach.service`); Panel başladıktan sonraki adım sonra onu günceller.
+
+### 10.6 Bir sitenin hâlâ yapabildikleri
+
+- Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı, bu sunucunun ya da
+  CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet o bırakana dek başlayamaz.
+  Hiçbir şey almaz (port koruması). Panel başlayamayan hizmeti adlandırır.
+- Bu sunucudaki posta kutusu parolalarını yavaşça, aynı anda dört bağlantıyla denemek.
+- Hâlâ ortak PHP hizmetindeki siteler her site gibi tablonun içindedir, ama kendi PHP hizmetlerine
+  taşınana dek başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
+- SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır; erişiminin
+  dışında asla.

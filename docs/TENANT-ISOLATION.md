@@ -1153,3 +1153,50 @@ later at the earliest, so a window whose tools session came back counts
 again by itself. The tools'
 local server, its body limit (nginx's) and its 60-second limit are
 unchanged until the Agent's slice.
+
+## What a site may reach on its own server (security lane, slice R4a, 2 December 2026)
+
+A site's code (its programs, its tasks, its PHP in the shared service or its own, and an SSH
+session) reaches on this server only what it needs: the web server, DNS, the database engines,
+the mail sign-in ports (at most four at a time), FTP, its own programs' ports and what the
+server's owner allows. Everything else on the server is refused at once. One native nftables
+table does it, by the account a connection comes from; it loads at boot without CelikPanel and
+stays when the panel is removed. How it works, its files and how to allow a service of your own:
+[SITE-SANDBOX.md](SITE-SANDBOX.md) §10.
+
+What this closes, each in product words:
+
+- **Redis and Memcached** have no password; any site could read and change every site's keys
+  (sessions, cached pages, carts) or empty them. Now no site reaches them; the owner can let one
+  site in.
+- **Another site's program.** A site could call another site's Node.js program or app straight on
+  its port, around that site's password-protected folders, IP rules and suspension page. Now only
+  the web server reaches a site's program; a site calls another site by its public name.
+- **The panel's sign-in from 127.0.0.1**, where the administrator's address list does not apply:
+  a site could try administrator passwords past that list and lock the owner's SSH-tunnel sign-in
+  out. Now refused (1923, and the tools' door 1924).
+- **The mail signing service (OpenDKIM, 8891)**: a site could ask it to sign mail as another
+  customer's mailbox. Now refused.
+- **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
+  get its real mail refused. Now refused.
+- **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
+  history, training, thresholds). Now refused.
+- **The database tools' local server (8306)**: refused from sites (the tools are used through
+  their door).
+- **Taking a port while its service restarts and receiving its traffic**: a site's program can no
+  longer complete a connection on any port that is not its own.
+- **Mailbox password guessing** on this server's sign-in ports: at most four connections at a
+  time per site.
+
+What still holds:
+
+1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
+   server or of CelikPanel while that service restarts, so the service cannot start until the
+   program lets go; it receives nothing. The panel names the service that could not start.
+2. Mailbox passwords on this server can still be tried slowly from a site, four at a time.
+3. Sites still in the shared PHP service are inside the table, but their PHP still sees other
+   customers' names and processes on this server until it is moved into its own PHP service.
+4. An account given the SSH right runs uploaded programs outside the site's limits (never outside
+   its reach).
+5. A site's own PostgreSQL role over the local socket and names other customers can list are not
+   part of this slice.
