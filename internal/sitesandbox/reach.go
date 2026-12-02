@@ -64,6 +64,11 @@ const (
 	ReachTable = "celikpanel_reach"
 	// ReachUnit loads the table at boot, before the network is up.
 	ReachUnit = "celikpanel-reach.service"
+	// ReachLockFile is the lock the unit's nft steps and the Agent's write
+	// and load share (fix round, review L-M2); flock is util-linux's, part
+	// of every supported system's base installation.
+	ReachLockFile = "/run/celikpanel-reach.lock"
+	ReachFlock    = "/usr/bin/flock"
 	// ReachOwnerDir and ReachOwnerFile are the server owner's own additions.
 	ReachOwnerDir  = "/etc/celikpanel-reach"
 	ReachOwnerFile = ReachOwnerDir + "/allow.nft"
@@ -481,8 +486,8 @@ ConditionPathExists=` + ReachFile + `
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=` + NFT + ` -f ` + ReachFile + `
-ExecStart=-/bin/sh -c 'if [ -e ` + ReachOwnerFile + ` ]; then exec ` + NFT + ` -f ` + ReachOwnerFile + `; fi'
+ExecStart=` + ReachFlock + ` ` + ReachLockFile + ` ` + NFT + ` -f ` + ReachFile + `
+ExecStart=-` + ReachFlock + ` ` + ReachLockFile + ` /bin/sh -c 'if [ -e ` + ReachOwnerFile + ` ]; then exec ` + NFT + ` -f ` + ReachOwnerFile + `; fi'
 
 [Install]
 WantedBy=sysinit.target

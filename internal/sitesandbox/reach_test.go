@@ -569,8 +569,10 @@ func TestReachUnitText(t *testing.T) {
 	text := ReachUnitText()
 	for _, want := range []string{
 		"DefaultDependencies=no\n", "After=nftables.service\n", "Before=network-pre.target shutdown.target\n", "Type=oneshot\n", "RemainAfterExit=yes\n",
-		"ExecStart=/usr/sbin/nft -f /usr/lib/celikpanel-sandbox/reach.nft\n",
-		"ExecStart=-/bin/sh -c 'if [ -e /etc/celikpanel-reach/allow.nft ]; then exec /usr/sbin/nft -f /etc/celikpanel-reach/allow.nft; fi'\n",
+		// Both steps under the lock the Agent's write and load take too
+		// (review L-M2).
+		"ExecStart=/usr/bin/flock /run/celikpanel-reach.lock /usr/sbin/nft -f /usr/lib/celikpanel-sandbox/reach.nft\n",
+		"ExecStart=-/usr/bin/flock /run/celikpanel-reach.lock /bin/sh -c 'if [ -e /etc/celikpanel-reach/allow.nft ]; then exec /usr/sbin/nft -f /etc/celikpanel-reach/allow.nft; fi'\n",
 		"WantedBy=sysinit.target\n",
 	} {
 		if !strings.Contains(text, want) {
@@ -578,7 +580,7 @@ func TestReachUnitText(t *testing.T) {
 		}
 	}
 	// The base step comes first and is not ignorable; only the owner's step is.
-	if strings.Index(text, "ExecStart="+NFT) > strings.Index(text, "ExecStart=-") {
+	if strings.Index(text, "ExecStart="+ReachFlock) > strings.Index(text, "ExecStart=-") {
 		t.Fatal("the owner's file is loaded before the base table")
 	}
 	for _, unitName := range []string{"celiksvc", "celikapp", "celikrt", "Requires=", "RequiredBy=", "Wants=nftables", "BindsTo="} {
