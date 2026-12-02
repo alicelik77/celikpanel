@@ -124,6 +124,10 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_service.go:writePerSitePHPService":  "the writer (intendedWriters)",
 	"cmd/agent/site_php_service.go:perSitePHPUndo":          "the writer's undo (intendedWriters)",
 	"cmd/agent/site_php_service.go:removePerSitePHPService": "the deletion's removal (intendedWriters)",
+	// R3a part 3: a new PHP site's creation decides its form (a read) and
+	// gives its vhost its own socket; the writer above writes the service
+	// (TestANewPHPSiteGetsItsOwnPHPServiceBeforeItsVhostNamesIt).
+	"cmd/agent/site_php_service.go:createSitePHPForm": "a new PHP site's form: its own socket for its vhost where the host holds one (read, no write)",
 	// The Panel's reads and refusals.
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPSettings": "reads the place for the pool's name and the version choice's refusal or way out",
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the save's refusal or way out",
@@ -138,7 +142,6 @@ var perSiteReferences = map[string]string{
 	"cmd/panel/site_php_form.go:phpPoolConfigRequest":          "the pool page's read of a place",
 	"cmd/panel/site_php_form.go:poolConfigRequestFor":          "the pool page's read of a place",
 	"cmd/panel/site_php_form.go:sitePHPSettingsSite":           "the PHP settings screen's read of a place",
-	"cmd/panel/site_php_form.go:refuseDeleteOfSiteWithOwnPHP":  "refuses the deletion while the site's own service is there",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

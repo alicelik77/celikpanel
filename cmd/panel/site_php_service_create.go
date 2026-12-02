@@ -1,0 +1,97 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/alicelik/celikpanel/internal/services"
+)
+
+// A new PHP site whose own PHP service could not be set up (R3a, 2 Dec 2026).
+//
+// A new PHP site gets a PHP service of its own (the Agent's CreateSite,
+// cmd/agent/site_php_service.go). When that service cannot be written,
+// started or proven to answer, the site is not created: the Agent takes back
+// what it made, the Panel asks for the site's deletion as after any failed
+// creation and removes the records once that is confirmed. Nothing persists,
+// so the answer itself says what happened, who acts and how the work resumes
+// (D-024): reasons program_missing (the administrator installs the version
+// again, or another version is chosen), file_kept (an owner's file is in the
+// way; the administrator moves it), failed (try again; the administrator
+// reads the reason in the details) and unconfirmed (the clean-up was not
+// confirmed: the domain stays listed to be deleted, then created again). The
+// Agent's own line, which can name this server's paths, is an
+// administrator's only.
+//
+// Yeni PHP sitesinin kendi PHP hizmeti kurulamazsa site oluşturulmaz; yanıt
+// ne olduğunu, kimin ne yapacağını ve işin nasıl süreceğini söyler.
+
+const errCodeSitePHPServiceFailed = "SITE_PHP_SERVICE_FAILED"
+
+const (
+	sitePHPServiceProgramMissing = "program_missing"
+	sitePHPServiceFileKept       = "file_kept"
+	sitePHPServiceFailed         = "failed"
+	sitePHPServiceUnconfirmed    = "unconfirmed"
+)
+
+// The server's own sentences (the screens' are web/src/i18n, err.SITE_PHP_SERVICE_FAILED.<reason>).
+var sitePHPServiceFailedMessages = map[string]string{
+	sitePHPServiceProgramMissing: "The site {domain} was not created: PHP {version} on this server is missing its PHP-FPM program, which the site's own PHP service runs. Nothing was left behind. " +
+		"The server administrator installs PHP {version} again on the Components page, or another PHP version is chosen; then create the site again.",
+	sitePHPServiceFileKept: "The site {domain} was not created: a file of its PHP service is already on the server and was not written by CelikPanel, so CelikPanel kept it. Nothing else was left behind. " +
+		"The server administrator moves that file away on the server (the details name it); then create the site again.",
+	sitePHPServiceFailed: "The site {domain} was not created: its own PHP service did not start or did not answer. Nothing was left behind and no other site was touched. " +
+		"Try again. If it fails again, the server administrator reads the reason in the details, fixes it, then creates the site again.",
+	sitePHPServiceUnconfirmed: "The site {domain} was not created: its own PHP service could not be set up, and CelikPanel could not confirm that everything made for the site was removed, so the domain stays in the list. " +
+		"Delete the domain there, then create the site again. The server administrator reads the reason in the details.",
+}
+
+// sitePHPServiceFailure finds the refusal in a creation's error; confirmed
+// says the clean-up after it was confirmed (the cause was the only error).
+func sitePHPServiceFailure(err error) (failed *services.SitePHPServiceFailedError, confirmed, found bool) {
+	if !errors.As(err, &failed) || failed == nil {
+		return nil, false, false
+	}
+	joined, ok := err.(interface{ Unwrap() []error })
+	return failed, ok && len(joined.Unwrap()) == 1, true
+}
+
+// sitePHPServiceFailedReason is the screens' reason of the Agent's code.
+func sitePHPServiceFailedReason(failed *services.SitePHPServiceFailedError, confirmed bool) string {
+	switch {
+	case !confirmed:
+		return sitePHPServiceUnconfirmed
+	case failed.Reason == "php_service_program_missing":
+		return sitePHPServiceProgramMissing
+	case failed.Reason == "php_service_file_kept":
+		return sitePHPServiceFileKept
+	}
+	return sitePHPServiceFailed
+}
+
+// writeSitePHPServiceFailed answers a creation refused at its PHP service.
+func writeSitePHPServiceFailed(w http.ResponseWriter, caller *Caller, domain, version string, failed *services.SitePHPServiceFailedError, confirmed bool) {
+	reason := sitePHPServiceFailedReason(failed, confirmed)
+	vars := map[string]string{"domain": domain, "version": version}
+	message := sitePHPServiceFailedMessages[reason]
+	for key, value := range vars {
+		message = strings.ReplaceAll(message, "{"+key+"}", value)
+	}
+	body := apiErrorBody{Error: message, Code: errCodeSitePHPServiceFailed, Reason: reason, Vars: vars}
+	status := http.StatusBadGateway
+	if reason == sitePHPServiceProgramMissing {
+		status, body.Action = http.StatusConflict, "/components"
+	}
+	detail := boundedAgentDiagnostic(failed.Reason + ": " + failed.Detail)
+	if caller != nil && caller.Role == roleAdmin {
+		body.Details = []string{detail}
+	}
+	log.Printf("[%d][domain] %s: %s %s: %s", status, domain, errCodeSitePHPServiceFailed, reason, detail)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

@@ -234,6 +234,16 @@ const HostingRootNotTraversable = "hosting_root_not_traversable"
 // olusturmadan reddetti. Panel yalniz kendi kayitlarini kaldirir.
 const SiteIdentityExists = "site_identity_exists"
 
+// SitePHPServiceFailed (R3a, 2 Dec 2026): a new PHP site's own PHP service
+// could not be written, started or proven, so the site was not created; the
+// Agent took back what it made. ErrorDetail is "<reason>: <detail>": the
+// reason is one of the Agent's php_service_* codes (the screens word it), the
+// detail a bounded line that can name this server's paths (an
+// administrator's). Additive: an older Agent never sends it.
+// SitePHPServiceFailed: yeni PHP sitesinin kendi PHP hizmeti kurulamadı; site
+// oluşturulmadı ve Agent yaptığını geri aldı.
+const SitePHPServiceFailed = "site_php_service_failed"
+
 // HostingRootBlock is the observed blocking directory: its path, octal mode
 // ("0750") and "owner:group".
 // HostingRootBlock, gözlenen engelleyici dizindir.

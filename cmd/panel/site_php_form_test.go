@@ -226,31 +226,14 @@ func perSiteRequestAs(method, target, body string, role string) *http.Request {
 	return request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 1, Role: role, AccountType: core.AccountTypeAccount}))
 }
 
-func TestDeletingAPerSitePHPSiteIsRefusedBeforeAnythingChanges(t *testing.T) {
-	panel, domainID, siteID, _ := perSitePHPFixture(t)
-	recorder := httptest.NewRecorder()
-	if !panel.refuseDeleteOfSiteWithOwnPHP(recorder, perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
-		t.Fatal("not refused")
-	}
-	var body apiErrorBody
-	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-	if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Reason != "delete" {
-		t.Fatalf("answer %d %+v", recorder.Code, body)
-	}
-	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_fpm_socket = '/var/run/php/php8.2-fpm-site1.sock' WHERE id = ?`, siteID); err != nil {
-		t.Fatal(err)
-	}
-	if panel.refuseDeleteOfSiteWithOwnPHP(httptest.NewRecorder(), perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
-		t.Fatal("a shared-form site was refused")
-	}
-	// The deletion asks before the Agent's build is checked or anything is
-	// recorded.
+// R3a: a site whose PHP runs in a service of its own is deleted as any site
+// (the Agent's DeleteSite removes that service first,
+// TestADeletionRemovesTheSitesOwnPHPServiceBeforeItsAccount); the Panel's
+// deletion no longer reads the site's PHP place to refuse it.
+func TestAPerSitePHPSiteIsDeletedAsAnySite(t *testing.T) {
 	source := readPanelSource(t, "domain_handlers.go")
-	refuse := strings.Index(source, "p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID)")
-	build := strings.Index(source, "p.requireMatchingAgentBuild(ctx)")
-	running := strings.Index(source, "p.deletionsRunning.begin(domainID)")
-	if refuse < 0 || build < 0 || running < 0 || refuse > build || refuse > running {
-		t.Fatalf("the refusal is not before the deletion starts (%d %d %d)", refuse, build, running)
+	if strings.Contains(source, "refuseDeleteOfSiteWithOwnPHP") || strings.Contains(source, "sitePHPPlace(") {
+		t.Fatal("the domain deletion still refuses a site whose PHP runs in a service of its own")
 	}
 }
 
@@ -285,35 +268,12 @@ func TestASiteWhoseOwnPHPServiceIsThereIsRefusedWithTheOwnersWay(t *testing.T) {
 		if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Vars != nil || strings.Contains(body.Error, "celikphp") {
 			t.Fatalf("%+v customer's pool save: %d %s", files, recorder.Code, recorder.Body.String())
 		}
-		recorder = httptest.NewRecorder()
-		if !panel.refuseDeleteOfSiteWithOwnPHP(recorder, perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
-			t.Fatalf("%+v: the deletion was not refused", files)
-		}
-		body = apiErrorBody{}
-		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-		if body.Reason != "delete" || body.Vars["unit"] != unit || !strings.Contains(body.Error, "then delete the site again here") {
-			t.Fatalf("%+v: deletion answer %s", files, recorder.Body.String())
-		}
 		if len(agent.poolRequests) != 0 || len(agent.vhostSockets) != 0 || len(agent.deleted) != 0 {
 			t.Fatalf("%+v: written: pool %#v vhost %#v deleted %#v", files, agent.poolRequests, agent.vhostSockets, agent.deleted)
 		}
 		if version, socket := perSiteRecord(t, panel, siteID); version != "8.2" || socket != ownSocket {
 			t.Fatalf("%+v: the record changed: %q %q", files, version, socket)
 		}
-	}
-}
-
-// With neither file on the server the site's PHP place is gone: its deletion
-// goes ahead as for any site.
-func TestASiteWhoseOwnPHPServiceIsGoneIsDeletedAsAnySite(t *testing.T) {
-	panel, domainID, siteID, agent := perSitePHPFixture(t)
-	agent.unitGone, agent.configGone = true, true
-	if panel.refuseDeleteOfSiteWithOwnPHP(httptest.NewRecorder(), perSiteRequestAs(http.MethodDelete, "/", "", roleAdmin), domainID, siteID) {
-		t.Fatal("the deletion of a site whose own PHP service is gone was refused")
-	}
-	// The question went to this site's own service only.
-	if len(agent.inspected) != 1 || agent.inspected[0].SiteID != siteID || agent.inspected[0].PHPForm != transport.SitePHPFormPerSite {
-		t.Fatalf("asked %#v", agent.inspected)
 	}
 }
 

@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -52,4 +53,27 @@ type SiteConfigExistsError struct {
 
 func (e *SiteConfigExistsError) Error() string {
 	return transport.SiteConfigExists + ": " + e.Path
+}
+
+// SitePHPServiceFailedError (R3a, 2 Dec 2026): a new PHP site's own PHP
+// service could not be written, started or proven, so the site was not
+// created (transport.SitePHPServiceFailed). Reason is the Agent's
+// php_service_* code; Detail its bounded line, which can name this server's
+// paths (an administrator's).
+// SitePHPServiceFailedError: yeni PHP sitesinin kendi PHP hizmeti
+// kurulamadı; site oluşturulmadı.
+type SitePHPServiceFailedError struct {
+	Reason string
+	Detail string
+}
+
+func (e *SitePHPServiceFailedError) Error() string {
+	return transport.SitePHPServiceFailed + ": " + e.Reason + ": " + e.Detail
+}
+
+// NewSitePHPServiceFailedError reads the Agent's ErrorDetail
+// ("<reason>: <detail>").
+func NewSitePHPServiceFailedError(agentDetail string) *SitePHPServiceFailedError {
+	reason, detail, _ := strings.Cut(agentDetail, ": ")
+	return &SitePHPServiceFailedError{Reason: strings.TrimSpace(reason), Detail: strings.TrimSpace(detail)}
 }

@@ -57,7 +57,16 @@ const (
 // Codes of a refused or failed write of a site's own PHP service (the
 // Panel words them; D-024).
 const (
-	PerSitePHPHostCannot    = "php_service_host"
+	// PerSitePHPHostCannot: this host cannot hold a site's limits at all (no
+	// unified cgroup hierarchy or one of its memory, pids, cpu controllers;
+	// or a development Agent). A new PHP site there keeps the shared form, as
+	// every site has had (CreateSite); it is the host's lasting state, which
+	// the site limits page already names.
+	PerSitePHPHostCannot = "php_service_host"
+	// PerSitePHPHostUnknown: the systemd version could not be read just now.
+	// A new PHP site is refused (fail closed, try again), never given the
+	// shared form on a host that may well hold its own service.
+	PerSitePHPHostUnknown   = "php_service_host_unknown"
 	PerSitePHPProgramAbsent = "php_service_program_missing"
 	PerSitePHPAccount       = "php_service_account"
 	PerSitePHPPrepare       = "php_service_prepare"
@@ -143,7 +152,7 @@ func perSitePHPHostRefusal(ctx context.Context, version string) (string, string)
 	}
 	caps := perSitePHPCaps(ctx)
 	if caps.SystemdVersion == 0 {
-		return PerSitePHPHostCannot, "the systemd version of this server could not be read"
+		return PerSitePHPHostUnknown, "the systemd version of this server could not be read"
 	}
 	if err := services.ValidatePHPVersion(version); err != nil {
 		return PerSitePHPHostCannot, err.Error()
@@ -248,6 +257,49 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 		return fail(PerSitePHPPingFailed, err.Error())
 	}
 	return nil
+}
+
+// perSitePHPCallTimeout bounds one host check or one write of a site's own PHP
+// service from a site's creation (the Panel's creation waits two minutes).
+const perSitePHPCallTimeout = 90 * time.Second
+
+// createSitePHPForm decides, before anything of a new site is made, whether
+// its PHP gets a service of its own (R3a): every PHP site on a host that can
+// hold one does; vhostReq is then given that service's socket. A host that
+// cannot hold a site's limits at all (PerSitePHPHostCannot: no unified cgroup
+// hierarchy or one of its controllers, or a development Agent) keeps the
+// shared form, as every site of it has had, logged with the reason. Any other
+// refusal (the systemd version unread just now, the version's FPM program
+// absent) refuses the site: it is never quietly given the shared form on a
+// host that may hold its own service. It reads only.
+func createSitePHPForm(ops siteLifecycleOps, req transport.CreateSiteRequest, vhostReq *ApplyVhostRequest) (bool, error) {
+	if req.ProjectType != "php" || ops.perSitePHPHost == nil || ops.writePerSitePHP == nil {
+		return false, nil
+	}
+	code, detail := ops.perSitePHPHost(req.PHPVersion)
+	switch code {
+	case "":
+		vhostReq.PHPSocket = services.PerSitePHPSocketPath(req.SiteID)
+		return true, nil
+	case PerSitePHPHostCannot:
+		log.Printf("CreateSite %s: %s, so the site's PHP runs in the shared PHP-FPM service of PHP %s, as every site's on this server", req.Domain, detail, req.PHPVersion)
+		return false, nil
+	}
+	return false, &perSitePHPError{Code: code, Detail: detail, Undone: true}
+}
+
+// refuseCreateSitePHPService answers a creation whose PHP service step was
+// refused or failed (transport.SitePHPServiceFailed): the Agent's code is the
+// reason the screens word, the bounded detail an administrator's line.
+func refuseCreateSitePHPService(reply *transport.CreateSiteResponse, domain, stage string, cause error, rollbackFailures []siteLifecycleFailure) {
+	failCreateSite(reply, domain, stage, cause, rollbackFailures)
+	reply.ErrorCode = transport.SitePHPServiceFailed
+	var failed *perSitePHPError
+	if errors.As(cause, &failed) {
+		reply.ErrorDetail = boundedDetail(failed.Code+": "+failed.Detail, nil)
+		return
+	}
+	reply.ErrorDetail = boundedDetail(PerSitePHPNotStarted+": "+cause.Error(), nil)
 }
 
 // perSitePHPAnswers waits up to perSitePHPSettle for the FPM ping through the

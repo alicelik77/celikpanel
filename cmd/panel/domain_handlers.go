@@ -698,6 +698,10 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeSiteWebServerRefused(w, caller, req.Domain, refusal, confirmed, false)
 			return
 		}
+		if failed, confirmed, ok := sitePHPServiceFailure(err); ok {
+			writeSitePHPServiceFailed(w, caller, req.Domain, req.PHPVersion, failed, confirmed)
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -951,13 +955,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
-		// R3-0: a site whose PHP runs in a service of its own is not deleted
-		// by this release (it cannot remove that service); refused before
-		// anything changes, unless that service is no longer on the server
-		// (site_php_form.go).
-		if p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID) {
-			return
-		}
+		// R3a: a site whose PHP runs in a service of its own is deleted as any
+		// site; the Agent's deletion removes that service first.
 	}
 	// Deletion may ask the privileged agent to converge the domain mail
 	// runtime (when the panel's records show one) and to tear down the site.

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -23,15 +22,16 @@ import (
 // their vhost renders name their own socket, and their PHP screens show the
 // site's own configuration. It never writes the form, and it never writes the
 // shared form's pool over such a site either: while that service is on the
-// server, every pool write, the version switch and the site's deletion are
-// refused with errCodeSitePHPOwnService before anything changes. On a server
-// where no site is in that form nothing here changes what anyone sees.
+// server, every pool write and the version switch are refused with
+// errCodeSitePHPOwnService before anything changes. On a server where no
+// site is in that form nothing here changes what anyone sees. (R3a, 2 Dec
+// 2026: such a site is created by this release, and its deletion goes ahead
+// as for any site: the Agent removes the service first.)
 //
 // The way out (fix round, 2 Dec 2026): when neither the service's unit file
 // nor its configuration is on the server any more (the owner removed the
 // service, as the refusal's words for an administrator say how), the site is
-// a site whose PHP place is gone. Its deletion then goes ahead as for any
-// site, and a PHP version choice or the pool page's save gives it this
+// a site whose PHP place is gone. A PHP version choice or the pool page's save gives it this
 // release's own pool and record (giveSiteSharedPHPPlace: the pool "create"
 // a site that becomes a PHP site sends, the record, the vhost). Every other
 // pool write is refused with words that name that way.
@@ -43,8 +43,7 @@ import (
 
 // errCodeSitePHPOwnService: the site's PHP runs in a PHP service of its own,
 // which a later release set up and this release does not change; nothing was
-// changed. Reasons: "change" (a pool write), "delete" (the site's deletion),
-// "gone" (the service is no longer on the server; the PHP version choice
+// changed. Reasons: "change" (a pool write), "gone" (the service is no longer on the server; the PHP version choice
 // gives the site this release's pool).
 const errCodeSitePHPOwnService = "SITE_PHP_OWN_SERVICE"
 
@@ -54,8 +53,6 @@ const (
 	sitePHPOwnServiceMessage = "This site's PHP runs in a PHP service of its own, which a newer CelikPanel release set up. " +
 		"This release reads that service but does not change it, so nothing was changed and the site keeps serving. " +
 		"The server administrator can make this change possible: by installing the newer CelikPanel release again, or by removing that service on the server."
-	sitePHPOwnServiceDeleteMessage = "This site's PHP runs in a PHP service of its own, which a newer CelikPanel release set up and this release cannot remove, so the site was not deleted and nothing was changed. " +
-		"The server administrator can make the deletion possible: by installing the newer CelikPanel release again, or by removing that service on the server."
 	sitePHPServiceGoneMessage = "This site's own PHP service, which a newer CelikPanel release had set up, is no longer on the server, so the site's PHP does not run now. " +
 		"Nothing was changed. Choose the site's PHP version again on its PHP settings page: CelikPanel then gives the site this release's PHP pool and the site serves PHP again."
 	// An administrator's words: %[1]s the unit, %[2]s its unit file,
@@ -65,9 +62,6 @@ const (
 		"The newer CelikPanel release makes this change: install it again from the panel's update page, then make the change again. " +
 		"If that release cannot be installed, stop and remove the service on the server with %[4]s (this removes %[2]s and %[3]s). " +
 		"The site's PHP is then off until its PHP version is chosen again on its PHP settings page, which gives the site this release's PHP pool."
-	sitePHPOwnServiceDeleteAdmin = "This site's PHP runs in a PHP service of its own, %[1]s, which a newer CelikPanel release set up and this release cannot remove, so the site was not deleted and nothing was changed. " +
-		"The newer CelikPanel release deletes such a site: install it again from the panel's update page, then delete the site. " +
-		"If that release cannot be installed, stop and remove the service on the server with %[4]s (this removes %[2]s and %[3]s); then delete the site again here."
 )
 
 // sitePHPOwnServiceAdminWords are an administrator's words for the site
@@ -221,37 +215,10 @@ func classifySitePHPOwnService(file transport.SiteFileResult) agentRPCPlatformEr
 	return classification
 }
 
-// refuseDeleteOfSiteWithOwnPHP answers the deletion of a site whose record
-// names its own PHP service before anything is changed (this release cannot
-// remove that service, and deleting the site's account under a running
-// service would leave the deletion half done). When neither of the
-// service's files is on the server any more, the deletion goes ahead as for
-// any site.
-func (p *Panel) refuseDeleteOfSiteWithOwnPHP(w http.ResponseWriter, r *http.Request, domainID, siteID int) bool {
-	ctx := r.Context()
-	place, err := p.sitePHPPlace(ctx, siteID)
-	if err != nil {
-		writeServerError(w, err)
-		return true
-	}
-	if !place.PerSite() {
-		return false
-	}
-	if site, err := p.loadSiteFileSite(ctx, domainID); err == nil && p.sitePHPServiceGone(ctx, site, place) {
-		log.Printf("site %s: its own PHP service %s is no longer on the server, so it is deleted as any site", site.Domain, place.Unit)
-		return false
-	}
-	body := apiErrorBody{Error: sitePHPOwnServiceDeleteMessage, Code: errCodeSitePHPOwnService, Reason: "delete"}
-	if callerIsAdministrator(r) {
-		if vars, message, ok := sitePHPOwnServiceAdminWords(place.ConfigPath, sitePHPOwnServiceDeleteAdmin); ok {
-			body.Error, body.Vars = message, vars
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusConflict)
-	_ = json.NewEncoder(w).Encode(body)
-	return true
-}
+// A site's deletion is no longer refused for its own PHP service (R3a, 2 Dec
+// 2026): the Agent's DeleteSite stops, disables and removes that service
+// before the site's limits, account and home go, and reports the deletion
+// incomplete (to be repeated) while it could not (cmd/agent/site_rpc.go).
 
 // choosePHPOfSiteWithOwnService is the PHP version choice (the PHP settings
 // page) for a site whose record names its own PHP service: refused while

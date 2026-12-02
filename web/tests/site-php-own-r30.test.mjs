@@ -29,13 +29,31 @@ test('the refusals name the newer release and the owner\'s way; only an administ
   for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
     // Everyone's sentence has no value to fill and names no server internals.
     assert.ok(!/\{|celikphp|systemctl|\/etc\//.test(words['err.SITE_PHP_OWN_SERVICE']));
-    for (const key of ['err.SITE_PHP_OWN_SERVICE.change', 'err.SITE_PHP_OWN_SERVICE.delete']) {
+    for (const key of ['err.SITE_PHP_OWN_SERVICE.change']) {
       for (const value of ['{unit}', '{command}', '{unit_file}', '{config_file}']) assert.ok(words[key].includes(value), `${key} ${value}`);
     }
     assert.ok(!/\{/.test(words['err.SITE_PHP_OWN_SERVICE.gone']));
+    // R3a: a site whose PHP runs in a service of its own is deleted as any site.
+    assert.equal(words['err.SITE_PHP_OWN_SERVICE.delete'], undefined);
   }
   assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.change'], /daha yeni CelikPanel sürümü/);
-  assert.match(trSitePHPOwnScreens['err.SITE_PHP_OWN_SERVICE.delete'], /daha yeni CelikPanel sürümü/);
+});
+
+// R3a: a new PHP site whose own PHP service could not be set up was not
+// created; each answer says who acts and how the work resumes, and none names
+// a unit, a file or a command (an administrator reads the Agent's line in the
+// details).
+test('a new site refused at its own PHP service says who acts and how to go on', () => {
+  for (const words of [enSitePHPOwnScreens, trSitePHPOwnScreens]) {
+    for (const reason of ['program_missing', 'file_kept', 'failed', 'unconfirmed']) {
+      const text = words[`err.SITE_PHP_SERVICE_FAILED.${reason}`];
+      assert.ok(text && text.includes('{domain}'), reason);
+      assert.ok(!/celikphp|systemctl|journalctl|\/etc\/|\/run\//.test(text), `${reason}: ${text}`);
+    }
+  }
+  assert.match(enSitePHPOwnScreens['err.SITE_PHP_SERVICE_FAILED.failed'], /Try again/);
+  assert.match(trSitePHPOwnScreens['err.SITE_PHP_SERVICE_FAILED.failed'], /Yeniden deneyin/);
+  assert.match(trSitePHPOwnScreens['err.SITE_PHP_SERVICE_FAILED.unconfirmed'], /Alan adını orada silin/);
 });
 
 test('the emergency says that sites\' own PHP services were stopped, not locked, and start again after a restart', () => {
