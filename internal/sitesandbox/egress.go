@@ -31,8 +31,14 @@ import (
 //     (smtpd_client_restrictions=permit_sasl_authenticated,reject,
 //     mail_submission_rpc.go; cmd/agent/site_tasks_mail.go checks it); with
 //     an owner's own entry or another program there, the file has no
-//     exception and the screens say that sites cannot send mail through this
-//     server.
+//     exception and the screens say that CelikPanel opened nothing there for
+//     sites. A port a container publishes on this server is not refused at
+//     the bridge's or the server's public address: the runtime's own output
+//     NAT (priority -100) sends the connection to the container through the
+//     bridge before this table's filter sees it, so only what the runtime
+//     does not rewrite (with Docker's default proxy, 127.0.0.1 and ::1
+//     through "lo") is refused; the container's own login keeps it
+//     (docs/SITE-SANDBOX.md section 3).
 //   - Ports 465 and 587 at every other server are allowed (new on 2 December
 //     2026; before, they were refused). This is what lets a site (a WordPress
 //     SMTP plugin, a task) send through an outside mail provider, signing in

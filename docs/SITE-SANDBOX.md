@@ -321,9 +321,25 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   ```
 
   A container bridge's own address on this machine (the bridge interface's
-  address) is configured here, so it is local and refused like loopback;
-  the containers behind the bridge, and a private network's other hosts,
-  count as other servers: their 465 and 587 are allowed.
+  address) is configured here, so a connection to it on a port that no
+  container publishes is local and refused like loopback. The containers
+  behind the bridge, and a private network's other hosts, count as other
+  servers: their 465 and 587 are allowed. **A port a container publishes
+  on this server is different:** the container runtime's own NAT rule for
+  local destinations (its output NAT, priority -100) rewrites the
+  destination to the container before this table's filter (priority 0)
+  sees the connection, so a site's connection to the bridge's address or
+  to the server's public address on a published 465 or 587 leaves through
+  the bridge and is allowed, with or without the exception. Only a
+  connection the runtime does not rewrite is refused: with Docker's default
+  userland proxy, 127.0.0.1 and ::1, which reach the runtime's proxy
+  through `lo`. So a mail container whose 465 or 587 is published on this
+  server is reachable by sites at the server's public address, and the
+  container's own login requirement is what keeps it. The Agent then sees
+  a program other than Postfix on 465 or 587 (the runtime's proxy) and
+  records the submission service as the owner's (`owner`): the site's card
+  says that CelikPanel opened nothing there and that sites reach that
+  program only if the way it is published lets them.
 - **Submission to this server, only where it is safe (S4 R2b, 22 November
   2026, narrowed in its fix round; it applies to every unit in the set, a
   site's programs and its scheduled tasks alike).** One rule before the
@@ -353,10 +369,17 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   process that cannot be read, count as another program.
   With an owner's own entry or another program on those ports (an msmtpd,
   an stunnel to a smarthost, a program named `smtpd` that master did not
-  start), or no submission service at all, the file has no
-  exception, and the site's Overview card says that tasks and programs of
-  sites cannot send mail through this server, why, and that they can send
-  through an outside mail provider on 465 or 587. The decision is made
+  start, a container runtime's proxy for a published port), or no
+  submission service at all, the file has no exception, and the site's
+  Overview card says that CelikPanel opened nothing there for sites' tasks
+  and programs (with another program: that they reach it only if the way it
+  is published lets them; without a service: that CelikPanel's own is not
+  set up), and that they can send through an outside mail provider on 465 or
+  587. The card and the move's preview say this only where the block is in
+  force (second fix round): on a host that cannot hold it they say nothing
+  of the mail ports, and where its file is the owner's (changed, replaced,
+  of unknown origin, or unreadable: a link, not a regular file or too large,
+  which CelikPanel never writes) they say that this file decides. The decision is made
   again at each Panel start and after the mail submission step, and a
   changed rule set is loaded into the running table at once. **It stays as
   last decided until the Panel's next start, and for good without the
@@ -478,7 +501,10 @@ through HTTP mail APIs, and a program's own outbound traffic in general (ports
 counted against the subscription's traffic. The table sees a connection's destination after the
 owner's own NAT rules (their output NAT runs before it): an owner's redirect of port 25 to another
 port, or of outside traffic to a local listener on another port, is judged by where it lands, so it
-is outside what the rule can see.
+is outside what the rule can see. The same holds for a container runtime's NAT: a mail container
+whose 465 or 587 is published on this server is reached by sites at the bridge's address and at the
+server's public address (above), whatever the exception says; the container's own login requirement
+keeps it.
 
 ## 4. Native files and owner independence (D-022, D-031)
 

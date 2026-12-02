@@ -119,3 +119,21 @@ test('runtime risk sheet: one mail sentence chosen from the server’s state', a
   assert.match(read('../../cmd/panel/runtime_apps_handlers.go'), /serviceAppSandboxLvl\{Known: true, Level: caps\.Level, Gaps: caps\.Gaps, EgressFile: caps\.EgressFile\}/);
   assert.match(read('../../cmd/panel/runtime_apps_admin.go'), /serviceAppSandboxLvl\{Known: true, Level: caps\.Level, Gaps: caps\.Gaps, EgressFile: caps\.EgressFile\}/);
 });
+
+test('tasks card: with the owner’s program on 465 or 587 it says CelikPanel opened nothing there, not that sites cannot send through this server', async () => {
+  // A container that publishes 465 or 587 here is reached by sites at the
+  // server's address through the runtime's NAT, and the Agent records "owner"
+  // for the runtime's proxy; with no Postfix and a container published
+  // without a proxy it records "absent". Neither sentence may say that sites
+  // cannot send mail through this server.
+  const { enSiteTasksScreens: en } = await import('../src/i18n/screens/siteTasks/en.ts');
+  const { trSiteTasksScreens: tr } = await import('../src/i18n/screens/siteTasks/tr.ts');
+  for (const key of ['slim.tasks.mailOwner', 'slim.tasks.mailAbsent']) {
+    assert.doesNotMatch(en[key], /cannot send mail through this server/, key);
+    assert.doesNotMatch(tr[key], /bu sunucu üzerinden e-posta gönderemez/, key);
+  }
+  assert.match(en['slim.tasks.mailOwner'], /CelikPanel opened nothing there for sites’ tasks and programs, and they reach that program only if the way it is published lets them\./);
+  assert.match(tr['slim.tasks.mailOwner'], /CelikPanel orada sitelerin görev ve programlarına bir şey açmadı, onlar o programa ancak programın yayımlanışı izin verirse ulaşır\./);
+  assert.match(en['slim.tasks.mailAbsent'], /^CelikPanel’s mail sending service is not set up on this server, so sites’ tasks and programs cannot send through it\./);
+  assert.match(tr['slim.tasks.mailAbsent'], /^Bu sunucuda CelikPanel’in posta gönderme hizmeti yok; sitelerin görev ve programları onunla gönderemez\./);
+});

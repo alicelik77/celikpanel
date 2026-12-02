@@ -256,9 +256,20 @@ tablosuna asla girmez.
   ```
 
   Bir kapsayıcı köprüsünün bu makinedeki kendi adresi (köprü arabiriminin adresi) burada
-  tanımlıdır; yani yereldir ve yerel arabirim gibi reddedilir. Köprünün arkasındaki kapsayıcılar
-  ve özel bir ağın öteki makineleri başka sunucu sayılır: onların 465 ve 587 numaralı portlarına
-  izin verilir.
+  tanımlıdır; yani ona hiçbir kapsayıcının yayımlamadığı bir porttan yapılan bağlantı yereldir ve
+  yerel arabirim gibi reddedilir. Köprünün arkasındaki kapsayıcılar ve özel bir ağın öteki
+  makineleri başka sunucu sayılır: onların 465 ve 587 numaralı portlarına izin verilir. **Bir
+  kapsayıcının bu sunucuda yayımladığı port başkadır:** kapsayıcı çalışma ortamının yerel hedefler
+  için kendi NAT kuralı (çıkış NAT'ı, öncelik -100), bu tablonun süzgeci (öncelik 0) bağlantıyı
+  görmeden önce hedefi kapsayıcıya çevirir; bu yüzden bir sitenin köprünün adresine ya da sunucunun
+  genel adresine, yayımlanmış bir 465 ya da 587 numaralı porttan yaptığı bağlantı köprüden çıkar ve
+  ayrık olsun olmasın izin alır. Yalnız çalışma ortamının çevirmediği bağlantı reddedilir: Docker'ın
+  varsayılan kullanıcı alanı vekiliyle 127.0.0.1 ve ::1; bunlar çalışma ortamının vekiline `lo`
+  üzerinden ulaşır. Yani 465 ya da 587 numaralı portu bu sunucuda yayımlanmış bir posta
+  kapsayıcısına siteler sunucunun genel adresinden ulaşır; onu kapsayıcının kendi giriş zorunluluğu
+  korur. Ajan o zaman 465 ya da 587'de Postfix dışında bir program (çalışma ortamının vekili) görür
+  ve gönderim hizmetini sahibinki (`owner`) olarak kaydeder: sitenin kartı, CelikPanel'in orada
+  hiçbir şey açmadığını ve sitelerin o programa ancak yayımlanışı izin verirse ulaştığını söyler.
 - **Bu sunucuya gönderim, yalnız güvenli olduğu yerde (S4 R2b, 22 Kasım 2026, düzeltme turunda
   daraltıldı; kümedeki her birim için geçerlidir, bir sitenin programları da zamanlanmış görevleri
   de).** Reddetme kuralından önceki bir kural, yerel arabirimden (`oifname "lo"`) çıkan 465 ve 587
@@ -281,10 +292,16 @@ tablosuna asla girmez.
   katılmaz; onu tutan hiçbir süreç kalmamış dinleyen bir soket ve okunamayan bir süreç başka bir
   program sayılır. Bu portlarda sahibin kendi kaydı ya da
   başka bir program (bir msmtpd, bir akıllı sunucuya giden stunnel, ana sürecin başlatmadığı `smtpd`
-  adlı bir program) varsa ya da hiç gönderim hizmeti yoksa dosyada ayrık
-  yoktur ve sitenin Genel Bakış kartı, sitelerin görevlerinin ve programlarının bu sunucu üzerinden
-  e-posta gönderemediğini, nedenini ve dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587
-  numaralı porttan gönderebileceklerini söyler. Karar her Panel açılışında ve posta gönderim adımından
+  adlı bir program, yayımlanmış bir port için bir kapsayıcı çalışma ortamının vekili) varsa ya da
+  hiç gönderim hizmeti yoksa dosyada ayrık yoktur ve sitenin Genel Bakış kartı, CelikPanel'in orada
+  sitelerin görev ve programlarına hiçbir şey açmadığını (başka bir programda: o programa ancak
+  yayımlanışı izin verirse ulaştıklarını; hizmet yokken: CelikPanel'in kendi hizmetinin kurulu
+  olmadığını) ve dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587 numaralı porttan
+  gönderebileceklerini söyler. Kart ve taşımanın ön izlemesi bunu yalnız engel geçerliyken söyler
+  (ikinci düzeltme turu): engeli tutamayan bir sunucuda posta portlarından hiç söz etmez; engelin
+  dosyası sahibinse (değiştirilmiş, yerine başkası konmuş, kökeni bilinmeyen ya da okunamayan:
+  CelikPanel'in asla yazmadığı bir bağlantı, sıradan olmayan ya da çok büyük bir dosya) kararı o
+  dosyanın verdiğini söyler. Karar her Panel açılışında ve posta gönderim adımından
   sonra yeniden verilir; değişen kural takımı hemen çalışan tabloya yüklenir. **Karar, Panel'in bir
   sonraki açılışına kadar son verildiği gibi kalır; panel olmadan da kalıcı olarak öyle kalır**:
   sonradan 465 ya da 587'ye başka bir program koyan sahip kabul satırını elle siler ve dosyayı
@@ -375,7 +392,10 @@ sunuculardaki 465 ve 587 numaralı portlara yukarıda anlatıldığı gibi biler
 Tablo bir bağlantının hedefini sahibin kendi NAT kurallarından sonra görür (onların çıkış NAT'ı
 ondan önce çalışır): sahibin 25 numaralı portu başka bir porta ya da dışarıya giden trafiği başka
 bir porttaki yerel bir dinleyiciye yönlendirmesi, vardığı yere göre değerlendirilir; bu yüzden
-kuralın görebildiğinin dışındadır.
+kuralın görebildiğinin dışındadır. Bir kapsayıcı çalışma ortamının NAT'ı için de aynısı geçerlidir:
+465 ya da 587 numaralı portu bu sunucuda yayımlanmış bir posta kapsayıcısına siteler, ayrık ne
+derse desin, köprünün adresinden ve sunucunun genel adresinden ulaşır (yukarıda); onu kapsayıcının
+kendi giriş zorunluluğu korur.
 
 ## 4. Yerel dosyalar ve sahibin bağımsızlığı (D-022, D-031)
 
