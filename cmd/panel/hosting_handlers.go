@@ -125,8 +125,11 @@ func (p *Panel) allocateAppPort(ctx context.Context) (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	held := reachHeldPorts(ctx)
 	for port := sitesandbox.NodeAssignMin; port <= sitesandbox.NodeAssignMax; port++ {
-		if !used[port] && nodeSitePortChoiceRefusal(port) == "" {
+		if !used[port] && !held[port] && nodeSitePortChoiceRefusal(port) == "" {
 			return port, nil
 		}
 	}

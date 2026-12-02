@@ -9136,3 +9136,59 @@ bağlantıyı tutar.
   test kendi parçası çıkarılınca başarısız olur (çekme isteğinde listelenir).
 - **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
   yok). **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal sandbox/r4a-reach-table (R4a: bir sitenin kendi sunucusunda ulaşabildikleri, site hesabının uid'ine göre tek bir yerel nftables tablosu; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 3; D-022; D-024; D-025; D-031; 2 Aralık 2026)
+
+- **Neden burada.** Sunucuya CelikPanel'in sahip olduğu yerel bir hizmet
+  ekler (bir tablo, dosyası, sahibin dosyası ve bir açılış birimi) ve
+  barındırılan programlar için erişim kapıları koyar: bir sitenin programı
+  kendi portunun kaydı yazılmadan başlatılmaz, bir PostgreSQL kümesi portu
+  sitelere açılmadan oluşturulmaz ya da taşınmaz.
+- **Sözleşme.** `/usr/lib/celikpanel-sandbox/reach.nft` D-031 yönetilen
+  dosyasıdır: `nft --check` ile denetlenir, tek ve bölünmez bir `nft -f`
+  ile yüklenir, nft yenisini reddederse önceki dosya geri konup yüklenir,
+  sunucuda değiştirilmiş bir dosya korunur ve olduğu gibi yüklenir
+  (CelikPanel'in metni yanında, Şu anki sorunlar'da adlandırılır).
+  `/etc/celikpanel-reach/allow.nft` sahibindir: bir kez oluşturulur, hiç
+  yeniden yazılmaz, CelikPanel'in dosyasından sonra yüklenir; reddedilmesi
+  sunucuyu hiçbir zaman CelikPanel'in tablosu olmadan bırakmaz.
+  `celikpanel-reach.service` ikisini açılışta, ağdan önce, CelikPanel
+  olmadan yükler; SMTP koruyucusu tablonun kuralı gitmişse ve birim etkinse
+  onu yeniden başlatır. Sahibin kapattığı birim kapalı bırakılır (Şu anki
+  sorunlar komutu verir); dosyası yine güncel tutulur, hiç yüklenmez. Bir
+  kayıt programı başlamadan önce yazılır; yalnız kayıtlar onu artık
+  tutmuyorsa, o hesabın hiçbir süreci onda dinlemiyorsa ve 15 dakikadan
+  eskiyse kaldırılır. Her durumun kimin yapacağını söyleyen bir Şu anki
+  sorunlar satırı vardır (`docs/SITE-SANDBOX.tr.md` §10).
+- **Yapmadıkları.** Bir siteye ait olmayan hiçbir hesaba, başka sunuculara
+  bağlantılara, posta tablosunun kurallarına ya da yardımcısına, unix
+  soketlerine dokunmaz. CelikPanel'in güncel tutması gereken adreslerle
+  eşleşmez (`fib daddr type local`). PostgreSQL'in yerel soketteki aynı
+  adlı rolleri, adlar, görevler ve PHP için `SocketBindDeny` ve panelin
+  kendi portu bu dilimde değildir.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Ajan'ın kendi kaydı
+  `/var/lib/celikpanel-agent-private/sandbox/reach-model.json` dosyasıdır.
+  İki RPC eklenir (kendi iş adımında `Agent.SyncReachV1`, salt okunur
+  `Agent.ReadReachV1`); önceki bir Panel onları hiç çağırmaz, bu Panel
+  önceki bir Ajan'ın "can't find method" yanıtını "henüz değil" sayar.
+- **Kurtarma.** Yeniden yükleme tek bir işlemdir; bir boşaltmayı koruyucu
+  30 saniye içinde onarır; bozuk bir sahip dosyası CelikPanel'in tablosunu
+  yürürlükte bırakır. Önceki bir sürüme dönmek tabloyu yüklü ve açılışta
+  yüklenir bırakır; o sürüm hiçbir kayıt eklemez, bu yüzden sonra var olan
+  bir siteye verilen bir port yanıt veremez: sahibin tek işi
+  `sudo systemctl disable celikpanel-reach.service` ve
+  `sudo nft delete table inet celikpanel_reach` komutlarıdır. Panel
+  kaldırıldıktan sonra tablo kalır; aynı iki komut onu kaldırır.
+- **Kanıt.** `internal/sitesandbox/reach_test.go` (altın dosya, karar
+  yürütücüsü, port koruması, birim, sahip şablonu),
+  `internal/sitesandbox/reach_guard_test.go`, `cmd/agent/site_reach_test.go`,
+  `cmd/agent/site_reach_source_test.go`, `cmd/panel/site_reach_test.go`,
+  yapılandırma matrisinin `nftables.sandbox-reach` durumları ve
+  `web/tests/reach-r4a.test.mjs`; yazılan dosyalarda `nft -c` (1.1.3).
+- **Açık.** Debian 13 ve Ubuntu 24.04 laboratuvar turu (çekme isteğinin
+  listesi) yapılmadı: gerçek geri döngüde port koruması, her birim türünün
+  ve ortak PHP'nin listedeki gibi reddedilmesi ve yanıt alması, bozuk bir
+  sahip dosyasıyla yeniden açılış, adımdan önce kendiliğinden geri dönen
+  bir güncellemenin tablo bırakmaması ve kendine ait ikinci bir yerel port
+  açan bir uygulama (tasarım gereği reddedilir). **Hiçbir P0 maddesi
+  kapanmaz.**

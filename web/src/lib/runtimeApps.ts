@@ -281,6 +281,8 @@ export const RUNTIME_OPERATION_REASONS = [
     'unit_remove', 'unit_missing', 'env_remove', 'env_file', 'sandbox_egress', 'sandbox_helper', 'sandbox_proof', 'site_folder',
     'site_account', 'build_mismatch', 'systemctl', 'start_failed', 'publish', 'unpublish', 'files', 'verify',
     'app_missing', 'invalid_request', 'build_files', 'build_record',
+    // R4a: the app's own port could not be put in the reach table.
+    'reach_entry',
 ] as const;
 
 export const RUNTIME_STEPS = ['validate', 'build', 'render', 'restart', 'proof', 'health', 'publish', 'done', 'unpublish', 'remove'] as const;

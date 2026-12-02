@@ -458,6 +458,13 @@ const screenPartBudgets = {
   // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
   // raw and 0.95 KiB gzipped when it was made).
   sitePHPOwn: kib(5, 1.75),
+  // R4a (2 Dec 2026): what websites may reach on their own server - the reach table's lines in
+  // Problems now and their Try again (pnow.reach*, err.REACH_*), the server owner's own entries
+  // on the administrator's site card (slim.reach.*), the sentences on programs' port screens and
+  // the cache servers' pages (reach.*) and a program that could not be given its entry. A new
+  // part, so no existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file when it was made (5.22 / 1.73 KiB).
+  reach: kib(7, 2.4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

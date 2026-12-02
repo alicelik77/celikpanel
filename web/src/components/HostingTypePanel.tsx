@@ -401,6 +401,8 @@ function HostingForm({
                     <p className="text-xs text-fg-subtle sm:col-span-2">
                         {t('hosting.portNote')}
                         {state.app_port ? ` · ${t('hosting.assignedPort')}: ${state.app_port}` : ''}
+                        {/* R4a: the reach table lets it answer only there. */}
+                        {` ${t('reach.portOnly')}`}
                     </p>
                 </div>
             )}

@@ -951,3 +951,51 @@ gelir. Bildirimi 409 alan (araç kaldırılıyor ya da kurulu değil) bir sayfa 
 göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, böylece araç oturumu
 geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
 60 saniyelik sınırı Agent'ın dilimine kadar değişmez.
+
+## Bir sitenin kendi sunucusunda ulaşabildikleri (güvenlik kulvarı, dilim R4a, 2 Aralık 2026)
+
+Bir sitenin kodu (programları, görevleri, ortak hizmetteki ya da kendi hizmetindeki PHP'si ve bir
+SSH oturumu) bu sunucuda yalnız ihtiyaç duyduğuna ulaşır: web sunucusu, DNS, veritabanı motorları,
+posta giriş portları (aynı anda en çok dört), FTP, kendi programlarının portları ve sunucu sahibinin
+izin verdikleri. Sunucudaki diğer her şey anında reddedilir. Bunu bağlantının geldiği hesaba göre
+çalışan tek bir yerel nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir ve panel
+kaldırılınca kalır. Nasıl çalıştığı, dosyaları ve kendi hizmetinize nasıl izin vereceğiniz:
+[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10.
+
+Kapattıkları, ürün diliyle:
+
+- **Redis ve Memcached**'in parolası yok; herhangi bir site her sitenin anahtarlarını (oturumlar,
+  önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
+  onlara ulaşmaz; sahip tek bir siteye izin verebilir.
+- **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
+  o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
+  portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
+  bir siteyi genel adıyla çağırır.
+- **Panelin 127.0.0.1'den girişi**: orada yöneticinin adres listesi uygulanmaz; bir site o listeyi
+  aşarak yönetici parolalarını deneyebilir ve sahibin SSH tüneliyle girişini kilitletebilirdi. Artık
+  reddedilir (1923 ve araçların kapısı 1924).
+- **Posta imzalama hizmeti (OpenDKIM, 8891)**: bir site ondan postayı başka bir müşterinin posta
+  kutusu adına imzalamasını isteyebilirdi. Artık reddedilir.
+- **Giden posta sınırları (postfwd, 10040)**: bir site başka bir posta kutusunun sayaçlarını
+  artırıp gerçek postasının reddedilmesine yol açabilirdi. Artık reddedilir.
+- **Rspamd** (11332–11334): Debian'da denetleyici 127.0.0.1'den parola istemez (tarama geçmişi,
+  eğitim, eşikler). Artık reddedilir.
+- **Veritabanı araçlarının yerel sunucusu (8306)**: sitelerden reddedilir (araçlar kapıları
+  üzerinden kullanılır).
+- **Hizmeti yeniden başlarken bir portu tutup trafiğini almak**: bir sitenin programı artık kendine
+  ait olmayan hiçbir portta bir bağlantıyı tamamlayamaz.
+- **Bu sunucunun giriş portlarında posta kutusu parolası denemek**: site başına aynı anda en çok
+  dört bağlantı.
+
+Hâlâ geçerli olanlar:
+
+1. Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı bu sunucunun ya da
+   CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet program bırakana dek
+   başlayamaz; hiçbir şey almaz. Panel başlayamayan hizmeti adlandırır.
+2. Bu sunucudaki posta kutusu parolaları bir siteden hâlâ yavaşça, dörder dörder denenebilir.
+3. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
+   taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
+4. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
+   dışında asla).
+5. Bir sitenin yerel soket üzerinden kendi adındaki PostgreSQL rolü ve başka müşterilerin
+   listeleyebildiği adlar bu dilimin konusu değildir.

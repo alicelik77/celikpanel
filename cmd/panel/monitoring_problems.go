@@ -225,6 +225,14 @@ var problemKindOrder = map[string]int{
 	"dbtools_firewall":   66,
 	// Second fix round, point 3: the check for a site on 1924 unread.
 	"dbtools_port_unchecked": 67,
+	// R4a: what websites may reach on this server (site_reach.go).
+	"reach_not_installed":     68,
+	"reach_missing":           69,
+	"reach_not_loadable":      70,
+	"reach_turned_off":        71,
+	"reach_file_changed":      72,
+	"reach_owner_file_broken": 73,
+	"reach_entry_failed":      74,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -285,6 +293,8 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(p.namespaceProblems(ctx))
 	// S4 R1: what the side doors step left for someone (side_doors.go).
 	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
+	// R4a: the reach table, as the step or the hourly read left it (site_reach.go).
+	add(reachProblems(panelReach.current()), nil)
 	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
 	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other

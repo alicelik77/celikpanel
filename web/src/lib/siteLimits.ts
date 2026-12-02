@@ -68,6 +68,8 @@ export interface SiteLimitsView {
      * session. An item without a known origin is read as the owner's.
      */
     db_owner?: DbOwnerSetting[];
+    /** R4a (administrator): the server owner's own reach entries for this site and for every site, read-only. */
+    reach?: SiteReach;
     apply_done?: number;
     apply_total?: number;
     live?: { memory_mb: number; tasks: number; cpu_percent: number };
@@ -167,6 +169,27 @@ export function decodeSiteLimits(raw: unknown): SiteLimitsView {
         units: Array.isArray(body.units) ? body.units.filter((u): u is SiteLimitUnit => !!u && typeof u.unit === 'string' && PLACES.includes(u.placement)) : undefined,
         tasks: decodeTasksPlacement(body.tasks),
         auto_move: decodeAutoMove(body.auto_move),
+        reach: decodeSiteReach(body.reach),
+    };
+}
+
+/** R4a: the server owner's own entries in /etc/celikpanel-reach/allow.nft, as loaded. */
+export interface SiteReach {
+    state: string;
+    owner_ports: number[];
+    owner_any: string[];
+    owner_file: string;
+}
+
+/** The reach part of the card; undefined when it is not there or has another shape. */
+export function decodeSiteReach(raw: unknown): SiteReach | undefined {
+    const r = raw as Partial<SiteReach> | null;
+    if (!r || typeof r !== 'object' || typeof r.state !== 'string') return undefined;
+    return {
+        state: r.state,
+        owner_ports: Array.isArray(r.owner_ports) ? r.owner_ports.filter((p): p is number => Number.isInteger(p) && p > 0 && p < 65536) : [],
+        owner_any: Array.isArray(r.owner_any) ? r.owner_any.filter((p): p is string => typeof p === 'string' && /^[0-9]+(-[0-9]+)?$/.test(p)) : [],
+        owner_file: typeof r.owner_file === 'string' ? r.owner_file : '',
     };
 }
 

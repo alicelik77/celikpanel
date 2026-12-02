@@ -43,6 +43,16 @@ func TestMain(m *testing.M) {
 	if !nativeV3 && os.Getenv("CELIKPANEL_DISPOSABLE_MAIL_VM") != "debian13-20260911" {
 		hostRecoveryProbe = func() (hostRecoveryReadiness, error) { return hostRecoveryDecideNow, nil }
 	}
+	// R4a: a program's start path puts its port in the reach table on the
+	// machine (site_reach.go). The tests of those paths do not reach the
+	// machine's table; site_reach_test.go tests the host functions with
+	// their paths in a test folder.
+	reachEnsurePorts = func(reachAccount, ...int) error { return nil }
+	reachForgetPorts = func(string, bool, ...int) error { return nil }
+	reachAddDatabasePorts = func(...int) error { return nil }
+	// A Node.js site's account is read by name (reachEnsureRunAs); the test
+	// accounts do not exist on the machine, so they read as not a site's.
+	reachLookupName = func(name string) (reachAccount, error) { return reachAccount{Name: name}, nil }
 	// Unit tests exercise the mutation coordinator on portability builds, where
 	// production deliberately refuses every host mutation.
 	if runtime.GOOS != "linux" {

@@ -1,0 +1,829 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// reachHost is a fake server for the reach table's writer: its files in a
+// test folder, nft and systemctl recorded, and the LOADED table's two
+// CelikPanel sets kept as nft would keep them (a file load replaces them;
+// "add element" and "delete element" lines change them).
+type reachHost struct {
+	dir        string
+	calls      []string
+	stdins     []string
+	loaded     bool
+	loadedUIDs map[string]bool
+	loadedOwn  map[string]bool
+	refuse     map[string]string // an nft argument line -> nft's words when it refuses
+	refuseOnce map[string]string // the same, for the next call only
+	enabled    string
+	enableFail bool
+	listeners  map[[2]int]bool
+	unresolved map[string]bool
+	names      map[string]int
+}
+
+var reachTestElement = regexp.MustCompile(`^(add|delete) element inet celikpanel_reach ([a-z_]+) \{ (.*) \}$`)
+
+func newReachHost(t *testing.T) *reachHost {
+	t.Helper()
+	h := &reachHost{dir: t.TempDir(), refuse: map[string]string{}, refuseOnce: map[string]string{}, enabled: "enabled", listeners: map[[2]int]bool{}, unresolved: map[string]bool{},
+		loadedUIDs: map[string]bool{}, loadedOwn: map[string]bool{},
+		names: map[string]int{"shop_test": 1012, "app_test": 1013, "blog_test": 1014, "new_test": 1020, "other_test": 1021}}
+	for _, d := range []string{"lib", "units", "etc", "state", "run"} {
+		if err := os.MkdirAll(filepath.Join(h.dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := []func(){}
+	keep := func(restore func()) { saved = append(saved, restore) }
+	egressDir, unitDirFn, ledger, model, owner, lock := sandboxEgressDir, sandboxUnitDir, sandboxLedgerPath, reachModelPath, reachOwnerDir, reachLockPath
+	nft, supported, loaded, listeners, lookup, lookupName, systemctl := reachNFT, reachSupported, reachLoaded, reachListeners, reachLookupSite, reachLookupName, appUnitSystemctl
+	ensure, forget, addDB := reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts
+	facts := reachHostFacts
+	keep(func() { reachHostFacts = facts })
+	reachHostFacts = func() ([]string, int, bool) { return []string{"127.0.0.53"}, 1024, true }
+	keep(func() { reachClock = time.Now })
+	keep(func() {
+		sandboxEgressDir, sandboxUnitDir, sandboxLedgerPath, reachModelPath, reachOwnerDir, reachLockPath = egressDir, unitDirFn, ledger, model, owner, lock
+		reachNFT, reachSupported, reachLoaded, reachListeners, reachLookupSite, reachLookupName, appUnitSystemctl = nft, supported, loaded, listeners, lookup, lookupName, systemctl
+		reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts = ensure, forget, addDB
+	})
+	t.Cleanup(func() {
+		for _, restore := range saved {
+			restore()
+		}
+	})
+	sandboxEgressDir = filepath.Join(h.dir, "lib")
+	sandboxUnitDir = func() (string, error) { return filepath.Join(h.dir, "units"), nil }
+	sandboxLedgerPath = filepath.Join(h.dir, "state", "native-files.json")
+	reachModelPath = filepath.Join(h.dir, "state", "reach-model.json")
+	reachOwnerDir = filepath.Join(h.dir, "etc")
+	reachLockPath = filepath.Join(h.dir, "run", "celikpanel-reach.lock")
+	reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts = reachEnsurePortsOnHost, reachForgetPortsOnHost, reachAddDatabasePortsOnHost
+	reachLoaded = loaded // the real reader, over the fake nft below
+	reachSupported = func() bool { return true }
+	reachListeners = func() map[[2]int]bool { return h.listeners }
+	reachLookupName = func(name string) (reachAccount, error) {
+		if uid, ok := h.names[name]; ok {
+			return reachAccount{Name: name, UID: uid}, nil
+		}
+		return reachAccount{}, errors.New("the account " + name + " could not be read")
+	}
+	reachLookupSite = func(site transport.ReachSiteRecord) (reachAccount, error) {
+		if h.unresolved[site.Domain] {
+			return reachAccount{}, errors.New("the account does not belong to this site")
+		}
+		return reachAccount{Name: strings.ReplaceAll(site.Domain, ".", "_"), UID: 1000 + site.DomainID}, nil
+	}
+	reachNFT = func(stdin string, args ...string) ([]byte, error) {
+		line := strings.Join(args, " ")
+		h.calls = append(h.calls, "nft "+line)
+		h.stdins = append(h.stdins, stdin)
+		if words, ok := h.refuse[line]; ok {
+			return []byte(words), errors.New("exit status 1")
+		}
+		if words, ok := h.refuseOnce[line]; ok {
+			delete(h.refuseOnce, line)
+			return []byte(words), errors.New("exit status 1")
+		}
+		switch {
+		case len(args) == 2 && args[0] == "-f" && args[1] == reachFilePath():
+			// One transaction: the file's sets replace the loaded ones.
+			els, err := reachFileElements(reachFilePath())
+			if err != nil {
+				return []byte(err.Error()), err
+			}
+			h.loaded, h.loadedUIDs, h.loadedOwn = true, map[string]bool{}, map[string]bool{}
+			for el := range els[sitesandbox.ReachSiteSet] {
+				h.loadedUIDs[el] = true
+			}
+			for el := range els[sitesandbox.ReachOwnSet] {
+				h.loadedOwn[el] = true
+			}
+		case len(args) == 2 && args[0] == "-f" && args[1] == "-":
+			if !h.loaded {
+				return []byte("Error: No such file or directory; did you mean table 'celikpanel_egress' in family inet?\n"), errors.New("exit status 1")
+			}
+			for _, l := range strings.Split(strings.TrimSpace(stdin), "\n") {
+				m := reachTestElement.FindStringSubmatch(l)
+				if m == nil {
+					continue
+				}
+				for _, el := range strings.Split(m[3], ", ") {
+					set := map[string]map[string]bool{sitesandbox.ReachSiteSet: h.loadedUIDs, sitesandbox.ReachOwnSet: h.loadedOwn}[m[2]]
+					if set == nil {
+						continue
+					}
+					if m[1] == "add" {
+						set[el] = true
+					} else {
+						delete(set, el)
+					}
+				}
+			}
+		case len(args) >= 3 && args[0] == "list" && args[1] == "chain":
+			if !h.loaded {
+				return []byte("Error: No such file or directory\nlist chain inet celikpanel_reach output\n"), errors.New("exit status 1")
+			}
+			return []byte("table inet celikpanel_reach {\n\tchain output {\n\t\tmeta skuid != @site_uids accept\n\t}\n}\n"), nil
+		}
+		return nil, nil
+	}
+	appUnitSystemctl = func(args ...string) ([]byte, error) {
+		h.calls = append(h.calls, "systemctl "+strings.Join(args, " "))
+		h.stdins = append(h.stdins, "")
+		if len(args) > 0 && args[0] == "is-enabled" {
+			return []byte(h.enabled + "\n"), nil
+		}
+		if len(args) > 0 && args[0] == "enable" {
+			if h.enableFail {
+				return []byte("Failed to enable unit\n"), errors.New("exit status 1")
+			}
+			h.enabled = "enabled"
+		}
+		return nil, nil
+	}
+	return h
+}
+
+func (h *reachHost) has(call string) int {
+	for i, c := range h.calls {
+		if c == call {
+			return i
+		}
+	}
+	return -1
+}
+
+func (h *reachHost) hasPrefix(prefix string) bool {
+	for _, c := range h.calls {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *reachHost) unitPath() string { return filepath.Join(h.dir, "units", sitesandbox.ReachUnit) }
+
+func reachRecords() *transport.ReachSyncRequest {
+	return &transport.ReachSyncRequest{
+		Sites: []transport.ReachSiteRecord{
+			{SubscriptionID: 1, DomainID: 12, Domain: "shop.test", Ports: []int{3001}},
+			{SubscriptionID: 1, DomainID: 13, Domain: "app.test", Ports: []int{21000, 21001}},
+			{SubscriptionID: 2, DomainID: 14, Domain: "blog.test"},
+		},
+		DatabasePorts: []int{3306, 5432},
+		Install:       true,
+	}
+}
+
+func fileText(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(reachFilePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// TestReachSyncInstallsBaseThenOwner: the step writes CelikPanel's file
+// (checked by nft before it replaces anything), loads it, creates the
+// owner's file once, writes and enables the boot unit, and loads the
+// owner's file as the second step.
+func TestReachSyncInstallsBaseThenOwner(t *testing.T) {
+	h := newReachHost(t)
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachInPlace || state.LoadError != "" || state.OwnerError != "" {
+		t.Fatalf("state: %+v", state)
+	}
+	text := fileText(t)
+	// Root alone reads it (review A, minor): it names every site's account.
+	if info, err := os.Stat(reachFilePath()); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the file's mode: %v %v", info.Mode(), err)
+	}
+	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.0/8 }\n") {
+		t.Fatalf("the DNS set from the host's resolvers:\n%s", text)
+	}
+	if !strings.HasPrefix(text, "#") || !strings.Contains(text, "add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }\n") ||
+		!strings.Contains(text, "add element inet celikpanel_reach site_uids { 1012, 1013, 1014 }\n") || !strings.Contains(text, "3306, 5432 }") {
+		t.Fatalf("the file:\n%s", text)
+	}
+	owner, err := os.ReadFile(reachOwnerFilePath())
+	if err != nil || string(owner) != sitesandbox.ReachOwnerTemplate() {
+		t.Fatalf("the owner's file: %v\n%s", err, owner)
+	}
+	unit, err := os.ReadFile(h.unitPath())
+	if err != nil || !strings.Contains(string(unit), sitesandbox.ReachUnitText()) {
+		t.Fatalf("the unit: %v\n%s", err, unit)
+	}
+	check, base, ownerLoad := h.has("nft --check -f "+reachFilePath()), h.has("nft -f "+reachFilePath()), h.has("nft -f "+reachOwnerFilePath())
+	enable := h.has("systemctl enable " + sitesandbox.ReachUnit)
+	if check < 0 || base < 0 || ownerLoad < 0 || enable < 0 || !(check < base && base < ownerLoad) {
+		t.Fatalf("order of the steps: %q", h.calls)
+	}
+	if h.has("systemctl enable --now "+sitesandbox.ReachUnit) >= 0 {
+		t.Fatal("the unit is enabled for boot only; the table was loaded directly")
+	}
+	model, err := loadReachModel()
+	if err != nil || !model.Installed || !model.EnabledOnce || len(model.Sites) != 3 {
+		t.Fatalf("record: %+v %v", model, err)
+	}
+	if !h.loadedOwn["1013 . 21001"] || !h.loadedUIDs["1014"] {
+		t.Fatalf("loaded: %v %v", h.loadedUIDs, h.loadedOwn)
+	}
+}
+
+// TestReachOwnerFileBrokenKeepsBase: a broken owner's file never leaves the
+// server without the base table; its first line is reported.
+func TestReachOwnerFileBrokenKeepsBase(t *testing.T) {
+	h := newReachHost(t)
+	if err := os.WriteFile(filepath.Join(h.dir, "etc", "allow.nft"), []byte("add elemnt inet celikpanel_reach owner_any { 9300 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refuse["-f "+reachOwnerFilePath()] = "/etc/celikpanel-reach/allow.nft:1:12-15: Error: syntax error, unexpected inet\nadd elemnt inet\n"
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachInPlace || !h.loaded {
+		t.Fatalf("the base table must be loaded: %+v", state)
+	}
+	if state.OwnerError != "/etc/celikpanel-reach/allow.nft:1:12-15: Error: syntax error, unexpected inet" {
+		t.Fatalf("owner error: %q", state.OwnerError)
+	}
+	raw, _ := os.ReadFile(reachOwnerFilePath())
+	if string(raw) != "add elemnt inet celikpanel_reach owner_any { 9300 }\n" {
+		t.Fatalf("the owner's file was changed:\n%s", raw)
+	}
+}
+
+// TestReachBaseRefusedPutsBack: nft refuses the new text: the earlier file
+// stays (none, at a first install), nothing is loaded, nft's first line is
+// the reason; the record does not say "installed".
+func TestReachBaseRefusedPutsBack(t *testing.T) {
+	h := newReachHost(t)
+	h.refuse["--check -f "+reachFilePath()] = "reach.nft:62:3-20: Error: Could not process rule: No such file or directory\n"
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachNotInstalled || !strings.Contains(state.LoadError, "No such file or directory") {
+		t.Fatalf("state: %+v", state)
+	}
+	if _, err := os.Stat(reachFilePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a refused first file must not stay: %v", err)
+	}
+	if h.has("nft -f "+reachFilePath()) >= 0 || h.loaded {
+		t.Fatal("a refused file was loaded")
+	}
+	if model, _ := loadReachModel(); model.Installed {
+		t.Fatal("the record says installed")
+	}
+}
+
+// TestReachSyncWithoutInstall: before the step installs it, a sync only
+// records (an update that returns by itself leaves no table behind).
+func TestReachSyncWithoutInstall(t *testing.T) {
+	h := newReachHost(t)
+	req := reachRecords()
+	req.Install = false
+	state := syncReach(req)
+	if state.State != transport.ReachNotInstalled || h.hasPrefix("nft -f") || h.hasPrefix("systemctl") {
+		t.Fatalf("state %+v, calls %q", state, h.calls)
+	}
+	if _, err := os.Stat(reachFilePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a file was written before the step")
+	}
+}
+
+// TestReachLoadedButNotRecorded (review L-B1 rule 1, L-S6): a step cut
+// between its load and its record leaves a loaded table the record calls
+// "not installed"; a start path and a sync add their entries to it.
+func TestReachLoadedButNotRecorded(t *testing.T) {
+	h := newReachHost(t)
+	h.loaded = true
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatal(err)
+	}
+	if !h.loadedOwn["1020 . 30000"] || !h.loadedUIDs["1020"] {
+		t.Fatalf("the loaded table did not get the entry: %v %v", h.loadedUIDs, h.loadedOwn)
+	}
+	if _, err := os.Stat(reachFilePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("no file before the step")
+	}
+	req := reachRecords()
+	req.Install = false
+	syncReach(req)
+	if !h.loadedOwn["1012 . 3001"] {
+		t.Fatalf("a sync did not add the records' entries to the loaded table: %v", h.loadedOwn)
+	}
+}
+
+// TestReachEnsureRunAs: a Node.js site's unit runs as the site's account
+// (its entry is written) or as the shared web account below uid 1000 (no
+// entry needed); an account that cannot be read stops the start.
+func TestReachEnsureRunAs(t *testing.T) {
+	newReachHost(t)
+	saved := reachLookupName
+	t.Cleanup(func() { reachLookupName = saved })
+	reachLookupName = func(name string) (reachAccount, error) {
+		switch name {
+		case "shop_test":
+			return reachAccount{Name: name, UID: 1012}, nil
+		case "www-data":
+			return reachAccount{Name: name, UID: 33}, nil
+		}
+		return reachAccount{}, errors.New("the account " + name + " could not be read")
+	}
+	if err := reachEnsureRunAs("shop_test", 3001); err != nil {
+		t.Fatal(err)
+	}
+	model, err := loadReachModel()
+	if err != nil || model.site("shop_test") == nil || len(model.site("shop_test").Ports) != 1 || model.site("shop_test").Ports[0] != 3001 {
+		t.Fatalf("%+v %v", model, err)
+	}
+	if err := reachEnsureRunAs("www-data", 3002); err != nil || model.site("www-data") != nil {
+		t.Fatal("the shared web account needs no entry")
+	}
+	if reachEnsureRunAs("", 3003) != nil {
+		t.Fatal("no account named: nothing to write")
+	}
+	if reachEnsureRunAs("gone_test", 3004) == nil {
+		t.Fatal("an account that cannot be read must stop the start")
+	}
+}
+
+// TestReachEnsurePortsBeforeAndAfterInstall: a program's port before the
+// table is installed is recorded and offered to a loaded table (none here);
+// afterwards it is written to the file and added to the loaded table by
+// "add element" in one transaction, without loading the whole table again.
+func TestReachEnsurePortsBeforeAndAfterInstall(t *testing.T) {
+	h := newReachHost(t)
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatal(err)
+	}
+	if h.hasPrefix("systemctl") || h.has("nft -f -") < 0 {
+		t.Fatalf("before the step: only the record and an add to a loaded table: %q", h.calls)
+	}
+	req := reachRecords()
+	if state := syncReach(req); state.State != transport.ReachInPlace {
+		t.Fatalf("%+v", state)
+	}
+	if !strings.Contains(fileText(t), "1020 . 30000") {
+		t.Fatal("a port a start path added a moment ago was lost by a step whose records do not name it yet")
+	}
+	// Long after, with no record, it goes (whatever listens: review A-B2).
+	h.listeners[[2]int{1020, 30000}] = true
+	reachClock = func() time.Time { return time.Now().Add(time.Hour) }
+	syncReach(req)
+	if strings.Contains(fileText(t), "1020 . 30000") || h.loadedOwn["1020 . 30000"] {
+		t.Fatal("an entry no record names stayed after the keep because something listens")
+	}
+	reachClock = time.Now
+	delete(h.listeners, [2]int{1020, 30000})
+	h.calls, h.stdins = nil, nil
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fileText(t), "1020 . 30000") {
+		t.Fatal("the file lacks the entry")
+	}
+	add := h.has("nft -f -")
+	if add < 0 || h.stdins[add] != "add element inet celikpanel_reach site_uids { 1020 }\nadd element inet celikpanel_reach own_ports { 1020 . 30000 }\n" {
+		t.Fatalf("calls %q stdins %q", h.calls, h.stdins)
+	}
+	if h.has("nft -f "+reachFilePath()) >= 0 {
+		t.Fatal("one site's entry reloaded the whole table")
+	}
+	// Not loaded (flushed): the file has it, the add's "no such table" is no
+	// failure; the program still starts.
+	h.loaded = false
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30002); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fileText(t), "1020 . 30002") {
+		t.Fatal("the file lacks the entry")
+	}
+}
+
+// TestReachEnsurePortsFailsWhenNotWritten: an entry that cannot be written
+// is the program's start failing with the reason, kept for the
+// administrator (review L-S7).
+func TestReachEnsurePortsFailsWhenNotWritten(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002)
+	if err == nil || !strings.Contains(err.Error(), "No buffer space available") {
+		t.Fatalf("err %v", err)
+	}
+	if strings.Contains(fileText(t), "1012 . 3002") {
+		t.Fatal("the file kept an entry the table refused")
+	}
+	model, _ := loadReachModel()
+	if model.LastRefused == nil || model.LastRefused.Account != "shop_test" || model.LastRefused.Cause != transport.ReachCauseSet {
+		t.Fatalf("the refused start: %+v", model.LastRefused)
+	}
+	if state := readReachState(); state.LastRefused == nil {
+		t.Fatal("the state does not carry the refused start")
+	}
+	delete(h.refuse, "-f -")
+	// Refused once: putting the earlier file back does not add the refused
+	// entry by the same lines a second time.
+	h.refuseOnce["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3005); err == nil || h.loadedOwn["1012 . 3005"] {
+		t.Fatalf("err %v; loaded %v", err, h.loadedOwn)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002); err != nil {
+		t.Fatal(err)
+	}
+	if model, _ := loadReachModel(); model.LastRefused != nil {
+		t.Fatal("a later write for that site did not clear the line")
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "root", UID: 0}, 3002); err == nil {
+		t.Fatal("a system account was accepted")
+	}
+}
+
+// TestReachStoppedUnitWrittenAnyway (review L-S5): a program that is to
+// stay stopped is not refused for a failed entry; the failure is kept.
+func TestReachStoppedUnitWrittenAnyway(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	reachEnsureRunAsStopped("shop_test", 3007)
+	model, _ := loadReachModel()
+	if model.LastRefused == nil || !model.LastRefused.Stopped {
+		t.Fatalf("%+v", model.LastRefused)
+	}
+}
+
+// TestReachOwnerChangedFile: CelikPanel's file changed by the server owner
+// is kept and loaded as it is; a new port not in it fails the start with
+// the commands; a port it already holds starts.
+func TestReachOwnerChangedFile(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	changed := strings.Replace(fileText(t), "1012 . 3001", "1012 . 3001, 1012 . 3003", 1) + "# mine\n"
+	if err := os.WriteFile(reachFilePath(), []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3009)
+	var kept errReachFileKept
+	if !errors.As(err, &kept) || !strings.Contains(err.Error(), "cp ") {
+		t.Fatalf("err %v", err)
+	}
+	if model, _ := loadReachModel(); model.LastRefused == nil || model.LastRefused.Cause != transport.ReachCauseKeptFile {
+		t.Fatalf("%+v", model.LastRefused)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3003); err != nil {
+		t.Fatalf("a port the owner's file holds: %v", err)
+	}
+	// Exactly (review L-M3): "1012 . 30030" is not "1012 . 3003", and a
+	// uid inside another number is not the account.
+	if reachFileHolds(reachFilePath(), 1012, []int{300}) || reachFileHolds(reachFilePath(), 101, nil) {
+		t.Fatal("reachFileHolds matched a part of an element")
+	}
+	// Membership alone only narrows: a new site joins the loaded table
+	// whatever the owner's file says (review A-S1).
+	if err := reachEnsurePorts(reachAccount{Name: "other_test", UID: 1021}); err != nil || !h.loadedUIDs["1021"] {
+		t.Fatalf("membership in the kept-file case: %v %v", err, h.loadedUIDs)
+	}
+	if string(mustRead(t, reachFilePath())) != changed {
+		t.Fatal("the owner's version was overwritten")
+	}
+	// The step loads the owner's text, then the sets get the records'
+	// elements (review A-S1).
+	req := reachRecords()
+	req.Sites = append(req.Sites, transport.ReachSiteRecord{SubscriptionID: 3, DomainID: 21, Domain: "other.test"})
+	state := syncReach(req)
+	if !state.FileKept || state.PendingPath == "" || state.State != transport.ReachInPlace || state.KeptSetsMissing != "" {
+		t.Fatalf("state %+v", state)
+	}
+	if !h.loadedUIDs["1021"] {
+		t.Fatal("the records' elements were not applied after the owner's text")
+	}
+	// An owner's text without the sets CelikPanel keeps current: its own line.
+	h.refuse["-f -"] = "Error: Could not process rule: No such file or directory\nadd element inet celikpanel_reach own_ports\n"
+	if state := syncReach(req); !strings.Contains(state.KeptSetsMissing, "No such file or directory") {
+		t.Fatalf("state %+v", state)
+	}
+	// A database port (review L-M4): the owner's file must hold it.
+	delete(h.refuse, "-f -")
+	if err := reachAddDatabasePorts(5440); err == nil {
+		t.Fatal("a database port the owner's file lacks was given")
+	}
+	if err := reachAddDatabasePorts(5432); err != nil {
+		t.Fatalf("a database port the owner's file holds: %v", err)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// TestReachFreedPortGivenToAnotherSite is review A-B2's sequence: site A
+// frees port P and a process of A keeps listening on it; site B is given P.
+// B's write takes A's P out of the loaded table in the same transaction,
+// and no later sync gives it back to A.
+func TestReachFreedPortGivenToAnotherSite(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	// A (shop_test, 1012) frees 3001; its process still listens there.
+	h.listeners[[2]int{1012, 3001}] = true
+	reachClock = func() time.Time { return time.Now().Add(time.Hour) }
+	if err := reachForgetPorts("shop_test", false, 3001); err != nil {
+		t.Fatal(err)
+	}
+	if h.loadedOwn["1012 . 3001"] {
+		t.Fatal("a listener alone kept a freed port past the keep")
+	}
+	// Even if A's entry were still there: B (app_test, 1013) is given 3001
+	// while A no longer listens.
+	delete(h.listeners, [2]int{1012, 3001})
+	h.loadedOwn["1012 . 3001"] = true
+	m, _ := loadReachModel()
+	m.site("shop_test").Ports = []int{3001}
+	if err := saveReachModel(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "app_test", UID: 1013}, 3001); err != nil {
+		t.Fatal(err)
+	}
+	if h.loadedOwn["1012 . 3001"] || !h.loadedOwn["1013 . 3001"] {
+		t.Fatalf("one port, one account: %v", h.loadedOwn)
+	}
+	if strings.Contains(fileText(t), "1012 . 3001") {
+		t.Fatal("the file still gives 3001 to the first site")
+	}
+	// A's process listens again; the records give 3001 to B: a sync never
+	// gives it back to A.
+	h.listeners[[2]int{1012, 3001}] = true
+	req := reachRecords()
+	req.Sites[0].Ports, req.Sites[1].Ports = nil, []int{21000, 21001, 3001}
+	syncReach(req)
+	if h.loadedOwn["1012 . 3001"] || !h.loadedOwn["1013 . 3001"] {
+		t.Fatalf("after the sync: %v", h.loadedOwn)
+	}
+	// A port a start path added a moment ago is kept by a sync whose
+	// records do not name it yet, but not when another site's record names
+	// it: the records decide who holds it.
+	reachClock = time.Now
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30010); err != nil {
+		t.Fatal(err)
+	}
+	req.Sites[2].Ports = []int{30010}
+	syncReach(req)
+	if h.loadedOwn["1020 . 30010"] || !h.loadedOwn["1014 . 30010"] {
+		t.Fatalf("a recent entry of one site kept a port another site's record names: %v", h.loadedOwn)
+	}
+}
+
+// TestReachPortHeldByAnotherAccount (review A-S6): a port another
+// account's program listens on is not given; the words name the kind of
+// account, never another customer.
+func TestReachPortHeldByAnotherAccount(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	for uid, kind := range map[int]string{0: "root", 115: "a system service", 1013: "another website's program", 1500: "another account's program"} {
+		h.listeners = map[[2]int]bool{{uid, 3010}: true}
+		err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3010)
+		var held errReachPortHeld
+		if !errors.As(err, &held) || !strings.Contains(err.Error(), kind) || strings.Contains(err.Error(), "app_test") {
+			t.Fatalf("uid %d: %v", uid, err)
+		}
+	}
+	if m, _ := loadReachModel(); m.LastRefused == nil || m.LastRefused.Cause != transport.ReachCausePortHeld {
+		t.Fatalf("%+v", m.LastRefused)
+	}
+	// Its own earlier instance on the port is no other account.
+	h.listeners = map[[2]int]bool{{1012, 3010}: true}
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3010); err != nil {
+		t.Fatal(err)
+	}
+	held := readReachHeld()
+	if len(held.Listening) != 1 || held.Listening[0] != 3010 || !containsInt(held.Recorded, 3010) || !containsInt(held.Recorded, 21001) {
+		t.Fatalf("%+v", held)
+	}
+}
+
+func containsInt(list []int, v int) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// TestReachSyncNamesEveryUnresolvedSite (review A-S1): membership rests on
+// the account lookup alone; a site whose account fails the proof is a
+// member without ports and is named; one whose account cannot be read at
+// all is named too.
+func TestReachSyncNamesEveryUnresolvedSite(t *testing.T) {
+	h := newReachHost(t)
+	h.unresolved["app.test"] = true
+	req := reachRecords()
+	req.Sites = append(req.Sites, transport.ReachSiteRecord{SubscriptionID: 4, DomainID: 30, Domain: "gone.test"})
+	state := syncReach(req)
+	if strings.Join(state.Unresolved, ",") != "app.test,gone.test" {
+		t.Fatalf("%+v", state.Unresolved)
+	}
+	if !h.loadedUIDs["1013"] || h.loadedOwn["1013 . 21000"] {
+		t.Fatalf("a site whose proof fails is a member without ports: %v %v", h.loadedUIDs, h.loadedOwn)
+	}
+}
+
+// TestReachTurnedOffByOwner: the owner's "systemctl disable" is kept: no
+// load of the file, no enable. While the table stays loaded the state says
+// so and new entries reach the loaded table (review L-B1); "turned off" is
+// said only when it is not loaded.
+func TestReachTurnedOffByOwner(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.enabled, h.calls = "disabled", nil
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachOffLoaded || state.OffReason != transport.ReachOffDisabled || h.has("nft -f "+reachFilePath()) >= 0 || h.has("systemctl enable "+sitesandbox.ReachUnit) >= 0 {
+		t.Fatalf("state %+v calls %q", state, h.calls)
+	}
+	if read := readReachState(); read.State != transport.ReachOffLoaded {
+		t.Fatalf("read %+v", read)
+	}
+	// A Node.js site switched on meanwhile: the file keeps up AND the loaded
+	// table gets the entry, so its program is not cut off.
+	h.calls = nil
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatal(err)
+	}
+	if err := reachAddDatabasePorts(5440); err != nil {
+		t.Fatal(err)
+	}
+	if text := fileText(t); !strings.Contains(text, "1020 . 30000") || !strings.Contains(text, "5440") {
+		t.Fatalf("the file did not keep up while the table was off:\n%s", text)
+	}
+	if !h.loadedOwn["1020 . 30000"] {
+		t.Fatal("a loaded table did not get the entry while the unit is off")
+	}
+	if h.has("nft -f "+reachFilePath()) >= 0 {
+		t.Fatalf("the file was loaded while turned off: %q", h.calls)
+	}
+	// After the restart of the server the table is not loaded: turned off.
+	h.loaded = false
+	if read := readReachState(); read.State != transport.ReachTurnedOff || read.OffReason != transport.ReachOffDisabled {
+		t.Fatalf("read %+v", read)
+	}
+	// The administrator's press turns it on: enabled, loaded, line gone.
+	req := reachRecords()
+	req.TurnOn = true
+	if state := syncReach(req); state.State != transport.ReachInPlace || h.enabled != "enabled" || !h.loaded {
+		t.Fatalf("turn on: %+v %s", state, h.enabled)
+	}
+	if again := syncReach(req); again.State != transport.ReachInPlace {
+		t.Fatalf("a second press: %+v", again)
+	}
+}
+
+// TestReachUnitFileRemovedIsOff (review L-S2): after the installation, a
+// unit file the owner removed is the owner's "off": not recreated; an
+// owner's file they removed is not recreated either.
+func TestReachUnitFileRemovedIsOff(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	if err := os.Remove(h.unitPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(reachOwnerFilePath()); err != nil {
+		t.Fatal(err)
+	}
+	h.loaded = false
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachTurnedOff || state.OffReason != transport.ReachOffUnitRemoved {
+		t.Fatalf("%+v", state)
+	}
+	if _, err := os.Stat(h.unitPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the unit file was made again without the administrator's press")
+	}
+	// The owner puts a unit of their own back: the table is on again; the
+	// owner's file they removed is still not made again.
+	if err := os.WriteFile(h.unitPath(), []byte("# the owner put a unit back by hand\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.enabled = "enabled"
+	syncReach(reachRecords())
+	if _, err := os.Stat(reachOwnerFilePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the owner's removed file was made again")
+	}
+}
+
+// TestReachUnfinishedEnableIsFinished (review L-S1): a unit CelikPanel
+// wrote but never enabled is an unfinished installation, not the owner's
+// "off": the next step enables it.
+func TestReachUnfinishedEnableIsFinished(t *testing.T) {
+	h := newReachHost(t)
+	h.enableFail, h.enabled = true, "disabled"
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachNotInstalled || !strings.Contains(state.LoadError, "enable") {
+		t.Fatalf("%+v", state)
+	}
+	if m, _ := loadReachModel(); !m.Installed || m.EnabledOnce {
+		t.Fatalf("%+v", m)
+	}
+	if read := readReachState(); read.State == transport.ReachTurnedOff || read.State == transport.ReachOffLoaded {
+		t.Fatalf("an unfinished installation was blamed on the owner: %+v", read)
+	}
+	h.enableFail = false
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace || h.enabled != "enabled" {
+		t.Fatalf("%+v %s", state, h.enabled)
+	}
+	if m, _ := loadReachModel(); !m.EnabledOnce {
+		t.Fatal("the record does not say CelikPanel enabled it")
+	}
+}
+
+// TestReachLoadedReadsOnlyNoTableAsNotLoaded (review L-M1): only nft's "no
+// such table" answer means "not loaded"; another error is a failure with
+// its reason, also for a start path's add.
+func TestReachLoadedReadsOnlyNoTableAsNotLoaded(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["list chain inet celikpanel_reach output"] = "netlink: Error: cache initialization failed: Operation not permitted\n"
+	if loaded, err := reachLoaded(); loaded || err == nil || !strings.Contains(err.Error(), "Operation not permitted") {
+		t.Fatalf("%v %v", loaded, err)
+	}
+	if read := readReachState(); read.State != transport.ReachNotLoadable || !strings.Contains(read.LoadError, "Operation not permitted") {
+		t.Fatalf("%+v", read)
+	}
+	h.refuse["-f -"] = "netlink: Error: Operation not permitted\n"
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3004); err == nil {
+		t.Fatal("an add the kernel refused for another reason passed")
+	}
+}
+
+// TestReachReadState: missing table, refused file, owner's broken file.
+func TestReachReadState(t *testing.T) {
+	h := newReachHost(t)
+	if s := readReachState(); s.State != transport.ReachNotInstalled {
+		t.Fatalf("%+v", s)
+	}
+	syncReach(reachRecords())
+	h.loaded = false
+	if s := readReachState(); s.State != transport.ReachMissing {
+		t.Fatalf("%+v", s)
+	}
+	h.refuse["--check -f "+reachFilePath()] = "reach.nft:3:1: Error: syntax error\n"
+	if s := readReachState(); s.State != transport.ReachNotLoadable || s.LoadError != "reach.nft:3:1: Error: syntax error" {
+		t.Fatalf("%+v", s)
+	}
+	delete(h.refuse, "--check -f "+reachFilePath())
+	h.loaded = true
+	h.refuse["--check -f "+reachOwnerFilePath()] = "allow.nft:2:1: Error: bad\n"
+	if s := readReachState(); s.State != transport.ReachInPlace || s.OwnerError != "allow.nft:2:1: Error: bad" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// TestReachDatabasePortBeforeEngine: a cluster's new port is open to sites
+// before the cluster listens there.
+func TestReachDatabasePortBeforeEngine(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.calls, h.stdins = nil, nil
+	if err := reachAddDatabasePorts(5440); err != nil {
+		t.Fatal(err)
+	}
+	add := h.has("nft -f -")
+	if add < 0 || h.stdins[add] != "add element inet celikpanel_reach server_tcp { 5440 }\n" {
+		t.Fatalf("calls %q stdins %q", h.calls, h.stdins)
+	}
+	if !strings.Contains(fileText(t), "3306, 5432, 5440 }") {
+		t.Fatalf("file:\n%s", fileText(t))
+	}
+}
+
+func TestParseResolvConf(t *testing.T) {
+	got := parseResolvConf("# comment\nnameserver 127.0.0.53\noptions edns0\nnameserver   192.0.2.10 \nsearch test\nnameserver\n")
+	if len(got) != 2 || got[0] != "127.0.0.53" || got[1] != "192.0.2.10" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestParseProcNetListener(t *testing.T) {
+	uid, port, ok := parseProcNetListener("   1: 0100007F:0BB9 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1012        0 12345 1 0000000000000000 100 0 0 10 0")
+	if !ok || uid != 1012 || port != 3001 {
+		t.Fatalf("%d %d %v", uid, port, ok)
+	}
+	if _, _, ok := parseProcNetListener("   2: 0100007F:0BB9 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1012        0 1 1"); ok {
+		t.Fatal("an established socket is not a listener")
+	}
+}

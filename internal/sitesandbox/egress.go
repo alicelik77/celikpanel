@@ -169,6 +169,9 @@ table inet ` + EgressTable + ` {
 // journal and fails the run, so it is seen; nothing already in the set is
 // ever taken out by the guard. A return to alpha.149 writes that release's
 // guard back (it differs only in those readings).
+//
+// R4a: one line loads the reach table again (ReachUnit) when its rule is
+// gone, its file is there and the owner has not turned its unit off.
 func EgressGuardScriptText() string {
 	return `# CelikPanel site sandbox: SMTP egress guard (docs/SITE-SANDBOX.md).
 # Run by ` + EgressGuardUnit + ` every 30 seconds; works without CelikPanel.
@@ -179,6 +182,7 @@ if ! "$nft" list chain inet ` + EgressTable + ` output 2>/dev/null | grep -q '@`
 	"$nft" -f ` + EgressFile + ` || { echo "celikpanel-egress: nft could not load the SMTP block"; exit 1; }
 fi
 status=0
+"$nft" list chain inet ` + ReachTable + ` output 2>/dev/null | grep -q '@` + ReachSiteSet + `' || ! [ -f ` + ReachFile + ` ] || ! systemctl is-enabled --quiet ` + ReachUnit + ` || { echo "celikpanel-egress: the reach table was missing; loading it again"; systemctl restart ` + ReachUnit + ` || { echo "celikpanel-egress: the reach table could not be loaded"; status=1; }; }
 # A list that cannot be read is said and fails the run; what is in the set stays.
 if ! listed=$(systemctl list-units --type=service --state=active,activating,reloading --plain --no-legend --no-pager 'celiksvc-*.service' 'celiksvcinst-*.service' 'celikrt-*.service' 'celikrtbuild-*.service' 'celikapp-*.service' 'celikappinst-*.service' 'celikgit-*.service' 'celikcron-*.service'); then
 	echo "celikpanel-egress: the running sandboxed units could not be listed; those already in the SMTP block stay in it"

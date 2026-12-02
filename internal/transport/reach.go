@@ -1,0 +1,151 @@
+package transport
+
+// The reach table (R4a, 2 Dec 2026; internal/sitesandbox/reach.go): what a
+// site's account may reach on this server itself. Agent.SyncReachV1 writes
+// and loads it from the Panel's records, in its own job, once after each
+// Panel start (and by the administrator's Try again); Agent.ReadReachV1
+// reads its state without changing anything.
+
+// ReachSiteRecord is one site as the Panel's records hold it: the Agent
+// derives the site's account from the domain and proves it by its home, as
+// for a site's programs, and puts its uid and Ports in the table.
+type ReachSiteRecord struct {
+	SubscriptionID int    `json:"subscription_id"`
+	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
+	// Ports are the site's programs' recorded ports: a Node.js site's port,
+	// its service apps' ports (the second one too) and its runtime apps'.
+	Ports []int `json:"ports,omitempty"`
+}
+
+// ReachSyncRequest is Agent.SyncReachV1's request. Install puts the table
+// on the server when it is not there yet (the step after the Panel's start
+// and Try again); without it only a table already installed is brought up
+// to date.
+type ReachSyncRequest struct {
+	ServiceMutationBinding
+	Sites []ReachSiteRecord `json:"sites"`
+	// DatabasePorts are the database engines' ports on this server from the
+	// records (MariaDB, every PostgreSQL cluster).
+	DatabasePorts []int `json:"database_ports"`
+	Install       bool  `json:"install"`
+	// TurnOn is the administrator's one press on an "off" line (review L-S2
+	// decision): what is missing is written again, the unit enabled, the
+	// table loaded. An explicit press is the owner's will; safe twice.
+	TurnOn bool `json:"turn_on,omitempty"`
+}
+
+// ReachHeldRequest is Agent.ReachHeldPortsV1's request (nothing changed).
+type ReachHeldRequest struct{}
+
+// ReachHeldPorts are the ports a new program must not be given (review
+// A-B2 point 3, A-S6): every TCP port a listener of any account holds now,
+// and every port the Agent's reach record gives to a site.
+type ReachHeldPorts struct {
+	Listening []int  `json:"listening"`
+	Recorded  []int  `json:"recorded"`
+	Error     string `json:"error,omitempty"`
+}
+
+// ReachReadRequest is Agent.ReadReachV1's request (nothing is changed).
+type ReachReadRequest struct{}
+
+// The reach table's states (ReachState.State).
+const (
+	// ReachInPlace: CelikPanel's file and the boot unit are in place and the
+	// table is loaded.
+	ReachInPlace = "in_place"
+	// ReachNotInstalled: the step has not put the table on this server yet,
+	// or it could not (LoadError says nft's first line).
+	ReachNotInstalled = "not_installed"
+	// ReachMissing: it was put in place, but the table is not loaded now
+	// (someone ran "nft flush ruleset", or the boot unit did not run).
+	ReachMissing = "missing"
+	// ReachNotLoadable: the file is there, nft refuses it (LoadError).
+	ReachNotLoadable = "not_loadable"
+	// ReachTurnedOff: the server's owner turned the boot unit off
+	// (systemctl disable, or removed its file: OffReason) AND the table is
+	// not loaded; CelikPanel does not load the table again by itself.
+	ReachTurnedOff = "turned_off"
+	// ReachOffLoaded (fix round, review L-B1): the owner turned the boot unit
+	// off (OffReason) but the table is still loaded: its limits hold until
+	// the server restarts, and CelikPanel keeps adding the entries of new
+	// programs to it meanwhile.
+	ReachOffLoaded = "off_loaded"
+	// ReachUnsupported: this server has no nft program.
+	ReachUnsupported = "unsupported"
+)
+
+// The owner's ways of turning the table off (ReachState.OffReason).
+const (
+	ReachOffDisabled    = "disabled"
+	ReachOffUnitRemoved = "unit_removed"
+)
+
+// ReachRefusedStart is the last program start the Agent refused because the
+// program's entry could not be written (review L-S7).
+type ReachRefusedStart struct {
+	Account string `json:"account"`
+	UID     int    `json:"uid"`
+	Ports   []int  `json:"ports"`
+	// Cause: ReachCauseSet, ReachCauseRecord, ReachCauseKeptFile or
+	// ReachCausePortHeld.
+	Cause  string `json:"cause"`
+	Detail string `json:"detail,omitempty"`
+	At     string `json:"at"`
+	// Stopped: the program was to stay stopped; its unit was written anyway
+	// and the entry is still missing (review L-S5).
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+// Why a program's entry could not be written.
+const (
+	ReachCauseSet      = "set"       // the loaded table refused the change
+	ReachCauseRecord   = "record"    // the Agent's record or file could not be written
+	ReachCauseKeptFile = "kept_file" // the owner's version of CelikPanel's file lacks the entry
+	ReachCausePortHeld = "port_held" // another account's program listens on the port
+)
+
+// ReachOwnerEntry is one site account's entries in the server owner's file
+// as they are loaded (owner_allow).
+type ReachOwnerEntry struct {
+	Account string `json:"account,omitempty"`
+	UID     int    `json:"uid"`
+	Ports   []int  `json:"ports"`
+}
+
+// ReachState is what the Agent found and did.
+type ReachState struct {
+	State string `json:"state"`
+	// OffReason: how the owner turned it off (ReachTurnedOff, ReachOffLoaded).
+	OffReason string `json:"off_reason,omitempty"`
+	// KeptSetsMissing (review A-S1): the owner's version of CelikPanel's file
+	// lacks the sets CelikPanel keeps current; nft's first line.
+	KeptSetsMissing string `json:"kept_sets_missing,omitempty"`
+	// LastRefused: the last program start refused for its entry (L-S7).
+	LastRefused *ReachRefusedStart `json:"last_refused,omitempty"`
+	// LoadError is nft's first line when it refused CelikPanel's file.
+	LoadError string `json:"load_error,omitempty"`
+	// FileKept: the server's owner changed CelikPanel's file; it is kept and
+	// used as it is, CelikPanel's text is in PendingPath.
+	FileKept    bool   `json:"file_kept,omitempty"`
+	FilePath    string `json:"file_path,omitempty"`
+	PendingPath string `json:"pending_path,omitempty"`
+	// OwnerFile and OwnerError: the server owner's file and nft's first line
+	// when it refused it (CelikPanel's table stays loaded without it).
+	OwnerFile  string `json:"owner_file,omitempty"`
+	OwnerError string `json:"owner_error,omitempty"`
+	// Unresolved are the sites whose account could not be read: their ports
+	// have no entry until it can (Problems names them).
+	Unresolved []string `json:"unresolved,omitempty"`
+	// OwnerAllow and OwnerAny: the owner's entries as loaded.
+	OwnerAllow []ReachOwnerEntry `json:"owner_allow,omitempty"`
+	OwnerAny   []string          `json:"owner_any,omitempty"`
+	CheckedAt  string            `json:"checked_at"`
+}
+
+// ReachResponse is the answer of Agent.SyncReachV1 and Agent.ReadReachV1.
+type ReachResponse struct {
+	State *ReachState `json:"state,omitempty"`
+	Error string      `json:"error,omitempty"`
+}

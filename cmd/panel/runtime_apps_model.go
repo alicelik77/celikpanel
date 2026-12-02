@@ -338,6 +338,11 @@ func allocateRuntimeAppPort(ctx context.Context, q sqlQueryer) (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	for port := range reachHeldPorts(ctx) {
+		taken[port] = true
+	}
 	return siteruntime.AllocatePort(taken)
 }
 

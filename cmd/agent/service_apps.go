@@ -978,6 +978,18 @@ func (a *Agent) ServiceAppActivateV1(req *transport.ServiceAppActivateRequest, r
 	if !serviceAppSandboxReady(sc, caps, resp) {
 		return nil
 	}
+	// R4a: the app's port and its second port are in the reach table before
+	// it starts (site_reach.go). An app written to stay stopped is written
+	// anyway; the failure is kept for the administrator (review L-S5).
+	if req.KeepStopped {
+		if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+			log.Printf("site reach: install %d stays stopped; its entry was not written: %v", req.Target.InstallID, err)
+			reachMarkStopped(sc.account.Name)
+		}
+	} else if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+		serviceAppStep(resp, transport.ServiceAppPrerequisite, "reach_entry", err.Error())
+		return nil
+	}
 	inSlice := serviceAppUnitInSlice(sc, req.Target.InstallID, path)
 	text, err := serviceapps.RenderUnit(serviceapps.UnitParams{
 		InstallID: req.Target.InstallID, App: sc.app, Version: req.Version, Domain: req.Target.Domain,

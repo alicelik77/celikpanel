@@ -263,6 +263,11 @@ func allocateServiceAppPorts(ctx context.Context, q sqlQueryer) (int, int, error
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
 	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	for port := range reachHeldPorts(ctx) {
+		taken[port] = true
+	}
 	for port := serviceapps.PortMin; port <= serviceapps.PortMax; port += 2 {
 		if !taken[port] && !taken[port+1] {
 			return port, port + 1, nil

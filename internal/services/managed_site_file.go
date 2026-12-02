@@ -500,7 +500,13 @@ func HeldPendingBody(path, headerPrefix string) (string, bool) {
 // A site's task files (S4 R2b: its task file, command files and settings,
 // kinds starting with "site_task") are 0640 too: they hold the site's own
 // commands, which a crontab keeps from every other account.
+//
+// R4a fix round: the reach table's file (kind "sandbox_reach") is 0600: it
+// names every site's account and its programs' ports; root loads it.
 func (f ManagedSiteFile) newFileMode() os.FileMode {
+	if f.Kind == "sandbox_reach" {
+		return 0o600
+	}
 	if f.Kind == transport.SiteFileKindPHPPool || strings.HasPrefix(f.Kind, "site_task") {
 		return managedSiteFileNewMode
 	}

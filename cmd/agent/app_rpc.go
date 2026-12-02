@@ -326,6 +326,18 @@ func (a *Agent) ApplyAppUnit(req *AppApplyRequest, resp *AppApplyResponse) error
 		resp.Sandbox = &transport.NodeSandboxResult{Reason: nodeSiteRefusalCode(err), Detail: err.Error()}
 		return nil
 	}
+	// R4a: the program's own port is in the reach table before it starts,
+	// sandboxed or not (site_reach.go); if it cannot be, nothing is changed.
+	// A unit written to stay stopped (KeepStopped, NoStart: the security
+	// emergency's put-back among them) is written anyway; the failure is
+	// kept for the administrator's line (fix round, review L-S5).
+	if req.KeepStopped || req.NoStart {
+		reachEnsureRunAsStopped(req.RunAsUser, req.Port)
+	} else if err := reachEnsureRunAs(req.RunAsUser, req.Port); err != nil {
+		resp.Error = "the application unit was not changed: reach_entry: " + err.Error()
+		resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
+		return nil
+	}
 	wasServing := false
 	if plan.sandboxed {
 		if err := nodeSitePrepare(plan); err != nil {

@@ -679,6 +679,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	createCtx, cancelCreate := context.WithTimeout(r.Context(), domainCreateTimeout)
 	result, err := p.orchestrator.CreateSite(createCtx, &req)
 	cancelCreate()
+	// R4a fix round (review A-S1): a new site's account joins the reach
+	// table at the next sync even if the Agent's own add failed.
+	markReachChanged()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) {
 			// The database refused the name (migrations 018, 042, 080)
@@ -1125,6 +1128,9 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				p.recordDomainDeletionStageFailure(ctx, domainID, domain.Name, domainDeletionStageSite, err, false))
 			return
 		}
+		// R4a: the Agent took the account out of the reach table; the next
+		// sync follows the records (site_reach.go).
+		markReachChanged()
 		// S4 R2a: a limits file of the site the server owner had changed is
 		// moved aside, not removed; the audit log names where it is.
 		if len(agentResp.SliceFilesAside) > 0 {

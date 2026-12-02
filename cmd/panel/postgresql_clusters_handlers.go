@@ -534,7 +534,13 @@ func (p *Panel) updatePGRecordsPort(ctx context.Context, ref string, from, to in
 		  AND LOWER(COALESCE(host, 'localhost')) IN ('', 'localhost', '127.0.0.1', '::1', '[::1]')`, to, from); err != nil {
 		return 0, err
 	}
-	return servers, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return servers, err
+	}
+	// R4a: the Agent opened the new port to sites before the move; the
+	// reach table's list follows the records at the next sync.
+	markReachChanged()
+	return servers, nil
 }
 
 func (p *Panel) handlePGPortChange(w http.ResponseWriter, r *http.Request) {
@@ -682,6 +688,8 @@ func (p *Panel) pgTargetServerRecord(ctx context.Context, subscriptionID int, re
 	if err != nil {
 		return 0, err
 	}
+	// R4a: a database port recorded for a subscription (site_reach.go).
+	markReachChanged()
 	if err := provisionPGTargetAccount(p, ctx, subscriptionID); err != nil {
 		log.Printf("postgresql move: CelikPanel's own account on %s: %v", ref, err)
 	}

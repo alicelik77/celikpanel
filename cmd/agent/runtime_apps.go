@@ -390,6 +390,11 @@ func (a *Agent) RuntimeAppRenderV1(req *transport.RuntimeAppRenderRequest, resp 
 		runtimeStep(step, transport.RuntimeAppUnknown, "sandbox_egress", err.Error())
 		return nil
 	}
+	// R4a: the app's own port is in the reach table before it starts.
+	if err := reachEnsurePorts(reachAccount{Name: rc.account.Name, UID: rc.account.UID}, req.Spec.Port); err != nil {
+		runtimeStep(step, transport.RuntimeAppPrerequisite, "reach_entry", err.Error())
+		return nil
+	}
 	if params.InSlice {
 		ensureSiteSlice(siteSliceFor(req.Target.Slice, req.Target.SiteID))
 	}
