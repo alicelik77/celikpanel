@@ -207,6 +207,40 @@ func TestReachSyncWithoutInstall(t *testing.T) {
 	}
 }
 
+// TestReachEnsureRunAs: a Node.js site's unit runs as the site's account
+// (its entry is written) or as the shared web account below uid 1000 (no
+// entry needed); an account that cannot be read stops the start.
+func TestReachEnsureRunAs(t *testing.T) {
+	newReachHost(t)
+	saved := reachLookupName
+	t.Cleanup(func() { reachLookupName = saved })
+	reachLookupName = func(name string) (reachAccount, error) {
+		switch name {
+		case "shop_test":
+			return reachAccount{Name: name, UID: 1012}, nil
+		case "www-data":
+			return reachAccount{Name: name, UID: 33}, nil
+		}
+		return reachAccount{}, errors.New("the account " + name + " could not be read")
+	}
+	if err := reachEnsureRunAs("shop_test", 3001); err != nil {
+		t.Fatal(err)
+	}
+	model, err := loadReachModel()
+	if err != nil || model.site("shop_test") == nil || len(model.site("shop_test").Ports) != 1 || model.site("shop_test").Ports[0] != 3001 {
+		t.Fatalf("%+v %v", model, err)
+	}
+	if err := reachEnsureRunAs("www-data", 3002); err != nil || model.site("www-data") != nil {
+		t.Fatal("the shared web account needs no entry")
+	}
+	if reachEnsureRunAs("", 3003) != nil {
+		t.Fatal("no account named: nothing to write")
+	}
+	if reachEnsureRunAs("gone_test", 3004) == nil {
+		t.Fatal("an account that cannot be read must stop the start")
+	}
+}
+
 // TestReachEnsurePortsBeforeAndAfterInstall: a program's port before the
 // table is installed is only recorded (the step renders it); afterwards it
 // is written to the file and added to the loaded table by "add element" in

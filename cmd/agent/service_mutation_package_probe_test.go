@@ -50,6 +50,9 @@ func TestMain(m *testing.M) {
 	reachEnsurePorts = func(reachAccount, ...int) error { return nil }
 	reachForgetPorts = func(string, bool, ...int) error { return nil }
 	reachAddDatabasePorts = func(...int) error { return nil }
+	// A Node.js site's account is read by name (reachEnsureRunAs); the test
+	// accounts do not exist on the machine, so they read as not a site's.
+	reachLookupName = func(name string) (reachAccount, error) { return reachAccount{Name: name}, nil }
 	// Unit tests exercise the mutation coordinator on portability builds, where
 	// production deliberately refuses every host mutation.
 	if runtime.GOOS != "linux" {
