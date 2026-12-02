@@ -847,6 +847,9 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "dbtools_server_key":
 		return "The database tools' key file on this server cannot be used, so CelikPanel writes nothing with it. Monitoring says what it means for the tools now and what the server owner does.",
 			"Bu sunucudaki veritabanı araçlarının anahtar dosyası kullanılamıyor; CelikPanel onunla hiçbir şey yazmıyor. Bunun araçlar için şu an anlamı ve sunucu sahibinin ne yapacağı İzleme'de."
+	case "dbtools_server_key_write":
+		return "CelikPanel could not write the database tools' key file on this server (the disk is full or read-only), so it wrote nothing with a key. Monitoring gives the cause and what the server owner does.",
+			"CelikPanel bu sunucuda veritabanı araçlarının anahtar dosyasını yazamadı (disk dolu ya da salt okunur); anahtarla hiçbir şey yazmadı. Nedeni ve sunucu sahibinin yapacağı İzleme'de."
 	case "dbtools_server_owner_config":
 		return "The database tools' local server file was changed outside CelikPanel, so CelikPanel does not manage it and does not put its key in it. Monitoring says the server owner's two ways on.",
 			"Veritabanı araçlarının yerel sunucu dosyası CelikPanel dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz. Sunucu sahibinin iki seçeneği İzleme'de."

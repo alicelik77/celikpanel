@@ -20,6 +20,11 @@ export const enDbtoolsServerScreens = {
     'pnow.dbtools_server_key.body': '{domain} is not as CelikPanel writes it, so CelikPanel does not use it and writes nothing with it. What CelikPanel read, and what it means for the tools now: {other}. The server owner deletes that file, then presses Try again: CelikPanel makes a new key and writes the tools’ file with it.',
     'pnow.dbtools_server_key.action': 'Try again',
     'pnow.dbtools_server_key.confirm': 'CelikPanel makes the key when its file is missing, then writes the database tools’ file with it, checks nginx’s configuration and reloads nginx gracefully (sites keep running). Any refusal puts the previous file back.',
+    // Third fix round, point 5(a): a key file that could not be written is not a bad key file.
+    'pnow.dbtools_server_key_write.title': 'CelikPanel could not write the database tools’ key file',
+    'pnow.dbtools_server_key_write.body': 'CelikPanel could not write {domain}. What the system said, and what it means for the tools now: {other}. The server owner frees space on the disk or makes /etc/celikpanel writable, then presses Try again.',
+    'pnow.dbtools_server_key_write.action': 'Try again',
+    'pnow.dbtools_server_key_write.confirm': 'CelikPanel writes the key file again, then the database tools’ file with it, checks nginx’s configuration and reloads nginx gracefully (sites keep running). Any refusal puts the previous file back.',
     'pnow.dbtools_server_nginx_owner.title': 'nginx refuses its configuration, so the database tools’ server was not changed',
     'pnow.dbtools_server_nginx_owner.body': 'nginx refuses its configuration for a reason outside the database tools’ file, so CelikPanel did not change the tools’ server: {other}. The server owner fixes that file; then press Try again.',
     'pnow.dbtools_server_nginx_owner.action': 'Try again',

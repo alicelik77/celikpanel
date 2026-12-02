@@ -98,6 +98,10 @@ const (
 	// The key file is there but not exactly as CelikPanel writes it (Path is
 	// the key file): nothing keyed is written.
 	SideDoorsDBToolsKeyBad = "key_bad"
+	// The key file could not be written (a full or read-only disk; Path is
+	// the key file, Detail the cause as the system gave it): nothing keyed is
+	// written (third fix round, point 5(a)).
+	SideDoorsDBToolsKeyUnwritten = "key_unwritten"
 	// nginx refuses its configuration for a reason outside the tools' file:
 	// nothing was changed (Detail: nginx's first line, without the key).
 	SideDoorsDBToolsNginxOwner = "nginx_owner"

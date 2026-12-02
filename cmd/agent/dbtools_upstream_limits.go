@@ -19,9 +19,10 @@ import (
 // inside a server or location block, or in a file nginx includes only from
 // inside one: nothing in a server or location reaches another server. The
 // files nginx -T prints are followed by their include lines (relative names
-// against the main file's folder, shell patterns as nginx reads them). Any
+// against the main file's folder, shell patterns with "*" and "?"). Any
 // text that cannot be read so (an unterminated quote, a brace that does not
-// match, a Lua block, a file no include names) makes the answer "set", and
+// match, a Lua block, a file no include names, an include pattern with a
+// bracket or a backslash) makes the answer "set", and
 // so does any file whose printed text is not its content on disk (second
 // fix round, point 4). CelikPanel's own tools' file is skipped: its lines
 // are what is decided.
@@ -259,6 +260,15 @@ func nginxHTTPLevelDirectives(dump, skip string, read func(string) ([]byte, erro
 				continue
 			}
 			pattern := statement.words[1]
+			// Third fix round, point 5(b): Go's matcher reads a pattern's
+			// bracket and backslash otherwise than nginx's glob ("[!x]" is
+			// "not x" to glob, "! or x" to Go), so a file could be thought
+			// included where nginx does not include it, or the other way
+			// round; only "*" and "?" are read alike. Such a pattern makes
+			// the answer "set".
+			if strings.ContainsAny(pattern, `[\`) {
+				return all()
+			}
 			if !filepath.IsAbs(pattern) {
 				pattern = filepath.Join(prefix, pattern)
 			}

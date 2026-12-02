@@ -388,6 +388,64 @@ func TestDBToolsServerStepRefusalsPutBack(t *testing.T) {
 		}
 		assertNoKeyIn(t, row)
 	})
+	// Third fix round, point 5(a): a key that could not be WRITTEN (a full
+	// or read-only disk) is not a bad key file: its own state, the cause as
+	// the system gave it and the owner's action; nothing to delete.
+	t.Run("the key file cannot be written", func(t *testing.T) {
+		for name, existing := range map[string]bool{"no key file yet": false, "an earlier key to renew": true} {
+			key, _ := testDBToolsKeyOps(t)
+			if existing {
+				if _, _, err := ensureDBToolsKey(key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			key.write = func(string, []byte, uint32) error {
+				return errors.New("write /etc/celikpanel/.dbtools-upstream.key.tmp: no space left on device")
+			}
+			host := testDBToolsHost(earlier, 0o644)
+			row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+			if row.State != transport.SideDoorsDBToolsKeyUnwritten || row.Path != key.path || len(host.written) != 0 || host.reloads != 0 {
+				t.Fatalf("%s: its own state, nothing written: %+v", name, row)
+			}
+			for _, want := range []string{"could not write the database tools' key file", "no space left on device", "frees space on the disk or makes /etc/celikpanel writable", "the tools open through the panel as before"} {
+				if !strings.Contains(row.Detail, want) {
+					t.Fatalf("%s: the line says %q: %s", name, want, row.Detail)
+				}
+			}
+			if strings.Contains(row.Detail, "deletes that file") {
+				t.Fatalf("%s: a key that could not be written is not a file to delete: %s", name, row.Detail)
+			}
+			assertNoKeyIn(t, row)
+		}
+	})
+	t.Run("the put-back's renewal cannot write the key", func(t *testing.T) {
+		key, _ := testDBToolsKeyOps(t)
+		if _, _, err := ensureDBToolsKey(key); err != nil {
+			t.Fatal(err)
+		}
+		writes, write := 0, key.write
+		key.write = func(path string, content []byte, gid uint32) error {
+			if writes++; writes > 1 {
+				return errors.New("open /etc/celikpanel/.dbtools-upstream.key.tmp: read-only file system")
+			}
+			return write(path, content, gid)
+		}
+		host := testDBToolsHost(earlier, 0o644)
+		host.answersAfter = map[string]bool{"phpmyadmin": true}
+		row := closeDBToolsServerWith(context.Background(), host.ops(t, key))
+		if row.State != transport.SideDoorsDBToolsFailed || host.reloads != 2 || writes != 2 {
+			t.Fatalf("put back and reloaded; the renewal's write failed: %+v writes=%d", row, writes)
+		}
+		for _, want := range []string{"the key could not be replaced", "could not write the database tools' key file", "read-only file system", "frees space on the disk or makes /etc/celikpanel writable"} {
+			if !strings.Contains(row.Detail, want) {
+				t.Fatalf("the line says %q: %s", want, row.Detail)
+			}
+		}
+		if strings.Contains(row.Detail, "deletes that file") {
+			t.Fatalf("a key that could not be written is not a file to delete: %s", row.Detail)
+		}
+		assertNoKeyIn(t, row)
+	})
 	t.Run("no tools' file", func(t *testing.T) {
 		key, _ := testDBToolsKeyOps(t)
 		host := testDBToolsHost("", 0)

@@ -121,6 +121,19 @@ func (e *errDBToolsKey) Error() string {
 	return fmt.Sprintf("the database tools' key file %s %s, so CelikPanel does not use it and does not write the tools' keyed web server file; the server owner deletes that file (CelikPanel then makes a new one), then the administrator presses Try again", e.Path, e.Reason)
 }
 
+// errDBToolsKeyWrite: CelikPanel could not WRITE the key file (a full or
+// read-only disk). It is not a bad key file (third fix round, point 5(a)):
+// nothing is to be deleted; its text gives the cause as the system gave it
+// and the server owner's action, never the key.
+type errDBToolsKeyWrite struct {
+	Path  string
+	Cause string
+}
+
+func (e *errDBToolsKeyWrite) Error() string {
+	return fmt.Sprintf("CelikPanel could not write the database tools' key file %s (%s); the server owner frees space on the disk or makes /etc/celikpanel writable, then the administrator presses Try again", e.Path, e.Cause)
+}
+
 // dbToolsKeyOps is the key file's seam; production fills it with host
 // operations, tests with a temporary tree and recorders.
 type dbToolsKeyOps struct {
@@ -248,7 +261,7 @@ func makeDBToolsKey(ops dbToolsKeyOps) (string, error) {
 	}
 	made := hex.EncodeToString(raw)
 	if err := ops.write(ops.path, []byte(made+"\n"), gid); err != nil {
-		return "", &errDBToolsKey{Path: ops.path, Reason: fmt.Sprintf("could not be written (%s)", redactDBToolsKey(err.Error(), made))}
+		return "", &errDBToolsKeyWrite{Path: ops.path, Cause: redactDBToolsKey(err.Error(), made)}
 	}
 	again, _, err := readDBToolsKey(ops)
 	if err != nil {

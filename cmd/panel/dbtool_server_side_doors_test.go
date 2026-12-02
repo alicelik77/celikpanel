@@ -19,6 +19,8 @@ func TestDBToolsServerProblemLines(t *testing.T) {
 	}{
 		{transport.SideDoorsDBToolsOwnerConfig, "dbtools_server_owner_config", "server_owner"},
 		{transport.SideDoorsDBToolsKeyBad, "dbtools_server_key", "server_owner"},
+		// Third fix round, point 5(a): a key file that could not be written.
+		{transport.SideDoorsDBToolsKeyUnwritten, "dbtools_server_key_write", "server_owner"},
 		{transport.SideDoorsDBToolsNginxOwner, "dbtools_server_nginx_owner", "server_owner"},
 		{transport.SideDoorsDBToolsFailed, "dbtools_server_failed", "administrator"},
 		{transport.SideDoorsDBToolsOutOfStep, "dbtools_server_failed", "administrator"},
@@ -76,7 +78,7 @@ func TestDBToolsServerStateMerges(t *testing.T) {
 	}
 	for state, closed := range map[string]bool{
 		transport.SideDoorsDBToolsWritten: true, transport.SideDoorsDBToolsKeyed: true, transport.SideDoorsDBToolsNoConfig: true,
-		transport.SideDoorsDBToolsFailed: false, transport.SideDoorsDBToolsKeyBad: false, transport.SideDoorsDBToolsOwnerConfig: false, transport.SideDoorsDBToolsNginxOwner: false,
+		transport.SideDoorsDBToolsFailed: false, transport.SideDoorsDBToolsKeyBad: false, transport.SideDoorsDBToolsKeyUnwritten: false, transport.SideDoorsDBToolsOwnerConfig: false, transport.SideDoorsDBToolsNginxOwner: false,
 	} {
 		answer := &transport.SideDoorsState{DBToolsServer: &transport.SideDoorsDBToolsServer{State: state}}
 		if sideDoorClosed(answer, transport.SideDoorsReCloseDBToolsServer, "") != closed {

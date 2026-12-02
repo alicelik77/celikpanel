@@ -217,7 +217,7 @@ func (p *Panel) applySideDoorsAnswer(ctx context.Context, state *transport.SideD
 			switch server.State {
 			case transport.SideDoorsDBToolsWritten:
 				p.recordAudit(auditRecord{Action: "dbtools.server.keyed", ResourceType: "service", Details: details})
-			case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsKeyBad, transport.SideDoorsDBToolsNginxOwner:
+			case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsKeyBad, transport.SideDoorsDBToolsKeyUnwritten, transport.SideDoorsDBToolsNginxOwner:
 				p.recordAudit(auditRecord{Action: "dbtools.server.failed:" + server.State, ResourceType: "service", Details: details})
 			}
 		}
@@ -483,6 +483,9 @@ func dbToolsServerProblem(server *transport.SideDoorsDBToolsServer, checkedAt st
 		line.Kind, line.Actor = "dbtools_server_owner_config", "server_owner"
 	case transport.SideDoorsDBToolsKeyBad:
 		line.Kind, line.Actor, line.Severity = "dbtools_server_key", "server_owner", "critical"
+	case transport.SideDoorsDBToolsKeyUnwritten:
+		// Third fix round, point 5(a): the key file could not be written.
+		line.Kind, line.Actor = "dbtools_server_key_write", "server_owner"
 	case transport.SideDoorsDBToolsNginxOwner:
 		line.Kind, line.Actor = "dbtools_server_nginx_owner", "server_owner"
 	case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsOutOfStep:

@@ -231,6 +231,8 @@ var problemKindOrder = map[string]int{
 	"dbtools_server_owner_config": 69,
 	"dbtools_server_nginx_owner":  70,
 	"dbtools_server_failed":       71,
+	// Third fix round, point 5(a): the key file could not be written.
+	"dbtools_server_key_write": 72,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

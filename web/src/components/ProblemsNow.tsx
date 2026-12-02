@@ -107,7 +107,8 @@ export type ProblemKind =
     | 'dbtools_server_key'
     | 'dbtools_server_owner_config'
     | 'dbtools_server_nginx_owner'
-    | 'dbtools_server_failed';
+    | 'dbtools_server_failed'
+    | 'dbtools_server_key_write';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -187,6 +188,8 @@ const KINDS: readonly ProblemKind[] = [
     // Slice C2: the database tools' local server that still answers every
     // local account, or whose key the panel cannot use; Try again.
     'dbtools_server_key', 'dbtools_server_owner_config', 'dbtools_server_nginx_owner', 'dbtools_server_failed',
+    // C2 third fix round: the key file could not be written (a full or read-only disk).
+    'dbtools_server_key_write',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';

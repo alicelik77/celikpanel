@@ -19,8 +19,11 @@ import (
 // or by the administrator's Try again in Problems now (ReClose
 // "dbtools_server"). Nothing a page reads starts it.
 //
-//  1. The key is made when its file is missing (once); a key file that is
-//     there and bad stops the sub-step before anything is written.
+//  1. The key is made when its file is missing, and made anew whenever a
+//     form that does not check it becomes the keyed form (below); a key file
+//     that is there and bad stops the sub-step before anything is written,
+//     and one that cannot be written (a full or read-only disk) is said as
+//     such (key_unwritten). An owner's file (2) gets no key.
 //  2. Only a file that is exactly one of CelikPanel's own forms (alpha.103's,
 //     the 8306 form, the keyed form) is rewritten. Any other file is the
 //     server owner's (third fix round, point 1): it is never written, never
@@ -148,6 +151,12 @@ func closeDBToolsServerWith(ctx context.Context, ops dbToolsServerOps) *transpor
 	key, created, keyErr := ensureDBToolsKey(ops.key)
 	keyBad := func() *transport.SideDoorsDBToolsServer {
 		row.State, row.Path, row.Detail = transport.SideDoorsDBToolsKeyBad, ops.key.path, dbToolsKeyBadDetail(keyErr, content)
+		// Third fix round, point 5(a): a key that could not be written is
+		// not a bad key file: its own state and words.
+		var unwritten *errDBToolsKeyWrite
+		if errors.As(keyErr, &unwritten) {
+			row.State = transport.SideDoorsDBToolsKeyUnwritten
+		}
 		return row
 	}
 	if !previous.exists || strings.TrimSpace(content) == "" {

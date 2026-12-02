@@ -131,6 +131,15 @@ func TestDBToolsLimitsOnlyWhereTheOwnerSetNone(t *testing.T) {
 		// reader's brace check refuses it; the dump's splitter had a check of
 		// its own for this that could never change the answer, now gone).
 		{"a header line inside an open block leaves unreadable text", testNginxMain + "\n# configuration file /etc/nginx/conf.d/owner.conf:\nserver {\n# configuration file /etc/nginx/conf.d/other.conf:\n    listen 81;\n}\n", false, false},
+		// Third fix round, point 5(b): nginx's glob reads [!x] as "not x" and
+		// includes owner.conf at http level; Go's matcher reads it as "! or x"
+		// and would see owner.conf included only inside a server, so the
+		// owner's 100m would look unset. A pattern with a bracket or a
+		// backslash makes the answer "set" for both.
+		{"an include pattern with a bracket", strings.Replace(strings.Replace(testNginxMain,
+			"include /etc/nginx/conf.d/*.conf;", "include conf.d/[!x]*.conf;", 1),
+			"    client_max_body_size 64m;\n", "    client_max_body_size 64m;\n    include /etc/nginx/conf.d/owner.conf;\n", 1) +
+			"\n# configuration file /etc/nginx/conf.d/owner.conf:\nclient_max_body_size 100m;\n", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
