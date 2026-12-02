@@ -6,7 +6,7 @@ export const trNodeSandboxScreens: Record<NodeSandboxScreenKey, string> = {
     'nodesandbox.title': 'Site korumasındaki Node.js siteleri',
     'nodesandbox.full': 'Bu sunucu site korumasının tamamını uyguluyor (systemd {systemd}).',
     'nodesandbox.reduced': 'Bu sunucu site korumasını azaltılmış düzeyde uyguluyor (systemd {systemd}). Burada uygulanmayan:',
-    'nodesandbox.inside': '{count} Node.js sitesi site korumasında çalışıyor: her biri yalnız kendi klasörüne yazar, yalnız kendi Node.js sürümünü görür, yalnız kendi portunu açar ve 25 numaralı porttan e-posta gönderemez (e-postası 465 ya da 587 numaralı porttan, bir girişle SMTP üzerinden gider).',
+    'nodesandbox.inside': '{count} Node.js sitesi site korumasında çalışıyor: her biri yalnız kendi klasörüne yazar, yalnız kendi Node.js sürümünü görür, yalnız kendi portunu açar ve 25 numaralı porttan e-posta gönderemez; e-postası 465 ya da 587 numaralı porttan dışarıdaki bir posta sağlayıcısına ya da, CelikPanel onu sitelere açtıysa, bu sunucunun kendi posta hizmetine gidebilir.',
     'nodesandbox.insideOwnerFile': '{count} Node.js sitesi site korumasında çalışıyor: her biri yalnız kendi klasörüne yazar, yalnız kendi Node.js sürümünü görür ve yalnız kendi portunu açar. Sunucu sahibi posta engeli için kendi dosyasını tutuyor; hangi posta portlarına ulaşabileceklerine o dosya karar verir.',
     'nodesandbox.needs': '{count} Node.js sitesi hâlâ önceki bir sürümün korumasında çalışıyor ({running} tanesi çalışır durumda). Siz taşıyana kadar hiçbir şey değişmez.',
     'nodesandbox.move': '{count} siteyi korumaya taşı',

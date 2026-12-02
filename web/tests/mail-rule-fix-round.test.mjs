@@ -45,6 +45,23 @@ test('Node.js card: with an owner-kept mail block file it says only that the fil
   assert.match(read('../../cmd/panel/node_sandbox.go'), /view\.EgressFile = caps\.EgressFile/);
 });
 
+test('Node.js card: the sentence says where mail can go, not that the rule asks for a login', () => {
+  const en = enNodeSandboxScreens['nodesandbox.inside'];
+  const tr = trNodeSandboxScreens['nodesandbox.inside'];
+  assert.doesNotMatch(en, /with a login/);
+  assert.doesNotMatch(tr, /bir girişle/);
+  assert.match(en, /cannot send mail on port 25; its mail can go on port 465 or 587 to an outside mail provider, or to this server’s own mail service where CelikPanel opens it to sites\./);
+  assert.match(tr, /25 numaralı porttan e-posta gönderemez; e-postası 465 ya da 587 numaralı porttan dışarıdaki bir posta sağlayıcısına ya da, CelikPanel onu sitelere açtıysa, bu sunucunun kendi posta hizmetine gidebilir\./);
+});
+
+test('tasks move preview: the mail ports sentence only where the block was written with its exception', () => {
+  const card = read('../src/components/SiteLimitsCard.tsx');
+  // 'ours' says the ports; no state (the block never written here) or an
+  // unknown one says nothing of them.
+  assert.match(card, /p\.mail_submission === 'ours' \? t\('slim\.tasks\.mail'\) : ''/);
+  assert.doesNotMatch(card, /t\('slim\.tasks\.mailOwnerFile'\) : t\('slim\.tasks\.mail'\)/);
+});
+
 test('the runtime risk sheet has no mail block state, so its sentence is true with an owner-kept file too', () => {
   assert.match(enRuntimeAppsScreens['runtime.risk.outbound_open'], /unless the server’s owner keeps their own file for the mail block, which then decides/);
   assert.match(trRuntimeAppsScreens['runtime.risk.outbound_open'], /sunucu sahibi posta engeli için kendi dosyasını tutuyorsa karar o dosyanındır/);
