@@ -2,6 +2,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import type { RuntimeLimits, RuntimeRisk, RuntimeSandboxLevel } from '../lib/runtimeApps';
+import { riskCodes, riskKey, riskMailState } from '../lib/mailBlock';
 
 // The risk summary of uploaded programs, the same for the administrator who
 // offers them and the customer who deploys one: what a program can do, what
@@ -41,17 +42,19 @@ export function RuntimeSandboxLine({ sandbox }: { sandbox: RuntimeSandboxLevel }
 
 export function RuntimeAppRisk({ risk, limits, sandbox }: { risk: RuntimeRisk; limits: RuntimeLimits; sandbox: RuntimeSandboxLevel }) {
     const { t } = useI18n();
+    // The mail sentences follow this server's state (lib/mailBlock.ts).
+    const mail = riskMailState(sandbox);
     return (
         <div className="space-y-3 text-sm">
             <div className="grid gap-3 sm:grid-cols-2">
                 {sections.map((section) => {
-                    const codes = risk?.[section.field] ?? [];
+                    const codes = riskCodes(section.field, risk?.[section.field] ?? [], mail);
                     if (codes.length === 0) return null;
                     return (
                         <div key={section.field}>
                             <div className={`mb-1 text-xs font-semibold uppercase tracking-wide ${section.tone}`}>{t(section.title)}</div>
                             <ul className="list-disc space-y-0.5 pl-5 text-fg-muted">
-                                {codes.map((code) => <li key={code}>{t(('runtime.risk.' + code) as TranslationKey)}</li>)}
+                                {codes.map((code) => <li key={code}>{t(riskKey(code, mail) as TranslationKey)}</li>)}
                             </ul>
                         </div>
                     );

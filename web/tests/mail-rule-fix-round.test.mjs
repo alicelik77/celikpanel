@@ -70,7 +70,10 @@ test('tasks move preview: the mail ports sentence only where the block was writt
   assert.doesNotMatch(card, /t\('slim\.tasks\.mailOwnerFile'\) : t\('slim\.tasks\.mail'\)/);
 });
 
-test('the runtime risk sheet has no mail block state, so its sentence is true with an owner-kept file too', () => {
-  assert.match(enRuntimeAppsScreens['runtime.risk.outbound_open'], /unless the server’s owner keeps their own file for the mail block, which then decides/);
-  assert.match(trRuntimeAppsScreens['runtime.risk.outbound_open'], /sunucu sahibi posta engeli için kendi dosyasını tutuyorsa karar o dosyanındır/);
+// Second fix round: the risk sheet now has the server's state and chooses its
+// sentence from it, so the conditional clause a customer could neither check
+// nor act on is gone (mail-rule-fix-round-2.test.mjs).
+test('the runtime risk sheet no longer carries the owner-file clause', () => {
+  assert.doesNotMatch(enRuntimeAppsScreens['runtime.risk.outbound_open'], /owner|file/);
+  assert.doesNotMatch(trRuntimeAppsScreens['runtime.risk.outbound_open'], /sahibi|dosya/);
 });

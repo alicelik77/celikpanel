@@ -40,3 +40,34 @@ export function mailBlockState(gaps: readonly string[] | undefined, file: string
     if (mailBlockMissing(gaps)) return 'missing';
     return mailBlockKept(file) ? 'kept' : 'ours';
 }
+
+/** What the risk sheet of uploaded programs knows of this server: its sandbox level answer. */
+interface RiskSandbox {
+    known: boolean;
+    gaps: string[];
+    egress_file?: string;
+}
+
+export type RiskMailState = MailBlockState | 'unknown';
+
+/**
+ * The risk sheet's mail sentence follows this server's state (second fix round): CelikPanel's
+ * own block in force gives the ports (port 25 among what is blocked, 465 and 587 to an outside
+ * provider); a mail block file the server's owner keeps, or a state that was not read, gives only
+ * that the server sets the mail ports, with no port claim and no word of a file; a host without
+ * the block gives no mail claim at all (the gap line below it says so).
+ */
+export function riskMailState(sandbox: RiskSandbox): RiskMailState {
+    return sandbox.known ? mailBlockState(sandbox.gaps, sandbox.egress_file) : 'unknown';
+}
+
+/** The codes of one part of the sheet: "mail ports blocked" only where CelikPanel's block is in force. */
+export function riskCodes(field: string, codes: string[], mail: RiskMailState): string[] {
+    return field === 'blocked' && mail !== 'ours' ? codes.filter((code) => code !== 'mail_ports') : codes;
+}
+
+/** The words of one code: the outgoing connections' sentence by the server's state. */
+export function riskKey(code: string, mail: RiskMailState): string {
+    if (code !== 'outbound_open' || mail === 'ours') return 'runtime.risk.' + code;
+    return mail === 'missing' ? 'runtime.risk.outbound_open_no_block' : 'runtime.risk.outbound_open_set';
+}

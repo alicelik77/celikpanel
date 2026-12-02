@@ -26,6 +26,8 @@ export interface RuntimeSandboxLevel {
     known: boolean;
     level?: 'full' | 'reduced';
     gaps: string[];
+    /** The mail block file's D-031 state (lib/mailBlock.ts): the risk sheet's mail sentence follows it. */
+    egress_file?: string;
 }
 
 export interface RuntimeKindView {
