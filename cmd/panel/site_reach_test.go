@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/serviceapps"
+	"github.com/alicelik/celikpanel/internal/siteruntime"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -133,8 +136,8 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 		return &transport.ReachState{State: transport.ReachMissing, CheckedAt: "2026-12-02T20:00:00Z"}, nil
 	}
 	markReachChanged()
-	if !(&Panel{}).reachSyncHeld(context.Background(), true) {
-		t.Fatal("an answer is a done step")
+	if done, state := (&Panel{}).reachSyncHeld(context.Background(), true); !done || state == nil || state.State != transport.ReachMissing {
+		t.Fatal("an answer is a done step, with its own state")
 	}
 	if state := panelReach.current(); state == nil || state.State != transport.ReachMissing || panelReach.changed {
 		t.Fatalf("kept %+v, changed %v", state, panelReach.changed)
@@ -142,7 +145,7 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 	syncReachThroughAgent = func(*Panel, context.Context, bool) (*transport.ReachState, error) {
 		return nil, errors.New("the agent did not answer")
 	}
-	if (&Panel{}).reachSyncHeld(context.Background(), false) || !panelReach.changed {
+	if done, _ := (&Panel{}).reachSyncHeld(context.Background(), false); done || !panelReach.changed {
 		t.Fatal("a sync that did not run is asked for again")
 	}
 	if len(install) != 1 || !install[0] {
@@ -167,6 +170,33 @@ func TestSiteReachCard(t *testing.T) {
 	card := siteReachCard("App.Example")
 	if card == nil || len(card.OwnerPorts) != 2 || card.OwnerPorts[0] != 9200 || len(card.OwnerAny) != 1 || card.OwnerFile == "" {
 		t.Fatalf("%+v", card)
+	}
+}
+
+// TestReachAllocatorsSkipHeldPorts (review A-B2 point 3, A-S6): the three
+// allocators never give a port a listener of any account holds now or the
+// Agent's record gives to a site; with no answer they fall back to the
+// records alone (the Agent still refuses a held port before the start).
+func TestReachAllocatorsSkipHeldPorts(t *testing.T) {
+	panel, _, _, _ := newServiceStateAtomicPanel(t)
+	saved := reachHeldPorts
+	t.Cleanup(func() { reachHeldPorts = saved })
+	reachHeldPorts = func(context.Context) map[int]bool {
+		return map[int]bool{sitesandbox.NodeAssignMin: true, serviceapps.PortMin + 1: true, siteruntime.PortMin: true}
+	}
+	ctx := context.Background()
+	if port, err := panel.allocateAppPort(ctx); err != nil || port != sitesandbox.NodeAssignMin+1 {
+		t.Fatalf("site port %d %v", port, err)
+	}
+	if port, aux, err := allocateServiceAppPorts(ctx, panel.db.GetDB()); err != nil || port != serviceapps.PortMin+2 || aux != serviceapps.PortMin+3 {
+		t.Fatalf("service app ports %d %d %v", port, aux, err)
+	}
+	if port, err := allocateRuntimeAppPort(ctx, panel.db.GetDB()); err != nil || port != siteruntime.PortMin+1 {
+		t.Fatalf("runtime port %d %v", port, err)
+	}
+	reachHeldPorts = func(context.Context) map[int]bool { return nil }
+	if port, err := panel.allocateAppPort(ctx); err != nil || port != sitesandbox.NodeAssignMin {
+		t.Fatalf("no answer: %d %v", port, err)
 	}
 }
 
@@ -198,6 +228,8 @@ func TestReachRecordChangesAskForTheSync(t *testing.T) {
 		"DELETE FROM service_app_installs", "DELETE FROM runtime_apps", "INSERT INTO database_servers",
 		"INSERT OR IGNORE INTO database_servers", "UPDATE database_servers SET port", "SET project_type = ?, app_port = ?",
 		`"Agent.DeleteSite"`,
+		// A new site (review A-S1): its account joins the table at once.
+		"orchestrator.CreateSite(",
 	}
 	for name, text := range readPanelSources(t) {
 		for _, change := range changes {

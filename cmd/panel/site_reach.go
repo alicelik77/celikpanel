@@ -81,8 +81,14 @@ func (k *reachKeeper) keep(state *transport.ReachState) {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.state != nil && state.CheckedAt != "" && k.state.CheckedAt != "" && state.CheckedAt < k.state.CheckedAt {
-		return
+	// Compared as times, not as text (review L-M5: RFC 3339 with a varying
+	// number of fraction digits does not sort as text).
+	if k.state != nil {
+		older, errOld := time.Parse(time.RFC3339Nano, k.state.CheckedAt)
+		newer, errNew := time.Parse(time.RFC3339Nano, state.CheckedAt)
+		if errOld == nil && errNew == nil && newer.Before(older) {
+			return
+		}
 	}
 	copied := *state
 	k.state = &copied
@@ -171,6 +177,34 @@ func (p *Panel) reachRecords(ctx context.Context) (transport.ReachSyncRequest, e
 	return req, ports.Err()
 }
 
+// reachHeldPorts are the ports the three allocators skip besides the
+// records' (fix round, review A-B2 point 3 and A-S6): every port a listener
+// of any account holds on this server now and every port the Agent's reach
+// record gives to a site. nil when the Agent cannot answer: the Agent still
+// refuses a held port before the program starts, with words. A seam; the
+// running panel points it at the Agent (startReachStep).
+var reachHeldPorts = func(ctx context.Context) map[int]bool { return nil }
+
+// readReachHeld asks the Agent (read-only).
+func (p *Panel) readReachHeld(ctx context.Context) map[int]bool {
+	callCtx, cancel := context.WithTimeout(ctx, agentRPCNetworkReadTimeout)
+	defer cancel()
+	var held transport.ReachHeldPorts
+	if err := p.callAgentContext(callCtx, "Agent.ReachHeldPortsV1", &transport.ReachHeldRequest{}, &held); err != nil {
+		if !strings.Contains(err.Error(), "can't find method") {
+			log.Printf("site reach: the ports in use could not be read: %v", err)
+		}
+		return nil
+	}
+	out := map[int]bool{}
+	for _, list := range [][]int{held.Listening, held.Recorded} {
+		for _, port := range list {
+			out[port] = true
+		}
+	}
+	return out
+}
+
 // syncReachThroughAgent sends the records in the step's own job (a seam).
 var syncReachThroughAgent = func(p *Panel, ctx context.Context, install bool) (*transport.ReachState, error) {
 	req, err := p.reachRecords(ctx)
@@ -200,11 +234,14 @@ func (p *Panel) reachOnce(ctx context.Context, install bool) bool {
 		return false
 	}
 	defer release()
-	return p.reachSyncHeld(ctx, install)
+	done, _ := p.reachSyncHeld(ctx, install)
+	return done
 }
 
-// reachSyncHeld runs the sync with the server's mutation lock held.
-func (p *Panel) reachSyncHeld(ctx context.Context, install bool) bool {
+// reachSyncHeld runs the sync with the server's mutation lock held; it
+// answers whether the Agent answered and the state of THIS sync (review
+// L-M5: Try again answers with its own result, not a later read's).
+func (p *Panel) reachSyncHeld(ctx context.Context, install bool) (bool, *transport.ReachState) {
 	panelReach.mu.Lock()
 	panelReach.changed = false
 	panelReach.mu.Unlock()
@@ -212,22 +249,23 @@ func (p *Panel) reachSyncHeld(ctx context.Context, install bool) bool {
 	if err != nil {
 		if strings.Contains(err.Error(), "can't find method") {
 			log.Printf("site reach: the Agent does not have the step yet: %v", err)
-			return true
+			return true, nil
 		}
 		log.Printf("site reach: %v", err)
 		markReachChanged()
-		return false
+		return false, nil
 	}
 	panelReach.keep(state)
 	if state != nil && state.State != transport.ReachInPlace {
 		log.Printf("site reach: %s %s", state.State, state.LoadError)
 	}
-	return true
+	return true, state
 }
 
 // startReachStep runs the step once after the start, then follows changes
 // of the records and reads the state again every hour, in the background.
 func (p *Panel) startReachStep() {
+	reachHeldPorts = p.readReachHeld
 	go func() {
 		time.Sleep(reachFirstWait)
 		done := false
@@ -343,13 +381,12 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusConflict, errCodeReachBusy, reachBusyMessage, "")
 		return
 	}
-	done := p.reachSyncHeld(ctx, true)
+	done, state := p.reachSyncHeld(ctx, true)
 	release()
 	if !done {
 		writeCodedError(w, http.StatusBadGateway, errCodeReachNotRun, reachNotRunMessage, "")
 		return
 	}
-	state := panelReach.current()
 	w.Header().Set("Content-Type", "application/json")
 	answer := struct {
 		State string `json:"state"`

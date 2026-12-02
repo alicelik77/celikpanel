@@ -679,6 +679,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	createCtx, cancelCreate := context.WithTimeout(r.Context(), domainCreateTimeout)
 	result, err := p.orchestrator.CreateSite(createCtx, &req)
 	cancelCreate()
+	// R4a fix round (review A-S1): a new site's account joins the reach
+	// table at the next sync even if the Agent's own add failed.
+	markReachChanged()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) {
 			// The database refused the name (migrations 018, 042, 080)

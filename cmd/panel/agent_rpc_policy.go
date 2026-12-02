@@ -171,7 +171,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SiteVisitorStatsV1 Agent.ServerIPAddressesV1
 		Agent.DeletionHoldingInventoryV1 Agent.LeftMailFoldersV1
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
-		Agent.ReadSideDoorsV1 Agent.ReadReachV1
+		Agent.ReadSideDoorsV1 Agent.ReadReachV1 Agent.ReachHeldPortsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
@@ -619,6 +619,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.WebmailProofV1":              agentRPCNetworkReadTimeout,
 	"Agent.ReadSideDoorsV1":             agentRPCNetworkReadTimeout,
 	"Agent.ReadReachV1":                 agentRPCNetworkReadTimeout,
+	"Agent.ReachHeldPortsV1":            agentRPCNetworkReadTimeout,
 	"Agent.WebmailAddressStatusV1":      agentRPCNetworkReadTimeout,
 	"Agent.EnableWebmailAddressV1":      agentRPCDeploymentTimeout,
 	"Agent.RemoveWebmailAddressV1":      agentRPCDeploymentTimeout,
