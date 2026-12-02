@@ -38,6 +38,9 @@ func newReachHost(t *testing.T) *reachHost {
 	egressDir, unitDirFn, ledger, model, owner := sandboxEgressDir, sandboxUnitDir, sandboxLedgerPath, reachModelPath, reachOwnerDir
 	nft, supported, loaded, listeners, lookup, systemctl := reachNFT, reachSupported, reachLoaded, reachListeners, reachLookupSite, appUnitSystemctl
 	ensure, forget, addDB := reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts
+	facts := reachHostFacts
+	keep(func() { reachHostFacts = facts })
+	reachHostFacts = func() ([]string, int, bool) { return []string{"127.0.0.53"}, 1024, true }
 	keep(func() { reachClock = time.Now })
 	keep(func() {
 		sandboxEgressDir, sandboxUnitDir, sandboxLedgerPath, reachModelPath, reachOwnerDir = egressDir, unitDirFn, ledger, model, owner
@@ -123,6 +126,13 @@ func TestReachSyncInstallsBaseThenOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
+	// Root alone reads it (review A, minor): it names every site's account.
+	if info, err := os.Stat(reachFilePath()); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the file's mode: %v %v", info.Mode(), err)
+	}
+	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.0/8 }\n") {
+		t.Fatalf("the DNS set from the host's resolvers:\n%s", text)
+	}
 	if !strings.HasPrefix(text, "#") || !strings.Contains(text, "add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }\n") ||
 		!strings.Contains(text, "add element inet celikpanel_reach site_uids { 1012, 1013, 1014 }\n") || !strings.Contains(text, "3306, 5432 }") {
 		t.Fatalf("the file:\n%s", text)
@@ -459,6 +469,13 @@ func TestReachDatabasePortBeforeEngine(t *testing.T) {
 	raw, _ := os.ReadFile(reachFilePath())
 	if !strings.Contains(string(raw), "3306, 5432, 5440 }") {
 		t.Fatalf("file:\n%s", raw)
+	}
+}
+
+func TestParseResolvConf(t *testing.T) {
+	got := parseResolvConf("# comment\nnameserver 127.0.0.53\noptions edns0\nnameserver   192.0.2.10 \nsearch test\nnameserver\n")
+	if len(got) != 2 || got[0] != "127.0.0.53" || got[1] != "192.0.2.10" {
+		t.Fatalf("%q", got)
 	}
 }
 

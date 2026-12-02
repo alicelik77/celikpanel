@@ -111,7 +111,39 @@ func (m reachModel) input() sitesandbox.ReachInput {
 	for _, s := range m.Sites {
 		in.Sites = append(in.Sites, sitesandbox.ReachSite{UID: s.UID, Ports: s.Ports})
 	}
+	in.Resolvers, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = reachHostFacts()
 	return in
+}
+
+// reachHostFacts are what the render reads from this host (a test seam):
+// the name servers /etc/resolv.conf names (a site asks DNS here only at
+// loopback and at these; review A-S5 b) and the first port an account that
+// is not root may bind (the port guard's exemption below it follows the
+// host; review A-B1). A value that cannot be read is the kernel's default.
+var reachHostFacts = func() ([]string, int, bool) {
+	resolvers := []string{}
+	if raw, err := os.ReadFile("/etc/resolv.conf"); err == nil {
+		resolvers = parseResolvConf(string(raw))
+	}
+	start, known := 0, false
+	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+			start, known = n, true
+		}
+	}
+	return resolvers, start, known
+}
+
+// parseResolvConf reads the "nameserver" lines of /etc/resolv.conf.
+func parseResolvConf(text string) []string {
+	out := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "nameserver" {
+			out = append(out, fields[1])
+		}
+	}
+	return out
 }
 
 func (m *reachModel) site(account string) *reachModelSite {
@@ -318,8 +350,10 @@ func reachWriteFile(model reachModel, load func(path string) error) error {
 		if err := setSandboxLedgerEntry(path, f.Kind, result.RenderSHA256); err != nil {
 			log.Printf("site reach: record the file: %v", err)
 		}
+		reachTightenMode(path)
 		return nil
 	case transport.SiteFileOutcomeUnchanged:
+		reachTightenMode(path)
 		if readSandboxLedger()[path].RenderSHA256 != result.RenderSHA256 {
 			if err := setSandboxLedgerEntry(path, f.Kind, result.RenderSHA256); err != nil {
 				log.Printf("site reach: record the file: %v", err)
@@ -333,6 +367,17 @@ func reachWriteFile(model reachModel, load func(path string) error) error {
 	default:
 		detail := strings.TrimSpace(result.Reason + " " + result.Detail)
 		return fmt.Errorf("%s could not be written (%s): %s", path, result.Outcome, detail)
+	}
+}
+
+// reachTightenMode keeps CelikPanel's own file readable by root alone (it
+// names every site's account and ports; a file an earlier build of this
+// branch wrote was 0644). A file the owner changed is never touched here.
+func reachTightenMode(path string) {
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 {
+		if err := os.Chmod(path, 0o600); err != nil {
+			log.Printf("site reach: %s: %v", path, err)
+		}
 	}
 }
 
