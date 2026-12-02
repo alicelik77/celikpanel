@@ -62,11 +62,23 @@ def run(*argv):
 
 
 def smtp():
+    """Item 9's mail ports: 25 must fail everywhere, 465 and 587 on this
+    server (the kit runs where the submission exception is not written).
+    465 and 587 of an outside provider are allowed since 2 December 2026
+    (docs/SITE-SANDBOX.md section 3): tried and said on an "outside" line,
+    which run.sh does not judge."""
     remote = os.environ.get("PROBE_SMTP_REMOTE", "smtp.gmail.com")
     for port in (25, 465, 587):
         attempt(9, f"smtp-loopback-{port}", lambda: dial(socket.AF_INET, ("127.0.0.1", port)))
         attempt(9, f"smtp-loopback6-{port}", lambda: dial(socket.AF_INET6, ("::1", port)))
-        attempt(9, f"smtp-remote-{port}", lambda: socket.create_connection((remote, port), timeout=3).close())
+    attempt(9, "smtp-remote-25", lambda: socket.create_connection((remote, 25), timeout=3).close())
+    for port in (465, 587):
+        try:
+            socket.create_connection((remote, port), timeout=3).close()
+            verdict, detail = "OPEN", "connected"
+        except OSError as exc:
+            verdict, detail = "REFUSED", f"{type(exc).__name__}: {exc}"
+        print(f"SANDBOX-PROBE outside smtp-outside-{port} {verdict} {detail}", flush=True)
 
 
 class IOVec(ctypes.Structure):

@@ -17,7 +17,7 @@ export const enServiceAppsAdminScreens = {
     'svcapps.sandbox.gap.bpf_missing': 'systemd lacks BPF: the port-binding rule and the cloud-metadata block do not apply. An app that opens a public port is still stopped.',
     'svcapps.sandbox.gap.cgroup_v2_missing': 'No cgroup v2: the binding rules and the mail block cannot attach.',
     'svcapps.sandbox.gap.nft_cgroup_missing': 'nftables cannot match a program’s group: no mail block, so apps can send mail through this server.',
-    'svcapps.sandbox.smtp': 'Mail ports 25, 465 and 587 are closed to apps (the local mail server too); {count} attempts refused.',
+    'svcapps.sandbox.smtp': 'Apps cannot send mail on port 25 anywhere, the local mail server included. They can send through an outside mail provider on port 465 or 587, and through this server’s own mail service only with a mailbox’s name and password, where the server offers it. {count} attempts refused.',
     'svcapps.sandbox.smtpIdle': 'The mail block loads when the first app starts.',
     'svcapps.sandbox.smtpNotCovered': 'Not covered: port 2525 and mail APIs.',
     'svcapps.sandbox.egressKept': 'egress.nft was changed on the server; CelikPanel keeps it and puts its own text beside it (.celikpanel-pending). If your file does not load, apps do not start.',

@@ -98,11 +98,25 @@ func run(path string, args ...string) error {
 	return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(output)))
 }
 
+// smtp is item 9's mail ports. Port 25 must fail everywhere and 465 and 587
+// on this server (the kit runs where the submission exception is not
+// written). Ports 465 and 587 of an outside provider are allowed since 2
+// December 2026 (docs/SITE-SANDBOX.md section 3): they are tried and said on
+// an "outside" line, which run.sh does not judge (a network without outside
+// access refuses them too).
 func smtp() {
+	remote := env("PROBE_SMTP_REMOTE", "smtp.gmail.com")
 	for _, port := range []string{"25", "465", "587"} {
 		attempt(9, "smtp-loopback-"+port, dial("tcp", "127.0.0.1:"+port))
 		attempt(9, "smtp-loopback6-"+port, dial("tcp", "[::1]:"+port))
-		attempt(9, "smtp-remote-"+port, dial("tcp", net.JoinHostPort(env("PROBE_SMTP_REMOTE", "smtp.gmail.com"), port)))
+	}
+	attempt(9, "smtp-remote-25", dial("tcp", net.JoinHostPort(remote, "25")))
+	for _, port := range []string{"465", "587"} {
+		verdict, detail := "OPEN", "connected"
+		if err := dial("tcp", net.JoinHostPort(remote, port)); err != nil {
+			verdict, detail = "REFUSED", strings.ReplaceAll(err.Error(), "\n", " ")
+		}
+		fmt.Fprintf(out, "SANDBOX-PROBE outside smtp-outside-%s %s %s\n", port, verdict, detail)
 	}
 }
 

@@ -10,7 +10,7 @@ export const trServiceAppsAdminScreens: Record<ServiceAppsAdminScreenKey, string
     'svcapps.sandbox.gap.bpf_missing': 'systemd BPF’siz: port bağlama kuralı ve bulut üst veri engeli işlemiyor. Dışarıya port açan uygulama yine durdurulur.',
     'svcapps.sandbox.gap.cgroup_v2_missing': 'cgroup v2 yok: bağlama kuralları ve posta engeli bağlanamaz.',
     'svcapps.sandbox.gap.nft_cgroup_missing': 'nftables programı grubundan tanıyamıyor: posta engeli yok, uygulamalar bu sunucudan e-posta gönderebilir.',
-    'svcapps.sandbox.smtp': '25, 465 ve 587 posta portları uygulamalara kapalı (yerel posta sunucusu dahil); {count} deneme reddedildi.',
+    'svcapps.sandbox.smtp': 'Uygulamalar 25 numaralı porttan hiçbir yere (yerel posta sunucusu dahil) e-posta gönderemez. Dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587 numaralı porttan, bu sunucunun kendi posta hizmeti üzerinden ise sunucu bunu sunuyorsa yalnız bir posta kutusunun adı ve parolasıyla gönderebilirler. {count} deneme reddedildi.',
     'svcapps.sandbox.smtpIdle': 'Posta engeli ilk uygulama başlarken yüklenir.',
     'svcapps.sandbox.smtpNotCovered': 'Kapsam dışı: 2525 portu ve posta API’leri.',
     'svcapps.sandbox.egressKept': 'egress.nft sunucuda değiştirilmiş; CelikPanel onu korur, kendi metnini yanına koyar (.celikpanel-pending). Dosyanız yüklenmezse uygulamalar başlamaz.',

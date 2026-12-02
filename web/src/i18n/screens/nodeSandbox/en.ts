@@ -13,7 +13,7 @@ export const enNodeSandboxScreens = {
     'nodesandbox.title': 'Node.js sites in the site sandbox',
     'nodesandbox.full': 'This server enforces the full site sandbox (systemd {systemd}).',
     'nodesandbox.reduced': 'This server enforces a reduced site sandbox (systemd {systemd}). Not enforced here:',
-    'nodesandbox.inside': '{count} Node.js sites run in the site sandbox: each writes only to its own folder, sees only its own Node.js version, opens only its own port and cannot send mail through the local mail server.',
+    'nodesandbox.inside': '{count} Node.js sites run in the site sandbox: each writes only to its own folder, sees only its own Node.js version, opens only its own port and cannot send mail on port 25 (its mail goes by SMTP on port 465 or 587, with a login).',
     'nodesandbox.needs': '{count} Node.js sites still run in an earlier release’s protection ({running} running). Nothing changes until you move them.',
     'nodesandbox.move': 'Move {count} sites into the sandbox',
     'nodesandbox.confirmTitle': 'Move {count} Node.js sites into the site sandbox?',

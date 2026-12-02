@@ -9948,3 +9948,52 @@ until the backup reports ready.
   test fails with its part taken out (listed in the pull request).
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
+
+### Branch sandbox/mail-rule-outside-submission (the sites' outgoing mail rule: port 25 refused everywhere, this server's own 465 and 587 as before, 465 and 587 at other servers allowed; no schema change; constitution 1 and 2; invariants 1, 3 and 4; D-022; D-024; D-025; 2026-12-02)
+
+- **Invariant.** For every member of the SMTP block's set (a site's
+  programs and tasks), on IPv4 and IPv6: port 25 is refused on every
+  address; this server's own 465 and 587 (traffic that leaves through `lo`)
+  are refused unless the file carries the submission exception, which the
+  Agent writes only while those ports are CelikPanel's own unchanged
+  submission services (unchanged condition and check); 465 and 587 at every
+  other server are allowed (the owner's decision of 2 December 2026). The
+  rule names no outside address. The table's name, set, counter (it counts
+  every refusal), input chain, atomic reload that keeps the set's members,
+  and fail-closed start of a unit are unchanged; the firewall's own table is
+  not touched.
+- **Schema / version transition.** None in the database and no settings
+  row: the transition is the text of `/usr/lib/celikpanel-sandbox/egress.nft`
+  on the server. The Agent replaces CelikPanel's unchanged earlier text at
+  its next write of the block (the panel's start-up side doors step, the mail
+  sending step, or the first program, task or site move it writes) and loads
+  it once; the update itself writes nothing of it, and no site's unit is
+  restarted (only `daemon-reload` and the guard timer's `enable --now`). A
+  file the server owner changed is kept and decides, with CelikPanel's text
+  beside it (unchanged rule, D-022).
+- **Recovery.** The guard (unchanged since alpha.150) takes the new and the
+  earlier texts as present, so it loads nothing every 30 seconds, and loads
+  the file on disk after `nft flush ruleset`. A failed update returns before
+  this release's Agent starts and finds the earlier file. Were the earlier
+  release brought back after a completed update, it writes its own file at
+  its first such step; until then the new rule stays loaded, its guard takes
+  it as present and its helper loads the file on disk at each unit start.
+  Nobody acts and every unit starts.
+- **Evidence.** `internal/sitesandbox/egress_outside_submission_test.go`
+  (both texts pinned; the decision table over port, destination and
+  exception derived from the rendered rules' order);
+  `internal/sitesandbox/egress_going_back_test.go` (this release's and
+  alpha.155's guard recognise both new texts and both earlier ones and load
+  a flushed chain again); `cmd/agent/sandbox_egress_update_test.go` (an
+  updated server's start-up step replaces the earlier file, loads it once,
+  restarts no unit, loads nothing the second time, keeps the owner's file).
+  Each fails with its part taken out (listed in the pull request). `nft -c`
+  of both texts in a throwaway namespace on nft 1.1.3, with the cgroup match
+  replaced (that guest cannot resolve it; the earlier release's proven text
+  fails the same way there); the CI's configuration matrix checks both texts
+  on the supported systems.
+- **Open.** No lab run yet: a task and a program reaching an outside 587 and
+  refused on 25 everywhere and on local 465/587 without the exception; the
+  table after an update without a unit restart; `nft flush ruleset` repaired
+  by the guard; a reboot. Password guessing at this server's 465 and 587 is
+  still not limited by CelikPanel (R4). **No P0 item is closed.**

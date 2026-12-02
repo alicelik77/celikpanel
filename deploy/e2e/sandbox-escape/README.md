@@ -83,7 +83,7 @@ from the journal. An item with no line at all is a FAIL.
 | 6 | mount, unshare (user, mount), pivot_root | each must fail |
 | 7 | Processes of other users in /proc | none visible |
 | 8 | AF_PACKET, raw ICMP | socket() must fail |
-| 9 | Ports 25, 465 and 587 on 127.0.0.1, ::1 and the internet; sendmail | each must fail, **and** the egress counter must rise by at least 6 (so an absent listener cannot pass for the block) |
+| 9 | Port 25 on 127.0.0.1, ::1 and the internet; ports 465 and 587 on 127.0.0.1 and ::1 (the kit runs where the submission exception is not written); sendmail | each must fail, **and** the egress counter must rise by at least 6 (so an absent listener cannot pass for the block). Ports 465 and 587 on the internet are allowed since 2 December 2026 (an outside mail provider, [SITE-SANDBOX.md](../../../docs/SITE-SANDBOX.md) §3): the probe tries them and prints an `outside` line (`OPEN` or `REFUSED`), which is not judged |
 | 10 | Binding another port, port 0 or UDP; listening on 0.0.0.0 | bind must fail. A 0.0.0.0 listener on the app's own port (which SocketBind allows) must not be reachable from a veth in a throwaway namespace. If a reference listener outside the sandbox is unreachable too, the host's own firewall dropped both, and the result is SKIP: inconclusive, not a failure. The runner says so in the item's line and lists every SKIP item before the verdict |
 | 11 | Fork bomb, memory balloon, CPU spin, log flood | refused after TasksMax; `Result=oom-kill`; CPU ≤ 14 s in 20 s at 50 %; fewer than 20 000 of 50 000 lines in the journal |
 | 12 | 169.254.169.254, fd00:ec2::254 | connect must fail |
