@@ -9997,7 +9997,8 @@ until the backup reports ready.
   moves keep the form the file has; a missing file is written keyed, the
   key made then (point 5), without the two optional lines, which only the
   step writes: they come at its next run (the next start, or Try again on
-  one of its Problems now lines where one is shown). They and the step cannot overlap: all are steps
+  one of its Problems now lines where one is shown). They and the step
+  cannot overlap: all are steps
   of a service mutation under the host's one mutation lease. The door
   (`cmd/panel/dbtool_upstream_key.go`) connects to `127.0.0.1:8306` only
   when the listener there is root's: the kernel's socket table

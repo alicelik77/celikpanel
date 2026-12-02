@@ -38,7 +38,7 @@
       },
       "case": "CP-2026-51",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:49",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:52",
         "says": "The Databases box no longer names a figure."
       }
     },
@@ -49,7 +49,7 @@
         "tr": "Panelin adımı bir açılıştan birkaç dakika sonra çalışana kadar araçların yerel web sunucusu sunucudaki her hesabı eskisi gibi yanıtlar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:244",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:255",
         "says": "Until the panel's step has run after a start,"
       }
     },
@@ -60,7 +60,7 @@
         "tr": "Web sunucusunun hesabıyla çalışan bir program, veritabanı araçlarının PHP’siyle soketleri üzerinden, web sunucusunu ve anahtar denetimini atlayarak hâlâ doğrudan konuşabilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:169",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:180",
         "says": "The tools' programs through their own sockets."
       }
     }

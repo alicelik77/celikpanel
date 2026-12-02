@@ -111,8 +111,8 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   yaklaşık bir saat boyunca her beş dakikada bir yeniden dener, olmazsa
   panelin bir sonraki açılışında. Şu anki sorunlar araçların yerel sunucusu
   için bir satır gösterdiğinde yönetici adımı o satırın Tekrar dene
-  düğmesiyle hemen çalıştırabilir. Adım çalışana kadar araçların yerel web sunucusu alpha.155'teki gibi
-  yanıt verir.
+  düğmesiyle hemen çalıştırabilir. Adım çalışana kadar araçların yerel web
+  sunucusu alpha.155'teki gibi yanıt verir.
 - **Ne yapar.** Önce anahtar dosyasını, sonra araçların dosyasını anahtarı
   isteyen biçimde yazar, nginx yapılandırmasını denetler (`nginx -t`) ve
   nginx'i her yazmada bir kez kesintisiz yeniden yükler; sonra daha önce
@@ -360,8 +360,8 @@ ikisini de güncelleme yazmaz. Sayfanın ilk yükleme yolu değişmedi:
 361 KiB tavanının 357.78 KiB'ı, sıkıştırılmış olarak 112 KiB tavanının
 111.03 KiB'ı. Yeni bir ekran parçası, `dbtoolsServer` (yukarıdaki Şu anki
 sorunlar satırları), bütçesi 8 KiB (sıkıştırılmış 3 KiB); İngilizcede
-4.57 KiB (sıkıştırılmış 1.28 KiB), Türkçede 5.08 KiB (sıkıştırılmış
-1.48 KiB) ölçülür.
+4.66 KiB (sıkıştırılmış 1.31 KiB), Türkçede 5.20 KiB (sıkıştırılmış
+1.51 KiB) ölçülür.
 
 Bölüme göre testler:
 

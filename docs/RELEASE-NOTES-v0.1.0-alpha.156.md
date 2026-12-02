@@ -254,8 +254,10 @@ update screen.**
 
 - **Until the panel's step has run after a start,** the tools' local web
   server answers every account on the server, as in alpha.155, and takes
-  files up to 1 MB unless the server's owner set more. If the server stays busy for about an hour after a
-  start, the step waits for the next start, or for Try again where Problems now shows a line for the tools' local server.
+  files up to 1 MB unless the server's owner set more. If the server stays
+  busy for about an hour after a start, the step waits for the next start,
+  or for Try again where Problems now shows a line for the tools' local
+  server.
 - **While nginx is stopped, another account can take the tools' local
   port,** and nginx then cannot start until that program is stopped. The
   panel's page for a program that is not the server's own web server, and
@@ -341,8 +343,8 @@ and the tools' web server file takes its new form; neither is written by
 the update. The page's first-load path is unchanged: 357.78 KiB of its
 361 KiB ceiling, 111.03 of its 112 KiB ceiling compressed. One new screen
 part, `dbtoolsServer` (the Problems now lines above), with a budget of
-8 KiB (3 KiB compressed); it measures 4.57 KiB (1.28 KiB compressed) in
-English and 5.08 KiB (1.48 KiB compressed) in Turkish.
+8 KiB (3 KiB compressed); it measures 4.66 KiB (1.31 KiB compressed) in
+English and 5.20 KiB (1.51 KiB compressed) in Turkish.
 
 Tests by part:
 
