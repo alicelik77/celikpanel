@@ -50,6 +50,7 @@ const (
 	serviceMutationStepSetPGClusterPort         serviceMutationStepMethod = "Agent.SetPostgreSQLClusterPortV1"
 	serviceMutationStepCleanPGLeftovers         serviceMutationStepMethod = "Agent.PostgreSQLLeftoverCleanupV1"
 	serviceMutationStepCloseSideDoors           serviceMutationStepMethod = "Agent.CloseSideDoorsV1"
+	serviceMutationStepSyncReach                serviceMutationStepMethod = "Agent.SyncReachV1"
 	serviceMutationStepRemovePGLeftover         serviceMutationStepMethod = "Agent.RemovePostgreSQLLeftoverV1"
 	serviceMutationStepSetPanelListen           serviceMutationStepMethod = "Agent.SetPanelListenPortV1"
 	serviceMutationStepCopyPGDatabase           serviceMutationStepMethod = "Agent.CopyPostgreSQLDatabaseV1"
@@ -336,6 +337,12 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 		// off, once after each Panel start, in its own job.
 		return claim.target == sideDoorsMutationTarget && claim.packageName == "" && claim.action == "close" &&
 			serviceMutationJobMatches(job, "side_doors_close", sideDoorsMutationTarget, "")
+
+	case serviceMutationStepSyncReach:
+		// R4a: the reach table written and loaded from the records, once
+		// after each Panel start, after a change of ports, and by Try again.
+		return claim.target == reachMutationTarget && claim.packageName == "" && claim.action == "sync" &&
+			serviceMutationJobMatches(job, "reach_sync", reachMutationTarget, "")
 
 	case serviceMutationStepRemovePGLeftover:
 		// alpha.130: one leftover cluster archived and removed, by the

@@ -28,7 +28,8 @@ func TestReachRulesetPinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != string(want) {
+	// A Windows checkout may hold the file with CRLF; the pin is the text.
+	if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
 		t.Fatalf("the rendered reach table differs from testdata/reach-fixture.nft:\n%s", got)
 	}
 }

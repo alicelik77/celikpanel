@@ -83,6 +83,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		{"change a PostgreSQL cluster's port", mutationPolicyJob("pg_cluster_port", "pg-17-main", "5440"), mutationPolicyClaim(serviceMutationStepSetPGClusterPort, "pg-17-main", "5440", "port")},
 		{"clean leftover PostgreSQL clusters", mutationPolicyJob("pg_leftover_cleanup", "pg-leftovers", ""), mutationPolicyClaim(serviceMutationStepCleanPGLeftovers, "pg-leftovers", "", "clean")},
 		{"close the side doors after a start", mutationPolicyJob("side_doors_close", "side-doors", ""), mutationPolicyClaim(serviceMutationStepCloseSideDoors, "side-doors", "", "close")},
+		{"write and load the reach table", mutationPolicyJob("reach_sync", "reach", ""), mutationPolicyClaim(serviceMutationStepSyncReach, "reach", "", "sync")},
 		{"archive and remove a leftover PostgreSQL cluster", mutationPolicyJob("pg_leftover_remove", "pg-16-main", ""), mutationPolicyClaim(serviceMutationStepRemovePGLeftover, "pg-16-main", "", "remove")},
 		{"apply remote database access", mutationPolicyJob("database_remote", "database-remote", ""), mutationPolicyClaim(serviceMutationStepApplyDatabaseRemote, "database-remote", "", "apply")},
 		{"copy a PostgreSQL database", mutationPolicyJob("pg_database_copy", "pgdb-shop", "5432-5433"), mutationPolicyClaim(serviceMutationStepCopyPGDatabase, "pgdb-shop", "5432-5433", "copy")},
@@ -195,6 +196,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		serviceMutationStepSetPGClusterPort,
 		serviceMutationStepCleanPGLeftovers,
 		serviceMutationStepCloseSideDoors,
+		serviceMutationStepSyncReach,
 		serviceMutationStepRemovePGLeftover,
 		serviceMutationStepCopyPGDatabase,
 		serviceMutationStepDropPGDatabase,
@@ -463,6 +465,7 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"serviceMutationStepSetPGClusterPort":         true,
 		"serviceMutationStepCleanPGLeftovers":         true,
 		"serviceMutationStepCloseSideDoors":           true,
+		"serviceMutationStepSyncReach":                true,
 		"serviceMutationStepRemovePGLeftover":         true,
 		"serviceMutationStepCopyPGDatabase":           true,
 		"serviceMutationStepDropPGDatabase":           true,
@@ -527,8 +530,8 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		}
 	}
 
-	if len(seenMethods) != 52 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=52", len(seenMethods))
+	if len(seenMethods) != 53 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
 	}
 	for method := range expectedMethods {
 		if seenMethods[method] == "" {
