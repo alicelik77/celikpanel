@@ -94,11 +94,13 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   açılmaya devam eder: anahtarsız ya da dosyanız hâlâ CelikPanel'in
   anahtarını CelikPanel'in kendi biçimi gibi istiyorsa o anahtarla (dosya
   sizinken CelikPanel yeni bir anahtar üretmez). Şu anki sorunlar sunucunun
-  sahibi için tek bir uyarı gösterir, "Veritabanı araçlarının yerel sunucu
+  sahibi için bir uyarı gösterir, "Veritabanı araçlarının yerel sunucu
   dosyası CelikPanel dışında değiştirildi", ve iki yolu söyler: dosyayı
   silmek, sonra her aracın PHP sürümünü Yönet penceresinde yeniden seçmek
   (CelikPanel o zaman yalnız paneli yanıtlayan kendi biçimini yazar) ve
-  Tekrar dene'ye basmak; ya da dosyayı olduğu gibi bırakmak.
+  Tekrar dene'ye basmak; ya da dosyayı olduğu gibi bırakmak. Dosyanız
+  anahtarsız bir isteği geri çeviriyorsa o denetimi de geri çevirir; Şu
+  anki sorunlar'ın o zaman ne gösterdiği "Bilinen sınırlar"dadır.
 
 ## Güncellemeden sonra ne beklenir
 
@@ -271,11 +273,36 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
   ya da, Şu anki sorunlar araçların yerel sunucusu için bir satır
   gösterdiğinde, o satırın Tekrar dene düğmesini bekler.
 - **nginx durmuşken başka bir hesap araçların yerel portunu alabilir;** nginx
-  o zaman o program durdurulana kadar açılamaz. Panelin, sunucunun kendi web
-  sunucusu olmayan bir program için gösterdiği sayfa ve Bileşenler'deki
-  araç denetimi portu söyler.
+  o zaman o program durdurulana kadar açılamaz, web postası olan bir
+  sunucuda belki o zaman da açılamaz (bir sonraki maddeye bakın). Panelin,
+  sunucunun kendi web sunucusu olmayan bir program için gösterdiği sayfa ve
+  Bileşenler'deki araç denetimi portu söyler.
+- **Başarısız bir açılıştan sonra nginx yeniden açılmayabilir.**
+  Laboratuvarda bir kez, web postası olan bir sunucuda görüldü: nginx'in
+  bir açılışı, araçların adresi 127.0.0.1:8306'da başka bir program
+  dinlediği için başarısız oldu ve geride `/run/celikpanel-webmail.sock`
+  dosyasını bıraktı; bu, web postasının yerel sunucusunun soketidir ve onu
+  yalnız `/etc/nginx/conf.d/celikpanel-webmail.conf` adlandırır. Sonraki her
+  açılış onu adlandıran bir satırla ("bind() to
+  unix:/run/celikpanel-webmail.sock failed (98: Address already in use)")
+  başarısız oldu ve sunucunun siteleri yanıtsız kaldı. Öbür program
+  durdurulduktan sonra, nginx çalışmıyorken çözüm:
+  `sudo rm /run/celikpanel-webmail.sock`, sonra `sudo systemctl start nginx`.
+  Bu, bu sürümle gelen bir şey değildir. Panelin, sunucunun kendi web
+  sunucusu olmayan bir program için gösterdiği sayfayı da ilgilendirir: o
+  sayfanın "nginx'in çalıştığından emin olur" adımı önce bunu
+  gerektirebilir.
 - **Değişiklikten sonraki ilk form** bir kez panelin "henüz anlaşmıyor"
   sayfasını alabilir; sayfayı yenilemek onu yeniden gönderir.
+- **nginx'i yeniden yükledikten hemen sonra Tekrar dene** bir kez,
+  araçların yerel sunucusunun "still answers a request without the key
+  after nginx was reloaded once" (nginx bir kez yeniden yüklendikten sonra
+  hâlâ anahtarsız bir isteği yanıtlıyor) olduğunu söyleyip nginx'in hangi
+  yapılandırmayı çalıştırdığına bakılmasını isteyebilir: kesintisiz yeniden
+  yüklemeden hemen sonra yalnız bir kez sorar. Laboratuvarda bir kez
+  görüldü; bir saniye sonraki bir istek zaten geri çevriliyordu. Çözüm:
+  Tekrar dene'ye bir kez daha basmak; laboratuvarda bu doğru durumu
+  gösterdi, hiçbir şeyi yeniden yüklemedi ve başka bir şey gerekmedi.
 - **PHP'nin yüklenen dosyalar için kendi sınırı** değişmez: ondan büyük ve
   8 MB'tan küçük bir dosyayı phpMyAdmin kendi sözleriyle geri çevirir; 8
   MB'tan büyük bir dosya panelin kendi İçe aktar düğmesini gösteren panelin
@@ -298,6 +325,33 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
 - **Sahibe ait bir araç dosyası** yalnız paneli yanıtlar hale getirilmez;
   Şu anki sorunlar uyarısı dosya kalkana ya da yeniden CelikPanel'in kendi
   biçiminde olana kadar kalır.
+- **Hâlâ CelikPanel'in anahtarını isteyen kendi araç dosyanız** (örneğin
+  bir yorum satırı eklenmiş CelikPanel biçimi): araçlar panelden açılır,
+  ama panelin her açılışından sonra Şu anki sorunlar "phpMyAdmin yanıt
+  vermiyor" ve "phpPgAdmin yanıt vermiyor" satırlarını gösterir ve nginx
+  her araç için bir kez kesintisiz yeniden yüklenir (laboratuvarda hiçbir
+  ziyaretçi yanıt kaybetmedi). Nedeni: CelikPanel'in kendi denetimi,
+  "Araçların web sunucusu dosyasını kendiniz değiştirdiyseniz" maddesinde
+  söylendiği gibi araçlara anahtarsız sorar ve dosyanız onu geri çevirir.
+  İki satır dosya durdukça kalır: saatlik denetim aynı biçimde sorar,
+  uyarıdaki Tekrar dene ise araçlara sormaz. Dosya yeniden CelikPanel'in
+  kendi biçimi olduğunda giderler: bir aracın PHP sürümünü seçmenin
+  ardından gelen denetim o zaman iki aracı da yanıt verir bulur. Yollar: o
+  maddedeki iki yoldan ilki (dosyayı silmek, her aracın PHP sürümünü
+  yeniden seçmek) ya da dosyanızı tutup bu iki satırın onun için doğru
+  olmadığını bilmek; satırlar panelin her açılışında geri gelir.
+- **CelikPanel'inkinden başka bir anahtar isteyen kendi araç dosyanız:**
+  araçlar açılmaz ve araç penceresinin sayfası yöneticiyi Şu anki
+  sorunlar'a gönderir. Orada CelikPanel'in bir sonraki denetimine kadar
+  bununla ilgili hiçbir şey görünmez. Araçların yerel sunucusu için bir
+  satırdaki Tekrar dene'den sonra yalnız uyarı gelir; uyarı dosyanın
+  CelikPanel dışında değiştirildiğini söyler, araçların açılmadığını
+  söylemez. Saatlik denetimden ya da panelin bir açılışından sonra onunla
+  birlikte "phpMyAdmin yanıt vermiyor" ve "phpPgAdmin yanıt vermiyor"
+  satırları da gelir ve burada doğrudurlar (açılışta nginx yine her araç
+  için bir kez yeniden yüklenir). Nedeni: panel yalnız anahtar dosyasındaki
+  anahtarı gönderir, CelikPanel de sahibe ait bir dosyanın ne istediğine
+  bakmaz. Çözüm bir önceki maddedeki gibidir.
 - **Bir aracın penceresinde hiçbir şeye dokunmadan boşta kalma ayarından
   uzun süre yalnız okuyan** birinin girişi, panelin kendi sayfalarında
   olduğu gibi kapanır.
@@ -349,7 +403,129 @@ panelleri yalnız sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## Laboratuvarda denenenler
 
-**AÇIK.**
+Laboratuvar denetimi bitti: iki deneme sunucusunda, bir Debian 13 ve bir
+Ubuntu 24.04 sunucusunda, 2 Aralık 2026'da yaklaşık 18:15 ile 19:50 UTC
+arasında ve yaklaşık 21:05 ile 22:30 UTC arasında iki tur. İlk tur iki
+sunucuyu alpha.155'ten bu sürüme güncelledi; ikinci tur onları ilk turun bu
+sürümden derlemesinden bu sürümün daha sonraki bir derlemesine, sonra bir
+kez daha aynı programın iki derlemesi arasında güncelledi. Her sunucuda bir
+yönetici, bir bayi ve bir müşteri giriş yapmıştı; her güncelleme panelin
+kendi güncelleme sayfasından yapıldı. Aşağıdaki sayılar ölçülenlerdir;
+laboratuvarın karşılaştıkları "Bilinen sınırlar"dadır.
+
+- **Güncelleme** üç güncellemenin hepsinde, iki sunucuda da paneli düğmeye
+  basıldıktan 68 ile 84 saniye sonra geri getirdi ve her sayfa bittiğini
+  kendiliğinden söyledi. Hiçbir güncelleme kimsenin girişini kapatmadı:
+  bayinin ve müşterinin açık sekmeleri devam etti (bir saattir
+  kullanılmayan iki sekme daha sonra panelin 60 dakikalık boşta kalma
+  ayarıyla, olması gerektiği gibi kapandı). Web sunucusu, PHP, sitelerin
+  programları, MariaDB ve PostgreSQL ana süreçlerini ve başlama zamanlarını
+  korudu.
+- **Güncellemeden sonraki değişiklik** iki sunucuda da panelin açılışından
+  üç dakika bir saniye sonra, nginx'in bir kez kesintisiz yeniden
+  yüklenmesiyle yapıldı: ana süreci kaldı, çalışan süreçleri bir kez
+  yenilendi. Dışarıdan bir okuyucu her sunucunun barındırılan bir sitesini
+  yaklaşık dört saniyede bir sordu ve güncelleme, değişiklik ve ardından
+  araçlarla yapılan işler boyunca her site için 721 yanıtın hepsini aldı.
+  Şu anki sorunlar araçlar için hiçbir satır göstermedi. Anahtar dosyası
+  0640, sahibi root, grubu `celikpanel` idi; araçların dosyası 0600, sahibi
+  root oldu (önceden 0644'tü).
+- **Diğer her hesap geri çevrilir.** Bir sitenin kendi hesabıyla, bir PHP
+  sitesinden, bir sitenin zamanlanmış görevinden ve bir sitenin kendi
+  sınırları içinde çalışan bir programdan araçların yerel web sunucusuna
+  gönderilen her istek, anahtarsız ya da uydurma bir anahtarla, ister
+  phpMyAdmin'e, ister phpPgAdmin'e, bir aracın sabit dosyasına ya da
+  CelikPanel'in PHP denetimine olsun, kısa reddi aldı. Bir sitenin hesabı
+  ne anahtar dosyasını ne de araçların dosyasını okuyabildi; nginx de ona
+  yapılandırmasını göstermeyi reddetti. Anahtar sunucunun hiçbir
+  günlüğünde, hiçbir sürecin argümanlarında ya da ortamında ve tarayıcının
+  araçlardan aldığı 240 yanıtın hiçbirinde yoktu; bir aracın kendi PHP'si
+  onu görmedi.
+- **Değişiklikten sonra araçlar.** Bir müşteri Veritabanları'ndan iki
+  sunucuda phpMyAdmin'i, Debian 13'te phpPgAdmin'i araca ikinci kez giriş
+  yapmadan açtı ve her birinde bir sorgu çalıştırdı. Anahtar değiştiğinde
+  açık olan bir pencere sonraki sayfasını olağan biçimde gösterdi.
+- **Dosyalar ve uzun işler:** 1,5 MB'lık bir dosya phpMyAdmin'de içe
+  aktarıldı (6546 sorgu); bir sorgu için 125 saniye bekleyen bir içe
+  aktarma zaman aşımı olmadan bitti; iki dakika süren bir dışa aktarma
+  indirildi. 5 MB'lık bir dosya phpMyAdmin'in PHP sınırı hakkındaki kendi
+  sözlerini aldı; 20 MB'lık bir dosya panelin kendi sayfasını İngilizce ve
+  Türkçe aldı ve hiçbir şey içe aktarılmadı. Sunucunun sahibi bütün web
+  sunucusu için `client_max_body_size 100m` ayarladığında araçların dosyası
+  kendi 8 MB satırını bıraktı ve 20 MB'lık bir dosya phpMyAdmin'e ulaştı;
+  phpMyAdmin kendi sözleriyle yanıt verdi.
+- **Araçlarda sonraki değişiklikler:** Ubuntu sunucusunun tek aracı
+  kaldırılıp yeniden kurulduğunda dosya hemen yeni bir anahtarı isteyen
+  biçimde yazıldı; CelikPanel'in araçların sunucusu için adımı yeniden
+  çalışıp daha büyük dosya değerlerini ekleyene kadar 1,5 MB'lık bir dosya
+  panelin kendi sayfasını aldı (bkz. "Bilinen sınırlar"), sonra içe
+  aktarıldı. Bir aracın PHP sürümünü yeniden seçmek hiçbir şey yazmadı ve
+  hiçbir şeyi yeniden yüklemedi. Her sunucu yeniden başlatıldıktan sonra
+  hiçbir şey yazılmadı ya da yeniden yüklenmedi ve araçlar açıldı.
+- **Değişikliğin zaten çalıştığı bir sunucuyu güncellemek** (iki sunucuda
+  ikişer kez) araçların düzeninden hiçbir şey yazmadı ve hiçbir şeyi
+  yeniden yüklemedi; ne güncelleme sırasında ne de panelin ondan sonraki
+  adımında: dosyalar zamanlarını korudu, anahtar aynı kaldı, nginx'in
+  süreçleri kaldı. Dışarıdaki okuyucu bu güncellemelerin ilki boyunca her
+  site için 113 yanıtın hepsini aldı. Şu anki sorunlar araçlar için hiçbir
+  satır göstermedi.
+- **Sunucunun sahibinin değiştirdiği araç dosyası** (Debian 13):
+  - bir yorum satırı eklendiğinde Şu anki sorunlar yukarıda alıntılanan
+    uyarıyı gösterdi, hiçbir şey yazılmadı ya da yeniden yüklenmedi, bir
+    sitenin hesabı yine geri çevrildi ve araçlar panelden açıldı;
+  - anahtar denetimi dosyadan çıkarıldığında bir sitenin hesabı, dosyanın
+    belirlediği gibi, phpMyAdmin'in sayfasına ulaştı ve araçlar panelden
+    anahtarsız açıldı;
+  - dosyada başka bir anahtar olduğunda araçlar açılmadı, pencere panelin
+    "henüz anlaşmıyor" sayfasını gösterdi ve araca hiçbir şey gönderilmedi
+    (bkz. "Bilinen sınırlar").
+
+  Dosyayı silmek, her aracın PHP sürümünü yeniden seçmek ve Tekrar dene'ye
+  basmak yaklaşık bir dakikada yeni bir anahtarla CelikPanel'in kendi
+  biçimini verdi; uyarı panelin açık ana sayfasından, sayfa yenilenmeden
+  kalktı. CelikPanel'in kendi biçiminde, başka hiçbir şey değişmeden
+  anahtarın bir karakteri değiştirildiğinde "henüz anlaşmıyor" sayfası
+  geldi; Tekrar dene CelikPanel'in biçimini geri koydu.
+- **Anahtar dosyası:** başkalarının okuyabileceği hale getirildiğinde (kip
+  0644) "Veritabanı araçlarının anahtar dosyası kullanılamıyor" satırı
+  geldi ve hiçbir şey yazılmadı; silinip Tekrar dene'ye basıldığında yeni
+  bir anahtar ve bir kesintisiz yeniden yükleme geldi, araçlar panel
+  yeniden başlatılmadan açıldı. `/etc/celikpanel` salt okunurken satır
+  "CelikPanel veritabanı araçlarının anahtar dosyasını yazamadı" idi ve
+  hiçbir şey yeniden yüklenmedi; klasör yeniden yazılabilir yapılıp Tekrar
+  dene'ye basıldığında değişiklik yapıldı.
+- **Başka bir dosya yüzünden yapılandırmasını reddeden nginx** (sahibe ait
+  bir dosyada bozuk bir satır): Tekrar dene nginx'in ilk satırıyla birlikte
+  "nginx yapılandırmasını reddediyor; veritabanı araçlarının sunucusu
+  değiştirilmedi" satırını verdi ve hiçbir şey yazılmadı ya da yeniden
+  yüklenmedi; o dosya kaldırılınca Tekrar dene araçların yerel sunucusunu
+  yalnız paneli yanıtlar buldu ve satır gitti.
+- **nginx durmuşken araçların adresinde başka bir program:** aracın
+  penceresi yukarıda alıntılanan panel sayfasını İngilizce ve Türkçe
+  gösterdi ve program hiçbir şey almadı (günlüğü boş kaldı). nginx o
+  program dinlerken açılamadı; program durdurulduktan sonra da başarısız
+  açılışın geride bıraktığı bir dosya silinene kadar açılamadı (bkz.
+  "Bilinen sınırlar"); nginx çalışmadığı sürece sunucunun siteleri yanıt
+  vermedi.
+- **Araç dosyasında sahibin yorum satırı varken panelin yeniden
+  başlatılması:** açılıştan yaklaşık üç buçuk dakika sonra nginx iki kez
+  kesintisiz yeniden yüklendi, ana süreci kaldı, dışarıdaki okuyucu hiçbir
+  yanıt kaybetmedi ve araçlar açıldı; Şu anki sorunlar o zaman o dosya için
+  doğru olmayan iki satır gösterdi (bkz. "Bilinen sınırlar").
+- **nginx'in henüz yüklemediği güncel CelikPanel dosyası:** Tekrar dene
+  nginx'i bir kez yeniden yükledi, ardından bir sitenin hesabı yine geri
+  çevrildi; ilk yanıtın ne dediği "Bilinen sınırlar"dadır.
+- **Başarısız olması sağlanan bir güncelleme** (Ubuntu 24.04,
+  alpha.155'ten): sunucu kendiliğinden alpha.155'e döndü, bu sürümün
+  değişikliğinden hiçbir şey kalmadı (anahtar dosyası yok, araçların
+  dosyasına dokunulmamış) ve güncelleme sayfası bunu söyledi.
+- **Laboratuvarda denenmeyenler:** alpha.155'i elle geri getirmek (bu notlar
+  bunun için bir yol vermez); sahibe ait bir araç dosyası dururken saatlik
+  denetim (satırları beklenmedi); Şu anki sorunlar'da "Veritabanı
+  araçlarının yerel sunucusu henüz yalnız paneli yanıtlamıyor" satırı
+  (durumu yalnız birkaç saniye sürdü); bir aracı başka bir PHP sürümüne
+  taşımak (her sunucuda tek bir PHP-FPM sürümü vardı); Bileşenler'deki
+  araç denetiminin sözleri (hiçbir durumda gösterilmedi).
 
 ## Kanıt
 

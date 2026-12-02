@@ -49,7 +49,7 @@
         "tr": "Panelin adımı bir açılıştan birkaç dakika sonra çalışana kadar araçların yerel web sunucusu sunucudaki her hesabı eskisi gibi yanıtlar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:255",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:256",
         "says": "Until the panel's step has run after a start,"
       }
     },
@@ -60,7 +60,7 @@
         "tr": "Web sunucusunun hesabıyla çalışan bir program, veritabanı araçlarının PHP’siyle soketleri üzerinden, web sunucusunu ve anahtar denetimini atlayarak hâlâ doğrudan konuşabilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:180",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:181",
         "says": "The tools' programs through their own sockets."
       }
     }

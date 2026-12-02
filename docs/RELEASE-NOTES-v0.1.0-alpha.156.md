@@ -89,12 +89,13 @@ update screen.**
   tools keep opening through the panel while your file lets the panel in:
   without a key, or with CelikPanel's key where your file still asks for it
   as CelikPanel's own form does (CelikPanel makes no new key while the file
-  is yours). Problems now shows one warning for the server's owner,
+  is yours). Problems now shows a warning for the server's owner,
   "The database tools’ local server file was changed outside CelikPanel",
   with the two ways on: delete the file, then choose each tool's PHP
   version again in its Manage window (CelikPanel then writes its own form,
   which answers only the panel) and press Try again; or keep the file as it
-  is.
+  is. Where your file refuses a request without a key, it refuses that
+  check too; what Problems now then shows is under "Known limits".
 
 ## What to expect after updating
 
@@ -259,11 +260,33 @@ update screen.**
   or for Try again where Problems now shows a line for the tools' local
   server.
 - **While nginx is stopped, another account can take the tools' local
-  port,** and nginx then cannot start until that program is stopped. The
+  port,** and nginx then cannot start until that program is stopped, and
+  on a server with webmail perhaps not even then (see the next item). The
   panel's page for a program that is not the server's own web server, and
   its check of the tools under Components, name the port.
+- **nginx may not start again after a start that failed.** Seen once in
+  the lab, on a server with webmail: a start of nginx failed because
+  another program listened on the tools' address 127.0.0.1:8306, and it
+  left behind the file `/run/celikpanel-webmail.sock`, the socket of
+  webmail's local server, which only
+  `/etc/nginx/conf.d/celikpanel-webmail.conf` names. Every later start then
+  failed with a line that names it ("bind() to
+  unix:/run/celikpanel-webmail.sock failed (98: Address already in use)"),
+  and the server's sites stayed without an answer. The way on, once the
+  other program is stopped and while nginx is not running:
+  `sudo rm /run/celikpanel-webmail.sock`, then `sudo systemctl start nginx`.
+  This is not new in this release. It concerns the panel's page for a
+  program that is not the server's own web server too: its "make sure
+  nginx runs" may need this step first.
 - **The first form after the change** may get the panel's "do not agree
   yet" page once; reloading the page sends it again.
+- **Try again right after it reloaded nginx** may say once that the tools'
+  local server "still answers a request without the key after nginx was
+  reloaded once" and ask to check which configuration nginx runs: it asks
+  once, immediately after the graceful reload. Seen once in the lab, where
+  a request a second later was already refused. The way on: press Try
+  again once more; in the lab that showed the true state and reloaded
+  nothing, and nothing else was needed.
 - **PHP's own limit for uploaded files** is not changed: a file above it
   and below 8 MB is refused by phpMyAdmin with its own words, and a file
   above 8 MB gets the panel's own page that names the panel's own Import.
@@ -284,6 +307,32 @@ update screen.**
 - **An owner's own tools' file** is not made to answer only the panel; the
   Problems now warning stays until the file is gone or is CelikPanel's own
   form again.
+- **Your own tools' file that still asks for CelikPanel's key** (for
+  example CelikPanel's form with a comment line added): the tools open
+  through the panel, but after each start of the panel Problems now shows
+  "phpMyAdmin does not answer" and "phpPgAdmin does not answer", and nginx
+  is reloaded gracefully once per tool (in the lab no visitor's answer was
+  lost). Why: CelikPanel's own check asks the tools without a key, as said
+  under "If you changed the tools' web server file yourself", and your
+  file refuses it. The two lines stay while the file stays: the hourly
+  check asks the same way, and Try again on the warning does not ask the
+  tools. They go when the file is CelikPanel's own form again: the check
+  that follows choosing a tool's PHP version then finds both tools
+  answering. The ways on: the first of the two ways given there (delete
+  the file, choose each tool's PHP version again), or keep your
+  file and know that those two lines are not true for it; they come back
+  at each start of the panel.
+- **Your own tools' file that asks for a key other than CelikPanel's:**
+  the tools do not open, and the tool window's page sends the
+  administrator to Problems now. There nothing about it appears until
+  CelikPanel's next check. After Try again on a line for the tools' local
+  server only the warning appears, which says that the file was changed
+  outside CelikPanel, not that the tools do not open; after the hourly
+  check or a start of the panel, "phpMyAdmin does not answer" and
+  "phpPgAdmin does not answer" come with it, and here they are true (at a
+  start nginx is again reloaded once per tool). Why: the panel sends only
+  the key in the key file, and CelikPanel does not look into what an
+  owner's file asks for. The way on is the same as in the item above.
 - **Someone who only reads** in a tool's window for longer than the idle
   setting, touching nothing, is signed out, as on the panel's own pages.
 - **A browser that sends no fetch metadata** is signed out after the idle
@@ -333,7 +382,120 @@ update screen.**
 
 ## Checked in the lab
 
-**OPEN.**
+Lab check finished: two runs on the pair of test servers, a Debian 13
+server and an Ubuntu 24.04 server, on 2 December 2026, between about 18:15
+and 19:50 UTC and between about 21:05 and 22:30 UTC. The first run updated
+both servers from alpha.155 to this release; the second updated them from
+the first run's build of this release to a later build of it, and then
+once more between two builds of the same program. An administrator, a
+reseller and a customer were signed in on each server, and every update
+was made through the panel's own update page. The figures below are as
+measured; what the lab met is in "Known limits".
+
+- **The update** brought the panel back 68 to 84 seconds after the press,
+  in all three updates on both servers, and each page said by itself that
+  it had finished. No update signed anybody out: the reseller's and the
+  customer's open tabs went on (two tabs not used for an hour ended later
+  by the panel's 60-minute idle setting, as they should). The web server,
+  PHP, the sites' programs, MariaDB and PostgreSQL kept their main
+  processes and start times.
+- **The change after the update** was made three minutes and one second
+  after the panel's start on both servers, with one graceful reload of
+  nginx: its main process stayed and its workers were replaced once. A
+  reader outside asked a hosted site of each server about every four
+  seconds and got all 721 answers of each site, across the update, the
+  change and the work with the tools that followed. Problems now showed no
+  line for the tools. The key file was 0640, owner root, group
+  `celikpanel`; the tools' file became 0600, owner root (it was 0644).
+- **Every other account is refused.** As a site's own account, from a PHP
+  site, from a site's scheduled task and from a program running in a
+  site's own limits, every request to the tools' local web server, with no
+  key or with a made-up one, to phpMyAdmin, phpPgAdmin, a static file of a
+  tool or CelikPanel's PHP check, got the short refusal. A site's account
+  could read neither the key file nor the tools' file, and nginx refused
+  to show it its configuration. The key was in no log of the server, in no
+  process's arguments or environment, and in none of the 240 answers the
+  browser received from the tools; a tool's own PHP did not see it.
+- **The tools after the change.** A customer opened phpMyAdmin on both
+  servers and phpPgAdmin on Debian 13 from Databases, without signing in to
+  the tool a second time, and ran a query in each. A window that was open
+  when the key changed showed its next page normally.
+- **Files and long work:** a 1.5 MB file was imported in phpMyAdmin (6546
+  queries); an import that waited 125 seconds for one query finished
+  without a time-out; an export that took two minutes was downloaded. A
+  5 MB file got phpMyAdmin's own words about PHP's limit; a 20 MB file got
+  the panel's own page, in English and Turkish, and nothing was imported.
+  With `client_max_body_size 100m` set by the owner for the whole web
+  server, the tools' file left out its own 8 MB line, and a 20 MB file
+  reached phpMyAdmin, which answered with its own words.
+- **Later changes to the tools:** the only tool of the Ubuntu server,
+  removed and installed again, was written asking for a new key at once;
+  until CelikPanel's step for the tools' server ran again and added the
+  larger-file values, a 1.5 MB file got the panel's own page (see "Known
+  limits"); afterwards it was imported. Choosing a tool's PHP version again
+  wrote and reloaded nothing. After a restart of each server nothing was
+  written or reloaded, and the tools opened.
+- **Updating a server where the change had already run** (twice on both
+  servers) wrote nothing of the tools' setup and reloaded nothing, neither
+  during the update nor at the panel's step after it: the files kept their
+  times, the key stayed the same and nginx's processes stayed. The outside
+  reader got all 113 answers of each site across the first of these
+  updates. Problems now showed no line for the tools.
+- **The tools' file changed by the server's owner** (Debian 13):
+  - one comment line added: Problems now showed the warning quoted above,
+    nothing was written or reloaded, a site's account was still refused,
+    and the tools opened through the panel;
+  - the key check taken out of the file: a site's account reached
+    phpMyAdmin's page, as the file makes it, and the tools opened through
+    the panel without a key;
+  - another key in the file: the tools did not open, the window showed the
+    panel's "do not agree yet" page and nothing was sent to the tool (see
+    "Known limits").
+
+  Deleting the file, choosing each tool's PHP version again and pressing
+  Try again gave CelikPanel's own form with a new key in about a minute,
+  and the warning went from the panel's open home page without a reload.
+  One character of the key changed in CelikPanel's own form, with nothing
+  else changed, gave the "do not agree yet" page; Try again put
+  CelikPanel's form back.
+- **The key file:** made readable by others (mode 0644), it gave "The
+  database tools’ key file cannot be used" and nothing was written;
+  deleted, then Try again: a new key, one graceful reload, and the tools
+  opened without a restart of the panel. With `/etc/celikpanel` read-only,
+  the line was "CelikPanel could not write the database tools’ key file"
+  and nothing was reloaded; made writable again, then Try again: the change
+  was made.
+- **nginx refusing its configuration because of another file** (a broken
+  line in a file of the owner's): Try again gave "nginx refuses its
+  configuration, so the database tools’ server was not changed" with
+  nginx's first line, and nothing was written or reloaded; with that file
+  removed, Try again found the tools' local server answering only the
+  panel, and the line went.
+- **Another program on the tools' address** while nginx was stopped: the
+  tool's window showed the panel's page quoted above, in English and
+  Turkish, and the program received nothing (its log stayed empty). nginx
+  could not start while it listened and, after it was stopped, not until a
+  file left by the failed start was removed (see "Known limits"); the
+  server's sites did not answer while nginx was not running.
+- **A restart of the panel with the owner's comment line in the tools'
+  file:** about three and a half minutes after the start nginx was
+  reloaded gracefully twice, its main process stayed, the outside reader
+  lost no answer, and the tools opened; Problems now then showed two lines
+  that are not true for that file (see "Known limits").
+- **CelikPanel's current file not yet loaded by nginx:** Try again reloaded
+  nginx once, after which a site's account was refused again; what its
+  first answer said is under "Known limits".
+- **An update made to fail** (Ubuntu 24.04, from alpha.155): the server
+  returned to alpha.155 by itself, nothing of this release's change was
+  left (no key file, the tools' file untouched), and the update page said
+  so.
+- **Not checked in the lab:** going back to alpha.155 by hand (these notes
+  give no way for it); the hourly check while an owner's own tools' file
+  is in place (its lines were not waited for); the line "The database
+  tools’ local server does not answer only the panel yet" in Problems now
+  (its state lasted a few seconds); moving a tool to another PHP version
+  (each server had one PHP-FPM version); the words of the tools' check
+  under Components (none were shown in any state).
 
 ## Evidence
 
