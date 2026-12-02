@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -156,6 +157,91 @@ func TestDBToolsDoorChecksTheListenerBeforeEveryNewConnection(t *testing.T) {
 	assertNoDoorKey(t, w)
 	if old(&url.URL{Scheme: "http", Host: "127.0.0.1:8306"}) == nil {
 		t.Fatalf("the tools' own address is always checked")
+	}
+}
+
+// Third fix round, point 4: after a warm-up, 20 parallel requests of a tool
+// page ride kept connections and read the socket table no more (the default
+// two idle connections per host made each further one a new connection,
+// with its read of the whole table). Every other field is the default
+// transport's.
+func TestDBToolsDoorKeepsConnectionsForParallelRequests(t *testing.T) {
+	const parallel = 20
+	var mu sync.Mutex
+	checks := 0
+	old := dbToolsListenerFor
+	t.Cleanup(func() { dbToolsListenerFor = old })
+	dbToolsListenerFor = func(*url.URL) func() loopbackowner.Verdict {
+		return func() loopbackowner.Verdict {
+			mu.Lock()
+			defer mu.Unlock()
+			checks++
+			return loopbackowner.Root
+		}
+	}
+	// The server holds each request until all of a batch are in flight, so a
+	// batch needs parallel connections at once.
+	var gate sync.Mutex
+	arrived, release := 0, make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gate.Lock()
+		arrived++
+		wait := release
+		if arrived == parallel {
+			close(release)
+		}
+		gate.Unlock()
+		select {
+		case <-wait:
+		case <-time.After(5 * time.Second):
+		}
+		_, _ = w.Write([]byte("static file"))
+	}))
+	defer server.Close()
+	target, _ := url.Parse(server.URL)
+	transport := dbToolsTransportFor(target)
+	client := &http.Client{Transport: transport}
+	batch := func() int {
+		gate.Lock()
+		arrived, release = 0, make(chan struct{})
+		gate.Unlock()
+		mu.Lock()
+		before := checks
+		mu.Unlock()
+		var wg sync.WaitGroup
+		for i := 0; i < parallel; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				resp, err := client.Get(server.URL + "/dbtool/phpmyadmin/x.css")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}()
+		}
+		wg.Wait()
+		// The transport puts a connection back as idle just after its body
+		// was read.
+		time.Sleep(100 * time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		return checks - before
+	}
+	if warm := batch(); warm != parallel {
+		t.Fatalf("the warm-up opens one checked connection per parallel request: %d", warm)
+	}
+	if again := batch(); again != 0 {
+		t.Fatalf("after the warm-up, %d parallel requests read the socket table %d more times", parallel, again)
+	}
+	got, ok := transport.(*http.Transport)
+	def := http.DefaultTransport.(*http.Transport)
+	if !ok || got.MaxIdleConnsPerHost != 32 || got.Proxy != nil || got.MaxIdleConns != def.MaxIdleConns || got.IdleConnTimeout != def.IdleConnTimeout ||
+		got.TLSHandshakeTimeout != def.TLSHandshakeTimeout || got.ExpectContinueTimeout != def.ExpectContinueTimeout || got.ForceAttemptHTTP2 != def.ForceAttemptHTTP2 ||
+		got.MaxConnsPerHost != def.MaxConnsPerHost || got.ResponseHeaderTimeout != def.ResponseHeaderTimeout || got.DisableKeepAlives != def.DisableKeepAlives {
+		t.Fatalf("32 idle connections for the tools' address, every other field the default transport's")
 	}
 }
 

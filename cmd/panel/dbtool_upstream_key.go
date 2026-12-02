@@ -115,6 +115,10 @@ var (
 // file listens there).
 const dbToolsServerAddr = "127.0.0.1:8306"
 
+// dbToolsIdleConnsPerHost is how many idle connections the door keeps to the
+// tools' address (third fix round, point 4).
+const dbToolsIdleConnsPerHost = 32
+
 // dbToolsListenerFor is the listener check of the door to target, read anew
 // at each call (no answer is kept): the kernel's table for the tools' own
 // address; none for another target (a test's own server). A variable for
@@ -146,6 +150,17 @@ func dbToolsTransportFor(target *url.URL) http.RoundTripper {
 	}
 	transport := base.Clone()
 	transport.Proxy = nil
+	// Third fix round, point 4: up to 32 idle connections to the tools'
+	// address (the default keeps 2 per host), so a tool page's parallel
+	// requests reuse connections instead of opening new ones, each of which
+	// reads the whole socket table first (about 4 ms on a quiet machine, about
+	// 46 ms with 23,000 sockets). The check before every NEW connection stays.
+	// Every other field is the default transport's (cloned): MaxIdleConns
+	// 100, IdleConnTimeout 90 s, TLSHandshakeTimeout 10 s,
+	// ExpectContinueTimeout 1 s, ForceAttemptHTTP2, no MaxConnsPerHost and no
+	// ResponseHeaderTimeout; only Proxy (none) and the dial (checked; the
+	// default's 30 s timeout and keep-alive) are the door's own.
+	transport.MaxIdleConnsPerHost = dbToolsIdleConnsPerHost
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if err := dbToolsListenerError(check()); err != nil {
