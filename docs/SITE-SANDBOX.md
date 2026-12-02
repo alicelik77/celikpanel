@@ -294,7 +294,13 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
     routes local traffic through a VRF are not covered. There a site reaches
     this server's 465 and 587 the way any internet client does, with or
     without the exception, so it reaches what the internet reaches; port 25
-    stays refused;
+    stays refused. One difference from an internet client: the connection
+    leaves for the provider and comes back through its one-to-one NAT with
+    **this server's own public address as its source**. A mail service or a
+    firewall on this server that trusts this server's own address (Postfix's
+    `mynetworks`, an allow-list) therefore trusts sites too on 465 and 587
+    there; the owner does not list the server's own public address as
+    trusted;
   - **ports 465 and 587 at every other server are allowed** (before 2 December
     2026 they were refused). A WordPress SMTP plugin, a task or a program can
     so send through an outside mail provider, signing in with an account of
@@ -385,7 +391,16 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   last decided until the Panel's next start, and for good without the
   panel**: an owner who later puts another program on 465 or 587 deletes the
   accept line by hand and loads the file again (the file's own header says
-  how); without the exception the file needs nothing. When the server owner has
+  how); without the exception the file needs nothing. **A limit of the file's
+  own words** (its comment is unchanged): "so sites cannot send mail through
+  this server" and "Another program of yours on 465 or 587 here needs
+  nothing: sites stay refused there" hold at the addresses configured on this
+  server's interfaces and on ports no container publishes. At a public
+  address that is not on an interface sites reach that program as from the
+  internet, with this server's own address as their source, and a port a
+  container publishes is reached through the runtime's NAT (both above): such
+  a program keeps its own login requirement and does not trust the server's
+  own address. When the server owner has
   changed the block's file, it is kept, and the card says that the kept file
   decides (not what CelikPanel would have written). Port 25 stays
   refused everywhere: Postfix's relay list has not allowed this server's own

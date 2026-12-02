@@ -230,7 +230,11 @@ tablosuna asla girmez.
     eşlediği bir bulut adresi) ve yerel trafiği bir VRF üzerinden yönlendiren bir sunucu kapsam
     dışıdır. Orada bir site bu sunucunun 465 ve 587 numaralı portlarına, ayrık olsun olmasın,
     internetteki her istemci gibi ulaşır; yani internetin ulaştığına ulaşır. 25 numaralı port
-    yine reddedilir;
+    yine reddedilir. İnternetteki bir istemciden tek farkı: bağlantı sağlayıcıya çıkar ve onun bire
+    bir NAT'ından **kaynağı bu sunucunun kendi genel adresi olarak** geri gelir. Bu sunucuda, bu
+    sunucunun kendi adresine güvenen bir posta hizmeti ya da güvenlik duvarı (Postfix'in
+    `mynetworks` ayarı, bir izin listesi) bu yüzden oradaki 465 ve 587'de sitelere de güvenir;
+    sahip sunucunun kendi genel adresini güvenilirler arasına yazmaz;
   - **başka her sunucunun 465 ve 587 numaralı portlarına izin verilir** (2 Aralık 2026'dan önce
     reddediliyordu). Bir WordPress SMTP eklentisi, bir görev ya da bir program böylece dışarıdaki
     bir posta sağlayıcısı üzerinden, oradaki kendi hesabıyla giriş yaparak gönderebilir. Bu
@@ -306,7 +310,14 @@ tablosuna asla girmez.
   sonraki açılışına kadar son verildiği gibi kalır; panel olmadan da kalıcı olarak öyle kalır**:
   sonradan 465 ya da 587'ye başka bir program koyan sahip kabul satırını elle siler ve dosyayı
   yeniden yükler (dosyanın kendi başlığı nasıl yapılacağını söyler); ayrık yoksa dosyaya bir şey
-  yapmak gerekmez. Sunucu sahibi engelin dosyasını değiştirdiyse dosya korunur ve kart,
+  yapmak gerekmez. **Dosyanın kendi sözlerinin bir sınırı** (yorumu değişmedi): "so sites cannot
+  send mail through this server" ve "Another program of yours on 465 or 587 here needs nothing:
+  sites stay refused there" cümleleri, bu sunucunun arabirimlerinde tanımlı adreslerde ve hiçbir
+  kapsayıcının yayımlamadığı portlarda geçerlidir. Bir arabirimde tanımlı olmayan genel adreste
+  siteler o programa internetten gelir gibi, kaynakları bu sunucunun kendi adresiyle ulaşır;
+  bir kapsayıcının yayımladığı porta da çalışma ortamının NAT'ı üzerinden ulaşılır (ikisi de
+  yukarıda): böyle bir program kendi giriş zorunluluğunu korur ve sunucunun kendi adresine
+  güvenmez. Sunucu sahibi engelin dosyasını değiştirdiyse dosya korunur ve kart,
   kararı korunan dosyanın verdiğini söyler (CelikPanel'in yazacağını değil). 25 numaralı port her
   yerde kapalı kalır: Postfix'in aktarma listesi alpha.125'ten beri bu sunucunun kendi adreslerine
   parolasız izin vermiyor, engel de onu yine kapalı tutar.

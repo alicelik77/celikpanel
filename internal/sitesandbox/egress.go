@@ -25,7 +25,13 @@ import (
 //     one-to-one onto a private one) and a host that routes local traffic
 //     through a VRF are not covered: there a site reaches this server's 465
 //     and 587 the way any internet client does, with or without the
-//     exception; port 25 stays refused. The Agent writes the exception ONLY while the
+//     exception, except that its connection comes back through the
+//     provider's one-to-one NAT with THIS SERVER'S OWN public address as its
+//     source, so a mail service or firewall that trusts the server's own
+//     address (mynetworks, an allow-list) trusts sites too on 465 and 587
+//     there (the owner does not list that address as trusted); port 25 stays
+//     refused. The rendered file's "sites stay refused there" holds only for
+//     the addresses configured on an interface. The Agent writes the exception ONLY while the
 //     listeners on 465 and 587 are CelikPanel's own unchanged submission
 //     entries that take nothing but SASL-authenticated clients
 //     (smtpd_client_restrictions=permit_sasl_authenticated,reject,
