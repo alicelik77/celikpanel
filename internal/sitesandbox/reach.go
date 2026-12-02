@@ -1,6 +1,7 @@
 package sitesandbox
 
 import (
+	"net"
 	"regexp"
 	"sort"
 	"strconv"
@@ -19,17 +20,35 @@ import (
 // sessions and the tools the Agent runs as that account.
 //
 //   - At this server's own addresses (fib daddr type local: loopback, ::1 and
-//     the public addresses) a site's account may reach only DNS, the web
-//     server, the database engines' ports, the mail sign-in ports, FTP's 21,
-//     its own recorded ports and what the server's owner allows. Everything
-//     else there is refused; other servers are not touched by this table.
-//   - The port guard: a socket of a site's account never completes a
-//     handshake (its SYN-ACK is dropped) from a port that is not one of its
-//     own recorded ports or one the owner allowed that account. The lab
+//     the public addresses) a site's account may reach only DNS (at loopback
+//     and at the resolvers /etc/resolv.conf names), the web server, the
+//     database engines' ports, the sign-in ports (mail and FTP's 21), its own
+//     recorded ports and what the server's owner allows. Everything else
+//     there is refused; other servers are not touched by this table, except
+//     the cloud provider's metadata address (refused) and broadcast and
+//     multicast destinations (refused unless the port is the account's own or
+//     the owner's).
+//   - The chain runs at priority -150: after connection tracking (-200),
+//     before the output NAT (-100), so a destination is judged as the site
+//     sent it, not as a later DNAT rewrote it (fix round, review A-S2).
+//   - The port guard: every SYN-ACK goes through the chain synack_guard. A
+//     socket of a site's account never completes a handshake (its SYN-ACK is
+//     dropped) from a port that is not one of its own recorded ports or one
+//     the owner let that account listen on (owner_listen). The lab
 //     established that the SYN-ACK carries the listener's uid on both
-//     supported systems (facts probe Q1).
-//   - At most ReachMailLimit simultaneous connections per site account to the
-//     mail sign-in ports here (facts probe Q2: the declared counter form).
+//     supported systems (facts probe Q1). A SYN-ACK WITHOUT a socket (a SYN
+//     cookie: the kernel attaches none, so no uid matches) towards this
+//     server's own addresses from a port at or above the unprivileged start
+//     is dropped too: a site cannot pass the guard by forcing cookies on its
+//     own listener (fix round, review A-B1). Ports below that start are
+//     exempt: an account that is not root cannot bind them.
+//   - At most ReachSignInLimit simultaneous connections per site account to
+//     the sign-in ports here (mail and FTP; facts probe Q2: the declared
+//     counter form).
+//   - The table remembers for 24 hours which site account was refused which
+//     port here (reach_seen) and which one's handshake was dropped
+//     (guard_seen): the panel names the site to the administrator. Their
+//     content is the kernel's; nothing depends on it.
 //
 // The base file holds CelikPanel's part only. The server owner's own file
 // ReachOwnerFile (created once, never rewritten) is loaded as a second step,
@@ -49,34 +68,69 @@ const (
 	ReachOwnerDir  = "/etc/celikpanel-reach"
 	ReachOwnerFile = ReachOwnerDir + "/allow.nft"
 	// The table's named objects.
-	ReachSiteSet        = "site_uids"
-	ReachOwnSet         = "own_ports"
-	ReachOwnerAllowSet  = "owner_allow"
-	ReachOwnerAnySet    = "owner_any"
-	ReachServerTCPSet   = "server_tcp"
-	ReachServerUDPSet   = "server_udp"
-	ReachMailSet        = "mail_conns"
-	ReachGuardCounter   = "port_guard_dropped"
-	ReachMailCounter    = "mail_guess_refused"
-	ReachRefusedCounter = "reach_refused"
-	// ReachMailLimit is the most simultaneous mail sign-in connections one
-	// site account may hold to this server.
-	ReachMailLimit = 4
+	ReachSiteSet      = "site_uids"
+	ReachOwnSet       = "own_ports"
+	ReachServerTCPSet = "server_tcp"
+	// ReachDNSv4Set and ReachDNSv6Set: where a site may ask DNS here
+	// (loopback and the resolvers /etc/resolv.conf names; review A-S5 b).
+	ReachDNSv4Set = "dns_v4"
+	ReachDNSv6Set = "dns_v6"
+	// The server owner's sets: declared by the base file, filled only by the
+	// owner's file. owner_allow: an account may REACH a port here;
+	// owner_listen: an account may LISTEN on a port (the guard lets its
+	// handshakes through; review A-S3); owner_any: every site may reach a
+	// port here; owner_metadata: an account may reach the cloud provider's
+	// metadata address.
+	ReachOwnerAllowSet    = "owner_allow"
+	ReachOwnerListenSet   = "owner_listen"
+	ReachOwnerAnySet      = "owner_any"
+	ReachOwnerMetadataSet = "owner_metadata"
+	// The sign-in cap's dynamic set (the name is the first build's).
+	ReachMailSet = "mail_conns"
+	// What the table refused in the last 24 hours (review L-B2 a): the
+	// account and the port it tried here, and the account and the port its
+	// dropped handshake came from. The kernel fills them; nothing depends on
+	// their content.
+	ReachSeenSet      = "reach_seen"
+	ReachGuardSeenSet = "guard_seen"
+	// ReachGuardChain is the port guard's own chain: every SYN-ACK goes
+	// through it (review A-B1).
+	ReachGuardChain = "synack_guard"
+	// Named counters (each declared in the table: facts probe Q2).
+	ReachGuardCounter    = "port_guard_dropped"
+	ReachNoSocketCounter = "synack_nosocket_dropped"
+	ReachMailCounter     = "mail_guess_refused"
+	ReachRefusedCounter  = "reach_refused"
+	// ReachSignInLimit is the most simultaneous sign-in connections (mail and
+	// FTP) one site account may hold to this server.
+	ReachSignInLimit = 4
+	// ReachChainPriority: after conntrack (-200), before the output NAT
+	// (-100): a destination is judged before a DNAT rewrites it.
+	ReachChainPriority = -150
+	// ReachSeenSize and ReachSeenTimeout bound the two "seen" sets.
+	ReachSeenSize    = 4096
+	ReachSeenTimeout = "24h"
+	// The cloud providers' instance metadata addresses: refused to site
+	// accounts unless the owner names the account in owner_metadata.
+	ReachMetadataV4 = "169.254.169.254"
+	ReachMetadataV6 = "fd00:ec2::254"
+	// ReachDefaultUnprivilegedStart is the kernel's default of
+	// net.ipv4.ip_unprivileged_port_start.
+	ReachDefaultUnprivilegedStart = 1024
 )
 
 // ReachServerTCP are the ports of this server's own services every site's
-// account may reach over TCP: FTP 21, DNS 53, the web server 80/443 (a site
-// calls itself by its public name), the mail sign-in ports. The database
-// engines' actual ports are added from the records. Not in it: 25, the
-// panel's ports, the database tools' local server, OpenDKIM, postfwd,
-// Rspamd, Redis, Memcached, rndc, other sites' ports and anything else.
-var ReachServerTCP = []int{21, 53, 80, 110, 143, 443, 465, 587, 993, 995}
+// account may reach over TCP: FTP 21, the web server 80/443 (a site calls
+// itself by its public name), the mail sign-in ports. DNS has its own rules
+// (only to loopback and the resolvers); the database engines' actual ports
+// are added from the records. Not in it: 25, the panel's ports, the database
+// tools' local server, OpenDKIM, postfwd, Rspamd, Redis, Memcached, rndc,
+// other sites' ports and anything else.
+var ReachServerTCP = []int{21, 80, 110, 143, 443, 465, 587, 993, 995}
 
-// ReachServerUDP: DNS only (Ubuntu's local stub 127.0.0.53 included).
-var ReachServerUDP = []int{53}
-
-// ReachMailPorts are the mail sign-in ports the per-account cap counts.
-var ReachMailPorts = []int{110, 143, 465, 587, 993, 995}
+// ReachSignInPorts are the sign-in ports the per-account cap counts: FTP's
+// 21 (review A-S5 c) and the mail sign-in ports.
+var ReachSignInPorts = []int{21, 110, 143, 465, 587, 993, 995}
 
 // ReachSite is one site account: its uid and its programs' recorded ports.
 type ReachSite struct {
@@ -88,6 +142,13 @@ type ReachSite struct {
 type ReachInput struct {
 	Sites         []ReachSite
 	DatabasePorts []int
+	// Resolvers are the name servers /etc/resolv.conf names when rendering:
+	// a site may ask DNS on this server only at loopback and at these.
+	Resolvers []string
+	// UnprivilegedPortStart is net.ipv4.ip_unprivileged_port_start as read
+	// when rendering (UnprivilegedPortKnown); unknown: the kernel's default.
+	UnprivilegedPortStart int
+	UnprivilegedPortKnown bool
 }
 
 // ReachMinUID is the lowest uid a site account has (serviceAppLookupAccount
@@ -130,7 +191,55 @@ func (in ReachInput) Normalized() ReachInput {
 		out.Sites = append(out.Sites, ReachSite{UID: uid, Ports: ports})
 	}
 	out.DatabasePorts = sortedPorts(in.DatabasePorts)
+	out.Resolvers = normalizedResolvers(in.Resolvers)
+	out.UnprivilegedPortStart, out.UnprivilegedPortKnown = in.UnprivilegedStart(), true
 	return out
+}
+
+// UnprivilegedStart is the first port an account that is not root may bind:
+// the value read when rendering, else the kernel's default.
+func (in ReachInput) UnprivilegedStart() int {
+	if !in.UnprivilegedPortKnown || in.UnprivilegedPortStart < 0 || in.UnprivilegedPortStart > 65535 {
+		return ReachDefaultUnprivilegedStart
+	}
+	return in.UnprivilegedPortStart
+}
+
+// normalizedResolvers keeps the resolver addresses a set can hold, sorted,
+// without the loopback ones (they are in the sets already: 127.0.0.0/8 and
+// ::1; an address inside an interval would make nft refuse the file).
+func normalizedResolvers(addrs []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, a := range addrs {
+		ip := net.ParseIP(strings.TrimSpace(a))
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+			continue
+		}
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		s := ip.String()
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// reachDNSElements are the two DNS sets' elements.
+func reachDNSElements(resolvers []string) (v4, v6 []string) {
+	v4, v6 = []string{"127.0.0.0/8"}, []string{"::1"}
+	for _, a := range normalizedResolvers(resolvers) {
+		if strings.Contains(a, ":") {
+			v6 = append(v6, a)
+		} else {
+			v4 = append(v4, a)
+		}
+	}
+	return v4, v6
 }
 
 func sortedPorts(ports []int) []int {
@@ -160,47 +269,92 @@ func ReachServerTCPPorts(databasePorts []int) []int {
 }
 
 // ReachOutputRules are the rules of the table's output chain, in order. The
-// order decides (ReachVerdict in the tests walks exactly these lines).
+// order decides (the verdict model in the tests walks exactly these lines).
+// A packet without a socket (meta skuid matches nothing) passes every rule
+// that names the account; only the guard's last rule judges such a packet.
 func ReachOutputRules() []string {
 	return []string{
+		// The port guard: EVERY SYN-ACK, with a socket or without one (a SYN
+		// cookie), goes through its own chain first (review A-B1).
+		`tcp flags & (syn | ack) == syn | ack jump ` + ReachGuardChain,
 		// Not a site's account (root, the web server, the panel, the
 		// database engines, ...): this table has nothing to say.
 		`meta skuid != @` + ReachSiteSet + ` accept`,
-		// The port guard: a SYN-ACK of a site account's socket from a port
-		// that is not its own nor one the owner allowed it is dropped, so
-		// nothing ever reaches a program that took another's port.
-		`tcp flags & (syn | ack) == syn | ack meta skuid . tcp sport != @` + ReachOwnSet + ` meta skuid . tcp sport != @` + ReachOwnerAllowSet + ` counter name "` + ReachGuardCounter + `" drop`,
+		// The cloud provider's metadata address is not "another server" for
+		// a site (review A-S5 d): refused unless the owner named the account.
+		`ip daddr ` + ReachMetadataV4 + ` meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
+		`ip6 daddr ` + ReachMetadataV6 + ` meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
+		// Broadcast and multicast: refused unless the port is the account's
+		// own or the owner's.
+		`fib daddr type { broadcast, multicast } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
 		// Other servers: untouched.
 		`fib daddr type != local accept`,
-		// Replies and connections already made.
-		`ct state != new accept`,
+		// Replies and connections already made (review A-S4: not the
+		// untracked or invalid ones).
+		`ct state established,related accept`,
+		// A host whose owner turned connection tracking off on loopback:
+		// the replies of a site's own listener (TCP, never a bare SYN, so a
+		// program cannot use its own port as the source of a new connection).
+		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnSet + ` accept`,
+		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnerListenSet + ` accept`,
 		`meta skuid . th dport @` + ReachOwnSet + ` accept`,
 		`meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
+		// The sign-in cap comes before owner_any: an owner's range does not
+		// switch it off by accident (owner_allow for one account does).
+		`meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
 		`th dport @` + ReachOwnerAnySet + ` accept`,
-		`meta l4proto tcp tcp dport { ` + joinInts(ReachMailPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachMailLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
+		`meta l4proto { tcp, udp } th dport 53 ip daddr @` + ReachDNSv4Set + ` accept`,
+		`meta l4proto { tcp, udp } th dport 53 ip6 daddr @` + ReachDNSv6Set + ` accept`,
 		`meta l4proto tcp tcp dport @` + ReachServerTCPSet + ` accept`,
-		`meta l4proto udp udp dport @` + ReachServerUDPSet + ` accept`,
+		// What is refused is remembered (a rule of its own: a full set never
+		// keeps the refusal below from happening).
+		`meta skuid @` + ReachSiteSet + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
 		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachRefusedCounter + `" reject`,
+	}
+}
+
+// ReachGuardRules are the rules of the port guard's chain, in order, for
+// the first port an account that is not root may bind.
+func ReachGuardRules(unprivilegedStart int) []string {
+	return []string{
+		// A socket of an account that is not a site's: not the guard's.
+		`meta skuid != @` + ReachSiteSet + ` return`,
+		`meta skuid . tcp sport @` + ReachOwnSet + ` return`,
+		`meta skuid . tcp sport @` + ReachOwnerListenSet + ` return`,
+		`meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . tcp sport }`,
+		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachGuardCounter + `" drop`,
+		// What is left has no socket (a SYN cookie): towards this server's
+		// own addresses, from a port an unprivileged account can bind, it
+		// is dropped (a local client retries; review A-B1).
+		`tcp sport ` + strconv.Itoa(unprivilegedStart) + `-65535 fib daddr type local counter name "` + ReachNoSocketCounter + `" drop`,
 	}
 }
 
 // ReachRuleset is the text of ReachFile without CelikPanel's header. Loading
 // it is one nft transaction (nft -f is atomic, facts probe Q2e): the table,
-// its sets, counters and chain are declared (an existing one is kept with its
-// elements, counts and the owner's sets), CelikPanel's own sets and the chain
-// are flushed and filled again. So there is no moment without the table or
-// its entries while it is loaded again, and the owner's sets (owner_allow,
-// owner_any) and the mail cap's live entries are never touched by it.
+// its sets, counters and chains are declared (an existing one is kept with
+// its elements, counts and the owner's sets), CelikPanel's own sets and the
+// two chains are flushed and filled again. So there is no moment without the
+// table or its entries while it is loaded again, and the owner's sets
+// (owner_allow, owner_listen, owner_any, owner_metadata), the sign-in cap's
+// live entries and the two "seen" sets are never touched by it.
 func ReachRuleset(in ReachInput) string {
 	in = in.Normalized()
 	t := "inet " + ReachTable
+	pairSet := func(name string) string {
+		return "\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t}\n"
+	}
+	seenSet := func(name string) string {
+		return "\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\tsize " + strconv.Itoa(ReachSeenSize) + "\n\t\tflags dynamic,timeout\n\t\ttimeout " + ReachSeenTimeout + "\n\t}\n"
+	}
 	var b strings.Builder
 	b.WriteString(`# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
-# A site's account (its uid) may reach at this server's own addresses only DNS (53), the web
-# server (80, 443), the database engines, the mail sign-in ports (110, 143, 465, 587, 993, 995;
-# at most ` + strconv.Itoa(ReachMailLimit) + ` at a time), FTP (21), its own programs' ports and what you allow in
-# ` + ReachOwnerFile + `. A program of a site never completes a connection on a port that is
-# not its own. Other servers are not affected by this table.
+# A site's account (its uid) may reach at this server's own addresses only DNS (53, at loopback
+# and at the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
+# the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most ` + strconv.Itoa(ReachSignInLimit) + ` at a time), its
+# own programs' ports and what you allow in ` + ReachOwnerFile + `. A program of a site never
+# completes a TCP connection on a port that is not its own. Other servers are not affected by
+# this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
 # belong in ` + ReachOwnerFile + `, which CelikPanel never rewrites.
 # Loaded at boot by ` + ReachUnit + `. It works without CelikPanel.
@@ -209,54 +363,70 @@ func ReachRuleset(in ReachInput) string {
 # Remove it: systemctl disable ` + ReachUnit + ` && nft delete table ` + t + `
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
-# veritabanlari, posta girisi, FTP, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+# veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
 table ` + t + ` {
 	set ` + ReachSiteSet + ` {
 		typeof meta skuid
 	}
-	set ` + ReachOwnSet + ` {
-		typeof meta skuid . th dport
-	}
-	set ` + ReachOwnerAllowSet + ` {
-		typeof meta skuid . th dport
-	}
-	set ` + ReachOwnerAnySet + ` {
+`)
+	b.WriteString(pairSet(ReachOwnSet))
+	b.WriteString(pairSet(ReachOwnerAllowSet))
+	b.WriteString(pairSet(ReachOwnerListenSet))
+	b.WriteString(`	set ` + ReachOwnerAnySet + ` {
 		type inet_service
 		flags interval
+	}
+	set ` + ReachOwnerMetadataSet + ` {
+		typeof meta skuid
 	}
 	set ` + ReachServerTCPSet + ` {
 		type inet_service
 	}
-	set ` + ReachServerUDPSet + ` {
-		type inet_service
+	set ` + ReachDNSv4Set + ` {
+		type ipv4_addr
+		flags interval
+	}
+	set ` + ReachDNSv6Set + ` {
+		type ipv6_addr
+		flags interval
 	}
 	set ` + ReachMailSet + ` {
 		typeof meta skuid
 		flags dynamic
 	}
-	counter ` + ReachGuardCounter + ` {
+`)
+	b.WriteString(seenSet(ReachSeenSet))
+	b.WriteString(seenSet(ReachGuardSeenSet))
+	for _, counter := range []string{ReachGuardCounter, ReachNoSocketCounter, ReachMailCounter, ReachRefusedCounter} {
+		b.WriteString("\tcounter " + counter + " {\n\t}\n")
 	}
-	counter ` + ReachMailCounter + ` {
+	b.WriteString(`	chain output {
+		type filter hook output priority ` + strconv.Itoa(ReachChainPriority) + `; policy accept;
 	}
-	counter ` + ReachRefusedCounter + ` {
-	}
-	chain output {
-		type filter hook output priority filter; policy accept;
+	chain ` + ReachGuardChain + ` {
 	}
 }
 flush chain ` + t + ` output
+flush chain ` + t + ` ` + ReachGuardChain + `
 flush set ` + t + ` ` + ReachSiteSet + `
 flush set ` + t + ` ` + ReachOwnSet + `
 flush set ` + t + ` ` + ReachServerTCPSet + `
-flush set ` + t + ` ` + ReachServerUDPSet + `
+flush set ` + t + ` ` + ReachDNSv4Set + `
+flush set ` + t + ` ` + ReachDNSv6Set + `
 `)
 	b.WriteString(ReachElementLines(in))
+	v4, v6 := reachDNSElements(in.Resolvers)
 	b.WriteString(`add element ` + t + ` ` + ReachServerTCPSet + ` { ` + joinInts(ReachServerTCPPorts(in.DatabasePorts)) + ` }
-add element ` + t + ` ` + ReachServerUDPSet + ` { ` + joinInts(ReachServerUDP) + ` }
+add element ` + t + ` ` + ReachDNSv4Set + ` { ` + strings.Join(v4, ", ") + ` }
+add element ` + t + ` ` + ReachDNSv6Set + ` { ` + strings.Join(v6, ", ") + ` }
 table ` + t + ` {
 	chain output {
 `)
 	for _, rule := range ReachOutputRules() {
+		b.WriteString("\t\t" + rule + "\n")
+	}
+	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")
+	for _, rule := range ReachGuardRules(in.UnprivilegedStart()) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n}\n")
@@ -292,7 +462,9 @@ func ReachElementLines(in ReachInput) string {
 // file as a step of its own whose failure is ignored (the "-" prefix), so a
 // broken owner's file never leaves the server without the base table; the
 // journal keeps nft's words. Ordered like the distribution's
-// nftables.service: before the network is up.
+// nftables.service: before the network is up; and after that service
+// (ordering only, never a requirement: review L-M7), so its "flush ruleset"
+// at boot never empties this table after it was loaded.
 func ReachUnitText() string {
 	return `# CelikPanel: loads what websites may reach on this server (docs/SITE-SANDBOX.md, "The reach table").
 # It works without CelikPanel. Removing it: systemctl disable ` + ReachUnit + `
@@ -301,6 +473,7 @@ func ReachUnitText() string {
 Description=CelikPanel: what websites may reach on this server
 DefaultDependencies=no
 Wants=network-pre.target
+After=nftables.service
 Before=network-pre.target shutdown.target
 Conflicts=shutdown.target
 ConditionPathExists=` + ReachFile + `
@@ -326,21 +499,41 @@ func ReachOwnerTemplate() string {
 # If this file has a mistake, CelikPanel's table stays loaded without your additions, and
 # the panel's Problems list names this file with nft's message.
 #
-# The two flush lines make this file the whole list: after the command above, an entry you
+# The flush lines make this file the whole list: after the command above, an entry you
 # deleted here is gone.
 flush set ` + t + ` ` + ReachOwnerAllowSet + `
+flush set ` + t + ` ` + ReachOwnerListenSet + `
 flush set ` + t + ` ` + ReachOwnerAnySet + `
+flush set ` + t + ` ` + ReachOwnerMetadataSet + `
+#
+# A port here means TCP and UDP alike. Entries for one website name its account's number (uid);
+# if that website is deleted and a new account later gets the same number, the entry applies
+# to the new website: remove an entry when you delete its website.
 #
 # Example: every website on this server may reach a service of your own on port 9200:
 # add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
 #
 # Example: only the website whose account has uid 1012 (getent passwd 1012 shows which) may
-# reach port 9200 here, or listen on it for others (one port per entry, no ranges):
+# reach port 9200 here (one port per entry, no ranges):
 # add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
 #
-# Sizin eklemeleriniz: CelikPanel bu dosyayi bir kez yazdi, bir daha degistirmez.
+# Example: a program of that website may answer others on port 9300 (a port CelikPanel did not
+# give it):
+# add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
+#
+# Example: that website may reach the cloud provider's metadata address (169.254.169.254):
+# add element ` + t + ` ` + ReachOwnerMetadataSet + ` { 1012 }
+#
+# A website may hold at most ` + strconv.Itoa(ReachSignInLimit) + ` connections at a time to this server's sign-in ports (FTP 21,
+# mail 110, 143, 465, 587, 993, 995); an owner_any entry does not lift that. To lift it for
+# one website, give its account the port in owner_allow (example: { 1012 . 993 }).
+#
+# Sizin eklemeleriniz: CelikPanel bu dosyayi bir kez yazdi, bir daha degistirmez. Port TCP ve
+# UDP icin gecerlidir. Bir site silinip ayni uid baska bir hesaba verilirse kayit yeni siteye
+# gecer: siteyi silince kaydini da silin.
 # Ornek (tum siteler 9200'e): add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
 # Ornek (yalniz uid 1012): add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
+# Ornek (uid 1012 9300'de yanit verebilir): add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
 `
 }
 

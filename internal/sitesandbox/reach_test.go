@@ -1,6 +1,7 @@
 package sitesandbox
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,11 +12,15 @@ import (
 
 // reachFixture is a server with two sites: uid 1012 (a Node.js site on
 // 3001) and uid 1013 (a service app with its second port, 21000 and 21001),
-// MariaDB on 3306 and two PostgreSQL clusters (5432, 5433).
+// MariaDB on 3306 and two PostgreSQL clusters (5432, 5433). Its
+// /etc/resolv.conf names Ubuntu's stub (loopback), the server's own public
+// address 192.0.2.10 and another server; ip_unprivileged_port_start 1024.
 func reachFixture() ReachInput {
 	return ReachInput{
-		Sites:         []ReachSite{{UID: 1013, Ports: []int{21001, 21000, 21000}}, {UID: 1012, Ports: []int{3001}}, {UID: 999, Ports: []int{4000}}},
-		DatabasePorts: []int{5433, 3306, 5432, 3306},
+		Sites:                 []ReachSite{{UID: 1013, Ports: []int{21001, 21000, 21000}}, {UID: 1012, Ports: []int{3001}}, {UID: 999, Ports: []int{4000}}},
+		DatabasePorts:         []int{5433, 3306, 5432, 3306},
+		Resolvers:             []string{"127.0.0.53", "192.0.2.10", "203.0.113.53", "::1", "fe80::1%eth0", "not an address"},
+		UnprivilegedPortStart: 1024, UnprivilegedPortKnown: true,
 	}
 }
 
@@ -39,7 +44,7 @@ func TestReachRulesetPinned(t *testing.T) {
 // for the FTP passive range in the guard, and the reject forms it loaded.
 func TestReachRulesetLabCorrections(t *testing.T) {
 	text := ReachRuleset(reachFixture())
-	for _, counter := range []string{ReachGuardCounter, ReachMailCounter, ReachRefusedCounter} {
+	for _, counter := range []string{ReachGuardCounter, ReachNoSocketCounter, ReachMailCounter, ReachRefusedCounter} {
 		if !strings.Contains(text, "\tcounter "+counter+" {\n\t}\n") {
 			t.Fatalf("counter %s is not declared in the table", counter)
 		}
@@ -52,19 +57,30 @@ func TestReachRulesetLabCorrections(t *testing.T) {
 	if strings.Contains(text, "40000") || strings.Contains(text, "40049") {
 		t.Fatal("the FTP passive range must not be excepted: vsftpd's passive listener is not the site's uid (facts probe Q6)")
 	}
-	for _, refused := range []string{"6379", "11211", "8306", "8891", "10040", "11334", "1923", "1924", " 25,", "{ 25", "953"} {
+	for _, refused := range []string{"6379", "11211", "8306", "8891", "10040", "11334", "1923", "1924", " 25,", "{ 25", "953", " 53,"} {
 		if strings.Contains(serverTCPLine(text), refused) {
 			t.Fatalf("server_tcp holds %q", refused)
 		}
 	}
-	// The owner's sets are declared but never flushed nor filled by the base file.
-	for _, set := range []string{ReachOwnerAllowSet, ReachOwnerAnySet, ReachMailSet} {
+	// The owner's sets, the sign-in cap's and the two "seen" sets are
+	// declared but never flushed nor filled by the base file.
+	for _, set := range []string{ReachOwnerAllowSet, ReachOwnerListenSet, ReachOwnerAnySet, ReachOwnerMetadataSet, ReachMailSet, ReachSeenSet, ReachGuardSeenSet} {
+		if !strings.Contains(text, "\tset "+set+" {\n") {
+			t.Fatalf("the base file does not declare %s", set)
+		}
 		if strings.Contains(text, "flush set inet "+ReachTable+" "+set+"\n") || strings.Contains(text, "add element inet "+ReachTable+" "+set) {
 			t.Fatalf("the base file flushes or fills %s", set)
 		}
 	}
 	if strings.Contains(text, "include") {
 		t.Fatal("the owner's file is loaded as a second step, never included by the base file")
+	}
+	// The refusal is never in the same rule as the set update (a full set
+	// breaks the rule it is in).
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "update @") && (strings.Contains(line, " drop") || strings.Contains(line, " reject")) {
+			t.Fatalf("a refusal depends on a set update: %s", line)
+		}
 	}
 }
 
@@ -82,8 +98,26 @@ func TestReachRulesetEmpty(t *testing.T) {
 	if strings.Contains(text, "add element inet "+ReachTable+" "+ReachSiteSet) || strings.Contains(text, "add element inet "+ReachTable+" "+ReachOwnSet) {
 		t.Fatalf("an empty server renders element lines nft refuses:\n%s", text)
 	}
-	if !strings.Contains(text, "add element inet celikpanel_reach server_tcp { 21, 53, 80, 110, 143, 443, 465, 587, 993, 995 }\n") {
+	if !strings.Contains(text, "add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995 }\n") {
 		t.Fatalf("server list without database ports:\n%s", serverTCPLine(text))
+	}
+	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.0/8 }\n") || !strings.Contains(text, "add element inet celikpanel_reach dns_v6 { ::1 }\n") {
+		t.Fatalf("DNS sets without resolvers:\n%s", text)
+	}
+	// The unprivileged start not read: the kernel's default.
+	if !strings.Contains(text, "tcp sport 1024-65535 fib daddr type local") {
+		t.Fatalf("the default unprivileged start:\n%s", text)
+	}
+}
+
+// TestReachUnprivilegedStartFollowsTheHost: an owner who lowered
+// net.ipv4.ip_unprivileged_port_start moves the guard's exemption with it.
+func TestReachUnprivilegedStartFollowsTheHost(t *testing.T) {
+	for start, want := range map[int]string{0: "tcp sport 0-65535 ", 80: "tcp sport 80-65535 ", 1024: "tcp sport 1024-65535 "} {
+		text := ReachRuleset(ReachInput{UnprivilegedPortStart: start, UnprivilegedPortKnown: true})
+		if !strings.Contains(text, want) {
+			t.Errorf("start %d: %s", start, text)
+		}
 	}
 }
 
@@ -98,47 +132,95 @@ func TestReachElementLines(t *testing.T) {
 	}
 }
 
+// --- The verdict model -----------------------------------------------------
+
 // reachPacket is one packet in the output hook.
 type reachPacket struct {
-	socket   bool // the packet has a socket (meta skuid matches)
-	uid      int
-	tcp      bool
-	synAck   bool
-	sport    int
-	dport    int
-	local    bool // fib daddr type local
-	ctNew    bool
-	mailOpen int // connections this uid holds to the mail ports now
+	socket bool // the packet has a socket (meta skuid matches); false: a SYN cookie, a kernel packet
+	uid    int
+	proto  string // "tcp", "udp" or "icmp"
+	synAck bool   // SYN and ACK set
+	syn    bool   // a bare SYN (a new connection)
+	sport  int
+	dport  int
+	daddr  string // the destination as the site sent it
+	// natDaddr is the destination after the output NAT (a DNAT of a
+	// published container port, an owner's redirect); "" = unchanged.
+	natDaddr string
+	ct       string // conntrack state: new, established, related, invalid, untracked
+	signIn   int    // connections this uid holds to the sign-in ports now
+}
+
+// reachLocal are this fixture server's own addresses (fib daddr type local).
+var reachLocal = []string{"127.0.0.0/8", "::1/128", "192.0.2.10/32", "192.0.2.11/32", "2001:db8::10/128"}
+
+// reachAddrType is what "fib daddr type" answers for an address.
+func reachAddrType(addr string) string {
+	ip := net.ParseIP(addr)
+	for _, cidr := range reachLocal {
+		if _, n, _ := net.ParseCIDR(cidr); n.Contains(ip) {
+			return "local"
+		}
+	}
+	switch {
+	case ip.IsMulticast():
+		return "multicast"
+	case addr == "255.255.255.255" || addr == "192.0.2.255":
+		return "broadcast"
+	}
+	return "unicast"
 }
 
 type reachSets struct {
-	sites      map[int]bool
-	own        map[[2]int]bool
-	ownerAllow map[[2]int]bool
-	ownerAny   map[int]bool
-	serverTCP  map[int]bool
-	serverUDP  map[int]bool
+	sites, ownerMetadata         map[int]bool
+	own, ownerAllow, ownerListen map[[2]int]bool
+	ownerAny, serverTCP          map[int]bool
+	dnsV4, dnsV6                 []string
+	reachSeen, guardSeen         map[[2]int]bool
 }
 
-var reachElementLine = regexp.MustCompile(`^add element inet celikpanel_reach ([a-z_]+) \{ (.*) \}$`)
+type reachRules struct {
+	priority int
+	output   []string
+	guard    []string
+}
 
-// reachRendered reads the chain's rules and the sets' elements back from
-// the rendered text: the verdicts below are derived from it, not from the
-// Go lists that made it.
-func reachRendered(t *testing.T, text string) ([]string, reachSets) {
+var reachElementLine = regexp.MustCompile(`^add element inet celikpanel_reach ([a-z_0-9]+) \{ (.*) \}$`)
+
+// reachRendered reads the chains' rules, the output chain's priority and the
+// sets' elements back from the rendered text: the verdicts below are derived
+// from it, not from the Go lists that made it.
+func reachRendered(t *testing.T, text string) (reachRules, reachSets) {
 	t.Helper()
-	sets := reachSets{sites: map[int]bool{}, own: map[[2]int]bool{}, ownerAllow: map[[2]int]bool{}, ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, serverUDP: map[int]bool{}}
-	var rules []string
-	parts := strings.Split(text, "\tchain output {\n")
-	if len(parts) != 3 {
-		t.Fatalf("expected the declaration and the rules of one output chain, got %d parts", len(parts))
+	sets := reachSets{sites: map[int]bool{}, ownerMetadata: map[int]bool{}, own: map[[2]int]bool{}, ownerAllow: map[[2]int]bool{}, ownerListen: map[[2]int]bool{},
+		ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, reachSeen: map[[2]int]bool{}, guardSeen: map[[2]int]bool{}}
+	var rules reachRules
+	m := regexp.MustCompile(`type filter hook output priority (-?[0-9]+); policy accept;`).FindStringSubmatch(text)
+	if m == nil {
+		t.Fatal("the output chain's declaration is not found")
 	}
-	for _, line := range strings.Split(parts[2], "\n") {
+	rules.priority, _ = strconv.Atoi(m[1])
+	// The rules are in the second "table" block (after the header, the
+	// declarations and the element lines).
+	blocks := strings.Split(text, "\ntable inet "+ReachTable+" {\n")
+	if len(blocks) != 3 {
+		t.Fatalf("expected the declarations and one block of rules, got %d blocks", len(blocks))
+	}
+	var current *[]string
+	for _, line := range strings.Split(blocks[2], "\n") {
 		line = strings.TrimSpace(line)
-		if line == "}" || line == "" {
-			continue
+		switch {
+		case line == "chain output {":
+			current = &rules.output
+		case line == "chain "+ReachGuardChain+" {":
+			current = &rules.guard
+		case line == "}" || line == "":
+		default:
+			if current == nil {
+				t.Fatalf("a rule outside a chain: %s", line)
+			}
+			*current = append(*current, line)
 		}
-		rules = append(rules, line)
 	}
 	for _, line := range strings.Split(text, "\n") {
 		m := reachElementLine.FindStringSubmatch(line)
@@ -154,52 +236,146 @@ func reachRendered(t *testing.T, text string) ([]string, reachSets) {
 				}
 				continue
 			}
+			switch m[1] {
+			case ReachDNSv4Set:
+				sets.dnsV4 = append(sets.dnsV4, el)
+				continue
+			case ReachDNSv6Set:
+				sets.dnsV6 = append(sets.dnsV6, el)
+				continue
+			}
 			n, _ := strconv.Atoi(el)
 			switch m[1] {
 			case ReachSiteSet:
 				sets.sites[n] = true
 			case ReachServerTCPSet:
 				sets.serverTCP[n] = true
-			case ReachServerUDPSet:
-				sets.serverUDP[n] = true
 			}
 		}
 	}
 	return rules, sets
 }
 
+func inAddrSet(elements []string, addr string) bool {
+	ip := net.ParseIP(addr)
+	for _, el := range elements {
+		if !strings.Contains(el, "/") {
+			if net.ParseIP(el).Equal(ip) {
+				return true
+			}
+			continue
+		}
+		if _, n, err := net.ParseCIDR(el); err == nil && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib daddr type local counter name "synack_nosocket_dropped" drop$`)
+
 // reachVerdict walks the rendered rules in order: "accept", "drop",
 // "reject" or "policy" (the chain's policy accept). A rule this walker does
-// not know fails the test, so a new rule must be given its meaning here.
-func reachVerdict(t *testing.T, rules []string, sets reachSets, p reachPacket) string {
+// not know fails the test, so a new rule must be given its meaning here. A
+// match that needs the socket (meta skuid) fails without one, as in the
+// kernel; "th" matches TCP and UDP only.
+func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket) string {
 	t.Helper()
-	mailPorts := map[int]bool{110: true, 143: true, 465: true, 587: true, 993: true, 995: true}
-	for _, rule := range rules {
+	signIn := map[int]bool{}
+	for _, port := range ReachSignInPorts {
+		signIn[port] = true
+	}
+	// The destination as the chain sees it: before the output NAT (-100)
+	// it is what the site sent; after it, what the NAT made of it.
+	daddr := p.daddr
+	if rules.priority >= -100 && p.natDaddr != "" {
+		daddr = p.natDaddr
+	}
+	dtype := reachAddrType(daddr)
+	isTCP, isUDP := p.proto == "tcp", p.proto == "udp"
+	th := isTCP || isUDP
+	sk := p.socket
+	v4 := net.ParseIP(daddr).To4() != nil
+	notBareSyn := isTCP && !p.syn
+	// guard walks the port guard's chain: "" when it returns.
+	guard := func() string {
+		for _, rule := range rules.guard {
+			var match bool
+			var verdict string
+			switch {
+			case rule == `meta skuid != @site_uids return`:
+				match, verdict = sk && !sets.sites[p.uid], ""
+			case rule == `meta skuid . tcp sport @own_ports return`:
+				match, verdict = sk && isTCP && sets.own[[2]int{p.uid, p.sport}], ""
+			case rule == `meta skuid . tcp sport @owner_listen return`:
+				match, verdict = sk && isTCP && sets.ownerListen[[2]int{p.uid, p.sport}], ""
+			case rule == `meta skuid @site_uids update @guard_seen { meta skuid . tcp sport }`:
+				if sk && sets.sites[p.uid] && isTCP {
+					sets.guardSeen[[2]int{p.uid, p.sport}] = true
+				}
+				continue
+			case rule == `meta skuid @site_uids counter name "port_guard_dropped" drop`:
+				match, verdict = sk && sets.sites[p.uid], "drop"
+			case reachGuardStartRule.MatchString(rule):
+				start, _ := strconv.Atoi(reachGuardStartRule.FindStringSubmatch(rule)[1])
+				match, verdict = isTCP && p.sport >= start && dtype == "local", "drop"
+			default:
+				t.Fatalf("a guard rule the verdict walker does not know: %s", rule)
+			}
+			if match {
+				return verdict
+			}
+		}
+		return ""
+	}
+	for _, rule := range rules.output {
 		var match bool
 		var verdict string
 		switch rule {
+		case `tcp flags & (syn | ack) == syn | ack jump synack_guard`:
+			if isTCP && p.synAck {
+				if v := guard(); v != "" {
+					return v
+				}
+			}
+			continue
 		case `meta skuid != @site_uids accept`:
-			match, verdict = p.socket && !sets.sites[p.uid], "accept"
-		case `tcp flags & (syn | ack) == syn | ack meta skuid . tcp sport != @own_ports meta skuid . tcp sport != @owner_allow counter name "port_guard_dropped" drop`:
-			match, verdict = p.tcp && p.synAck && p.socket && !sets.own[[2]int{p.uid, p.sport}] && !sets.ownerAllow[[2]int{p.uid, p.sport}], "drop"
+			match, verdict = sk && !sets.sites[p.uid], "accept"
+		case `ip daddr 169.254.169.254 meta skuid != @owner_metadata reject`:
+			match, verdict = daddr == "169.254.169.254" && sk && !sets.ownerMetadata[p.uid], "reject"
+		case `ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject`:
+			match, verdict = net.ParseIP(daddr).Equal(net.ParseIP("fd00:ec2::254")) && sk && !sets.ownerMetadata[p.uid], "reject"
+		case `fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject`:
+			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && th && !sets.own[[2]int{p.uid, p.dport}] && !sets.ownerAllow[[2]int{p.uid, p.dport}] && !sets.ownerAny[p.dport], "reject"
 		case `fib daddr type != local accept`:
-			match, verdict = !p.local, "accept"
-		case `ct state != new accept`:
-			match, verdict = !p.ctNew, "accept"
+			match, verdict = dtype != "local", "accept"
+		case `ct state established,related accept`:
+			match, verdict = p.ct == "established" || p.ct == "related", "accept"
+		case `tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept`:
+			match, verdict = notBareSyn && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
+		case `tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept`:
+			match, verdict = notBareSyn && sk && sets.ownerListen[[2]int{p.uid, p.sport}], "accept"
 		case `meta skuid . th dport @own_ports accept`:
-			match, verdict = p.socket && sets.own[[2]int{p.uid, p.dport}], "accept"
+			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
 		case `meta skuid . th dport @owner_allow accept`:
-			match, verdict = p.socket && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
+			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
+		case `meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
+			match, verdict = isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
 		case `th dport @owner_any accept`:
-			match, verdict = sets.ownerAny[p.dport], "accept"
-		case `meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
-			match, verdict = p.tcp && mailPorts[p.dport] && p.socket && p.mailOpen >= 4, "reject"
+			match, verdict = th && sets.ownerAny[p.dport], "accept"
+		case `meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept`:
+			match, verdict = th && p.dport == 53 && v4 && inAddrSet(sets.dnsV4, daddr), "accept"
+		case `meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept`:
+			match, verdict = th && p.dport == 53 && !v4 && inAddrSet(sets.dnsV6, daddr), "accept"
 		case `meta l4proto tcp tcp dport @server_tcp accept`:
-			match, verdict = p.tcp && sets.serverTCP[p.dport], "accept"
-		case `meta l4proto udp udp dport @server_udp accept`:
-			match, verdict = !p.tcp && sets.serverUDP[p.dport], "accept"
+			match, verdict = isTCP && sets.serverTCP[p.dport], "accept"
+		case `meta skuid @site_uids update @reach_seen { meta skuid . th dport }`:
+			if sk && sets.sites[p.uid] && th {
+				sets.reachSeen[[2]int{p.uid, p.dport}] = true
+			}
+			continue
 		case `meta skuid @site_uids counter name "reach_refused" reject`:
-			match, verdict = p.socket && sets.sites[p.uid], "reject"
+			match, verdict = sk && sets.sites[p.uid], "reject"
 		default:
 			t.Fatalf("a rule the verdict walker does not know: %s", rule)
 		}
@@ -210,59 +386,117 @@ func reachVerdict(t *testing.T, rules []string, sets reachSets, p reachPacket) s
 	return "policy"
 }
 
+const (
+	reachSite    = 1012 // a Node.js site on 3001
+	reachOther   = 1013 // a service app on 21000 and 21001
+	reachNotSite = 33   // www-data
+)
+
+func reachModel(t *testing.T) (reachRules, reachSets) {
+	rules, sets := reachRendered(t, ReachRuleset(reachFixture()))
+	// The owner's file, as loaded.
+	sets.ownerAllow[[2]int{reachSite, 9200}] = true
+	sets.ownerAllow[[2]int{reachSite, 993}] = true
+	sets.ownerListen[[2]int{reachSite, 9400}] = true
+	sets.ownerAny[9300] = true
+	sets.ownerAny[110] = true
+	sets.ownerMetadata[reachOther] = true
+	return rules, sets
+}
+
+// conn is the first packet of a new connection from a site's socket.
+func conn(uid int, proto string, daddr string, dport int) reachPacket {
+	return reachPacket{socket: true, uid: uid, proto: proto, syn: proto == "tcp", sport: 40000 + dport%1000, dport: dport, daddr: daddr, ct: "new"}
+}
+
 // TestReachVerdicts: (uid in/out of the set × destination local/remote ×
 // port class × own/other/owner-allowed × TCP/UDP) → accept or refuse, from
 // the rendered rules' order.
 func TestReachVerdicts(t *testing.T) {
-	rules, sets := reachRendered(t, ReachRuleset(reachFixture()))
-	sets.ownerAllow[[2]int{1012, 9200}] = true
-	sets.ownerAny[9300] = true
-	const site, other, outside = 1012, 1013, 33 // 33: www-data, not a site
-	conn := func(uid, dport int, local, tcp bool) reachPacket {
-		return reachPacket{socket: true, uid: uid, tcp: tcp, sport: 40000 + dport%1000, dport: dport, local: local, ctNew: true}
-	}
+	rules, sets := reachModel(t)
+	const lo, lo6, pub, pub2, far = "127.0.0.1", "::1", "192.0.2.10", "192.0.2.11", "198.51.100.7"
 	cases := []struct {
 		name string
 		p    reachPacket
 		want string
 	}{
-		{"site to its own port", conn(site, 3001, true, true), "accept"},
-		{"site to another site's port", conn(site, 21000, true, true), "reject"},
-		{"other site to its own second port", conn(other, 21001, true, true), "accept"},
-		{"site to the web server", conn(site, 443, true, true), "accept"},
-		{"site to port 80", conn(site, 80, true, true), "accept"},
-		{"site to DNS over UDP", conn(site, 53, true, false), "accept"},
-		{"site to DNS over TCP", conn(site, 53, true, true), "accept"},
-		{"site to MariaDB", conn(site, 3306, true, true), "accept"},
-		{"site to the second PostgreSQL cluster", conn(site, 5433, true, true), "accept"},
-		{"site to FTP 21", conn(site, 21, true, true), "accept"},
-		{"site to submission 587", conn(site, 587, true, true), "accept"},
-		{"site to IMAPS 993", conn(site, 993, true, true), "accept"},
-		{"site to port 25 here", conn(site, 25, true, true), "reject"},
-		{"site to Redis", conn(site, 6379, true, true), "reject"},
-		{"site to Memcached", conn(site, 11211, true, true), "reject"},
-		{"site to Memcached over UDP", conn(site, 11211, true, false), "reject"},
-		{"site to the panel", conn(site, 1923, true, true), "reject"},
-		{"site to the tools' door", conn(site, 1924, true, true), "reject"},
-		{"site to the tools' local server", conn(site, 8306, true, true), "reject"},
-		{"site to OpenDKIM", conn(site, 8891, true, true), "reject"},
-		{"site to postfwd", conn(site, 10040, true, true), "reject"},
-		{"site to the spam filter's console", conn(site, 11334, true, true), "reject"},
-		{"site to rndc", conn(site, 953, true, true), "reject"},
-		{"site to UDP 53 is the only UDP", conn(site, 123, true, false), "reject"},
-		{"site to its owner-allowed port", conn(site, 9200, true, true), "accept"},
-		{"other site to that owner-allowed port", conn(other, 9200, true, true), "reject"},
-		{"any site to an owner_any port", conn(other, 9300, true, true), "accept"},
-		{"site to Redis on another server", conn(site, 6379, false, true), "accept"},
-		{"site to port 25 on another server (this table)", conn(site, 25, false, true), "accept"},
-		{"site to UDP elsewhere", conn(site, 123, false, false), "accept"},
-		{"a reply in an existing connection here", reachPacket{socket: true, uid: site, tcp: true, sport: 50000, dport: 8306, local: true}, "accept"},
-		{"not a site: www-data to a site's port", conn(outside, 3001, true, true), "accept"},
-		{"not a site: root to Redis", conn(0, 6379, true, true), "accept"},
-		{"no socket (a kernel packet)", reachPacket{tcp: true, dport: 6379, local: true, ctNew: true}, "policy"},
-		{"fifth mail connection of one site", reachPacket{socket: true, uid: site, tcp: true, sport: 41000, dport: 587, local: true, ctNew: true, mailOpen: 4}, "reject"},
-		{"fourth mail connection", reachPacket{socket: true, uid: site, tcp: true, sport: 41000, dport: 993, local: true, ctNew: true, mailOpen: 3}, "accept"},
-		{"another site's first mail connection meanwhile", reachPacket{socket: true, uid: other, tcp: true, sport: 41000, dport: 587, local: true, ctNew: true}, "accept"},
+		{"site to its own port", conn(reachSite, "tcp", lo, 3001), "accept"},
+		{"site to its own port over UDP (th: TCP and UDP)", conn(reachSite, "udp", lo, 3001), "accept"},
+		{"site to another site's port", conn(reachSite, "tcp", lo, 21000), "reject"},
+		{"other site to its own second port", conn(reachOther, "tcp", pub, 21001), "accept"},
+		{"site to the web server", conn(reachSite, "tcp", pub, 443), "accept"},
+		{"site to port 80 over ::1", conn(reachSite, "tcp", lo6, 80), "accept"},
+		{"site to DNS over UDP at loopback", conn(reachSite, "udp", lo, 53), "accept"},
+		{"site to Ubuntu's stub 127.0.0.53", conn(reachSite, "udp", "127.0.0.53", 53), "accept"},
+		{"site to DNS over TCP at ::1", conn(reachSite, "tcp", lo6, 53), "accept"},
+		{"site to DNS at the resolver resolv.conf names", conn(reachSite, "tcp", pub, 53), "accept"},
+		{"site to DNS at the server's other public address (zone transfer)", conn(reachSite, "tcp", pub2, 53), "reject"},
+		{"site to DNS over UDP at the other public address", conn(reachSite, "udp", pub2, 53), "reject"},
+		{"site to its IPv6 public address's DNS (not a resolver)", conn(reachSite, "tcp", "2001:db8::10", 53), "reject"},
+		{"site to MariaDB", conn(reachSite, "tcp", lo, 3306), "accept"},
+		{"site to the second PostgreSQL cluster", conn(reachSite, "tcp", lo, 5433), "accept"},
+		{"site to FTP 21", conn(reachSite, "tcp", lo, 21), "accept"},
+		{"site to submission 587", conn(reachSite, "tcp", pub, 587), "accept"},
+		{"site to IMAPS 993", conn(reachSite, "tcp", lo, 993), "accept"},
+		{"site to port 25 here", conn(reachSite, "tcp", lo, 25), "reject"},
+		{"site to Redis", conn(reachSite, "tcp", lo, 6379), "reject"},
+		{"site to Memcached", conn(reachSite, "tcp", lo6, 11211), "reject"},
+		{"site to Memcached over UDP", conn(reachSite, "udp", lo, 11211), "reject"},
+		{"site to the panel", conn(reachSite, "tcp", lo, 1923), "reject"},
+		{"site to the tools' door", conn(reachSite, "tcp", pub, 1924), "reject"},
+		{"site to the tools' local server", conn(reachSite, "tcp", lo, 8306), "reject"},
+		{"site to OpenDKIM", conn(reachSite, "tcp", lo, 8891), "reject"},
+		{"site to postfwd", conn(reachSite, "tcp", lo, 10040), "reject"},
+		{"site to the spam filter's console", conn(reachSite, "tcp", lo, 11334), "reject"},
+		{"site to rndc", conn(reachSite, "tcp", lo, 953), "reject"},
+		{"site to NTP here over UDP", conn(reachSite, "udp", lo, 123), "reject"},
+		{"a ping here", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "new"}, "reject"},
+		{"site to its owner-allowed port", conn(reachSite, "tcp", lo, 9200), "accept"},
+		{"site to its owner-allowed port over UDP", conn(reachSite, "udp", lo, 9200), "accept"},
+		{"other site to that owner-allowed port", conn(reachOther, "tcp", lo, 9200), "reject"},
+		{"owner_listen does not let the account reach the port", conn(reachSite, "tcp", lo, 9400), "reject"},
+		{"any site to an owner_any port", conn(reachOther, "tcp", lo, 9300), "accept"},
+		{"any site to an owner_any port over UDP", conn(reachOther, "udp", lo, 9300), "accept"},
+		{"site to Redis on another server", conn(reachSite, "tcp", far, 6379), "accept"},
+		{"site to port 25 on another server (this table)", conn(reachSite, "tcp", far, 25), "accept"},
+		{"site to UDP elsewhere", conn(reachSite, "udp", far, 123), "accept"},
+		// The cloud metadata address (review A-S5 d).
+		{"site to the metadata address", conn(reachSite, "tcp", "169.254.169.254", 80), "reject"},
+		{"site to the IPv6 metadata address", conn(reachSite, "tcp", "fd00:ec2::254", 80), "reject"},
+		{"the owner named the other site for metadata", conn(reachOther, "tcp", "169.254.169.254", 80), "accept"},
+		{"not a site: root to the metadata address", conn(0, "tcp", "169.254.169.254", 80), "accept"},
+		// Broadcast and multicast.
+		{"site to a broadcast address", conn(reachSite, "udp", "255.255.255.255", 9999), "reject"},
+		{"site to the subnet broadcast", conn(reachSite, "udp", "192.0.2.255", 137), "reject"},
+		{"site to a multicast group", conn(reachSite, "udp", "239.1.1.1", 5000), "reject"},
+		{"site to IPv6 multicast", conn(reachSite, "udp", "ff02::fb", 5353), "reject"},
+		{"site to multicast on its own port", conn(reachSite, "udp", "239.1.1.1", 3001), "accept"},
+		{"site to multicast on an owner_any port", conn(reachOther, "udp", "239.1.1.1", 9300), "accept"},
+		{"not a site to multicast", conn(reachNotSite, "udp", "239.1.1.1", 5000), "accept"},
+		// Conntrack states (review A-S4).
+		{"a reply in an existing connection here", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, ct: "established"}, "accept"},
+		{"a related packet here", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "related"}, "accept"},
+		{"an invalid packet to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, ct: "invalid"}, "reject"},
+		{"an untracked packet to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, ct: "untracked"}, "reject"},
+		{"untracked loopback: own listener's reply", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 3001, dport: 51000, daddr: lo, ct: "untracked"}, "accept"},
+		{"untracked loopback: owner_listen listener's reply", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 9400, dport: 51000, daddr: lo, ct: "untracked"}, "accept"},
+		{"untracked: a new connection FROM its own port to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 3001, dport: 6379, daddr: lo, ct: "untracked"}, "reject"},
+		{"tracked: a new connection from its own port to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 3001, dport: 6379, daddr: lo, ct: "new"}, "reject"},
+		{"untracked: UDP from its own port to Memcached", reachPacket{socket: true, uid: reachSite, proto: "udp", sport: 3001, dport: 11211, daddr: lo, ct: "untracked"}, "reject"},
+		// Before the output NAT (review A-S2).
+		{"site to a container port published on the public address (DNAT to a container)", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 8080, daddr: pub, natDaddr: "172.17.0.2", ct: "new"}, "reject"},
+		{"site to the owner's redirect of an outside address to Redis here", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 6379, daddr: far, natDaddr: lo, ct: "new"}, "accept"},
+		// Not a site, no socket.
+		{"not a site: www-data to a site's port", conn(reachNotSite, "tcp", lo, 3001), "accept"},
+		{"not a site: root to Redis", conn(0, "tcp", lo, 6379), "accept"},
+		{"no socket (a kernel packet)", reachPacket{proto: "tcp", dport: 6379, daddr: lo, ct: "new"}, "policy"},
+		// The sign-in cap (FTP too, review A-S5 c), before owner_any.
+		{"fifth mail connection of one site", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 587, daddr: lo, ct: "new", signIn: 4}, "reject"},
+		{"fifth FTP connection of one site", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 21, daddr: lo, ct: "new", signIn: 4}, "reject"},
+		{"fifth POP3 connection: owner_any 110 does not lift the cap", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 110, daddr: lo, ct: "new", signIn: 4}, "reject"},
+		{"fifth IMAPS connection: owner_allow for the account lifts it", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 993, daddr: lo, ct: "new", signIn: 4}, "accept"},
+		{"fourth mail connection", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 995, daddr: lo, ct: "new", signIn: 3}, "accept"},
+		{"another site's first mail connection meanwhile", conn(reachOther, "tcp", lo, 587), "accept"},
 	}
 	for _, c := range cases {
 		if got := reachVerdict(t, rules, sets, c.p); got != c.want {
@@ -272,28 +506,41 @@ func TestReachVerdicts(t *testing.T) {
 }
 
 // TestReachPortGuard: a SYN-ACK of a site account's socket completes the
-// handshake only from its own port or one the owner allowed it.
+// handshake only from its own port or one the owner let it listen on; a
+// SYN-ACK without a socket (a SYN cookie) to this server's own addresses
+// from an unprivileged port is dropped too (review A-B1).
 func TestReachPortGuard(t *testing.T) {
-	rules, sets := reachRendered(t, ReachRuleset(reachFixture()))
-	sets.ownerAllow[[2]int{1012, 9200}] = true
-	synAck := func(uid, sport int, local bool) reachPacket {
-		return reachPacket{socket: true, uid: uid, tcp: true, synAck: true, sport: sport, dport: 51000, local: local}
+	rules, sets := reachModel(t)
+	synAck := func(uid, sport int, daddr string) reachPacket {
+		return reachPacket{socket: true, uid: uid, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established"}
+	}
+	cookie := func(sport int, daddr string) reachPacket {
+		return reachPacket{socket: false, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established"}
 	}
 	cases := []struct {
 		name string
 		p    reachPacket
 		want string
 	}{
-		{"own port, to the web server here", synAck(1012, 3001, true), "accept"},
-		{"own port, to a visitor elsewhere", synAck(1012, 3001, false), "accept"},
-		{"another site's port (squatted)", synAck(1012, 21000, true), "drop"},
-		{"OpenDKIM's port while it restarts", synAck(1012, 8891, true), "drop"},
-		{"the FTP passive range", synAck(1012, 40023, true), "drop"},
-		{"another site's port, a visitor elsewhere", synAck(1013, 3001, false), "drop"},
-		{"owner-allowed port", synAck(1012, 9200, true), "accept"},
-		{"owner-allowed for another account only", synAck(1013, 9200, true), "drop"},
-		{"an account outside the set", synAck(1500, 8891, true), "accept"},
-		{"vsftpd's passive listener (nobody)", synAck(65534, 40023, false), "accept"},
+		{"own port, to the web server here", synAck(reachSite, 3001, "127.0.0.1"), "accept"},
+		{"own port, to a visitor elsewhere", synAck(reachSite, 3001, "198.51.100.7"), "accept"},
+		{"another site's port (squatted)", synAck(reachSite, 21000, "127.0.0.1"), "drop"},
+		{"OpenDKIM's port while it restarts", synAck(reachSite, 8891, "127.0.0.1"), "drop"},
+		{"the FTP passive range", synAck(reachSite, 40023, "127.0.0.1"), "drop"},
+		{"another site's port, a visitor elsewhere", synAck(reachOther, 3001, "198.51.100.7"), "drop"},
+		{"owner_listen port", synAck(reachSite, 9400, "127.0.0.1"), "accept"},
+		{"owner_allow only reaches, it does not listen", synAck(reachSite, 9200, "127.0.0.1"), "drop"},
+		{"owner_listen for another account only", synAck(reachOther, 9400, "127.0.0.1"), "drop"},
+		{"an account outside the set", synAck(1500, 8891, "127.0.0.1"), "accept"},
+		{"vsftpd's passive listener (nobody)", synAck(65534, 40023, "198.51.100.7"), "accept"},
+		{"nginx (not a site) on 443", synAck(reachNotSite, 443, "127.0.0.1"), "accept"},
+		// SYN cookies: no socket, no uid.
+		{"a cookie from another site's port to a local client (listen(fd, 0))", cookie(21000, "127.0.0.1"), "drop"},
+		{"a cookie from OpenDKIM's port over ::1", cookie(8891, "::1"), "drop"},
+		{"a cookie beside a loopback-only service, on 127.0.0.2", cookie(10040, "127.0.0.2"), "drop"},
+		{"a cookie to the server's own public address", cookie(3001, "192.0.2.10"), "drop"},
+		{"a cookie from a port below the unprivileged start (nginx under a flood)", cookie(443, "127.0.0.1"), "accept"},
+		{"a cookie to an outside client (stays: TLS and the service's login protect there)", cookie(1923, "198.51.100.7"), "accept"},
 	}
 	for _, c := range cases {
 		if got := reachVerdict(t, rules, sets, c.p); got != c.want {
@@ -302,10 +549,26 @@ func TestReachPortGuard(t *testing.T) {
 	}
 }
 
+// TestReachSeenSets: a refused pair and a dropped handshake are remembered
+// with the account (review L-B2 a); an accepted packet is not.
+func TestReachSeenSets(t *testing.T) {
+	rules, sets := reachModel(t)
+	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 6379))
+	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 25))
+	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 443))
+	reachVerdict(t, rules, sets, reachPacket{socket: true, uid: reachOther, proto: "tcp", synAck: true, sport: 3002, dport: 51000, daddr: "127.0.0.1", ct: "established"})
+	if !sets.reachSeen[[2]int{reachSite, 6379}] || !sets.reachSeen[[2]int{reachSite, 25}] || sets.reachSeen[[2]int{reachSite, 443}] || len(sets.reachSeen) != 2 {
+		t.Fatalf("reach_seen: %v", sets.reachSeen)
+	}
+	if !sets.guardSeen[[2]int{reachOther, 3002}] || len(sets.guardSeen) != 1 {
+		t.Fatalf("guard_seen: %v", sets.guardSeen)
+	}
+}
+
 func TestReachUnitText(t *testing.T) {
 	text := ReachUnitText()
 	for _, want := range []string{
-		"DefaultDependencies=no\n", "Before=network-pre.target shutdown.target\n", "Type=oneshot\n", "RemainAfterExit=yes\n",
+		"DefaultDependencies=no\n", "After=nftables.service\n", "Before=network-pre.target shutdown.target\n", "Type=oneshot\n", "RemainAfterExit=yes\n",
 		"ExecStart=/usr/sbin/nft -f /usr/lib/celikpanel-sandbox/reach.nft\n",
 		"ExecStart=-/bin/sh -c 'if [ -e /etc/celikpanel-reach/allow.nft ]; then exec /usr/sbin/nft -f /etc/celikpanel-reach/allow.nft; fi'\n",
 		"WantedBy=sysinit.target\n",
@@ -318,21 +581,31 @@ func TestReachUnitText(t *testing.T) {
 	if strings.Index(text, "ExecStart="+NFT) > strings.Index(text, "ExecStart=-") {
 		t.Fatal("the owner's file is loaded before the base table")
 	}
-	for _, unitName := range []string{"celiksvc", "celikapp", "celikrt", "Requires=", "RequiredBy="} {
+	for _, unitName := range []string{"celiksvc", "celikapp", "celikrt", "Requires=", "RequiredBy=", "Wants=nftables", "BindsTo="} {
 		if strings.Contains(text, unitName) {
-			t.Fatalf("the reach unit must not be a start condition of a site unit (%s)", unitName)
+			t.Fatalf("the reach unit must not be a start condition of a site unit nor require nftables.service (%s)", unitName)
 		}
 	}
 }
 
 func TestReachOwnerTemplate(t *testing.T) {
 	text := ReachOwnerTemplate()
-	if !strings.Contains(text, "flush set inet celikpanel_reach owner_allow\nflush set inet celikpanel_reach owner_any\n") {
-		t.Fatal("the owner's file does not start its list afresh")
+	for _, set := range []string{ReachOwnerAllowSet, ReachOwnerListenSet, ReachOwnerAnySet, ReachOwnerMetadataSet} {
+		if !strings.Contains(text, "\nflush set inet celikpanel_reach "+set+"\n") {
+			t.Fatalf("the owner's file does not start %s afresh", set)
+		}
+		if !strings.Contains(text, "# add element inet celikpanel_reach "+set+" {") {
+			t.Fatalf("the owner's file has no example for %s", set)
+		}
 	}
 	for _, line := range strings.Split(text, "\n") {
 		if strings.HasPrefix(line, "add ") {
 			t.Fatalf("the template allows something by itself: %s", line)
+		}
+	}
+	for _, words := range []string{"TCP and UDP", "same number", "owner_any entry does not lift"} {
+		if !strings.Contains(text, words) {
+			t.Fatalf("the template does not say %q", words)
 		}
 	}
 }
@@ -348,6 +621,12 @@ func TestParseReachSets(t *testing.T) {
 	}
 	if got := ParseReachPairs("set owner_allow {\n}"); len(got) != 0 {
 		t.Fatalf("an empty set: %+v", got)
+	}
+	// A "seen" set as nft lists it: each element with its timeout and
+	// what is left of it.
+	seen := ParseReachPairs("set reach_seen {\n\t\ttypeof meta skuid . th dport\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { 1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m,\n\t\t\t     1013 . 11211 timeout 1d expires 10s }\n\t}\n")
+	if len(seen) != 3 || seen[0] != (ReachPair{UID: 1012, From: 6379, To: 6379}) || seen[1].From != 25 || seen[2] != (ReachPair{UID: 1013, From: 11211, To: 11211}) {
+		t.Fatalf("reach_seen: %+v", seen)
 	}
 	if got := NFTFirstLine("\n/etc/celikpanel-reach/allow.nft:3:12-15: Error: syntax error, unexpected inet\nadd elemnt inet\n"); got != "/etc/celikpanel-reach/allow.nft:3:12-15: Error: syntax error, unexpected inet" {
 		t.Fatalf("first line: %q", got)

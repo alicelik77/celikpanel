@@ -1,9 +1,10 @@
 # CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
-# A site's account (its uid) may reach at this server's own addresses only DNS (53), the web
-# server (80, 443), the database engines, the mail sign-in ports (110, 143, 465, 587, 993, 995;
-# at most 4 at a time), FTP (21), its own programs' ports and what you allow in
-# /etc/celikpanel-reach/allow.nft. A program of a site never completes a connection on a port that is
-# not its own. Other servers are not affected by this table.
+# A site's account (its uid) may reach at this server's own addresses only DNS (53, at loopback
+# and at the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
+# the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most 4 at a time), its
+# own programs' ports and what you allow in /etc/celikpanel-reach/allow.nft. A program of a site never
+# completes a TCP connection on a port that is not its own. Other servers are not affected by
+# this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
 # belong in /etc/celikpanel-reach/allow.nft, which CelikPanel never rewrites.
 # Loaded at boot by celikpanel-reach.service. It works without CelikPanel.
@@ -12,7 +13,7 @@
 # Remove it: systemctl disable celikpanel-reach.service && nft delete table inet celikpanel_reach
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
-# veritabanlari, posta girisi, FTP, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+# veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
 table inet celikpanel_reach {
 	set site_uids {
 		typeof meta skuid
@@ -23,51 +24,96 @@ table inet celikpanel_reach {
 	set owner_allow {
 		typeof meta skuid . th dport
 	}
+	set owner_listen {
+		typeof meta skuid . th dport
+	}
 	set owner_any {
 		type inet_service
 		flags interval
 	}
+	set owner_metadata {
+		typeof meta skuid
+	}
 	set server_tcp {
 		type inet_service
 	}
-	set server_udp {
-		type inet_service
+	set dns_v4 {
+		type ipv4_addr
+		flags interval
+	}
+	set dns_v6 {
+		type ipv6_addr
+		flags interval
 	}
 	set mail_conns {
 		typeof meta skuid
 		flags dynamic
 	}
+	set reach_seen {
+		typeof meta skuid . th dport
+		size 4096
+		flags dynamic,timeout
+		timeout 24h
+	}
+	set guard_seen {
+		typeof meta skuid . th dport
+		size 4096
+		flags dynamic,timeout
+		timeout 24h
+	}
 	counter port_guard_dropped {
+	}
+	counter synack_nosocket_dropped {
 	}
 	counter mail_guess_refused {
 	}
 	counter reach_refused {
 	}
 	chain output {
-		type filter hook output priority filter; policy accept;
+		type filter hook output priority -150; policy accept;
+	}
+	chain synack_guard {
 	}
 }
 flush chain inet celikpanel_reach output
+flush chain inet celikpanel_reach synack_guard
 flush set inet celikpanel_reach site_uids
 flush set inet celikpanel_reach own_ports
 flush set inet celikpanel_reach server_tcp
-flush set inet celikpanel_reach server_udp
+flush set inet celikpanel_reach dns_v4
+flush set inet celikpanel_reach dns_v6
 add element inet celikpanel_reach site_uids { 1012, 1013 }
 add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
-add element inet celikpanel_reach server_tcp { 21, 53, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
-add element inet celikpanel_reach server_udp { 53 }
+add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
+add element inet celikpanel_reach dns_v4 { 127.0.0.0/8, 192.0.2.10, 203.0.113.53 }
+add element inet celikpanel_reach dns_v6 { ::1 }
 table inet celikpanel_reach {
 	chain output {
+		tcp flags & (syn | ack) == syn | ack jump synack_guard
 		meta skuid != @site_uids accept
-		tcp flags & (syn | ack) == syn | ack meta skuid . tcp sport != @own_ports meta skuid . tcp sport != @owner_allow counter name "port_guard_dropped" drop
+		ip daddr 169.254.169.254 meta skuid != @owner_metadata reject
+		ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject
+		fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
 		fib daddr type != local accept
-		ct state != new accept
+		ct state established,related accept
+		tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept
+		tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept
 		meta skuid . th dport @own_ports accept
 		meta skuid . th dport @owner_allow accept
+		meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		th dport @owner_any accept
-		meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
+		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
+		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept
 		meta l4proto tcp tcp dport @server_tcp accept
-		meta l4proto udp udp dport @server_udp accept
+		meta skuid @site_uids update @reach_seen { meta skuid . th dport }
 		meta skuid @site_uids counter name "reach_refused" reject
+	}
+	chain synack_guard {
+		meta skuid != @site_uids return
+		meta skuid . tcp sport @own_ports return
+		meta skuid . tcp sport @owner_listen return
+		meta skuid @site_uids update @guard_seen { meta skuid . tcp sport }
+		meta skuid @site_uids counter name "port_guard_dropped" drop
+		tcp sport 1024-65535 fib daddr type local counter name "synack_nosocket_dropped" drop
 	}
 }
