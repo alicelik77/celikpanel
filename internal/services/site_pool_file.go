@@ -206,6 +206,38 @@ func sitePoolFile(request transport.SitePoolRequest, version string, values *poo
 	if data, err := readManagedConfig(path); err == nil && len(data) <= maxManagedSiteFileBytes {
 		content = data
 	}
+	choice := sitePoolChoose(path, content, request, version, values, own, defaultPoolValues())
+	return ManagedSiteFile{
+		Kind:                 transport.SiteFileKindPHPPool,
+		Path:                 path,
+		HeaderPrefix:         ManagedHeaderPrefixINI,
+		Body:                 sitePoolBody(poolName, sitePoolIdentity(version, poolName, request.Username), choice.values, choice.uploadsOff, choice.block),
+		Trigger:              trigger,
+		RecordedSHA256:       request.RecordedSHA256,
+		ExpectedFileSHA256:   request.ExpectedFileSHA256,
+		ExpectedRenderSHA256: request.ExpectedRenderSHA256,
+		Legacy:               legacyPoolRenders(version, poolName, request.Username, content),
+		// After a put-back: php-fpm -t (validate) before any reload; the
+		// reload only when PHP-FPM ran before (set12 cell RP1).
+		ServiceActive: func() string { return phpFPMActive(version) },
+	}
+}
+
+// sitePoolChoice is what a pool's text is made of besides its identity: the
+// process-manager values, whether uploads are off and the site's own PHP
+// settings block. The shared form's pool file and a site's own PHP service's
+// configuration (site_php_service.go) take it from the same function, so
+// their pool settings are the same text.
+type sitePoolChoice struct {
+	values     poolValues
+	uploadsOff bool
+	block      string
+}
+
+// sitePoolChoose decides the choice for the file at path whose current bytes
+// are content: values == nil takes CelikPanel's held text, else the file's
+// values, else defaults.
+func sitePoolChoose(path string, content []byte, request transport.SitePoolRequest, version string, values *poolValues, own *transport.SitePHPSettings, defaults poolValues) sitePoolChoice {
 	uploadsOff := poolUploadsOff(content)
 	if held, ok := HeldPendingBody(path, ManagedHeaderPrefixINI); ok && values == nil {
 		uploadsOff = poolUploadsOff([]byte(held))
@@ -216,7 +248,7 @@ func sitePoolFile(request transport.SitePoolRequest, version string, values *poo
 	case transport.SitePoolUploadsOn:
 		uploadsOff = false
 	}
-	chosen := defaultPoolValues()
+	chosen := defaults
 	switch {
 	case values != nil:
 		chosen = *values
@@ -254,20 +286,7 @@ func sitePoolFile(request transport.SitePoolRequest, version string, values *poo
 		server, _ := ReadPHPServerValues(version)
 		return server
 	}, chosen.maxChildren)
-	return ManagedSiteFile{
-		Kind:                 transport.SiteFileKindPHPPool,
-		Path:                 path,
-		HeaderPrefix:         ManagedHeaderPrefixINI,
-		Body:                 sitePoolBody(poolName, sitePoolIdentity(version, poolName, request.Username), chosen, uploadsOff, block),
-		Trigger:              trigger,
-		RecordedSHA256:       request.RecordedSHA256,
-		ExpectedFileSHA256:   request.ExpectedFileSHA256,
-		ExpectedRenderSHA256: request.ExpectedRenderSHA256,
-		Legacy:               legacyPoolRenders(version, poolName, request.Username, content),
-		// After a put-back: php-fpm -t (validate) before any reload; the
-		// reload only when PHP-FPM ran before (set12 cell RP1).
-		ServiceActive: func() string { return phpFPMActive(version) },
-	}
+	return sitePoolChoice{values: chosen, uploadsOff: uploadsOff, block: block}
 }
 
 func validateSitePoolRequest(request transport.SitePoolRequest) error {

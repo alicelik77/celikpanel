@@ -13,10 +13,14 @@ import (
 	"testing"
 )
 
-// R3-0's "no writer": nothing in this release writes a per-site PHP unit, a
-// per-site PHP configuration or the per-site socket into a site's record or
-// vhost. Proved on the source, the way the lane's other "only this function
-// writes X" tests are, with three nets:
+// R3-0's "no writer", which R3a (2 Dec 2026) turns into "only the listed paths
+// write": nothing but the functions listed in intendedWriters and
+// perSiteReferences (each with why) writes a per-site PHP unit, a per-site PHP
+// configuration or the per-site socket into a site's record or vhost. R3a's
+// writers are a new PHP site's creation and the changes of such a site; an
+// old-form site is never given the new form by them. Proved on the source, the
+// way the lane's other "only this function writes X" tests are, with three
+// nets:
 //
 //  1. The new form's names (/etc/celikpanel-php, /run/celikphp, a
 //     celikphp-<number> unit) are spelled as text in one file only,
@@ -102,6 +106,11 @@ var perSiteReferences = map[string]string{
 	"internal/services/site_pool_file.go:perSitePHPWriteRefused":  "the Agent's refusal of every write for such a site",
 	"internal/services/site_pool_file.go:validateSitePoolRequest": "accepts the per-site form's wire value",
 	"internal/transport/site_files.go:<package>":                  "defines the per-site form's wire value",
+	// R3a part 1: the pure renders of a site's own PHP service (no write).
+	"internal/services/site_php_service.go:Profile":              "the unit's sandbox profile (render)",
+	"internal/services/site_php_service.go:RenderPerSitePHPUnit": "renders the unit's text (no write)",
+	"internal/services/site_php_service.go:perSitePHPConfigBody": "renders the configuration's text (no write)",
+	"internal/services/site_php_service.go:perSitePHPConfigFile": "the configuration as a managed file (no write; the writer applies it)",
 	// The Panel's reads and refusals.
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPSettings": "reads the place for the pool's name and the version choice's refusal or way out",
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the save's refusal or way out",

@@ -87,11 +87,15 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		"RemoveIPC":             {Value: "yes"},
 		"CapabilityBoundingSet": {Value: ""},
 		"AmbientCapabilities":   {Value: ""},
-		"UMask":                 {Value: "0077"},
-		"MemoryMax":             {Value: strconv.FormatInt(int64(p.Limits.MemoryMB)<<20, 10)},
-		"MemorySwapMax":         {Value: "0"},
-		"TasksMax":              {Value: strconv.Itoa(p.Limits.Tasks)},
+		"UMask":                 {Value: kindUMask(p.Kind)},
 		"LogRateLimitBurst":     {Value: "1000"},
+	}
+	if p.Kind != KindPHP {
+		// A site's PHP service has no limits of its own; its cgroup in the
+		// site's slice (ControlGroup) is what puts it under the site's.
+		e["MemoryMax"] = Expectation{Value: strconv.FormatInt(int64(p.Limits.MemoryMB)<<20, 10)}
+		e["MemorySwapMax"] = Expectation{Value: "0"}
+		e["TasksMax"] = Expectation{Value: strconv.Itoa(p.Limits.Tasks)}
 	}
 	if c.SystemdVersion >= 247 {
 		e["ProtectProc"] = Expectation{Value: "invisible"}
@@ -102,7 +106,7 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	if c.SystemdVersion >= 248 {
 		e["PrivateIPC"] = Expectation{Value: "yes"}
 	}
-	if c.SystemdVersion >= 257 {
+	if c.SystemdVersion >= 257 && PrivatePIDs(p.Kind) {
 		e["PrivatePIDs"] = Expectation{Value: "yes"}
 	}
 	if p.Kind == KindProgram {

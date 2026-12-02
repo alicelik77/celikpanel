@@ -121,6 +121,9 @@ func (h Helper) Start(req StartRequest) error {
 	if filepath.Clean(account.Home) != plan.Home {
 		return refused(CodeNotOwned, plan.AppDir, "is not in the home of the account %s", req.User)
 	}
+	if err := KindFits(req.Unit, plan); err != nil {
+		return err
+	}
 	appFD, _, err := Open(plan)
 	if err != nil {
 		return err

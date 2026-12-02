@@ -16,11 +16,23 @@ import (
 // only its readings, which now fail towards keeping a cgroup blocked
 // (egress_a150_test.go); its text is pinned here, and a return to alpha.149
 // writes that release's guard back, which still takes every task.
+//
+// R3a (2 Dec 2026) adds one name to the guard's list, celikphp-*.service (a
+// site's own PHP service), and nothing else; alpha.150's text was sha256
+// ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3. A return
+// to an earlier release writes that release's guard back: it then re-adds no
+// celikphp-* cgroup after an "nft flush ruleset" (the service's own
+// ExecStartPre adds it again at its next start).
 func TestTheGuardIsTheNextReleasesByteForByte(t *testing.T) {
 	text := EgressGuardScriptText()
 	sum := sha256.Sum256([]byte(text))
-	if got := hex.EncodeToString(sum[:]); got != "ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3" {
-		t.Errorf("the guard's text is not alpha.150's (sha256 %s)", got)
+	if got := hex.EncodeToString(sum[:]); got != "127dd3bf41c3497034154df21c899fe66aa8fa5475094d11b868c8a6ec6b83f6" {
+		t.Errorf("the guard's text is not R3a's (sha256 %s)", got)
+	}
+	earlier := strings.NewReplacer(" 'celikphp-*.service'", "", "|celikphp-[0-9]*.service", "").Replace(text)
+	earlierSum := sha256.Sum256([]byte(earlier))
+	if got := hex.EncodeToString(earlierSum[:]); got != "ad775de890b7312e6536da6cfc22e69530ede70466baadd8dd4668c1760129d3" {
+		t.Errorf("without its PHP services the guard is not alpha.150's (sha256 %s)", got)
 	}
 	for _, want := range []string{
 		`'celikcron-*.service'`,

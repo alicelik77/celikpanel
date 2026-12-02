@@ -23,6 +23,15 @@ func rootFileOwnership() managedFileOwnership {
 	return managedFileOwnership{present: true}
 }
 
+// rootGroupFileOwnership is root:<gid> when the process runs as root and gid
+// is positive; otherwise nothing is set (a new file keeps the writer's own).
+func rootGroupFileOwnership(gid int) managedFileOwnership {
+	if gid <= 0 || os.Geteuid() != 0 {
+		return managedFileOwnership{}
+	}
+	return managedFileOwnership{present: true, gid: gid}
+}
+
 func managedOwnershipFromInfo(info os.FileInfo) (managedFileOwnership, error) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {

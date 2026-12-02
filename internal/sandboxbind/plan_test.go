@@ -31,8 +31,12 @@ func TestPlanForShapes(t *testing.T) {
 	if err != nil || len(svc.Steps) != 5 || svc.Steps[3].Name != "apps" || !svc.Steps[4].SameMount || svc.Steps[4].UID != 1005 {
 		t.Fatalf("service app plan = %+v, %v", svc, err)
 	}
+	// R3a: the site home itself is a folder kind now (a site's own PHP
+	// service's); KindFits keeps every other unit from binding it
+	// (TestOnlyASitesPHPServiceBindsTheWholeHome).
 	for _, bad := range []string{
-		"/var/www/celikpanel/subscriptions/3/sites/7",
+		"/var/www/celikpanel/subscriptions/3/sites",
+		"/var/www/celikpanel/subscriptions/3/sites/07",
 		"/var/www/celikpanel/subscriptions/3/sites/7/app/bin",
 		"/var/www/celikpanel/subscriptions/3/sites/7/apps",
 		"/var/www/celikpanel/subscriptions/3/sites/7/apps/../app",

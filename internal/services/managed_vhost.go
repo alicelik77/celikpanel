@@ -462,12 +462,14 @@ const managedSiteFileNewMode os.FileMode = 0o640
 // explicitly, whatever the umask) with the Agent's own owner and group,
 // root:celikpanel (set10 e).
 func writeManagedSiteFile(path string, content []byte, inspected siteFileInspection) error {
-	return writeManagedSiteFileWithMode(path, content, inspected, managedSiteFileNewMode)
+	return writeManagedSiteFileWithMode(path, content, inspected, managedSiteFileNewMode, managedFileOwnership{})
 }
 
 // writeManagedSiteFileWithMode is writeManagedSiteFile with the mode of a new
-// file given (a file that was there keeps its own).
-func writeManagedSiteFileWithMode(path string, content []byte, inspected siteFileInspection, newMode os.FileMode) error {
+// file given (a file that was there keeps its own) and, when newOwner is set,
+// its owner and group (a site's own PHP service's configuration, root and the
+// site's group, R3a); otherwise a new file has the Agent's own.
+func writeManagedSiteFileWithMode(path string, content []byte, inspected siteFileInspection, newMode os.FileMode, newOwner managedFileOwnership) error {
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil:
@@ -492,7 +494,7 @@ func writeManagedSiteFileWithMode(path string, content []byte, inspected siteFil
 		return err
 	}
 	mode := newMode
-	var ownership managedFileOwnership
+	ownership := newOwner
 	if inspected.exists {
 		mode = inspected.mode
 		ownership = inspected.ownership
