@@ -48,6 +48,25 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.156" aria-labelledby="h-v0.1.0-alpha.156">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.156">v0.1.0-alpha.156</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.156</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">The database tools’ own local web server on the server answers only the panel: a hosted site’s program, a PHP site, a scheduled task or any other account on the server is refused before any program of the tools runs. The tools open through the panel as before.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-50">CP-2026-50</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The Databases page no longer says that the database tools take files up to 1 MB, which was not true where the server’s owner had set a larger limit; it names phpMyAdmin’s Import page and the panel’s own Import.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-51">CP-2026-51</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Where the server’s owner set no such value, the database tools’ web server takes files up to 8 MB (until now 1 MB) and waits up to 300 seconds for the tools’ work; PHP’s own limit for uploaded files still applies.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Until the panel’s step has run a few minutes after a start, the tools’ local web server answers every account on the server as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A program running as the web server’s account can still talk to the database tools’ PHP directly through their sockets, past the web server and its key check.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.156.md">Full release notes of v0.1.0-alpha.156</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.155" aria-labelledby="h-v0.1.0-alpha.155">
 <header><span class="num">2026-12-02</span><h2 id="h-v0.1.0-alpha.155">v0.1.0-alpha.155</h2></header>
 <div>
