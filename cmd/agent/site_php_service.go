@@ -242,10 +242,14 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 	recordPerSitePHPLedger(unitFile, perSitePHPUnitLedgerKind, unitResult.RenderSHA256)
 
 	unit := services.PerSitePHPUnit(req.SiteID)
+	// R3a part 4: a service that already ran (its version applied again)
+	// was not started by this operation; a failure below leaves it running
+	// as it was and takes back only the files written here.
+	ranBefore := nodeSiteActive(unit) == "active"
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 		return fail(PerSitePHPNotStarted, "systemctl daemon-reload: "+strings.TrimSpace(string(out)))
 	}
-	written.started = true
+	written.started = !ranBefore
 	if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", unit)...); err != nil {
 		return fail(PerSitePHPNotStarted, "systemctl enable --now "+unit+": "+strings.TrimSpace(string(out))+
 			" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")

@@ -186,6 +186,28 @@ func TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure(t *testing.T) {
 	onlyThisSite(t, h.calls)
 }
 
+// The version a site has, applied again to a service that runs, never stops
+// it: a failed proof or ping is reported and the service keeps running.
+func TestApplyingTheVersionAgainNeverStopsARunningService(t *testing.T) {
+	h := perSitePHPChangeHost(t, "active")
+	h.pingFails = true
+	choose := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	choose.NewPHPVersion = choose.PHPVersion
+	result, err := applyPerSitePHPPool(choose)
+	if err != nil || result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != PerSitePHPPingFailed {
+		t.Fatalf("applied again with a failed ping: %+v %v", result, err)
+	}
+	for _, call := range h.calls {
+		if strings.HasPrefix(call, "disable") || strings.HasPrefix(call, "stop") {
+			t.Fatalf("a running service was stopped: %q", h.calls)
+		}
+	}
+	if _, err := os.Stat(h.unitFile()); err != nil {
+		t.Fatalf("the unit file was removed: %v", err)
+	}
+	onlyThisSite(t, h.calls)
+}
+
 func TestAGoneServiceIsRefusedForEveryChangeButTheVersionChoice(t *testing.T) {
 	h := perSitePHPChangeHost(t, "inactive")
 	if err := os.Remove(h.unitFile()); err != nil {
