@@ -1747,3 +1747,106 @@ crontab yok, `at` işi yok (R1), kalıcı oturumda kullanıcı yöneticisi yok, 
 yöneticisi yok. PHP'si (R3'e kadar) ve programları CelikPanel'in başlattığı yerde çalışır; daha önce
 kalıcı oturum açmış bir kullanıcı yöneticisi sahip bitirene kadar, biten bir görevin geride bıraktığı
 bir süreç de yönetici bitirene kadar sitenin sınırları içinde çalışmayı sürdürür (§9.2).
+
+## 10. Sitenin kendi PHP hizmeti (R3a, birinci bölüm)
+
+*R3a birinci bölüm (#397 numaralı istek, 2 Aralık 2026) · Kaynakta var, bileşen testlerinden
+geçti. Bunun için hiçbir PHP-FPM, nginx ya da birim başlatılmadı: deneme konuğunda php-fpm kurulu
+değil. Debian 13 ve Ubuntu 24.04 laboratuvar turu açık (liste istekte).*
+
+**Hangi siteler.** Bu sürümden itibaren oluşturulan bir PHP sitesi (PHP türüyle eklenen bir alan
+adı, bir içe aktarmanın oluşturduğu site, türü PHP'ye çevrilen site) PHP'sini dağıtımın ortak
+`php<sürüm>-fpm` havuzu yerine kendine ait bir hizmette çalıştırır. Var olan siteler, ikinci bölüm
+onları taşıyana kadar ortak havuzda kalır. Bir sitenin sınırlarını tutamayan sunucu (bellek, pids ve
+cpu denetleyicileriyle birleşik cgroup hiyerarşisi yok) yeni sitelere ortak havuzu vermeye devam
+eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak kaydı
+(`sites.php_fpm_socket`) söyler: kendi soketi, kendi hizmeti demektir.
+
+**Dosyaları** (yerel; sahip onları panel olmadan çalıştırabilir):
+
+- birim `/etc/systemd/system/celikphp-<kimlik>.service` (`0644`), D-031 mühürlü başlık;
+  `ExecStart=/usr/sbin/php-fpm<sürüm> -F -O -y /etc/celikpanel-php/<kimlik>.conf`;
+- yapılandırma `/etc/celikpanel-php/<kimlik>.conf`, `root:<site grubu> 0640`, yalnız bir
+  `[global]` ve bir `[site<kimlik>]` havuzu;
+- soket `/run/celikphp/<kimlik>/php.sock`, `0660`, yalnız web sunucusunun hesabına erişim listesiyle,
+  kendine ait bir klasörde (`RuntimeDirectory=celikphp/<kimlik>`, kip `0711`).
+
+Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği, görevleri ve işlemci
+payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
+üç farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
+`PrivatePIDs=` yok ve sitenin bütün ev dizini boş barındırma ağacına bağlanır. Bir ev dizininin
+tamamını yalnız `celikphp-*` birimi bağlayabilir; yardımcı başka her birimi reddeder.
+`SocketBindDeny=any` (çekirdeğin uyguladığı yerde): PHP'si hiçbir portu dinlemez. SMTP engelinin
+listesindedir (§3).
+
+**Onu ne korur, yaşamı.**
+
+- *Yeniden açılış:* `WantedBy=multi-user.target`; sistemle başlar, `php<sürüm>-fpm` yüzünden
+  değil.
+- *Yalnız `PartOf=php<sürüm>-fpm.service`* (asla `Requires=` ya da `BindsTo=`): ortak hizmetin
+  sahip ya da paket yükseltmesi tarafından durdurulması veya yeniden başlatılması o sürümün çalışan
+  site hizmetlerine taşınır; başlatılması taşınmaz. Bu yüzden `systemctl stop php8.4-fpm` ve ardından
+  başlatmadan sonra 8.4'ün site hizmetleri her biri başlatılana kadar (`systemctl start
+  celikphp-<kimlik>` ya da aşağıdaki, sitenin PHP sürümünün yanındaki Uygula) durmuş kalır. Durmuş
+  bir hizmeti ortak hizmetin yeniden başlatılması asla başlatmaz.
+- *Bir eklentinin açılıp kapanması, sunucunun php.ini değişikliği:* önce ortak hizmet tam eskisi gibi
+  değiştirilir, denetlenir ve yeniden yüklenir (başarısızlık onu geri koyar ve hiçbir siteye
+  dokunmaz). Sonra o sürümün çalışan her site hizmeti tek tek yeniden yüklenir (USR2, nazik); yeniden
+  yüklemeyi reddeden bir kez yeniden başlatılır. Birinin başarısızlığı diğerlerinin kendi yüklemesini
+  asla engellemez; sonunda çalışmayan hizmet "Şu anki sorunlar"da bir satırdır. Durmuş hizmet durmuş
+  kalır ve ayarları bir sonraki başlangıcında okur.
+- *Sitenin bir değişikliği* (havuz sayfası, PHP ayarları, plan, disk dolu, yapılandırma sayfası)
+  sitenin kendi yapılandırmasını yazar, sitenin hesabıyla `php-fpm<sürüm> -t` ile denetler ve
+  yalnız o hizmeti, yalnız çalışıyorsa yeniden yükler. Hiçbir şey ortak hizmeti ya da başka bir siteyi
+  yeniden yüklemez.
+- *Sitenin PHP sürümünün değişmesi*, şu sırayla: yeni sürümün programı yapılandırmayı denetler
+  (metni değişmese de); birim yeni programı adlandırır; `daemon-reload`; bir kez `systemctl
+  restart` (yalnız çalışıyorduysa); koruma kanıtı; FPM yoklaması. Herhangi bir başarısızlık önceki
+  sürümün dosyalarını geri yazar ve onlarla yeniden başlatır. Site başına tek birim ve tek soket iki
+  programı yan yana çalıştıramaz; bu yüzden eski hizmet yenisi yanıt verene kadar çalışır tutulmaz:
+  durdurmadan önce yapılabilecek her denetim önce yapılır.
+- *Hizmet yok olmuşsa* (sahip dosyalarını kaldırdıysa): sürüm seçimi dışındaki her değişiklik devam
+  yoluyla birlikte reddedilir; sitenin PHP sürümünü yeniden seçmek (yanındaki Uygula, sitenin zaten
+  sahip olduğu sürüm için de) hizmeti yeniden kurar, başlatır ve yanıt verdiğini kanıtlar. Yalnız böyle
+  bir hizmeti tutamayan sunucuda bu seçim siteye ortak havuzu verir.
+- *Bir PHP sürümü için güvenlik acil durumu* sürümün site hizmetlerini durdurur ve **devre dışı
+  bırakır** (disable); böylece acil durum sırasında yeniden açılış onları başlatmaz
+  (`/etc/systemd/system` içindeki birim dosyasının yanına maske konamaz). Maskelenmezler: sahip
+  birini yine elle başlatabilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
+  etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
+  Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır.
+  alpha.155'in böyle bir hizmet için kilidi (durdurulmuş, devre dışı değil) geri açışta kilitli
+  sayılır.
+- *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
+  ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
+  başka bir şeye çevrilen sitenin* hizmeti silmedeki gibi kaldırılır; bu kaldırma başarısız olursa
+  tür değişikliği geri alınır ve hizmet yeniden başlatılır.
+- *Silme* hizmeti vhost'tan sonra, hesap ve ev dizininden önce kaldırır: `disable --now`,
+  CelikPanel'in değişmemiş dosyaları silinir, sahibin değiştirdiği dosyalar ve ek dosyalar kenara
+  alınır (`.celikpanel-aside-<zaman>`), çalışma klasörü, `daemon-reload`, `reset-failed`. Durmayan
+  hizmet dosyalarını korur ve silme orada durur, eksik olarak bildirilir.
+- *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
+
+**İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını
+söyler; yönetici ayrıca adını `sudo systemctl status celikphp-<kimlik>` ve `sudo journalctl -u
+celikphp-<kimlik>` ile okur (müşteri hiçbir zaman birim adı görmez). Etkin olup çalışmayan hizmet
+yönetici için bir "Şu anki sorunlar" satırıdır (arka planda en çok dakikada bir okunur; okumak
+hiçbir şeyi başlatmaz); eylemi sitenin PHP ayarlarını açar, orada sürümün yanındaki Uygula hizmeti
+yeniden başlatır ve yanıt verdiğini denetler; sitenin "çalışmıyor" satırı da bu nedeni adlandırır.
+Yeniden başlatmalar kartı onu yeniden başlatmanın yalnız o sitenin PHP'sini kestiğini söyler. Site
+kartı değişmedi: rakamları, sitenin diliminde çalışan hizmeti zaten içerir.
+
+**Panel olmadan.** `systemctl status|reload|restart celikphp-<kimlik>`, `journalctl -u
+celikphp-<kimlik>`; `/etc/systemd/system/celikphp-<kimlik>.service.d/` içindeki ek dosyalar
+sahibindir ve site var oldukça CelikPanel onları asla yazmaz ya da silmez. Panel kaldırıldıktan sonra
+birim ve yapılandırma kalır, site PHP sunmaya devam eder.
+
+**alpha.155'e dönüş.** alpha.155 böyle bir siteyi R3-0 okuyucularıyla okur: sunar (vhost denetimi
+sitenin kendi soketini kendi numarası için kabul eder), yapılandırmasını gösterir, değişikliklerini ve
+silinmesini hizmeti kaldıran komutlarla birlikte reddeder (`SITE_PHP_OWN_SERVICE`); acil durumu
+hizmetleri kilitte durdurur, geri açışta çalışmış olanları başlatır. Bilinen bir açık: bu sürümün bir
+kilitte devre dışı bıraktığı hizmeti alpha.155 geri açarsa hizmet başlar ama devre dışı kalır; bir
+sonraki yeniden açılışta başlamaz ve sitenin PHP sayfaları hata verir (alpha.155'te bunun satırı
+yoktur; bu sürümün "Şu anki sorunlar" satırı da devre dışı hizmeti saymaz, yalnız sitenin
+"çalışmıyor" satırı gösterir). Çıkış yolu `sudo systemctl enable --now celikphp-<kimlik>` ya da bu
+sürümde sitenin PHP sürümünün yanındaki Uygula'dır.

@@ -1923,3 +1923,105 @@ lingering user manager, no user manager at an SFTP login. Its PHP (until R3) and
 programs run where CelikPanel starts them; a user manager that already lingered keeps running
 until the owner ends it, and a process a finished task left behind keeps running inside the
 site's limits until the administrator ends it (§9.2).
+
+## 10. A site's own PHP service (R3a, first part)
+
+*R3a part one (pull request #397, 2 December 2026) · In source and component-tested. No
+PHP-FPM, nginx or unit was started for it: php-fpm is not installed in the test guest. The lab
+round on Debian 13 and Ubuntu 24.04 is open (the list is in the pull request).*
+
+**Which sites.** A PHP site created from this release on (a domain added with the PHP type,
+a site an import creates, a site whose type is changed to PHP) runs its PHP in a service of its
+own instead of the distribution's shared `php<ver>-fpm` pool. Existing sites stay in the shared
+pool until the second part moves them. A host that cannot hold a site's limits (no unified
+cgroup hierarchy with the memory, pids and cpu controllers) keeps giving new sites the shared
+pool, and the Agent's log says why. The site's record (`sites.php_fpm_socket`) is the one
+source of its form: its own socket means its own service.
+
+**Its files** (native; the owner can run them without the panel):
+
+- unit `/etc/systemd/system/celikphp-<id>.service` (`0644`), D-031 sealed header;
+  `ExecStart=/usr/sbin/php-fpm<ver> -F -O -y /etc/celikpanel-php/<id>.conf`;
+- configuration `/etc/celikpanel-php/<id>.conf`, `root:<site group> 0640`, a `[global]` and
+  one `[site<id>]` pool only;
+- socket `/run/celikphp/<id>/php.sock`, `0660`, with an ACL for the web server's account
+  only, in a folder of its own (`RuntimeDirectory=celikphp/<id>`, mode `0711`).
+
+It runs as the site's account, in the site's slice `celiksite_<id>.slice` (its memory, tasks
+and processor share count in the site's limits; the unit has no limits of its own), under the
+site sandbox of §1 with three differences for PHP: `UMask=0022` (uploads stay readable for the
+web server), no `PrivatePIDs=` and the whole site home bound into the empty hosting tree. Only a
+`celikphp-*` unit may bind a whole home; the helper refuses every other unit. `SocketBindDeny=any`
+(where the kernel enforces it): its PHP listens on no port. It is in the SMTP block's list (§3).
+
+**What protects it, and its life.**
+
+- *Reboot:* `WantedBy=multi-user.target`; it starts with the system, not because of
+  `php<ver>-fpm`.
+- *`PartOf=php<ver>-fpm.service` only* (never `Requires=` or `BindsTo=`): a stop or restart of
+  the shared service, by the owner or by a package upgrade, is carried to the sites' own
+  services of that version that run; a start is not. So after `systemctl stop php8.4-fpm` and a
+  start, the sites' own services of 8.4 stay stopped until each is started (`systemctl start
+  celikphp-<id>`, or Apply beside the site's PHP version, below). A stopped one is never started
+  by a restart of the shared service.
+- *An extension switched on or off, a server php.ini change:* the shared service is changed,
+  checked and reloaded first, exactly as before (a failure puts it back and touches no site).
+  Then every site's own service of that version that runs is reloaded, one by one (USR2,
+  graceful); one that refuses the reload is restarted once. A failure of one never keeps the
+  others from theirs; one that ends up not running is a Problems now line. A stopped service
+  stays stopped and reads the settings at its next start.
+- *A change of the site* (pool page, PHP settings, plan, disk full, configuration page) writes
+  the site's own configuration, checks it with `php-fpm<ver> -t` as the site's account and
+  reloads that one service only while it runs. Nothing reloads the shared service or another
+  site.
+- *A change of the site's PHP version*, in this order: the new version's program checks the
+  configuration (also when its text does not change); the unit names the new program;
+  `daemon-reload`; one `systemctl restart` (only if it ran); the sandbox proof; the FPM ping.
+  Any failure writes the previous version's files back and restarts on them. One unit and one
+  socket per site cannot run two programs side by side, so the old service is not kept running
+  until the new one answers: every check that can be made before the stop is made first.
+- *The service is gone* (an owner removed its files): every change but the version choice is
+  refused with the way on; choosing the site's PHP version again (Apply beside it, also for
+  the version it already has) sets the service up again, starts it and proves it answers. Only
+  on a host that cannot hold such a service does that choice give the site the shared pool.
+- *The security emergency for a PHP version* stops the version's sites' own services and
+  **disables** them, so a reboot during the emergency does not start them (a mask cannot be
+  placed beside a unit file in `/etc/systemd/system`). They are not masked: the owner can still
+  start one by hand. The unlock enables and starts again exactly those that were enabled and
+  running before the lock; one the owner had stopped or disabled before stays so. The emergency's
+  move of a site to another version runs its service as it ran before the lock. An alpha.155
+  lock of such a service (stopped, not disabled) is taken as locked at the unlock.
+- *A type changed to PHP* gets the service through the same writer as a version choice, and
+  the record its socket only once it answers; if the vhost is then refused, what was written is
+  removed. *A type changed away from PHP* removes the service as the deletion does; if that
+  removal fails, the type change is undone and the service started again.
+- *Deletion* removes the service after the vhost and before the account and home: `disable
+  --now`, CelikPanel's unchanged files removed, an owner's changed files and drop-ins moved
+  aside (`.celikpanel-aside-<time>`), the runtime folder, `daemon-reload`, `reset-failed`. A
+  service that does not stop keeps its files and the deletion stops there, reported incomplete.
+- *Version removal* counts these sites as users of their version and is refused while they are
+  there.
+
+**What people read.** The site's PHP page says the site's PHP runs in a service of its own;
+an administrator also reads its name with `sudo systemctl status celikphp-<id>` and `sudo
+journalctl -u celikphp-<id>` (a customer never sees a unit name). A service that is enabled
+and not running is a Problems now line for the administrator (read at most once a minute in
+the background; reading starts nothing) whose action opens the site's PHP settings, where Apply
+beside the version starts it again and checks it answers; the site's "down" line then names
+that cause. The Restarts card says restarting it interrupts that one site's PHP. The site card
+is unchanged: its figures already include the service, which runs in the site's slice.
+
+**Without the panel.** `systemctl status|reload|restart celikphp-<id>`, `journalctl -u
+celikphp-<id>`; drop-ins in `/etc/systemd/system/celikphp-<id>.service.d/` are the owner's and
+CelikPanel never writes or removes them while the site exists. After the panel is removed the
+unit and the configuration stay and the site keeps serving PHP.
+
+**Going back to alpha.155.** alpha.155 reads such a site with its R3-0 readers: it serves it
+(its vhost check accepts the site's own socket for its own number), shows its configuration,
+refuses its changes and its deletion (`SITE_PHP_OWN_SERVICE`) with the commands that remove the
+service, and its emergency stops the services at the lock and starts those that ran at the
+unlock. A known gap: a service this release disabled at a lock that alpha.155 then unlocks is
+started but stays disabled, so after the next reboot it does not start and the site's PHP pages
+answer with an error (alpha.155 has no line for it; this release's Problems now line does not
+count a disabled service either, only the site's "down" line shows it). The way out is `sudo
+systemctl enable --now celikphp-<id>`, or Apply beside the site's PHP version in this release.

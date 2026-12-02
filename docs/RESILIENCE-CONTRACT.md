@@ -9948,3 +9948,74 @@ until the backup reports ready.
   test fails with its part taken out (listed in the pull request).
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
+
+### Branch sandbox/r3a-php-service (R3a, first part: a new PHP site's PHP runs in a service of its own, written, changed, locked and removed by CelikPanel; existing sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-02)
+
+- **Why it is here.** It changes the native service ownership of hosted PHP:
+  a PHP site created from this release on (a domain with the PHP type, an
+  import, a type changed to PHP) gets `celikphp-<id>.service`, its
+  configuration `/etc/celikpanel-php/<id>.conf` and socket
+  `/run/celikphp/<id>/php.sock`, in the site's slice and sandbox, instead of
+  a pool in the distribution's shared `php<ver>-fpm`. Existing sites, the
+  shared services and the tools' and webmail's pools are not changed,
+  reloaded or restarted by it. Full description: SITE-SANDBOX.md §10;
+  what such a PHP can reach: TENANT-ISOLATION.md §3a.
+- **Contract.** The site's record stays the one source of its form. The
+  Agent's writer is one recoverable operation (preconditions first; the
+  configuration checked by `php-fpm<ver> -t` as the site's account; the unit;
+  `daemon-reload`; `enable --now`; the sandbox proof; the FPM ping) and the
+  vhost names the socket only after it answers; a failure after a write
+  disables the service and removes what it wrote while still its own bytes.
+  Each change reloads or restarts only that site's service; the version
+  switch checks the new program first and puts the previous version's files
+  back and restarts on them on any failure. A server event (extension,
+  server php.ini) reaches the version's running sites' services one by one
+  after the shared service took it; one failure never stops the others.
+  `PartOf=php<ver>-fpm.service` only: a stop or restart of the shared
+  service reaches them, a start does not. The security emergency stops and
+  disables them (not masked) and the unlock enables and starts exactly those
+  that were enabled and running before; the before-image gains `Disabled`.
+  Deletion and a type changed away from PHP remove the service (owner-changed
+  files moved aside); a removal that fails stops the deletion (reported
+  incomplete) or undoes the type change and starts the service again. A gone
+  service is set up again by applying the site's PHP version again. A
+  service that is enabled and not running is a Problems now line (read in
+  the background, at most once a minute; reading starts nothing).
+- **What it does not do.** It moves no existing site, does not keep the old
+  service running until the new version answers (one unit and one socket per
+  site cannot run two programs), starts nothing at a read, and gives the
+  security emergency no way to stop the owner starting a service by hand.
+  The panel's figures of a site include its PHP service (its slice); the
+  site card lists no unit for it.
+- **Schema / version transition.** None; no settings row. The transport
+  fields are additive (`OwnServiceStart`, `OwnServiceEnable`, `Disabled`,
+  two new Agent calls `Agent.SitePHPServicesV1` (read) and
+  `Agent.RemoveSitePHPServiceV1`); an Agent without the read is taken as one
+  with no such services, and alpha.155's before-images (no `Disabled`) are
+  read as before.
+- **Recovery.** Interrupted creation, change, switch and removal: each point
+  is listed in the pull request (what is on disk, what the next start does).
+  Going back to alpha.155: it serves, shows and refuses to change or delete
+  such a site with R3-0's readers and words, and names the commands that
+  remove its service; its emergency stops and starts these services without
+  masking them. Known gap: a service this release disabled at a lock that
+  alpha.155 then unlocks is started but stays disabled, so after a reboot it
+  does not start until `sudo systemctl enable --now celikphp-<id>` or this
+  release's Apply beside the site's PHP version. Going back changes no
+  existing site; the egress guard's text goes back to alpha.155's.
+- **Evidence.** Component tests in `cmd/agent` (`site_php_service_test.go`,
+  `site_php_create_test.go`, `site_php_change_test.go`,
+  `site_php_events_test.go`, `site_php_service_transition_test.go`,
+  `site_php_form_test.go`), `cmd/panel` (`site_php_form_test.go`,
+  `site_php_service_create_test.go`, `site_php_service_events_test.go`,
+  `hosting_php_own_service_test.go`, `hosting_php_transition_test.go`),
+  `internal/services` (`site_php_service_test.go`,
+  `site_php_form_writers_test.go`: only the listed functions write the
+  form), `internal/sitesandbox`, `internal/sandboxbind`,
+  `web/tests/site-php-own-r30.test.mjs`,
+  `web/tests/site-php-service-r3a.test.mjs`; each fails with its part taken
+  out (listed in the pull request). No real PHP-FPM, nginx or unit was
+  started.
+- **Open.** The lab round on Debian 13 and Ubuntu 24.04 (pull request);
+  moving existing sites, the catalogue installers and WordPress tools inside
+  the site's limits (the second part). **No P0 item is closed.**

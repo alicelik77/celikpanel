@@ -122,13 +122,46 @@ dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmad
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
+## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (R3a, 2 Aralık 2026)
+
+*Kaynakta var, bileşen testlerinden geçti (#397 numaralı istek); Debian 13 ve Ubuntu 24.04
+laboratuvar turu açık.* R3a'dan itibaren oluşturulan bir PHP sitesi PHP'sini kendine ait bir
+hizmette, `celikphp-<kimlik>`, sitenin hesabıyla, sitenin diliminde ve site korumasında çalıştırır
+([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10). Var olan siteler, ikinci bölüm onları taşıyana
+kadar ortak havuzu korur.
+
+**Artık yapamadıkları:**
+
+- başka sitelerin dosyalarını görmek: barındırma ağacı boş, salt okunur bir tmpfs'tir ve içine
+  yalnız sitenin kendi ev dizini geri bağlanır;
+- başka bir sitenin PHP yapılandırmasını okumak (`/etc/celikpanel-php/<kimlik>.conf` `0640`'tır,
+  yalnız o sitenin grubu okur);
+- başka bir sitenin PHP soketine bağlanmak: `/run/celikphp/<kimlik>/php.sock` `0660`'tır ve
+  erişim kuralı yalnız web sunucusunun hesabına izin verir, klasörü listelenemez; ortak `/run/php`
+  ve `/run/php-fpm` gizlidir;
+- panelin klasörlerine, `/root`'a ya da posta kuyruğuna ulaşmak;
+- yetki ya da yetenek kazanmak, hata ayıklama, bağlama (mount) ve ham G/Ç sistem çağrılarını
+  kullanmak;
+- bir portu dinlemek (`SocketBindDeny=any`, çekirdeğin uyguladığı yerde);
+- 25 numaralı porttan posta göndermek (SITE-SANDBOX.tr.md §3'teki SMTP engeli);
+- bulut üst veri adreslerine ulaşmak.
+
+**Eskisi gibi yapabildikleri:** bu sunucunun geri döngü (loopback) adreslerindeki hizmetlere ve
+gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
+sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
+dış bir sağlayıcıyla posta dahil). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
+adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
+(`ProtectProc=invisible`, systemd 247 ve sonrası). Bir sitenin sunucu içinde ulaşabildikleri
+sonraki kulvarın (R4) işidir.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
-- Her sitenin PHP-FPM havuzunun ve zamanlanmış görevlerinin programların aldığı systemd
-  korumasında çalışması (site başına dilim, gizli barındırma ağacı, giden posta engeli, sınırlar).
+- Var olan her sitenin PHP'sinin programların aldığı systemd korumasında çalışması. Yeni PHP
+  siteleri bunu R3a'dan itibaren alır (bölüm 3a); var olan siteler, ikinci bölüm onları taşıyana
+  kadar ortak PHP-FPM havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
 - Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
   yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi

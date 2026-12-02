@@ -139,14 +139,46 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
+## 3a. What a new PHP site's PHP can reach (R3a, 2 December 2026)
+
+*In source and component-tested (pull request #397); the lab round on Debian 13 and Ubuntu
+24.04 is open.* A PHP site created from R3a on runs its PHP in a service of its own,
+`celikphp-<id>`, as the site's account, in the site's slice and the site sandbox
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §10). Existing sites keep the shared pool until the
+second part moves them.
+
+**It can no longer:**
+
+- see other sites' files: the hosting tree is an empty read-only tmpfs with only the site's own
+  home bound back in;
+- read another site's PHP configuration (`/etc/celikpanel-php/<id>.conf` is `0640`, readable
+  by that site's group only);
+- connect to another site's PHP socket: `/run/celikphp/<id>/php.sock` is `0660` with an access
+  rule for the web server's account only, its folder cannot be listed, and the shared
+  `/run/php` and `/run/php-fpm` are hidden;
+- reach the panel's folders, `/root` or the mail spool;
+- gain privileges or capabilities, or use the debug, mount and raw I/O system calls;
+- listen on a port (`SocketBindDeny=any`, where the kernel enforces it);
+- send mail on port 25 (the SMTP block of SITE-SANDBOX.md §3);
+- reach the cloud metadata addresses.
+
+**It still can, as before:** connect to services on this server's loopback addresses and to
+their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
+loopback ports of other sites' programs — and to outside addresses (mail through an outside
+provider on 587 or 465 included). `/etc/passwd` and the names in `/etc/nginx` and
+`/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
+(`ProtectProc=invisible`, systemd 247 and later). What a site can reach inside the server is
+the next lane's work (R4).
+
 ## 4. Open (proposals, not built)
 
 - One group per site for nginx instead of the web server's group on every
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
-- Each site's PHP-FPM pool and scheduled tasks in the same systemd sandbox
-  as programs (per-site slice, hidden hosting tree, the outgoing-mail block,
-  limits).
+- Each existing site's PHP in the same systemd sandbox as programs. New PHP
+  sites have it from R3a (section 3a); existing sites stay in the shared
+  PHP-FPM pool until the second part moves them. Scheduled tasks have it
+  since S4 R2b.
 - Site accounts named by id rather than by domain.
 - Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:
   they list every mailbox and forwarding address. Postfix's readers and the
