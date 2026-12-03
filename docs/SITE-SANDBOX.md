@@ -2345,8 +2345,8 @@ celikphp-<id>`, or, after coming forward again, Apply beside the site's PHP vers
 release's Problems now line names such a disabled service (reason `disabled`).
 
 A second gap (third fix round, M5): a lock that alpha.156 itself TAKES, after going back, stops
-the version's shared service and, through `PartOf=`, these sites' own services, but leaves them
-enabled (alpha.156's lock does not know `celikphp-*`). While that lock holds, a reboot starts
+the version's shared service and these sites' own services, but leaves them enabled
+(alpha.156's lock stops them but does not disable them). While that lock holds, a reboot starts
 them again from their install links, on the locked version, and alpha.156 shows no line for it.
 Who acts: the server's administrator, on the server, while the lock holds: `sudo systemctl
 disable --now celikphp-<id>` for each such site on the locked version (`grep -l "php-fpm<ver> "

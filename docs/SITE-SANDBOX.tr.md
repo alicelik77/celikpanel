@@ -2158,8 +2158,8 @@ Uygula'dır: bu sürümün "Şu anki sorunlar" satırı böyle devre dışı bir
 `disabled`).
 
 İkinci bir açık (üçüncü düzeltme turu, M5): geri dönüldükten sonra kilidi alpha.156'nın kendisi
-ALIRSA, sürümün paylaşılan hizmetini ve `PartOf=` üzerinden bu sitelerin kendi hizmetlerini
-durdurur ama onları etkin bırakır (alpha.156'nın kilidi `celikphp-*` adlarını bilmez). Kilit
+ALIRSA, sürümün paylaşılan hizmetini ve bu sitelerin kendi hizmetlerini durdurur ama onları
+etkin bırakır (alpha.156'nın kilidi onları durdurur ama devre dışı bırakmaz). Kilit
 sürerken bir yeniden açılış onları kurulum bağlantılarından, kilitli sürümde yeniden başlatır ve
 alpha.156 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
 sürerken: kilitli sürümdeki her böyle site için `sudo systemctl disable --now celikphp-<kimlik>`

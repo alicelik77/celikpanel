@@ -10003,8 +10003,10 @@ until the backup reports ready.
   Going back to alpha.156: see the fix round's block below (what stays is
   said there first). It serves, shows and refuses to change or delete such
   a site with R3-0's readers and words, and names the commands that remove
-  its service; its emergency stops and starts these services without
-  masking them. Known gap: a service this release disabled at a lock that
+  its service; alpha.156's lock stops these services but does not disable
+  them (nor mask them), so while it holds a reboot starts them again
+  (SITE-SANDBOX.md §10 names the administrator's commands), and its unlock
+  starts those that ran before the lock. Known gap: a service this release disabled at a lock that
   alpha.156 then unlocks is started but stays disabled, so after a reboot it
   does not start until `sudo systemctl enable --now celikphp-<id>` or this
   release's Apply beside the site's PHP version. Going back changes no

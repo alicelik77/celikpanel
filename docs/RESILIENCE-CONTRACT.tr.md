@@ -9192,8 +9192,11 @@ bağlantıyı tutar.
   başlangıcın ne yaptığı). alpha.156'ya dönüş: aşağıdaki düzeltme turu
   bloğuna bakın (kalanlar önce orada söylenir). Böyle bir siteyi R3-0'ın
   okuyucuları ve sözleriyle sunar, gösterir, değiştirilmesini ve silinmesini
-  reddeder ve hizmetini kaldıran komutları adlandırır; acil durumu bu
-  hizmetleri maskelemeden durdurur ve başlatır. Bilinen açık: bu sürümün bir
+  reddeder ve hizmetini kaldıran komutları adlandırır; alpha.156'nın kilidi
+  bu hizmetleri durdurur ama devre dışı bırakmaz (maskelemez de), bu yüzden
+  kilit sürerken bir yeniden açılış onları yeniden başlatır (yöneticinin
+  komutlarını SITE-SANDBOX.tr.md §10 verir); kilidin açılması kilitten
+  önce çalışanları başlatır. Bilinen açık: bu sürümün bir
   kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet başlar
   ama devre dışı kalır; bir yeniden açılıştan sonra `sudo systemctl enable
   --now celikphp-<kimlik>` ya da bu sürümde sitenin PHP sürümünün yanındaki
