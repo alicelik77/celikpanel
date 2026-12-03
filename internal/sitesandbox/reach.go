@@ -113,11 +113,11 @@ const (
 	ReachDNSUDPv4Set = "dns_udp_v4"
 	ReachDNSUDPv6Set = "dns_udp_v6"
 	// The server owner's sets: declared by the base file, filled only by the
-	// owner's file. owner_allow: an account may REACH a port here;
-	// owner_listen: an account may LISTEN on a port (the guard lets its
-	// handshakes through; review A-S3); owner_any: every site may reach a
-	// port here; owner_metadata: an account may reach the cloud provider's
-	// metadata address.
+	// owner's file. owner_allow: an account may REACH a port here, even a
+	// closed one (round 5b); owner_listen: an account may LISTEN on a port
+	// (the guard lets its handshakes through; review A-S3); owner_any: every
+	// site may reach a port here, never a closed one; owner_metadata: an
+	// account may reach the cloud provider's metadata address.
 	ReachOwnerAllowSet    = "owner_allow"
 	ReachOwnerListenSet   = "owner_listen"
 	ReachOwnerAnySet      = "owner_any"
@@ -1068,6 +1068,10 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # Example: only the website whose account has uid 1012 (getent passwd 1012 shows which) may
 # reach port 9200 here (one port per entry, no ranges):
 # add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
+# An owner_allow entry opens its port to that one website even where CelikPanel keeps the port
+# closed to websites (Redis 6379, Memcached 11211 and the like: every website let in can read and
+# change what the others keep there, so let in only websites of one customer you trust).
+# An owner_any entry, a port or a range, never opens such a port.
 #
 # Example: a program of that website may answer others on port 9300 (a port CelikPanel did not
 # give it):
@@ -1087,6 +1091,8 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # gecer: siteyi silince kaydini da silin.
 # Ornek (tum siteler 9200'e): add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
 # Ornek (yalniz uid 1012): add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
+# Sitelere kapali bir port (Redis, Memcached): owner_allow kaydi onu yalniz o siteye acar (iceri
+# alinan her site digerlerinin orada tuttugunu okuyup degistirebilir); owner_any asla acmaz.
 # Ornek (uid 1012 9300'de yanit verebilir): add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
 `
 }

@@ -42,7 +42,7 @@ export const enReachLinesScreens = {
     'pnow.reach_seen.mail': 'Port 25: it tried to hand mail to this server without signing in. Mail from this server must be sent signed in, so it is refused. The site’s owner sends through port 587 with a mailbox’s name and password; the site’s card tells them. Nothing for you to change.',
     'pnow.reach_seen.refused': 'Its code tried to reach port {port} here and was refused.',
     'pnow.reach_seen.dropped': 'Something connected to it there (a program of this server, or a client from outside where the firewall lets it in), and its answers were dropped because the port is not recorded as its own.',
-    'pnow.reach_seen.kind_closed': 'Port {port} is closed to every website on purpose: a service of this server that websites must not reach (a site’s code writes its own files directly, never through FTP or SSH to this server).',
+    'pnow.reach_seen.kind_closed': 'Port {port} is closed to websites on purpose: a service of this server that websites must not reach (a site’s code writes its own files directly, never through FTP or SSH to this server); only the server’s owner can open it to a site, with an entry for that site’s account in {file}.',
     'pnow.reach_seen.kind_site': 'Port {port} is the program of {holder}. A site reaches another site by its public name, never on its program’s port.',
     'pnow.reach_seen.kind_service': 'Port {port} is a service of this server (root or a system account listens there).',
     'pnow.reach_seen.kind_account': 'A program of another account on this server listens on port {port}.',

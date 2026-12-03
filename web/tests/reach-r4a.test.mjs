@@ -147,6 +147,10 @@ test('per site and port, what the table refused: the way on per case in words, n
     for (const key of ['allow', 'listen', 'line', 'load']) assert.equal(lang[`pnow.reach_seen.${key}`], undefined, `pnow.reach_seen.${key} is gone`);
     // The kind "nothing" says what it is: a snapshot of TCP listeners.
     assert.ok(lang['pnow.reach_seen.kind_nothing'].includes('TCP') && lang['pnow.reach_seen.kind_nothing'].includes('UDP'));
+    // Round 5b: a closed port is not closed to every website for good: the server's owner opens it
+    // to a site by an entry for that site's account in the owner's file; no command.
+    const closed = lang['pnow.reach_seen.kind_closed'];
+    assert.ok(closed.includes('{file}') && !/every website|bütün web/.test(closed) && !/sudo|nft|add element|owner_/.test(closed), 'kind_closed');
   }
   // The panel offers nothing: no offer logic is left.
   const panel = read('../../cmd/panel/site_reach.go');
@@ -206,6 +210,11 @@ test('the cache servers’ help says websites cannot reach them, and programs ou
     assert.ok(tr.includes('Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz'), `${name} tr tip`);
     assert.ok(tr.includes('Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi'), `${name} tr outside`);
     assert.ok(en.includes(port) && tr.includes(port), `${name} port`);
+    // Round 5b: the owner's exact entry opens it to one site; the tip and the "cannot connect"
+    // entry name the owner's file (as reach.cache does) and what letting a site in means.
+    assert.ok(en.includes('The server\\\'s owner can open it to one site with an entry for that site\\\'s account in the owner\\\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there, so let in only sites of one customer you trust.'), `${name} en owner`);
+    assert.ok(tr.includes('Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir'), `${name} tr owner`);
+    for (const half of [en, tr]) assert.equal(half.split('/etc/celikpanel-reach/allow.nft').length - 1, 2, `${name}: the tip and the "cannot connect" entry`);
     // No tip tells a website's application to point at the cache any more.
     assert.doesNotMatch(text, /Apps (on this server )?reach it at 127\.0\.0\.1|has to be pointed at it|uygulamalar ona 127\.0\.0\.1|uygulamanın önbellek ayarında/i, name);
   }

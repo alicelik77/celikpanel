@@ -1473,7 +1473,11 @@ func TestReachOwnerTemplate(t *testing.T) {
 			t.Fatalf("the template allows something by itself: %s", line)
 		}
 	}
-	for _, words := range []string{"TCP and UDP", "same number", "owner_any entry does not lift"} {
+	// Round 5b: the exact entry opens even a closed port to its one site,
+	// owner_any never does; what letting a site in means.
+	for _, words := range []string{"TCP and UDP", "same number", "owner_any entry does not lift",
+		"An owner_allow entry opens its port to that one website even where CelikPanel keeps the port\n# closed to websites",
+		"one customer you trust", "An owner_any entry, a port or a range, never opens such a port.", "owner_any asla acmaz"} {
 		if !strings.Contains(text, words) {
 			t.Fatalf("the template does not say %q", words)
 		}
