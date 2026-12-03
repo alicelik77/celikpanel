@@ -2072,11 +2072,23 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   kilitli sürümde çalışır ya da etkin bırakılmaz; taşıma başarısız olursa hizmet oraya, kilidin
   bıraktığı gibi durmuş ve devre dışı olarak geri konur (o devre dışı bırakmanın kendisi
   başarısız olursa yanıt önce hizmetin bir sonraki açılışta başlayabileceğini söyler ve `sudo
-  systemctl disable --now celikphp-<kimlik>.service` komutunu adlandırır). Kilidin tuttuğu bir
-  sürüme geçiş, güvenlik için geri çekilmiş bir sürüm olarak reddedilir ve hiçbir şey
-  değişmez; kilit sayfa okunduktan sonra alınmış olsa da: bir geçiş ve bir kilit asla aynı
-  anda çalışmaz (kilit geçişi bekler ve sonra taşınmış hizmeti bulur; geçiş önce yeni sürümün
-  ortak hizmetini okur ve o maskeliyken reddeder). alpha.156'nın böyle bir hizmet için kilidi
+  systemctl disable --now celikphp-<kimlik>.service` komutunu adlandırır). Böyle bir hizmeti
+  başlatabilecek hiçbir şey bir kilit ya da geri açışla aynı anda çalışmaz: sürümün yanındaki
+  Uygula, bir geçiş, yeni bir sitenin oluşturulması ve sürümün hizmetlerini yeniden başlatan bir
+  sunucu PHP ayarı değişikliği, sürmekte olan bir kilidi ya da geri açışı bekler; kilit de
+  onları bekler (her yerde tek sıra: önce acil durumun kilidi, sonra yönetilen yapılandırmaların
+  kilidi). Ardından her biri önce sürümün ortak hizmetini okur: o maskeliyken Uygula, o sürüme
+  geçiş ve o sürümde yeni bir site, hiçbir şey yazılmadan reddedilir (yeni site o zaman
+  oluşturulmaz; ondan hiçbir şey kalmaz). Geçişin süre sınırı bu beklemeden sonra başlar. Böyle
+  bir ret, yalnız panel o sürüm için bir güvenlik acil durumu kilidi tutarken güvenlik için geri
+  çekilmiş bir sürüm diye adlandırılır; sunucu sahibinin kendisinin maskelediği bir ortak hizmet,
+  yöneticiler için Ajan'ın satırıyla birlikte, bu sunucuda kapalı bir sürüm diye adlandırılır.
+  Panelin sürümün birimlerini okuması ile kilit arasında sürüme gelen bir hizmet (hemen önce
+  biten bir geçiş) kilidin kaydına kilitten hemen önceki haliyle girer; böylece geri açış onu
+  yeniden etkinleştirir ve başlatır. Kaydın hâlâ içermediği bir hizmet (kilidin yanıtı yolda
+  kayboldu) geri açışta durmuş bırakılır; satırı onu ayrıca durmuş bırakılmış olarak, sitenin
+  PHP sürümünün yanındaki Uygula'yı çıkış yolu olarak göstererek adlandırır; geri açış
+  başlatmadığı bir hizmeti asla başlattım demez. alpha.156'nın böyle bir hizmet için kilidi
   (durdurulmuş, devre dışı değil) geri açışta kilitli sayılır.
 - *Sahibin hizmete kurduğu bağlantılar.* `systemctl disable` birime giden her bağlantıyı,
   sahibin elle kurduklarını da (`systemctl add-wants|add-requires <hedef>
@@ -2085,6 +2097,10 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   Uygula'nın geri alınması, başarısız bir taşımanın geri konması) sahibin bağlantılarını
   kaydeder: gerçek bir `/etc/systemd/system/<ad>.wants` ya da `.requires` klasöründe, birimin
   kendi kurulum klasörlerinden biri olmayan, birimin dosyasına giden her sembolik bağlantı.
+  systemd'nin kendi kaçış dizileriyle yazılmış bir birim adı da sayılır
+  (`srv-my\x2ddata.mount.wants`, `/srv/my-data`'nın bağlama birimi); adını CelikPanel'in bir
+  birim adı olarak okumadığı ama birime giden bir bağlantı tutan bir klasör kaydedilmez, sahip o
+  bağlantıyı yeniden kurabilsin diye kilidin yanıtında ve Ajan'ın günlüğünde adlandırılır.
   Kayıt yalnız root'undur
   (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`, `0600`,
   bütün olarak ve bölünmeden yazılır, önceki bir kayıtla birleştirilir ve hiçbir şey bulamayan
@@ -2092,7 +2108,8 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   her eksik bağlantı, yalnız hâlâ gerçek bir klasör olan klasörde, yeniden kurulur; sonra kayıt
   silinir ve systemd bir kez yeniden yüklenir. Geri kurulamayan bir bağlantı yanıtta ve Ajan'ın
   günlüğünde tek satırda, sunucu sahibinin çalıştıracağı komutla (`sudo systemctl
-  add-wants|add-requires <hedef> celikphp-<kimlik>.service`) adlandırılır. Bilerek devre dışı
+  add-wants|add-requires '<hedef>' celikphp-<kimlik>.service`; kabuk bir kaçış dizisini korusun
+  diye hedef tırnak içindedir) adlandırılır. Bilerek devre dışı
   bırakılmış bir hizmet kaydını korur; siteyi silmek onu kaldırır.
 - *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
   ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den

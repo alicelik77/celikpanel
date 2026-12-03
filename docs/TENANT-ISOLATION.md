@@ -195,8 +195,9 @@ file copies, database step and maintenance switch run as `celiktool-<id>` with e
 sandbox, in the site's slice, plus an empty read-only view of the panel's tool folders with only
 the named files bound back ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10.1). Before, they ran as the
 site's account outside any sandbox, so an installer or WordPress's own database step ran code
-the site controls with more reach than the site's PHP has. A site in the earlier form keeps the
-earlier runners until it moves.
+the site controls with more reach than the site's PHP has. A site in the earlier form (its PHP
+in the shared pool) runs these steps with the earlier runners, as its account outside any
+sandbox.
 
 What else holds for those steps (corrected after two independent reviews, 3 December 2026):
 
