@@ -2011,7 +2011,13 @@ yazabildiği düzenli bir dosyaysa kullanılır; değilse yerine yenisi yazılı
 - *Çalıştırıcı bir kez seçilir:* bir işlem başladığında (bir uygulamanın kurulumu ya da
   kaldırılması, WordPress okuması, güncellemesi ya da kopyası) seçilir ve bütün adımlarında korunur.
   Başlangıçta yerinde olan sitenin kendi PHP hizmeti dosyalarını gitmiş bulan sonraki bir adım
-  reddedilir ("başlamadı"), asla önceki çalıştırıcıyla çalıştırılmaz.
+  reddedilir ("başlamadı"), asla önceki çalıştırıcıyla çalıştırılmaz. Her katalog ve WordPress
+  isteği panelin sitenin biçimine dair kaydını da taşır: kayıt "kendi hizmeti" der ve sunucuda
+  ne o hizmetin dosyaları ne de CelikPanel'in onlara dair kaydı varsa adım reddedilir
+  ("başlamadı"; yöneticinin satırı, sitenin PHP sürümünü PHP ayarları sayfasında yeniden
+  seçmesini söyler, bu hizmeti yeniden kurar); bu kayıt olmadan (önceki bir panel) önceki gibi
+  yalnız sunucu karar verir ve ortak biçimin kaydı bir sitenin kendi hizmetinin araç adımını
+  asla elinden almaz.
 - *Site silinir:* silme önce siteyi araç adımlarına kapatır (§10, Silme); silinmekte olan bir
   sitenin hiçbir adımı, hiçbir çalıştırıcıyla başlamaz.
 - Buradaki hiçbir şey sitenin PHP hizmetini ya da ziyaretçilere hizmet eden bir şeyi yeniden

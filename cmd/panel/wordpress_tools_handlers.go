@@ -59,12 +59,16 @@ type wordpressSiteTarget struct {
 	appInstallTarget
 	DomainID   int
 	PHPVersion string
+	// PHPForm (R3a second fix round, M-3): the wire form of the site's record
+	// ("per_site" or "").
+	PHPForm string
 }
 
 func (t wordpressSiteTarget) site() transport.WordPressSite {
 	return transport.WordPressSite{
 		SiteID: t.SiteID, SubscriptionID: t.SubscriptionID, DomainID: t.DomainID,
 		Domain: t.Domain, Username: services.SiteUsername(t.Domain), PHPVersion: t.PHPVersion,
+		PHPForm: t.PHPForm,
 	}
 }
 
@@ -74,7 +78,9 @@ func (p *Panel) resolveWordPressSite(ctx context.Context, domainID int) (wordpre
 		return wordpressSiteTarget{}, err
 	}
 	out := wordpressSiteTarget{appInstallTarget: target, DomainID: domainID}
-	_ = p.db.GetDB().QueryRowContext(ctx, `SELECT COALESCE(php_version, '') FROM sites WHERE id = ?`, target.SiteID).Scan(&out.PHPVersion)
+	var socket string
+	_ = p.db.GetDB().QueryRowContext(ctx, `SELECT COALESCE(php_version, ''), COALESCE(php_fpm_socket, '') FROM sites WHERE id = ?`, target.SiteID).Scan(&out.PHPVersion, &socket)
+	out.PHPForm = sitePHPRecordWireForm(target.SiteID, socket)
 	if offeredVersionLine("php", out.PHPVersion) != "" {
 		out.PHPVersion = offeredVersionLine("php", out.PHPVersion)
 	}

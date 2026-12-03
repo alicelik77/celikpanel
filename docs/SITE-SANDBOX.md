@@ -2184,7 +2184,13 @@ of root's that only root can write; otherwise it is replaced.
 - *The runner is decided once* when an operation begins (an application's setup or removal, a
   WordPress read, update or copy) and kept for all its steps. A later step that finds the
   site's own PHP service's files gone, when they were there at the start, is refused ("not
-  started"), never run by the earlier runner.
+  started"), never run by the earlier runner. Every catalogue and WordPress request also
+  carries the panel's record of the site's form: when it says "own service" and the server
+  holds neither that service's files nor CelikPanel's record of them, the step is refused
+  ("not started"; the administrator's line says to choose the site's PHP version again on its
+  PHP settings page, which sets the service up again); without that record (an earlier panel)
+  the server alone decides, as before, and a record of the shared form never takes a site's
+  own service's tool step away.
 - *The site is deleted:* the deletion closes the site for tool steps first (§10, Deletion);
   no step of a site being deleted starts, by either runner.
 - Nothing here reloads, restarts or stops the site's PHP service or anything that serves

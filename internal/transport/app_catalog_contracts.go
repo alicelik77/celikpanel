@@ -16,6 +16,15 @@ type AppSiteIdentity struct {
 	Domain         string `json:"domain"`
 	Username       string `json:"username"`
 	PHPVersion     string `json:"php_version"`
+	// PHPForm (R3a second fix round, M-3; additive) is the Panel's record of
+	// the site's PHP form (SitePHPFormPerSite: a service of its own;
+	// SitePHPFormShared or "": the shared form). When it says "per_site" and
+	// the Agent finds neither that service's files nor its own record of
+	// them, a tool step of the site is refused as not started; it never runs
+	// with the earlier, unlimited runner. An earlier Panel does not send it:
+	// the Agent then decides from the server alone, as before. An earlier
+	// Agent ignores it.
+	PHPForm string `json:"php_form,omitempty"`
 }
 
 // AppMissingExtension is one PHP extension the site's PHP lacks.

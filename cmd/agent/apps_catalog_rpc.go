@@ -149,7 +149,7 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 		app:    app, domain: domain, docRoot: docRoot, siteHome: home,
 		sitesDir: filepath.Dir(home), username: username,
 		phpLine: appcatalog.PHPLine(site.PHPVersion),
-		form:    decideSiteToolForm(site.SiteID),
+		form:    decideSiteToolForm(site.SiteID, site.PHPForm),
 	}, nil
 }
 
@@ -624,7 +624,12 @@ func catalogRunStep(ctx context.Context, site catalogSite, dir string, argv []st
 		return "", &siteToolError{Outcome: siteToolNotStarted, Detail: "the site is being deleted"}
 	}
 	if site.form == nil {
-		site.form = decideSiteToolForm(site.siteID)
+		site.form = decideSiteToolForm(site.siteID, "")
+	}
+	// R3a second fix round (M-3): the Panel's record says "own service" and
+	// the server holds none of it: refused, never the earlier runner.
+	if err := siteToolFormRefusal(site.siteID, site.form); err != nil {
+		return "", err
 	}
 	if !site.form.newForm {
 		return catalogRunAsSiteUser(ctx, site.username, dir, argv, stdin)

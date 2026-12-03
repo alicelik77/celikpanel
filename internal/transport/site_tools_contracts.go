@@ -17,6 +17,9 @@ type WordPressSite struct {
 	Domain         string `json:"domain"`
 	Username       string `json:"username"`
 	PHPVersion     string `json:"php_version"`
+	// PHPForm (R3a second fix round, M-3; additive): the Panel's record of
+	// the site's PHP form, as AppSiteIdentity.PHPForm.
+	PHPForm string `json:"php_form,omitempty"`
 }
 
 // WordPress tools answer codes (the Panel maps them to guidance).

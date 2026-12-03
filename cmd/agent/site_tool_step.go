@@ -109,16 +109,31 @@ type siteToolCall struct {
 // A-M6): a later step never changes runner. filesThere: the site's own PHP
 // service's unit or configuration was on the server then; a step that finds
 // both gone (the site was deleted meanwhile) is refused.
+//
+// R3a second fix round (M-3): refused is set when the Panel's record says the
+// site's PHP runs in a service of its own and the server holds neither that
+// service's files nor CelikPanel's record of them: every step of the
+// operation is then refused as not started (the reason is the
+// administrator's line), never run by the earlier, unlimited runner, which
+// absence alone would otherwise choose.
 type siteToolForm struct {
 	newForm, filesThere bool
+	refused             string
 }
 
-// decideSiteToolForm makes that decision for siteID.
-func decideSiteToolForm(siteID int) *siteToolForm {
+// decideSiteToolForm makes that decision for siteID. panelForm is the Panel's
+// record of the site's form (transport.SitePHPForm*; "" from an earlier Panel:
+// the server alone decides, as before). A record of the shared form never
+// widens a step: a site whose own service is on the server keeps the tool
+// step.
+func decideSiteToolForm(siteID int, panelForm string) *siteToolForm {
 	form := &siteToolForm{newForm: siteToolNewForm(siteID)}
 	if siteID > 0 {
 		files := perSitePHPServiceFiles(siteID)
 		form.filesThere = files.UnitFile || files.ConfigFile
+	}
+	if panelForm == transport.SitePHPFormPerSite && !form.newForm {
+		form.refused = "the panel records that the site's PHP runs in a service of its own, but neither that service's files nor CelikPanel's record of them are on this server, so the step was not run outside the site's limits; the administrator chooses the site's PHP version again on its PHP settings page, which sets that service up again, then runs the step again"
 	}
 	return form
 }
@@ -129,21 +144,32 @@ type siteToolFormKey struct{}
 
 // withSiteToolForms decides once for each of the operation's sites (a copy
 // has two) and carries the decisions through its calls.
-func withSiteToolForms(ctx context.Context, siteIDs ...int) context.Context {
+func withSiteToolForms(ctx context.Context, sites ...transport.WordPressSite) context.Context {
 	forms := map[int]*siteToolForm{}
-	for _, id := range siteIDs {
-		forms[id] = decideSiteToolForm(id)
+	for _, site := range sites {
+		forms[site.SiteID] = decideSiteToolForm(site.SiteID, site.PHPForm)
 	}
 	return context.WithValue(ctx, siteToolFormKey{}, forms)
 }
 
 // siteToolFormOf is the operation's decision for siteID: the one carried by
-// ctx, or one made now when none was carried.
+// ctx, or one made now (from the server alone) when none was carried.
 func siteToolFormOf(ctx context.Context, siteID int) *siteToolForm {
 	if forms, ok := ctx.Value(siteToolFormKey{}).(map[int]*siteToolForm); ok && forms[siteID] != nil {
 		return forms[siteID]
 	}
-	return decideSiteToolForm(siteID)
+	return decideSiteToolForm(siteID, "")
+}
+
+// siteToolFormRefusal is the step's "not started" answer for a refused
+// decision (nil when the decision is not refused); the reason goes to the
+// Agent's log, never to the customer's words.
+func siteToolFormRefusal(siteID int, form *siteToolForm) error {
+	if form == nil || form.refused == "" {
+		return nil
+	}
+	log.Printf("site tool step of site %d was not started: %s", siteID, form.refused)
+	return &siteToolError{Outcome: siteToolNotStarted, Detail: form.refused}
 }
 
 // siteToolNewForm reports whether a site's PHP runs in a service of its own:

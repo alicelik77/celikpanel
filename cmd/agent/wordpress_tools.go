@@ -268,8 +268,9 @@ func (a *Agent) WordPressStatusV1(req *transport.WordPressStatusRequest, resp *t
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	// R3a fix round (L-S3, A-M6): the runner is decided once for the read.
-	ctx = withSiteToolForms(ctx, req.Site.SiteID)
+	// R3a fix round (L-S3, A-M6): the runner is decided once for the read
+	// (second fix round, M-3: with the Panel's record of the site's form).
+	ctx = withSiteToolForms(ctx, req.Site)
 	inventory, err := readWordPressInventory(ctx, req.Site, docRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)
@@ -286,7 +287,9 @@ func (a *Agent) WordPressStatusV1(req *transport.WordPressStatusRequest, resp *t
 	return nil
 }
 
-func wordpressCoreFilesPresent(docRoot string) bool {
+// wordpressCoreFilesPresent is a variable so that a test can reach the read's
+// runner without a hosting tree (R3a second fix round, M-3).
+var wordpressCoreFilesPresent = func(docRoot string) bool {
 	info, err := os.Lstat(filepath.Join(docRoot, "wp-includes", "version.php"))
 	return err == nil && info.Mode().IsRegular()
 }
@@ -887,8 +890,9 @@ func (a *Agent) WordPressUpdateV1(req *transport.WordPressUpdateRequest, resp *t
 
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
-	// R3a fix round (L-S3, A-M6): the runner is decided once for the update.
-	ctx = withSiteToolForms(ctx, req.Site.SiteID)
+	// R3a fix round (L-S3, A-M6): the runner is decided once for the update
+	// (second fix round, M-3: with the Panel's record of the site's form).
+	ctx = withSiteToolForms(ctx, req.Site)
 	inventory, err := readWordPressInventory(ctx, req.Site, docRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)
@@ -1284,8 +1288,9 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
-	// R3a fix round (L-S3, A-M6): the runner is decided once for each site.
-	ctx = withSiteToolForms(ctx, req.Source.SiteID, req.Target.SiteID)
+	// R3a fix round (L-S3, A-M6): the runner is decided once for each site
+	// (second fix round, M-3: with the Panel's record of each site's form).
+	ctx = withSiteToolForms(ctx, req.Source, req.Target)
 	inventory, err := readWordPressInventory(ctx, req.Source, sourceRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)

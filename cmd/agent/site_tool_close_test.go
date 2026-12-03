@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // R3a fix round (3 Dec 2026), L-S3 and A-M6: a site deleted while a tool
@@ -126,7 +128,7 @@ func TestADeletionClosesTheSiteForToolStepsFirst(t *testing.T) {
 // never run by the earlier runner.
 func TestAStepAfterTheSitesServiceWasRemovedIsRefusedNotRunTheEarlierWay(t *testing.T) {
 	h := perSitePHPChangeHost(t, "active")
-	form := decideSiteToolForm(12)
+	form := decideSiteToolForm(12, "")
 	if !form.filesThere || !form.newForm {
 		t.Fatalf("site 12 at the start: %+v", form)
 	}
@@ -160,7 +162,7 @@ func TestAStepAfterTheSitesServiceWasRemovedIsRefusedNotRunTheEarlierWay(t *test
 		t.Fatalf("the catalogue's next step: %v (earlier runner %v)", err, earlier)
 	}
 	// WordPress: the decision carried by the operation's context.
-	ctx := withSiteToolForms(context.Background(), 12, 13)
+	ctx := withSiteToolForms(context.Background(), transport.WordPressSite{SiteID: 12}, transport.WordPressSite{SiteID: 13})
 	if got := siteToolFormOf(ctx, 12); got == nil || got.newForm != siteToolNewForm(12) {
 		t.Fatalf("carried decision %+v", got)
 	}
