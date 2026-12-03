@@ -1355,7 +1355,7 @@ func reachAddDatabasePortsOnHost(ports ...int) error {
 	if err != nil {
 		return err
 	}
-	model.DatabasePorts =uniqueSortedPorts(append(model.DatabasePorts, ports...))
+	model.DatabasePorts = uniqueSortedPorts(append(model.DatabasePorts, ports...))
 	if err := saveReachModel(model); err != nil {
 		return fmt.Errorf("the reach table's record could not be written: %v", err)
 	}
