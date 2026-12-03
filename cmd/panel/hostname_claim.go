@@ -17,6 +17,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // One name rule (security release, the owner's rule of 20 November 2026:
@@ -83,6 +84,10 @@ const (
 	// Review S3: a PostgreSQL user named like the site's account is being
 	// made at this moment (pgNamesInCreation); try again in a moment.
 	hostnameClaimDatabaseNameBusy = "database_name_busy"
+	// Second review B1: the site's account would be a role name CelikPanel
+	// itself makes in PostgreSQL (transport.PostgreSQLRoleNameKept), kept
+	// whether PostgreSQL is installed or not.
+	hostnameClaimAccountKept = "account_kept"
 )
 
 // hostnameClaimRefusal is why a name cannot be given to a subscription.
@@ -473,6 +478,13 @@ func (p *Panel) checkHostnameClaim(ctx context.Context, claim hostnameClaim) (*h
 // and no account of that name exists on this machine.
 func (p *Panel) siteAccountClaim(ctx context.Context, name string) (*hostnameClaimRefusal, error) {
 	account := services.SiteUsername(name)
+	// Second review B1: a role name CelikPanel itself makes in PostgreSQL is
+	// never a site's account, PostgreSQL installed or not - the role can be
+	// made after the site, and the site's code would then sign in as it.
+	// Refused before anything else is read.
+	if transport.PostgreSQLRoleNameKept(account) {
+		return &hostnameClaimRefusal{Reason: hostnameClaimAccountKept, Name: name, Other: account}, nil
+	}
 	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT name FROM domains`)
 	if err != nil {
 		return nil, err
@@ -557,6 +569,9 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 	case hostnameClaimAccountTaken:
 		vars["account"] = refusal.Other
 		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, which another site or the system already has. Nothing was changed. Choose another name, or remove what uses that account first.", refusal.Name, refusal.Other), vars
+	case hostnameClaimAccountKept:
+		vars["account"] = refusal.Other
+		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and that name is kept for CelikPanel's own PostgreSQL account: PostgreSQL would let the site sign in as that account over the local socket without a password. Nothing was changed. Choose another name for the site.", refusal.Name, refusal.Other), vars
 	case hostnameClaimDatabaseRole:
 		// Review S2: the reason, where the name was found, then one action:
 		// another name. The holder is a working user (another customer's, or

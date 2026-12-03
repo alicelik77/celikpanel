@@ -263,7 +263,7 @@ func TestPGPeerNamesAgentRefusalIsTheNameRulesAnswer(t *testing.T) {
 func TestPGPeerNamesCustomerReadsNothingThatIsNotTheirs(t *testing.T) {
 	foreign := []string{"victim_user", "victim.example", "PostgreSQL", "16/main", "/var/lib", "global/1260", "pg_lsclusters", "psql", "celikpanel_admin", "port 5432"}
 	holder := "PostgreSQL 16/main: it does not run and its role file could not be read (open /var/lib/postgresql/16/main/global/1260: permission denied); pg_lsclusters"
-	for _, reason := range []string{hostnameClaimDatabaseRole, hostnameClaimDatabaseRolesUnread, hostnameClaimDatabaseNameBusy, hostnameClaimAccountTaken} {
+	for _, reason := range []string{hostnameClaimDatabaseRole, hostnameClaimDatabaseRolesUnread, hostnameClaimDatabaseNameBusy, hostnameClaimAccountTaken, hostnameClaimAccountKept} {
 		refusal := &hostnameClaimRefusal{Reason: reason, Name: "mine.test", Other: "victim_user", Holder: holder, OwnerDomain: "victim.example"}
 		_, message, vars := hostnameClaimMessage(refusal, false)
 		for key, value := range vars {

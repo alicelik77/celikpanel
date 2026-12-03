@@ -75,6 +75,20 @@ func TestPGPeerNamesCollisionIsMadeFromTheProductsOwnNames(t *testing.T) {
 			t.Fatalf("%s of subscription %d recorded for %v: %q, want %q", tc.account, tc.subscription, tc.recorded, got, tc.kind)
 		}
 	}
+	// Second review B1: the engine pair can also be made in the other order -
+	// the site celikpanel.admin on a server without PostgreSQL (no role to
+	// meet), then PostgreSQL installed and CelikPanel's account made. So that
+	// name is refused for a site by name alone, PostgreSQL or not, and the
+	// account is not made while a system account has its name
+	// (pg_peer_kept_name_test.go; cmd/agent/pg_kept_name_test.go).
+	if !transport.PostgreSQLRoleNameKept(services.SiteUsername("celikpanel.admin")) {
+		t.Fatal("celikpanel.admin's account is not kept from sites")
+	}
+	for _, domain := range []string{"shop-com-main.user", "s5.app", "reports-2024.app"} {
+		if transport.PostgreSQLRoleNameKept(services.SiteUsername(domain)) {
+			t.Fatalf("%s's account is kept, but it is an ordinary name", domain)
+		}
+	}
 	// An account is cut at 32 characters: a longer domain with a real
 	// top-level name meets any role of 32 characters that starts like it.
 	long := "abcdefghij-abcdefghij-abcdefghij.example"

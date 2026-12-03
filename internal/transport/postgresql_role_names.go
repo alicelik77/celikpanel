@@ -14,6 +14,35 @@ package transport
 //
 // Sistem hesabı adında PostgreSQL rolleri: salt okunur sorgu.
 
+// postgreSQLKeptRoleNames (second review B1) are the fixed PostgreSQL role
+// names CelikPanel itself makes, kept from every site's system account
+// whether PostgreSQL is installed or not: the role can be made after the
+// site, and the site's code would then sign in as it by "peer". The Panel's
+// name check and the Agent's CreateSite both read this one list.
+//
+// Every other PostgreSQL role CelikPanel makes is named by a person or after
+// a domain or database (a site's database user, an added user, an
+// account-level user, a role copied by a move): those are checked against
+// the roles that exist, not kept here. CelikPanel's other fixed database
+// accounts are MariaDB's (celikpanel_admin there too, and the temporary
+// celikpanel_load_* accounts of an import), whose socket sign-in is for root
+// and mysql only, so a system account of the same name gains nothing.
+//
+// CelikPanel'in kendi oluşturduğu sabit PostgreSQL rol adları: hiçbir sitenin
+// sistem hesabı olamaz; Panel ve Agent aynı listeyi okur.
+var postgreSQLKeptRoleNames = []string{DatabaseAdminAccountName}
+
+// PostgreSQLRoleNameKept: account is one of the fixed role names CelikPanel
+// makes in PostgreSQL, so it is never a site's system account.
+func PostgreSQLRoleNameKept(account string) bool {
+	for _, kept := range postgreSQLKeptRoleNames {
+		if account == kept {
+			return true
+		}
+	}
+	return false
+}
+
 // PostgreSQLRoleNamesAskedMax is the most names one request may ask; the
 // Panel asks in parts of at most this many (review M5).
 const PostgreSQLRoleNamesAskedMax = 20000

@@ -14,6 +14,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // newDatabaseDriver is a narrow construction seam used by handler tests to
@@ -242,10 +243,18 @@ func (p *Panel) handleListDatabaseServers(w http.ResponseWriter, r *http.Request
 		// soylenir.
 		AdminUsername string `json:"admin_username,omitempty"`
 		IsLocal       bool   `json:"is_local,omitempty"`
+		// Second review B1: a PostgreSQL of this machine without
+		// CelikPanel's account, while a system account has that account's
+		// name (CelikPanel will not open it), and the site that account
+		// belongs to when there is one. Administrator only.
+		AdminAccountNameTaken bool   `json:"admin_account_name_taken,omitempty"`
+		AdminAccountNameSite  string `json:"admin_account_name_site,omitempty"`
 	}
 
 	caller := currentCaller(r)
 	administrator := caller != nil && caller.Role == roleAdmin
+	// Read once, only when a record needs it.
+	nameTakenRead, nameTaken, nameSite := false, false, ""
 
 	response := make([]ServerResponse, 0)
 	for _, server := range servers {
@@ -265,6 +274,16 @@ func (p *Panel) handleListDatabaseServers(w http.ResponseWriter, r *http.Request
 		if administrator {
 			entry.AdminUsername = server.AdminUsername
 			entry.IsLocal = databaseEngineIsOnThisMachine(server.Host)
+			if entry.IsLocal && strings.TrimSpace(server.AdminUsername) == "" && dbDriverTypeFor(server) == "postgresql" {
+				if !nameTakenRead {
+					var err error
+					if nameTaken, nameSite, err = p.adminAccountNameTaken(r.Context()); err != nil {
+						log.Printf("database servers: the site whose account is %s could not be read: %v", transport.DatabaseAdminAccountName, err)
+					}
+					nameTakenRead = true
+				}
+				entry.AdminAccountNameTaken, entry.AdminAccountNameSite = nameTaken, nameSite
+			}
 		}
 		response = append(response, entry)
 	}

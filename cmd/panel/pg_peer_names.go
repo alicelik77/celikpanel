@@ -300,7 +300,10 @@ func siteAccountRoleRefusal(err error, domain string) (*hostnameClaimRefusal, bo
 		return nil, false
 	}
 	refusal := &hostnameClaimRefusal{Reason: hostnameClaimDatabaseRole, Name: domain, Other: services.SiteUsername(domain), Holder: refused.Detail}
-	if refused.Unread {
+	switch {
+	case refused.Kept:
+		refusal.Reason, refusal.Holder = hostnameClaimAccountKept, ""
+	case refused.Unread:
 		refusal.Reason = hostnameClaimDatabaseRolesUnread
 	}
 	return refusal, true
@@ -361,6 +364,76 @@ func writeDatabaseUserNameReserved(w http.ResponseWriter, r *http.Request, name 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// errCodeDatabaseAdminAccountNameTaken (second review B1): the Agent did not
+// open CelikPanel's own PostgreSQL account because a system account of this
+// server has its name (transport.ProvisionDatabaseAdminAccountResponse
+// NameIsSystemAccount). Nothing was created or changed; hosted databases and
+// sites keep running, and only CelikPanel's management of that PostgreSQL
+// waits until the administrator has moved the site and opens the account
+// again. Administrator only (the admin-account endpoints are).
+const errCodeDatabaseAdminAccountNameTaken = "DATABASE_ADMIN_ACCOUNT_NAME_TAKEN"
+
+// adminAccountNameSite: the domain of the site whose system account has the
+// name of CelikPanel's own PostgreSQL account ("" when no recorded site's
+// account has it: a system account made on the server).
+func (p *Panel) adminAccountNameSite(ctx context.Context) (string, error) {
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT name FROM domains ORDER BY id`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return "", err
+		}
+		if services.SiteUsername(strings.ToLower(name)) == transport.DatabaseAdminAccountName {
+			return name, nil
+		}
+	}
+	return "", rows.Err()
+}
+
+// adminAccountNameTaken: a system account of this server has the name of
+// CelikPanel's own PostgreSQL account, and the site it belongs to ("" when
+// none). Reads only; the same account look-up the name rule uses.
+func (p *Panel) adminAccountNameTaken(ctx context.Context) (taken bool, site string, err error) {
+	if !claimSystemAccountExists(transport.DatabaseAdminAccountName) {
+		return false, "", nil
+	}
+	site, err = p.adminAccountNameSite(ctx)
+	return true, site, err
+}
+
+// databaseAdminAccountNameTakenText is the administrator's words for that
+// refusal: the reason, who acts, the action and how it resumes.
+func (p *Panel) databaseAdminAccountNameTakenText(ctx context.Context) (reason, message string, vars map[string]string) {
+	account := transport.DatabaseAdminAccountName
+	vars = map[string]string{"account": account}
+	site, err := p.adminAccountNameSite(ctx)
+	if err != nil {
+		log.Printf("database admin account: the site whose account is %s could not be read: %v", account, err)
+	}
+	const waits = "Nothing was created or changed: hosted databases and sites keep running, and only CelikPanel's management of this PostgreSQL waits. "
+	if site != "" {
+		vars["domain"] = site
+		return "site", account + ", the name of CelikPanel's own PostgreSQL account, is the system account of the site " + site +
+			". PostgreSQL would let that site sign in as the account over the local socket without a password, so CelikPanel does not make or change that account. " + waits +
+			"The server's administrator acts: take a backup of " + site + ", remove it, and add it again under another name; then press the button again.", vars
+	}
+	return "", account + ", the name of CelikPanel's own PostgreSQL account, is a system account of this server that is not a site's. " +
+		"PostgreSQL would let whatever runs as it sign in as the account over the local socket without a password, so CelikPanel does not make or change that account. " + waits +
+		"The server's owner removes that system account on the server or gives it another name; then press the button again.", vars
+}
+
+// writeDatabaseAdminAccountNameTaken answers 409 with that refusal.
+func (p *Panel) writeDatabaseAdminAccountNameTaken(w http.ResponseWriter, r *http.Request) {
+	reason, message, vars := p.databaseAdminAccountNameTakenText(r.Context())
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: errCodeDatabaseAdminAccountNameTaken, Reason: reason, Vars: vars})
 }
 
 // errCodeDatabaseUserNameBusy (review S3): a site whose system account has

@@ -250,9 +250,14 @@ const SiteIdentityExists = "site_identity_exists"
 // site can be tried again. ErrorDetail names the cluster and why.
 // Sitenin sistem hesabı adında bir PostgreSQL rolü var ya da roller
 // okunamadı; Agent hiçbir şey oluşturmadan reddetti.
+// SiteAccountNameKept (second review B1): the site's system account would
+// be a role name CelikPanel itself makes in PostgreSQL
+// (PostgreSQLRoleNameKept); refused before anything was read or created,
+// PostgreSQL installed or not.
 const (
 	SiteAccountDatabaseRole        = "site_account_database_role"
 	SiteAccountDatabaseRolesUnread = "site_account_database_roles_unread"
+	SiteAccountNameKept            = "site_account_name_kept"
 )
 
 // HostingRootBlock is the observed blocking directory: its path, octal mode

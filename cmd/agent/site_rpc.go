@@ -429,6 +429,16 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		reply.ErrorMessage = err.Error()
 		return nil
 	}
+	// Second review B1: a role name CelikPanel itself makes in PostgreSQL is
+	// never a site's account, PostgreSQL installed or not (the role can be
+	// made after the site). Refused before anything is read or made.
+	if transport.PostgreSQLRoleNameKept(req.Username) {
+		log.Printf("CreateSite %s: refused: the account %s is kept for CelikPanel's own PostgreSQL account", req.Domain, req.Username)
+		reply.Success = false
+		reply.ErrorCode = transport.SiteAccountNameKept
+		reply.ErrorMessage = "site provisioning refused: the site's system account would have the name of CelikPanel's own PostgreSQL account"
+		return nil
+	}
 	identityMu := siteUsernameMutex(req.Username)
 	identityMu.Lock()
 	defer identityMu.Unlock()

@@ -127,6 +127,26 @@ test('each kind of the line has its own title, body and link words (review S1)',
   assert.match(tr['pnow.postgresql_role_account.body_unrecorded'], /CelikPanel ile oluşturulmamış.*parolasız.*başka bir adla.*sunucunun sahibi.*bilerek/);
 });
 
+test('CelikPanel’s own PostgreSQL account: the kept name and the account not made while a system account has it (second review B1)', () => {
+  // The administrator's refusal of the kept name: the reason, one action.
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.account_kept'], /\{account\}.*kept for CelikPanel’s own PostgreSQL account.*without a password.*Nothing was changed\. Choose another name for the site\.$/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.account_kept'], /\{account\}.*CelikPanel’in kendi PostgreSQL hesabına ayrılmıştır.*parolasız.*Hiçbir şey değiştirilmedi\. Site için başka bir ad seçin\.$/);
+  // The card: why (the site, or a system account that is no site's), what keeps running, the action, how it resumes.
+  for (const [key, pattern] of [
+    ['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.site', /\{account\}.*system account of the site \{domain\}.*without a password.*Hosted databases and sites keep running; only CelikPanel’s management of this PostgreSQL waits\./],
+    ['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN', /\{account\}.*not a site’s.*without a password.*keep running/],
+    ['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.next_site', /backup of \{domain\}, remove it, and add it again under another name/],
+    ['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.next', /server’s owner removes that system account/],
+    ['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.then', /“Open CelikPanel’s account”/],
+  ]) assert.match(en[key], pattern, key);
+  assert.match(tr['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.site'], /\{domain\} sitesinin sistem hesabıdır.*parolasız.*çalışmayı sürdürür/);
+  assert.match(tr['err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.then'], /“CelikPanel’in hesabını aç”/);
+  const card = read('../src/components/DatabaseRemoteServerPanel.tsx');
+  assert.match(card, /admin_account_name_taken/);
+  assert.match(card, /problem\?\.code === 'DATABASE_ADMIN_ACCOUNT_NAME_TAKEN'/);
+  assert.match(card, /then=\{taken\?\.then\}/);
+});
+
 test('both parts are loaded, typed and held to their own budgets', () => {
   for (const [part, type] of [['pgPeerNames', 'PgPeerNamesScreenKey'], ['pgPeerProblems', 'PgPeerProblemsScreenKey']]) {
     assert.ok(screenParts.includes(part), part);
