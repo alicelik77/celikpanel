@@ -11,10 +11,12 @@ import { enPgPeerNamesScreens } from '../src/i18n/screens/pgPeerNames/en.ts';
 import { trPgPeerNamesScreens } from '../src/i18n/screens/pgPeerNames/tr.ts';
 import { enPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/en.ts';
 import { trPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/tr.ts';
+import { enPgOwnAccountScreens } from '../src/i18n/screens/pgOwnAccount/en.ts';
+import { trPgOwnAccountScreens } from '../src/i18n/screens/pgOwnAccount/tr.ts';
 import { screenParts } from './locale-catalogue.mjs';
 
-const en = { ...enPgPeerNamesScreens, ...enPgPeerProblemsScreens };
-const tr = { ...trPgPeerNamesScreens, ...trPgPeerProblemsScreens };
+const en = { ...enPgPeerNamesScreens, ...enPgPeerProblemsScreens, ...enPgOwnAccountScreens };
+const tr = { ...trPgPeerNamesScreens, ...trPgPeerProblemsScreens, ...trPgOwnAccountScreens };
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -102,7 +104,8 @@ test('each kind of the line has its own title, body and link words (review S1)',
     const line = { kind: 'postgresql_role_account', reason, name: 'x', subject: 'site.test' };
     assert.equal(body(line), `pnow.postgresql_role_account.body_${reason}`);
     assert.equal(title(line), `pnow.postgresql_role_account.title_${reason}`);
-    assert.equal(action(line), 'pnow.postgresql_role_account.action_site');
+    // Second review m5: the Domains list, where the site is removed.
+    assert.equal(action(line), 'pnow.postgresql_role_account.action_domains');
   }
   const other = { kind: 'postgresql_role_account', reason: 'other_customer', name: 'shop_com_main_user' };
   assert.equal(body(other), 'pnow.postgresql_role_account.body');
@@ -117,14 +120,17 @@ test('each kind of the line has its own title, body and link words (review S1)',
       assert.match(words[`pnow.postgresql_role_account.title_${kind}`], /\{domain\}/);
       assert.match(words[`pnow.postgresql_role_account.body_${kind}`], /\{domain\}.*\{other\}/);
     }
-    assert.ok(words['pnow.postgresql_role_account.action_site']);
+    assert.ok(words['pnow.postgresql_role_account.action_domains']);
   }
   // CelikPanel's own account: the site is what leaves; nothing tells anyone to remove that account.
   assert.match(en['pnow.postgresql_role_account.body_engine'], /CelikPanel’s own PostgreSQL account.*make and change database users.*site is what must leave.*backup.*another name.*next hourly check/);
-  // A role CelikPanel has no record of: not made through CelikPanel, signs in without a password,
-  // the site leaves or the owner removes the role on the server, or it stays when made on purpose.
-  assert.match(en['pnow.postgresql_role_account.body_unrecorded'], /not made through CelikPanel.*without a password.*another name.*owner removes it on the server.*on purpose.*may stay/);
-  assert.match(tr['pnow.postgresql_role_account.body_unrecorded'], /CelikPanel ile oluşturulmamış.*parolasız.*başka bir adla.*sunucunun sahibi.*bilerek/);
+  // A role CelikPanel has no record of: signs in without a password; second review m4: the words do not
+  // assert where it came from (made on the server, left behind, or a PostgreSQL registered under another
+  // address of this server), find out first, never a working user removed first; then the ways out.
+  assert.match(en['pnow.postgresql_role_account.title_unrecorded'], /CelikPanel has no record of$/);
+  assert.match(en['pnow.postgresql_role_account.body_unrecorded'], /without a password.*no record of this database user on this server’s own PostgreSQL: it was made on the server, was left behind by an earlier removal, or belongs to a PostgreSQL registered in CelikPanel under another address of this server\. Find out which before removing anything; a database user an application still signs in with is never removed first\..*another name.*owner removes it on the server.*on purpose.*may stay/);
+  assert.match(tr['pnow.postgresql_role_account.body_unrecorded'], /parolasız.*kaydı yok: kullanıcı sunucuda oluşturulmuş, daha önceki bir kaldırmadan kalmış ya da CelikPanel’e bu sunucunun başka bir adresiyle kaydedilmiş.*hangisi olduğunu öğrenin.*asla önce kaldırılmaz.*başka bir adla.*sunucunun sahibi.*bilerek/);
+  for (const words of [en, tr]) assert.doesNotMatch(words['pnow.postgresql_role_account.title_unrecorded'], /not made through|ile oluşturulmamış/);
 });
 
 test('CelikPanel’s own PostgreSQL account: the kept name and the account not made while a system account has it (second review B1)', () => {
@@ -148,7 +154,7 @@ test('CelikPanel’s own PostgreSQL account: the kept name and the account not m
 });
 
 test('both parts are loaded, typed and held to their own budgets', () => {
-  for (const [part, type] of [['pgPeerNames', 'PgPeerNamesScreenKey'], ['pgPeerProblems', 'PgPeerProblemsScreenKey']]) {
+  for (const [part, type] of [['pgPeerNames', 'PgPeerNamesScreenKey'], ['pgPeerProblems', 'PgPeerProblemsScreenKey'], ['pgOwnAccount', 'PgOwnAccountScreenKey']]) {
     assert.ok(screenParts.includes(part), part);
     assert.match(read('../src/i18n/screenParts.ts'), new RegExp(`screens/${part}/en'\\)[\\s\\S]*screens/${part}/tr'\\)`), part);
     assert.match(read('../src/i18n/en.ts'), new RegExp(`\\| ${type}`), part);
@@ -157,4 +163,5 @@ test('both parts are loaded, typed and held to their own budgets', () => {
   // The refusals and the line live apart: neither part holds the other's keys.
   assert.ok(Object.keys(enPgPeerNamesScreens).every((key) => key.startsWith('err.')));
   assert.ok(Object.keys(enPgPeerProblemsScreens).every((key) => key.startsWith('pnow.')));
+  assert.ok(Object.keys(enPgOwnAccountScreens).every((key) => key.startsWith('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN')));
 });

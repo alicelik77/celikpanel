@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -263,12 +262,13 @@ func (p *Panel) startPGPeerAudit() {
 
 // pgPeerActionTo: another customer's user can be the one that leaves
 // (Databases); for CelikPanel's own account and an unrecorded role, the site
-// is what leaves in the panel (its page).
+// is what leaves in the panel: the Domains list, where a site is removed
+// (second review m5; the site's own page cannot remove it).
 func pgPeerActionTo(finding pgPeerFinding) string {
 	if finding.Kind == pgPeerOtherCustomer {
 		return "/databases"
 	}
-	return "/domains/" + url.PathEscape(finding.Domain)
+	return "/domains"
 }
 
 // pgPeerProblems are the last read's lines: one per site, for the

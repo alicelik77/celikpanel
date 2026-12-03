@@ -302,7 +302,7 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
 
 /** The catalogue key of a problem's link: a site whose account is CelikPanel's own or an unrecorded role opens the site (R4a review S1). */
 export function problemActionKey(problem: { kind: string; name?: string; reason?: string }): TranslationKey {
-    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return 'pnow.postgresql_role_account.action_site' as TranslationKey;
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return 'pnow.postgresql_role_account.action_domains' as TranslationKey;
     return `pnow.${problem.kind}.action` as TranslationKey;
 }
 

@@ -106,8 +106,10 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 		key, subject, name, kind, severity, to string
 	}{
 		{"postgresql_role_account:40", "shop-com-main.user", "shop_com_main_user", pgPeerOtherCustomer, "critical", "/databases"},
-		{"postgresql_role_account:43", "celikpanel.admin", "celikpanel_admin", pgPeerEngine, "critical", "/domains/celikpanel.admin"},
-		{"postgresql_role_account:41", "owner-made.test", "owner_made_test", pgPeerUnrecorded, "warning", "/domains/owner-made.test"},
+		// Second review m5: the site leaves, from the Domains list (its own
+		// page cannot remove it).
+		{"postgresql_role_account:43", "celikpanel.admin", "celikpanel_admin", pgPeerEngine, "critical", "/domains"},
+		{"postgresql_role_account:41", "owner-made.test", "owner_made_test", pgPeerUnrecorded, "warning", "/domains"},
 	} {
 		line, ok := byKey[want.key]
 		if !ok || line.Subject != want.subject || line.Name != want.name || line.Reason != want.kind || line.Severity != want.severity || line.Action.To != want.to {

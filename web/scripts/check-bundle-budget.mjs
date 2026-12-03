@@ -473,6 +473,12 @@ const screenPartBudgets = {
   // no part's budget is raised; set with at least 25% headroom from its
   // Turkish file.
   pgPeerProblems: kib(4.5, 2),
+  // R4a second fix round (3 Dec 2026): the PostgreSQL account card's line
+  // while a system account has the name of CelikPanel's own PostgreSQL
+  // account (err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.*), moved out of
+  // pgPeerNames so that no part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  pgOwnAccount: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
