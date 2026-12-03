@@ -406,7 +406,9 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = v4 && inAddrSet([]string{"169.254.0.0/16", "100.100.100.200", "168.63.129.16"}, daddr) && sk && !sets.ownerMetadata[p.uid], "reject"
 		case `ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject`:
 			match, verdict = net.ParseIP(daddr).Equal(net.ParseIP("fd00:ec2::254")) && sk && !sets.ownerMetadata[p.uid], "reject"
-		case `fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject`:
+		case `fib daddr type { broadcast, multicast } meta skuid @site_uids meta l4proto != { tcp, udp } reject`:
+			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && sets.sites[p.uid] && !th, "reject"
+		case `fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject`:
 			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && th && !sets.own[[2]int{p.uid, p.dport}] && !sets.ownerAllow[[2]int{p.uid, p.dport}] && !sets.ownerAny[p.dport], "reject"
 		case `fib daddr type != local accept`:
 			match, verdict = dtype != "local", "accept"
@@ -427,13 +429,13 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = notBareSyn && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
 		case `tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept`:
 			match, verdict = notBareSyn && sk && sets.ownerListen[[2]int{p.uid, p.sport}], "accept"
-		case `meta skuid . th dport @own_ports accept`:
+		case `meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept`:
 			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
-		case `meta skuid . th dport @owner_allow accept`:
+		case `meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept`:
 			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
 		case `ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
 			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
-		case `th dport @owner_any accept`:
+		case `meta l4proto { tcp, udp } th dport @owner_any accept`:
 			match, verdict = th && sets.ownerAny[p.dport], "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept`:
 			match, verdict = th && p.dport == 53 && v4 && inAddrSet(sets.dnsV4, daddr), "accept"
@@ -445,7 +447,7 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = isUDP && p.dport == 53 && !v4 && inAddrSet(sets.dnsUDPv6, daddr), "accept"
 		case `meta l4proto tcp tcp dport @server_tcp accept`:
 			match, verdict = isTCP && sets.serverTCP[p.dport], "accept"
-		case `meta skuid @site_uids update @reach_seen { meta skuid . th dport }`:
+		case `meta l4proto { tcp, udp } meta skuid @site_uids update @reach_seen { meta skuid . th dport }`:
 			if sk && sets.sites[p.uid] && th {
 				sets.reachSeen[[2]int{p.uid, p.dport}] = true
 			}
@@ -532,6 +534,14 @@ func TestReachVerdicts(t *testing.T) {
 		{"site to rndc", conn(reachSite, "tcp", lo, 953), "reject"},
 		{"site to NTP here over UDP", conn(reachSite, "udp", lo, 123), "reject"},
 		{"a ping here", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "new"}, "reject"},
+		// "th" only after the protocol guard (second boundary review, M-1): an
+		// ICMP or SCTP packet whose bytes at the port offsets read as the
+		// site's own port, an owner_any port or 53 is never accepted for it.
+		{"ICMP whose bytes read as its own port", reachPacket{socket: true, uid: reachSite, proto: "icmp", sport: 3001, dport: 3001, daddr: lo, ct: "new", dir: "original"}, "reject"},
+		{"SCTP to an owner_any port", reachPacket{socket: true, uid: reachOther, proto: "sctp", sport: 9300, dport: 9300, daddr: lo, ct: "new", dir: "original"}, "reject"},
+		{"ICMP to a broadcast address", reachPacket{socket: true, uid: reachSite, proto: "icmp", dport: 3001, daddr: "255.255.255.255", ct: "new", dir: "original"}, "reject"},
+		{"not a site: ICMP to a multicast group", reachPacket{socket: true, uid: reachNotSite, proto: "icmp", daddr: "ff02::1", ct: "new", dir: "original"}, "accept"},
+		{"the kernel's own multicast report (no socket)", reachPacket{proto: "igmp", daddr: "224.0.0.22", ct: "untracked"}, "accept"},
 		{"site to its owner-allowed port", conn(reachSite, "tcp", lo, 9200), "accept"},
 		{"site to its owner-allowed port over UDP", conn(reachSite, "udp", lo, 9200), "accept"},
 		{"other site to that owner-allowed port", conn(reachOther, "tcp", lo, 9200), "reject"},

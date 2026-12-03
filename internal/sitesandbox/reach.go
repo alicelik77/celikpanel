@@ -379,8 +379,12 @@ func ReachOutputRules() []string {
 		`ip daddr { ` + strings.Join(ReachMetadataV4, ", ") + ` } meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
 		`ip6 daddr ` + ReachMetadataV6 + ` meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
 		// Broadcast and multicast: refused unless the port is the account's
-		// own or the owner's.
-		`fib daddr type { broadcast, multicast } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
+		// own or the owner's; "th" only after the protocol is known to be
+		// TCP or UDP (second boundary review, M-1: otherwise ICMP's or
+		// SCTP's bytes are read as a port), and a site's other protocols
+		// there are refused as before.
+		`fib daddr type { broadcast, multicast } meta skuid @` + ReachSiteSet + ` meta l4proto != { tcp, udp } reject`,
+		`fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
 		// Other servers: untouched.
 		`fib daddr type != local accept`,
 		// A flow's past is no reason (second boundary review, S-3): only
@@ -404,18 +408,18 @@ func ReachOutputRules() []string {
 		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnerListenSet + ` accept`,
 		// The site's program is the CLIENT (original direction, new or
 		// established, or untracked): the destination port decides.
-		`meta skuid . th dport @` + ReachOwnSet + ` accept`,
-		`meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
+		`meta l4proto { tcp, udp } meta skuid . th dport @` + ReachOwnSet + ` accept`,
+		`meta l4proto { tcp, udp } meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
 		// The sign-in cap counts NEW connections only (an established one
 		// goes on to the port rules below); it comes before owner_any: an
 		// owner's range does not switch it off by accident (owner_allow for
 		// one account does).
 		`ct state new meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
-		`th dport @` + ReachOwnerAnySet + ` accept`,
+		`meta l4proto { tcp, udp } th dport @` + ReachOwnerAnySet + ` accept`,
 		`meta l4proto tcp tcp dport @` + ReachServerTCPSet + ` accept`,
 		// What is refused is remembered (a rule of its own: a full set never
 		// keeps the refusal below from happening).
-		`meta skuid @` + ReachSiteSet + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
+		`meta l4proto { tcp, udp } meta skuid @` + ReachSiteSet + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
 		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachRefusedCounter + `" reject`,
 	}
 }
