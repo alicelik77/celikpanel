@@ -9300,13 +9300,26 @@ bağlantıyı tutar.
   site hesabı ve böyle bir kullanıcı adını denetimden önce listeye koyar ve
   oluşturma bitince çıkarır; öbür tarafın tuttuğu bir ad "biraz sonra
   yeniden deneyin" ile reddedilir (`HOSTNAME_NOT_AVAILABLE`,
-  `database_name_busy` nedeni; `DATABASE_USER_NAME_BUSY`). Panelin
+  `database_name_busy` nedeni; `DATABASE_USER_NAME_BUSY`); yeni bir site
+  adını listeye ancak çağıranın erişim denetiminden sonra koyar.
+  CelikPanel'in kendi PostgreSQL hesabının adı (`celikpanel_admin`,
+  `transport.PostgreSQLRoleNameKept` listesinden; CelikPanel'in
+  PostgreSQL'de yaptığı, bir site hesabının eşit olabileceği tek sabit rol
+  adı) PostgreSQL kurulu olsun ya da olmasın, her şeyden önce bir site için
+  panel (`account_kept`) ve Ajan (`site_account_name_kept`) tarafından
+  reddedilir. Bir sistem hesabı bu adı taşırken Ajan o hesabı oluşturmaz ve
+  ona yeni parola vermez: hiçbir şey göndermeden önce adı aynı kilit altında
+  arar ve `NameIsSystemAccount` yanıtını verir; panel yöneticiye sitenin alan
+  adıyla `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` yanıtını verir ve PostgreSQL
+  hesap kartı da aynısını söyler. Panelin
   başlangıcında ve her saat çalışan salt okunur bir denetim, hesabı giriş
   yapabilen bir PostgreSQL rolünün adı olan her site için bir satır gösterir
   (`postgresql_role_account`); o adın her kaydı sitenin kendi aboneliğine
   aitse göstermez: başka bir aboneliğin kullanıcısı (kritik), CelikPanel'in
   kendi veritabanı hesabı (kritik) ya da CelikPanel'in kaydı olmayan bir rol
-  (uyarı; uyarı denetimine verilmez). Denetimin sonucu bellekte tutulur;
+  (uyarı; uyarı denetimine verilmez). Denetim bir kümedeki rolü değil adı
+  yargılar; bağlantısı başka bir aboneliğin kullanıcısı için Veritabanları'nı,
+  diğerlerinde Alan adları'nı açar. Denetimin sonucu bellekte tutulur;
   Ajana en çok 20.000 adlık parçalarla sorar ve harf, rakam ve alt çizgiden
   oluşmayan adları dışarıda bırakır. Okuma, içine hiçbir ad konmayan tek bir
   sabit `SELECT` gönderir ve durmuş bir kümenin rol dosyasını salt okunur
@@ -9325,7 +9338,12 @@ bağlantıyı tutar.
   karşılaştırılmaz). Temiz kapanmadan durmuş bir kümenin yalnız önceden
   yazma günlüğünde bulunan bir rolü, o küme yeniden çalışana kadar görülmez.
   Bir müşteri, tahmin ettiği bir adın kullanımda olduğunu bir retten
-  anlayabilir; hesap adları da zaten böyle yanıt veriyordu. Elle sunucunun
+  anlayabilir; hesap adları da zaten böyle yanıt veriyordu; o anda
+  oluşturulan bir adı alınmış bir addan da ayırabilir. Panelin bu sunucunun
+  bir PostgreSQL'ine yaptığı kendi çağrılarının süre sınırı yoktur: takılan
+  bir motor, hesap düzeyi bir kullanıcının adını takıldığı sürece listede
+  tutar. Rol tablosu yeniden yazılmış (`VACUUM FULL pg_authid`) durmuş bir
+  küme okunamadı sayılır. Elle sunucunun
   kendi adresiyle kaydedilmiş yerel bir PostgreSQL, panelin hesap düzeyi
   kullanıcı denetiminde başka bir sunucu sayılır (Ajan böyle bir siteyi yine
   reddeder, denetim çifti listeler). Ajan bir siteyi hâlâ oluştururken panel
@@ -9336,21 +9354,42 @@ bağlantıyı tutar.
   uyarılar tablosu (`monitoring_alerts`), kritik bir satır uyarı
   gecikmesinden uzun sürünce yeni `postgresql_role_account` türünde satırlar
   alır; uyarı e-postası açık olsun ya da olmasın.
-- **Kurtarma.** Önceki bir sürüme dönüş: retler ve satır durur. alpha.156
-  sürümü bu uyarı türünü tanımaz (`v0.1.0-alpha.156` etiketinde denetlendi,
+- **Kurtarma.** Bir sistem hesabı CelikPanel'in kendi PostgreSQL hesabının
+  adını taşırken o hesap oluşturulmaz ya da değiştirilmez: barındırılan
+  veritabanları ve siteler çalışmayı sürdürür, yalnız panelin o PostgreSQL'i
+  yönetmesi (panelden veritabanı ve kullanıcı eklemek) bekler. Yönetici
+  nedeni, siteyi ve yapılacak işi PostgreSQL hesap kartında ve düğmeye
+  basınca okur; site gidince (yedek, kaldırma, başka bir adla yeniden
+  ekleme) "CelikPanel'in hesabını aç"a basmak hesabı oluşturur. Hiçbir şey
+  kendiliğinden yeniden sormaz: otomatik bulma hesabı yalnız yeni yaptığı
+  bir kayıtta bir kez açar ve nedeni günlüğe yazar; onu yeniden deneyen bir
+  döngü yoktur. Önceki bir sürüme dönüş: retler ve satır durur, hesabı
+  `celikpanel_admin` olan bir site yeniden kabul edilir ve böyle bir sistem
+  hesabı varken hesap yeniden oluşturulur. alpha.156 sürümü bu uyarı türünü
+  tanımaz (`v0.1.0-alpha.156` etiketinde denetlendi,
   `cmd/panel/monitoring_alerts.go:243-275`): bekleyen bir satır ilk
   dakikasında silinir, açık bir satır on dakika sonra bitti olarak
-  işaretlenir ve biten satırlar 30 günlük temizliğe kadar
-  (`cmd/panel/metrics.go:362`) İzleme'nin uyarı geçmişinde, başlığın
-  çevrilmemiş anahtarıyla kalır; böyle bir satırın henüz gönderilmemiş
-  e-postası genel sözlerle gider (`monitoring_alerts.go:862-863`). Başka
-  hiçbir şey değişmez. CelikPanel'i kaldırmak PostgreSQL'i olduğu gibi
-  bırakır.
+  işaretlenir ve biten satırlar 30 günlük temizlik
+  (`cmd/panel/metrics.go:362`) onları silene kadar tabloda kalır. alpha.156
+  onları göstermez: `decodeAlerts`
+  (`web/src/components/MonitoringDetail.tsx:78-79`) türünü tanımadığı her
+  uyarıyı dışarıda bırakır ve görülmemiş sayısı bu süzülmüş listeden alınır
+  (`:88`). Böyle bir satırın henüz gönderilmemiş e-postası genel sözlerle
+  gider (`monitoring_alerts.go:862-863`). Başka hiçbir şey değişmez.
+  CelikPanel'i kaldırmak PostgreSQL'i olduğu gibi bırakır.
 - **Kanıt.** `cmd/panel/pg_peer_names_test.go` (ürünün kendi adlarından
   kurulan çakışma, her ret ve sözleri, okunamayan roller, Ajanın reddi,
   müşteri kendisine ait olmayan hiçbir şey okumaz);
   `cmd/panel/pg_peer_register_test.go` (oluşturulan adlar listesi: önce
-  site ve önce kullanıcı, içe aktarma, her dönüşte bırakma);
+  site (ad denetiminde ve Ajanda bekletilerek) ve önce kullanıcı, içe
+  aktarma, her dönüşte bırakma, erişim denetiminden sonra tutma);
+  `cmd/panel/pg_peer_kept_name_test.go` (CelikPanel'in kendi hesabının adı
+  PostgreSQL olmadan reddedilir, müşterinin yanıtı sıradan bir retle bayt
+  bayt aynıdır, Ajanın reddi, hesap açmanın düğmede, kartta ve otomatik
+  bulmada reddi, bir kez sorulur);
+  `cmd/agent/pg_kept_name_test.go` (CreateSite bu adı hiçbir şey okunmadan
+  reddeder; bir sistem hesabı bu adı taşırken hesap açma hiçbir şey
+  göndermez);
   `cmd/panel/pg_peer_audit_test.go` (üç tür, uyarı denetiminin satırları,
   parçalarla sorma ve sorulamayan adları dışarıda bırakma);
   `cmd/agent/pg_role_names_test.go` (her küme okunur, durmuş kümeler

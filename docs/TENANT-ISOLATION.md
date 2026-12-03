@@ -1376,13 +1376,45 @@ Agent checks again; `cmd/panel/pg_peer_names.go`,
   changed."; the administrator reads that it is a system account's name and
   why it is refused. Where the server's accounts cannot be read, the Agent
   refuses too and says so.
+- **A site whose account would be the name of CelikPanel's own PostgreSQL
+  account** (`celikpanel_admin`, the account of the domain
+  `celikpanel.admin`), whether PostgreSQL is installed or not. That account
+  is made when PostgreSQL is installed, which can be after the site, and it
+  can make and change every customer's database users. The panel and the
+  Agent each refuse the name before anything else is read. It is the only
+  fixed role name CelikPanel makes in PostgreSQL that a site's account can
+  equal; every other role CelikPanel makes there is named by a person or
+  after a domain or a database, and is checked against the roles that
+  exist. A customer or reseller reads the one name rule's answer; the
+  administrator reads "A site of {name} would run as the system account
+  celikpanel_admin, and that name is kept for CelikPanel's own PostgreSQL
+  account: PostgreSQL would let the site sign in as that account over the
+  local socket without a password. Nothing was changed. Choose another name
+  for the site."
+- **CelikPanel's own PostgreSQL account while a system account has its
+  name.** A site of that name added before the name was kept, or a system
+  account of that name made on the server, stays as it is; while it exists,
+  CelikPanel neither makes its PostgreSQL account nor gives it a new
+  password (the Agent looks the name up, under the same lock as a new
+  site's account, before anything is sent). Hosted databases and sites keep
+  running; only the panel's own management of that PostgreSQL (adding
+  databases and users from the panel) waits. The administrator reads why on
+  that PostgreSQL's account card and when pressing "Open CelikPanel's
+  account": the site whose account it is, then "Take a backup of {domain},
+  remove it, and add it again under another name." and "Then press “Open
+  CelikPanel’s account”." For a system account that is no site's, the
+  server's owner removes it on the server or gives it another name. When
+  PostgreSQL is installed the panel asks once and does not ask again by
+  itself. Where CelikPanel's account and such a site both exist already,
+  nothing is made or changed, and the hourly check lists the pair.
 - **Between a check and its write** neither name can be taken by the
   other. In the Agent one lock covers a new site, the user made with a
   database and an added user. Account-level users are made by the panel
   through its own engine account, not by the Agent; for them the panel keeps
   a list of the names being made at this moment: a new site (a domain added,
-  or an import) puts its account's name in before its check and takes it out
-  when its creation has ended, whether it was made or not; a new
+  or an import) puts its account's name in before its check, once the
+  caller's right to add a domain to that subscription has been checked, and
+  takes it out when its creation has ended, whether it was made or not; a new
   account-level user of a PostgreSQL of this server puts its name in before
   its check and takes it out when the user has been made or refused. When
   the other side holds the name, the answer is "try again in a moment", not
@@ -1410,16 +1442,23 @@ crosses a boundary there). Three kinds:
   still signs in with is never removed). The link opens Databases.
 - **CelikPanel's own PostgreSQL account** (critical): that account can make
   and change database users, so the site is what must leave (backup, remove,
-  add again under another name). The link opens the site.
-- **A role CelikPanel has no record of** (a warning): made on the server,
-  or left from an earlier removal. The site leaves in the same way, or the
-  server's owner removes that role on the server when it is not needed; a
-  role the owner made on purpose for that site may stay. The link opens the
-  site. This kind is not given to the alert check, so it never becomes an
-  alert or an alert mail by itself.
+  add again under another name). The link opens Domains, where the site is
+  removed.
+- **A role CelikPanel has no record of** (a warning) on this server's own
+  PostgreSQL: it was made on the server, was left behind by an earlier
+  removal, or belongs to a PostgreSQL registered in CelikPanel under another
+  address of this server; the line says to find out which before removing
+  anything, and that a database user an application still signs in with is
+  never removed first. The site leaves in the same way, or the server's
+  owner removes that role on the server when it is not needed; a role the
+  owner made on purpose for that site may stay. The link opens Domains.
+  This kind is not given to the alert check, so it never becomes an alert
+  or an alert mail by itself.
 
-Each line goes away at the first hourly check after the site or the role is
-gone. The check changes nothing and writes no setting; roles that cannot be
+The check judges a name, not a role on one cluster: a role of the name on
+any cluster counts, and a name every record of which is the site's own
+subscription's is not listed, whichever cluster its role is on. Each line
+goes away at the first hourly check after the site or the role is gone. The check changes nothing and writes no setting; roles that cannot be
 read are said in the list's "not checked" line, never as fine. A site whose
 account is not only letters, digits and underscores is left out of this
 read (no role CelikPanel makes has such a name), and a server with more
@@ -1452,8 +1491,17 @@ to another cluster makes its existing users there again (no new name).
 - Maps the owner adds to `pg_ident.conf` are the owner's doing and are not
   read.
 - A customer can tell that a guessed name is in use from a refusal against
-  an acceptance, as account names already answered; the answer says nothing
-  of whose it is.
+  an acceptance, as account names already answered, and can tell a name
+  being made at this moment (the "try again in a moment" answer) from one
+  that is taken; the answer says nothing of whose it is.
+- The panel's own calls to a PostgreSQL of this server have no time limit:
+  while such an engine hangs during an account-level user's creation, that
+  user's name stays in the list of names being made, and a new site of that
+  account name is answered "try again in a moment" for as long as it hangs.
+- A stopped cluster whose role table was rewritten (`VACUUM FULL
+  pg_authid`) no longer has its roles in the file CelikPanel reads: that
+  cluster is read as unread, and a new site is refused with "try again"
+  until the cluster runs.
 - A PostgreSQL of this server recorded by hand under the server's own
   address or name, not as a local one, is treated as another server by the
   panel's check of a new account-level user. A new site whose account is a
@@ -1464,12 +1512,14 @@ to another cluster makes its existing users there again (no new name).
   site, the panel's list of names being made has already let the account's
   name go; the Agent's own lock still holds on its paths.
 
-**Going back.** An earlier release stops refusing and shows no line;
-nothing else changes. The only thing kept is alert rows of kind
-`postgresql_role_account` in the alerts table. Version
-alpha.156 does not know this kind: a waiting row is deleted at its first
-minute, an open one is marked ended ten minutes later, and ended rows stay
-in Monitoring's alert history, under the title's untranslated key, until
-the 30-day clean-up removes them. A mail of such a row not sent yet goes
-with the general words "A monitored problem lasts. Open Monitoring for
-details."
+**Going back.** An earlier release stops refusing and shows no line; it
+again accepts a site whose account is `celikpanel_admin`, and makes
+CelikPanel's own PostgreSQL account while a system account has that name.
+Nothing else changes. The only thing kept is alert rows of kind
+`postgresql_role_account` in the alerts table. Version alpha.156 does not
+know this kind: a waiting row is deleted at its first minute, an open one
+is marked ended ten minutes later, and ended rows stay in the table until
+the 30-day clean-up removes them. alpha.156 does not show them: Monitoring's
+alert list leaves out a kind it does not know and does not count it as
+unseen. A mail of such a row not sent yet goes with the general words "A
+monitored problem lasts. Open Monitoring for details."

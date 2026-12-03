@@ -10109,12 +10109,25 @@ until the backup reports ready.
   each put their name in before the check and take it out when the creation
   has ended, and a name the other side holds is refused with "try again in
   a moment" (`HOSTNAME_NOT_AVAILABLE` reason `database_name_busy`,
-  `DATABASE_USER_NAME_BUSY`). A read only audit at the panel's start and
+  `DATABASE_USER_NAME_BUSY`); a new site puts its name in only after the
+  caller's access check. The name of CelikPanel's own PostgreSQL account
+  (`celikpanel_admin`, from `transport.PostgreSQLRoleNameKept`, the only
+  fixed role name CelikPanel makes in PostgreSQL that a site's account can
+  equal) is refused for a site whether PostgreSQL is installed or not, by
+  the panel (`account_kept`) and by the Agent (`site_account_name_kept`),
+  before anything else is read. The Agent does not make that account, nor
+  give it a new password, while a system account has its name: it looks the
+  name up under the same lock before anything is sent and answers
+  `NameIsSystemAccount`; the panel answers the administrator
+  `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` with the site's domain, and the
+  PostgreSQL account card says the same. A read only audit at the panel's start and
   hourly shows one line per site whose account is a PostgreSQL role that
   can sign in (`postgresql_role_account`), except where every record of the
   name is the site's own subscription's: another subscription's user
   (critical), CelikPanel's own database account (critical) or a role
   CelikPanel has no record of (a warning, not given to the alert check).
+  The audit judges a name, not a role on one cluster; its link opens
+  Databases for another subscription's user and Domains otherwise.
   The audit's result is kept in memory; it asks the Agent in parts of at
   most 20,000 names and leaves out names that are not letters, digits and
   underscores. The read sends one constant `SELECT` with no name put into
@@ -10131,7 +10144,11 @@ until the backup reports ready.
   users are not). A role that exists only in the write-ahead log of a
   cluster stopped without a clean shutdown is missed until that cluster
   runs again. A customer can tell a guessed name is in use from a refusal,
-  as account names already answered. A local PostgreSQL recorded by hand
+  as account names already answered, and a name being made at this moment
+  from one that is taken. The panel's own calls to a PostgreSQL of this
+  server have no time limit: a hung engine keeps an account-level user's
+  name in the list for as long as it hangs. A stopped cluster whose role
+  table was rewritten (`VACUUM FULL pg_authid`) reads as unread. A local PostgreSQL recorded by hand
   under the server's own address is treated as another server by the
   panel's account-level user check (the Agent still refuses such a site,
   and the audit lists the pair). If the panel stops waiting for the Agent
@@ -10142,20 +10159,41 @@ until the backup reports ready.
   existing alerts table (`monitoring_alerts`) gets rows of the new kind
   `postgresql_role_account` when a critical line lasts past the alert
   delay, whether alert mail is on or not.
-- **Recovery.** Going back to an earlier release: the refusals and the line
-  stop. Version alpha.156 does not know the alert kind (checked at the tag
+- **Recovery.** While a system account has the name of CelikPanel's own
+  PostgreSQL account, that account is not made or changed: hosted databases
+  and sites keep running, and only the panel's management of that
+  PostgreSQL (adding databases and users from the panel) waits. The
+  administrator reads the reason, the site and the action on the PostgreSQL
+  account card and on the press; once the site is gone (backup, remove, add
+  again under another name), pressing "Open CelikPanel's account" makes the
+  account. Nothing asks again by itself: autodiscovery opens the account
+  only on a record it has just made, once, and logs the reason; no loop
+  retries it. Going back to an earlier release: the refusals and the line
+  stop, a site whose account is `celikpanel_admin` is accepted again, and
+  the account is made again while such a system account exists. Version
+  alpha.156 does not know the alert kind (checked at the tag
   `v0.1.0-alpha.156`, `cmd/panel/monitoring_alerts.go:243-275`): a pending
   row is deleted at its first minute, an open row is marked resolved ten
-  minutes later, and resolved rows stay in Monitoring's alert history, under
-  the untranslated title key, until the 30-day clean-up
-  (`cmd/panel/metrics.go:362`); a mail of such a row not sent yet goes with
-  the general words (`monitoring_alerts.go:862-863`). Nothing else changes.
-  Removing CelikPanel leaves PostgreSQL as it is.
+  minutes later, and resolved rows stay in the table until the 30-day
+  clean-up (`cmd/panel/metrics.go:362`). alpha.156 does not show them:
+  `decodeAlerts` (`web/src/components/MonitoringDetail.tsx:78-79`) drops
+  every alert whose kind it does not know, and the unseen count is taken
+  from that filtered list (`:88`). A mail of such a row not sent yet goes
+  with the general words (`monitoring_alerts.go:862-863`). Nothing else
+  changes. Removing CelikPanel leaves PostgreSQL as it is.
 - **Evidence.** `cmd/panel/pg_peer_names_test.go` (the collision built from
   the product's own names, each refusal and its words, unread roles, the
   Agent's refusal, a customer reads nothing that is not theirs);
   `cmd/panel/pg_peer_register_test.go` (the list of names being made: a
-  site first and a user first, the import, release on every return);
+  site first, paused in the name check and in the Agent, and a user first,
+  the import, release on every return, the hold after the access check);
+  `cmd/panel/pg_peer_kept_name_test.go` (CelikPanel's own account's name
+  refused without PostgreSQL, the customer's answer byte for byte an
+  ordinary refusal, the Agent's refusal, the provisioning's refusal on the
+  press, the card and autodiscovery, asked once);
+  `cmd/agent/pg_kept_name_test.go` (CreateSite refuses that name before
+  anything is read; the provisioning sends nothing while a system account
+  has the name);
   `cmd/panel/pg_peer_audit_test.go` (the three kinds, the alert check's
   lines, asking in parts and leaving out names that cannot be asked);
   `cmd/agent/pg_role_names_test.go` (every cluster read, stopped clusters
