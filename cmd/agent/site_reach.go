@@ -148,6 +148,49 @@ type reachModel struct {
 	// TCP 53 (a zone transfer) at its address until the next read. An earlier
 	// build's record reads it as absent: the next sync fills it.
 	DNSEngineHeld []string `json:"dns_engine_held,omitempty"`
+	// DNSEngineSeenAt (fifth fix round, M-6): when the DNS engine was last
+	// seen holding each kept address (RFC 3339, by address). An address not
+	// seen held for reachDNSEngineForget is dropped; one without a time (an
+	// earlier build's record, a rebuilt one) gets the time of the next sync.
+	DNSEngineSeenAt map[string]string `json:"dns_engine_seen_at,omitempty"`
+}
+
+// reachDNSEngineForget (fifth fix round, M-6) is how long an address the DNS
+// engine was last seen holding stays UDP only without being seen again.
+const reachDNSEngineForget = 24 * time.Hour
+
+// dnsKeptNow are the kept DNS engine addresses still within
+// reachDNSEngineForget of the last time the engine was seen holding them.
+func (m reachModel) dnsKeptNow(now time.Time) []string {
+	out := []string{}
+	for _, addr := range m.DNSEngineHeld {
+		at, err := time.Parse(time.RFC3339, m.DNSEngineSeenAt[addr])
+		if err == nil && now.Sub(at) >= reachDNSEngineForget {
+			continue
+		}
+		out = append(out, addr)
+	}
+	return out
+}
+
+// reachDNSSeenTimes (M-6) are the times kept with held: now for an address
+// the engine holds now, or whose earlier time is missing, unreadable or
+// ahead of now; the earlier time otherwise.
+func reachDNSSeenTimes(held, holdingNow []string, previous map[string]string, now time.Time) map[string]string {
+	current := map[string]bool{}
+	for _, addr := range reachDNSKeep(reachFacts{DNSUDPOnly: holdingNow}, nil) {
+		current[addr] = true
+	}
+	out := map[string]string{}
+	for _, addr := range held {
+		at, err := time.Parse(time.RFC3339, previous[addr])
+		if current[addr] || err != nil || at.After(now) {
+			out[addr] = now.UTC().Format(time.RFC3339)
+			continue
+		}
+		out[addr] = previous[addr]
+	}
+	return out
 }
 
 type reachModelSite struct {
@@ -179,7 +222,7 @@ func (m reachModel) input() sitesandbox.ReachInput {
 		in.Sites = append(in.Sites, sitesandbox.ReachSite{UID: s.UID, Ports: s.Ports})
 	}
 	f := reachHostFacts()
-	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, reachDNSKeep(f, m.DNSEngineHeld), f.UnprivilegedStart, f.UnprivilegedKnown
+	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, reachDNSKeep(f, m.dnsKeptNow(reachClock())), f.UnprivilegedStart, f.UnprivilegedKnown
 	in.SynCookiesAlways = f.SynCookiesAlways
 	in.PanelPorts, in.LocalPortStart, in.LocalPortKnown = f.PanelPorts, f.LocalPortStart, f.LocalPortKnown
 	return in
@@ -1739,7 +1782,11 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, Refused: previous.Refused}
 	// Fourth fix round (m1): the DNS engine's addresses as last seen, kept
 	// while they are still named and still this server's.
-	model.DNSEngineHeld = reachDNSKeep(reachHostFacts(), previous.DNSEngineHeld)
+	// Fifth fix round (M-6): dropped once the engine has not been seen
+	// holding one for 24 hours (the time kept with it).
+	dnsFacts, dnsNow := reachHostFacts(), reachClock()
+	model.DNSEngineHeld = reachDNSKeep(dnsFacts, previous.dnsKeptNow(dnsNow))
+	model.DNSEngineSeenAt = reachDNSSeenTimes(model.DNSEngineHeld, dnsFacts.DNSUDPOnly, previous.DNSEngineSeenAt, dnsNow)
 	unresolved := map[string]bool{}
 	unproven := []transport.ReachUnproven{}
 	for _, site := range req.Sites {
@@ -2270,8 +2317,9 @@ func readReachOwnerEntries(state *transport.ReachState, model reachModel) {
 // and the dropped answers' source ports in guard_seen, per account of a
 // site. A pair the site may use now - its own port, an owner_allow or
 // owner_any entry (refused), an owner_listen entry (dropped) - is left out,
-// and so is a dropped answer's port the account does not listen on now
-// (fourth fix round): the line leaves when the owner allows it, when the
+// and so is a dropped answer's port at or above the local port range's
+// start that the account does not listen on now (fourth fix round; M-4 of
+// the fifth): the line leaves when the owner allows it, when the
 // program no longer listens there, or 24 hours after the last refusal.
 // Read only (nft lists, /proc/net/tcp).
 func readReachSeen(state *transport.ReachState, model reachModel, facts reachFacts) {
@@ -2339,10 +2387,16 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 	if len(guardPairs) > 0 {
 		listeners = reachListeners()
 	}
+	// Fifth fix round (M-4): a pair whose port is BELOW the first port of the
+	// local port range is shown without a listener too - no client's
+	// ephemeral port is there, so it is a real answer from a port that is
+	// not the site's (a squatter that closed its listener before the read,
+	// or a UDP answer).
+	localStart := sitesandbox.ReachInput{LocalPortStart: facts.LocalPortStart, LocalPortKnown: facts.LocalPortKnown}.LocalStart()
 	for _, pair := range guardPairs {
 		uid, port := pair.UID, pair.From
 		inDetail[uid] = true
-		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) || !listeners[[2]int{uid, port}] {
+		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) || (port >= localStart && !listeners[[2]int{uid, port}]) {
 			continue
 		}
 		seen(uid).Dropped = append(seen(uid).Dropped, port)

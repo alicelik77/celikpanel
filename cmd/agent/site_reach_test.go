@@ -1552,6 +1552,39 @@ func TestReachDNSEngineKept(t *testing.T) {
 	if text := fileText(t); !strings.Contains(text, udpOnly) || strings.Contains(text, both) || held() != "[192.0.2.10]" {
 		t.Fatalf("restarting: %s\n%s", held(), text)
 	}
+	// Fifth fix round (M-6): not seen held for 24 hours - dropped, TCP and
+	// UDP again; seen again, kept again with the new time. The read's render
+	// drops it too, so the file is stale and the panel asks for a sync.
+	clock := reachClock
+	t.Cleanup(func() { reachClock = clock })
+	start := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	reachClock = func() time.Time { return start }
+	facts.DNSUDPOnly = []string{"192.0.2.10"}
+	syncReach(reachRecords())
+	facts.DNSUDPOnly = nil
+	reachClock = func() time.Time { return start.Add(23 * time.Hour) }
+	syncReach(reachRecords())
+	if text := fileText(t); !strings.Contains(text, udpOnly) || held() != "[192.0.2.10]" {
+		t.Fatalf("23 hours unseen: %s\n%s", held(), text)
+	}
+	if m, _ := loadReachModel(); m.DNSEngineSeenAt["192.0.2.10"] != "2026-12-03T10:00:00Z" {
+		t.Fatalf("the time kept is the last time seen: %v", m.DNSEngineSeenAt)
+	}
+	reachClock = func() time.Time { return start.Add(24 * time.Hour) }
+	if state := readReachState(); !state.RenderStale {
+		t.Fatalf("24 hours unseen: the read's render must differ from the file")
+	}
+	syncReach(reachRecords())
+	if text := fileText(t); strings.Contains(text, udpOnly) || !strings.Contains(text, both) || held() != "[]" {
+		t.Fatalf("24 hours unseen: %s\n%s", held(), text)
+	}
+	facts.DNSUDPOnly = []string{"192.0.2.10"}
+	syncReach(reachRecords())
+	facts.DNSUDPOnly = nil
+	if m, _ := loadReachModel(); held() != "[192.0.2.10]" || m.DNSEngineSeenAt["192.0.2.10"] != "2026-12-04T10:00:00Z" {
+		t.Fatalf("seen again: %s %v", held(), m.DNSEngineSeenAt)
+	}
+	reachClock = clock
 	// An earlier build's record has no such field: the file the next rebuild
 	// reads gives it back.
 	m, err := loadReachModel()
@@ -1649,7 +1682,9 @@ func TestReachSeenPerSite(t *testing.T) {
 	// conntrack picked up from the server's side (its source port is the
 	// client's ephemeral port; nothing of 1013 listens there): never a
 	// "answered on a port that is not its own" line. 1012 . 9100: the site
-	// answered there once and no longer listens.
+	// answered there once and no longer listens - below the local port
+	// range's start no client's ephemeral port is there, so it is shown
+	// (fifth fix round, M-4).
 	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h, 1013 . 8891 timeout 1d expires 3h, 1013 . 3001 timeout 1d expires 3h, "+
 		"1013 . 50000 timeout 1d expires 3h, 1012 . 9100 timeout 1d expires 3h")
 	set(sitesandbox.ReachOwnerAllowSet, "1013 . 9200")
@@ -1664,7 +1699,7 @@ func TestReachSeenPerSite(t *testing.T) {
 	calls := len(h.calls)
 	state := readReachState()
 	want := []transport.ReachSeen{
-		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 8443, 9300, 9400, 9500, 9600, 9700, 21000}},
+		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 8443, 9300, 9400, 9500, 9600, 9700, 21000}, Dropped: []int{9100}},
 		{Account: "app_test", UID: 1013, Dropped: []int{3001, 4000, 8891}},
 	}
 	if len(state.Seen) != len(want) {
@@ -1684,7 +1719,7 @@ func TestReachSeenPerSite(t *testing.T) {
 		}
 		return strings.Join(words, " ")
 	}
-	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:8443:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test" {
+	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:8443:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test dropped:9100:nothing:" {
 		t.Fatalf("shop_test: %s", got)
 	}
 	if got := kinds(state.Seen[1]); got != "dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {
@@ -1698,6 +1733,14 @@ func TestReachSeenPerSite(t *testing.T) {
 	// The sync's answer carries them too (the step and Try again).
 	if state := syncReach(reachRecords()); len(state.Seen) != 2 {
 		t.Fatalf("sync: %+v", state.Seen)
+	}
+	// M-4: on a range lowered to start at 1024, 9100 may be a client's
+	// ephemeral port: shown only while the site listens there.
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, PanelPorts: []int{8443}, LocalPortStart: 1024, LocalPortKnown: true}
+	}
+	if state := readReachState(); len(state.Seen) != 2 || len(state.Seen[0].Dropped) != 0 {
+		t.Fatalf("a lowered range: %+v", state.Seen)
 	}
 }
 
