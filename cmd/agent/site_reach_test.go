@@ -836,8 +836,19 @@ func TestReachOwnerChangedFile(t *testing.T) {
 	if state := syncReach(req); !strings.Contains(state.KeptSetsMissing, "No such file or directory") {
 		t.Fatalf("state %+v", state)
 	}
-	// A database port (review L-M4): the owner's file must hold it.
+	// Third fix round (N-S1): the five-minute read keeps saying it until a
+	// sync finds it cured.
+	if read := readReachState(); !strings.Contains(read.KeptSetsMissing, "No such file or directory") {
+		t.Fatalf("the read dropped the line: %+v", read)
+	}
 	delete(h.refuse, "-f -")
+	if state := syncReach(req); state.KeptSetsMissing != "" {
+		t.Fatalf("cured: %+v", state)
+	}
+	if read := readReachState(); read.KeptSetsMissing != "" {
+		t.Fatalf("cured, read: %+v", read)
+	}
+	// A database port (review L-M4): the owner's file must hold it.
 	if err := reachAddDatabasePorts(5440); err == nil {
 		t.Fatal("a database port the owner's file lacks was given")
 	}
@@ -964,6 +975,18 @@ func TestReachSyncNamesEveryUnresolvedSite(t *testing.T) {
 	}
 	if !h.loadedUIDs["1013"] || h.loadedOwn["1013 . 21000"] {
 		t.Fatalf("a site whose proof fails is a member without ports: %v %v", h.loadedUIDs, h.loadedOwn)
+	}
+	// Third fix round (N-S1): the read between syncs says the same; the
+	// lines leave when a sync finds them cured.
+	if read := readReachState(); strings.Join(read.Unresolved, ",") != "app.test,gone.test" {
+		t.Fatalf("the read dropped the lines: %+v", read.Unresolved)
+	}
+	delete(h.unresolved, "app.test")
+	if state := syncReach(reachRecords()); len(state.Unresolved) != 0 {
+		t.Fatalf("cured: %+v", state.Unresolved)
+	}
+	if read := readReachState(); len(read.Unresolved) != 0 {
+		t.Fatalf("cured, read: %+v", read.Unresolved)
 	}
 }
 

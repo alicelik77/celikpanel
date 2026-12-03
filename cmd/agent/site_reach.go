@@ -128,6 +128,11 @@ type reachModel struct {
 	// not be written (review L-S7); it goes when a later write for that site
 	// succeeds.
 	LastRefused *transport.ReachRefusedStart `json:"last_refused,omitempty"`
+	// Unresolved and KeptSetsMissing (third fix round, N-S1): what the last
+	// sync found, kept so the read returns them between syncs; a sync that
+	// finds them cured writes them empty.
+	Unresolved      []string `json:"unresolved,omitempty"`
+	KeptSetsMissing string   `json:"kept_sets_missing,omitempty"`
 }
 
 type reachModelSite struct {
@@ -1482,6 +1487,8 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		state.Unresolved = append(state.Unresolved, domain)
 	}
 	sort.Strings(state.Unresolved)
+	// N-S1: kept for the read (every save below writes it).
+	model.Unresolved = state.Unresolved
 	reachOnePortOneAccount(&model, previous)
 	named := map[int]string{}
 	for _, s := range model.Sites {
@@ -1593,6 +1600,8 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	firstInstall := !model.Installed
 	model.Installed = true
+	// N-S1: kept for the read; empty when this sync found it cured.
+	model.KeptSetsMissing = state.KeptSetsMissing
 	if err := saveReachModel(model); err != nil {
 		log.Printf("site reach: record that the table is in place: %v", err)
 	}
@@ -1726,6 +1735,9 @@ func readReachState() transport.ReachState {
 		model = reachRebuildModel()
 	}
 	state.LastRefused = model.LastRefused
+	// Third fix round (N-S1): what the last sync found stays said until a
+	// sync finds it cured (the Panel keeps only the latest answer).
+	state.Unresolved = model.Unresolved
 	// Third fix round (N-S4): the owner's "off" is read from the server too
 	// when the record lacks the installation.
 	off := reachOffReason(model)
@@ -1741,6 +1753,8 @@ func readReachState() transport.ReachState {
 	case transport.SiteFileOwnerEdited, transport.SiteFileForeign, transport.SiteFileUnknownOrigin:
 		state.FileKept = true
 		state.PendingPath = result.PendingPath
+		// N-S1: only while the owner's version is the file.
+		state.KeptSetsMissing = model.KeptSetsMissing
 	case transport.SiteFileManagedUnchanged:
 		// CelikPanel's own text, but not what renders now (second boundary
 		// review M-6, S-1): tcp_syncookies, ip_unprivileged_port_start or
