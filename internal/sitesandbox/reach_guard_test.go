@@ -134,30 +134,64 @@ func TestReachGuardLoadsTheTableAgain(t *testing.T) {
 		t.Fatalf("a flushed chain: %v %q %q", err, out, calls)
 	}
 	// A load that fails: said once, never a failed guard; the same file is
-	// not restarted at every run (third fix round, N-M4), but again ten
-	// minutes after its last try (fourth fix round), without a new line.
+	// not restarted at every run (third fix round, N-M4), but again a minute
+	// after each of its first five failed tries, then ten minutes after its
+	// last try (fifth fix round, M-7; fourth: ten minutes), without a new line.
 	r.clock(t, "1000000")
 	r.set(t, "gone", 0, 1, true)
 	err, out, calls = r.run(t)
-	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it (systemctl status "+ReachUnit+" says why); it is tried again in ten minutes, at once when "+r.file+" changes, or run: systemctl restart "+ReachUnit) {
+	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it (systemctl status "+ReachUnit+" says why); it is tried again in a minute, after five such tries every ten minutes, at once when "+r.file+" changes, or run: systemctl restart "+ReachUnit) {
 		t.Fatalf("a failed load: %v %q %q", err, out, calls)
 	}
-	if kept, _ := os.ReadFile(r.state); !strings.HasPrefix(string(kept), "failed ") || !strings.HasSuffix(string(kept), " 1000000\n") {
-		t.Fatalf("the state keeps the checksum and the time: %q", kept)
+	if kept, _ := os.ReadFile(r.state); !strings.HasPrefix(string(kept), "failed ") || !strings.HasSuffix(string(kept), " 1000000 1\n") {
+		t.Fatalf("the state keeps the checksum, the time and the count: %q", kept)
 	}
-	for _, now := range []string{"1000000", "1000300", "1000599"} {
-		r.clock(t, now)
-		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
-			t.Fatalf("a failed load, the same file at %s: %v %q %q", now, err, out, calls)
+	// Tries 2 to 6: each a minute after the last; nothing between.
+	at := 1000000
+	for try := 2; try <= 6; try++ {
+		for _, wait := range []int{0, 30, 59} {
+			r.clock(t, strconv.Itoa(at+wait))
+			if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
+				t.Fatalf("try %d, %d seconds after the last: %v %q %q", try, wait, err, out, calls)
+			}
+		}
+		at += 60
+		r.clock(t, strconv.Itoa(at))
+		if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
+			t.Fatalf("try %d a minute later: tried again, no new line: %v %q %q", try, err, out, calls)
+		}
+		if kept, _ := os.ReadFile(r.state); !strings.HasSuffix(string(kept), " "+strconv.Itoa(at)+" "+strconv.Itoa(try)+"\n") {
+			t.Fatalf("try %d: %q", try, kept)
 		}
 	}
-	r.clock(t, "1000600")
+	// Six tries failed: the next is ten minutes after the last.
+	for _, wait := range []int{60, 300, 599} {
+		r.clock(t, strconv.Itoa(at+wait))
+		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
+			t.Fatalf("after six tries, %d seconds: %v %q %q", wait, err, out, calls)
+		}
+	}
+	at += 600
+	r.clock(t, strconv.Itoa(at))
 	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
 		t.Fatalf("ten minutes later: tried again, no new line: %v %q %q", err, out, calls)
 	}
-	r.clock(t, "1000700")
+	r.clock(t, strconv.Itoa(at+100))
 	if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
 		t.Fatalf("ten minutes count from the last try: %v %q %q", err, out, calls)
+	}
+	// The state the fourth round's script kept ("failed <checksum> <time>", no
+	// count): tried at once, no new line, then counted from one.
+	sum, _ := os.ReadFile(r.state)
+	fields := strings.Fields(string(sum))
+	if err := os.WriteFile(r.state, []byte(strings.Join(fields[:len(fields)-1], " ")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
+		t.Fatalf("the fourth round's state: %v %q %q", err, out, calls)
+	}
+	if kept, _ := os.ReadFile(r.state); !strings.HasSuffix(string(kept), " "+strconv.Itoa(at+100)+" 1\n") {
+		t.Fatalf("the fourth round's state, counted: %q", kept)
 	}
 	// A clock that went back: tried again at once; no clock: only when the
 	// file changes.
@@ -171,11 +205,11 @@ func TestReachGuardLoadsTheTableAgain(t *testing.T) {
 			t.Fatalf("no clock: %v %q %q", err, out, calls)
 		}
 	}
-	// The state an earlier script kept ("failed <checksum>", no time): tried
-	// once, and said.
+	// The state the third round's script kept ("failed <checksum>", no time,
+	// no count): tried once, and said.
 	kept, _ := os.ReadFile(r.state)
 	parts := strings.Fields(string(kept))
-	if err := os.WriteFile(r.state, []byte(strings.Join(parts[:len(parts)-1], " ")+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(r.state, []byte(strings.Join(parts[:3], " ")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r.clock(t, "1000800")
@@ -290,7 +324,7 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "13e260321dc30fa8038a36fd3bc01a163dd5dc1a3b461e9a3787450d0d3b3273"
+const reachGuardScriptSHA256 = "ffa35df95091fb5dc1b51d1673004202036e0d9e6e3941834716da081f31f76b"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;

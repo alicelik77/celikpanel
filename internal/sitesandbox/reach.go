@@ -89,8 +89,12 @@ const (
 	ReachGuardStartTimeout = "180s"
 	// ReachGuardRetrySeconds (fourth fix round): the guard tries a file whose
 	// load failed again this long after its last try (a changed file at
-	// once).
-	ReachGuardRetrySeconds = 600
+	// once). Fifth fix round (M-7): after each of its first
+	// ReachGuardQuickTries failed tries the same file is tried again
+	// ReachGuardQuickRetrySeconds later, then every ReachGuardRetrySeconds.
+	ReachGuardRetrySeconds      = 600
+	ReachGuardQuickRetrySeconds = 60
+	ReachGuardQuickTries        = 5
 	// ReachOwnerDir and ReachOwnerFile are the server owner's own additions.
 	ReachOwnerDir  = "/etc/celikpanel-reach"
 	ReachOwnerFile = ReachOwnerDir + "/allow.nft"
@@ -891,9 +895,13 @@ AccuracySec=5s
 // too, and the same file is tried again ReachGuardRetrySeconds after its last
 // try (a passing reason - the lock busy at a firewall reload - must not leave
 // the table unloaded until a person acts), a changed file at once, and a
-// clock that went back at once. A failure of the same file again is no new
-// journal line. An earlier script reads the new state as "not failed" and
-// tries once. The SMTP
+// clock that went back at once. Fifth fix round (M-7): the state also keeps
+// how many tries of that file failed, and the first ReachGuardQuickTries
+// are followed by a try ReachGuardQuickRetrySeconds later (a shorter window
+// for the residual the table leaves open while it is gone); a state an
+// earlier script kept (no count) is tried at once. A failure of the same file
+// again is no new journal line. An earlier script reads the new state as
+// "not failed" or as long past and tries once. The SMTP
 // guard (egress.go) is not touched by this table.
 func ReachGuardScriptText() string {
 	return `# CelikPanel: keeps what websites may reach on this server loaded (docs/SITE-SANDBOX.md, "The reach table").
@@ -903,7 +911,8 @@ func ReachGuardScriptText() string {
 # While that unit is disabled or its unit file removed (the table turned off) it does nothing;
 # while CelikPanel's file is missing it waits for CelikPanel to write it again.
 # It always ends with success: a load that fails shows as ` + ReachUnit + ` failed,
-# and the same file is tried again ten minutes later (a changed file at once).
+# and the same file is tried again a minute later, after five such tries every ten minutes
+# (a changed file at once).
 # It writes a journal line when what it finds changes, not at every run.
 set -u
 nft=` + NFT + `
@@ -950,22 +959,41 @@ sum=$(cksum < ` + ReachFile + ` 2>/dev/null || true)
 now=$(date +%s 2>/dev/null || true)
 case "$now" in ''|*[!0-9]*) now= ;; esac
 last=$(cat "$state" 2>/dev/null || true)
+tries=0
 case "$last" in
 	"failed $sum "*)
-		# The same file failed at the time kept last: tried again ` + strconv.Itoa(ReachGuardRetrySeconds) + ` seconds later;
-		# a clock that went back, at once; no clock, when the file changes.
-		at=${last##* }
-		if [ -z "$now" ] || { [ "$now" -ge "$at" ] 2>/dev/null && [ $((now - at)) -lt ` + strconv.Itoa(ReachGuardRetrySeconds) + ` ]; }; then
-			exit 0
-		fi
+		# The same file failed: the time of its last try and how many tries failed are kept.
+		# Tried again ` + strconv.Itoa(ReachGuardQuickRetrySeconds) + ` seconds after each of its first ` + strconv.Itoa(ReachGuardQuickTries) + ` failed tries, then
+		# ` + strconv.Itoa(ReachGuardRetrySeconds) + ` seconds after the last; a clock that went back, at once; no clock, when the file
+		# changes; a state an earlier script kept (no count), at once.
+		kept=${last#"failed $sum "}
+		case "$kept" in
+			*' '*)
+				at=${kept% *}
+				tries=${kept##* }
+				case "$at" in *[!0-9]*) at= ;; esac
+				case "$tries" in ''|*[!0-9]*) tries=0 ;; esac
+				wait=` + strconv.Itoa(ReachGuardRetrySeconds) + `
+				[ "$tries" -gt ` + strconv.Itoa(ReachGuardQuickTries) + ` ] || wait=` + strconv.Itoa(ReachGuardQuickRetrySeconds) + `
+				if [ -z "$now" ] || { [ -n "$at" ] && [ "$now" -ge "$at" ] && [ $((now - at)) -lt "$wait" ]; }; then
+					exit 0
+				fi
+				;;
+		esac
 		;;
 esac
 if systemctl restart ` + ReachUnit + `; then
 	note reloaded "the reach table was gone; ` + ReachUnit + ` loaded it again"
-elif [ "${last% *}" = "failed $sum" ]; then
-	printf '%s\n' "failed $sum $now" > "$state" 2>/dev/null || true
 else
-	note "failed $sum $now" "the reach table is gone and ` + ReachUnit + ` could not load it (systemctl status ` + ReachUnit + ` says why); it is tried again in ten minutes, at once when ` + ReachFile + ` changes, or run: systemctl restart ` + ReachUnit + `"
+	case "$last" in
+		"failed $sum "*)
+			# The same file again: no new journal line.
+			printf '%s\n' "failed $sum $now $((tries + 1))" > "$state" 2>/dev/null || true
+			;;
+		*)
+			note "failed $sum $now 1" "the reach table is gone and ` + ReachUnit + ` could not load it (systemctl status ` + ReachUnit + ` says why); it is tried again in a minute, after five such tries every ten minutes, at once when ` + ReachFile + ` changes, or run: systemctl restart ` + ReachUnit + `"
+			;;
+	esac
 fi
 exit 0
 `
