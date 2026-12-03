@@ -2193,10 +2193,13 @@ a stop).
   its `User=` and the home it binds must be that proved account and home too, else the same
   refusal: a request cannot reach another site's service by its number.
 - *Apply beside the site's PHP version* (the same version) reads the unit's active and enabled
-  states first; clears a failed state and start count before it starts the service; makes the
-  unit's links exactly its `[Install]` lines (`systemctl reenable`, so a link that a version
-  switch cut short left in the earlier version's shared service's `.wants` folder goes), then
-  starts and proves it. A drop-in folder beside the unit (`celikphp-<id>.service.d`, the
+  states first; clears a failed state and start count before it starts the service; removes
+  CelikPanel's own stale link of the unit (`celikphp-<id>.service` in the `.wants` folder of
+  another PHP version's shared service, which a version switch cut short can leave, and only
+  when it is a link to the unit's own file; anything else there is left and named in the
+  Agent's journal), then `daemon-reload`, `systemctl enable` and start, and proves it. It never
+  uses `systemctl reenable`, whose disable would remove every link to the unit, the owner's own
+  (`systemctl add-wants`, a link in another target's `.wants`) too. A drop-in folder beside the unit (`celikphp-<id>.service.d`, the
   owner's own settings; CelikPanel never reads, writes or removes it) is the owner's file like
   an edited unit: when the sandbox proof cannot confirm the site's limits with it, the service
   is started and not stopped again, the answer names the folder and says the limits are not
@@ -2215,9 +2218,10 @@ a stop).
   only what it started, disables only what it enabled, removes only files it created, puts back
   a file it replaced with its bytes, mode and owner) and says the state it left.
 - *A change of the site's PHP version*, in this order: the new version's program checks the
-  configuration (also when its text does not change); the unit names the new program;
-  `daemon-reload`; an enabled unit is re-enabled (`systemctl reenable`), so its link moves from
-  the earlier version's shared service to the new one's, and a disabled unit stays disabled; one
+  configuration (also when its text does not change); the unit names the new program; its own
+  link in the earlier version's shared service's `.wants` folder is removed (as for Apply; the
+  owner's links stay); `daemon-reload`; an enabled unit is enabled (`systemctl enable`), so its
+  link is made in the new version's shared service's folder, and a disabled unit stays disabled; one
   `systemctl restart` (only if it ran); the sandbox proof; the FPM ping. Any failure writes the
   previous version's files back and restarts on them. A switched service that was stopped stays
   stopped, and the screen says so with Apply beside it (CelikPanel does not start what the owner

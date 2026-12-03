@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -404,6 +405,13 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		return outcome, fail(PerSitePHPFileKept, perSitePHPKeptDetail(unitResult, err))
 	}
 
+	// R3a fourth fix round (SF-1): a version switch cut short can leave this
+	// unit's link in an earlier version's shared service's .wants folder, which
+	// enable never removes (that version's start would start this service too).
+	// Only that link of CelikPanel's own is removed; every other link to the
+	// unit (an owner's add-wants, a link in another target) is the owner's and
+	// stays. Never reenable: its disable removes every link to the unit.
+	removePerSitePHPStaleVersionLinks(req.SiteID, req.Version)
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 		return outcome, fail(PerSitePHPNotStarted, "systemctl daemon-reload: "+strings.TrimSpace(string(out)))
 	}
@@ -413,14 +421,11 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// The unit's limit itself stays.
 		_, _ = appUnitSystemctl(systemctlArgs("reset-failed", unit)...)
 	}
-	// R3a third fix round (M2): reenable, not enable: a version switch cut
-	// short can leave a link in the earlier version's shared service's .wants
-	// folder, which enable never removes (that version's start would start
-	// this service too); reenable makes the unit's links exactly its
-	// [Install] lines. Then start (a running service is left as it runs).
+	// Then enable (the unit's own [Install] links; nothing else is touched)
+	// and start (a running service is left as it runs).
 	written.enabled = !enabledBefore
-	if out, err := appUnitSystemctl(systemctlArgs("reenable", unit)...); err != nil {
-		return outcome, fail(PerSitePHPNotStarted, "systemctl reenable "+unit+": "+strings.TrimSpace(string(out)))
+	if out, err := appUnitSystemctl(systemctlArgs("enable", unit)...); err != nil {
+		return outcome, fail(PerSitePHPNotStarted, "systemctl enable "+unit+": "+strings.TrimSpace(string(out)))
 	}
 	written.started = !ranBefore
 	if out, err := appUnitSystemctl(systemctlArgs("start", unit)...); err != nil {
@@ -547,6 +552,61 @@ func perSitePHPDropIn(siteID int) string {
 		return ""
 	}
 	return path
+}
+
+// perSitePHPSharedWantsRe is the .wants folder of a versioned shared PHP-FPM
+// service (php<version>-fpm.service.wants).
+var perSitePHPSharedWantsRe = regexp.MustCompile(`^php([0-9]{1,2}\.[0-9]{1,2})-fpm\.service\.wants$`)
+
+// removePerSitePHPStaleVersionLinks removes CelikPanel's own stale link of
+// site siteID's own PHP service (R3a fourth fix round, SF-1): the entry
+// celikphp-<id>.service in the .wants folder of the shared PHP-FPM service of
+// a version OTHER than the unit's present one, and only when that entry is a
+// symbolic link to this unit's own file (the link systemctl enable made when
+// the unit named that version). Anything else at that name (a regular file, a
+// link to something else) is left as it is and named in the Agent's journal;
+// no other folder is read or changed. A file operation of the Agent's (no
+// launch); the caller's daemon-reload follows.
+func removePerSitePHPStaleVersionLinks(siteID int, version string) {
+	unit := services.PerSitePHPUnit(siteID)
+	unitFile := perSitePHPUnitFile(siteID)
+	present := services.PerSitePHPSharedUnit(version) + ".wants"
+	entries, err := os.ReadDir(perSitePHPUnitDir)
+	if err != nil {
+		log.Printf("site %d: the links of its own PHP service could not be read (%v); a link left in another PHP version's folder stays", siteID, err)
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		match := perSitePHPSharedWantsRe.FindStringSubmatch(name)
+		if name == present || match == nil || !entry.IsDir() || services.PerSitePHPSharedUnit(match[1])+".wants" != name {
+			continue
+		}
+		link := filepath.Join(perSitePHPUnitDir, name, unit)
+		info, err := os.Lstat(link)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				log.Printf("site %d: %s could not be read (%v); it is left as it is", siteID, link, err)
+			}
+			continue
+		}
+		target := ""
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, _ = os.Readlink(link)
+			if target != "" && !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(link), target)
+			}
+		}
+		if target == "" || filepath.Clean(target) != unitFile {
+			log.Printf("site %d: %s is not CelikPanel's link to %s (the server owner's entry); it is left as it is, so a start of %s may start this site's PHP service too", siteID, link, unitFile, strings.TrimSuffix(name, ".wants"))
+			continue
+		}
+		if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("site %d: the stale link %s could not be removed (%v); a start of %s may start this site's PHP service too", siteID, link, err, strings.TrimSuffix(name, ".wants"))
+			continue
+		}
+		log.Printf("site %d: removed the stale link %s, left by an earlier PHP version of its own PHP service", siteID, link)
+	}
 }
 
 // perSitePHPLeftState says the state a failed write left the service in (a

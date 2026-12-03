@@ -2002,9 +2002,13 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   numarasıyla ulaşamaz.
 - *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
   durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
-  birimin bağlantılarını tam olarak `[Install]` satırlarına göre yeniden kurar (`systemctl
-  reenable`; yarıda kalmış bir sürüm değişikliğinin önceki sürümün ortak hizmetinin `.wants`
-  klasöründe bıraktığı bağlantı gider), sonra başlatır ve kanıtlar. Birimin yanındaki ek
+  CelikPanel'in birime ait kendi eskimiş bağlantısını kaldırır (başka bir PHP sürümünün ortak
+  hizmetinin `.wants` klasöründeki `celikphp-<kimlik>.service`; yarıda kalmış bir sürüm
+  değişikliği bırakabilir; yalnız birimin kendi dosyasına giden bir bağlantıysa; orada başka bir
+  şey varsa olduğu gibi bırakılır ve Ajan'ın günlüğünde adı geçer), sonra `daemon-reload`,
+  `systemctl enable` ve başlatma gelir ve hizmeti kanıtlar. `systemctl reenable` asla
+  kullanılmaz: onun devre dışı bırakma adımı birime giden her bağlantıyı, sahibinkileri de
+  (`systemctl add-wants`, başka bir hedefin `.wants` klasöründeki bir bağlantı) kaldırırdı. Birimin yanındaki ek
   dosyalar klasörü (`celikphp-<kimlik>.service.d`, sahibin kendi ayarları; CelikPanel onu asla
   okumaz, yazmaz ya da kaldırmaz), değiştirilmiş bir birim gibi sahibin dosyasıdır: korumalı
   alan kanıtı sitenin sınırlarını onunla doğrulayamazsa hizmet başlatılır ve yeniden
@@ -2026,9 +2030,10 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   yalnız kendi etkinleştirdiğini devre dışı bırakır, yalnız kendi oluşturduğu dosyaları siler,
   değiştirdiği dosyayı baytları, kipi ve sahibiyle geri koyar) ve bıraktığı durumu söyler.
 - *Sitenin PHP sürümünün değişmesi*, şu sırayla: yeni sürümün programı yapılandırmayı denetler
-  (metni değişmese de); birim yeni programı adlandırır; `daemon-reload`; etkin bir birim yeniden
-  etkinleştirilir (`systemctl reenable`), böylece bağlantısı önceki sürümün ortak hizmetinden
-  yenisininkine taşınır; devre dışı birim devre dışı kalır; bir kez `systemctl restart` (yalnız
+  (metni değişmese de); birim yeni programı adlandırır; önceki sürümün ortak hizmetinin `.wants`
+  klasöründeki kendi bağlantısı kaldırılır (Uygula'daki gibi; sahibin bağlantıları kalır);
+  `daemon-reload`; etkin bir birim etkinleştirilir (`systemctl enable`), böylece bağlantısı
+  yeni sürümün ortak hizmetinin klasöründe kurulur; devre dışı birim devre dışı kalır; bir kez `systemctl restart` (yalnız
   çalışıyorduysa); koruma kanıtı; FPM yoklaması. Herhangi bir başarısızlık önceki sürümün
   dosyalarını geri yazar ve onlarla yeniden başlatır. Durmuşken sürümü değiştirilen hizmet durmuş
   kalır; ekran bunu yanında Uygula ile söyler (CelikPanel sahibin durdurduğunu başlatmaz). Site

@@ -128,7 +128,7 @@ func TestApplyClearsTheFailedStateBeforeItStartsTheService(t *testing.T) {
 	if result, err := perSitePHPApplyAgain(h); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
 		t.Fatalf("apply: %+v %v", result, err)
 	}
-	want := []string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service"}
+	want := []string{"daemon-reload", "reset-failed celikphp-12.service", "enable celikphp-12.service", "start celikphp-12.service"}
 	if !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("systemctl %q, want %q", h.calls, want)
 	}

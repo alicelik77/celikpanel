@@ -178,9 +178,10 @@ func TestAVersionSwitchMovesTheLinkToTheNewVersionsSharedService(t *testing.T) {
 			if result, err := applyPerSitePHPPool(request); err != nil || !perSitePHPApplied(result.Outcome) {
 				t.Fatalf("the switch failed: %+v %v", result, err)
 			}
-			reenabled := containsString(h.calls, "reenable celikphp-12.service")
-			if reenabled != (state == "enabled") {
-				t.Fatalf("%s: reenable %v, calls %q", state, reenabled, h.calls)
+			// R3a fourth fix round (SF-1): enable, never reenable.
+			enabled := containsString(h.calls, "enable celikphp-12.service")
+			if enabled != (state == "enabled") || hasCall(h.calls, "reenable") {
+				t.Fatalf("%s: enable %v, calls %q", state, enabled, h.calls)
 			}
 			unit, _ := os.ReadFile(h.unitFile())
 			if !strings.Contains(string(unit), "\nWantedBy=multi-user.target php8.3-fpm.service\n") {

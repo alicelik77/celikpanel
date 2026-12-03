@@ -226,25 +226,26 @@ func TestApplyKeepsAServiceWithTheOwnersDropInRunningAndNamesIt(t *testing.T) {
 	}
 }
 
-// M2: Apply makes the unit's links exactly its [Install] lines (reenable),
-// then starts it; it never uses enable --now, which leaves a link a switch cut
-// short left in the earlier version's .wants folder.
-func TestApplyReenablesThenStarts(t *testing.T) {
+// M2, as the fourth fix round (SF-1) left it: Apply enables the unit, then
+// starts it; never reenable (its disable removes the owner's links too) and
+// never enable --now. The stale link a switch cut short left is removed by
+// the Agent itself (TestApplyRemovesOnlyItsOwnStaleVersionLink).
+func TestApplyEnablesThenStarts(t *testing.T) {
 	for _, active := range []string{"inactive", "active"} {
 		h := perSitePHPEnabledHost(t, active)
 		if result, err := perSitePHPApplyAgain(h); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
 			t.Fatalf("%s: apply: %+v %v", active, result, err)
 		}
-		reenable, start := -1, -1
+		enable, start := -1, -1
 		for i, call := range h.calls {
 			switch call {
-			case "reenable celikphp-12.service":
-				reenable = i
+			case "enable celikphp-12.service":
+				enable = i
 			case "start celikphp-12.service":
 				start = i
 			}
 		}
-		if reenable < 0 || start < reenable || hasCall(h.calls, "enable --now") {
+		if enable < 0 || start < enable || hasCall(h.calls, "enable --now") || hasCall(h.calls, "reenable") {
 			t.Fatalf("%s: systemctl %q", active, h.calls)
 		}
 		onlyThisSite(t, h.calls)

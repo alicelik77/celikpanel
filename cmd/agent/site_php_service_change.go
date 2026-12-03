@@ -398,16 +398,21 @@ func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFi
 // perSitePHPTake makes systemd and the service take what was written:
 // daemon-reload, then (when it ran) one restart and the proof. R3a fix round
 // (L-S4): the unit's install section names the version's shared service, so
-// an enabled unit is enabled again (reenable): the link to the previous
-// version's service goes, the new version's is made; a disabled unit stays
-// disabled.
+// the link to the previous version's service goes and, for an enabled unit,
+// the new version's is made; a disabled unit stays disabled. R3a fourth fix
+// round (SF-1): never reenable (its disable removes every link to the unit,
+// the owner's too): only CelikPanel's own link in another version's .wants
+// folder is removed, then daemon-reload once, then enable where the unit was
+// enabled.
 func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) error {
+	enabled := perSitePHPUnitFileState(unit) == "enabled"
+	removePerSitePHPStaleVersionLinks(siteID, service.Version)
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	if perSitePHPUnitFileState(unit) == "enabled" {
-		if out, err := appUnitSystemctl(systemctlArgs("reenable", unit)...); err != nil {
-			return fmt.Errorf("systemctl reenable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+	if enabled {
+		if out, err := appUnitSystemctl(systemctlArgs("enable", unit)...); err != nil {
+			return fmt.Errorf("systemctl enable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
 		}
 	}
 	if !wasActive {
