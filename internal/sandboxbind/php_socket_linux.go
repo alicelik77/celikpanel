@@ -386,6 +386,17 @@ func phpSocketLockMain(site string, stderr io.Writer) int {
 	for _, line := range phpSocketLockLines(unit, err) {
 		fmt.Fprintln(stderr, "celikpanel-sandbox: "+line)
 	}
+	return phpSocketLockStatus(err)
+}
+
+// phpSocketLockStatus is the step's exit status for its error (R3a third fix
+// round, M6): a verified refusal has its own, so the Agent can tell it from a
+// step that could not check.
+func phpSocketLockStatus(err error) int {
+	var refusal *PHPSocketRefusal
+	if errors.As(err, &refusal) {
+		return PHPSocketRefusedStatus
+	}
 	return 1
 }
 

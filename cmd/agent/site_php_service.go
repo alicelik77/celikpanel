@@ -424,6 +424,9 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	}
 	written.started = !ranBefore
 	if out, err := appUnitSystemctl(systemctlArgs("start", unit)...); err != nil {
+		if perSitePHPSocketStepRefused(unit) {
+			return outcome, fail(PerSitePHPSocketUnsafe, perSitePHPSocketStepRefusedDetail(unit))
+		}
 		return outcome, fail(PerSitePHPNotStarted, "systemctl start "+unit+": "+strings.TrimSpace(string(out))+
 			" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
 	}
@@ -434,6 +437,9 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		written.reloaded = written.config
 		resetPerSitePHPStartCount(unit) // S1
 		if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
+			if perSitePHPSocketStepRefused(unit) {
+				return outcome, fail(PerSitePHPSocketUnsafe, perSitePHPSocketStepRefusedDetail(unit))
+			}
 			return outcome, fail(PerSitePHPNotStarted, "systemctl restart "+unit+": "+strings.TrimSpace(string(out))+
 				" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
 		}
@@ -477,6 +483,58 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		log.Printf("site %d: its own PHP service was applied again with the file(s) changed on the server kept: %s", req.SiteID, strings.Join(outcome.Kept, ", "))
 	}
 	return outcome, nil
+}
+
+// perSitePHPSocketStepRefused says whether the unit's last socket step
+// (ExecStartPost=+… php-socket-lock) exited with the step's own refusal
+// status (R3a third fix round, M6): it found something in the service's
+// socket folder that is not the service's own socket and published nothing.
+// One systemctl show of the unit's result, read after a start or restart
+// failed; nothing else is read or changed. An unreadable result is no
+// refusal (the start's own failure stands).
+func perSitePHPSocketStepRefused(unit string) bool {
+	out, err := appUnitSystemctl(systemctlArgs("show", unit, "--property=ExecStartPost")...)
+	if err != nil {
+		return false
+	}
+	status, ok := perSitePHPStepStatus(string(out), "php-socket-lock")
+	return ok && status == sandboxbind.PHPSocketRefusedStatus
+}
+
+// perSitePHPStepStatus finds, in systemctl show's Exec property, the entry
+// whose argv holds `step` and returns its exit status when it exited
+// ("code=exited ; status=N"); ok is false otherwise (not run yet, still
+// running, killed by a signal, or absent).
+func perSitePHPStepStatus(show, step string) (int, bool) {
+	for _, entry := range strings.Split(show, "{") {
+		entry, _, _ = strings.Cut(entry, "}")
+		if !strings.Contains(entry, "argv[]=") || !strings.Contains(entry, " "+step+" ") {
+			continue
+		}
+		fields := map[string]string{}
+		for _, field := range strings.Split(entry, ";") {
+			if key, value, found := strings.Cut(strings.TrimSpace(field), "="); found {
+				fields[key] = value
+			}
+		}
+		if fields["code"] != "exited" {
+			return 0, false
+		}
+		digits := fields["status"]
+		if i := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+			digits = digits[:i]
+		}
+		status, err := strconv.Atoi(digits)
+		return status, err == nil
+	}
+	return 0, false
+}
+
+// perSitePHPSocketStepRefusedDetail is the administrator's line of such a
+// refusal (the customer is told only that the server refused, and who acts).
+func perSitePHPSocketStepRefusedDetail(unit string) string {
+	name := strings.TrimSuffix(unit, ".service")
+	return fmt.Sprintf("the root step that publishes the socket of %s refused it (exit status %d): what was in the service's socket folder was not the service's own socket, so nothing was published and the web server reaches no PHP through it; the step's line in journalctl -u %s names what it found", name, sandboxbind.PHPSocketRefusedStatus, name)
 }
 
 // perSitePHPDropIn is the site's unit's drop-in folder

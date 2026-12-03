@@ -50,7 +50,7 @@ const (
 // "failed": Try again.
 var sitePHPServiceRefusedCodes = map[string]bool{
 	"php_service_prepare": true, "php_service_config_refused": true, "php_service_account": true,
-	"php_service_proof_failed": true, "php_service_socket_unsafe": true,
+	"php_service_proof_failed": true, sitePHPServiceSocketUnsafeReason: true,
 	"app_folder_not_real": true, "app_folder_not_owned": true, "app_folder_unreadable": true,
 	// R3a third fix round (MINOR-2): the site number's unit file is already on
 	// the server for another account or home; nothing was written.

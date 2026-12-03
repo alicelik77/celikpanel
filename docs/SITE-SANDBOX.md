@@ -1960,7 +1960,12 @@ source of its form: its own socket means its own service.
   removes: the helper `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (the bind, the SMTP
   block's `egress-add`/`egress-remove`, the socket step) and the bind template
   `/etc/systemd/system/celikpanel-sitebind@.service`. They are used by `celikphp-*` and
-  `celiktool-*` only; every other unit keeps `sandbox-helper` and `celikpanel-sandbox@`.
+  `celiktool-*` only; every other unit keeps `sandbox-helper` and `celikpanel-sandbox@`. The
+  Agent brings every helper copy that is on the server up to its own build once at its start
+  (third fix round, M3; before, only at the next sandbox change, so after an update every
+  unit's start ran the earlier build's helper until then): an equal copy is not written again,
+  CelikPanel's earlier copy is replaced, a file the owner put there is kept, and a copy that is
+  not there is left to the next sandbox change.
 
 It runs as the site's account, in the site's slice `celiksite_<id>.slice` (its memory, tasks
 and processor share count in the site's limits; the unit has no limits of its own), under the
@@ -1997,7 +2002,13 @@ version, which clears the failed state and starts the service again, or on the s
 restart is refused once the start limit is reached; the socket is checked again before it is
 published, and the panel's line goes away at its next reading; the line names the site's own
 code only when what was refused is an entry of the account's own folder `fpm`, and otherwise
-says that only root changes the folder it names), so the start fails and nothing is published. `ExecStopPost=+… php-socket-unpublish` removes the
+says that only root changes the folder it names), so the start fails and nothing is published.
+A refusal exits with status `3` of its own (a step that could not check exits `1`; third fix
+round, M6): after a failed start or restart, Apply reads the step's result from the unit
+(`systemctl show <unit> --property=ExecStartPost`, `code=exited ; status=3`) and answers that the
+step refused (`php_service_socket_unsafe`: the Panel's "refused", with the step's reason for
+the administrator and, for the customer, that pressing again does not help until the
+administrator has dealt with it), not "not started". `ExecStopPost=+… php-socket-unpublish` removes the
 published name at every stop, restart and refused start (absent is fine; it always exits 0 and
 says what it did), so nginx then gets "no such file" (`502`), never another socket; systemd
 removes `fpm` itself and leaves root's `<id>` (the deletion removes it). Before publication (a

@@ -479,9 +479,10 @@ const screenPartBudgets = {
   sitePHPChange: kib(3.5, 1.4),
   // R3a third fix round (3 Dec 2026): what a site's own PHP service says when the server's
   // owner added settings beside it on the server (its drop-in folder): Apply's answer and
-  // the Problems now line. A part of its own, so no existing part's budget changes; set
-  // with at least 25% headroom from its Turkish file.
-  sitePHPOwnerSettings: kib(1.5, 0.8),
+  // the Problems now line; and (M6) Apply's answer when the service's socket step refused.
+  // A part of its own, so no existing part's budget changes; set with at least 25%
+  // headroom from its Turkish file.
+  sitePHPOwnerSettings: kib(2, 1.1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

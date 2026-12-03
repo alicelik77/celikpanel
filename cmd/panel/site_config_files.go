@@ -167,6 +167,15 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "identity", Message: sitePHPOwnServiceIdentityMessage,
 			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
 		}
+	case file.Outcome == transport.SiteFileOutcomeFailed && file.Reason == sitePHPServiceSocketUnsafeReason:
+		// R3a third fix round (M6): the service's root step refused to publish
+		// its socket (it found something else there); nothing in the pool text
+		// was refused, so this is not the service-refused answer. The Agent's
+		// line names what the step found and what was left.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusBadGateway, Code: errCodeSitePHPOwnService, Reason: "socket_refused", Message: sitePHPOwnServiceSocketRefusedMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State

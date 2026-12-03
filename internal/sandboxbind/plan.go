@@ -30,6 +30,14 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
+// PHPSocketRefusedStatus is the exit status of the socket step of a site's
+// own PHP service (php-socket-lock) when it verified that what is in the
+// service's socket folder is not the service's own socket and refused to
+// publish it (R3a third fix round, M6). Any other failure of the step (it
+// could not check) exits 1. systemd keeps the status in the unit's
+// ExecStartPost property ("status=3"), where the Agent reads it.
+const PHPSocketRefusedStatus = 3
+
 // Refusal codes. They are the runtime's entry codes and the service apps'
 // reasons; the screens word them (D-024).
 const (

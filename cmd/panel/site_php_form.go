@@ -51,6 +51,11 @@ import (
 // gives the site this release's pool).
 const errCodeSitePHPOwnService = "SITE_PHP_OWN_SERVICE"
 
+// sitePHPServiceSocketUnsafeReason is the Agent's reason when the root step of
+// a site's own PHP service refused to publish its socket (cmd/agent's
+// PerSitePHPSocketUnsafe).
+const sitePHPServiceSocketUnsafeReason = "php_service_socket_unsafe"
+
 const (
 	// What everyone reads: no unit, file or command (an administrator's
 	// answer carries those, sitePHPOwnServiceAdminWords).
@@ -66,6 +71,12 @@ const (
 	// err.SITE_PHP_OWN_SERVICE.identity).
 	sitePHPOwnServiceIdentityMessage = "CelikPanel could not confirm on the server that the system account of this site's PHP belongs to this site, so nothing was changed and the site keeps running as it did. " +
 		"The server administrator checks that account on the server (the details name it and where it should live); then make the change again."
+	// R3a third fix round (M6): the root step of the site's own PHP service
+	// refused to publish its socket (the screens' words:
+	// err.SITE_PHP_OWN_SERVICE.socket_refused). The Agent's line, with the
+	// step's reason, is the administrator's.
+	sitePHPOwnServiceSocketRefusedMessage = "This site's PHP was not started: in the place where the site's PHP takes requests the server found something CelikPanel did not put there, and refused to connect the web server to it. " +
+		"Pressing Apply again does not help until the server administrator has dealt with it on the server (the details say what was found); then apply the site's PHP version again."
 	// An administrator's words: %[1]s the unit, %[2]s the command that shows
 	// it, %[3]s the command that shows its log.
 	sitePHPOwnServiceChangeAdmin = "This site's PHP moved between the server's shared PHP service and its own PHP service, %[1]s, while this change was being made, so nothing was changed and the site keeps serving. " +

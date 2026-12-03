@@ -778,6 +778,11 @@ func main() {
 	// meets the new tool.
 	reconcileDNSPeerInspectorToolsAtStartup()
 	startClock.step("DNS check tool")
+	// R3a third fix round (M3): the site sandbox helper's copies on the
+	// server become this release's at the start, not only at the next
+	// sandbox change (sandbox_helper.go); an owner's file is kept.
+	refreshSandboxHelpersAtStartup()
+	startClock.step("site sandbox helper")
 	// S4 R2a: a move of a site's programs into its limits, or a limit
 	// pushed to running slices, that an Agent stop interrupted is finished
 	// or put back from its record before any request is served

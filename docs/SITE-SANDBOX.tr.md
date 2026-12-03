@@ -1785,6 +1785,12 @@ eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak
   SMTP engelinin `egress-add`/`egress-remove` adımları, soket adımı) ve bağlama şablonu
   `/etc/systemd/system/celikpanel-sitebind@.service`. Bunları yalnız `celikphp-*` ve
   `celiktool-*` kullanır; başka her birim `sandbox-helper` ve `celikpanel-sandbox@` ile kalır.
+  Ajan, sunucuda bulunan her yardımcı kopyasını kendi başlangıcında bir kez kendi derlemesine
+  getirir (üçüncü düzeltme turu, M3; önceden yalnız bir sonraki koruma değişikliğinde, bu yüzden
+  bir güncellemeden sonra o zamana kadar her birim başlangıcı önceki derlemenin yardımcısını
+  çalıştırıyordu): aynı olan kopya yeniden yazılmaz, CelikPanel'in önceki kopyası değiştirilir,
+  sahibin oraya koyduğu dosya korunur, orada olmayan kopya bir sonraki koruma değişikliğine
+  bırakılır.
 
 Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği, görevleri ve işlemci
 payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
@@ -1823,7 +1829,13 @@ hizmeti yeniden başlatır; sunucuda önce `systemctl reset-failed celikphp-<kim
 yeniden başlatma reddedilir; soket yayımlanmadan önce yeniden denetlenir ve paneldeki satır bir
 sonraki okumada kalkar; satır sitenin kendi kodunu yalnız reddedilen şey hesabın kendi `fpm`
 klasöründeki bir girdiyse anar, yoksa adını verdiği klasörü yalnız root'un değiştirdiğini söyler);
-böylece başlatma başarısız olur ve hiçbir şey yayımlanmaz. `ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
+böylece başlatma başarısız olur ve hiçbir şey yayımlanmaz. Ret kendine ait `3` durumuyla çıkar
+(denetleyemeyen adım `1` ile çıkar; üçüncü düzeltme turu, M6): başarısız bir başlatma ya da
+yeniden başlatmadan sonra Uygula adımın sonucunu birimden okur (`systemctl show <birim>
+--property=ExecStartPost`, `code=exited ; status=3`) ve "başlatılmadı" değil, adımın reddettiğini
+söyler (`php_service_socket_unsafe`: panelin "reddedildi" cevabı; yönetici için adımın nedeniyle,
+müşteri için de yönetici bunu gidermeden yeniden basmanın işe yaramadığıyla).
+`ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
 başlatmada ve reddedilen başlatmada kaldırır (yoksa sorun değil; her zaman 0 ile çıkar ve ne
 yaptığını söyler); böylece nginx o zaman "böyle bir dosya yok" (`502`) alır, asla başka bir soketi
 değil; systemd `fpm`'in kendisini kaldırır, root'un `<kimlik>`'ini bırakır (silme onu kaldırır).

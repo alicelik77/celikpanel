@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -299,5 +302,151 @@ func TestTheStateReadOfAnUnreachableSocketStartsNothing(t *testing.T) {
 	}
 	if len(calls) != 1 || !strings.HasPrefix(calls[0], "show ") {
 		t.Fatalf("the read called systemctl %q", calls)
+	}
+}
+
+// socketStepShow is systemctl show's ExecStartPost of a site's own PHP
+// service whose socket step ended as given (code, status).
+func socketStepShow(step, code, status string) string {
+	return "ExecStartPost={ path=/usr/lib/celikpanel-sandbox/sandbox-site-helper ; argv[]=/usr/lib/celikpanel-sandbox/sandbox-site-helper " + step +
+		" --site=12 ; ignore_errors=no ; start_time=[Thu 2026-12-03 10:00:00 UTC] ; stop_time=[Thu 2026-12-03 10:00:00 UTC] ; pid=42 ; code=" + code +
+		" ; status=" + status + " }\n"
+}
+
+// answerSocketStep makes the fake host answer the unit's ExecStartPost with
+// show (and every other call as before).
+func answerSocketStep(show string) {
+	systemctl := appUnitSystemctl
+	appUnitSystemctl = func(args ...string) ([]byte, error) {
+		if args[0] == "show" && args[len(args)-1] == "--property=ExecStartPost" {
+			return []byte(show), nil
+		}
+		return systemctl(args...)
+	}
+}
+
+// M6: the unit's result is read after its start failed; only the socket
+// step's own refusal status (3) makes the answer "the socket step refused"
+// (php_service_socket_unsafe, which the Panel answers as refused), with the
+// step's reason for the administrator; every other ending stays "not
+// started". Without the reading, a refusing step is "not started" and the
+// customer is told to try again.
+func TestAStartTheSocketStepRefusedIsARefusal(t *testing.T) {
+	for _, c := range []struct {
+		name, show, code string
+	}{
+		{"the step refused", socketStepShow("php-socket-lock", "exited", "3"), PerSitePHPSocketUnsafe},
+		{"the step refused (status named)", socketStepShow("php-socket-lock", "exited", "3/NOTIMPLEMENTED"), PerSitePHPSocketUnsafe},
+		{"the step could not check", socketStepShow("php-socket-lock", "exited", "1/FAILURE"), PerSitePHPNotStarted},
+		// Signal 3 (QUIT) is no exit status 3.
+		{"the step was killed", socketStepShow("php-socket-lock", "killed", "3/QUIT"), PerSitePHPNotStarted},
+		{"another step ended with 3", socketStepShow("egress-add", "exited", "3"), PerSitePHPNotStarted},
+		{"a step whose name only begins the same ended with 3", socketStepShow("php-socket-locked", "exited", "3"), PerSitePHPNotStarted},
+		{"the step did not run", "ExecStartPost={ path=/usr/lib/celikpanel-sandbox/sandbox-site-helper ; argv[]=/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12 ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n", PerSitePHPNotStarted},
+		{"nothing readable", "\n", PerSitePHPNotStarted},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := fakePerSitePHPHost(t)
+			h.failOn = "start"
+			answerSocketStep(c.show)
+			err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest())
+			var e *perSitePHPError
+			if !errors.As(err, &e) || e.Code != c.code || !e.Undone {
+				t.Fatalf("error = %v, want %s", err, c.code)
+			}
+			refused := strings.Contains(e.Detail, "refused it (exit status 3)") && strings.Contains(e.Detail, "journalctl -u celikphp-12 names what it found")
+			if refused != (c.code == PerSitePHPSocketUnsafe) {
+				t.Fatalf("detail: %s", e.Detail)
+			}
+			// What the attempt started is taken back either way.
+			if !hasCall(h.calls, "disable --now celikphp-12.service") {
+				t.Fatalf("not undone: %q", h.calls)
+			}
+		})
+	}
+
+	// Apply's restart of a running service whose socket failed the check:
+	// the step refused again, so Apply answers that (the Panel's
+	// socket_refused), not "PHP-FPM refused the pool".
+	h := perSitePHPEnabledHost(t, "active")
+	h.socketUnsafe = "/run/celikphp/12/php.sock is not this service's socket"
+	h.failOn = "restart"
+	answerSocketStep(socketStepShow("php-socket-lock", "exited", "3"))
+	result, err := perSitePHPApplyAgain(h)
+	if err != nil || result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != PerSitePHPSocketUnsafe ||
+		!strings.Contains(result.Detail, "refused it (exit status 3)") {
+		t.Fatalf("apply whose restart the socket step refused: %+v %v", result, err)
+	}
+}
+
+// M3: once at the Agent's start, every copy of the sandbox helper on the
+// server becomes this Agent's: CelikPanel's own earlier copy is replaced, an
+// equal copy is not written again, a file the owner put there is kept, and a
+// copy that is not there is not created (the next sandbox change does that).
+// Without the step, the earlier build's helper ran every unit's start until
+// the first sandbox change after the update.
+func TestTheAgentsStartBringsTheHelperCopiesUpToDate(t *testing.T) {
+	programs := withSandboxHelperFiles(t, "agent this release")
+	tasks := filepath.Join(sandboxEgressDir, sitesandbox.TaskHelperName)
+	site := filepath.Join(sandboxEgressDir, sitesandbox.SiteHelperName)
+	if err := os.MkdirAll(sandboxEgressDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The programs' copy: the earlier release's, recorded as CelikPanel's.
+	if err := os.WriteFile(programs, []byte("agent earlier release"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	earlier, err := fileSHA256(programs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := setSandboxLedgerEntry(programs, "sandbox_helper", earlier); err != nil {
+		t.Fatal(err)
+	}
+	// The tasks' copy: already this release's, written long ago.
+	if err := os.WriteFile(tasks, []byte("agent this release"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	long := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(tasks, long, long); err != nil {
+		t.Fatal(err)
+	}
+	// The site's copy: a file the owner put there (nothing records it).
+	if err := os.WriteFile(site, []byte("owner's helper"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	refreshSandboxHelpersAtStartup()
+
+	if readString(t, programs) != "agent this release" {
+		t.Fatal("CelikPanel's earlier copy was not replaced at the start")
+	}
+	if fi, err := os.Stat(tasks); err != nil || !fi.ModTime().Equal(long) || readString(t, tasks) != "agent this release" {
+		t.Fatalf("the equal copy was written again: %v %v", fi.ModTime(), err)
+	}
+	if readString(t, site) != "owner's helper" {
+		t.Fatal("the owner's file was overwritten")
+	}
+	// A copy that is not there is not created at the start.
+	if err := os.Remove(tasks); err != nil {
+		t.Fatal(err)
+	}
+	refreshSandboxHelpersAtStartup()
+	if _, err := os.Lstat(tasks); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a missing copy was created at the start: %v", err)
+	}
+
+	// The Agent's start runs it, after the DNS check tool and before the RPC
+	// service.
+	raw, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	dns := strings.Index(src, `startClock.step("DNS check tool")`)
+	call := strings.Index(src, "\trefreshSandboxHelpersAtStartup()\n")
+	rpc := strings.Index(src, `startClock.step("RPC service and socket")`)
+	if dns < 0 || call < dns || rpc < call {
+		t.Fatalf("the start does not refresh the helper's copies in its place: %d %d %d", dns, call, rpc)
 	}
 }

@@ -90,6 +90,40 @@ func ensureSandboxHelper() error {
 	return ensureSandboxBindTemplate()
 }
 
+// refreshSandboxHelpersAtStartup brings the helper's copies that are on the
+// server up to date with this Agent, once at its start (R3a third fix round,
+// M3). Before it, a copy was refreshed only inside a sandbox change, so after
+// an update of the panel every start of a sandboxed unit (a site's own PHP
+// service's socket step among them) ran the previous build's helper until
+// the first such change. It runs where this release's other helper copy is
+// put in place at the start (the DNS check tool), before the RPC service, and
+// never from a read. Each copy follows ensureSandboxHelperCopy's D-031 rule:
+// an equal copy is not rewritten, CelikPanel's own earlier copy is replaced,
+// a file the owner put there is kept. A copy that is not there is left to the
+// next sandbox change (a server without sandboxed units gets nothing new).
+// A failure is logged and never stops the Agent's start.
+func refreshSandboxHelpersAtStartup() {
+	sandboxHelperMu.Lock()
+	defer sandboxHelperMu.Unlock()
+	for _, c := range sandboxHelperCopies {
+		dst := filepath.Join(sandboxEgressDir, c.name)
+		if _, err := os.Lstat(dst); err != nil {
+			continue
+		}
+		if sandboxHelperSelfSum == "" {
+			sum, err := fileSHA256(sandboxHelperSource)
+			if err != nil {
+				log.Printf("site sandbox: the helper's copies were not refreshed at the start: read the Agent's own program: %v", err)
+				return
+			}
+			sandboxHelperSelfSum = sum
+		}
+		if err := ensureSandboxHelperCopy(dst, c.kind); err != nil {
+			log.Printf("site sandbox: %s was not refreshed at the start: %v; the next sandbox change tries again", dst, err)
+		}
+	}
+}
+
 // sandboxDaemonReload makes systemd read a changed template; tests swap it.
 var sandboxDaemonReload = hostDaemonReload
 
