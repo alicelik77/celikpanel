@@ -2032,6 +2032,18 @@ celikphp-<kimlik>` ya da yeniden bu sürüme geçildikten sonra sitenin PHP sür
 Uygula'dır: bu sürümün "Şu anki sorunlar" satırı böyle devre dışı bir hizmeti adlandırır (neden
 `disabled`).
 
+İkinci bir açık (üçüncü düzeltme turu, M5): geri dönüldükten sonra kilidi alpha.155'in kendisi
+ALIRSA, sürümün paylaşılan hizmetini ve `PartOf=` üzerinden bu sitelerin kendi hizmetlerini
+durdurur ama onları etkin bırakır (alpha.155'in kilidi `celikphp-*` adlarını bilmez). Kilit
+sürerken bir yeniden açılış onları kurulum bağlantılarından, kilitli sürümde yeniden başlatır ve
+alpha.155 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
+sürerken: kilitli sürümdeki her böyle site için `sudo systemctl disable --now celikphp-<kimlik>`
+onları yeniden açılışta da durdurulmuş tutar (`grep -l "php-fpm<sürüm> "
+/etc/systemd/system/celikphp-*.service` onları listeler). Kilit açıldıktan sonra `sudo systemctl
+enable --now celikphp-<kimlik>` her birini yeniden başlatır; ya da yeniden bu sürüme geçildikten
+sonra sitenin PHP sürümünün yanındaki Uygula başlatır (bu sürümün "Şu anki sorunlar" satırı devre
+dışı hizmeti adlandırır). Bu sürümün aldığı kilit onları kendisi devre dışı bırakır.
+
 ### 10.1 Böyle bir site için panelin kendi adımları (R3a, ikinci bölüm)
 
 *R3a ikinci bölüm (#397 numaralı istek, 2 Aralık 2026), iki incelemeden sonraki düzeltme

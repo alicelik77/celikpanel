@@ -2199,6 +2199,17 @@ with an error (alpha.155 has no line for it). The way out is `sudo systemctl ena
 celikphp-<id>`, or, after coming forward again, Apply beside the site's PHP version: this
 release's Problems now line names such a disabled service (reason `disabled`).
 
+A second gap (third fix round, M5): a lock that alpha.155 itself TAKES, after going back, stops
+the version's shared service and, through `PartOf=`, these sites' own services, but leaves them
+enabled (alpha.155's lock does not know `celikphp-*`). While that lock holds, a reboot starts
+them again from their install links, on the locked version, and alpha.155 shows no line for it.
+Who acts: the server's administrator, on the server, while the lock holds: `sudo systemctl
+disable --now celikphp-<id>` for each such site on the locked version (`grep -l "php-fpm<ver> "
+/etc/systemd/system/celikphp-*.service` lists them) keeps them stopped across a reboot. After
+the unlock, `sudo systemctl enable --now celikphp-<id>` starts each again, or, after coming
+forward to this release, Apply beside the site's PHP version does (its Problems now line names
+the disabled service). A lock taken by this release disables them itself.
+
 ### 10.1 The panel's own steps for such a site (R3a, second part)
 
 *R3a part two (pull request #397, 2 December 2026), corrected by the fix round after the two
