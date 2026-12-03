@@ -1155,15 +1155,23 @@ denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
   kuralının, başka hesaplar hakkında hiçbir şey söylemeyen yanıtını okur
   ("{name} buraya eklenemez: bu ad, üstündeki ya da altındaki bir ad bu
   sunucuda zaten kullanılıyor ya da sunucuya ayrılmış. ..."); yönetici
-  nedenini ve kullanıcının hangi kümede olduğunu okur. PostgreSQL kurulu
-  ama kullanıcıları okunamıyorsa (Ajan yanıt vermez ya da bir küme ne yanıt
-  verir ne de dosyalarından okunabilir) site bu nedenle reddedilir: müşteri
-  "{name} şu an eklenemiyor: CelikPanel bu adı sunucunun veritabanı
-  kullanıcılarıyla karşılaştıramadı. Hiçbir şey değiştirilmedi. Birkaç
-  dakika sonra yeniden deneyin; sürerse sunucunun yöneticisine başvurun."
-  okur; yönetici hangi küme olduğunu ve nedenini, ayrıca "PostgreSQL'in
-  çalıştığından emin olun (Bileşenler), sonra yeniden deneyin." okur.
-  PostgreSQL olmayan bir sunucuda çakışacak kullanıcı yoktur.
+  nedenini, kullanıcının nerede olduğunu (küme; CelikPanel'in kaydettiği
+  bir kullanıcı için "PostgreSQL, port N" ve ait olduğu alan adı) ve tek
+  bir eylemi okur: "Hiçbir şey değiştirilmedi. Site için başka bir ad
+  seçin." Hiçbir ret kimseye bir veritabanı kullanıcısını kaldırmasını
+  söylemez. PostgreSQL kurulu ama kullanıcıları okunamıyorsa (Ajan yanıt
+  vermez ya da bir küme ne yanıt verir ne de dosyalarından okunabilir) site
+  bu nedenle reddedilir: müşteri "{name} şu an eklenemiyor: CelikPanel bu
+  adı sunucunun veritabanı kullanıcılarıyla karşılaştıramadı. Hiçbir şey
+  değiştirilmedi. Birkaç dakika sonra yeniden deneyin; sürerse sunucunun
+  yöneticisine başvurun." okur; yönetici hangi küme olduğunu, nedenini ve
+  iki çıkış yolunu okur: "Geçici bir aksaklıksa birkaç dakika sonra yeniden
+  deneyin. Değilse bunu sunucunun yöneticisi yapar: o PostgreSQL'i başlatın
+  (Bileşenler) ya da artık kullanılmayan bir kümeyse PostgreSQL kümeleri
+  altında Arşivle ve kaldır ile kaldırın; sonra siteyi yeniden ekleyin."
+  PostgreSQL olmayan bir sunucuda çakışacak kullanıcı yoktur. Yalnız DNS
+  için eklenen bir alan adı da, hesap adları kuralının zaten yaptığı gibi,
+  aynı biçimde reddedilir.
 - **Sistem hesabı adında yeni PostgreSQL kullanıcısı** - bu sunucudaki bir
   PostgreSQL'de veritabanıyla yapılan kullanıcı, eklenen kullanıcı, hesap
   düzeyi kullanıcı ya da bir kopyanın kullanıcısı - adı sunucunun herhangi
@@ -1172,33 +1180,105 @@ denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
   hiçbir şey değiştirilmedi." okur; yönetici bunun bir sistem hesabının adı
   olduğunu ve neden reddedildiğini okur. Sunucunun hesapları okunamıyorsa
   Ajan da reddeder ve bunu söyler.
-- Ajanda tek bir kilit iki denetimi birbirinden ayırır: hiçbir ad, denetimi
-  ile yazılması arasında öbürü tarafından alınamaz. Hesap düzeyi
-  kullanıcıları Ajan değil, panel kendi motor hesabıyla yapar; onlar için
-  yalnız panelin denetimi vardır.
+- **Denetim ile yazma arasında** hiçbir ad öbür tarafça alınamaz. Ajanda
+  tek bir kilit yeni siteyi, veritabanıyla yapılan kullanıcıyı ve eklenen
+  kullanıcıyı kapsar. Hesap düzeyi kullanıcıları Ajan değil, panel kendi
+  motor hesabıyla yapar; onlar için panel o anda oluşturulan adların bir
+  listesini tutar: yeni bir site (eklenen bir alan adı ya da bir içe
+  aktarma) hesabının adını denetiminden önce listeye koyar ve oluşturma
+  bittiğinde, site oluşsa da oluşmasa da çıkarır; bu sunucudaki bir
+  PostgreSQL'de yeni bir hesap düzeyi kullanıcı adını denetiminden önce
+  koyar ve kullanıcı oluşturulduğunda ya da reddedildiğinde çıkarır. Ad öbür
+  taraftaysa yanıt "ad alınmış" değil, "biraz sonra yeniden deneyin"dir:
+  müşteri "{name} şu an eklenemiyor: adı şu anda denetlenemedi. Hiçbir şey
+  değiştirilmedi. Biraz sonra yeniden deneyin; sürerse sunucunun
+  yöneticisine başvurun." ya da "{name} adı şu anda bir veritabanı
+  kullanıcısı için denetlenemedi. Hiçbir şey değiştirilmedi. Biraz sonra
+  yeniden deneyin." okur; yönetici hangi adın oluşturulduğunu okur.
 
 **Var olan kurulumlarda gösterilen.** Şu anki sorunlar, panelin
 başlangıcında ve her saat (yapılamayan bir okumadan beş dakika sonra) salt
-okunur olarak, hesabı CelikPanel'in başka bir abonelik için kaydettiği bir
-PostgreSQL kullanıcısının adı olan her site için yöneticiye kritik bir satır
-gösterir: ne bulunduğu, sitenin programlarının o kullanıcının
-veritabanlarını okuyup değiştirebileceği, ne yapılacağı (o veritabanı
-kullanıcısını, verisini taşıdıktan sonra onu tutan alan adının Veritabanları
-sayfasından kaldırmak ya da ona ulaşmak için eklendiyse siteyi kaldırmak) ve
-satırın bir sonraki saatlik denetimde kalkacağı. Hiçbir şeyi değiştirmez,
-hiçbir ayar yazmaz; okunamayan kullanıcılar listenin "denetlenmedi"
-satırında söylenir, asla sorunsuz diye gösterilmez.
+okunur olarak, hesabı bu sunucudaki herhangi bir kümede giriş yapabilen bir
+PostgreSQL rolünün adı olan her site için yöneticiye bir satır gösterir;
+o adın her kaydı sitenin kendi aboneliğine aitse göstermez (orada hiçbir
+sınır aşılmaz). Üç tür vardır:
+
+- **Başka bir aboneliğin PostgreSQL kullanıcısı** (kritik): sitenin
+  programları o kullanıcının veritabanlarını okuyup değiştirebilir.
+  İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir;
+  genellikle sonra oluşturulan kalkar: ya site (yedeğini alın, kaldırın,
+  başka bir adla yeniden ekleyin) ya da veritabanı kullanıcısı (onu tutan
+  alan adının Veritabanları sayfasında o veritabanına başka bir kullanıcı
+  ekleyin, uygulamayı yeni kullanıcıya geçirin, sonra eski kullanıcıyı
+  kaldırın; bir uygulamanın hâlâ girdiği veritabanı kullanıcısı asla
+  kaldırılmaz). Bağlantı Veritabanları'nı açar.
+- **CelikPanel'in kendi PostgreSQL hesabı** (kritik): bu hesap veritabanı
+  kullanıcıları oluşturup değiştirebilir; bu yüzden kalkması gereken
+  sitedir (yedek, kaldırma, başka bir adla yeniden ekleme). Bağlantı siteyi
+  açar.
+- **CelikPanel'in kaydı olmayan bir rol** (uyarı): sunucuda elle
+  oluşturulmuş ya da daha önceki bir kaldırmadan kalmış. Site aynı biçimde
+  kalkar ya da rol gerekmiyorsa sunucunun sahibi onu sunucuda kaldırır;
+  sahibin o site için bilerek oluşturduğu bir rol kalabilir. Bağlantı
+  siteyi açar. Bu tür uyarı denetimine verilmez; tek başına hiçbir zaman
+  uyarıya ya da uyarı e-postasına dönüşmez.
+
+Her satır, site ya da rol kalktıktan sonraki ilk saatlik denetimde kalkar.
+Denetim hiçbir şeyi değiştirmez, hiçbir ayar yazmaz; okunamayan roller
+listenin "denetlenmedi" satırında söylenir, asla sorunsuz diye gösterilmez.
+Hesabı yalnız harf, rakam ve alt çizgiden oluşmayan bir site bu okumanın
+dışında kalır (CelikPanel'in oluşturduğu hiçbir rolün böyle bir adı
+yoktur); 20.000'den çok sitesi olan bir sunucu parça parça okunur. Kritik
+bir satır, Şu anki sorunlar'ın her satırı gibi uyarı denetimine
+verilir: uyarı gecikmesinden uzun sürerse bir uyarı olarak tutulur (var
+olan uyarılar tablosunda `postgresql_role_account` türünde bir satır;
+uyarı e-postası açık olsun ya da olmasın) ve uyarı e-postası açıksa bu
+sözlerle gönderilir.
 
 **Kalanlar.** CelikPanel `pg_hba.conf` dosyasını değiştirmez (dosya sahibin
 dosyasıdır, D-022; Ajanın kümenin sahibi olarak kendi erişimi de `peer`
 kuralına dayanır) ve var olan hiçbir hesabı ya da kullanıcıyı yeniden
-adlandırmaz, kaldırmaz. Sunucu sahibinin bir site hesabının adıyla elle
-yaptığı bir rol yeni siteler için reddedilir, ama bu türden var olan bir çift
-Şu anki sorunlar'da listelenmez: sahibin bilerek yaptığı bir seçim olabilir.
-Var olan bir sitenin hesap adıyla sonradan elle yapılan bir rol ve sahibin
-`pg_ident.conf` dosyasına eklediği eşlemeler sahibin işidir ve okunmaz. Bir
-veritabanını başka bir kümeye taşımak var olan kullanıcılarını orada yeniden
-yapar (yeni ad yoktur).
+adlandırmaz, kaldırmaz. Okuma hiçbir şeyi değiştirmez: Ajan içine hiçbir
+ad konmayan tek bir sabit `SELECT` gönderir ve durmuş bir kümenin rol
+dosyasını salt okunur açar; bir test ikisini de kodun kendisi üzerinde
+sabitler (`TestPGRoleNamesRunsOnlyItsOneConstantStatement`). Var olan bir
+sitenin hesap adıyla sonradan elle yapılan, giriş yapabilen bir rol, bir
+sonraki saatlik
+denetimde CelikPanel'in kaydı olmayan bir rol olarak listelenir. Bir
+veritabanını başka bir kümeye taşımak var olan kullanıcılarını orada
+yeniden yapar (yeni ad yoktur).
 
-**Geri dönüş.** Hiçbir şey saklanmaz: önceki bir sürüm reddetmeyi bırakır ve
-satır göstermez; başka hiçbir şey değişmez.
+**Kapsanmayanlar.**
+
+- Yalnız `/etc/passwd` içindeki hesaplar karşılaştırılır (CelikPanel'in
+  programları sistemin hesap aramasını kullanmaz). PostgreSQL'in `peer`
+  kuralı sistemin bütün hesap aramasına sorar; LDAP'tan, sssd'den ya da
+  systemd'nin kendi kullanıcılarından gelen hesaplar karşılaştırılmaz.
+- Temiz kapanmadan durmuş bir kümenin yalnız önceden yazma günlüğünde
+  (write-ahead log) bulunan bir rolü (çökmeden hemen önce oluşturulmuş)
+  henüz rol dosyasında değildir: dosyalarından okunan durmuş küme onu küme
+  yeniden çalışana kadar görmez; saatlik denetim onu o zaman listeler.
+- Sahibin `pg_ident.conf` dosyasına eklediği eşlemeler sahibin işidir ve
+  okunmaz.
+- Bir müşteri, tahmin ettiği bir adın kullanımda olduğunu bir reddin bir
+  kabulden farkından anlayabilir; hesap adları da zaten böyle yanıt
+  veriyordu. Yanıt adın kime ait olduğunu söylemez.
+- Bu sunucudaki bir PostgreSQL elle yerel olarak değil, sunucunun kendi
+  adresi ya da adıyla kaydedildiyse panel, yeni bir hesap düzeyi
+  kullanıcıyı denetlerken onu başka bir sunucu sayar. Hesabı oradaki bir
+  rolün adı olan yeni bir site yine reddedilir (Ajan sunucunun her kümesini
+  okur) ve saatlik denetim bu türden var olan bir çifti (CelikPanel'in
+  kaydı olmayan bir rol olarak) listeler.
+- Ajan bir siteyi hâlâ oluştururken panel Ajanı beklemeyi bırakırsa,
+  panelin oluşturulan adlar listesi hesabın adını çoktan bırakmıştır;
+  Ajanın kendi kilidi kendi yollarında geçerli kalır.
+
+**Geri dönüş.** Önceki bir sürüm reddetmeyi bırakır ve satır göstermez;
+başka hiçbir şey değişmez. Tutulan tek şey uyarılar tablosundaki
+`postgresql_role_account` türündeki uyarı satırlarıdır. alpha.156 sürümü
+bu türü tanımaz: bekleyen bir satır ilk dakikasında silinir, açık bir satır
+on dakika sonra bitti olarak işaretlenir ve biten satırlar 30 günlük
+temizlik onları silene kadar İzleme'nin uyarı geçmişinde, başlığın
+çevrilmemiş anahtarıyla kalır. Böyle bir satırın henüz gönderilmemiş
+e-postası genel sözlerle gider: "Bir izleme sorunu sürüyor. Ayrıntı için
+İzleme'yi açın."

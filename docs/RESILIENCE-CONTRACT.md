@@ -10103,29 +10103,66 @@ until the backup reports ready.
   without PostgreSQL has none. A new PostgreSQL user of this server whose
   name is a system account's or a site's account is refused by the panel
   (`DATABASE_USER_NAME_RESERVED`) and by the Agent (`name_reserved`). The
-  Agent's two checks share one lock until the account or role exists. A read
-  only audit at the panel's start and hourly shows one critical line per
-  site whose account is another subscription's recorded PostgreSQL user
-  (`postgresql_role_account`), kept in memory only.
+  Agent's checks share one lock until the account or role exists; for the
+  account-level users the panel makes itself, the panel keeps a list, in its
+  own process, of the names being made: a site's account and such a user
+  each put their name in before the check and take it out when the creation
+  has ended, and a name the other side holds is refused with "try again in
+  a moment" (`HOSTNAME_NOT_AVAILABLE` reason `database_name_busy`,
+  `DATABASE_USER_NAME_BUSY`). A read only audit at the panel's start and
+  hourly shows one line per site whose account is a PostgreSQL role that
+  can sign in (`postgresql_role_account`), except where every record of the
+  name is the site's own subscription's: another subscription's user
+  (critical), CelikPanel's own database account (critical) or a role
+  CelikPanel has no record of (a warning, not given to the alert check).
+  The audit's result is kept in memory; it asks the Agent in parts of at
+  most 20,000 names and leaves out names that are not letters, digits and
+  underscores. The read sends one constant `SELECT` with no name put into
+  it and opens a stopped cluster's role file read only; a role file over 16
+  MiB, not whole pages, read short or grown while read makes that cluster
+  "unread", never a shorter list.
 - **What it does.** Nothing changes for existing sites, users or files;
   adding a site asks the Agent once more (bounded at 45 seconds; a timeout
   refuses the site with a reason and Try again).
 - **What it does not do.** No existing account or role is renamed or
-  removed and `pg_hba.conf` is not touched. A role the server's owner made by
-  hand whose name is an existing site's account is not listed (it may be
-  deliberate); `pg_ident.conf` maps are not read. Account-level users are
-  made by the panel through its own engine account, so for them only the
-  panel checks. Moving a database to another cluster recreates its existing
+  removed and `pg_hba.conf` is not touched; no answer tells anyone to
+  remove a database user an application still signs in with. `pg_ident.conf` maps are not read. Only
+  the accounts in `/etc/passwd` are compared (LDAP, sssd and systemd's own
+  users are not). A role that exists only in the write-ahead log of a
+  cluster stopped without a clean shutdown is missed until that cluster
+  runs again. A customer can tell a guessed name is in use from a refusal,
+  as account names already answered. A local PostgreSQL recorded by hand
+  under the server's own address is treated as another server by the
+  panel's account-level user check (the Agent still refuses such a site,
+  and the audit lists the pair). If the panel stops waiting for the Agent
+  while the Agent still makes a site, the panel's list has already let the
+  name go. Moving a database to another cluster recreates its existing
   roles (no new name).
-- **Schema / version transition.** None; nothing is stored.
+- **Schema / version transition.** None: no table, column or setting. The
+  existing alerts table (`monitoring_alerts`) gets rows of the new kind
+  `postgresql_role_account` when a critical line lasts past the alert
+  delay, whether alert mail is on or not.
 - **Recovery.** Going back to an earlier release: the refusals and the line
-  stop; nothing else changes. Removing CelikPanel leaves PostgreSQL as it is.
+  stop. Version alpha.156 does not know the alert kind (checked at the tag
+  `v0.1.0-alpha.156`, `cmd/panel/monitoring_alerts.go:243-275`): a pending
+  row is deleted at its first minute, an open row is marked resolved ten
+  minutes later, and resolved rows stay in Monitoring's alert history, under
+  the untranslated title key, until the 30-day clean-up
+  (`cmd/panel/metrics.go:362`); a mail of such a row not sent yet goes with
+  the general words (`monitoring_alerts.go:862-863`). Nothing else changes.
+  Removing CelikPanel leaves PostgreSQL as it is.
 - **Evidence.** `cmd/panel/pg_peer_names_test.go` (the collision built from
   the product's own names, each refusal and its words, unread roles, the
-  Agent's refusal, the audit, a source check that the slice changes no
-  role); `cmd/agent/pg_role_names_test.go` (every cluster read, stopped
-  clusters from their files, no PostgreSQL, unread clusters, CreateSite and
-  the two database user paths refuse before any statement);
+  Agent's refusal, a customer reads nothing that is not theirs);
+  `cmd/panel/pg_peer_register_test.go` (the list of names being made: a
+  site first and a user first, the import, release on every return);
+  `cmd/panel/pg_peer_audit_test.go` (the three kinds, the alert check's
+  lines, asking in parts and leaving out names that cannot be asked);
+  `cmd/agent/pg_role_names_test.go` (every cluster read, stopped clusters
+  from their files, a role file over the bound or not whole pages is
+  unread, no PostgreSQL, unread clusters, CreateSite and the two database
+  user paths refuse before any statement, and
+  `TestPGRoleNamesRunsOnlyItsOneConstantStatement` on the code's syntax);
   `web/tests/pg-peer-names.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real PostgreSQL was contacted. **No P0 item is
   closed.**
