@@ -512,7 +512,9 @@ func ReachHighestFixedClosed() int {
 // lost is picked up from whichever side sends next, so a healthy client's
 // packets can be "reply"). In this order:
 //  0. the site's own ports as destination (fifth fix round, S-4; own_ports
-//     never holds a closed port but the kept 1924, S-3);
+//     never holds a closed port but the kept 1924, S-3), then the owner's
+//     exact entries (owner_allow: one account, one port; round 5b), so the
+//     server's owner can open even a closed port to ONE site;
 //  1. the closed list, whatever the state or direction (closed: the ports of
 //     ReachClosedStateless; no healthy packet of a site goes to one of them:
 //     clients use ephemeral source ports, every one below that range);
@@ -592,6 +594,12 @@ func ReachOutputRules(closed []int, localStart int) []string {
 	// S-3) except 1924 for a site recorded on it from before, whose own code
 	// must reach its own program.
 	rules = append(rules, `meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnSet+` accept`)
+	// Then the owner's exact entries (round 5b), whatever the state or
+	// direction: an owner_allow entry names ONE account and ONE port, so the
+	// server's owner can open even a closed port (Redis, Memcached) to that
+	// one site. owner_any (ports or ranges for every site) stays after the
+	// closed list: a range never opens a closed port.
+	rules = append(rules, `meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnerAllowSet+` accept`)
 	// 1. The closed list, whatever the state or direction (fourth fix round,
 	// N1/N2): recorded (a rule of its own: a full set never keeps the
 	// refusal from happening), then refused.
@@ -604,12 +612,11 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		`ct state related accept`,
 		// 3. Where the packet goes, whatever the state or direction (N1: a
 		// client's packet is judged by its destination, never by who
-		// conntrack thinks began): the owner's owner_allow (the site's own
-		// ports came before the closed list), the sign-in cap (NEW
-		// connections only; before owner_any, so an owner's range does not
-		// switch it off by accident; owner_allow for one account does),
+		// conntrack thinks began; the site's own ports and owner_allow came
+		// before the closed list): the sign-in cap (NEW connections only;
+		// before owner_any, so an owner's range does not switch it off by
+		// accident; owner_allow for one account, accepted earlier, does),
 		// owner_any, this server's services.
-		`meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnerAllowSet+` accept`,
 		`ct state new meta l4proto tcp tcp dport { `+joinInts(ReachSignInPorts)+` } add @`+ReachMailSet+` { meta skuid ct count over `+strconv.Itoa(ReachSignInLimit)+` } counter name "`+ReachMailCounter+`" reject with tcp reset`,
 		`meta l4proto { tcp, udp } th dport @`+ReachOwnerAnySet+` accept`,
 		`meta l4proto tcp tcp dport @`+ReachServerTCPSet+` accept`,

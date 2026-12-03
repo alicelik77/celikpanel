@@ -119,12 +119,12 @@ table inet celikpanel_reach {
 		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
 		fib daddr type != { local, anycast } accept
 		meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept
+		meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept
 		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @seen_uids { meta skuid }
 		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
 		meta l4proto tcp tcp dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject with tcp reset
 		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
 		ct state related accept
-		meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept
 		ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		meta l4proto { tcp, udp } th dport @owner_any accept
 		meta l4proto tcp tcp dport @server_tcp accept

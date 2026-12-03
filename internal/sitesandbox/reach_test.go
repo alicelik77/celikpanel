@@ -817,7 +817,52 @@ func reachModel(t *testing.T) (reachRules, reachSets) {
 	sets.ownerAny[9300] = true
 	sets.ownerAny[110] = true
 	sets.ownerMetadata[reachOther] = true
+	// Round 5b: the owner's exact entry for ONE account opens even a port
+	// CelikPanel keeps closed to websites (Redis, Memcached) to that site.
+	sets.ownerAllow[[2]int{reachOther, 6379}] = true
+	sets.ownerAllow[[2]int{reachOther, 11211}] = true
 	return rules, sets
+}
+
+// reachModelOwnerAny is reachModel with an owner_any range that holds a
+// closed port (6000-6999 holds Redis's 6379) and a closed port named alone
+// (Memcached's 11211): round 5b, a range or a port in owner_any never opens
+// a closed port. Its own model, because owner_any needs no socket: in
+// reachModel it would change the kernel packet's cell.
+func reachModelOwnerAny(t *testing.T) (reachRules, reachSets) {
+	rules, sets := reachModel(t)
+	for port := 6000; port <= 6999; port++ {
+		sets.ownerAny[port] = true
+	}
+	sets.ownerAny[11211] = true
+	return rules, sets
+}
+
+// reachOwnerAnyFlowCells are judged with reachModelOwnerAny: every site
+// without an exact entry is refused and recorded in every view; the site
+// with the entry still passes.
+func reachOwnerAnyFlowCells() []reachFlow {
+	const lo, lo6, pub = "127.0.0.1", "::1", "192.0.2.10"
+	return []reachFlow{
+		{name: "owner_any's range 6000-6999 does not open Redis to a site without the entry", uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: pub, want: reachEvery("reject seen")},
+		{name: "owner_any's 11211 does not open Memcached to a site without the entry", uid: reachSite, proto: "tcp", sport: 50000, dport: 11211, daddr: lo6, want: reachEvery("reject seen")},
+		{name: "owner_any's 11211 does not open Memcached over UDP", uid: reachSite, proto: "udp", sport: 50000, dport: 11211, daddr: lo, want: reachEvery("reject seen")},
+		{name: "owner_any's range does not open Redis from a site's own port", uid: reachSite, proto: "tcp", sport: 3001, dport: 6379, daddr: lo, want: reachEvery("reject seen")},
+		{name: "the site with the exact entry still reaches Redis", uid: reachOther, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, want: reachEvery("accept")},
+		{name: "a port of owner_any's range that is not closed opens to every site", uid: reachSite, proto: "tcp", sport: 50000, dport: 6400, daddr: lo, want: reachEvery("accept")},
+	}
+}
+
+// TestReachOwnerAnyNeverOpensClosed (round 5b).
+func TestReachOwnerAnyNeverOpensClosed(t *testing.T) {
+	rules, sets := reachModelOwnerAny(t)
+	for _, f := range reachOwnerAnyFlowCells() {
+		for view := range reachViews {
+			if got := reachFlowOutcome(t, rules, sets, f, view); got != f.want[view] {
+				t.Errorf("%s (%s, %s): %s, want %s", f.name, f.proto, reachViews[view].name, got, f.want[view])
+			}
+		}
+	}
 }
 
 // conn is the first packet of a new connection from a site's socket.
@@ -1182,6 +1227,14 @@ func TestReachEveryRuleIsPinned(t *testing.T) {
 				}
 			}
 		}
+		for _, f := range reachOwnerAnyFlowCells() {
+			for view := range reachViews {
+				_, sets := reachModelOwnerAny(t)
+				if reachFlowOutcome(t, rules, sets, f, view) != f.want[view] {
+					n++
+				}
+			}
+		}
 		for _, c := range reachResetCells() {
 			_, sets := reachModel(t)
 			if reachHow(t, rules, sets, c.p) != c.want {
@@ -1295,6 +1348,23 @@ func reachFlowCells() []reachFlow {
 		{name: "client to FTP 21 here", uid: reachSite, proto: "tcp", sport: 50000, dport: 21, daddr: lo, want: reachEvery("reject seen")},
 		{name: "client to SSH 22 at the public address", uid: reachSite, proto: "tcp", sport: 50000, dport: 22, daddr: pub, want: reachEvery("reject seen")},
 		{name: "own-source-port flow to the panel's configured port", uid: reachSite, proto: "tcp", sport: 3001, dport: 8443, daddr: lo6, want: reachEvery("reject seen")},
+		// Round 5b: the owner's exact entry (owner_allow, one account, one
+		// port) is accepted right after the own-destination accept, before
+		// the closed list: it opens Redis or Memcached to that ONE site.
+		// Every other site is refused and recorded as before, and the site
+		// let in is still refused on the other closed ports. (owner_any
+		// never opens a closed port: reachOwnerAnyFlowCells.)
+		{name: "owner_allow opens Redis to one site", uid: reachOther, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, want: reachEvery("accept")},
+		{name: "owner_allow opens Memcached to one site", uid: reachOther, proto: "tcp", sport: 50000, dport: 11211, daddr: lo6, want: reachEvery("accept")},
+		{name: "owner_allow opens Memcached to one site over UDP", uid: reachOther, proto: "udp", sport: 50000, dport: 11211, daddr: lo, want: reachEvery("accept")},
+		{name: "another site without the entry: Redis at the public address", uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: pub, want: reachEvery("reject seen")},
+		{name: "another site without the entry: Memcached", uid: reachSite, proto: "tcp", sport: 50000, dport: 11211, daddr: lo6, want: reachEvery("reject seen")},
+		{name: "another site without the entry: Memcached over UDP", uid: reachSite, proto: "udp", sport: 50000, dport: 11211, daddr: lo, want: reachEvery("reject seen")},
+		{name: "the site let in on 6379 is still refused on the tools' local server", uid: reachOther, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, want: reachEvery("reject seen")},
+		// The sign-in cap after owner_allow (as before round 5b): an exact
+		// entry for a sign-in port lets that site's connections there pass
+		// before the cap, so they are not counted.
+		{name: "client to its owner_allow sign-in port 993 while it holds six", uid: reachSite, proto: "tcp", sport: 50000, dport: 993, daddr: lo, signIn: 6, want: reachEvery("accept")},
 		// Not on the closed list: a flow from its own port is judged by where
 		// it goes. Parts 4 and 5 (a site's program answering a local client)
 		// pass only toward a destination port at or above the local port
