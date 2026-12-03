@@ -237,7 +237,13 @@ func ToolRunArgs(s ToolStep, c Caps) ([]string, error) {
 		}
 		args = append(args, "--setenv="+env)
 	}
-	args = append(args, "--property=RuntimeMaxSec="+strconv.Itoa(runtimeMax))
+	// R3a fix round (A-M4): Type=exec, so the start job ends only when the
+	// step's program was executed. A step whose set-up failed (namespaces,
+	// the account, the program, the helper's ExecStartPre) is then a failed
+	// start job with systemd's own "Failed to start" line, and a program that
+	// ran has systemd's "Started" line before its own exit, whatever status
+	// (200-245 included) it chose.
+	args = append(args, "--property=Type=exec", "--property=RuntimeMaxSec="+strconv.Itoa(runtimeMax))
 	for _, line := range append(ToolHelperLines(s.SiteID, c), sandbox...) {
 		args = append(args, "--property="+line)
 	}

@@ -100,7 +100,9 @@ func TestToolStepHasThePHPServicesSandboxOnEverySystemd(t *testing.T) {
 					}
 				}
 			}
-			if helper := ToolHelperLines(12, caps); properties != 1+len(helper)+len(got) {
+			// Type=exec (R3a fix round, A-M4) and RuntimeMaxSec=, the
+			// helper's lines and the sandbox.
+			if helper := ToolHelperLines(12, caps); properties != 2+len(helper)+len(got) {
 				t.Errorf("%d: %d properties", version, properties)
 			}
 		}
@@ -132,6 +134,8 @@ func TestToolRunArgsForm(t *testing.T) {
 		"--unit=celiktool-12.service", "--uid=shop_example_com", "--gid=shop_example_com",
 		"--working-directory=" + phpKindHome + "/public_html", "--wait", "--pipe", "--collect", "--quiet",
 		"--setenv=PATH=/usr/local/bin:/usr/bin:/bin", "--property=RuntimeMaxSec=7500",
+		// R3a fix round (A-M4): the start job waits for the program's exec.
+		"--property=Type=exec",
 		"--property=Requires=celikpanel-sitebind@celiktool-12.service", "--property=After=celikpanel-sitebind@celiktool-12.service",
 		"--property=Slice=celiksite_12.slice", "--property=UMask=0027",
 		// R3a fix round (L-B2): the sites' own helper copy, never HelperPath.

@@ -394,18 +394,31 @@ func TestToolStepOutcomes(t *testing.T) {
 		limit         string
 		wordpress     string
 	}{
-		{name: "own exit", code: 3, lines: []string{"celiktool-12.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED", "celiktool-12.service: Failed with result 'exit-code'."},
+		{name: "own exit", code: 3, lines: []string{"Started celiktool-12.service - CelikPanel tool step of site 12.", "celiktool-12.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED", "celiktool-12.service: Failed with result 'exit-code'."},
 			catalog: "it ended with exit code 3"},
 		{name: "own exit, lines unreadable", code: 3, catalog: "it ended with exit code 3"},
-		{name: "namespace set-up", code: 1, lines: []string{"celiktool-12.service: Main process exited, code=exited, status=226/NAMESPACE", "celiktool-12.service: Failed with result 'exit-code'."},
+		// R3a fix round (A-M4): a program that ran and chose a status systemd
+		// also uses for its set-up steps is the program's own end.
+		{name: "own exit with a set-up status", code: 203, lines: []string{"Started CelikPanel tool step of site 12.", "celiktool-12.service: Main process exited, code=exited, status=203/EXEC", "celiktool-12.service: Failed with result 'exit-code'."},
+			catalog: "it ended with exit code 203"},
+		{name: "a set-up status without systemd's start job line", code: 1, lines: []string{"celiktool-12.service: Main process exited, code=exited, status=226/NAMESPACE", "celiktool-12.service: Failed with result 'exit-code'."},
+			catalog: "it ended with exit code 1"},
+		{name: "namespace set-up", code: 1, lines: []string{"celiktool-12.service: Main process exited, code=exited, status=226/NAMESPACE", "celiktool-12.service: Failed with result 'exit-code'.", "Failed to start celiktool-12.service - CelikPanel tool step of site 12."},
+			limit: siteToolNotStarted, wordpress: transport.WordPressCodeToolNotStarted},
+		{name: "the helper's step before the program", code: 1, lines: []string{"celiktool-12.service: Control process exited, code=exited, status=1/FAILURE", "celiktool-12.service: Failed with result 'exit-code'.", "Failed to start CelikPanel tool step of site 12."},
 			limit: siteToolNotStarted, wordpress: transport.WordPressCodeToolNotStarted},
 		{name: "bind unit failed", code: 1, lines: []string{"Dependency failed for celiktool-12.service - CelikPanel tool step of site 12.", "celiktool-12.service: Job celiktool-12.service/start failed with result 'dependency'."},
 			limit: siteToolNotStarted, wordpress: transport.WordPressCodeToolNotStarted},
 		{name: "systemd-run missing", code: -1, runErr: errors.New("exec: \"systemd-run\": executable file not found in $PATH"),
 			limit: siteToolNotStarted, wordpress: transport.WordPressCodeToolNotStarted},
-		{name: "oom result", code: 137, lines: []string{"celiktool-12.service: A process of this unit has been killed by the OOM killer.", "celiktool-12.service: Main process exited, code=killed, status=9/KILL", "celiktool-12.service: Failed with result 'oom-kill'."},
+		{name: "oom result", code: 137, lines: []string{"Started CelikPanel tool step of site 12.", "celiktool-12.service: A process of this unit has been killed by the OOM killer.", "celiktool-12.service: Main process exited, code=killed, status=9/KILL", "celiktool-12.service: Failed with result 'oom-kill'."},
 			limit: siteToolMemory, wordpress: transport.WordPressCodeSiteMemory},
-		{name: "slice oom counter", code: 137, lines: []string{"celiktool-12.service: Main process exited, code=killed, status=9/KILL", "celiktool-12.service: Failed with result 'signal'."},
+		// R3a fix round (A-M4): the unit's own result wins over the slice's
+		// counter (another process of the site, its PHP service, was killed).
+		{name: "slice oom counter, the unit's own result says otherwise", code: 137, lines: []string{"Started CelikPanel tool step of site 12.", "celiktool-12.service: Main process exited, code=killed, status=9/KILL", "celiktool-12.service: Failed with result 'signal'."},
+			before: siteToolSliceCounters{read: true, oomKills: 2}, after: siteToolSliceCounters{read: true, oomKills: 3},
+			catalog: "it ended with exit code 137"},
+		{name: "slice oom counter, no result could be read", code: 137,
 			before: siteToolSliceCounters{read: true, oomKills: 2}, after: siteToolSliceCounters{read: true, oomKills: 3},
 			limit: siteToolMemory, wordpress: transport.WordPressCodeSiteMemory},
 		{name: "task limit", code: 1, lines: []string{"celiktool-12.service: Main process exited, code=exited, status=1/FAILURE", "celiktool-12.service: Failed with result 'exit-code'."},

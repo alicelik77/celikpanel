@@ -394,45 +394,70 @@ func siteToolSettledLines(ctx context.Context, unit string, since time.Time) ([]
 }
 
 var (
-	siteToolMainExit = regexp.MustCompile(`Main process exited, code=[a-z]+, status=([0-9]+)/`)
-	siteToolEndLine  = regexp.MustCompile(`Failed with result|Dependency failed|Failed to start|Deactivated successfully|Succeeded\.`)
+	siteToolEndLine = regexp.MustCompile(`Failed with result|Dependency failed|Failed to start|Deactivated successfully|Succeeded\.`)
+	// siteToolResultLine is the unit's own result (systemd's line).
+	siteToolResultLine = regexp.MustCompile(`Failed with result '([a-z-]+)'`)
+	// siteToolStartedLine: the start job finished, so the program was
+	// executed (the step runs with Type=exec).
+	siteToolStartedLine = regexp.MustCompile(`^Started `)
+	// siteToolFailedStartLine: the start job failed, so the program was never
+	// executed (its set-up, a dependency or the helper's step failed).
+	siteToolFailedStartLine = regexp.MustCompile(`^(Failed to start |Dependency failed for )`)
 )
 
+// siteToolEnded says whether systemd's lines about a step are complete: the
+// unit's end is there and so is the end of its start job (either "Started"
+// or "Failed to start" / "Dependency failed for"), which systemd writes in
+// separate lines.
 func siteToolEnded(lines []string) bool {
+	end, job := false, false
 	for _, line := range lines {
 		if siteToolEndLine.MatchString(line) {
-			return true
+			end = true
+		}
+		if siteToolStartedLine.MatchString(line) || siteToolFailedStartLine.MatchString(line) {
+			job = true
 		}
 	}
-	return false
+	return end && job
 }
 
 // classifySiteToolEnd says why a step ended with a non-zero code: its site's
-// memory limit (systemd's oom-kill result, or the slice's kill counter rose),
-// its task limit (the slice's counter rose), not started (systemd's lines
-// show no main process, or the main process failed at one of systemd's own
-// set-up steps, 200-245), or "" for the program's own exit. Lines that
-// could not be read decide nothing ("" unless a counter rose).
+// memory limit, its task limit, not started, or "" for the program's own
+// exit.
+//
+// R3a fix round (A-M4): "not started" only when systemd's own lines of this
+// run (PID 1's, since the step began; one step of a site at a time) say the
+// start job failed - "Failed to start" or "Dependency failed for", and no
+// "Started" - never from the exit status alone: a program that ran may exit
+// with any status, 200-245 included. A memory end is the unit's own result
+// ('oom-kill') when systemd gave a result; only when no result could be read
+// is the slice's kill counter taken (it also counts the site's PHP service's
+// kills). The task limit has no unit result: the slice's counter decides it,
+// as before. Lines that could not be read never make a step "not started".
 func classifySiteToolEnd(lines []string, read bool, before, after siteToolSliceCounters) string {
-	oom := false
-	ran, setup := false, false
+	result := ""
+	started, failedStart := false, false
 	for _, line := range lines {
-		if strings.Contains(line, "Failed with result 'oom-kill'") {
-			oom = true
+		if m := siteToolResultLine.FindStringSubmatch(line); m != nil {
+			result = m[1]
 		}
-		if m := siteToolMainExit.FindStringSubmatch(line); m != nil {
-			ran = true
-			if status, _ := strconv.Atoi(m[1]); status >= 200 && status <= 245 {
-				setup = true
-			}
+		if siteToolStartedLine.MatchString(line) {
+			started = true
+		}
+		if siteToolFailedStartLine.MatchString(line) {
+			failedStart = true
 		}
 	}
+	counters := before.read && after.read
 	switch {
-	case oom || (before.read && after.read && after.oomKills > before.oomKills):
+	case result == "oom-kill":
 		return siteToolMemory
-	case before.read && after.read && after.tasksHit(before):
+	case (!read || result == "") && counters && after.oomKills > before.oomKills:
+		return siteToolMemory
+	case counters && after.tasksHit(before):
 		return siteToolTasks
-	case read && siteToolEnded(lines) && (!ran || setup):
+	case read && failedStart && !started:
 		return siteToolNotStarted
 	}
 	return ""
