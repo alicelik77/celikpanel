@@ -8298,7 +8298,7 @@ bağlantıyı tutar.
   olarak `psql` ile yüklüyordu; yöneticinin bir müşteri veritabanındaki
   PostgreSQL oturumları o veritabanının arama yolunu kullanıyordu.
 - **Sözleşme.** Tek bir yükleyici (`cmd/agent/database_owner_load.go`):
-  MariaDB'de `--no-defaults --sandbox` istemcisi, veritabanının kendi
+  MariaDB'de `--no-defaults --sandbox --local-infile=0` istemcisi, veritabanının kendi
   kullanıcısı olarak, sitenin hesabı altında (korumalı kipi olmayan istemci
   reddedilir, yerine başkası konmaz; DEFINER yükleyen kullanıcı olarak
   yazılır; hiçbir şey yüklenmeden ikili günlük kapısı okunur); PostgreSQL'de

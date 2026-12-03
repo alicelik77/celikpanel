@@ -9081,7 +9081,7 @@ until the backup reports ready.
   administrator's PostgreSQL sessions inside a customer database used that
   database's search path.
 - **Contract.** One loader (`cmd/agent/database_owner_load.go`): MariaDB by
-  the client with `--no-defaults --sandbox` as the database's own user under
+  the client with `--no-defaults --sandbox --local-infile=0` as the database's own user under
   the site's account (a client without sandbox mode is refused, never
   replaced; DEFINER written as the loading user; a binary-log gate read
   before anything is loaded); PostgreSQL over the protocol as the owner role
