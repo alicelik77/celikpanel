@@ -79,6 +79,12 @@ const (
 	// of every supported system's base installation.
 	ReachLockFile = "/run/celikpanel-reach.lock"
 	ReachFlock    = "/usr/bin/flock"
+	// Third fix round (N-M4): how long each step of ReachUnit waits for the
+	// lock (seconds), how long its start may take in all, and how long the
+	// guard's unit may take (longer: its restart of ReachUnit must return).
+	ReachLockWait          = "60"
+	ReachUnitStartTimeout  = "150s"
+	ReachGuardStartTimeout = "180s"
 	// ReachOwnerDir and ReachOwnerFile are the server owner's own additions.
 	ReachOwnerDir  = "/etc/celikpanel-reach"
 	ReachOwnerFile = ReachOwnerDir + "/allow.nft"
@@ -617,6 +623,14 @@ func ReachElementLines(in ReachInput) string {
 // nftables.service: before the network is up; and after that service
 // (ordering only, never a requirement: review L-M7), so its "flush ruleset"
 // at boot never empties this table after it was loaded.
+//
+// Third fix round (N-M4): a oneshot has no start timeout of its own and
+// flock waits for ever, so a lock held by a step that never ends kept the
+// unit "activating" and the guard's restart waiting with it. Each step now
+// waits for the lock at most ReachLockWait seconds and the unit's start at
+// most ReachUnitStartTimeout; the guard's own unit waits longer than that
+// (ReachGuardStartTimeout), so its restart always returns and it ends with
+// success.
 func ReachUnitText() string {
 	return `# CelikPanel: loads what websites may reach on this server (docs/SITE-SANDBOX.md, "The reach table").
 # It works without CelikPanel. Removing it: systemctl disable --now ` + ReachGuardTimer + `,
@@ -633,8 +647,9 @@ ConditionPathExists=` + ReachFile + `
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=` + ReachFlock + ` ` + ReachLockFile + ` ` + NFT + ` -f ` + ReachFile + `
-ExecStart=-` + ReachFlock + ` ` + ReachLockFile + ` /bin/sh -c 'if [ -e ` + ReachOwnerFile + ` ]; then exec ` + NFT + ` -f ` + ReachOwnerFile + `; fi'
+TimeoutStartSec=` + ReachUnitStartTimeout + `
+ExecStart=` + ReachFlock + ` -w ` + ReachLockWait + ` ` + ReachLockFile + ` ` + NFT + ` -f ` + ReachFile + `
+ExecStart=-` + ReachFlock + ` -w ` + ReachLockWait + ` ` + ReachLockFile + ` /bin/sh -c 'if [ -e ` + ReachOwnerFile + ` ]; then exec ` + NFT + ` -f ` + ReachOwnerFile + `; fi'
 
 [Install]
 WantedBy=sysinit.target
@@ -663,7 +678,10 @@ AccuracySec=5s
 // its file removed). It always exits 0: a load that fails is ReachUnit's
 // failed state, which the panel's state read sees, never a failed guard.
 // Its journal line is written once per change of what it found (the last
-// finding is kept in ReachGuardStateFile), not at every run. The SMTP
+// finding is kept in ReachGuardStateFile), not at every run. A file whose
+// load failed is not restarted again while its content is the same (third
+// fix round, N-M4: its checksum is kept with the "failed" finding), so the
+// unit's failure lines do not repeat every 30 seconds. The SMTP
 // guard (egress.go) is not touched by this table.
 func ReachGuardScriptText() string {
 	return `# CelikPanel: keeps what websites may reach on this server loaded (docs/SITE-SANDBOX.md, "The reach table").
@@ -671,7 +689,8 @@ func ReachGuardScriptText() string {
 # When ` + ReachUnit + ` is enabled, its file is there and the table is gone (for example after
 # "nft flush ruleset"), it restarts that unit, which loads CelikPanel's file and yours again.
 # While that unit is disabled or its file removed (the table turned off) it does nothing.
-# It always ends with success: a load that fails shows as ` + ReachUnit + ` failed.
+# It always ends with success: a load that fails shows as ` + ReachUnit + ` failed,
+# and the same file is not tried again until it changes.
 # It writes a journal line when what it finds changes, not at every run.
 set -u
 nft=` + NFT + `
@@ -707,10 +726,14 @@ else
 			;;
 	esac
 fi
+sum=$(cksum < ` + ReachFile + ` 2>/dev/null || true)
+if [ "$(cat "$state" 2>/dev/null || true)" = "failed $sum" ]; then
+	exit 0
+fi
 if systemctl restart ` + ReachUnit + `; then
 	note reloaded "the reach table was gone; ` + ReachUnit + ` loaded it again"
 else
-	note failed "the reach table is gone and ` + ReachUnit + ` could not load it (systemctl status ` + ReachUnit + ` says why); it is tried again every 30 seconds"
+	note "failed $sum" "the reach table is gone and ` + ReachUnit + ` could not load it (systemctl status ` + ReachUnit + ` says why); it is tried again when ` + ReachFile + ` changes, or run: systemctl restart ` + ReachUnit + `"
 fi
 exit 0
 `
@@ -728,6 +751,7 @@ After=network-pre.target
 
 [Service]
 Type=oneshot
+TimeoutStartSec=` + ReachGuardStartTimeout + `
 ExecStart=/bin/sh ` + ReachGuardScript + `
 SyslogLevel=notice
 LogLevelMax=notice

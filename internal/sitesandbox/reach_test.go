@@ -787,9 +787,11 @@ func TestReachUnitText(t *testing.T) {
 	for _, want := range []string{
 		"DefaultDependencies=no\n", "After=nftables.service\n", "Before=network-pre.target shutdown.target\n", "Type=oneshot\n", "RemainAfterExit=yes\n",
 		// Both steps under the lock the Agent's write and load take too
-		// (review L-M2).
-		"ExecStart=/usr/bin/flock /run/celikpanel-reach.lock /usr/sbin/nft -f /usr/lib/celikpanel-sandbox/reach.nft\n",
-		"ExecStart=-/usr/bin/flock /run/celikpanel-reach.lock /bin/sh -c 'if [ -e /etc/celikpanel-reach/allow.nft ]; then exec /usr/sbin/nft -f /etc/celikpanel-reach/allow.nft; fi'\n",
+		// (review L-M2), each waiting for it at most 60 seconds and the start
+		// at most 150 (third fix round, N-M4).
+		"TimeoutStartSec=150s\n",
+		"ExecStart=/usr/bin/flock -w 60 /run/celikpanel-reach.lock /usr/sbin/nft -f /usr/lib/celikpanel-sandbox/reach.nft\n",
+		"ExecStart=-/usr/bin/flock -w 60 /run/celikpanel-reach.lock /bin/sh -c 'if [ -e /etc/celikpanel-reach/allow.nft ]; then exec /usr/sbin/nft -f /etc/celikpanel-reach/allow.nft; fi'\n",
 		"WantedBy=sysinit.target\n",
 	} {
 		if !strings.Contains(text, want) {

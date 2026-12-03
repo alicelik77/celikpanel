@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -118,14 +119,33 @@ func TestReachGuardLoadsTheTableAgain(t *testing.T) {
 	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "loaded it again") {
 		t.Fatalf("a flushed chain: %v %q %q", err, out, calls)
 	}
-	// A load that fails: said once, tried again every run, never a failed guard.
+	// A load that fails: said once, never a failed guard; the same file is
+	// not restarted again (third fix round, N-M4) until it changes.
 	r.set(t, "gone", 0, 1, true)
 	err, out, calls = r.run(t)
-	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it") {
+	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it (systemctl status "+ReachUnit+" says why); it is tried again when "+r.file+" changes, or run: systemctl restart "+ReachUnit) {
 		t.Fatalf("a failed load: %v %q %q", err, out, calls)
 	}
-	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
-		t.Fatalf("a failed load, again: %v %q %q", err, out, calls)
+	for i := 0; i < 2; i++ {
+		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
+			t.Fatalf("a failed load, the same file again: %v %q %q", err, out, calls)
+		}
+	}
+	// The file changed (CelikPanel wrote it again): tried again.
+	if err := os.WriteFile(r.file, []byte("y"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err, _, calls := r.run(t); err != nil || !strings.Contains(calls, restart) {
+		t.Fatalf("a changed file after a failed load: %v %q", err, calls)
+	}
+	// Loaded by hand meanwhile, then gone again: tried again at once.
+	r.set(t, "loaded", 0, 1, true)
+	if err, _, calls := r.run(t); err != nil || strings.Contains(calls, "restart") {
+		t.Fatalf("loaded: %v %q", err, calls)
+	}
+	r.set(t, "gone", 0, 0, true)
+	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "loaded it again") {
+		t.Fatalf("gone after a failure and a load by hand: %v %q %q", err, out, calls)
 	}
 }
 
@@ -203,17 +223,30 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "afc46bd334e42a9b07ed55e772125718580e9ccbe12dceb6771e203fc46ab799"
+const reachGuardScriptSHA256 = "ba6d88ec1f1d4fa560c2b4984fe32a5b9e86e0e4990f2fcdf6b726a20349d3ca"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;
 // the timer's lines are ReachGuardTimerSchedule's.
 func TestReachGuardUnitAndTimer(t *testing.T) {
 	unit := ReachGuardServiceText()
-	for _, want := range []string{"Type=oneshot\n", "ExecStart=/bin/sh /usr/lib/celikpanel-sandbox/reach-guard.sh\n", "SyslogLevel=notice\n", "LogLevelMax=notice\n", "NoNewPrivileges=yes\n"} {
+	for _, want := range []string{"Type=oneshot\n", "TimeoutStartSec=180s\n", "ExecStart=/bin/sh /usr/lib/celikpanel-sandbox/reach-guard.sh\n", "SyslogLevel=notice\n", "LogLevelMax=notice\n", "NoNewPrivileges=yes\n"} {
 		if !strings.Contains(unit, want) {
 			t.Fatalf("unit lacks %q:\n%s", want, unit)
 		}
+	}
+	// N-M4: the guard waits longer than the reach unit's start may take, so
+	// its restart returns and it ends with success; the unit's start takes
+	// longer than its two lock waits.
+	seconds := func(s string) int {
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "s"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if seconds(ReachGuardStartTimeout) <= seconds(ReachUnitStartTimeout) || seconds(ReachUnitStartTimeout) <= 2*seconds(ReachLockWait) {
+		t.Fatalf("timeouts: guard %s, unit %s, lock %s", ReachGuardStartTimeout, ReachUnitStartTimeout, ReachLockWait)
 	}
 	for _, no := range []string{"After=" + ReachUnit, "Requires=", "[Install]"} {
 		if strings.Contains(unit, no) {
