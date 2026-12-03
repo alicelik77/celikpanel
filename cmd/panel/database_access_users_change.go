@@ -101,6 +101,10 @@ func (p *Panel) handleAddDatabaseAccessUser(w http.ResponseWriter, r *http.Reque
 	if what, err := p.databaseNameTakenOnEngine(ctx, target.serverID, "", username, false); err != nil {
 		writeServerError(w, err)
 		return
+	} else if what == "account" {
+		// R4a (pg_peer_names.go): a system account's name.
+		writeDatabaseUserNameReserved(w, r, username)
+		return
 	} else if what != "" {
 		writeCodedError(w, http.StatusConflict, errCodeDatabaseUserExists,
 			"A database user named "+username+" already exists on this database server. Choose another name; nothing was changed.", "")
@@ -137,6 +141,9 @@ func (p *Panel) handleAddDatabaseAccessUser(w http.ResponseWriter, r *http.Reque
 	switch {
 	case resp.Refusal != nil:
 		writeDatabaseClusterRefusal(w, r, resp.Refusal)
+		return
+	case resp.NameReserved:
+		writeDatabaseUserNameReserved(w, r, username)
 		return
 	case resp.Exists:
 		writeCodedError(w, http.StatusConflict, errCodeDatabaseUserExists,

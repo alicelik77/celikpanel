@@ -648,6 +648,10 @@ func (p *Panel) handleCreateDatabaseV2(w http.ResponseWriter, r *http.Request) {
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, dbName, newUserName, false); err != nil {
 		writeServerError(w, err)
 		return
+	} else if what == "account" {
+		// R4a (pg_peer_names.go): a system account's name.
+		writeDatabaseUserNameReserved(w, r, newUserName)
+		return
 	} else if what != "" {
 		writeDatabaseNameTaken(w, what, map[string]string{"database": dbName, "user": newUserName}[what])
 		return
@@ -1041,6 +1045,10 @@ func (p *Panel) handleCreateDatabaseV2User(w http.ResponseWriter, r *http.Reques
 
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, "", username, false); err != nil {
 		writeServerError(w, err)
+		return
+	} else if what == "account" {
+		// R4a (pg_peer_names.go): a system account's name.
+		writeDatabaseUserNameReserved(w, r, username)
 		return
 	} else if what != "" {
 		writeDatabaseNameTaken(w, what, username)

@@ -401,6 +401,10 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))
 			return
 		}
+		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
+			writeHostnameClaimRefusal(w, currentCaller(r), refusal)
+			return
+		}
 		if strings.Contains(err.Error(), "UNIQUE") {
 			writeClientError(w, http.StatusConflict, "domain already exists on this server")
 			return

@@ -429,6 +429,9 @@ func (p *Panel) handleCreateDatabase(w http.ResponseWriter, r *http.Request, dom
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, dbName, dbUser, true); err != nil {
 		writeServerError(w, err)
 		return
+	} else if what == "account" {
+		writeDatabaseUserNameReserved(w, r, dbUser)
+		return
 	} else if what != "" {
 		writeDatabaseNameTaken(w, what, map[string]string{"database": dbName, "user": dbUser}[what])
 		return
@@ -470,6 +473,11 @@ func (p *Panel) handleCreateDatabase(w http.ResponseWriter, r *http.Request, dom
 	}
 	if err == nil && agentResp.NameTooLong {
 		writeDatabaseNameTooLong(w, dbName, services.DatabaseNamesOver(req.Type, dbName, dbUser))
+		return
+	}
+	if err == nil && agentResp.NameReserved {
+		// R4a: the Agent found the user's name a system account's.
+		writeDatabaseUserNameReserved(w, r, dbUser)
 		return
 	}
 	if err == nil && agentResp.NameTaken != "" {

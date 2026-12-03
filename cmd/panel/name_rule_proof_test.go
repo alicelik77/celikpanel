@@ -26,7 +26,9 @@ import (
 type nameRuleAgent struct {
 	setupDNSHostingAgent
 	refuseCreate bool
-	deleted      []transport.DeleteSiteRequest
+	// refuseCode, refuseDetail: the Agent's own refusal of a site (R4a).
+	refuseCode, refuseDetail string
+	deleted                  []transport.DeleteSiteRequest
 }
 
 func (a *nameRuleAgent) CreateSite(req *transport.CreateSiteRequest, out *transport.CreateSiteResponse) error {
@@ -36,6 +38,10 @@ func (a *nameRuleAgent) CreateSite(req *transport.CreateSiteRequest, out *transp
 	if a.refuseCreate {
 		out.ErrorMessage = "site provisioning refused because its system user already exists"
 		out.ErrorCode = "site_identity_exists"
+		return nil
+	}
+	if a.refuseCode != "" {
+		out.ErrorMessage, out.ErrorCode, out.ErrorDetail = "site provisioning refused", a.refuseCode, a.refuseDetail
 		return nil
 	}
 	out.Success = true

@@ -74,6 +74,12 @@ const (
 	hostnameClaimServerName   = "server_name"
 	hostnameClaimRemoteZone   = "remote_zone"
 	hostnameClaimAccountTaken = "account_taken"
+	// R4a (PostgreSQL peer names, pg_peer_names.go): the site's account
+	// would be the name of a PostgreSQL user on this server, or the users
+	// could not be read to check it (its own words for everyone, it says
+	// nothing of other accounts; the administrator's answer says why).
+	hostnameClaimDatabaseRole        = "database_role"
+	hostnameClaimDatabaseRolesUnread = "database_roles_unread"
 )
 
 // hostnameClaimRefusal is why a name cannot be given to a subscription.
@@ -481,7 +487,8 @@ func (p *Panel) siteAccountClaim(ctx context.Context, name string) (*hostnameCla
 	if claimSystemAccountExists(account) {
 		return &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: name, Other: account}, nil
 	}
-	return nil, nil
+	// R4a: nor the name of a PostgreSQL user on this server (pg_peer_names.go).
+	return p.siteAccountDatabaseRoleClaim(ctx, name, account)
 }
 
 // claimForSubscription checks name for the owner of subscriptionID.
@@ -498,6 +505,17 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 	vars = map[string]string{"name": refusal.Name}
 	if refusal.Reason == hostnameClaimOwnName {
 		return hostnameClaimOwnName, fmt.Sprintf("You already have %s: it is one of your domains, its www or mail name, or an alias. Nothing was changed.", refusal.Name), vars
+	}
+	if refusal.Reason == hostnameClaimDatabaseRolesUnread {
+		// R4a: not a fact about another account, so said to everyone; only
+		// the administrator reads which PostgreSQL and why.
+		if !adminCaller {
+			return hostnameClaimDatabaseRolesUnread, fmt.Sprintf("%s cannot be added just now: CelikPanel could not check its name against this server's database users. "+
+				"Nothing was changed. Try again in a few minutes; if it keeps happening, ask the server's administrator.", refusal.Name), vars
+		}
+		vars["account"], vars["why"] = refusal.Other, refusal.Holder
+		return hostnameClaimDatabaseRolesUnread + "_admin", fmt.Sprintf("%s cannot be added just now: CelikPanel could not read this server's PostgreSQL users to check that the system account %s is not the name of one (%s). "+
+			"Nothing was changed. Make sure PostgreSQL runs (Components), then try again.", refusal.Name, refusal.Other, refusal.Holder), vars
 	}
 	if !adminCaller {
 		return "", fmt.Sprintf("%s cannot be added here: this name, a name above it or a name under it is already in use on this server or reserved by it. "+
@@ -521,6 +539,11 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 	case hostnameClaimAccountTaken:
 		vars["account"] = refusal.Other
 		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, which another site or the system already has. Nothing was changed. Choose another name, or remove what uses that account first.", refusal.Name, refusal.Other), vars
+	case hostnameClaimDatabaseRole:
+		vars["account"], vars["where"] = refusal.Other, refusal.Holder
+		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and %s has a database user of that name. "+
+			"PostgreSQL lets a system account sign in over the local socket as the database user of the same name without a password, so the site could use that user's databases. "+
+			"Nothing was changed. Choose another name, or first remove that database user (the Databases page of the domain that has it).", refusal.Name, refusal.Other, refusal.Holder), vars
 	}
 	return "", fmt.Sprintf("%s cannot be added here. Nothing was changed.", refusal.Name), vars
 }

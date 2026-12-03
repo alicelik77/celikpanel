@@ -87,6 +87,10 @@ type CreateDatabaseResponse struct {
 	// administrator account, or what it holds could not be read
 	// (DatabaseAccountRefused*); nothing was changed. Additive.
 	AccountRefused string `json:"account_refused,omitempty"`
+	// NameReserved (R4a, PostgreSQL peer names): the user's name is a system
+	// account's name on this server; PostgreSQL would let that account sign in
+	// as the user without a password. Nothing was changed. Additive.
+	NameReserved bool `json:"name_reserved,omitempty"`
 }
 
 // DatabaseClusterRefusal says why a PostgreSQL cluster cannot take a
@@ -233,6 +237,23 @@ const HostingRootNotTraversable = "hosting_root_not_traversable"
 // SiteIdentityExists: hesap ya da ev dizini zaten var; Agent hicbir sey
 // olusturmadan reddetti. Panel yalniz kendi kayitlarini kaldirir.
 const SiteIdentityExists = "site_identity_exists"
+
+// SiteAccountDatabaseRole (R4a, PostgreSQL peer names): a PostgreSQL role
+// of a cluster on this server already has the name the site's system account
+// would get. PostgreSQL's own access file lets a system account sign in over
+// the local socket as the role of the same name without a password, so the
+// site could use that role's databases; the Agent refused the site before it
+// created anything. ErrorDetail names the cluster (for the administrator).
+// SiteAccountDatabaseRolesUnread: PostgreSQL is installed and the roles of a
+// cluster could not be read (not running and its files unreadable, or not
+// answering), so the name could not be checked; nothing was created and the
+// site can be tried again. ErrorDetail names the cluster and why.
+// Sitenin sistem hesabı adında bir PostgreSQL rolü var ya da roller
+// okunamadı; Agent hiçbir şey oluşturmadan reddetti.
+const (
+	SiteAccountDatabaseRole        = "site_account_database_role"
+	SiteAccountDatabaseRolesUnread = "site_account_database_roles_unread"
+)
 
 // HostingRootBlock is the observed blocking directory: its path, octal mode
 // ("0750") and "owner:group".

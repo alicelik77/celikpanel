@@ -122,6 +122,15 @@ func (a *Agent) CreateDatabaseAccessUserV1(req *transport.DatabaseAccessUserRequ
 		createMySQLAccessUser(req, resp)
 		return nil
 	}
+	// R4a (PostgreSQL peer names, pg_role_names.go): never a system
+	// account's name; kept apart from a new site's account until the role
+	// exists.
+	accountRoleNamesMu.Lock()
+	defer accountRoleNamesMu.Unlock()
+	if refused, reserved, text := refusePGUserNamedLikeAccount(req.Username); refused {
+		resp.NameReserved, resp.Error = reserved, text
+		return nil
+	}
 	run, err := postgreSQLStatementFor(req.Port)
 	if err != nil {
 		resp.Error = err.Error()

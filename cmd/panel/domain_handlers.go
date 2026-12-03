@@ -690,6 +690,12 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: req.Domain, Other: services.SiteUsername(req.Domain)})
 			return
 		}
+		// R4a: the Agent found the account's name a PostgreSQL user's, or
+		// could not read them (pg_peer_names.go).
+		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
+			writeHostnameClaimRefusal(w, caller, refusal)
+			return
+		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
 			writeHostingRootNotTraversable(w, refusal)
 			return
