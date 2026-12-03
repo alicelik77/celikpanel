@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/user"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -86,6 +89,77 @@ func TestPGRoleNamesReadEveryClusterAndSayWhatCouldNotBeRead(t *testing.T) {
 	clean := pgRoleTestHost("17  main    5432 online postgres /var/lib/postgresql/17/main log\n", nil, map[int]string{5432: "role=postgres\x1ftrue\n"}, nil)
 	if code, _ := siteAccountRoleRefusal(pgRoleNamesRead(context.Background(), clean, []string{"free_name"}), "free_name"); code != "" {
 		t.Fatalf("a free name was refused: %s", code)
+	}
+}
+
+// Review S4: a stopped cluster's role file is read whole or not at all. A
+// file one page over the 16 MiB bound (a role on that page) is "unread" with
+// its own reason, never a clean prefix that misses the role; so are a size
+// that is not whole pages, a short read and a file that grows while read.
+func TestPGRoleFileOverTheBoundIsUnreadNotAPrefix(t *testing.T) {
+	withPGRoleSeams(t)
+	data := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(data, "global"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(data, "global", "1260")
+	write := func(size int64, pages map[int64][]byte) {
+		t.Helper()
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if err := file.Truncate(size); err != nil { // sparse
+			t.Fatal(err)
+		}
+		for at, page := range pages {
+			if _, err := file.WriteAt(page, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ls := "16  old     5434 down   postgres " + data + " /var/log/postgresql/postgresql-16-old.log\n"
+	host := pgRoleTestHost(ls, nil, nil, nil)
+	asked := []string{"early_role", "late_role"}
+
+	// One page over the bound, a role on that page: unread, nothing found.
+	write(pgAuthidReadCap+pgPageSize, map[int64][]byte{
+		0:               pgAuthidPage([]pgRoleRow{{16390, "early_role"}}),
+		pgAuthidReadCap: pgAuthidPage([]pgRoleRow{{16391, "late_role"}}),
+	})
+	resp := pgRoleNamesRead(context.Background(), host, asked)
+	if len(resp.Found) != 0 || len(resp.Unread) != 1 || resp.Unread[0].Cluster != "PostgreSQL 16/old" ||
+		!strings.Contains(resp.Unread[0].Reason, "larger than the 16 MiB") {
+		t.Fatalf("over the bound: %+v", resp)
+	}
+	if code, _ := siteAccountRoleRefusal(resp, "late_role"); code != transport.SiteAccountDatabaseRolesUnread {
+		t.Fatalf("a role file over the bound let a site through: %q", code)
+	}
+	// At the bound exactly, both pages read: both roles are found.
+	write(pgAuthidReadCap, map[int64][]byte{
+		0:                            pgAuthidPage([]pgRoleRow{{16390, "early_role"}}),
+		pgAuthidReadCap - pgPageSize: pgAuthidPage([]pgRoleRow{{16391, "late_role"}}),
+	})
+	if resp := pgRoleNamesRead(context.Background(), host, asked); len(resp.Found) != 2 || len(resp.Unread) != 0 {
+		t.Fatalf("at the bound: %+v", resp)
+	}
+	// Not a whole number of pages: unread with that reason.
+	write(pgPageSize+1, map[int64][]byte{0: pgAuthidPage([]pgRoleRow{{16390, "early_role"}})})
+	if resp := pgRoleNamesRead(context.Background(), host, asked); len(resp.Found) != 0 || len(resp.Unread) != 1 ||
+		!strings.Contains(resp.Unread[0].Reason, "whole number of 8 KiB pages") {
+		t.Fatalf("not whole pages: %+v", resp)
+	}
+	// A read shorter than the size said, and a file that grew while read.
+	page := pgAuthidPage([]pgRoleRow{{16390, "early_role"}})
+	if _, err := pgAuthidReadWhole(bytes.NewReader(page[:pgPageSize-1]), pgPageSize); !errors.Is(err, errPGAuthidShortRead) {
+		t.Fatalf("short read: %v", err)
+	}
+	if _, err := pgAuthidReadWhole(bytes.NewReader(append(append([]byte{}, page...), 0)), pgPageSize); !errors.Is(err, errPGAuthidGrewInRead) {
+		t.Fatalf("grown: %v", err)
+	}
+	if got, err := pgAuthidReadWhole(bytes.NewReader(page), pgPageSize); err != nil || len(got) != pgPageSize {
+		t.Fatalf("whole: %d %v", len(got), err)
 	}
 }
 

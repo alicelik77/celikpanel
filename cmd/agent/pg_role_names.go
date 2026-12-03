@@ -91,7 +91,10 @@ var (
 		return string(out), nil
 	}
 	// pgAuthidRead reads a stopped cluster's pg_authid heap file (no link
-	// followed, bounded).
+	// followed, bounded). The size is read from the opened file itself (no
+	// second look-up by its path) before any byte, so a file over the bound
+	// is never read as a shorter one (review S4): its whole pages would parse,
+	// and a role on a page after the bound would be missed without a word.
 	pgAuthidRead = func(path string) ([]byte, error) {
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -105,12 +108,48 @@ var (
 			return nil, err
 		}
 		defer file.Close()
-		return io.ReadAll(io.LimitReader(file, pgAuthidReadCap))
+		opened, err := file.Stat()
+		if err != nil {
+			return nil, err
+		}
+		if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+			return nil, fmt.Errorf("%s changed while it was opened", path)
+		}
+		return pgAuthidReadWhole(file, opened.Size())
 	}
+	// pgAuthidRead's errors that say why a role file was not read whole.
+	errPGAuthidTooLarge   = errors.New("it is larger than the 16 MiB CelikPanel reads")
+	errPGAuthidNotPages   = errors.New("its size is not a whole number of 8 KiB pages")
+	errPGAuthidShortRead  = errors.New("fewer bytes could be read than its size")
+	errPGAuthidGrewInRead = errors.New("it grew while it was read")
 	// pgRoleNameAccountLookup finds a system account by name (a variable for
 	// tests).
 	pgRoleNameAccountLookup = user.Lookup
 )
+
+// pgAuthidReadWhole reads exactly size bytes of an opened role file, or says
+// why it cannot: over pgAuthidReadCap, not whole pages, a short read or a file
+// that grew. Each of these makes the cluster "unread", never a clean prefix.
+func pgAuthidReadWhole(r io.Reader, size int64) ([]byte, error) {
+	switch {
+	case size > pgAuthidReadCap:
+		return nil, fmt.Errorf("%w (%d bytes)", errPGAuthidTooLarge, size)
+	case size <= 0 || size%pgPageSize != 0:
+		return nil, fmt.Errorf("%w (%d bytes)", errPGAuthidNotPages, size)
+	}
+	data := make([]byte, size)
+	if n, err := io.ReadFull(r, data); err != nil {
+		if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%w (%d of %d bytes)", errPGAuthidShortRead, n, size)
+		}
+		return nil, err
+	}
+	var more [1]byte
+	if n, _ := r.Read(more[:]); n > 0 {
+		return nil, errPGAuthidGrewInRead
+	}
+	return data, nil
+}
 
 // parsePGRoleNames reads pgRoleNamesStatement's answer: role -> can sign in.
 func parsePGRoleNames(out string) map[string]bool {
