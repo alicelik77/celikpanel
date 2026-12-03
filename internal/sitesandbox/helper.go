@@ -78,10 +78,10 @@ const (
 	// SiteHelperName and SiteHelperPath (R3a fix round, 3 Dec 2026): the
 	// same program under a third name, which only a site's own PHP service
 	// (celikphp-*) and that site's tool steps (celiktool-*) call, through
-	// their own bind template SiteBindTemplate. alpha.155 and every earlier
+	// their own bind template SiteBindTemplate. alpha.156 and every earlier
 	// release install, check and overwrite only HelperPath and TaskHelperPath
 	// and write only BindTemplate; they never remove a file of EgressDir or a
-	// template unit they do not know (pinned against alpha.155's code by
+	// template unit they do not know (pinned against alpha.156's code by
 	// TestTheSitesHelperNamesAreNoEarlierReleases). Their copy of HelperPath
 	// refuses the celikphp and celiktool names, so after a return to such a
 	// release a site's own PHP service still starts, restarts and reboots

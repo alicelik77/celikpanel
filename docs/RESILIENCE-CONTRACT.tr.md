@@ -9185,19 +9185,20 @@ bağlantıyı tutar.
   (`OwnServiceStart`, `OwnServiceEnable`, `Disabled`, iki yeni Ajan çağrısı
   `Agent.SitePHPServicesV1` (okuma) ve `Agent.RemoveSitePHPServiceV1`); okuma
   çağrısını bilmeyen Ajan, böyle hizmeti olmayan Ajan sayılır ve
-  alpha.155'in önceki durum kayıtları (`Disabled` yok) eskisi gibi okunur.
+  alpha.156'nın (ve daha önceki sürümlerin) önceki durum kayıtları
+  (`Disabled` yok) eskisi gibi okunur.
 - **Kurtarma.** Kesilen oluşturma, değişiklik, sürüm değişikliği ve kaldırma:
   her nokta çekme isteğinde listelenir (diskte ne olduğu, bir sonraki
-  başlangıcın ne yaptığı). alpha.155'e dönüş: aşağıdaki düzeltme turu
+  başlangıcın ne yaptığı). alpha.156'ya dönüş: aşağıdaki düzeltme turu
   bloğuna bakın (kalanlar önce orada söylenir). Böyle bir siteyi R3-0'ın
   okuyucuları ve sözleriyle sunar, gösterir, değiştirilmesini ve silinmesini
   reddeder ve hizmetini kaldıran komutları adlandırır; acil durumu bu
   hizmetleri maskelemeden durdurur ve başlatır. Bilinen açık: bu sürümün bir
-  kilitte devre dışı bıraktığı hizmeti alpha.155 geri açarsa hizmet başlar
+  kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet başlar
   ama devre dışı kalır; bir yeniden açılıştan sonra `sudo systemctl enable
   --now celikphp-<kimlik>` ya da bu sürümde sitenin PHP sürümünün yanındaki
   Uygula'ya kadar başlamaz. Geri dönmek var olan hiçbir siteyi değiştirmez;
-  giden posta korumasının metni alpha.155'inkine döner.
+  giden posta korumasının metni alpha.156'nınkine döner.
 - **Kanıt.** `cmd/agent` (`site_php_service_test.go`,
   `site_php_create_test.go`, `site_php_change_test.go`,
   `site_php_events_test.go`, `site_php_service_transition_test.go`,
@@ -9262,10 +9263,10 @@ bağlantıyı tutar.
   bağlama yardımcısının bütün ev kuralı `celiktool` adını tanır.
 - **Kurtarma.** Kesilen bir adım, Ajan'ı önceden durduğundaki gibi
   öldürülmüş bir adımdır: katalog ve WordPress işlemlerinin kendi kurtarması
-  (yeniden başlatın; kaldığı yerden sürer) değişmez. alpha.155'e dönüş: bu
+  (yeniden başlatın; kaldığı yerden sürer) değişmez. alpha.156'ya dönüş: bu
   adımları yeniden kendi çalıştırıcılarıyla çalıştırır; `steps/` betikleri
   ve koruma metnindeki `celiktool` adları kalır, zararsızdır; sürüm
-  düşürüldüğü anda çalışan bir adımı alpha.155'in Ajan'ı durdurmaz, adım
+  düşürüldüğü anda çalışan bir adımı alpha.156'nın Ajan'ı durdurmaz, adım
   kendi `RuntimeMaxSec=` süresinde biter.
 - **Kanıt.** Bileşen testleri: `internal/sitesandbox/tool_test.go`
   (systemd 249, 252, 255, 256, 257, 258 ve 262'de özellikler, retler),
@@ -9342,16 +9343,16 @@ bağlantıyı tutar.
   başlatır), `per_site_php_kept`, `per_site_php_limits_unconfirmed`
   nedenleri, başarı cevabının `own_service` alanı. Sabitlenmiş giden posta
   bekçisi özeti değişti (çekme isteği).
-- **Kurtarma.** alpha.155'e dönüşte önce kalanlar: alpha.155 bu hizmetleri
+- **Kurtarma.** alpha.156'ya dönüşte önce kalanlar: alpha.156 bu hizmetleri
   göstermez, yönetmez (okur, sunar, değiştirilmelerini ve silinmelerini onları
   kaldıran komutlarla reddeder); yalnız yerel dosyalarla başlamaya, yeniden
-  başlamaya ve yeniden açılıştan sonra gelmeye devam ederler (alpha.155 iki
-  yeni addan hiçbirini yönetmez); alpha.155 kendi posta tablosunu ve bekçisini
+  başlamaya ve yeniden açılıştan sonra gelmeye devam ederler (alpha.156 iki
+  yeni addan hiçbirini yönetmez); alpha.156 kendi posta tablosunu ve bekçisini
   yükledikten sonra yeni biçimdeki çalışan bir sitenin PHP'si bir sonraki
   başlangıcına kadar posta sınırının dışındadır (kendi `ExecStartPre` adımı
   onu geri koyar; `sudo systemctl restart celikphp-<kimlik>` bunu hemen
   yapar); korunan bir dosyanın yanındaki `.celikpanel-pending` ne okunur ne
-  silinir; alpha.155'in böyle bir sitenin PHP ekranları değerlerini okuyamaz
+  silinir; alpha.156'nın böyle bir sitenin PHP ekranları değerlerini okuyamaz
   (`listen =` değeri `fpm` klasörünü adlandırır) ve bunu söyler ya da hiçbirini
   okumaz; başlatabilecekleri her yazma ise, daha önce olduğu gibi, hiçbir şey
   gönderilmeden reddedilir. Yeniden bu sürüme gelmek korunan hiçbir şeyi
@@ -9537,7 +9538,8 @@ bağlantıyı tutar.
   `enable --now` adımı). Sunucu sahibinin değiştirdiği dosya korunur ve
   kararı o verir; CelikPanel'in metni yanında bekler (kural değişmedi,
   D-022).
-- **Kurtarma.** Koruyucu (alpha.150'den beri değişmedi) yeni ve önceki
+- **Kurtarma.** Koruyucu (tabloyu okuması alpha.150'den beri değişmedi; aynı
+  sürüme katılan R3a yalnız birim listesini değiştirir) yeni ve önceki
   metinleri var sayar, bu yüzden 30 saniyede bir boşuna yüklemez ve
   `nft flush ruleset` sonrasında diskteki dosyayı yükler. Başarısız bir
   güncelleme bu sürümün Ajanı başlamadan geri döner ve önceki dosyayı bulur.
@@ -9549,7 +9551,8 @@ bağlantıyı tutar.
   metin birebir sabitlenir; port, hedef ve ayrık üzerinden karar tablosu
   işlenmiş kuralların sırasından çıkarılır);
   `internal/sitesandbox/egress_going_back_test.go` (bu sürümün ve
-  alpha.155'in koruyucusu iki yeni metni ve iki önceki metni tanır,
+  alpha.155'in, alpha.156'nınkiyle bayt bayt aynı olan koruyucusu iki yeni
+  metni ve iki önceki metni tanır,
   boşaltılmış zinciri yeniden yükler); `cmd/agent/sandbox_egress_update_test.go` (güncellenmiş
   sunucunun açılış adımı önceki dosyayı değiştirir, bir kez yükler, hiçbir
   birimi yeniden başlatmaz, ikinci kez hiçbir şey yüklemez, sahibin dosyasını

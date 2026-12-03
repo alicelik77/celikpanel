@@ -2052,7 +2052,7 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   sözleriyle reddedilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
   etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
   Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır.
-  alpha.155'in böyle bir hizmet için kilidi (durdurulmuş, devre dışı değil) geri açışta kilitli
+  alpha.156'nın böyle bir hizmet için kilidi (durdurulmuş, devre dışı değil) geri açışta kilitli
   sayılır.
 - *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
   ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
@@ -2102,51 +2102,51 @@ celikphp-<kimlik>`; `/etc/systemd/system/celikphp-<kimlik>.service.d/` içindeki
 sahibindir ve site var oldukça CelikPanel onları asla yazmaz ya da silmez. Panel kaldırıldıktan sonra
 birim ve yapılandırma kalır, site PHP sunmaya devam eder.
 
-**alpha.155'e dönüş.** Önce, kalanlar:
+**alpha.156'ya dönüş.** Önce, kalanlar:
 
-- alpha.155 bu sitelerin hizmetlerini göstermez, yönetmez: onları R3-0 okuyucularıyla okur, sunar
+- alpha.156 bu sitelerin hizmetlerini göstermez, yönetmez: onları R3-0 okuyucularıyla okur, sunar
   (vhost denetimi sitenin kendi soketini kendi numarası için kabul eder), yapılandırmalarını
   gösterir ve değişikliklerini ve silinmelerini hizmeti kaldıran komutlarla birlikte reddeder
   (`SITE_PHP_OWN_SERVICE`).
 - Yalnız yerel dosyalarla başlamaya, yeniden başlamaya ve yeniden açılıştan sonra gelmeye devam
   ederler: başlangıçta çağırdıkları her şey `sandbox-site-helper` ve
-  `celikpanel-sitebind@.service` içindedir; alpha.155 bu iki adı ne yazar, ne değiştirir, ne siler
+  `celikpanel-sitebind@.service` içindedir; alpha.156 bu iki adı ne yazar, ne değiştirir, ne siler
   (yalnız `sandbox-helper`, `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` ve
   `celikpanel-sandbox@.service` dosyalarını yönetir; bu listeyi onun kodundan alınmış hâliyle bir
   test sabitler). Soketin yayımlama ve kaldırma adımları ve kurulum bölümünün iki bağlantısı bu
   dosyalarda ve birimdedir.
-- Soket: nginx ve kayıt `/run/celikphp/<kimlik>/php.sock` yolunu korur; alpha.155 onu sitenin kendi
-  numarası için kabul eder; hizmet onu her başlangıçta oraya yayımlamayı sürdürür. alpha.155'in
+- Soket: nginx ve kayıt `/run/celikphp/<kimlik>/php.sock` yolunu korur; alpha.156 onu sitenin kendi
+  numarası için kabul eder; hizmet onu her başlangıçta oraya yayımlamayı sürdürür. alpha.156'nın
   böyle bir sitenin PHP ekranları (PHP ayarları, havuz sayfası, PHP sınırları, düşürülen bir
   sınırın plan önizlemesi, bir uygulamanın kurulumdan sonraki yükleme boyutu) yapılandırmanın
   `listen =` değerini o yolla karşılaştırır; değer artık `…/<kimlik>/fpm/php.sock` adını taşır:
   sitenin değerlerini okuyamaz ve bunu söyler (ayarlar sayfası havuz göstermez, havuz sayfası
   sunucu hatasıyla cevap verir, sınırlar sayfası okuma hatasını gösterir) ya da hiçbirini okumaz
-  (önizleme ve yükleme boyutu). Site sunmaya devam eder ve ona ait hiçbir şey değişmez: alpha.155'in
+  (önizleme ve yükleme boyutu). Site sunmaya devam eder ve ona ait hiçbir şey değişmez: alpha.156'nın
   bu ekranlardan başlatabileceği her yazma, daha önce olduğu gibi, böyle bir site için hiçbir şey
   gönderilmeden reddedilir. Bu sürümü yeniden kurmak ekranları geri getirir. Elle işlem gerekmez ve
   önerilmez.
-- alpha.155 kendi posta tablosunu ve bekçisini yükledikten sonra, yeni biçimdeki çalışan bir
-  sitenin PHP'sini bekçi artık posta sınırına geri eklemez (alpha.155'in bekçisi `celikphp-*`
+- alpha.156 kendi posta tablosunu ve bekçisini yükledikten sonra, yeni biçimdeki çalışan bir
+  sitenin PHP'sini bekçi artık posta sınırına geri eklemez (alpha.156'nın bekçisi `celikphp-*`
   adını tanımaz); hizmetin bir sonraki başlangıcında kendi `ExecStartPre=+…sandbox-site-helper
   egress-add` adımı onu yeniden içeri koyar. Bir birimi hemen geri koyan tek komut: `sudo systemctl
   restart celikphp-<kimlik>`.
 - Korunan bir birim ya da yapılandırmanın yanındaki `<dosya>.celikpanel-pending`, systemd'nin
-  yüklemediği bir addır; alpha.155 onu ne okur ne siler. `/etc/celikpanel-php` `root:root 0711`
+  yüklemediği bir addır; alpha.156 onu ne okur ne siler. `/etc/celikpanel-php` `root:root 0711`
   kalır.
 
-Bilinen bir açık: bu sürümün bir kilitte devre dışı bıraktığı hizmeti alpha.155 geri açarsa hizmet
+Bilinen bir açık: bu sürümün bir kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet
 başlar ama devre dışı kalır; bir sonraki yeniden açılışta başlamaz ve sitenin PHP sayfaları hata
-verir (alpha.155'te bunun satırı yoktur). Çıkış yolu `sudo systemctl enable --now
+verir (alpha.156'da bunun satırı yoktur). Çıkış yolu `sudo systemctl enable --now
 celikphp-<kimlik>` ya da yeniden bu sürüme geçildikten sonra sitenin PHP sürümünün yanındaki
 Uygula'dır: bu sürümün "Şu anki sorunlar" satırı böyle devre dışı bir hizmeti adlandırır (neden
 `disabled`).
 
-İkinci bir açık (üçüncü düzeltme turu, M5): geri dönüldükten sonra kilidi alpha.155'in kendisi
+İkinci bir açık (üçüncü düzeltme turu, M5): geri dönüldükten sonra kilidi alpha.156'nın kendisi
 ALIRSA, sürümün paylaşılan hizmetini ve `PartOf=` üzerinden bu sitelerin kendi hizmetlerini
-durdurur ama onları etkin bırakır (alpha.155'in kilidi `celikphp-*` adlarını bilmez). Kilit
+durdurur ama onları etkin bırakır (alpha.156'nın kilidi `celikphp-*` adlarını bilmez). Kilit
 sürerken bir yeniden açılış onları kurulum bağlantılarından, kilitli sürümde yeniden başlatır ve
-alpha.155 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
+alpha.156 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
 sürerken: kilitli sürümdeki her böyle site için `sudo systemctl disable --now celikphp-<kimlik>`
 onları yeniden açılışta da durdurulmuş tutar (`grep -l "php-fpm<sürüm> "
 /etc/systemd/system/celikphp-*.service` onları listeler). Kilit açıldıktan sonra `sudo systemctl
@@ -2278,8 +2278,8 @@ Site kartı değişmez: adımın kullanımı zaten sitenin dilimine sayılır.
   Python derlemeleri, Git dağıtımları, hizmet uygulamaları ve zamanlanmış görevler zaten sitenin
   diliminde çalışıyordu.
 
-**alpha.155'e dönüş.** Kalanlar: `steps/` betikleri ve bekçi metnindeki `celiktool` adları
-yerinde kalır, zararsızdır; klasörler `root:root 0755` kalır. alpha.155 bu adımları yeniden kendi
+**alpha.156'ya dönüş.** Kalanlar: `steps/` betikleri ve bekçi metnindeki `celiktool` adları
+yerinde kalır, zararsızdır; klasörler `root:root 0755` kalır. alpha.156 bu adımları yeniden kendi
 çalıştırıcılarıyla çalıştırır (bu sürümden önceki gibi, sitenin sınırları ve koruması dışında).
-Sürüm düşürüldüğü anda çalışan bir adımı alpha.155'in Ajan'ı durdurmaz; adım kendi
+Sürüm düşürüldüğü anda çalışan bir adımı alpha.156'nın Ajan'ı durdurmaz; adım kendi
 `RuntimeMaxSec=` süresinde biter.

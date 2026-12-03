@@ -2241,7 +2241,7 @@ a stop).
   the lock holds, with the emergency's own words. The unlock enables and starts again exactly
   those that were enabled and running before the lock; one the owner had stopped or disabled
   before stays so. The emergency's move of a site to another version runs its service as it ran
-  before the lock. An alpha.155 lock of such a service (stopped, not disabled) is taken as
+  before the lock. An alpha.156 lock of such a service (stopped, not disabled) is taken as
   locked at the unlock.
 - *A type changed to PHP* gets the service through the same writer as a version choice, and
   the record its socket only once it answers; if the vhost is then refused, what was written is
@@ -2293,46 +2293,46 @@ celikphp-<id>`; drop-ins in `/etc/systemd/system/celikphp-<id>.service.d/` are t
 CelikPanel never writes or removes them while the site exists. After the panel is removed the
 unit and the configuration stay and the site keeps serving PHP.
 
-**Going back to alpha.155.** What stays, first:
+**Going back to alpha.156.** What stays, first:
 
-- alpha.155 does not show or manage these sites' services: it reads them with its R3-0
+- alpha.156 does not show or manage these sites' services: it reads them with its R3-0
   readers, serves them (its vhost check accepts the site's own socket for its own number), shows
   their configuration and refuses their changes and their deletion (`SITE_PHP_OWN_SERVICE`) with
   the commands that remove the service.
 - They keep starting, restarting and coming back after a reboot from native files alone:
   everything they call at a start is in `sandbox-site-helper` and `celikpanel-sitebind@.service`,
-  two names alpha.155 neither writes, replaces nor removes (it manages only `sandbox-helper`,
+  two names alpha.156 neither writes, replaces nor removes (it manages only `sandbox-helper`,
   `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` and `celikpanel-sandbox@.service`; a
   test pins that list, taken from its code). The socket's publish and unpublish steps and the
   install section's two links are in those files and in the unit.
-- The socket: nginx and the record keep `/run/celikphp/<id>/php.sock`, which alpha.155 accepts
-  for the site's own number; the service keeps publishing it there at every start. alpha.155's
+- The socket: nginx and the record keep `/run/celikphp/<id>/php.sock`, which alpha.156 accepts
+  for the site's own number; the service keeps publishing it there at every start. alpha.156's
   PHP screens of such a site (its PHP settings, its pool page, its PHP limits, a plan's preview of
   a lowered limit, an application's upload size after its installation) compare the
   configuration's `listen =` with that path, which now names `…/<id>/fpm/php.sock`: they cannot
   read the site's values and say so (the settings page shows no pool, the pool page answers with a
   server error, the limits page shows the read error) or read none (the preview and the upload
-  size). The site keeps serving and nothing of it is changed: every write alpha.155 could start
+  size). The site keeps serving and nothing of it is changed: every write alpha.156 could start
   from those screens is refused for such a site before anything is sent, as it was. Installing
   this release again brings the screens back. No hand action is needed or offered.
-- After alpha.155 has loaded its own mail table and guard, a running new-form site's PHP is no
-  longer re-added to the mail limit by the guard (alpha.155's guard does not know
+- After alpha.156 has loaded its own mail table and guard, a running new-form site's PHP is no
+  longer re-added to the mail limit by the guard (alpha.156's guard does not know
   `celikphp-*`); at the service's next start its own `ExecStartPre=+…sandbox-site-helper
   egress-add` puts it back in. The one command that puts a unit back in at once: `sudo systemctl
   restart celikphp-<id>`.
 - A `<file>.celikpanel-pending` beside a kept unit or configuration is a name systemd does not
-  load; alpha.155 neither reads nor removes it. `/etc/celikpanel-php` stays `root:root 0711`.
+  load; alpha.156 neither reads nor removes it. `/etc/celikpanel-php` stays `root:root 0711`.
 
-A known gap: a service this release disabled at a lock that alpha.155 then unlocks is started
+A known gap: a service this release disabled at a lock that alpha.156 then unlocks is started
 but stays disabled, so after the next reboot it does not start and the site's PHP pages answer
-with an error (alpha.155 has no line for it). The way out is `sudo systemctl enable --now
+with an error (alpha.156 has no line for it). The way out is `sudo systemctl enable --now
 celikphp-<id>`, or, after coming forward again, Apply beside the site's PHP version: this
 release's Problems now line names such a disabled service (reason `disabled`).
 
-A second gap (third fix round, M5): a lock that alpha.155 itself TAKES, after going back, stops
+A second gap (third fix round, M5): a lock that alpha.156 itself TAKES, after going back, stops
 the version's shared service and, through `PartOf=`, these sites' own services, but leaves them
-enabled (alpha.155's lock does not know `celikphp-*`). While that lock holds, a reboot starts
-them again from their install links, on the locked version, and alpha.155 shows no line for it.
+enabled (alpha.156's lock does not know `celikphp-*`). While that lock holds, a reboot starts
+them again from their install links, on the locked version, and alpha.156 shows no line for it.
 Who acts: the server's administrator, on the server, while the lock holds: `sudo systemctl
 disable --now celikphp-<id>` for each such site on the locked version (`grep -l "php-fpm<ver> "
 /etc/systemd/system/celikphp-*.service` lists them) keeps them stopped across a reboot. After
@@ -2466,8 +2466,8 @@ site's slice.
   Python builds, Git deploys, service applications and scheduled tasks already ran in the
   site's slice.
 
-**Going back to alpha.155.** What stays: the `steps/` scripts and the `celiktool` names in
-the guard's text are left and harmless; the folders stay `root:root 0755`. alpha.155 runs these
+**Going back to alpha.156.** What stays: the `steps/` scripts and the `celiktool` names in
+the guard's text are left and harmless; the folders stay `root:root 0755`. alpha.156 runs these
 steps with its own runners again (outside the site's limits and sandbox, as before this
-release). A step running at the moment of the downgrade is not stopped by alpha.155's Agent; it
+release). A step running at the moment of the downgrade is not stopped by alpha.156's Agent; it
 ends at its `RuntimeMaxSec=`.

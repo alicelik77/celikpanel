@@ -9996,19 +9996,19 @@ until the backup reports ready.
   fields are additive (`OwnServiceStart`, `OwnServiceEnable`, `Disabled`,
   two new Agent calls `Agent.SitePHPServicesV1` (read) and
   `Agent.RemoveSitePHPServiceV1`); an Agent without the read is taken as one
-  with no such services, and alpha.155's before-images (no `Disabled`) are
-  read as before.
+  with no such services, and alpha.156's (and earlier releases')
+  before-images (no `Disabled`) are read as before.
 - **Recovery.** Interrupted creation, change, switch and removal: each point
   is listed in the pull request (what is on disk, what the next start does).
-  Going back to alpha.155: see the fix round's block below (what stays is
+  Going back to alpha.156: see the fix round's block below (what stays is
   said there first). It serves, shows and refuses to change or delete such
   a site with R3-0's readers and words, and names the commands that remove
   its service; its emergency stops and starts these services without
   masking them. Known gap: a service this release disabled at a lock that
-  alpha.155 then unlocks is started but stays disabled, so after a reboot it
+  alpha.156 then unlocks is started but stays disabled, so after a reboot it
   does not start until `sudo systemctl enable --now celikphp-<id>` or this
   release's Apply beside the site's PHP version. Going back changes no
-  existing site; the egress guard's text goes back to alpha.155's.
+  existing site; the egress guard's text goes back to alpha.156's.
 - **Evidence.** Component tests in `cmd/agent` (`site_php_service_test.go`,
   `site_php_create_test.go`, `site_php_change_test.go`,
   `site_php_events_test.go`, `site_php_service_transition_test.go`,
@@ -10072,9 +10072,9 @@ until the backup reports ready.
 - **Recovery.** An interrupted step is a killed step, as when its Agent
   stopped before: the catalogue and WordPress operations' own recovery
   (start again; it continues where it stopped) is unchanged. Going back to
-  alpha.155: it runs these steps with its own runners again; the `steps/`
+  alpha.156: it runs these steps with its own runners again; the `steps/`
   scripts and the guard text's `celiktool` names stay and are harmless; a
-  step running at the downgrade is not stopped by alpha.155's Agent and ends
+  step running at the downgrade is not stopped by alpha.156's Agent and ends
   at its `RuntimeMaxSec=`.
 - **Evidence.** Component tests: `internal/sitesandbox/tool_test.go` (the
   properties on systemd 249, 252, 255, 256, 257, 258 and 262, the
@@ -10150,16 +10150,16 @@ until the backup reports ready.
   and restarts once), the reasons
   `per_site_php_kept`, `per_site_php_limits_unconfirmed`, the success
   answer's `own_service`. The pinned egress guard hash moved (pull request).
-- **Recovery.** Going back to alpha.155, what stays first: alpha.155 does not
+- **Recovery.** Going back to alpha.156, what stays first: alpha.156 does not
   show or manage these services (it reads them, serves them and refuses
   their changes and deletion with the commands that remove them); they keep
   starting, restarting and coming back after a reboot from native files
-  alone (alpha.155 manages none of the two new names); after alpha.155
+  alone (alpha.156 manages none of the two new names); after alpha.156
   loaded its own mail table and guard, a running new-form site's PHP is out
   of the mail limit until its next start (its own `ExecStartPre` puts it
   back; `sudo systemctl restart celikphp-<id>` does it at once); a
   `.celikpanel-pending` file beside a kept file is neither read nor removed;
-  alpha.155's PHP screens of such a site cannot read its values (its
+  alpha.156's PHP screens of such a site cannot read its values (its
   `listen =` names the `fpm` folder) and say so or read none, while every
   write they could start is refused before anything is sent, as it was.
   Coming forward again changes nothing that was kept. A refused socket step
@@ -10339,7 +10339,9 @@ until the backup reports ready.
   restarted (only `daemon-reload` and the guard timer's `enable --now`). A
   file the server owner changed is kept and decides, with CelikPanel's text
   beside it (unchanged rule, D-022).
-- **Recovery.** The guard (unchanged since alpha.150) takes the new and the
+- **Recovery.** The guard (its reading of the table unchanged since
+  alpha.150; R3a, joined into the same release, changes only its list of
+  units) takes the new and the
   earlier texts as present, so it loads nothing every 30 seconds, and loads
   the file on disk after `nft flush ruleset`. A failed update returns before
   this release's Agent starts and finds the earlier file. Were the earlier
@@ -10351,7 +10353,7 @@ until the backup reports ready.
   (both texts pinned; the decision table over port, destination and
   exception derived from the rendered rules' order);
   `internal/sitesandbox/egress_going_back_test.go` (this release's and
-  alpha.155's guard recognise both new texts and both earlier ones and load
+  alpha.155's guard, byte for byte alpha.156's, recognise both new texts and both earlier ones and load
   a flushed chain again); `cmd/agent/sandbox_egress_update_test.go` (an
   updated server's start-up step replaces the earlier file, loads it once,
   restarts no unit, loads nothing the second time, keeps the owner's file).
