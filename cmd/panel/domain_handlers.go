@@ -446,19 +446,29 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	caller := currentCaller(r)
 	isAdmin := caller != nil && caller.Role == roleAdmin
 	// Review S3 (pg_peer_names.go): the site's account is in the register of
-	// names being made from before its checks until its creation has ended,
-	// so an account-level PostgreSQL user of that name cannot be checked and
-	// made in between (and the other way round).
-	releaseAccount, held := holdNewSiteAccount(w, caller, req.Domain)
-	if !held {
-		return
+	// names being made from before its name check until its creation has
+	// ended, so an account-level PostgreSQL user of that name cannot be
+	// checked and made in between (and the other way round). Second review
+	// m2: the hold is taken right before the name check, after the caller's
+	// access check, so a caller who may not add a domain to that
+	// subscription never holds a name. (The quota check stays after the name
+	// check: the administrator's name is checked before its subscription is
+	// made, so the check cannot move after the quota as one block.)
+	releaseAccount := func() {}
+	defer func() { releaseAccount() }()
+	holdAccount := func() bool {
+		release, held := holdNewSiteAccount(w, caller, req.Domain)
+		releaseAccount = release
+		return held
 	}
-	defer releaseAccount()
 	// One name rule (hostname_claim.go), before anything is created. The
 	// administrator's default subscription is its own, made on first use
 	// below, so its name is checked before that bootstrap.
 	claimChecked := false
 	if req.SubscriptionID == 0 && isAdmin {
+		if !holdAccount() {
+			return
+		}
 		refusal, err := p.checkHostnameClaim(r.Context(), hostnameClaim{Name: req.Domain, OwnerID: caller.ID, OwnerIsAdmin: true, SiteAccount: true})
 		if err != nil {
 			writeServerError(w, err)
@@ -521,6 +531,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !claimChecked {
+		if !holdAccount() {
+			return
+		}
 		refusal, err := p.claimForSubscription(r.Context(), req.SubscriptionID, req.Domain, true)
 		if err != nil {
 			writeServerError(w, err)

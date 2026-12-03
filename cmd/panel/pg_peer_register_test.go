@@ -113,6 +113,38 @@ func TestPGNamesSiteBeingMadeHoldsOffAUserOfItsAccountName(t *testing.T) {
 	p, agent := nameRuleFixture(t)
 	fixture := pgRegisterV2Fixture(t)
 	driver := useRecordingDatabaseDriver(t)
+	// Second review m7: first paused inside the name check (its last read,
+	// the PostgreSQL roles: the seam the name check already has), before the
+	// site's record is written; the register holds the name there too.
+	roleEntered, roleHold := make(chan struct{}), make(chan struct{})
+	withDatabaseRoles(t, func([]string) (transport.PostgreSQLRoleNamesResponse, error) {
+		roleEntered <- struct{}{}
+		<-roleHold
+		return transport.PostgreSQLRoleNamesResponse{}, nil
+	})
+	early := make(chan *httptest.ResponseRecorder)
+	go func() { early <- nameRuleCreate(t, p, nameRuleAdmin, 1, "s9201-early.test") }()
+	<-roleEntered
+	var recorded int
+	if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM domains WHERE name = 's9201-early.test'`).Scan(&recorded); err != nil || recorded != 0 {
+		t.Fatalf("the pause is not before the record's write: %d %v", recorded, err)
+	}
+	if w := pgRegisterV2User(fixture, "early_test"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), errCodeDatabaseUserNameBusy) {
+		t.Fatalf("the user while the site's name is checked: %d %s", w.Code, w.Body.String())
+	}
+	if driver.factoryCalls != 0 || driver.createUserCalls != 0 {
+		t.Fatalf("the engine was reached: %v", driver.events)
+	}
+	close(roleHold)
+	if site := <-early; site.Code != http.StatusOK {
+		t.Fatalf("the site: %d %s", site.Code, site.Body.String())
+	}
+	requirePGNamesInCreationEmpty(t, "the early site was made")
+	withDatabaseRoles(t, func([]string) (transport.PostgreSQLRoleNamesResponse, error) {
+		return transport.PostgreSQLRoleNamesResponse{}, nil
+	})
+
+	// Then paused in the Agent's creation, after the record is written.
 	agent.entered, agent.hold = make(chan struct{}), make(chan struct{})
 	done := make(chan *httptest.ResponseRecorder)
 	go func() { done <- nameRuleCreate(t, p, nameRuleAdmin, 1, "s9201-race.test") }()
@@ -262,6 +294,39 @@ func TestPGNamesInCreationIsReleasedOnEveryReturn(t *testing.T) {
 	}
 	release()
 	requirePGNamesInCreationEmpty(t, "a held database user")
+}
+
+// Second review m2: the site's hold is taken after the caller's access
+// check. A customer who may not add a domain to a subscription reads the
+// access refusal and never puts a name in the register (before, the hold
+// came first: while a user of that name was being made the answer was
+// "try again in a moment", and a name could be kept busy by requests the
+// caller was not allowed to make).
+func TestPGNamesHoldIsTakenAfterTheAccessCheck(t *testing.T) {
+	p, agent := nameRuleFixture(t)
+	release, free := beginNewPGUserName("held_name_test")
+	if !free {
+		t.Fatal("the user name could not be put in the register")
+	}
+	// bob asks under alice's subscription: the access refusal, not "busy".
+	if w := nameRuleCreate(t, p, nameRuleBob, 2, "held-name.test"); w.Code != http.StatusForbidden {
+		t.Fatalf("a subscription bob may not use: %d %s", w.Code, w.Body.String())
+	}
+	pgNamesInCreation.Lock()
+	sites := len(pgNamesInCreation.sites)
+	pgNamesInCreation.Unlock()
+	if sites != 0 {
+		t.Fatal("a refused caller holds a site name")
+	}
+	// The allowed caller still meets the register.
+	if w := nameRuleCreate(t, p, nameRuleBob, 3, "held-name.test"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "HOSTNAME_NOT_AVAILABLE") {
+		t.Fatalf("bob's own subscription while the user is made: %d %s", w.Code, w.Body.String())
+	}
+	release()
+	requirePGNamesInCreationEmpty(t, "the access refusal")
+	if names := agent.createdNames(); len(names) != 0 {
+		t.Fatalf("sites made: %v", names)
+	}
 }
 
 // The cPanel import puts its site's account in the register like Add domain.
