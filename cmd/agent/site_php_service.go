@@ -851,7 +851,8 @@ type perSitePHPWritten struct {
 // file it replaced gets its previous bytes back, each only while it is still
 // the bytes this operation wrote; daemon-reload; a service that ran before
 // and was reloaded is reloaded again on the bytes put back; ledger rows of
-// removed files. It goes on after a failure and reports every one.
+// removed files; the socket folder of a service it started and stopped again.
+// It goes on after a failure and reports every one.
 func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 	var errs []error
 	unit := services.PerSitePHPUnit(siteID)
@@ -870,8 +871,15 @@ func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 			// the disable removes them; the next enable puts them back.
 			_ = perSitePHPRememberOwnerLinks(siteID, written.version)
 		}
-		if out, err := appUnitSystemctl(systemctlArgs(undo...)...); err != nil {
+		out, err := appUnitSystemctl(systemctlArgs(undo...)...)
+		if err != nil {
 			errs = append(errs, fmt.Errorf("systemctl %s: %v: %s", strings.Join(undo, " "), err, strings.TrimSpace(string(out))))
+		} else if written.started {
+			// alpha.157 seventh fix round (the lab's D2): a service this call
+			// started, now stopped (the stop waited for its stop steps), leaves
+			// no socket folder; systemd no longer removes any of it. A service
+			// whose stop failed keeps it.
+			errs = append(errs, removePerSitePHPSocketFolder(siteID))
 		}
 	}
 	takeBack := func(path, kind, sha string, before *perSitePHPPrevious) error {
@@ -901,6 +909,27 @@ func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 		errs = append(errs, reloadPerSitePHPService(siteID))
 	}
 	return errors.Join(errs...)
+}
+
+// removePerSitePHPSocketFolder removes a stopped site service's socket folder
+// /run/celikphp/<id> with everything in it: its published name and its
+// listening folder fpm, root's or the account's, with whatever the account's
+// programs put there (alpha.157 seventh fix round: systemd no longer removes
+// any of it). os.RemoveAll works by descriptors on Linux (unlinkat; a folder
+// is opened with openat O_NOFOLLOW|O_DIRECTORY), so a link anywhere in it is
+// removed, never followed, and an fpm the account owned and filled cannot
+// lead the removal outside the folder; /run/celikphp above it is root's
+// alone. A link or a file at the folder's own name is removed as a name.
+// Absent is fine.
+func removePerSitePHPSocketFolder(siteID int) error {
+	folder := filepath.Join(perSitePHPRuntimeRoot, strconv.Itoa(siteID))
+	if _, err := os.Lstat(folder); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := os.RemoveAll(folder); err != nil {
+		return fmt.Errorf("remove the socket folder %s: %v", folder, err)
+	}
+	return nil
 }
 
 // removePerSitePHPFileIf removes path only while it is the bytes with digest
@@ -981,8 +1010,11 @@ func boundedDetail(detail string, err error) string {
 // is there (every site of the shared form: no systemctl call). Otherwise: stop
 // and disable the unit (graceful, within its TimeoutStopSec), then its files:
 // CelikPanel's unchanged text removed, anything else moved aside (kept, never
-// loaded again), the owner's drop-in folder moved aside too; the runtime
-// folder; daemon-reload; the ledger rows. It returns what was moved aside.
+// loaded again), the owner's drop-in folder moved aside too; the socket
+// folder with what is in it (removePerSitePHPSocketFolder); daemon-reload;
+// the ledger rows. Where neither file is there, a socket folder left by a
+// creation's undo is still removed while the service does not run. It
+// returns what was moved aside.
 func removePerSitePHPService(siteID int) ([]string, error) {
 	if siteID < 1 {
 		return nil, nil
@@ -993,7 +1025,19 @@ func removePerSitePHPService(siteID int) ([]string, error) {
 	_, dropIns := os.Lstat(unitFile + ".d")
 	if !there.UnitFile && !there.ConfigFile && dropIns != nil {
 		forgetPerSitePHPOwnerLinks(siteID)
-		return nil, nil
+		// alpha.157 seventh fix round (the lab's D2): a creation whose undo
+		// already took the files back can still leave the socket folder.
+		// Only when it is there is the unit's state read (a site of the
+		// shared form has none: still no systemctl call), and it is removed
+		// only while the service does not run.
+		if _, err := os.Lstat(filepath.Join(perSitePHPRuntimeRoot, strconv.Itoa(siteID))); err != nil {
+			return nil, nil
+		}
+		unit := services.PerSitePHPUnit(siteID)
+		if active := nodeSiteActive(unit); active == "active" || active == "activating" || active == "reloading" || active == "deactivating" {
+			return nil, fmt.Errorf("%s is still %s; its socket folder is kept until it stops", unit, active)
+		}
+		return nil, removePerSitePHPSocketFolder(siteID)
 	}
 	ledger, err := loadSandboxLedger()
 	if err != nil {
@@ -1045,10 +1089,7 @@ func removePerSitePHPService(siteID int) ([]string, error) {
 			aside = append(aside, moved)
 		}
 	}
-	runtime := filepath.Join(perSitePHPRuntimeRoot, strconv.Itoa(siteID))
-	if info, err := os.Lstat(runtime); err == nil && info.IsDir() {
-		errs = append(errs, os.RemoveAll(runtime))
-	}
+	errs = append(errs, removePerSitePHPSocketFolder(siteID))
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
 		errs = append(errs, fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out))))
 	}
