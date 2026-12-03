@@ -2033,5 +2033,5 @@ söyler ve Yeniden aç'ı sunar; Panel açıldıktan sonraki adım onu sonra gü
 - Unix soketleri (MariaDB'ninki, PostgreSQL'inki, posta hizmetlerininki): bu tabloyu değil dosya
   kipleri belirler. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin
   listeleyebildiği adlar bu dilimin parçası değildir.
-- Panelin kendi portu burada sitelere kapalıdır, ama panel 127.0.0.1'i henüz yöneticinin adres
-  listesinin dışında saymaz.
+- Panelin kendi portu burada sitelere kapalıdır, ama panel 127.0.0.1'i hâlâ yöneticinin adres
+  listesinin içinde sayar (yukarıdaki ilk madde ona nasıl ulaşıldığıdır).

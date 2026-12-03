@@ -2207,5 +2207,5 @@ to date.
 - Unix sockets (MariaDB's, PostgreSQL's, the mail services'): their file modes decide, not this
   table. A site's own PostgreSQL role over the local socket and names other customers can list
   are not part of this slice.
-- The panel's own port is limited for sites here, but the panel does not yet treat 127.0.0.1 as
-  outside the administrator's address list.
+- The panel's own port is limited for sites here, but the panel still treats 127.0.0.1 as inside
+  the administrator's address list (the first item above is how that is reached).
