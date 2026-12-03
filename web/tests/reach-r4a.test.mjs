@@ -190,6 +190,12 @@ test('the customer reads only the port-25 block, in plain words (review L-B2 (c)
   assert.match(read('../src/lib/siteLimits.ts'), /reach_mail: body\.reach_mail === true/);
 });
 
+test('the dropped answers fit whoever connected, a program here or a client from outside (N-M10)', () => {
+  assert.match(en['pnow.reach_seen.dropped'], /a program of this server, or a client from outside/);
+  assert.match(tr['pnow.reach_seen.dropped'], /bu sunucudaki bir program ya da .*dışarıdan bir istemci/);
+  for (const words of [en, tr]) assert.deepEqual(placeholders(words['pnow.reach_seen.dropped']), []);
+});
+
 test('a refused new website ends with asking the server’s administrator, no journal (fourth fix round)', () => {
   assert.match(en['err.REACH_SITE_REFUSED'], /ask the server’s administrator\.$/);
   assert.match(tr['err.REACH_SITE_REFUSED'], /sunucunun yöneticisine başvurun\.$/);
