@@ -509,20 +509,30 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	homeMayExist := false
 	userMayExist := false
 	poolMayExist := false
+	reachMayExist := false
 	fail := func(stage string, cause error) {
+		// R4a second fix round (M-8): the account's reach entry goes first,
+		// by its name, before the account itself (its uid may be reused).
+		var failures []siteLifecycleFailure
+		if reachMayExist && ops.reachAccount != nil {
+			if err := ops.reachAccount(req.Username, true); err != nil {
+				failures = append(failures, siteLifecycleFailure{"reach table rollback", err})
+			}
+		}
+		failures = append(failures, rollbackCreateSite(
+			ops,
+			req,
+			siteHome,
+			poolMayExist,
+			userMayExist,
+			homeMayExist,
+		)...)
 		failCreateSite(
 			reply,
 			req.Domain,
 			stage,
 			cause,
-			rollbackCreateSite(
-				ops,
-				req,
-				siteHome,
-				poolMayExist,
-				userMayExist,
-				homeMayExist,
-			),
+			failures,
 		)
 	}
 
@@ -539,6 +549,21 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	if err != nil {
 		fail("system user creation", err)
 		return nil
+	}
+
+	// 2b. R4a second fix round (M-8): the new account is in the reach table
+	// right after it exists, before anything can run the site's code (its
+	// PHP-FPM pool, its files, its web server entry). While the table is
+	// loaded a failure refuses the site: the steps above are taken back
+	// (fail's rollback: the entry, the account, the files). With no table
+	// loaded the record keeps it and the next load holds it.
+	if ops.reachAccount != nil {
+		reachMayExist = true
+		if err := ops.reachAccount(req.Username, false); err != nil {
+			fail("reach table entry", err)
+			reply.ErrorCode = transport.SiteReachRefused
+			return nil
+		}
 	}
 
 	// 3. Set ownership
@@ -685,13 +710,6 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	if ops.syncUserManagers != nil {
 		if err := ops.syncUserManagers(); err != nil {
 			log.Printf("CreateSite %s: %v", req.Domain, err)
-		}
-	}
-	// R4a: the new account is in the reach table from its first moment; a
-	// failure is logged and the step after the next Panel start puts it in.
-	if ops.reachAccount != nil {
-		if err := ops.reachAccount(req.Username, false); err != nil {
-			log.Printf("CreateSite %s: the reach table: %v", req.Domain, err)
 		}
 	}
 	return nil

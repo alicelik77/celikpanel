@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/serviceapps"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/siteruntime"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -256,6 +258,23 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 	panelReach.keep(&transport.ReachState{State: transport.ReachInPlace, CheckedAt: "2026-12-02T19:00:00Z"})
 	if panelReach.current().State != transport.ReachMissing {
 		t.Fatal("an older answer replaced the newer one")
+	}
+}
+
+// TestReachSiteRefusedIsWorded (R4a second fix round, M-8): a new site the
+// Agent refused because its account could not be put in the loaded table
+// answers with its own code and plain words (no path, table or command),
+// also when the Panel's rollback error is joined to it.
+func TestReachSiteRefusedIsWorded(t *testing.T) {
+	err := errors.Join(fmt.Errorf("x: %w", &services.SiteReachRefusedError{}), errors.New("rollback site metadata: retained"))
+	got, ok := classifyStableAgentError(err)
+	if !ok || got.Code != errCodeReachSiteRefused || got.Status != http.StatusServiceUnavailable || got.Message != reachSiteRefusedMessage {
+		t.Fatalf("%+v %v", got, ok)
+	}
+	for _, word := range []string{"/", "nft", "reach table", "sudo", "celikpanel-"} {
+		if strings.Contains(reachSiteRefusedMessage, word) {
+			t.Fatalf("the words a customer may read name %q: %s", word, reachSiteRefusedMessage)
+		}
 	}
 }
 

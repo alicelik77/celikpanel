@@ -223,6 +223,12 @@ const WebServerRefusedConfig = "web_server_refused_config"
 // ve o dizini asla değiştirmez; karar sunucu sahibinindir.
 const HostingRootNotTraversable = "hosting_root_not_traversable"
 
+// SiteReachRefused (R4a second fix round, M-8): the reach table is loaded
+// and the new site's account could not be put in it right after the account
+// was made, before anything could run the site's code; the site was not
+// created and the Agent took back what it had made.
+const SiteReachRefused = "site_reach_refused"
+
 // SiteIdentityExists: the site's system account or its home already exists,
 // so the Agent refused the site before it created anything. The account may
 // be another site's (two domain names can derive the same account), so the

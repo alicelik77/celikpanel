@@ -2083,7 +2083,11 @@ given its entry **before it starts** — when its unit is written and again at e
 restart through the panel (a Node.js site, an app, an uploaded program) — and if that fails the
 program is not started. A program written to stay stopped (an emergency's put-back, a site moved
 while stopped) is written anyway and gets its entry at its start. So no healthy site's program
-is refused at run time because its entry came late. An entry is removed only when its site or
+is refused at run time because its entry came late. A new site's account is put in the table
+right after the account is made, before anything can run the site's code (its PHP pool, its
+files, its web server entry); while the table is loaded and that fails, the site is not created,
+what was made for it is taken back, and whoever added it reads that it may be tried again in a
+minute. An entry is removed only when its site or
 program is gone from the panel's records, no process of that account listens on the port and it
 was not added in the last 15 minutes; a port is given to one account at a time. The Agent's own
 record of what it put in the table is
@@ -2105,6 +2109,9 @@ enabled the unit and the guard timer once); nothing is added to the panel's data
 - an owner entry for an account number no site has now (its site was deleted) — server owner,
   read only (a site made later with that number would get it);
 - what a site's code was refused (§10.0) — read only;
+- this server answers every connection with a SYN cookie (`net.ipv4.tcp_syncookies=2`), so the
+  table leaves the socketless drop out (§10.1) — server owner, read only, with the command and
+  the file that set it back to 1; it leaves within a few minutes after that;
 - the owner turned it off (§10.4) — **Turn on again**.
 
 ### 10.3 Allowing a service of your own

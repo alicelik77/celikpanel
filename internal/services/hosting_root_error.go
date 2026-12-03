@@ -39,6 +39,13 @@ func (e *WebServerRefusedConfigError) Error() string {
 	return transport.WebServerRefusedConfig + ": " + e.Detail
 }
 
+// SiteReachRefusedError (R4a second fix round, M-8): the reach table is
+// loaded and the new site's account could not be put in it, so the site was
+// not created (before anything could run its code).
+type SiteReachRefusedError struct{}
+
+func (e *SiteReachRefusedError) Error() string { return transport.SiteReachRefused }
+
 // SiteConfigExistsError: site creation found, at the site's vhost path, a
 // file that is not CelikPanel's unchanged text (an owner's own vhost with this
 // name, or one CelikPanel cannot read). The file was kept, the Agent removed

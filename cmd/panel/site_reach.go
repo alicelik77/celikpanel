@@ -710,6 +710,11 @@ const (
 	reachBusyMessage   = "Another change is running on this server. Nothing was changed. Press Try again when it has finished."
 	errCodeReachNotRun = "REACH_NOT_RUN"
 	reachNotRunMessage = "The agent did not answer, so the reach table was not brought up to date. Nothing else was changed. Press Try again in a minute; if it fails again, the agent's journal says why (sudo journalctl -u celikpanel-agent | grep 'site reach')."
+	// R4a second fix round (M-8): a new site refused because its account
+	// could not be limited. Whoever adds a site may read it (a customer too):
+	// no path, no table name, no command.
+	errCodeReachSiteRefused = "REACH_SITE_REFUSED"
+	reachSiteRefusedMessage = "The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, the server's administrator finds why in the agent's journal on the server."
 )
 
 // siteReachView is the administrator's read-only line on a site's card: the

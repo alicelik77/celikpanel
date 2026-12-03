@@ -286,6 +286,60 @@ func TestReachKernelSettingsFollowed(t *testing.T) {
 	}
 }
 
+// TestReachNewSiteAccountRefusedOnlyWhileOn (R4a second fix round, M-8): a
+// new site's account that cannot be put in the table while it is ON (put in
+// place, not turned off) is an error, and CreateSite refuses the site; when
+// the table is not installed or the owner turned it off, the site is made as
+// before and the record holds the account.
+func TestReachNewSiteAccountRefusedOnlyWhileOn(t *testing.T) {
+	h := newReachHost(t)
+	refused := "Error: Could not process rule: No buffer space available\n"
+	// Not installed yet (a table loaded anyway refuses): made.
+	h.loaded = true
+	h.refuse["-f -"] = refused
+	if err := reachSiteAccount("new_test", false); err != nil {
+		t.Fatalf("not installed: %v", err)
+	}
+	if m, _ := loadReachModel(); m.site("new_test") == nil {
+		t.Fatalf("not installed: the record lacks the new account: %+v", m.Sites)
+	}
+	delete(h.refuse, "-f -")
+
+	// On: a refused entry and an account that cannot be read refuse the site.
+	syncReach(reachRecords())
+	h.refuse["-f -"] = refused
+	if err := reachSiteAccount("new_test", false); err == nil {
+		t.Fatal("the table is on and refused the entry, and the site was made")
+	}
+	if err := reachSiteAccount("unknown_test", false); err == nil {
+		t.Fatal("the table is on and the account cannot be read, and the site was made")
+	}
+	// On, and the table flushed (not loaded): the file and the record hold
+	// it, nothing refuses.
+	delete(h.refuse, "-f -")
+	h.loaded = false
+	if err := reachSiteAccount("other_test", false); err != nil {
+		t.Fatalf("on, not loaded: %v", err)
+	}
+	if !strings.Contains(fileText(t), "1021") {
+		t.Fatalf("on, not loaded: the file lacks the new account:\n%s", fileText(t))
+	}
+
+	// Turned off by the owner (still loaded and refusing): made as before.
+	h.loaded, h.enabled = true, "disabled"
+	h.refuse["-f -"] = refused
+	if err := reachSiteAccount("unknown_test", false); err != nil {
+		t.Fatalf("turned off: %v", err)
+	}
+
+	// On and accepted: the entry is in the loaded table.
+	delete(h.refuse, "-f -")
+	h.enabled = "enabled"
+	if err := reachSiteAccount("new_test", false); err != nil || !h.loadedUIDs["1020"] {
+		t.Fatalf("on and accepted: %v, %v", err, h.loadedUIDs)
+	}
+}
+
 // TestReachSyncInstallsBaseThenOwner: the step writes CelikPanel's file
 // (checked by nft before it replaces anything), loads it, creates the
 // owner's file once, writes and enables the boot unit, and loads the

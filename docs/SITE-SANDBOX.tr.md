@@ -1912,7 +1912,11 @@ yerini **başlamadan önce** alır — birimi yazılırken ve panel üzerinden h
 başlatmada (bir Node.js sitesi, bir uygulama, yüklenmiş bir program) — ve bu olmazsa program
 başlatılmaz. Durmuş kalacak biçimde yazılan bir program (bir acil durumun geri koyması, durmuşken
 taşınan bir site) yine yazılır ve yerini başlatıldığında alır. Böylece sağlıklı hiçbir sitenin
-programı yeri geç geldiği için çalışırken reddedilmez. Bir kayıt yalnız sitesi ya da programı
+programı yeri geç geldiği için çalışırken reddedilmez. Yeni bir sitenin hesabı, hesap
+oluşturulur oluşturulmaz, sitenin kodunu çalıştırabilecek herhangi bir şeyden (PHP havuzu,
+dosyaları, web sunucusundaki kaydı) önce tabloya konur; tablo yüklüyken bu olmazsa site
+oluşturulmaz, onun için yapılanlar geri alınır ve siteyi ekleyen kişi bir dakika sonra yeniden
+denenebileceğini okur. Bir kayıt yalnız sitesi ya da programı
 panelin kayıtlarından çıkmışsa, o hesabın hiçbir süreci portu dinlemiyorsa ve son 15 dakikada
 eklenmemişse silinir; bir port aynı anda tek bir hesaba verilir. Ajan'ın tabloya koyduklarının
 kendi kaydı `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`'dır (CelikPanel'in birimi
@@ -1934,6 +1938,9 @@ eklenmez.
 - artık hiçbir sitenin sahip olmadığı bir hesap numarası için sahibin bir kaydı (sitesi silindi)
   — sunucu sahibi, yalnız bilgi (bu numarayla sonradan açılan bir site onu alır);
 - bir sitenin kodunun reddedildiği şeyler (§10.0) — yalnız bilgi;
+- bu sunucu her bağlantıyı bir SYN çereziyle yanıtlıyor (`net.ipv4.tcp_syncookies=2`), bu yüzden
+  tablo soketsiz düşürmeyi dışarıda bırakıyor (§10.1) — sunucu sahibi, yalnız bilgi; değeri 1'e
+  geri çeken komut ve dosyayla; bundan birkaç dakika sonra kalkar;
 - sahip tabloyu kapattı (§10.4) — **Yeniden aç**.
 
 ### 10.3 Kendi hizmetinize izin vermek

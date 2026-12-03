@@ -1137,19 +1137,37 @@ func reachAddDatabasePortsOnHost(ports ...int) error {
 }
 
 // reachSiteAccount puts a new site's account in the table, or takes a
-// deleted one out with its ports (site_rpc.go's CreateSite and DeleteSite).
+// deleted one out with its ports (site_rpc.go's CreateSite, right after the
+// account is made, its rollback, and DeleteSite).
+//
+// Second fix round (M-8): an add that fails while the table is on (put in
+// place and not turned off by the server's owner; or when the record cannot
+// be read to tell) is an error, and CreateSite refuses the site: its code
+// would otherwise run unlimited. When the table is off or not installed the
+// site is made as before (the record, or the next step, holds the entry).
 func reachSiteAccount(username string, remove bool) error {
 	if remove {
 		return reachForgetPorts(username, true)
 	}
 	account, err := reachLookupName(username)
-	if err != nil {
-		return err
+	if err == nil {
+		if account.UID < sitesandbox.ReachMinUID {
+			return nil
+		}
+		err = reachEnsurePorts(account)
 	}
-	if account.UID < sitesandbox.ReachMinUID {
+	if err == nil {
 		return nil
 	}
-	return reachEnsurePorts(account)
+	if !reachSupported() {
+		log.Printf("site reach: %s: this server has no nft; nothing limits websites' reach here: %v", username, err)
+		return nil
+	}
+	if model, loadErr := loadReachModel(); loadErr == nil && (!model.Installed || reachOffReason(model) != "") {
+		log.Printf("site reach: %s: the reach table is not on; the site is made and its account gets its entry with the table: %v", username, err)
+		return nil
+	}
+	return err
 }
 
 // reachLookupName reads an account's uid (a test seam).
