@@ -76,6 +76,45 @@ func TestThePHPKindsDirectivesDifferOnlyWhereTheDesignSays(t *testing.T) {
 	}
 }
 
+// R3a fix round (a test both reviews' results owe): a site's own PHP service
+// and its tool steps never see the PHP-FPM socket folders (every other
+// site's pool, the tools' and webmail's pools) nor the system bus; the
+// unit's InaccessiblePaths= line and the transient form a tool step gets
+// both carry them. Without /run/php in the list a
+// site's code could connect to another account's pool.
+func TestThePHPKindHidesThePHPSocketsAndTheSystemBus(t *testing.T) {
+	caps := Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}
+	unit, err := Directives(phpKindProfile(), caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transient, err := TransientDirectives(phpKindProfile(), caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, lines := range map[string][]string{"unit": unit, "tool step": transient} {
+		hidden := ""
+		for _, line := range lines {
+			if strings.HasPrefix(line, "InaccessiblePaths=") {
+				if hidden != "" {
+					t.Fatalf("%s: two InaccessiblePaths= lines", name)
+				}
+				hidden = " " + strings.TrimPrefix(line, "InaccessiblePaths=") + " "
+			}
+		}
+		for _, want := range []string{"/run/php", "/run/php-fpm", "/run/dbus", "/run/celikpanel"} {
+			if !strings.Contains(hidden, " -"+want+" ") {
+				t.Errorf("%s: %s is not hidden: %q", name, want, hidden)
+			}
+		}
+	}
+	// The other kinds keep the bus (unchanged in this round) and hide /run/php.
+	node := inaccessiblePathsOf(KindNode)
+	if strings.Contains(" "+strings.Join(node, " ")+" ", " /run/dbus ") || !strings.Contains(" "+strings.Join(node, " ")+" ", " /run/php ") {
+		t.Fatalf("node kind hides %v", node)
+	}
+}
+
 func TestTheEgressGuardReaddsASitesPHPService(t *testing.T) {
 	guard := EgressGuardScriptText()
 	for _, want := range []string{"'celikphp-*.service'", "|celikphp-[0-9]*.service|", "'celiktool-*.service'", "|celiktool-[0-9]*.service|"} {
