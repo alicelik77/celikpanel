@@ -1157,12 +1157,13 @@ unchanged until the Agent's slice.
 ## What a site may reach on its own server (security lane, slice R4a, 2 December 2026)
 
 A site's code (its programs, its tasks, its PHP in the shared service or its own, and an SSH
-session) reaches on this server only what it needs: the web server, DNS, the database engines,
-the mail sign-in ports (at most four at a time), FTP, its own programs' ports and what the
-server's owner allows. Everything else on the server is refused at once. One native nftables
-table does it, by the account a connection comes from; it loads at boot without CelikPanel and
-stays when the panel is removed. How it works, its files and how to allow a service of your own:
-[SITE-SANDBOX.md](SITE-SANDBOX.md) §10.
+session) reaches on this server only what it needs: the web server, DNS at the resolver, the
+database engines, the sign-in ports (FTP and mail, at most four at a time), its own programs'
+ports and what the server's owner allows. Everything else on the server is refused at once. One
+native nftables table does it, by the account a connection comes from; it loads at boot without
+CelikPanel, its own guard loads it again after `nft flush ruleset`, and it stays when the panel
+is removed. How it works, its files, how to allow a service of your own and **what stops working
+at its first load and what to do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §10.0–§10.6.
 
 What this closes, each in product words:
 
@@ -1177,26 +1178,43 @@ What this closes, each in product words:
   out. Now refused (1923, and the tools' door 1924).
 - **The mail signing service (OpenDKIM, 8891)**: a site could ask it to sign mail as another
   customer's mailbox. Now refused.
+- **Unsigned mail through port 25 on this server**: a site's code could hand mail to the local
+  mail server without signing in. Now refused; a site sends through 587 with a mailbox's name and
+  password (its card says so when it tried).
 - **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
   get its real mail refused. Now refused.
 - **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
   history, training, thresholds). Now refused.
 - **The database tools' local server (8306)**: refused from sites (the tools are used through
   their door).
+- **A zone transfer of every hosted zone** through the server's own address (a primary DNS
+  server that allows transfers to that address): a site reaches DNS only at the resolver.
+- **The cloud provider's metadata address** (credentials of the server's cloud account): refused
+  to sites unless the owner lets one in.
 - **Taking a port while its service restarts and receiving its traffic**: a site's program can no
-  longer complete a connection on any port that is not its own.
-- **Mailbox password guessing** on this server's sign-in ports: at most four connections at a
-  time per site.
+  longer complete a TCP connection on any port that is not its own.
+- **Mailbox and FTP password guessing** on this server's sign-in ports: at most four connections
+  at a time per site.
+
+The administrator is told, per site, what a site's code was refused in the last 24 hours (one
+line per site in Problems now, with the exact line for the owner's file); a customer reads only
+the port-25 block on their own site's card. A program's start that could not be given its entry
+is refused with one plain sentence to whoever pressed Start; the administrator's line says why.
 
 What still holds:
 
 1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
    server or of CelikPanel while that service restarts, so the service cannot start until the
-   program lets go; it receives nothing. The panel names the service that could not start.
+   program lets go; it receives nothing. The panel does not name that program (`sudo ss -ltnp`
+   does).
 2. Mailbox passwords on this server can still be tried slowly from a site, four at a time.
-3. Sites still in the shared PHP service are inside the table, but their PHP still sees other
+3. The port guard is TCP only: a site's program can hold a UDP port.
+4. Sites still in the shared PHP service are inside the table, but their PHP still sees other
    customers' names and processes on this server until it is moved into its own PHP service.
-4. An account given the SSH right runs uploaded programs outside the site's limits (never outside
+5. An account given the SSH right runs uploaded programs outside the site's limits (never outside
    its reach).
-5. A site's own PostgreSQL role over the local socket and names other customers can list are not
+6. A site's own PostgreSQL role over the local socket and names other customers can list are not
    part of this slice.
+7. **A proxy-type site whose target is a host name** lets its customer reach this server's own
+   ports through the web server (the panel's sign-in past the address list among them). This
+   table cannot see it; it is its own security item.
