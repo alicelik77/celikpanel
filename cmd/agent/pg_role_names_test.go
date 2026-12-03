@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -307,5 +311,84 @@ func TestNewPostgreSQLUserNamedLikeASystemAccountIsRefused(t *testing.T) {
 	}
 	if refused, _, _ := refusePGUserNamedLikeAccount("free_user"); refused {
 		t.Fatal("a free name was refused")
+	}
+}
+
+// Review M4: the real read-only guarantee of the role-names code, pinned on
+// its syntax (not a search of words): the one SQL it sends is the constant
+// pgRoleNamesStatement, a SELECT with no formatting verb (no name is ever put
+// into it); every statement-running call passes that constant and nothing
+// else; and the role file is opened with os.Open (read only), never with a
+// call that writes, creates, removes or changes a file.
+func TestPGRoleNamesRunsOnlyItsOneConstantStatement(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "pg_role_names.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statement string
+	sqlLiterals, runs, opens := 0, 0, 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.ValueSpec:
+			for i, name := range node.Names {
+				if name.Name == "pgRoleNamesStatement" {
+					literal, ok := node.Values[i].(*ast.BasicLit)
+					if !ok || literal.Kind != token.STRING {
+						t.Fatalf("pgRoleNamesStatement is not one string literal")
+					}
+					statement, _ = strconv.Unquote(literal.Value)
+				}
+			}
+		case *ast.BasicLit:
+			if node.Kind == token.STRING {
+				text, _ := strconv.Unquote(node.Value)
+				if strings.Contains(strings.ToUpper(text), "SELECT ") {
+					sqlLiterals++
+				}
+			}
+		case *ast.CallExpr:
+			name := ""
+			switch fun := node.Fun.(type) {
+			case *ast.Ident:
+				name = fun.Name
+			case *ast.SelectorExpr:
+				name = fun.Sel.Name
+				if pkg, ok := fun.X.(*ast.Ident); ok && pkg.Name == "os" {
+					switch fun.Sel.Name {
+					case "Open":
+						opens++
+					case "Lstat", "Stat", "SameFile":
+					default:
+						t.Errorf("%s: os.%s in the role-names code", fset.Position(node.Pos()), fun.Sel.Name)
+					}
+				}
+				if pkg, ok := fun.X.(*ast.Ident); ok && (pkg.Name == "exec" && fun.Sel.Name != "LookPath" || pkg.Name == "syscall" || pkg.Name == "unix") {
+					t.Errorf("%s: %s.%s in the role-names code", fset.Position(node.Pos()), pkg.Name, fun.Sel.Name)
+				}
+			}
+			if name == "query" || name == "run" {
+				runs++
+				var last *ast.Ident
+				if len(node.Args) > 0 {
+					last, _ = node.Args[len(node.Args)-1].(*ast.Ident)
+				}
+				if last == nil || last.Name != "pgRoleNamesStatement" {
+					t.Errorf("%s: %s is given a statement other than pgRoleNamesStatement", fset.Position(node.Pos()), name)
+				}
+			}
+		}
+		return true
+	})
+	if !strings.HasPrefix(statement, "SELECT ") || strings.ContainsAny(statement, "%$") || strings.Count(statement, ";") != 1 || !strings.HasSuffix(statement, ";") {
+		t.Fatalf("the statement is not one SELECT without a verb or a parameter: %q", statement)
+	}
+	for _, word := range []string{"INSERT", "UPDATE", "DELETE", "ALTER", "DROP", "CREATE", "GRANT", "REVOKE", "SET ", "COPY", "DO "} {
+		if strings.Contains(strings.ToUpper(statement), word) {
+			t.Fatalf("the statement holds %s: %q", word, statement)
+		}
+	}
+	if sqlLiterals != 1 || runs != 2 || opens != 1 {
+		t.Fatalf("SQL literals %d (want 1), statement runs %d (want 2: the single server and a cluster), os.Open %d (want 1)", sqlLiterals, runs, opens)
 	}
 }
