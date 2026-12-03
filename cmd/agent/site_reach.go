@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -150,27 +151,156 @@ func (m reachModel) input() sitesandbox.ReachInput {
 	for _, s := range m.Sites {
 		in.Sites = append(in.Sites, sitesandbox.ReachSite{UID: s.UID, Ports: s.Ports})
 	}
-	in.Resolvers, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = reachHostFacts()
+	f := reachHostFacts()
+	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, f.DNSUDPOnly, f.UnprivilegedStart, f.UnprivilegedKnown
 	return in
 }
 
-// reachHostFacts are what the render reads from this host (a test seam):
-// the name servers /etc/resolv.conf names (a site asks DNS here only at
-// loopback and at these; review A-S5 b) and the first port an account that
-// is not root may bind (the port guard's exemption below it follows the
-// host; review A-B1). A value that cannot be read is the kernel's default.
-var reachHostFacts = func() ([]string, int, bool) {
-	resolvers := []string{}
+// reachFacts are what the render reads from this host.
+type reachFacts struct {
+	// Resolvers: the name servers /etc/resolv.conf names (a site asks DNS
+	// only at these; review A-S5 b, second boundary review S-2). None named
+	// or no file: 127.0.0.1 and ::1, where the resolver library then asks.
+	Resolvers []string
+	// DNSUDPOnly: the Resolvers that are this server's own address and on
+	// which the product's DNS engine listens on 53 (UDP only, S-2).
+	DNSUDPOnly []string
+	// UnprivilegedStart: the first port an account that is not root may
+	// bind (the port guard's exemption below it follows the host; review
+	// A-B1); unknown: the kernel's default.
+	UnprivilegedStart int
+	UnprivilegedKnown bool
+}
+
+// reachHostFacts reads them (a test seam). A value that cannot be read is
+// the default said beside it.
+var reachHostFacts = func() reachFacts {
+	f := reachFacts{}
 	if raw, err := os.ReadFile("/etc/resolv.conf"); err == nil {
-		resolvers = parseResolvConf(string(raw))
+		f.Resolvers = parseResolvConf(string(raw))
 	}
-	start, known := 0, false
+	if len(f.Resolvers) == 0 {
+		f.Resolvers = []string{"127.0.0.1", "::1"}
+	}
+	f.DNSUDPOnly = reachDNSEngineHeld(f.Resolvers, reachDNSEngineListeners(), reachOwnAddrs())
 	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
 		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
-			start, known = n, true
+			f.UnprivilegedStart, f.UnprivilegedKnown = n, true
 		}
 	}
-	return resolvers, start, known
+	return f
+}
+
+// reachDNSEngineAccounts are the accounts the product's DNS engines run as
+// on the supported systems: BIND ("bind"; "named" elsewhere) and PowerDNS
+// ("pdns").
+var reachDNSEngineAccounts = []string{"bind", "named", "pdns"}
+
+// reachDNSEngineListeners are the local addresses on which an account of
+// reachDNSEngineAccounts holds a TCP listener on port 53 now (read-only,
+// /proc/net/tcp and tcp6).
+func reachDNSEngineListeners() []net.IP {
+	uids := map[int]bool{}
+	for _, name := range reachDNSEngineAccounts {
+		if u, err := user.Lookup(name); err == nil {
+			if id, err := strconv.Atoi(u.Uid); err == nil {
+				uids[id] = true
+			}
+		}
+	}
+	out := []net.IP{}
+	if len(uids) == 0 {
+		return out
+	}
+	for _, path := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			ip, port, uid, ok := parseProcNetLocal(line)
+			if ok && port == 53 && uids[uid] {
+				out = append(out, ip)
+			}
+		}
+	}
+	return out
+}
+
+// parseProcNetLocal reads one listening line of /proc/net/tcp{,6}: its
+// local address, port and uid. The address is the kernel's hex: IPv4 one
+// little-endian word, IPv6 four of them.
+func parseProcNetLocal(line string) (net.IP, int, int, bool) {
+	fields := strings.Fields(line)
+	if len(fields) < 8 || fields[3] != "0A" {
+		return nil, 0, 0, false
+	}
+	addrHex, portHex, ok := strings.Cut(fields[1], ":")
+	if !ok || (len(addrHex) != 8 && len(addrHex) != 32) {
+		return nil, 0, 0, false
+	}
+	port, err := strconv.ParseInt(portHex, 16, 32)
+	if err != nil {
+		return nil, 0, 0, false
+	}
+	uid, err := strconv.Atoi(fields[7])
+	if err != nil {
+		return nil, 0, 0, false
+	}
+	ip := make(net.IP, len(addrHex)/2)
+	for word := 0; word < len(addrHex)/8; word++ {
+		v, err := strconv.ParseUint(addrHex[word*8:word*8+8], 16, 32)
+		if err != nil {
+			return nil, 0, 0, false
+		}
+		ip[word*4], ip[word*4+1], ip[word*4+2], ip[word*4+3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24)
+	}
+	return ip, int(port), uid, true
+}
+
+// reachOwnAddrs are this server's own addresses (its interfaces').
+var reachOwnAddrs = func() []net.IP {
+	out := []net.IP{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			out = append(out, n.IP)
+		}
+	}
+	return out
+}
+
+// reachDNSEngineHeld (second boundary review S-2) are the named resolvers
+// that are this server's own address (loopback or an interface's) AND on
+// which the product's DNS engine listens on 53 - on that address, or on
+// every address (0.0.0.0 for IPv4; :: for both): a site may ask them over
+// UDP only, so it cannot ask the engine for a zone transfer (TCP).
+func reachDNSEngineHeld(resolvers []string, engine, own []net.IP) []string {
+	out := []string{}
+	for _, r := range resolvers {
+		ip := net.ParseIP(strings.TrimSpace(r))
+		if ip == nil {
+			continue
+		}
+		mine := ip.IsLoopback()
+		for _, o := range own {
+			mine = mine || o.Equal(ip)
+		}
+		if !mine {
+			continue
+		}
+		for _, e := range engine {
+			wildcard := e.IsUnspecified() && (e.To4() == nil || ip.To4() != nil)
+			if e.Equal(ip) || wildcard {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // parseResolvConf reads the "nameserver" lines of /etc/resolv.conf.

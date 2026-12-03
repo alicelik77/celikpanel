@@ -1,6 +1,6 @@
 # CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
-# A site's account (its uid) may reach at this server's own addresses only DNS (53, at loopback
-# and at the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
+# A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
+# the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
 # the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most 4 at a time), its
 # own programs' ports and what you allow in /etc/celikpanel-reach/allow.nft. A program of a site never
 # completes a TCP connection on a port that is not its own. Other servers are not affected by
@@ -45,6 +45,14 @@ table inet celikpanel_reach {
 		type ipv6_addr
 		flags interval
 	}
+	set dns_udp_v4 {
+		type ipv4_addr
+		flags interval
+	}
+	set dns_udp_v6 {
+		type ipv6_addr
+		flags interval
+	}
 	set mail_conns {
 		typeof meta skuid
 		flags dynamic
@@ -82,11 +90,14 @@ flush set inet celikpanel_reach own_ports
 flush set inet celikpanel_reach server_tcp
 flush set inet celikpanel_reach dns_v4
 flush set inet celikpanel_reach dns_v6
+flush set inet celikpanel_reach dns_udp_v4
+flush set inet celikpanel_reach dns_udp_v6
 add element inet celikpanel_reach site_uids { 1012, 1013 }
 add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
 add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
-add element inet celikpanel_reach dns_v4 { 127.0.0.0/8, 192.0.2.10, 203.0.113.53 }
-add element inet celikpanel_reach dns_v6 { ::1 }
+add element inet celikpanel_reach dns_v4 { 127.0.0.53, 203.0.113.53 }
+add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }
+add element inet celikpanel_reach dns_udp_v6 { ::1 }
 table inet celikpanel_reach {
 	chain output {
 		tcp flags & (syn | ack) == syn | ack jump synack_guard
@@ -108,6 +119,8 @@ table inet celikpanel_reach {
 		th dport @owner_any accept
 		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
 		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept
+		meta l4proto udp udp dport 53 ip daddr @dns_udp_v4 accept
+		meta l4proto udp udp dport 53 ip6 daddr @dns_udp_v6 accept
 		meta l4proto tcp tcp dport @server_tcp accept
 		meta skuid @site_uids update @reach_seen { meta skuid . th dport }
 		meta skuid @site_uids counter name "reach_refused" reject

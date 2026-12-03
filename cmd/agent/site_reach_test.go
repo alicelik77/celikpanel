@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,7 +56,9 @@ func newReachHost(t *testing.T) *reachHost {
 	ensure, forget, addDB := reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts
 	facts := reachHostFacts
 	keep(func() { reachHostFacts = facts })
-	reachHostFacts = func() ([]string, int, bool) { return []string{"127.0.0.53"}, 1024, true }
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true}
+	}
 	keep(func() { reachClock = time.Now })
 	keep(func() {
 		sandboxEgressDir, sandboxUnitDir, sandboxLedgerPath, reachModelPath, reachOwnerDir, reachLockPath = egressDir, unitDirFn, ledger, model, owner, lock
@@ -218,7 +221,7 @@ func TestReachSyncInstallsBaseThenOwner(t *testing.T) {
 	if info, err := os.Stat(reachFilePath()); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("the file's mode: %v %v", info.Mode(), err)
 	}
-	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.0/8 }\n") {
+	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.53 }\n") || strings.Contains(text, "127.0.0.0/8") {
 		t.Fatalf("the DNS set from the host's resolvers:\n%s", text)
 	}
 	if !strings.HasPrefix(text, "#") || !strings.Contains(text, "add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }\n") ||
@@ -948,6 +951,47 @@ func TestParseProcNetListener(t *testing.T) {
 	}
 	if _, _, ok := parseProcNetListener("   2: 0100007F:0BB9 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1012        0 1 1"); ok {
 		t.Fatal("an established socket is not a listener")
+	}
+}
+
+// TestReachDNSEngineHeldIsUDPOnly (second boundary review S-2): a named
+// resolver that is this server's own address where the product's DNS
+// engine listens on 53 (on it, or on every address) is UDP only; another
+// named resolver (Ubuntu's stub, another server) keeps UDP and TCP; a
+// loopback address nobody named is in no set.
+func TestReachDNSEngineHeldIsUDPOnly(t *testing.T) {
+	ip, port, uid, ok := parseProcNetLocal("   0: 0100007F:0035 00000000:0000 0A 00000000:00000000 00:00000000 00000000   108        0 1 1")
+	if !ok || !ip.Equal(net.ParseIP("127.0.0.1")) || port != 53 || uid != 108 {
+		t.Fatalf("%v %d %d %v", ip, port, uid, ok)
+	}
+	ip6, _, _, ok := parseProcNetLocal("   1: 00000000000000000000000001000000:0035 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000   108        0 1 1")
+	if !ok || !ip6.Equal(net.ParseIP("::1")) {
+		t.Fatalf("%v %v", ip6, ok)
+	}
+	own := []net.IP{net.ParseIP("192.0.2.10")}
+	// A BIND secondary on 127.0.0.1 and the public address; resolv.conf names
+	// Ubuntu's stub, the public address and another server.
+	engine := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("192.0.2.10")}
+	resolvers := []string{"127.0.0.53", "192.0.2.10", "203.0.113.53"}
+	if got := fmt.Sprint(reachDNSEngineHeld(resolvers, engine, own)); got != "[192.0.2.10]" {
+		t.Fatalf("held: %s", got)
+	}
+	// On every IPv4 address: every own IPv4 resolver is held, not another server's.
+	if got := fmt.Sprint(reachDNSEngineHeld([]string{"127.0.0.1", "203.0.113.53", "::1"}, []net.IP{net.IPv4zero}, own)); got != "[127.0.0.1]" {
+		t.Fatalf("0.0.0.0: %s", got)
+	}
+	if got := fmt.Sprint(reachDNSEngineHeld([]string{"127.0.0.1", "::1"}, []net.IP{net.IPv6unspecified}, own)); got != "[127.0.0.1 ::1]" {
+		t.Fatalf("::: %s", got)
+	}
+	// Rendered: 127.0.0.1 nowhere, 192.0.2.10 UDP only, the stub both ways.
+	text := sitesandbox.ReachRuleset(sitesandbox.ReachInput{Resolvers: resolvers, DNSUDPOnly: reachDNSEngineHeld(resolvers, engine, own)})
+	for _, want := range []string{"add element inet celikpanel_reach dns_v4 { 127.0.0.53, 203.0.113.53 }\n", "add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }\n"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "127.0.0.1") || strings.Contains(text, "add element inet celikpanel_reach dns_v6") {
+		t.Fatalf("a resolver nobody named is in a set:\n%s", text)
 	}
 }
 

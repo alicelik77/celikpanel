@@ -14,12 +14,16 @@ import (
 // 3001) and uid 1013 (a service app with its second port, 21000 and 21001),
 // MariaDB on 3306 and two PostgreSQL clusters (5432, 5433). Its
 // /etc/resolv.conf names Ubuntu's stub (loopback), the server's own public
-// address 192.0.2.10 and another server; ip_unprivileged_port_start 1024.
+// address 192.0.2.10, ::1 and another server; the server is a BIND
+// secondary listening on 127.0.0.1, ::1 and 192.0.2.10 (so the named
+// 192.0.2.10 and ::1 are UDP only: second boundary review S-2);
+// ip_unprivileged_port_start 1024.
 func reachFixture() ReachInput {
 	return ReachInput{
 		Sites:                 []ReachSite{{UID: 1013, Ports: []int{21001, 21000, 21000}}, {UID: 1012, Ports: []int{3001}}, {UID: 999, Ports: []int{4000}}},
 		DatabasePorts:         []int{5433, 3306, 5432, 3306},
 		Resolvers:             []string{"127.0.0.53", "192.0.2.10", "203.0.113.53", "::1", "fe80::1%eth0", "not an address"},
+		DNSUDPOnly:            []string{"192.0.2.10", "::1"},
 		UnprivilegedPortStart: 1024, UnprivilegedPortKnown: true,
 	}
 }
@@ -142,7 +146,9 @@ func TestReachRulesetEmpty(t *testing.T) {
 	if !strings.Contains(text, "add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995 }\n") {
 		t.Fatalf("server list without database ports:\n%s", serverTCPLine(text))
 	}
-	if !strings.Contains(text, "add element inet celikpanel_reach dns_v4 { 127.0.0.0/8 }\n") || !strings.Contains(text, "add element inet celikpanel_reach dns_v6 { ::1 }\n") {
+	// No resolver given: no DNS element at all (an empty set gets no line;
+	// the Agent's reader gives 127.0.0.1 and ::1 when resolv.conf names none).
+	if strings.Contains(text, "add element inet celikpanel_reach dns_") || strings.Contains(text, "127.0.0.0/8") {
 		t.Fatalf("DNS sets without resolvers:\n%s", text)
 	}
 	// The unprivileged start not read: the kernel's default.
@@ -220,7 +226,8 @@ type reachSets struct {
 	sites, ownerMetadata         map[int]bool
 	own, ownerAllow, ownerListen map[[2]int]bool
 	ownerAny, serverTCP          map[int]bool
-	dnsV4, dnsV6                 []string
+	dnsV4, dnsV6, dnsUDPv4       []string
+	dnsUDPv6                     []string
 	reachSeen, guardSeen         map[[2]int]bool
 }
 
@@ -287,6 +294,12 @@ func reachRendered(t *testing.T, text string) (reachRules, reachSets) {
 				continue
 			case ReachDNSv6Set:
 				sets.dnsV6 = append(sets.dnsV6, el)
+				continue
+			case ReachDNSUDPv4Set:
+				sets.dnsUDPv4 = append(sets.dnsUDPv4, el)
+				continue
+			case ReachDNSUDPv6Set:
+				sets.dnsUDPv6 = append(sets.dnsUDPv6, el)
 				continue
 			}
 			n, _ := strconv.Atoi(el)
@@ -425,6 +438,10 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = th && p.dport == 53 && v4 && inAddrSet(sets.dnsV4, daddr), "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept`:
 			match, verdict = th && p.dport == 53 && !v4 && inAddrSet(sets.dnsV6, daddr), "accept"
+		case `meta l4proto udp udp dport 53 ip daddr @dns_udp_v4 accept`:
+			match, verdict = isUDP && p.dport == 53 && v4 && inAddrSet(sets.dnsUDPv4, daddr), "accept"
+		case `meta l4proto udp udp dport 53 ip6 daddr @dns_udp_v6 accept`:
+			match, verdict = isUDP && p.dport == 53 && !v4 && inAddrSet(sets.dnsUDPv6, daddr), "accept"
 		case `meta l4proto tcp tcp dport @server_tcp accept`:
 			match, verdict = isTCP && sets.serverTCP[p.dport], "accept"
 		case `meta skuid @site_uids update @reach_seen { meta skuid . th dport }`:
@@ -484,10 +501,15 @@ func TestReachVerdicts(t *testing.T) {
 		{"other site to its own second port", conn(reachOther, "tcp", pub, 21001), "accept"},
 		{"site to the web server", conn(reachSite, "tcp", pub, 443), "accept"},
 		{"site to port 80 over ::1", conn(reachSite, "tcp", lo6, 80), "accept"},
-		{"site to DNS over UDP at loopback", conn(reachSite, "udp", lo, 53), "accept"},
+		// DNS exactly at the named resolvers (second boundary review S-2).
+		{"site to DNS over UDP at 127.0.0.1, which resolv.conf does not name", conn(reachSite, "udp", lo, 53), "reject"},
+		{"site to the BIND secondary over TCP at 127.0.0.1 (a catalogue zone transfer)", conn(reachSite, "tcp", lo, 53), "reject"},
 		{"site to Ubuntu's stub 127.0.0.53", conn(reachSite, "udp", "127.0.0.53", 53), "accept"},
-		{"site to DNS over TCP at ::1", conn(reachSite, "tcp", lo6, 53), "accept"},
-		{"site to DNS at the resolver resolv.conf names", conn(reachSite, "tcp", pub, 53), "accept"},
+		{"site to Ubuntu's stub 127.0.0.53 over TCP", conn(reachSite, "tcp", "127.0.0.53", 53), "accept"},
+		{"site to DNS over TCP at ::1, where the engine listens", conn(reachSite, "tcp", lo6, 53), "reject"},
+		{"site to DNS over UDP at ::1, where the engine listens", conn(reachSite, "udp", lo6, 53), "accept"},
+		{"site to the named own address over TCP, where the engine listens", conn(reachSite, "tcp", pub, 53), "reject"},
+		{"site to the named own address over UDP", conn(reachSite, "udp", pub, 53), "accept"},
 		{"site to DNS at the server's other public address (zone transfer)", conn(reachSite, "tcp", pub2, 53), "reject"},
 		{"site to DNS over UDP at the other public address", conn(reachSite, "udp", pub2, 53), "reject"},
 		{"site to its IPv6 public address's DNS (not a resolver)", conn(reachSite, "tcp", "2001:db8::10", 53), "reject"},
@@ -655,7 +677,7 @@ func TestReachFlowPastIsNoReason(t *testing.T) {
 		{"client to MariaDB, established", pkt(reachSite, "tcp", 50000, 3306, "established", "original"), "accept"},
 		{"client to an owner_allow port, established", pkt(reachSite, "tcp", 50000, 9200, "established", "original"), "accept"},
 		{"client to an owner_any port over UDP, established", pkt(reachOther, "udp", 50000, 9300, "established", "original"), "accept"},
-		{"client to the resolver over UDP, established", pkt(reachSite, "udp", 50000, 53, "established", "original"), "accept"},
+		{"client to the resolver over UDP, established", reachPacket{socket: true, uid: reachSite, proto: "udp", sport: 50000, dport: 53, daddr: "127.0.0.53", ct: "established", dir: "original"}, "accept"},
 		{"client to a sign-in port, the fifth connection established before the load", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 587, daddr: lo, ct: "established", dir: "original", signIn: 6}, "accept"},
 		{"client to a closed port, untracked", pkt(reachSite, "tcp", 50000, 6379, "untracked", ""), "reject"},
 		{"client to its own port, untracked", pkt(reachSite, "tcp", 50000, 3001, "untracked", ""), "accept"},

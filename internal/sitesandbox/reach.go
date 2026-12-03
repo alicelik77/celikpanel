@@ -20,8 +20,9 @@ import (
 // sessions and the tools the Agent runs as that account.
 //
 //   - At this server's own addresses (fib daddr type local: loopback, ::1 and
-//     the public addresses) a site's account may reach only DNS (at loopback
-//     and at the resolvers /etc/resolv.conf names), the web server, the
+//     the public addresses) a site's account may reach only DNS (exactly at
+//     the resolvers /etc/resolv.conf names; UDP only where the product's
+//     DNS engine listens there), the web server, the
 //     database engines' ports, the sign-in ports (mail and FTP's 21), its own
 //     recorded ports and what the server's owner allows. Everything else
 //     there is refused; other servers are not touched by this table, except
@@ -85,10 +86,16 @@ const (
 	ReachSiteSet      = "site_uids"
 	ReachOwnSet       = "own_ports"
 	ReachServerTCPSet = "server_tcp"
-	// ReachDNSv4Set and ReachDNSv6Set: where a site may ask DNS here
-	// (loopback and the resolvers /etc/resolv.conf names; review A-S5 b).
+	// ReachDNSv4Set and ReachDNSv6Set: where a site may ask DNS, over UDP
+	// and TCP: exactly the resolvers /etc/resolv.conf names (review A-S5 b;
+	// second boundary review S-2: no loopback range unless named).
 	ReachDNSv4Set = "dns_v4"
 	ReachDNSv6Set = "dns_v6"
+	// ReachDNSUDPv4Set and ReachDNSUDPv6Set: a named resolver that is this
+	// server's own address where the product's DNS engine (BIND, PowerDNS)
+	// listens on 53: UDP only, a zone transfer needs TCP (S-2).
+	ReachDNSUDPv4Set = "dns_udp_v4"
+	ReachDNSUDPv6Set = "dns_udp_v6"
 	// The server owner's sets: declared by the base file, filled only by the
 	// owner's file. owner_allow: an account may REACH a port here;
 	// owner_listen: an account may LISTEN on a port (the guard lets its
@@ -187,9 +194,13 @@ type ReachSite struct {
 type ReachInput struct {
 	Sites         []ReachSite
 	DatabasePorts []int
-	// Resolvers are the name servers /etc/resolv.conf names when rendering:
-	// a site may ask DNS on this server only at loopback and at these.
+	// Resolvers are the name servers /etc/resolv.conf names when rendering
+	// (with none named, the system's resolver library asks 127.0.0.1 and
+	// ::1, so the reader gives those): a site may ask DNS only at these.
 	Resolvers []string
+	// DNSUDPOnly are the Resolvers that are this server's own address and
+	// where the product's DNS engine listens on 53: UDP only (S-2).
+	DNSUDPOnly []string
 	// UnprivilegedPortStart is net.ipv4.ip_unprivileged_port_start as read
 	// when rendering (UnprivilegedPortKnown); unknown: the kernel's default.
 	UnprivilegedPortStart int
@@ -237,6 +248,7 @@ func (in ReachInput) Normalized() ReachInput {
 	}
 	out.DatabasePorts = sortedPorts(in.DatabasePorts)
 	out.Resolvers = normalizedResolvers(in.Resolvers)
+	out.DNSUDPOnly = normalizedResolvers(in.DNSUDPOnly)
 	out.UnprivilegedPortStart, out.UnprivilegedPortKnown = in.UnprivilegedStart(), true
 	return out
 }
@@ -251,14 +263,14 @@ func (in ReachInput) UnprivilegedStart() int {
 }
 
 // normalizedResolvers keeps the resolver addresses a set can hold, sorted,
-// without the loopback ones (they are in the sets already: 127.0.0.0/8 and
-// ::1; an address inside an interval would make nft refuse the file).
+// without repeats (second boundary review S-2: loopback ones too, exactly
+// as named; no range is added).
 func normalizedResolvers(addrs []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, a := range addrs {
 		ip := net.ParseIP(strings.TrimSpace(a))
-		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		if ip == nil || ip.IsUnspecified() {
 			continue
 		}
 		if v4 := ip.To4(); v4 != nil {
@@ -274,17 +286,28 @@ func normalizedResolvers(addrs []string) []string {
 	return out
 }
 
-// reachDNSElements are the two DNS sets' elements.
-func reachDNSElements(resolvers []string) (v4, v6 []string) {
-	v4, v6 = []string{"127.0.0.0/8"}, []string{"::1"}
+// reachDNSElements are the DNS sets' elements: UDP and TCP to every named
+// resolver, except those this server's DNS engine holds, which are UDP
+// only (S-2). A set may stay empty (its "add element" line is left out).
+func reachDNSElements(resolvers, udpOnly []string) (v4, v6, udp4, udp6 []string) {
+	only := map[string]bool{}
+	for _, a := range normalizedResolvers(udpOnly) {
+		only[a] = true
+	}
 	for _, a := range normalizedResolvers(resolvers) {
-		if strings.Contains(a, ":") {
+		six := strings.Contains(a, ":")
+		switch {
+		case only[a] && six:
+			udp6 = append(udp6, a)
+		case only[a]:
+			udp4 = append(udp4, a)
+		case six:
 			v6 = append(v6, a)
-		} else {
+		default:
 			v4 = append(v4, a)
 		}
 	}
-	return v4, v6
+	return v4, v6, udp4, udp6
 }
 
 func sortedPorts(ports []int) []int {
@@ -373,6 +396,8 @@ func ReachOutputRules() []string {
 		`th dport @` + ReachOwnerAnySet + ` accept`,
 		`meta l4proto { tcp, udp } th dport 53 ip daddr @` + ReachDNSv4Set + ` accept`,
 		`meta l4proto { tcp, udp } th dport 53 ip6 daddr @` + ReachDNSv6Set + ` accept`,
+		`meta l4proto udp udp dport 53 ip daddr @` + ReachDNSUDPv4Set + ` accept`,
+		`meta l4proto udp udp dport 53 ip6 daddr @` + ReachDNSUDPv6Set + ` accept`,
 		`meta l4proto tcp tcp dport @` + ReachServerTCPSet + ` accept`,
 		// What is refused is remembered (a rule of its own: a full set never
 		// keeps the refusal below from happening).
@@ -417,8 +442,8 @@ func ReachRuleset(in ReachInput) string {
 	}
 	var b strings.Builder
 	b.WriteString(`# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
-# A site's account (its uid) may reach at this server's own addresses only DNS (53, at loopback
-# and at the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
+# A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
+# the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
 # the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most ` + strconv.Itoa(ReachSignInLimit) + ` at a time), its
 # own programs' ports and what you allow in ` + ReachOwnerFile + `. A program of a site never
 # completes a TCP connection on a port that is not its own. Other servers are not affected by
@@ -458,6 +483,14 @@ table ` + t + ` {
 		type ipv6_addr
 		flags interval
 	}
+	set ` + ReachDNSUDPv4Set + ` {
+		type ipv4_addr
+		flags interval
+	}
+	set ` + ReachDNSUDPv6Set + ` {
+		type ipv6_addr
+		flags interval
+	}
 	set ` + ReachMailSet + ` {
 		typeof meta skuid
 		flags dynamic
@@ -481,13 +514,23 @@ flush set ` + t + ` ` + ReachOwnSet + `
 flush set ` + t + ` ` + ReachServerTCPSet + `
 flush set ` + t + ` ` + ReachDNSv4Set + `
 flush set ` + t + ` ` + ReachDNSv6Set + `
+flush set ` + t + ` ` + ReachDNSUDPv4Set + `
+flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 `)
 	b.WriteString(ReachElementLines(in))
-	v4, v6 := reachDNSElements(in.Resolvers)
 	b.WriteString(`add element ` + t + ` ` + ReachServerTCPSet + ` { ` + joinInts(ReachServerTCPPorts(in.DatabasePorts)) + ` }
-add element ` + t + ` ` + ReachDNSv4Set + ` { ` + strings.Join(v4, ", ") + ` }
-add element ` + t + ` ` + ReachDNSv6Set + ` { ` + strings.Join(v6, ", ") + ` }
-table ` + t + ` {
+`)
+	v4, v6, udp4, udp6 := reachDNSElements(in.Resolvers, in.DNSUDPOnly)
+	for _, set := range []struct {
+		name     string
+		elements []string
+	}{{ReachDNSv4Set, v4}, {ReachDNSv6Set, v6}, {ReachDNSUDPv4Set, udp4}, {ReachDNSUDPv6Set, udp6}} {
+		// An empty set gets no line: nft refuses "{ }".
+		if len(set.elements) > 0 {
+			b.WriteString(`add element ` + t + ` ` + set.name + ` { ` + strings.Join(set.elements, ", ") + " }\n")
+		}
+	}
+	b.WriteString(`table ` + t + ` {
 	chain output {
 `)
 	for _, rule := range ReachOutputRules() {
