@@ -466,6 +466,8 @@ type reachSets struct {
 	dnsV4, dnsV6, dnsUDPv4       []string
 	dnsUDPv6                     []string
 	reachSeen, guardSeen         map[[2]int]bool
+	// refusedWith["reset"]: the refusal answered TCP with a reset (M-2).
+	refusedWith map[string]bool
 }
 
 type reachRules struct {
@@ -482,7 +484,7 @@ var reachElementLine = regexp.MustCompile(`^add element inet celikpanel_reach ([
 func reachRendered(t *testing.T, text string) (reachRules, reachSets) {
 	t.Helper()
 	sets := reachSets{sites: map[int]bool{}, ownerMetadata: map[int]bool{}, own: map[[2]int]bool{}, ownerAllow: map[[2]int]bool{}, ownerListen: map[[2]int]bool{},
-		ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, reachSeen: map[[2]int]bool{}, guardSeen: map[[2]int]bool{}}
+		ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, reachSeen: map[[2]int]bool{}, guardSeen: map[[2]int]bool{}, refusedWith: map[string]bool{}}
 	var rules reachRules
 	m := regexp.MustCompile(`type filter hook output priority (-?[0-9]+); policy accept;`).FindStringSubmatch(text)
 	if m == nil {
@@ -572,7 +574,9 @@ var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib dadd
 // reachClosedRule is the chain's first part (fourth fix round, N1/N2): a
 // site's packet whose DESTINATION port is on the closed list is recorded and
 // refused whatever its state or direction. The ports are read from the rule.
-var reachClosedRule = regexp.MustCompile(`^meta l4proto \{ tcp, udp \} th dport \{ ([0-9, ]+) \} meta skuid @site_uids (update @reach_seen \{ meta skuid \. th dport \}|counter name "reach_refused" reject)$`)
+// Fifth fix round (M-2): a TCP refusal there answers with a reset (its own
+// rule, TCP only), the general reject refuses the rest.
+var reachClosedRule = regexp.MustCompile(`^meta l4proto (\{ tcp, udp \} th|tcp tcp) dport \{ ([0-9, ]+) \} meta skuid @site_uids (update @reach_seen \{ meta skuid \. th dport \}|counter name "reach_refused" reject( with tcp reset)?)$`)
 
 // reachToClientRule is parts 4 and 5 (fifth fix round, S-1): a site's
 // program answering from its own or its owner_listen port, toward a
@@ -655,19 +659,29 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 		var verdict string
 		if m := reachClosedRule.FindStringSubmatch(rule); m != nil {
 			closed := false
-			for _, field := range strings.Split(m[1], ", ") {
+			for _, field := range strings.Split(m[2], ", ") {
 				if n, err := strconv.Atoi(field); err == nil && n == p.dport {
 					closed = true
 				}
 			}
-			hit := th && sk && sets.sites[p.uid] && closed
-			if strings.HasPrefix(m[2], "update") {
+			proto := th
+			if m[1] == "tcp tcp" {
+				proto = isTCP
+			}
+			if (m[1] == "tcp tcp") != (m[4] != "") {
+				t.Fatalf("a closed-list rule whose protocol and reject do not belong together: %s", rule)
+			}
+			hit := proto && sk && sets.sites[p.uid] && closed
+			if strings.HasPrefix(m[3], "update") {
 				if hit {
 					sets.reachSeen[[2]int{p.uid, p.dport}] = true
 				}
 				continue
 			}
 			if hit {
+				if m[4] != "" {
+					sets.refusedWith["reset"] = true
+				}
 				return "reject"
 			}
 			continue
@@ -717,6 +731,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 				sets.guardSeen[[2]int{p.uid, p.sport}] = true
 			}
 			continue
+		case `ct direction reply meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset`:
+			match, verdict = reply && isTCP && sk && sets.sites[p.uid], "reset"
 		case `ct direction reply meta skuid @site_uids counter name "reach_refused" reject`:
 			match, verdict = reply && sk && sets.sites[p.uid], "reject"
 		case `meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept`:
@@ -724,7 +740,7 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 		case `meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept`:
 			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
 		case `ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
-			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
+			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reset"
 		case `meta l4proto { tcp, udp } th dport @owner_any accept`:
 			match, verdict = th && sets.ownerAny[p.dport], "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept`:
@@ -742,12 +758,20 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 				sets.reachSeen[[2]int{p.uid, p.dport}] = true
 			}
 			continue
+		case `meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset`:
+			match, verdict = isTCP && sk && sets.sites[p.uid], "reset"
 		case `meta skuid @site_uids counter name "reach_refused" reject`:
 			match, verdict = sk && sets.sites[p.uid], "reject"
 		default:
 			t.Fatalf("a rule the verdict walker does not know: %s", rule)
 		}
 		if match {
+			// A TCP reset is a refusal like any other; what it answers with
+			// is kept apart (fifth fix round, M-2: reachResetCells).
+			if verdict == "reset" {
+				sets.refusedWith["reset"] = true
+				return "reject"
+			}
 			return verdict
 		}
 	}
@@ -954,6 +978,50 @@ func reachGuardCells() []reachCell {
 	}
 }
 
+// reachResetCells (fifth fix round, M-2): a TCP refusal of the closed list's
+// part and of the last part answers with a reset - a refused connect still
+// reads "refused", an established flow ends at once instead of hanging until
+// a time-out - and every other refusal with the general reject. want is the
+// verdict, with " reset" when the refusal was a TCP reset.
+func reachResetCells() []reachCell {
+	const lo = "127.0.0.1"
+	return []reachCell{
+		{"a new TCP connection to Redis (the closed list)", conn(reachSite, "tcp", lo, 6379), "reject reset"},
+		{"an established flow to the tools' local server (the closed list)", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, ct: "established", dir: "original"}, "reject reset"},
+		{"an untracked TCP packet to Redis (the closed list)", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, ct: "untracked"}, "reject reset"},
+		{"UDP to Memcached (the closed list)", conn(reachSite, "udp", lo, 11211), "reject"},
+		{"a new TCP connection to a port nobody allowed (the last part)", conn(reachSite, "tcp", lo, 9999), "reject reset"},
+		{"an established flow to another site's port (the last part)", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 21000, daddr: lo, ct: "established", dir: "original"}, "reject reset"},
+		{"a squatter's TCP answer in the reply direction (the last part)", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 9999, dport: 51000, daddr: lo, ct: "established", dir: "reply"}, "reject reset"},
+		{"a squatter's UDP answer in the reply direction", reachPacket{socket: true, uid: reachSite, proto: "udp", sport: 21000, dport: 51000, daddr: lo, ct: "established", dir: "reply"}, "reject"},
+		{"UDP to NTP here (the last part)", conn(reachSite, "udp", lo, 123), "reject"},
+		{"a ping here", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "new"}, "reject"},
+		{"the fifth mail connection (the sign-in cap)", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 587, daddr: lo, ct: "new", dir: "original", signIn: 4}, "reject reset"},
+		{"a client to MariaDB", conn(reachSite, "tcp", lo, 3306), "accept"},
+	}
+}
+
+// reachHow is a cell's verdict with " reset" when the refusal was a reset.
+func reachHow(t *testing.T, rules reachRules, sets reachSets, p reachPacket) string {
+	t.Helper()
+	sets.refusedWith = map[string]bool{}
+	got := reachVerdict(t, rules, sets, p)
+	if sets.refusedWith["reset"] {
+		got += " reset"
+	}
+	return got
+}
+
+// TestReachRefusalsResetTCP (fifth fix round, M-2).
+func TestReachRefusalsResetTCP(t *testing.T) {
+	rules, sets := reachModel(t)
+	for _, c := range reachResetCells() {
+		if got := reachHow(t, rules, sets, c.p); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 // TestReachSeenSets: a refused pair and a dropped handshake are remembered
 // with the account (review L-B2 a); an accepted packet is not.
 func TestReachSeenSets(t *testing.T) {
@@ -1008,6 +1076,12 @@ func TestReachEveryRuleIsPinned(t *testing.T) {
 				if reachFlowOutcome(t, rules, sets, f, view) != f.want[view] {
 					n++
 				}
+			}
+		}
+		for _, c := range reachResetCells() {
+			_, sets := reachModel(t)
+			if reachHow(t, rules, sets, c.p) != c.want {
+				n++
 			}
 		}
 		return n

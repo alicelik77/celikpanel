@@ -114,6 +114,7 @@ table inet celikpanel_reach {
 		fib daddr type != { local, anycast } accept
 		meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept
 		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		meta l4proto tcp tcp dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject with tcp reset
 		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
 		ct state related accept
 		meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept
@@ -125,8 +126,10 @@ table inet celikpanel_reach {
 		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 meta skuid . tcp sport @own_ports accept
 		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 meta skuid . tcp sport @owner_listen accept
 		ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }
+		ct direction reply meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset
 		ct direction reply meta skuid @site_uids counter name "reach_refused" reject
 		meta l4proto { tcp, udp } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset
 		meta skuid @site_uids counter name "reach_refused" reject
 	}
 	chain synack_guard {

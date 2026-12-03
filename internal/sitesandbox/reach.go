@@ -498,12 +498,19 @@ func ReachClosedStateless(in ReachInput) []int {
 // program is refused.
 func ReachOutputRules(closed []int, localStart int) []string {
 	toClient := ` dport >= ` + strconv.Itoa(localStart)
+	// Fifth fix round (M-2): a TCP refusal answers with a reset, as the
+	// sign-in cap does - a refused connect still reads "refused", and an
+	// established flow (one opened while the table was gone) ends at once
+	// instead of hanging until the client sends or a time-out; the general
+	// reject refuses the rest.
+	refused := ` counter name "` + ReachRefusedCounter + `" reject`
 	closedRules := []string{}
 	if len(closed) > 0 {
 		ports := `meta l4proto { tcp, udp } th dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet
 		closedRules = []string{
 			ports + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
-			ports + ` counter name "` + ReachRefusedCounter + `" reject`,
+			`meta l4proto tcp tcp dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet + refused + ` with tcp reset`,
+			ports + refused,
 		}
 	}
 	rules := []string{
@@ -581,10 +588,13 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		// never keeps the refusal from happening): an answer in the reply
 		// direction by the port it answered on (guard_seen), anything else by
 		// the port it tried (reach_seen).
+		// TCP answered with a reset (M-2), the rest refused.
 		`ct direction reply meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachGuardSeenSet+` { meta skuid . th sport }`,
-		`ct direction reply meta skuid @`+ReachSiteSet+` counter name "`+ReachRefusedCounter+`" reject`,
+		`ct direction reply meta l4proto tcp meta skuid @`+ReachSiteSet+refused+` with tcp reset`,
+		`ct direction reply meta skuid @`+ReachSiteSet+refused,
 		`meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachSeenSet+` { meta skuid . th dport }`,
-		`meta skuid @`+ReachSiteSet+` counter name "`+ReachRefusedCounter+`" reject`,
+		`meta l4proto tcp meta skuid @`+ReachSiteSet+refused+` with tcp reset`,
+		`meta skuid @`+ReachSiteSet+refused,
 	)
 }
 
