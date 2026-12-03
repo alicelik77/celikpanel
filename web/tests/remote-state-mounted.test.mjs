@@ -2952,6 +2952,20 @@ test('Problems now (R4a fifth fix round, S-5): a site refused while the list was
   }
 });
 
+test('Problems now (R4a fifth fix round, S-2): the local port range line is shown with its numbers and no press; a line of another shape is left out', async () => {
+  const low = { key: 'reach_local_range_low', kind: 'reach_local_range_low', severity: 'warning', actor: 'server_owner', subject: '11211, 11332, 11333, 11334', value: 10000, ports: [11211, 11332, 11333, 11334], name: '11334', action: { kind: 'none' } };
+  for (const [problems, shown] of [[[low], true], [[{ ...low, ports: [] }], false], [[{ ...low, name: '11334; reboot' }], false], [[{ ...low, value: 0 }], false]]) {
+    serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems, unknown: [] }) });
+    try {
+      await mount(ProblemsNowList);
+      assert.equal(has('pnow.reach_local_range_low.title') && has('pnow.reach_local_range_low.body'), shown, JSON.stringify(problems[0]));
+      assert.equal(buttons('pnow.reach_local_range_low').length, 0, 'a line that only tells has no press');
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
 test('Problems now: unknown is never "no problem", and the quiet copy shows only problems', async () => {
   serve({ '/api/v1/metrics/problems': json({ checked_at: '', problems: [], unknown: [{ source: 'mail_queue', reason: 'checking' }] }) });
   try {

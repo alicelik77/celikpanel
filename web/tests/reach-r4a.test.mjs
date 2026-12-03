@@ -24,7 +24,7 @@ const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, 
 const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens };
 // Lines that only tell: no press. (A site listening on ports not its own has its Open the site when
 // the panel knows the site, so it has words for a press and may also come without one.)
-const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start', 'reach_seen_full'];
+const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'];
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -153,7 +153,17 @@ test('per site and port, what the table refused: the way on per case in words, n
   assert.doesNotMatch(panel, /reachSeenOffer|Offer:/);
   assert.doesNotMatch(read('../../cmd/panel/monitoring_problems.go'), /json:"offer/);
   assert.match(panel, /const reachScanPorts = 10/);
-  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full'\]/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'\]/);
+  // Fifth fix round (S-2): the local range line carries only numbers of the product's list and the
+  // kernel's file, says CelikPanel does not change kernel settings, and is shown only with them.
+  for (const lang of [en, tr]) {
+    const body = lang['pnow.reach_local_range_low.body'];
+    assert.deepEqual(placeholders(body), ['list', 'other', 'value']);
+    assert.ok(body.includes(lang === en ? 'CelikPanel does not change kernel settings' : 'CelikPanel çekirdek ayarlarını değiştirmez'));
+    assert.ok(body.includes('net.ipv4.ip_local_port_range="32768 60999"') && body.includes(lang === en ? 'five and a half minutes' : 'beş buçuk dakika'));
+  }
+  assert.match(screen, /p\.kind !== 'reach_local_range_low' \|\| \(isPort\(p\.value\) && isPorts\(p\.ports\)/);
+  assert.match(read('../../cmd/panel/site_reach.go'), /Name: strconv\.Itoa\(sitesandbox\.ReachHighestFixedClosed\(\)\)/);
   // Second boundary review S-5, S-6: a site's wide listening comes with its count and ports, a lowered
   // start with the setting's value below 1024; anything else is not shown.
   assert.match(screen, /p\.kind !== 'reach_wide_listen' \|\| \(p\.value > 0 && isPorts\(p\.ports\)\)/);

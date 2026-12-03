@@ -2191,6 +2191,11 @@ func readReachPerSite(state *transport.ReachState, model reachModel, facts reach
 // (its record's ports, or the owner's owner_listen entries for it).
 func readReachHostLines(state *transport.ReachState, model reachModel, facts reachFacts) {
 	state.UnprivilegedStart, state.UnprivilegedKnown = facts.UnprivilegedStart, facts.UnprivilegedKnown
+	// Fifth fix round (S-2): the first port of the local port range, as the
+	// kernel's file says (the panel compares it with the fixed closed list).
+	if facts.LocalPortKnown {
+		state.LocalPortStart, state.LocalPortKnown = facts.LocalPortStart, true
+	}
 	listen := []sitesandbox.ReachPair{}
 	if out, err := reachNFT("", "list", "set", "inet", sitesandbox.ReachTable, sitesandbox.ReachOwnerListenSet); err == nil {
 		listen = sitesandbox.ParseReachPairs(string(out))

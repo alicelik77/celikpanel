@@ -1608,6 +1608,26 @@ func TestReachLocalPortRange(t *testing.T) {
 	}
 }
 
+// TestReachStateCarriesTheLocalRange (fifth fix round, S-2): the read gives
+// the panel the first port of the local port range as the kernel's file says
+// it, and nothing when it could not be read.
+func TestReachStateCarriesTheLocalRange(t *testing.T) {
+	newReachHost(t)
+	syncReach(reachRecords())
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, LocalPortStart: 1024, LocalPortKnown: true}
+	}
+	if state := readReachState(); !state.LocalPortKnown || state.LocalPortStart != 1024 {
+		t.Fatalf("%+v", state)
+	}
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true}
+	}
+	if state := readReachState(); state.LocalPortKnown || state.LocalPortStart != 0 {
+		t.Fatalf("%+v", state)
+	}
+}
+
 // TestReachSeenPerSite (review L-B2 (b)): the read names, per site account,
 // the ports its code was refused here and the answers of its program that
 // were dropped, in the last 24 hours; what the site may use now (its own

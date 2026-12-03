@@ -469,6 +469,34 @@ func ReachClosedStateless(in ReachInput) []int {
 	return out
 }
 
+// ReachFixedClosedInRange (fifth fix round, S-2) are the ports of the fixed
+// closed list (ReachClosedPorts, never the panel's chosen port) at or above
+// start, the first port of the local port range: they leave the stateless
+// part (ReachClosedStateless), so they are closed to websites in ordinary
+// states only. Empty with the kernel's default range.
+func ReachFixedClosedInRange(start int) []int {
+	out := []int{}
+	for _, p := range sortedPorts(append([]int{}, ReachClosedPorts...)) {
+		if p >= start {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ReachHighestFixedClosed is the highest port of the fixed closed list: a
+// local port range that starts above it keeps every one of them in the
+// stateless part.
+func ReachHighestFixedClosed() int {
+	highest := 0
+	for _, p := range ReachClosedPorts {
+		if p > highest {
+			highest = p
+		}
+	}
+	return highest
+}
+
 // ReachOutputRules are the rules of the table's output chain, in order. The
 // order decides (the verdict model in the tests walks exactly these lines).
 // A packet without a socket (meta skuid matches nothing) passes every rule

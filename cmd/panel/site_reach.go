@@ -712,6 +712,21 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 			Value: float64(state.UnprivilegedStart), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
 		})
 	}
+	// Fifth fix round (S-2): the local port range starts at or below a port
+	// of the fixed closed list (never the panel's chosen port), so those
+	// ports are closed to websites in ordinary states only while the table is
+	// loaded. Value: the range's first port (the kernel's file); Ports: those
+	// fixed closed ports; Name: the highest fixed closed port. Nothing to
+	// press: it leaves when the owner's setting starts above that port.
+	if state.LocalPortKnown && (state.State == transport.ReachInPlace || state.State == transport.ReachOffLoaded) {
+		if low := sitesandbox.ReachFixedClosedInRange(state.LocalPortStart); state.LocalPortStart > 0 && len(low) > 0 {
+			problems = append(problems, monitoringProblem{
+				Key: "reach_local_range_low", Kind: "reach_local_range_low", Severity: "warning", Actor: "server_owner",
+				Subject: reachPorts(low), Value: float64(state.LocalPortStart), Ports: low, Name: strconv.Itoa(sitesandbox.ReachHighestFixedClosed()),
+				ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+			})
+		}
+	}
 	// S-5: a site account listening on ports that are not its own (the
 	// allocators never hand out a port somebody holds); the site's page has
 	// the presses that stop its programs or suspend it.

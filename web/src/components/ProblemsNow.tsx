@@ -124,7 +124,8 @@ export type ProblemKind =
     | 'reach_wide_listen'
     | 'reach_low_port_start'
     | 'reach_ports_unproven'
-    | 'reach_seen_full';
+    | 'reach_seen_full'
+    | 'reach_local_range_low';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -217,8 +218,9 @@ const KINDS: readonly ProblemKind[] = [
     'reach_web_account', 'reach_wide_listen', 'reach_low_port_start',
     // Third fix round (N-S2): a site limited without its programs' ports (the second kind of "entry failed").
     'reach_ports_unproven',
-    // Fifth fix round (S-5): the list of refused attempts nearly full.
-    'reach_seen_full',
+    // Fifth fix round (S-5): the list of refused attempts nearly full; (S-2) the local port range
+    // starting at or below a fixed closed port.
+    'reach_seen_full', 'reach_local_range_low',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -229,7 +231,7 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 // Why a program start was refused (reach_start_refused); another reason has no words here.
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
-const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full'];
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'];
 // What a refused port is (the agent names it from the panel's records, never the site; second boundary
 // review, B-1). No line carries anything to copy (fourth fix round, N3).
 // 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
@@ -444,6 +446,7 @@ export function decodeProblems(raw: unknown): ProblemsReport {
                     // Fifth fix round (S-5): refused while the list was full - no port.
                     || (p.value > 0 && p.reason === 'unlisted' && p.way === 'refused' && !p.port))
                 && (p.kind !== 'reach_seen_full' || (Number.isInteger(p.value) && p.value > 0 && /^[0-9]{1,6}$/.test(p.name ?? '') && !!p.subject))
+                && (p.kind !== 'reach_local_range_low' || (isPort(p.value) && isPorts(p.ports) && (p.ports ?? []).length > 0 && isPort(Number(p.name)) && /^[0-9]+$/.test(p.name ?? '')))
                 && (p.kind !== 'reach_seen_scan' || (p.value > 0 && isPorts(p.ports)))
                 && (p.kind !== 'reach_wide_listen' || (p.value > 0 && isPorts(p.ports)))
                 && (p.kind !== 'reach_low_port_start' || (Number.isInteger(p.value) && p.value >= 0 && p.value < 1024))

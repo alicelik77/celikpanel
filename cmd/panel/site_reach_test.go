@@ -153,6 +153,16 @@ func TestReachProblems(t *testing.T) {
 			{Account: "gone_test", UID: 1099, Count: 1, Ports: []int{9300}},
 			{Account: "idle_test", UID: 1100},
 		}}, []string{"reach_wide_listen", "reach_wide_listen"}},
+		// Fifth fix round (S-2): a local port range that starts at or below a
+		// port of the fixed closed list, while a table is loaded; the
+		// kernel's default, a start above the highest fixed closed port, an
+		// unread setting or no table loaded is none.
+		{transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 1024}, []string{"reach_local_range_low"}},
+		{transport.ReachState{State: transport.ReachOffLoaded, OffReason: transport.ReachOffDisabled, LocalPortKnown: true, LocalPortStart: 11334}, []string{"reach_off_loaded", "reach_local_range_low"}},
+		{transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 11335}, nil},
+		{transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 32768}, nil},
+		{transport.ReachState{State: transport.ReachInPlace, LocalPortStart: 1024}, nil},
+		{transport.ReachState{State: transport.ReachMissing, LocalPortKnown: true, LocalPortStart: 1024}, []string{"reach_missing"}},
 	}
 	actors := map[string]string{
 		"reach_syncookies_always": "server_owner", "reach_low_port_start": "server_owner", "reach_wide_listen": "administrator",
@@ -160,7 +170,7 @@ func TestReachProblems(t *testing.T) {
 		"reach_turned_off": "server_owner", "reach_off_loaded": "server_owner", "reach_file_changed": "server_owner",
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
 		"reach_entry_failed": "administrator", "reach_start_refused": "administrator", "reach_owner_entry_unused": "server_owner",
-		"reach_ports_unproven": "administrator",
+		"reach_ports_unproven": "administrator", "reach_local_range_low": "server_owner",
 	}
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
 	for _, c := range cases {
@@ -204,6 +214,16 @@ func TestReachProblems(t *testing.T) {
 				if problem.Action.Kind != "none" || problem.Value != float64(state.UnprivilegedStart) {
 					t.Fatalf("%+v", problem)
 				}
+			case "reach_local_range_low":
+				// Only numbers of the product's list and the kernel's file.
+				want := sitesandbox.ReachFixedClosedInRange(state.LocalPortStart)
+				if problem.Action.Kind != "none" || problem.Value != float64(state.LocalPortStart) || fmt.Sprint(problem.Ports) != fmt.Sprint(want) ||
+					problem.Subject != reachPorts(want) || problem.Name != "11334" {
+					t.Fatalf("%+v", problem)
+				}
+				if state.LocalPortStart == 11334 && fmt.Sprint(problem.Ports) != "[11334]" {
+					t.Fatalf("%+v", problem)
+				}
 			case "reach_wide_listen":
 				// A site the records name opens its page; another account
 				// only tells, with its count and first ports.
@@ -233,6 +253,24 @@ func TestReachProblems(t *testing.T) {
 					t.Fatalf("%s has no Try again", problem.Kind)
 				}
 			}
+		}
+	}
+	// S-2: the panel's own chosen port inside the range is not the line's
+	// (the documents say it); the alert's words carry the line's numbers and
+	// say CelikPanel does not change kernel settings.
+	t.Setenv("CELIKPANEL_LISTEN", ":45000")
+	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 40000}, false, nil); len(got) != 0 {
+		t.Fatalf("the panel's chosen port: %+v", got)
+	}
+	en, tr := alertLine(pendingAlertMail{kind: "reach_local_range_low", subject: "11211, 11332, 11333, 11334", name: "11334", value: 10000})
+	for _, words := range []string{"start at 10000", "ports 11211, 11332, 11333, 11334", "above 11334", "CelikPanel does not change kernel settings", "five and a half minutes"} {
+		if !strings.Contains(en, words) {
+			t.Fatalf("en lacks %q: %s", words, en)
+		}
+	}
+	for _, words := range []string{"10000 numaralı", "11211, 11332, 11333, 11334 portlarındaki", "11334 numaralı portun üstünden", "CelikPanel çekirdek ayarlarını değiştirmez", "beş buçuk dakika"} {
+		if !strings.Contains(tr, words) {
+			t.Fatalf("tr lacks %q: %s", words, tr)
 		}
 	}
 	if reachProblems(nil, false, nil) != nil {

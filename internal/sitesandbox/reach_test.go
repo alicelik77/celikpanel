@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -1108,6 +1109,37 @@ func reachSeenUIDsWrong(t *testing.T, rules reachRules) int {
 		}
 	}
 	return n
+}
+
+// TestReachFixedClosedInRange (fifth fix round, S-2): the ports the line
+// reach_local_range_low names are exactly the fixed closed ports that leave
+// the stateless part at that range's start - never the panel's chosen port.
+func TestReachFixedClosedInRange(t *testing.T) {
+	if got := ReachFixedClosedInRange(ReachDefaultLocalPortStart); len(got) != 0 {
+		t.Fatalf("the kernel's default range: %v", got)
+	}
+	if ReachHighestFixedClosed() != 11334 || len(ReachFixedClosedInRange(ReachHighestFixedClosed()+1)) != 0 || fmt.Sprint(ReachFixedClosedInRange(ReachHighestFixedClosed())) != "[11334]" {
+		t.Fatalf("highest %d", ReachHighestFixedClosed())
+	}
+	for _, start := range []int{1024, 2084, 8000, 11334, 11335, 32768} {
+		in := reachFixture()
+		in.PanelPorts, in.LocalPortStart, in.LocalPortKnown = []int{40000}, start, true
+		stateless := map[int]bool{}
+		for _, p := range ReachClosedStateless(in) {
+			stateless[p] = true
+		}
+		got := ReachFixedClosedInRange(start)
+		left := []int{}
+		for _, p := range ReachClosedPorts {
+			if !stateless[p] {
+				left = append(left, p)
+			}
+		}
+		sort.Ints(left)
+		if fmt.Sprint(got) != fmt.Sprint(left) {
+			t.Fatalf("start %d: line %v, out of the stateless part %v", start, got, left)
+		}
+	}
 }
 
 // TestReachSeenUIDs (fifth fix round, S-5).

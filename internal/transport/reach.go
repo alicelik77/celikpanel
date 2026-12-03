@@ -259,6 +259,10 @@ type ReachState struct {
 	// now, when UnprivilegedKnown.
 	UnprivilegedStart int  `json:"unprivileged_start"`
 	UnprivilegedKnown bool `json:"unprivileged_known,omitempty"`
+	// LocalPortStart (fifth fix round, S-2): the first port of
+	// net.ipv4.ip_local_port_range as read now, when LocalPortKnown.
+	LocalPortStart int  `json:"local_port_start,omitempty"`
+	LocalPortKnown bool `json:"local_port_known,omitempty"`
 	// Wide (S-5): per site account, the TCP ports it listens on now that are
 	// not its own (nor the owner's owner_listen entries for it).
 	Wide      []ReachWide `json:"wide,omitempty"`
