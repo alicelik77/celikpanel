@@ -992,12 +992,14 @@ func reachLoadOwner() string {
 }
 
 // reachEnsureOwnerFile creates the owner's file once; an existing one (any
-// content) is never touched.
+// content, any mode) is never touched. Round 5c (M-b): it is created
+// readable by root alone, so a customer cannot read which accounts hold
+// entries.
 func reachEnsureOwnerFile() error {
 	if err := os.MkdirAll(reachOwnerDir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(reachOwnerFilePath(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := os.OpenFile(reachOwnerFilePath(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}
@@ -2069,7 +2071,14 @@ func reachClosedRecords(model *reachModel, previous reachModel, panelPorts []int
 		if len(closed) == 0 {
 			continue
 		}
-		log.Printf("site reach: %s: its record names port %d, which is closed to every site (the panel's port); it gets no entry for it", s.Account, closed[0])
+		// Round 5c (M-g): "(the panel's port)" only for a panel port.
+		what := ""
+		for _, p := range panelPorts {
+			if p == closed[0] {
+				what = " (the panel's port)"
+			}
+		}
+		log.Printf("site reach: %s: its record names port %d, which is closed to every site%s; it gets no entry for it", s.Account, closed[0], what)
 		if note := model.refusedOf(s.Account); note != nil && note.Records {
 			continue
 		}
@@ -2316,7 +2325,9 @@ func readReachOwnerEntries(state *transport.ReachState, model reachModel) {
 // the last 24 hours (review L-B2 (b)): the destination ports in reach_seen
 // and the dropped answers' source ports in guard_seen, per account of a
 // site. A pair the site may use now - its own port, an owner_allow or
-// owner_any entry (refused), an owner_listen entry (dropped) - is left out,
+// owner_any entry (refused; round 5c, S-A2: never a closed port for
+// owner_any, never a never-openable one for owner_allow, as in the chain),
+// an owner_listen entry (dropped) - is left out,
 // and so is a dropped answer's port at or above the local port range's
 // start that the account does not listen on now (fourth fix round; M-4 of
 // the fifth): the line leaves when the owner allows it, when the
@@ -2365,12 +2376,16 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 	for _, pair := range seenPairs {
 		uid, port := pair.UID, pair.From
 		inDetail[uid] = true
-		if names[uid] == "" || own[[2]int{uid, port}] || within(allow, uid, port) {
+		// Round 5c (S-A2): with the chain's own predicates - an exact entry
+		// does not hide a refusal on a port nothing in the owner's file opens
+		// (sitesandbox.ReachNeverOpenable), and owner_any hides none on a
+		// closed port (sitesandbox.ReachClosed): the table refused those.
+		if names[uid] == "" || own[[2]int{uid, port}] || (within(allow, uid, port) && !sitesandbox.ReachNeverOpenable(port, facts.PanelPorts...)) {
 			continue
 		}
 		open := false
 		for _, r := range anyPorts {
-			open = open || (port >= r[0] && port <= r[1])
+			open = open || (port >= r[0] && port <= r[1] && !sitesandbox.ReachClosed(port, facts.PanelPorts...))
 		}
 		if !open {
 			seen(uid).Refused = append(seen(uid).Refused, port)

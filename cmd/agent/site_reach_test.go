@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -1700,7 +1702,9 @@ func TestReachSeenPerSite(t *testing.T) {
 	state := readReachState()
 	want := []transport.ReachSeen{
 		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 8443, 9300, 9400, 9500, 9600, 9700, 21000}, Dropped: []int{9100}},
-		{Account: "app_test", UID: 1013, Dropped: []int{3001, 4000, 8891}},
+		// Round 5c (S-A2): owner_any's 11000-11300 does not hide 11211 - the
+		// table refused it (owner_any opens no closed port).
+		{Account: "app_test", UID: 1013, Refused: []int{11211}, Dropped: []int{3001, 4000, 8891}},
 	}
 	if len(state.Seen) != len(want) {
 		t.Fatalf("%+v", state.Seen)
@@ -1722,7 +1726,7 @@ func TestReachSeenPerSite(t *testing.T) {
 	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:8443:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test dropped:9100:nothing:" {
 		t.Fatalf("shop_test: %s", got)
 	}
-	if got := kinds(state.Seen[1]); got != "dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {
+	if got := kinds(state.Seen[1]); got != "refused:11211:closed: dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {
 		t.Fatalf("app_test: %s", got)
 	}
 	for _, call := range h.calls[calls:] {
@@ -1741,6 +1745,85 @@ func TestReachSeenPerSite(t *testing.T) {
 	}
 	if state := readReachState(); len(state.Seen) != 2 || len(state.Seen[0].Dropped) != 0 {
 		t.Fatalf("a lowered range: %+v", state.Seen)
+	}
+}
+
+// TestReachSeenClosedNotHiddenByOwnerEntries (round 5c, S-A2): a refused
+// attempt on a closed port is shown even where an owner_any port or range
+// covers it (the table refuses it: owner_any opens no closed port), and even
+// where the site's account has an exact entry for it when the port is one
+// nothing in the owner's file opens (its refusal is real). An exact entry for
+// an openable closed port (Redis) or for a port that is not closed, and an
+// owner_any range over a port that is not closed, still hide what was refused
+// before the entry. The panel's configured port is closed like the list.
+func TestReachSeenClosedNotHiddenByOwnerEntries(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, PanelPorts: []int{40000}}
+	}
+	set := func(name, elements string) {
+		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\telements = { " + elements + " }\n\t}\n}\n"
+	}
+	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 1h, 1012 . 8306 timeout 1d expires 1h, 1012 . 40000 timeout 1d expires 1h, 1012 . 9250 timeout 1d expires 1h, "+
+		"1013 . 8891 timeout 1d expires 1h, 1013 . 6379 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 1h, 1013 . 40000 timeout 1d expires 1h")
+	set(sitesandbox.ReachOwnerAllowSet, "1013 . 8891, 1013 . 6379, 1013 . 9200, 1013 . 40000")
+	h.lists[sitesandbox.ReachOwnerAnySet] = "table inet celikpanel_reach {\n\tset owner_any {\n\t\ttype inet_service\n\t\tflags interval\n\t\telements = { 6000-9999, 30000-50000 }\n\t}\n}\n"
+	got := []string{}
+	for _, s := range readReachState().Seen {
+		got = append(got, fmt.Sprintf("%s:%v", s.Account, s.Refused))
+	}
+	if strings.Join(got, " ") != "shop_test:[6379 8306 40000] app_test:[8891 40000]" {
+		t.Fatalf("seen: %v", got)
+	}
+}
+
+// TestReachOwnerFileCreatedPrivate (round 5c, M-b): the owner's file is
+// created readable by root alone (it names the accounts that hold entries);
+// an existing file's mode is the owner's and is never changed.
+func TestReachOwnerFileCreatedPrivate(t *testing.T) {
+	newReachHost(t)
+	syncReach(reachRecords())
+	info, err := os.Stat(reachOwnerFilePath())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the owner's file at its creation: %v %v", info, err)
+	}
+	if err := os.Chmod(reachOwnerFilePath(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	syncReach(reachRecords())
+	if info, err := os.Stat(reachOwnerFilePath()); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("the owner's own mode was changed: %v %v", info, err)
+	}
+}
+
+// TestReachClosedRecordsJournalNamesThePanelOnly (round 5c, M-g): the
+// journal line about a record that names a closed port says "(the panel's
+// port)" only when it is one of the panel's ports.
+func TestReachClosedRecordsJournalNamesThePanelOnly(t *testing.T) {
+	var buffer bytes.Buffer
+	previous, flags := log.Writer(), log.Flags()
+	log.SetOutput(&buffer)
+	log.SetFlags(0)
+	closedPorts := sitesandbox.ReachClosedPorts
+	t.Cleanup(func() {
+		log.SetOutput(previous)
+		log.SetFlags(flags)
+		sitesandbox.ReachClosedPorts = closedPorts
+	})
+	model := reachModel{Sites: []reachModelSite{{Account: "app_test", UID: 1013, Ports: []int{25000}}}}
+	reachClosedRecords(&model, reachModel{}, []int{25000})
+	if line := buffer.String(); !strings.Contains(line, "port 25000, which is closed to every site (the panel's port)") {
+		t.Fatalf("the panel's port: %q", line)
+	}
+	// A fixed closed port inside the programs' range (none today; the list
+	// may gain one): no word about the panel.
+	buffer.Reset()
+	sitesandbox.ReachClosedPorts = append(append([]int{}, closedPorts...), 26000)
+	model = reachModel{Sites: []reachModelSite{{Account: "app_test", UID: 1013, Ports: []int{26000}}}}
+	reachClosedRecords(&model, reachModel{}, []int{25000})
+	if line := buffer.String(); !strings.Contains(line, "port 26000, which is closed to every site;") || strings.Contains(line, "panel") {
+		t.Fatalf("a fixed closed port: %q", line)
 	}
 }
 
