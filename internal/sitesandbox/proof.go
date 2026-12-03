@@ -62,6 +62,8 @@ func ShowProperties() []string {
 		"UMask", "MemoryMax", "MemorySwapMax", "TasksMax", "IPAddressDeny", "SocketBindDeny",
 		"ExecStartPre", "ExecStartPost", "ExecStopPost", "RuntimeDirectory", "LogRateLimitBurst",
 		"BindPaths", "BindReadOnlyPaths", "EnvironmentFiles", "Requires", "After",
+		// R3a third fix round (S1): a site's own PHP service's start limit.
+		"StartLimitIntervalUSec", "StartLimitBurst",
 	}
 }
 
@@ -144,6 +146,10 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		} else {
 			e["ExecStopPost"] = Expectation{Value: unpublish, Contains: true}
 		}
+		// R3a third fix round (S1): ten starts in ten minutes. systemctl show
+		// prints the interval as a time span (600 s is "10min").
+		e["StartLimitIntervalUSec"] = Expectation{Value: strconv.Itoa(PHPStartLimitIntervalSec/60) + "min"}
+		e["StartLimitBurst"] = Expectation{Value: strconv.Itoa(PHPStartLimitBurst)}
 	}
 	e["BindPaths"] = Expectation{Value: BindSource(p.Unit) + ":" + p.AppDir, Contains: true}
 	if p.RuntimeDir != "" {

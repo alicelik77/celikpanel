@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -91,12 +92,54 @@ func reloadPerSitePHPServiceForEvent(name string) string {
 		return ""
 	}
 	why := fmt.Sprintf("systemctl reload %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+	resetPerSitePHPStartCount(unit)
 	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
 		why += fmt.Sprintf("; systemctl restart %s: %v: %s; it is not running now (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), name)
 	} else {
 		why += "; it was restarted instead and runs with the new settings"
 	}
 	return why
+}
+
+// resetPerSitePHPStartCount clears a site's own PHP service's failed state and
+// start count just before one of CelikPanel's own restarts of it (R3a third
+// fix round, S1). A restart is a start for the unit's start limit (ten in ten
+// minutes); the product's own restarts must not use up the limit that stops a
+// service whose own start keeps failing, nor meet one that the owner's or the
+// packages' restarts of the shared service used up. The limit itself stays.
+// Its failure is not the restart's: the restart that follows says what is
+// true.
+func resetPerSitePHPStartCount(unit string) {
+	_, _ = appUnitSystemctl(systemctlArgs("reset-failed", unit)...)
+}
+
+// sharedPHPFPMUnit is a version's shared PHP-FPM service (php8.4-fpm).
+var sharedPHPFPMUnit = regexp.MustCompile(`^php([0-9]+\.[0-9]+)-fpm$`)
+
+// perSitePHPUnversionedVersion is the installed version where one
+// unversioned PHP-FPM service (php-fpm) is installed (a seam).
+var perSitePHPUnversionedVersion = phpBinaryVersion
+
+// beforeSharedPHPRestart runs before CelikPanel restarts a version's shared
+// PHP-FPM service `name` (R3a third fix round, S1): that restart restarts
+// every site's own service of the version (PartOf=), so each of them has its
+// start count cleared first. Any other action or service: nothing.
+func beforeSharedPHPRestart(name, action string) {
+	if action != "restart" {
+		return
+	}
+	version := ""
+	if m := sharedPHPFPMUnit.FindStringSubmatch(name); m != nil {
+		version = m[1]
+	} else if name == "php-fpm" {
+		version = perSitePHPUnversionedVersion()
+	}
+	if version == "" {
+		return
+	}
+	for _, site := range perSitePHPVersionUnits(version) {
+		resetPerSitePHPStartCount(site + ".service")
+	}
 }
 
 // afterPHPServerChange is the step after a change of PHP `version`'s server

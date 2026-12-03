@@ -152,7 +152,9 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	// not start it. Never Requires= or BindsTo=: a shared service that fails
 	// must not stop the site.
 	fmt.Fprintf(&b, "PartOf=%s\n", PerSitePHPSharedUnit(s.Version))
-	for _, line := range append(sitesandbox.UnitDirectives(), unitLines...) {
+	// R3a third fix round (S1): its own start limit, ten starts in ten
+	// minutes; the shared service's restarts count against it.
+	for _, line := range append(sitesandbox.PHPUnitDirectives(), unitLines...) {
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("\n[Service]\nType=notify\n")

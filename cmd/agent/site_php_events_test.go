@@ -50,7 +50,9 @@ func TestAServerPHPChangeReloadsTheVersionsOwnServicesOneByOne(t *testing.T) {
 		return nil, nil
 	}
 	failed := reloadPerSitePHPServicesOfVersion("8.4")
-	want := []string{"reload celikphp-11.service", "reload celikphp-12.service", "reload celikphp-14.service", "restart celikphp-12.service", "restart celikphp-14.service"}
+	// R3a third fix round (S1): each restart has the start count cleared first.
+	want := []string{"reload celikphp-11.service", "reload celikphp-12.service", "reload celikphp-14.service",
+		"reset-failed celikphp-12.service", "reset-failed celikphp-14.service", "restart celikphp-12.service", "restart celikphp-14.service"}
 	sort.Strings(calls)
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("systemctl %q\nwant %q", calls, want)
@@ -380,7 +382,7 @@ func TestTheEmergencysMoveRunsASitesOwnServiceOnlyAsItRanBefore(t *testing.T) {
 	if result, err := applyPerSitePHPPool(back); err != nil || !perSitePHPApplied(result.Outcome) {
 		t.Fatalf("move back: %+v %v", result, err)
 	}
-	if want := []string{"enable celikphp-12.service", "daemon-reload", "restart celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
+	if want := []string{"enable celikphp-12.service", "daemon-reload", "reset-failed celikphp-12.service", "restart celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("systemctl %q, want %q", h.calls, want)
 	}
 	if !containsString(h.order, "prove") || !containsString(h.order, "ping /run/celikphp/12/php.sock "+services.PerSitePHPPingPath) {

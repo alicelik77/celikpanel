@@ -408,6 +408,7 @@ func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive
 	if !wasActive {
 		return nil
 	}
+	resetPerSitePHPStartCount(unit) // S1
 	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
 		return fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
 	}

@@ -91,7 +91,7 @@ var intendedWriters = map[string]string{
 	// R3a fix round (L-S2): writePerSitePHPService only calls this one now.
 	"cmd/agent/site_php_service.go:writePerSitePHPServiceKeeping": "writes, starts and proves a site's own PHP service (one recoverable operation; an owner's file kept only on Apply of the same version)",
 	"cmd/agent/site_php_service.go:perSitePHPUndo":                "takes back only what one writer operation wrote",
-	"cmd/agent/site_php_service.go:removePerSitePHPService": "a site deletion stops, disables and removes the site's own PHP service",
+	"cmd/agent/site_php_service.go:removePerSitePHPService":       "a site deletion stops, disables and removes the site's own PHP service",
 	// R3a part 4: every change of such a site touches that site's service
 	// alone (TestEveryChangeOfASiteWithItsOwnPHPReloadsOnlyThatService,
 	// TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure).
@@ -105,6 +105,10 @@ var intendedWriters = map[string]string{
 	// counts it (TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine).
 	"cmd/agent/site_php_service_events.go:reloadPerSitePHPServicesOfVersion": "reloads (restarts once on refusal) each running site's own service of a version after its server settings changed",
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "runs systemctl show only (a read; it starts, stops and writes nothing)",
+	// R3a third fix round (S1): before CelikPanel restarts a version's shared
+	// service, the version's sites' own services have their start count
+	// cleared, nothing else (TestTheProductsOwnRestartsClearTheStartCountFirst).
+	"cmd/agent/site_php_service_events.go:beforeSharedPHPRestart": "runs systemctl reset-failed on each site's own service of a version before CelikPanel restarts its shared service (starts, stops and writes nothing)",
 	// R3a fix round (L-B1, A-M7): the writer's precondition makes or repairs
 	// the configurations' folder root:root 0711 (TestTheConfigurationFolderIsPassableUnderTheAgentsUmask).
 	"cmd/agent/site_php_service.go:ensurePerSitePHPConfigDir": "makes the per-site configurations' folder root:root 0711, or repairs a root folder's mode (the writer's precondition)",
@@ -141,12 +145,12 @@ var perSiteReferences = map[string]string{
 	"internal/services/site_php_service.go:perSitePHPConfigBody": "renders the configuration's text (no write)",
 	"internal/services/site_php_service.go:perSitePHPConfigFile": "the configuration as a managed file (no write; the writer applies it)",
 	// R3a part 2: the Agent's writer and removal (intendedWriters) and their helpers.
-	"cmd/agent/site_php_service.go:<package>":               "the seam of the services' runtime folders",
-	"cmd/agent/site_php_service.go:perSitePHPUnitFile":      "the unit's file of a site number (path only)",
-	"cmd/agent/site_php_service.go:perSitePHPAnswers":       "pings the site's own socket (read)",
+	"cmd/agent/site_php_service.go:<package>":                     "the seam of the services' runtime folders",
+	"cmd/agent/site_php_service.go:perSitePHPUnitFile":            "the unit's file of a site number (path only)",
+	"cmd/agent/site_php_service.go:perSitePHPAnswers":             "pings the site's own socket (read)",
 	"cmd/agent/site_php_service.go:writePerSitePHPServiceKeeping": "the writer (intendedWriters); writePerSitePHPService calls it and names no form itself",
-	"cmd/agent/site_php_service.go:perSitePHPUndo":          "the writer's undo (intendedWriters)",
-	"cmd/agent/site_php_service.go:removePerSitePHPService": "the deletion's removal (intendedWriters)",
+	"cmd/agent/site_php_service.go:perSitePHPUndo":                "the writer's undo (intendedWriters)",
+	"cmd/agent/site_php_service.go:removePerSitePHPService":       "the deletion's removal (intendedWriters)",
 	// R3a part 3: a new PHP site's creation decides its form (a read) and
 	// gives its vhost its own socket; the writer above writes the service
 	// (TestANewPHPSiteGetsItsOwnPHPServiceBeforeItsVhostNamesIt).
@@ -179,6 +183,7 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/security_emergency.go:emergencyUnlockFrom":                    "takes an earlier release's lock of a per-site unit as locked (read)",
 	"cmd/agent/site_php_service_events.go:<package>":                         "the seam of a version's per-site units",
 	"cmd/agent/site_php_service_events.go:reloadPerSitePHPServicesOfVersion": "the reload after a server change (intendedWriters)",
+	"cmd/agent/site_php_service_events.go:beforeSharedPHPRestart":            "clears the start count of a version's per-site units before CelikPanel restarts the shared service (intendedWriters)",
 	"cmd/agent/site_php_service_state.go:perSitePHPServiceUnits":             "lists the per-site units' files (read)",
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "reads the per-site units' states (intendedWriters: systemctl show)",
 	"cmd/panel/security_emergency_run.go:emergencySiteOwnPHPBefore":          "reads the lock's before-image of a site's own service for the move",

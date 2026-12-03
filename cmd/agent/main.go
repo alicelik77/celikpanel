@@ -442,6 +442,7 @@ func (a *Agent) serviceActionContext(ctx context.Context, serviceName, action st
 	// that status is the named unit's job result, and on some platforms the
 	// named unit is a wrapper (service_action_verify.go, 10 Oct 2026).
 	// Yanıt gözlenendir; yalnız systemctl çıkış durumu değildir.
+	beforeSharedPHPRestart(name, action)
 	*reply = verifiedServiceAction(serviceActionRunner(ctx, systemctl), service.ID, name, action)
 	return nil
 }

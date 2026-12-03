@@ -314,6 +314,30 @@ func UnitDirectives() []string {
 	return []string{"StartLimitIntervalSec=300", "StartLimitBurst=5"}
 }
 
+// PHPStartLimitIntervalSec and PHPStartLimitBurst are a site's own PHP
+// service's start limit (R3a third fix round, S1): ten starts in ten minutes.
+// Every restart or start of the version's shared PHP-FPM service (the owner,
+// a package step, the panel's Restarts card) reaches the site's service
+// through PartOf= and WantedBy= and counts against its limit, so five in five
+// minutes could stop every site of a version. Ten shared restarts in ten
+// minutes do not happen in ordinary operation, and a service whose own start
+// keeps failing is still stopped by it (one refused at once, RestartSec=3
+// apart, after about half a minute). CelikPanel's own restarts clear the
+// count first (the Agent's resetPerSitePHPStartCount). The other kinds keep
+// UnitDirectives.
+const (
+	PHPStartLimitIntervalSec = 600
+	PHPStartLimitBurst       = 10
+)
+
+// PHPUnitDirectives are the [Unit] lines of a site's own PHP service.
+func PHPUnitDirectives() []string {
+	return []string{
+		"StartLimitIntervalSec=" + strconv.Itoa(PHPStartLimitIntervalSec),
+		"StartLimitBurst=" + strconv.Itoa(PHPStartLimitBurst),
+	}
+}
+
 // Permit refuses a profile the host cannot hold at its accepted level: a
 // unit accepted at "full" is not written on a host that assesses reduced.
 func Permit(p Profile, c Caps) error {

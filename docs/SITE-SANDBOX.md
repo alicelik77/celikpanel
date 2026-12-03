@@ -42,7 +42,7 @@ Python apps and uploaded programs. Node.js sites render theirs through
 | Processes | `ProtectProc=invisible`, so other users' processes are not visible. |
 | Network | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, so there are no raw or packet sockets. `IPAddressDeny` blocks link-local (169.254/16, fe80::/10) and the metadata addresses fd00:ec2::254 and 100.100.100.200. `SocketBindAllow=tcp:<own ports>` plus `SocketBindDeny=any` means the program can bind only its own loopback ports: no other port, no port 0, no UDP. |
 | Mail | The SMTP egress block (§3). |
-| Limits | `MemoryMax`, `MemorySwapMax=0`, `CPUQuota`, `TasksMax` and `LimitNOFILE` from the administrator's limits, plus `LimitCORE=0`. `LogRateLimitIntervalSec=30s`/`LogRateLimitBurst=1000`. `StartLimitIntervalSec=300`/`StartLimitBurst=5` in `[Unit]`. |
+| Limits | `MemoryMax`, `MemorySwapMax=0`, `CPUQuota`, `TasksMax` and `LimitNOFILE` from the administrator's limits, plus `LimitCORE=0`. `LogRateLimitIntervalSec=30s`/`LogRateLimitBurst=1000`. `StartLimitIntervalSec=300`/`StartLimitBurst=5` in `[Unit]` (a site's own PHP service: `600`/`10`, §10). |
 
 **Additions by kind:**
 
@@ -2020,6 +2020,22 @@ a stop).
 - *`PartOf=php<ver>-fpm.service`* (never `Requires=` or `BindsTo=`): a stop or restart of the
   shared service, by the owner or by a package upgrade, is carried to the sites' own services of
   that version that run. A stopped and disabled one is never started by the shared service.
+- *Its start limit* (third fix round, 3 December 2026): ten starts in ten minutes
+  (`StartLimitIntervalSec=600`, `StartLimitBurst=10` in `[Unit]`; every other kind keeps five
+  in five minutes). Each restart of the version's shared service counts as a start of every
+  site's own service of that version that runs, so five in five minutes could have stopped all
+  of a version's sites after five restarts of the shared service. A service whose own start
+  keeps failing is still stopped by it (one refused at once, after about half a minute). Before
+  each of CelikPanel's own restarts the failed state and start count are cleared first
+  (`systemctl reset-failed`; the limit itself stays): Apply, a version switch, the restart of
+  one whose reload a server change found refused, and the panel's restart of the shared service
+  (for every site's own service of that version). Restarts CelikPanel does not make (the
+  owner's, a package upgrade's) and the restart of the one unversioned PHP-FPM service after a
+  package step are not cleared: after more than ten in ten minutes the site's service stops, it
+  is a Problems now line, and Apply (or `systemctl reset-failed` and then `systemctl restart`)
+  starts it again. A unit written by an earlier build of this work (labs only) keeps five in
+  five minutes until Apply or a version switch writes CelikPanel's own text again; nothing shows
+  that before, and the sandbox proof of that Apply expects ten.
 - *An extension switched on or off, a server php.ini change:* the shared service is changed,
   checked and reloaded first, exactly as before (a failure puts it back and touches no site).
   Then the version's sites' own services that run are reloaded (USR2, graceful), at most eight

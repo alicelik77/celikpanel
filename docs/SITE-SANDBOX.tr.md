@@ -1846,6 +1846,23 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
 - *`PartOf=php<sürüm>-fpm.service`* (asla `Requires=` ya da `BindsTo=`): ortak hizmetin sahip ya da
   paket yükseltmesi tarafından durdurulması veya yeniden başlatılması o sürümün çalışan site
   hizmetlerine taşınır. Durmuş ve devre dışı bir hizmeti ortak hizmet asla başlatmaz.
+- *Başlatma sınırı* (üçüncü düzeltme turu, 3 Aralık 2026): on dakikada on başlatma
+  (`[Unit]` içinde `StartLimitIntervalSec=600`, `StartLimitBurst=10`; diğer bütün türler beş
+  dakikada beşte kalır). Ortak hizmetin her yeniden başlatılması, o sürümün çalışan her site
+  hizmeti için bir başlatma sayılır; beş dakikada beş, ortak hizmetin beş yeniden başlatılmasından
+  sonra bir sürümün bütün sitelerini durdurabilirdi. Kendi başlatması sürekli başarısız olan
+  hizmeti sınır yine durdurur (hemen reddedilen biri yaklaşık yarım dakika sonra). CelikPanel'in
+  kendi her yeniden başlatmasından önce başarısız durum ve başlatma sayısı temizlenir
+  (`systemctl reset-failed`; sınırın kendisi kalır): Uygula, sürüm değişikliği, bir sunucu
+  değişikliğinde yeniden yüklemeyi reddedenin yeniden başlatılması ve panelin ortak hizmeti
+  yeniden başlatması (o sürümün her site hizmeti için). CelikPanel'in yapmadığı yeniden
+  başlatmalar (sahibin, bir paket yükseltmesinin) ve sürümsüz tek PHP-FPM hizmetinin bir paket
+  adımından sonraki yeniden başlatılması temizlenmez: on dakikada ondan fazlasından sonra sitenin
+  hizmeti durur, "Şu anki sorunlar"da bir satırdır ve Uygula (ya da `systemctl reset-failed`,
+  sonra `systemctl restart`) onu yeniden başlatır. Bu çalışmanın önceki bir derlemesinin yazdığı
+  birim (yalnız laboratuvarlar) Uygula ya da sürüm değişikliği CelikPanel'in kendi metnini yeniden
+  yazana kadar beş dakikada beşte kalır; ondan önce hiçbir şey bunu göstermez ve o Uygula'nın
+  korumalı alan kanıtı onu bekler.
 - *Bir eklentinin açılıp kapanması, sunucunun php.ini değişikliği:* önce ortak hizmet tam eskisi gibi
   değiştirilir, denetlenir ve yeniden yüklenir (başarısızlık onu geri koyar ve hiçbir siteye
   dokunmaz). Sonra sürümün çalışan site hizmetleri, aynı anda en çok sekizi, yeniden yüklenir (USR2,

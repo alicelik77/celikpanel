@@ -173,7 +173,9 @@ func TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure(t *testing.T) {
 	if !unitNames("php-fpm8.4") {
 		t.Fatal("the failed switch did not put the previous version's unit back")
 	}
-	want := []string{"daemon-reload", "restart celikphp-12.service", "daemon-reload", "restart celikphp-12.service"}
+	// R3a third fix round (S1): each restart has the start count cleared first.
+	want := []string{"daemon-reload", "reset-failed celikphp-12.service", "restart celikphp-12.service",
+		"daemon-reload", "reset-failed celikphp-12.service", "restart celikphp-12.service"}
 	if !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("failed switch: systemctl %q, want %q", h.calls, want)
 	}
@@ -188,7 +190,7 @@ func TestAVersionSwitchOfASitesOwnPHPServiceIsPutBackOnFailure(t *testing.T) {
 	if !unitNames("php-fpm8.3") {
 		t.Fatal("the unit does not name the new version's program")
 	}
-	wantOrder := []string{"check php-fpm8.3", "systemctl daemon-reload", "systemctl restart celikphp-12.service", "prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping"}
+	wantOrder := []string{"check php-fpm8.3", "systemctl daemon-reload", "systemctl reset-failed celikphp-12.service", "systemctl restart celikphp-12.service", "prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping"}
 	if !reflect.DeepEqual(h.order, wantOrder) {
 		t.Fatalf("switch: order %q, want %q", h.order, wantOrder)
 	}

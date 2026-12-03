@@ -53,8 +53,8 @@ const perSiteFixtureUnit = `# The PHP service of site 12 (PHP 8.4), written by C
 Description=CelikPanel PHP 8.4 of site 12
 After=network.target
 PartOf=php8.4-fpm.service
-StartLimitIntervalSec=300
-StartLimitBurst=5
+StartLimitIntervalSec=600
+StartLimitBurst=10
 Requires=celikpanel-sitebind@celikphp-12.service
 After=celikpanel-sitebind@celikphp-12.service
 

@@ -405,6 +405,7 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// S3: a running service whose socket failed the check, and (N-B1) one
 		// whose changed configuration moves its socket, restarts once.
 		written.reloaded = written.config
+		resetPerSitePHPStartCount(unit) // S1
 		if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
 			return outcome, fail(PerSitePHPNotStarted, "systemctl restart "+unit+": "+strings.TrimSpace(string(out))+
 				" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
