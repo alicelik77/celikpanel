@@ -366,12 +366,45 @@ func ReachServerTCPPorts(databasePorts []int) []int {
 	return out
 }
 
+// ReachClosedStateless are the ports of the chain's first part (fourth fix
+// round, N1/N2): a site's packet to one of them is refused whatever its
+// state or direction. Taken from ReachClosedPorts, sorted.
+func ReachClosedStateless(in ReachInput) []int {
+	return sortedPorts(ReachClosedPorts)
+}
+
 // ReachOutputRules are the rules of the table's output chain, in order. The
 // order decides (the verdict model in the tests walks exactly these lines).
 // A packet without a socket (meta skuid matches nothing) passes every rule
 // that names the account; only the guard's last rule judges such a packet.
-func ReachOutputRules() []string {
-	return []string{
+//
+// Fourth fix round (N1, N2): the part for "a site's packet toward this
+// server" judges a packet by WHERE IT GOES, never by who conntrack thinks
+// began the flow (with nf_conntrack_tcp_loose at 1, a flow whose entry was
+// lost is picked up from whichever side sends next, so a healthy client's
+// packets can be "reply"). In this order:
+//  1. the closed list, whatever the state or direction (closed: the ports of
+//     ReachClosedStateless; no healthy packet of a site goes to one of them:
+//     clients use ephemeral source ports, every one below that range);
+//  2. related (error messages);
+//  3. the destination accepts, whatever the state or direction;
+//  4. a site's program answering local clients (reply direction, from its
+//     own or its owner_listen port);
+//  5. only where the packet is not validly tracked: TCP, not a bare SYN,
+//     from its own or its owner_listen port (a tracked flow from its own
+//     port is judged by 3 like any other: N2);
+//  6. record (a reply-direction answer by its source port, anything else by
+//     its destination port), then reject.
+func ReachOutputRules(closed []int) []string {
+	closedRules := []string{}
+	if len(closed) > 0 {
+		ports := `meta l4proto { tcp, udp } th dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet
+		closedRules = []string{
+			ports + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
+			ports + ` counter name "` + ReachRefusedCounter + `" reject`,
+		}
+	}
+	rules := []string{
 		// The port guard: EVERY SYN-ACK, with a socket or without one (a SYN
 		// cookie), goes through its own chain first (review A-B1).
 		`tcp flags & (syn | ack) == syn | ack jump ` + ReachGuardChain,
@@ -402,41 +435,50 @@ func ReachOutputRules() []string {
 		// (the subnet-router anycast of a prefix it holds) is this server
 		// too (second boundary review, M-10).
 		`fib daddr type != { local, anycast } accept`,
-		// A flow's past is no reason (second boundary review, S-3): only
-		// error messages pass for it. A flow opened while the table was gone
-		// (a flush, a reload of the server's firewall) is judged like a new
-		// one by the rules below, so nothing stays open after a reload.
-		`ct state related accept`,
-		// The site's program is the SERVER of the flow (its packets go in
-		// the reply direction): they pass only from its own port or one the
-		// owner let it listen on; every other answer is remembered as such
-		// (guard_seen) and refused.
-		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @` + ReachOwnSet + ` accept`,
-		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @` + ReachOwnerListenSet + ` accept`,
-		`ct direction reply meta l4proto { tcp, udp } meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . th sport }`,
-		`ct direction reply meta skuid @` + ReachSiteSet + ` counter name "` + ReachRefusedCounter + `" reject`,
-		// A host whose owner turned connection tracking off on loopback (no
-		// direction is known there): the replies of a site's own listener
-		// (TCP, never a bare SYN, so a program cannot use its own port as the
-		// source of a new connection).
-		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnSet + ` accept`,
-		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnerListenSet + ` accept`,
-		// The site's program is the CLIENT (original direction, new or
-		// established, or untracked): the destination port decides.
-		`meta l4proto { tcp, udp } meta skuid . th dport @` + ReachOwnSet + ` accept`,
-		`meta l4proto { tcp, udp } meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
-		// The sign-in cap counts NEW connections only (an established one
-		// goes on to the port rules below); it comes before owner_any: an
-		// owner's range does not switch it off by accident (owner_allow for
-		// one account does).
-		`ct state new meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
-		`meta l4proto { tcp, udp } th dport @` + ReachOwnerAnySet + ` accept`,
-		`meta l4proto tcp tcp dport @` + ReachServerTCPSet + ` accept`,
-		// What is refused is remembered (a rule of its own: a full set never
-		// keeps the refusal below from happening).
-		`meta l4proto { tcp, udp } meta skuid @` + ReachSiteSet + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
-		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachRefusedCounter + `" reject`,
 	}
+	// 1. The closed list first, whatever the state or direction (fourth fix
+	// round, N1/N2): recorded (a rule of its own: a full set never keeps the
+	// refusal from happening), then refused.
+	rules = append(rules, closedRules...)
+	return append(rules,
+		// 2. A flow's past is no reason (second boundary review, S-3): only
+		// error messages pass for it. A flow opened while the table was gone
+		// (a flush, a reload of the server's firewall) is judged by the rules
+		// below like any other, so nothing stays open after a reload.
+		`ct state related accept`,
+		// 3. Where the packet goes, whatever the state or direction (N1: a
+		// client's packet is judged by its destination, never by who
+		// conntrack thinks began): the site's own ports, the owner's
+		// owner_allow, the sign-in cap (NEW connections only; before
+		// owner_any, so an owner's range does not switch it off by accident;
+		// owner_allow for one account does), owner_any, this server's
+		// services.
+		`meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnSet+` accept`,
+		`meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnerAllowSet+` accept`,
+		`ct state new meta l4proto tcp tcp dport { `+joinInts(ReachSignInPorts)+` } add @`+ReachMailSet+` { meta skuid ct count over `+strconv.Itoa(ReachSignInLimit)+` } counter name "`+ReachMailCounter+`" reject with tcp reset`,
+		`meta l4proto { tcp, udp } th dport @`+ReachOwnerAnySet+` accept`,
+		`meta l4proto tcp tcp dport @`+ReachServerTCPSet+` accept`,
+		// 4. The site's program is the SERVER of the flow (its packets go in
+		// the reply direction): they pass from its own port or one the owner
+		// let it listen on.
+		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @`+ReachOwnSet+` accept`,
+		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @`+ReachOwnerListenSet+` accept`,
+		// 5. Only where the packet is not validly tracked (a host whose owner
+		// turned connection tracking off on loopback; an entry conntrack
+		// refuses): the replies of a site's own listener (TCP, never a bare
+		// SYN, so a program cannot use its own port as the source of a new
+		// connection). A tracked flow from its own port is judged by 3 (N2).
+		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @`+ReachOwnSet+` accept`,
+		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @`+ReachOwnerListenSet+` accept`,
+		// 6. What is refused is remembered (rules of their own: a full set
+		// never keeps the refusal from happening): an answer in the reply
+		// direction by the port it answered on (guard_seen), anything else by
+		// the port it tried (reach_seen).
+		`ct direction reply meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachGuardSeenSet+` { meta skuid . th sport }`,
+		`ct direction reply meta skuid @`+ReachSiteSet+` counter name "`+ReachRefusedCounter+`" reject`,
+		`meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachSeenSet+` { meta skuid . th dport }`,
+		`meta skuid @`+ReachSiteSet+` counter name "`+ReachRefusedCounter+`" reject`,
+	)
 }
 
 // ReachGuardRules are the rules of the port guard's chain, in order, for
@@ -580,7 +622,7 @@ flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 	b.WriteString(`table ` + t + ` {
 	chain output {
 `)
-	for _, rule := range ReachOutputRules() {
+	for _, rule := range ReachOutputRules(ReachClosedStateless(in)) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")
