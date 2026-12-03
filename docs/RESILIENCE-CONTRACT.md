@@ -1,6 +1,6 @@
 # Resilient operation: architecture contract and implementation audit
 
-*September 14, 2026 Â· [TÃ¼rkÃ§e](RESILIENCE-CONTRACT.tr.md) Â· D-025*
+*September 14, 2026 · [Türkçe](RESILIENCE-CONTRACT.tr.md) · D-025*
 
 **Status: required direction and reviewed implementation plan, not completed capability.**
 The owner requested an examination of the constitution and architecture after
