@@ -443,8 +443,7 @@ izlenmiş eski veritabanı `a_shop` ile (sahibi `a_owner`, kayıtlı okuyucu `a_
 
 ## 7. Yan kapılar: veritabanı araçları, web postası, varsayılan PHP-FPM havuzu, `at` ve site crontab'ları
 
-*23 Kasım 2026 (kum havuzu dilimi R1, #348 numaralı istek, dört bağımsız incelemeden sonra) ·
-Kaynakta var, bileşen testlerinden geçti; web postası ağacındaki erişim listesi, deneme
+*23 Kasım 2026 · Kaynakta var, bileşen testlerinden geçti; web postası ağacındaki erişim listesi, deneme
 sunucusunun ext4 dosya sisteminde gerçek dosyalar, sahipler ve erişim denetimleriyle denendi.
 Debian 13 ve Ubuntu 24.04 laboratuvar turu açık (adımlar istekte).*
 
@@ -587,8 +586,8 @@ art arda iki deneme başarısız olunca çalışmıyor sayar.
   PHP-FPM'in başlamamasına yol açar (önce varsayılan havuzu geri koyun).
 
 **Önceki sürüme dönmek (alpha.146).** Başarısız bir güncellemenin otomatik geri dönüşü yalnız
-yeni panel başlatılmadan önce olur (yeni panelin açılış denetimi de o ana kadardır); o sırada R1'in
-değişikliklerinin hiçbiri yoktur, çünkü yan kapılar adımı yeni panelin açılışından yaklaşık üç
+yeni panel başlatılmadan önce olur (yeni panelin açılış denetimi de o ana kadardır); o sırada bu
+değişikliklerin hiçbiri yoktur, çünkü yan kapılar adımı yeni panelin açılışından yaklaşık üç
 dakika sonra çalışır. Yeni panel başlatıldıktan sonra güncelleme sonuna kadar götürülür, geri
 alınmaz. Tamamlanmış bir güncellemeyi ürün geri almaz: güncelleme yedeği için kurtarma verisi
 yazar ve sürümün `rollback.sh` dosyası böyle bir yedeği hiçbir şeyi durdurmadan, adımdan önce de
@@ -619,16 +618,17 @@ beri yalnız CelikPanel'in kendi sorduklarına yanıt verir: `/webmail/` (Roundc
 noktası, orada çalışan tek PHP), `/webmail/skins/` altındaki stil dosyaları ve CelikPanel'in PHP
 denetimi; geri kalan her şey bulunamaz. Bu değişiklikle o PHP web postasının kendi havuzunda,
 kendi hesabıyla çalışır. Veritabanı araçlarının `127.0.0.1:8306` üzerindeki sunucusuna
-her yerel hesap aynı biçimde, araçların 1924 numaralı porttaki kendi kapısından da (B1 diliminden
-beri, aşağıda) ekip üyesi olmayan, oturum açmış her panel kullanıcısı
+bir siteye ait olmayan her yerel hesap aynı biçimde (bir sitenin hesabı orada reddedilir: son
+bölüm), araçların 1924 numaralı porttaki kendi kapısından da (30 Kasım 2026'dan beri, aşağıda)
+ekip üyesi olmayan, oturum açmış her panel kullanıcısı
 ulaşır: paketlerin kendi dosyalarını (kod, belgeler, örnek SQL; gizli bilgi yok) verir ve `.php`
 dosyalarını araçların kendi hesaplarıyla çalıştırır; veritabanlarını araçların kendi girişleri
 korur.
 
-## Giriş kanıtı zorunlu (güvenlik kulvarı A2, dilim S2, 1 Aralık 2026)
+## Giriş kanıtı zorunlu (1 Aralık 2026)
 
 Tarayıcı panelin çerezlerini, portu ne olursa olsun, panelin ana makine adındaki her web sitesine ya
-da hizmete gönderir. Bu dilimden beri panelin portunun oturum çereziyle kabul ettiği her istek, o
+da hizmete gönderir. Bu değişiklikten beri panelin portunun oturum çereziyle kabul ettiği her istek, o
 oturumun giriş kanıtını da (`X-CelikPanel-Session-Proof`) taşımalıdır: bu değeri yalnız panelin kendi
 sayfası saklar (panelin tam şemasına, ana makine adına ve portuna ait yerel deposu) ve panel onu
 yalnız yeni bir oturumla verir (`cmd/panel/signin_proof.go`, `proofRequired`). Kanıtsız istek, hiçbir
@@ -663,7 +663,7 @@ lisans girişi ve panelin kendi güncellemesi dahil, engeller: sayfa o girişi k
 şeyi kim yönetiyorsa başlığın iki yönde de geçmesini sağlamasını ya da panelin onun üzerinden değil
 doğrudan açılmasını söyler.
 
-## Veritabanı araçları kendi kapılarında (güvenlik kulvarı A2, dilim B1, 30 Kasım 2026)
+## Veritabanı araçları kendi kapılarında (30 Kasım 2026)
 
 **Önce.** Panel phpMyAdmin ve phpPgAdmin'i kendi kökeninde bir vekil üzerinden
 (`/dbtool/<araç>/`), panelin sayfa kuralıyla sunuyordu. Araçlar orada hiç görüntülenmedi
@@ -696,7 +696,7 @@ doğrudan açılmasını söyler.
   oturumun tam bir panel çerezini, geçişin kullanıldığı andaki istemci adresini (IPv6'da /64) ister ve bütün kabulden
   yeniden geçer: iptal edilmiş, boşta kalmış, askıya alınmış, lisanssız ya da reddedilen bir oturum,
   sona ermiş bir "Farklı giriş yap" ya da kaldırılmış bir araç, aracı sonraki istekte kapatır. Hangi
-  araç isteğinin panel oturumunun kullanımı sayıldığı aşağıdaki dilim C1 bölümünde yazar: C1'e dek
+  araç isteğinin panel oturumunun kullanımı sayıldığı aşağıda boşta kalma ayarı bölümünde yazar: ondan önce
   bir aracın her `POST` isteği sayılıyordu ve açık bir phpMyAdmin penceresi bir panel oturumunu boşta
   kalma ayarını geçtikten sonra da açık tutuyordu (alpha.153 laboratuvarı, 1 Aralık 2026). Aynı sitenin
   başka bir kökeninden (kardeş bir ana makine adı, bu adın başka bir portu) yalnız üst düzey sayfa
@@ -745,7 +745,7 @@ doğrudan açılmasını söyler.
 **Yazılanlar.** Şema değişmez. Güvenlik duvarı adımı 1924'ü kendiliğinden açtığında (ya da onu ilk
 kez uygulanmış bulduğunda) tek bir `panel_settings` satırı, `dbtools.firewall_opened`; kapının Şu
 anki sorunlar türlerinin (`dbtools_port_*`, `dbtools_firewall`) mevcut `monitoring_alerts` satırları
-ve uyarı postaları; bir araç isteği aşağıdaki dilim C1 bölümünde tanımlandığı gibi panel oturumunun
+ve uyarı postaları; bir araç isteği aşağıda boşta kalma ayarı bölümünde tanımlandığı gibi panel oturumunun
 kullanımı olduğunda `sessions.last_seen_at`. Geçişler, araç oturumları ve araçların çerez kavanozları yalnız bellekte
 yaşar.
 
@@ -773,39 +773,39 @@ dinlemelidir ve Tekrar dene araçları açar.
   (çerezler porta göre değil ana makine adına göre gider). Açık bir araç oturumu onlara yalnız
   kişinin kendi ağ adresinden (aynı NAT, bir VPN çıkışı, aynı IPv6 /64) yanıt verir ve orada kapı
   böyle bir isteğe kişinin açık araç girişini verir; başka yerden araç çerezi reddedilir. Giriş
-  kanıtı zorunlu olduğundan beri (dilim S2, aşağıda) yalnız panel çerezi panelde hiçbir şey yapamaz ve
+  kanıtı zorunlu olduğundan beri (yukarıdaki bölüm) yalnız panel çerezi panelde hiçbir şey yapamaz ve
   geçiş alamaz; 1924 numaralı portta da hiçbir şey açmaz (orada girmek için bir geçiş, bir araç
   isteği için de araç çerezi gerekir). Böyle bir hizmetin iki çerezle hâlâ yapabileceği, yalnız kişinin kendi ağ
   adresinden ve yalnız orada bir araç açıkken (araç oturumu panel oturumuyla, panelin boşta kalma
   süresi boyunca kullanılmayınca ya da 24 saat sonra biter), o aracın girişini yeniden kullanmaktır;
-  kapının etkinlik bildirimini oraya kendisi göndererek de (dilim C1, aşağıda), bunu yineledikçe o
+  kapının etkinlik bildirimini oraya kendisi göndererek de (boşta kalma ayarı bölümü, aşağıda), bunu yineledikçe o
   panel oturumunun boşta kalıp bitmesini engelleyebilir.
-- Bu dilimin düzeltme turunda kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
+- Ayrıca kapananlar: bir aracın kendi çerezleri tarayıcıya hiç ulaşmaz; böyle bir
   site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
   saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
   da `Domain=` ile kardeş bir addan) yerleştiremez.
-- Araçların yerel sunucusu özel bir sokete taşınana dek (dilim C) kalan: o, barındırılan bir sitenin
-  programı dahil her yerel hesap için `127.0.0.1:8306` üzerinde ulaşılabilir kalır. Canlı bir araç
-  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir program alpha.152'de sahip olduğundan
+- Araçların yerel sunucusu, bir siteye ait olmayan her yerel hesap için `127.0.0.1:8306` üzerinde
+  ulaşılabilir kalır (erişim tablosu, son bölüm, bir sitenin hesabını orada reddeder). Canlı bir araç
+  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir hesap alpha.152'de sahip olduğundan
   fazlasına sahip değildir: araçların giriş sayfaları, paketlerin kendi dosyaları ve onların araçların
   kendi hesaplarıyla çalışan PHP'si; yalnız zaten elinde olan veritabanı bilgileriyle giriş yapar.
   phpMyAdmin'den yüklemeler araçların yerel web sunucusunun sınırıyla sınırlı kalır (nginx'in
   varsayılanı olan 1 MiB ya da sunucunun sahibinin nginx'in http düzeyinde koyduğu daha büyük bir
   değer; kapı kendi sınırını eklemez). Kart büyük içe aktarmaları panelin kendi İçe aktar düğmesine
-  gönderir; dilim C1'den beri kapı, o sunucunun bir belgeyi reddetmesine kendi sayfasıyla yanıt verir.
+  gönderir; 1 Aralık 2026'dan beri kapı, o sunucunun bir belgeyi reddetmesine kendi sayfasıyla yanıt verir.
 - Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
   bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
   okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
 - Hiç `Sec-Fetch-*` başlığı göndermeyen bir tarayıcı (eski ya da alışılmadık bir tarayıcı) araçları
   yine kullanabilir: kapı getirme üst verisi olmayan bir isteği kabul eder; bu yüzden böyle bir
-  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve dilim
-  C1'den beri araçların kapısında gönderdiği hiçbir şey panel oturumunun kullanımı sayılmaz (bir
+  tarayıcının başka bir kökenden gelen aynı site istekleri kendi isteklerinden ayırt edilmez ve 1 Aralık
+  2026'dan beri araçların kapısında gönderdiği hiçbir şey panel oturumunun kullanımı sayılmaz (bir
   sayfa geçişini kişinin kendisininki olarak işaretleyemez, etkinlik bildirimi de `Sec-Fetch-Site:
   same-origin` ister): bir araçta çalışırken boşta kalma süresinden sonra çıkarılır.
 - Geçişler ve araç oturumları yalnız bellekte yaşar: panel yeniden başlayınca biterler ve kişi
   aracı yeniden açar.
 
-## Boşta kalma ayarı açık bir araç penceresine karşı da işler; kapı ne olduğunu söyler (güvenlik kulvarı A2, dilim C1, 1 Aralık 2026)
+## Boşta kalma ayarı açık bir araç penceresine karşı da işler; kapı ne olduğunu söyler (1 Aralık 2026)
 
 **Boşta kalma.** Bir aracı kullanmak paneli kullanmak sayılır: aracın penceresinde bir tıklama, tuş ya
 da kaydırma panel girişinizi, dakikada en çok bir kez, açık tutar. Kendiliğinden yenilenen ya da
@@ -875,7 +875,7 @@ olarak araçta zaten iş yapabilir. Gerçek bir kullanıcı hareketi olmadan kul
 geçişi yapamaz. Panelin ana makine adındaki bir web sitesi bir tarayıcıya bildirimi göndertemez
 (onun istekleri same-site'tır, bildirim same-origin ister); iki çerezle ve kişinin kendi ağ
 adresinden, onu bir sunucudan gönderip o oturumları canlı tutabilir, tıpkı oradan açık araca
-ulaşabildiği gibi (yukarıdaki dilim B1'in kalanı).
+ulaşabildiği gibi (araçların kapısından kalan, yukarıda).
 
 **Pencere tek nedeni söyler** (`dbtool_ended.go`; önceden "kullanılmadı, panel yeniden başladı ya da
 başka bir girişe ait" diye üçünü birden söylüyordu). Bir araç oturumunu bitiren her yer nedenini
@@ -908,7 +908,7 @@ kaldırma (başka bir değişiklik sürüyor, sunucu meşgul) hiçbir pencereye 
 bir istek, Agent hâlâ kaldırıyor olabilirken işareti kaldırmaz.
 
 **Araçların aldığından büyük bir dosya** (`dbtool_upload.go`). Kapı kendi sınırını koymaz: bir isteğin
-gövdesini araçların yerel web sunucusuna akıtır; o sunucunun sınırı, bu dilimden önce olduğu gibi,
+gövdesini araçların yerel web sunucusuna akıtır; o sunucunun sınırı, önceden olduğu gibi,
 nginx'inkidir (varsayılanı 1 MiB ya da sunucunun sahibinin nginx'in http düzeyinde koyduğu daha büyük
 bir değer). O sunucu bir gövdeyi fazla büyük diye reddederse, bir belge isteği (bir içe aktarma formu)
 hiçbir şeyin içe aktarılmadığını ya da değişmediğini söyleyen ve panelin kendi İçe aktar düğmesini
@@ -950,52 +950,100 @@ bir `Content-Disposition`) ve yanıt kodlanmışsa ya da HTML değilse; sayfanı
 gelir. Bildirimi 409 alan (araç kaldırılıyor ya da kurulu değil) bir sayfa bir daha bildirim
 göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, böylece araç oturumu
 geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
-60 saniyelik sınırı Agent'ın dilimine kadar değişmez.
+60 saniyelik sınırı değişmez.
 
-## Bir sitenin kendi sunucusunda ulaşabildikleri (güvenlik kulvarı, dilim R4a, 2 Aralık 2026)
+## Bir sitenin kendi sunucusunda ulaşabildikleri (2 Aralık 2026)
 
 Bir sitenin kodu (programları, görevleri, ortak hizmetteki ya da kendi hizmetindeki PHP'si ve bir
-SSH oturumu) bu sunucuda yalnız ihtiyaç duyduğuna ulaşır: web sunucusu, DNS, veritabanı motorları,
-posta giriş portları (aynı anda en çok dört), FTP, kendi programlarının portları ve sunucu sahibinin
-izin verdikleri. Sunucudaki diğer her şey anında reddedilir. Bunu bağlantının geldiği hesaba göre
-çalışan tek bir yerel nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir ve panel
-kaldırılınca kalır. Nasıl çalıştığı, dosyaları ve kendi hizmetinize nasıl izin vereceğiniz:
-[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10.
+SSH oturumu) bu sunucuda yalnız ihtiyaç duyduğuna ulaşır: web sunucusu, `/etc/resolv.conf`
+dosyasının adlandırdığı çözümleyicilerde DNS, veritabanı motorları, posta giriş portları (aynı anda
+en çok dört bağlantı), kendi programlarının portları ve sunucu sahibinin izin verdikleri. Sunucudaki
+diğer her şey anında reddedilir. Bunu, bağlantının geldiği hesaba göre çalışan tek bir yerel
+nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir, `nft flush ruleset` sonrasında kendi
+bekçisi onu yeniden yükler ve panel kaldırılınca kalır. Nasıl çalıştığı, dosyaları, sunucu sahibinin
+bir siteye nasıl port açacağı ve **ilk yüklendiğinde neyin çalışmayı bıraktığı ve ne yapılacağı**:
+[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10.0–§10.6.
 
 Kapattıkları, ürün diliyle:
 
 - **Redis ve Memcached**'in parolası yok; herhangi bir site her sitenin anahtarlarını (oturumlar,
   önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
-  onlara ulaşmaz; sahip tek bir siteye izin verebilir.
+  onlara ulaşmaz; sunucu sahibi o sitenin hesabı için tam bir girdiyle tek bir siteye izin verebilir
+  (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır).
 - **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
   o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
   portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
   bir siteyi genel adıyla çağırır.
 - **Panelin 127.0.0.1'den girişi**: orada yöneticinin adres listesi uygulanmaz; bir site o listeyi
   aşarak yönetici parolalarını deneyebilir ve sahibin SSH tüneliyle girişini kilitletebilirdi. Artık
-  reddedilir (1923 ve araçların kapısı 1924).
+  reddedilir (1923, panelin ayarlı portu, 2083, kurtarma görünümü 2084 ve araçların kapısı 1924).
 - **Posta imzalama hizmeti (OpenDKIM, 8891)**: bir site ondan postayı başka bir müşterinin posta
   kutusu adına imzalamasını isteyebilirdi. Artık reddedilir.
+- **Bu sunucuda 25 numaralı porttan imzasız posta**: bir sitenin kodu postayı giriş yapmadan yerel
+  posta sunucusuna verebilirdi. Artık reddedilir; bir site 587 üzerinden bir posta kutusunun adı ve
+  parolasıyla gönderir (denediğinde kartı bunu söyler).
 - **Giden posta sınırları (postfwd, 10040)**: bir site başka bir posta kutusunun sayaçlarını
   artırıp gerçek postasının reddedilmesine yol açabilirdi. Artık reddedilir.
 - **Rspamd** (11332–11334): Debian'da denetleyici 127.0.0.1'den parola istemez (tarama geçmişi,
   eğitim, eşikler). Artık reddedilir.
-- **Veritabanı araçlarının yerel sunucusu (8306)**: sitelerden reddedilir (araçlar kapıları
-  üzerinden kullanılır).
-- **Hizmeti yeniden başlarken bir portu tutup trafiğini almak**: bir sitenin programı artık kendine
-  ait olmayan hiçbir portta bir bağlantıyı tamamlayamaz.
+- **DNS sunucularının denetim kanalları (953, 8953) ve PowerDNS API'si (8081)**, **veritabanı
+  araçlarının yerel sunucusu (8306)**, **kendi sunucusuna FTP (21) ve SSH (22)**: reddedilir.
+- **Sunucunun kendi adresi üzerinden barındırılan her bölgenin aktarımı**: bir site DNS'i yalnız
+  `/etc/resolv.conf` dosyasının adlandırdığı çözümleyicilere sorar; ürünün kendi DNS sunucusunun
+  tuttuğu adreste yalnız UDP üzerinden.
+- **Bulut sağlayıcısının üst veri adresleri** (sunucunun bulut hesabının kimlik bilgileri):
+  sunucu sahibi birine izin vermedikçe sitelere reddedilir.
+- **Hizmeti yeniden başlarken bir portu tutup bu sunucunun programlarının oraya gönderdiklerini
+  almak**: bir sitenin programı artık kendine ait olmayan hiçbir portta onlarla bir TCP bağlantısını
+  tamamlayamaz.
+- **Tablo yokken açılmış bir bağlantı** (bir boşaltma, sunucunun güvenlik duvarının yeniden
+  yüklenmesi) kapalı bir hizmete: tablo geri gelince kesilir.
 - **Bu sunucunun giriş portlarında posta kutusu parolası denemek**: site başına aynı anda en çok
   dört bağlantı.
 
-Hâlâ geçerli olanlar:
+Yöneticiye, site ve port başına, bir sitenin kodunun son 24 saatte neyin reddedildiği ve portun ne
+olduğu söylenir (her biri Şu anki sorunlar'da bir satır; hiçbir satır bir sitenin yaptığından
+kurulmuş bir komut taşımaz); müşteri yalnız kendi sitesinin kartında 25 numaralı port uyarısını
+okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana tek bir düz cümleyle reddedilir;
+yöneticinin satırı nedenini söyler.
+
+Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
 
 1. Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı bu sunucunun ya da
    CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet program bırakana dek
-   başlayamaz; hiçbir şey almaz. Panel başlayamayan hizmeti adlandırır.
-2. Bu sunucudaki posta kutusu parolaları bir siteden hâlâ yavaşça, dörder dörder denenebilir.
-3. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
-   taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
-4. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
-   dışında asla).
-5. Bir sitenin yerel soket üzerinden kendi adındaki PostgreSQL rolü ve başka müşterilerin
-   listeleyebildiği adlar bu dilimin konusu değildir.
+   başlayamaz; TCP üzerinden buradaki programlardan hiçbir şey almaz. Panel o programı adlandırmaz
+   (`sudo ss -ltnp` adlandırır).
+2. Bu sunucunun dışındaki istemcilere karşı bir sitenin programı, ayrıcalıksız başlangıçta ya da
+   üstündeki boş bir portta SYN çerezleriyle hâlâ yanıt verebilir (o port sel altındayken ya da
+   `net.ipv4.tcp_syncookies=2` ile her zaman); böyle bir porta ulaşılıp ulaşılamayacağına sunucunun
+   güvenlik duvarı karar verir.
+3. Bir port bağlantı seli altındayken, o hizmete TCP üzerinden ulaşan bu sunucudaki programlar da
+   reddedilir; hizmetin yerel soket dosyası çalışmaya devam eder.
+4. `net.ipv4.tcp_syncookies=2` ile bir sitenin programı kendine ait olmayan boş bir portta, bu
+   sunucunun bir programının oraya ilk gönderdiğini (bir parola, kimlik bilgileri taşıyan bir istek)
+   alabilir. Şu anki sorunlar bunu sunucu sahibine, onu 1'e geri getiren komutla söyler.
+5. Port bekçisi yalnız TCP'dir: bir sitenin programı bir UDP portunu tutup oraya gönderileni
+   alabilir. Sunucu sahibinin sunucular için TCP Fast Open'ı açtığı yerde, bir SYN ile gönderilen
+   veri kendine ait olmayan bir porttaki programa ulaşır.
+6. Bu sunucudaki posta kutusu parolaları bir siteden hâlâ yavaşça, dörder dörder denenebilir.
+7. Tablo yokken bir sitenin kendi portlarından birinden, sunucunun yerel port aralığının içinde
+   (varsayılan 32768'den başlar) kapalı olmayan bir porta açtığı bir bağlantı tablonun dönüşünden
+   sonra da sürebilir. O aralığın altındaki her kapalı hizmet kesilir.
+8. DNS çözümleyicisi ürünün kendi DNS sunucusu olan bir sunucuda, bir sitenin TCP gerektiren DNS
+   yanıtları başarısız olur. Sahibinin `ip_local_port_range` değerini kapalı bir portun altına
+   indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler).
+   Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular sayılır.
+9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
+   her siteye açar; kapalı bir portu asla. Tek bir site için tam bir girdi, kapalı bir portu bile o
+   siteye açar.
+10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
+    taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
+11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
+    taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
+12. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
+    dışında asla).
+13. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin listeleyebildiği
+    adlar bu tablonun parçası değildir; unix soketlerine dosya kipleri karar verir.
+14. **Hedefi bir ana makine adı olan vekil türünde bir site**, müşterisinin web sunucusu üzerinden
+    bu sunucunun kendi portlarına (aralarında adres listesini aşan panel girişi) ulaşmasını sağlar.
+    Bu tablo onu göremez ve panel 127.0.0.1'i hâlâ yöneticinin adres listesinin içinde sayar.

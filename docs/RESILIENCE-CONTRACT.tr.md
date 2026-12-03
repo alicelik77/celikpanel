@@ -9137,86 +9137,147 @@ bağlantıyı tutar.
 - **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
   yok). **Hiçbir P0 maddesi kapanmaz.**
 
-### Dal sandbox/r4a-reach-table (R4a: bir sitenin kendi sunucusunda ulaşabildikleri, site hesabının uid'ine göre tek bir yerel nftables tablosu; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 3; D-022; D-024; D-025; D-031; 2 Aralık 2026, düzeltme turu 3 Aralık 2026)
+### Dal sandbox/r4a-reach-table (bir sitenin kendi sunucusunda ulaşabildikleri, site hesabının uid'ine göre tek bir yerel nftables tablosu; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 3; D-022; D-024; D-025; D-031; 2 Aralık 2026, düzeltildi 3 Aralık 2026)
 
 - **Neden burada.** CelikPanel'in sunucuda sahip olduğu yerel bir hizmet
   (bir tablo, dosyası, sahibin dosyası, bir açılış birimi ve tablonun
-  kendi koruyucu zamanlayıcısı) ve barındırılan programlar için erişim
-  kapıları ekler: bir sitenin programı kendi portunun kaydı yazılmadan
-  başlatılmaz (birim yazılırken ve panel üzerinden her başlatma ya da
-  yeniden başlatmada), bir PostgreSQL kümesi de portu sitelere açılmadan
-  oluşturulmaz ya da taşınmaz.
+  kendi koruyucu hizmeti ve zamanlayıcısı) ve barındırılan programlar için
+  erişim kapıları ekler: bir sitenin programı kendi portunun kaydı
+  yazılmadan başlatılmaz (birim yazılırken ve panel üzerinden her başlatma
+  ya da yeniden başlatmada), bir PostgreSQL kümesi de portu sitelere
+  açılmadan oluşturulmaz ya da taşınmaz.
 - **Sözleşme.** `/usr/lib/celikpanel-sandbox/reach.nft` (0600) D-031
   yönetilen bir dosyadır: `nft --check` ile denetlenir, tek ve bölünmez bir
   `nft -f` ile yüklenir, nft yenisini reddederse önceki dosya geri konup
   yüklenir, sunucuda değiştirilmiş bir dosya korunur ve olduğu gibi
   yüklenir (CelikPanel'in metni yanında; güncel sitelerin öğeleri ondan
   sonra uygulanır; bu kümeleri olmayan bir sürüm kendi Şu anki sorunlar
-  satırıdır). `/etc/celikpanel-reach/allow.nft` sahibindir: bir kez
-  oluşturulur, hiç yeniden yazılmaz ya da yeniden oluşturulmaz,
-  CelikPanel'in dosyasından sonra yüklenir; reddedilmesi sunucuyu hiçbir
-  zaman CelikPanel'in tablosu olmadan bırakmaz. `celikpanel-reach.service`
-  ikisini açılışta `nftables.service`'ten sonra ve ağdan önce, CelikPanel
-  olmadan yükler. `celikpanel-reach-guard.timer` (30 sn) onu yalnız birim
-  etkinse, dosyası yerindeyse ve nft "böyle bir tablo yok" diyorsa yeniden
-  başlatır; her zaman 0 ile çıkar ve her değişiklikte bir kez yazar.
+  satırıdır). Kuralları sırasıyla: CelikPanel'in ve sistemin hesaplarına
+  dokunulmaz; DNS yalnız `/etc/resolv.conf` dosyasının adlandırdığı
+  çözümleyicilerde (ürünün DNS motorunun tuttuğu adreste yalnız UDP);
+  bulut üst veri adresleri reddedilir; başka sunuculara dokunulmaz; bir
+  sitenin kendi programlarının portları; sahibin tam kaydı (bir hesap, bir
+  port), kapalı listeden önce durur ve kapalı bir portu bile o tek hesaba
+  açar; kapalı liste (panelin portları, veritabanı araçlarının kapısı ve
+  yerel sunucusu, FTP, SSH, 25 numaralı port, posta imzalama, sınır ve
+  süzgeç hizmetleri, Redis, Memcached, DNS denetim kanalları ve PowerDNS
+  API'si), port sunucunun yerel port aralığının altındaysa her bağlantı
+  durumunda reddedilir; posta giriş portları aynı anda en çok dört; sahibin
+  `owner_any` kayıtları, kapalı bir portu asla açmaz; sunucunun web, posta
+  ve veritabanı portları; bir sitenin kendi portlarından yanıtlar; geri
+  kalan her şey reddedilir ve kaydedilir (24 saat, site hesabı ve porta
+  göre). Bir port bekçisi, bir sitenin kendine ait olmayan herhangi bir
+  porttaki el sıkışma yanıtını düşürür (TCP; `net.ipv4.tcp_syncookies` 2
+  iken soketsiz kısmı olmadan).
+  `/etc/celikpanel-reach/allow.nft` sahibindir: bir kez oluşturulur, hiç
+  yeniden yazılmaz ya da yeniden oluşturulmaz, CelikPanel'in dosyasından
+  sonra yüklenir; reddedilmesi sunucuyu hiçbir zaman CelikPanel'in tablosu
+  olmadan bırakmaz. `celikpanel-reach.service` ikisini açılışta
+  `nftables.service`'ten sonra ve ağdan önce, CelikPanel olmadan yükler.
+  `celikpanel-reach-guard.timer` (30 sn; açılıştan 20 sn sonra) onu yalnız
+  birim etkinse, dosyası yerindeyse ve nft "böyle bir tablo yok" diyorsa
+  yeniden başlatır; başarısız bir yükleme bir dakika sonra, beş böyle
+  denemeden sonra on dakikada bir ve dosya değişince hemen yeniden
+  denenir; her zaman 0 ile çıkar ve her değişiklikte bir kez yazar.
   Birimin yüklemeleri ve Ajan'ın yazmaları `/run/celikpanel-reach.lock`
-  üzerinde `flock`'u paylaşır. "Kapalı" sahibindir: birim kapatıldı ya da
-  dosyası silindi. Yüklü olup olmadığı ikinci bir olgudur: kapalı ama yüklü
-  tablo bir sonraki açılışa kadar yeni programların kayıtlarını almaya
-  devam eder; kapalı ve yüklü olmayan tablo kapalı bırakılır, dosyası güncel
-  tutulur, hiç yüklenmez. Tek düğme, Yeniden aç, ikisini de geri alır. Bir
-  port aynı anda tek bir hesaba verilir; bir kayıt yalnız kayıtlar onu artık
-  tutmuyorsa, o hesabın hiçbir süreci onu dinlemiyorsa ve 15 dakikadan
-  eskiyse silinir. Her durumun kimin yapacağını söyleyen Şu anki sorunlar
-  satırı vardır (`docs/SITE-SANDBOX.tr.md` §10.2).
+  üzerinde `flock`'u paylaşır. "Kapalı" sahibindir: birim kapatıldı,
+  maskelendi ya da dosyası silindi (silinmiş bir `reach.nft` kapalı
+  değildir: yeniden yazılır). Yüklü olup olmadığı ikinci bir olgudur:
+  kapalı ama yüklü tablo bir sonraki açılışa kadar yeni programların
+  kayıtlarını almaya devam eder; kapalı ve yüklü olmayan tablo kapalı
+  bırakılır, dosyası güncel tutulur, hiç yüklenmez. Tek düğme, Yeniden aç,
+  ikisini de geri alır (bir birim maskeliyken değil). Bir port aynı anda
+  tek bir hesaba verilir; bir kayıt yalnız kayıtlar onu artık tutmuyorsa,
+  o hesabın hiçbir süreci onu dinlemiyorsa ve 15 dakikadan eskiyse
+  silinir. Her durumun kimin yapacağını söyleyen Şu anki sorunlar satırı
+  vardır (`docs/SITE-SANDBOX.tr.md` §10.2).
 - **Yapmadıkları.** Site olmayan hiçbir hesaba, başka sunuculara
-  bağlantılara (üst veri adresi ve yayın/çoklu yayın dışında), posta
+  bağlantılara (üst veri adresleri ve yayın/çoklu yayın dışında), posta
   tablosunun kurallarına ya da koruyucusuna (`egress.go` main'dekiyle bayt
   bayt aynıdır) veya unix soketlerine dokunmaz. Sahibin dışarıdaki bir
   adresten yönlendirmesini ve web sunucusunun ana bilgisayar adı hedefini bu
-  sunucuya çözdüğü vekil türünde bir siteyi görmez (ayrı bir güvenlik işi).
-  PostgreSQL'in yerel soket üzerinden aynı adlı rolleri, adlar, görevler ve
-  PHP için `SocketBindDeny` ve panelin 127.0.0.1'i adres listesinin içinde
-  sayması bu dilimde değildir.
-- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Ajan'ın kendi kaydı
-  `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`'dır;
-  düzeltme turu `guard_enabled_once`'ı ekler (olmayan alan "henüz değil"
-  okunur, böylece ilk yapımın kaydında koruyucu bir sonraki adımda bir kez
-  açılır) ve durum okuması `seen` kazanır (önceki bir Panel onu yok sayar).
-  Üç RPC (`Agent.SyncReachV1` kendi iş adımında, `turn_on` ile;
+  sunucuya çözdüğü vekil türünde bir siteyi görmez. PostgreSQL'in yerel
+  soket üzerinden aynı adlı rollerini, başka müşterilerin listeleyebildiği
+  adları, görevlerin ve PHP'nin nereye bağlanabileceğini ve panelin
+  127.0.0.1'i adres listesinin içinde saymasını değiştirmez. Bir sitenin
+  programının bir hizmetin boş portunu o hizmet yeniden başlarken
+  tutmasını durdurmaz (yalnız o programın orada bu sunucunun
+  programlarından TCP almasını önler).
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok, panel tablosu yok.
+  Ajan'ın kendi kaydı
+  `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`'dır:
+  `installed`, `enabled_once`, `enable_pending` (açılış birimi ilk kez
+  yazılmadan önce yazılır, `enabled_once` ile silinir; böylece yazma ile
+  etkinleştirme arasında kesilen bir adım sahibin kapatması sayılmaz,
+  tamamlanır; o olmadan CelikPanel'in yazdığı ve systemd'nin kapalı ya da
+  maskeli dediği bir birim sahibin kapatmasıdır), `guard_enabled_once`,
+  `sites` (hesap, uid, portlar, her portun ne zaman eklendiği),
+  `database_ports`, `refused` (site hesabı başına bir not), `unresolved`,
+  `kept_sets_missing`, `unproven`, `dns_engine_held`, `dns_engine_seen_at`
+  (24 saat tutulduğu görülmeyen bir adres düşer). Bir yapımın bilmediği
+  alan yok sayılır; olmayan alan boş ya da "henüz değil" okunur, böylece
+  bu değişikliğin önceki bir yapımının kaydında koruyucu bir sonraki
+  adımda bir kez açılır ve DNS zamanları bir sonraki eşitlemede dolar;
+  önceki bir yapımın tek `last_refused` yuvası bir kez `refused` içine
+  okunur ve bir daha yazılmaz. Okunamayan bir kayıt bir sonraki yazmada
+  `reach-model.json.unreadable` adıyla kenara taşınır ve bu sunucudan
+  yeniden kurulur (dosyadaki hesaplar, programların portları ve
+  veritabanı portları; kurulu ve etkin bilgisi Ajan'ın yerel dosyalar
+  listesinden; her port o andan 15 dakika tutulur; son reddedilen başlatma
+  artık bilinmez); bir okuma onu yalnız bellekte kurar ve hiçbir şeyi
+  taşımaz. Üç RPC (`Agent.SyncReachV1` kendi iş adımında, `turn_on` ile;
   `Agent.ReadReachV1` ve `Agent.ReachHeldPortsV1` salt okunur); önceki bir
   Panel onları hiç çağırmaz, bu Panel de önceki bir Ajan'ın "can't find
-  method" yanıtını "henüz değil" sayar. Program denetim istekleri programın
-  hesabını ve portunu kazanır (önceki bir Ajan onları yok sayar).
+  method" yanıtını "henüz değil" sayar. Durum okuması önceki bir Panel'in
+  yok saydığı alanlar kazanır (`seen`, `seen_full`, `wide`, `masked`,
+  `guard_off`, `render_stale`, `syncookies_always`, ayrıcalıksız ve yerel
+  port başlangıçları). Program denetim istekleri programın hesabını ve
+  portunu kazanır (önceki bir Ajan onları yok sayar).
 - **Kurtarma.** Yeniden yükleme tek bir işlemdir; bir temizleme, birim
   etkinken tablonun kendi koruyucusuyla 30 saniye içinde onarılır; bozuk
-  bir sahip dosyası CelikPanel'in tablosunu yürürlükte bırakır; açılıştan
-  sonra yanıt almayan bir adım Tekrar dene'li bir satırdır. Önceki bir
-  sürüme dönmek tabloyu, birimini ve koruyucusunu çalışır bırakır; o sürüm
-  hiçbir kayıt eklemez, bu yüzden sonradan verilen bir port yanıt veremez
-  ve yeniden kullanılan bir hesap numarası silinmiş bir sitenin kayıtlarını
-  devralır: sahibin tek işi
+  bir sahip dosyası CelikPanel'in tablosunu yürürlükte bırakır; reddedilen
+  yeni bir dosya öncekini geri koyar; açılıştan sonra yanıt almayan bir
+  adım Tekrar dene'li bir satırdır; reddedilen bir program başlatma
+  Başlat'a basana tek bir cümleyle reddedilir, yöneticinin satırı nedenini
+  söyler. Önceki bir sürüme dönmek tabloyu, birimini ve koruyucusunu
+  çalışır bırakır; o sürüm hiçbir kayıt eklemez, bu yüzden sonradan
+  verilen bir port yanıt veremez ve yeniden kullanılan bir hesap numarası
+  silinmiş bir sitenin kayıtlarını devralır: sahibin işi her biri ayrı
+  çalıştırılan üç satırdır,
   `sudo systemctl disable --now celikpanel-reach-guard.timer`,
   `sudo systemctl disable celikpanel-reach.service` ve
-  `sudo nft delete table inet celikpanel_reach` komutlarıdır. Panel
-  kaldırıldıktan sonra tablo kalır; aynı üç komut onu kaldırır. Elle
-  yeniden açma yolu
-  `sudo systemctl enable celikpanel-reach.service && sudo systemctl restart celikpanel-reach.service`
-  ve `sudo systemctl enable --now celikpanel-reach-guard.timer`'dır.
-- **Kanıt.** `internal/sitesandbox/reach_test.go` (altın dosya, karar
-  yürütücüsü, port koruması, birim, sahip şablonu),
-  `internal/sitesandbox/reach_guard_test.go` (koruyucunun metni
-  sabitlenmiş, "hiçbir şey yapmaz" durumları, 0 ile çıkış),
-  `cmd/agent/site_reach_test.go`, `cmd/agent/site_reach_control_test.go`,
-  `cmd/agent/site_reach_source_test.go`, `cmd/panel/site_reach_test.go`,
-  yapılandırma matrisinin `nftables.sandbox-reach` durumları,
-  `web/tests/reach-r4a.test.mjs` ve bağlanmış Şu anki sorunlar testi;
-  üretilen dosyalarda `nft -c` (1.1.3).
+  `sudo nft delete table inet celikpanel_reach` (`docs/SITE-SANDBOX.tr.md`
+  §10.5). Panel kaldırıldıktan sonra tablo kalır; aynı üç satır onu
+  kaldırır. Birim dosyası yerindeyken elle yeniden açma yolu
+  `sudo systemctl enable celikpanel-reach.service`,
+  `sudo systemctl restart celikpanel-reach.service` ve
+  `sudo systemctl enable --now celikpanel-reach-guard.timer`'dır; maskeli
+  bir birim önce
+  `sudo systemctl unmask celikpanel-reach.service celikpanel-reach-guard.timer`
+  ile açılır.
+- **Kanıt.** `internal/sitesandbox/reach_test.go` (altın dosya ve örnek,
+  her kural sabitlenmiş, beş görünümlü karar matrisi `TestReachFlowMatrix`,
+  port bekçisi, kapalı liste, `TestReachOwnerAnyNeverOpensClosed`, birim
+  ve sahip şablonu), `internal/sitesandbox/reach_guard_test.go`
+  (koruyucunun metni sabitlenmiş, "hiçbir şey yapmaz" durumları, yeniden
+  denemesi, 0 ile çıkış), `cmd/agent/site_reach_test.go` (aralarında
+  `TestReachUnreadableRecordIsRebuilt`,
+  `TestReachUnfinishedEnableIsFinished`,
+  `TestReachLostRecordKeepsTheOwnersOff`,
+  `TestReachMaskedTurnOnChangesNothing`, `TestReachDeletedFileIsNotOff`),
+  `cmd/agent/site_reach_control_test.go`,
+  `cmd/agent/site_reach_source_test.go`,
+  `cmd/agent/site_reach_lock_linux_test.go`, `cmd/panel/site_reach_test.go`,
+  yapılandırma matrisinin `nftables.sandbox-reach` ve
+  `nftables.sandbox-reach-owner` durumları, `web/tests/reach-r4a.test.mjs`,
+  `web/tests/reach-mail-card-r4a-mounted.test.mjs` ve bağlanmış Şu anki
+  sorunlar testi; üretilen dosyalarda `nft -c`.
 - **Açık.** Debian 13 ve Ubuntu 24.04 laboratuvar turu (çekme isteğinin
-  listesi) yapılmadı: gerçek bir geri döngüde port koruması ve soketsiz
-  düşürme, kapalı durumlar ve Yeniden aç, bir temizlemeden sonra koruyucu,
-  görülen kümelerin dolması ve boşalması, Redis oturumlu bir site ve 25'te
-  bir iletişim formu olan bir sunucuda ilk yükleme, bozuk bir sahip
-  dosyasıyla yeniden başlatma ve adımdan önce kendiliğinden geri dönen bir
-  güncelleme. **Hiçbir P0 maddesi kapanmadı.**
+  listesi) yapılmadı: gerçek bir geri döngüde port bekçisi ve soketsiz
+  düşürme, her bağlantı durumunda kapalı liste, kapalı ve maskeli
+  durumlar ve Yeniden aç, bir temizlemeden sonra koruyucu ve yeniden
+  denemesi, görülen kümelerin dolması ve boşalması, Redis oturumlu bir site
+  ve 25'te bir iletişim formu olan bir sunucuda ilk yükleme, okunamayan
+  bir kayıt, bozuk bir sahip dosyasıyla yeniden başlatma ve adımdan önce
+  kendiliğinden geri dönen bir güncelleme. **Hiçbir P0 maddesi
+  kapanmadı.**
