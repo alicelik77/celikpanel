@@ -9154,24 +9154,27 @@ bağlantıyı tutar.
   yapılandırma sitenin hesabıyla `php-fpm<sürüm> -t` ile denetlenir; birim;
   `daemon-reload`; `enable --now`; koruma kanıtı; FPM yoklaması) ve vhost
   soketi ancak hizmet yanıt verdikten sonra adlandırır; bir yazımdan sonraki
-  başarısızlık hizmeti devre dışı bırakır ve yazdığını, hâlâ kendi baytlarıysa,
-  kaldırır. Her değişiklik yalnız o sitenin hizmetini yeniden yükler ya da
+  başarısızlık yalnız o çağrının yaptığını geri alır (aşağıdaki düzeltme
+  turu). Her değişiklik yalnız o sitenin hizmetini yeniden yükler ya da
   yeniden başlatır; sürüm değişikliği önce yeni programı denetler ve herhangi
   bir başarısızlıkta önceki sürümün dosyalarını geri koyup onlarla yeniden
   başlatır. Bir sunucu olayı (eklenti, sunucu php.ini) ortak hizmet onu
-  aldıktan sonra sürümün çalışan site hizmetlerine tek tek ulaşır; birinin
-  başarısızlığı diğerlerini asla durdurmaz. Yalnız
-  `PartOf=php<sürüm>-fpm.service`: ortak hizmetin durdurulması ya da yeniden
-  başlatılması onlara ulaşır, başlatılması ulaşmaz. Güvenlik acil durumu
-  onları durdurur ve devre dışı bırakır (maskelemez); geri açış tam olarak
+  aldıktan sonra sürümün çalışan site hizmetlerine, aynı anda en çok sekizine,
+  ulaşır; birinin başarısızlığı diğerlerini asla durdurmaz.
+  `PartOf=php<sürüm>-fpm.service` ortak hizmetin durdurulmasını ya da yeniden
+  başlatılmasını onlara taşır; kurulum bölümünün ikinci bağlantısı
+  (`WantedBy=php<sürüm>-fpm.service`, düzeltme turu) onun başlatılmasının
+  onları da başlatmasını sağlar. Güvenlik acil durumu onları tek adımda
+  başlamaktan alıkoyar ve durdurur (`disable --now`; maskelemez); geri açış tam olarak
   önceden etkin olup çalışanları yeniden etkinleştirir ve başlatır; önceki
   durum kaydı `Disabled` alanını kazanır. Silme ve türün PHP'den başka bir
   şeye çevrilmesi hizmeti kaldırır (sahibin değiştirdiği dosyalar kenara
   alınır); başarısız bir kaldırma silmeyi durdurur (eksik olarak bildirilir)
   ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Yok olmuş bir
-  hizmet, sitenin PHP sürümü yeniden uygulanınca yeniden kurulur. Etkin olup
-  çalışmayan hizmet bir "Şu anki sorunlar" satırıdır (arka planda en çok
-  dakikada bir okunur; okumak hiçbir şeyi başlatmaz).
+  hizmet, sitenin PHP sürümü yeniden uygulanınca yeniden kurulur. Kaydın
+  çalışmasını söylediği hâlde çalışmayan hizmet (etkin, ya da acil durum
+  kilidi dışında devre dışı) bir "Şu anki sorunlar" satırıdır (arka planda en
+  çok dakikada bir, tek çağrıyla okunur; okumak hiçbir şeyi başlatmaz).
 - **Yapmadığı.** Var olan hiçbir siteyi taşımaz, yeni sürüm yanıt verene kadar
   eski hizmeti çalışır tutmaz (site başına tek birim ve tek soket iki programı
   çalıştıramaz), bir okumada hiçbir şey başlatmaz ve güvenlik acil durumuna
@@ -9185,7 +9188,8 @@ bağlantıyı tutar.
   alpha.155'in önceki durum kayıtları (`Disabled` yok) eskisi gibi okunur.
 - **Kurtarma.** Kesilen oluşturma, değişiklik, sürüm değişikliği ve kaldırma:
   her nokta çekme isteğinde listelenir (diskte ne olduğu, bir sonraki
-  başlangıcın ne yaptığı). alpha.155'e dönüş: böyle bir siteyi R3-0'ın
+  başlangıcın ne yaptığı). alpha.155'e dönüş: aşağıdaki düzeltme turu
+  bloğuna bakın (kalanlar önce orada söylenir). Böyle bir siteyi R3-0'ın
   okuyucuları ve sözleriyle sunar, gösterir, değiştirilmesini ve silinmesini
   reddeder ve hizmetini kaldıran komutları adlandırır; acil durumu bu
   hizmetleri maskelemeden durdurur ve başlatır. Bilinen açık: bu sürümün bir
@@ -9275,3 +9279,84 @@ bağlantıyı tutar.
   hiçbir birim başlatılmadı.
 - **Açık.** Laboratuvar turu (çekme isteği); var olan sitelerin taşınması.
   **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal sandbox/r3a-php-service (R3a, iki bağımsız incelemeden sonraki düzeltme turu: bir site hizmetinin başladığı yerel dosyalar, soket klasörü, yazıcısı ve işlemleri, araç adımları; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; D-031; 3 Aralık 2026)
+
+- **Neden burada.** Yukarıdaki iki bölümün iki bağımsız incelemesi şunları
+  buldu: sitenin kodu kendi soket klasörü üzerinden nginx'i başka bir hesabın
+  PHP havuzuna yöneltebiliyordu; alpha.155'e dönmek yeni biçimdeki her siteyi
+  bir sonraki başlangıcında durduruyordu; Ajan'ın umask ayarı altında her yeni
+  PHP sitesi reddediliyordu; ayrıca bir dizi yaşam döngüsü açığı. Düzeltmeler
+  yerel hizmet sahipliğini (birimin başladığı dosyalar, soket klasörünün
+  sahibi), yaşam döngüsünü (Uygula, sürüm değişikliği, kilit, silme) ve erişim
+  kapılarını (değişiklik isteğinin kimliği) değiştirir. Tam anlatım:
+  SITE-SANDBOX.tr.md §10 ve §10.1; erişim: TENANT-ISOLATION.tr.md §3a.
+- **Sözleşme.** `celikphp-*` ve `celiktool-*` birimlerinin başlangıçta
+  çağırdığı her şey `/usr/lib/celikpanel-sandbox/sandbox-site-helper` ve
+  `celikpanel-sitebind@.service` içindedir; bu adları hiçbir önceki sürüm
+  yazmaz, değiştirmez, silmez. Birimin başlangıçtan sonraki root adımı
+  (`php-socket-lock`) soket klasörünü bağlantı izlemeden açar, önce
+  `root:root 0711` yapar, sonra yalnız tek bir girdiyi kabul eder: `php.sock`,
+  birimin hesabına ait, dinleyeni (çekirdekten okunur) birimin ana süreci olan
+  bir soket; başka her durum başlatmayı sabit bir satırla düşürür; her root
+  okuyucu bağlanmadan önce aynı denetimi yapar. `/etc/celikpanel-php` açıkça
+  `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`
+  ve `php<sürüm>-fpm.service` adlarını taşır; sürüm değişikliği etkin bir
+  birimi yeniden etkinleştirir, böylece bağlantısı taşınır. php türü ve araç
+  adımı `/run/dbus` yolunu gizler. Değişiklik isteği sitenin aboneliğini ve
+  alan adını taşır, Ajan hesabı bunlardan kanıtlar, asla yalnız adla değil.
+  Uygula önce birimin durumlarını okur, başarısız durumu temizler, sahibin
+  dosyasını korur ve bunu söyler, kanıtlayamadığı hizmeti asla durdurmaz,
+  yalnız değişiklik olunca yeniden yükler; başarısız bir Uygula yalnız kendi
+  yaptığını geri alır ve bıraktığı durumu adlandırır. Acil durum kilidi her
+  birim için tek adımdır (`disable --now`, `mask --now`) ve kilit altında
+  Uygula reddedilir. Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
+  Silme önce siteyi araç adımlarına kapatır (çalışan adım öldürülür ve
+  temizlenir); bir işlemin çalıştırıcısı bir kez seçilir ve hizmet dosyaları
+  gitmiş bir adım reddedilir. Bir araç adımı yalnız systemd'nin kendi başlatma
+  işi satırıyla "başlamadı" sayılır (`Type=exec`), bellek sonu birimin kendi
+  sonucuyla; adım dosyalarının klasörleri kullanılmadan önce denetlenir
+  (root'un, başkası yazamaz, bağlantı değil); veritabanı kullanıcısı ve
+  yöneticinin e-postası standart girişten geçer. Bir dosyayı yükleyen MariaDB
+  istemcisi `--sandbox` yanında `--local-infile=0` ile çalışır.
+- **Yapmadığı.** Çöken bir sürüm değişikliğinde birimin programını kayıtla ve
+  çalışan ana süreçle karşılaştırmaz (yalnız aralıklar ve geri dönüş yolu
+  yazılıdır); bir araç adımının ek gruplarını bırakmaz (systemd yapamaz;
+  sahibin elle eklediği grup geçer); Node.js/Python türleri sistem veri yolunu
+  korur; WordPress işleminin silmeye karşı Panel kapısı yoktur (Ajan'ın silmesi
+  adımını durdurur); görev sınırı hâlâ dilimin sayacından okunur.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Taşıma alanları eklemelidir:
+  `SitePoolRequest.SubscriptionID`, `.DomainID` (yeni biçimdeki bir site için
+  bunları göndermeyen Ajan isteği `per_site_php_identity` ve sözleriyle
+  reddedilir, asla adla alınmaz), `SitePHPServiceState.SocketUnsafe`,
+  `.OwnerFiles`, `per_site_php_kept`, `per_site_php_limits_unconfirmed`
+  nedenleri, başarı cevabının `own_service` alanı. Sabitlenmiş giden posta
+  bekçisi özeti değişti (çekme isteği).
+- **Kurtarma.** alpha.155'e dönüşte önce kalanlar: alpha.155 bu hizmetleri
+  göstermez, yönetmez (okur, sunar, değiştirilmelerini ve silinmelerini onları
+  kaldıran komutlarla reddeder); yalnız yerel dosyalarla başlamaya, yeniden
+  başlamaya ve yeniden açılıştan sonra gelmeye devam ederler (alpha.155 iki
+  yeni addan hiçbirini yönetmez); alpha.155 kendi posta tablosunu ve bekçisini
+  yükledikten sonra yeni biçimdeki çalışan bir sitenin PHP'si bir sonraki
+  başlangıcına kadar posta sınırının dışındadır (kendi `ExecStartPre` adımı
+  onu geri koyar; `sudo systemctl restart celikphp-<kimlik>` bunu hemen
+  yapar); korunan bir dosyanın yanındaki `.celikpanel-pending` ne okunur ne
+  silinir. Yeniden bu sürüme gelmek korunan hiçbir şeyi değiştirmez.
+  Reddedilen soket adımı başarısız bir başlatmadır: neden giderildikten sonra
+  `sudo systemctl restart celikphp-<kimlik>`. Başarısız bir Uygula adlandırdığı
+  durumu bırakır.
+- **Kanıt.** Çekme isteğinin düzeltme turu tablosunda adı geçen bileşen
+  testleri (her biri neyin eksikliğinde düştüğüyle):
+  `internal/sandboxbind/php_socket_linux_test.go`, `internal/sitesandbox`
+  (`site_helper_test.go`, `php_kind_test.go`, `tool_test.go`,
+  `egress_r2b_test.go`), `internal/services` (`site_php_service_test.go`,
+  `site_php_config_owner_linux_test.go`), `cmd/agent`
+  (`site_php_fix_round_test.go`, `site_php_fix_round2_test.go`,
+  `site_tool_close_test.go`, `site_tool_step_test.go`,
+  `site_php_events_test.go`, `security_emergency_test.go`,
+  `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
+  `site_php_fix_round2_test.go`). Hiçbir PHP-FPM, nginx, birim ya da
+  `systemd-run` başlatılmadı.
+- **Açık.** Debian 13 ve Ubuntu 24.04 laboratuvar turu (çekme isteğindeki, iki
+  incelemeden alınmış tam liste); var olan sitelerin taşınması. **Hiçbir P0
+  maddesi kapanmaz.**

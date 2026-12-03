@@ -151,11 +151,21 @@ second part moves them.
 
 - see other sites' files: the hosting tree is an empty read-only tmpfs with only the site's own
   home bound back in;
-- read another site's PHP configuration (`/etc/celikpanel-php/<id>.conf` is `0640`, readable
-  by that site's group only);
+- read another site's PHP configuration (`/etc/celikpanel-php/<id>.conf` is `root:<site
+  group> 0640`, readable by that site's group only; the folder is `root:root 0711`, so it can be
+  passed and not listed);
 - connect to another site's PHP socket: `/run/celikphp/<id>/php.sock` is `0660` with an access
   rule for the web server's account only, its folder cannot be listed, and the shared
   `/run/php` and `/run/php-fpm` are hidden;
+- replace its own socket with a link to another pool's socket (webmail's, the database tools',
+  an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
+  account: once the master listens, the unit's root step checks the folder without following
+  links (exactly one entry, `php.sock`, a socket of the site's account whose listener is the
+  service's main process) and gives it to `root:root 0711`; the site's account can then create,
+  rename or remove nothing there. Root's own readers of that socket check it the same way before
+  they connect ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10);
+- read the properties of the server's units (a tool step's command line among them) through
+  the system bus: `/run/dbus` is hidden from it and from its tool steps;
 - reach the panel's folders, `/root` or the mail spool;
 - gain privileges or capabilities, or use the debug, mount and raw I/O system calls;
 - listen on a port (`SocketBindDeny=any`, where the kernel enforces it);
@@ -178,6 +188,21 @@ the named files bound back ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10.1). Before, 
 site's account outside any sandbox, so an installer or WordPress's own database step ran code
 the site controls with more reach than the site's PHP has. A site in the earlier form keeps the
 earlier runners until it moves.
+
+What else holds for those steps (fix round after the two reviews, same pull request):
+
+- the database user and the administrator's e-mail address of a catalogue installer travel on
+  standard input with the passwords, not on the command line every local account can read;
+- the folders of a step's fixed files are checked (root's, not writable by others, no link)
+  before a file of theirs is written or used;
+- a step keeps its account's supplementary groups (systemd offers no way to drop them): the only
+  one CelikPanel gives a site account is `celikpanel-site`, sshd's marker, which opens no file;
+  a group the owner adds to a site's account by hand carries over into the site's steps and its
+  PHP service;
+- a site's deletion stops its running step first, and no step of a site being deleted starts;
+- the MariaDB client that loads a dump (restore, copy, import) runs with `--sandbox
+  --local-infile=0`, so a `LOAD DATA LOCAL INFILE` line cannot read a file the account can
+  read.
 
 ## 4. Open (proposals, not built)
 

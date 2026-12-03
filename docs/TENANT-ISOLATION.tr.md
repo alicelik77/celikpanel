@@ -134,11 +134,21 @@ kadar ortak havuzu korur.
 
 - başka sitelerin dosyalarını görmek: barındırma ağacı boş, salt okunur bir tmpfs'tir ve içine
   yalnız sitenin kendi ev dizini geri bağlanır;
-- başka bir sitenin PHP yapılandırmasını okumak (`/etc/celikpanel-php/<kimlik>.conf` `0640`'tır,
-  yalnız o sitenin grubu okur);
+- başka bir sitenin PHP yapılandırmasını okumak (`/etc/celikpanel-php/<kimlik>.conf`
+  `root:<site grubu> 0640`'tır, yalnız o sitenin grubu okur; klasör `root:root 0711`'dir, içinden
+  geçilir ama listelenemez);
 - başka bir sitenin PHP soketine bağlanmak: `/run/celikphp/<kimlik>/php.sock` `0660`'tır ve
   erişim kuralı yalnız web sunucusunun hesabına izin verir, klasörü listelenemez; ortak `/run/php`
   ve `/run/php-fpm` gizlidir;
+- kendi soketinin yerine başka bir havuzun (web postasının, veritabanı araçlarının, önceki
+  biçimdeki bir sitenin) soketine bağlantı koyup yolu izleyen nginx'e sitenin dosyasını başka bir
+  hesapla çalıştırtmak: ana süreç dinlemeye başlayınca birimin root adımı klasörü bağlantı
+  izlemeden denetler (tam bir girdi, `php.sock`, dinleyeni hizmetin ana süreci olan, sitenin
+  hesabına ait bir soket) ve onu `root:root 0711` yapar; sitenin hesabı artık orada hiçbir şey
+  oluşturamaz, adlandıramaz, silemez. Root'un o soketi okuyan kendi okuyucuları bağlanmadan önce
+  aynı denetimi yapar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10);
+- sistem veri yolu üzerinden sunucunun birimlerinin özelliklerini (bir araç adımının komut satırı
+  dahil) okumak: `/run/dbus` ondan ve araç adımlarından gizlidir;
 - panelin klasörlerine, `/root`'a ya da posta kuyruğuna ulaşmak;
 - yetki ya da yetenek kazanmak, hata ayıklama, bağlama (mount) ve ham G/Ç sistem çağrılarını
   kullanmak;
@@ -162,6 +172,21 @@ görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](
 §10.1). Önceden bunlar sitenin hesabıyla, hiçbir koruma olmadan çalışıyordu; bu yüzden bir kurucu
 ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
 erişimle çalıştırıyordu. Önceki biçimdeki bir site, taşınana kadar önceki çalıştırıcıları korur.
+
+Bu adımlar için ayrıca geçerli olanlar (iki incelemeden sonraki düzeltme turu, aynı istek):
+
+- bir katalog kurucusunun veritabanı kullanıcısı ve yöneticinin e-posta adresi, her yerel hesabın
+  okuyabildiği komut satırında değil, parolalarla birlikte standart girişten geçer;
+- bir adımın sabit dosyalarının klasörleri, bir dosyaları yazılmadan ya da kullanılmadan önce
+  denetlenir (root'un, başkası yazamaz, bağlantı değil);
+- bir adım hesabının ek gruplarını korur (systemd bunları bırakmanın yolunu sunmaz): CelikPanel'in
+  bir site hesabına verdiği tek ek grup sshd'nin işareti `celikpanel-site`'tır ve hiçbir dosya
+  açmaz; sahibin bir site hesabına elle eklediği grup sitenin adımlarına ve PHP hizmetine de geçer;
+- bir sitenin silinmesi önce çalışan adımını durdurur ve silinmekte olan sitenin hiçbir adımı
+  başlamaz;
+- bir dökümü yükleyen MariaDB istemcisi (geri yükleme, kopya, içe aktarma) `--sandbox
+  --local-infile=0` ile çalışır; böylece bir `LOAD DATA LOCAL INFILE` satırı hesabın okuyabildiği
+  bir dosyayı okuyamaz.
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
