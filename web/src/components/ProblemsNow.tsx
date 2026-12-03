@@ -110,7 +110,12 @@ export type ProblemKind =
     | 'reach_turned_off'
     | 'reach_file_changed'
     | 'reach_owner_file_broken'
-    | 'reach_entry_failed';
+    | 'reach_entry_failed'
+    | 'reach_not_run'
+    | 'reach_off_loaded'
+    | 'reach_kept_sets_missing'
+    | 'reach_start_refused'
+    | 'reach_owner_entry_unused';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -190,10 +195,18 @@ const KINDS: readonly ProblemKind[] = [
     // R4a: the reach table (what websites may reach on this server), with Try again.
     'reach_not_installed', 'reach_missing', 'reach_not_loadable', 'reach_turned_off', 'reach_file_changed',
     'reach_owner_file_broken', 'reach_entry_failed',
+    // R4a fix round: the step that never ran, the owner's "off" with the table still loaded (Turn on again),
+    // the owner's file without CelikPanel's sets, a refused program start, an owner entry no site has.
+    'reach_not_run', 'reach_off_loaded', 'reach_kept_sets_missing', 'reach_start_refused', 'reach_owner_entry_unused',
 ];
-// R4a: the administrator's Try again of the reach table's lines; the panel
-// answers when the step has run (up to a few minutes).
+// R4a: the administrator's Try again of the reach table's lines and the Turn
+// on again of its "off" lines; the panel answers when the step has run (up to
+// a few minutes).
 const REACH_URL = '/api/v1/metrics/reach';
+// The owner's "off": its one press is Turn on again, never Try again.
+const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
+// Why a program start was refused (reach_start_refused); another reason has no words here.
+const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -223,13 +236,14 @@ const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 's
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
-    problem: { kind: string; subject?: string; name?: string; value: number },
+    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
     const vars: Record<string, string | number> = {
         name: componentName({ id: problem.subject ?? '', name: problem.name }, t),
         domain: problem.subject ?? '',
         other: problem.name ?? '',
+        detail: problem.detail ?? '',
         days: Math.max(problem.value, 0),
         value: problem.kind === 'disk_full' || problem.kind.endsWith('_sustained') ? t('monitoring.pct', { n: Math.round(problem.value) }) : problem.value,
     };
@@ -291,17 +305,21 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
+    // R4a fix round: the owner removed the unit's file; a refused program start by its reason.
+    if (REACH_OFF.includes(problem.kind) && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
+    if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
-export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number }): TranslationKey {
+export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
     // alpha.149 (lab O3; fix round F9).
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
+    if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;
@@ -326,7 +344,9 @@ export interface Problem {
     value: number;
     since?: string;
     observed_at?: string;
-    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port' | 'retry_reach'; to?: string };
+    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port' | 'retry_reach' | 'turn_on_reach' | 'none'; to?: string };
+    /** R4a fix round (reach_start_refused): the agent's own words for the refusal. */
+    detail?: string;
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
     /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
@@ -360,12 +380,16 @@ export function decodeProblems(raw: unknown): ProblemsReport {
     if (!body || typeof body !== 'object' || !Array.isArray(body.problems) || !Array.isArray(body.unknown)) throw new Error('shape');
     const problems = body.problems.filter((p): p is Problem => (
         !!p && typeof p === 'object' && KINDS.includes(p.kind) && typeof p.key === 'string'
+        && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
         && (p.severity === 'warning' || p.severity === 'critical') && typeof p.value === 'number'
         && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/')
             : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
             : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other' || p.kind === 'dbtools_port_unchecked'
             : p.action.kind === 'open_dbtools_port' ? p.kind === 'dbtools_firewall'
-            : p.action.kind === 'retry_reach' ? p.kind.startsWith('reach_') && p.kind !== 'reach_turned_off'
+            : p.action.kind === 'retry_reach' ? p.kind.startsWith('reach_') && !REACH_OFF.includes(p.kind)
+                && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
+            : p.action.kind === 'turn_on_reach' ? REACH_OFF.includes(p.kind)
+            : p.action.kind === 'none' ? p.kind === 'reach_owner_entry_unused'
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')
@@ -601,20 +625,26 @@ export function ProblemsNow({
         }
     };
 
-    // R4a: Try again of the reach table's lines. The panel runs the step in
-    // the request (it waits for any other change on the server) and answers
-    // the table's state after it; the list reads itself again either way.
+    // R4a: Try again of the reach table's lines, and Turn on again of its
+    // "off" lines (the same step with the owner's will: the unit and its
+    // guard written and enabled again). The panel runs the step in the
+    // request when no other change holds the server (else REACH_BUSY,
+    // nothing changed) and answers the table's state after it; the list
+    // reads itself again either way. Pressed twice, the second finds it done.
     const retryReach = async (problem: Problem) => {
+        const turnOn = problem.action.kind === 'turn_on_reach';
         await followOperation({
-            progressTitle: t('pnow.reach.progress'),
+            progressTitle: t(turnOn ? 'pnow.reach.turnOnProgress' : 'pnow.reach.progress'),
             action: async (report) => {
-                report.steps([{ id: 'reach', label: t('pnow.reach.step'), state: 'running', since: Date.now() }]);
+                report.steps([{ id: 'reach', label: t(turnOn ? 'pnow.reach.turnOnStep' : 'pnow.reach.step'), state: 'running', since: Date.now() }]);
                 const title = t(problemTitleKey(problem), problemVars(problem, t));
                 try {
-                    const response = await fetch(REACH_URL, { method: 'POST' });
+                    const response = await fetch(REACH_URL, turnOn
+                        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turn_on: true }) }
+                        : { method: 'POST' });
                     if (!response.ok) return { state: 'failed', title, reason: apiErrorText(await readApiError(response), t, 'err.REACH_NOT_RUN') };
                     const answer = await response.json() as { state?: string; clear?: boolean };
-                    return answer.clear === true ? { state: 'done', message: t('pnow.reach.done') } : { state: 'blocked', title, reason: t('pnow.reach.still') };
+                    return answer.clear === true ? { state: 'done', message: t(turnOn ? 'pnow.reach.turnedOn' : 'pnow.reach.done') } : { state: 'blocked', title, reason: t('pnow.reach.still') };
                 } catch {
                     return { state: 'unknown', reason: t('pnow.reach.unknown') };
                 } finally {
@@ -792,8 +822,8 @@ export function ProblemsNow({
                                             onClick={() => void dbToolsPort(problem, problem.action.kind === 'retry_dbtools_port' ? 'listen' : 'firewall')} data-problem-dbtools-port="">
                                             {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
-                                    ) : problem.action.kind === 'retry_reach' ? (
-                                        <Button className="shrink-0 self-start" onClick={() => void retryReach(problem)} data-problem-retry-reach="">
+                                    ) : problem.action.kind === 'retry_reach' || problem.action.kind === 'turn_on_reach' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void retryReach(problem)} data-problem-retry-reach={problem.action.kind}>
                                             {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
                                     ) : problem.action.kind === 'apply_default' ? (
@@ -810,7 +840,8 @@ export function ProblemsNow({
                                         </Button>
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">
-                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction')
+                                                : problem.kind === 'reach_start_refused' ? t('pnow.reach_start_refused.open') : t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Link>
                                     ) : null}
                                 </li>

@@ -1285,8 +1285,44 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	state.OwnerError = reachLoadOwner()
 	state.State = transport.ReachInPlace
+	if state.KeptSetsMissing == "" && reachRefusedNowHeld(&model) {
+		if err := saveReachModel(model); err != nil {
+			log.Printf("site reach: clear the last refused start: %v", err)
+		}
+		state.LastRefused = nil
+	}
 	readReachOwnerEntries(&state, model)
 	return state
+}
+
+// reachRefusedNowHeld clears the last refused start (review L-S7) when the
+// table just loaded holds every port of it for its site: the records (or the
+// start's own recent entry) named them and the file loaded, its elements
+// too when the owner's version is kept, so the program's next start finds
+// its entry. A
+// port another account's program held stays named until a start of that
+// site succeeds (the holder may still listen); a program that was to stay
+// stopped has its entry now whatever the cause.
+func reachRefusedNowHeld(model *reachModel) bool {
+	refused := model.LastRefused
+	if refused == nil || (refused.Cause == transport.ReachCausePortHeld && !refused.Stopped) {
+		return false
+	}
+	site := model.site(refused.Account)
+	if site == nil || site.UID != refused.UID {
+		return false
+	}
+	have := map[int]bool{}
+	for _, p := range site.Ports {
+		have[p] = true
+	}
+	for _, p := range refused.Ports {
+		if !have[p] {
+			return false
+		}
+	}
+	model.LastRefused = nil
+	return true
 }
 
 // readReachState reads the table's state without changing anything.

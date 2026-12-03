@@ -1,0 +1,39 @@
+// SCREEN catalogue part "reachLines" (R4a fix round, 3 Dec 2026): the reach
+// table's Problems now lines the reviews added - the step that never ran,
+// the owner's "off" states and their one press Turn on again, the owner's
+// changed file without CelikPanel's sets, a refused program start and an
+// owner entry no site has now. A new part beside "reach", so no existing
+// part's budget is raised.
+//
+// EKRAN katalogu parçası "reachLines": erişim tablosunun incelemelerden sonra
+// eklenen Şu anki sorunlar satırları.
+
+export const enReachLinesScreens = {
+    'pnow.reach_not_run.title': 'The reach table was not put in place after the panel’s start',
+    'pnow.reach_not_run.body': 'The server stayed busy or the agent did not answer, so websites are not yet limited in what they may reach on this server. Websites keep working. Press Try again; if it fails again, the agent’s journal says why (sudo journalctl -u celikpanel-agent | grep "site reach").',
+    'pnow.reach_not_run.action': 'Try again',
+    'pnow.reach_turned_off.body_removed': 'The file of celikpanel-reach.service was removed from this server and the table is not loaded, so websites on this server are not limited in what they may reach here and their programs can answer on any port. CelikPanel leaves it off. Press Turn on again: CelikPanel writes the file again, turns it on and loads the table.',
+    'pnow.reach_off_loaded.title': 'The reach table is turned off for the next restart, but still in force',
+    'pnow.reach_off_loaded.body': 'celikpanel-reach.service was turned off, but the table is still loaded: its limits hold until the server restarts, and CelikPanel keeps adding new programs’ ports to it meanwhile. After a restart websites are no longer limited. To keep it, press Turn on again. To finish turning it off now, run on the server: sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach',
+    'pnow.reach_off_loaded.body_removed': 'The file of celikpanel-reach.service was removed from this server, but the table is still loaded: its limits hold until the server restarts, and CelikPanel keeps adding new programs’ ports to it meanwhile. To keep it, press Turn on again: CelikPanel writes the file again and turns it on. To finish turning it off now, run on the server: sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach',
+    'pnow.reach_off_loaded.action': 'Turn on again',
+    'pnow.reach_kept_sets_missing.title': 'New sites and programs are not added to the reach table',
+    'pnow.reach_kept_sets_missing.body': 'The changed file {domain} that CelikPanel keeps lacks the sets CelikPanel keeps current (nft: {other}), so new programs are not started and new sites are not limited. Put CelikPanel’s text back or add those sets to your version, then press Try again.',
+    'pnow.reach_kept_sets_missing.action': 'Try again',
+    'pnow.reach_start_refused.title': 'A program of {domain} was not started',
+    'pnow.reach_start_refused.title_stopped': 'A stopped program of {domain} has no entry in the reach table yet',
+    'pnow.reach_start_refused.body_set': 'nft could not change the loaded reach table, so the program on port {other} was not started: {detail}. Press Try again: CelikPanel loads the table again from its records; then start the program on the site’s page.',
+    'pnow.reach_start_refused.body_record': 'CelikPanel could not write its record of the reach table on this server, so the program on port {other} was not started: {detail}. Check that the disk has room (df -h /), press Try again, then start the program on the site’s page.',
+    'pnow.reach_start_refused.body_kept_file': 'The reach table file was changed on this server and CelikPanel keeps it as it is; it lacks port {other}, so the program was not started. Put CelikPanel’s text back or add the port to the file, press Try again, then start the program on the site’s page.',
+    'pnow.reach_start_refused.body_port_held': 'The program on port {other} was not started: {detail}. Then start it on the site’s page.',
+    'pnow.reach_start_refused.body_stopped': 'The program on port {other} stays stopped and its entry could not be written: {detail}. Nothing is refused while it is stopped, and it gets its entry when it is started. Press Try again to write it now.',
+    'pnow.reach_start_refused.action': 'Try again',
+    'pnow.reach_start_refused.open': 'Open the site',
+    'pnow.reach_owner_entry_unused.title': 'Your additions to the reach table name an account no site has',
+    'pnow.reach_owner_entry_unused.body': '{domain} gives account number {value} the ports {other}, but no website on this server has that account now (its site was deleted). A site made later with that number would get them. If they are not needed, remove the line, then run on the server: sudo nft delete table inet celikpanel_reach && sudo systemctl restart celikpanel-reach.service',
+    'pnow.reach.turnOnProgress': 'Turning the reach table on again',
+    'pnow.reach.turnOnStep': 'CelikPanel writes what is missing, turns celikpanel-reach.service and its guard on and loads the table',
+    'pnow.reach.turnedOn': 'The reach table is on and loaded.',
+} as const;
+
+export type ReachLinesScreenKey = keyof typeof enReachLinesScreens;

@@ -111,6 +111,7 @@ import type { SiteTasksProblemsScreenKey } from './screens/siteTasksProblems/en'
 import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
 import type { ReachScreenKey } from './screens/reach/en';
+import type { ReachLinesScreenKey } from './screens/reachLines/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -649,5 +650,6 @@ export type ScreenKey =
     | SiteTasksProblemsScreenKey
     | UpdateRefusalsScreenKey
     | SitePHPOwnScreenKey
-    | ReachScreenKey;
+    | ReachScreenKey
+    | ReachLinesScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

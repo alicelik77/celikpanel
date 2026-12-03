@@ -465,6 +465,11 @@ const screenPartBudgets = {
   // part, so no existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file when it was made (5.22 / 1.73 KiB).
   reach: kib(7, 2.4),
+  // R4a fix round (3 Dec 2026): the reach table's lines the reviews added (the step that never ran,
+  // the owner's "off" states with Turn on again, a refused program start, an owner entry no site has).
+  // A new part beside "reach", so no existing part's budget is raised; set with at least 25% headroom
+  // from its Turkish file when it was made (4.83 / 1.51 KiB).
+  reachLines: kib(8, 2.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

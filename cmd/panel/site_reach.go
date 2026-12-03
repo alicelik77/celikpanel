@@ -6,7 +6,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,8 +33,9 @@ import (
 //     when the server is quiet. A program's own port is in the table BEFORE
 //     the program starts: the Agent's start paths add it themselves.
 //   - Its state is kept in this process only (no settings row): Problems
-//     shows it from the step's answer and from an hourly read, with Try
-//     again for the administrator.
+//     shows it from the step's answer and from a read every few minutes,
+//     with Try again (and, on an "off" line, Turn on again) for the
+//     administrator.
 //
 // Erişim tablosu: başlangıçtan birkaç dakika sonra, sunucu sakinken kayıtlar
 // Ajan'a gönderilir; durum Şu anki sorunlar'da gösterilir.
@@ -49,7 +52,10 @@ var (
 	reachFirstWait = 4 * time.Minute
 	reachRetry     = 5 * time.Minute
 	reachAttempts  = 12
-	reachReadEvery = time.Hour
+	// reachReadEvery: the read-only state read (Agent.ReadReachV1: nft
+	// lists, nothing changed), often enough that a line about the owner's
+	// change or a refused connection comes and goes by itself.
+	reachReadEvery = 5 * time.Minute
 	// reachChangedEvery: how often a change of the records is looked for.
 	reachChangedEvery = 30 * time.Second
 )
@@ -62,6 +68,10 @@ type reachKeeper struct {
 	changed bool
 	// stepDone: the step after this start ended with an answer.
 	stepDone bool
+	// gaveUp: the step after this start ended without an answer (the server
+	// stayed busy or the Agent did not answer); a later answer clears it
+	// (review L-M11, A's minor: a step that never ran is a line).
+	gaveUp bool
 }
 
 var panelReach reachKeeper
@@ -231,12 +241,13 @@ func (p *Panel) appControlRequest(ctx context.Context, siteID int, action string
 }
 
 // syncReachThroughAgent sends the records in the step's own job (a seam).
-var syncReachThroughAgent = func(p *Panel, ctx context.Context, install bool) (*transport.ReachState, error) {
+// turnOn is the administrator's "Turn on again" (review L-S2's decision).
+var syncReachThroughAgent = func(p *Panel, ctx context.Context, install, turnOn bool) (*transport.ReachState, error) {
 	req, err := p.reachRecords(ctx)
 	if err != nil {
 		return nil, err
 	}
-	req.Install = install
+	req.Install, req.TurnOn = install, turnOn
 	var response transport.ReachResponse
 	err = p.withStandaloneAgentMutation(ctx, reachJobKind, reachJobTarget, "", func(callCtx context.Context, binding agentMutationBinding) error {
 		req.ServiceMutationBinding = binding
@@ -259,18 +270,18 @@ func (p *Panel) reachOnce(ctx context.Context, install bool) bool {
 		return false
 	}
 	defer release()
-	done, _ := p.reachSyncHeld(ctx, install)
+	done, _ := p.reachSyncHeld(ctx, install, false)
 	return done
 }
 
 // reachSyncHeld runs the sync with the server's mutation lock held; it
 // answers whether the Agent answered and the state of THIS sync (review
 // L-M5: Try again answers with its own result, not a later read's).
-func (p *Panel) reachSyncHeld(ctx context.Context, install bool) (bool, *transport.ReachState) {
+func (p *Panel) reachSyncHeld(ctx context.Context, install, turnOn bool) (bool, *transport.ReachState) {
 	panelReach.mu.Lock()
 	panelReach.changed = false
 	panelReach.mu.Unlock()
-	state, err := syncReachThroughAgent(p, ctx, install)
+	state, err := syncReachThroughAgent(p, ctx, install, turnOn)
 	if err != nil {
 		if strings.Contains(err.Error(), "can't find method") {
 			log.Printf("site reach: the Agent does not have the step yet: %v", err)
@@ -280,6 +291,9 @@ func (p *Panel) reachSyncHeld(ctx context.Context, install bool) (bool, *transpo
 		markReachChanged()
 		return false, nil
 	}
+	panelReach.mu.Lock()
+	panelReach.gaveUp = false
+	panelReach.mu.Unlock()
 	panelReach.keep(state)
 	if state != nil && state.State != transport.ReachInPlace {
 		log.Printf("site reach: %s %s", state.State, state.LoadError)
@@ -288,9 +302,10 @@ func (p *Panel) reachSyncHeld(ctx context.Context, install bool) (bool, *transpo
 }
 
 // startReachStep runs the step once after the start, then follows changes
-// of the records and reads the state again every hour, in the background.
+// of the records and reads the state again every few minutes (read-only),
+// in the background. The allocators' seam (reachHeldPorts) is set in main
+// before the panel serves (review: an assignment here raced the handlers).
 func (p *Panel) startReachStep() {
-	reachHeldPorts = p.readReachHeld
 	go func() {
 		time.Sleep(reachFirstWait)
 		done := false
@@ -307,6 +322,7 @@ func (p *Panel) startReachStep() {
 		}
 		panelReach.mu.Lock()
 		panelReach.stepDone = done
+		panelReach.gaveUp = !done
 		panelReach.mu.Unlock()
 		lastRead := time.Now()
 		for {
@@ -322,7 +338,7 @@ func (p *Panel) startReachStep() {
 			if time.Since(lastRead) >= reachReadEvery {
 				lastRead = time.Now()
 				if err := p.readReachOnce(); err != nil {
-					log.Printf("site reach: the hourly read did not answer: %v", err)
+					log.Printf("site reach: the state read did not answer: %v", err)
 				}
 			}
 		}
@@ -347,13 +363,77 @@ func (p *Panel) readReachOnce() error {
 	return nil
 }
 
-// reachProblems turns the kept state into Problems now (D-024: the reason,
-// who acts, the action, how it resumes).
-func reachProblems(state *transport.ReachState) []monitoringProblem {
-	if state == nil {
+// reachSite is a site's domain as Problems names it, by its account.
+type reachSite struct {
+	Domain   string
+	DomainID int
+}
+
+// reachSitesByAccount reads every site's account name (the Agent's state
+// names accounts; the administrator reads domains). nil when the records
+// cannot be read: the lines then name the account.
+func (p *Panel) reachSitesByAccount(ctx context.Context) map[string]reachSite {
+	if p == nil || p.db == nil {
 		return nil
 	}
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT d.id, d.name FROM sites s JOIN domains d ON d.id = s.domain_id`)
+	if err != nil {
+		log.Printf("site reach: the sites could not be read for Problems: %v", err)
+		return nil
+	}
+	defer rows.Close()
+	out := map[string]reachSite{}
+	for rows.Next() {
+		var site reachSite
+		if err := rows.Scan(&site.DomainID, &site.Domain); err != nil {
+			return nil
+		}
+		out[services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain)))] = site
+	}
+	return out
+}
+
+// reachProblemsNow is the table's lines for Problems now.
+func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
+	state := panelReach.current()
+	panelReach.mu.Lock()
+	gaveUp := panelReach.gaveUp
+	panelReach.mu.Unlock()
+	var sites map[string]reachSite
+	if state != nil && state.LastRefused != nil {
+		sites = p.reachSitesByAccount(ctx)
+	}
+	return reachProblems(state, gaveUp, sites)
+}
+
+// reachPorts is a list of ports in words ("3001, 3002").
+func reachPorts(ports []int) string {
+	words := make([]string, 0, len(ports))
+	for _, port := range ports {
+		words = append(words, strconv.Itoa(port))
+	}
+	return strings.Join(words, ", ")
+}
+
+// reachProblems turns the kept state into Problems now (D-024: the reason,
+// who acts, the action, how it resumes). gaveUp: the step after this start
+// ended without an answer. sites names the accounts.
+//   - The owner's "off" (turned_off, off_loaded; Name says how: disabled or
+//     unit_removed) has ONE press, Turn on again (review L-S2's decision),
+//     never Try again: the owner's choice is undone only by a press.
+//   - A refused program start (review L-S7) names the site, its ports and
+//     the cause (Reason: set, record, kept_file, port_held, or stopped for a
+//     program that stays stopped and gets its entry at its start); the
+//     Agent's own words are in Detail, for the administrator only.
+func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]reachSite) []monitoringProblem {
 	retry := monitoringProblemAction{Kind: "retry_reach"}
+	if state == nil {
+		if !gaveUp {
+			return nil
+		}
+		return []monitoringProblem{{Key: "reach_not_run", Kind: "reach_not_run", Severity: "warning", Actor: "administrator", Action: retry}}
+	}
+	turnOn := monitoringProblemAction{Kind: "turn_on_reach"}
 	problems := []monitoringProblem{}
 	add := func(kind, actor, subject, name string, action monitoringProblemAction) {
 		problems = append(problems, monitoringProblem{
@@ -365,16 +445,23 @@ func reachProblems(state *transport.ReachState) []monitoringProblem {
 	case transport.ReachNotInstalled:
 		if state.LoadError != "" {
 			add("reach_not_installed", "administrator", state.LoadError, "", retry)
+		} else if gaveUp {
+			add("reach_not_run", "administrator", "", "", retry)
 		}
 	case transport.ReachMissing:
 		add("reach_missing", "server_owner", "", "", retry)
 	case transport.ReachNotLoadable:
 		add("reach_not_loadable", "server_owner", state.LoadError, state.FilePath, retry)
 	case transport.ReachTurnedOff:
-		add("reach_turned_off", "server_owner", "", "", monitoringProblemAction{Kind: "open", To: "/monitoring"})
+		add("reach_turned_off", "server_owner", "", state.OffReason, turnOn)
+	case transport.ReachOffLoaded:
+		add("reach_off_loaded", "server_owner", "", state.OffReason, turnOn)
 	}
 	if state.FileKept {
 		add("reach_file_changed", "server_owner", state.FilePath, state.PendingPath, retry)
+	}
+	if state.KeptSetsMissing != "" {
+		add("reach_kept_sets_missing", "server_owner", state.FilePath, state.KeptSetsMissing, retry)
 	}
 	if state.OwnerError != "" {
 		add("reach_owner_file_broken", "server_owner", state.OwnerFile, state.OwnerError, retry)
@@ -385,19 +472,73 @@ func reachProblems(state *transport.ReachState) []monitoringProblem {
 			Subject: domain, ObservedAt: state.CheckedAt, Action: retry,
 		})
 	}
+	if refused := state.LastRefused; refused != nil && len(refused.Ports) > 0 {
+		line := monitoringProblem{
+			Key: "reach_start_refused", Kind: "reach_start_refused", Severity: "warning", Actor: "administrator",
+			Subject: refused.Account, Name: reachPorts(refused.Ports), Reason: refused.Cause, Detail: refused.Detail,
+			ObservedAt: refused.At, Action: retry,
+		}
+		if site, ok := sites[refused.Account]; ok {
+			line.Subject, line.DomainID = site.Domain, site.DomainID
+		}
+		switch {
+		case refused.Stopped:
+			line.Reason = "stopped"
+		case refused.Cause == transport.ReachCausePortHeld:
+			// Nothing for CelikPanel to try: another port, or the holder
+			// stopped, on the site's page.
+			line.Action = monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(line.Subject)}
+		}
+		problems = append(problems, line)
+	}
+	// A's minor: the owner's entries keyed by an account number no site has
+	// now (its site was deleted): a reused number would inherit them. Read
+	// only; the owner's file is never rewritten.
+	for _, entry := range state.OwnerAllow {
+		if entry.Account == "" {
+			problems = append(problems, monitoringProblem{
+				Key: "reach_owner_entry_unused:" + strconv.Itoa(entry.UID), Kind: "reach_owner_entry_unused", Severity: "warning",
+				Actor: "server_owner", Subject: state.OwnerFile, Name: reachPorts(entry.Ports), Value: float64(entry.UID),
+				ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+			})
+		}
+	}
 	return problems
 }
 
-// handleReachRetry is the administrator's Try again of the reach lines: the
-// step runs now (it puts the table in place if it is not), in the request,
-// and answers the state after it. A second press while one runs waits for
-// the server's mutation lock like any change.
+// reachClear: no line CelikPanel's press could act on is left (a press
+// answers "done" only then; lines the server owner reads, such as an unused
+// entry of their own file, do not count).
+func reachClear(problems []monitoringProblem) bool {
+	for _, problem := range problems {
+		if problem.Action.Kind == "retry_reach" || problem.Action.Kind == "turn_on_reach" {
+			return false
+		}
+	}
+	return true
+}
+
+// handleReachRetry is the administrator's Try again of the reach lines and,
+// with {"turn_on": true}, the Turn on again of an "off" line (review L-S2's
+// decision): the step runs now in the request (it puts the table in place
+// if it is not; the press also writes and enables the unit and its guard
+// again) and answers the state after it. It runs only when no other change
+// holds the server: a second press while one runs is refused with
+// REACH_BUSY and changes nothing; pressed twice in a row, the second finds
+// everything in place.
 func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeClientError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
+	}
+	var press struct {
+		TurnOn bool `json:"turn_on"`
+	}
+	if r.Body != nil {
+		// An empty body is Try again.
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&press)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
@@ -406,7 +547,7 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusConflict, errCodeReachBusy, reachBusyMessage, "")
 		return
 	}
-	done, state := p.reachSyncHeld(ctx, true)
+	done, state := p.reachSyncHeld(ctx, true, press.TurnOn)
 	release()
 	if !done {
 		writeCodedError(w, http.StatusBadGateway, errCodeReachNotRun, reachNotRunMessage, "")
@@ -419,10 +560,19 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 	}{}
 	if state != nil {
 		answer.State = state.State
-		answer.Clear = len(reachProblems(state)) == 0
+		answer.Clear = reachClear(reachProblems(state, false, nil))
 	}
 	_ = json.NewEncoder(w).Encode(answer)
 }
+
+// The hand commands of the "off" lines (review L-S4: "enable --now" leaves a
+// unit that is still active as it is, so the table is loaded by a restart;
+// D-2: the table's own guard timer with it). The screen's words carry the
+// same text (web/src/i18n/screens/reach).
+const (
+	reachOnCommand  = "sudo systemctl enable celikpanel-reach.service && sudo systemctl restart celikpanel-reach.service && sudo systemctl enable --now celikpanel-reach-guard.timer"
+	reachOffCommand = "sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach"
+)
 
 const (
 	errCodeReachBusy   = "REACH_BUSY"

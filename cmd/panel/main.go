@@ -1656,7 +1656,10 @@ func main() {
 	panel.startSideDoorsClose()
 	// R4a: what websites may reach on this server, put in place and brought
 	// up to date some minutes after the start, never inside an update
-	// (site_reach.go).
+	// (site_reach.go). The allocators' read of the ports in use is set here,
+	// before the panel serves, and never changed after (a later assignment
+	// would race the handlers that read it).
+	reachHeldPorts = panel.readReachHeld
 	panel.startReachStep()
 	// alpha.150 (D-048): every site still outside its limits is moved into
 	// them by the panel itself, some minutes after the start, after the side

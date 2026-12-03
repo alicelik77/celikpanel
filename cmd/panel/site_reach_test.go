@@ -18,11 +18,11 @@ import (
 func resetPanelReach(t *testing.T) {
 	t.Helper()
 	panelReach.mu.Lock()
-	panelReach.state, panelReach.changed, panelReach.stepDone = nil, false, false
+	panelReach.state, panelReach.changed, panelReach.stepDone, panelReach.gaveUp = nil, false, false, false
 	panelReach.mu.Unlock()
 	t.Cleanup(func() {
 		panelReach.mu.Lock()
-		panelReach.state, panelReach.changed, panelReach.stepDone = nil, false, false
+		panelReach.state, panelReach.changed, panelReach.stepDone, panelReach.gaveUp = nil, false, false, false
 		panelReach.mu.Unlock()
 	})
 }
@@ -72,20 +72,27 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachNotInstalled, LoadError: "reach.nft:3: Error: x"}, []string{"reach_not_installed"}},
 		{transport.ReachState{State: transport.ReachMissing}, []string{"reach_missing"}},
 		{transport.ReachState{State: transport.ReachNotLoadable, LoadError: "Error: x", FilePath: "/usr/lib/celikpanel-sandbox/reach.nft"}, []string{"reach_not_loadable"}},
-		{transport.ReachState{State: transport.ReachTurnedOff}, []string{"reach_turned_off"}},
+		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffDisabled}, []string{"reach_turned_off"}},
+		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffUnitRemoved}, []string{"reach_turned_off"}},
+		{transport.ReachState{State: transport.ReachOffLoaded, OffReason: transport.ReachOffDisabled}, []string{"reach_off_loaded"}},
 		{transport.ReachState{State: transport.ReachInPlace, FileKept: true, PendingPath: "/p"}, []string{"reach_file_changed"}},
+		{transport.ReachState{State: transport.ReachInPlace, FileKept: true, KeptSetsMissing: "Error: No such file or directory"}, []string{"reach_file_changed", "reach_kept_sets_missing"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerError: "allow.nft:1: Error: y", OwnerFile: "/etc/celikpanel-reach/allow.nft"}, []string{"reach_owner_file_broken"}},
 		{transport.ReachState{State: transport.ReachInPlace, Unresolved: []string{"a.test", "b.test"}}, []string{"reach_entry_failed", "reach_entry_failed"}},
+		{transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001, 3002}, Cause: transport.ReachCauseSet}}, []string{"reach_start_refused"}},
+		{transport.ReachState{State: transport.ReachInPlace, OwnerAllow: []transport.ReachOwnerEntry{{Account: "shop_test", UID: 1012, Ports: []int{6379}}, {UID: 1040, Ports: []int{6379}}}}, []string{"reach_owner_entry_unused"}},
 		{transport.ReachState{State: transport.ReachUnsupported}, nil},
 	}
 	actors := map[string]string{
 		"reach_not_installed": "administrator", "reach_missing": "server_owner", "reach_not_loadable": "server_owner",
-		"reach_turned_off": "server_owner", "reach_file_changed": "server_owner", "reach_owner_file_broken": "server_owner",
-		"reach_entry_failed": "administrator",
+		"reach_turned_off": "server_owner", "reach_off_loaded": "server_owner", "reach_file_changed": "server_owner",
+		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
+		"reach_entry_failed": "administrator", "reach_start_refused": "administrator", "reach_owner_entry_unused": "server_owner",
 	}
+	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
 	for _, c := range cases {
 		state := c.state
-		got := reachProblems(&state)
+		got := reachProblems(&state, false, sites)
 		if len(got) != len(c.kinds) {
 			t.Fatalf("%+v: %+v", c.state, got)
 		}
@@ -95,32 +102,111 @@ func TestReachProblems(t *testing.T) {
 				t.Fatalf("%+v: %+v", c.state, problem)
 			}
 			keys[problem.Key] = true
-			if problem.Kind == "reach_turned_off" {
-				if problem.Action.Kind != "open" {
-					t.Fatal("Try again cannot undo the owner's choice")
+			switch problem.Kind {
+			case "reach_turned_off", "reach_off_loaded":
+				// Try again cannot undo the owner's choice; the one press is
+				// Turn on again, and the line says how it was turned off.
+				if problem.Action.Kind != "turn_on_reach" || problem.Name != state.OffReason {
+					t.Fatalf("%+v", problem)
 				}
-			} else if problem.Action.Kind != "retry_reach" {
-				t.Fatalf("%s has no Try again", problem.Kind)
+			case "reach_owner_entry_unused":
+				if problem.Action.Kind != "none" || problem.Value != 1040 || problem.Name != "6379" {
+					t.Fatalf("%+v", problem)
+				}
+			case "reach_start_refused":
+				if problem.Subject != "shop.test" || problem.DomainID != 12 || problem.Name != "3001, 3002" || problem.Reason != "set" || problem.Action.Kind != "retry_reach" {
+					t.Fatalf("%+v", problem)
+				}
+			default:
+				if problem.Action.Kind != "retry_reach" {
+					t.Fatalf("%s has no Try again", problem.Kind)
+				}
 			}
 		}
 	}
-	if reachProblems(nil) != nil {
+	if reachProblems(nil, false, nil) != nil {
 		t.Fatal("no state, no line")
 	}
 }
 
-// TestReachProblemsHaveWordsAndOrder: every kind is ordered and has its
-// alert words in both languages.
+// TestReachStepThatNeverRanIsALine (review L-M11 and A's minor): the step
+// that gave up is a line with Try again, until an answer comes.
+func TestReachStepThatNeverRanIsALine(t *testing.T) {
+	for _, state := range []*transport.ReachState{nil, {State: transport.ReachNotInstalled}} {
+		got := reachProblems(state, true, nil)
+		if len(got) != 1 || got[0].Kind != "reach_not_run" || got[0].Action.Kind != "retry_reach" || got[0].Actor != "administrator" {
+			t.Fatalf("%+v: %+v", state, got)
+		}
+	}
+	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace}, true, nil); len(got) != 0 {
+		t.Fatalf("a table in place: %+v", got)
+	}
+}
+
+// TestReachRefusedStartLines (review L-S7): the stopped kind; a held port
+// opens the site's page (nothing for CelikPanel to try); a site the records
+// do not name keeps the account; Try again's "clear" counts only the lines
+// a press acts on.
+func TestReachRefusedStartLines(t *testing.T) {
+	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
+	refused := func(cause string, stopped bool, account string) monitoringProblem {
+		got := reachProblems(&transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{
+			Account: account, UID: 1012, Ports: []int{3001}, Cause: cause, Detail: "port 3001 is in use by a system service", Stopped: stopped}}, false, sites)
+		if len(got) != 1 {
+			t.Fatalf("%+v", got)
+		}
+		return got[0]
+	}
+	if line := refused(transport.ReachCauseKeptFile, true, "shop_test"); line.Reason != "stopped" || line.Action.Kind != "retry_reach" {
+		t.Fatalf("stopped: %+v", line)
+	}
+	if line := refused(transport.ReachCausePortHeld, false, "shop_test"); line.Reason != "port_held" || line.Action.Kind != "open" || line.Action.To != "/domains/shop.test" || line.Detail == "" {
+		t.Fatalf("held: %+v", line)
+	}
+	if line := refused(transport.ReachCauseRecord, false, "gone_test"); line.Subject != "gone_test" || line.DomainID != 0 {
+		t.Fatalf("unnamed: %+v", line)
+	}
+	if !reachClear([]monitoringProblem{refused(transport.ReachCausePortHeld, false, "shop_test")}) || reachClear([]monitoringProblem{refused(transport.ReachCauseSet, false, "shop_test")}) {
+		t.Fatal("clear counts the wrong lines")
+	}
+}
+
+// TestReachProblemsHaveWordsAndOrder: every kind the panel makes is ordered
+// and has its alert words in both languages; the "off" lines carry the
+// commands that load the table (review L-S4), never "enable --now" on the
+// reach unit.
 func TestReachProblemsHaveWordsAndOrder(t *testing.T) {
+	source, err := os.ReadFile("site_reach.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]bool{}
+	for _, field := range strings.FieldsFunc(string(source), func(r rune) bool { return r == '"' }) {
+		if strings.HasPrefix(field, "reach_") && !strings.ContainsAny(field, " :") && field != "reach_sync" {
+			kinds[field] = true
+		}
+	}
+	if len(kinds) < 12 {
+		t.Fatalf("kinds read from the source: %v", kinds)
+	}
 	fallbackEN, fallbackTR := alertLine(pendingAlertMail{kind: "no_such_kind"})
-	for _, kind := range []string{"reach_not_installed", "reach_missing", "reach_not_loadable", "reach_turned_off", "reach_file_changed", "reach_owner_file_broken", "reach_entry_failed"} {
+	for kind := range kinds {
 		if _, ok := problemKindOrder[kind]; !ok {
 			t.Fatalf("%s has no place in the order", kind)
 		}
-		en, tr := alertLine(pendingAlertMail{kind: kind, subject: "x", name: "y"})
-		if en == fallbackEN || tr == fallbackTR || en == "" || tr == "" {
-			t.Fatalf("%s has no words", kind)
+		for _, name := range []string{"y", "unit_removed"} {
+			en, tr := alertLine(pendingAlertMail{kind: kind, subject: "x", name: name})
+			if en == fallbackEN || tr == fallbackTR || en == "" || tr == "" {
+				t.Fatalf("%s has no words", kind)
+			}
+			if strings.Contains(en+tr, "enable --now celikpanel-reach.service") {
+				t.Fatalf("%s: enable --now leaves the table unloaded", kind)
+			}
 		}
+	}
+	en, tr := alertLine(pendingAlertMail{kind: "reach_turned_off", name: "disabled"})
+	if !strings.Contains(en, "sudo systemctl enable celikpanel-reach.service && sudo systemctl restart celikpanel-reach.service") || !strings.Contains(tr, reachOnCommand) {
+		t.Fatalf("the way on: %s / %s", en, tr)
 	}
 }
 
@@ -130,26 +216,27 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 	resetPanelReach(t)
 	saved := syncReachThroughAgent
 	t.Cleanup(func() { syncReachThroughAgent = saved })
-	var install []bool
-	syncReachThroughAgent = func(_ *Panel, _ context.Context, in bool) (*transport.ReachState, error) {
-		install = append(install, in)
+	var install, turnOn []bool
+	syncReachThroughAgent = func(_ *Panel, _ context.Context, in, on bool) (*transport.ReachState, error) {
+		install, turnOn = append(install, in), append(turnOn, on)
 		return &transport.ReachState{State: transport.ReachMissing, CheckedAt: "2026-12-02T20:00:00Z"}, nil
 	}
 	markReachChanged()
-	if done, state := (&Panel{}).reachSyncHeld(context.Background(), true); !done || state == nil || state.State != transport.ReachMissing {
+	panelReach.gaveUp = true
+	if done, state := (&Panel{}).reachSyncHeld(context.Background(), true, true); !done || state == nil || state.State != transport.ReachMissing {
 		t.Fatal("an answer is a done step, with its own state")
 	}
-	if state := panelReach.current(); state == nil || state.State != transport.ReachMissing || panelReach.changed {
-		t.Fatalf("kept %+v, changed %v", state, panelReach.changed)
+	if state := panelReach.current(); state == nil || state.State != transport.ReachMissing || panelReach.changed || panelReach.gaveUp {
+		t.Fatalf("kept %+v, changed %v, gave up %v", state, panelReach.changed, panelReach.gaveUp)
 	}
-	syncReachThroughAgent = func(*Panel, context.Context, bool) (*transport.ReachState, error) {
+	syncReachThroughAgent = func(*Panel, context.Context, bool, bool) (*transport.ReachState, error) {
 		return nil, errors.New("the agent did not answer")
 	}
-	if done, _ := (&Panel{}).reachSyncHeld(context.Background(), false); done || !panelReach.changed {
+	if done, _ := (&Panel{}).reachSyncHeld(context.Background(), false, false); done || !panelReach.changed {
 		t.Fatal("a sync that did not run is asked for again")
 	}
-	if len(install) != 1 || !install[0] {
-		t.Fatalf("install: %v", install)
+	if len(install) != 1 || !install[0] || !turnOn[0] {
+		t.Fatalf("install: %v, turn on: %v", install, turnOn)
 	}
 	// An older answer never replaces a newer one.
 	panelReach.keep(&transport.ReachState{State: transport.ReachInPlace, CheckedAt: "2026-12-02T19:00:00Z"})

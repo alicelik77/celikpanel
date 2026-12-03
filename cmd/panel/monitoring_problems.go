@@ -94,6 +94,10 @@ type monitoringProblem struct {
 	// back as it was, so that the words say only what is known.
 	Part    string `json:"part,omitempty"`
 	PutBack bool   `json:"put_back,omitempty"`
+	// Detail (R4a fix round, reach_start_refused only): the Agent's own
+	// words for the refusal (nft's first line, or which kind of account
+	// holds the port), on the administrator's line only.
+	Detail string `json:"detail,omitempty"`
 }
 
 type monitoringUnknown struct {
@@ -233,6 +237,14 @@ var problemKindOrder = map[string]int{
 	"reach_file_changed":      72,
 	"reach_owner_file_broken": 73,
 	"reach_entry_failed":      74,
+	// R4a fix round: the step that never ran, the owner's "off" with the
+	// table still loaded, the owner's file without CelikPanel's sets, a
+	// refused program start and an owner entry no site has now.
+	"reach_not_run":            75,
+	"reach_off_loaded":         76,
+	"reach_kept_sets_missing":  77,
+	"reach_start_refused":      78,
+	"reach_owner_entry_unused": 79,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -294,7 +306,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// S4 R1: what the side doors step left for someone (side_doors.go).
 	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
 	// R4a: the reach table, as the step or the hourly read left it (site_reach.go).
-	add(reachProblems(panelReach.current()), nil)
+	add(p.reachProblemsNow(ctx), nil)
 	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
 	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other

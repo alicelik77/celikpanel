@@ -528,6 +528,45 @@ func TestReachEnsurePortsFailsWhenNotWritten(t *testing.T) {
 	}
 }
 
+// TestReachTryAgainClearsARefusedStart (review L-S7): the administrator's
+// Try again loads the table from the records; a refused start whose ports
+// the records name for its site has its entry then, and its line leaves. A
+// port another program held stays named until a start succeeds.
+func TestReachTryAgainClearsARefusedStart(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3001); err == nil {
+		t.Fatal("the refusal was not made")
+	}
+	delete(h.refuse, "-f -")
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace || state.LastRefused != nil {
+		t.Fatalf("the line stays after a load that holds the port: %+v", state.LastRefused)
+	}
+	if model, _ := loadReachModel(); model.LastRefused != nil {
+		t.Fatal("the record keeps the line")
+	}
+	// A port neither the records nor a recent start name for the site: the
+	// line stays.
+	model, _ := loadReachModel()
+	model.LastRefused = &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3999}, Cause: transport.ReachCauseSet}
+	if err := saveReachModel(model); err != nil {
+		t.Fatal(err)
+	}
+	if state := syncReach(reachRecords()); state.LastRefused == nil {
+		t.Fatal("a port the records do not name cleared the line")
+	}
+	// A held port: named until a start succeeds.
+	model, _ = loadReachModel()
+	model.LastRefused = &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001}, Cause: transport.ReachCausePortHeld}
+	if err := saveReachModel(model); err != nil {
+		t.Fatal(err)
+	}
+	if state := syncReach(reachRecords()); state.LastRefused == nil {
+		t.Fatal("a held port's line left without a start")
+	}
+}
+
 // TestReachStoppedUnitWrittenAnyway (review L-S5): a program that is to
 // stay stopped is not refused for a failed entry; the failure is kept.
 func TestReachStoppedUnitWrittenAnyway(t *testing.T) {
