@@ -2216,6 +2216,11 @@ at a time) and the site's slice counters:
   for it, so a step that failed while the site's PHP service reached the limit is counted here
   too): the same, for processes.
 
+A site's own programs can mislabel only their own step: they share the slice's counters and
+choose their own exit status, so they can make that step read as ended by the site's memory or
+task limit or by its program's code; a "not started" still needs systemd's own line, and no
+other site's step is touched.
+
 The catalogue answers with `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` or
 `APP_STEP_SITE_TASKS`, the WordPress tools with `WORDPRESS_TOOL_NOT_STARTED`,
 `WORDPRESS_SITE_MEMORY_LIMIT` or `WORDPRESS_SITE_TASK_LIMIT`; starting the same action again

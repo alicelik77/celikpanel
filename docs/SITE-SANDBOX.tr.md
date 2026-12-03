@@ -2043,6 +2043,11 @@ satırlarıyla (`_PID=1`; adımın bir süreci böyle bir satır yazamaz; bir si
   vermez, bu yüzden sitenin PHP hizmeti sınıra ulaşırken düşen bir adım da burada sayılır):
   aynısı, süreçler için.
 
+Bir sitenin kendi programları yalnız kendi adımını yanlış etiketleyebilir: dilimin sayaçlarını
+paylaşırlar ve kendi çıkış durumlarını seçerler, bu yüzden o adımın sitenin bellek ya da görev
+sınırıyla veya programının koduyla bittiğini okutabilirler; "başlamadı" için yine systemd'nin
+kendi satırı gerekir ve başka hiçbir sitenin adımına dokunulmaz.
+
 Katalog `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` ya da `APP_STEP_SITE_TASKS` ile, WordPress
 araçları `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT` ya da
 `WORDPRESS_SITE_TASK_LIMIT` ile cevap verir; aynı işlemi yeniden başlatmak kaldığı yerden sürdürür.
