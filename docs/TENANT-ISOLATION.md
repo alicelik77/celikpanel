@@ -1172,7 +1172,8 @@ What this closes, each in product words:
 - **Redis and Memcached** have no password; any site could read and change every site's keys
   (sessions, cached pages, carts) or empty them. Now no site reaches them; the server's owner can
   let one site in with an exact entry for that site's account (every site let in to one cache
-  shares its keys).
+  shares its keys). Redis, Memcached, FTP and SSH are the only closed ports such an entry opens;
+  nothing opens the others.
 - **Another site's program.** A site could call another site's Node.js program or app straight on
   its port, around that site's password-protected folders, IP rules and suspension page. Now only
   the web server reaches a site's program; a site calls another site by its public name.
@@ -1187,6 +1188,8 @@ What this closes, each in product words:
   password (its card says so when it tried).
 - **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
   get its real mail refused. Now refused.
+- **The mail system's content filter (10024, 10025)**: a site could hand mail to the filter, or
+  to the mail server's way back in after it, without signing in. Now refused.
 - **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
   history, training, thresholds). Now refused.
 - **The DNS servers' control channels (953, 8953) and the PowerDNS API (8081)**, **the database
@@ -1234,12 +1237,13 @@ What still holds (said in full in SITE-SANDBOX.md §10.6):
    the table's return. Every closed service below that range is cut.
 8. On a server whose DNS resolver is the product's own DNS server, a site's DNS answers that need
    TCP fail. On a server whose owner lowered `ip_local_port_range` below a closed port, that port
-   is closed in ordinary states only (Problems now says so). Containers and virtual machines on
-   this server count as other servers.
+   is closed in ordinary states only (Problems now says so), and until CelikPanel writes the table
+   again after the range is lowered a site's program can refuse some local clients. Containers and
+   virtual machines on this server count as other servers.
 9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
-   included, to every site — never a closed port below the start of the server's local port range
-   (one at or above it, on a lowered range or a panel port chosen there, it opens). An exact entry
-   for one site opens even a closed port to that site.
+   included, to every site — never a closed port, wherever it lies. An exact entry for one site
+   opens only Redis 6379, Memcached 11211, FTP 21 and SSH 22 of the closed ports to that site;
+   nothing in the owner's file opens any other closed port.
 10. A Node.js program made by an earlier version that still runs as the shared web server account
     is limited by neither the table nor the port guard until it is moved (Problems now names it).
 11. Sites still in the shared PHP service are inside the table, but their PHP still sees other

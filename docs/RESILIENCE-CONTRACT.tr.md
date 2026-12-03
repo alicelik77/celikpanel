@@ -9157,20 +9157,22 @@ bağlantıyı tutar.
   çözümleyicilerde (ürünün DNS motorunun tuttuğu adreste yalnız UDP);
   bulut üst veri adresleri reddedilir; başka sunuculara dokunulmaz; bir
   sitenin kendi programlarının portları; sahibin tam kaydı (bir hesap, bir
-  port), kapalı listeden önce durur ve kapalı bir portu bile o tek hesaba
-  açar; kapalı liste (panelin portları, veritabanı araçlarının kapısı ve
+  port), kapalı listeden önce durur ve kapalı portlardan o tek hesaba
+  yalnız Redis'i, Memcached'i, FTP'yi ve SSH'yi açar (öteki bir kapalı port
+  ya da bir panel portu için kayıt hiçbir şey açmaz); kapalı liste (panelin portları, veritabanı araçlarının kapısı ve
   yerel sunucusu, FTP, SSH, 25 numaralı port, posta imzalama, sınır ve
   süzgeç hizmetleri, Redis, Memcached, DNS denetim kanalları ve PowerDNS
   API'si), port sunucunun yerel port aralığının altındaysa her bağlantı
   durumunda reddedilir; posta giriş portları aynı anda en çok dört; sahibin
-  `owner_any` kayıtları, yerel port aralığının başlangıcının altındaki
-  kapalı bir portu asla açmaz (o başlangıçta ya da üstünde olanı açar); sunucunun web, posta
+  `owner_any` kayıtları, nerede olursa olsun kapalı bir portu asla açmaz;
+  sunucunun web, posta
   ve veritabanı portları; bir sitenin kendi portlarından yanıtlar; geri
   kalan her şey reddedilir ve kaydedilir (24 saat, site hesabı ve porta
   göre). Bir port bekçisi, bir sitenin kendine ait olmayan herhangi bir
   porttaki el sıkışma yanıtını düşürür (TCP; `net.ipv4.tcp_syncookies` 2
   iken soketsiz kısmı olmadan).
-  `/etc/celikpanel-reach/allow.nft` sahibindir: bir kez oluşturulur, hiç
+  `/etc/celikpanel-reach/allow.nft` sahibindir: bir kez oluşturulur (0600,
+  yalnız root okur; var olan bir dosyanın kipi sahibinindir), hiç
   yeniden yazılmaz ya da yeniden oluşturulmaz, CelikPanel'in dosyasından
   sonra yüklenir; reddedilmesi sunucuyu hiçbir zaman CelikPanel'in tablosu
   olmadan bırakmaz. `celikpanel-reach.service` ikisini açılışta

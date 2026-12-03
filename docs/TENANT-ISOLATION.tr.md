@@ -969,7 +969,8 @@ Kapattıkları, ürün diliyle:
 - **Redis ve Memcached**'in parolası yok; herhangi bir site her sitenin anahtarlarını (oturumlar,
   önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
   onlara ulaşmaz; sunucu sahibi o sitenin hesabı için tam bir girdiyle tek bir siteye izin verebilir
-  (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır).
+  (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır). Böyle bir girdinin
+  açtığı kapalı portlar yalnız Redis, Memcached, FTP ve SSH'dir; ötekileri hiçbir şey açmaz.
 - **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
   o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
   portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
@@ -984,6 +985,8 @@ Kapattıkları, ürün diliyle:
   parolasıyla gönderir (denediğinde kartı bunu söyler).
 - **Giden posta sınırları (postfwd, 10040)**: bir site başka bir posta kutusunun sayaçlarını
   artırıp gerçek postasının reddedilmesine yol açabilirdi. Artık reddedilir.
+- **Posta sisteminin içerik süzgeci (10024, 10025)**: bir site postayı oturum açmadan süzgece ya
+  da süzgeçten sonra posta sunucusuna geri dönüş yoluna verebilirdi. Artık reddedilir.
 - **Rspamd** (11332–11334): Debian'da denetleyici 127.0.0.1'den parola istemez (tarama geçmişi,
   eğitim, eşikler). Artık reddedilir.
 - **DNS sunucularının denetim kanalları (953, 8953) ve PowerDNS API'si (8081)**, **veritabanı
@@ -1031,12 +1034,14 @@ Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
    sonra da sürebilir. O aralığın altındaki her kapalı hizmet kesilir.
 8. DNS çözümleyicisi ürünün kendi DNS sunucusu olan bir sunucuda, bir sitenin TCP gerektiren DNS
    yanıtları başarısız olur. Sahibinin `ip_local_port_range` değerini kapalı bir portun altına
-   indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler).
-   Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular sayılır.
+   indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler)
+   ve aralık düşürüldükten sonra CelikPanel tabloyu yeniden yazana kadar bir sitenin programı bazı
+   yerel istemcileri reddedebilir. Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular
+   sayılır.
 9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
-   her siteye açar; sunucunun yerel port aralığının başlangıcının altındaki kapalı bir portu asla
-   (düşürülmüş bir aralıkta ya da orada seçilmiş bir panel portunda, o başlangıçta ya da üstünde
-   olanı açar). Tek bir site için tam bir girdi, kapalı bir portu bile o siteye açar.
+   her siteye açar; nerede olursa olsun asla kapalı bir portu değil. Tek bir site için tam bir
+   girdi, kapalı portlardan yalnız Redis 6379'u, Memcached 11211'i, FTP 21'i ve SSH 22'yi o siteye
+   açar; sahibin dosyasındaki hiçbir şey öteki kapalı portları açmaz.
 10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
     taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
 11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine

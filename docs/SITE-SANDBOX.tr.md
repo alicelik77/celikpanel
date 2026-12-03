@@ -1769,6 +1769,25 @@ hizmetleri, panel) dokunulmaz.
 
 ### 10.0 İlk yüklemede neler çalışmaz, ne yapılır
 
+**Bu sürümü kurmadan önce: şu anda bu sunucunun ortak Redis'ini ya da Memcached'ini kullanan
+siteler.** İlk yüklemeden itibaren böyle bir site orada reddedilir: site, uygulamasının kendi
+hatasını (bir önbellek ya da oturum hatası) gösterir, yönetici de o site için portu adlandıran bir
+satır okur. Kesintisiz çalışmaya devam etmesi için sunucu sahibi, siteler kullanılırken hangi site
+hesaplarının onlara bağlantı tuttuğuna bakar:
+
+```
+sudo ss -tnpe state established '( dport = :6379 or dport = :11211 )'
+```
+
+Her satır bağlanan programı ve root olmayan bir hesap için numarasını `uid:<numara>` olarak
+adlandırır (`getent passwd <numara>` hangi site olduğunu gösterir). Sahip her site ve port için
+güncellemeden önce `/etc/celikpanel-reach/allow.nft` dosyasına bir satır yazar — örneğin
+`add element inet celikpanel_reach owner_allow { 1012 . 6379 }`. Bu dosyanın üzerine asla
+yazılmaz (CelikPanel zaten var olan bir dosyayı korur) ve tablodan hemen sonra yüklenir. Bir
+önbelleğe alınan her site, ötekilerin orada tuttuklarını okuyup değiştirebilir: yalnız güvendiğiniz
+tek bir müşterinin sitelerini alın (§10.3). Yalnız ara sıra bağlanan bir site görünmeyebilir;
+Şu anki sorunlar'daki satırı onu ilk reddedilmeden sonra adlandırır.
+
 Tablo varsayılan olarak kapalıdır ve kendiliğinden çalışır. İlk yüklendiğinde, daha önce çalışan
 şu kullanımlar reddedilir. Kimsenin bunları araması gerekmez: Şu anki sorunlar reddedilen her
 siteyi ve portu adlandırır (§10.2), müşteri de yalnız kendisinin yapabileceği tek bloğu okur.
@@ -1778,7 +1797,7 @@ siteyi ve portu adlandırır (§10.2), müşteri de yalnız kendisinin yapabilec
 | Postayı `127.0.0.1:25`'e (ya da sunucunun adresinde 25'e) veren bir iletişim formu ya da posta eklentisi | Bu sunucudan posta oturum açılarak gönderilmelidir; 25'te her site herhangi bir başkası adına gönderebilirdi | **Sitenin sahibi**, siteyi bir posta kutusunun adı ve parolasıyla **587** numaralı porttan gönderecek biçimde ayarlar. Yöneticinin değiştireceği bir şey yok. |
 | Bu sunucudaki Redis (6379) ya da Memcached (11211) içinde oturumlar veya önbellekler | Parola sormazlar: her site her sitenin anahtarlarını okuyup değiştirebilirdi | Site başına **sunucu sahibi** karar verir: sahibin dosyasında o sitenin hesabı ve o port için bir kayıt (§10.3). İçeri alınan bütün siteler aynı anahtarları paylaşır; bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini alın. Sitenin içinde kendine ait bir önbellek daha iyi yoldur. |
 | Bir sitenin kodundan bu sunucuya FTP ya da SSH (kendini FTP ile güncelleyecek biçimde ayarlanmış bir uygulama) | Bir sitenin kodu kendi dosyalarını doğrudan yazar; kendi sunucusuna FTP ya da SSH gerekmez | **Sitenin sahibi** uygulamayı dosyalarını doğrudan yazacak biçimde ayarlar. |
-| Sunucu sahibinin bu sunucuya kurduğu bir hizmet (başka herhangi bir port) | CelikPanel'in listesinde yok | **Sunucu sahibi**: o site için bir kayıt ya da her site için bir kayıt (§10.3). |
+| Sunucu sahibinin bu sunucuya kurduğu bir hizmet (başka herhangi bir port) | CelikPanel'in listesinde yok | **Sunucu sahibi**: o site için bir kayıt ya da her site için bir kayıt (§10.3). CelikPanel'in web sitelerine kapalı tuttuğu bir porttaki hizmet (Redis, Memcached, FTP ve SSH dışında) açılamaz: başka bir portta çalışmalıdır. |
 | Hiçbir kaydın adlandırmadığı ikinci bir program portu (kendi portunu açan bir uygulama) | Yalnız sitenin kayıtlı portları yanıt verebilir (port koruması) | **Sunucu sahibi**: o sitenin hesabı için o portta dinleme ve ulaşma kayıtları (§10.3). |
 
 ### 10.1 Tablonun izin verdikleri
@@ -1806,33 +1825,38 @@ Bu sunucunun kendi adreslerindeki geri kalan her şey hemen reddedilir (bir TCP 
 sıfırlanır, bir UDP gönderimi başarısız olur; hiçbir şey beklemez). Başka sitelerin programları
 bunlar arasındadır; bu sunucunun varsayılan olarak reddettiği hizmetler (posta süzgeçlerinin
 oturum açması 4190, ikinci bir DNS sunucusunun 1953 ve 8053 portları, VPN tüneli 51820) ve şu **sabit liste de bilerek her siteye kapalıdır**.
-Kaynakta tek bir listedir (`internal/sitesandbox/reach.go` içindeki `ReachClosedPorts`); kurallar,
-bu tablo ve panelin satırları onu paylaşır:
+Kaynakta tek bir listedir (`internal/sitesandbox/reach.go` içindeki `ReachClosedPorts`, yanında
+`ReachOwnerOpenablePorts`); kurallar, bu tablo ve panelin satırları onu paylaşır:
 
-| Port | Orada ne dinler |
-|---|---|
-| 21, 22 | FTP ve SSH: bir sitenin kodu kendi dosyalarını doğrudan yazar, kendi sunucusuna asla FTP ya da SSH ile bağlanmaz |
-| 25 | oturum açmadan verilen posta |
-| 953 | DNS sunucusunun denetim kanalı |
-| 1923 | panel (yeni kurulumların varsayılan portu) |
-| 1924 | veritabanı araçlarının kapısı |
-| 2083 | alpha.114'ten önce yapılmış kurulumların paneli |
-| 2084 | panelin kurtarma görünümü |
-| 6379 | Redis (parola yok) |
-| 8081 | PowerDNS API'si |
-| 8306 | veritabanı araçlarının yerel sunucusu |
-| 8891 | posta imzalama hizmeti (OpenDKIM) |
-| 8953 | DNS çözümleyicisinin denetim kanalı |
-| 10024, 10025 | posta sisteminin içerik süzgeci: devir portu ve süzgeçten sonra posta sunucusuna geri dönüş yolu (oturum açmadan) |
-| 10040 | giden posta sınırları (postfwd) |
-| 11211 | Memcached (parola yok) |
-| 11332, 11333, 11334 | istenmeyen posta süzgeci (Rspamd; 11334 konsolu) |
-| panelin yapılandırılmış portu | sahibi nereye taşıdıysa panel |
+| Port | Orada ne dinler | Sunucu sahibi onu tek bir siteye açabilir mi? |
+|---|---|---|
+| 21, 22 | FTP ve SSH: bir sitenin kodu kendi dosyalarını doğrudan yazar, kendi sunucusuna asla FTP ya da SSH ile bağlanmaz | evet, tam bir kayıtla (kendi oturum açmalarını isterler) |
+| 25 | oturum açmadan verilen posta | hayır |
+| 953 | DNS sunucusunun denetim kanalı | hayır |
+| 1923 | panel (yeni kurulumların varsayılan portu) | hayır |
+| 1924 | veritabanı araçlarının kapısı | hayır |
+| 2083 | alpha.114'ten önce yapılmış kurulumların paneli | hayır |
+| 2084 | panelin kurtarma görünümü | hayır |
+| 6379 | Redis (parola yok) | evet, tam bir kayıtla |
+| 8081 | PowerDNS API'si | hayır |
+| 8306 | veritabanı araçlarının yerel sunucusu | hayır |
+| 8891 | posta imzalama hizmeti (OpenDKIM) | hayır |
+| 8953 | DNS çözümleyicisinin denetim kanalı | hayır |
+| 10024, 10025 | posta sisteminin içerik süzgeci: devir portu ve süzgeçten sonra posta sunucusuna geri dönüş yolu (oturum açmadan) | hayır |
+| 10040 | giden posta sınırları (postfwd) | hayır |
+| 11211 | Memcached (parola yok) | evet, tam bir kayıtla |
+| 11332, 11333, 11334 | istenmeyen posta süzgeci (Rspamd; 11334 konsolu) | hayır |
+| panelin yapılandırılmış portu | sahibi nereye taşıdıysa panel | hayır |
 
 Bunlardan birini veritabanı portu olarak adlandıran bir kayıt onu açmaz; birini adlandıran bir
 program kaydı da onu o sitenin portu yapmaz (başlatılması, portu başka bir programın tuttuğunu
-söyleyen sözlerle reddedilir; §10.2). Kapalı bir portu açmanın tek yolu sunucu sahibinin tek bir
-site için tam kaydıdır (§10.3). Tablodaki bir port TCP ve UDP için aynı anlama gelir.
+söyleyen sözlerle reddedilir; §10.2). **Sunucu sahibi bunlardan dördünü, her seferinde yalnız tek
+bir siteye açabilir:** Redis 6379, Memcached 11211, FTP 21 ve SSH 22; her biri o sitenin hesabı
+için tam bir kayıtla (§10.3). Sahibin dosyasındaki hiçbir şey ötekileri açmaz — ne tam bir kayıt,
+ne bir `owner_any` portu ya da aralığı: oradaki hizmetler bu sunucudaki bir çağırana güvenir (posta
+imzalama hizmeti barındırılan her alan adı için imzalar, panel 127.0.0.1'i bir yöneticinin adresi
+sayar, posta sunucusu burada kendisine verilen postayı oturum açmadan alır). Tablodaki bir port
+TCP ve UDP için aynı anlama gelir.
 
 **Kuralların sırası (`output` zinciri, çıkış kancasının -150 önceliği).** Bağlantı izlemeden
 sonra ve çıkış NAT'ından önce çalışır; böylece hedef sitenin gönderdiği gibi değerlendirilir: bir
@@ -1853,8 +1877,9 @@ Sırayla:
    anycast adresi bu sunucu sayılır.
 7. Hedef olarak **sitenin kendi portları**: durum ya da yön ne olursa olsun kabul edilir.
 8. **Sahibin tam kayıtları** (`owner_allow`: tek hesap, tek port): durum ya da yön ne olursa olsun
-   kabul edilir — kapalı listeden önce; böylece sunucu sahibi kapalı bir portu bile tek bir siteye
-   açabilir.
+   kabul edilir — kapalı listeden önce; böylece sunucu sahibi Redis'i, Memcached'i, FTP'yi ya da
+   SSH'yi tek bir siteye açabilir. Bu kural öteki her kapalı portu ve panelin portlarını dışarıda
+   bırakır; bu yüzden onlardan biri için tam bir kayıt hiçbir şey açmaz.
 9. **Kapalı liste**, bağlantının durumuna ya da yönüne bakılmadan: kaydedilir, sonra reddedilir
    (TCP sıfırlamayla, geri kalanı hatayla). Durumsuzdur, çünkü bir sitenin sağlıklı hiçbir paketi
    bu portlardan birine gitmez: bir istemcinin kendi portu sunucunun yerel port aralığından
@@ -1862,10 +1887,10 @@ Sırayla:
    port o aralığın altındadır. Böylece tablo yokken açılmış bir akış (bir temizleme, sunucunun
    güvenlik duvarının yeniden yüklenmesi) burada da kesilir. **Sunucunun yerel port aralığının
    başlangıcında ya da üstünde olan kapalı bir port bu ilk, durumsuz bölümde değildir:** aşağıdaki
-   kurallarla, yalnız olağan durumlarda kapalı kalır ve onu kapsayan bir `owner_any` kaydı onu
-   açar (§10.2 aralığı düşürülmüş bir sunucuyu adlandırır). `net.ipv4.ip_local_port_range`'in
-   başlangıcında ya da üstünde seçilmiş bir panel portu web sitelerine yalnız olağan durumlarda
-   kapalıdır ve onu kapsayan bir `owner_any` aralığı onu açar; onun altında bir port seçin.
+   kurallarla, yalnız olağan durumlarda kapalı kalır (§10.2 aralığı düşürülmüş bir sunucuyu
+   adlandırır); sahibin hiçbir kaydı onu açmaz (8. ve 11. adımlar, nerede olursa olsun her kapalı
+   portu dışarıda bırakır). `net.ipv4.ip_local_port_range`'in başlangıcında ya da üstünde seçilmiş
+   bir panel portu web sitelerine yalnız olağan durumlarda kapalıdır; onun altında bir port seçin.
 10. Bir bağlantıya ait hata iletileri (`ct state related`): kabul edilir.
 11. **Akışı kimin başlattığına değil, paketin nereye gittiğine bakılır.**
     `net.netfilter.nf_conntrack_tcp_loose` 1 iken (varsayılan) izleme kaydı yitmiş bir akış, sonra
@@ -1873,7 +1898,8 @@ Sırayla:
     görünebilir. Bir istemcinin paketi bu nedenle her durumda hedef portuna göre değerlendirilir:
     oturum açma sınırı (hesap zaten dört bağlantı tutarken bir posta oturum açma portuna **yeni**
     bir TCP bağlantısı sıfırlanır; kurulmuş bağlantılar geçer), sonra sahibin her site için
-    kayıtları (`owner_any`), sonra bu sunucunun hizmetleri (`server_tcp`: 80, 110, 143, 443, 465,
+    kayıtları (`owner_any`; port aralığında nerede olursa olsun, panelin portları dahil, asla
+    kapalı bir porta doğru değil), sonra bu sunucunun hizmetleri (`server_tcp`: 80, 110, 143, 443, 465,
     587, 993, 995 ve veritabanı portları; asla kapalı bir port değil).
 12. **Bir sitenin programının yerel istemcilere yanıtı:** kendi portundan ya da sahibin orada
     dinlemesine izin verdiği bir porttan (`owner_listen`), yerel port aralığının başlangıcında ya da
@@ -1942,7 +1968,9 @@ edilir ve korunur; panel kaldırılınca çalışmaya devam ederler):
   CelikPanel güncel siteleri ve portları yine kendi kümelerine koyar. O kümelerdeki değişiklikler
   kalıcı olmaz: öğeleri panelin kayıtlarını izler. **Kalıcı seçimler sahibin dosyasına aittir.**
 - `/etc/celikpanel-reach/allow.nft` — sunucu sahibinin dosyası (§10.3). CelikPanel onu ilk kurulumda
-  (ve yoksa Yeniden aç'ta) oluşturur, başka hiçbir zaman yazmaz; olmayan dosya boş bir listedir.
+  (ve yoksa Yeniden aç'ta) yalnız root'un okuyabileceği biçimde oluşturur (0600: kaydı olan
+  hesapları adlandırır), başka hiçbir zaman yazmaz; zaten var olan bir dosyanın kipi sahibindir ve
+  değiştirilmez; olmayan dosya boş bir listedir.
 - `/etc/systemd/system/celikpanel-reach.service` — açılışta, `nftables.service`'ten sonra (yalnız
   sıralama) ve ağ açılmadan önce CelikPanel'in dosyasını, sonra sahibin dosyasını CelikPanel
   olmadan yükler. Sahibin dosyasındaki bir hata sunucuyu hiçbir zaman CelikPanel'in tablosu olmadan
@@ -1982,7 +2010,7 @@ dosyalarındaki değerleri anar.
 
 | Satır | Kim yapar | Eylem | Nasıl kalkar |
 |---|---|---|---|
-| Henüz yerine konmadı ya da açılıştan sonraki adım hiç yanıt almadı | yönetici | Tekrar dene (nedenini Ajan'ın günlüğü söyler) | adım başarılı olunca |
+| Henüz yerine konmadı ya da açılıştan sonraki adım hiç yanıt almadı | yönetici | Tekrar dene (nedenini Ajan'ın günlüğü söyler) | adım başarılı olunca (ilk yükleme başarısız olduysa koruyucu henüz yerinde değildir; bu yüzden Tekrar dene'ye ya da panelin sonraki açılışına kadar hiçbir şey kendiliğinden yeniden denemez; satır Tekrar dene'yi ister) |
 | Yüklü değil (bir temizleme ya da açılışta yüklenmedi) | sunucu sahibi | koruyucunun zamanlayıcısı çalışırken bir şey gerekmez (bir dakika içinde yükler); yoksa Tekrar dene ya da `sudo systemctl restart celikpanel-reach.service`; satır, koruyucunun zamanlayıcısı kapalıyken bunu söyler | tablo yüklenince |
 | nft CelikPanel'in dosyasını reddediyor | sunucu sahibi | `sudo nft -c -f /usr/lib/celikpanel-sandbox/reach.nft` satırı gösterir; CelikPanel'in metnini geri koyun, sonra Tekrar dene | yüklenince |
 | Dosya bu sunucuda değiştirildi (korunuyor); o sürümde CelikPanel'in kümeleri yok | sunucu sahibi | CelikPanel'in metnini geri koyun (bekleyen dosyadadır) ya da eksik portu veya kümeleri ekleyin, sonra Tekrar dene | onu düzgün bulan sonraki adımda |
@@ -2008,19 +2036,24 @@ reddedildiğini (`reach_seen`), kendisinin olmayan bir porttaki yanıtları redd
 bunu **site ve port başına bir satıra** çevirir (birkaç port asla bir satırda değil; en çok 20
 satır, sonra "ve N durum daha"). Her satır portun ne olduğunu panelin kayıtlarından ve Ajan'ın
 okuduğu dinleyicilerden söyler — sitenin seçtiği hiçbir şeyden değil: **bilerek web sitelerine
-kapalı** (sabit liste); başka bir sitenin **programı** (adıyla); **bu sunucunun bir hizmeti**
+kapalı** (sabit liste ve panelin portları, iki türde: Redis, Memcached, FTP ve SSH ile hiçbir şeyin
+açmadıkları); başka bir sitenin **programı** (adıyla); **bu sunucunun bir hizmeti**
 (orada root ya da bir sistem hesabı dinliyor); başka bir hesabın programı; **şu anda orada başka
 hiçbir TCP programı dinlemiyor** (o an durmuş bir hizmet ya da UDP kullanan bir hizmet görünmezdi).
 Bilerek kapalı olmayan bir port için satır, bu sitenin ona ulaşması (ya da orada yanıt vermesi)
 gerekiyorsa sunucu sahibinin sahibin dosyasına sitenin hesap numarası için bir kayıt eklediğini
-söyler; dosyanın notları nasıl yapılacağını anlatır. Kapalı bir port için, onu bir siteye yalnız
-sunucu sahibinin böyle bir kayıtla açabileceğini söyler. Bir yanıt yalnız o hesap o portta
+söyler; dosyanın notları nasıl yapılacağını anlatır. Redis, Memcached, FTP ve SSH için, onu bir
+siteye yalnız sunucu sahibinin böyle bir kayıtla açabileceğini söyler; öteki her kapalı port için
+onu bir siteye hiçbir şeyin açmadığını ve bir sitenin ulaşması gereken, sahibe ait bir hizmetin
+başka bir portta çalışması gerektiğini söyler. Kapalı bir porttaki reddetme, onu bir `owner_any`
+kaydı kapsasa ya da hiçbir şeyin açmadığı bir port olup tam bir kayıt onu adlandırsa da listelenir
+(tablo onu yine de reddetti). Bir yanıt yalnız o hesap o portta
 dinlerken ya da port yerel port aralığının başlangıcının altındaysa (orada hiçbir istemcinin kendi
 portu yoktur) listelenir. Kodu **ondan fazla** farklı porta ulaşmaya çalışan bir site bunun yerine
 tek bir satır alır — "bir tarama böyle görünür" — ilk on portla. Reddedilen denemelerin listeleri
-doluyken reddedilen bir site portları olmadan bir satır alır; bir liste 4096 kaydının %90'ını ya
-da fazlasını tutarken bir satır daha, onun çoğunu tutan siteyi adlandırır (denemeler yine
-reddedilir; liste 24 saat içinde kendiliğinden boşalır).
+doluyken reddedilen bir site portları olmadan bir satır alır; bu, sorunun o site olduğu anlamına
+gelmez. Bir liste 4096 kaydının %90'ını ya da fazlasını tutarken bir satır daha, onun çoğunu tutan
+siteyi adlandırır ve ne yapılacağını söyler (denemeler yine reddedilir; liste 24 saat içinde kendiliğinden boşalır).
 
 **Müşterinin bloğu.** Port 25'i sitenin sahibi düzeltir: o **sitenin kendi kartında** her okuyan
 (müşteri de, programı olmayan bir sitede de) tek ve sade bir blok görür — site postayı sunucuya
@@ -2045,10 +2078,14 @@ Yalnız hesabının uid'i 1012 olan site (`getent passwd 1012` hangisi olduğunu
 add element inet celikpanel_reach owner_allow { 1012 . 9200 }
 ```
 
-**Böyle tam bir kayıt, port web sitelerine kapalı olsa bile portunu o tek siteye açar** — Redis,
-Memcached ve sabit listedeki öteki her port (sunucu sahibinin tek bir hesap için açık seçimi). Tek
-bir Redis'e ya da Memcached'e alınan her site, ötekilerin orada tuttuğunu okuyup değiştirebilir.
-Bir posta oturum açma portu için tam bir kayıt o sitenin dört bağlantı sınırını da kaldırır.
+**CelikPanel'in web sitelerine kapalı tuttuğu portlardan böyle tam bir kayıt yalnız dördünü, o
+tek siteye açar:** Redis 6379 ve Memcached 11211 — tek bir Redis'e ya da Memcached'e alınan her
+site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir
+müşterinin sitelerini alın — ve FTP 21 ile SSH 22 (o siteden gelen oturum açma denemelerini,
+adrese göre yasaklayan araçlar görmez). **Öteki her kapalı port** (panelin, posta sisteminin, DNS
+sunucusunun, veritabanı araçlarının; §10.1'deki tablo) **açılamaz**, ne tam bir kayıtla ne
+`owner_any` ile: bir sitenin ulaşması gereken kendi hizmetiniz başka bir portta çalışmalıdır. Bir
+posta oturum açma portu için tam bir kayıt o sitenin dört bağlantı sınırını da kaldırır.
 
 Her web sitesi sizin bir hizmetinize 9200 portunda ulaşabilir:
 
@@ -2056,13 +2093,11 @@ Her web sitesi sizin bir hizmetinize 9200 portunda ulaşabilir:
 add element inet celikpanel_reach owner_any { 9200 }
 ```
 
-**Bir `owner_any` kaydı, port da olsa aralık da olsa, sunucunun yerel port aralığının
-başlangıcının altındaki kapalı bir portu asla açmaz** (aralığı 32768'den başlayan ve panel portu
-onun altında olan bir sunucuda her kapalı portu) ve oturum açma sınırını kaldırmaz. O başlangıçta
-ya da üstünde olan kapalı bir portu (düşürülmüş bir aralık, orada seçilmiş bir panel portu) onu
-kapsayan bir `owner_any` kaydı açar. İçindeki öteki her port her siteye açılır: oradaki bir aralık, içine düşerlerse
-başka sitelerin programlarının portlarını (3001–3999, 21000–34999) ve bu sunucunun varsayılan
-olarak reddettiği hizmetleri de açar.
+**Bir `owner_any` kaydı, port da olsa aralık da olsa, kapalı bir portu asla açmaz**; port
+aralığında nerede olursa olsun (panelin portları dahil). Oturum açma sınırını da kaldırmaz.
+İçindeki öteki her port her siteye açılır: bir aralık, içine düşerlerse başka sitelerin
+programlarının portlarını (3001–3999, 21000–34999) ve bu sunucunun varsayılan olarak reddettiği
+hizmetleri de açar; bu yüzden aralıkları onlardan uzak tutun.
 
 1012 sitesinin bir programı CelikPanel'in ona vermediği 9300 portunda yanıt verebilir:
 
@@ -2223,8 +2258,11 @@ kimseye yanıt vermez ve ziyaretçilerin web sunucusu üzerinden ona istekleri h
 
 - `reach.nft`, sahibin dosyası, `reach-guard.sh`, `celikpanel-reach.service` ve koruyucunun birimi
   ile zamanlayıcısı: onları bilmez ve olduğu gibi bırakır. Yukarıdaki üç satır olmadan tablo yüklü
-  kalır, her açılışta yüklenir ve bir temizlemeden sonra yeniden yüklenir; var olan siteler daha
-  dar erişimlerini, programları da kayıtlarını korur.
+  kalır, her açılışta yüklenir ve bir temizlemeden sonra yeniden yüklenir, sahibin dosyası
+  (oluşturulduğu gibi 0600) ondan sonra yüklenmeye devam eder ve donmuş tablo bu sürümün
+  kurallarını korur (tam bir kayıt yalnız Redis'i, Memcached'i, FTP'yi ve SSH'yi açar; öteki
+  kapalı portları hiçbir şey açmaz); var olan siteler daha dar erişimlerini, programları da
+  kayıtlarını korur, yeni programlar ve portlar ise kayıt almaz.
 - Geri döndükten sonra açılan bir site, hesabı tabloda olan silinmiş bir sitenin numarasını
   almadıkça tabloda değildir: alırsa o sitenin kayıtlarını ve sınırlarını devralır.
 - "Görülen" kümeler ve sayaçlar çekirdeğindir: tabloyla birlikte giderler.
@@ -2258,8 +2296,8 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   sunucunun bir programının oraya ilk gönderdiğini alabilir (§10.1).
 - **Bir UDP portunu tutmak** (koruma yalnız TCP içindir) ve oraya gönderileni almak; bu sunucudaki
   programlara yanıtları reddedilir, yalnız kendi portu rastlantıyla o sitenin portlarından biri,
-  onun için tam bir kayıt ya da bir `owner_any` aralığının içinde olan bir istemciye doğru
-  reddedilmez.
+  onun için tam bir kayıt ya da bir `owner_any` aralığının içinde (asla kapalı bir port değil)
+  olan bir istemciye doğru reddedilmez.
 - **TCP Fast Open:** sunucu sahibinin sunucu tarafında Fast Open'ı açtığı yerde, bir istemcinin
   SYN'iyle gönderdiği veri, koruma el sıkışmayı düşürmeden önce kendisine ait olmayan bir portta
   dinleyen programa ulaşır.
@@ -2291,11 +2329,16 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   hizmeti yerel istemcilere yanıt veremez ve istemcinin portu satırında denediği bir port olarak
   görünebilir.
 - **Yerel port aralığının altında bir kaynak portuna bağlanan yerel bir istemci** bir sitenin
-  programıyla konuşursa yanıt alamaz: programın yanıtı reddedilir, bu yüzden istemci bağlantısı
-  zaman aşımına uğrayana dek bekler.
+  programıyla konuşursa yanıt alamaz: programın yanıtı reddedilir, bu yüzden istemci hemen
+  reddedilmez, bağlantısı zaman aşımına uğrayana dek (yaklaşık iki dakika) bekler.
 - **Düşürülmüş bir yerel port aralığı:** başlangıcında ya da üstündeki kapalı portlar yalnız olağan
-  durumlarda kapalıdır (satırı bunu söyler) ve onları kapsayan bir `owner_any` kaydı onları açar;
-  orada seçilmiş bir panel portu da öyle.
+  durumlarda kapalıdır (satırı bunu söyler); sahibin hiçbir kaydı onları açmaz, orada seçilmiş bir
+  panel portu da aynı biçimde olağan durumlarda kapalı kalır.
+- **Yerel port aralığının başlangıcı tablo yazılırken okunur.** Sunucu sahibi aralığı
+  **düşürdükten** sonra, yerel istemcilere yanıt veren bir sitenin programı, CelikPanel tabloyu
+  yeniden yazana kadar onların bir kısmını (web sunucusunun ona yaptığı bağlantıların yaklaşık
+  yarısını) reddedebilir: panel çalışırken yaklaşık beş buçuk dakika içinde kendiliğinden, Tekrar
+  dene ile hemen; panel dururken hiç. Sahip aralığı **yükselttikten** sonra hiçbir şey kesilmez.
 - **Bu sunucudaki konteynerler ve sanal makineler** başka sunucular sayılır.
 - **Çekirdek ayarları** sunucu sahibi değiştirince panel çalışırken yaklaşık beş buçuk dakika
   içinde izlenir; panel olmadan tablo en son yazıldığı gibi kalır.
@@ -2318,10 +2361,13 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   alındığını söyleyen satırı alır.
 - **Okunamayan bir kayıt** bu sunucunun dosyasından ve birimlerinden **yeniden kurulur**:
   reddedilen başlatma notları yitirilir (satırları sonraki reddetmeyle geri gelir), her portun 15
-  dakikalık tutuluşu yeniden kurulmadan başlar (daha geniş, asla daha dar) ve son adımın bulduğu
-  satırlar sonraki adımla geri gelir.
+  dakikalık tutuluşu yeniden kurulmadan başlar (daha geniş, asla daha dar: bir sitenin bıraktığı
+  bir port kaydını on beş dakikaya kadar daha koruyabilir) ve son adımın bulduğu satırlar sonraki
+  adımla geri gelir. **Kayıt da, Ajan'ın açılış birimini yazdığına dair notu da yitirilirse**,
+  panelin sonraki açılışı kapatılmış birimi henüz kurulmamış sayar ve sunucu sahibi kapatmış
+  olmasına rağmen tabloyu yeniden açar; sahip onu yeniden kapatır (§10.4).
 - **Bir `owner_any` aralığı** içindeki her portu, başka sitelerin programları da dahil, her
-  siteye açar; yerel port aralığının başlangıcının altındaki kapalı portlar dışında (§10.3).
+  siteye açar; asla kapalı bir portu değil (§10.3).
 - **Ortak PHP:** hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama kendi PHP
   hizmetlerine taşınana kadar başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
 - **SSH hakkı:** verilmiş bir hesap yüklenmiş programları sitenin sınırları dışında çalıştırır,

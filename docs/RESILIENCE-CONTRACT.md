@@ -9967,20 +9967,22 @@ until the backup reports ready.
   resolvers `/etc/resolv.conf` names (UDP only at an address the product's
   DNS engine holds); the cloud metadata addresses refused; other servers
   untouched; a site's own programs' ports; the owner's exact entry (one
-  account, one port), which stands before the closed list and opens even a
-  closed port to that one account; the closed list (the panel's ports, the
+  account, one port), which stands before the closed list and opens to that
+  one account only Redis, Memcached, FTP and SSH of the closed ports (an
+  entry for any other closed port or a panel port opens nothing); the
+  closed list (the panel's ports, the
   database tools' door and local server, FTP, SSH, port 25, the mail
   signing, limit and filter services, Redis, Memcached, the DNS control
   channels and the PowerDNS API), refused in every connection state when
   the port is below the server's local port range; the mail sign-in ports
   at most four at a time; the owner's `owner_any` entries, which never
-  open a closed port below the local port range's start (one at or above
-  it, they do); the server's web, mail and database ports; replies
+  open a closed port, wherever it lies; the server's web, mail and database ports; replies
   from a site's own ports; everything else refused and recorded (24 hours,
   by site account and port). A port guard drops a site's handshake answer
   on any port that is not its own (TCP; without its socketless part when
   `net.ipv4.tcp_syncookies` is 2).
-  `/etc/celikpanel-reach/allow.nft` is the owner's: created once, never
+  `/etc/celikpanel-reach/allow.nft` is the owner's: created once (0600,
+  root alone reads it; an existing file's mode is the owner's), never
   rewritten or recreated, loaded after CelikPanel's file; its refusal never
   leaves the server without CelikPanel's table. `celikpanel-reach.service`
   loads both at boot after `nftables.service` and before the network,
