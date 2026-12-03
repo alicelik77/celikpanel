@@ -27,12 +27,13 @@ import (
 //     DNS engine listens there), the web server, the
 //     database engines' ports, the mail sign-in ports, its own
 //     recorded ports and what the server's owner allows (of the ports
-//     closed to websites, only Redis, Memcached, FTP and SSH, each to one
-//     site by an exact entry: round 5c). Everything else
+//     closed to websites, only Redis, Memcached and SSH, each to one site by
+//     an exact entry: rounds 5c and 5d). Everything else
 //     there is refused; other servers are not touched by this table, except
 //     the cloud provider's metadata address (refused) and broadcast and
 //     multicast destinations (refused unless the port is the account's own or
-//     the owner's).
+//     the owner's; a closed port only by the owner's exact entry on one of
+//     those three: round 5d).
 //   - The chain runs at priority -150: after connection tracking (-200),
 //     before the output NAT (-100), so a destination is judged as the site
 //     sent it, not as a later DNAT rewrote it (fix round, review A-S2).
@@ -116,9 +117,10 @@ const (
 	ReachDNSUDPv6Set = "dns_udp_v6"
 	// The server owner's sets: declared by the base file, filled only by the
 	// owner's file. owner_allow: an account may REACH a port here; of the
-	// closed ports only ReachOwnerOpenablePorts (round 5b; round 5c, S-A3);
-	// owner_listen: an account may LISTEN on a port
-	// (the guard lets its handshakes through; review A-S3); owner_any: every
+	// closed ports only ReachOwnerOpenablePorts (round 5b; round 5c, S-A3;
+	// round 5d, S2); owner_listen: an account may LISTEN on a port (the
+	// guard lets its handshakes through; review A-S3), never on a
+	// never-openable one (round 5d, M6); owner_any: every
 	// site may reach a port here, never a closed one; owner_metadata: an
 	// account may reach the cloud provider's metadata address.
 	ReachOwnerAllowSet    = "owner_allow"
@@ -224,19 +226,21 @@ func ReachClosed(port int, panelPorts ...int) bool {
 	return false
 }
 
-// ReachOwnerOpenablePorts (round 5c, S-A3) are the ONLY ports of
-// ReachClosedPorts that the server owner's exact entry (owner_allow: one
+// ReachOwnerOpenablePorts (round 5c, S-A3; round 5d, S2) are the ONLY ports
+// of ReachClosedPorts that the server owner's exact entry (owner_allow: one
 // account, one port) opens to that one site: the caches Redis 6379 and
 // Memcached 11211 (every site let in can read and change what the others
-// keep there), FTP 21 and SSH 22 (they ask for a sign-in of their own). Every
-// other closed port - and the panel's configured ports - is opened to a site
-// by nothing in the owner's file: services there trust a caller on this
-// server (the mail signing service signs for every hosted domain, the panel
-// counts loopback as an administrator's address, the mail server takes mail
-// handed over without a sign-in). owner_any opens no closed port at all.
-// TestReachOwnerOpenableClasses classes every closed port: a new one fails it
-// until someone decides.
-var ReachOwnerOpenablePorts = []int{21, 22, 6379, 11211}
+// keep there) and SSH 22 (it asks for a sign-in of its own). Every other
+// closed port - and the panel's configured ports - is opened to a site by
+// nothing in the owner's file: services there trust a caller on this server
+// (the mail signing service signs for every hosted domain, the panel counts
+// loopback as an administrator's address, the mail server takes mail handed
+// over without a sign-in), and FTP 21 is passive-only (an entry would open
+// its sign-in, never its data ports: round 5d, S2). owner_any opens no closed
+// port at all; owner_listen gives nothing on a never-openable one (round 5d,
+// M6). TestReachOwnerOpenableClasses classes every closed port: a new one
+// fails it until someone decides.
+var ReachOwnerOpenablePorts = []int{22, 6379, 11211}
 
 // ReachNeverOpenable (round 5c, S-A3): port is closed to websites
 // (ReachClosed with the panel's configured ports) and nothing in the owner's
@@ -265,6 +269,20 @@ func ReachNeverOpenablePorts(panelPorts ...int) []int {
 	out := []int{}
 	for _, p := range ReachAllClosedPorts(panelPorts...) {
 		if ReachNeverOpenable(p, panelPorts...) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ReachOwnerOpenableFor are the closed ports the owner's exact entry opens
+// (closed, not ReachNeverOpenable with the panel's configured ports), sorted:
+// what the broadcast and multicast accept for an exact entry names (round
+// 5d, M5).
+func ReachOwnerOpenableFor(panelPorts ...int) []int {
+	out := []int{}
+	for _, p := range ReachAllClosedPorts(panelPorts...) {
+		if !ReachNeverOpenable(p, panelPorts...) {
 			out = append(out, p)
 		}
 	}
@@ -574,7 +592,8 @@ func ReachHighestFixedClosed() int {
 //     never holds a closed port but the kept 1924, S-3), then the owner's
 //     exact entries (owner_allow: one account, one port; round 5b) toward
 //     any port but a never-openable one (round 5c, S-A3: of the closed list
-//     the owner can open only Redis, Memcached, FTP and SSH to ONE site);
+//     the owner can open only Redis, Memcached and SSH to ONE site; round
+//     5d, S2: FTP left that class);
 //  1. the closed list, whatever the state or direction (closed: the ports of
 //     ReachClosedStateless; no healthy packet of a site goes to one of them:
 //     clients use ephemeral source ports, every one below that range);
@@ -603,12 +622,23 @@ func ReachHighestFixedClosed() int {
 // closed port at or above the local range's start is not in the stateless
 // part 1, so a range in owner_any reached it before); the owner_allow accept
 // (0) leaves out every never-openable closed port (S-A3).
+//
+// Round 5d: broadcast and multicast toward a closed port are refused and
+// recorded whatever the owner's sets hold, except the owner's exact entry on
+// an openable one (M5); the owner_listen accepts of parts 4 and 5 (and the
+// port guard's owner_listen return) leave out every never-openable port, so
+// such an entry gives nothing (M6).
 func ReachOutputRules(in ReachInput) []string {
 	in = in.Normalized()
 	closed, localStart := ReachClosedStateless(in), in.LocalStart()
 	toClient := ` dport >= ` + strconv.Itoa(localStart)
-	notClosed := ` th dport != { ` + joinInts(ReachAllClosedPorts(in.PanelPorts...)) + ` }`
-	notNever := ` th dport != { ` + joinInts(ReachNeverOpenablePorts(in.PanelPorts...)) + ` }`
+	allClosed := joinInts(ReachAllClosedPorts(in.PanelPorts...))
+	never := joinInts(ReachNeverOpenablePorts(in.PanelPorts...))
+	notClosed := ` th dport != { ` + allClosed + ` }`
+	notNever := ` th dport != { ` + never + ` }`
+	notNeverSource := ` th sport != { ` + never + ` }`
+	// M5: a site's broadcast or multicast toward a closed port.
+	bcastClosed := `fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { ` + allClosed + ` } meta skuid @` + ReachSiteSet
 	// Fifth fix round (M-2): a TCP refusal answers with a reset, as the
 	// sign-in cap does - a refused connect still reads "refused", and an
 	// established flow (one opened while the table was gone) ends at once
@@ -653,6 +683,15 @@ func ReachOutputRules(in ReachInput) []string {
 		// SCTP's bytes are read as a port), and a site's other protocols
 		// there are refused as before.
 		`fib daddr type { broadcast, multicast } meta skuid @` + ReachSiteSet + ` meta l4proto != { tcp, udp } reject`,
+		// Round 5d (M5): toward a closed port only the owner's exact entry on
+		// an openable one passes (as its unicast packet does); every other
+		// packet toward a closed port is recorded and refused, whatever
+		// owner_allow or owner_any hold (the rule below exempts their ports).
+		// No TCP reset form: the kernel never connects TCP to such an address.
+		`fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { ` + joinInts(ReachOwnerOpenableFor(in.PanelPorts...)) + ` } meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
+		bcastClosed + seenUID,
+		bcastClosed + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
+		bcastClosed + refused,
 		`fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
 		// Other servers: untouched. An IPv6 anycast address of this server
 		// (the subnet-router anycast of a prefix it holds) is this server
@@ -667,8 +706,8 @@ func ReachOutputRules(in ReachInput) []string {
 	// Then the owner's exact entries (round 5b), whatever the state or
 	// direction: an owner_allow entry names ONE account and ONE port. Of the
 	// closed list it opens only ReachOwnerOpenablePorts (Redis, Memcached,
-	// FTP, SSH) to that one site; never a port of ReachNeverOpenable, the
-	// panel's ports included (round 5c, S-A3). owner_any (ports or ranges for
+	// SSH) to that one site; never a port of ReachNeverOpenable, the panel's
+	// ports and FTP included (round 5c, S-A3; round 5d, S2). owner_any (ports or ranges for
 	// every site) stays after the closed list and opens no closed port (S-A1).
 	rules = append(rules, `meta l4proto { tcp, udp }`+notNever+` meta skuid . th dport @`+ReachOwnerAllowSet+` accept`)
 	// 1. The closed list, whatever the state or direction (fourth fix round,
@@ -694,9 +733,11 @@ func ReachOutputRules(in ReachInput) []string {
 		`meta l4proto tcp tcp dport @`+ReachServerTCPSet+` accept`,
 		// 4. The site's program is the SERVER of the flow (its packets go in
 		// the reply direction): they pass from its own port or one the owner
-		// let it listen on, toward a local client's ephemeral port (S-1).
+		// let it listen on, toward a local client's ephemeral port (S-1);
+		// never from a never-openable port, whatever owner_listen holds
+		// (round 5d, M6).
 		`ct direction reply meta l4proto { tcp, udp } th`+toClient+` meta skuid . th sport @`+ReachOwnSet+` accept`,
-		`ct direction reply meta l4proto { tcp, udp } th`+toClient+` meta skuid . th sport @`+ReachOwnerListenSet+` accept`,
+		`ct direction reply meta l4proto { tcp, udp } th`+toClient+notNeverSource+` meta skuid . th sport @`+ReachOwnerListenSet+` accept`,
 		// 5. Only where the packet is not validly tracked (a host whose owner
 		// turned connection tracking off on loopback; an entry conntrack
 		// refuses): the replies of a site's own listener (TCP, never a bare
@@ -704,7 +745,7 @@ func ReachOutputRules(in ReachInput) []string {
 		// connection), toward a local client's ephemeral port (S-1). A
 		// tracked flow from its own port is judged by 3 (N2).
 		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp`+toClient+` meta skuid . tcp sport @`+ReachOwnSet+` accept`,
-		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp`+toClient+` meta skuid . tcp sport @`+ReachOwnerListenSet+` accept`,
+		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp`+toClient+notNeverSource+` meta skuid . tcp sport @`+ReachOwnerListenSet+` accept`,
 		// 6. What is refused is remembered (rules of their own: a full set
 		// never keeps the refusal from happening): an answer in the reply
 		// direction by the port it answered on (guard_seen), anything else by
@@ -723,13 +764,15 @@ func ReachOutputRules(in ReachInput) []string {
 
 // ReachGuardRules are the rules of the port guard's chain, in order, for
 // the first port an account that is not root may bind. synCookiesAlways
-// leaves the socketless drop out (S-1).
-func ReachGuardRules(unprivilegedStart int, synCookiesAlways bool) []string {
+// leaves the socketless drop out (S-1). An owner_listen entry on a
+// never-openable port (the panel's configured ports included) lets no
+// handshake through (round 5d, M6).
+func ReachGuardRules(unprivilegedStart int, synCookiesAlways bool, panelPorts ...int) []string {
 	rules := []string{
 		// A socket of an account that is not a site's: not the guard's.
 		`meta skuid != @` + ReachSiteSet + ` return`,
 		`meta skuid . tcp sport @` + ReachOwnSet + ` return`,
-		`meta skuid . tcp sport @` + ReachOwnerListenSet + ` return`,
+		`tcp sport != { ` + joinInts(ReachNeverOpenablePorts(panelPorts...)) + ` } meta skuid . tcp sport @` + ReachOwnerListenSet + ` return`,
 		`meta skuid @` + ReachSiteSet + ` update @` + ReachSeenUIDsSet + ` { meta skuid }`,
 		`meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . tcp sport }`,
 		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachGuardCounter + `" drop`,
@@ -868,7 +911,7 @@ flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")
-	for _, rule := range ReachGuardRules(in.UnprivilegedStart(), in.SynCookiesAlways) {
+	for _, rule := range ReachGuardRules(in.UnprivilegedStart(), in.SynCookiesAlways, in.PanelPorts...) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n}\n")

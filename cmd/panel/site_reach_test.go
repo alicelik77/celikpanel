@@ -769,9 +769,10 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	}
 	state.Unproven = nil
 	// Every port of the closed list reads "closed" or "closed_never" whatever
-	// the answer says (round 5c, S-A3: only Redis, Memcached, FTP and SSH are
-	// ones the server's owner may open to a site; nothing opens the others).
-	openable := map[int]bool{21: true, 22: true, 6379: true, 11211: true}
+	// the answer says (round 5c, S-A3; round 5d, S2: only Redis, Memcached and
+	// SSH are ones the server's owner may open to a site; nothing opens the
+	// others, FTP included).
+	openable := map[int]bool{22: true, 6379: true, 11211: true}
 	for _, p := range sitesandbox.ReachClosedPorts {
 		want := "closed_never"
 		if openable[p] {

@@ -2411,7 +2411,9 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 	for _, pair := range guardPairs {
 		uid, port := pair.UID, pair.From
 		inDetail[uid] = true
-		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) || (port >= localStart && !listeners[[2]int{uid, port}]) {
+		// Round 5d (M6): an owner_listen entry on a port nothing in the
+		// owner's file opens gives nothing, so it hides no dropped answer.
+		if names[uid] == "" || own[[2]int{uid, port}] || (within(listen, uid, port) && !sitesandbox.ReachNeverOpenable(port, facts.PanelPorts...)) || (port >= localStart && !listeners[[2]int{uid, port}]) {
 			continue
 		}
 		seen(uid).Dropped = append(seen(uid).Dropped, port)

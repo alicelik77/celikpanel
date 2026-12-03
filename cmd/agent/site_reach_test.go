@@ -1781,6 +1781,30 @@ func TestReachSeenClosedNotHiddenByOwnerEntries(t *testing.T) {
 	}
 }
 
+// TestReachDroppedNotHiddenByNeverListen (round 5d, M6): an owner_listen
+// entry on a port nothing in the owner's file opens (OpenDKIM's 8891, the
+// panel's configured port) gives nothing, so the guard's drop there is shown;
+// an entry on a port that is not closed still hides it.
+func TestReachDroppedNotHiddenByNeverListen(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, PanelPorts: []int{8443}}
+	}
+	set := func(name, elements string) {
+		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\telements = { " + elements + " }\n\t}\n}\n"
+	}
+	set(sitesandbox.ReachGuardSeenSet, "1013 . 8891 timeout 1d expires 1h, 1013 . 8443 timeout 1d expires 1h, 1013 . 4001 timeout 1d expires 1h")
+	set(sitesandbox.ReachOwnerListenSet, "1013 . 8891, 1013 . 8443, 1013 . 4001")
+	got := []string{}
+	for _, s := range readReachState().Seen {
+		got = append(got, fmt.Sprintf("%s:%v", s.Account, s.Dropped))
+	}
+	if strings.Join(got, " ") != "app_test:[8443 8891]" {
+		t.Fatalf("dropped: %v", got)
+	}
+}
+
 // TestReachOwnerFileCreatedPrivate (round 5c, M-b): the owner's file is
 // created readable by root alone (it names the accounts that hold entries);
 // an existing file's mode is the owner's and is never changed.
