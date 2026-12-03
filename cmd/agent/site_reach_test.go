@@ -962,16 +962,21 @@ func TestReachSeenPerSite(t *testing.T) {
 	set := func(name, elements string) {
 		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { " + elements + " }\n\t}\n}\n"
 	}
-	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m")
-	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h")
+	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m, "+
+		"1012 . 21000 timeout 1d expires 1h, 1012 . 9300 timeout 1d expires 1h, 1012 . 9400 timeout 1d expires 1h, 1012 . 9500 timeout 1d expires 1h, 1012 . 9600 timeout 1d expires 1h, 1012 . 9700 timeout 1d expires 1h")
+	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h, 1013 . 8891 timeout 1d expires 3h, 1013 . 3001 timeout 1d expires 3h")
 	set(sitesandbox.ReachOwnerAllowSet, "1013 . 9200")
 	set(sitesandbox.ReachOwnerListenSet, "1013 . 4001")
 	h.lists[sitesandbox.ReachOwnerAnySet] = "table inet celikpanel_reach {\n\tset owner_any {\n\t\ttype inet_service\n\t\tflags interval\n\t\telements = { 11000-11300 }\n\t}\n}\n"
+	// Who listens now (second boundary review, B-1): root on 9300, an
+	// account that is not a site's on 9400, the other site on 9600, the site
+	// itself on 9700 (its own listener does not count) and on 4000.
+	h.listeners = map[[2]int]bool{{0, 9300}: true, {1500, 9400}: true, {1013, 9600}: true, {1012, 9700}: true, {1013, 4000}: true}
 	calls := len(h.calls)
 	state := readReachState()
 	want := []transport.ReachSeen{
-		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379}},
-		{Account: "app_test", UID: 1013, Dropped: []int{4000}},
+		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 9300, 9400, 9500, 9600, 9700, 21000}},
+		{Account: "app_test", UID: 1013, Dropped: []int{3001, 4000, 8891}},
 	}
 	if len(state.Seen) != len(want) {
 		t.Fatalf("%+v", state.Seen)
@@ -981,6 +986,20 @@ func TestReachSeenPerSite(t *testing.T) {
 		if got.Account != want[i].Account || got.UID != want[i].UID || fmt.Sprint(got.Refused) != fmt.Sprint(want[i].Refused) || fmt.Sprint(got.Dropped) != fmt.Sprint(want[i].Dropped) {
 			t.Fatalf("%d: %+v, want %+v", i, got, want[i])
 		}
+	}
+	// Each port named from the records and the listeners, never from the site.
+	kinds := func(s transport.ReachSeen) string {
+		words := []string{}
+		for _, p := range s.Ports {
+			words = append(words, fmt.Sprintf("%s:%d:%s:%s", p.Way, p.Port, p.Kind, p.Holder))
+		}
+		return strings.Join(words, " ")
+	}
+	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test" {
+		t.Fatalf("shop_test: %s", got)
+	}
+	if got := kinds(state.Seen[1]); got != "dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {
+		t.Fatalf("app_test: %s", got)
 	}
 	for _, call := range h.calls[calls:] {
 		if !strings.HasPrefix(call, "nft list ") && !strings.HasPrefix(call, "nft --check ") && !strings.HasPrefix(call, "systemctl is-enabled ") {

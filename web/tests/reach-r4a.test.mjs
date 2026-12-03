@@ -44,8 +44,9 @@ test('every reach line the panel makes is shown with its words and its action', 
     // turned off), and its press - except the owner's unused entry, which only says.
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed']
-      : kind === 'reach_seen' ? ['mail', 'ports', 'dropped', 'line', 'load', 'leaves'] : ['body'];
-    const parts = ['title', ...bodies, ...(['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more'].includes(kind) ? [] : ['action'])];
+      : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'allow', 'listen', 'line', 'load', 'leaves',
+        ...['closed', 'site', 'service', 'account', 'nothing'].map((k) => `kind_${k}`)] : ['body'];
+    const parts = ['title', ...bodies, ...(['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'].includes(kind) ? [] : ['action'])];
     for (const part of parts) {
       assert.ok(en[`pnow.${kind}.${part}`] && tr[`pnow.${kind}.${part}`], `pnow.${kind}.${part}`);
     }
@@ -93,16 +94,21 @@ test('the way on loads the table (review L-S4): never enable --now on the reach 
   }
 });
 
-test('per site, what the table refused: the way on per case, copied, never pressed (review L-B2)', () => {
+test('per site and port, what the table refused: the way on per case, copied only when offered, never pressed (review L-B2; second boundary review B-1)', () => {
   const screen = read('../src/components/ProblemsNow.tsx');
   const body = screen.slice(screen.indexOf('function ReachSeenBody'), screen.indexOf('export function ProblemsNow'));
-  // Port 25 is the site owner's way (587 signed in): no owner's-file line for it.
-  assert.match(body, /\.filter\(\(p\) => p !== 25\)/);
-  assert.match(body, /set\('owner_allow', ports\)/);
-  assert.match(body, /set\('owner_listen', dropped\)/);
+  // A Copy text only for a port the panel offered, naming that ONE port; a dropped answer only owner_listen.
+  assert.match(body, /const offer = problem\.offer === true && problem\.reason === 'nothing';/);
+  assert.match(body, /\$\{dropped \? 'owner_listen' : 'owner_allow'\} \{ \$\{uid\} \. \$\{port\} \}/);
+  assert.match(body, /\{offer && \(/);
   assert.match(body, /`sudo nft -f \$\{file\}`/);
-  assert.doesNotMatch(body, /onClick|fetch\(|<Button/);
-  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more'\]/);
+  assert.doesNotMatch(body, /onClick|fetch\(|<Button|\.join\(|\.map\(/);
+  assert.ok(!en['pnow.reach_seen.allow'].includes('nothing else') && en['pnow.reach_seen.allow'].includes('whatever listens on port {port}'));
+  // The panel decides the offer from the same Go list as the rules.
+  const panel = read('../../cmd/panel/site_reach.go');
+  assert.match(panel, /port\.Kind == transport\.ReachPortNothing && !sitesandbox\.ReachClosed\(port\.Port\)/);
+  assert.match(panel, /const reachScanPorts = 10/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'\]/);
   // At most 20 lines, then one more (cmd/panel/site_reach.go).
   assert.match(read('../../cmd/panel/site_reach.go'), /const reachSeenLines = 20/);
   for (const key of ['pnow.reach_seen.mail', 'pnow.reach_seen.leaves']) assert.ok(en[key].includes(key.endsWith('mail') ? '587' : '24'), key);

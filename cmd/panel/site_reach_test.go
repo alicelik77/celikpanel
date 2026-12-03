@@ -387,30 +387,38 @@ func TestReachPortsOnlyGivenByKnownPaths(t *testing.T) {
 	}
 }
 
-// TestReachSeenLines (review L-B2 (b), (c)): one line per site, several
-// ports in one line, named by the site, at most 20 then "and N more"; no
-// press; the customer's flag only for a refused port 25 of their own site.
+// TestReachSeenLines (review L-B2 (b), (c); second boundary review B-1): one
+// line per site and port, named by the site, at most 20 then "and N more";
+// no press; the customer's flag only for a refused port 25 of their own site.
 func TestReachSeenLines(t *testing.T) {
 	resetPanelReach(t)
 	state := &transport.ReachState{State: transport.ReachInPlace, OwnerFile: "/etc/celikpanel-reach/allow.nft", CheckedAt: "2026-12-03T10:00:00Z"}
 	sites := map[string]reachSite{}
-	for i := 0; i < 22; i++ {
+	closed := func(way string, port int) transport.ReachSeenPort {
+		return transport.ReachSeenPort{Port: port, Way: way, Kind: transport.ReachPortClosed}
+	}
+	for i := 0; i < 11; i++ {
 		account := fmt.Sprintf("s%02d_test", i)
 		sites[account] = reachSite{Domain: fmt.Sprintf("s%02d.test", i), DomainID: 100 + i}
-		state.Seen = append(state.Seen, transport.ReachSeen{Account: account, UID: 1100 + i, Refused: []int{25, 6379}})
+		state.Seen = append(state.Seen, transport.ReachSeen{Account: account, UID: 1100 + i, Refused: []int{25, 6379},
+			Ports: []transport.ReachSeenPort{closed("refused", 25), closed("refused", 6379)}})
 	}
 	state.Seen[3].Refused, state.Seen[3].Dropped = nil, []int{4000}
+	state.Seen[3].Ports = []transport.ReachSeenPort{{Port: 4000, Way: "dropped", Kind: transport.ReachPortNothing}}
 	got := reachProblems(state, false, sites)
-	if len(got) != 21 || got[20].Kind != "reach_seen_more" || got[20].Value != 2 || got[20].Action.Kind != "none" {
+	if len(got) != 21 || got[20].Kind != "reach_seen_more" || got[20].Value != 1 || got[20].Action.Kind != "none" {
 		t.Fatalf("%d lines, last %+v", len(got), got[len(got)-1])
 	}
 	first := got[0]
-	if first.Kind != "reach_seen" || first.Subject != "s00.test" || first.DomainID != 100 || first.Value != 1100 || fmt.Sprint(first.Ports) != "[25 6379]" ||
-		first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" {
+	if first.Kind != "reach_seen" || first.Subject != "s00.test" || first.DomainID != 100 || first.Value != 1100 || first.Port != 25 || first.Way != "refused" ||
+		first.Reason != "closed" || first.Offer || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
 		t.Fatalf("%+v", first)
 	}
-	if got[3].Subject != "s03.test" || len(got[3].Ports) != 0 || fmt.Sprint(got[3].Dropped) != "[4000]" {
-		t.Fatalf("%+v", got[3])
+	if got[1].Port != 6379 || got[1].Key == first.Key {
+		t.Fatalf("one line per port: %+v", got[1])
+	}
+	if got[6].Subject != "s03.test" || got[6].Port != 4000 || got[6].Way != "dropped" || !got[6].Offer {
+		t.Fatalf("%+v", got[6])
 	}
 	if !reachClear(got) {
 		t.Fatal("a line that only tells keeps a press from saying done")
@@ -418,5 +426,67 @@ func TestReachSeenLines(t *testing.T) {
 	panelReach.keep(state)
 	if !siteReachMailRefused("S00.test") || siteReachMailRefused("s03.test") || siteReachMailRefused("other.test") {
 		t.Fatal("the customer's block is for a refused port 25 of their own site only")
+	}
+}
+
+// TestReachSeenNeverOffersAPortThatIsSomebodys (second boundary review,
+// B-1): a port of the fixed refused list, a port another site's record
+// names and a port a system listener holds are never offerable - whatever
+// kind the Agent's answer claims for a fixed-list port; a dropped answer is
+// offered only owner_listen (Way dropped, the screen's choice); a site that
+// tried more than ten ports gets ONE scan line with no offer at all.
+func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
+	resetPanelReach(t)
+	state := &transport.ReachState{State: transport.ReachInPlace, OwnerFile: "/etc/celikpanel-reach/allow.nft", CheckedAt: "2026-12-03T10:00:00Z"}
+	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}, "app_test": {Domain: "app.test", DomainID: 13}}
+	ports := []transport.ReachSeenPort{
+		{Port: 1923, Way: "refused", Kind: transport.ReachPortNothing}, // a fixed-list port the answer calls nobody's
+		{Port: 11334, Way: "dropped", Kind: transport.ReachPortNothing},
+		{Port: 21000, Way: "refused", Kind: transport.ReachPortSite, Holder: "app_test"},
+		{Port: 9300, Way: "refused", Kind: transport.ReachPortService},
+		{Port: 9400, Way: "dropped", Kind: transport.ReachPortAccount},
+		{Port: 9500, Way: "refused", Kind: "squatted"}, // a kind this panel does not know
+		{Port: 9600, Way: "refused", Kind: transport.ReachPortNothing},
+		{Port: 9700, Way: "dropped", Kind: transport.ReachPortNothing},
+	}
+	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{1923, 21000, 9300, 9500, 9600}, Dropped: []int{11334, 9400, 9700}, Ports: ports}}
+	got := reachProblems(state, false, sites)
+	offered := map[int]bool{}
+	for _, line := range got {
+		if line.Kind != "reach_seen" {
+			t.Fatalf("%+v", line)
+		}
+		if line.Offer {
+			offered[line.Port] = true
+		}
+		if line.Port == 1923 && line.Reason != "closed" {
+			t.Fatalf("a fixed-list port is named closed whatever the answer says: %+v", line)
+		}
+		if line.Port == 21000 && line.Holder != "app.test" {
+			t.Fatalf("another site's program is named by its domain: %+v", line)
+		}
+		if line.Port == 9500 {
+			t.Fatalf("a kind the panel does not know is left out: %+v", line)
+		}
+	}
+	if len(got) != 7 || len(offered) != 2 || !offered[9600] || !offered[9700] {
+		t.Fatalf("offered %v of %d lines", offered, len(got))
+	}
+	for _, p := range sitesandbox.ReachClosedPorts {
+		if reachSeenOffer(transport.ReachSeenPort{Port: p, Way: "refused", Kind: transport.ReachPortNothing}) {
+			t.Fatalf("closed port %d offered", p)
+		}
+	}
+	// The scan: more than ten different ports, one line, nothing offered.
+	scan := transport.ReachSeen{Account: "app_test", UID: 1013}
+	for p := 9000; p < 9012; p++ {
+		scan.Refused = append(scan.Refused, p)
+		scan.Ports = append(scan.Ports, transport.ReachSeenPort{Port: p, Way: "refused", Kind: transport.ReachPortNothing})
+	}
+	state.Seen = []transport.ReachSeen{scan}
+	got = reachProblems(state, false, sites)
+	if len(got) != 1 || got[0].Kind != "reach_seen_scan" || got[0].Value != 12 || got[0].Offer || len(got[0].Ports) != 10 || got[0].Ports[0] != 9000 ||
+		got[0].Subject != "app.test" || got[0].Action.Kind != "none" {
+		t.Fatalf("%+v", got)
 	}
 }

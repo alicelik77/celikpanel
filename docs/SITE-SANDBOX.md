@@ -1956,9 +1956,18 @@ before, are refused. Nobody has to find them: the panel names each site whose co
 
 **How it is told.** The table remembers for 24 hours which site account was refused which port
 here (`reach_seen`) and whose answers on a port not its own were dropped (`guard_seen`). The
-Agent's state read turns that into **one line per site in Problems now** for the administrator
-(several ports in one line, at most 20 lines, then "and N more"), with the exact owner's-file
-line and the load command behind Copy buttons, and the reason in one clause. Port 25 is said as
+Agent's state read turns that into **one line per site and port in Problems now** for the
+administrator (never several ports in one line; at most 20 lines, then "and N more"). Each line
+names what the port is, from the panel's records and the listeners the Agent reads — never from
+anything the site chose: **closed to every site on purpose** (the fixed list of §10.1), **the
+program of** another site (named), **a service of this server** (root or a system account
+listens there), a program of another account, or **nothing listens there**. Only for the last
+(a port that is nobody's) does the line offer the one owner's-file line for that one port and the
+load command behind Copy buttons, with what it opens: "this site's code may then talk to
+whatever listens on port N on this server". A dropped answer is offered only `owner_listen`,
+never `owner_allow`, and only when no other account's record names the port and no other account
+listens on it. A site whose code tried **more than ten** different ports gets one line instead —
+"that is what a scan looks like" — with the first ten ports and nothing to copy. Port 25 is said as
 the site owner's to fix; on that **site's own card**, every reader (the customer too) sees one
 plain block: the site tried to hand mail to the server without signing in; send through 587
 with a mailbox's name and password; nothing else is affected. No path, table name, command or
@@ -1983,10 +1992,14 @@ public addresses):
 - what the server owner allows in their own file (§10.3).
 
 Everything else at this server's own addresses is refused at once (the connection is reset or
-refused; nothing waits). Other sites' programs, Redis (6379), Memcached (11211), the mail signing
-service (8891), the outgoing mail limits (10040), Rspamd (11332–11334), the panel (1923), the
-tools' door (1924) and port 25 through 127.0.0.1 are among them. A port in the table means TCP
-and UDP alike (`th dport`).
+refused; nothing waits). Other sites' programs are among them, and this **fixed list, closed to
+every site on purpose** (one list in the source, `ReachClosedPorts` in
+`internal/sitesandbox/reach.go`, which the rules, this list and the panel's lines share): port 25
+(mail handed over without signing in), 953 (the DNS server's control channel), 1923 (the panel),
+1924 (the tools' door), 6379 (Redis), 8306 (the tools' local server), 8891 (the mail signing
+service), 10040 (the outgoing mail limits), 11211 (Memcached), 11332, 11333 and 11334 (Rspamd).
+Even a record that names one of them as a database port does not open it, and the panel never
+offers a line to copy that opens one. A port in the table means TCP and UDP alike (`th dport`).
 
 Toward other servers the table changes nothing, with two exceptions: the cloud provider's
 metadata address (`169.254.169.254`, `fd00:ec2::254`) is refused to sites unless the owner lists

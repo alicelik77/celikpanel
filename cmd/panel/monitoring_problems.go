@@ -98,12 +98,19 @@ type monitoringProblem struct {
 	// words for the refusal (nft's first line, or which kind of account
 	// holds the port), on the administrator's line only.
 	Detail string `json:"detail,omitempty"`
-	// Ports and Dropped (R4a fix round, reach_seen only): the ports on this
-	// server a site's code was refused, and its program's ports whose
-	// answers were dropped, in the last 24 hours; Value is its account's
-	// number (uid), for the owner's-file lines the screen offers to copy.
-	Ports   []int `json:"ports,omitempty"`
-	Dropped []int `json:"dropped,omitempty"`
+	// R4a, reach_seen (one line per site and port; second boundary review,
+	// B-1): Port is the port, Way "refused" (the site's code tried to reach
+	// it) or "dropped" (its program answered on it), Reason what the port is
+	// (closed, site, service, account, nothing), Holder the site whose
+	// program it is (Reason site), Value the site account's number. Offer:
+	// the panel decided that the screen may build the one owner's-file line
+	// to copy for this port; the screen builds none without it.
+	// reach_seen_scan: Ports are the first ten of Value different ports.
+	Port   int    `json:"port,omitempty"`
+	Way    string `json:"way,omitempty"`
+	Holder string `json:"holder,omitempty"`
+	Offer  bool   `json:"offer,omitempty"`
+	Ports  []int  `json:"ports,omitempty"`
 }
 
 type monitoringUnknown struct {
@@ -254,6 +261,8 @@ var problemKindOrder = map[string]int{
 	// Per site, what the table refused in the last 24 hours (review L-B2).
 	"reach_seen":      80,
 	"reach_seen_more": 81,
+	// Second boundary review (B-1): a site whose code tried many ports.
+	"reach_seen_scan": 82,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

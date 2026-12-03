@@ -1503,11 +1503,64 @@ func readReachSeen(state *transport.ReachState, model reachModel) {
 		uids = append(uids, uid)
 	}
 	sort.Ints(uids)
+	var listeners map[[2]int]bool
+	if len(uids) > 0 {
+		listeners = reachListeners()
+	}
 	for _, uid := range uids {
 		s := byUID[uid]
 		s.Refused, s.Dropped = uniqueSortedPorts(s.Refused), uniqueSortedPorts(s.Dropped)
+		for _, way := range []struct {
+			name  string
+			ports []int
+		}{{transport.ReachSeenRefused, s.Refused}, {transport.ReachSeenDropped, s.Dropped}} {
+			for _, port := range way.ports {
+				kind, holder := reachPortKind(model, listeners, uid, port)
+				s.Ports = append(s.Ports, transport.ReachSeenPort{Port: port, Way: way.name, Kind: kind, Holder: holder})
+			}
+		}
 		state.Seen = append(state.Seen, *s)
 	}
+}
+
+// reachPortKind names what a port a site's account was refused (or answered
+// on) is, from the panel's records (the Agent's record of them) and the
+// listeners of this server now - never from the site (second boundary
+// review, B-1). The site's own listeners do not count: it is about whom
+// else the port belongs to.
+func reachPortKind(model reachModel, listeners map[[2]int]bool, uid, port int) (string, string) {
+	if sitesandbox.ReachClosed(port) {
+		return transport.ReachPortClosed, ""
+	}
+	accounts := map[int]string{}
+	for _, s := range model.Sites {
+		accounts[s.UID] = s.Account
+		if s.UID == uid {
+			continue
+		}
+		for _, p := range s.Ports {
+			if p == port {
+				return transport.ReachPortSite, s.Account
+			}
+		}
+	}
+	kind, holder := transport.ReachPortNothing, ""
+	for pair := range listeners {
+		if pair[1] != port || pair[0] == uid {
+			continue
+		}
+		switch {
+		case pair[0] < sitesandbox.ReachMinUID:
+			// root or a system account: a service of this server, the
+			// strongest answer whatever else listens there.
+			return transport.ReachPortService, ""
+		case accounts[pair[0]] != "":
+			kind, holder = transport.ReachPortSite, accounts[pair[0]]
+		case kind == transport.ReachPortNothing:
+			kind = transport.ReachPortAccount
+		}
+	}
+	return kind, holder
 }
 
 const reachMutationTarget = "reach"

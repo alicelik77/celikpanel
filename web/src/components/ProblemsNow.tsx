@@ -118,7 +118,8 @@ export type ProblemKind =
     | 'reach_start_refused'
     | 'reach_owner_entry_unused'
     | 'reach_seen'
-    | 'reach_seen_more';
+    | 'reach_seen_more'
+    | 'reach_seen_scan';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -201,8 +202,9 @@ const KINDS: readonly ProblemKind[] = [
     // R4a fix round: the step that never ran, the owner's "off" with the table still loaded (Turn on again),
     // the owner's file without CelikPanel's sets, a refused program start, an owner entry no site has.
     'reach_not_run', 'reach_off_loaded', 'reach_kept_sets_missing', 'reach_start_refused', 'reach_owner_entry_unused',
-    // Per site, what the table refused in the last 24 hours, and how many more sites (review L-B2).
-    'reach_seen', 'reach_seen_more',
+    // Per site and port, what the table refused in the last 24 hours, how many more (review L-B2),
+    // and a site that tried many ports (second boundary review, B-1).
+    'reach_seen', 'reach_seen_more', 'reach_seen_scan',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -213,8 +215,12 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 // Why a program start was refused (reach_start_refused); another reason has no words here.
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
-const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more'];
-const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => Number.isInteger(n) && n > 0 && n < 65536);
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'];
+// What a refused port is (the agent names it from the panel's records, never the site): a line to copy
+// is built only for a port the panel marked offerable (second boundary review, B-1).
+const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing'];
+const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
+const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -244,7 +250,7 @@ const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 's
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
-    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string },
+    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string; port?: number; holder?: string; ports?: number[] },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
     const vars: Record<string, string | number> = {
@@ -252,6 +258,9 @@ export function problemVars(
         domain: problem.subject ?? '',
         other: problem.name ?? '',
         detail: problem.detail ?? '',
+        port: problem.port ?? '',
+        holder: problem.holder ?? '',
+        list: (problem.ports ?? []).join(', '),
         days: Math.max(problem.value, 0),
         value: problem.kind === 'disk_full' || problem.kind.endsWith('_sustained') ? t('monitoring.pct', { n: Math.round(problem.value) }) : problem.value,
     };
@@ -320,7 +329,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
 }
 
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
-export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
+export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string; way?: string }): TranslationKey {
+    if (problem.kind === 'reach_seen' && problem.way === 'dropped') return 'pnow.reach_seen.title_dropped' as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
@@ -355,9 +365,17 @@ export interface Problem {
     action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port' | 'retry_reach' | 'turn_on_reach' | 'none'; to?: string };
     /** R4a fix round (reach_start_refused): the agent's own words for the refusal. */
     detail?: string;
-    /** R4a fix round (reach_seen): ports this site's code was refused here, and its program's ports whose answers were dropped; value is its account's number. */
+    /**
+     * R4a (reach_seen, one line per site and port; second boundary review, B-1): the port, the way (refused: its code
+     * tried to reach it; dropped: its program answered on it), what the port is (reason), the site whose program it
+     * is (holder) and whether the panel offers the one owner's-file line for it; value is the account's number.
+     * reach_seen_scan: ports are the first ten of value different ports.
+     */
+    port?: number;
+    way?: string;
+    holder?: string;
+    offer?: boolean;
     ports?: number[];
-    dropped?: number[];
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
     /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
@@ -401,7 +419,8 @@ export function decodeProblems(raw: unknown): ProblemsReport {
                 && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
             : p.action.kind === 'turn_on_reach' ? REACH_OFF.includes(p.kind)
             : p.action.kind === 'none' ? REACH_TELL.includes(p.kind)
-                && (p.kind !== 'reach_seen' || (p.value > 0 && (p.ports === undefined || isPorts(p.ports)) && (p.dropped === undefined || isPorts(p.dropped))))
+                && (p.kind !== 'reach_seen' || (p.value > 0 && isPort(p.port) && (p.way === 'refused' || p.way === 'dropped') && REACH_PORT_KINDS.includes(p.reason ?? '')))
+                && (p.kind !== 'reach_seen_scan' || (p.value > 0 && isPorts(p.ports)))
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')
@@ -412,35 +431,35 @@ export function decodeProblems(raw: unknown): ProblemsReport {
     return { checked_at: typeof body.checked_at === 'string' ? body.checked_at : '', problems, unknown, site_move_progress: decodeMoveProgress(body.site_move_progress) };
 }
 
-// R4a fix round (review L-B2 (b)): one site's refusals in the last 24 hours,
-// the way on per case - port 25 is the site owner's (587 signed in); another
-// port and an unrecorded answer are the administrator's choice, with the
-// exact lines for the server owner's file and the one command that loads it,
-// each with Copy. Copying runs nothing; the line leaves by itself.
+// R4a (review L-B2 (b); second boundary review, B-1): one port a site's code
+// was refused, or its program answered on, in the last 24 hours, with what
+// the port is - port 25 is the site owner's (587 signed in). The one line
+// for the server owner's file and the command that loads it are offered,
+// each with Copy, ONLY when the panel marked the port offerable (a port
+// that is nobody's); the line names that one port. A dropped answer is
+// never offered owner_allow. Copying runs nothing; the line leaves by itself.
 function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationKey, vars?: Record<string, string | number>) => string }) {
     const uid = problem.value;
+    const port = problem.port as number;
     const file = problem.name || '/etc/celikpanel-reach/allow.nft';
-    const ports = (problem.ports ?? []).filter((p) => p !== 25);
-    const dropped = problem.dropped ?? [];
-    const set = (name: string, list: number[]) => `add element inet celikpanel_reach ${name} { ${list.map((p) => `${uid} . ${p}`).join(', ')} }`;
-    const load = `sudo nft -f ${file}`;
+    const dropped = problem.way === 'dropped';
+    const vars = { port, holder: problem.holder ?? '', file };
+    const offer = problem.offer === true && problem.reason === 'nothing';
+    const line = `add element inet celikpanel_reach ${dropped ? 'owner_listen' : 'owner_allow'} { ${uid} . ${port} }`;
     return (
-        <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={uid}>
-            {(problem.ports ?? []).includes(25) && <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p>}
-            {ports.length > 0 && (
-                <div data-reach-seen-ports="">
-                    <p>{t('pnow.reach_seen.ports', { list: ports.join(', '), file })}</p>
-                    <CopyCommand command={set('owner_allow', ports)} label={t('pnow.reach_seen.line', { file })} />
+        <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={uid} data-reach-seen-port={port}>
+            {!dropped && port === 25 ? <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p> : (
+                <p data-reach-seen-kind={problem.reason}>
+                    {t(dropped ? 'pnow.reach_seen.dropped' : 'pnow.reach_seen.refused', vars)} {t(`pnow.reach_seen.kind_${problem.reason}` as TranslationKey, vars)}
+                </p>
+            )}
+            {offer && (
+                <div data-reach-seen-offer="">
+                    <p>{t(dropped ? 'pnow.reach_seen.listen' : 'pnow.reach_seen.allow', vars)}</p>
+                    <CopyCommand command={line} label={t('pnow.reach_seen.line', { file })} />
+                    <CopyCommand command={`sudo nft -f ${file}`} label={t('pnow.reach_seen.load')} />
                 </div>
             )}
-            {dropped.length > 0 && (
-                <div data-reach-seen-dropped="">
-                    <p>{t('pnow.reach_seen.dropped', { list: dropped.join(', '), file })}</p>
-                    <CopyCommand command={set('owner_listen', dropped)} label={t('pnow.reach_seen.line', { file })} />
-                    <CopyCommand command={set('owner_allow', dropped)} label={t('pnow.reach_seen.line', { file })} />
-                </div>
-            )}
-            {(ports.length > 0 || dropped.length > 0) && <CopyCommand command={load} label={t('pnow.reach_seen.load')} />}
             <p className="text-xs text-fg-subtle">{t('pnow.reach_seen.leaves')}</p>
         </div>
     );

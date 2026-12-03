@@ -2884,23 +2884,42 @@ test('Problems now: a stopped service is started with one request and the list r
   }
 });
 
-test('Problems now (R4a fix round): a site\'s refusals offer the owner\'s-file lines to copy and no press; an "off" line offers Turn on again', async () => {
-  const seen = {
-    key: 'reach_seen:shop_test', kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test',
-    name: '/etc/celikpanel-reach/allow.nft', value: 1012, ports: [25, 6379], dropped: [4000], action: { kind: 'none' },
+test('Problems now (R4a, second boundary review B-1): one line per site and port; a Copy text only for a port the panel offers, naming that one port; never for a closed, another site\'s or a service\'s port; no press; an "off" line offers Turn on again', async () => {
+  const line = (port, way, reason, offer, extra = {}) => ({
+    key: `reach_seen:shop_test:${way}:${port}`, kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test',
+    name: '/etc/celikpanel-reach/allow.nft', value: 1012, port, way, reason, offer, action: { kind: 'none' }, ...extra,
+  });
+  const lines = [
+    line(25, 'refused', 'closed', false),
+    line(6379, 'refused', 'closed', false),
+    line(21000, 'refused', 'site', false, { holder: 'other.test' }),
+    line(8891, 'dropped', 'service', false),
+    line(9200, 'refused', 'nothing', true),
+    line(4000, 'dropped', 'nothing', true),
+    // A kind the browser could claim offerable is still not built: the words and the offer must agree.
+    line(1923, 'refused', 'service', true),
+  ];
+  const scan = {
+    key: 'reach_seen_scan:probe_test', kind: 'reach_seen_scan', severity: 'warning', actor: 'administrator', subject: 'probe.test',
+    value: 14, ports: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], action: { kind: 'none' },
   };
   const off = { key: 'reach_turned_off', kind: 'reach_turned_off', severity: 'warning', actor: 'server_owner', name: 'unit_removed', value: 0, action: { kind: 'turn_on_reach' } };
-  const wrong = { ...seen, key: 'reach_seen:x', ports: ['6379'] };
-  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [seen, off, wrong], unknown: [] }) });
+  const wrong = { ...line(7000, 'refused', 'nothing', true), key: 'reach_seen:x', port: '7000' };
+  const bundled = { ...line(7001, 'refused', 'nothing', true), key: 'reach_seen:y', port: undefined, ports: [7001, 7002] };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [...lines, scan, off, wrong, bundled], unknown: [] }) });
   try {
     await mount(ProblemsNowList);
-    assert.ok(has('pnow.reach_seen.title') && has('pnow.reach_seen.mail') && has('pnow.reach_seen.ports') && has('pnow.reach_seen.dropped'));
-    assert.ok(has('add element inet celikpanel_reach owner_allow { 1012 . 6379 }'), 'port 6379 line');
-    assert.ok(!has('1012 . 25'), 'port 25 is the site owner\'s way, never an owner\'s-file line');
+    assert.ok(has('pnow.reach_seen.title') && has('pnow.reach_seen.title_dropped') && has('pnow.reach_seen.mail'));
+    for (const kind of ['closed', 'site', 'service', 'nothing']) assert.ok(has(`pnow.reach_seen.kind_${kind}`), kind);
+    assert.ok(has('add element inet celikpanel_reach owner_allow { 1012 . 9200 }'), 'the port nobody holds is offered to reach');
     assert.ok(has('add element inet celikpanel_reach owner_listen { 1012 . 4000 }') && has('sudo nft -f /etc/celikpanel-reach/allow.nft'));
+    for (const port of [25, 6379, 21000, 8891, 1923, 7000, 7001, 7002, 1, 10]) assert.ok(!has(`{ 1012 . ${port} }`), `port ${port} is in no Copy text`);
+    assert.ok(!has('owner_allow { 1012 . 4000 }'), 'a dropped answer is never offered owner_allow');
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-offer'] !== undefined).length, 2, 'only the two offered ports carry a Copy text');
+    assert.ok(has('pnow.reach_seen_scan.title') && has('pnow.reach_seen_scan.body'), 'the scan line');
     assert.ok(has('pnow.reach_turned_off.body_removed') && buttons('pnow.reach_turned_off.action').length === 1);
     assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');
-    assert.equal(text().split('pnow.reach_seen.title').length - 1, 1, 'a line of another shape is left out');
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-port'] !== undefined).length, lines.length, 'a line of another shape is left out');
   } finally {
     await cleanup();
   }

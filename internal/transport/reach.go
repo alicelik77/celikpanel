@@ -127,7 +127,40 @@ type ReachSeen struct {
 	// Dropped: ports its program answered on whose handshake was dropped
 	// (not recorded as the site's own).
 	Dropped []int `json:"dropped,omitempty"`
+	// Ports (second boundary review, B-1): every port of Refused and Dropped
+	// with what it is, named by the Agent from the panel's records and the
+	// listeners it reads - never from anything the site's code chose. An
+	// earlier panel ignores the field.
+	Ports []ReachSeenPort `json:"ports,omitempty"`
 }
+
+// ReachSeenPort is one port a site's code was refused (Way "refused") or
+// its program's answer on it dropped (Way "dropped"), with Kind:
+//   - ReachPortClosed: on the fixed list refused to every site on purpose
+//     (sitesandbox.ReachClosedPorts);
+//   - ReachPortSite: another site's record names it, or another site's
+//     account listens on it (Holder is that account);
+//   - ReachPortService: root or a system account listens on it;
+//   - ReachPortAccount: another account (not a site's) listens on it;
+//   - ReachPortNothing: no other record names it and no other account
+//     listens on it now.
+type ReachSeenPort struct {
+	Port   int    `json:"port"`
+	Way    string `json:"way"`
+	Kind   string `json:"kind"`
+	Holder string `json:"holder,omitempty"`
+}
+
+// The ways and kinds of ReachSeenPort.
+const (
+	ReachSeenRefused = "refused"
+	ReachSeenDropped = "dropped"
+	ReachPortClosed  = "closed"
+	ReachPortSite    = "site"
+	ReachPortService = "service"
+	ReachPortAccount = "account"
+	ReachPortNothing = "nothing"
+)
 
 // ReachState is what the Agent found and did.
 type ReachState struct {

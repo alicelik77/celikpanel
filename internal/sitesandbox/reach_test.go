@@ -57,7 +57,7 @@ func TestReachRulesetLabCorrections(t *testing.T) {
 	if strings.Contains(text, "40000") || strings.Contains(text, "40049") {
 		t.Fatal("the FTP passive range must not be excepted: vsftpd's passive listener is not the site's uid (facts probe Q6)")
 	}
-	for _, refused := range []string{"6379", "11211", "8306", "8891", "10040", "11334", "1923", "1924", " 25,", "{ 25", "953", " 53,"} {
+	for _, refused := range []string{" 53,"} {
 		if strings.Contains(serverTCPLine(text), refused) {
 			t.Fatalf("server_tcp holds %q", refused)
 		}
@@ -80,6 +80,47 @@ func TestReachRulesetLabCorrections(t *testing.T) {
 	for _, line := range strings.Split(text, "\n") {
 		if strings.Contains(line, "update @") && (strings.Contains(line, " drop") || strings.Contains(line, " reject")) {
 			t.Fatalf("a refusal depends on a set update: %s", line)
+		}
+	}
+}
+
+// TestReachClosedPortsOneSource (second boundary review, B-1): the fixed
+// refused list is ONE Go list the rules, the documents and the panel's
+// lines share. The rendered rules never allow one of its ports (not even
+// when a record names it as a database port: server_tcp leaves it out),
+// over TCP or UDP, at loopback or the public address; §10.1 of both
+// documents names every one of them.
+func TestReachClosedPortsOneSource(t *testing.T) {
+	in := reachFixture()
+	in.DatabasePorts = append(in.DatabasePorts, ReachClosedPorts...)
+	rules, sets := reachRendered(t, ReachRuleset(in))
+	for _, port := range ReachClosedPorts {
+		if sets.serverTCP[port] {
+			t.Fatalf("server_tcp holds the closed port %d", port)
+		}
+		for _, proto := range []string{"tcp", "udp"} {
+			for _, daddr := range []string{"127.0.0.1", "::1", "192.0.2.10"} {
+				if got := reachVerdict(t, rules, sets, conn(1012, proto, daddr, port)); got != "reject" {
+					t.Fatalf("%s %s:%d: %s", proto, daddr, port, got)
+				}
+			}
+		}
+	}
+	for _, doc := range []string{"SITE-SANDBOX.md", "SITE-SANDBOX.tr.md"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "docs", doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		start, end := strings.Index(text, "\n### 10.1 "), strings.Index(text, "\n### 10.2 ")
+		if start < 0 || end < start {
+			t.Fatalf("%s: §10.1 not found", doc)
+		}
+		section := text[start:end]
+		for _, port := range ReachClosedPorts {
+			if !regexp.MustCompile(`[^0-9.]` + strconv.Itoa(port) + `[^0-9]`).MatchString(section) {
+				t.Errorf("%s §10.1 does not name the closed port %d", doc, port)
+			}
 		}
 	}
 }

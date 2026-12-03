@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -406,32 +407,84 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	return reachProblems(state, gaveUp, sites)
 }
 
-// reachSeenLines is the most per-site lines of what the table refused
-// (review L-B2 (b)); the rest are counted in one line.
+// reachSeenLines is the most lines of what the table refused (review L-B2
+// (b)); the rest are counted in one line.
 const reachSeenLines = 20
 
-// reachSeenProblems: one line per site whose code the table refused in the
-// last 24 hours (several ports in one line), in the order of the sites'
-// names, at most reachSeenLines, then "and N more". Each line leaves by
-// itself: the Agent leaves out what the owner allowed since, and the
-// kernel forgets a pair 24 hours after its last refusal. Nobody presses
-// anything: the screen words the way on per case (port 25: the site's
-// owner; another port: the owner's-file line to copy).
+// reachScanPorts: a site with more distinct refused ports than this gets
+// one scan line naming the first reachScanPorts of them, with nothing to
+// copy (second boundary review, B-1).
+const reachScanPorts = 10
+
+// reachSeenOffer decides whether the screen may build the one owner's-file
+// line to copy for a port (second boundary review, B-1): only for a port
+// that is nobody's - not on the fixed refused list (checked here again from
+// the same Go source as the rules, whatever the Agent said), not named by
+// another site's record, not held by root, a system account or another
+// account. A kind this panel does not know offers nothing.
+func reachSeenOffer(port transport.ReachSeenPort) bool {
+	return port.Kind == transport.ReachPortNothing && !sitesandbox.ReachClosed(port.Port) && port.Port > 0 && port.Port <= 65535 &&
+		(port.Way == transport.ReachSeenRefused || port.Way == transport.ReachSeenDropped)
+}
+
+// reachSeenKinds are the kinds a line words; another is left out.
+var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.ReachPortSite: true, transport.ReachPortService: true,
+	transport.ReachPortAccount: true, transport.ReachPortNothing: true}
+
+// reachSeenProblems: what the table refused in the last 24 hours, one line
+// per site and port (never bundled: second boundary review, B-1), each
+// naming what the port is; a site that tried more than reachScanPorts
+// different ports gets ONE scan line instead, with nothing to copy. In the
+// order of the sites' names, at most reachSeenLines, then "and N more".
+// Each line leaves by itself: the Agent leaves out what the owner allowed
+// since, and the kernel forgets a pair 24 hours after its last refusal.
+// Nobody presses anything: the screen words the way on per case (port 25:
+// the site's owner; a port that is nobody's: the one owner's-file line).
 func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) []monitoringProblem {
 	lines := []monitoringProblem{}
 	for _, seen := range state.Seen {
-		if len(seen.Refused) == 0 && len(seen.Dropped) == 0 {
+		subject, domainID := seen.Account, 0
+		if site, ok := sites[seen.Account]; ok {
+			subject, domainID = site.Domain, site.DomainID
+		}
+		distinct := map[int]bool{}
+		for _, port := range append(append([]int{}, seen.Refused...), seen.Dropped...) {
+			distinct[port] = true
+		}
+		if len(distinct) > reachScanPorts {
+			first := make([]int, 0, len(distinct))
+			for port := range distinct {
+				first = append(first, port)
+			}
+			sort.Ints(first)
+			lines = append(lines, monitoringProblem{
+				Key: "reach_seen_scan:" + seen.Account, Kind: "reach_seen_scan", Severity: "warning", Actor: "administrator",
+				Subject: subject, DomainID: domainID, Value: float64(len(distinct)), Ports: first[:reachScanPorts],
+				ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+			})
 			continue
 		}
-		line := monitoringProblem{
-			Key: "reach_seen:" + seen.Account, Kind: "reach_seen", Severity: "warning", Actor: "administrator",
-			Subject: seen.Account, Name: state.OwnerFile, Value: float64(seen.UID), Ports: seen.Refused, Dropped: seen.Dropped,
-			ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+		for _, port := range seen.Ports {
+			if !reachSeenKinds[port.Kind] || port.Port <= 0 || port.Port > 65535 || (port.Way != transport.ReachSeenRefused && port.Way != transport.ReachSeenDropped) {
+				continue
+			}
+			kind := port.Kind
+			if sitesandbox.ReachClosed(port.Port) {
+				kind = transport.ReachPortClosed
+			}
+			line := monitoringProblem{
+				Key: "reach_seen:" + seen.Account + ":" + port.Way + ":" + strconv.Itoa(port.Port), Kind: "reach_seen", Severity: "warning", Actor: "administrator",
+				Subject: subject, DomainID: domainID, Name: state.OwnerFile, Value: float64(seen.UID), Port: port.Port, Way: port.Way, Reason: kind,
+				Offer: reachSeenOffer(port), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+			}
+			if kind == transport.ReachPortSite {
+				line.Holder = port.Holder
+				if site, ok := sites[port.Holder]; ok {
+					line.Holder = site.Domain
+				}
+			}
+			lines = append(lines, line)
 		}
-		if site, ok := sites[seen.Account]; ok {
-			line.Subject, line.DomainID = site.Domain, site.DomainID
-		}
-		lines = append(lines, line)
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Subject < lines[j].Subject })
 	if len(lines) <= reachSeenLines {

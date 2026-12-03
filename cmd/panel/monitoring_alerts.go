@@ -873,11 +873,14 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return fmt.Sprintf("A program of %s (port %s) could not be given its entry in the reach table, so it was not started or stays stopped. Monitoring says why and what to do.", subject, item.name),
 			fmt.Sprintf("%s sitesinin bir programına (port %s) erişim tablosunda yer verilemedi; bu yüzden başlatılmadı ya da durmuş kalıyor. Nedenini ve ne yapılacağını İzleme söyler.", subject, item.name)
 	case "reach_seen":
-		return fmt.Sprintf("The code of the site %s tried to reach something on this server that websites may not reach, and it was refused. Monitoring names the ports and the way on (for mail: port 587 with a mailbox's name and password).", subject),
-			fmt.Sprintf("%s sitesinin kodu bu sunucuda web sitelerinin ulaşamayacağı bir şeye ulaşmaya çalıştı ve reddedildi. Portları ve yapılacakları İzleme söyler (posta için: bir posta kutusunun adı ve parolasıyla 587 numaralı port).", subject)
+		return fmt.Sprintf("The code of the site %s tried to reach something on this server that websites may not reach, and it was refused. Monitoring names the port, what it is and the way on (for mail: port 587 with a mailbox's name and password).", subject),
+			fmt.Sprintf("%s sitesinin kodu bu sunucuda web sitelerinin ulaşamayacağı bir şeye ulaşmaya çalıştı ve reddedildi. Portu, ne olduğunu ve yapılacakları İzleme söyler (posta için: bir posta kutusunun adı ve parolasıyla 587 numaralı port).", subject)
 	case "reach_seen_more":
-		return fmt.Sprintf("The code of %s more sites was refused on this server as well. Monitoring names them as the first lines leave.", n),
-			fmt.Sprintf("%s site daha bu sunucuda reddedildi. İlk satırlar gittikçe İzleme onları da adlarıyla gösterir.", n)
+		return fmt.Sprintf("%s more refusals of websites' code on this server are not listed yet. Monitoring names them as the first lines leave.", n),
+			fmt.Sprintf("Web sitelerinin kodunun bu sunucuda reddedildiği %s durum daha henüz listelenmedi. İlk satırlar gittikçe İzleme onları da gösterir.", n)
+	case "reach_seen_scan":
+		return fmt.Sprintf("The code of the site %s tried %s different ports on this server in the last day; that is what a scan looks like. Monitoring names the first ten. The administrator checks the site's code and programs, and suspends the site if it goes on.", subject, n),
+			fmt.Sprintf("%s sitesinin kodu son bir günde bu sunucuda %s farklı porta ulaşmaya çalıştı; bir tarama böyle görünür. İlk onunu İzleme gösterir. Yönetici sitenin kodunu ve programlarını denetler, sürerse siteyi askıya alır.", subject, n)
 	case "reach_owner_entry_unused":
 		return fmt.Sprintf("Your additions in %s give account number %s ports %s, but no website on this server has that account now. A site made later with that number would get them. If they are not needed, remove the line, then run sudo nft -f %s.", subject, n, item.name, subject),
 			fmt.Sprintf("%s dosyasındaki eklemeleriniz %s numaralı hesaba %s portlarını veriyor, ama bu sunucuda şu anda o hesaba sahip bir site yok. Daha sonra bu numarayla açılan bir site onları alır. Gerekmiyorlarsa satırı silin, sonra sudo nft -f %s komutunu çalıştırın.", subject, n, item.name, subject)

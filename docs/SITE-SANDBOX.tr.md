@@ -1780,10 +1780,20 @@ adlandırır (aşağıda) ve müşteri yalnız kendisinin yapabileceği tek blo�
 
 **Nasıl söylenir.** Tablo, hangi site hesabının burada hangi porta reddedildiğini (`reach_seen`)
 ve kendisinin olmayan bir porttaki yanıtları düşürülenin kim olduğunu (`guard_seen`) 24 saat
-hatırlar. Ajanın durum okuması bunu yönetici için **Şu anki sorunlar'da site başına bir satıra**
-çevirir (birkaç port bir satırda, en çok 20 satır, sonra "ve N site daha"); sahibin dosyasına
-yazılacak tam satır ve yükleme komutu Kopyala düğmelerinin arkasındadır, neden tek cümleyle
-söylenir. Port 25 sitenin sahibinin düzelteceği şey olarak söylenir; o **sitenin kendi kartında**
+hatırlar. Ajanın durum okuması bunu yönetici için **Şu anki sorunlar'da site ve port başına bir
+satıra** çevirir (birkaç port asla bir satırda değil; en çok 20 satır, sonra "ve N durum daha").
+Her satır portun ne olduğunu panelin kayıtlarından ve Ajan'ın okuduğu dinleyicilerden söyler —
+sitenin seçtiği hiçbir şeyden değil: **bilerek her siteye kapalı** (§10.1'deki sabit liste),
+başka bir sitenin **programı** (adıyla), **bu sunucunun bir hizmeti** (orada root ya da bir
+sistem hesabı dinliyor), başka bir hesabın programı ya da **orada hiçbir şey dinlemiyor**.
+Yalnız sonuncusu için (kimsenin olmayan bir port) satır, o tek port için sahibin dosyasına
+yazılacak tek satırı ve yükleme komutunu Kopyala düğmelerinin arkasında, neyi açtığıyla birlikte
+önerir: "bu sitenin kodu bundan sonra bu sunucuda N portunda dinleyen her neyse onunla
+konuşabilir". Düşürülen bir yanıt için yalnız `owner_listen` önerilir, asla `owner_allow`
+önerilmez; o da yalnız başka hiçbir hesabın kaydı portu adlandırmıyor ve başka hiçbir hesap orada
+dinlemiyorsa. Kodu **ondan fazla** farklı porta ulaşmaya çalışan bir site bunun yerine tek bir
+satır alır — "bir tarama böyle görünür" — ilk on portla ve kopyalanacak hiçbir şey olmadan. Port
+25 sitenin sahibinin düzelteceği şey olarak söylenir; o **sitenin kendi kartında**
 her okuyan (müşteri de) tek ve sade bir blok görür: site postayı sunucuya oturum açmadan vermeye
 çalıştı; bir posta kutusunun adı ve parolasıyla 587'den gönderin; başka hiçbir şey etkilenmez.
 Müşteriye hiçbir yol, tablo adı, komut ya da başka port gösterilmez. Satır, porta izin verilince
@@ -1808,10 +1818,15 @@ Bir site hesabı bu sunucunun kendi adreslerinde (127.0.0.1, ::1 ve sunucunun ge
 - sunucu sahibinin kendi dosyasında izin verdiklerine (§10.3).
 
 Bu sunucunun kendi adreslerindeki geri kalan her şey hemen reddedilir (bağlantı sıfırlanır ya da
-reddedilir; hiçbir şey beklemez). Başka sitelerin programları, Redis (6379), Memcached (11211),
-posta imzalama hizmeti (8891), giden posta sınırları (10040), Rspamd (11332–11334), panel (1923),
-araçların kapısı (1924) ve 127.0.0.1 üzerinden port 25 bunlar arasındadır. Tablodaki bir port TCP
-ve UDP için aynı anlama gelir (`th dport`).
+reddedilir; hiçbir şey beklemez). Başka sitelerin programları bunlar arasındadır; şu **sabit
+liste de bilerek her siteye kapalıdır** (kaynakta tek bir liste, `internal/sitesandbox/reach.go`
+içindeki `ReachClosedPorts`; kurallar, bu liste ve panelin satırları onu paylaşır): port 25
+(oturum açmadan verilen posta), 953 (DNS sunucusunun denetim kanalı), 1923 (panel), 1924
+(araçların kapısı), 6379 (Redis), 8306 (araçların yerel sunucusu), 8891 (posta imzalama hizmeti),
+10040 (giden posta sınırları), 11211 (Memcached), 11332, 11333 ve 11334 (Rspamd). Bir kayıt
+bunlardan birini veritabanı portu olarak adlandırsa bile açılmaz ve panel bunlardan birini açan
+kopyalanacak bir satır asla önermez. Tablodaki bir port TCP ve UDP için aynı anlama gelir
+(`th dport`).
 
 Başka sunuculara karşı tablo hiçbir şeyi değiştirmez, iki istisnayla: bulut sağlayıcısının üst
 veri adresi (`169.254.169.254`, `fd00:ec2::254`) sahip hesabı `owner_metadata`'ya yazmadıkça

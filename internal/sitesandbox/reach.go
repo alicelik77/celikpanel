@@ -142,6 +142,37 @@ const (
 // other sites' ports and anything else.
 var ReachServerTCP = []int{21, 80, 110, 143, 443, 465, 587, 993, 995}
 
+// ReachClosedPorts are this server's own services' ports that the table
+// refuses to every site on purpose (docs/SITE-SANDBOX.md §10.1 lists them;
+// second boundary review, B-1). It is the ONE source three places share:
+// the rules (server_tcp never holds one, whatever the records say), the
+// documents' list (a test reads §10.1) and the panel's lines about what a
+// site was refused (a line to copy is never offered for one of them).
+var ReachClosedPorts = []int{
+	25,    // mail handed over without signing in (SMTP)
+	953,   // the DNS server's control channel (rndc)
+	1923,  // the panel
+	1924,  // the database tools' door
+	6379,  // Redis (no password)
+	8306,  // the database tools' local server
+	8891,  // the mail signing service (OpenDKIM)
+	10040, // the outgoing mail limits (postfwd)
+	11211, // Memcached (no password)
+	11332, // the spam filter (Rspamd)
+	11333, // the spam filter (Rspamd)
+	11334, // the spam filter's console (Rspamd)
+}
+
+// ReachClosed: port is one of ReachClosedPorts.
+func ReachClosed(port int) bool {
+	for _, p := range ReachClosedPorts {
+		if p == port {
+			return true
+		}
+	}
+	return false
+}
+
 // ReachSignInPorts are the sign-in ports the per-account cap counts: FTP's
 // 21 (review A-S5 c) and the mail sign-in ports.
 var ReachSignInPorts = []int{21, 110, 143, 465, 587, 993, 995}
@@ -277,9 +308,17 @@ func joinInts(values []int) string {
 	return strings.Join(parts, ", ")
 }
 
-// ReachServerTCPPorts is the server-wide TCP list with the database ports.
+// ReachServerTCPPorts is the server-wide TCP list with the database ports,
+// never a port of ReachClosedPorts (a record that names one as a database
+// port does not open it).
 func ReachServerTCPPorts(databasePorts []int) []int {
-	return sortedPorts(append(append([]int{}, ReachServerTCP...), databasePorts...))
+	out := []int{}
+	for _, p := range sortedPorts(append(append([]int{}, ReachServerTCP...), databasePorts...)) {
+		if !ReachClosed(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // ReachOutputRules are the rules of the table's output chain, in order. The
