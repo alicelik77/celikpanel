@@ -85,8 +85,9 @@ var intendedWriters = map[string]string{
 	// R3a part 2: the one writer of a site's own PHP service and its undo, and
 	// the deletion's removal (TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven,
 	// TestEveryFailureOfTheWriterLeavesNoHalfMadeService, TestADeletedSiteNeverLeavesItsPHPServiceRunning).
-	"cmd/agent/site_php_service.go:writePerSitePHPService":  "writes, starts and proves a new site's own PHP service (one recoverable operation)",
-	"cmd/agent/site_php_service.go:perSitePHPUndo":          "takes back only what one writer operation wrote",
+	// R3a fix round (L-S2): writePerSitePHPService only calls this one now.
+	"cmd/agent/site_php_service.go:writePerSitePHPServiceKeeping": "writes, starts and proves a site's own PHP service (one recoverable operation; an owner's file kept only on Apply of the same version)",
+	"cmd/agent/site_php_service.go:perSitePHPUndo":                "takes back only what one writer operation wrote",
 	"cmd/agent/site_php_service.go:removePerSitePHPService": "a site deletion stops, disables and removes the site's own PHP service",
 	// R3a part 4: every change of such a site touches that site's service
 	// alone (TestEveryChangeOfASiteWithItsOwnPHPReloadsOnlyThatService,
@@ -140,7 +141,7 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_service.go:<package>":               "the seam of the services' runtime folders",
 	"cmd/agent/site_php_service.go:perSitePHPUnitFile":      "the unit's file of a site number (path only)",
 	"cmd/agent/site_php_service.go:perSitePHPAnswers":       "pings the site's own socket (read)",
-	"cmd/agent/site_php_service.go:writePerSitePHPService":  "the writer (intendedWriters)",
+	"cmd/agent/site_php_service.go:writePerSitePHPServiceKeeping": "the writer (intendedWriters); writePerSitePHPService calls it and names no form itself",
 	"cmd/agent/site_php_service.go:perSitePHPUndo":          "the writer's undo (intendedWriters)",
 	"cmd/agent/site_php_service.go:removePerSitePHPService": "the deletion's removal (intendedWriters)",
 	// R3a part 3: a new PHP site's creation decides its form (a read) and
@@ -193,6 +194,9 @@ var perSiteReferences = map[string]string{
 	// such a site run as its tool step (TestCatalogStepRunsAsTheSitesToolStep,
 	// TestCatalogStepOfAnEarlierFormSiteKeepsItsRunner).
 	"cmd/agent/site_tool_step.go:<package>": "siteToolNewForm reads whether the site's own service's files or their record are there (read)",
+	// R3a fix round (L-S3, A-M6): a step is refused when the site's own
+	// service's files were there when the operation began and are gone now.
+	"cmd/agent/site_tool_step.go:runSiteToolStep": "reads whether the site's own service's two files are still there (Lstat) before a tool step; the step runs in celiktool-<id> and writes nothing of the form",
 	// R3a second fix round: M-2 ties a change's site number to the proved
 	// account by the number's unit file (TestAChangeNamingAnotherSitesNumberIsRefusedByThatSitesUnitFile);
 	// M-3 refuses a tool step the Panel records in the site's own service when
