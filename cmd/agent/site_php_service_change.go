@@ -251,6 +251,12 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 			return result, nil
 		}
 		result.Outcome = transport.SiteFileOutcomeWritten
+		if outcome.Restarted != "" {
+			// R3a third fix round (S3, SF-2): it ran, but the web server could
+			// not reach it; it was restarted once and answers now.
+			result.Reason = transport.SiteFileReasonPerSitePHPRestarted
+			result.Detail = boundedDetail("restarted: "+outcome.Restarted, nil)
+		}
 		return result, nil
 	}
 	if !files.UnitFile || !files.ConfigFile {

@@ -81,12 +81,24 @@ type PHPSocketLock struct {
 }
 
 // PHPSocketRefusal is why the step refused (one fixed reason line).
-type PHPSocketRefusal struct{ Reason string }
+// InAccountFolder (R3a third fix round, S3) says that what was refused is
+// an entry of the account's own runtime folder fpm (what the site's own
+// PHP code can have put there before the lock); every other refusal is
+// about a folder only root changes.
+type PHPSocketRefusal struct {
+	Reason          string
+	InAccountFolder bool
+}
 
 func (r *PHPSocketRefusal) Error() string { return r.Reason }
 
 func socketRefused(format string, args ...any) error {
 	return &PHPSocketRefusal{Reason: fmt.Sprintf(format, args...)}
+}
+
+// entryRefused is a refusal of what the account's own folder holds.
+func entryRefused(format string, args ...any) error {
+	return &PHPSocketRefusal{Reason: fmt.Sprintf(format, args...), InAccountFolder: true}
 }
 
 // phpSocketFolderMode is the locked folder's mode: the web server's account
@@ -168,24 +180,24 @@ func (l PHPSocketLock) Lock(siteID int) error {
 		return fmt.Errorf("list %s: %v", folder, err)
 	}
 	if len(names) != 1 || names[0] != PHPSocketName {
-		return socketRefused("%s holds %d entries, not only %s", folder, len(names), PHPSocketName)
+		return entryRefused("%s holds %d entries, not only %s", folder, len(names), PHPSocketName)
 	}
 	var verified unix.Stat_t
 	if err := unix.Fstatat(fd, PHPSocketName, &verified, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
 	if verified.Mode&unix.S_IFMT != unix.S_IFSOCK {
-		return socketRefused("%s/%s is not a socket", folder, PHPSocketName)
+		return entryRefused("%s/%s is not a socket", folder, PHPSocketName)
 	}
 	if verified.Uid != uid {
-		return socketRefused("%s/%s does not belong to the service's account", folder, PHPSocketName)
+		return entryRefused("%s/%s does not belong to the service's account", folder, PHPSocketName)
 	}
 	pid, peerUID, err := listenerOf("/proc/self/fd/" + strconv.Itoa(fd) + "/" + PHPSocketName)
 	if err != nil {
-		return socketRefused("%s/%s accepts no connection (%v)", folder, PHPSocketName, err)
+		return entryRefused("%s/%s accepts no connection (%v)", folder, PHPSocketName, err)
 	}
 	if pid != mainPID || peerUID != uid {
-		return socketRefused("%s/%s is not the socket of the service's main process", folder, PHPSocketName)
+		return entryRefused("%s/%s is not the socket of the service's main process", folder, PHPSocketName)
 	}
 	// 5. Published: the same socket, by a hard link in root's folder.
 	if err := unix.Linkat(fd, PHPSocketName, siteFD, PHPSocketName, 0); err != nil {
@@ -371,14 +383,39 @@ func phpSocketLockMain(site string, stderr io.Writer) int {
 		return 0
 	}
 	unit := strings.TrimSuffix(services.PerSitePHPUnit(id), ".service")
-	if r, ok := AsPHPSocketRefusal(err); ok {
-		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket folder is not as the service made it: %s. Nothing in it was followed, and its socket was not published.\n", unit, r.Reason)
-	} else {
-		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket could not be checked or published: %v. Its socket was not published.\n", unit, err)
+	for _, line := range phpSocketLockLines(unit, err) {
+		fmt.Fprintln(stderr, "celikpanel-sandbox: "+line)
 	}
-	fmt.Fprintln(stderr, "celikpanel-sandbox: until it starts, the web server answers this site's PHP pages with an error and reaches no other site's PHP. The server's administrator starts it again with: systemctl restart "+unit+" (safe: systemd makes its folder anew and the socket is checked again before it is published), or presses Apply beside the site's PHP version in the panel. If this line comes back, the site's own files put something there: look at them before the next start.")
-	fmt.Fprintln(stderr, "celikpanel-sandbox: "+unit+" soket klasörü hizmetin kurduğu gibi olmadığı için durduruldu; içindeki hiçbir şey izlenmedi ve soketi yayımlanmadı. Başlayana kadar web sunucusu bu sitenin PHP sayfalarına hata verir ve başka hiçbir sitenin PHP'sine ulaşmaz. Sunucu yöneticisi onu systemctl restart "+unit+" ile yeniden başlatır (güvenlidir: systemd klasörü yeniden kurar ve soket yayımlanmadan önce yeniden denetlenir) ya da panelde sitenin PHP sürümünün yanındaki Uygula'ya basar. Bu satır yeniden gelirse oraya bir şey koyan sitenin kendi dosyalarıdır: bir sonraki başlatmadan önce onlara bakın.")
 	return 1
+}
+
+// phpSocketLockLines are the step's lines in the service's journal when it
+// refuses or fails (read by the server's administrator alone). R3a third fix
+// round (S3): what is true in every case - the reason; who acts (the
+// administrator); the press (Apply beside the site's PHP version, which
+// clears a failed state and starts the service, or restarts a running one
+// whose socket fails the check); on the server, systemctl reset-failed then
+// restart (a plain restart is refused once the start limit is reached); the
+// panel's line goes away at its next reading. Only a refusal of what the
+// account's own folder holds names the site's own code; a folder only root
+// changes says so instead.
+func phpSocketLockLines(unit string, err error) []string {
+	refusal, refused := AsPHPSocketRefusal(err)
+	reason := fmt.Sprintf("%s was stopped because its socket could not be checked or published: %v. No socket was published.", unit, err)
+	if refused {
+		reason = unit + " was stopped because its socket could not be published safely: " + refusal.Reason + ". Nothing in it was followed, and no socket was published."
+	}
+	action := "Until it starts, the web server answers this site's PHP pages with an error and reaches no other site's PHP. The server's administrator presses Apply beside the site's PHP version in the panel, or runs on the server systemctl reset-failed " + unit + " and then systemctl restart " + unit + "; the socket is checked again before it is published, and the panel's line about it goes away at its next reading."
+	turkish := unit + " soketi denetlenip güvenle yayımlanamadığı için durduruldu (nedeni yukarıdaki satırda); içindeki hiçbir şey izlenmedi ve hiçbir soket yayımlanmadı. Başlayana kadar web sunucusu bu sitenin PHP sayfalarına hata verir ve başka hiçbir sitenin PHP'sine ulaşmaz. Sunucu yöneticisi panelde sitenin PHP sürümünün yanındaki Uygula'ya basar ya da sunucuda önce systemctl reset-failed " + unit + ", sonra systemctl restart " + unit + " çalıştırır; soket yayımlanmadan önce yeniden denetlenir ve paneldeki satır bir sonraki okumada kalkar."
+	switch {
+	case refused && refusal.InAccountFolder:
+		action += " If this comes back, the site's own PHP code put something in the service's socket folder: look at the site's files before the next start."
+		turkish += " Bu yine gelirse hizmetin soket klasörüne bir şey koyan sitenin kendi PHP kodudur: bir sonraki başlatmadan önce sitenin dosyalarına bakın."
+	case refused:
+		action += " The folder named here is root's, and only root changes it: if this comes back, the administrator finds what changed it on the server before the next start."
+		turkish += " Burada adı geçen klasör root'undur ve onu yalnız root değiştirir: bu yine gelirse yönetici bir sonraki başlatmadan önce onu sunucuda neyin değiştirdiğini bulur."
+	}
+	return []string{reason, action, turkish}
 }
 
 // phpSocketUnpublishMain is "php-socket-unpublish --site=<id>" (the unit's

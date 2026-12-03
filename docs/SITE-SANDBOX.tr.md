@@ -1815,11 +1815,15 @@ olduğunu denetler: `php.sock`, birimin hesabına ait bir soket (bağlantı değ
 tanımlayıcısı üzerinden ona root olarak bağlanır ve dinleyenin kimliğini çekirdekten okur (birimin
 hesabıyla birimin ana süreci; hiçbir şey gönderilmez); sonra onu yayımlar: aynı soketin
 `<kimlik>/php.sock` olarak sert bağlantısı (`linkat`, hiçbir bağlantı izlenmez), geri okunup aynı
-aygıt ve düğüm olduğu doğrulanır. Başka her durum adımı tek bir sabit satırla düşürür (sitenin PHP'si
-hatayla cevap verir, başka hiçbir sitenin PHP'sine ulaşılmaz; kim işlem yapar: sunucunun yöneticisi,
-sitenin PHP sürümünün yanındaki Uygula ya da `systemctl restart celikphp-<kimlik>` ile, ikisi de
-güvenli: soket yayımlanmadan önce yeniden denetlenir); böylece başlatma başarısız olur ve hiçbir şey
-yayımlanmaz. `ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
+aygıt ve düğüm olduğu doğrulanır. Başka her durum adımı, nedeni hizmetin günlüğünde yazılı olarak
+düşürür (sitenin PHP'si hatayla cevap verir, başka hiçbir sitenin PHP'sine ulaşılmaz; kim işlem
+yapar: sunucunun yöneticisi; sitenin PHP sürümünün yanındaki Uygula başarısız durumu temizleyip
+hizmeti yeniden başlatır; sunucuda önce `systemctl reset-failed celikphp-<kimlik>`, sonra
+`systemctl restart celikphp-<kimlik>`, çünkü başlatma sınırına ulaşıldıktan sonra yalın bir
+yeniden başlatma reddedilir; soket yayımlanmadan önce yeniden denetlenir ve paneldeki satır bir
+sonraki okumada kalkar; satır sitenin kendi kodunu yalnız reddedilen şey hesabın kendi `fpm`
+klasöründeki bir girdiyse anar, yoksa adını verdiği klasörü yalnız root'un değiştirdiğini söyler);
+böylece başlatma başarısız olur ve hiçbir şey yayımlanmaz. `ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
 başlatmada ve reddedilen başlatmada kaldırır (yoksa sorun değil; her zaman 0 ile çıkar ve ne
 yaptığını söyler); böylece nginx o zaman "böyle bir dosya yok" (`502`) alır, asla başka bir soketi
 değil; systemd `fpm`'in kendisini kaldırır, root'un `<kimlik>`'ini bırakır (silme onu kaldırır).
@@ -1859,7 +1863,12 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   numarasıyla ulaşamaz.
 - *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
   durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
-  başlatır ve kanıtlar. Sahibin değiştirdiği birim ya da yapılandırma korunur (sürümün `-t`
+  başlatır ve kanıtlar. Çalışan ama yayımlanmış soketi her root okuyucunun yaptığı denetimden
+  geçmeyen (yok ya da o hizmetin kendi soketi değil) bir hizmet hiçbir PHP sayfası sunmaz: Uygula
+  onu bir kez yeniden başlatır (yeniden yükleme değil: soketi, adımın denetiminden sonra, yalnız
+  yeni bir başlatma yayımlar) ve yeniden denetler; cevap yeniden başlatıldığını söyler. Soketi
+  denetimden geçen çalışan bir hizmet yeniden başlatılmaz; Uygula'ya iki kez basmak başka bir şey
+  değiştirmez. Sahibin değiştirdiği birim ya da yapılandırma korunur (sürümün `-t`
   denetimi yapılandırmada yine çalışır): hizmet sahibin dosyasıyla başlar; cevap ve yönetici için
   bir uyarı satırı bunu, CelikPanel'in kendi metnine giden yolla (onu alın, sonra Uygula) söyler.
   Böyle bir hizmette sınırlar doğrulanamazsa hizmet durdurulmaz (sunucu sahibinindir); cevap bunu
@@ -1923,8 +1932,8 @@ değiştirmez. Bu okumadan yönetici için dört "Şu anki sorunlar" satırı ge
   verdiğini denetler; sitenin "çalışmıyor" satırı da bu nedeni adlandırır;
 - eksik ya da hizmetin kendisinin olmayan yayımlanmış soket (`site_php_socket_unsafe`: klasörü
   yalnız root'un değil, ya da `php.sock` yok veya sitenin hesabının bir soketi değil): ona hiçbir
-  şey bağlanmaz, hiçbir şey değiştirilmez; sürümün yanındaki Uygula ya da `sudo systemctl restart
-  celikphp-<kimlik>` (ikisi de güvenli) onu yeniden denetler ve yayımlar;
+  şey bağlanmaz, hiçbir şey değiştirilmez; sürümün yanındaki Uygula o hizmeti bir kez yeniden
+  başlatır, soket yayımlanmadan önce yeniden denetlenir ve satır bir sonraki okumada kalkar;
 - bu sürümün daha önceki bir derlemesinin yazdığı, hâlâ yayımlanmış yolu dinleyen yapılandırma
   (`site_php_socket_earlier`, uyarı; yalnız bir laboratuvar sunucusunda olur): durana kadar sunar,
   sonra başlamaz; sürümün yanındaki Uygula dosyaları yeniden yazar ve onu bir kez yeniden başlatır;

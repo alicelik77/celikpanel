@@ -115,6 +115,11 @@ type perSitePHPRequest struct {
 type perSitePHPOutcome struct {
 	Kept              []string
 	LimitsUnconfirmed string
+	// Restarted (R3a third fix round, S3 and SF-2): the service ran, but its
+	// published socket failed the check every root reader makes (missing, or
+	// not this service's), so it was restarted once and checked again; the
+	// check's reason. "" when it was not restarted for that.
+	Restarted string
 }
 
 // Seams (tests replace them).
@@ -305,6 +310,20 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	// made only when the service starts, so a reload cannot take the new
 	// file: a running service is restarted once instead.
 	earlierSocket := ranBefore && perSitePHPListensEarlier(req.SiteID)
+	// R3a third fix round (S3, SF-2): a running service whose published
+	// socket fails the check every root reader makes (missing, or not this
+	// service's) serves no PHP page: the web server reaches nothing through
+	// it. Only a new start publishes the socket again, after the unit's root
+	// step has checked it, so Apply restarts such a service (a reload would
+	// keep the master as it is) and checks it again. A running service whose
+	// socket passes is not restarted: a second press changes nothing. This is
+	// a check, never a start: only Apply acts on it, no reading does.
+	socketFailed := ""
+	if ranBefore {
+		if err := perSitePHPSocketCheck(req.SiteID, account.UID); err != nil {
+			socketFailed = err.Error()
+		}
+	}
 
 	written := perSitePHPWritten{wasActive: ranBefore}
 	fail := func(code, detail string) error {
@@ -381,15 +400,24 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		return outcome, fail(PerSitePHPNotStarted, "systemctl enable --now "+unit+": "+strings.TrimSpace(string(out))+
 			" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
 	}
-	if ranBefore && written.config {
+	switch {
+	case ranBefore && (socketFailed != "" || (written.config && earlierSocket)):
+		// S3: a running service whose socket failed the check, and (N-B1) one
+		// whose changed configuration moves its socket, restarts once.
+		written.reloaded = written.config
+		if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
+			return outcome, fail(PerSitePHPNotStarted, "systemctl restart "+unit+": "+strings.TrimSpace(string(out))+
+				" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
+		}
+		if socketFailed != "" {
+			outcome.Restarted = boundedDetail(socketFailed, nil)
+			log.Printf("site %d: its own PHP service ran, but the socket the web server uses failed the check (%s); Apply restarted it once and checks it again", req.SiteID, outcome.Restarted)
+		}
+	case ranBefore && written.config:
 		// L-M5: a running service whose configuration this call changed
 		// takes it by a graceful reload; nothing changed, nothing reloads.
 		written.reloaded = true
-		if earlierSocket {
-			if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
-				return outcome, fail(PerSitePHPNotStarted, "systemctl restart "+unit+": "+strings.TrimSpace(string(out)))
-			}
-		} else if err := reloadPerSitePHPService(req.SiteID); err != nil {
+		if err := reloadPerSitePHPService(req.SiteID); err != nil {
 			return outcome, fail(PerSitePHPNotStarted, err.Error())
 		}
 	}

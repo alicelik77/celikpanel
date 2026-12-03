@@ -1990,10 +1990,14 @@ link) of the unit's account, connects to it as root through the locked folder's 
 reads the listener's credentials from the kernel (the unit's main process as the unit's account;
 nothing is sent); then publishes it: a hard link of that same socket as `<id>/php.sock`
 (`linkat`, no link followed), read back to be the same device and inode. Anything else fails the
-step with one fixed line (the site's PHP answers with an error, no other site's PHP is reached;
-who acts: the server's administrator, with Apply beside the site's PHP version or `systemctl
-restart celikphp-<id>`, both safe: the socket is checked again before it is published), so the
-start fails and nothing is published. `ExecStopPost=+… php-socket-unpublish` removes the
+step with its reason in the service's journal (the site's PHP answers with an error, no other
+site's PHP is reached; who acts: the server's administrator, with Apply beside the site's PHP
+version, which clears the failed state and starts the service again, or on the server
+`systemctl reset-failed celikphp-<id>` and then `systemctl restart celikphp-<id>`, since a plain
+restart is refused once the start limit is reached; the socket is checked again before it is
+published, and the panel's line goes away at its next reading; the line names the site's own
+code only when what was refused is an entry of the account's own folder `fpm`, and otherwise
+says that only root changes the folder it names), so the start fails and nothing is published. `ExecStopPost=+… php-socket-unpublish` removes the
 published name at every stop, restart and refused start (absent is fine; it always exits 0 and
 says what it did), so nginx then gets "no such file" (`502`), never another socket; systemd
 removes `fpm` itself and leaves root's `<id>` (the deletion removes it). Before publication (a
@@ -2033,7 +2037,11 @@ a stop).
   refusal: a request cannot reach another site's service by its number.
 - *Apply beside the site's PHP version* (the same version) reads the unit's active and enabled
   states first; clears a failed state and start count before it starts the service; starts and
-  proves it. A unit or configuration the owner changed is kept (the version's `-t` check still
+  proves it. A service that runs but whose published socket fails the check every root reader
+  makes (missing, or not that service's own) serves no PHP page: Apply restarts it once (not a
+  reload: only a new start publishes the socket, after the step's check) and checks it again,
+  and the answer says it was restarted; a running service whose socket passes is not restarted,
+  so pressing Apply twice changes nothing more. A unit or configuration the owner changed is kept (the version's `-t` check still
   runs on the configuration): the service starts from the owner's file and the answer and a
   warning line for the administrator say so, with the way to CelikPanel's own text (take it,
   then Apply). When the limits cannot be confirmed on such a service it is not stopped (the
@@ -2098,8 +2106,9 @@ and changes nothing. Four Problems now lines come from that read, each for the a
   starts it and checks it answers; the site's "down" line then names that cause;
 - a published socket that is missing or not the service's own (`site_php_socket_unsafe`: its
   folder not root's alone, or `php.sock` absent or not a socket of the site's account): nothing
-  connects to it and nothing is changed; Apply beside the version or `sudo systemctl restart
-  celikphp-<id>` (both safe) checks and publishes it again;
+  connects to it and nothing is changed; Apply beside the version restarts that service once,
+  its socket is checked again before it is published, and the line goes away at the next
+  reading;
 - a configuration an earlier build of this release wrote, still listening at the published path
   (`site_php_socket_earlier`, a warning; only a lab server has one): it serves until it stops,
   then would not start; Apply beside the version writes the files anew and restarts it once;

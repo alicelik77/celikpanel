@@ -423,6 +423,68 @@ func TestUnpublishRemovesThePublishedNameWhateverItIsAndFollowsNothing(t *testin
 	}
 }
 
+// R3a third fix round (S3): the step's lines in the journal say what is true
+// in every case - the press (Apply) and, on the server, reset-failed before
+// restart (a plain restart is refused once the start limit is reached); the
+// site's own code is named only for an entry of the account's own folder;
+// nothing says systemd makes a folder anew.
+func TestTheSocketStepsLinesSayWhatIsTrue(t *testing.T) {
+	f := newSocketFixture(t)
+	f.listen(t, PHPSocketName)
+	if err := os.WriteFile(filepath.Join(f.folder, "fill"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entry := f.lock(f.me, os.Getpid()).Lock(12)
+	g := newSocketFixture(t)
+	g.listen(t, PHPSocketName)
+	if err := os.Chmod(g.site, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	rootFolder := g.lock(g.me, os.Getpid()).Lock(12)
+	if r, ok := AsPHPSocketRefusal(entry); !ok || !r.InAccountFolder {
+		t.Fatalf("a second entry in the account's folder: %v", entry)
+	}
+	if r, ok := AsPHPSocketRefusal(rootFolder); !ok || r.InAccountFolder {
+		t.Fatalf("the site's folder writable by others: %v", rootFolder)
+	}
+	cases := map[string]struct {
+		err                error
+		siteCode, onlyRoot bool
+	}{
+		"an entry of the account's folder": {err: entry, siteCode: true},
+		"a folder only root changes":       {err: rootFolder, onlyRoot: true},
+		"an error, not a refusal":          {err: os.ErrPermission},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			lines := phpSocketLockLines("celikphp-12", c.err)
+			text := strings.Join(lines, "\n")
+			if len(lines) != 3 {
+				t.Fatalf("lines %q", lines)
+			}
+			for _, want := range []string{
+				"Apply beside the site's PHP version",
+				"systemctl reset-failed celikphp-12 and then systemctl restart celikphp-12",
+				"önce systemctl reset-failed celikphp-12, sonra systemctl restart celikphp-12",
+				"the panel's line about it goes away at its next reading",
+			} {
+				if !strings.Contains(text, want) {
+					t.Errorf("missing %q in\n%s", want, text)
+				}
+			}
+			if strings.Contains(text, "anew") || strings.Contains(text, "yeniden kurar") {
+				t.Errorf("says systemd makes the folder anew:\n%s", text)
+			}
+			if got := strings.Contains(text, "the site's own PHP code") && strings.Contains(text, "sitenin kendi PHP kodudur"); got != c.siteCode {
+				t.Errorf("names the site's own code: %v, want %v\n%s", got, c.siteCode, text)
+			}
+			if got := strings.Contains(text, "only root changes it") && strings.Contains(text, "yalnız root değiştirir"); got != c.onlyRoot {
+				t.Errorf("says only root changes the folder: %v, want %v\n%s", got, c.onlyRoot, text)
+			}
+		})
+	}
+}
+
 func TestTheReadersCheckThePublishedPathAndRefuseAFolderThatIsNotRoots(t *testing.T) {
 	f := newSocketFixture(t)
 	f.listen(t, PHPSocketName)

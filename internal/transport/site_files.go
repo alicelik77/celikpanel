@@ -135,6 +135,12 @@ const (
 	// outcome alone: applied.
 	SiteFileReasonPerSitePHPKept              = "per_site_php_kept"
 	SiteFileReasonPerSitePHPLimitsUnconfirmed = "per_site_php_limits_unconfirmed"
+	// SiteFileReasonPerSitePHPRestarted (R3a third fix round, S3), with a
+	// successful outcome (written) of the same PHP version applied again to
+	// a site's own PHP service that ran: the socket the web server uses
+	// failed its check, so the service was restarted once and answers now.
+	// An earlier Panel reads the outcome alone: applied.
+	SiteFileReasonPerSitePHPRestarted = "per_site_php_restarted"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the

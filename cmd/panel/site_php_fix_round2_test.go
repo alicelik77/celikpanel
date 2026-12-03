@@ -107,6 +107,11 @@ func TestAVersionChoiceSaysWhatTheSitesOwnServiceAddsAndApplyWaitsForTheLock(t *
 		{"limits not confirmed", version, sitePHPOwnNoteLimitsUnconfirmed, func(f *transport.SiteFileResult) {
 			f.Outcome, f.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPLimitsUnconfirmed
 		}},
+		// R3a third fix round (S3): a running service the web server could
+		// not reach, restarted once by Apply.
+		{"restarted", version, sitePHPOwnNoteRestarted, func(f *transport.SiteFileResult) {
+			f.Outcome, f.Reason = transport.SiteFileOutcomeWritten, transport.SiteFileReasonPerSitePHPRestarted
+		}},
 		{"stays stopped", other, sitePHPOwnNoteStopped, func(f *transport.SiteFileResult) { f.ServiceActive = transport.SiteFileServiceActiveFalse }},
 		{"back, running", version, "", nil},
 	} {

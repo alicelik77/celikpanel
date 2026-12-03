@@ -253,9 +253,11 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			continue
 		}
 		if !state.Stopped() {
-			// R3a fix round (A-B1): it runs, but its socket folder is not as
-			// the service made it (the Agent's read connected to nothing and
-			// changed nothing). Who acts: the administrator, on the server.
+			// R3a fix round (A-B1): it runs, but the socket the web server
+			// uses for it is missing or not that service's (the Agent's read
+			// connected to nothing and changed nothing). Who acts: the
+			// administrator; the press (third fix round, S3): Apply beside
+			// the site's PHP version, which restarts it once and checks again.
 			problems = append(problems, monitoringProblem{
 				Key: "site_php_socket:" + strconv.Itoa(state.SiteID), Kind: "site_php_socket_unsafe", Severity: "critical", Actor: "administrator",
 				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),

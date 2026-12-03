@@ -45,7 +45,12 @@ func TestASocketFolderThatIsNotAsTheServiceMadeItIsAProblemsLine(t *testing.T) {
 	if _, ok := problemKindOrder[p.Kind]; !ok {
 		t.Fatal("the kind has no place in the list's order")
 	}
-	if en, tr := alertLine(pendingAlertMail{kind: p.Kind, subject: p.Subject, name: p.Name}); !strings.Contains(en, "sudo systemctl restart "+unit) || !strings.Contains(tr, "sudo systemctl restart "+unit) {
+	// R3a third fix round (S3, SF-2): the press is Apply, which restarts the
+	// running service once; no sentence about the site's own files (the
+	// published name is in root's folder).
+	if en, tr := alertLine(pendingAlertMail{kind: p.Kind, subject: p.Subject, name: p.Name}); !strings.Contains(en, "press Apply beside its PHP version: CelikPanel restarts that service once") ||
+		!strings.Contains(tr, "Uygula'ya basın: CelikPanel o hizmeti bir kez yeniden başlatır") ||
+		strings.Contains(en, "own files") || strings.Contains(tr, "kendi dosyaları") || !strings.Contains(en, "goes away at the next reading") {
 		t.Fatalf("alert words %q / %q", en, tr)
 	}
 	// An Agent without the field (""), or a running service whose folder is

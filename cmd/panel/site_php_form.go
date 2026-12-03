@@ -376,6 +376,10 @@ const (
 	// sitePHPOwnNoteStopped: the service was stopped before another version
 	// was chosen and stays stopped on that version.
 	sitePHPOwnNoteStopped = "stopped"
+	// sitePHPOwnNoteRestarted (R3a third fix round, S3): the service ran, but
+	// the web server could not reach it; Apply restarted it once and it
+	// answers.
+	sitePHPOwnNoteRestarted = "restarted"
 )
 
 // sitePHPOwnNote reads the Agent's answer for the success answer's
@@ -389,6 +393,8 @@ func sitePHPOwnNote(file *transport.SiteFileResult, from, to string) string {
 		return sitePHPOwnNoteLimitsUnconfirmed
 	case transport.SiteFileReasonPerSitePHPKept:
 		return sitePHPOwnNoteKept
+	case transport.SiteFileReasonPerSitePHPRestarted:
+		return sitePHPOwnNoteRestarted
 	}
 	if from != to && file.ServiceActive == transport.SiteFileServiceActiveFalse {
 		return sitePHPOwnNoteStopped

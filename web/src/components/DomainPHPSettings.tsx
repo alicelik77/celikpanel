@@ -222,10 +222,11 @@ export function DomainPHPSettings({
                     }
                     // R3a fix round: what the site's own PHP service adds (a file
                     // kept as changed on the server, its limits not confirmed, a
-                    // service that stays stopped); an older panel sends none. The
-                    // success answer is always the handler's JSON object.
+                    // service that stays stopped, a running service the web server
+                    // could not reach, restarted once); an older panel sends none.
+                    // The success answer is always the handler's JSON object.
                     const own = ((await res.clone().json()) as { own_service?: string } | null)?.own_service;
-                    const ownKey = own === 'kept' ? 'php.reappliedKept' : own === 'limits_unconfirmed' ? 'php.reappliedUnconfirmed' : own === 'stopped' ? 'php.changedStopped' : null;
+                    const ownKey = own === 'kept' ? 'php.reappliedKept' : own === 'limits_unconfirmed' ? 'php.reappliedUnconfirmed' : own === 'stopped' ? 'php.changedStopped' : own === 'restarted' ? 'php.reappliedRestarted' : null;
                     showToast(own === 'limits_unconfirmed' || own === 'stopped' ? 'warning' : 'success',
                         t(ownKey ?? (again ? 'php.reapplied' : 'php.changed'), { version: selectedVersion }));
                     answer.settle();
