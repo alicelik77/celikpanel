@@ -110,15 +110,31 @@ func TestALockedVersionsSwitchStartsTheSitesOwnServiceInOnePress(t *testing.T) {
 	unlock("emergency-php-lock-000042")
 	back()
 
-	// The new version is under a lock too: nothing is asked.
+	// The new version is under a lock too: the choice is refused as a
+	// withdrawn version (R3a fifth fix round, minor 1: asserted), nothing is
+	// sent and nothing is asked.
 	lock("emergency-php-lock-000043", version, transport.EmergencyUnitState{Present: true, Active: true})
 	lock("emergency-php-lock-000044", other, transport.EmergencyUnitState{})
 	writes := len(agent.ownWrites)
-	choose(other)
-	if len(agent.ownWrites) > writes {
-		if sent := last(); sent.OwnServiceStart || sent.OwnServiceEnable {
-			t.Fatalf("a switch to a locked version asked start %v enable %v", sent.OwnServiceStart, sent.OwnServiceEnable)
-		}
+	recorder := httptest.NewRecorder()
+	panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+other+`"}`, roleAdmin))
+	var refused apiErrorBody
+	_ = json.Unmarshal(recorder.Body.Bytes(), &refused)
+	if recorder.Code != http.StatusConflict || refused.Code != errCodeVersionWithdrawn || len(agent.ownWrites) != writes {
+		t.Fatalf("a switch to a locked version: %d %s (%d writes sent)", recorder.Code, recorder.Body.String(), len(agent.ownWrites)-writes)
+	}
+	// Minor 1: the new version's lock whose version is not (or no longer)
+	// withdrawn from choice passes the Panel's check; the switch is sent, but
+	// the new version's own lock keeps it from asking for a start or an
+	// enable (sitePHPLockedOwnService's check of the new version).
+	if _, err := panel.db.GetDB().Exec(`UPDATE security_emergencies SET withdrawn = 0 WHERE id = 'emergency-php-lock-000044'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := choose(other); code != http.StatusOK || len(agent.ownWrites) != writes+1 {
+		t.Fatalf("a switch to a version locked but not withdrawn: %d (%d writes sent)", code, len(agent.ownWrites)-writes)
+	}
+	if sent := last(); sent.NewPHPVersion != other || sent.OwnServiceStart || sent.OwnServiceEnable {
+		t.Fatalf("a switch to a locked version asked start %v enable %v", sent.OwnServiceStart, sent.OwnServiceEnable)
 	}
 	unlock("emergency-php-lock-000043")
 	unlock("emergency-php-lock-000044")

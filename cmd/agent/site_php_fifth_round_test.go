@@ -483,6 +483,27 @@ func TestWhatTheProofCouldNotConfirmGoesWithTheDropIns(t *testing.T) {
 	}
 }
 
+// Minor 2: a locked version's one-press move that fails is put back on the
+// locked version stopped and disabled, as the lock left it; where that
+// disable itself fails, the answer says first that the service may start at
+// the next boot and names the one command. Without the change the answer's
+// detail named only the move's own failure.
+func TestAPutBackThatCannotDisableSaysTheServiceMayStartAtBoot(t *testing.T) {
+	h := perSitePHPChangeHost(t, "inactive")
+	h.pingFails, h.failOn = true, "disable"
+	move := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	move.NewPHPVersion = "8.3"
+	move.OwnServiceEnable, move.OwnServiceStart = true, true
+	result, _ := applyPerSitePHPPool(move)
+	if result.Outcome != transport.SiteFileOutcomeFailed || !hasCall(h.calls, "disable --now celikphp-12.service") {
+		t.Fatalf("the failed move: %+v (calls %q)", result, h.calls)
+	}
+	want := "celikphp-12.service could not be disabled again, so it may start at the next boot on the locked PHP 8.4; the server administrator runs sudo systemctl disable --now celikphp-12.service"
+	if !strings.HasPrefix(result.Detail, want) {
+		t.Fatalf("the answer's detail %q does not start with %q", result.Detail, want)
+	}
+}
+
 // ownerLinksHostOver is the emergency's fake host whose systemctl moves site
 // 12's links in the unit folder of `links` as systemd does (every call but a
 // read is recorded).

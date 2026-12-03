@@ -421,6 +421,14 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		}
 		if out, stopErr := appUnitSystemctl(systemctlArgs(args...)...); stopErr != nil {
 			lockErr = fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), stopErr, strings.TrimSpace(string(out)))
+			if enabled {
+				// R3a fifth fix round (minor 2): the put-back could not disable
+				// it again, so it is left enabled on the locked version and may
+				// start at the next boot; the answer says so, first, with the
+				// one command.
+				ownerNotes = append([]string{unit + " could not be disabled again, so it may start at the next boot on the locked PHP " + from +
+					"; the server administrator runs sudo systemctl disable --now " + unit + " (" + lockErr.Error() + ")"}, ownerNotes...)
+			}
 		}
 	}
 	back := write
