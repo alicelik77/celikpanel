@@ -1206,6 +1206,20 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 			}
 		}
 	}
+	// Fourth fix round (N-M11, with the sync's M-4 rule): a port the
+	// Agent's record gives to another site's account stays that account's -
+	// the earlier record keeps a port two records name (the sync gives it to
+	// the account its previous record gave it to, else the lowest site id).
+	// A start never takes it, so the two do not flip back and forth: it is
+	// refused with the port-taken words. (The same uid under an earlier name
+	// is this account.)
+	for _, p := range ports {
+		for _, other := range model.Sites {
+			if other.Account != account.Name && other.UID != account.UID && containsReachPort(other.Ports, p) {
+				return refuse(transport.ReachCausePortHeld, errReachPortHeld{port: p, holder: transport.ReachHolderSite})
+			}
+		}
+	}
 	site := model.site(account.Name)
 	if site == nil {
 		model.Sites = append(model.Sites, reachModelSite{Account: account.Name, UID: account.UID})
@@ -1223,7 +1237,9 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 		site.AddedAt[strconv.Itoa(p)] = reachClock().UTC().Format(time.RFC3339)
 	}
 	// One port, one account in a write (review A-B2 point 2): every other
-	// account's entry for these ports leaves in the same transaction.
+	// account's entry for these ports leaves in the same transaction. Since
+	// N-M11 the record names no other site's account for them (refused
+	// above); what is left is an entry of the same uid under an earlier name.
 	delta := sitesandbox.ReachElementLines(sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: account.UID, Ports: ports}}})
 	delta += reachTakeFromOthers(&model, account.Name, ports)
 	if err := saveReachModel(model); err != nil {
@@ -1341,6 +1357,16 @@ func reachRefusalResult(err error) *transport.NodeSandboxResult {
 	return result
 }
 
+// containsReachPort: port is one of ports.
+func containsReachPort(ports []int, port int) bool {
+	for _, p := range ports {
+		if p == port {
+			return true
+		}
+	}
+	return false
+}
+
 // reachTakeFromOthers takes ports out of every other account's entries in
 // the record and returns the element lines that take them out of the
 // loaded table in the same transaction ("add" before "delete": deleting an
@@ -1351,6 +1377,10 @@ func reachTakeFromOthers(model *reachModel, account string, ports []int) string 
 		give[p] = true
 	}
 	t := "inet " + sitesandbox.ReachTable + " " + sitesandbox.ReachOwnSet
+	ownUID := -1
+	if own := model.site(account); own != nil {
+		ownUID = own.UID
+	}
 	var b strings.Builder
 	for i := range model.Sites {
 		s := &model.Sites[i]
@@ -1359,6 +1389,12 @@ func reachTakeFromOthers(model *reachModel, account string, ports []int) string 
 		}
 		kept := []int{}
 		for _, p := range s.Ports {
+			if give[p] && s.UID == ownUID {
+				// The same uid under an earlier name (N-M11): its element is
+				// the one just added; it leaves the record only.
+				delete(s.AddedAt, strconv.Itoa(p))
+				continue
+			}
 			if give[p] && s.UID >= sitesandbox.ReachMinUID {
 				el := strconv.Itoa(s.UID) + " . " + strconv.Itoa(p)
 				b.WriteString("add element " + t + " { " + el + " }\ndelete element " + t + " { " + el + " }\n")

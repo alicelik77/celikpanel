@@ -320,6 +320,33 @@ func TestReachSyncOnePortOneAccount(t *testing.T) {
 	if !h.loadedOwn["1012 . 3001"] || h.loadedOwn["1014 . 3001"] {
 		t.Fatalf("the loaded table: %v", h.loadedOwn)
 	}
+	// Fourth fix round (N-M11): blog.test's start does not take it either -
+	// refused with the port-taken words - and the next sync keeps it with
+	// shop.test: no flipping back and forth.
+	var held errReachPortHeld
+	if err := reachEnsurePorts(reachAccount{Name: "blog_test", UID: 1014}, 3001); !errors.As(err, &held) || held.holder != transport.ReachHolderSite || strings.Contains(err.Error(), "shop") {
+		t.Fatalf("the later record's start: %v", err)
+	}
+	if !h.loadedOwn["1012 . 3001"] || h.loadedOwn["1014 . 3001"] {
+		t.Fatalf("the start took it: %v", h.loadedOwn)
+	}
+	syncReach(req)
+	if text := fileText(t); !strings.Contains(text, "1012 . 3001") || strings.Contains(text, "1014 . 3001") || !h.loadedOwn["1012 . 3001"] || h.loadedOwn["1014 . 3001"] {
+		t.Fatalf("after the refused start's sync: %v\n%s", h.loadedOwn, text)
+	}
+	// The same uid under an earlier name is the same account: its start is
+	// not refused, and the earlier name's entry leaves the record only.
+	renamed, _ := loadReachModel()
+	renamed.Sites = append(renamed.Sites, reachModelSite{Account: "shop_old", UID: 1012, Ports: []int{3005}})
+	if err := saveReachModel(renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3005); err != nil || !h.loadedOwn["1012 . 3005"] {
+		t.Fatalf("the same uid: %v %v", err, h.loadedOwn)
+	}
+	if m, _ := loadReachModel(); m.site("shop_old") != nil && containsReachPort(m.site("shop_old").Ports, 3005) {
+		t.Fatalf("the earlier name keeps it: %+v", m.Sites)
+	}
 
 	// The Agent's earlier record gave 3001 to blog.test: it keeps it, though
 	// shop.test comes first in the records.
@@ -948,8 +975,10 @@ func TestReachFreedPortGivenToAnotherSite(t *testing.T) {
 	if h.loadedOwn["1012 . 3001"] {
 		t.Fatal("a listener alone kept a freed port past the keep")
 	}
-	// Even if A's entry were still there: B (app_test, 1013) is given 3001
-	// while A no longer listens.
+	// Even if A's entry were still there (its forget lost) while A no longer
+	// listens: B (app_test, 1013) asking for 3001 is refused with the
+	// port-taken words - the earlier record keeps a port (fourth fix round,
+	// N-M11, as the sync's M-4) - and both are never given it.
 	delete(h.listeners, [2]int{1012, 3001})
 	h.loadedOwn["1012 . 3001"] = true
 	m, _ := loadReachModel()
@@ -957,6 +986,18 @@ func TestReachFreedPortGivenToAnotherSite(t *testing.T) {
 	if err := saveReachModel(m); err != nil {
 		t.Fatal(err)
 	}
+	var held errReachPortHeld
+	if err := reachEnsurePorts(reachAccount{Name: "app_test", UID: 1013}, 3001); !errors.As(err, &held) || held.holder != transport.ReachHolderSite || held.port != 3001 {
+		t.Fatalf("a port the record gives to another site: %v", err)
+	}
+	if h.loadedOwn["1013 . 3001"] {
+		t.Fatalf("both hold it: %v", h.loadedOwn)
+	}
+	// The records decide: a sync whose records give 3001 to B alone takes
+	// A's entry out, and B's next start gets it.
+	req := reachRecords()
+	req.Sites[0].Ports, req.Sites[1].Ports = nil, []int{21000, 21001, 3001}
+	syncReach(req)
 	if err := reachEnsurePorts(reachAccount{Name: "app_test", UID: 1013}, 3001); err != nil {
 		t.Fatal(err)
 	}
@@ -969,8 +1010,6 @@ func TestReachFreedPortGivenToAnotherSite(t *testing.T) {
 	// A's process listens again; the records give 3001 to B: a sync never
 	// gives it back to A.
 	h.listeners[[2]int{1012, 3001}] = true
-	req := reachRecords()
-	req.Sites[0].Ports, req.Sites[1].Ports = nil, []int{21000, 21001, 3001}
 	syncReach(req)
 	if h.loadedOwn["1012 . 3001"] || !h.loadedOwn["1013 . 3001"] {
 		t.Fatalf("after the sync: %v", h.loadedOwn)
