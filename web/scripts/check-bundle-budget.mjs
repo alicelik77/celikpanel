@@ -462,6 +462,12 @@ const screenPartBudgets = {
   // local server (pnow.dbtools_server_*). A new part, so no existing part's
   // budget is raised; set with at least 25% headroom from its Turkish file.
   dbtoolsServer: kib(8, 3),
+  // R4a (3 Dec 2026): a site's account and a PostgreSQL user of the same name
+  // - the two refusals (err.HOSTNAME_NOT_AVAILABLE.database_role*,
+  // err.DATABASE_USER_NAME_RESERVED) and the Problems now line of such a pair
+  // (pnow.postgresql_role_account). A new part, as nameRule and problemsNow
+  // have no room; set with at least 25% headroom from its Turkish file.
+  pgPeerNames: kib(4.5, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

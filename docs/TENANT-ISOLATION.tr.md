@@ -1117,3 +1117,88 @@ yeniden yükler (bu sürüm dosyanın her yazılışında bir kez yükler). Tek 
 Yönet penceresinde yeniden seçilir. CelikPanel'i kaldırmak CelikPanel'den
 hiçbir şeye ihtiyaç duymayan bir dosya bırakır: nginx başlar ve yerel adreste
 403 verir.
+
+## Bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz (güvenlik dilimi R4a, 3 Aralık 2026)
+
+**Açık.** Debian ve Ubuntu'da her PostgreSQL kümesinin `pg_hba.conf`
+dosyası yerel soket bağlantılarına `peer` kuralını verir (`local all all
+peer`, `pg_createcluster`'ın varsayılanı; laboratuvar iki sistemde de
+okudu): X adlı bir sistem hesabı soket üzerinden X adlı PostgreSQL
+kullanıcısı olarak parolasız girer. Bir sitenin hesabı, alan adının `.` ve
+`-` yerine `_` konmuş ve 32 karakterde kesilmiş hâlidir; bir alan adının
+bilinen bir üst düzey adı olması gerekmez. CelikPanel PostgreSQL
+kullanıcılarını `<ad olarak alan adı>_<veritabanı>_user` (veritabanıyla
+yapılan kullanıcı), `<veritabanı>_<ad>` (eklenen kullanıcı) ve
+`s<abonelik>_<ad>` (hesap düzeyi kullanıcı) diye adlandırır. Bu yüzden bir
+müşteri `shop-com-main.user` ekleyebiliyordu; site hesabı
+`shop_com_main_user`, başka bir müşterinin `shop.com` alan adının `main`
+veritabanının kullanıcısıdır: sitenin PHP'si, zamanlanmış görevleri ya da
+SFTP kabuğu `psql -U shop_com_main_user shop_com_main` çalıştırıp o
+veritabanını okuyup değiştirebiliyordu. `shop-com-main.rw` eklenen `rw`
+kullanıcısına, `s5.app` 5 numaralı aboneliğin hesap düzeyi kullanıcısına,
+32 karakterde kesilen bir alan adı da onunla aynı biçimde başlayan 32
+karakterlik herhangi bir role ulaşıyordu (`cmd/panel/pg_peer_names_test.go`
+bunları ürünün kendi adlandırma işlevlerinden kurar). Tek ad kuralı bunları
+durdurmuyordu: adlar alt alan adı değil, tire kullanır. MariaDB etkilenmez:
+soketle girişi yalnız `root` ve `mysql` içindir (laboratuvar, iki sistem);
+diğer her kullanıcı parolasını ister.
+
+**Hiçbir şey yazılmadan reddedilenler** (panel denetler, Ajan yeniden
+denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
+
+- **Hesabı bir PostgreSQL kullanıcısının adı olan yeni site** - yöneticinin,
+  bir bayinin ya da müşterinin eklediği bir alan adı ya da bir içe aktarma -
+  hesap, CelikPanel'in bu sunucudaki bir PostgreSQL'de kaydettiği bir
+  kullanıcının ya da bu sunucudaki herhangi bir kümenin bir rolünün adıysa:
+  çalışan küme sorulur, durmuş küme kendi dosyalarından okunur, sunucu
+  sahibinin elle yaptığı bir rol de buna dahildir. Müşteri ya da bayi tek ad
+  kuralının, başka hesaplar hakkında hiçbir şey söylemeyen yanıtını okur
+  ("{name} buraya eklenemez: bu ad, üstündeki ya da altındaki bir ad bu
+  sunucuda zaten kullanılıyor ya da sunucuya ayrılmış. ..."); yönetici
+  nedenini ve kullanıcının hangi kümede olduğunu okur. PostgreSQL kurulu
+  ama kullanıcıları okunamıyorsa (Ajan yanıt vermez ya da bir küme ne yanıt
+  verir ne de dosyalarından okunabilir) site bu nedenle reddedilir: müşteri
+  "{name} şu an eklenemiyor: CelikPanel bu adı sunucunun veritabanı
+  kullanıcılarıyla karşılaştıramadı. Hiçbir şey değiştirilmedi. Birkaç
+  dakika sonra yeniden deneyin; sürerse sunucunun yöneticisine başvurun."
+  okur; yönetici hangi küme olduğunu ve nedenini, ayrıca "PostgreSQL'in
+  çalıştığından emin olun (Bileşenler), sonra yeniden deneyin." okur.
+  PostgreSQL olmayan bir sunucuda çakışacak kullanıcı yoktur.
+- **Sistem hesabı adında yeni PostgreSQL kullanıcısı** - bu sunucudaki bir
+  PostgreSQL'de veritabanıyla yapılan kullanıcı, eklenen kullanıcı, hesap
+  düzeyi kullanıcı ya da bir kopyanın kullanıcısı - adı sunucunun herhangi
+  bir hesabının ya da bir sitenin hesabının adıysa. Müşteri "{name} adı bu
+  sunucuda bir veritabanı kullanıcısına verilemez. Başka bir ad seçin;
+  hiçbir şey değiştirilmedi." okur; yönetici bunun bir sistem hesabının adı
+  olduğunu ve neden reddedildiğini okur. Sunucunun hesapları okunamıyorsa
+  Ajan da reddeder ve bunu söyler.
+- Ajanda tek bir kilit iki denetimi birbirinden ayırır: hiçbir ad, denetimi
+  ile yazılması arasında öbürü tarafından alınamaz. Hesap düzeyi
+  kullanıcıları Ajan değil, panel kendi motor hesabıyla yapar; onlar için
+  yalnız panelin denetimi vardır.
+
+**Var olan kurulumlarda gösterilen.** Şu anki sorunlar, panelin
+başlangıcında ve her saat (yapılamayan bir okumadan beş dakika sonra) salt
+okunur olarak, hesabı CelikPanel'in başka bir abonelik için kaydettiği bir
+PostgreSQL kullanıcısının adı olan her site için yöneticiye kritik bir satır
+gösterir: ne bulunduğu, sitenin programlarının o kullanıcının
+veritabanlarını okuyup değiştirebileceği, ne yapılacağı (o veritabanı
+kullanıcısını, verisini taşıdıktan sonra onu tutan alan adının Veritabanları
+sayfasından kaldırmak ya da ona ulaşmak için eklendiyse siteyi kaldırmak) ve
+satırın bir sonraki saatlik denetimde kalkacağı. Hiçbir şeyi değiştirmez,
+hiçbir ayar yazmaz; okunamayan kullanıcılar listenin "denetlenmedi"
+satırında söylenir, asla sorunsuz diye gösterilmez.
+
+**Kalanlar.** CelikPanel `pg_hba.conf` dosyasını değiştirmez (dosya sahibin
+dosyasıdır, D-022; Ajanın kümenin sahibi olarak kendi erişimi de `peer`
+kuralına dayanır) ve var olan hiçbir hesabı ya da kullanıcıyı yeniden
+adlandırmaz, kaldırmaz. Sunucu sahibinin bir site hesabının adıyla elle
+yaptığı bir rol yeni siteler için reddedilir, ama bu türden var olan bir çift
+Şu anki sorunlar'da listelenmez: sahibin bilerek yaptığı bir seçim olabilir.
+Var olan bir sitenin hesap adıyla sonradan elle yapılan bir rol ve sahibin
+`pg_ident.conf` dosyasına eklediği eşlemeler sahibin işidir ve okunmaz. Bir
+veritabanını başka bir kümeye taşımak var olan kullanıcılarını orada yeniden
+yapar (yeni ad yoktur).
+
+**Geri dönüş.** Hiçbir şey saklanmaz: önceki bir sürüm reddetmeyi bırakır ve
+satır göstermez; başka hiçbir şey değişmez.

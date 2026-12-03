@@ -10081,3 +10081,51 @@ until the backup reports ready.
   `web/tests/side-doors-problems.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real nginx was started or reloaded. **No P0 item
   is closed.**
+
+### Branch security/pg-peer-name-collision (security slice R4a: a site's account and a PostgreSQL user never share a name; no schema change; constitution 1 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-03)
+
+- **Why it is here.** It adds an access gate between hosted sites and the
+  server's databases (new sites and new PostgreSQL users are refused by
+  name), a read the Agent makes of every PostgreSQL cluster's roles, and a
+  Problems now line.
+- **Contract.** PostgreSQL's `peer` rule on local socket connections
+  (`pg_createcluster`'s default) lets a system account X sign in as the
+  role X without a password; CelikPanel does not change `pg_hba.conf` (the
+  owner's file, D-022). Instead, before anything is written: a new site
+  whose account is a PostgreSQL user CelikPanel records on this server, or a
+  role of any cluster here (`Agent.PostgreSQLRoleNamesV1`, read only: a
+  running cluster is asked as its owner, a stopped one is read from
+  `global/1260`), is refused by the panel (the one name rule:
+  `HOSTNAME_NOT_AVAILABLE`, reason `database_role` for the administrator,
+  the generic answer for others) and again by the Agent's `CreateSite`
+  (`site_account_database_role`); roles that cannot be read refuse the site
+  with that reason (`database_roles_unread`, "Try again"), and a server
+  without PostgreSQL has none. A new PostgreSQL user of this server whose
+  name is a system account's or a site's account is refused by the panel
+  (`DATABASE_USER_NAME_RESERVED`) and by the Agent (`name_reserved`). The
+  Agent's two checks share one lock until the account or role exists. A read
+  only audit at the panel's start and hourly shows one critical line per
+  site whose account is another subscription's recorded PostgreSQL user
+  (`postgresql_role_account`), kept in memory only.
+- **What it does.** Nothing changes for existing sites, users or files;
+  adding a site asks the Agent once more (bounded at 45 seconds; a timeout
+  refuses the site with a reason and Try again).
+- **What it does not do.** No existing account or role is renamed or
+  removed and `pg_hba.conf` is not touched. A role the server's owner made by
+  hand whose name is an existing site's account is not listed (it may be
+  deliberate); `pg_ident.conf` maps are not read. Account-level users are
+  made by the panel through its own engine account, so for them only the
+  panel checks. Moving a database to another cluster recreates its existing
+  roles (no new name).
+- **Schema / version transition.** None; nothing is stored.
+- **Recovery.** Going back to an earlier release: the refusals and the line
+  stop; nothing else changes. Removing CelikPanel leaves PostgreSQL as it is.
+- **Evidence.** `cmd/panel/pg_peer_names_test.go` (the collision built from
+  the product's own names, each refusal and its words, unread roles, the
+  Agent's refusal, the audit, a source check that the slice changes no
+  role); `cmd/agent/pg_role_names_test.go` (every cluster read, stopped
+  clusters from their files, no PostgreSQL, unread clusters, CreateSite and
+  the two database user paths refuse before any statement);
+  `web/tests/pg-peer-names.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run; no real PostgreSQL was contacted. **No P0 item is
+  closed.**

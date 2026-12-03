@@ -1,0 +1,63 @@
+// R4a (3 Dec 2026): a site's account and a PostgreSQL user never share a
+// name. The refusals' words (a customer reads nothing of other accounts; the
+// administrator reads why), the words of a check that could not be made (with
+// a way to try again) and the Problems now line of a pair made before the
+// check, in both languages, in their own catalogue part.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { enPgPeerNamesScreens as en } from '../src/i18n/screens/pgPeerNames/en.ts';
+import { trPgPeerNamesScreens as tr } from '../src/i18n/screens/pgPeerNames/tr.ts';
+import { screenParts } from './locale-catalogue.mjs';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+test('both languages have the same keys, and each keeps its placeholders', () => {
+  assert.deepEqual(Object.keys(tr).sort(), Object.keys(en).sort());
+  for (const key of Object.keys(en)) {
+    const vars = (text) => [...text.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(vars(tr[key]), vars(en[key]), key);
+  }
+});
+
+test('the customer’s words name no other account, user or cluster', () => {
+  for (const words of [en, tr]) {
+    for (const key of ['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread', 'err.DATABASE_USER_NAME_RESERVED']) {
+      assert.deepEqual([...words[key].matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]), ['name'], key);
+      assert.doesNotMatch(words[key], /PostgreSQL|parolasız|without a password/, key);
+    }
+  }
+  // A check that could not be made says so and how to go on.
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /Try again/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /yeniden deneyin/);
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread_admin'], /\{why\}.*Components/);
+});
+
+test('the administrator reads why: the account, where the user is and the password-free sign-in', () => {
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_role'], /\{account\}.*\{where\}.*without a password/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_role'], /\{account\}.*\{where\}.*parolasız/);
+  assert.match(en['err.DATABASE_USER_NAME_RESERVED.system_account'], /system account.*without a password/);
+  // There is no renaming of database users: the words never offer one.
+  for (const words of [en, tr]) for (const text of Object.values(words)) assert.doesNotMatch(text, /rename|yeniden adlandır/i);
+});
+
+test('the Problems now line is shown, with its source, and says what, why, who acts and how it goes away', () => {
+  const source = read('../src/components/ProblemsNow.tsx');
+  const kinds = source.match(/const KINDS: readonly ProblemKind\[\] = \[([\s\S]*?)\];/);
+  assert.ok(kinds && kinds[1].includes("'postgresql_role_account'"), 'the kind is listed');
+  assert.match(source, /const SOURCES = \[[^\]]*'database_roles'/);
+  for (const words of [en, tr]) {
+    for (const part of ['title', 'body', 'action']) assert.ok(words[`pnow.postgresql_role_account.${part}`], part);
+    assert.match(words['pnow.postgresql_role_account.title'], /\{domain\}/);
+    assert.match(words['pnow.postgresql_role_account.body'], /\{other\}/);
+    assert.ok(words['pnow.source.database_roles']);
+  }
+  assert.match(en['pnow.postgresql_role_account.body'], /without a password.*Nothing was changed.*Remove that database user.*next hourly check/);
+});
+
+test('the part is loaded, typed and held to its own budget', () => {
+  assert.ok(screenParts.includes('pgPeerNames'));
+  assert.match(read('../src/i18n/screenParts.ts'), /screens\/pgPeerNames\/en'\)[\s\S]*screens\/pgPeerNames\/tr'\)/);
+  assert.match(read('../src/i18n/en.ts'), /\| PgPeerNamesScreenKey/);
+  assert.match(read('../scripts/check-bundle-budget.mjs'), /pgPeerNames: kib\(/);
+});
