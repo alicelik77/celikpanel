@@ -241,6 +241,7 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkFolders":   "reads which folders hold an owner's link to the unit (read)",
 	"cmd/agent/site_php_owner_links.go:readPerSitePHPOwnerLinks":     "reads the record (read)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkCommand":   "names the command the server's owner runs (no write)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPUnnamedOwnerLinks":  "names the owner's links in folders the pattern does not admit (no write)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPRememberOwnerLinks": "records the owner's links before a disable (intendedWriters)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPPutBackOwnerLinks":  "puts the owner's links back after an enable (intendedWriters)",
 	// R3a fifth fix round (minor 3): the switch's read of whether the

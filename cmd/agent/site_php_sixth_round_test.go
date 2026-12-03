@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -195,6 +196,44 @@ func TestTheLocksAnswerCarriesWhatItChanged(t *testing.T) {
 	again := emergencyLockPHP84(t, true, nil)
 	if len(again.ChangedFrom) != 0 {
 		t.Fatalf("a lock that changed nothing answers %+v", again.ChangedFrom)
+	}
+}
+
+// Minor 3 (the reviewer's case): an owner's `systemctl add-wants
+// srv-my\x2ddata.mount celikphp-12.service` (a mount unit's name escapes the
+// dash of /srv/my-data) is recorded before the lock's disable and put back
+// after the unlock's enable; the command the owner would run quotes the
+// target, so the shell keeps the escape. A folder whose name the pattern still
+// does not admit but which holds a link to the unit is named in the lock's
+// answer (quoted as read). Without the change the escaped folder was neither
+// recorded nor named, the link was lost at the lock, and the command, had it
+// been shown, would have lost its backslash in the shell.
+func TestAnOwnersLinkToAnEscapedMountUnitComesBack(t *testing.T) {
+	host, links, _ := ownerLinksHost(t)
+	dir := links.dir
+	own := filepath.Join(dir, "celikphp-12.service")
+	escaped := placeLink(t, dir, `srv-my\x2ddata.mount.wants`, "celikphp-12.service", own)
+	odd := placeLink(t, dir, "my data.target.wants", "celikphp-12.service", own)
+	before := host.inspect(t)
+	resp := emergencyLockPHP84(t, true, nil)
+	if !resp.Applied || resp.Error != "" || !strings.Contains(resp.OwnerLinks, `"my data.target.wants"`) || strings.Contains(resp.OwnerLinks, `x2ddata`) {
+		t.Fatalf("lock %+v", resp)
+	}
+	if !linkGone(escaped) || !linkGone(odd) {
+		t.Fatal("the fake disable left a link to the unit")
+	}
+	resp = emergencyLockPHP84(t, false, before)
+	if !resp.Applied || resp.Error != "" || resp.OwnerLinks != "" {
+		t.Fatalf("unlock %+v", resp)
+	}
+	if !linkTo(escaped, own) {
+		t.Fatal("the owner's link to the escaped mount unit is not back")
+	}
+	if !linkGone(odd) {
+		t.Fatal("a link in a folder the pattern does not admit was made")
+	}
+	if got, want := perSitePHPOwnerLinkCommand(12, `srv-my\x2ddata.mount.wants`), `sudo systemctl add-wants 'srv-my\x2ddata.mount' celikphp-12.service`; got != want {
+		t.Fatalf("the owner's command %q, want %q", got, want)
 	}
 }
 
