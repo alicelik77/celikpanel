@@ -21,6 +21,7 @@ type reachGuardRun struct {
 	file  string
 	state string
 	log   string
+	shell string
 }
 
 func newReachGuardRun(t *testing.T) *reachGuardRun {
@@ -80,7 +81,11 @@ func (r *reachGuardRun) run(t *testing.T) (error, string, string) {
 	script = strings.Replace(script, "nft="+NFT, "nft="+filepath.Join(r.bin, "nft"), 1)
 	script = strings.ReplaceAll(script, ReachFile, r.file)
 	script = strings.ReplaceAll(script, ReachGuardStateFile, r.state)
-	cmd := exec.Command("/bin/sh", "-c", script)
+	shell := r.shell
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	cmd := exec.Command(shell, "-c", script)
 	cmd.Env = []string{"PATH=" + r.bin + ":/usr/bin:/bin"}
 	out, err := cmd.CombinedOutput()
 	calls, _ := os.ReadFile(r.log)
@@ -154,6 +159,30 @@ func TestReachGuardDoesNothingWhenOff(t *testing.T) {
 	}
 }
 
+// TestReachGuardWithoutNFT (third fix round, N-M1): nft not at its path is a
+// line of its own, said once, and nothing is restarted - under the shell the
+// unit runs and under bash, whose "No such file or directory" for a missing
+// program once read as "the table is gone".
+func TestReachGuardWithoutNFT(t *testing.T) {
+	for _, shell := range []string{"/bin/sh", "/bin/bash"} {
+		if _, err := os.Stat(shell); err != nil {
+			continue
+		}
+		r := newReachGuardRun(t)
+		r.shell = shell
+		if err := os.Remove(filepath.Join(r.bin, "nft")); err != nil {
+			t.Fatal(err)
+		}
+		err, out, calls := r.run(t)
+		if err != nil || strings.Contains(calls, "restart") || !strings.Contains(out, "nft is not at "+filepath.Join(r.bin, "nft")+" on this server, so the reach table can be neither read nor loaded and nothing was done") {
+			t.Fatalf("%s: nft missing: %v %q %q", shell, err, out, calls)
+		}
+		if err, out, calls := r.run(t); err != nil || out != "" || strings.Contains(calls, "restart") {
+			t.Fatalf("%s: nft missing, again: %v %q %q", shell, err, out, calls)
+		}
+	}
+}
+
 // TestReachGuardTextPinned: the guard's text is pinned; every exit is 0
 // (decision D-2: never a failed guard for this table's own state).
 func TestReachGuardTextPinned(t *testing.T) {
@@ -174,7 +203,7 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "6592858333d9dd30a99ddba98b55c030bb7aeedcad204660b2332a3caf89ea24"
+const reachGuardScriptSHA256 = "afc46bd334e42a9b07ed55e772125718580e9ccbe12dceb6771e203fc46ab799"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;

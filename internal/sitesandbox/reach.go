@@ -657,7 +657,9 @@ AccuracySec=5s
 // directory" counts as not loaded, or a listing without the table's rule;
 // any other nft error: nothing is done and it is said once), it restarts
 // ReachUnit, which loads CelikPanel's file and the owner's under the shared
-// lock. It does nothing in every "off" state (the unit disabled, masked or
+// lock. A server without nft at its path is a line of its own and nothing is
+// restarted (third fix round, N-M1: bash's "No such file or directory" for
+// a missing program must not read as "the table is gone"). It does nothing in every "off" state (the unit disabled, masked or
 // its file removed). It always exits 0: a load that fails is ReachUnit's
 // failed state, which the panel's state read sees, never a failed guard.
 // Its journal line is written once per change of what it found (the last
@@ -683,6 +685,10 @@ note() {
 }
 if ! [ -f ` + ReachFile + ` ] || ! systemctl is-enabled --quiet ` + ReachUnit + `; then
 	note off "` + ReachUnit + ` is not enabled or its file ` + ReachFile + ` is not there: the table is turned off, nothing is loaded"
+	exit 0
+fi
+if ! [ -x "$nft" ]; then
+	note no_nft "nft is not at $nft on this server, so the reach table can be neither read nor loaded and nothing was done; install the nftables package"
 	exit 0
 fi
 if listed=$("$nft" list chain inet ` + ReachTable + ` output 2>&1); then
