@@ -52,7 +52,17 @@ func newReachGuardRun(t *testing.T) *reachGuardRun {
 		}
 	}
 	r.set(t, "gone", 0, 0, true)
+	r.clock(t, "1000000")
 	return r
+}
+
+// clock sets what the guard reads as the time now, in seconds (the clock
+// seam: run replaces the script's "date +%s" with reading this file).
+func (r *reachGuardRun) clock(t *testing.T, now string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(r.dir, "now"), []byte(now+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // set says what nft finds, is-enabled's and restart's exit codes and whether
@@ -82,6 +92,10 @@ func (r *reachGuardRun) run(t *testing.T) (error, string, string) {
 	script = strings.Replace(script, "nft="+NFT, "nft="+filepath.Join(r.bin, "nft"), 1)
 	script = strings.ReplaceAll(script, ReachFile, r.file)
 	script = strings.ReplaceAll(script, ReachGuardStateFile, r.state)
+	if !strings.Contains(script, "now=$(date +%s 2>/dev/null || true)") {
+		t.Fatal("the guard reads the time otherwise: the clock seam does not reach it")
+	}
+	script = strings.Replace(script, "now=$(date +%s 2>/dev/null || true)", "now=$(cat "+filepath.Join(r.dir, "now")+" 2>/dev/null || true)", 1)
 	shell := r.shell
 	if shell == "" {
 		shell = "/bin/sh"
@@ -120,18 +134,55 @@ func TestReachGuardLoadsTheTableAgain(t *testing.T) {
 		t.Fatalf("a flushed chain: %v %q %q", err, out, calls)
 	}
 	// A load that fails: said once, never a failed guard; the same file is
-	// not restarted again (third fix round, N-M4) until it changes.
+	// not restarted at every run (third fix round, N-M4), but again ten
+	// minutes after its last try (fourth fix round), without a new line.
+	r.clock(t, "1000000")
 	r.set(t, "gone", 0, 1, true)
 	err, out, calls = r.run(t)
-	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it (systemctl status "+ReachUnit+" says why); it is tried again when "+r.file+" changes, or run: systemctl restart "+ReachUnit) {
+	if err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it (systemctl status "+ReachUnit+" says why); it is tried again in ten minutes, at once when "+r.file+" changes, or run: systemctl restart "+ReachUnit) {
 		t.Fatalf("a failed load: %v %q %q", err, out, calls)
 	}
-	for i := 0; i < 2; i++ {
+	if kept, _ := os.ReadFile(r.state); !strings.HasPrefix(string(kept), "failed ") || !strings.HasSuffix(string(kept), " 1000000\n") {
+		t.Fatalf("the state keeps the checksum and the time: %q", kept)
+	}
+	for _, now := range []string{"1000000", "1000300", "1000599"} {
+		r.clock(t, now)
 		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
-			t.Fatalf("a failed load, the same file again: %v %q %q", err, out, calls)
+			t.Fatalf("a failed load, the same file at %s: %v %q %q", now, err, out, calls)
 		}
 	}
-	// The file changed (CelikPanel wrote it again): tried again.
+	r.clock(t, "1000600")
+	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
+		t.Fatalf("ten minutes later: tried again, no new line: %v %q %q", err, out, calls)
+	}
+	r.clock(t, "1000700")
+	if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
+		t.Fatalf("ten minutes count from the last try: %v %q %q", err, out, calls)
+	}
+	// A clock that went back: tried again at once; no clock: only when the
+	// file changes.
+	r.clock(t, "999000")
+	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || out != "" {
+		t.Fatalf("the clock went back: %v %q %q", err, out, calls)
+	}
+	r.clock(t, "unknown")
+	for i := 0; i < 2; i++ {
+		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || out != "" {
+			t.Fatalf("no clock: %v %q %q", err, out, calls)
+		}
+	}
+	// The state an earlier script kept ("failed <checksum>", no time): tried
+	// once, and said.
+	kept, _ := os.ReadFile(r.state)
+	parts := strings.Fields(string(kept))
+	if err := os.WriteFile(r.state, []byte(strings.Join(parts[:len(parts)-1], " ")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.clock(t, "1000800")
+	if err, out, calls := r.run(t); err != nil || !strings.Contains(calls, restart) || !strings.Contains(out, "could not load it") {
+		t.Fatalf("an earlier script's state: %v %q %q", err, out, calls)
+	}
+	// The file changed (CelikPanel wrote it again): tried again at once.
 	if err := os.WriteFile(r.file, []byte("y"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +290,7 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "bc21d6ff2818dbeb3b08349d7b25c27616c658ffac7dfd1c64d394f86a45adf8"
+const reachGuardScriptSHA256 = "13e260321dc30fa8038a36fd3bc01a163dd5dc1a3b461e9a3787450d0d3b3273"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;
