@@ -230,8 +230,6 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	if err := services.ValidatePHPVersion(to); err != nil {
 		return transport.SiteFileResult{}, err
 	}
-	ctx, cancel := perSitePHPDeadline()
-	defer cancel()
 	// R3a fifth fix round (minor 3) and sixth fix round (SF-1): every way
 	// this entry can enable or start the site's own PHP service (the move to
 	// another version, Apply beside the site's own version, the service set
@@ -243,6 +241,11 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	// finished just before is seen here, from systemd, before anything is
 	// written, and the version it holds is refused, nothing changed.
 	defer lockEmergencyForSitePHP()()
+	// R3a sixth fix round (SF-3): the deadline starts once the mutex is held,
+	// so a switch that waited behind a lock still has all of it for its
+	// restart, its proof and a put-back's proof.
+	ctx, cancel := perSitePHPDeadline()
+	defer cancel()
 	if refused, ok := perSitePHPSwitchToLockedVersion(req.SiteID, from, to); !ok {
 		return refused, nil
 	}

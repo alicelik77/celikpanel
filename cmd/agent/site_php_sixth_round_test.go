@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -166,5 +168,37 @@ func TestAnApplyThatBeganFirstHoldsTheLocksMutex(t *testing.T) {
 	}
 	if site := host.units["celikphp-12"]; site.active || site.enabled {
 		t.Fatalf("the lock that waited left the site's own PHP service running %v, enabled %v", site.active, site.enabled)
+	}
+}
+
+// SF-3: a switch's deadline starts once it holds the lock's mutex. The wait
+// behind the mutex is injected: the clock reads an hour earlier until the
+// mutex is taken. The switch then restarts on the new version, proves it and
+// answers success. Without the change the deadline was taken before the wait,
+// had passed when the proof ran, and the proof and the put-back's proof both
+// failed: two restarts and "rollback incomplete" for a site that runs.
+func TestASwitchThatWaitedBehindTheLockStillProves(t *testing.T) {
+	perSitePHPChangeHost(t, "active")
+	oldNow, oldLock, oldProve := perSitePHPNow, lockEmergencyForSitePHP, perSitePHPProve
+	t.Cleanup(func() { perSitePHPNow, lockEmergencyForSitePHP, perSitePHPProve = oldNow, oldLock, oldProve })
+	clock := time.Now().Add(-time.Hour)
+	perSitePHPNow = func() time.Time { return clock }
+	lockEmergencyForSitePHP = func() func() {
+		emergencyLockMu.Lock()
+		clock = time.Now() // the hour behind the mutex has passed
+		return emergencyLockMu.Unlock
+	}
+	prove := perSitePHPProve
+	perSitePHPProve = func(ctx context.Context, profile sitesandbox.Profile, caps sitesandbox.Caps) sitesandbox.ProofResult {
+		if err := ctx.Err(); err != nil {
+			return sitesandbox.ProofResult{Code: sitesandbox.ProofUnreadable, Detail: err.Error()}
+		}
+		return prove(ctx, profile, caps)
+	}
+	move := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	move.NewPHPVersion = "8.3"
+	result, err := applyPerSitePHPPool(move)
+	if err != nil || !perSitePHPApplied(result.Outcome) {
+		t.Fatalf("the switch that waited behind the lock: %+v, %v", result, err)
 	}
 }

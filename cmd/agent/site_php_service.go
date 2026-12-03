@@ -279,9 +279,10 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 // the lock holds is refused under it before anything is prepared or written
 // (Undone: the creation's rollback removes what the creation made before).
 func createPerSitePHPService(req perSitePHPRequest) error {
+	defer lockEmergencyForSitePHP()()
+	// R3a sixth fix round (SF-3): the deadline starts once the mutex is held.
 	ctx, cancel := perSitePHPDeadline()
 	defer cancel()
-	defer lockEmergencyForSitePHP()()
 	if code, why := perSitePHPLockedVersionRefusal(req.Version); code != "" {
 		detail := why + ", so the new site's own PHP service was not written or started; nothing of it was made"
 		log.Printf("site %d: its own PHP service was refused at creation: %s", req.SiteID, detail)
