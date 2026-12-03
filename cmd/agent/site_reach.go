@@ -141,6 +141,13 @@ type reachModel struct {
 	KeptSetsMissing string   `json:"kept_sets_missing,omitempty"`
 	// Unproven (N-S2): members without their programs' ports, kept likewise.
 	Unproven []transport.ReachUnproven `json:"unproven,omitempty"`
+	// DNSEngineHeld (fourth fix round, m1): the named resolvers last seen
+	// held by the product's DNS engine. They stay UDP only while
+	// /etc/resolv.conf still names them and they are still this server's
+	// own, so an engine restarting at the moment of a render does not open
+	// TCP 53 (a zone transfer) at its address until the next read. An earlier
+	// build's record reads it as absent: the next sync fills it.
+	DNSEngineHeld []string `json:"dns_engine_held,omitempty"`
 }
 
 type reachModelSite struct {
@@ -172,7 +179,7 @@ func (m reachModel) input() sitesandbox.ReachInput {
 		in.Sites = append(in.Sites, sitesandbox.ReachSite{UID: s.UID, Ports: s.Ports})
 	}
 	f := reachHostFacts()
-	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, f.DNSUDPOnly, f.UnprivilegedStart, f.UnprivilegedKnown
+	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, reachDNSKeep(f, m.DNSEngineHeld), f.UnprivilegedStart, f.UnprivilegedKnown
 	in.SynCookiesAlways = f.SynCookiesAlways
 	in.PanelPorts, in.LocalPortStart, in.LocalPortKnown = f.PanelPorts, f.LocalPortStart, f.LocalPortKnown
 	return in
@@ -196,6 +203,9 @@ type reachFacts struct {
 	// review S-1): the table is rendered without the socketless drop and
 	// Problems says so. Unknown or any other value: false.
 	SynCookiesAlways bool
+	// Own: this server's own addresses (its interfaces'; loopback counts
+	// by itself), for the kept DNS engine addresses (fourth fix round, m1).
+	Own []net.IP
 	// PanelPorts (fourth fix round, N4): the panel's configured port, as
 	// panel.env (or the unit, or the default) says: closed to sites.
 	PanelPorts []int
@@ -216,7 +226,8 @@ var reachHostFacts = func() reachFacts {
 	if len(f.Resolvers) == 0 {
 		f.Resolvers = []string{"127.0.0.1", "::1"}
 	}
-	f.DNSUDPOnly = reachDNSEngineHeld(f.Resolvers, reachDNSEngineListeners(), reachOwnAddrs())
+	f.Own = reachOwnAddrs()
+	f.DNSUDPOnly = reachDNSEngineHeld(f.Resolvers, reachDNSEngineListeners(), f.Own)
 	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
 		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
 			f.UnprivilegedStart, f.UnprivilegedKnown = n, true
@@ -356,6 +367,53 @@ func reachDNSEngineHeld(resolvers []string, engine, own []net.IP) []string {
 			}
 		}
 	}
+	return out
+}
+
+// reachDNSKeep (fourth fix round, m1) is what renders UDP only: the named
+// resolvers the DNS engine holds now, and those it held when last seen
+// (kept) while /etc/resolv.conf still names them and they are still this
+// server's own (loopback, or an address of its interfaces). Sorted, each
+// once.
+func reachDNSKeep(f reachFacts, kept []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(addr string) {
+		ip := net.ParseIP(strings.TrimSpace(addr))
+		if ip == nil {
+			return
+		}
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		if s := ip.String(); !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	for _, a := range f.DNSUDPOnly {
+		add(a)
+	}
+	for _, k := range kept {
+		ip := net.ParseIP(strings.TrimSpace(k))
+		if ip == nil {
+			continue
+		}
+		named := false
+		for _, r := range f.Resolvers {
+			if rip := net.ParseIP(strings.TrimSpace(r)); rip != nil && rip.Equal(ip) {
+				named = true
+			}
+		}
+		mine := ip.IsLoopback()
+		for _, o := range f.Own {
+			mine = mine || o.Equal(ip)
+		}
+		if named && mine {
+			add(k)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -559,6 +617,16 @@ func reachRebuildModel() reachModel {
 		m.Sites[i].Ports = uniqueSortedPorts(m.Sites[i].Ports)
 	}
 	m.DatabasePorts = uniqueSortedPorts(m.DatabasePorts)
+	// Fourth fix round (m1): the file's UDP-only resolvers are what was
+	// last seen held by the DNS engine (each render filters them again by
+	// resolv.conf and this server's addresses).
+	held := []string{}
+	for _, set := range []string{sitesandbox.ReachDNSUDPv4Set, sitesandbox.ReachDNSUDPv6Set} {
+		for el := range els[set] {
+			held = append(held, el)
+		}
+	}
+	m.DNSEngineHeld = reachDNSKeep(reachFacts{DNSUDPOnly: held}, nil)
 	return m
 }
 
@@ -1596,6 +1664,9 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	listeners := reachListeners()
 	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, Refused: previous.Refused}
+	// Fourth fix round (m1): the DNS engine's addresses as last seen, kept
+	// while they are still named and still this server's.
+	model.DNSEngineHeld = reachDNSKeep(reachHostFacts(), previous.DNSEngineHeld)
 	unresolved := map[string]bool{}
 	unproven := []transport.ReachUnproven{}
 	for _, site := range req.Sites {

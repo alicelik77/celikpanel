@@ -1472,11 +1472,83 @@ func TestReachDNSEngineHeldIsUDPOnly(t *testing.T) {
 	}
 }
 
-// TestReachSeenPerSite (review L-B2 (b)): the read names, per site account,
-// the ports its code was refused here and the answers of its program that
-// were dropped, in the last 24 hours; what the site may use now (its own
-// port, the owner's entries) and accounts that are not a site's are left
-// out. Nothing is changed by the read.
+// TestReachDNSEngineKept (fourth fix round, m1): the addresses last seen held
+// by the DNS engine are kept in the record; a render while the engine is
+// restarting (not listening at that moment) keeps them UDP only. They leave
+// the record when /etc/resolv.conf no longer names them or they are no longer
+// this server's; an earlier build's record (no such field) and a rebuilt one
+// read them as the file had them.
+func TestReachDNSEngineKept(t *testing.T) {
+	newReachHost(t)
+	own := []net.IP{net.ParseIP("192.0.2.10")}
+	facts := reachFacts{Resolvers: []string{"192.0.2.10", "203.0.113.53"}, DNSUDPOnly: []string{"192.0.2.10"}, Own: own, UnprivilegedStart: 1024, UnprivilegedKnown: true}
+	reachHostFacts = func() reachFacts { return facts }
+	udpOnly := "add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }\n"
+	both := "add element inet celikpanel_reach dns_v4 { 192.0.2.10, 203.0.113.53 }\n"
+	held := func() string {
+		m, err := loadReachModel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(m.DNSEngineHeld)
+	}
+
+	// Held now: UDP only, and kept.
+	syncReach(reachRecords())
+	if text := fileText(t); !strings.Contains(text, udpOnly) || strings.Contains(text, both) || held() != "[192.0.2.10]" {
+		t.Fatalf("held: %s\n%s", held(), text)
+	}
+	// The engine restarting at the moment of the render: still UDP only.
+	facts.DNSUDPOnly = nil
+	syncReach(reachRecords())
+	if text := fileText(t); !strings.Contains(text, udpOnly) || strings.Contains(text, both) || held() != "[192.0.2.10]" {
+		t.Fatalf("restarting: %s\n%s", held(), text)
+	}
+	// An earlier build's record has no such field: the file the next rebuild
+	// reads gives it back.
+	m, err := loadReachModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(reachRebuildModel().DNSEngineHeld); got != "[192.0.2.10]" {
+		t.Fatalf("rebuilt: %s", got)
+	}
+	m.DNSEngineHeld = nil
+	if err := saveReachModel(m); err != nil {
+		t.Fatal(err)
+	}
+	if text := sitesandbox.ReachRuleset(m.input()); strings.Contains(text, udpOnly) || !strings.Contains(text, both) {
+		t.Fatalf("an earlier record with the engine down renders TCP and UDP (the case m1 closes for every later render):\n%s", text)
+	}
+	facts.DNSUDPOnly = []string{"192.0.2.10"}
+	syncReach(reachRecords())
+	facts.DNSUDPOnly = nil
+
+	// No longer this server's: TCP and UDP, and forgotten.
+	facts.Own = nil
+	syncReach(reachRecords())
+	if text := fileText(t); strings.Contains(text, udpOnly) || !strings.Contains(text, both) || held() != "[]" {
+		t.Fatalf("not this server's: %s\n%s", held(), text)
+	}
+	// Named no longer: forgotten likewise (seen held again first).
+	facts.Own, facts.DNSUDPOnly = own, []string{"192.0.2.10"}
+	syncReach(reachRecords())
+	facts.DNSUDPOnly = nil
+	facts.Resolvers = []string{"203.0.113.53"}
+	syncReach(reachRecords())
+	if text := fileText(t); strings.Contains(text, "192.0.2.10") || held() != "[]" {
+		t.Fatalf("not named: %s\n%s", held(), text)
+	}
+	// A loopback address counts as this server's by itself.
+	facts = reachFacts{Resolvers: []string{"127.0.0.1"}, DNSUDPOnly: []string{"127.0.0.1"}, UnprivilegedStart: 1024, UnprivilegedKnown: true}
+	syncReach(reachRecords())
+	facts.DNSUDPOnly = nil
+	syncReach(reachRecords())
+	if text := fileText(t); !strings.Contains(text, "add element inet celikpanel_reach dns_udp_v4 { 127.0.0.1 }\n") || held() != "[127.0.0.1]" {
+		t.Fatalf("loopback: %s\n%s", held(), text)
+	}
+}
+
 // TestReachLocalPortRange (fourth fix round, N4): the first port of
 // /proc/sys/net/ipv4/ip_local_port_range, read as a file.
 func TestReachLocalPortRange(t *testing.T) {
@@ -1488,6 +1560,11 @@ func TestReachLocalPortRange(t *testing.T) {
 	}
 }
 
+// TestReachSeenPerSite (review L-B2 (b)): the read names, per site account,
+// the ports its code was refused here and the answers of its program that
+// were dropped, in the last 24 hours; what the site may use now (its own
+// port, the owner's entries) and accounts that are not a site's are left
+// out. Nothing is changed by the read.
 func TestReachSeenPerSite(t *testing.T) {
 	h := newReachHost(t)
 	syncReach(reachRecords())
