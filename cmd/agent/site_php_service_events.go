@@ -146,7 +146,16 @@ func beforeSharedPHPRestart(name, action string) {
 // settings succeeded on the shared service: the sites' own services of that
 // version take it too. Their failures are logged and never undo the change
 // (the shared service and the other sites already have it).
+//
+// R3a sixth fix round (SF-1): a reload the service refuses is followed by a
+// restart, which starts a stopped service; so the step holds the security
+// emergency lock's mutex (its callers, the four PHP settings entries, hold no
+// lock when they call it): a lock of the version cannot stop a service
+// between this step's reading of it running and that restart. A version the
+// lock holds never gets here: its shared service is masked, so its reload
+// fails and the change is put back before this step.
 func afterPHPServerChange(version, what string) {
+	defer lockEmergencyForSitePHP()()
 	for _, line := range reloadPerSitePHPServicesOfVersion(version) {
 		log.Printf("PHP %s %s: a site's own PHP service did not reload: %s", version, what, line)
 	}

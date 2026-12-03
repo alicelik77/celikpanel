@@ -75,6 +75,18 @@ func emergencyPHPUnits(instances []core.ServiceInstance, version string) []strin
 // emergencyLockMu serializes emergency lock calls.
 var emergencyLockMu sync.Mutex
 
+// lockEmergencyForSitePHP takes emergencyLockMu for an Agent entry that can
+// enable or start a site's own PHP service (R3a sixth fix round, SF-1): the
+// switch and Apply of a site's own PHP service, a new site's own PHP service,
+// the server's PHP events. It returns the unlock. Taken at those entries only,
+// before services.LockManagedConfigs where both are taken, never by a
+// function the lock handler or another holder calls (a sync.Mutex is not
+// re-entrant). A seam: a test injects a long wait behind it (SF-3).
+var lockEmergencyForSitePHP = func() func() {
+	emergencyLockMu.Lock()
+	return emergencyLockMu.Unlock
+}
+
 func validEmergencyTarget(service, version string) error {
 	switch service {
 	case "php-fpm":

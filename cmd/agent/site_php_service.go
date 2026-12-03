@@ -271,6 +271,25 @@ func writePerSitePHPService(ctx context.Context, req perSitePHPRequest) error {
 	return err
 }
 
+// createPerSitePHPService is a new site's own PHP service: the creation's
+// entry (CreateSite, through siteLifecycleOps.writePerSitePHP). R3a sixth fix
+// round (SF-1): it holds the security emergency lock's mutex for the whole
+// write (the writer enables and starts the service), so a lock of the
+// version cannot run between the creation's checks and that start; a version
+// the lock holds is refused under it before anything is prepared or written
+// (Undone: the creation's rollback removes what the creation made before).
+func createPerSitePHPService(req perSitePHPRequest) error {
+	ctx, cancel := perSitePHPDeadline()
+	defer cancel()
+	defer lockEmergencyForSitePHP()()
+	if code, why := perSitePHPLockedVersionRefusal(req.Version); code != "" {
+		detail := why + ", so the new site's own PHP service was not written or started; nothing of it was made"
+		log.Printf("site %d: its own PHP service was refused at creation: %s", req.SiteID, detail)
+		return &perSitePHPError{Code: code, Detail: boundedDetail(detail, nil), Undone: true}
+	}
+	return writePerSitePHPService(ctx, req)
+}
+
 // writePerSitePHPServiceKeeping is the operation with what it left (R3a fix
 // round). It reads the unit's active and enabled states before it acts and
 // its undo takes back only what this call did (L-S1): it stops only what it
@@ -736,6 +755,16 @@ func putBackPerSitePHPFile(path, sha string, previous *perSitePHPPrevious) error
 // perSitePHPCallTimeout bounds one host check or one write of a site's own PHP
 // service from a site's creation (the Panel's creation waits two minutes).
 const perSitePHPCallTimeout = 90 * time.Second
+
+// perSitePHPNow is the clock a write's or a switch's deadline starts from (a
+// test seam: R3a sixth fix round, SF-3).
+var perSitePHPNow = time.Now
+
+// perSitePHPDeadline is the deadline of one write or switch of a site's own
+// PHP service: perSitePHPCallTimeout from now.
+func perSitePHPDeadline() (context.Context, context.CancelFunc) {
+	return context.WithDeadline(context.Background(), perSitePHPNow().Add(perSitePHPCallTimeout))
+}
 
 // createSitePHPForm decides, before anything of a new site is made, whether
 // its PHP gets a service of its own (R3a): every PHP site on a host that can

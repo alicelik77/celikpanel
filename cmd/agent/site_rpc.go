@@ -207,11 +207,9 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			defer cancel()
 			return perSitePHPHostRefusal(ctx, version)
 		},
-		writePerSitePHP: func(request perSitePHPRequest) error {
-			ctx, cancel := context.WithTimeout(context.Background(), perSitePHPCallTimeout)
-			defer cancel()
-			return writePerSitePHPService(ctx, request)
-		},
+		// R3a sixth fix round (SF-1): under the security emergency lock's
+		// mutex, a version it holds refused.
+		writePerSitePHP: createPerSitePHPService,
 	}
 }
 
