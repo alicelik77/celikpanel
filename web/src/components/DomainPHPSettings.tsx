@@ -225,10 +225,13 @@ export function DomainPHPSettings({
                     // service that stays stopped, a running service the web server
                     // could not reach, restarted once); an older panel sends none.
                     // The success answer is always the handler's JSON object.
-                    const own = ((await res.clone().json()) as { own_service?: string } | null)?.own_service;
+                    const ownBody = (await res.clone().json()) as { own_service?: string; own_service_why?: string } | null;
+                    const own = ownBody?.own_service;
                     const ownKey = own === 'kept' ? 'php.reappliedKept' : own === 'limits_unconfirmed' ? 'php.reappliedUnconfirmed' : own === 'stopped' ? 'php.changedStopped' : own === 'restarted' ? 'php.reappliedRestarted' : own === 'drop_in' ? 'php.reappliedDropIn' : null;
+                    // Fifth fix round (SF-b): what failed, when the panel says it (administrators only).
+                    const why = typeof ownBody?.own_service_why === 'string' && ownBody.own_service_why ? ` ${t('php.limitsWhy', { reason: ownBody.own_service_why })}` : '';
                     showToast(own === 'limits_unconfirmed' || own === 'stopped' || own === 'drop_in' ? 'warning' : 'success',
-                        t(ownKey ?? (again ? 'php.reapplied' : 'php.changed'), { version: selectedVersion }));
+                        t(ownKey ?? (again ? 'php.reapplied' : 'php.changed'), { version: selectedVersion, why }));
                     answer.settle();
                     onVersionChange(selectedVersion);
                     setPicked(null);

@@ -249,6 +249,12 @@ export function problemVars(
     // (an earlier release's text) is the general sentence pointing to the journal.
     // Fix round (F9): each site by its own reason.
     if (problem.kind === 'site_limits_unapplied') Object.assign(vars, unappliedVars(problem, t as (key: string, values?: Record<string, string | number>) => string));
+    // R3a fifth fix round (SF-b): the drop-in line's name is what failed, a line break, then the files.
+    if (problem.kind === 'site_php_owner_file') {
+        const [reason, files] = (problem.name ?? '').includes('\n') ? (problem.name ?? '').split('\n', 2) : ['', problem.name ?? ''];
+        vars.other = files;
+        vars.why = reason ? ` ${t('php.limitsWhy', { reason })}` : '';
+    }
     return vars;
 }
 

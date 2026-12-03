@@ -207,6 +207,11 @@ type SitePHPServiceState struct {
 	// it (a lab server): the service does not start again from it until Apply
 	// writes it anew.
 	ListensEarlier bool `json:",omitempty"`
+	// LimitsUnconfirmed (R3a fifth fix round, SF-b; additive: an earlier
+	// Agent sends "") is, while OwnerFiles names the unit's drop-in files,
+	// what the sandbox proof could not confirm (bounded): the site's limits
+	// are not confirmed, and the drop-ins are present and may be the cause.
+	LimitsUnconfirmed string `json:",omitempty"`
 }
 
 // SitePHPServicesResponse lists every site's own PHP service on the server
@@ -359,6 +364,11 @@ type SiteFileResult struct {
 	// ServiceActive is `systemctl is-active` of the service after the
 	// operation: "true", "false" or "unknown" (SiteFileServiceActive*).
 	ServiceActive string
+	// LimitsWhy (R3a fifth fix round, SF-b; additive: an earlier Agent sends
+	// ""), with reason per_site_php_limits_unconfirmed or per_site_php_drop_in:
+	// what the sandbox proof of a site's own PHP service could not confirm,
+	// bounded; the service runs and was not stopped.
+	LimitsWhy string `json:",omitempty"`
 }
 
 // What the Agent knows of a failed operation's restore (SiteFileResult.Restore).

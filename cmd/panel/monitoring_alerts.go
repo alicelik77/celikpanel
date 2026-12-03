@@ -863,9 +863,16 @@ func alertLine(item pendingAlertMail) (string, string) {
 			// R3a third fix round (S4): name is the owner's drop-ins of the
 			// site's own PHP service (fourth fix round, minors 4 and 5: the
 			// drop-in files, named only while the site's limits are not
-			// confirmed with them; an earlier build named the folder).
-			return fmt.Sprintf("The website %s's own PHP service runs with settings added on the server in %s (systemd drop-ins); CelikPanel never reads or changes them, and the site's limits and protection could not be confirmed with them in place. If they are not meant to stay, the server owner moves them away, runs sudo systemctl daemon-reload and restarts the service.", subject, item.name),
-				fmt.Sprintf("%s web sitesinin kendi PHP hizmeti, sunucuda %s içine eklenmiş ayarlarla çalışıyor (systemd ek dosyaları); CelikPanel onları asla okumaz ya da değiştirmez, ve sitenin sınırları ve koruması onlar varken doğrulanamadı. Kalmayacaklarsa sunucu sahibi onları kaldırır, sudo systemctl daemon-reload çalıştırır ve hizmeti yeniden başlatır.", subject, item.name)
+			// confirmed with them; an earlier build named the folder). Fifth
+			// fix round (SF-b): the name starts with what failed, when the
+			// Agent said it; the files are present and may be the cause.
+			why, files := sitePHPDropInLineParts(item.name)
+			whyEN, whyTR := "", ""
+			if why != "" {
+				whyEN, whyTR = " What failed: "+why+".", " Başarısız olan: "+why+"."
+			}
+			return fmt.Sprintf("The website %s's own PHP service runs, but the site's limits and protection could not be confirmed.%s Settings added on the server are present in %s (systemd drop-ins) and may be the cause; CelikPanel never reads or changes them. The server owner checks what failed; if those settings are the cause and are not meant to stay, the server owner moves them away, runs sudo systemctl daemon-reload and restarts the service.", subject, whyEN, files),
+				fmt.Sprintf("%s web sitesinin kendi PHP hizmeti çalışıyor, ama sitenin sınırları ve koruması doğrulanamadı.%s Sunucuda %s içine eklenmiş ayarlar var (systemd ek dosyaları) ve neden onlar olabilir; CelikPanel onları asla okumaz ya da değiştirmez. Sunucu sahibi başarısız olana bakar; neden bu ayarlarsa ve kalmayacaklarsa sunucu sahibi onları kaldırır, sudo systemctl daemon-reload çalıştırır ve hizmeti yeniden başlatır.", subject, whyTR, files)
 		}
 		// R3a fix round (L-S2): name is the site's own PHP service.
 		return fmt.Sprintf("The website %s's own PHP service %s runs from a file that was changed on the server; CelikPanel kept it, so the site's limits in it are that file's. If the change is not meant to stay, open the site's configuration files, take CelikPanel's text, then press Apply beside its PHP version.", subject, item.name),

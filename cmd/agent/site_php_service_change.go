@@ -258,7 +258,11 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 				// among the kept files the detail names.
 				result.Reason = transport.SiteFileReasonPerSitePHPDropIn
 			}
-			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", ")+"; "+outcome.LimitsUnconfirmed, nil)
+			// R3a fifth fix round (SF-b): what failed comes first, so the
+			// bound never cuts it, and on its own for the Panel's words; the
+			// kept files are present and may be the cause.
+			result.LimitsWhy = outcome.LimitsUnconfirmed
+			result.Detail = boundedDetail(perSitePHPLimitsDetail(outcome.LimitsUnconfirmed, outcome.Kept), nil)
 			return withOwnerLinks(result)
 		}
 		if err == nil && len(outcome.Kept) > 0 {
@@ -387,6 +391,7 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 			// R3a fourth fix round (minor 5): it runs on the new version with
 			// the owner's drop-ins, its limits not confirmed (Apply's answer).
 			configResult.Reason, configResult.Detail = transport.SiteFileReasonPerSitePHPDropIn, dropIn
+			configResult.LimitsWhy = perSitePHPLimitsWhy(dropIn)
 		}
 		if note := joinNotes(ownerNotes...); note != "" {
 			// First, so the bound never cuts it.
@@ -471,6 +476,27 @@ func perSitePHPSwitchToLockedVersion(siteID int, from, to string) (transport.Sit
 	return result, false
 }
 
+// perSitePHPLimitsDetail is the detail of a site's own PHP service that runs
+// and was not stopped while the sandbox proof could not confirm the site's
+// limits (R3a fifth fix round, SF-b): what failed first, then the owner's
+// files that are present and may be the cause.
+func perSitePHPLimitsDetail(why string, kept []string) string {
+	return "the site's limits and protection could not be confirmed (" + why + "); present and possibly the cause: " + strings.Join(kept, ", ")
+}
+
+// perSitePHPLimitsWhy is what failed, read back from such a detail ("" when
+// the detail is not one).
+func perSitePHPLimitsWhy(detail string) string {
+	rest, ok := strings.CutPrefix(detail, "the site's limits and protection could not be confirmed (")
+	if !ok {
+		return ""
+	}
+	if at := strings.LastIndex(rest, "); present and possibly the cause: "); at >= 0 {
+		return rest[:at]
+	}
+	return rest
+}
+
 // perSitePHPRewrite writes a site's own PHP service again at its version (a
 // seam: writePerSitePHPServiceKeeping).
 var perSitePHPRewrite = writePerSitePHPServiceKeeping
@@ -538,7 +564,9 @@ func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive
 		if len(dropIns) == 0 {
 			return "", ownerLinks, fmt.Errorf("%s: %s", proof.Code, proof.Detail)
 		}
-		dropIn = boundedDetail("kept "+strings.Join(dropIns, ", ")+"; "+proof.Code+": "+proof.Detail, nil)
+		// R3a fifth fix round (SF-b): what failed first (the drop-ins are
+		// present and may be the cause).
+		dropIn = boundedDetail(perSitePHPLimitsDetail(proof.Code+": "+proof.Detail, dropIns), nil)
 		log.Printf("site %d: its own PHP service runs on PHP %s with the owner's settings beside it (%s); the site's limits and protection could not be confirmed with them; it was not stopped", siteID, service.Version, dropIn)
 	}
 	return dropIn, ownerLinks, perSitePHPAnswers(siteID, uid)

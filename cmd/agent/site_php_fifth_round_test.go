@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -434,6 +436,50 @@ func TestALockTakenDuringASwitchFindsTheMovedUnit(t *testing.T) {
 	if !found || host.units["celikphp-12"].enabled || host.units["celikphp-12"].active {
 		t.Fatalf("the lock's units %+v: the moved unit is not among them (enabled %v, running %v)", resp.Units,
 			host.units["celikphp-12"].enabled, host.units["celikphp-12"].active)
+	}
+}
+
+// SF-b: wherever a site's own PHP service runs and was not stopped while the
+// sandbox proof could not confirm the site's limits with the owner's drop-ins
+// present, what the proof could not confirm goes with them: the state read
+// carries it beside the drop-ins (the Problems line and the alert), Apply's
+// and the switch's answers carry it on its own (LimitsWhy) and first in their
+// detail, so the bound never cuts it however many drop-ins follow. Without
+// the change the state read threw it away, there was no LimitsWhy, and
+// Apply's detail named the files first and lost the reason past the bound.
+func TestWhatTheProofCouldNotConfirmGoesWithTheDropIns(t *testing.T) {
+	var many []string
+	for i := 0; i < 12; i++ {
+		many = append(many, fmt.Sprintf("/etc/systemd/system/celikphp-12.service.d/%02d-the-owners-own-settings-for-this-site.conf", i))
+	}
+	dropIns := strings.Join(many, " ")
+	const why = "a property differs"
+
+	h := perSitePHPEnabledHost(t, "inactive")
+	h.proofFails, h.dropIns = true, dropIns
+	result, err := perSitePHPApplyAgain(h)
+	if err != nil || result.Reason != transport.SiteFileReasonPerSitePHPDropIn || !strings.HasSuffix(result.LimitsWhy, why) ||
+		!strings.HasPrefix(result.Detail, "the site's limits and protection could not be confirmed (") || !strings.Contains(result.Detail, why) ||
+		!strings.Contains(result.Detail, many[0]) {
+		t.Fatalf("Apply's answer: %+v %v", result, err)
+	}
+
+	systemctl := appUnitSystemctl
+	stateShow(h, "active", many[0])
+	states, err := readPerSitePHPServiceStates()
+	appUnitSystemctl = systemctl
+	if err != nil || len(states) != 1 || !reflect.DeepEqual(states[0].OwnerFiles, []string{many[0]}) || !strings.HasSuffix(states[0].LimitsUnconfirmed, why) {
+		t.Fatalf("the state read: %+v %v", states, err)
+	}
+
+	h = perSitePHPEnabledHost(t, "active")
+	h.proofFails, h.dropIns = true, dropIns
+	move := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	move.NewPHPVersion = "8.3"
+	result, err = applyPerSitePHPPool(move)
+	if err != nil || result.Reason != transport.SiteFileReasonPerSitePHPDropIn || !strings.HasSuffix(result.LimitsWhy, why) ||
+		!strings.HasPrefix(result.Detail, "the site's limits and protection could not be confirmed (") || !strings.Contains(result.Detail, why) {
+		t.Fatalf("the switch's answer: %+v %v", result, err)
 	}
 }
 

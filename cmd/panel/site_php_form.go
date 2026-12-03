@@ -267,13 +267,14 @@ func writeSitePHPUnderEmergency(w http.ResponseWriter, version string) {
 // release's own PHP place. It reports whether the change was made (false:
 // the answer is written) and, R3a fix round, what the answer adds
 // (sitePHPOwnNote*: an owner's file kept, its limits not confirmed, the
-// service left stopped).
-func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) (bool, string) {
+// service left stopped) and, fifth fix round (SF-b), what failed where the
+// limits were not confirmed (sitePHPOwnWhy).
+func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) (made bool, note, why string) {
 	ctx := r.Context()
 	site, err := p.loadSiteFileSite(ctx, domainID)
 	if err != nil {
 		writeServerError(w, err)
-		return false, ""
+		return false, "", ""
 	}
 	site.PHPVersion = from
 	// R3a fix round (L-M4): while the security emergency keeps this site's
@@ -284,11 +285,11 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 		under, err := sitePHPUnderEmergencyLock(ctx, p.db.GetDB(), domainID)
 		if err != nil {
 			writeServerError(w, err)
-			return false, ""
+			return false, "", ""
 		}
 		if under {
 			writeSitePHPUnderEmergency(w, to)
-			return false, ""
+			return false, "", ""
 		}
 	}
 	reportOperationStep(ctx, "pool")
@@ -297,17 +298,17 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 	// part of it is missing, all of it when it is gone). Only a host that
 	// cannot hold such a service at all answers "gone" to that; the site
 	// then gets this release's shared PHP place below, as R3-0's way out.
-	made, hostCannot, note := p.switchSiteOwnPHPService(w, r, site, place, from, to)
+	made, hostCannot, note, why := p.switchSiteOwnPHPService(w, r, site, place, from, to)
 	if !hostCannot {
-		return made, note
+		return made, note, why
 	}
 	log.Printf("site %s: its own PHP service is gone and this server cannot hold one; it gets the shared PHP-FPM pool at PHP %s", domainName, to)
 	if p.refuseWhileWebServerStopped(w, r, domainName, to) {
-		return false, ""
+		return false, "", ""
 	}
 	if err := p.giveSiteSharedPHPPlace(ctx, site, place, to); err != nil {
 		writeServerErrorFor(w, r, err)
-		return false, ""
+		return false, "", ""
 	}
 	reportOperationStep(ctx, "save")
 	reportOperationStep(ctx, "web_server")
@@ -319,7 +320,7 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 			"site": domainName, "component": "php-fpm", "from": from, "to": to, "own_service_gone": place.Unit,
 		})
 	}
-	return true, ""
+	return true, "", ""
 }
 
 // switchSiteOwnPHPService is the PHP version choice of a site whose own PHP
@@ -332,7 +333,7 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 // socket does not depend on the version. It reports whether the change was
 // made (false: the answer is written, unless hostCannot: the service is gone
 // and this server cannot hold one, nothing was written or answered).
-func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, site siteFileSite, place services.SitePHPPlace, from, to string) (made, hostCannot bool, note string) {
+func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, site siteFileSite, place services.SitePHPPlace, from, to string) (made, hostCannot bool, note, why string) {
 	ctx := r.Context()
 	request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 	request.NewPHPVersion = to
@@ -345,7 +346,7 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 	locked, resumed, err := p.sitePHPLockedOwnService(ctx, site.SiteID, from, to)
 	if err != nil {
 		writeServerErrorFor(w, r, err)
-		return false, false, ""
+		return false, false, "", ""
 	}
 	if resumed {
 		emergencyOwnServiceResume(&request, locked)
@@ -354,7 +355,7 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		var held *siteFileHeldError
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone && p.sitePHPServiceGone(ctx, site, place) {
-			return false, true, ""
+			return false, true, "", ""
 		}
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
 			// R3a fifth fix round (minor 3): the security emergency's lock
@@ -362,12 +363,13 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			// own check above, or not recorded here): refused as a withdrawn
 			// version, nothing changed, the site stays on its version.
 			writeVersionWithdrawn(w, "php", to)
-			return false, false, ""
+			return false, false, "", ""
 		}
 		writeServerErrorFor(w, r, err)
-		return false, false, ""
+		return false, false, "", ""
 	}
 	note = sitePHPOwnNote(file, from, to)
+	why = sitePHPOwnWhy(r, file, note)
 	reportOperationStep(ctx, "save")
 	result, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, updated_at = datetime('now') WHERE id = ? AND php_fpm_socket = ?`, to, site.SiteID, place.Socket)
 	if err == nil {
@@ -388,7 +390,7 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 		writeServerErrorFor(w, r, err)
-		return false, false, ""
+		return false, false, "", ""
 	}
 	reportOperationStep(ctx, "web_server")
 	if from != to {
@@ -400,7 +402,7 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			"site": site.Domain, "component": "php-fpm", "from": from, "to": to, "own_service": place.Unit,
 		})
 	}
-	return true, false, note
+	return true, false, note, why
 }
 
 // The success answer's own_service (R3a fix round, L-S2 and L-M6): what the
@@ -423,6 +425,19 @@ const (
 	// with settings the owner added beside the service on the server.
 	sitePHPOwnNoteDropIn = "drop_in"
 )
+
+// sitePHPOwnWhy is the success answer's own_service_why (R3a fifth fix round,
+// SF-b; additive): with limits_unconfirmed or drop_in, what the sandbox proof
+// could not confirm, as the Agent bounded it. Only an administrator is told
+// (it can name the server's units and files, which a customer never reads);
+// "" otherwise.
+func sitePHPOwnWhy(r *http.Request, file *transport.SiteFileResult, note string) string {
+	if file == nil || !callerIsAdministrator(r) || (note != sitePHPOwnNoteLimitsUnconfirmed && note != sitePHPOwnNoteDropIn) {
+		return ""
+	}
+	// The words put their own full stop after it.
+	return strings.TrimRight(boundedAgentDiagnostic(file.LimitsWhy), ". ")
+}
 
 // sitePHPOwnNote reads the Agent's answer for the success answer's
 // own_service: "" when there is nothing to add.

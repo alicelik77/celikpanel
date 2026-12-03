@@ -136,7 +136,7 @@ func (l PHPSocketLock) Lock(siteID int) error {
 
 	rootFD, err := unix.Open(l.Root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return socketRefused("%s is not a folder (%v)", l.Root, err)
+		return phpSocketFolderOpenFailed(l.Root, err)
 	}
 	defer unix.Close(rootFD)
 	var st unix.Stat_t
@@ -151,7 +151,7 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	site := l.Root + "/" + dir
 	siteFD, err := unix.Openat(rootFD, dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return socketRefused("%s is not a folder (a link or missing: %v)", site, err)
+		return phpSocketFolderOpenFailed(site, err)
 	}
 	defer unix.Close(siteFD)
 	if err := unix.Fstat(siteFD, &st); err != nil {
@@ -169,7 +169,7 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	folder := site + "/" + sitesandbox.PHPListenFolder
 	fd, err := unix.Openat(siteFD, sitesandbox.PHPListenFolder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return socketRefused("%s is not a folder (a link or missing: %v)", folder, err)
+		return phpSocketFolderOpenFailed(folder, err)
 	}
 	defer unix.Close(fd)
 	if err := unix.Fstat(fd, &st); err != nil {
@@ -219,6 +219,20 @@ func (l PHPSocketLock) Lock(siteID int) error {
 		return socketRefused("%s/%s is not the checked socket after its publication", site, PHPSocketName)
 	}
 	return nil
+}
+
+// phpSocketFolderOpenFailed is why opening one of the folders the step checks
+// (root's folder, the site's folder, the listening folder) failed (R3a fifth
+// fix round, minor 6). Only a link (ELOOP: they are opened with O_NOFOLLOW) or
+// something that is not a folder (ENOTDIR) in its place is a refusal of what
+// the place holds (the refusal's exit status); every other error, a folder
+// that is missing among them, is an ordinary failed start whose journal line
+// says why, never "something CelikPanel did not put there".
+func phpSocketFolderOpenFailed(path string, err error) error {
+	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) {
+		return socketRefused("%s is not a folder (a link or another kind of file: %v)", path, err)
+	}
+	return fmt.Errorf("open the folder %s: %v", path, err)
 }
 
 // removePublishedPHPSocket removes the published name in a site's root-owned

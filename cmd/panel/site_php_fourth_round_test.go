@@ -168,8 +168,10 @@ func TestTheOwnersDropInFilesAreOneServerOwnersLine(t *testing.T) {
 		t.Fatalf("the owner's drop-in files: %+v", got)
 	}
 	en, tr := alertLine(pendingAlertMail{kind: got[0].Kind, subject: got[0].Subject, name: got[0].Name})
-	if !strings.Contains(en, dropIns[1]) || !strings.Contains(en, "could not be confirmed with them in place") || !strings.Contains(en, "moves them away") ||
-		!strings.Contains(tr, dropIns[1]) || !strings.Contains(tr, "onlar varken doğrulanamadı") || strings.Contains(en, "take CelikPanel's text") {
+	// Fifth fix round (SF-b): the limits could not be confirmed, and the files
+	// are present and may be the cause (no longer: confirmed with them in place).
+	if !strings.Contains(en, dropIns[1]) || !strings.Contains(en, "could not be confirmed") || !strings.Contains(en, "may be the cause") || !strings.Contains(en, "moves them away") ||
+		!strings.Contains(tr, dropIns[1]) || !strings.Contains(tr, "neden onlar olabilir") || strings.Contains(en, "take CelikPanel's text") {
 		t.Fatalf("the drop-in alert words %q / %q", en, tr)
 	}
 	state.OwnerFiles = append([]string{"/etc/celikpanel-php/1.conf"}, dropIns...)

@@ -27,10 +27,12 @@ test('the drop-in line says the limits could not be confirmed and the owner move
   const key = 'pnow.site_php_owner_file.body_drop_in';
   const en = enSitePHPOwnerSettingsScreens[key];
   const tr = trSitePHPOwnerSettingsScreens[key];
-  assert.match(en, /could not be confirmed with them in place/);
-  assert.match(en, /the server owner moves them away on the server/);
+  // Fifth fix round (SF-b): the limits could not be confirmed, what failed, and the
+  // files may be the cause (site-php-fifth-round-r3a.test.mjs).
+  assert.match(en, /could not be confirmed\.\{why\}/);
+  assert.match(en, /the server owner moves them away/);
   assert.doesNotMatch(en, /folder/);
-  assert.match(tr, /onlar varken doğrulanamadı/);
-  assert.match(tr, /sunucu sahibi onları sunucuda kaldırır/);
+  assert.match(tr, /doğrulanamadı\.\{why\}/);
+  assert.match(tr, /onları kaldırır/);
   assert.doesNotMatch(tr, /klasör/);
 });

@@ -139,8 +139,12 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 		// does not run is not proven (its own line says it is stopped; Apply
 		// starts it, proves it and names them).
 		if dropIns := perSitePHPDropInPaths("DropInPaths=" + props["DropInPaths"]); len(dropIns) > 0 && (state.ActiveState == "active" || state.ActiveState == "reloading") {
-			if _, ok := perSitePHPStateProof(id, props["User"], props["Group"]); !ok {
+			if why, ok := perSitePHPStateProof(id, props["User"], props["Group"]); !ok {
 				state.OwnerFiles = append(state.OwnerFiles, dropIns...)
+				// R3a fifth fix round (SF-b): what the proof could not
+				// confirm goes with them; the drop-ins may be the cause, or
+				// not (a table that is gone, a property that differs).
+				state.LimitsUnconfirmed = boundedDetail(why, nil)
 			}
 		}
 		states = append(states, state)

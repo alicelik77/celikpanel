@@ -199,6 +199,30 @@ func sitePHPDropInName(dropIns []string) string {
 	return name
 }
 
+// sitePHPDropInLineName is the drop-in line's Name (R3a fifth fix round,
+// SF-b): what the sandbox proof could not confirm, as the Agent bounded it, a
+// line break, then the drop-in files, so the Name still ends in the last
+// one's .conf (the screens and the alert mail word the line by that ending;
+// the alert keeps only the Name). An Agent that sends no reason: the files
+// alone. The line is the administrator's and the server owner's only.
+func sitePHPDropInLineName(why string, dropIns []string) string {
+	files := sitePHPDropInName(dropIns)
+	// The words put their own full stop after it.
+	if why = strings.TrimRight(boundedAgentDiagnostic(why), ". "); why == "" {
+		return files
+	}
+	return why + "\n" + files
+}
+
+// sitePHPDropInLineParts splits such a Name: what failed ("" when it names
+// none) and the files.
+func sitePHPDropInLineParts(name string) (why, files string) {
+	if why, files, ok := strings.Cut(name, "\n"); ok {
+		return why, files
+	}
+	return "", name
+}
+
 // sitePHPServiceProblemLines turns a reading into the lines.
 func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
@@ -256,7 +280,7 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			}
 		}
 		if len(dropIns) > 0 {
-			dropIn = sitePHPDropInName(dropIns)
+			dropIn = sitePHPDropInLineName(state.LimitsUnconfirmed, dropIns)
 		}
 		if changed {
 			// R3a fix round (L-S2): the service runs from a file the owner
