@@ -312,6 +312,12 @@ func TestPGNamesHoldIsTakenAfterTheAccessCheck(t *testing.T) {
 	if w := nameRuleCreate(t, p, nameRuleBob, 2, "held-name.test"); w.Code != http.StatusForbidden {
 		t.Fatalf("a subscription bob may not use: %d %s", w.Code, w.Body.String())
 	}
+	// A customer with no subscription names none: the hold comes after
+	// that answer too (the held user name would otherwise answer "busy").
+	nobody := &Caller{ID: 99, Role: roleCustomer}
+	if w := nameRuleCreate(t, p, nobody, 0, "held-name.test"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), errCodeNoSubscription) {
+		t.Fatalf("a customer with no subscription: %d %s", w.Code, w.Body.String())
+	}
 	pgNamesInCreation.Lock()
 	sites := len(pgNamesInCreation.sites)
 	pgNamesInCreation.Unlock()
