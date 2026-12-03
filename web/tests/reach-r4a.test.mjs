@@ -167,6 +167,9 @@ test('per site and port, what the table refused: the way on per case in words, n
     const never = lang['pnow.reach_seen.kind_closed_never'];
     assert.ok(never.includes(lang === en ? 'nothing opens it to a site' : 'hiçbir şey açmaz') && !/sudo|nft|add element|owner_/.test(never), 'kind_closed_never');
     assert.ok(!never.includes(lang === en ? 'only the server’s owner can open it' : 'yalnız sunucunun sahibi'), 'kind_closed_never');
+    // Round 5d (M7, S2): a service websites must not reach, FTP named among them; never "trusts programs".
+    assert.ok(never.includes(lang === en ? 'that websites must not reach' : 'sitelerin ulaşmaması gereken') && never.includes('FTP') && !/trusts|güvenen/.test(never), 'kind_closed_never (M7)');
+    assert.ok(!closed.includes('FTP'), 'kind_closed: FTP is never openable (S2)');
     // M-j: the unlisted line points to the "nearly full" line, never to suspending this site.
     const unlisted = lang['pnow.reach_seen.unlisted'];
     assert.ok(!/suspend|askıya/.test(unlisted) && (lang === en ? unlisted.includes('nearly full') : unlisted.includes('dolmak üzere')), 'unlisted');

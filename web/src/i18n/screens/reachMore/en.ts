@@ -13,8 +13,9 @@ export const enReachMoreScreens = {
     'pnow.reach_seen.title_unlisted': 'The code of {domain} was refused on this server; its ports are not listed',
     'pnow.reach_seen.unlisted': 'Attempts of this site were refused; their ports are not listed because the list of refused attempts was full at the time. That does not make this site the cause: while the list is nearly full, its own line names the site that filled it and says what to do.',
     // Round 5c (S-A3): a closed port nothing in the owner's file opens (the panel's, the mail system's,
-    // the DNS server's, the database tools'); "kind_closed" stays for Redis, Memcached, FTP and SSH.
-    'pnow.reach_seen.kind_closed_never': 'Port {port} is closed to websites on purpose and nothing opens it to a site: a service of this server (the panel, the mail system, the DNS server or the database tools) that trusts programs on this server. The site’s code must not use it; a service of the server’s owner that a site must reach belongs on another port, which the owner can open in {file}.',
+    // the DNS server's, the database tools'; FTP's since round 5d, S2); "kind_closed" stays for Redis,
+    // Memcached and SSH. Round 5d (M7): no "trusts programs on this server".
+    'pnow.reach_seen.kind_closed_never': 'Port {port} is closed to websites on purpose and nothing opens it to a site: a service of this server (the panel, the mail system, the DNS server, the database tools, or FTP, which a site’s code never needs: it writes its own files directly) that websites must not reach. The site’s code must not use it; a service of the server’s owner that a site must reach belongs on another port, which the owner can open in {file}.',
     'pnow.reach_seen.leaves_unlisted': 'This line leaves by itself 24 hours after the last refusal.',
     // S-5: the list of refused attempts nearly full.
     'pnow.reach_seen_full.title': 'The list of what websites were refused on this server is nearly full: {other} of 4096 entries',

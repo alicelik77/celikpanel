@@ -1839,22 +1839,35 @@ func TestReachOwnerTemplate(t *testing.T) {
 		}
 	}
 	// Round 5c (S-A3, M-f; the hand-back's owner_any ranges): of the closed
-	// ports the exact entry opens only the four of ReachOwnerOpenablePorts,
+	// ports the exact entry opens only those of ReachOwnerOpenablePorts,
 	// nothing opens the others, what letting a site in means (in both
 	// languages), and that an owner_any range opens other websites' program
 	// ports inside it.
+	// Round 5d: three ports (S2: FTP cannot be opened), SSH's clause corrected
+	// (M4), the ports refused by default a range must stay clear of (M3),
+	// owner_listen on a port that cannot be opened (M6), and the Turkish
+	// summary saying everything the English says (M4).
 	for _, words := range []string{"TCP and UDP", "same number", "owner_any entry does not lift",
-		"an owner_allow entry opens only these, to that\n# one website: Redis 6379 and Memcached 11211",
-		"let in only websites of one customer you trust", "FTP 21 and SSH 22",
-		"cannot be opened here, by owner_allow or by owner_any", "belongs on another port",
+		"an owner_allow entry opens only these three, to\n# that one website: Redis 6379 and Memcached 11211",
+		"let in only websites of one customer you trust",
+		"SSH 22 (tools that\n# ban by address ignore sign-in attempts that come from this server itself)",
+		"and FTP's: a website's code writes its own files directly",
+		"cannot be opened\n# here, by owner_allow or by owner_any", "a service of your own that a website must reach belongs\n# on another port",
 		"An owner_any range opens every port inside it to every website", "3001-3999 and 21000-34999",
-		"yalniz Redis 6379, Memcached 11211,\n# FTP 21 ve SSH 22'yi acar", "yalniz guvendiginiz tek bir musterinin sitelerini alin",
-		"ne owner_allow ne owner_any acar", "(3001-3999,\n# 21000-34999), tum sitelere acar"} {
+		"(1953 and 8053: a second DNS server answers zone copies to local callers by\n# its package's default; 4190; 51820)",
+		"an owner_listen entry gives nothing on a port that cannot be opened here",
+		"yalniz su ucunu acar: Redis 6379 ve\n# Memcached 11211", "yalniz guvendiginiz tek bir musterinin sitelerini alin",
+		"ve SSH 22 (adrese gore engelleyen\n# araclar bu sunucunun kendisinden gelen oturum acma denemelerini yok sayar)",
+		"ve FTP'nin: bir\n# sitenin kodu kendi dosyalarini dogrudan yazar", "ne owner_allow ne owner_any acar: bir sitenin\n# ulasmasi gereken kendi hizmetiniz baska bir portta calismalidir",
+		"(3001-3999 ve 21000-34999)", "(1953 ve 8053: ikinci bir DNS sunucusu, paketinin varsayilaniyla yerel isteklere bolge\n# kopyasi verir; 4190; 51820)",
+		"owner_listen kaydi burada acilamayan bir portta hicbir sey vermez",
+		"eklemeleriniz olmadan yuklu kalir", "flush satirlari", "owner_any kaydi bunu kaldirmaz", "metadata adreslerine"} {
 		if !strings.Contains(text, words) {
 			t.Fatalf("the template does not say %q", words)
 		}
 	}
-	for _, gone := range []string{"even where CelikPanel keeps the port", "never opens such a port", "owner_any asla acmaz"} {
+	for _, gone := range []string{"even where CelikPanel keeps the port", "never opens such a port", "owner_any asla acmaz",
+		"FTP 21 and SSH 22", "FTP 21 ve SSH 22", "are not seen by tools that ban by address"} {
 		if strings.Contains(text, gone) {
 			t.Fatalf("the template still says %q", gone)
 		}

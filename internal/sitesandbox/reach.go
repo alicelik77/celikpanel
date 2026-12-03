@@ -1183,19 +1183,22 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # Example: only the website whose account has uid 1012 (getent passwd 1012 shows which) may
 # reach port 9200 here (one port per entry, no ranges):
 # add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
-# Of the ports CelikPanel keeps closed to websites, an owner_allow entry opens only these, to that
-# one website: Redis 6379 and Memcached 11211 (every website let in can read and change what the
-# others keep there: let in only websites of one customer you trust), and FTP 21 and SSH 22
-# (sign-in attempts from that website are not seen by tools that ban by address). Every other
-# port CelikPanel keeps closed to websites (the panel's, the mail system's, the DNS server's, the
-# database tools') cannot be opened here, by owner_allow or by owner_any: a service of your own
-# that a website must reach belongs on another port.
+# Of the ports CelikPanel keeps closed to websites, an owner_allow entry opens only these three, to
+# that one website: Redis 6379 and Memcached 11211 (every website let in can read and change what
+# the others keep there: let in only websites of one customer you trust), and SSH 22 (tools that
+# ban by address ignore sign-in attempts that come from this server itself). Every other port
+# CelikPanel keeps closed to websites (the panel's, the mail system's, the DNS server's, the
+# database tools', and FTP's: a website's code writes its own files directly) cannot be opened
+# here, by owner_allow or by owner_any: a service of your own that a website must reach belongs
+# on another port.
 #
 # An owner_any range opens every port inside it to every website, the programs of other websites
-# included (they listen on ports 3001-3999 and 21000-34999): keep ranges clear of those.
+# included (they listen on ports 3001-3999 and 21000-34999), and the ports CelikPanel refuses to
+# websites by default (1953 and 8053: a second DNS server answers zone copies to local callers by
+# its package's default; 4190; 51820): keep ranges clear of those.
 #
 # Example: a program of that website may answer others on port 9300 (a port CelikPanel did not
-# give it):
+# give it); an owner_listen entry gives nothing on a port that cannot be opened here:
 # add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
 #
 # Example: that website may reach the cloud providers' metadata addresses (169.254.0.0/16,
@@ -1207,18 +1210,38 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # (110, 143, 465, 587, 993, 995); an owner_any entry does not lift that. To lift it for
 # one website, give its account the port in owner_allow (example: { 1012 . 993 }).
 #
-# Sizin eklemeleriniz: CelikPanel bu dosyayi bir kez yazdi, bir daha degistirmez. Port TCP ve
-# UDP icin gecerlidir. Bir site silinip ayni uid baska bir hesaba verilirse kayit yeni siteye
-# gecer: siteyi silince kaydini da silin.
-# Ornek (tum siteler 9200'e): add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
-# Ornek (yalniz uid 1012): add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
-# Sitelere kapali portlardan owner_allow kaydi o tek siteye yalniz Redis 6379, Memcached 11211,
-# FTP 21 ve SSH 22'yi acar (iceri alinan her site digerlerinin Redis/Memcached'te tuttugunu okuyup
-# degistirebilir: yalniz guvendiginiz tek bir musterinin sitelerini alin). Oteki kapali portlari
-# (panel, posta sistemi, DNS sunucusu, veritabani araclari) ne owner_allow ne owner_any acar.
-# Bir owner_any araligi icindeki her portu, baska sitelerin programlarininkiler dahil (3001-3999,
-# 21000-34999), tum sitelere acar.
-# Ornek (uid 1012 9300'de yanit verebilir): add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
+# Sizin eklemeleriniz (docs/SITE-SANDBOX.tr.md, "Erisim tablosu"): CelikPanel bu dosyayi bir kez
+# yazdi, bir daha degistirmez. CelikPanel'in tablosundan (` + ReachFile + `) sonra,
+# acilista ve su komutla yuklenir: nft -f ` + ReachOwnerFile + `
+# Bu dosyada bir hata varsa CelikPanel'in tablosu eklemeleriniz olmadan yuklu kalir ve panelin
+# "Su anki sorunlar" listesi bu dosyayi nft'nin iletisiyle adlandirir. flush satirlari bu dosyayi
+# listenin tamami yapar: yukaridaki komuttan sonra burada sildiginiz bir kayit gider.
+# Port TCP ve UDP icin gecerlidir. Tek bir sitenin kaydi hesabinin numarasini (uid) adlandirir;
+# site silinip ayni uid sonra baska bir hesaba verilirse kayit yeni siteye gecer: siteyi silince
+# kaydini da silin.
+# Ornek (tum siteler 9200'deki kendi hizmetinize): add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
+# Ornek (yalniz uid 1012, kayit basina tek port, aralik yok; getent passwd 1012 hangisi oldugunu
+# gosterir): add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
+# Sitelere kapali portlardan owner_allow kaydi o tek siteye yalniz su ucunu acar: Redis 6379 ve
+# Memcached 11211 (iceri alinan her site digerlerinin orada tuttugunu okuyup degistirebilir:
+# yalniz guvendiginiz tek bir musterinin sitelerini alin) ve SSH 22 (adrese gore engelleyen
+# araclar bu sunucunun kendisinden gelen oturum acma denemelerini yok sayar). Oteki kapali
+# portlari (panelin, posta sisteminin, DNS sunucusunun, veritabani araclarinin ve FTP'nin: bir
+# sitenin kodu kendi dosyalarini dogrudan yazar) ne owner_allow ne owner_any acar: bir sitenin
+# ulasmasi gereken kendi hizmetiniz baska bir portta calismalidir.
+# Bir owner_any araligi icindeki her portu tum sitelere acar; baska sitelerin programlarinin
+# portlari (3001-3999 ve 21000-34999) ve CelikPanel'in sitelere varsayilan olarak kapattigi
+# portlar (1953 ve 8053: ikinci bir DNS sunucusu, paketinin varsayilaniyla yerel isteklere bolge
+# kopyasi verir; 4190; 51820) dahil: araliklari bunlardan uzak tutun.
+# Ornek (uid 1012'nin bir programi, CelikPanel'in ona vermedigi 9300'de baskalarina yanit verebilir;
+# owner_listen kaydi burada acilamayan bir portta hicbir sey vermez):
+# add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
+# Ornek (uid 1012 bulut saglayicilarinin metadata adreslerine ulasabilir: 169.254.0.0/16,
+# 100.100.100.200, 168.63.129.16 ve fd00:ec2::254; /etc/resolv.conf'un orada adlandirdigi bir
+# cozumleyici bu kayit olmadan DNS yanitlar): add element ` + t + ` ` + ReachOwnerMetadataSet + ` { 1012 }
+# Bir site bu sunucunun posta giris portlarina (110, 143, 465, 587, 993, 995) ayni anda en cok
+# ` + strconv.Itoa(ReachSignInLimit) + ` baglanti tutabilir; owner_any kaydi bunu kaldirmaz. Tek bir site icin kaldirmak icin
+# hesabina o portu owner_allow'da verin (ornek: { 1012 . 993 }).
 `
 }
 
