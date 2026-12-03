@@ -578,8 +578,8 @@ func ReachRuleset(in ReachInput) string {
 # completes a TCP connection on a port that is not its own.`
 	if in.SynCookiesAlways {
 		guardWords = `net.ipv4.tcp_syncookies was 2 when
-# this was written: a site's program on a free port that is not its own can then answer
-# programs of this server; set it to 1 and CelikPanel writes this file again.`
+# this was written: a site's program on a free port that is not its own can then receive what
+# a program of this server sends first there; set it to 1 and CelikPanel writes this file again.`
 	}
 	var b strings.Builder
 	b.WriteString(`# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").

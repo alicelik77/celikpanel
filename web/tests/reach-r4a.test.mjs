@@ -154,6 +154,13 @@ test('per site and port, what the table refused: the way on per case in words, n
   assert.match(screen, /p\.kind !== 'reach_low_port_start' \|\| \(Number\.isInteger\(p\.value\) && p\.value >= 0 && p\.value < 1024\)/);
   for (const lang of [en, tr]) {
     assert.ok(lang['pnow.reach_wide_listen.body'].startsWith(lang === en ? 'The first ten: {list}.' : 'İlk onu: {list}.'));
+    // Fourth fix round m5, N5, m3: what holds toward programs of this server; what a squatter can
+    // receive at tcp_syncookies 2; the cost between the owner's change and the table written again.
+    assert.ok(lang['pnow.reach_wide_listen.body'].includes(lang === en ? 'Programs of this server cannot connect to them there' : 'Bu sunucudaki programlar orada onlara bağlanamaz'));
+    assert.ok(!/Nobody can connect|kimse bağlanamaz/.test(lang['pnow.reach_wide_listen.body']));
+    const cookies = lang['pnow.reach_syncookies_always.body'];
+    assert.ok(cookies.includes(lang === en ? 'can receive what a program of this server sends first on that port' : 'o porta ilk gönderdiğini'), 'N5');
+    assert.ok(cookies.includes(lang === en ? 'five and a half minutes' : 'beş buçuk dakika'), 'm3');
     assert.ok(lang['pnow.reach_low_port_start.body'].includes('sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024'));
     assert.ok(lang['pnow.reach_web_account.body'].includes(lang === en ? '“Run under the site’s own user”' : '“Sitenin kendi kullanıcısıyla çalıştır”'));
   }
