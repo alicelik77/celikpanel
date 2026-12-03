@@ -61,6 +61,29 @@ test('the Problems now line is shown, with its source, and says what, why, who a
   assert.match(en['pnow.postgresql_role_account.body'], /without a password.*Nothing was changed.*Remove that database user.*next hourly check/);
 });
 
+test('each kind of the line has its own title, body and link words (review S1)', () => {
+  const source = read('../src/components/ProblemsNow.tsx');
+  // The body, title and link switch on the line's reason; an alert (no reason)
+  // of CelikPanel's own account is known by its name.
+  assert.match(source, /function pgRoleKind[\s\S]*?'engine'[\s\S]*?'unrecorded'[\s\S]*?celikpanel_admin|PG_ENGINE_ACCOUNT/);
+  assert.match(source, /body_\$\{pgRole\}/);
+  assert.match(source, /title_\$\{pgRole\}/);
+  assert.match(source, /t\(problemActionKey\(problem\)\)/);
+  for (const words of [en, tr]) {
+    for (const kind of ['engine', 'unrecorded']) {
+      assert.match(words[`pnow.postgresql_role_account.title_${kind}`], /\{domain\}/);
+      assert.match(words[`pnow.postgresql_role_account.body_${kind}`], /\{domain\}.*\{other\}/);
+    }
+    assert.ok(words['pnow.postgresql_role_account.action_site']);
+  }
+  // CelikPanel's own account: the site is what leaves; nothing tells anyone to remove that account.
+  assert.match(en['pnow.postgresql_role_account.body_engine'], /CelikPanel’s own PostgreSQL account.*make and change database users.*site is what must leave.*backup.*another name.*next hourly check/);
+  // A role CelikPanel has no record of: not made through CelikPanel, signs in without a password,
+  // the site leaves or the owner removes the role on the server, or it stays when made on purpose.
+  assert.match(en['pnow.postgresql_role_account.body_unrecorded'], /not made through CelikPanel.*without a password.*another name.*owner removes it on the server.*on purpose.*may stay/);
+  assert.match(tr['pnow.postgresql_role_account.body_unrecorded'], /CelikPanel ile oluşturulmamış.*parolasız.*başka bir adla.*sunucunun sahibi.*bilerek/);
+});
+
 test('the part is loaded, typed and held to its own budget', () => {
   assert.ok(screenParts.includes('pgPeerNames'));
   assert.match(read('../src/i18n/screenParts.ts'), /screens\/pgPeerNames\/en'\)[\s\S]*screens\/pgPeerNames\/tr'\)/);

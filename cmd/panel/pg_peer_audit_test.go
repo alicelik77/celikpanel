@@ -15,11 +15,12 @@ import (
 // R4a, part 3 (pg_peer_audit.go): the read-only check of existing pairs of a
 // site's account and another subscription's PostgreSQL user.
 
-// The audit lists a site whose account is another subscription's recorded
-// PostgreSQL user, once, for the administrator; it is silent on a clean
-// server, without PostgreSQL, for the site's own subscription's user and for
-// a role CelikPanel does not record; roles it cannot read are "not checked".
-// Nothing is written.
+// The audit lists, once per site and for the administrator, a site whose
+// account is another subscription's recorded PostgreSQL user, CelikPanel's
+// own database account, or a role CelikPanel does not record (review S1);
+// it is silent on a clean server, without PostgreSQL and for the site's own
+// subscription's user; roles it cannot read are "not checked". Nothing is
+// written.
 func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 	p, _ := nameRuleFixture(t)
 	ctx := context.Background()
@@ -45,7 +46,7 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 		}
 		return resp, nil
 	})
-	if problems, unknown := p.pgPeerProblems(); problems != nil || unknown != nil {
+	if problems, unknown := p.pgPeerProblems(false); problems != nil || unknown != nil {
 		t.Fatalf("a process that did not start the check: %+v %+v", problems, unknown)
 	}
 	// A clean server: sites, no role of their names.
@@ -56,12 +57,15 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 	if !p.runPGPeerAudit(ctx) {
 		t.Fatal("a clean read was not complete")
 	}
-	if problems, unknown := p.pgPeerProblems(); len(problems) != 0 || unknown != nil {
+	if problems, unknown := p.pgPeerProblems(false); len(problems) != 0 || unknown != nil {
 		t.Fatalf("clean server: %+v %+v", problems, unknown)
 	}
-	// Planted: bob's site (made before this check) runs as alice's
-	// recorded PostgreSQL user; an owner-made role and a site's own
-	// subscription's user are not listed.
+	// Planted, all made before this check: bob's site runs as alice's
+	// recorded PostgreSQL user (other_customer); bob's site celikpanel.admin
+	// runs as CelikPanel's own database account (engine); bob's site runs
+	// as a role CelikPanel has no record of, made on the server or left
+	// from an earlier removal (unrecorded); a site's own subscription's user
+	// is not listed (review S1).
 	server := pgPeerServer(t, p, "postgresql", "localhost", 5432)
 	db := p.db.GetDB()
 	for _, stmt := range []string{
@@ -71,6 +75,8 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 		`INSERT INTO sites(domain_id,document_root,project_type) VALUES (41,'/srv/b','static')`,
 		`INSERT INTO domains(id,subscription_id,name) VALUES (42,3,'bob-own.x')`,
 		`INSERT INTO sites(domain_id,document_root,project_type) VALUES (42,'/srv/c','static')`,
+		`INSERT INTO domains(id,subscription_id,name) VALUES (43,3,'celikpanel.admin')`,
+		`INSERT INTO sites(domain_id,document_root,project_type) VALUES (43,'/srv/d','static')`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -78,30 +84,61 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 	}
 	pgPeerUser(t, p, server, 2, "shop_com_main_user")
 	pgPeerUser(t, p, server, 3, "bob_own_x")
-	roles["shop_com_main_user"], roles["owner_made_test"], roles["bob_own_x"] = true, true, true
+	roles["shop_com_main_user"], roles["owner_made_test"], roles["bob_own_x"], roles[transport.DatabaseAdminAccountName] = true, true, true, true
 	p.runPGPeerAudit(ctx)
 	if after := settings(); after != before {
 		t.Fatalf("the check wrote settings: %d -> %d", before, after)
 	}
-	problems, unknown := p.pgPeerProblems()
-	if unknown != nil || len(problems) != 1 {
+	problems, unknown := p.pgPeerProblems(false)
+	if unknown != nil || len(problems) != 3 {
 		t.Fatalf("planted: %+v %+v", problems, unknown)
 	}
-	line := problems[0]
-	if line.Kind != "postgresql_role_account" || line.Key != "postgresql_role_account:40" || line.Subject != "shop-com-main.user" ||
-		line.Name != "shop_com_main_user" || line.Severity != "critical" || line.Actor != "administrator" || line.Action.To != "/databases" {
-		t.Fatalf("line = %+v", line)
+	byKey := map[string]monitoringProblem{}
+	for _, line := range problems {
+		if line.Kind != "postgresql_role_account" || line.Actor != "administrator" {
+			t.Fatalf("line = %+v", line)
+		}
+		byKey[line.Key] = line
 	}
-	if _, ordered := problemKindOrder[line.Kind]; !ordered || problemSource[line.Kind] != "database_roles" {
+	for _, want := range []struct {
+		key, subject, name, kind, severity, to string
+	}{
+		{"postgresql_role_account:40", "shop-com-main.user", "shop_com_main_user", pgPeerOtherCustomer, "critical", "/databases"},
+		{"postgresql_role_account:43", "celikpanel.admin", "celikpanel_admin", pgPeerEngine, "critical", "/domains/celikpanel.admin"},
+		{"postgresql_role_account:41", "owner-made.test", "owner_made_test", pgPeerUnrecorded, "warning", "/domains/owner-made.test"},
+	} {
+		line, ok := byKey[want.key]
+		if !ok || line.Subject != want.subject || line.Name != want.name || line.Reason != want.kind || line.Severity != want.severity || line.Action.To != want.to {
+			t.Fatalf("%s: %+v (want %+v)", want.key, line, want)
+		}
+	}
+	if _, ordered := problemKindOrder["postgresql_role_account"]; !ordered || problemSource["postgresql_role_account"] != "database_roles" {
 		t.Fatal("the kind is not ordered or has no source")
 	}
 	report := p.collectMonitoringProblems(ctx, time.Now())
-	found := false
+	shown := map[string]string{}
 	for _, problem := range report.Problems {
-		found = found || problem.Key == line.Key
+		shown[problem.Key] = problem.Severity
 	}
-	if !found {
-		t.Fatalf("Problems now does not show it: %+v", report.Problems)
+	if shown["postgresql_role_account:40"] != "critical" || shown["postgresql_role_account:43"] != "critical" || shown["postgresql_role_account:41"] != "warning" {
+		t.Fatalf("Problems now does not show them: %+v", report.Problems)
+	}
+	// The alert check is given the critical lines only: alert mail follows
+	// the lines it is given, not their severity, so the unrecorded warning
+	// is never mailed by itself.
+	alerting := map[string]bool{}
+	for _, problem := range p.collectMonitoringProblemsFor(ctx, time.Now(), true).Problems {
+		alerting[problem.Key] = true
+	}
+	if !alerting["postgresql_role_account:40"] || !alerting["postgresql_role_account:43"] || alerting["postgresql_role_account:41"] {
+		t.Fatalf("the alert check's lines: %v", alerting)
+	}
+	// The mail's words: CelikPanel's own account says the site must leave.
+	engine, engineTR := alertLine(pendingAlertMail{kind: "postgresql_role_account", subject: "celikpanel.admin", name: "celikpanel_admin"})
+	other, _ := alertLine(pendingAlertMail{kind: "postgresql_role_account", subject: "shop-com-main.user", name: "shop_com_main_user"})
+	if !strings.Contains(engine, "CelikPanel's own PostgreSQL account") || !strings.Contains(engine, "site is what must leave") ||
+		!strings.Contains(engineTR, "CelikPanel'in kendi PostgreSQL hesabı") || !strings.Contains(other, "another customer's PostgreSQL user") {
+		t.Fatalf("alert words: %q / %q", engine, other)
 	}
 	before = settings()
 	// Roles that cannot be read: "not checked", never fine.
@@ -111,7 +148,7 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 	if p.runPGPeerAudit(ctx) {
 		t.Fatal("an unread read was reported complete")
 	}
-	if _, unknown := p.pgPeerProblems(); unknown == nil || unknown.Source != "database_roles" || unknown.Reason != "unreadable" {
+	if _, unknown := p.pgPeerProblems(false); unknown == nil || unknown.Source != "database_roles" || unknown.Reason != "unreadable" {
 		t.Fatalf("unread: %+v", unknown)
 	}
 	// No PostgreSQL on the server: silent.
@@ -119,7 +156,7 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 		return transport.PostgreSQLRoleNamesResponse{}, nil
 	})
 	p.runPGPeerAudit(ctx)
-	if problems, unknown := p.pgPeerProblems(); len(problems) != 0 || unknown != nil {
+	if problems, unknown := p.pgPeerProblems(false); len(problems) != 0 || unknown != nil {
 		t.Fatalf("without PostgreSQL: %+v %+v", problems, unknown)
 	}
 	if after := settings(); after != before {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // R4a, part 1: the collision exactly. On Debian and Ubuntu every PostgreSQL
@@ -35,10 +36,15 @@ func TestPGPeerNamesCollisionIsMadeFromTheProductsOwnNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Review S1: CelikPanel's own database account (made LOGIN CREATEDB
+	// CREATEROLE, never recorded as a customer's user) and a role made on the
+	// server by hand, or left from an earlier removal, are met the same way.
 	for _, tc := range []struct{ domain, role string }{
 		{"shop-com-main.user", user},
 		{"shop-com-main.rw", access},
 		{"s5.app", accountLevel},
+		{"celikpanel.admin", transport.DatabaseAdminAccountName},
+		{"reports-2024.app", "reports_2024_app"},
 	} {
 		if err := hostname.Validate(tc.domain); err != nil {
 			t.Fatalf("%s is not a domain CelikPanel accepts: %v", tc.domain, err)
@@ -49,6 +55,25 @@ func TestPGPeerNamesCollisionIsMadeFromTheProductsOwnNames(t *testing.T) {
 	}
 	if user != "shop_com_main_user" || access != "shop_com_main_rw" || accountLevel != "s5_app" {
 		t.Fatalf("names: %s %s %s", user, access, accountLevel)
+	}
+	// Each pair made before the refusal is one kind of Problems now line;
+	// only a name every record of which is the site's own subscription's is
+	// not listed.
+	for _, tc := range []struct {
+		account      string
+		subscription int
+		recorded     []int
+		kind         string
+	}{
+		{user, 3, []int{2}, pgPeerOtherCustomer},
+		{transport.DatabaseAdminAccountName, 3, nil, pgPeerEngine},
+		{"reports_2024_app", 3, nil, pgPeerUnrecorded},
+		{user, 2, []int{2}, ""},
+		{user, 2, []int{2, 3}, pgPeerOtherCustomer},
+	} {
+		if got := pgPeerKind(tc.account, tc.subscription, tc.recorded); got != tc.kind {
+			t.Fatalf("%s of subscription %d recorded for %v: %q, want %q", tc.account, tc.subscription, tc.recorded, got, tc.kind)
+		}
 	}
 	// An account is cut at 32 characters: a longer domain with a real
 	// top-level name meets any role of 32 characters that starts like it.

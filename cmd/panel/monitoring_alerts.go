@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Alerts (alpha.127, monitoring stage 3; owner decisions of 5 Nov 2026).
@@ -862,9 +863,15 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return "The database tools' local server does not answer only the panel as it should. Monitoring says what CelikPanel found and offers Try again.",
 			"Veritabanı araçlarının yerel sunucusu olması gerektiği gibi yalnız paneli yanıtlamıyor. CelikPanel'in bulduğu ve Tekrar dene İzleme'de."
 	// R4a (pg_peer_audit.go): subject is the site, item.name its account.
+	// Only the critical kinds reach an alert (review S1): CelikPanel's own
+	// database account, or another customer's user.
 	case "postgresql_role_account":
-		return fmt.Sprintf("The site %s runs as the system account %s, which is also the name of another customer's PostgreSQL user: PostgreSQL lets the site sign in as that user without a password. Monitoring says what to remove.", subject, item.name),
-			fmt.Sprintf("%s sitesi %s sistem hesabıyla çalışıyor; bu ad başka bir müşterinin PostgreSQL kullanıcısının da adı: PostgreSQL site hesabının o kullanıcı olarak parolasız girmesine izin verir. Neyin kaldırılacağı İzleme'de.", subject, item.name)
+		if item.name == transport.DatabaseAdminAccountName {
+			return fmt.Sprintf("The site %s runs as the system account %s, which is CelikPanel's own PostgreSQL account: PostgreSQL lets the site sign in as it without a password, and that account can make and change database users. The site is what must leave; Monitoring says how.", subject, item.name),
+				fmt.Sprintf("%s sitesi %s sistem hesabıyla çalışıyor; bu, CelikPanel'in kendi PostgreSQL hesabı: PostgreSQL sitenin bu hesapla parolasız girmesine izin verir ve bu hesap veritabanı kullanıcıları oluşturup değiştirebilir. Kalkması gereken sitedir; nasıl yapılacağı İzleme'de.", subject, item.name)
+		}
+		return fmt.Sprintf("The site %s runs as the system account %s, which is also the name of another customer's PostgreSQL user: PostgreSQL lets the site sign in as that user without a password. The server's administrator decides which of the two leaves; Monitoring says how.", subject, item.name),
+			fmt.Sprintf("%s sitesi %s sistem hesabıyla çalışıyor; bu ad başka bir müşterinin PostgreSQL kullanıcısının da adı: PostgreSQL sitenin o kullanıcı olarak parolasız girmesine izin verir. İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir; nasıl yapılacağı İzleme'de.", subject, item.name)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

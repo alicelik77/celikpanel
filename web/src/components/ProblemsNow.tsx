@@ -292,11 +292,33 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
+    // R4a review S1: CelikPanel's own database account, or a role CelikPanel has no record of.
+    const pgRole = pgRoleKind(problem);
+    if (pgRole) return `pnow.postgresql_role_account.body_${pgRole}` as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
+// R4a review S1: a site whose account is a PostgreSQL role is one of three kinds (the line's reason).
+// CelikPanel's own database account and a role CelikPanel has no record of have words of their own;
+// another customer's user keeps the line's first words. An alert carries no reason: CelikPanel's
+// own account is known there by its name (only the critical kinds become alerts).
+const PG_ENGINE_ACCOUNT = 'celikpanel_admin';
+function pgRoleKind(problem: { kind: string; name?: string; reason?: string }): '' | 'engine' | 'unrecorded' {
+    if (problem.kind !== 'postgresql_role_account') return '';
+    if (problem.reason === 'engine' || problem.reason === 'unrecorded') return problem.reason;
+    return !problem.reason && problem.name === PG_ENGINE_ACCOUNT ? 'engine' : '';
+}
+
+/** The catalogue key of a problem's link: a site whose account is CelikPanel's own or an unrecorded role opens the site. */
+export function problemActionKey(problem: { kind: string; name?: string; reason?: string }): TranslationKey {
+    if (pgRoleKind(problem)) return 'pnow.postgresql_role_account.action_site' as TranslationKey;
+    return `pnow.${problem.kind}.action` as TranslationKey;
+}
+
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
-export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number }): TranslationKey {
+export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
+    const pgRole = pgRoleKind(problem);
+    if (pgRole) return `pnow.postgresql_role_account.title_${pgRole}` as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
@@ -783,7 +805,7 @@ export function ProblemsNow({
                                         </Button>
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">
-                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(problemActionKey(problem))}
                                         </Link>
                                     ) : null}
                                 </li>

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,32 +11,74 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Existing collisions of site accounts and PostgreSQL users (R4a, 3 December
 // 2026; pg_peer_names.go refuses new ones). Read only, at the panel's start
 // and then every hour: a site whose system account has the name of a
-// PostgreSQL user that CelikPanel records for another subscription can sign
-// in as that user over the local socket without a password. Each such site
+// PostgreSQL role that can sign in, on any cluster of this server, can sign
+// in as that role over the local socket without a password. Every such site
 // is one line in Problems now for the administrator (what was found, what it
-// allows, what to do); nothing is changed by itself, and the line goes away
-// at the first read after the database user or the site is gone. A role
-// CelikPanel does not record (made on the server by its owner) is not listed:
-// it may be the owner's deliberate choice (docs/TENANT-ISOLATION.md). A
-// server without PostgreSQL, or without such a collision, shows nothing;
-// roles that cannot be read are said as "not checked", never as fine. The
-// result is kept in memory only (no setting is written).
+// allows, what to do), except where every record of that name is the site's
+// own subscription's (nothing crosses a boundary there). Three kinds (review
+// S1): another subscription's recorded user (critical), CelikPanel's own
+// database account (critical) and a role CelikPanel has no record of - made
+// on the server, or left from an earlier removal (a warning, never mailed by
+// itself; the owner may have made it on purpose). Nothing is changed by
+// itself, and the line goes away at the first read after the role or the
+// site is gone. A server without PostgreSQL, or without such a collision,
+// shows nothing; roles that cannot be read are said as "not checked", never
+// as fine. The result is kept in memory; the alert check may record its
+// critical lines as alerts (monitoring_alerts), as for every Problems now
+// line - no setting is written.
 //
 // Var olan çakışmalar salt okunur bulunur ve yöneticiye Şu anki sorunlar'da
 // birer satır olarak gösterilir; hiçbir şey kendiliğinden değiştirilmez.
 
-// pgPeerFinding is one site whose account is another subscription's
-// PostgreSQL user.
+// The three kinds of line (review S1), carried in the line's Reason; the
+// screen's body switches on it.
+const (
+	// pgPeerOtherCustomer: the name is a PostgreSQL user CelikPanel records
+	// for another subscription (critical).
+	pgPeerOtherCustomer = "other_customer"
+	// pgPeerEngine: the name is CelikPanel's own database account
+	// (transport.DatabaseAdminAccountName), which can make and change
+	// database users (critical).
+	pgPeerEngine = "engine"
+	// pgPeerUnrecorded: a role that can sign in and that CelikPanel has no
+	// record of - made on the server, or left from an earlier removal
+	// (warning, no alert mail by itself).
+	pgPeerUnrecorded = "unrecorded"
+)
+
+// pgPeerFinding is one site whose account is a PostgreSQL role that can
+// sign in and that is not only its own subscription's user.
 type pgPeerFinding struct {
 	DomainID int
 	Domain   string
 	Account  string
+	Kind     string
 	Clusters []string
+}
+
+// pgPeerKind says which kind of line a site of subscription is whose account
+// is a role that can sign in, recorded for the subscriptions in recorded
+// (CelikPanel's records of this machine's PostgreSQL); "" when every record
+// of that name is the site's own subscription's (nothing crosses a boundary).
+func pgPeerKind(account string, subscription int, recorded []int) string {
+	if account == transport.DatabaseAdminAccountName {
+		return pgPeerEngine
+	}
+	if len(recorded) == 0 {
+		return pgPeerUnrecorded
+	}
+	for _, other := range recorded {
+		if other != subscription {
+			return pgPeerOtherCustomer
+		}
+	}
+	return ""
 }
 
 // pgPeerAuditResult is one read.
@@ -112,16 +155,13 @@ func (p *Panel) readPGPeerCollisions(ctx context.Context) (*pgPeerAuditResult, e
 			continue // a role that cannot sign in gives nothing
 		}
 		for _, s := range byAccount[hit.Name] {
-			other := false
-			for _, subscription := range recorded[hit.Name] {
-				other = other || subscription != s.subscription
-			}
-			if !other {
-				continue // the site's own subscription's user, or not CelikPanel's
+			kind := pgPeerKind(hit.Name, s.subscription, recorded[hit.Name])
+			if kind == "" {
+				continue // only the site's own subscription's user
 			}
 			finding := found[s.id]
 			if finding == nil {
-				finding = &pgPeerFinding{DomainID: s.id, Domain: s.name, Account: hit.Name}
+				finding = &pgPeerFinding{DomainID: s.id, Domain: s.name, Account: hit.Name, Kind: kind}
 				found[s.id] = finding
 			}
 			finding.Clusters = append(finding.Clusters, hit.Cluster)
@@ -145,8 +185,13 @@ func (p *Panel) runPGPeerAudit(ctx context.Context) bool {
 		result = &pgPeerAuditResult{at: time.Now().UTC(), unread: true}
 	}
 	for _, finding := range result.findings {
-		log.Printf("site accounts and PostgreSQL users: %s runs as %s, a PostgreSQL user of another subscription (%s); see Problems now",
-			finding.Domain, finding.Account, strings.Join(finding.Clusters, ", "))
+		what := map[string]string{
+			pgPeerOtherCustomer: "a PostgreSQL user of another subscription",
+			pgPeerEngine:        "CelikPanel's own PostgreSQL account",
+			pgPeerUnrecorded:    "a PostgreSQL role CelikPanel has no record of",
+		}[finding.Kind]
+		log.Printf("site accounts and PostgreSQL users: %s runs as %s, %s (%s); see Problems now",
+			finding.Domain, finding.Account, what, strings.Join(finding.Clusters, ", "))
 	}
 	pgPeerAudits.Lock()
 	pgPeerAudits.last[p] = result
@@ -172,11 +217,25 @@ func (p *Panel) startPGPeerAudit() {
 	}()
 }
 
-// pgPeerProblems are the last read's lines: one per site, critical, for the
-// administrator. Until the first read ends, and when the roles could not be
-// read, "database_roles" is not checked. A panel process that did not start
-// the check (component tests) has no line.
-func (p *Panel) pgPeerProblems() ([]monitoringProblem, *monitoringUnknown) {
+// pgPeerActionTo: another customer's user can be the one that leaves
+// (Databases); for CelikPanel's own account and an unrecorded role, the site
+// is what leaves in the panel (its page).
+func pgPeerActionTo(finding pgPeerFinding) string {
+	if finding.Kind == pgPeerOtherCustomer {
+		return "/databases"
+	}
+	return "/domains/" + url.PathEscape(finding.Domain)
+}
+
+// pgPeerProblems are the last read's lines: one per site, for the
+// administrator, its kind in Reason; other_customer and engine are critical,
+// unrecorded a warning. Alert mail follows the lines the alert check is
+// given, not their severity (applyAlertProblems), so the alert check
+// (background) is not given the unrecorded lines: they are shown in Problems
+// now and never mailed by themselves. Until the first read ends, and when
+// the roles could not be read, "database_roles" is not checked. A panel
+// process that did not start the check (component tests) has no line.
+func (p *Panel) pgPeerProblems(background bool) ([]monitoringProblem, *monitoringUnknown) {
 	pgPeerAudits.Lock()
 	last := pgPeerAudits.last[p]
 	pgPeerAudits.Unlock()
@@ -188,10 +247,17 @@ func (p *Panel) pgPeerProblems() ([]monitoringProblem, *monitoringUnknown) {
 	}
 	var problems []monitoringProblem
 	for _, finding := range last.findings {
+		severity := "critical"
+		if finding.Kind == pgPeerUnrecorded {
+			if background {
+				continue
+			}
+			severity = "warning"
+		}
 		problems = append(problems, monitoringProblem{
-			Key: "postgresql_role_account:" + strconv.Itoa(finding.DomainID), Kind: "postgresql_role_account", Severity: "critical", Actor: "administrator",
-			Subject: finding.Domain, Name: finding.Account, ObservedAt: metricsTime(last.at),
-			Action: monitoringProblemAction{Kind: "open", To: "/databases"},
+			Key: "postgresql_role_account:" + strconv.Itoa(finding.DomainID), Kind: "postgresql_role_account", Severity: severity, Actor: "administrator",
+			Subject: finding.Domain, Name: finding.Account, Reason: finding.Kind, ObservedAt: metricsTime(last.at),
+			Action: monitoringProblemAction{Kind: "open", To: pgPeerActionTo(finding)},
 		})
 	}
 	if last.unread {
