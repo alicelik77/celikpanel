@@ -471,6 +471,11 @@ const screenPartBudgets = {
   // beside "reach", so no existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file when it was made (6.66 / 2.12 KiB).
   reachLines: kib(8.5, 2.75),
+  // R4a second fix round (3 Dec 2026): the reach table's administrator lines the second boundary
+  // review added (this server's own settings the table depends on). A new part beside "reach" and
+  // "reachLines", so no existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  reachAdmin: kib(6, 2.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

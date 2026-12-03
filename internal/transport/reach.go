@@ -191,8 +191,16 @@ type ReachState struct {
 	OwnerAny   []string          `json:"owner_any,omitempty"`
 	// Seen: per site account, what the loaded table refused in the last 24
 	// hours (read only; an earlier panel ignores the field).
-	Seen      []ReachSeen `json:"seen,omitempty"`
-	CheckedAt string      `json:"checked_at"`
+	Seen []ReachSeen `json:"seen,omitempty"`
+	// SynCookiesAlways (second boundary review S-1): net.ipv4.tcp_syncookies
+	// is 2 now, so CelikPanel's file is rendered without the socketless drop.
+	SynCookiesAlways bool `json:"syncookies_always,omitempty"`
+	// RenderStale (M-6): CelikPanel's unchanged file is not what the records
+	// and this server's settings render now (a kernel setting the file
+	// depends on, or the resolvers, changed since it was written). The Panel
+	// asks for a sync; the read itself changes nothing.
+	RenderStale bool   `json:"render_stale,omitempty"`
+	CheckedAt   string `json:"checked_at"`
 }
 
 // ReachResponse is the answer of Agent.SyncReachV1 and Agent.ReadReachV1.

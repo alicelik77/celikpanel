@@ -169,6 +169,60 @@ func TestReachUnprivilegedStartFollowsTheHost(t *testing.T) {
 	}
 }
 
+// TestReachSynCookiesAlways (second boundary review S-1): with
+// net.ipv4.tcp_syncookies at 2 every connection is answered by a cookie, so
+// the socketless drop would refuse every local TCP client of every service
+// on an unprivileged port (the databases, the mail filters, the panel). The
+// table is then rendered without that one rule; every other rule stands, and
+// the header says what is not covered. At 1 (or unknown) it is there.
+func TestReachSynCookiesAlways(t *testing.T) {
+	with := reachFixture()
+	without := reachFixture()
+	without.SynCookiesAlways = true
+	withText, withoutText := ReachRuleset(with), ReachRuleset(without)
+	dropRule := `tcp sport 1024-65535 fib daddr type { local, anycast } counter name "synack_nosocket_dropped" drop`
+	if !strings.Contains(withText, "\t\t"+dropRule+"\n") {
+		t.Fatalf("tcp_syncookies 1: the socketless drop is missing")
+	}
+	if strings.Contains(withoutText, dropRule) {
+		t.Fatalf("tcp_syncookies 2: the socketless drop is still rendered")
+	}
+	if !strings.Contains(withoutText, "net.ipv4.tcp_syncookies was 2") || strings.Contains(withoutText, "never\n# completes a TCP connection") {
+		t.Fatalf("tcp_syncookies 2: the header does not say what is not covered:\n%s", withoutText[:900])
+	}
+	// Every rule but that one is the same, in the same order.
+	rulesOf := func(text string) []string {
+		out := []string{}
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "\t\t") && !strings.HasPrefix(line, "\t\ttype") && !strings.HasPrefix(line, "\t\ttypeof") && !strings.HasPrefix(line, "\t\tflags") && !strings.HasPrefix(line, "\t\tsize") && !strings.HasPrefix(line, "\t\ttimeout") {
+				out = append(out, strings.TrimSpace(line))
+			}
+		}
+		return out
+	}
+	a, b := rulesOf(withText), rulesOf(withoutText)
+	if len(a) != len(b)+1 || a[len(a)-1] != dropRule || strings.Join(a[:len(a)-1], "\n") != strings.Join(b, "\n") {
+		t.Fatalf("tcp_syncookies 2 changed more than the one rule:\n%s\n---\n%s", strings.Join(a, "\n"), strings.Join(b, "\n"))
+	}
+	// The verdicts: a cookie a local client gets is dropped at 1 and passes
+	// at 2; a site's own socket on another account's port is dropped at both.
+	cookie := reachPacket{socket: false, proto: "tcp", synAck: true, sport: 3306, dport: 51000, daddr: "127.0.0.1", ct: "established", dir: "reply"}
+	squat := reachPacket{socket: true, uid: reachSite, proto: "tcp", synAck: true, sport: 21000, dport: 51000, daddr: "127.0.0.1", ct: "established", dir: "reply"}
+	for _, c := range []struct {
+		name   string
+		in     ReachInput
+		cookie string
+	}{{"tcp_syncookies 1", with, "drop"}, {"tcp_syncookies 2", without, "policy"}} {
+		rules, sets := reachRendered(t, ReachRuleset(c.in))
+		if got := reachVerdict(t, rules, sets, cookie); got != c.cookie {
+			t.Errorf("%s: a cookie from the database's port to a local client: %s, want %s", c.name, got, c.cookie)
+		}
+		if got := reachVerdict(t, rules, sets, squat); got != "drop" {
+			t.Errorf("%s: a site's socket on another site's port: %s, want drop", c.name, got)
+		}
+	}
+}
+
 func TestReachElementLines(t *testing.T) {
 	got := ReachElementLines(ReachInput{Sites: []ReachSite{{UID: 1013, Ports: []int{21001, 21000}}}})
 	want := "add element inet celikpanel_reach site_uids { 1013 }\nadd element inet celikpanel_reach own_ports { 1013 . 21000, 1013 . 21001 }\n"

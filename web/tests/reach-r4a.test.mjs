@@ -5,6 +5,8 @@ import { enReachScreens } from '../src/i18n/screens/reach/en.ts';
 import { trReachScreens } from '../src/i18n/screens/reach/tr.ts';
 import { enReachLinesScreens } from '../src/i18n/screens/reachLines/en.ts';
 import { trReachLinesScreens } from '../src/i18n/screens/reachLines/tr.ts';
+import { enReachAdminScreens } from '../src/i18n/screens/reachAdmin/en.ts';
+import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
 
 // R4a (2 Dec 2026): what websites may reach on their own server. Every line
 // the panel makes of the reach table is one this screen shows, with its
@@ -14,9 +16,12 @@ import { trReachLinesScreens } from '../src/i18n/screens/reachLines/tr.ts';
 // Erişim tablosu: panelin her satırı ekranda sözleriyle ve Tekrar dene ile
 // görünür; iki dil aynı şeyi söyler.
 
-// The two parts together ("reachLines" holds the lines the fix round added).
-const en = { ...enReachScreens, ...enReachLinesScreens };
-const tr = { ...trReachScreens, ...trReachLinesScreens };
+// The three parts together ("reachLines" holds the lines the fix round added, "reachAdmin" the
+// administrator lines of the second boundary review).
+const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens };
+const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens };
+// Lines that only tell: no press.
+const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'];
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -24,7 +29,9 @@ const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])
 test('the part has the same keys and the same values in both languages', () => {
   assert.deepEqual(Object.keys(trReachScreens).sort(), Object.keys(enReachScreens).sort());
   assert.deepEqual(Object.keys(trReachLinesScreens).sort(), Object.keys(enReachLinesScreens).sort());
+  assert.deepEqual(Object.keys(trReachAdminScreens).sort(), Object.keys(enReachAdminScreens).sort());
   for (const key of Object.keys(enReachLinesScreens)) assert.ok(!(key in enReachScreens), `${key} is in both parts`);
+  for (const key of Object.keys(enReachAdminScreens)) assert.ok(!(key in enReachScreens) && !(key in enReachLinesScreens), `${key} is in two parts`);
   for (const key of Object.keys(en)) {
     assert.deepEqual(placeholders(tr[key]), placeholders(en[key]), `${key}: the two languages use different values`);
     assert.ok(!/plesk|cpanel|aapanel/i.test(en[key] + tr[key]), `${key} names another product`);
@@ -46,7 +53,7 @@ test('every reach line the panel makes is shown with its words and its action', 
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed']
       : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'allow', 'listen', 'line', 'load', 'leaves',
         ...['closed', 'site', 'service', 'account', 'nothing'].map((k) => `kind_${k}`)] : ['body'];
-    const parts = ['title', ...bodies, ...(['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'].includes(kind) ? [] : ['action'])];
+    const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
     for (const part of parts) {
       assert.ok(en[`pnow.${kind}.${part}`] && tr[`pnow.${kind}.${part}`], `pnow.${kind}.${part}`);
     }
@@ -108,7 +115,7 @@ test('per site and port, what the table refused: the way on per case, copied onl
   const panel = read('../../cmd/panel/site_reach.go');
   assert.match(panel, /port\.Kind == transport\.ReachPortNothing && !sitesandbox\.ReachClosed\(port\.Port\)/);
   assert.match(panel, /const reachScanPorts = 10/);
-  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'\]/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'\]/);
   // At most 20 lines, then one more (cmd/panel/site_reach.go).
   assert.match(read('../../cmd/panel/site_reach.go'), /const reachSeenLines = 20/);
   for (const key of ['pnow.reach_seen.mail', 'pnow.reach_seen.leaves']) assert.ok(en[key].includes(key.endsWith('mail') ? '587' : '24'), key);

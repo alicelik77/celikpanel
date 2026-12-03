@@ -112,6 +112,7 @@ import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
 import type { ReachScreenKey } from './screens/reach/en';
 import type { ReachLinesScreenKey } from './screens/reachLines/en';
+import type { ReachAdminScreenKey } from './screens/reachAdmin/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -651,5 +652,6 @@ export type ScreenKey =
     | UpdateRefusalsScreenKey
     | SitePHPOwnScreenKey
     | ReachScreenKey
-    | ReachLinesScreenKey;
+    | ReachLinesScreenKey
+    | ReachAdminScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

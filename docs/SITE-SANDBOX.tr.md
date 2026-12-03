@@ -1850,12 +1850,23 @@ istemciler için aynıdır: dışarıdaki istemciler bir sitenin kendi portları
 vermez. Böylece bir site, başka bir programın portunu o program yeniden başlarken ele geçirip
 bağlantılarını alamaz. FTP'nin pasif portları etkilenmez: vsftpd onları kendi hesabıyla açar.
 Çekirdeğin **soketsiz** gönderdiği bir SYN-ACK (SYN çerezi) de bu sunucunun kendi adreslerine
-doğru 1024 ve üstündeki bir porttan düşürülür; böylece bir site çerezleri zorlayarak korumayı
-aşamaz. Bedeli: çekirdek SYN çerezleriyle yanıt verirken (bir SYN seli altında ya da
-`net.ipv4.tcp_syncookies=2` ile) yerel bir istemcinin böyle bir porta bağlantısı ilk anda
-tamamlanmaz ve istemci yeniden dener; başka sunuculardan gelen bağlantılar etkilenmez. Bunu
-laboratuvar turu ölçer. Koruma yalnız TCP içindir: bir sitenin programı hâlâ bir UDP portunu
-tutabilir.
+doğru, root olmayan bir hesabın bağlanabileceği ilk port (`net.ipv4.ip_unprivileged_port_start`,
+varsayılanı 1024) ve üstündeki bir porttan düşürülür; böylece bir site çerezleri zorlayarak
+korumayı aşamaz. Bir çerez hiçbir hesap taşımaz; bu yüzden bu düşürme yalnız sitelerin
+programlarıyla sınırlı değildir. Bedeli: çekirdek bir portu çerezlerle yanıtlarken - o port bir
+bağlantı seli altındayken - bu sunucuda o porttaki hizmete TCP ile ulaşan programlar (bir
+veritabanı motoru, bir posta süzgeci, panel) da sel sürdükçe reddedilir; hizmetin yerel soket
+dosyası çalışmaya devam eder ve başka sunuculardan gelen bağlantılar etkilenmez.
+`net.ipv4.tcp_syncookies=2` ile çekirdek her bağlantıyı bir çerezle yanıtlar; bu düşürme o
+hizmetlerin her yerel TCP istemcisini reddederdi: tablo o zaman bu tek kural olmadan yazılır
+(diğer her kural geçerlidir) ve Şu anki sorunlar yöneticiye neyin kapsanmadığını (bir sitenin,
+kendisine ait olmayan boş bir porttaki programı bu sunucudaki programlara yanıt verebilir) ve
+değerin nasıl 1'e geri çekileceğini söyler. Ajan tabloyu her yazışında iki ayarı da okur; beş
+dakikada bir yapılan okuma onları yüklü dosyanın yazıldığı değerlerle karşılaştırır: biri
+değiştiyse CelikPanel tabloyu birkaç dakika içinde yeniden yazar ve yükler. Bir programın
+başlangıcın altında bağlanmasına izin veren dosya yetenekleri (`setcap cap_net_bind_service`)
+hesaba katılmaz. Bedeli laboratuvar turu ölçer. Koruma yalnız TCP içindir: bir sitenin programı
+hâlâ bir UDP portunu tutabilir.
 
 Bir site başka bir siteyi programının portundan değil, genel adıyla (web sunucusu üzerinden)
 çağırır.

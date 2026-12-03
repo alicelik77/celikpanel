@@ -119,7 +119,8 @@ export type ProblemKind =
     | 'reach_owner_entry_unused'
     | 'reach_seen'
     | 'reach_seen_more'
-    | 'reach_seen_scan';
+    | 'reach_seen_scan'
+    | 'reach_syncookies_always';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -205,6 +206,8 @@ const KINDS: readonly ProblemKind[] = [
     // Per site and port, what the table refused in the last 24 hours, how many more (review L-B2),
     // and a site that tried many ports (second boundary review, B-1).
     'reach_seen', 'reach_seen_more', 'reach_seen_scan',
+    // Second boundary review: this server's own settings the table depends on (administrator lines).
+    'reach_syncookies_always',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -215,7 +218,7 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 // Why a program start was refused (reach_start_refused); another reason has no words here.
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
-const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan'];
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'];
 // What a refused port is (the agent names it from the panel's records, never the site): a line to copy
 // is built only for a port the panel marked offerable (second boundary review, B-1).
 const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing'];

@@ -206,6 +206,86 @@ func fileText(t *testing.T) string {
 	return string(raw)
 }
 
+// TestReachKernelSettingsFollowed (second boundary review S-1, M-6): the
+// file is rendered for net.ipv4.tcp_syncookies and
+// net.ipv4.ip_unprivileged_port_start as they are when it is written; at 2
+// the socketless drop is left out and the state says so; a value that
+// changes after the load makes the read say the file is stale (the read
+// changes nothing), and the next sync writes and loads it for the new value.
+func TestReachKernelSettingsFollowed(t *testing.T) {
+	h := newReachHost(t)
+	facts := reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true}
+	reachHostFacts = func() reachFacts { return facts }
+	drop := `counter name "synack_nosocket_dropped" drop`
+	loads := func() int {
+		n := 0
+		for _, c := range h.calls {
+			if c == "nft -f "+reachFilePath() {
+				n++
+			}
+		}
+		return n
+	}
+
+	// tcp_syncookies 1: the drop is there; nothing to say.
+	state := syncReach(reachRecords())
+	if state.State != transport.ReachInPlace || state.SynCookiesAlways || !strings.Contains(fileText(t), drop) {
+		t.Fatalf("tcp_syncookies 1: %+v\n%s", state, fileText(t))
+	}
+	if read := readReachState(); read.RenderStale || read.SynCookiesAlways {
+		t.Fatalf("tcp_syncookies 1, read: %+v", read)
+	}
+
+	// Set to 2 after the load: the read says so and that the file is stale,
+	// and writes and loads nothing.
+	facts.SynCookiesAlways = true
+	before, written := loads(), fileText(t)
+	read := readReachState()
+	if !read.RenderStale || !read.SynCookiesAlways || loads() != before || fileText(t) != written {
+		t.Fatalf("tcp_syncookies 2 after the load, read: %+v (loads %d -> %d)", read, before, loads())
+	}
+	// The sync renders without the drop and loads it; the read is quiet.
+	state = syncReach(reachRecords())
+	if state.State != transport.ReachInPlace || !state.SynCookiesAlways || strings.Contains(fileText(t), drop) || loads() != before+1 {
+		t.Fatalf("tcp_syncookies 2, sync: %+v\n%s", state, fileText(t))
+	}
+	if read := readReachState(); read.RenderStale || !read.SynCookiesAlways {
+		t.Fatalf("tcp_syncookies 2, read after the sync: %+v", read)
+	}
+
+	// Back to 1: stale again, and the sync puts the drop back.
+	facts.SynCookiesAlways = false
+	if read := readReachState(); !read.RenderStale || read.SynCookiesAlways {
+		t.Fatalf("tcp_syncookies back to 1, read: %+v", read)
+	}
+	if state := syncReach(reachRecords()); !strings.Contains(fileText(t), "tcp sport 1024-65535 fib daddr type { local, anycast } "+drop) || state.SynCookiesAlways {
+		t.Fatalf("tcp_syncookies back to 1, sync: %+v\n%s", state, fileText(t))
+	}
+
+	// ip_unprivileged_port_start lowered after the load (M-6): stale; the
+	// sync moves the guard's start with it.
+	facts.UnprivilegedStart = 80
+	if read := readReachState(); !read.RenderStale {
+		t.Fatalf("ip_unprivileged_port_start 80 after the load, read: %+v", read)
+	}
+	syncReach(reachRecords())
+	if !strings.Contains(fileText(t), "tcp sport 80-65535 fib daddr type") {
+		t.Fatalf("ip_unprivileged_port_start 80, sync:\n%s", fileText(t))
+	}
+	if read := readReachState(); read.RenderStale {
+		t.Fatalf("ip_unprivileged_port_start 80, read after the sync: %+v", read)
+	}
+
+	// A file the owner changed is theirs: never stale, whatever the kernel.
+	if err := os.WriteFile(reachFilePath(), []byte(fileText(t)+"# the owner's line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	facts.SynCookiesAlways = true
+	if read := readReachState(); read.RenderStale || !read.FileKept {
+		t.Fatalf("the owner's file: %+v", read)
+	}
+}
+
 // TestReachSyncInstallsBaseThenOwner: the step writes CelikPanel's file
 // (checked by nft before it replaces anything), loads it, creates the
 // owner's file once, writes and enables the boot unit, and loads the

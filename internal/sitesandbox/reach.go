@@ -214,6 +214,12 @@ type ReachInput struct {
 	// when rendering (UnprivilegedPortKnown); unknown: the kernel's default.
 	UnprivilegedPortStart int
 	UnprivilegedPortKnown bool
+	// SynCookiesAlways: net.ipv4.tcp_syncookies is 2 when rendering (the
+	// kernel answers EVERY connection with a cookie). The table is then
+	// rendered without the socketless SYN-ACK drop, which would refuse every
+	// local TCP client of every service on a port at or above the
+	// unprivileged start (second boundary review, S-1).
+	SynCookiesAlways bool
 }
 
 // ReachMinUID is the lowest uid a site account has (serviceAppLookupAccount
@@ -259,6 +265,7 @@ func (in ReachInput) Normalized() ReachInput {
 	out.Resolvers = normalizedResolvers(in.Resolvers)
 	out.DNSUDPOnly = normalizedResolvers(in.DNSUDPOnly)
 	out.UnprivilegedPortStart, out.UnprivilegedPortKnown = in.UnprivilegedStart(), true
+	out.SynCookiesAlways = in.SynCookiesAlways
 	return out
 }
 
@@ -427,20 +434,28 @@ func ReachOutputRules() []string {
 }
 
 // ReachGuardRules are the rules of the port guard's chain, in order, for
-// the first port an account that is not root may bind.
-func ReachGuardRules(unprivilegedStart int) []string {
-	return []string{
+// the first port an account that is not root may bind. synCookiesAlways
+// leaves the socketless drop out (S-1).
+func ReachGuardRules(unprivilegedStart int, synCookiesAlways bool) []string {
+	rules := []string{
 		// A socket of an account that is not a site's: not the guard's.
 		`meta skuid != @` + ReachSiteSet + ` return`,
 		`meta skuid . tcp sport @` + ReachOwnSet + ` return`,
 		`meta skuid . tcp sport @` + ReachOwnerListenSet + ` return`,
 		`meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . tcp sport }`,
 		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachGuardCounter + `" drop`,
-		// What is left has no socket (a SYN cookie): towards this server's
-		// own addresses, from a port an unprivileged account can bind, it
-		// is dropped (a local client retries; review A-B1).
-		`tcp sport ` + strconv.Itoa(unprivilegedStart) + `-65535 fib daddr type { local, anycast } counter name "` + ReachNoSocketCounter + `" drop`,
 	}
+	if synCookiesAlways {
+		return rules
+	}
+	// What is left has no socket (a SYN cookie): towards this server's own
+	// addresses, from a port an unprivileged account can bind, it is
+	// dropped (review A-B1). A cookie carries no socket, so this hits every
+	// service on such a port while it answers with cookies, not only a
+	// site's: under a connection flood on that port, local TCP clients of
+	// that service are refused too, for as long as the flood lasts (S-1;
+	// with tcp_syncookies=2 it would be always, so the rule is left out).
+	return append(rules, `tcp sport `+strconv.Itoa(unprivilegedStart)+`-65535 fib daddr type { local, anycast } counter name "`+ReachNoSocketCounter+`" drop`)
 }
 
 // ReachRuleset is the text of ReachFile without CelikPanel's header. Loading
@@ -460,13 +475,19 @@ func ReachRuleset(in ReachInput) string {
 	seenSet := func(name string) string {
 		return "\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\tsize " + strconv.Itoa(ReachSeenSize) + "\n\t\tflags dynamic,timeout\n\t\ttimeout " + ReachSeenTimeout + "\n\t}\n"
 	}
+	guardWords := `A program of a site never
+# completes a TCP connection on a port that is not its own.`
+	if in.SynCookiesAlways {
+		guardWords = `net.ipv4.tcp_syncookies was 2 when
+# this was written: a site's program on a free port that is not its own can then answer
+# programs of this server; set it to 1 and CelikPanel writes this file again.`
+	}
 	var b strings.Builder
 	b.WriteString(`# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
 # A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
 # the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
 # the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most ` + strconv.Itoa(ReachSignInLimit) + ` at a time), its
-# own programs' ports and what you allow in ` + ReachOwnerFile + `. A program of a site never
-# completes a TCP connection on a port that is not its own. Other servers are not affected by
+# own programs' ports and what you allow in ` + ReachOwnerFile + `. ` + guardWords + ` Other servers are not affected by
 # this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
 # belong in ` + ReachOwnerFile + `, which CelikPanel never rewrites.
@@ -557,7 +578,7 @@ flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")
-	for _, rule := range ReachGuardRules(in.UnprivilegedStart()) {
+	for _, rule := range ReachGuardRules(in.UnprivilegedStart(), in.SynCookiesAlways) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n}\n")

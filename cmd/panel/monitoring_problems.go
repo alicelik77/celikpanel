@@ -263,6 +263,8 @@ var problemKindOrder = map[string]int{
 	"reach_seen_more": 81,
 	// Second boundary review (B-1): a site whose code tried many ports.
 	"reach_seen_scan": 82,
+	// S-1: tcp_syncookies is 2, the socketless drop is left out.
+	"reach_syncookies_always": 83,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

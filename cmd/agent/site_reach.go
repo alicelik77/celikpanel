@@ -153,6 +153,7 @@ func (m reachModel) input() sitesandbox.ReachInput {
 	}
 	f := reachHostFacts()
 	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, f.DNSUDPOnly, f.UnprivilegedStart, f.UnprivilegedKnown
+	in.SynCookiesAlways = f.SynCookiesAlways
 	return in
 }
 
@@ -170,6 +171,10 @@ type reachFacts struct {
 	// A-B1); unknown: the kernel's default.
 	UnprivilegedStart int
 	UnprivilegedKnown bool
+	// SynCookiesAlways: net.ipv4.tcp_syncookies is 2 (second boundary
+	// review S-1): the table is rendered without the socketless drop and
+	// Problems says so. Unknown or any other value: false.
+	SynCookiesAlways bool
 }
 
 // reachHostFacts reads them (a test seam). A value that cannot be read is
@@ -187,6 +192,10 @@ var reachHostFacts = func() reachFacts {
 		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
 			f.UnprivilegedStart, f.UnprivilegedKnown = n, true
 		}
+	}
+	// Read as a file (no new launch).
+	if raw, err := os.ReadFile("/proc/sys/net/ipv4/tcp_syncookies"); err == nil {
+		f.SynCookiesAlways = strings.TrimSpace(string(raw)) == "2"
 	}
 	return f
 }
@@ -1272,6 +1281,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	defer unlock()
 	// Taken inside the lock (review L-M5): a later answer is a later state.
 	state.CheckedAt = reachNow()
+	state.SynCookiesAlways = reachHostFacts().SynCookiesAlways
 	previous, err := loadReachModel()
 	if err != nil {
 		state.State, state.LoadError = transport.ReachNotInstalled, err.Error()
@@ -1500,9 +1510,19 @@ func readReachState() transport.ReachState {
 		return state
 	}
 	path := reachFilePath()
-	if result, _, _ := services.InspectManagedSiteFile(reachNativeFile(model, readSandboxLedger()[path].RenderSHA256)); result.State == transport.SiteFileOwnerEdited || result.State == transport.SiteFileForeign || result.State == transport.SiteFileUnknownOrigin {
+	facts := reachHostFacts()
+	state.SynCookiesAlways = facts.SynCookiesAlways
+	result, diff, _ := services.InspectManagedSiteFile(reachNativeFile(model, readSandboxLedger()[path].RenderSHA256))
+	switch result.State {
+	case transport.SiteFileOwnerEdited, transport.SiteFileForeign, transport.SiteFileUnknownOrigin:
 		state.FileKept = true
 		state.PendingPath = result.PendingPath
+	case transport.SiteFileManagedUnchanged:
+		// CelikPanel's own text, but not what renders now (second boundary
+		// review M-6, S-1): tcp_syncookies, ip_unprivileged_port_start or
+		// the resolvers changed since it was written. The Panel asks for the
+		// sync, which writes and loads it again; this read changes nothing.
+		state.RenderStale = diff != ""
 	}
 	loaded, loadedErr := reachLoaded()
 	off := reachOffReason(model)

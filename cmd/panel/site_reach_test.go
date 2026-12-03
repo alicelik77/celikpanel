@@ -83,8 +83,16 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001, 3002}, Cause: transport.ReachCauseSet}}, []string{"reach_start_refused"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerAllow: []transport.ReachOwnerEntry{{Account: "shop_test", UID: 1012, Ports: []int{6379}}, {UID: 1040, Ports: []int{6379}}}}, []string{"reach_owner_entry_unused"}},
 		{transport.ReachState{State: transport.ReachUnsupported}, nil},
+		// Second boundary review S-1: tcp_syncookies 2 is a line while a
+		// table is loaded; with none loaded the missing table says more.
+		{transport.ReachState{State: transport.ReachInPlace, SynCookiesAlways: true}, []string{"reach_syncookies_always"}},
+		{transport.ReachState{State: transport.ReachOffLoaded, OffReason: transport.ReachOffDisabled, SynCookiesAlways: true}, []string{"reach_off_loaded", "reach_syncookies_always"}},
+		{transport.ReachState{State: transport.ReachMissing, SynCookiesAlways: true}, []string{"reach_missing"}},
+		// M-6: a stale file is the Panel's sync to ask for, not a line.
+		{transport.ReachState{State: transport.ReachInPlace, RenderStale: true}, nil},
 	}
 	actors := map[string]string{
+		"reach_syncookies_always": "server_owner",
 		"reach_not_installed": "administrator", "reach_missing": "server_owner", "reach_not_loadable": "server_owner",
 		"reach_turned_off": "server_owner", "reach_off_loaded": "server_owner", "reach_file_changed": "server_owner",
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
@@ -108,6 +116,11 @@ func TestReachProblems(t *testing.T) {
 				// Try again cannot undo the owner's choice; the one press is
 				// Turn on again, and the line says how it was turned off.
 				if problem.Action.Kind != "turn_on_reach" || problem.Name != state.OffReason {
+					t.Fatalf("%+v", problem)
+				}
+			case "reach_syncookies_always":
+				// Nothing to press: it leaves after the setting is 1.
+				if problem.Action.Kind != "none" {
 					t.Fatalf("%+v", problem)
 				}
 			case "reach_owner_entry_unused":
@@ -244,6 +257,23 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 	if panelReach.current().State != transport.ReachMissing {
 		t.Fatal("an older answer replaced the newer one")
 	}
+}
+
+// TestReachStaleReadAsksForTheSync (second boundary review S-1, M-6): a read
+// that finds CelikPanel's file stale (tcp_syncookies or
+// ip_unprivileged_port_start changed after the load) asks for the sync; a
+// fresh read does not.
+func TestReachStaleReadAsksForTheSync(t *testing.T) {
+	resetPanelReach(t)
+	keepReachRead(&transport.ReachState{State: transport.ReachInPlace, CheckedAt: "2026-12-03T10:00:00Z"})
+	if panelReach.changed {
+		t.Fatal("a fresh read asked for a sync")
+	}
+	keepReachRead(&transport.ReachState{State: transport.ReachInPlace, RenderStale: true, SynCookiesAlways: true, CheckedAt: "2026-12-03T10:05:00Z"})
+	if !panelReach.changed || !panelReach.current().SynCookiesAlways {
+		t.Fatalf("a stale read: changed %v, kept %+v", panelReach.changed, panelReach.current())
+	}
+	keepReachRead(nil)
 }
 
 // TestSiteReachCard: the owner's entries of the site's own account and of

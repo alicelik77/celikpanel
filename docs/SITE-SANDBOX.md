@@ -2021,12 +2021,23 @@ clients alike: outside clients reach a site's own ports as before (when the fire
 in); any other port a site's program opens answers no one. So a site cannot take over another
 program's port while that program restarts and receive its connections. FTP's passive ports are
 not affected: vsftpd opens them under its own account. A SYN-ACK the kernel sends **without a
-socket** (a SYN cookie) toward this server's own addresses from a port at or above 1024 is
-dropped as well, so a site cannot pass the guard by forcing cookies. The cost: while the kernel
-answers with SYN cookies (under a SYN flood, or with `net.ipv4.tcp_syncookies=2`) a local
-client's connection to such a port is not completed at first and the client retries;
-connections from other servers are not affected. The lab round measures it. The guard is TCP
-only: a site's program can still hold a UDP port.
+socket** (a SYN cookie) toward this server's own addresses from a port at or above the first
+port an account that is not root may bind (`net.ipv4.ip_unprivileged_port_start`, 1024 by
+default) is dropped as well, so a site cannot pass the guard by forcing cookies. A cookie carries
+no account, so this drop is not limited to sites' programs. The cost: while the kernel answers a
+port with cookies — while that port is under a connection flood — programs on this server that
+reach the service on that port over TCP (a database engine, a mail filter, the panel) are refused
+too, for as long as the flood lasts; the service's local socket file keeps working, and
+connections from other servers are not affected. With `net.ipv4.tcp_syncookies=2` the kernel
+answers every connection with a cookie, so the drop would refuse every local TCP client of those
+services: the table is then written without this one rule (every other rule stands), and
+Problems tells the administrator what is not covered (a site's program on a free port that is
+not its own can answer programs on this server) and how to set it back to 1. The Agent reads both
+settings whenever it writes the table, and the read every five minutes compares them with what
+the loaded file was written for: when either changed, CelikPanel writes and loads the table again
+within a few minutes. File capabilities (`setcap cap_net_bind_service`) that let a program bind
+below the start are not considered. The lab round measures the cost. The guard is TCP only: a
+site's program can still hold a UDP port.
 
 A site calls another site by its public name (through the web server), never on its program's
 port.

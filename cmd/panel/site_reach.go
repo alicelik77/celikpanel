@@ -360,8 +360,19 @@ func (p *Panel) readReachOnce() error {
 	if response.Error != "" {
 		return errors.New(response.Error)
 	}
-	panelReach.keep(response.State)
+	keepReachRead(response.State)
 	return nil
+}
+
+// keepReachRead keeps a read's answer. When CelikPanel's file is not what
+// renders now (a kernel setting it depends on or the resolvers changed:
+// second boundary review S-1, M-6) the sync is asked for; it follows within
+// a minute when the server is quiet. The read itself changed nothing.
+func keepReachRead(state *transport.ReachState) {
+	panelReach.keep(state)
+	if state != nil && state.RenderStale {
+		markReachChanged()
+	}
 }
 
 // reachSite is a site's domain as Problems names it, by its account.
@@ -578,6 +589,13 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 	}
 	if state.OwnerError != "" {
 		add("reach_owner_file_broken", "server_owner", state.OwnerFile, state.OwnerError, retry)
+	}
+	// Second boundary review S-1: tcp_syncookies is 2, so the loaded table
+	// has no socketless drop. Nothing to press: the line leaves by itself
+	// after the setting is 1 (the next read finds the file stale, the sync
+	// writes and loads it again).
+	if state.SynCookiesAlways && (state.State == transport.ReachInPlace || state.State == transport.ReachOffLoaded) {
+		add("reach_syncookies_always", "server_owner", "", "", monitoringProblemAction{Kind: "none"})
 	}
 	for _, domain := range state.Unresolved {
 		problems = append(problems, monitoringProblem{
