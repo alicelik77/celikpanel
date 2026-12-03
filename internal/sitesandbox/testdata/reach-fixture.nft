@@ -95,12 +95,16 @@ table inet celikpanel_reach {
 		ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject
 		fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
 		fib daddr type != local accept
-		ct state established,related accept
+		ct state related accept
+		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept
+		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @owner_listen accept
+		ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }
+		ct direction reply meta skuid @site_uids counter name "reach_refused" reject
 		tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept
 		tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept
 		meta skuid . th dport @own_ports accept
 		meta skuid . th dport @owner_allow accept
-		meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
+		ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		th dport @owner_any accept
 		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
 		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept

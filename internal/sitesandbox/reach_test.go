@@ -189,7 +189,11 @@ type reachPacket struct {
 	// published container port, an owner's redirect); "" = unchanged.
 	natDaddr string
 	ct       string // conntrack state: new, established, related, invalid, untracked
-	signIn   int    // connections this uid holds to the sign-in ports now
+	// dir is the packet's direction in its flow (ct direction): "original"
+	// (the socket's account is the flow's client) or "reply" (it is the
+	// server). An untracked or invalid packet has none, whatever dir says.
+	dir    string
+	signIn int // connections this uid holds to the sign-in ports now
 }
 
 // reachLocal are this fixture server's own addresses (fib daddr type local).
@@ -338,6 +342,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 	sk := p.socket
 	v4 := net.ParseIP(daddr).To4() != nil
 	notBareSyn := isTCP && !p.syn
+	tracked := p.ct == "new" || p.ct == "established" || p.ct == "related"
+	reply := tracked && p.dir == "reply"
 	// guard walks the port guard's chain: "" when it returns.
 	guard := func() string {
 		for _, rule := range rules.guard {
@@ -390,8 +396,19 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && th && !sets.own[[2]int{p.uid, p.dport}] && !sets.ownerAllow[[2]int{p.uid, p.dport}] && !sets.ownerAny[p.dport], "reject"
 		case `fib daddr type != local accept`:
 			match, verdict = dtype != "local", "accept"
-		case `ct state established,related accept`:
-			match, verdict = p.ct == "established" || p.ct == "related", "accept"
+		case `ct state related accept`:
+			match, verdict = p.ct == "related", "accept"
+		case `ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept`:
+			match, verdict = reply && th && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
+		case `ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @owner_listen accept`:
+			match, verdict = reply && th && sk && sets.ownerListen[[2]int{p.uid, p.sport}], "accept"
+		case `ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }`:
+			if reply && th && sk && sets.sites[p.uid] {
+				sets.guardSeen[[2]int{p.uid, p.sport}] = true
+			}
+			continue
+		case `ct direction reply meta skuid @site_uids counter name "reach_refused" reject`:
+			match, verdict = reply && sk && sets.sites[p.uid], "reject"
 		case `tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept`:
 			match, verdict = notBareSyn && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
 		case `tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept`:
@@ -400,8 +417,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
 		case `meta skuid . th dport @owner_allow accept`:
 			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
-		case `meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
-			match, verdict = isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
+		case `ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
+			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
 		case `th dport @owner_any accept`:
 			match, verdict = th && sets.ownerAny[p.dport], "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept`:
@@ -447,7 +464,7 @@ func reachModel(t *testing.T) (reachRules, reachSets) {
 
 // conn is the first packet of a new connection from a site's socket.
 func conn(uid int, proto string, daddr string, dport int) reachPacket {
-	return reachPacket{socket: true, uid: uid, proto: proto, syn: proto == "tcp", sport: 40000 + dport%1000, dport: dport, daddr: daddr, ct: "new"}
+	return reachPacket{socket: true, uid: uid, proto: proto, syn: proto == "tcp", sport: 40000 + dport%1000, dport: dport, daddr: daddr, ct: "new", dir: "original"}
 }
 
 // TestReachVerdicts: (uid in/out of the set × destination local/remote ×
@@ -515,28 +532,31 @@ func TestReachVerdicts(t *testing.T) {
 		{"site to multicast on an owner_any port", conn(reachOther, "udp", "239.1.1.1", 9300), "accept"},
 		{"not a site to multicast", conn(reachNotSite, "udp", "239.1.1.1", 5000), "accept"},
 		// Conntrack states (review A-S4).
-		{"a reply in an existing connection here", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, ct: "established"}, "accept"},
+		// A flow's past is no reason (second boundary review, S-3): an
+		// established packet of the site as client is judged by its port.
+		{"an established flow to the tools' local server, opened while the table was gone", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, ct: "established", dir: "original"}, "reject"},
+		{"an established flow to MariaDB", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 3306, daddr: lo, ct: "established", dir: "original"}, "accept"},
 		{"a related packet here", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "related"}, "accept"},
 		{"an invalid packet to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, ct: "invalid"}, "reject"},
 		{"an untracked packet to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, ct: "untracked"}, "reject"},
 		{"untracked loopback: own listener's reply", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 3001, dport: 51000, daddr: lo, ct: "untracked"}, "accept"},
 		{"untracked loopback: owner_listen listener's reply", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 9400, dport: 51000, daddr: lo, ct: "untracked"}, "accept"},
 		{"untracked: a new connection FROM its own port to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 3001, dport: 6379, daddr: lo, ct: "untracked"}, "reject"},
-		{"tracked: a new connection from its own port to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 3001, dport: 6379, daddr: lo, ct: "new"}, "reject"},
+		{"tracked: a new connection from its own port to Redis", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 3001, dport: 6379, daddr: lo, ct: "new", dir: "original"}, "reject"},
 		{"untracked: UDP from its own port to Memcached", reachPacket{socket: true, uid: reachSite, proto: "udp", sport: 3001, dport: 11211, daddr: lo, ct: "untracked"}, "reject"},
 		// Before the output NAT (review A-S2).
-		{"site to a container port published on the public address (DNAT to a container)", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 8080, daddr: pub, natDaddr: "172.17.0.2", ct: "new"}, "reject"},
-		{"site to the owner's redirect of an outside address to Redis here", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 6379, daddr: far, natDaddr: lo, ct: "new"}, "accept"},
+		{"site to a container port published on the public address (DNAT to a container)", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 8080, daddr: pub, natDaddr: "172.17.0.2", ct: "new", dir: "original"}, "reject"},
+		{"site to the owner's redirect of an outside address to Redis here", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 6379, daddr: far, natDaddr: lo, ct: "new", dir: "original"}, "accept"},
 		// Not a site, no socket.
 		{"not a site: www-data to a site's port", conn(reachNotSite, "tcp", lo, 3001), "accept"},
 		{"not a site: root to Redis", conn(0, "tcp", lo, 6379), "accept"},
 		{"no socket (a kernel packet)", reachPacket{proto: "tcp", dport: 6379, daddr: lo, ct: "new"}, "policy"},
 		// The sign-in cap (FTP too, review A-S5 c), before owner_any.
-		{"fifth mail connection of one site", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 587, daddr: lo, ct: "new", signIn: 4}, "reject"},
-		{"fifth FTP connection of one site", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 21, daddr: lo, ct: "new", signIn: 4}, "reject"},
-		{"fifth POP3 connection: owner_any 110 does not lift the cap", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 110, daddr: lo, ct: "new", signIn: 4}, "reject"},
-		{"fifth IMAPS connection: owner_allow for the account lifts it", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 993, daddr: lo, ct: "new", signIn: 4}, "accept"},
-		{"fourth mail connection", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 995, daddr: lo, ct: "new", signIn: 3}, "accept"},
+		{"fifth mail connection of one site", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 587, daddr: lo, ct: "new", dir: "original", signIn: 4}, "reject"},
+		{"fifth FTP connection of one site", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 21, daddr: lo, ct: "new", dir: "original", signIn: 4}, "reject"},
+		{"fifth POP3 connection: owner_any 110 does not lift the cap", reachPacket{socket: true, uid: reachOther, proto: "tcp", syn: true, sport: 41000, dport: 110, daddr: lo, ct: "new", dir: "original", signIn: 4}, "reject"},
+		{"fifth IMAPS connection: owner_allow for the account lifts it", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 993, daddr: lo, ct: "new", dir: "original", signIn: 4}, "accept"},
+		{"fourth mail connection", reachPacket{socket: true, uid: reachSite, proto: "tcp", syn: true, sport: 41000, dport: 995, daddr: lo, ct: "new", dir: "original", signIn: 3}, "accept"},
 		{"another site's first mail connection meanwhile", conn(reachOther, "tcp", lo, 587), "accept"},
 	}
 	for _, c := range cases {
@@ -553,10 +573,10 @@ func TestReachVerdicts(t *testing.T) {
 func TestReachPortGuard(t *testing.T) {
 	rules, sets := reachModel(t)
 	synAck := func(uid, sport int, daddr string) reachPacket {
-		return reachPacket{socket: true, uid: uid, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established"}
+		return reachPacket{socket: true, uid: uid, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established", dir: "reply"}
 	}
 	cookie := func(sport int, daddr string) reachPacket {
-		return reachPacket{socket: false, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established"}
+		return reachPacket{socket: false, proto: "tcp", synAck: true, sport: sport, dport: 51000, daddr: daddr, ct: "established", dir: "reply"}
 	}
 	cases := []struct {
 		name string
@@ -580,7 +600,7 @@ func TestReachPortGuard(t *testing.T) {
 		{"a cookie from OpenDKIM's port over ::1", cookie(8891, "::1"), "drop"},
 		{"a cookie beside a loopback-only service, on 127.0.0.2", cookie(10040, "127.0.0.2"), "drop"},
 		{"a cookie to the server's own public address", cookie(3001, "192.0.2.10"), "drop"},
-		{"a cookie from a port below the unprivileged start (nginx under a flood)", cookie(443, "127.0.0.1"), "accept"},
+		{"a cookie from a port below the unprivileged start (nginx under a flood)", cookie(443, "127.0.0.1"), "policy"},
 		{"a cookie to an outside client (stays: TLS and the service's login protect there)", cookie(1923, "198.51.100.7"), "accept"},
 	}
 	for _, c := range cases {
@@ -597,12 +617,64 @@ func TestReachSeenSets(t *testing.T) {
 	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 6379))
 	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 25))
 	reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 443))
-	reachVerdict(t, rules, sets, reachPacket{socket: true, uid: reachOther, proto: "tcp", synAck: true, sport: 3002, dport: 51000, daddr: "127.0.0.1", ct: "established"})
+	reachVerdict(t, rules, sets, reachPacket{socket: true, uid: reachOther, proto: "tcp", synAck: true, sport: 3002, dport: 51000, daddr: "127.0.0.1", ct: "established", dir: "reply"})
+	// An answer in a flow accepted before the load, on a port not its own
+	// (S-3): remembered as an answer on that port, never as a port it tried.
+	reachVerdict(t, rules, sets, reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 9999, dport: 51000, daddr: "127.0.0.1", ct: "established", dir: "reply"})
 	if !sets.reachSeen[[2]int{reachSite, 6379}] || !sets.reachSeen[[2]int{reachSite, 25}] || sets.reachSeen[[2]int{reachSite, 443}] || len(sets.reachSeen) != 2 {
 		t.Fatalf("reach_seen: %v", sets.reachSeen)
 	}
-	if !sets.guardSeen[[2]int{reachOther, 3002}] || len(sets.guardSeen) != 1 {
+	if !sets.guardSeen[[2]int{reachOther, 3002}] || !sets.guardSeen[[2]int{reachSite, 9999}] || len(sets.guardSeen) != 2 {
 		t.Fatalf("guard_seen: %v", sets.guardSeen)
+	}
+}
+
+// TestReachFlowPastIsNoReason (second boundary review, S-3): every packet
+// of a site toward this server is judged by the port rules, whether its
+// flow is new or was made while the table was gone (a flush, a reload of
+// the server's firewall). The three new cells, and every allowed flow
+// still passing in both directions, tracked and untracked.
+func TestReachFlowPastIsNoReason(t *testing.T) {
+	rules, sets := reachModel(t)
+	const lo = "127.0.0.1"
+	pkt := func(uid int, proto string, sport, dport int, ct, dir string) reachPacket {
+		return reachPacket{socket: true, uid: uid, proto: proto, sport: sport, dport: dport, daddr: lo, ct: ct, dir: dir}
+	}
+	cases := []struct {
+		name string
+		p    reachPacket
+		want string
+	}{
+		// The three new cells.
+		{"NEW: a flow to Redis opened before the load, the site as client", pkt(reachSite, "tcp", 50000, 6379, "established", "original"), "reject"},
+		{"NEW: a listener on a port not its own, connection accepted before the load: its answers", pkt(reachSite, "tcp", 9999, 51000, "established", "reply"), "reject"},
+		{"NEW: the same over UDP", pkt(reachSite, "udp", 9999, 51000, "established", "reply"), "reject"},
+		// Allowed flows, the site as client, new and established.
+		{"client to its own port, established", pkt(reachSite, "tcp", 50000, 3001, "established", "original"), "accept"},
+		{"client to the web server, established", pkt(reachSite, "tcp", 50000, 443, "established", "original"), "accept"},
+		{"client to MariaDB, established", pkt(reachSite, "tcp", 50000, 3306, "established", "original"), "accept"},
+		{"client to an owner_allow port, established", pkt(reachSite, "tcp", 50000, 9200, "established", "original"), "accept"},
+		{"client to an owner_any port over UDP, established", pkt(reachOther, "udp", 50000, 9300, "established", "original"), "accept"},
+		{"client to the resolver over UDP, established", pkt(reachSite, "udp", 50000, 53, "established", "original"), "accept"},
+		{"client to a sign-in port, the fifth connection established before the load", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 50000, dport: 587, daddr: lo, ct: "established", dir: "original", signIn: 6}, "accept"},
+		{"client to a closed port, untracked", pkt(reachSite, "tcp", 50000, 6379, "untracked", ""), "reject"},
+		{"client to its own port, untracked", pkt(reachSite, "tcp", 50000, 3001, "untracked", ""), "accept"},
+		// Allowed flows, the site as server.
+		{"server on its own port answers (tracked)", pkt(reachSite, "tcp", 3001, 51000, "established", "reply"), "accept"},
+		{"server on its own port answers over UDP (tracked)", pkt(reachSite, "udp", 3001, 51000, "established", "reply"), "accept"},
+		{"server on an owner_listen port answers", pkt(reachSite, "tcp", 9400, 51000, "established", "reply"), "accept"},
+		{"server on its own port answers (untracked loopback)", pkt(reachSite, "tcp", 3001, 51000, "untracked", ""), "accept"},
+		{"server on a port not its own (untracked loopback)", pkt(reachSite, "tcp", 9999, 51000, "untracked", ""), "reject"},
+		{"server on another site's port answers", pkt(reachSite, "tcp", 21000, 51000, "established", "reply"), "reject"},
+		// Non-site services answering a site's client, and errors.
+		{"MariaDB answers a site's client", pkt(27, "tcp", 3306, 50000, "established", "reply"), "accept"},
+		{"nginx answers a site's client", pkt(reachNotSite, "tcp", 443, 50000, "established", "reply"), "accept"},
+		{"an error message (related)", reachPacket{socket: true, uid: reachSite, proto: "icmp", daddr: lo, ct: "related"}, "accept"},
+	}
+	for _, c := range cases {
+		if got := reachVerdict(t, rules, sets, c.p); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
 	}
 }
 

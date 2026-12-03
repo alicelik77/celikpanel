@@ -342,19 +342,34 @@ func ReachOutputRules() []string {
 		`fib daddr type { broadcast, multicast } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
 		// Other servers: untouched.
 		`fib daddr type != local accept`,
-		// Replies and connections already made (review A-S4: not the
-		// untracked or invalid ones).
-		`ct state established,related accept`,
-		// A host whose owner turned connection tracking off on loopback:
-		// the replies of a site's own listener (TCP, never a bare SYN, so a
-		// program cannot use its own port as the source of a new connection).
+		// A flow's past is no reason (second boundary review, S-3): only
+		// error messages pass for it. A flow opened while the table was gone
+		// (a flush, a reload of the server's firewall) is judged like a new
+		// one by the rules below, so nothing stays open after a reload.
+		`ct state related accept`,
+		// The site's program is the SERVER of the flow (its packets go in
+		// the reply direction): they pass only from its own port or one the
+		// owner let it listen on; every other answer is remembered as such
+		// (guard_seen) and refused.
+		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @` + ReachOwnSet + ` accept`,
+		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @` + ReachOwnerListenSet + ` accept`,
+		`ct direction reply meta l4proto { tcp, udp } meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . th sport }`,
+		`ct direction reply meta skuid @` + ReachSiteSet + ` counter name "` + ReachRefusedCounter + `" reject`,
+		// A host whose owner turned connection tracking off on loopback (no
+		// direction is known there): the replies of a site's own listener
+		// (TCP, never a bare SYN, so a program cannot use its own port as the
+		// source of a new connection).
 		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnSet + ` accept`,
 		`tcp flags & (syn | ack) != syn meta skuid . tcp sport @` + ReachOwnerListenSet + ` accept`,
+		// The site's program is the CLIENT (original direction, new or
+		// established, or untracked): the destination port decides.
 		`meta skuid . th dport @` + ReachOwnSet + ` accept`,
 		`meta skuid . th dport @` + ReachOwnerAllowSet + ` accept`,
-		// The sign-in cap comes before owner_any: an owner's range does not
-		// switch it off by accident (owner_allow for one account does).
-		`meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
+		// The sign-in cap counts NEW connections only (an established one
+		// goes on to the port rules below); it comes before owner_any: an
+		// owner's range does not switch it off by accident (owner_allow for
+		// one account does).
+		`ct state new meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
 		`th dport @` + ReachOwnerAnySet + ` accept`,
 		`meta l4proto { tcp, udp } th dport 53 ip daddr @` + ReachDNSv4Set + ` accept`,
 		`meta l4proto { tcp, udp } th dport 53 ip6 daddr @` + ReachDNSv6Set + ` accept`,
