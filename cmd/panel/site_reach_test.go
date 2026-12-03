@@ -399,6 +399,14 @@ func TestReachProblemsHaveWordsAndOrder(t *testing.T) {
 	if !strings.Contains(en, "sudo systemctl enable celikpanel-reach.service && sudo systemctl restart celikpanel-reach.service") || !strings.Contains(tr, reachOnCommand) {
 		t.Fatalf("the way on: %s / %s", en, tr)
 	}
+	// Round 5c (M-c): the way off deletes the table even when the guard's
+	// timer file is already gone ("disable --now" of a missing unit fails):
+	// the two commands are joined by ";", never "&&".
+	off := "sudo systemctl disable --now celikpanel-reach-guard.timer; sudo nft delete table inet celikpanel_reach"
+	en, tr = alertLine(pendingAlertMail{kind: "reach_off_loaded", name: "disabled"})
+	if reachOffCommand != off || !strings.Contains(en, off+".") || !strings.Contains(tr, off+".") {
+		t.Fatalf("the way off: %q\n%s\n%s", reachOffCommand, en, tr)
+	}
 }
 
 // TestReachSyncKeepsTheAnswer: the step's answer is kept; a failed call

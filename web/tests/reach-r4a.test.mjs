@@ -103,8 +103,15 @@ test('the way on loads the table (review L-S4): never enable --now on the reach 
   for (const [key, text] of Object.entries({ ...en, ...tr })) {
     assert.ok(!text.includes('enable --now celikpanel-reach.service'), key);
   }
+  // Round 5c (M-c): the way off deletes the table even when the guard's timer file is already gone, so the two
+  // commands are joined by ";", never "&&" - on the screen and in the alert mail (reachOffCommand).
+  const off = 'sudo systemctl disable --now celikpanel-reach-guard.timer; sudo nft delete table inet celikpanel_reach';
   for (const key of ['pnow.reach_off_loaded.body', 'pnow.reach_off_loaded.body_removed']) {
-    assert.ok(en[key].includes('sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach') && tr[key].includes('sudo nft delete table inet celikpanel_reach'), key);
+    assert.ok(en[key].endsWith(off) && tr[key].endsWith(off), key);
+  }
+  assert.ok(read('../../cmd/panel/site_reach.go').includes(`reachOffCommand = "${off}"`));
+  for (const [key, text] of Object.entries({ ...en, ...tr })) {
+    assert.ok(!text.includes('celikpanel-reach-guard.timer && sudo nft delete'), key);
   }
 });
 

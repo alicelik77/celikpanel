@@ -872,10 +872,12 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 // The hand commands of the "off" lines (review L-S4: "enable --now" leaves a
 // unit that is still active as it is, so the table is loaded by a restart;
 // D-2: the table's own guard timer with it). The screen's words carry the
-// same text (web/src/i18n/screens/reach).
+// same text (web/src/i18n/screens/reach). Round 5c (M-c): the way off joins
+// its two commands with ";", so the table is deleted even when the guard's
+// timer file is already gone ("disable --now" of a missing unit fails).
 const (
 	reachOnCommand  = "sudo systemctl enable celikpanel-reach.service && sudo systemctl restart celikpanel-reach.service && sudo systemctl enable --now celikpanel-reach-guard.timer"
-	reachOffCommand = "sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach"
+	reachOffCommand = "sudo systemctl disable --now celikpanel-reach-guard.timer; sudo nft delete table inet celikpanel_reach"
 )
 
 const (
