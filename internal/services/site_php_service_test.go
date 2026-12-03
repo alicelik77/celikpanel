@@ -62,12 +62,13 @@ After=celikpanel-sitebind@celikphp-12.service
 Type=notify
 User=shop_example_com
 Group=shop_example_com
-RuntimeDirectory=celikphp/12
+RuntimeDirectory=celikphp/12/fpm
 RuntimeDirectoryMode=0711
 ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-add --unit=celikphp-12.service
 ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf
 ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12
 ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service
+ExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=12
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=3
@@ -159,6 +160,44 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	}
 	if strings.Contains(text, "/sandbox-helper ") || strings.Contains(text, "celikpanel-sandbox@") {
 		t.Errorf("the unit calls a helper copy or bind template an earlier release manages")
+	}
+	// R3a second fix round (N-B1): the account's runtime folder is the
+	// innermost fpm (systemd makes celikphp/12 above it root's); the step
+	// that publishes comes right after ExecStart, the one that takes the
+	// published name away after the egress line (whose failure is ignored,
+	// so both always run), and nothing else stops or starts in between.
+	for _, want := range []string{
+		"\nRuntimeDirectory=celikphp/12/fpm\nRuntimeDirectoryMode=0711\n",
+		"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service\nExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=12\nExecReload=",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Count(text, "RuntimeDirectory=") != 1 || strings.Count(text, "php-socket-unpublish") != 1 {
+		t.Errorf("one runtime folder and one unpublish line, got:\n%s", text)
+	}
+}
+
+// R3a second fix round (N-B1): the pool listens in the account's runtime
+// folder; the web server's path, the record's and every root reader's stays
+// the published one, unchanged since R3-0 (an earlier release's vhosts and
+// records name it).
+func TestThePoolListensInTheAccountsFolderAndTheWebServersPathIsUnchanged(t *testing.T) {
+	if got := PerSitePHPListenPath(12); got != "/run/celikphp/12/fpm/php.sock" {
+		t.Fatalf("listen path %q", got)
+	}
+	if got := PerSitePHPSocketPath(12); got != "/run/celikphp/12/php.sock" {
+		t.Fatalf("the web server's path moved: %q", got)
+	}
+	if got := PerSitePHPRuntimeDirectory(12); "/run/"+got+"/php.sock" != PerSitePHPListenPath(12) || got != "celikphp/12/fpm" {
+		t.Fatalf("runtime directory %q does not hold the listen path", got)
+	}
+	if id, ok := PerSitePHPSocketSiteID(PerSitePHPSocketPath(12)); !ok || id != 12 {
+		t.Fatal("the published path is not the per-site socket the readers know")
+	}
+	if _, ok := PerSitePHPSocketSiteID(PerSitePHPListenPath(12)); ok {
+		t.Fatal("the account's listen path is taken as a socket a vhost or record may name")
 	}
 }
 
@@ -269,7 +308,7 @@ error_log = syslog
 ; A reload or a stop lets the requests in flight finish for up to this long.
 process_control_timeout = 20s
 [site12]
-listen = /run/celikphp/12/php.sock
+listen = /run/celikphp/12/fpm/php.sock
 listen.acl_users = www-data
 listen.mode = 0660
 pm = ondemand
@@ -333,7 +372,7 @@ func TestThePerSitePoolSettingsAreTheSharedPoolsButForTheListedDifferences(t *te
 		"listen.owner = www-data":                      true, "listen.group = www-data": true,
 	}
 	added := map[string]bool{
-		"listen = /run/celikphp/12/php.sock": true, "listen.acl_users = www-data": true,
+		"listen = /run/celikphp/12/fpm/php.sock": true, "listen.acl_users = www-data": true,
 		"catch_workers_output = yes": true, "ping.path = /celikpanel-fpm-ping": true,
 		"php_admin_value[session.save_path] = /var/www/celikpanel/subscriptions/3/sites/7/.php/sessions": true,
 		"php_admin_value[session.gc_probability] = 1":                                                    true,

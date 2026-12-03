@@ -55,6 +55,9 @@ var perSiteFormNames = map[string]bool{
 	"emergencyLockedStateOf": true, "perSitePHPServiceFiles": true, "perSitePoolListensOnItsOwnSocket": true,
 	// R3a part 5: the seam of a version's units and the list of all of them.
 	"perSitePHPVersionUnits": true, "perSitePHPServiceUnits": true,
+	// R3a second fix round (N-B1): where the master listens, its runtime
+	// folder, and the read of an earlier build's configuration.
+	"PerSitePHPListenPath": true, "PerSitePHPRuntimeDirectory": true, "PerSitePHPConfigListensEarlier": true,
 }
 
 // placeReaders read where a site's PHP runs: the shared form's writers use
@@ -213,6 +216,9 @@ var perSiteReferences = map[string]string{
 	"internal/sandboxbind/php_socket_linux.go:Lock":                    "the unit's own root step: gives its socket folder to root after checking it (run by systemd, never by the Agent)",
 	"internal/sandboxbind/php_socket_linux.go:phpSocketLockMain":       "names the unit in the step's journal line",
 	"internal/sandboxbind/php_socket_linux.go:ProductionPHPSocketLock": "the step's runtime root (read)",
+	// R3a second fix round (N-B1): the state read's seam of an earlier
+	// build's configuration (a bounded read of the file; no write).
+	"cmd/agent/site_php_service_state.go:<package>": "the seam that reads whether a configuration still listens at the published path (read)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

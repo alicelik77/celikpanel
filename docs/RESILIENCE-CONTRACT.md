@@ -10102,12 +10102,20 @@ until the backup reports ready.
 - **Contract.** Everything `celikphp-*` and `celiktool-*` call at a start is
   in `/usr/lib/celikpanel-sandbox/sandbox-site-helper` and
   `celikpanel-sitebind@.service`, names no earlier release writes,
-  replaces or removes. The unit's root step after the start
-  (`php-socket-lock`) opens the socket folder without following links,
-  gives it to `root:root 0711` first, then accepts exactly one entry,
-  `php.sock`, a socket of the unit's account whose listener (read from the
-  kernel) is the unit's main process; anything else fails the start with a
-  fixed line; every root reader checks the same before it connects.
+  replaces or removes. The master listens in the account's runtime folder
+  `/run/celikphp/<id>/fpm` (`RuntimeDirectory=celikphp/<id>/fpm`); nginx,
+  the record and every root reader use only `/run/celikphp/<id>/php.sock`
+  in root's folder (second fix round, N-B1). The unit's root step after the
+  start (`php-socket-lock`) opens the folders without following links,
+  refuses a `<id>` folder that is not root's alone, removes a leftover
+  published name, gives `fpm` to `root:root 0711` first, then accepts
+  exactly one entry, `php.sock`, a socket of the unit's account whose
+  listener (read from the kernel) is the unit's main process, and only then
+  publishes it as a hard link read back to be the same inode; anything else
+  fails the start with a fixed line and nothing is published.
+  `ExecStopPost=+… php-socket-unpublish` removes the published name at
+  every stop; every root reader checks the published path before it
+  connects.
   `/etc/celikpanel-php` is made and kept `root:root 0711` explicitly. The
   install section names `multi-user.target` and `php<ver>-fpm.service`; a
   switch re-enables an enabled unit so its link moves. The php kind and the
@@ -10137,7 +10145,9 @@ until the backup reports ready.
   are additive: `SitePoolRequest.SubscriptionID`, `.DomainID` (an Agent
   request without them for a new-form site is refused with
   `per_site_php_identity` and its words, never taken by name),
-  `SitePHPServiceState.SocketUnsafe`, `.OwnerFiles`, the reasons
+  `SitePHPServiceState.SocketUnsafe`, `.OwnerFiles`, `.ListensEarlier`
+  (a configuration an earlier build of this branch wrote; Apply rewrites it
+  and restarts once), the reasons
   `per_site_php_kept`, `per_site_php_limits_unconfirmed`, the success
   answer's `own_service`. The pinned egress guard hash moved (pull request).
 - **Recovery.** Going back to alpha.155, what stays first: alpha.155 does not
@@ -10148,7 +10158,10 @@ until the backup reports ready.
   loaded its own mail table and guard, a running new-form site's PHP is out
   of the mail limit until its next start (its own `ExecStartPre` puts it
   back; `sudo systemctl restart celikphp-<id>` does it at once); a
-  `.celikpanel-pending` file beside a kept file is neither read nor removed.
+  `.celikpanel-pending` file beside a kept file is neither read nor removed;
+  alpha.155's PHP screens of such a site cannot read its values (its
+  `listen =` names the `fpm` folder) and say so or read none, while every
+  write they could start is refused before anything is sent, as it was.
   Coming forward again changes nothing that was kept. A refused socket step
   is a failed start: `sudo systemctl restart celikphp-<id>` after the cause
   is removed. A failed Apply leaves the state it names.
@@ -10161,8 +10174,12 @@ until the backup reports ready.
   `site_tool_close_test.go`, `site_tool_step_test.go`,
   `site_php_events_test.go`, `security_emergency_test.go`,
   `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
-  `site_php_fix_round2_test.go`). No PHP-FPM, nginx, unit or `systemd-run`
-  was started.
+  `site_php_fix_round2_test.go`). Second fix round (N-B1):
+  `internal/sitesandbox/php_publish_proof_test.go`,
+  `cmd/agent/site_php_socket_publish_test.go`,
+  `cmd/panel/site_php_socket_earlier_test.go`, and the reviewer's sequence
+  in `php_socket_linux_test.go`, shown failing on the first fix round's
+  step. No PHP-FPM, nginx, unit or `systemd-run` was started.
 - **Open.** The lab round on Debian 13 and Ubuntu 24.04 (the pull request's
   complete list, from both reviews); moving existing sites. **No P0 item is
   closed.**

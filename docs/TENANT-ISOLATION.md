@@ -159,11 +159,14 @@ second part moves them.
   `/run/php` and `/run/php-fpm` are hidden;
 - replace its own socket with a link to another pool's socket (webmail's, the database tools',
   an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
-  account: once the master listens, the unit's root step checks the folder without following
-  links (exactly one entry, `php.sock`, a socket of the site's account whose listener is the
-  service's main process) and gives it to `root:root 0711`; the site's account can then create,
-  rename or remove nothing there. Root's own readers of that socket check it the same way before
-  they connect ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10);
+  account: the master listens in the account's folder `/run/celikphp/<id>/fpm`, which nginx
+  never uses. Once the master listens, the unit's root step gives that folder to `root:root
+  0711` (the site's account can then create, rename or remove nothing there), checks it without
+  following links (exactly one entry, `php.sock`, a socket of the site's account whose listener
+  is the service's main process) and only then publishes that same socket as a hard link
+  `/run/celikphp/<id>/php.sock` in root's folder, the path nginx uses; a refused step publishes
+  nothing, and every stop removes the published name. Root's own readers check the published
+  path before they connect ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10);
 - read the properties of the server's units (a tool step's command line among them) through
   the system bus: `/run/dbus` is hidden from it and from its tool steps;
 - reach the panel's folders, `/root` or the mail spool;

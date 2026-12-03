@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -37,7 +38,13 @@ import (
 
 const (
 	// PerSitePHPSocketRoot is the runtime folder of the per-site services'
-	// sockets: the unit's RuntimeDirectory=celikphp/<id>.
+	// sockets. R3a second fix round (N-B1, 3 Dec 2026): the unit's
+	// RuntimeDirectory= is celikphp/<id>/fpm (PerSitePHPRuntimeDirectory), the
+	// one folder systemd gives the site's account; its master binds
+	// PerSitePHPListenPath there. systemd makes the folders above it root's,
+	// and the unit's root step publishes the checked socket as
+	// PerSitePHPSocketPath in root's /run/celikphp/<id>, the path the web
+	// server and the panel's record name.
 	PerSitePHPSocketRoot = "/run/celikphp"
 	// PerSitePHPUnitPrefix starts every per-site PHP unit's name.
 	PerSitePHPUnitPrefix = "celikphp-"
@@ -86,9 +93,24 @@ var (
 	perSitePHPUnitPattern   = regexp.MustCompile(`^celikphp-([1-9][0-9]{0,9})(?:\.service)?$`)
 )
 
-// PerSitePHPSocketPath is the socket of site `siteID`'s own PHP service.
+// PerSitePHPSocketPath is the socket of site `siteID`'s own PHP service as
+// the web server, the panel's record and every root reader name it: the name
+// the unit's root step publishes in root's folder (N-B1).
 func PerSitePHPSocketPath(siteID int) string {
 	return fmt.Sprintf("%s/%d/php.sock", PerSitePHPSocketRoot, siteID)
+}
+
+// PerSitePHPRuntimeDirectory is the unit's RuntimeDirectory= (relative to
+// /run): the only folder systemd gives the site's account (N-B1).
+func PerSitePHPRuntimeDirectory(siteID int) string {
+	return sitesandbox.PHPRuntimeDirectory(siteID)
+}
+
+// PerSitePHPListenPath is where the site's own master binds its socket (the
+// configuration's `listen =`), in the account's runtime folder; nothing but
+// the unit's root step reads it there (N-B1).
+func PerSitePHPListenPath(siteID int) string {
+	return fmt.Sprintf("%s/%d/%s/php.sock", PerSitePHPSocketRoot, siteID, sitesandbox.PHPListenFolder)
 }
 
 // PerSitePHPUnit is the systemd unit of site `siteID`'s own PHP service.
@@ -243,6 +265,44 @@ func readPerSitePHPConfig(siteID int) (whole, section []byte, err error) {
 // page's read does (GetPerSitePoolConfig): it must listen on the site's own
 // socket, and any identity it names must be valid.
 func perSitePoolListensOnItsOwnSocket(section []byte, siteID int) error {
-	_, err := parsePoolConfig(section, sitePoolName(siteID), PerSitePHPSocketPath(siteID), false)
+	_, err := parsePoolConfig(section, sitePoolName(siteID), perSitePoolExpectedListen(section, siteID), false)
 	return err
+}
+
+// perSitePoolExpectedListen is the `listen =` a per-site pool section must
+// name: PerSitePHPListenPath (N-B1). A section that still names the published
+// path PerSitePHPSocketPath was written by an earlier build of this release
+// (a lab server; no release wrote it): it is read as well, never an error, and
+// the state read says that the next Apply writes it again
+// (PerSitePHPConfigListensEarlier).
+func perSitePoolExpectedListen(section []byte, siteID int) string {
+	if perSitePoolListen(section) == PerSitePHPSocketPath(siteID) {
+		return PerSitePHPSocketPath(siteID)
+	}
+	return PerSitePHPListenPath(siteID)
+}
+
+// perSitePoolListen is the section's last `listen =` value ("" when none).
+func perSitePoolListen(section []byte) string {
+	listen := ""
+	for _, raw := range strings.Split(string(section), "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "[") {
+			continue
+		}
+		if key, value, ok := configPair(line); ok && key == "listen" {
+			listen = value
+		}
+	}
+	return listen
+}
+
+// PerSitePHPConfigListensEarlier says whether site siteID's own PHP
+// configuration still listens at the published path, as an earlier build of
+// this release wrote it (N-B1): its master cannot bind there (root's folder),
+// so the service does not start again until Apply writes the file anew. A
+// read; false when the file cannot be read as CelikPanel's.
+func PerSitePHPConfigListensEarlier(siteID int) bool {
+	_, section, err := readPerSitePHPConfig(siteID)
+	return err == nil && perSitePoolListen(section) == PerSitePHPSocketPath(siteID)
 }

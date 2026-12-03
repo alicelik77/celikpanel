@@ -61,13 +61,18 @@ var perSitePHPAccountUID = func(name string) int {
 	return uid
 }
 
+// perSitePHPListensEarlier says whether a site's own PHP configuration still
+// listens at the published socket path (a seam).
+var perSitePHPListensEarlier = services.PerSitePHPConfigListensEarlier
+
 // readPerSitePHPServiceStates reads every site's own PHP service: ONE
 // `systemctl show` for all of them (R3a fix round, L-M2), whose answer holds
 // one block per unit, in the order asked, separated by an empty line. R3a fix
-// round (A-B1): for a running one, its socket folder is checked as every root
-// reader checks it before it connects (root's, 0711, php.sock a socket of the
-// unit's account, no link followed); a failed check is SocketUnsafe. Nothing
-// is changed and nothing connects.
+// round (A-B1; N-B1): for a running one, its published socket is checked as
+// every root reader checks it before it connects (its folder root's and
+// writable by nobody else, php.sock a socket of the unit's account, no link
+// followed); a failed check is SocketUnsafe. Nothing is changed and nothing
+// connects.
 func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 	units, err := perSitePHPServiceUnits()
 	if err != nil {
@@ -110,6 +115,10 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 				state.SocketUnsafe = err.Error()
 			}
 		}
+		// R3a second fix round (N-B1): a configuration an earlier build of
+		// this release wrote, listening at the published path (one bounded
+		// read of the file; nothing is changed).
+		state.ListensEarlier = perSitePHPListensEarlier(id)
 		// R3a fix round (L-S2): a file kept as the owner changed it has
 		// CelikPanel's own text beside it (one Lstat each; nothing is read).
 		for _, path := range []string{services.PerSitePHPConfigPath(id), filepath.Join(perSitePHPUnitDir, unit)} {

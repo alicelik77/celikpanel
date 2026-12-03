@@ -9294,12 +9294,20 @@ bağlantıyı tutar.
 - **Sözleşme.** `celikphp-*` ve `celiktool-*` birimlerinin başlangıçta
   çağırdığı her şey `/usr/lib/celikpanel-sandbox/sandbox-site-helper` ve
   `celikpanel-sitebind@.service` içindedir; bu adları hiçbir önceki sürüm
-  yazmaz, değiştirmez, silmez. Birimin başlangıçtan sonraki root adımı
-  (`php-socket-lock`) soket klasörünü bağlantı izlemeden açar, önce
+  yazmaz, değiştirmez, silmez. Ana süreç hesabın çalışma klasöründe
+  `/run/celikphp/<kimlik>/fpm` dinler (`RuntimeDirectory=celikphp/<kimlik>/fpm`);
+  nginx, kayıt ve her root okuyucu yalnız root'un klasöründeki
+  `/run/celikphp/<kimlik>/php.sock` yolunu kullanır (ikinci düzeltme turu,
+  N-B1). Birimin başlangıçtan sonraki root adımı (`php-socket-lock`)
+  klasörleri bağlantı izlemeden açar, yalnız root'un olmayan bir `<kimlik>`
+  klasörünü reddeder, kalmış yayımlanmış adı kaldırır, önce `fpm`'i
   `root:root 0711` yapar, sonra yalnız tek bir girdiyi kabul eder: `php.sock`,
   birimin hesabına ait, dinleyeni (çekirdekten okunur) birimin ana süreci olan
-  bir soket; başka her durum başlatmayı sabit bir satırla düşürür; her root
-  okuyucu bağlanmadan önce aynı denetimi yapar. `/etc/celikpanel-php` açıkça
+  bir soket; ancak ondan sonra onu, geri okunup aynı düğüm olduğu doğrulanan
+  bir sert bağlantı olarak yayımlar; başka her durum başlatmayı sabit bir
+  satırla düşürür ve hiçbir şey yayımlanmaz. `ExecStopPost=+…
+  php-socket-unpublish` yayımlanmış adı her durdurmada kaldırır; her root
+  okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
   `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`
   ve `php<sürüm>-fpm.service` adlarını taşır; sürüm değişikliği etkin bir
   birimi yeniden etkinleştirir, böylece bağlantısı taşınır. php türü ve araç
@@ -9329,7 +9337,9 @@ bağlantıyı tutar.
   `SitePoolRequest.SubscriptionID`, `.DomainID` (yeni biçimdeki bir site için
   bunları göndermeyen Ajan isteği `per_site_php_identity` ve sözleriyle
   reddedilir, asla adla alınmaz), `SitePHPServiceState.SocketUnsafe`,
-  `.OwnerFiles`, `per_site_php_kept`, `per_site_php_limits_unconfirmed`
+  `.OwnerFiles`, `.ListensEarlier` (bu dalın daha önceki bir derlemesinin
+  yazdığı yapılandırma; Uygula onu yeniden yazar ve bir kez yeniden
+  başlatır), `per_site_php_kept`, `per_site_php_limits_unconfirmed`
   nedenleri, başarı cevabının `own_service` alanı. Sabitlenmiş giden posta
   bekçisi özeti değişti (çekme isteği).
 - **Kurtarma.** alpha.155'e dönüşte önce kalanlar: alpha.155 bu hizmetleri
@@ -9341,7 +9351,11 @@ bağlantıyı tutar.
   başlangıcına kadar posta sınırının dışındadır (kendi `ExecStartPre` adımı
   onu geri koyar; `sudo systemctl restart celikphp-<kimlik>` bunu hemen
   yapar); korunan bir dosyanın yanındaki `.celikpanel-pending` ne okunur ne
-  silinir. Yeniden bu sürüme gelmek korunan hiçbir şeyi değiştirmez.
+  silinir; alpha.155'in böyle bir sitenin PHP ekranları değerlerini okuyamaz
+  (`listen =` değeri `fpm` klasörünü adlandırır) ve bunu söyler ya da hiçbirini
+  okumaz; başlatabilecekleri her yazma ise, daha önce olduğu gibi, hiçbir şey
+  gönderilmeden reddedilir. Yeniden bu sürüme gelmek korunan hiçbir şeyi
+  değiştirmez.
   Reddedilen soket adımı başarısız bir başlatmadır: neden giderildikten sonra
   `sudo systemctl restart celikphp-<kimlik>`. Başarısız bir Uygula adlandırdığı
   durumu bırakır.
@@ -9355,8 +9369,12 @@ bağlantıyı tutar.
   `site_tool_close_test.go`, `site_tool_step_test.go`,
   `site_php_events_test.go`, `security_emergency_test.go`,
   `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
-  `site_php_fix_round2_test.go`). Hiçbir PHP-FPM, nginx, birim ya da
-  `systemd-run` başlatılmadı.
+  `site_php_fix_round2_test.go`). İkinci düzeltme turu (N-B1):
+  `internal/sitesandbox/php_publish_proof_test.go`,
+  `cmd/agent/site_php_socket_publish_test.go`,
+  `cmd/panel/site_php_socket_earlier_test.go` ve `php_socket_linux_test.go`
+  içindeki, ilk düzeltme turunun adımında düştüğü gösterilen incelemecinin
+  dizisi. Hiçbir PHP-FPM, nginx, birim ya da `systemd-run` başlatılmadı.
 - **Açık.** Debian 13 ve Ubuntu 24.04 laboratuvar turu (çekme isteğindeki, iki
   incelemeden alınmış tam liste); var olan sitelerin taşınması. **Hiçbir P0
   maddesi kapanmaz.**

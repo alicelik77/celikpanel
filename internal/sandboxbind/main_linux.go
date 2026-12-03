@@ -145,7 +145,7 @@ func CheckAppFolder(appDir string, uid uint32) error {
 	return Check(plan)
 }
 
-const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | php-socket-lock --site=<site number> | ftp-bind|ftp-unbind --login=<login> ..."
+const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | php-socket-lock|php-socket-unpublish --site=<site number> | ftp-bind|ftp-unbind --login=<login> ..."
 
 // Main is the helper's command line:
 //
@@ -178,6 +178,16 @@ func Main(args []string, stderr io.Writer) int {
 			return 2
 		}
 		return phpSocketLockMain(*site, stderr)
+	case "php-socket-unpublish":
+		// The same unit's ExecStopPost=+ (R3a second fix round, N-B1).
+		fs := flag.NewFlagSet("sandbox-helper php-socket-unpublish", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		site := fs.String("site", "", "the site's number")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		return phpSocketUnpublishMain(*site, stderr)
 	case "bind", "unbind", "egress-add", "egress-remove":
 	default:
 		fmt.Fprintln(stderr, usage)

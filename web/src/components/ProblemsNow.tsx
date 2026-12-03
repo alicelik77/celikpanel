@@ -106,6 +106,7 @@ export type ProblemKind =
     | 'dbtools_firewall'
     | 'site_php_stopped'
     | 'site_php_socket_unsafe'
+    | 'site_php_socket_earlier'
     | 'site_php_owner_file';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
@@ -188,6 +189,8 @@ const KINDS: readonly ProblemKind[] = [
     'site_php_stopped',
     // R3a fix round: such a service's socket folder is not as it made it.
     'site_php_socket_unsafe',
+    // R3a second fix round: its configuration from an earlier test build.
+    'site_php_socket_earlier',
     // R3a fix round: such a service runs from a file the owner changed (its
     // words: the screen part sitePHPChange).
     'site_php_owner_file',

@@ -234,6 +234,9 @@ var problemKindOrder = map[string]int{
 	// R3a fix round (L-S2): such a service runs from a file the owner
 	// changed, kept; its limits there are the owner's.
 	"site_php_owner_file": 69,
+	// R3a second fix round (N-B1): such a service's configuration listens
+	// where an earlier build put the socket; Apply writes it anew.
+	"site_php_socket_earlier": 69,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

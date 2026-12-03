@@ -158,7 +158,7 @@ func TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(config), services.ManagedHeaderPrefixINI) || !strings.Contains(string(config), "\n[site12]\nlisten = /run/celikphp/12/php.sock\n") {
+	if !strings.HasPrefix(string(config), services.ManagedHeaderPrefixINI) || !strings.Contains(string(config), "\n[site12]\nlisten = /run/celikphp/12/fpm/php.sock\n") {
 		t.Fatalf("configuration:\n%s", config)
 	}
 	for path, mode := range map[string]os.FileMode{h.unitFile(): 0o644, h.configFile(): 0o640} {

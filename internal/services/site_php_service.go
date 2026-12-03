@@ -24,7 +24,8 @@ import (
 // shared form's pool text with exactly the differences the design lists
 // (sitePoolChoose gives both forms the same values, own settings and uploads
 // line): no user or group (the master is not root), the site's own socket
-// with an ACL for the web server's account instead of an owner, sessions in
+// with an ACL for the web server's account instead of an owner (N-B1: bound
+// in the account's runtime folder, published by root), sessions in
 // the site home, the workers' output in the journal and the FPM ping for the
 // Agent's probe. New sites start with pm = ondemand.
 //
@@ -156,7 +157,10 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	}
 	b.WriteString("\n[Service]\nType=notify\n")
 	fmt.Fprintf(&b, "User=%s\nGroup=%s\n", s.User, s.Group)
-	fmt.Fprintf(&b, "RuntimeDirectory=%s/%d\n", strings.TrimPrefix(PerSitePHPSocketRoot, "/run/"), s.SiteID)
+	// R3a second fix round (N-B1): the account's runtime folder is
+	// celikphp/<id>/fpm; systemd makes celikphp/<id> above it root's, where
+	// the root step below publishes the checked socket for the web server.
+	fmt.Fprintf(&b, "RuntimeDirectory=%s\n", PerSitePHPRuntimeDirectory(s.SiteID))
 	b.WriteString("RuntimeDirectoryMode=0711\n")
 	for _, line := range pre {
 		b.WriteString(line + "\n")
@@ -165,11 +169,15 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	// R3a fix round (A-B1): once the master is ready, root takes the socket
 	// folder from the account and checks, following no link, that the
 	// master's own socket is the one entry in it; anything else fails the
-	// start (internal/sandboxbind/php_socket_linux.go).
+	// start (internal/sandboxbind/php_socket_linux.go). Second fix round
+	// (N-B1): only then is it published, by a hard link in root's folder.
 	fmt.Fprintf(&b, "ExecStartPost=+%s %s\n", sitesandbox.SiteHelperPath, strings.Join(sitesandbox.PHPSocketLockArgs(s.SiteID), " "))
 	for _, line := range post {
 		b.WriteString(line + "\n")
 	}
+	// N-B1: a stop, a restart and a refused start take the published name
+	// away (after the egress line, whose failure is ignored, so both run).
+	fmt.Fprintf(&b, "ExecStopPost=+%s %s\n", sitesandbox.SiteHelperPath, strings.Join(sitesandbox.PHPSocketUnpublishArgs(s.SiteID), " "))
 	b.WriteString("ExecReload=/bin/kill -USR2 $MAINPID\n")
 	b.WriteString("Restart=on-failure\nRestartSec=3\n")
 	// A stop is graceful: the master finishes, its workers end their request.
@@ -217,7 +225,7 @@ func perSitePHPConfigBody(siteID int, webAccount, sessionDir string, choice site
 		"error_log = syslog\n" +
 		"; A reload or a stop lets the requests in flight finish for up to this long.\n" +
 		"process_control_timeout = " + PerSitePHPProcessControlTimeout + "\n" +
-		perSitePoolText(sitePoolName(siteID), PerSitePHPSocketPath(siteID), webAccount, sessionDir, choice.values) +
+		perSitePoolText(sitePoolName(siteID), PerSitePHPListenPath(siteID), webAccount, sessionDir, choice.values) +
 		choice.block
 	if choice.uploadsOff {
 		body += poolUploadsOffComment + poolUploadsOffLine + "\n"

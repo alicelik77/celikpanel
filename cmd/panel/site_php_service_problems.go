@@ -190,7 +190,7 @@ func sitePHPUnderEmergencyLock(ctx context.Context, q sqlQueryer, domainID int) 
 func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
 	for _, state := range states {
-		if state.Stopped() || state.SocketUnsafe != "" || len(state.OwnerFiles) > 0 {
+		if state.Stopped() || state.SocketUnsafe != "" || len(state.OwnerFiles) > 0 || state.ListensEarlier {
 			stopped = append(stopped, state)
 		}
 	}
@@ -235,6 +235,18 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 				Key: "site_php_owner:" + strconv.Itoa(state.SiteID), Kind: "site_php_owner_file", Severity: "warning", Actor: "administrator",
 				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),
 				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=config"},
+			})
+		}
+		if state.ListensEarlier {
+			// R3a second fix round (N-B1): its configuration still listens
+			// where an earlier build of this release put the socket (a lab
+			// server). Who acts: the administrator; the press: Apply beside
+			// the site's PHP version, which writes the files anew and starts
+			// the service from them (a running one is restarted once).
+			problems = append(problems, monitoringProblem{
+				Key: "site_php_earlier:" + strconv.Itoa(state.SiteID), Kind: "site_php_socket_earlier", Severity: "warning", Actor: "administrator",
+				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),
+				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=php"},
 			})
 		}
 		if !state.Stopped() && state.SocketUnsafe == "" {

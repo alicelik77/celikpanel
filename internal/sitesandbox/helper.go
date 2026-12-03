@@ -178,6 +178,25 @@ func PHPSocketLockArgs(siteID int) []string {
 	return []string{"php-socket-lock", "--site=" + strconv.Itoa(siteID)}
 }
 
+// PHPSocketUnpublishArgs are the helper's arguments in a site's own PHP
+// service's ExecStopPost=+ (R3a second fix round, N-B1): the site's number
+// and nothing else.
+func PHPSocketUnpublishArgs(siteID int) []string {
+	return []string{"php-socket-unpublish", "--site=" + strconv.Itoa(siteID)}
+}
+
+// PHPListenFolder is the folder, under a site's root-owned socket folder,
+// that systemd makes for the site's own PHP service and gives its account
+// (N-B1): the master binds its socket there; root publishes it one level up.
+const PHPListenFolder = "fpm"
+
+// PHPRuntimeDirectory is a site's own PHP service's RuntimeDirectory=
+// (relative to /run): celikphp/<id>/fpm. systemd gives the account only this
+// innermost folder; the ones above it are root's.
+func PHPRuntimeDirectory(siteID int) string {
+	return "celikphp/" + strconv.Itoa(siteID) + "/" + PHPListenFolder
+}
+
 // HelperCommand is the command text systemd shows for a call of HelperPath
 // (`systemctl show`'s "argv[]=" part).
 func HelperCommand(args []string) string {

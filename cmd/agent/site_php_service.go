@@ -156,8 +156,9 @@ var (
 	}
 	// perSitePHPSettle bounds the wait for a started service to answer.
 	perSitePHPSettle = 15 * time.Second
-	// perSitePHPRuntimeRoot holds the services' runtime folders (systemd's
-	// RuntimeDirectory=celikphp/<id>; a test seam).
+	// perSitePHPRuntimeRoot holds the services' socket folders (root's
+	// <id>/php.sock above systemd's RuntimeDirectory=celikphp/<id>/fpm; a
+	// test seam).
 	perSitePHPRuntimeRoot = services.PerSitePHPSocketRoot
 )
 
@@ -299,6 +300,11 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	unit := services.PerSitePHPUnit(req.SiteID)
 	ranBefore := nodeSiteActive(unit) == "active"
 	enabledBefore := perSitePHPUnitFileState(unit) == "enabled"
+	// R3a second fix round (N-B1): a configuration an earlier build of this
+	// release wrote listens at the published path. The new runtime folder is
+	// made only when the service starts, so a reload cannot take the new
+	// file: a running service is restarted once instead.
+	earlierSocket := ranBefore && perSitePHPListensEarlier(req.SiteID)
 
 	written := perSitePHPWritten{wasActive: ranBefore}
 	fail := func(code, detail string) error {
@@ -379,7 +385,11 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// L-M5: a running service whose configuration this call changed
 		// takes it by a graceful reload; nothing changed, nothing reloads.
 		written.reloaded = true
-		if err := reloadPerSitePHPService(req.SiteID); err != nil {
+		if earlierSocket {
+			if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
+				return outcome, fail(PerSitePHPNotStarted, "systemctl restart "+unit+": "+strings.TrimSpace(string(out)))
+			}
+		} else if err := reloadPerSitePHPService(req.SiteID); err != nil {
 			return outcome, fail(PerSitePHPNotStarted, err.Error())
 		}
 	}
@@ -527,9 +537,10 @@ func refuseCreateSitePHPService(reply *transport.CreateSiteResponse, domain, sta
 }
 
 // perSitePHPAnswers waits up to perSitePHPSettle for the FPM ping through the
-// site's socket. R3a fix round (A-B1): before every connection, the socket
-// folder is checked without following a link (root's, 0711; php.sock a
-// socket of the site's account uid); a failed check is its own cause
+// site's socket. R3a fix round (A-B1; N-B1: the published path): before
+// every connection, the socket's folder is checked without following a link
+// (root's, writable by nobody else; php.sock a socket of the site's account
+// uid); a failed check is its own cause
 // (PerSitePHPSocketUnsafe), never "not answering", and nothing connects.
 func perSitePHPAnswers(siteID, uid int) error {
 	deadline := time.Now().Add(perSitePHPSettle)

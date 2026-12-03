@@ -180,6 +180,12 @@ type SitePHPServiceState struct {
 	// pending): the service runs from the owner's file, and the site's limits
 	// in it are the owner's.
 	OwnerFiles []string `json:",omitempty"`
+	// ListensEarlier (R3a second fix round, N-B1; additive: an Agent without
+	// it sends false) says that the service's configuration still listens at
+	// the published socket path, as an earlier build of this release wrote
+	// it (a lab server): the service does not start again from it until Apply
+	// writes it anew.
+	ListensEarlier bool `json:",omitempty"`
 }
 
 // SitePHPServicesResponse lists every site's own PHP service on the server

@@ -142,11 +142,15 @@ kadar ortak havuzu korur.
   ve `/run/php-fpm` gizlidir;
 - kendi soketinin yerine başka bir havuzun (web postasının, veritabanı araçlarının, önceki
   biçimdeki bir sitenin) soketine bağlantı koyup yolu izleyen nginx'e sitenin dosyasını başka bir
-  hesapla çalıştırtmak: ana süreç dinlemeye başlayınca birimin root adımı klasörü bağlantı
-  izlemeden denetler (tam bir girdi, `php.sock`, dinleyeni hizmetin ana süreci olan, sitenin
-  hesabına ait bir soket) ve onu `root:root 0711` yapar; sitenin hesabı artık orada hiçbir şey
-  oluşturamaz, adlandıramaz, silemez. Root'un o soketi okuyan kendi okuyucuları bağlanmadan önce
-  aynı denetimi yapar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10);
+  hesapla çalıştırtmak: ana süreç hesabın `/run/celikphp/<kimlik>/fpm` klasöründe dinler; nginx
+  o klasörü hiç kullanmaz. Ana süreç dinlemeye başlayınca birimin root adımı o klasörü `root:root
+  0711` yapar (sitenin hesabı artık orada hiçbir şey oluşturamaz, adlandıramaz, silemez), onu
+  bağlantı izlemeden denetler (tam bir girdi, `php.sock`, dinleyeni hizmetin ana süreci olan,
+  sitenin hesabına ait bir soket) ve ancak ondan sonra aynı soketi root'un klasöründe, nginx'in
+  kullandığı yol olan `/run/celikphp/<kimlik>/php.sock` sert bağlantısı olarak yayımlar;
+  reddedilen adım hiçbir şey yayımlamaz, her durdurma yayımlanmış adı kaldırır. Root'un kendi
+  okuyucuları bağlanmadan önce yayımlanmış yolu denetler ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+  §10);
 - sistem veri yolu üzerinden sunucunun birimlerinin özelliklerini (bir araç adımının komut satırı
   dahil) okumak: `/run/dbus` ondan ve araç adımlarından gizlidir;
 - panelin klasörlerine, `/root`'a ya da posta kuyruğuna ulaşmak;

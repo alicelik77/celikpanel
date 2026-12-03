@@ -18,35 +18,54 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
-// The socket folder of a site's own PHP service (R3a fix round, A-B1,
-// 3 Dec 2026). systemd makes /run/celikphp/<id> for the service
-// (RuntimeDirectory=) and gives it to the unit's account, whose FPM master
-// binds php.sock in it. Left the account's, the site's own PHP code could
-// replace php.sock with a link to another pool's socket: the web server and
-// the Agent connect by the fixed path and follow links. So, right after the
-// master signals that it is ready, the unit's root step
+// The socket of a site's own PHP service (R3a fix round, A-B1; second fix
+// round, N-B1, 3 Dec 2026). systemd makes the service's runtime folder
+// /run/celikphp/<id>/fpm (RuntimeDirectory=celikphp/<id>/fpm) and gives that
+// innermost folder alone to the unit's account; the folders above it it makes
+// root's (0755). The FPM master binds fpm/php.sock. Until the root step below
+// runs, the site's own PHP code can rename that entry and put a link to
+// another pool's socket in its place, so nothing outside the step ever uses
+// it: the web server, the panel's record and every root reader name
+// /run/celikphp/<id>/php.sock, a name in root's folder that only the step
+// makes. Right after the master signals that it is ready, the unit's root step
 //
 //	ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=<id>
 //
-// gives the folder to root, and only then looks inside it, without following
-// a link at any point (descriptors and *at calls): exactly one entry,
-// php.sock, a socket (not a link) owned by the unit's account; root connects
-// to it and reads from the kernel who listens there (SO_PEERCRED): it must be
-// the service's main process, as the unit's account. It sends nothing.
-// Anything else fails the step with one fixed reason line, so the start
-// fails; nothing in the folder is followed or removed by root. The folder is
-// given to root FIRST, so that nothing in it can change between the check and
-// the lock: after that the account cannot create, rename or remove an entry
-// there. Its master keeps the socket it already listens on (a reload passes it
-// to the re-executed master; nothing is written in the folder), and a stop
-// lets systemd remove the folder, which it makes anew, the account's, at the
-// next start.
+// works by descriptors and *at calls, never following a link:
+//  1. /run/celikphp/<id> must be root's and writable by nobody else (systemd
+//     makes it so; whatever made it, anything else is refused, and nothing in
+//     it is touched);
+//  2. a published php.sock left there (only root can have put it there) is
+//     removed first, whatever it is, so a refused start leaves no path for
+//     the web server at all;
+//  3. fpm (the account's, or already root's 0711) is given to root FIRST,
+//     0711, so that nothing in it can change between the check and the
+//     publication;
+//  4. it must hold exactly one entry, php.sock, a socket (not a link) owned by
+//     the unit's account; root connects to it through the locked folder's
+//     descriptor and reads from the kernel who listens there (SO_PEERCRED):
+//     the service's main process, as the unit's account; nothing is sent;
+//  5. only then is that entry published: a hard link of the same socket as
+//     /run/celikphp/<id>/php.sock (linkat, no link followed), and the name is
+//     read back (fstatat) to be the same device and inode.
 //
-// Sitenin kendi PHP hizmetinin soket klasörü: ana süreç hazır olunca klasör
-// root'a verilir, sonra bağlantı izlenmeden içi denetlenir.
+// Anything else fails the step with one fixed reason line, so the start fails
+// and nothing is published. The unit's
+//
+//	ExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=<id>
+//
+// removes the published name at every stop, restart and refused start (the
+// web server then gets "no such file", never another socket); systemd removes
+// fpm itself. A reload passes the master's listening socket to the
+// re-executed master: nothing is bound again and the published name stays the
+// same socket.
+//
+// Sitenin kendi PHP hizmetinin soketi: ana süreç hesabın klasöründe dinler;
+// root klasörü kilitleyip denetledikten sonra soketi kendi klasöründe yayımlar.
+// Web sunucusu yalnız yayımlanan adı kullanır.
 
-// PHPSocketName is the one entry of a site's socket folder (the name in
-// services.PerSitePHPSocketPath).
+// PHPSocketName is the socket's name in the account's runtime folder and the
+// published name in root's folder (services.PerSitePHPSocketPath).
 const PHPSocketName = "php.sock"
 
 // PHPSocketLock is the step with everything it reads on the host.
@@ -105,9 +124,28 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	if st.Uid != l.RootUID || st.Mode&0o022 != 0 {
 		return socketRefused("%s does not belong to root alone", l.Root)
 	}
+	// 1. The site's folder: root's, writable by nobody else (N-B1).
 	dir := strconv.Itoa(siteID)
-	folder := l.Root + "/" + dir
-	fd, err := unix.Openat(rootFD, dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	site := l.Root + "/" + dir
+	siteFD, err := unix.Openat(rootFD, dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return socketRefused("%s is not a folder (a link or missing: %v)", site, err)
+	}
+	defer unix.Close(siteFD)
+	if err := unix.Fstat(siteFD, &st); err != nil {
+		return err
+	}
+	if st.Uid != l.RootUID || st.Mode&0o022 != 0 {
+		return socketRefused("%s does not belong to root alone", site)
+	}
+	// 2. Nothing stays published while this start is checked.
+	if _, err := removePublishedPHPSocket(siteFD, site); err != nil {
+		return err
+	}
+	// 3. The account's runtime folder, locked first: from here on the
+	// account cannot change an entry.
+	folder := site + "/" + sitesandbox.PHPListenFolder
+	fd, err := unix.Openat(siteFD, sitesandbox.PHPListenFolder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return socketRefused("%s is not a folder (a link or missing: %v)", folder, err)
 	}
@@ -118,13 +156,13 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	if st.Uid != uid && !(st.Uid == l.RootUID && st.Mode&0o7777 == phpSocketFolderMode) {
 		return socketRefused("%s belongs neither to the service's account nor to root", folder)
 	}
-	// The lock first: from here on the account cannot change an entry.
 	if err := unix.Fchown(fd, int(l.RootUID), int(l.RootGID)); err != nil {
 		return fmt.Errorf("give %s to root: %v", folder, err)
 	}
 	if err := unix.Fchmod(fd, phpSocketFolderMode); err != nil {
 		return fmt.Errorf("set the mode of %s: %v", folder, err)
 	}
+	// 4. Exactly the master's own socket.
 	names, err := readDirNames(fd)
 	if err != nil {
 		return fmt.Errorf("list %s: %v", folder, err)
@@ -132,13 +170,14 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	if len(names) != 1 || names[0] != PHPSocketName {
 		return socketRefused("%s holds %d entries, not only %s", folder, len(names), PHPSocketName)
 	}
-	if err := unix.Fstatat(fd, PHPSocketName, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	var verified unix.Stat_t
+	if err := unix.Fstatat(fd, PHPSocketName, &verified, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFSOCK {
+	if verified.Mode&unix.S_IFMT != unix.S_IFSOCK {
 		return socketRefused("%s/%s is not a socket", folder, PHPSocketName)
 	}
-	if st.Uid != uid {
+	if verified.Uid != uid {
 		return socketRefused("%s/%s does not belong to the service's account", folder, PHPSocketName)
 	}
 	pid, peerUID, err := listenerOf("/proc/self/fd/" + strconv.Itoa(fd) + "/" + PHPSocketName)
@@ -148,7 +187,76 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	if pid != mainPID || peerUID != uid {
 		return socketRefused("%s/%s is not the socket of the service's main process", folder, PHPSocketName)
 	}
+	// 5. Published: the same socket, by a hard link in root's folder.
+	if err := unix.Linkat(fd, PHPSocketName, siteFD, PHPSocketName, 0); err != nil {
+		return fmt.Errorf("publish %s/%s: %v", site, PHPSocketName, err)
+	}
+	var published unix.Stat_t
+	if err := unix.Fstatat(siteFD, PHPSocketName, &published, unix.AT_SYMLINK_NOFOLLOW); err != nil || published.Dev != verified.Dev || published.Ino != verified.Ino {
+		_, _ = removePublishedPHPSocket(siteFD, site)
+		return socketRefused("%s/%s is not the checked socket after its publication", site, PHPSocketName)
+	}
 	return nil
+}
+
+// removePublishedPHPSocket removes the published name in a site's root-owned
+// folder (by its descriptor; a link is removed, never followed), whatever it
+// is; absent is fine. It says whether there was one.
+func removePublishedPHPSocket(siteFD int, site string) (bool, error) {
+	err := unix.Unlinkat(siteFD, PHPSocketName, 0)
+	if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
+		// A folder of that name: only an empty one is removed.
+		err = unix.Unlinkat(siteFD, PHPSocketName, unix.AT_REMOVEDIR)
+	}
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, unix.ENOENT):
+		return false, nil
+	}
+	return false, fmt.Errorf("remove %s/%s: %v", site, PHPSocketName, err)
+}
+
+// Unpublish is the unit's ExecStopPost=+ step for site siteID: it removes the
+// published name from the site's root-owned folder. A folder that is missing,
+// a link or not root's alone is left as it is (nothing in it was published by
+// this step). It says what it did.
+func (l PHPSocketLock) Unpublish(siteID int) (string, error) {
+	if siteID < 1 {
+		return "", errors.New("a positive site number is required")
+	}
+	site := l.Root + "/" + strconv.Itoa(siteID)
+	rootFD, err := unix.Open(l.Root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return l.Root + " is not there; nothing was published", nil
+	}
+	if err != nil {
+		return l.Root + " is not a folder; it was left as it is", nil
+	}
+	defer unix.Close(rootFD)
+	siteFD, err := unix.Openat(rootFD, strconv.Itoa(siteID), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return site + " is not there; nothing was published", nil
+	}
+	if err != nil {
+		return site + " is not a folder; it was left as it is", nil
+	}
+	defer unix.Close(siteFD)
+	var st unix.Stat_t
+	if err := unix.Fstat(siteFD, &st); err != nil {
+		return "", err
+	}
+	if st.Uid != l.RootUID || st.Mode&0o022 != 0 {
+		return site + " does not belong to root alone; nothing in it was removed", nil
+	}
+	removed, err := removePublishedPHPSocket(siteFD, site)
+	switch {
+	case err != nil:
+		return "", err
+	case removed:
+		return site + "/" + PHPSocketName + " was removed; the web server reaches no PHP of this site until the service has started and been checked again", nil
+	}
+	return site + "/" + PHPSocketName + " was not there", nil
 }
 
 // readDirNames lists a folder by its descriptor (a duplicate: the caller's
@@ -189,10 +297,13 @@ func listenerOf(path string) (int, uint32, error) {
 }
 
 // CheckPHPSocket is every root reader's check before it connects to a site's
-// own PHP socket (the Agent's ping, its state read): without following a
-// link, the folder root/<id> is root's with mode 0711 and its php.sock is a
-// socket (not a link) of the site's account uid. A failed check is its own
-// cause, never "not answering".
+// own PHP socket (the Agent's ping, its state read), on the PUBLISHED path
+// (N-B1): without following a link, the folder root/<id> is root's and
+// writable by nobody else, and its php.sock is a socket (not a link) of the
+// site's account uid. Only root can change an entry of that folder, so the
+// path stays what was checked until root's own step changes it. A failed
+// check is its own cause, never "not answering"; a socket not published yet
+// (a start in progress, a refused step) is "missing".
 func CheckPHPSocket(root string, siteID int, uid uint32) error {
 	return checkPHPSocket(root, siteID, uid, 0)
 }
@@ -206,11 +317,11 @@ func checkPHPSocket(root string, siteID int, uid, rootUID uint32) error {
 	if err := unix.Lstat(folder, &st); err != nil {
 		return socketRefused("%s is missing (%v)", folder, err)
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != rootUID || st.Mode&0o7777 != phpSocketFolderMode {
-		return socketRefused("%s is not root's folder with mode 0711", folder)
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != rootUID || st.Mode&0o022 != 0 {
+		return socketRefused("%s is not root's folder, writable by nobody else", folder)
 	}
 	if err := unix.Lstat(folder+"/"+PHPSocketName, &st); err != nil {
-		return socketRefused("%s/%s is missing (%v)", folder, PHPSocketName, err)
+		return socketRefused("%s/%s is not published (%v)", folder, PHPSocketName, err)
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFSOCK || st.Uid != uid {
 		return socketRefused("%s/%s is not a socket of the site's account", folder, PHPSocketName)
@@ -261,11 +372,33 @@ func phpSocketLockMain(site string, stderr io.Writer) int {
 	}
 	unit := strings.TrimSuffix(services.PerSitePHPUnit(id), ".service")
 	if r, ok := AsPHPSocketRefusal(err); ok {
-		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket folder is not as the service made it: %s. Nothing in it was followed or removed.\n", unit, r.Reason)
+		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket folder is not as the service made it: %s. Nothing in it was followed, and its socket was not published.\n", unit, r.Reason)
 	} else {
-		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket folder could not be checked: %v.\n", unit, err)
+		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was stopped because its socket could not be checked or published: %v. Its socket was not published.\n", unit, err)
 	}
-	fmt.Fprintln(stderr, "celikpanel-sandbox: the server's administrator starts it again with: systemctl restart "+unit+" (systemd makes the folder anew). If this line comes back, the site's own files put something there: look at them before the next start.")
-	fmt.Fprintln(stderr, "celikpanel-sandbox: "+unit+" soket klasörü hizmetin kurduğu gibi olmadığı için durduruldu; içindeki hiçbir şey izlenmedi ya da silinmedi. Sunucu yöneticisi onu systemctl restart "+unit+" ile yeniden başlatır (systemd klasörü yeniden kurar). Bu satır yeniden gelirse oraya bir şey koyan sitenin kendi dosyalarıdır: bir sonraki başlatmadan önce onlara bakın.")
+	fmt.Fprintln(stderr, "celikpanel-sandbox: until it starts, the web server answers this site's PHP pages with an error and reaches no other site's PHP. The server's administrator starts it again with: systemctl restart "+unit+" (safe: systemd makes its folder anew and the socket is checked again before it is published), or presses Apply beside the site's PHP version in the panel. If this line comes back, the site's own files put something there: look at them before the next start.")
+	fmt.Fprintln(stderr, "celikpanel-sandbox: "+unit+" soket klasörü hizmetin kurduğu gibi olmadığı için durduruldu; içindeki hiçbir şey izlenmedi ve soketi yayımlanmadı. Başlayana kadar web sunucusu bu sitenin PHP sayfalarına hata verir ve başka hiçbir sitenin PHP'sine ulaşmaz. Sunucu yöneticisi onu systemctl restart "+unit+" ile yeniden başlatır (güvenlidir: systemd klasörü yeniden kurar ve soket yayımlanmadan önce yeniden denetlenir) ya da panelde sitenin PHP sürümünün yanındaki Uygula'ya basar. Bu satır yeniden gelirse oraya bir şey koyan sitenin kendi dosyalarıdır: bir sonraki başlatmadan önce onlara bakın.")
 	return 1
+}
+
+// phpSocketUnpublishMain is "php-socket-unpublish --site=<id>" (the unit's
+// ExecStopPost=+): it says what it did and always exits 0 for a valid site
+// number (a stop is never held by it).
+func phpSocketUnpublishMain(site string, stderr io.Writer) int {
+	id, err := strconv.Atoi(site)
+	if err != nil || id < 1 || strconv.Itoa(id) != site {
+		fmt.Fprintln(stderr, "usage: sandbox-site-helper php-socket-unpublish --site=<site number>")
+		return 2
+	}
+	if unix.Geteuid() != 0 {
+		fmt.Fprintln(stderr, "celikpanel-sandbox: the helper runs as root; nothing was removed")
+		return 0
+	}
+	said, err := ProductionPHPSocketLock().Unpublish(id)
+	if err != nil {
+		fmt.Fprintf(stderr, "celikpanel-sandbox: the published PHP socket of site %d could not be removed: %v. The next start of the service removes it before anything is published.\n", id, err)
+		return 0
+	}
+	fmt.Fprintln(stderr, "celikpanel-sandbox: "+said+".")
+	return 0
 }

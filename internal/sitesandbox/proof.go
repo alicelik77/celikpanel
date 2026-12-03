@@ -46,6 +46,9 @@ func refuse(code, format string, args ...any) ProofResult {
 type Expectation struct {
 	Value    string
 	Contains bool
+	// Also are further texts the value must include (with Contains; R3a
+	// second fix round: a property two of the unit's lines fill).
+	Also []string
 }
 
 // ShowProperties are the properties Prove reads (systemctl show -p ...).
@@ -57,7 +60,7 @@ func ShowProperties() []string {
 		"PrivateIPC", "PrivatePIDs", "RestrictSUIDSGID", "RestrictRealtime", "LockPersonality",
 		"RemoveIPC", "MemoryDenyWriteExecute", "CapabilityBoundingSet", "AmbientCapabilities",
 		"UMask", "MemoryMax", "MemorySwapMax", "TasksMax", "IPAddressDeny", "SocketBindDeny",
-		"ExecStartPre", "ExecStopPost", "LogRateLimitBurst",
+		"ExecStartPre", "ExecStartPost", "ExecStopPost", "RuntimeDirectory", "LogRateLimitBurst",
 		"BindPaths", "BindReadOnlyPaths", "EnvironmentFiles", "Requires", "After",
 	}
 }
@@ -129,8 +132,18 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	}
 	if p.Kind == KindPHP {
 		// R3a fix round (A-B1): the step that gives the socket folder to root
-		// once the service's own master listens in it.
+		// once the service's own master listens in it. Second fix round
+		// (N-B1): the account's runtime folder below root's, and the step that
+		// takes the published socket away at every stop.
 		e["ExecStartPost"] = Expectation{Value: "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketLockArgs(p.SiteID), " "), Contains: true}
+		e["RuntimeDirectory"] = Expectation{Value: PHPRuntimeDirectory(p.SiteID)}
+		unpublish := "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketUnpublishArgs(p.SiteID), " ")
+		if stop, ok := e["ExecStopPost"]; ok {
+			stop.Also = append(stop.Also, unpublish)
+			e["ExecStopPost"] = stop
+		} else {
+			e["ExecStopPost"] = Expectation{Value: unpublish, Contains: true}
+		}
 	}
 	e["BindPaths"] = Expectation{Value: BindSource(p.Unit) + ":" + p.AppDir, Contains: true}
 	if p.RuntimeDir != "" {
@@ -236,8 +249,10 @@ func Prove(in ProofInput) ProofResult {
 			return refuse(ProofProperty, "%s: systemd did not show %s", in.Unit, name)
 		}
 		if want.Contains {
-			if !strings.Contains(got, want.Value) {
-				return refuse(ProofProperty, "%s: %s does not include %s", in.Unit, name, want.Value)
+			for _, part := range append([]string{want.Value}, want.Also...) {
+				if !strings.Contains(got, part) {
+					return refuse(ProofProperty, "%s: %s does not include %s", in.Unit, name, part)
+				}
 			}
 			continue
 		}
