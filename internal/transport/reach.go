@@ -96,6 +96,10 @@ type ReachRefusedStart struct {
 	// Stopped: the program was to stay stopped; its unit was written anyway
 	// and the entry is still missing (review L-S5).
 	Stopped bool `json:"stopped,omitempty"`
+	// Records (third fix round, N-M3): the note of the sync's one-port rule
+	// (two records named the port; second boundary review M-4), not of a
+	// start: it leaves when the rule gives the site its ports again.
+	Records bool `json:"records,omitempty"`
 }
 
 // Why a program's entry could not be written.
@@ -170,8 +174,11 @@ type ReachState struct {
 	// KeptSetsMissing (review A-S1): the owner's version of CelikPanel's file
 	// lacks the sets CelikPanel keeps current; nft's first line.
 	KeptSetsMissing string `json:"kept_sets_missing,omitempty"`
-	// LastRefused: the last program start refused for its entry (L-S7).
+	// LastRefused: the last program start refused for its entry (L-S7); the
+	// latest of Refused.
 	LastRefused *ReachRefusedStart `json:"last_refused,omitempty"`
+	// Refused (third fix round, N-M3): one note per site account.
+	Refused []ReachRefusedStart `json:"refused,omitempty"`
 	// LoadError is nft's first line when it refused CelikPanel's file.
 	LoadError string `json:"load_error,omitempty"`
 	// FileKept: the server's owner changed CelikPanel's file; it is kept and

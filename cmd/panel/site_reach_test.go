@@ -183,6 +183,16 @@ func TestReachProblems(t *testing.T) {
 	if reachProblems(nil, false, nil) != nil {
 		t.Fatal("no state, no line")
 	}
+	// Third fix round (N-M3): one line per site's note.
+	two := transport.ReachState{State: transport.ReachInPlace, Refused: []transport.ReachRefusedStart{
+		{Account: "blog_test", UID: 1014, Ports: []int{4005}, Cause: transport.ReachCauseSet},
+		{Account: "shop_test", UID: 1012, Ports: []int{3005}, Cause: transport.ReachCausePortHeld},
+	}}
+	two.LastRefused = &two.Refused[1]
+	got := reachProblems(&two, false, sites)
+	if len(got) != 2 || got[0].Key != "reach_start_refused:blog_test" || got[1].Key != "reach_start_refused:shop_test" || got[1].Subject != "shop.test" || got[1].Action.Kind != "open" {
+		t.Fatalf("%+v", got)
+	}
 }
 
 // TestReachWebAccountLines (second boundary review S-4): a Node.js site whose

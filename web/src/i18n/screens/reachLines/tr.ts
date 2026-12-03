@@ -20,7 +20,7 @@ export const trReachLinesScreens: Record<ReachLinesScreenKey, string> = {
     'pnow.reach_start_refused.body_record': 'CelikPanel bu sunucuda erişim tablosu kaydını yazamadı; bu yüzden {other} portundaki program başlatılmadı: {detail}. Diskte yer olduğunu denetleyin (df -h /), Tekrar dene’ye basın, sonra programı sitenin sayfasından başlatın.',
     'pnow.reach_start_refused.body_kept_file': 'Erişim tablosu dosyası bu sunucuda değiştirildi ve CelikPanel onu olduğu gibi korur; dosyada {other} portu yok, bu yüzden program başlatılmadı. CelikPanel’in metnini geri koyun ya da portu dosyaya ekleyin, Tekrar dene’ye basın, sonra programı sitenin sayfasından başlatın.',
     'pnow.reach_start_refused.body_port_held': '{other} portundaki program başlatılmadı: {detail}. Sonra programı sitenin sayfasından başlatın.',
-    'pnow.reach_start_refused.body_stopped': '{other} portundaki program durmuş kalıyor ve yeri yazılamadı: {detail}. Durduğu sürece hiçbir şey reddedilmez; başlatıldığında yerini alır. Şimdi yazmak için Tekrar dene’ye basın.',
+    'pnow.reach_start_refused.body_stopped': '{other} portundaki program durmuş kalıyor ve yeri yazılamadı: {detail}. Durduğu sürece hiçbir şey reddedilmez. Panelden başlatılırsa önce yerini alır; başka bir yolla (elle ya da sunucu yeniden başlarken) başlarsa yeri olmadan çalışır ve burada kimseye yanıt vermez. Şimdi yazmak için Tekrar dene’ye basın.',
     'pnow.reach_start_refused.action': 'Tekrar dene',
     'pnow.reach_start_refused.open': 'Siteyi aç',
     'pnow.reach_owner_entry_unused.title': 'Erişim tablosuna eklemeleriniz hiçbir sitenin sahip olmadığı bir hesabı anıyor',

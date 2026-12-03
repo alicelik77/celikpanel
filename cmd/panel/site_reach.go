@@ -413,7 +413,7 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	gaveUp := panelReach.gaveUp
 	panelReach.mu.Unlock()
 	var sites map[string]reachSite
-	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0 || len(state.Wide) > 0 || len(state.Unproven) > 0) {
+	if state != nil && (state.LastRefused != nil || len(state.Refused) > 0 || len(state.Seen) > 0 || len(state.Wide) > 0 || len(state.Unproven) > 0) {
 		sites = p.reachSitesByAccount(ctx)
 	}
 	return append(reachProblems(state, gaveUp, sites), reachWebAccountProblems(p.reachWebAccountSites(ctx))...)
@@ -704,9 +704,19 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 		}
 		problems = append(problems, line)
 	}
-	if refused := state.LastRefused; refused != nil && len(refused.Ports) > 0 {
+	// Third fix round (N-M3): one line per site's note (an earlier Agent sends
+	// only its one slot).
+	notes := state.Refused
+	if len(notes) == 0 && state.LastRefused != nil {
+		notes = []transport.ReachRefusedStart{*state.LastRefused}
+	}
+	for i := range notes {
+		refused := &notes[i]
+		if len(refused.Ports) == 0 {
+			continue
+		}
 		line := monitoringProblem{
-			Key: "reach_start_refused", Kind: "reach_start_refused", Severity: "warning", Actor: "administrator",
+			Key: "reach_start_refused:" + refused.Account, Kind: "reach_start_refused", Severity: "warning", Actor: "administrator",
 			Subject: refused.Account, Name: reachPorts(refused.Ports), Reason: refused.Cause, Detail: refused.Detail,
 			ObservedAt: refused.At, Action: retry,
 		}

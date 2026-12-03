@@ -327,7 +327,7 @@ func TestReachSyncOnePortOneAccount(t *testing.T) {
 			model.Sites[i].Ports = []int{3001, 4000}
 		}
 	}
-	model.LastRefused = nil
+	model.Refused = nil
 	if err := saveReachModel(model); err != nil {
 		t.Fatal(err)
 	}
@@ -723,8 +723,8 @@ func TestReachEnsurePortsFailsWhenNotWritten(t *testing.T) {
 		t.Fatal("the file kept an entry the table refused")
 	}
 	model, _ := loadReachModel()
-	if model.LastRefused == nil || model.LastRefused.Account != "shop_test" || model.LastRefused.Cause != transport.ReachCauseSet {
-		t.Fatalf("the refused start: %+v", model.LastRefused)
+	if note := model.refusedOf("shop_test"); note == nil || note.Cause != transport.ReachCauseSet {
+		t.Fatalf("the refused start: %+v", model.Refused)
 	}
 	if state := readReachState(); state.LastRefused == nil {
 		t.Fatal("the state does not carry the refused start")
@@ -739,7 +739,7 @@ func TestReachEnsurePortsFailsWhenNotWritten(t *testing.T) {
 	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002); err != nil {
 		t.Fatal(err)
 	}
-	if model, _ := loadReachModel(); model.LastRefused != nil {
+	if model, _ := loadReachModel(); len(model.Refused) != 0 {
 		t.Fatal("a later write for that site did not clear the line")
 	}
 	if err := reachEnsurePorts(reachAccount{Name: "root", UID: 0}, 3002); err == nil {
@@ -762,13 +762,13 @@ func TestReachTryAgainClearsARefusedStart(t *testing.T) {
 	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace || state.LastRefused != nil {
 		t.Fatalf("the line stays after a load that holds the port: %+v", state.LastRefused)
 	}
-	if model, _ := loadReachModel(); model.LastRefused != nil {
+	if model, _ := loadReachModel(); len(model.Refused) != 0 {
 		t.Fatal("the record keeps the line")
 	}
 	// A port neither the records nor a recent start name for the site: the
 	// line stays.
 	model, _ := loadReachModel()
-	model.LastRefused = &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3999}, Cause: transport.ReachCauseSet}
+	model.Refused = []transport.ReachRefusedStart{{Account: "shop_test", UID: 1012, Ports: []int{3999}, Cause: transport.ReachCauseSet}}
 	if err := saveReachModel(model); err != nil {
 		t.Fatal(err)
 	}
@@ -777,12 +777,60 @@ func TestReachTryAgainClearsARefusedStart(t *testing.T) {
 	}
 	// A held port: named until a start succeeds.
 	model, _ = loadReachModel()
-	model.LastRefused = &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001}, Cause: transport.ReachCausePortHeld}
+	model.Refused = []transport.ReachRefusedStart{{Account: "shop_test", UID: 1012, Ports: []int{3001}, Cause: transport.ReachCausePortHeld}}
 	if err := saveReachModel(model); err != nil {
 		t.Fatal(err)
 	}
 	if state := syncReach(reachRecords()); state.LastRefused == nil {
 		t.Fatal("a held port's line left without a start")
+	}
+	// Third fix round (N-M3): it leaves when the program is found running
+	// with its entry.
+	h.listeners[[2]int{1012, 3001}] = true
+	if state := syncReach(reachRecords()); state.LastRefused != nil || len(state.Refused) != 0 {
+		t.Fatalf("a held port's line stayed while its program runs with its entry: %+v", state.Refused)
+	}
+}
+
+// TestReachOneNotePerSite (third fix round, N-M3): a refused start is one
+// note PER SITE - a second site's refusal does not hide the first's; each
+// leaves on its own (a later write for its site), and with its site; an
+// earlier build's one slot is read as its site's note.
+func TestReachOneNotePerSite(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3005); err == nil {
+		t.Fatal("the refusal was not made")
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "blog_test", UID: 1014}, 4005); err == nil {
+		t.Fatal("the refusal was not made")
+	}
+	if read := readReachState(); len(read.Refused) != 2 || read.Refused[0].Account != "blog_test" || read.Refused[1].Account != "shop_test" {
+		t.Fatalf("one note per site: %+v", read.Refused)
+	}
+	delete(h.refuse, "-f -")
+	if err := reachEnsurePorts(reachAccount{Name: "blog_test", UID: 1014}, 4005); err != nil {
+		t.Fatal(err)
+	}
+	if read := readReachState(); len(read.Refused) != 1 || read.Refused[0].Account != "shop_test" {
+		t.Fatalf("blog's write cleared only blog's note: %+v", read.Refused)
+	}
+	// The site is deleted: its note goes with it.
+	if err := reachForgetPorts("shop_test", true); err != nil {
+		t.Fatal(err)
+	}
+	if read := readReachState(); len(read.Refused) != 0 {
+		t.Fatalf("a deleted site's note stayed: %+v", read.Refused)
+	}
+	// An earlier build's record: its one slot is its site's note.
+	raw := `{"installed": true, "enabled_once": true, "guard_enabled_once": true, "sites": [{"account": "shop_test", "uid": 1012, "ports": [3001]}], "last_refused": {"account": "shop_test", "uid": 1012, "ports": [3009], "cause": "set", "at": "2026-12-01T10:00:00Z"}}`
+	if err := os.WriteFile(reachModelPath, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := loadReachModel()
+	if note := m.refusedOf("shop_test"); note == nil || note.Ports[0] != 3009 || m.LastRefused != nil {
+		t.Fatalf("the earlier slot: %+v", m)
 	}
 }
 
@@ -794,8 +842,8 @@ func TestReachStoppedUnitWrittenAnyway(t *testing.T) {
 	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
 	reachEnsureRunAsStopped("shop_test", 3007)
 	model, _ := loadReachModel()
-	if model.LastRefused == nil || !model.LastRefused.Stopped {
-		t.Fatalf("%+v", model.LastRefused)
+	if note := model.refusedOf("shop_test"); note == nil || !note.Stopped {
+		t.Fatalf("%+v", model.Refused)
 	}
 }
 
@@ -814,8 +862,8 @@ func TestReachOwnerChangedFile(t *testing.T) {
 	if !errors.As(err, &kept) || !strings.Contains(kept.Error(), "cp ") || err.Error() != reachEntryRefusedSentence {
 		t.Fatalf("err %v", err)
 	}
-	if model, _ := loadReachModel(); model.LastRefused == nil || model.LastRefused.Cause != transport.ReachCauseKeptFile {
-		t.Fatalf("%+v", model.LastRefused)
+	if model, _ := loadReachModel(); model.latestRefused() == nil || model.latestRefused().Cause != transport.ReachCauseKeptFile {
+		t.Fatalf("%+v", model.Refused)
 	}
 	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3003); err != nil {
 		t.Fatalf("a port the owner's file holds: %v", err)
@@ -950,8 +998,8 @@ func TestReachPortHeldByAnotherAccount(t *testing.T) {
 			t.Fatalf("uid %d: %v", uid, err)
 		}
 	}
-	if m, _ := loadReachModel(); m.LastRefused == nil || m.LastRefused.Cause != transport.ReachCausePortHeld {
-		t.Fatalf("%+v", m.LastRefused)
+	if m, _ := loadReachModel(); m.latestRefused() == nil || m.latestRefused().Cause != transport.ReachCausePortHeld {
+		t.Fatalf("%+v", m.Refused)
 	}
 	// Its own earlier instance on the port is no other account.
 	h.listeners = map[[2]int]bool{{1012, 3010}: true}
@@ -1443,8 +1491,8 @@ func TestReachRefusalWordsACustomerMayRead(t *testing.T) {
 	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002); err == nil || err.Error() != reachEntryRefusedSentence {
 		t.Fatalf("%v", err)
 	}
-	if model, _ := loadReachModel(); model.LastRefused == nil || !strings.Contains(model.LastRefused.Detail, "No buffer space available") {
-		t.Fatalf("the administrator's words were not kept: %+v", model.LastRefused)
+	if model, _ := loadReachModel(); model.latestRefused() == nil || !strings.Contains(model.latestRefused().Detail, "No buffer space available") {
+		t.Fatalf("the administrator's words were not kept: %+v", model.Refused)
 	}
 	if err := reachEnsurePorts(reachAccount{Name: "root", UID: 0}, 3002); err == nil || err.Error() != reachEntryRefusedSentence {
 		t.Fatalf("a system account: %v", err)

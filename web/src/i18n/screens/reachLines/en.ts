@@ -27,7 +27,7 @@ export const enReachLinesScreens = {
     'pnow.reach_start_refused.body_record': 'CelikPanel could not write its record of the reach table on this server, so the program on port {other} was not started: {detail}. Check that the disk has room (df -h /), press Try again, then start the program on the site’s page.',
     'pnow.reach_start_refused.body_kept_file': 'The reach table file was changed on this server and CelikPanel keeps it as it is; it lacks port {other}, so the program was not started. Put CelikPanel’s text back or add the port to the file, press Try again, then start the program on the site’s page.',
     'pnow.reach_start_refused.body_port_held': 'The program on port {other} was not started: {detail}. Then start it on the site’s page.',
-    'pnow.reach_start_refused.body_stopped': 'The program on port {other} stays stopped and its entry could not be written: {detail}. Nothing is refused while it is stopped, and it gets its entry when it is started. Press Try again to write it now.',
+    'pnow.reach_start_refused.body_stopped': 'The program on port {other} stays stopped and its entry could not be written: {detail}. Nothing is refused while it is stopped. Started from the panel, it gets its entry first; started any other way (by hand, or at a restart of the server), it runs without it and answers no one here. Press Try again to write it now.',
     'pnow.reach_start_refused.action': 'Try again',
     'pnow.reach_start_refused.open': 'Open the site',
     'pnow.reach_owner_entry_unused.title': 'Your additions to the reach table name an account no site has',

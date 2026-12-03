@@ -124,10 +124,16 @@ type reachModel struct {
 	GuardEnabledOnce bool             `json:"guard_enabled_once,omitempty"`
 	Sites            []reachModelSite `json:"sites"`
 	DatabasePorts    []int            `json:"database_ports"`
-	// LastRefused is the last program start refused because its entry could
-	// not be written (review L-S7); it goes when a later write for that site
-	// succeeds.
+	// LastRefused is an earlier build's one slot for a refused start (review
+	// L-S7): read only, merged into Refused when the record is read, never
+	// written again (third fix round, N-M3).
 	LastRefused *transport.ReachRefusedStart `json:"last_refused,omitempty"`
+	// Refused (N-M3): ONE note per site account of a program start refused
+	// because its entry could not be written; it goes when a later write for
+	// that site succeeds, when a sync finds its ports held (a port_held note:
+	// when the program is found running with its entry, or nobody else holds
+	// the port any more), and with the site.
+	Refused []transport.ReachRefusedStart `json:"refused,omitempty"`
 	// Unresolved and KeptSetsMissing (third fix round, N-S1): what the last
 	// sync found, kept so the read returns them between syncs; a sync that
 	// finds them cured writes them empty.
@@ -338,6 +344,60 @@ func parseResolvConf(text string) []string {
 	return out
 }
 
+// refusedOf is the account's refused-start note, nil when none (N-M3).
+func (m *reachModel) refusedOf(account string) *transport.ReachRefusedStart {
+	for i := range m.Refused {
+		if m.Refused[i].Account == account {
+			return &m.Refused[i]
+		}
+	}
+	return nil
+}
+
+// setRefused keeps note as its account's one note (an identical earlier
+// note keeps its time).
+func (m *reachModel) setRefused(note transport.ReachRefusedStart) {
+	if old := m.refusedOf(note.Account); old != nil {
+		if old.Cause == note.Cause && old.UID == note.UID && fmt.Sprint(old.Ports) == fmt.Sprint(note.Ports) && !old.Stopped {
+			note.At = old.At
+		}
+		*old = note
+		return
+	}
+	m.Refused = append(m.Refused, note)
+}
+
+// clearRefused takes the account's note away; true when there was one.
+func (m *reachModel) clearRefused(account string) bool {
+	kept := m.Refused[:0]
+	found := false
+	for _, note := range m.Refused {
+		if note.Account == account {
+			found = true
+			continue
+		}
+		kept = append(kept, note)
+	}
+	m.Refused = kept
+	if len(m.Refused) == 0 {
+		m.Refused = nil
+	}
+	return found
+}
+
+// latestRefused is the most recent note (the state's LastRefused, for a
+// panel that reads one slot).
+func (m reachModel) latestRefused() *transport.ReachRefusedStart {
+	var latest *transport.ReachRefusedStart
+	for i := range m.Refused {
+		if latest == nil || m.Refused[i].At >= latest.At {
+			note := m.Refused[i]
+			latest = &note
+		}
+	}
+	return latest
+}
+
 func (m *reachModel) site(account string) *reachModelSite {
 	for i := range m.Sites {
 		if m.Sites[i].Account == account {
@@ -361,6 +421,13 @@ func loadReachModel() (reachModel, error) {
 	}
 	if err != nil {
 		return reachModel{}, errReachModelUnreadable{fmt.Errorf("the Agent's record of the reach table (%s) could not be read: %v", reachModelPath, err)}
+	}
+	// N-M3: an earlier build's one slot becomes its account's note.
+	if m.LastRefused != nil {
+		if m.refusedOf(m.LastRefused.Account) == nil {
+			m.Refused = append(m.Refused, *m.LastRefused)
+		}
+		m.LastRefused = nil
 	}
 	return m, nil
 }
@@ -476,7 +543,9 @@ var reachLookupUID = func(uid int) (string, error) {
 }
 
 func saveReachModel(m reachModel) error {
+	m.LastRefused = nil // N-M3: never written again (Refused holds the notes)
 	sort.Slice(m.Sites, func(i, j int) bool { return m.Sites[i].Account < m.Sites[j].Account })
+	sort.Slice(m.Refused, func(i, j int) bool { return m.Refused[i].Account < m.Refused[j].Account })
 	for i := range m.Sites {
 		m.Sites[i].Ports = uniqueSortedPorts(m.Sites[i].Ports)
 	}
@@ -1067,8 +1136,7 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 		}
 		return refuse(cause, err)
 	}
-	if model.LastRefused != nil && model.LastRefused.Account == account.Name {
-		model.LastRefused = nil
+	if model.clearRefused(account.Name) {
 		if err := saveReachModel(model); err != nil {
 			log.Printf("site reach: clear the last refused start: %v", err)
 		}
@@ -1147,12 +1215,12 @@ func reachTakeFromOthers(model *reachModel, account string, ports []int) string 
 	return b.String()
 }
 
-// reachNoteRefused keeps the last refused start in the record (review
-// L-S7); the panel shows it to the administrator until a later write for
-// that site succeeds.
+// reachNoteRefused keeps the refused start as the site's one note in the
+// record (review L-S7; third fix round N-M3: one per site); the panel shows
+// it to the administrator until a later write for that site succeeds.
 func reachNoteRefused(model *reachModel, account reachAccount, ports []int, cause string, err error) {
-	model.LastRefused = &transport.ReachRefusedStart{Account: account.Name, UID: account.UID, Ports: ports, Cause: cause,
-		Detail: sitesandbox.NFTFirstLine(err.Error()), At: reachClock().UTC().Format(time.RFC3339)}
+	model.setRefused(transport.ReachRefusedStart{Account: account.Name, UID: account.UID, Ports: ports, Cause: cause,
+		Detail: sitesandbox.NFTFirstLine(err.Error()), At: reachClock().UTC().Format(time.RFC3339)})
 	if err := saveReachModel(*model); err != nil {
 		log.Printf("site reach: keep the refused start: %v", err)
 	}
@@ -1164,10 +1232,11 @@ func reachMarkStopped(account string) {
 	unlock := reachLock()
 	defer unlock()
 	model, err := loadReachModelForWrite()
-	if err != nil || model.LastRefused == nil || model.LastRefused.Account != account {
+	note := model.refusedOf(account)
+	if err != nil || note == nil {
 		return
 	}
-	model.LastRefused.Stopped = true
+	note.Stopped = true
 	if err := saveReachModel(model); err != nil {
 		log.Printf("site reach: keep the refused start: %v", err)
 	}
@@ -1386,6 +1455,10 @@ func reachForgetPortsOnHost(accountName string, all bool, ports ...int) error {
 		}
 		kept = append(kept, p)
 	}
+	if all {
+		// N-M3: the site's refused-start note goes with it.
+		model.clearRefused(accountName)
+	}
 	if all && len(kept) == 0 {
 		sites := model.Sites[:0]
 		for _, s := range model.Sites {
@@ -1458,7 +1531,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		return state
 	}
 	listeners := reachListeners()
-	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, LastRefused: previous.LastRefused}
+	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, Refused: previous.Refused}
 	unresolved := map[string]bool{}
 	unproven := []transport.ReachUnproven{}
 	for _, site := range req.Sites {
@@ -1535,7 +1608,13 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		}
 	}
 	model.DatabasePorts = uniqueSortedPorts(append(append([]int{}, req.DatabasePorts...), reachEnginePorts(listeners)...))
-	state.LastRefused = model.LastRefused
+	// N-M3: a note goes with its site.
+	for _, note := range append([]transport.ReachRefusedStart{}, model.Refused...) {
+		if s := model.site(note.Account); s == nil || s.UID != note.UID {
+			model.clearRefused(note.Account)
+		}
+	}
+	state.Refused, state.LastRefused = model.Refused, model.latestRefused()
 	// Every element of the records: what a loaded table gets in any state.
 	elements := sitesandbox.ReachElementLines(model.input())
 	loaded, loadedErr := reachLoaded()
@@ -1636,11 +1715,11 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	state.OwnerError = reachLoadOwner()
 	state.State = transport.ReachInPlace
-	if state.KeptSetsMissing == "" && reachRefusedNowHeld(&model) {
+	if state.KeptSetsMissing == "" && reachRefusedNowHeld(&model, listeners) {
 		if err := saveReachModel(model); err != nil {
-			log.Printf("site reach: clear the last refused start: %v", err)
+			log.Printf("site reach: clear the refused starts: %v", err)
 		}
-		state.LastRefused = nil
+		state.Refused, state.LastRefused = model.Refused, model.latestRefused()
 	}
 	readReachPerSite(&state, model, reachHostFacts())
 	return state
@@ -1669,7 +1748,15 @@ func reachOnePortOneAccount(model *reachModel, previous reachModel) {
 			}
 		}
 	}
-	var first *transport.ReachRefusedStart
+	losers := map[string]bool{}
+	defer func() {
+		// N-M3: the rule's own note of a site that lost nothing this time.
+		for _, note := range append([]transport.ReachRefusedStart{}, model.Refused...) {
+			if note.Records && !losers[note.Account] {
+				model.clearRefused(note.Account)
+			}
+		}
+	}()
 	for i := range model.Sites {
 		s := &model.Sites[i]
 		kept, lost := []int{}, []int{}
@@ -1683,48 +1770,57 @@ func reachOnePortOneAccount(model *reachModel, previous reachModel) {
 		if len(lost) == 0 {
 			continue
 		}
+		losers[s.Account] = true
 		s.Ports = kept
 		for _, p := range lost {
 			log.Printf("site reach: port %d is named for %s and for %s; %s keeps it, %s gets no entry for it", p, holder[p], s.Account, holder[p], s.Account)
 		}
-		if first == nil {
-			first = &transport.ReachRefusedStart{Account: s.Account, UID: s.UID, Ports: lost, Cause: transport.ReachCausePortHeld,
-				Detail: errReachPortHeld{port: lost[0], holder: "another website's program"}.Error(), At: reachClock().UTC().Format(time.RFC3339)}
-		}
-	}
-	if first != nil {
-		model.LastRefused = first
+		// N-M3: every site that loses a port gets its own note.
+		model.setRefused(transport.ReachRefusedStart{Account: s.Account, UID: s.UID, Ports: lost, Cause: transport.ReachCausePortHeld, Records: true,
+			Detail: errReachPortHeld{port: lost[0], holder: "another website's program"}.Error(), At: reachClock().UTC().Format(time.RFC3339)})
 	}
 }
 
-// reachRefusedNowHeld clears the last refused start (review L-S7) when the
-// table just loaded holds every port of it for its site: the records (or the
-// start's own recent entry) named them and the file loaded, its elements
-// too when the owner's version is kept, so the program's next start finds
-// its entry. A
-// port another account's program held stays named until a start of that
-// site succeeds (the holder may still listen); a program that was to stay
-// stopped has its entry now whatever the cause.
-func reachRefusedNowHeld(model *reachModel) bool {
-	refused := model.LastRefused
-	if refused == nil || (refused.Cause == transport.ReachCausePortHeld && !refused.Stopped) {
-		return false
-	}
-	site := model.site(refused.Account)
-	if site == nil || site.UID != refused.UID {
-		return false
-	}
-	have := map[int]bool{}
-	for _, p := range site.Ports {
-		have[p] = true
-	}
-	for _, p := range refused.Ports {
-		if !have[p] {
-			return false
+// reachRefusedNowHeld clears, after a load, every note (review L-S7; one per
+// site since N-M3) whose ports the table just loaded holds for its site: the
+// records (or the start's own recent entry) named them and the file loaded,
+// its elements too when the owner's version is kept, so the program's next
+// start finds its entry. A port_held note of a program that runs (not one
+// that was to stay stopped) stays until its program is found running with
+// its entry - its own account listens on every noted port; the one-port
+// rule's own note leaves when that rule gives the site its ports again
+// (reachOnePortOneAccount). A start path clears its site's note when its
+// write succeeds.
+func reachRefusedNowHeld(model *reachModel, listeners map[[2]int]bool) bool {
+	cleared := false
+	for _, note := range append([]transport.ReachRefusedStart{}, model.Refused...) {
+		site := model.site(note.Account)
+		if site == nil || site.UID != note.UID {
+			continue
 		}
+		have := map[int]bool{}
+		for _, p := range site.Ports {
+			have[p] = true
+		}
+		held := true
+		for _, p := range note.Ports {
+			held = held && have[p]
+		}
+		if !held {
+			continue
+		}
+		if note.Cause == transport.ReachCausePortHeld && !note.Stopped {
+			running := true
+			for _, p := range note.Ports {
+				running = running && listeners[[2]int{note.UID, p}]
+			}
+			if !running {
+				continue
+			}
+		}
+		cleared = model.clearRefused(note.Account) || cleared
 	}
-	model.LastRefused = nil
-	return true
+	return cleared
 }
 
 // readReachState reads the table's state without changing anything.
@@ -1746,7 +1842,7 @@ func readReachState() transport.ReachState {
 		log.Printf("site reach: %v; read from this server's file and units instead", err)
 		model = reachRebuildModel()
 	}
-	state.LastRefused = model.LastRefused
+	state.Refused, state.LastRefused = model.Refused, model.latestRefused()
 	// Third fix round (N-S1): what the last sync found stays said until a
 	// sync finds it cured (the Panel keeps only the latest answer).
 	state.Unresolved, state.Unproven = model.Unresolved, model.Unproven
