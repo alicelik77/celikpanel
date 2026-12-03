@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,5 +118,52 @@ func TestReachControlStartsWriteTheEntryFirst(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].account != "shop_test" || entries[0].ports != "3001" {
 		t.Fatalf("Node.js entry: %+v", entries)
+	}
+}
+
+// TestReachControlStartWithoutPortReadsTheUnit (third fix round, N-S6): the
+// panel sends a start without account and port when it cannot read its
+// record; the Agent takes both from the unit it wrote for the program and
+// ensures the entry from them (the last assignment of each, as systemd
+// reads it). Only when neither is known does the start go ahead as before.
+func TestReachControlStartWithoutPortReadsTheUnit(t *testing.T) {
+	type entry struct {
+		account string
+		ports   string
+	}
+	var entries []entry
+	savedEnsure, savedName, savedDir, savedCtl := reachEnsurePorts, reachLookupName, appUnitDirOverride, appUnitSystemctl
+	t.Cleanup(func() {
+		reachEnsurePorts, reachLookupName, appUnitDirOverride, appUnitSystemctl = savedEnsure, savedName, savedDir, savedCtl
+	})
+	// Refused, so the test never reaches the real systemctl start.
+	reachEnsurePorts = func(a reachAccount, ports ...int) error {
+		list := []string{}
+		for _, p := range ports {
+			list = append(list, strconv.Itoa(p))
+		}
+		entries = append(entries, entry{a.Name, strings.Join(list, ",")})
+		return errors.New("refused in the test")
+	}
+	reachLookupName = func(name string) (reachAccount, error) { return reachAccount{Name: name, UID: 1012}, nil }
+	appUnitSystemctl = func(args ...string) ([]byte, error) { return nil, nil }
+	appUnitDirOverride = t.TempDir()
+	unit := "[Unit]\nDescription=CelikPanel app: shop.test\n\n[Service]\nUser=www-data\nUser=shop_test\nGroup=shop_test\nEnvironment=PORT=3000\nEnvironment=PORT=3002\nEnvironment=HOST=127.0.0.1\n"
+	if err := os.WriteFile(filepath.Join(appUnitDirOverride, "celikapp-6.service"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var resp AppApplyResponse
+	_ = (&Agent{}).ControlAppUnit(&AppControlRequest{SiteID: 6, Action: "start"}, &resp)
+	if len(entries) != 1 || entries[0].account != "shop_test" || entries[0].ports != "3002" || resp.Sandbox == nil || resp.Sandbox.Reason != "reach_entry" {
+		t.Fatalf("the start without a port did not take the unit's: %+v %+v", entries, resp)
+	}
+	// The request's account wins when it has one; the port is the unit's.
+	entries = nil
+	_ = (&Agent{}).ControlAppUnit(&AppControlRequest{SiteID: 6, Action: "restart", RunAsUser: "shop_test"}, &AppApplyResponse{})
+	if len(entries) != 1 || entries[0].ports != "3002" {
+		t.Fatalf("%+v", entries)
+	}
+	if account, port := appUnitReachFacts("celikapp-7"); account != "" || port != 0 {
+		t.Fatalf("a unit that is not there: %q %d", account, port)
 	}
 }

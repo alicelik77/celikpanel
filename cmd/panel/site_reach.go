@@ -220,8 +220,9 @@ func (p *Panel) readReachHeld(ctx context.Context) map[int]bool {
 // Node.js site's program. A start or restart carries the program's account
 // and port from the records (fix round, decision D-1): the Agent puts the
 // port's reach entry in place before the program starts, as at the unit's
-// write. A record that cannot be read sends the request without them: the
-// start goes ahead as before, and the journal says why.
+// write. A record that cannot be read sends the request without them and
+// the journal says why; the Agent then takes account and port from the unit
+// it wrote for the program (third fix round, N-S6).
 func (p *Panel) appControlRequest(ctx context.Context, siteID int, action string) *transport.AppControlRequest {
 	control := &transport.AppControlRequest{SiteID: siteID, Action: action}
 	if action == "stop" || p == nil || p.db == nil {

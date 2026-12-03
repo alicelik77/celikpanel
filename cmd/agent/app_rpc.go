@@ -546,8 +546,20 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 		// R4a fix round (decision D-1): the program's port is in the reach
 		// table before it starts, as at the unit's write (a unit written to
 		// stay stopped may lack it, review L-S5); an entry that cannot be
-		// written stops the start with the same reason.
-		if err := reachEnsureRunAs(req.RunAsUser, req.Port); err != nil {
+		// written stops the start with the same reason. Third fix round
+		// (N-S6): a request without the port (the panel could not read its
+		// record) takes account and port from the unit this Agent wrote for
+		// the program; only when neither is known does the start go ahead
+		// as before.
+		runAs, port := req.RunAsUser, req.Port
+		if port <= 0 {
+			unitUser, unitPort := appUnitReachFacts(name)
+			if runAs == "" {
+				runAs = unitUser
+			}
+			port = unitPort
+		}
+		if err := reachEnsureRunAs(runAs, port); err != nil {
 			resp.Error = err.Error()
 			resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
 			return nil
@@ -559,6 +571,34 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 	}
 	resp.Unit = name
 	return nil
+}
+
+// appUnitReachFacts reads the account (User=) and the port
+// (Environment=PORT=) of the Node.js unit this Agent wrote (third fix round,
+// N-S6): the last assignment of each, as systemd reads it. "" and 0 when the
+// file or the line is not there.
+func appUnitReachFacts(name string) (string, int) {
+	dir, err := unitDir()
+	if err != nil {
+		return "", 0
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, name+".service"))
+	if err != nil {
+		return "", 0
+	}
+	account, port := "", 0
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if v, ok := strings.CutPrefix(line, "User="); ok {
+			account = strings.TrimSpace(v)
+		}
+		if v, ok := strings.CutPrefix(line, "Environment=PORT="); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 && n <= 65535 {
+				port = n
+			}
+		}
+	}
+	return account, port
 }
 
 func appUnitSystemdState(name string) (loadState, activeState string, err error) {
