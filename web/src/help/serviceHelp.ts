@@ -752,7 +752,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
     },
     'valkey': {
         tr: {
-            what: 'Valkey, sık kullanılan verileri diskten çok daha hızlı olan bellekte tutan bir önbellek sunucusudur. WordPress, Laravel gibi uygulamalar oturum ve sorgu sonuçlarını burada saklayarak belirgin biçimde hızlanır. Redis\'in topluluk çatalıdır ve onunla aynı işi yapar; bu yüzden panel ikisini aynı koltukta tutar — aynı anda yalnız biri kurulabilir.',
+            what: 'Valkey, sık kullanılan verileri diskten çok daha hızlı olan bellekte tutan bir önbellek sunucusudur. WordPress, Laravel gibi uygulamalar, sunucunun sahibi o siteyi içeri aldıktan sonra, oturum ve sorgu sonuçlarını burada saklayarak belirgin biçimde hızlanır. Redis\'in topluluk çatalıdır ve onunla aynı işi yapar; bu yüzden panel ikisini aynı koltukta tutar — aynı anda yalnız biri kurulabilir.',
             tips: [
                 'Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini içeri alın. Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi 127.0.0.1:6379 adresinden ulaşır.',
                 'Redis zaten kuruluysa Valkey satırı "Redis ile çakışıyor" der; geçiş yapmak isterseniz önce Redis\'i kaldırın. Bu bir ekleme değil, bir değiştirmedir.',
@@ -768,7 +768,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
             ],
         },
         en: {
-            what: 'Valkey is a cache server: it keeps frequently used data in memory, which is far faster than reading it from disk. Applications like WordPress or Laravel get noticeably quicker by storing sessions and query results here. It is the community fork of Redis and does the same job, which is why the panel gives them one seat — only one of the two can be installed at a time.',
+            what: 'Valkey is a cache server: it keeps frequently used data in memory, which is far faster than reading it from disk. Applications like WordPress or Laravel get noticeably quicker by storing sessions and query results here, once the server\'s owner lets that site in. It is the community fork of Redis and does the same job, which is why the panel gives them one seat — only one of the two can be installed at a time.',
             tips: [
                 'Websites on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data. The server\'s owner can open it to one site with an entry for that site\'s account in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there, so let in only sites of one customer you trust. Programs you run on this server outside websites reach it as before, at 127.0.0.1:6379.',
                 'If Redis is already installed, the Valkey row will say it conflicts with it. Switching means removing Redis first: this is a swap, not an addition.',

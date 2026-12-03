@@ -235,8 +235,9 @@ const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen',
 // What a refused port is (the agent names it from the panel's records, never the site; second boundary
 // review, B-1). No line carries anything to copy (fourth fix round, N3).
 // 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
-// ports wait for its account's proof.
-const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing', 'unproven'];
+// ports wait for its account's proof. 'closed_never' (round 5c): a closed port nothing in the owner's file opens
+// (the agent and the panel class it from the one Go source; this screen keeps no list of ports).
+const REACH_PORT_KINDS: readonly string[] = ['closed', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'];
 const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // Slice B1: the administrator's Try again and Open the port of those lines.
@@ -473,7 +474,7 @@ function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationK
     const file = problem.name || '/etc/celikpanel-reach/allow.nft';
     const dropped = problem.way === 'dropped';
     const vars = { port, holder: problem.holder ?? '', file, account };
-    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'unproven';
+    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'closed_never' && problem.reason !== 'unproven';
     // Fifth fix round (S-5): refused while the list of refused attempts was full - no port is known.
     if (problem.reason === 'unlisted') {
         return (

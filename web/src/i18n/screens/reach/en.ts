@@ -44,7 +44,7 @@ export const enReachScreens = {
     // The administrator's site card: the server owner's own entries, read-only.
     'slim.reach.title': 'What this site’s programs may reach on this server',
     'slim.reach.ownerPorts': 'The server owner also lets this site’s programs reach these ports here: {list}.',
-    'slim.reach.ownerAny': 'The server owner lets every site’s programs reach these ports here: {list}.',
+    'slim.reach.ownerAny': 'The server owner lets every site’s programs reach these ports here, except the ports CelikPanel keeps closed to websites: {list}.',
     'slim.reach.file': 'They are set in {file} on the server, which CelikPanel never changes.',
     // The screens of programs' ports and of the cache servers.
     'reach.portOnly': 'The app can answer only on this port: connections to any other port it opens do not reach it.',

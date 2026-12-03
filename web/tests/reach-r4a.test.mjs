@@ -59,7 +59,7 @@ test('every reach line the panel makes is shown with its words and its action', 
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed', 'body_masked']
       : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'owner_reach', 'owner_listen', 'leaves', 'title_unlisted', 'unlisted', 'leaves_unlisted',
-        ...['closed', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
+        ...['closed', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
     const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
     for (const part of parts) {
       assert.ok(en[`pnow.${kind}.${part}`] && tr[`pnow.${kind}.${part}`], `pnow.${kind}.${part}`);
@@ -143,7 +143,12 @@ test('per site and port, what the table refused: the way on per case in words, n
   // No Copy text and no command built from what the table saw, for any kind (fourth fix round, N3).
   assert.doesNotMatch(body, /CopyCommand|owner_allow|owner_listen \{|add element|sudo|nft -f|offer/);
   assert.doesNotMatch(screen, /CopyCommand|problem\.offer|offer\?: boolean/);
-  assert.match(body, /const ownersEntry = problem\.reason !== 'closed' && problem\.reason !== 'unproven';/);
+  assert.match(body, /const ownersEntry = problem\.reason !== 'closed' && problem\.reason !== 'closed_never' && problem\.reason !== 'unproven';/);
+  // Round 5c (S-A3): the closed kinds are the agent's and the panel's (one Go source); the screen keeps no port list.
+  assert.match(screen, /const REACH_PORT_KINDS: readonly string\[\] = \['closed', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'\];/);
+  assert.match(read('../../internal/transport/reach.go'), /ReachPortClosedNever = "closed_never"/);
+  assert.match(read('../../cmd/panel/site_reach.go'), /case sitesandbox\.ReachNeverOpenable\(port\.Port, panelPort\(\)\):\s*kind = transport\.ReachPortClosedNever/);
+  assert.doesNotMatch(body, /6379|11211|8891/);
   assert.match(body, /t\(dropped \? 'pnow\.reach_seen\.owner_listen' : 'pnow\.reach_seen\.owner_reach', vars\)/);
   assert.doesNotMatch(body, /onClick|fetch\(|<Button|\.join\(|\.map\(/);
   for (const lang of [en, tr]) {
@@ -158,7 +163,20 @@ test('per site and port, what the table refused: the way on per case in words, n
     // to a site by an entry for that site's account in the owner's file; no command.
     const closed = lang['pnow.reach_seen.kind_closed'];
     assert.ok(closed.includes('{file}') && !/every website|bütün web/.test(closed) && !/sudo|nft|add element|owner_/.test(closed), 'kind_closed');
+    // Round 5c (S-A3): a closed port nothing opens says so, and promises no entry for it.
+    const never = lang['pnow.reach_seen.kind_closed_never'];
+    assert.ok(never.includes(lang === en ? 'nothing opens it to a site' : 'hiçbir şey açmaz') && !/sudo|nft|add element|owner_/.test(never), 'kind_closed_never');
+    assert.ok(!never.includes(lang === en ? 'only the server’s owner can open it' : 'yalnız sunucunun sahibi'), 'kind_closed_never');
+    // M-j: the unlisted line points to the "nearly full" line, never to suspending this site.
+    const unlisted = lang['pnow.reach_seen.unlisted'];
+    assert.ok(!/suspend|askıya/.test(unlisted) && (lang === en ? unlisted.includes('nearly full') : unlisted.includes('dolmak üzere')), 'unlisted');
+    // The site card's owner_any line: never the closed ports.
+    assert.ok(lang['slim.reach.ownerAny'].includes(lang === en ? 'except the ports CelikPanel keeps closed to websites' : 'web sitelerine kapalı tuttuğu portlar dışında'), 'slim.reach.ownerAny');
   }
+  // M-a: Valkey's "what" says what Redis's says: a site reaches it once the server's owner lets it in.
+  const help = read('../src/help/serviceHelp.ts');
+  const valkey = help.slice(help.indexOf("'valkey': {"), help.indexOf("'valkey': {") + 4000);
+  assert.ok(valkey.includes('once the server\\\'s owner lets that site in') && valkey.includes('sunucunun sahibi o siteyi içeri aldıktan sonra'), 'valkey');
   // The panel offers nothing: no offer logic is left.
   const panel = read('../../cmd/panel/site_reach.go');
   assert.doesNotMatch(panel, /reachSeenOffer|Offer:/);

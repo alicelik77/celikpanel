@@ -676,10 +676,11 @@ func TestReachSeenLines(t *testing.T) {
 	}
 	first := got[0]
 	if first.Kind != "reach_seen" || first.Subject != "s00.test" || first.DomainID != 100 || first.Value != 1100 || first.Port != 25 || first.Way != "refused" ||
-		first.Reason != "closed" || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
+		first.Reason != "closed_never" || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
 		t.Fatalf("%+v", first)
 	}
-	if got[1].Port != 6379 || got[1].Key == first.Key {
+	// Round 5c (S-A3): 25 is opened to a site by nothing, Redis by the owner's exact entry.
+	if got[1].Port != 6379 || got[1].Key == first.Key || got[1].Reason != "closed" {
 		t.Fatalf("one line per port: %+v", got[1])
 	}
 	if got[6].Subject != "s03.test" || got[6].Port != 4000 || got[6].Way != "dropped" || got[6].Reason != "nothing" {
@@ -734,7 +735,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		if line.Kind != "reach_seen" {
 			t.Fatalf("%+v", line)
 		}
-		if line.Port == 1923 && line.Reason != "closed" {
+		if line.Port == 1923 && line.Reason != "closed_never" {
 			t.Fatalf("a fixed-list port is named closed whatever the answer says: %+v", line)
 		}
 		if line.Port == 21000 && line.Holder != "app.test" {
@@ -760,24 +761,34 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		switch {
 		case line.Way == "dropped" && line.Port != 11334 && line.Reason != "unproven":
 			t.Fatalf("an unproven site's dropped answer: %+v", line)
-		case line.Port == 11334 && line.Reason != "closed":
+		case line.Port == 11334 && line.Reason != "closed_never":
 			t.Fatalf("%+v", line)
 		case line.Port == 9600 && line.Reason != "nothing":
 			t.Fatalf("a refusal of its code: %+v", line)
 		}
 	}
 	state.Unproven = nil
-	// Every port of the closed list reads "closed" whatever the answer says.
+	// Every port of the closed list reads "closed" or "closed_never" whatever
+	// the answer says (round 5c, S-A3: only Redis, Memcached, FTP and SSH are
+	// ones the server's owner may open to a site; nothing opens the others).
+	openable := map[int]bool{21: true, 22: true, 6379: true, 11211: true}
 	for _, p := range sitesandbox.ReachClosedPorts {
-		state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{p}, Ports: []transport.ReachSeenPort{{Port: p, Way: "refused", Kind: transport.ReachPortNothing}}}}
-		if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed" {
-			t.Fatalf("closed port %d: %+v", p, lines)
+		want := "closed_never"
+		if openable[p] {
+			want = "closed"
+		}
+		for _, claim := range []string{transport.ReachPortNothing, transport.ReachPortClosed, transport.ReachPortClosedNever} {
+			state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{p}, Ports: []transport.ReachSeenPort{{Port: p, Way: "refused", Kind: claim}}}}
+			if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != want {
+				t.Fatalf("closed port %d, the answer's %s: %+v", p, claim, lines)
+			}
 		}
 	}
-	// Fifth fix round (M-9): the panel's configured port reads "closed" too.
+	// Fifth fix round (M-9): the panel's configured port is closed too, and
+	// nothing opens it (round 5c).
 	t.Setenv("CELIKPANEL_LISTEN", ":8443")
 	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{8443}, Ports: []transport.ReachSeenPort{{Port: 8443, Way: "refused", Kind: transport.ReachPortNothing}}}}
-	if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed" {
+	if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed_never" {
 		t.Fatalf("the panel's configured port: %+v", lines)
 	}
 	// The scan: more than ten different ports, one line.

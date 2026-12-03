@@ -485,7 +485,7 @@ const reachScanPorts = 10
 const reachPortUnproven = "unproven"
 
 // reachSeenKinds are the kinds a line words; another is left out.
-var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.ReachPortSite: true, transport.ReachPortService: true,
+var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.ReachPortClosedNever: true, transport.ReachPortSite: true, transport.ReachPortService: true,
 	transport.ReachPortAccount: true, transport.ReachPortNothing: true}
 
 // reachSeenProblems: what the table refused in the last 24 hours, one line
@@ -544,10 +544,15 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 			}
 			kind := port.Kind
 			// Fifth fix round (M-9): the panel's configured port is closed too.
-			if sitesandbox.ReachClosed(port.Port, panelPort()) {
+			// Round 5c (S-A3): which closed port the server's owner may open
+			// to one site, and which nothing opens, from the one source.
+			switch {
+			case sitesandbox.ReachNeverOpenable(port.Port, panelPort()):
+				kind = transport.ReachPortClosedNever
+			case sitesandbox.ReachClosed(port.Port, panelPort()):
 				kind = transport.ReachPortClosed
 			}
-			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed {
+			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed && kind != transport.ReachPortClosedNever {
 				kind = reachPortUnproven
 			}
 			line := monitoringProblem{

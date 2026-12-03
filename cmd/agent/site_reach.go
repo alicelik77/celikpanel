@@ -2482,6 +2482,11 @@ func reachSeenFull(names map[int]string, sets map[string][]sitesandbox.ReachPair
 // else the port belongs to.
 func reachPortKind(model reachModel, listeners map[[2]int]bool, uid, port int, panelPorts []int) (string, string) {
 	// Fourth fix round (N4): the panel's configured port is closed too.
+	// Round 5c (S-A3): the class from the one source - a port nothing in the
+	// owner's file opens is a kind of its own.
+	if sitesandbox.ReachNeverOpenable(port, panelPorts...) {
+		return transport.ReachPortClosedNever, ""
+	}
 	if sitesandbox.ReachClosed(port, panelPorts...) {
 		return transport.ReachPortClosed, ""
 	}

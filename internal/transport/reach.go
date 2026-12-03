@@ -172,7 +172,12 @@ type ReachSeenFull struct {
 // ReachSeenPort is one port a site's code was refused (Way "refused") or
 // its program's answer on it dropped (Way "dropped"), with Kind:
 //   - ReachPortClosed: on the fixed list refused to every site on purpose
-//     (sitesandbox.ReachClosedPorts);
+//     (sitesandbox.ReachClosedPorts), one the server's owner may open to one
+//     site by an exact entry (sitesandbox.ReachOwnerOpenablePorts);
+//   - ReachPortClosedNever (round 5c): closed to every site and opened to a
+//     site by nothing in the owner's file (sitesandbox.ReachNeverOpenable:
+//     the rest of the fixed list and the panel's configured ports); an
+//     earlier panel leaves such a line out;
 //   - ReachPortSite: another site's record names it, or another site's
 //     account listens on it (Holder is that account);
 //   - ReachPortService: root or a system account listens on it;
@@ -188,13 +193,14 @@ type ReachSeenPort struct {
 
 // The ways and kinds of ReachSeenPort.
 const (
-	ReachSeenRefused = "refused"
-	ReachSeenDropped = "dropped"
-	ReachPortClosed  = "closed"
-	ReachPortSite    = "site"
-	ReachPortService = "service"
-	ReachPortAccount = "account"
-	ReachPortNothing = "nothing"
+	ReachSeenRefused     = "refused"
+	ReachSeenDropped     = "dropped"
+	ReachPortClosed      = "closed"
+	ReachPortClosedNever = "closed_never"
+	ReachPortSite        = "site"
+	ReachPortService     = "service"
+	ReachPortAccount     = "account"
+	ReachPortNothing     = "nothing"
 )
 
 // ReachState is what the Agent found and did.

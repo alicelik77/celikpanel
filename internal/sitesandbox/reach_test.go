@@ -1713,13 +1713,32 @@ func TestReachOwnerTemplate(t *testing.T) {
 			t.Fatalf("the template allows something by itself: %s", line)
 		}
 	}
-	// Round 5b: the exact entry opens even a closed port to its one site,
-	// owner_any never does; what letting a site in means.
+	// Round 5c (S-A3, M-f; the hand-back's owner_any ranges): of the closed
+	// ports the exact entry opens only the four of ReachOwnerOpenablePorts,
+	// nothing opens the others, what letting a site in means (in both
+	// languages), and that an owner_any range opens other websites' program
+	// ports inside it.
 	for _, words := range []string{"TCP and UDP", "same number", "owner_any entry does not lift",
-		"An owner_allow entry opens its port to that one website even where CelikPanel keeps the port\n# closed to websites",
-		"one customer you trust", "An owner_any entry, a port or a range, never opens such a port.", "owner_any asla acmaz"} {
+		"an owner_allow entry opens only these, to that\n# one website: Redis 6379 and Memcached 11211",
+		"let in only websites of one customer you trust", "FTP 21 and SSH 22",
+		"cannot be opened here, by owner_allow or by owner_any", "belongs on another port",
+		"An owner_any range opens every port inside it to every website", "3001-3999 and 21000-34999",
+		"yalniz Redis 6379, Memcached 11211,\n# FTP 21 ve SSH 22'yi acar", "yalniz guvendiginiz tek bir musterinin sitelerini alin",
+		"ne owner_allow ne owner_any acar", "(3001-3999,\n# 21000-34999), tum sitelere acar"} {
 		if !strings.Contains(text, words) {
 			t.Fatalf("the template does not say %q", words)
+		}
+	}
+	for _, gone := range []string{"even where CelikPanel keeps the port", "never opens such a port", "owner_any asla acmaz"} {
+		if strings.Contains(text, gone) {
+			t.Fatalf("the template still says %q", gone)
+		}
+	}
+	// The file is ASCII (nft reads it; the Turkish summary is written without
+	// Turkish letters on purpose).
+	for i := 0; i < len(text); i++ {
+		if text[i] > 127 {
+			t.Fatalf("the template is not ASCII at %d: %q", i, text[max(0, i-20):i+1])
 		}
 	}
 }

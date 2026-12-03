@@ -33,7 +33,7 @@ export const trReachScreens: Record<ReachScreenKey, string> = {
     'err.REACH_NOT_RUN': 'Ajan yanıt vermedi; bu yüzden erişim tablosu güncellenmedi. Başka hiçbir şey değiştirilmedi. Bir dakika sonra Tekrar dene’ye basın; yine olmazsa nedenini ajanın günlüğü söyler (sudo journalctl -u celikpanel-agent | grep "site reach").',
     'slim.reach.title': 'Bu sitenin programlarının bu sunucuda ulaşabildikleri',
     'slim.reach.ownerPorts': 'Sunucu sahibi bu sitenin programlarının buradaki şu portlara da ulaşmasına izin veriyor: {list}.',
-    'slim.reach.ownerAny': 'Sunucu sahibi her sitenin programlarının buradaki şu portlara ulaşmasına izin veriyor: {list}.',
+    'slim.reach.ownerAny': 'Sunucu sahibi her sitenin programlarının buradaki şu portlara, CelikPanel’in web sitelerine kapalı tuttuğu portlar dışında, ulaşmasına izin veriyor: {list}.',
     'slim.reach.file': 'Bunlar sunucudaki {file} dosyasında yazılı; CelikPanel bu dosyayı hiç değiştirmez.',
     'reach.portOnly': 'Uygulama yalnız bu portta yanıt verebilir: açtığı başka bir porta gelen bağlantılar ona ulaşmaz.',
     'reach.cache': 'Bu sunucudaki web siteleri bu önbellek sunucusuna ulaşamaz: programları ve PHP’leri yalnız bu sunucunun web, posta, DNS ve veritabanı hizmetlerine ve kendi portlarına ulaşır. Sunucu sahibi bir siteye izin verebilir (/etc/celikpanel-reach/allow.nft).',

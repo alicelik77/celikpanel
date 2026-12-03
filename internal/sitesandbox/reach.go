@@ -1140,10 +1140,16 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # Example: only the website whose account has uid 1012 (getent passwd 1012 shows which) may
 # reach port 9200 here (one port per entry, no ranges):
 # add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
-# An owner_allow entry opens its port to that one website even where CelikPanel keeps the port
-# closed to websites (Redis 6379, Memcached 11211 and the like: every website let in can read and
-# change what the others keep there, so let in only websites of one customer you trust).
-# An owner_any entry, a port or a range, never opens such a port.
+# Of the ports CelikPanel keeps closed to websites, an owner_allow entry opens only these, to that
+# one website: Redis 6379 and Memcached 11211 (every website let in can read and change what the
+# others keep there: let in only websites of one customer you trust), and FTP 21 and SSH 22
+# (sign-in attempts from that website are not seen by tools that ban by address). Every other
+# port CelikPanel keeps closed to websites (the panel's, the mail system's, the DNS server's, the
+# database tools') cannot be opened here, by owner_allow or by owner_any: a service of your own
+# that a website must reach belongs on another port.
+#
+# An owner_any range opens every port inside it to every website, the programs of other websites
+# included (they listen on ports 3001-3999 and 21000-34999): keep ranges clear of those.
 #
 # Example: a program of that website may answer others on port 9300 (a port CelikPanel did not
 # give it):
@@ -1163,8 +1169,12 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # gecer: siteyi silince kaydini da silin.
 # Ornek (tum siteler 9200'e): add element ` + t + ` ` + ReachOwnerAnySet + ` { 9200 }
 # Ornek (yalniz uid 1012): add element ` + t + ` ` + ReachOwnerAllowSet + ` { 1012 . 9200 }
-# Sitelere kapali bir port (Redis, Memcached): owner_allow kaydi onu yalniz o siteye acar (iceri
-# alinan her site digerlerinin orada tuttugunu okuyup degistirebilir); owner_any asla acmaz.
+# Sitelere kapali portlardan owner_allow kaydi o tek siteye yalniz Redis 6379, Memcached 11211,
+# FTP 21 ve SSH 22'yi acar (iceri alinan her site digerlerinin Redis/Memcached'te tuttugunu okuyup
+# degistirebilir: yalniz guvendiginiz tek bir musterinin sitelerini alin). Oteki kapali portlari
+# (panel, posta sistemi, DNS sunucusu, veritabani araclari) ne owner_allow ne owner_any acar.
+# Bir owner_any araligi icindeki her portu, baska sitelerin programlarininkiler dahil (3001-3999,
+# 21000-34999), tum sitelere acar.
 # Ornek (uid 1012 9300'de yanit verebilir): add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
 `
 }

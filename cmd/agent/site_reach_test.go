@@ -1723,10 +1723,13 @@ func TestReachSeenPerSite(t *testing.T) {
 		}
 		return strings.Join(words, " ")
 	}
-	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:8443:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test dropped:9100:nothing:" {
+	// Round 5c (S-A3): a closed port nothing in the owner's file opens (25, the
+	// panel's 8443, OpenDKIM's 8891) is a kind of its own; Redis and Memcached
+	// stay "closed" (the owner's exact entry may open them).
+	if got := kinds(state.Seen[0]); got != "refused:25:closed_never: refused:6379:closed: refused:8443:closed_never: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test dropped:9100:nothing:" {
 		t.Fatalf("shop_test: %s", got)
 	}
-	if got := kinds(state.Seen[1]); got != "refused:11211:closed: dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {
+	if got := kinds(state.Seen[1]); got != "refused:11211:closed: dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed_never:" {
 		t.Fatalf("app_test: %s", got)
 	}
 	for _, call := range h.calls[calls:] {
