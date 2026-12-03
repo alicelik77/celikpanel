@@ -244,7 +244,26 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 		// then stops), so a lock cut short never leaves a stopped unit that
 		// starts again at boot; only a unit already kept from starting is
 		// stopped alone.
+		//
+		// R3a third fix round (S2): the sites' own PHP services are disabled
+		// and stopped BEFORE the version's shared service is masked and
+		// stopped. Their units carry PartOf= the shared service, so its stop
+		// stops them too: masked first, an Agent cut short between the two
+		// steps would leave sites stopped but still enabled, and a reboot would
+		// start them on the locked version with no line. The order is issued
+		// explicitly, never left to the units' names.
+		lockOrder := make([]transport.EmergencyUnitObservation, 0, len(current))
 		for _, unit := range current {
+			if perSitePHPUnit(unit.Unit) {
+				lockOrder = append(lockOrder, unit)
+			}
+		}
+		for _, unit := range current {
+			if !perSitePHPUnit(unit.Unit) {
+				lockOrder = append(lockOrder, unit)
+			}
+		}
+		for _, unit := range lockOrder {
 			locked := emergencyLockedStateOf(unit.Unit)
 			needMask, needDisable := !unit.State.Masked && locked.Masked, !unit.State.Disabled && locked.Disabled
 			running := unit.State.Active

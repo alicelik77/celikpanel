@@ -275,13 +275,12 @@ func TestTheEmergencyKeepsSitesOwnPHPServicesStoppedAcrossAReboot(t *testing.T) 
 	}
 	// R3a fix round (L-M4): each unit is kept from starting and stopped in
 	// one step, disabled (or masked) first; one already disabled is only
-	// stopped; none is stopped and then disabled.
+	// stopped; none is stopped and then disabled. R3a third fix round (S2):
+	// in this order, as issued: every site's own service before the shared
+	// service's mask --now (whose stop reaches the sites through PartOf=).
 	wantLock := []string{"disable --now celikphp-12.service", "disable celikphp-14.service", "stop celikphp-15.service", "mask --now php8.4-fpm.service"}
-	got := append([]string(nil), host.calls...)
-	sort.Strings(got)
-	sort.Strings(wantLock)
-	if !reflect.DeepEqual(got, wantLock) {
-		t.Fatalf("lock steps %q, want %q", host.calls, wantLock)
+	if !reflect.DeepEqual(host.calls, wantLock) {
+		t.Fatalf("lock steps as issued %q, want %q", host.calls, wantLock)
 	}
 	host.reboot()
 	for name, u := range host.units {
@@ -309,6 +308,31 @@ func TestTheEmergencyKeepsSitesOwnPHPServicesStoppedAcrossAReboot(t *testing.T) 
 	host.reboot()
 	if !host.units["celikphp-12"].active || host.units["celikphp-13"].active {
 		t.Fatalf("after the next reboot: %+v %+v", *host.units["celikphp-12"], *host.units["celikphp-13"])
+	}
+}
+
+// R3a third fix round (S2): the order of the lock does not rest on the units'
+// names. The distributions' shared units happen to sort after "celikphp-";
+// here the shared unit's name sorts first, and the sites' own services are
+// still disabled and stopped before it is masked and stopped.
+func TestTheEmergencyDisablesTheSitesOwnServicesBeforeItMasksTheSharedOne(t *testing.T) {
+	host := &emergencyHost{units: map[string]*emergencyHostUnit{
+		"a-php8.4-fpm": {active: true, enabled: true},
+		"celikphp-12":  {active: true, enabled: true},
+		"celikphp-14":  {active: true, enabled: true},
+	}}
+	oldSystemctl, oldCandidates := emergencySystemctl, emergencyUnitCandidates
+	t.Cleanup(func() { emergencySystemctl, emergencyUnitCandidates = oldSystemctl, oldCandidates })
+	emergencySystemctl = host.systemctl
+	emergencyUnitCandidates = func(string, string) ([]string, error) {
+		return []string{"a-php8.4-fpm", "celikphp-12", "celikphp-14"}, nil
+	}
+	if resp := emergencyLockPHP84(t, true, nil); !resp.Applied || resp.Error != "" {
+		t.Fatalf("lock %+v (calls %q)", resp, host.calls)
+	}
+	want := []string{"disable --now celikphp-12.service", "disable --now celikphp-14.service", "mask --now a-php8.4-fpm.service"}
+	if !reflect.DeepEqual(host.calls, want) {
+		t.Fatalf("lock steps as issued %q, want %q", host.calls, want)
 	}
 }
 
