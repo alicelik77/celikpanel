@@ -133,7 +133,9 @@ func (p *Panel) allocateAppPort(ctx context.Context) (int, error) {
 			return port, nil
 		}
 	}
-	return 0, context.DeadlineExceeded
+	// Second boundary review S-5: a refusal with its reason (it was a bare
+	// deadline error); Problems now names a site holding ports not its own.
+	return 0, errHostingNoFreePort
 }
 
 // errCodeAppPortNotAllowed: a Node.js site's port that was named is not one

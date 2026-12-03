@@ -20,8 +20,9 @@ import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
 // administrator lines of the second boundary review).
 const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens };
 const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens };
-// Lines that only tell: no press.
-const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'];
+// Lines that only tell: no press. (A site listening on ports not its own has its Open the site when
+// the panel knows the site, so it has words for a press and may also come without one.)
+const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start'];
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -115,7 +116,16 @@ test('per site and port, what the table refused: the way on per case, copied onl
   const panel = read('../../cmd/panel/site_reach.go');
   assert.match(panel, /port\.Kind == transport\.ReachPortNothing && !sitesandbox\.ReachClosed\(port\.Port\)/);
   assert.match(panel, /const reachScanPorts = 10/);
-  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'\]/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'\]/);
+  // Second boundary review S-5, S-6: a site's wide listening comes with its count and ports, a lowered
+  // start with the setting's value below 1024; anything else is not shown.
+  assert.match(screen, /p\.kind !== 'reach_wide_listen' \|\| \(p\.value > 0 && isPorts\(p\.ports\)\)/);
+  assert.match(screen, /p\.kind !== 'reach_low_port_start' \|\| \(Number\.isInteger\(p\.value\) && p\.value >= 0 && p\.value < 1024\)/);
+  for (const lang of [en, tr]) {
+    assert.ok(lang['pnow.reach_wide_listen.body'].startsWith(lang === en ? 'The first ten: {list}.' : 'İlk onu: {list}.'));
+    assert.ok(lang['pnow.reach_low_port_start.body'].includes('sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024'));
+    assert.ok(lang['pnow.reach_web_account.body'].includes(lang === en ? '“Run under the site’s own user”' : '“Sitenin kendi kullanıcısıyla çalıştır”'));
+  }
   // At most 20 lines, then one more (cmd/panel/site_reach.go).
   assert.match(read('../../cmd/panel/site_reach.go'), /const reachSeenLines = 20/);
   for (const key of ['pnow.reach_seen.mail', 'pnow.reach_seen.leaves']) assert.ok(en[key].includes(key.endsWith('mail') ? '587' : '24'), key);

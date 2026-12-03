@@ -265,6 +265,11 @@ var problemKindOrder = map[string]int{
 	"reach_seen_scan": 82,
 	// S-1: tcp_syncookies is 2, the socketless drop is left out.
 	"reach_syncookies_always": 83,
+	// S-4, S-5, S-6: a program running as the web server's account, a site
+	// listening on ports that are not its own, a lowered unprivileged start.
+	"reach_web_account":    84,
+	"reach_wide_listen":    85,
+	"reach_low_port_start": 86,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

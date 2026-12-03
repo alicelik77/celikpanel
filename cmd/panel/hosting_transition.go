@@ -38,6 +38,9 @@ var (
 	// errHostingPHPNotOffered: a customer's site becomes a PHP site and no
 	// installed PHP version is offered to customers. Nothing was changed.
 	errHostingPHPNotOffered = errors.New("no installed PHP version is offered to customers")
+	// errHostingNoFreePort: no port of the Node.js range is free (second
+	// boundary review S-5; it was a bare deadline error).
+	errHostingNoFreePort = errors.New("no free port is left for Node.js sites on this server")
 )
 
 // hostingPHPWithdrawnError: the site becomes a PHP site and every installed
@@ -284,6 +287,8 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		// One answer whatever the port is used by: the person learns no
 		// other site's or service's port.
 		writeAppPortRefusal(w)
+	case errors.Is(err, errHostingNoFreePort):
+		writeClientError(w, http.StatusConflict, "Nothing was changed: no free port is left for Node.js sites on this server. The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.")
 	case errors.Is(err, errHostingPHPMissing):
 		writeHostingPHPRefusal(w, errCodePHPRequired, adminInstallAction(r, "php-fpm"),
 			"PHP-FPM is not installed on this server, so the site was not switched to PHP. Nothing was changed. "+

@@ -412,10 +412,54 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	gaveUp := panelReach.gaveUp
 	panelReach.mu.Unlock()
 	var sites map[string]reachSite
-	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0) {
+	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0 || len(state.Wide) > 0) {
 		sites = p.reachSitesByAccount(ctx)
 	}
-	return reachProblems(state, gaveUp, sites)
+	return append(reachProblems(state, gaveUp, sites), reachWebAccountProblems(p.reachWebAccountSites(ctx))...)
+}
+
+// reachWebAccountSites are the Node.js sites whose program still runs as the
+// shared web server account (made before alpha.107 and not moved: their
+// app_run_as is not "site", hostingAppAccount). nil when they cannot be read.
+func (p *Panel) reachWebAccountSites(ctx context.Context) []reachSite {
+	if p == nil || p.db == nil {
+		return nil
+	}
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT d.id, d.name FROM sites s JOIN domains d ON d.id = s.domain_id
+		WHERE s.project_type = 'node' AND COALESCE(s.app_run_as, '') <> 'site' ORDER BY d.name`)
+	if err != nil {
+		log.Printf("site reach: the Node.js sites could not be read for Problems: %v", err)
+		return nil
+	}
+	defer rows.Close()
+	out := []reachSite{}
+	for rows.Next() {
+		var site reachSite
+		if err := rows.Scan(&site.DomainID, &site.Domain); err != nil {
+			return nil
+		}
+		out = append(out, site)
+	}
+	return out
+}
+
+// reachWebAccountProblems (second boundary review S-4): one line per site
+// whose Node.js program runs as the shared web server account. The reach
+// table and the port guard judge sites' own accounts, so such a program is
+// limited by neither. The site's page has the move to its own account (the
+// program's section, "run as the site's own account"); the line leaves when
+// it runs so, or when the program is removed and added again (a new program
+// runs as the site's own account).
+func reachWebAccountProblems(sites []reachSite) []monitoringProblem {
+	out := []monitoringProblem{}
+	for _, site := range sites {
+		out = append(out, monitoringProblem{
+			Key: "reach_web_account:" + site.Domain, Kind: "reach_web_account", Severity: "warning", Actor: "administrator",
+			Subject: site.Domain, DomainID: site.DomainID, Name: "www-data",
+			Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(site.Domain)},
+		})
+	}
+	return out
 }
 
 // reachSeenLines is the most lines of what the table refused (review L-B2
@@ -596,6 +640,31 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 	// writes and loads it again).
 	if state.SynCookiesAlways && (state.State == transport.ReachInPlace || state.State == transport.ReachOffLoaded) {
 		add("reach_syncookies_always", "server_owner", "", "", monitoringProblemAction{Kind: "none"})
+	}
+	// S-6: accounts that are not root may bind below 1024 on this server.
+	if state.UnprivilegedKnown && state.UnprivilegedStart >= 0 && state.UnprivilegedStart < sitesandbox.ReachDefaultUnprivilegedStart {
+		problems = append(problems, monitoringProblem{
+			Key: "reach_low_port_start", Kind: "reach_low_port_start", Severity: "warning", Actor: "server_owner",
+			Value: float64(state.UnprivilegedStart), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+		})
+	}
+	// S-5: a site account listening on ports that are not its own (the
+	// allocators never hand out a port somebody holds); the site's page has
+	// the presses that stop its programs or suspend it.
+	for _, wide := range state.Wide {
+		if wide.Count <= 0 || len(wide.Ports) == 0 {
+			continue
+		}
+		line := monitoringProblem{
+			Key: "reach_wide_listen:" + wide.Account, Kind: "reach_wide_listen", Severity: "warning", Actor: "administrator",
+			Subject: wide.Account, Value: float64(wide.Count), Ports: wide.Ports, ObservedAt: state.CheckedAt,
+			Action: monitoringProblemAction{Kind: "none"},
+		}
+		if site, ok := sites[wide.Account]; ok {
+			line.Subject, line.DomainID = site.Domain, site.DomainID
+			line.Action = monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(site.Domain)}
+		}
+		problems = append(problems, line)
 	}
 	for _, domain := range state.Unresolved {
 		problems = append(problems, monitoringProblem{

@@ -199,9 +199,28 @@ type ReachState struct {
 	// and this server's settings render now (a kernel setting the file
 	// depends on, or the resolvers, changed since it was written). The Panel
 	// asks for a sync; the read itself changes nothing.
-	RenderStale bool   `json:"render_stale,omitempty"`
-	CheckedAt   string `json:"checked_at"`
+	RenderStale bool `json:"render_stale,omitempty"`
+	// UnprivilegedStart (S-6): net.ipv4.ip_unprivileged_port_start as read
+	// now, when UnprivilegedKnown.
+	UnprivilegedStart int  `json:"unprivileged_start"`
+	UnprivilegedKnown bool `json:"unprivileged_known,omitempty"`
+	// Wide (S-5): per site account, the TCP ports it listens on now that are
+	// not its own (nor the owner's owner_listen entries for it).
+	Wide      []ReachWide `json:"wide,omitempty"`
+	CheckedAt string      `json:"checked_at"`
 }
+
+// ReachWide is one site account listening on ports that are not its own
+// (second boundary review S-5): how many, and the first ten.
+type ReachWide struct {
+	Account string `json:"account"`
+	UID     int    `json:"uid"`
+	Count   int    `json:"count"`
+	Ports   []int  `json:"ports"`
+}
+
+// ReachWideShown is how many of a site account's ports a line names.
+const ReachWideShown = 10
 
 // ReachResponse is the answer of Agent.SyncReachV1 and Agent.ReadReachV1.
 type ReachResponse struct {

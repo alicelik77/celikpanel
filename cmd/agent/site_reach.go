@@ -1473,6 +1473,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	readReachOwnerEntries(&state, model)
 	readReachSeen(&state, model)
+	readReachHostLines(&state, model, reachHostFacts())
 	return state
 }
 
@@ -1622,7 +1623,50 @@ func readReachState() transport.ReachState {
 	}
 	readReachOwnerEntries(&state, model)
 	readReachSeen(&state, model)
+	readReachHostLines(&state, model, facts)
 	return state
+}
+
+// readReachHostLines reads what the administrator's host lines need (second
+// boundary review S-5, S-6), read only: the unprivileged start as read now,
+// and per site account the TCP ports it listens on that are not its own
+// (its record's ports, or the owner's owner_listen entries for it).
+func readReachHostLines(state *transport.ReachState, model reachModel, facts reachFacts) {
+	state.UnprivilegedStart, state.UnprivilegedKnown = facts.UnprivilegedStart, facts.UnprivilegedKnown
+	listen := []sitesandbox.ReachPair{}
+	if out, err := reachNFT("", "list", "set", "inet", sitesandbox.ReachTable, sitesandbox.ReachOwnerListenSet); err == nil {
+		listen = sitesandbox.ParseReachPairs(string(out))
+	}
+	listeners := reachListeners()
+	for _, s := range model.Sites {
+		own := map[int]bool{}
+		for _, p := range s.Ports {
+			own[p] = true
+		}
+		wide := []int{}
+		for pair := range listeners {
+			if pair[0] != s.UID || own[pair[1]] {
+				continue
+			}
+			allowed := false
+			for _, l := range listen {
+				allowed = allowed || (l.UID == s.UID && pair[1] >= l.From && pair[1] <= l.To)
+			}
+			if !allowed {
+				wide = append(wide, pair[1])
+			}
+		}
+		if len(wide) == 0 {
+			continue
+		}
+		wide = uniqueSortedPorts(wide)
+		shown := wide
+		if len(shown) > transport.ReachWideShown {
+			shown = shown[:transport.ReachWideShown]
+		}
+		state.Wide = append(state.Wide, transport.ReachWide{Account: s.Account, UID: s.UID, Count: len(wide), Ports: shown})
+	}
+	sort.Slice(state.Wide, func(i, j int) bool { return state.Wide[i].Account < state.Wide[j].Account })
 }
 
 // readReachOwnerEntries reads the owner's entries as loaded.

@@ -1943,6 +1943,18 @@ eklenmez.
 - bu sunucu her bağlantıyı bir SYN çereziyle yanıtlıyor (`net.ipv4.tcp_syncookies=2`), bu yüzden
   tablo soketsiz düşürmeyi dışarıda bırakıyor (§10.1) — sunucu sahibi, yalnız bilgi; değeri 1'e
   geri çeken komut ve dosyayla; bundan birkaç dakika sonra kalkar;
+- bu sunucuda root olmayan hesaplar 1024'ün altındaki portları kullanabiliyor
+  (`net.ipv4.ip_unprivileged_port_start` 1024'ün altında), bu yüzden bir sitenin programı 1024'ün
+  altında da dinleyebilir — sunucu sahibi, yalnız bilgi; değeri 1024'e geri çeken komut ve
+  dosyayla; bundan birkaç dakika sonra kalkar;
+- programı hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js sitesi (önceki bir sürümde
+  yapıldı); onu ne tablo ne port koruması sınırlar — yönetici, sitenin sayfası; orada "Sitenin
+  kendi kullanıcısıyla çalıştır" onu taşır (ya da programı kaldırıp yeniden ekleyin);
+- programları kendilerine ait olmayan portları dinleyen bir site (kaç tane, ilk onu) — o
+  portları tuttukça hiçbiri yeni bir programa verilemez — yönetici, programlarını durdurmak ya da
+  siteyi askıya almak için sitenin sayfası; portlar bırakıldıktan sonra beş dakika içinde kalkar.
+  Boş port kalmadığında program ya da Node.js sitesi ekleme bu nedenle reddedilir ve buraya
+  yönlendirir;
 - sahip tabloyu kapattı (§10.4) — **Yeniden aç**.
 
 ### 10.3 Kendi hizmetinize izin vermek

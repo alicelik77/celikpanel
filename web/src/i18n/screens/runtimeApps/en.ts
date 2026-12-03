@@ -320,7 +320,7 @@ export const enRuntimeAppsScreens = {
     'err.RUNTIME_APP.site_type': 'Nothing was changed: this domain already runs a Node.js application or an AI app. Use a separate domain or subdomain for the program.',
     'err.RUNTIME_APP.site_features': 'Nothing was changed: this site has protected folders or redirects that a program cannot carry. Remove them first, then create the program.',
     'err.RUNTIME_APP.already_created': 'Nothing was changed: this domain already has a program. Change its settings, or remove it first.',
-    'err.RUNTIME_APP.port_taken': 'Nothing was changed: no inside port is free for programs on this server. The administrator removes unused programs.',
+    'err.RUNTIME_APP.port_taken': 'Nothing was changed: no inside port is free for programs on this server. The administrator removes unused programs; Problems now names a site whose programs hold ports that are not theirs.',
     'err.RUNTIME_APP.not_created': 'This domain has no program yet.',
     'err.RUNTIME_APP.busy': 'Nothing was changed: another operation of this program is still running. It continues by itself; wait for it to finish.',
     'err.RUNTIME_APP.no_certificate': 'Nothing was changed: a program opens only over HTTPS, and {domain} has no certificate yet. Get a free certificate on the domain’s SSL page, then deploy.',

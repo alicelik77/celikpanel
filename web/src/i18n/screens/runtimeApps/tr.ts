@@ -300,7 +300,7 @@ export const trRuntimeAppsScreens: Record<RuntimeAppsScreenKey, string> = {
     'err.RUNTIME_APP.site_type': 'Hiçbir şey değişmedi: bu alan adında zaten bir Node.js uygulaması veya bir yapay zekâ uygulaması çalışıyor. Program için ayrı bir alan adı veya alt alan adı kullanın.',
     'err.RUNTIME_APP.site_features': 'Hiçbir şey değişmedi: bu sitede bir programın taşıyamayacağı korumalı klasörler veya yönlendirmeler var. Önce onları kaldırın, sonra programı oluşturun.',
     'err.RUNTIME_APP.already_created': 'Hiçbir şey değişmedi: bu alan adında zaten bir program var. Ayarlarını değiştirin veya önce onu kaldırın.',
-    'err.RUNTIME_APP.port_taken': 'Hiçbir şey değişmedi: bu sunucuda programlar için boş iç port kalmadı. Yönetici kullanılmayan programları kaldırır.',
+    'err.RUNTIME_APP.port_taken': 'Hiçbir şey değişmedi: bu sunucuda programlar için boş iç port kalmadı. Yönetici kullanılmayan programları kaldırır; programları kendilerine ait olmayan portları tutan bir siteyi Şu anki sorunlar adlandırır.',
     'err.RUNTIME_APP.not_created': 'Bu alan adında henüz program yok.',
     'err.RUNTIME_APP.busy': 'Hiçbir şey değişmedi: bu programın başka bir işlemi hâlâ sürüyor. Kendiliğinden sürer; bitmesini bekleyin.',
     'err.RUNTIME_APP.no_certificate': 'Hiçbir şey değişmedi: program yalnız HTTPS ile açılır ve {domain} alan adının henüz sertifikası yok. Alan adının SSL sayfasından ücretsiz bir sertifika alın, sonra yayına alın.',

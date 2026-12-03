@@ -120,7 +120,10 @@ export type ProblemKind =
     | 'reach_seen'
     | 'reach_seen_more'
     | 'reach_seen_scan'
-    | 'reach_syncookies_always';
+    | 'reach_syncookies_always'
+    | 'reach_web_account'
+    | 'reach_wide_listen'
+    | 'reach_low_port_start';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -208,6 +211,9 @@ const KINDS: readonly ProblemKind[] = [
     'reach_seen', 'reach_seen_more', 'reach_seen_scan',
     // Second boundary review: this server's own settings the table depends on (administrator lines).
     'reach_syncookies_always',
+    // A program running as the web server's account, a site listening on ports not its own, a lowered
+    // unprivileged start (second boundary review S-4, S-5, S-6).
+    'reach_web_account', 'reach_wide_listen', 'reach_low_port_start',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -218,7 +224,7 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 // Why a program start was refused (reach_start_refused); another reason has no words here.
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
-const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'];
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'];
 // What a refused port is (the agent names it from the panel's records, never the site): a line to copy
 // is built only for a port the panel marked offerable (second boundary review, B-1).
 const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing'];
@@ -425,6 +431,8 @@ export function decodeProblems(raw: unknown): ProblemsReport {
             : p.action.kind === 'none' ? REACH_TELL.includes(p.kind)
                 && (p.kind !== 'reach_seen' || (p.value > 0 && isPort(p.port) && (p.way === 'refused' || p.way === 'dropped') && REACH_PORT_KINDS.includes(p.reason ?? '')))
                 && (p.kind !== 'reach_seen_scan' || (p.value > 0 && isPorts(p.ports)))
+                && (p.kind !== 'reach_wide_listen' || (p.value > 0 && isPorts(p.ports)))
+                && (p.kind !== 'reach_low_port_start' || (Number.isInteger(p.value) && p.value >= 0 && p.value < 1024))
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')

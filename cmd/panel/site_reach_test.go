@@ -92,9 +92,22 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachMissing, SynCookiesAlways: true}, []string{"reach_missing"}},
 		// M-6: a stale file is the Panel's sync to ask for, not a line.
 		{transport.ReachState{State: transport.ReachInPlace, RenderStale: true}, nil},
+		// S-6: a start below 1024 is the server owner's line; 1024 or a
+		// setting that could not be read is none.
+		{transport.ReachState{State: transport.ReachInPlace, UnprivilegedKnown: true, UnprivilegedStart: 80}, []string{"reach_low_port_start"}},
+		{transport.ReachState{State: transport.ReachInPlace, UnprivilegedKnown: true, UnprivilegedStart: 0}, []string{"reach_low_port_start"}},
+		{transport.ReachState{State: transport.ReachInPlace, UnprivilegedKnown: true, UnprivilegedStart: 1024}, nil},
+		{transport.ReachState{State: transport.ReachInPlace, UnprivilegedStart: 0}, nil},
+		// S-5: one line per site account listening on ports not its own; an
+		// empty entry is none.
+		{transport.ReachState{State: transport.ReachInPlace, Wide: []transport.ReachWide{
+			{Account: "shop_test", UID: 1012, Count: 12, Ports: []int{5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009}},
+			{Account: "gone_test", UID: 1099, Count: 1, Ports: []int{9300}},
+			{Account: "idle_test", UID: 1100},
+		}}, []string{"reach_wide_listen", "reach_wide_listen"}},
 	}
 	actors := map[string]string{
-		"reach_syncookies_always": "server_owner",
+		"reach_syncookies_always": "server_owner", "reach_low_port_start": "server_owner", "reach_wide_listen": "administrator",
 		"reach_not_installed": "administrator", "reach_missing": "server_owner", "reach_not_loadable": "server_owner",
 		"reach_turned_off": "server_owner", "reach_off_loaded": "server_owner", "reach_file_changed": "server_owner",
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
@@ -129,6 +142,26 @@ func TestReachProblems(t *testing.T) {
 				if problem.Action.Kind != "none" || problem.Value != 1040 || problem.Name != "6379" {
 					t.Fatalf("%+v", problem)
 				}
+			case "reach_low_port_start":
+				if problem.Action.Kind != "none" || problem.Value != float64(state.UnprivilegedStart) {
+					t.Fatalf("%+v", problem)
+				}
+			case "reach_wide_listen":
+				// A site the records name opens its page; another account
+				// only tells, with its count and first ports.
+				switch problem.Key {
+				case "reach_wide_listen:shop_test":
+					if problem.Subject != "shop.test" || problem.DomainID != 12 || problem.Value != 12 || len(problem.Ports) != 10 ||
+						problem.Action.Kind != "open" || problem.Action.To != "/domains/shop.test" {
+						t.Fatalf("%+v", problem)
+					}
+				case "reach_wide_listen:gone_test":
+					if problem.Subject != "gone_test" || problem.DomainID != 0 || problem.Value != 1 || len(problem.Ports) != 1 || problem.Action.Kind != "none" {
+						t.Fatalf("%+v", problem)
+					}
+				default:
+					t.Fatalf("%+v", problem)
+				}
 			case "reach_start_refused":
 				if problem.Subject != "shop.test" || problem.DomainID != 12 || problem.Name != "3001, 3002" || problem.Reason != "set" || problem.Action.Kind != "retry_reach" {
 					t.Fatalf("%+v", problem)
@@ -142,6 +175,38 @@ func TestReachProblems(t *testing.T) {
 	}
 	if reachProblems(nil, false, nil) != nil {
 		t.Fatal("no state, no line")
+	}
+}
+
+// TestReachWebAccountLines (second boundary review S-4): a Node.js site whose
+// program still runs as the shared web server account is the administrator's
+// line, opening the site's page where the move is; one already moved, or a
+// site of another type, is none.
+func TestReachWebAccountLines(t *testing.T) {
+	f := newServiceAppFixture(t)
+	f.exec(t, `UPDATE sites SET project_type = 'node', app_port = 3001, app_run_as = 'site' WHERE id = 9940`)
+	f.exec(t, `UPDATE sites SET project_type = 'node', app_port = 3002 WHERE id = 9941`)
+	got := reachWebAccountProblems(f.panel.reachWebAccountSites(context.Background()))
+	if len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	line := got[0]
+	if line.Kind != "reach_web_account" || line.Key != "reach_web_account:outsider.matrix.test" || line.Actor != "administrator" ||
+		line.Subject != "outsider.matrix.test" || line.DomainID != 9903 || line.Name != "www-data" ||
+		line.Action.Kind != "open" || line.Action.To != "/domains/outsider.matrix.test" {
+		t.Fatalf("%+v", line)
+	}
+	// Moved, the line goes; a PHP site never has one.
+	f.exec(t, `UPDATE sites SET app_run_as = 'site' WHERE id = 9941`)
+	if got := reachWebAccountProblems(f.panel.reachWebAccountSites(context.Background())); len(got) != 0 {
+		t.Fatalf("moved: %+v", got)
+	}
+	f.exec(t, `UPDATE sites SET project_type = 'php', app_run_as = NULL WHERE id = 9941`)
+	if got := reachWebAccountProblems(f.panel.reachWebAccountSites(context.Background())); len(got) != 0 {
+		t.Fatalf("php: %+v", got)
+	}
+	if !reachClear(append(got, line)) {
+		t.Fatal("the line has no Try again: it does not keep the reach lines from clearing")
 	}
 }
 
@@ -334,6 +399,27 @@ func TestReachAllocatorsSkipHeldPorts(t *testing.T) {
 	reachHeldPorts = func(context.Context) map[int]bool { return nil }
 	if port, err := panel.allocateAppPort(ctx); err != nil || port != sitesandbox.NodeAssignMin {
 		t.Fatalf("no answer: %d %v", port, err)
+	}
+	// Second boundary review S-5: every port of the range held is a refusal
+	// with its reason (it was a bare deadline error), answered 409 with the
+	// pointer to Problems now.
+	reachHeldPorts = func(context.Context) map[int]bool {
+		all := map[int]bool{}
+		for port := sitesandbox.NodeAssignMin; port <= sitesandbox.NodeAssignMax; port++ {
+			all[port] = true
+		}
+		return all
+	}
+	if port, err := panel.allocateAppPort(ctx); !errors.Is(err, errHostingNoFreePort) || port != 0 {
+		t.Fatalf("full: %d %v", port, err)
+	}
+	source, err := os.ReadFile("hosting_transition.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), "case errors.Is(err, errHostingNoFreePort):\n\t\twriteClientError(w, http.StatusConflict, \"Nothing was changed: no free port is left for Node.js sites on this server. "+
+		"The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.\")") {
+		t.Fatal("the save does not answer the full range with its reason")
 	}
 }
 

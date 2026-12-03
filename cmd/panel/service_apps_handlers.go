@@ -652,7 +652,7 @@ func (p *Panel) createServiceAppInstall(ctx context.Context, caller *Caller, sit
 	case errors.Is(err, sql.ErrNoRows):
 		port, aux, err := allocateServiceAppPorts(ctx, tx)
 		if err != nil {
-			return 0, &serviceAppConflict{"no_port", "Nothing was changed: " + err.Error() + "."}
+			return 0, &serviceAppConflict{"no_port", "Nothing was changed: " + err.Error() + ". The administrator removes unused apps; Problems now in Monitoring names a website whose programs hold ports that are not theirs."}
 		}
 		if !app.AuxPort {
 			aux = 0

@@ -1242,6 +1242,43 @@ func TestReachSeenPerSite(t *testing.T) {
 	}
 }
 
+// TestReachHostLines (second boundary review S-5, S-6): per site account,
+// the ports it listens on now that are not its own (its record's, or the
+// owner's owner_listen entries for it), counted with the first ten; the
+// unprivileged start as read now. Read only; the sync's answer has them too.
+func TestReachHostLines(t *testing.T) {
+	h := newReachHost(t)
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 80, UnprivilegedKnown: true}
+	}
+	syncReach(reachRecords())
+	h.lists[sitesandbox.ReachOwnerListenSet] = "table inet celikpanel_reach {\n\tset owner_listen {\n\t\ttypeof meta skuid . th dport\n\t\telements = { 1012 . 9400 }\n\t}\n}\n"
+	h.listeners = map[[2]int]bool{
+		{1012, 3001}: true, {1012, 9300}: true, {1012, 9400}: true, // its own, a stray one, one the owner allowed
+		{1013, 21000}: true, {0, 9300}: true, {1500, 9301}: true, // its own; root and an account that is not a site's
+	}
+	for p := 5000; p < 5012; p++ {
+		h.listeners[[2]int{1013, p}] = true
+	}
+	calls := len(h.calls)
+	state := readReachState()
+	if !state.UnprivilegedKnown || state.UnprivilegedStart != 80 {
+		t.Fatalf("the start: %+v", state)
+	}
+	got := fmt.Sprint(state.Wide)
+	if got != "[{app_test 1013 12 [5000 5001 5002 5003 5004 5005 5006 5007 5008 5009]} {shop_test 1012 1 [9300]}]" {
+		t.Fatalf("wide: %s", got)
+	}
+	for _, call := range h.calls[calls:] {
+		if !strings.HasPrefix(call, "nft list ") && !strings.HasPrefix(call, "nft --check ") && !strings.HasPrefix(call, "systemctl is-enabled ") {
+			t.Fatalf("the read changed something: %s", call)
+		}
+	}
+	if state := syncReach(reachRecords()); fmt.Sprint(state.Wide) != got || state.UnprivilegedStart != 80 {
+		t.Fatalf("sync: %+v", state)
+	}
+}
+
 // TestReachRefusalWordsACustomerMayRead (review L-M9): what a refused start
 // answers its caller names no path, no table and no command; a held port
 // names only the holder's kind.

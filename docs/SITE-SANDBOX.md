@@ -2114,6 +2114,17 @@ enabled the unit and the guard timer once); nothing is added to the panel's data
 - this server answers every connection with a SYN cookie (`net.ipv4.tcp_syncookies=2`), so the
   table leaves the socketless drop out (§10.1) — server owner, read only, with the command and
   the file that set it back to 1; it leaves within a few minutes after that;
+- accounts that are not root may use ports below 1024 here (`net.ipv4.ip_unprivileged_port_start`
+  under 1024), so a site's program can also listen below 1024 — server owner, read only, with the
+  command and the file that set it back to 1024; it leaves within a few minutes after that;
+- a Node.js site whose program still runs as the shared web server account (made by an earlier
+  version), which neither the table nor the port guard limits — administrator, the site's page,
+  where "Run under the site's own user" moves it (or remove the program and add it again);
+- a site whose programs listen on ports that are not theirs (how many, the first ten) — while it
+  holds them none of them can be given to a new program — administrator, the site's page, to
+  stop its programs or suspend it; it leaves within five minutes after the ports are let go. When
+  no free port is left, adding a program or a Node.js site is refused with that reason and points
+  here;
 - the owner turned it off (§10.4) — **Turn on again**.
 
 ### 10.3 Allowing a service of your own

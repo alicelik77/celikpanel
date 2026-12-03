@@ -80,7 +80,7 @@ test('every kind the list shows has a title, body and action in English and Turk
       continue;
     }
     // R4a fix round: a line that only tells (the server owner's entry no site has) offers no press.
-    for (const part of ['reach_owner_entry_unused', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always'].includes(kind) ? ['title', 'body'] : ['title', 'body', 'action']) {
+    for (const part of ['reach_owner_entry_unused', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start'].includes(kind) ? ['title', 'body'] : ['title', 'body', 'action']) {
       assert.ok(en[`pnow.${kind}.${part}`], `English pnow.${kind}.${part}`);
       assert.ok(tr[`pnow.${kind}.${part}`], `Turkish pnow.${kind}.${part}`);
     }
