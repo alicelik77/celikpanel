@@ -450,7 +450,18 @@ func ReachClosedStateless(in ReachInput) []int {
 //     port is judged by 3 like any other: N2);
 //  6. record (a reply-direction answer by its source port, anything else by
 //     its destination port), then reject.
-func ReachOutputRules(closed []int) []string {
+//
+// Parts 4 and 5 pass only toward a destination port at or above localStart,
+// the first port of the server's local port range (fifth fix round, S-1): a
+// local client of a site's program always has such an ephemeral port
+// (outside clients are accepted before the closed list). A flow a site
+// opened FROM one of its own ports while the table was gone, toward another
+// site's program or an owner's service below that start, is then cut in
+// every state, even when conntrack picked it up from the other side's packet.
+// A local client that binds a port below the start and talks to a site's
+// program is refused.
+func ReachOutputRules(closed []int, localStart int) []string {
+	toClient := ` dport >= ` + strconv.Itoa(localStart)
 	closedRules := []string{}
 	if len(closed) > 0 {
 		ports := `meta l4proto { tcp, udp } th dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet
@@ -515,16 +526,17 @@ func ReachOutputRules(closed []int) []string {
 		`meta l4proto tcp tcp dport @`+ReachServerTCPSet+` accept`,
 		// 4. The site's program is the SERVER of the flow (its packets go in
 		// the reply direction): they pass from its own port or one the owner
-		// let it listen on.
-		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @`+ReachOwnSet+` accept`,
-		`ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @`+ReachOwnerListenSet+` accept`,
+		// let it listen on, toward a local client's ephemeral port (S-1).
+		`ct direction reply meta l4proto { tcp, udp } th`+toClient+` meta skuid . th sport @`+ReachOwnSet+` accept`,
+		`ct direction reply meta l4proto { tcp, udp } th`+toClient+` meta skuid . th sport @`+ReachOwnerListenSet+` accept`,
 		// 5. Only where the packet is not validly tracked (a host whose owner
 		// turned connection tracking off on loopback; an entry conntrack
 		// refuses): the replies of a site's own listener (TCP, never a bare
 		// SYN, so a program cannot use its own port as the source of a new
-		// connection). A tracked flow from its own port is judged by 3 (N2).
-		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @`+ReachOwnSet+` accept`,
-		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @`+ReachOwnerListenSet+` accept`,
+		// connection), toward a local client's ephemeral port (S-1). A
+		// tracked flow from its own port is judged by 3 (N2).
+		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp`+toClient+` meta skuid . tcp sport @`+ReachOwnSet+` accept`,
+		`ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp`+toClient+` meta skuid . tcp sport @`+ReachOwnerListenSet+` accept`,
 		// 6. What is refused is remembered (rules of their own: a full set
 		// never keeps the refusal from happening): an answer in the reply
 		// direction by the port it answered on (guard_seen), anything else by
@@ -677,7 +689,7 @@ flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 	b.WriteString(`table ` + t + ` {
 	chain output {
 `)
-	for _, rule := range ReachOutputRules(ReachClosedStateless(in)) {
+	for _, rule := range ReachOutputRules(ReachClosedStateless(in), in.LocalStart()) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")

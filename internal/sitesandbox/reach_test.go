@@ -442,6 +442,13 @@ var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib dadd
 // refused whatever its state or direction. The ports are read from the rule.
 var reachClosedRule = regexp.MustCompile(`^meta l4proto \{ tcp, udp \} th dport \{ ([0-9, ]+) \} meta skuid @site_uids (update @reach_seen \{ meta skuid \. th dport \}|counter name "reach_refused" reject)$`)
 
+// reachToClientRule is parts 4 and 5 (fifth fix round, S-1): a site's
+// program answering from its own or its owner_listen port, toward a
+// destination port at or above the local port range's start (read from the
+// rule): in the reply direction (TCP and UDP), or not validly tracked (TCP,
+// not a bare SYN).
+var reachToClientRule = regexp.MustCompile(`^(ct direction reply meta l4proto \{ tcp, udp \} th|ct state \{ invalid, untracked \} tcp flags & \(syn \| ack\) != syn tcp) dport >= ([0-9]+) meta skuid \. (th|tcp) sport @(own_ports|owner_listen) accept$`)
+
 // reachVerdict walks the rendered rules in order: "accept", "drop",
 // "reject" or "policy" (the chain's policy accept). A rule this walker does
 // not know fails the test, so a new rule must be given its meaning here. A
@@ -533,6 +540,24 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			}
 			continue
 		}
+		if m := reachToClientRule.FindStringSubmatch(rule); m != nil {
+			start, _ := strconv.Atoi(m[2])
+			listen := sets.own
+			if m[4] == "owner_listen" {
+				listen = sets.ownerListen
+			}
+			if (m[3] == "tcp") != strings.HasPrefix(m[1], "ct state") {
+				t.Fatalf("a part-4/5 rule with the wrong port form: %s", rule)
+			}
+			state := reply && th
+			if strings.HasPrefix(m[1], "ct state") {
+				state = notValid && notBareSyn
+			}
+			if state && p.dport >= start && sk && listen[[2]int{p.uid, p.sport}] {
+				return "accept"
+			}
+			continue
+		}
 		switch rule {
 		case `tcp flags & (syn | ack) == syn | ack jump synack_guard`:
 			if isTCP && p.synAck {
@@ -555,10 +580,6 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = dtype != "local" && dtype != "anycast", "accept"
 		case `ct state related accept`:
 			match, verdict = p.ct == "related", "accept"
-		case `ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept`:
-			match, verdict = reply && th && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
-		case `ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @owner_listen accept`:
-			match, verdict = reply && th && sk && sets.ownerListen[[2]int{p.uid, p.sport}], "accept"
 		case `ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }`:
 			if reply && th && sk && sets.sites[p.uid] {
 				sets.guardSeen[[2]int{p.uid, p.sport}] = true
@@ -566,10 +587,6 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			continue
 		case `ct direction reply meta skuid @site_uids counter name "reach_refused" reject`:
 			match, verdict = reply && sk && sets.sites[p.uid], "reject"
-		case `ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept`:
-			match, verdict = notValid && notBareSyn && sk && sets.own[[2]int{p.uid, p.sport}], "accept"
-		case `ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept`:
-			match, verdict = notValid && notBareSyn && sk && sets.ownerListen[[2]int{p.uid, p.sport}], "accept"
 		case `meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept`:
 			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
 		case `meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept`:
@@ -968,13 +985,25 @@ func reachFlowCells() []reachFlow {
 		{name: "client to FTP 21 here", uid: reachSite, proto: "tcp", sport: 50000, dport: 21, daddr: lo, want: reachEvery("reject seen")},
 		{name: "client to SSH 22 at the public address", uid: reachSite, proto: "tcp", sport: 50000, dport: 22, daddr: pub, want: reachEvery("reject seen")},
 		{name: "own-source-port flow to the panel's configured port", uid: reachSite, proto: "tcp", sport: 3001, dport: 8443, daddr: lo6, want: reachEvery("reject seen")},
-		// Not on the closed list: a tracked flow from its own port is judged
-		// by where it goes; what stays open where nothing tracks the flow
-		// (untracked loopback, or invalid with nf_conntrack_tcp_loose 0) or
-		// where the other side's packet was seen first is SAID (§10.6).
+		// Not on the closed list: a flow from its own port is judged by where
+		// it goes. Parts 4 and 5 (a site's program answering a local client)
+		// pass only toward a destination port at or above the local port
+		// range's start (fifth fix round, S-1): a local client of a site's
+		// program always has an ephemeral port there, so a flow the site
+		// opened from its own port while the table was gone, picked up from
+		// the other side or not validly tracked, is cut whatever its state.
+		// What stays open toward a destination INSIDE that range is SAID
+		// (§10.6).
 		{name: "own-source-port flow to another site's program port", uid: reachSite, proto: "tcp", sport: 3001, dport: 21000, daddr: lo,
-			want: [5]string{"reject seen", "reject seen", "accept", "accept", "accept"}},
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
+		{name: "own-source-port flow to another site's program port over UDP", uid: reachSite, proto: "udp", sport: 3001, dport: 21000, daddr: lo,
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
 		{name: "own-source-port flow to a service of the owner on 9999", uid: reachSite, proto: "tcp", sport: 3001, dport: 9999, daddr: lo,
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
+		{name: "owner_listen-source-port flow to a service of the owner on 9999", uid: reachSite, proto: "tcp", sport: 9400, dport: 9999, daddr: lo6,
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
+		// The range's first port is a client's port like any other (>=, not >).
+		{name: "server on its own port answers a local client on the range's first port", uid: reachSite, proto: "tcp", sport: 3001, dport: 32768, daddr: lo, server: true,
 			want: [5]string{"reject seen", "reject seen", "accept", "accept", "accept"}},
 		// A port nobody allowed: what is recorded follows the packet's
 		// direction (a client's packet seen as "reply" is recorded by its

@@ -120,10 +120,10 @@ table inet celikpanel_reach {
 		ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		meta l4proto { tcp, udp } th dport @owner_any accept
 		meta l4proto tcp tcp dport @server_tcp accept
-		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept
-		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @owner_listen accept
-		ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @own_ports accept
-		ct state { invalid, untracked } tcp flags & (syn | ack) != syn meta skuid . tcp sport @owner_listen accept
+		ct direction reply meta l4proto { tcp, udp } th dport >= 32768 meta skuid . th sport @own_ports accept
+		ct direction reply meta l4proto { tcp, udp } th dport >= 32768 meta skuid . th sport @owner_listen accept
+		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 meta skuid . tcp sport @own_ports accept
+		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 meta skuid . tcp sport @owner_listen accept
 		ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }
 		ct direction reply meta skuid @site_uids counter name "reach_refused" reject
 		meta l4proto { tcp, udp } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
