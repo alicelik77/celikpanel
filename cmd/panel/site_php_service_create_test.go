@@ -31,6 +31,8 @@ func TestANewSiteRefusedAtItsOwnPHPServiceSaysWhoActs(t *testing.T) {
 		{errors.Join(cause, errors.New("rollback site metadata: retained domain 4 and site 9")), roleAdmin, sitePHPServiceUnconfirmed, http.StatusBadGateway, true},
 		{errors.Join(services.NewSitePHPServiceFailedError("php_service_program_missing: /usr/sbin/php-fpm8.4 is not on this server")), roleAdmin, sitePHPServiceProgramMissing, http.StatusConflict, true},
 		{errors.Join(services.NewSitePHPServiceFailedError("php_service_file_kept: /etc/celikpanel-php/9.conf is not CelikPanel's")), roleCustomer, sitePHPServiceFileKept, http.StatusBadGateway, false},
+		// R3a third fix round (MINOR-2): a unit file of the site number already there for another account.
+		{errors.Join(services.NewSitePHPServiceFailedError("per_site_php_identity: the unit file /etc/systemd/system/celikphp-9.service runs as other_example_com, not as the site's account shop_example_com")), roleCustomer, sitePHPServiceRefused, http.StatusBadGateway, false},
 	} {
 		failed, confirmed, ok := sitePHPServiceFailure(c.err)
 		if !ok {

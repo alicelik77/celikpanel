@@ -112,6 +112,11 @@ func TestAVersionChoiceSaysWhatTheSitesOwnServiceAddsAndApplyWaitsForTheLock(t *
 		{"restarted", version, sitePHPOwnNoteRestarted, func(f *transport.SiteFileResult) {
 			f.Outcome, f.Reason = transport.SiteFileOutcomeWritten, transport.SiteFileReasonPerSitePHPRestarted
 		}},
+		// R3a third fix round (S4): it runs with the owner's drop-in folder,
+		// its limits not confirmed.
+		{"drop-in", version, sitePHPOwnNoteDropIn, func(f *transport.SiteFileResult) {
+			f.Outcome, f.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPDropIn
+		}},
 		{"stays stopped", other, sitePHPOwnNoteStopped, func(f *transport.SiteFileResult) { f.ServiceActive = transport.SiteFileServiceActiveFalse }},
 		{"back, running", version, "", nil},
 	} {

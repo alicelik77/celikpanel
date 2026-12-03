@@ -203,6 +203,21 @@ func TestASitesOwnPHPServiceThatDoesNotRunIsAProblemsLine(t *testing.T) {
 	} else if _, ok := problemKindOrder[got[0].Kind]; !ok {
 		t.Fatal("the owner's file line has no place in the list's order")
 	}
+	// R3a third fix round (S4): the owner's drop-in folder beside the service
+	// is its own line, which names that folder; the server owner acts. With
+	// a changed file too, both lines.
+	dropIn := "/etc/systemd/system/" + unit + ".service.d"
+	owner.OwnerFiles = []string{dropIn}
+	if got := read(owner); len(got) != 1 || got[0].Kind != "site_php_owner_file" || got[0].Name != unit+".service.d" || got[0].Actor != "server_owner" {
+		t.Fatalf("a service with the owner's drop-in folder: %+v", got)
+	} else if en, tr := alertLine(pendingAlertMail{kind: got[0].Kind, subject: got[0].Subject, name: got[0].Name}); !strings.Contains(en, unit+".service.d") ||
+		!strings.Contains(en, "systemctl daemon-reload") || !strings.Contains(tr, unit+".service.d") || strings.Contains(en, "take CelikPanel's text") {
+		t.Fatalf("the drop-in alert words %q / %q", en, tr)
+	}
+	owner.OwnerFiles = []string{"/etc/celikpanel-php/1.conf", dropIn}
+	if got := read(owner); len(got) != 2 || got[0].Name != unit || got[1].Name != unit+".service.d" {
+		t.Fatalf("a changed file and a drop-in folder: %+v", got)
+	}
 	if _, err := panel.db.GetDB().Exec(`UPDATE sites SET php_fpm_socket = '/run/php/php8.2-fpm-site1.sock' WHERE id = ?`, siteID); err != nil {
 		t.Fatal(err)
 	}

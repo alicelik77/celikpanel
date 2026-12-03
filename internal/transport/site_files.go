@@ -141,6 +141,12 @@ const (
 	// failed its check, so the service was restarted once and answers now.
 	// An earlier Panel reads the outcome alone: applied.
 	SiteFileReasonPerSitePHPRestarted = "per_site_php_restarted"
+	// SiteFileReasonPerSitePHPDropIn (R3a third fix round, S4), with a
+	// successful outcome (unchanged) of the same PHP version applied again:
+	// as per_site_php_limits_unconfirmed, and the owner's drop-in folder
+	// beside the unit (celikphp-<id>.service.d) is among the kept files the
+	// detail names. An earlier Panel reads the outcome alone: applied.
+	SiteFileReasonPerSitePHPDropIn = "per_site_php_drop_in"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the

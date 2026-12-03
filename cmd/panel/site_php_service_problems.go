@@ -226,7 +226,15 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 		if state.Stopped() && locked[state.SiteID] {
 			continue
 		}
-		if len(state.OwnerFiles) > 0 {
+		changed, dropIn := false, ""
+		for _, file := range state.OwnerFiles {
+			if strings.HasSuffix(file, ".service.d") {
+				dropIn = file[strings.LastIndex(file, "/")+1:]
+			} else {
+				changed = true
+			}
+		}
+		if changed {
 			// R3a fix round (L-S2): the service runs from a file the owner
 			// changed, kept; the site's limits in it are the owner's. Who
 			// acts: the administrator, on the site's configuration files
@@ -234,6 +242,18 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			problems = append(problems, monitoringProblem{
 				Key: "site_php_owner:" + strconv.Itoa(state.SiteID), Kind: "site_php_owner_file", Severity: "warning", Actor: "administrator",
 				Subject: domain, Name: state.Unit, ObservedAt: metricsTime(at),
+				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=config"},
+			})
+		}
+		if dropIn != "" {
+			// R3a third fix round (S4): settings the owner added beside the
+			// service (its drop-in folder, named: Name ends in .service.d);
+			// CelikPanel never reads or changes them, so the site's limits
+			// with them are not confirmed. Who acts: the server owner, on the
+			// server (the panel has no screen for that folder).
+			problems = append(problems, monitoringProblem{
+				Key: "site_php_dropin:" + strconv.Itoa(state.SiteID), Kind: "site_php_owner_file", Severity: "warning", Actor: "server_owner",
+				Subject: domain, Name: dropIn, ObservedAt: metricsTime(at),
 				Action: monitoringProblemAction{Kind: "open", To: "/domains/" + url.PathEscape(domain) + "?tab=config"},
 			})
 		}

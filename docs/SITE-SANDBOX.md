@@ -2052,8 +2052,17 @@ a stop).
   its `User=` and the home it binds must be that proved account and home too, else the same
   refusal: a request cannot reach another site's service by its number.
 - *Apply beside the site's PHP version* (the same version) reads the unit's active and enabled
-  states first; clears a failed state and start count before it starts the service; starts and
-  proves it. A service that runs but whose published socket fails the check every root reader
+  states first; clears a failed state and start count before it starts the service; makes the
+  unit's links exactly its `[Install]` lines (`systemctl reenable`, so a link that a version
+  switch cut short left in the earlier version's shared service's `.wants` folder goes), then
+  starts and proves it. A drop-in folder beside the unit (`celikphp-<id>.service.d`, the
+  owner's own settings; CelikPanel never reads, writes or removes it) is the owner's file like
+  an edited unit: when the sandbox proof cannot confirm the site's limits with it, the service
+  is started and not stopped again, the answer names the folder and says the limits are not
+  confirmed, and a Problems now line for the server owner names it until it is gone. A site's
+  creation whose site number's unit file is already on the server for another account or home
+  (a panel database restored beside units left there) is refused before anything is written
+  (`per_site_php_identity`), as every change of an existing service is. A service that runs but whose published socket fails the check every root reader
   makes (missing, or not that service's own) serves no PHP page: Apply restarts it once (not a
   reload: only a new start publishes the socket, after the step's check) and checks it again,
   and the answer says it was restarted; a running service whose socket passes is not restarted,
@@ -2130,7 +2139,10 @@ and changes nothing. Four Problems now lines come from that read, each for the a
   then would not start; Apply beside the version writes the files anew and restarts it once;
 - a unit or configuration the owner changed and CelikPanel kept (`site_php_owner_file`,
   a warning): the service runs from the owner's file; the action opens the site's configuration
-  files, where CelikPanel's own text can be taken, then Apply.
+  files, where CelikPanel's own text can be taken, then Apply. A drop-in folder beside the
+  unit is its own line of the same kind (third fix round, S4), which names the folder; who
+  acts: the server owner, on the server (moves it away if it is not meant to stay, then
+  `systemctl daemon-reload` and a restart of the service).
 
 The Restarts card says restarting it interrupts that one site's PHP. The site card is
 unchanged: its figures already include the service, which runs in the site's slice.

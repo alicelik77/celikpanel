@@ -380,6 +380,9 @@ const (
 	// the web server could not reach it; Apply restarted it once and it
 	// answers.
 	sitePHPOwnNoteRestarted = "restarted"
+	// sitePHPOwnNoteDropIn (R3a third fix round, S4): as limits_unconfirmed,
+	// with settings the owner added beside the service on the server.
+	sitePHPOwnNoteDropIn = "drop_in"
 )
 
 // sitePHPOwnNote reads the Agent's answer for the success answer's
@@ -395,6 +398,8 @@ func sitePHPOwnNote(file *transport.SiteFileResult, from, to string) string {
 		return sitePHPOwnNoteKept
 	case transport.SiteFileReasonPerSitePHPRestarted:
 		return sitePHPOwnNoteRestarted
+	case transport.SiteFileReasonPerSitePHPDropIn:
+		return sitePHPOwnNoteDropIn
 	}
 	if from != to && file.ServiceActive == transport.SiteFileServiceActiveFalse {
 		return sitePHPOwnNoteStopped

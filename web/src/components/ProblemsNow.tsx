@@ -294,6 +294,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
+    // R3a third fix round (S4): the line names the owner's drop-in folder beside a site's own PHP service.
+    if (problem.kind === 'site_php_owner_file' && (problem.name ?? '').endsWith('.service.d')) return 'pnow.site_php_owner_file.body_drop_in' as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 

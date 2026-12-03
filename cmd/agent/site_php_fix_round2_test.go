@@ -128,7 +128,7 @@ func TestApplyClearsTheFailedStateBeforeItStartsTheService(t *testing.T) {
 	if result, err := perSitePHPApplyAgain(h); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
 		t.Fatalf("apply: %+v %v", result, err)
 	}
-	want := []string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service"}
+	want := []string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service"}
 	if !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("systemctl %q, want %q", h.calls, want)
 	}
@@ -180,7 +180,7 @@ func TestApplyKeepsTheOwnersFileAndSaysSo(t *testing.T) {
 	if after, _ := os.ReadFile(h.configFile()); string(after) != owners {
 		t.Fatal("the owner's configuration was overwritten")
 	}
-	if !hasCall(h.calls, "enable --now celikphp-12.service") {
+	if !hasCall(h.calls, "start celikphp-12.service") {
 		t.Fatalf("the service was not started from the owner's file: %q", h.calls)
 	}
 

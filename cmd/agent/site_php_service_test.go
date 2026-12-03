@@ -139,7 +139,7 @@ func TestASitesPHPServiceIsWrittenStartedAndProvenBeforeItsSocketIsGiven(t *test
 	}
 	want := []string{
 		"prepare", "slice", "sessions", "check php-fpm8.4",
-		"systemctl daemon-reload", "systemctl reset-failed celikphp-12.service", "systemctl enable --now celikphp-12.service",
+		"systemctl daemon-reload", "systemctl reset-failed celikphp-12.service", "systemctl reenable celikphp-12.service", "systemctl start celikphp-12.service",
 		"prove", "socket check", "ping /run/celikphp/12/php.sock /celikpanel-fpm-ping",
 	}
 	if !reflect.DeepEqual(h.order, want) {
@@ -190,12 +190,15 @@ func TestEveryFailureOfTheWriterLeavesNoHalfMadeService(t *testing.T) {
 		systemct []string
 	}{
 		{"the FPM program refuses the configuration", func(h *perSitePHPHost) { h.testFails = true }, PerSitePHPConfigRefused, nil},
-		{"the start fails", func(h *perSitePHPHost) { h.failOn = "enable" }, PerSitePHPNotStarted,
-			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+		// R3a third fix round (M2): reenable, then start.
+		{"the links are refused", func(h *perSitePHPHost) { h.failOn = "reenable" }, PerSitePHPNotStarted,
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "disable celikphp-12.service", "daemon-reload"}},
+		{"the start fails", func(h *perSitePHPHost) { h.failOn = "start" }, PerSitePHPNotStarted,
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		{"the proof fails", func(h *perSitePHPHost) { h.proofFails = true }, PerSitePHPProofFailed,
-			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		{"the ping does not answer", func(h *perSitePHPHost) { h.pingFails = true }, PerSitePHPPingFailed,
-			[]string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
+			[]string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service", "disable --now celikphp-12.service", "daemon-reload"}},
 		// The undo still removes both files and reloads again (that reload
 		// fails here too, so the error says the undo did not finish).
 		{"daemon-reload fails", func(h *perSitePHPHost) { h.failOn = "daemon-reload" }, PerSitePHPNotStarted,
@@ -238,7 +241,10 @@ func TestEveryFailureOfTheWriterLeavesNoHalfMadeService(t *testing.T) {
 // before anything starts and takes back only its own write.
 func TestAnOwnersFileInTheWayStopsTheWriterAndIsKept(t *testing.T) {
 	h := fakePerSitePHPHost(t)
-	owner := "[Unit]\nDescription=mine\n"
+	// The owner's own edit of this site's unit (R3a third fix round, MINOR-2:
+	// a unit file already there must run the site's account and bind its home).
+	owner := "[Unit]\nDescription=mine\n[Service]\nUser=shop_example_com\n" +
+		"BindPaths=" + sitesandbox.BindSource("celikphp-12.service") + ":/var/www/celikpanel/subscriptions/3/sites/7\n"
 	if err := os.WriteFile(h.unitFile(), []byte(owner), 0o644); err != nil {
 		t.Fatal(err)
 	}

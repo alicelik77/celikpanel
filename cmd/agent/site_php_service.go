@@ -79,6 +79,11 @@ const (
 	// PerSitePHPSocketUnsafe (R3a fix round, A-B1): the socket folder is not
 	// root's with the master's own socket in it, so nothing connected to it.
 	PerSitePHPSocketUnsafe = "php_service_socket_unsafe"
+	// PerSitePHPIdentity (R3a third fix round, MINOR-2): the site number's
+	// unit file is already on the server and runs another account or binds
+	// another home, so nothing was written or started (the code a change of
+	// an existing service has answered with since M-2).
+	PerSitePHPIdentity = transport.SiteFileReasonPerSitePHPIdentity
 )
 
 // perSitePHPError is a refusal or failure with its code; Undone says the
@@ -115,6 +120,10 @@ type perSitePHPRequest struct {
 type perSitePHPOutcome struct {
 	Kept              []string
 	LimitsUnconfirmed string
+	// DropIn (R3a third fix round, S4): the owner's drop-in folder beside the
+	// unit (also in Kept), when the sandbox proof could not confirm the
+	// site's limits with it; "" otherwise.
+	DropIn string
 	// Restarted (R3a third fix round, S3 and SF-2): the service ran, but its
 	// published socket failed the check every root reader makes (missing, or
 	// not this service's), so it was restarted once and checked again; the
@@ -276,6 +285,15 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	if err != nil {
 		return outcome, &perSitePHPError{Code: PerSitePHPAccount, Detail: err.Error(), Undone: true}
 	}
+	// R3a third fix round (MINOR-2): a unit file already there for this site
+	// number (a panel database restored beside units left on the server) must
+	// run this account and bind this home, as for every change of an existing
+	// service (M-2); otherwise nothing is written or started.
+	if _, err := os.Lstat(perSitePHPUnitFile(req.SiteID)); err == nil {
+		if why := perSitePHPUnitIdentityMismatch(req.SiteID, account); why != "" {
+			return outcome, &perSitePHPError{Code: PerSitePHPIdentity, Detail: why, Undone: true}
+		}
+	}
 	service := perSitePHPServiceFor(req, account, caps)
 	unitText, err := services.RenderPerSitePHPUnit(service)
 	if err != nil {
@@ -395,9 +413,18 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// The unit's limit itself stays.
 		_, _ = appUnitSystemctl(systemctlArgs("reset-failed", unit)...)
 	}
-	written.started, written.enabled = !ranBefore, !enabledBefore
-	if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", unit)...); err != nil {
-		return outcome, fail(PerSitePHPNotStarted, "systemctl enable --now "+unit+": "+strings.TrimSpace(string(out))+
+	// R3a third fix round (M2): reenable, not enable: a version switch cut
+	// short can leave a link in the earlier version's shared service's .wants
+	// folder, which enable never removes (that version's start would start
+	// this service too); reenable makes the unit's links exactly its
+	// [Install] lines. Then start (a running service is left as it runs).
+	written.enabled = !enabledBefore
+	if out, err := appUnitSystemctl(systemctlArgs("reenable", unit)...); err != nil {
+		return outcome, fail(PerSitePHPNotStarted, "systemctl reenable "+unit+": "+strings.TrimSpace(string(out)))
+	}
+	written.started = !ranBefore
+	if out, err := appUnitSystemctl(systemctlArgs("start", unit)...); err != nil {
+		return outcome, fail(PerSitePHPNotStarted, "systemctl start "+unit+": "+strings.TrimSpace(string(out))+
 			" (journalctl -u "+strings.TrimSuffix(unit, ".service")+" says why)")
 	}
 	switch {
@@ -423,6 +450,13 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		}
 	}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
+		// R3a third fix round (S4): the owner's drop-in folder beside the unit
+		// is the owner's file like an edited unit: on Apply the service runs
+		// with it and is not stopped for it; the answer names it.
+		if dropIn := perSitePHPDropIn(req.SiteID); dropIn != "" && req.KeepOwnerFiles {
+			outcome.Kept = append(outcome.Kept, dropIn)
+			outcome.DropIn = dropIn
+		}
 		if len(outcome.Kept) == 0 {
 			return outcome, fail(PerSitePHPProofFailed, proof.Code+": "+proof.Detail)
 		}
@@ -430,7 +464,7 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// for it (the server is the owner's); the answer and the log say
 		// that its limits are not confirmed.
 		outcome.LimitsUnconfirmed = boundedDetail(proof.Code+": "+proof.Detail, nil)
-		log.Printf("site %d: its own PHP service runs from a file changed on the server (%s); the site's limits and protection could not be confirmed in it (%s); it was not stopped", req.SiteID, strings.Join(outcome.Kept, ", "), outcome.LimitsUnconfirmed)
+		log.Printf("site %d: its own PHP service runs from a file changed on the server, or with the owner's settings beside it (%s); the site's limits and protection could not be confirmed in it (%s); it was not stopped", req.SiteID, strings.Join(outcome.Kept, ", "), outcome.LimitsUnconfirmed)
 	}
 	if err := perSitePHPAnswers(req.SiteID, account.UID); err != nil {
 		var unsafe *perSitePHPError
@@ -443,6 +477,18 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		log.Printf("site %d: its own PHP service was applied again with the file(s) changed on the server kept: %s", req.SiteID, strings.Join(outcome.Kept, ", "))
 	}
 	return outcome, nil
+}
+
+// perSitePHPDropIn is the site's unit's drop-in folder
+// (/etc/systemd/system/celikphp-<id>.service.d) when anything is there by
+// that name, "" otherwise (one Lstat; nothing in it is read: R3a third fix
+// round, S4). CelikPanel never writes or removes it.
+func perSitePHPDropIn(siteID int) string {
+	path := perSitePHPUnitFile(siteID) + ".d"
+	if _, err := os.Lstat(path); err != nil {
+		return ""
+	}
+	return path
 }
 
 // perSitePHPLeftState says the state a failed write left the service in (a

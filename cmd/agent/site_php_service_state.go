@@ -126,6 +126,11 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 				state.OwnerFiles = append(state.OwnerFiles, path)
 			}
 		}
+		// R3a third fix round (S4): the owner's drop-in folder beside the
+		// unit is an owner's file too (one Lstat; nothing in it is read).
+		if dropIn := perSitePHPDropIn(id); dropIn != "" {
+			state.OwnerFiles = append(state.OwnerFiles, dropIn)
+		}
 		states = append(states, state)
 	}
 	return states, nil

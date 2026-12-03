@@ -1880,7 +1880,18 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   numarasıyla ulaşamaz.
 - *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
   durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
-  başlatır ve kanıtlar. Çalışan ama yayımlanmış soketi her root okuyucunun yaptığı denetimden
+  birimin bağlantılarını tam olarak `[Install]` satırlarına göre yeniden kurar (`systemctl
+  reenable`; yarıda kalmış bir sürüm değişikliğinin önceki sürümün ortak hizmetinin `.wants`
+  klasöründe bıraktığı bağlantı gider), sonra başlatır ve kanıtlar. Birimin yanındaki ek
+  dosyalar klasörü (`celikphp-<kimlik>.service.d`, sahibin kendi ayarları; CelikPanel onu asla
+  okumaz, yazmaz ya da kaldırmaz), değiştirilmiş bir birim gibi sahibin dosyasıdır: korumalı
+  alan kanıtı sitenin sınırlarını onunla doğrulayamazsa hizmet başlatılır ve yeniden
+  durdurulmaz, yanıt klasörün adını verir ve sınırların doğrulanmadığını söyler, klasör
+  kalkana kadar "Şu anki sorunlar"da sunucu sahibi için onu adlandıran bir satır durur. Site
+  numarasının birim dosyası sunucuda başka bir hesap ya da ev klasörü için zaten varsa (orada
+  kalmış birimlerin yanına geri yüklenmiş bir panel veritabanı) sitenin oluşturulması hiçbir
+  şey yazılmadan reddedilir (`per_site_php_identity`); var olan bir hizmetin her değişikliği
+  gibi. Çalışan ama yayımlanmış soketi her root okuyucunun yaptığı denetimden
   geçmeyen (yok ya da o hizmetin kendi soketi değil) bir hizmet hiçbir PHP sayfası sunmaz: Uygula
   onu bir kez yeniden başlatır (yeniden yükleme değil: soketi, adımın denetiminden sonra, yalnız
   yeni bir başlatma yayımlar) ve yeniden denetler; cevap yeniden başlatıldığını söyler. Soketi
@@ -1956,7 +1967,10 @@ değiştirmez. Bu okumadan yönetici için dört "Şu anki sorunlar" satırı ge
   sonra başlamaz; sürümün yanındaki Uygula dosyaları yeniden yazar ve onu bir kez yeniden başlatır;
 - sahibin değiştirdiği ve CelikPanel'in koruduğu birim ya da yapılandırma (`site_php_owner_file`,
   uyarı): hizmet sahibin dosyasıyla çalışır; eylemi sitenin yapılandırma dosyalarını açar, orada
-  CelikPanel'in kendi metni alınabilir, sonra Uygula.
+  CelikPanel'in kendi metni alınabilir, sonra Uygula. Birimin yanındaki ek dosyalar klasörü
+  aynı türden kendi satırıdır (üçüncü düzeltme turu, S4) ve klasörün adını verir; kim yapar:
+  sunucu sahibi, sunucuda (kalmayacaksa onu kaldırır, sonra `systemctl daemon-reload` ve
+  hizmetin yeniden başlatılması).
 
 Yeniden başlatmalar kartı onu yeniden başlatmanın yalnız o sitenin PHP'sini kestiğini söyler. Site
 kartı değişmedi: rakamları, sitenin diliminde çalışan hizmeti zaten içerir.

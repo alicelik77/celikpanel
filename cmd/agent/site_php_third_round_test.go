@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -167,6 +169,118 @@ func TestTheProductsOwnRestartsClearTheStartCountFirst(t *testing.T) {
 			t.Fatalf("an unknown unversioned version: systemctl %q", calls)
 		}
 	})
+}
+
+// S4: the owner's drop-in folder beside the unit is the owner's file like an
+// edited unit. Apply on a stopped service the proof refuses with it starts the
+// service and does not stop it again; the answer names the folder and says the
+// limits are not confirmed, and the state read lists it as the owner's.
+// Without the folder the same refusal stops what Apply started.
+func TestApplyKeepsAServiceWithTheOwnersDropInRunningAndNamesIt(t *testing.T) {
+	h := perSitePHPEnabledHost(t, "inactive")
+	dropIn := h.unitFile() + ".d"
+	if err := os.Mkdir(dropIn, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.proofFails = true
+	result, err := perSitePHPApplyAgain(h)
+	if err != nil || result.Outcome != transport.SiteFileOutcomeUnchanged || result.Reason != transport.SiteFileReasonPerSitePHPDropIn ||
+		!strings.Contains(result.Detail, dropIn) || !strings.Contains(result.Detail, "a property differs") {
+		t.Fatalf("apply with the owner's drop-in: %+v %v", result, err)
+	}
+	if !hasCall(h.calls, "start celikphp-12.service") || hasCall(h.calls, "stop") || hasCall(h.calls, "disable") {
+		t.Fatalf("not started, or stopped again: %q", h.calls)
+	}
+	if _, err := os.Stat(dropIn); err != nil {
+		t.Fatalf("the drop-in folder was touched: %v", err)
+	}
+	onlyThisSite(t, h.calls)
+
+	systemctl := appUnitSystemctl
+	appUnitSystemctl = func(args ...string) ([]byte, error) {
+		if args[0] == "show" && len(args) > 2 && strings.HasPrefix(args[len(args)-1], "--property=Id,") {
+			return []byte("Id=celikphp-12.service\nActiveState=active\nUnitFileState=enabled\nUser=shop_example_com\n"), nil
+		}
+		return systemctl(args...)
+	}
+	states, err := readPerSitePHPServiceStates()
+	if err != nil || len(states) != 1 || !reflect.DeepEqual(states[0].OwnerFiles, []string{dropIn}) {
+		t.Fatalf("the state read of a service with the owner's drop-in: %+v %v", states, err)
+	}
+	appUnitSystemctl = systemctl
+
+	// No drop-in folder: the same refusal stops what Apply started.
+	if err := os.Remove(dropIn); err != nil {
+		t.Fatal(err)
+	}
+	h.calls = nil
+	result, err = perSitePHPApplyAgain(h)
+	if err != nil || result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != PerSitePHPProofFailed {
+		t.Fatalf("apply refused by the proof: %+v %v", result, err)
+	}
+	if !hasCall(h.calls, "stop celikphp-12.service") && !hasCall(h.calls, "disable --now celikphp-12.service") {
+		t.Fatalf("what Apply started was not stopped: %q", h.calls)
+	}
+}
+
+// M2: Apply makes the unit's links exactly its [Install] lines (reenable),
+// then starts it; it never uses enable --now, which leaves a link a switch cut
+// short left in the earlier version's .wants folder.
+func TestApplyReenablesThenStarts(t *testing.T) {
+	for _, active := range []string{"inactive", "active"} {
+		h := perSitePHPEnabledHost(t, active)
+		if result, err := perSitePHPApplyAgain(h); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
+			t.Fatalf("%s: apply: %+v %v", active, result, err)
+		}
+		reenable, start := -1, -1
+		for i, call := range h.calls {
+			switch call {
+			case "reenable celikphp-12.service":
+				reenable = i
+			case "start celikphp-12.service":
+				start = i
+			}
+		}
+		if reenable < 0 || start < reenable || hasCall(h.calls, "enable --now") {
+			t.Fatalf("%s: systemctl %q", active, h.calls)
+		}
+		onlyThisSite(t, h.calls)
+	}
+}
+
+// MINOR-2: a site's creation whose site number's unit file is already on the
+// server, written by CelikPanel for another account and home (a panel
+// database restored beside units left on the server), is refused with
+// per_site_php_identity before anything is written or started.
+func TestACreationRefusesAUnitFileOfAnotherAccount(t *testing.T) {
+	h := fakePerSitePHPHost(t)
+	other := perSitePHPFixtureRequest()
+	other.Username, other.Home = "other_example_com", "/var/www/celikpanel/subscriptions/4/sites/8"
+	if err := writePerSitePHPService(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	unit, _ := os.ReadFile(h.unitFile())
+	config, _ := os.ReadFile(h.configFile())
+	h.calls, h.order = nil, nil
+	err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest())
+	var e *perSitePHPError
+	if !errors.As(err, &e) || e.Code != "per_site_php_identity" || !e.Undone ||
+		!strings.Contains(e.Detail, "other_example_com") {
+		t.Fatalf("error = %v", err)
+	}
+	if len(h.calls) != 0 || len(h.order) != 0 {
+		t.Fatalf("something ran: %q %q", h.calls, h.order)
+	}
+	if after, _ := os.ReadFile(h.unitFile()); string(after) != string(unit) {
+		t.Fatal("the other account's unit was changed")
+	}
+	if after, _ := os.ReadFile(h.configFile()); string(after) != string(config) {
+		t.Fatal("the other account's configuration was changed")
+	}
+	// The same account's unit is no refusal (a repeated write).
+	if err := writePerSitePHPService(context.Background(), other); err != nil {
+		t.Fatalf("the same account's unit: %v", err)
+	}
 }
 
 // S3: the state read checks the running service's socket and changes

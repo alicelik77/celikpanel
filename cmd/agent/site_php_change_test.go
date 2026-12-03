@@ -243,7 +243,7 @@ func TestAGoneServiceIsRefusedForEveryChangeButTheVersionChoice(t *testing.T) {
 	if result, err := applyPerSitePHPPool(choose); err != nil || result.Outcome != transport.SiteFileOutcomeWritten {
 		t.Fatalf("choose again: %+v %v", result, err)
 	}
-	if want := []string{"daemon-reload", "reset-failed celikphp-12.service", "enable --now celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
+	if want := []string{"daemon-reload", "reset-failed celikphp-12.service", "reenable celikphp-12.service", "start celikphp-12.service"}; !reflect.DeepEqual(h.calls, want) {
 		t.Fatalf("choose again: systemctl %q, want %q", h.calls, want)
 	}
 

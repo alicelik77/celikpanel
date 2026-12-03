@@ -233,6 +233,11 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		result := perSitePHPConfigResult(req.SiteID)
 		if err == nil && outcome.LimitsUnconfirmed != "" {
 			result.Outcome, result.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPLimitsUnconfirmed
+			if outcome.DropIn != "" {
+				// R3a third fix round (S4): the owner's drop-in folder is
+				// among the kept files the detail names.
+				result.Reason = transport.SiteFileReasonPerSitePHPDropIn
+			}
 			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", ")+"; "+outcome.LimitsUnconfirmed, nil)
 			return result, nil
 		}
