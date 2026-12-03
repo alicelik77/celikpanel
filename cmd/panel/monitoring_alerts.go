@@ -907,6 +907,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "reach_entry_failed":
 		return fmt.Sprintf("The site %s is not in the reach table: its system account could not be checked. Its programs and PHP can still reach this server's other services. Open the site to see what is wrong with its account, then press Try again in Monitoring.", subject),
 			fmt.Sprintf("%s sitesi erişim tablosunda değil: sistem hesabı denetlenemedi. Programları ve PHP'si bu sunucunun diğer hizmetlerine hâlâ ulaşabiliyor. Hesabındaki sorunu görmek için siteyi açın, sonra İzleme'de Tekrar dene'ye basın.", subject)
+	// Third fix round (N-S2): the second kind of "entry failed".
+	case "reach_ports_unproven":
+		return fmt.Sprintf("The site %s is limited by the reach table, but its system account could not be proven to be the site's, so its programs' ports have no entry: its programs answer no one on this server until the proof passes. Open the site to see what is wrong with its account, then press Try again in Monitoring.", subject),
+			fmt.Sprintf("%s sitesi erişim tablosuyla sınırlı, ama sistem hesabının bu siteye ait olduğu kanıtlanamadı; bu yüzden programlarının portlarının kaydı yok: kanıt geçene kadar programları bu sunucuda kimseye yanıt vermez. Hesabındaki sorunu görmek için siteyi açın, sonra İzleme'de Tekrar dene'ye basın.", subject)
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

@@ -413,7 +413,7 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	gaveUp := panelReach.gaveUp
 	panelReach.mu.Unlock()
 	var sites map[string]reachSite
-	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0 || len(state.Wide) > 0) {
+	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0 || len(state.Wide) > 0 || len(state.Unproven) > 0) {
 		sites = p.reachSitesByAccount(ctx)
 	}
 	return append(reachProblems(state, gaveUp, sites), reachWebAccountProblems(p.reachWebAccountSites(ctx))...)
@@ -483,6 +483,11 @@ func reachSeenOffer(port transport.ReachSeenPort) bool {
 		(port.Way == transport.ReachSeenRefused || port.Way == transport.ReachSeenDropped)
 }
 
+// reachPortUnproven (third fix round, N-S2) is the panel's own kind of a
+// dropped answer of a site whose programs' ports wait for its account's
+// proof (state.Unproven): nothing is offered to copy.
+const reachPortUnproven = "unproven"
+
 // reachSeenKinds are the kinds a line words; another is left out.
 var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.ReachPortSite: true, transport.ReachPortService: true,
 	transport.ReachPortAccount: true, transport.ReachPortNothing: true}
@@ -498,6 +503,13 @@ var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.
 // the site's owner; a port that is nobody's: the one owner's-file line).
 func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) []monitoringProblem {
 	lines := []monitoringProblem{}
+	// Third fix round (N-S2): a site whose programs' ports wait for its
+	// account's proof: its dropped answers are that, never an owner_listen
+	// line to copy.
+	unproven := map[string]bool{}
+	for _, site := range state.Unproven {
+		unproven[site.Account] = true
+	}
 	for _, seen := range state.Seen {
 		subject, domainID := seen.Account, 0
 		if site, ok := sites[seen.Account]; ok {
@@ -528,10 +540,14 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 			if sitesandbox.ReachClosed(port.Port) {
 				kind = transport.ReachPortClosed
 			}
+			offer := reachSeenOffer(port)
+			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed {
+				kind, offer = reachPortUnproven, false
+			}
 			line := monitoringProblem{
 				Key: "reach_seen:" + seen.Account + ":" + port.Way + ":" + strconv.Itoa(port.Port), Kind: "reach_seen", Severity: "warning", Actor: "administrator",
 				Subject: subject, DomainID: domainID, Name: state.OwnerFile, Value: float64(seen.UID), Port: port.Port, Way: port.Way, Reason: kind,
-				Offer: reachSeenOffer(port), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+				Offer: offer, ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
 			}
 			if kind == transport.ReachPortSite {
 				line.Holder = port.Holder
@@ -667,11 +683,26 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 		}
 		problems = append(problems, line)
 	}
+	// Two kinds of "entry failed" (third fix round, N-S2): not a member (not
+	// limited: its code still reaches this server's other services), and a
+	// member without its programs' ports (limited: its programs answer no one
+	// on this server until the account's proof passes; Detail is the proof's
+	// reason, for the administrator).
 	for _, domain := range state.Unresolved {
 		problems = append(problems, monitoringProblem{
 			Key: "reach_entry_failed:" + domain, Kind: "reach_entry_failed", Severity: "warning", Actor: "administrator",
 			Subject: domain, ObservedAt: state.CheckedAt, Action: retry,
 		})
+	}
+	for _, site := range state.Unproven {
+		line := monitoringProblem{
+			Key: "reach_ports_unproven:" + site.Domain, Kind: "reach_ports_unproven", Severity: "warning", Actor: "administrator",
+			Subject: site.Domain, Detail: site.Detail, ObservedAt: state.CheckedAt, Action: retry,
+		}
+		if known, ok := sites[site.Account]; ok {
+			line.DomainID = known.DomainID
+		}
+		problems = append(problems, line)
 	}
 	if refused := state.LastRefused; refused != nil && len(refused.Ports) > 0 {
 		line := monitoringProblem{

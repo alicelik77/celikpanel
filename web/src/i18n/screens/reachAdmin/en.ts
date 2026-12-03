@@ -22,6 +22,11 @@ export const enReachAdminScreens = {
     'pnow.reach_wide_listen.action': 'Open the site',
     'pnow.reach_low_port_start.title': 'Accounts that are not root may use ports from {value} on this server, below the usual 1024',
     'pnow.reach_low_port_start.body': 'net.ipv4.ip_unprivileged_port_start is {value}, so a site’s program can also listen on a free port below 1024. Toward this server the reach table follows the setting; toward clients outside this server such a program can answer through SYN cookies (while that port is flooded, or with tcp_syncookies at 2) wherever the firewall lets them in. The server owner sets it back: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024, and keeps it after a restart with that line in /etc/sysctl.d/99-unprivileged-port-start.conf. CelikPanel notices within a few minutes and this line goes.',
+    // Third fix round (N-S2): the second kind of "entry failed" - limited, without its programs' ports.
+    'pnow.reach_ports_unproven.title': '{domain} is limited, but its programs’ ports have no entry',
+    'pnow.reach_ports_unproven.body': 'The site’s system account is in the reach table, so its code is limited, but it could not be proven to be this site’s account ({detail}). Until it is, the site’s programs answer no one on this server, the web server included. Open the site to see what is wrong with its account, then press Try again.',
+    'pnow.reach_ports_unproven.action': 'Try again',
+    'pnow.reach_seen.kind_unproven': 'This site’s programs have no entry for their ports until its account is proven to be the site’s (the line about its account says why), so nothing is offered to open the port.',
     'err.REACH_SITE_REFUSED': 'The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, the server’s administrator finds why in the agent’s journal on the server.',
 } as const;
 

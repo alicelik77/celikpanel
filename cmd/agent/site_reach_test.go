@@ -970,23 +970,29 @@ func TestReachSyncNamesEveryUnresolvedSite(t *testing.T) {
 	req := reachRecords()
 	req.Sites = append(req.Sites, transport.ReachSiteRecord{SubscriptionID: 4, DomainID: 30, Domain: "gone.test"})
 	state := syncReach(req)
-	if strings.Join(state.Unresolved, ",") != "app.test,gone.test" {
+	// Third fix round (N-S2): two kinds - not a member (gone.test: its account
+	// could not be read, it is not limited) and a member without its ports
+	// (app.test: limited, its programs answer no one until the proof passes).
+	if strings.Join(state.Unresolved, ",") != "gone.test" {
 		t.Fatalf("%+v", state.Unresolved)
+	}
+	if len(state.Unproven) != 1 || state.Unproven[0].Domain != "app.test" || state.Unproven[0].Account != "app_test" || !strings.Contains(state.Unproven[0].Detail, "does not belong") {
+		t.Fatalf("%+v", state.Unproven)
 	}
 	if !h.loadedUIDs["1013"] || h.loadedOwn["1013 . 21000"] {
 		t.Fatalf("a site whose proof fails is a member without ports: %v %v", h.loadedUIDs, h.loadedOwn)
 	}
 	// Third fix round (N-S1): the read between syncs says the same; the
 	// lines leave when a sync finds them cured.
-	if read := readReachState(); strings.Join(read.Unresolved, ",") != "app.test,gone.test" {
-		t.Fatalf("the read dropped the lines: %+v", read.Unresolved)
+	if read := readReachState(); strings.Join(read.Unresolved, ",") != "gone.test" || len(read.Unproven) != 1 {
+		t.Fatalf("the read dropped the lines: %+v %+v", read.Unresolved, read.Unproven)
 	}
 	delete(h.unresolved, "app.test")
-	if state := syncReach(reachRecords()); len(state.Unresolved) != 0 {
-		t.Fatalf("cured: %+v", state.Unresolved)
+	if state := syncReach(reachRecords()); len(state.Unresolved) != 0 || len(state.Unproven) != 0 {
+		t.Fatalf("cured: %+v %+v", state.Unresolved, state.Unproven)
 	}
-	if read := readReachState(); len(read.Unresolved) != 0 {
-		t.Fatalf("cured, read: %+v", read.Unresolved)
+	if read := readReachState(); len(read.Unresolved) != 0 || len(read.Unproven) != 0 {
+		t.Fatalf("cured, read: %+v %+v", read.Unresolved, read.Unproven)
 	}
 }
 

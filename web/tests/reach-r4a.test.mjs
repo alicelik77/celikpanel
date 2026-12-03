@@ -53,7 +53,7 @@ test('every reach line the panel makes is shown with its words and its action', 
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed']
       : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'allow', 'listen', 'line', 'load', 'leaves',
-        ...['closed', 'site', 'service', 'account', 'nothing'].map((k) => `kind_${k}`)] : ['body'];
+        ...['closed', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
     const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
     for (const part of parts) {
       assert.ok(en[`pnow.${kind}.${part}`] && tr[`pnow.${kind}.${part}`], `pnow.${kind}.${part}`);

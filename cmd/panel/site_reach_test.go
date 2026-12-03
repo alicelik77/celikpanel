@@ -82,6 +82,8 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachInPlace, FileKept: true, KeptSetsMissing: "Error: No such file or directory"}, []string{"reach_file_changed", "reach_kept_sets_missing"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerError: "allow.nft:1: Error: y", OwnerFile: "/etc/celikpanel-reach/allow.nft"}, []string{"reach_owner_file_broken"}},
 		{transport.ReachState{State: transport.ReachInPlace, Unresolved: []string{"a.test", "b.test"}}, []string{"reach_entry_failed", "reach_entry_failed"}},
+		// Third fix round (N-S2): a member without its ports is its own kind.
+		{transport.ReachState{State: transport.ReachInPlace, Unresolved: []string{"a.test"}, Unproven: []transport.ReachUnproven{{Domain: "shop.test", Account: "shop_test", Detail: "its home is not the site's"}}}, []string{"reach_entry_failed", "reach_ports_unproven"}},
 		{transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001, 3002}, Cause: transport.ReachCauseSet}}, []string{"reach_start_refused"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerAllow: []transport.ReachOwnerEntry{{Account: "shop_test", UID: 1012, Ports: []int{6379}}, {UID: 1040, Ports: []int{6379}}}}, []string{"reach_owner_entry_unused"}},
 		{transport.ReachState{State: transport.ReachUnsupported}, nil},
@@ -112,6 +114,7 @@ func TestReachProblems(t *testing.T) {
 		"reach_turned_off": "server_owner", "reach_off_loaded": "server_owner", "reach_file_changed": "server_owner",
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
 		"reach_entry_failed": "administrator", "reach_start_refused": "administrator", "reach_owner_entry_unused": "server_owner",
+		"reach_ports_unproven": "administrator",
 	}
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
 	for _, c := range cases {
@@ -164,6 +167,10 @@ func TestReachProblems(t *testing.T) {
 				}
 			case "reach_start_refused":
 				if problem.Subject != "shop.test" || problem.DomainID != 12 || problem.Name != "3001, 3002" || problem.Reason != "set" || problem.Action.Kind != "retry_reach" {
+					t.Fatalf("%+v", problem)
+				}
+			case "reach_ports_unproven":
+				if problem.Subject != "shop.test" || problem.DomainID != 12 || problem.Detail != "its home is not the site's" || problem.Action.Kind != "retry_reach" {
 					t.Fatalf("%+v", problem)
 				}
 			default:
@@ -607,6 +614,24 @@ func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
 	if len(got) != 7 || len(offered) != 2 || !offered[9600] || !offered[9700] {
 		t.Fatalf("offered %v of %d lines", offered, len(got))
 	}
+	// Third fix round (N-S2): a site limited without its programs' ports - its
+	// dropped answers are that, never an owner_listen line; refusals of its
+	// code and the closed list are unchanged.
+	state.Unproven = []transport.ReachUnproven{{Domain: "shop.test", Account: "shop_test"}}
+	for _, line := range reachProblems(state, false, sites) {
+		if line.Kind != "reach_seen" {
+			continue
+		}
+		switch {
+		case line.Way == "dropped" && line.Port != 11334 && (line.Reason != "unproven" || line.Offer):
+			t.Fatalf("an unproven site's dropped answer: %+v", line)
+		case line.Port == 11334 && line.Reason != "closed":
+			t.Fatalf("%+v", line)
+		case line.Port == 9600 && !line.Offer:
+			t.Fatalf("a refusal of its code lost its offer: %+v", line)
+		}
+	}
+	state.Unproven = nil
 	for _, p := range sitesandbox.ReachClosedPorts {
 		if reachSeenOffer(transport.ReachSeenPort{Port: p, Way: "refused", Kind: transport.ReachPortNothing}) {
 			t.Fatalf("closed port %d offered", p)

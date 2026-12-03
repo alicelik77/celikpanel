@@ -270,6 +270,8 @@ var problemKindOrder = map[string]int{
 	"reach_web_account":    84,
 	"reach_wide_listen":    85,
 	"reach_low_port_start": 86,
+	// Third fix round (N-S2): a site limited without its programs' ports.
+	"reach_ports_unproven": 87,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

@@ -133,6 +133,8 @@ type reachModel struct {
 	// finds them cured writes them empty.
 	Unresolved      []string `json:"unresolved,omitempty"`
 	KeptSetsMissing string   `json:"kept_sets_missing,omitempty"`
+	// Unproven (N-S2): members without their programs' ports, kept likewise.
+	Unproven []transport.ReachUnproven `json:"unproven,omitempty"`
 }
 
 type reachModelSite struct {
@@ -1458,6 +1460,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	listeners := reachListeners()
 	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, LastRefused: previous.LastRefused}
 	unresolved := map[string]bool{}
+	unproven := []transport.ReachUnproven{}
 	for _, site := range req.Sites {
 		member, err := reachLookupName(services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain))))
 		if err != nil || member.UID < sitesandbox.ReachMinUID {
@@ -1473,7 +1476,10 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 			if err == nil {
 				err = fmt.Errorf("its account %s does not belong to it", member.Name)
 			}
-			unresolved[site.Domain] = true
+			// Third fix round (N-S2): the second kind - a member (limited)
+			// without its programs' ports, apart from "not a member".
+			detail, _, _ := strings.Cut(err.Error(), "\n")
+			unproven = append(unproven, transport.ReachUnproven{Domain: site.Domain, Account: member.Name, Detail: detail})
 			log.Printf("site reach: %s: %v; it is limited, its programs' ports have no entry", site.Domain, err)
 			ports = nil
 		}
@@ -1487,8 +1493,12 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		state.Unresolved = append(state.Unresolved, domain)
 	}
 	sort.Strings(state.Unresolved)
+	sort.Slice(unproven, func(i, j int) bool { return unproven[i].Domain < unproven[j].Domain })
+	if len(unproven) > 0 {
+		state.Unproven = unproven
+	}
 	// N-S1: kept for the read (every save below writes it).
-	model.Unresolved = state.Unresolved
+	model.Unresolved, model.Unproven = state.Unresolved, state.Unproven
 	reachOnePortOneAccount(&model, previous)
 	named := map[int]string{}
 	for _, s := range model.Sites {
@@ -1737,7 +1747,7 @@ func readReachState() transport.ReachState {
 	state.LastRefused = model.LastRefused
 	// Third fix round (N-S1): what the last sync found stays said until a
 	// sync finds it cured (the Panel keeps only the latest answer).
-	state.Unresolved = model.Unresolved
+	state.Unresolved, state.Unproven = model.Unresolved, model.Unproven
 	// Third fix round (N-S4): the owner's "off" is read from the server too
 	// when the record lacks the installation.
 	off := reachOffReason(model)

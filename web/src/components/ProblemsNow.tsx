@@ -123,7 +123,8 @@ export type ProblemKind =
     | 'reach_syncookies_always'
     | 'reach_web_account'
     | 'reach_wide_listen'
-    | 'reach_low_port_start';
+    | 'reach_low_port_start'
+    | 'reach_ports_unproven';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -214,6 +215,8 @@ const KINDS: readonly ProblemKind[] = [
     // A program running as the web server's account, a site listening on ports not its own, a lowered
     // unprivileged start (second boundary review S-4, S-5, S-6).
     'reach_web_account', 'reach_wide_listen', 'reach_low_port_start',
+    // Third fix round (N-S2): a site limited without its programs' ports (the second kind of "entry failed").
+    'reach_ports_unproven',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -227,7 +230,9 @@ const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_he
 const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'];
 // What a refused port is (the agent names it from the panel's records, never the site): a line to copy
 // is built only for a port the panel marked offerable (second boundary review, B-1).
-const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing'];
+// 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
+// ports wait for its account's proof - never offered.
+const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing', 'unproven'];
 const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // Slice B1: the administrator's Try again and Open the port of those lines.

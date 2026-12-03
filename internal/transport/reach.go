@@ -183,9 +183,15 @@ type ReachState struct {
 	// when it refused it (CelikPanel's table stays loaded without it).
 	OwnerFile  string `json:"owner_file,omitempty"`
 	OwnerError string `json:"owner_error,omitempty"`
-	// Unresolved are the sites whose account could not be read: their ports
-	// have no entry until it can (Problems names them).
+	// Unresolved are the sites whose account could not be read: they are not
+	// in the table (not limited) until it can (Problems names them).
 	Unresolved []string `json:"unresolved,omitempty"`
+	// Unproven (third fix round, N-S2): sites whose account is in the table
+	// (limited) but could not be proven to be the site's, so its programs'
+	// ports have no entry: those programs answer no one on this server until
+	// the proof passes. Detail is the proof's reason, for the administrator.
+	// Both lists are kept in the Agent's record between syncs (N-S1).
+	Unproven []ReachUnproven `json:"unproven,omitempty"`
 	// OwnerAllow and OwnerAny: the owner's entries as loaded.
 	OwnerAllow []ReachOwnerEntry `json:"owner_allow,omitempty"`
 	OwnerAny   []string          `json:"owner_any,omitempty"`
@@ -208,6 +214,14 @@ type ReachState struct {
 	// not its own (nor the owner's owner_listen entries for it).
 	Wide      []ReachWide `json:"wide,omitempty"`
 	CheckedAt string      `json:"checked_at"`
+}
+
+// ReachUnproven is one site whose account is limited without its programs'
+// ports (third fix round, N-S2).
+type ReachUnproven struct {
+	Domain  string `json:"domain"`
+	Account string `json:"account"`
+	Detail  string `json:"detail,omitempty"`
 }
 
 // ReachWide is one site account listening on ports that are not its own
