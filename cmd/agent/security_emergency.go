@@ -280,6 +280,16 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			locked := emergencyLockedStateOf(unit.Unit)
 			needMask, needDisable := !unit.State.Masked && locked.Masked, !unit.State.Disabled && locked.Disabled
 			running := unit.State.Active
+			if needMask || needDisable || running {
+				// R3a sixth fix round (SF-2): the state read under this mutex
+				// before the lock changes the unit, for the Panel's
+				// before-image (a unit a switch moved onto the version after
+				// the Panel read the units is not in it).
+				if resp.ChangedFrom == nil {
+					resp.ChangedFrom = map[string]transport.EmergencyUnitState{}
+				}
+				resp.ChangedFrom[unit.Unit] = unit.State
+			}
 			if needMask {
 				step := []string{"mask"}
 				if running && !needDisable {

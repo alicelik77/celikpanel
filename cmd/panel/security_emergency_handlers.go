@@ -66,7 +66,10 @@ type emergencyEffectView struct {
 	// lock left sites' own PHP services stopped but not masked (the screen
 	// says they start again after a restart); "site_php_disabled" (R3a part
 	// 5) when this release's lock stopped and disabled them (the screen says
-	// they do not start at boot and are not locked against their owner).
+	// they do not start at boot and are not locked against their owner);
+	// "site_php_left_stopped" (R3a sixth fix round) when an unlock left some
+	// stopped because the lock's record lacks them (the screen says Apply
+	// beside the site's PHP version starts it).
 	Note string `json:"note,omitempty"`
 }
 

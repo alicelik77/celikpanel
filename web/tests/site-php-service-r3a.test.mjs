@@ -36,6 +36,15 @@ test('the emergency says its lock stopped the sites\' own PHP services and keeps
   }
 });
 
+test('an unlock names apart the sites\' own PHP services it left stopped, and what starts each (R3a sixth fix round)', () => {
+  const screen = read('../src/components/SecurityEmergency.tsx');
+  assert.ok(screen.includes("effect.note === 'site_php_left_stopped' && ") && screen.includes("t('emg.effect.sitePHPLeftStopped')"));
+  assert.match(enSitePHPServiceScreens['emg.effect.sitePHPLeftStopped'], /^Left stopped: .*did not start them\. Apply beside the site’s PHP version starts it\.$/);
+  assert.match(trSitePHPServiceScreens['emg.effect.sitePHPLeftStopped'], /^Durdurulmuş bırakıldı: .*başlatmadı\. Sitenin PHP sürümünün yanındaki Uygula onu başlatır\.$/);
+  // The Panel's line carries the words the screen's note quotes.
+  assert.ok(read('../../cmd/panel/security_emergency_run.go').includes('emergencySitePHPLeftStopped = "left stopped, '));
+});
+
 test('a site\'s own PHP service that does not run is a Problems now line with its fix, for the administrator', () => {
   const problems = read('../src/components/ProblemsNow.tsx');
   assert.ok(problems.includes("| 'site_php_stopped'") && problems.includes("'site_php_stopped',"));

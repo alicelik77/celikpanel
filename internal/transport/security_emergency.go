@@ -70,6 +70,15 @@ type SetEmergencyUnitLockResponse struct {
 	// again: one sentence naming each with the command the owner runs. ""
 	// when there is none. An earlier Panel ignores it.
 	OwnerLinks string `json:"owner_links,omitempty"`
+	// ChangedFrom (R3a sixth fix round, SF-2; additive): on a lock, every
+	// unit the lock changed (stopped, masked or disabled), with the state the
+	// Agent read under its lock's mutex just before changing it; also when a
+	// later step failed. The Panel adds each unit its stored before-image
+	// lacks (one that came onto the version between the Panel's reading and
+	// the lock, as a site's own PHP service moved there by a switch), so the
+	// unlock puts it back as it was. Absent on an unlock and from an earlier
+	// Agent; an earlier Panel ignores it.
+	ChangedFrom map[string]EmergencyUnitState `json:"changed_from,omitempty"`
 }
 
 // SetEmergencyAppLockRequest (alpha.117, D-043) writes or removes the start

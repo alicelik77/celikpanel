@@ -171,6 +171,32 @@ func TestAnApplyThatBeganFirstHoldsTheLocksMutex(t *testing.T) {
 	}
 }
 
+// SF-2: the lock's answer carries, for every unit it changed, the state it
+// read under its mutex before changing it, also a site's own PHP service the
+// Panel's record lacks; a unit the lock found already locked is not in it.
+// Without the change the answer named the units only as they are after the
+// lock, and the Panel could not record how a service moved onto the version
+// after its reading had been.
+func TestTheLocksAnswerCarriesWhatItChanged(t *testing.T) {
+	perSitePHPEnabledHost(t, "active")
+	host := versionLockHost(t, "8.4", true)
+	host.units["php8.4-fpm"].masked, host.units["php8.4-fpm"].active = true, false
+	resp := emergencyLockPHP84(t, true, map[string]transport.EmergencyUnitState{"php8.4-fpm": {Present: true, Masked: true}})
+	if !resp.Applied || resp.Error != "" {
+		t.Fatalf("lock %+v", resp)
+	}
+	if got := resp.ChangedFrom["celikphp-12"]; got != (transport.EmergencyUnitState{Present: true, Active: true}) {
+		t.Fatalf("the site's own PHP service as read before the lock: %+v (answer %+v)", got, resp.ChangedFrom)
+	}
+	if _, listed := resp.ChangedFrom["php8.4-fpm"]; listed || len(resp.ChangedFrom) != 1 {
+		t.Fatalf("the answer lists a unit the lock did not change: %+v", resp.ChangedFrom)
+	}
+	again := emergencyLockPHP84(t, true, nil)
+	if len(again.ChangedFrom) != 0 {
+		t.Fatalf("a lock that changed nothing answers %+v", again.ChangedFrom)
+	}
+}
+
 // SF-3: a switch's deadline starts once it holds the lock's mutex. The wait
 // behind the mutex is injected: the clock reads an hour earlier until the
 // mutex is taken. The switch then restarts on the new version, proves it and
