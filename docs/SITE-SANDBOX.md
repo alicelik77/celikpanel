@@ -2008,7 +2008,9 @@ account's, at the next start, after which the step locks it again (the lab prove
   Nothing reloads the shared service or another site. Every such request carries the site's
   subscription and domain, and the Agent proves the account from them (the site home); a
   request without them, or whose account lives elsewhere, is refused before anything runs,
-  never taken by the account's name alone.
+  never taken by the account's name alone. When the site number's unit file is on the server,
+  its `User=` and the home it binds must be that proved account and home too, else the same
+  refusal: a request cannot reach another site's service by its number.
 - *Apply beside the site's PHP version* (the same version) reads the unit's active and enabled
   states first; clears a failed state and start count before it starts the service; starts and
   proves it. A unit or configuration the owner changed is kept (the version's `-t` check still

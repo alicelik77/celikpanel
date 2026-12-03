@@ -193,6 +193,10 @@ var perSiteReferences = map[string]string{
 	// such a site run as its tool step (TestCatalogStepRunsAsTheSitesToolStep,
 	// TestCatalogStepOfAnEarlierFormSiteKeepsItsRunner).
 	"cmd/agent/site_tool_step.go:<package>": "siteToolNewForm reads whether the site's own service's files or their record are there (read)",
+	// R3a second fix round: M-2 ties a change's site number to the proved
+	// account by the number's unit file (TestAChangeNamingAnotherSitesNumberIsRefusedByThatSitesUnitFile).
+	"cmd/agent/site_php_service_change.go:perSitePHPIdentityRefused":      "the refusal of a change whose site is not the account's (no write)",
+	"cmd/agent/site_php_service_change.go:perSitePHPUnitIdentityMismatch": "reads the site number's unit file for its User= and bound home (read)",
 	// R3a fix round: the writer's folder precondition (intendedWriters) and
 	// the sites' helper's root step and readers' check of the socket folder
 	// (no write but the folder's owner and mode in the step, which the unit

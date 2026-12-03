@@ -1834,7 +1834,9 @@ de kanıtlar).
   şey ortak hizmeti ya da başka bir siteyi yeniden yüklemez. Böyle her istek sitenin aboneliğini ve
   alan adını taşır, Ajan hesabı bunlardan (site evinden) kanıtlar; bunlar olmadan gelen ya da hesabı
   başka yerde yaşayan bir istek hiçbir şey çalışmadan reddedilir, asla yalnız hesabın adıyla
-  alınmaz.
+  alınmaz. Site numarasının birim dosyası sunucudaysa onun `User=` satırı ve bağladığı ev de bu
+  kanıtlanmış hesap ve ev olmalıdır, yoksa aynı ret: bir istek başka bir sitenin hizmetine
+  numarasıyla ulaşamaz.
 - *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
   durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
   başlatır ve kanıtlar. Sahibin değiştirdiği birim ya da yapılandırma korunur (sürümün `-t`

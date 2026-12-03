@@ -122,7 +122,9 @@ const (
 	// SiteFileReasonPerSitePHPIdentity (R3a fix round, A-S2): a change of a
 	// site whose PHP runs in a service of its own did not prove that the
 	// account it names is this site's (no subscription and domain sent, or
-	// the account's home is not this site's home); nothing was written.
+	// the account's home is not this site's home, or, second fix round M-2,
+	// the site number's unit file names another account or home); nothing
+	// was written.
 	SiteFileReasonPerSitePHPIdentity = "per_site_php_identity"
 	// R3a fix round (L-S2), with a successful outcome (unchanged) of the
 	// same PHP version applied again to a site's own PHP service: the

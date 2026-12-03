@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"os"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -55,11 +57,8 @@ import (
 // the name alone is never taken.
 func perSitePHPAccountOf(req transport.SitePoolRequest) (serviceAppAccount, *transport.SiteFileResult) {
 	refuse := func(detail string) (serviceAppAccount, *transport.SiteFileResult) {
-		return serviceAppAccount{}, &transport.SiteFileResult{
-			Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(req.SiteID),
-			State: transport.SiteFileStateUnknown, Outcome: transport.SiteFileOutcomeRefused,
-			Reason: transport.SiteFileReasonPerSitePHPIdentity, Detail: boundedDetail(detail, nil),
-		}
+		refused := perSitePHPIdentityRefused(req.SiteID, detail)
+		return serviceAppAccount{}, &refused
 	}
 	if req.SubscriptionID < 1 || req.DomainID < 1 {
 		return refuse("the change did not name the site's subscription and domain, so the account " + req.Username + " could not be proved to be this site's; nothing was changed")
@@ -73,6 +72,70 @@ func perSitePHPAccountOf(req transport.SitePoolRequest) (serviceAppAccount, *tra
 		return refuse(err.Error() + " (its home must be " + home + "); nothing was changed")
 	}
 	return account, nil
+}
+
+// perSitePHPIdentityRefused is the answer of a change whose site could not be
+// proved to be the account's: nothing was written.
+func perSitePHPIdentityRefused(siteID int, detail string) transport.SiteFileResult {
+	return transport.SiteFileResult{
+		Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(siteID),
+		State: transport.SiteFileStateUnknown, Outcome: transport.SiteFileOutcomeRefused,
+		Reason: transport.SiteFileReasonPerSitePHPIdentity, Detail: boundedDetail(detail, nil),
+	}
+}
+
+// perSitePHPUnitIdentityMismatch ties the request's site number to the proved
+// account (R3a second fix round, M-2): perSitePHPAccountOf proves the account
+// from the subscription and the domain, never that SiteID is theirs. When the
+// site number's unit file is on the server, its User= and the site home it
+// binds (BindPaths=<the unit's bind source>:<home>) must be exactly the
+// account's name and home; anything else (another account, another home, no
+// such line or more than one, a file that is a link or cannot be read) is the
+// reason the change is refused. "" when they match. It reads only the unit
+// file CelikPanel writes (an owner's drop-in is not read: it cannot change
+// which site a unit file was written for).
+func perSitePHPUnitIdentityMismatch(siteID int, account serviceAppAccount) string {
+	unit := services.PerSitePHPUnit(siteID)
+	path := perSitePHPUnitFile(siteID)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "the unit file " + path + " is not a regular file, so it could not be proved to be this site's; nothing was changed"
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "the unit file " + path + " could not be read (" + err.Error() + "); nothing was changed"
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, perSitePHPUnitReadCap))
+	if err != nil {
+		return "the unit file " + path + " could not be read (" + err.Error() + "); nothing was changed"
+	}
+	source := sitesandbox.BindSource(unit) + ":"
+	var users, homes []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "User":
+			users = append(users, strings.TrimSpace(value))
+		case "BindPaths":
+			for _, field := range strings.Fields(value) {
+				if bound, found := strings.CutPrefix(field, source); found {
+					bound = strings.TrimSuffix(strings.TrimSuffix(bound, ":rbind"), ":norbind")
+					homes = append(homes, bound)
+				}
+			}
+		}
+	}
+	if len(users) != 1 || users[0] != account.Name {
+		return fmt.Sprintf("the unit file %s runs as %s, not as the site's account %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(users, ", "), account.Name, siteID)
+	}
+	if len(homes) != 1 || homes[0] != account.Home {
+		return fmt.Sprintf("the unit file %s binds %s, not the site's home %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(homes, ", "), account.Home, siteID)
+	}
+	return ""
 }
 
 // perSitePHPGone is the refusal of a change of a site whose own PHP service
@@ -115,6 +178,17 @@ func applyPerSitePHPPool(req transport.SitePoolRequest) (transport.SiteFileResul
 		return *refused, nil
 	}
 	files := perSitePHPServiceFiles(req.SiteID)
+	// R3a second fix round (M-2): the site number is tied to the proved
+	// account by its unit file when that is on the server. Without it (a new
+	// site, or a unit file that is gone) nothing on the server names the
+	// site's account: the Panel's record of the site (its number, subscription
+	// and domain, sent together) and the home derived from the last two stand.
+	if files.UnitFile {
+		if why := perSitePHPUnitIdentityMismatch(req.SiteID, account); why != "" {
+			log.Printf("site %d: a change of its own PHP service was refused: %s", req.SiteID, why)
+			return perSitePHPIdentityRefused(req.SiteID, why), nil
+		}
+	}
 	if files.Gone() && req.Operation != transport.SitePoolOperationSwitch {
 		return perSitePHPGone(req.SiteID, "the site's own PHP service "+files.Unit+" is no longer on the server; choosing the site's PHP version again sets it up again"), nil
 	}
