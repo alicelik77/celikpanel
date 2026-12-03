@@ -301,8 +301,18 @@ func TestAppPrerequisitesAnswerForWordPress(t *testing.T) {
 	}
 }
 
+// useOwnFolderOwner lets a test that runs as an ordinary account own the
+// step files' folders it makes (production: root; R3a fix round, A-M3).
+func useOwnFolderOwner(t *testing.T) {
+	t.Helper()
+	previous := siteToolFolderOwner
+	siteToolFolderOwner = os.Getuid()
+	t.Cleanup(func() { siteToolFolderOwner = previous })
+}
+
 func TestSetupPlansKeepSecretsOffTheCommandLine(t *testing.T) {
 	site := newCatalogTestSite(t, "8.3")
+	useOwnFolderOwner(t)
 	previousPrepend := setupPrependPath
 	setupPrependPath = filepath.Join(t.TempDir(), "setup", "prepend.php")
 	t.Cleanup(func() { setupPrependPath = previousPrepend })
@@ -501,6 +511,7 @@ func TestSetupCatalogAppFailureKeepsTheSiteLocked(t *testing.T) {
 		return "Error: DbSecretValue was refused", errors.New("it ended with exit code 1")
 	}
 	t.Cleanup(func() { catalogRunAsSiteUser = previous })
+	useOwnFolderOwner(t)
 	previousPrepend := setupPrependPath
 	setupPrependPath = filepath.Join(t.TempDir(), "prepend.php")
 	t.Cleanup(func() { setupPrependPath = previousPrepend })

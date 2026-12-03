@@ -35,8 +35,11 @@ type emergencyNative interface {
 	inspectApp(ctx context.Context, siteID int) (transport.AppUnitState, error)
 	setAppUnit(ctx context.Context, req transport.SetAppUnitSuspensionRequest) (transport.SetAppUnitSuspensionResponse, error)
 	// movePHP moves one site's PHP; sourceGone: the source version was
-	// removed, so the site's pool is written anew on the target.
-	movePHP(ctx context.Context, domainID int, from, to string, sourceGone bool) error
+	// removed, so the site's pool is written anew on the target. ownService
+	// (R3a part 5) is the lock's before-image of the site's own PHP service
+	// (zero for a site without one): it runs again on the target only as it
+	// did before the lock.
+	movePHP(ctx context.Context, domainID int, from, to string, sourceGone bool, ownService transport.EmergencyUnitState) error
 	// moveNode moves one site's Node.js application and proves it answers
 	// (a note for the detail); on failure the application stays stopped on
 	// the maintenance page and never runs on the old version.
@@ -90,8 +93,8 @@ func (n panelEmergencyNative) setAppUnit(ctx context.Context, req transport.SetA
 	return panelSuspensionNative{p: n.p}.setAppUnit(ctx, req)
 }
 
-func (n panelEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, sourceGone bool) error {
-	return n.p.moveSitePHPVersion(ctx, domainID, from, to, sourceGone)
+func (n panelEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, sourceGone bool, ownService transport.EmergencyUnitState) error {
+	return n.p.moveSitePHPVersion(ctx, domainID, from, to, sourceGone, ownService)
 }
 
 func (n panelEmergencyNative) setAppLock(ctx context.Context, req transport.SetEmergencyAppLockRequest) (transport.SetEmergencyAppLockResponse, error) {
@@ -246,18 +249,23 @@ func (p *Panel) putNodeSiteBackStopped(ctx context.Context, original hostingRunt
 	return nil
 }
 
-// emergencySitePHPNotLocked marks, in a lock's result line, the sites' own
-// PHP services (R3-0): the lock stops them but does not mask them, so they
-// start again if the server restarts while the emergency lasts. The
-// operation's view reads it (emergencyEffectNote).
+// emergencySitePHPNotLocked marks, in a lock's result line written by
+// alpha.155 (R3-0), the sites' own PHP services that lock stopped without
+// keeping them from starting at boot; such a line is still read (and its
+// words are still true for that lock: those services were not disabled).
+// emergencySitePHPDisabled (R3a part 5) marks this release's: stopped and
+// disabled, so they stay stopped across a reboot; they are not masked
+// (systemctl mask refuses a unit whose file is in /etc/systemd/system), so
+// the server's owner can still start one by hand. The operation's view reads
+// both (emergencyEffectNote).
 const (
 	emergencySitePHPNotLocked = "stopped, not locked: "
-	emergencySitePHPRestarts  = " (they start again if the server restarts while the emergency lasts)"
+	emergencySitePHPDisabled  = "stopped and kept from starting at boot (disabled, not masked): "
 )
 
-// emergencyLockText is a lock's result line (R3-0 fix round): the units it
-// stopped and masked after `locked`, and apart from them the sites' own PHP
-// services, which it only stopped.
+// emergencyLockText is a lock's result line: the units it stopped and masked
+// after `locked`, and apart from them the sites' own PHP services, which it
+// stopped and disabled.
 func emergencyLockText(locked, again string, names []string) string {
 	var masked, stopped []string
 	for _, name := range names {
@@ -269,16 +277,22 @@ func emergencyLockText(locked, again string, names []string) string {
 	}
 	text := locked + strings.Join(masked, ", ")
 	if len(stopped) > 0 {
-		text += "; " + again + emergencySitePHPNotLocked + strings.Join(stopped, ", ") + emergencySitePHPRestarts
+		text += "; " + again + emergencySitePHPDisabled + strings.Join(stopped, ", ")
 	}
 	return text
 }
 
 // emergencyEffectNote is the screens' code for an effect's result line:
-// "site_php_not_locked" when a lock left sites' own PHP services stopped but
-// not masked.
+// "site_php_disabled" when a lock stopped and disabled sites' own PHP
+// services, "site_php_not_locked" for alpha.155's line that only stopped them.
 func emergencyEffectNote(kind, detail string) string {
-	if kind == emergencyEffectUnits && strings.Contains(detail, emergencySitePHPNotLocked) {
+	if kind != emergencyEffectUnits {
+		return ""
+	}
+	switch {
+	case strings.Contains(detail, emergencySitePHPDisabled):
+		return "site_php_disabled"
+	case strings.Contains(detail, emergencySitePHPNotLocked):
 		return "site_php_not_locked"
 	}
 	return ""
@@ -287,7 +301,7 @@ func emergencyEffectNote(kind, detail string) string {
 // moveSitePHPVersion is the site PHP change of the PHP settings page
 // (domain_php_handlers.go) for one site: the pool moves (D-031 rules), the
 // record follows, the vhost is rendered.
-func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to string, sourceGone bool) error {
+func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to string, sourceGone bool, ownService transport.EmergencyUnitState) error {
 	var siteID int
 	var socket sql.NullString
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT id, php_fpm_socket FROM sites WHERE domain_id = ?`, domainID).Scan(&siteID, &socket); err != nil {
@@ -304,10 +318,23 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		return err
 	}
 	var request transport.SitePoolRequest
-	if sourceGone {
+	switch {
+	case place.PerSite():
+		// R3a part 4: a site whose PHP runs in a service of its own moves
+		// with that service (the new version's program checks it first; one
+		// restart of that service alone; put back on failure). Its socket
+		// does not depend on the version, so the record keeps it.
+		site.PHPVersion = from
+		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
+		request.NewPHPVersion = to
+		// R3a part 5: the emergency's lock stopped and disabled that service
+		// on the version the site leaves; on the new one it runs again only
+		// as it did before the lock (its owner's own stop is kept).
+		emergencyOwnServiceResume(&request, ownService)
+	case sourceGone:
 		site.PHPVersion = to
 		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationCreate)
-	} else {
+	default:
 		site.PHPVersion = from
 		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 		request.NewPHPVersion = to
@@ -316,15 +343,35 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		if sitePHPOwnServiceHeldError(err) {
 			var held *siteFileHeldError
 			if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone {
-				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is no longer on the server, so its PHP does not run and the site was not moved; the administrator chooses the site's PHP version on its PHP settings page, which gives it this release's PHP pool", place.Unit)}
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's own PHP service (%s) is not (all) on the server, so the site was not moved; the administrator applies the site's PHP version again on its PHP settings page, which sets that service up again (systemctl status %s shows it), then moves the site again", place.Unit, strings.TrimSuffix(place.Unit, ".service"))}
 			}
-			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP runs in a PHP service of its own (%s), which a newer CelikPanel release set up and this release does not move, so the site was not moved; the server administrator installs the newer release again from the panel's update page, or, if it cannot be installed, stops and removes that service on the server (sudo systemctl disable --now %s, then removes its unit file and %s), then moves the site again", place.Unit, place.Unit, place.ConfigPath)}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP moved between the shared PHP service and its own service (%s) while it was being moved, so it was not moved; move the site again", place.Unit)}
 		}
 		var held *siteFileHeldError
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPIdentity {
+			// R3a fix round (A-S2): the site's account was not proved to be
+			// this site's; nothing was written.
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's system account could not be proved to belong to this site (%s), so the site was not moved; the administrator checks the account on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail))}
+		}
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
+			// R3a fifth fix round (minor 3): the security emergency's lock
+			// holds the version the site would move to; nothing was changed.
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+		}
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
 		}
 		return unknownResult(err)
+	}
+	if place.PerSite() {
+		result, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, updated_at = datetime('now') WHERE domain_id = ? AND php_fpm_socket = ?`,
+			to, domainID, place.Socket)
+		if err == nil {
+			if rows, rowsErr := result.RowsAffected(); rowsErr != nil || rows != 1 {
+				err = errors.New("the site's record changed while its PHP service was being moved")
+			}
+		}
+		return err
 	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, php_fpm_socket = ?, updated_at = datetime('now') WHERE domain_id = ?`,
 		to, services.PHPFPMSocketPath(to, poolName), domainID); err != nil {
@@ -668,6 +715,69 @@ func (p *Panel) emergencyBeforeImage(ctx context.Context, emergencyID, kind, tar
 	return p.emergencyBeforeImage(ctx, emergencyID, kind, target, nil, into)
 }
 
+// emergencyOwnServiceResume asks, on a version switch of a site's own PHP
+// service that the security emergency's lock stopped and disabled, for that
+// service to run on the new version exactly as it did before the lock
+// (ownService: the lock's before-image): enabled again where the lock
+// disabled it, started where it ran (R3a part 5). The one place both the
+// emergency's own move and the customer's choice of another version
+// (switchSiteOwnPHPService, R3a fourth fix round SF-2) set it.
+func emergencyOwnServiceResume(request *transport.SitePoolRequest, ownService transport.EmergencyUnitState) {
+	request.OwnServiceEnable = ownService.Present && !ownService.Disabled
+	request.OwnServiceStart = ownService.Active
+}
+
+// sitePHPLockedOwnService is the lock's before-image of site `siteID`'s own
+// PHP service when the site leaves PHP `from`, which the security emergency's
+// lock holds (stage stopped or removed: the lock stopped and disabled that
+// service), for PHP `to`, which no lock holds (R3a fourth fix round, SF-2).
+// ok is false otherwise: no lock on `from`, a lock on `to` too, or a lock
+// that recorded no such service. It reads only.
+func (p *Panel) sitePHPLockedOwnService(ctx context.Context, siteID int, from, to string) (transport.EmergencyUnitState, bool, error) {
+	db := p.db.GetDB()
+	lockOn := func(version string) (string, error) {
+		var id string
+		err := db.QueryRowContext(ctx, `SELECT id FROM security_emergencies
+			WHERE component = 'php' AND stage IN ('stopped', 'removed') AND version = ? ORDER BY created_at DESC LIMIT 1`, version).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return id, err
+	}
+	if from == to {
+		return transport.EmergencyUnitState{}, false, nil
+	}
+	fromLock, err := lockOn(from)
+	if err != nil || fromLock == "" {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	if toLock, err := lockOn(to); err != nil || toLock != "" {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	e, err := loadEmergency(ctx, db, fromLock)
+	if err != nil {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	before, err := p.emergencySiteOwnPHPBefore(ctx, e, siteID)
+	if err != nil || !before.Present {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	return before, true, nil
+}
+
+// emergencySiteOwnPHPBefore is the lock's before-image of site `siteID`'s own
+// PHP service (R3a part 5): how it was before the emergency stopped and
+// disabled it. Zero when the lock recorded none (a site in the shared form,
+// or a lock that found no such service).
+func (p *Panel) emergencySiteOwnPHPBefore(ctx context.Context, e securityEmergency, siteID int) (transport.EmergencyUnitState, error) {
+	before := map[string]transport.EmergencyUnitState{}
+	target := emergencyComponents[e.Component].ServiceID + unitsSuffix(e.Version)
+	if _, err := p.emergencyBeforeImage(ctx, e.ID, emergencyEffectUnits, target, nil, &before); err != nil {
+		return transport.EmergencyUnitState{}, err
+	}
+	return before[strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")], nil
+}
+
 // siteOnEmergencyVersion: the site still uses the emergency's version.
 func siteOnEmergencyVersion(ctx context.Context, q sqlQueryer, e securityEmergency, siteID int) (bool, string, error) {
 	var projectType, phpVersion, runtimeVersion string
@@ -756,13 +866,21 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 		for _, unit := range resp.Units {
 			names = append(names, unit.Unit)
 		}
+		// R3a fifth fix round (SF-a): links the server's owner made by hand to a
+		// site's own PHP service that the Agent could not record before its
+		// disable, or put back after its enable, are named with the command the
+		// owner runs (the Agent's bounded sentence).
+		owner := ""
+		if resp.OwnerLinks != "" {
+			owner = "; " + boundedAgentDiagnostic(resp.OwnerLinks)
+		}
 		if lock {
-			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names), emergencyLockText("already stopped and locked: ", "already ", names))
+			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names)+owner, emergencyLockText("already stopped and locked: ", "already ", names)+owner)
 		}
 		if resp.Error != "" && !resp.Conflict && !resp.Applied {
-			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again", resp.Error)
+			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again%s", resp.Error, owner)
 		}
-		return applyResult(resp.SuspensionApplyResult, "unlocked and started as before: "+strings.Join(names, ", "), "already as before: "+strings.Join(names, ", "))
+		return applyResult(resp.SuspensionApplyResult, "unlocked and started as before: "+strings.Join(names, ", ")+owner, "already as before: "+strings.Join(names, ", ")+owner)
 
 	case emergencyEffectApp:
 		stop := op.Kind == emergencyOpStop
@@ -852,7 +970,11 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 		if onVersion {
 			switch e.Component {
 			case "php":
-				err = native.movePHP(ctx, effect.Ref.DomainID, effect.Ref.From, effect.Ref.To, e.Stage == emergencyStageRemoved)
+				var ownService transport.EmergencyUnitState
+				ownService, err = p.emergencySiteOwnPHPBefore(ctx, e, effect.Ref.SiteID)
+				if err == nil {
+					err = native.movePHP(ctx, effect.Ref.DomainID, effect.Ref.From, effect.Ref.To, e.Stage == emergencyStageRemoved, ownService)
+				}
 			case "node":
 				note, err = native.moveNode(ctx, effect.Ref.DomainID, effect.Ref.From, effect.Ref.To)
 			default:

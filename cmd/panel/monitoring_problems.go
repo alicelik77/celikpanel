@@ -233,6 +233,18 @@ var problemKindOrder = map[string]int{
 	"dbtools_server_failed":       71,
 	// Third fix round, point 5(a): the key file could not be written.
 	"dbtools_server_key_write": 72,
+	// R3a part 5: a site's own PHP service that does not run
+	// (site_php_service_problems.go). Joined after alpha.156's kinds.
+	"site_php_stopped": 73,
+	// R3a fix round: such a service runs, but its socket folder is not as
+	// it made it (site_php_service_problems.go).
+	"site_php_socket_unsafe": 74,
+	// R3a fix round (L-S2): such a service runs from a file the owner
+	// changed, kept; its limits there are the owner's.
+	"site_php_owner_file": 75,
+	// R3a second fix round (N-B1): such a service's configuration listens
+	// where an earlier build put the socket; Apply writes it anew.
+	"site_php_socket_earlier": 76,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -325,6 +337,10 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// not a node_port_reserved line: it keeps being rendered, point 1 of the
 	// second fix round).
 	add(p.dbToolsProblems(observations, unknown == nil), nil)
+	// R3a part 5: sites' own PHP services that do not run
+	// (site_php_service_problems.go).
+	add(p.sitePHPServiceProblems(ctx, now), nil)
+	markSiteDownByOwnPHP(report.Problems)
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

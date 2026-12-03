@@ -124,8 +124,9 @@ func TestTheOwnPHPServiceReadCannotBeSteeredToAnotherSite(t *testing.T) {
 }
 
 func TestRestartNeedsCountsASiteOwnPHPServiceAsPHP(t *testing.T) {
+	// R3a part 6: one site's PHP ("php_site"), not every PHP site of a version.
 	item := restartNeedsService("celikphp-12.service", []string{"/usr/lib/x.so"})
-	if item.Interruption != "php" {
+	if item.Interruption != "php_site" {
 		t.Fatalf("interruption = %q", item.Interruption)
 	}
 	if got := restartInterruption("celikphp-x.service", nil); got != "other" {
@@ -179,6 +180,12 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 	var calls []string
 	emergencySystemctl = func(args ...string) ([]byte, error) {
 		calls = append(calls, strings.Join(args, " "))
+		// R3a fix round (L-M4): `disable --now`, `mask --now` stop the unit
+		// after disabling or masking it.
+		if len(args) > 2 && args[1] == "--now" {
+			args = append([]string{args[0]}, args[2:]...)
+			defer func() { state[strings.TrimSuffix(args[1], ".service")].Active = false }()
+		}
 		unit := strings.TrimSuffix(args[1], ".service")
 		s := state[unit]
 		if s == nil {
@@ -193,6 +200,9 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 			if s.Masked {
 				load, file = "masked", "masked"
 			}
+			if s.Disabled {
+				file = "disabled"
+			}
 			return []byte("Id=" + unit + ".service\nLoadState=" + load + "\nActiveState=" + active + "\nUnitFileState=" + file + "\n"), nil
 		case "stop":
 			s.Active = false
@@ -202,6 +212,10 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 			s.Masked = true
 		case "unmask":
 			s.Masked = false
+		case "disable":
+			s.Disabled = true
+		case "enable":
+			s.Disabled = false
 		}
 		return nil, nil
 	}
@@ -214,7 +228,9 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 	if resp.Error != "" || !resp.Applied {
 		t.Fatalf("lock = %+v (calls %v)", resp, calls)
 	}
-	if state["celikphp-12"].Active || state["celikphp-12"].Masked || !state["php8.4-fpm"].Masked || state["php8.4-fpm"].Active {
+	// R3a part 5: the per-site service is also disabled (it cannot be
+	// masked), so a reboot does not start it.
+	if state["celikphp-12"].Active || state["celikphp-12"].Masked || !state["celikphp-12"].Disabled || !state["php8.4-fpm"].Masked || state["php8.4-fpm"].Active {
 		t.Fatalf("after the lock: shared %+v, per-site %+v", *state["php8.4-fpm"], *state["celikphp-12"])
 	}
 	for _, call := range calls {
@@ -234,7 +250,7 @@ func TestSecurityEmergencyStopReachesTheVersionsPerSitePHPServices(t *testing.T)
 	}, &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Error != "" || !resp.Applied || !state["celikphp-12"].Active || !state["php8.4-fpm"].Active || state["php8.4-fpm"].Masked {
+	if resp.Error != "" || !resp.Applied || !state["celikphp-12"].Active || state["celikphp-12"].Disabled || !state["php8.4-fpm"].Active || state["php8.4-fpm"].Masked {
 		t.Fatalf("unlock = %+v; shared %+v, per-site %+v", resp, *state["php8.4-fpm"], *state["celikphp-12"])
 	}
 }

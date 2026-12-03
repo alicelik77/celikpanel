@@ -253,7 +253,7 @@ func TestCpmoveLoadDumpUsesATemporaryDatabaseScopedAccount(t *testing.T) {
 	if text := cpmoveDatabaseCommandError("import", false, err); text != "mysql import failed (ERROR 1227 at line 2)" || strings.Contains(text, "secret") {
 		t.Fatalf("error = %q", text)
 	}
-	want := []string{"/usr/bin/mariadb", "--no-defaults", "--sandbox", "--batch", "--protocol=socket",
+	want := []string{"/usr/bin/mariadb", "--no-defaults", "--sandbox", "--local-infile=0", "--batch", "--protocol=socket",
 		"--user=celikpanel_load_0123456789ab", "--database=target_db", "--default-character-set=utf8mb4", "--max-allowed-packet=1073741824",
 		// S4 R2a: the user's statement time does not cut the import.
 		mariadbLoadInitCommand}

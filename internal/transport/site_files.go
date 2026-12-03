@@ -119,6 +119,40 @@ const (
 	// configuration is on the server any more (SitePHPServiceFiles); the
 	// site's PHP does not run, and nothing was written.
 	SiteFileReasonPerSitePHPGone = "per_site_php_gone"
+	// SiteFileReasonPerSitePHPIdentity (R3a fix round, A-S2): a change of a
+	// site whose PHP runs in a service of its own did not prove that the
+	// account it names is this site's (no subscription and domain sent, or
+	// the account's home is not this site's home, or, second fix round M-2,
+	// the site number's unit file names another account or home); nothing
+	// was written.
+	SiteFileReasonPerSitePHPIdentity = "per_site_php_identity"
+	// R3a fix round (L-S2), with a successful outcome (unchanged) of the
+	// same PHP version applied again to a site's own PHP service: the
+	// owner's changed file was kept and the service runs from it and
+	// answers (per_site_php_kept); and the sandbox proof could not confirm
+	// the site's limits and protection on it, so the service was left
+	// running (per_site_php_limits_unconfirmed). An earlier Panel reads the
+	// outcome alone: applied.
+	SiteFileReasonPerSitePHPKept              = "per_site_php_kept"
+	SiteFileReasonPerSitePHPLimitsUnconfirmed = "per_site_php_limits_unconfirmed"
+	// SiteFileReasonPerSitePHPRestarted (R3a third fix round, S3), with a
+	// successful outcome (written) of the same PHP version applied again to
+	// a site's own PHP service that ran: the socket the web server uses
+	// failed its check, so the service was restarted once and answers now.
+	// An earlier Panel reads the outcome alone: applied.
+	SiteFileReasonPerSitePHPRestarted = "per_site_php_restarted"
+	// SiteFileReasonPerSitePHPDropIn (R3a third fix round, S4), with a
+	// successful outcome (unchanged) of the same PHP version applied again:
+	// as per_site_php_limits_unconfirmed, and the owner's drop-in folder
+	// beside the unit (celikphp-<id>.service.d) is among the kept files the
+	// detail names. An earlier Panel reads the outcome alone: applied.
+	SiteFileReasonPerSitePHPDropIn = "per_site_php_drop_in"
+	// SiteFileReasonPerSitePHPVersionLocked, with a refused outcome of a
+	// switch of a site's own PHP service: the version switched to is held by
+	// the security emergency's lock on this server (its shared PHP-FPM
+	// service is masked); nothing was changed and the site stays on its
+	// version. An earlier Panel reads the outcome alone: refused.
+	SiteFileReasonPerSitePHPVersionLocked = "per_site_php_version_locked"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the
@@ -144,6 +178,82 @@ type SitePHPServiceFiles struct {
 
 // Gone says that neither file is on the server.
 func (f SitePHPServiceFiles) Gone() bool { return !f.UnitFile && !f.ConfigFile }
+
+// SitePHPServiceState is one site's own PHP service as systemd reports it
+// (R3a part 5; Agent.SitePHPServicesV1, a read): the unit and its ActiveState
+// ("active", "failed", "inactive", …) and UnitFileState ("enabled",
+// "disabled", …). Read for Problems now and the site's PHP page.
+type SitePHPServiceState struct {
+	SiteID        int
+	Unit          string
+	ActiveState   string
+	UnitFileState string
+	// SocketUnsafe (R3a fix round, A-B1; additive: an Agent without it
+	// sends "", read as "not checked") says why a running service's socket
+	// folder is not root's with only the service's own socket in it.
+	SocketUnsafe string
+	// OwnerFiles (R3a fix round, L-S2; additive: an Agent without it sends
+	// none) are the service's files that were changed on the server and
+	// kept, CelikPanel's own text waiting beside each (<file>.celikpanel-
+	// pending): the service runs from the owner's file, and the site's limits
+	// in it are the owner's. R3a fourth fix round (minors 4 and 5): also the
+	// unit's drop-in files (systemd's DropInPaths; each in a folder whose name
+	// ends in ".d") while the running service's limits are not confirmed with
+	// them; an earlier build sent the drop-in folder itself (".service.d").
+	OwnerFiles []string `json:",omitempty"`
+	// ListensEarlier (R3a second fix round, N-B1; additive: an Agent without
+	// it sends false) says that the service's configuration still listens at
+	// the published socket path, as an earlier build of this release wrote
+	// it (a lab server): the service does not start again from it until Apply
+	// writes it anew.
+	ListensEarlier bool `json:",omitempty"`
+	// LimitsUnconfirmed (R3a fifth fix round, SF-b; additive: an earlier
+	// Agent sends "") is, while OwnerFiles names the unit's drop-in files,
+	// what the sandbox proof could not confirm (bounded): the site's limits
+	// are not confirmed, and the drop-ins are present and may be the cause.
+	LimitsUnconfirmed string `json:",omitempty"`
+}
+
+// SitePHPServicesResponse lists every site's own PHP service on the server
+// (each unit file celikphp-<id>.service in /etc/systemd/system); Error says
+// why the list could not be read (never an empty list then).
+type SitePHPServicesResponse struct {
+	Services []SitePHPServiceState
+	Error    string
+}
+
+// SitePHPServiceStopped says whether a site's own PHP service is not running:
+// it failed, or it is inactive, enabled or not. R3a fix round (L-S1): a
+// stopped and disabled service of a site whose record says it runs is a
+// shown state with its press (Apply), never a silent one; only the security
+// emergency's lock, which owns that state and says so, is left out (by the
+// Panel, which knows the lock).
+func (s SitePHPServiceState) Stopped() bool {
+	return s.ActiveState == "failed" || s.ActiveState == "inactive"
+}
+
+// Disabled says whether the service does not start at boot.
+func (s SitePHPServiceState) Disabled() bool {
+	return s.UnitFileState != "enabled"
+}
+
+// RemoveSitePHPServiceRequest asks the Agent to remove one site's own PHP
+// service the way a site's deletion does (R3a part 5, B): when the site
+// stops being a PHP site, or when a switch to PHP that wrote it is undone.
+// The Panel sends it only after nginx no longer sends PHP to that service.
+type RemoveSitePHPServiceRequest struct {
+	ExpectedBuildCommit string
+	SiteID              int
+}
+
+// RemoveSitePHPServiceResponse: Removed is true once no file of the service
+// is left loaded (nothing there counts as removed); Aside names the files an
+// owner had changed, moved aside and kept; Error says why it was not removed.
+type RemoveSitePHPServiceResponse struct {
+	Removed bool
+	Aside   []string
+	Error   string
+}
 
 // SiteConfigExists: site creation found a vhost file at the site's path that
 // CelikPanel did not leave unchanged; it was kept and the site was not
@@ -254,6 +364,11 @@ type SiteFileResult struct {
 	// ServiceActive is `systemctl is-active` of the service after the
 	// operation: "true", "false" or "unknown" (SiteFileServiceActive*).
 	ServiceActive string
+	// LimitsWhy (R3a fifth fix round, SF-b; additive: an earlier Agent sends
+	// ""), with reason per_site_php_limits_unconfirmed or per_site_php_drop_in:
+	// what the sandbox proof of a site's own PHP service could not confirm,
+	// bounded; the service runs and was not stopped.
+	LimitsWhy string `json:",omitempty"`
 }
 
 // What the Agent knows of a failed operation's restore (SiteFileResult.Restore).
@@ -574,6 +689,28 @@ type SitePoolRequest struct {
 	// PHP service's configuration and refuses every write; "" is the shared
 	// form.
 	PHPForm string `json:",omitempty"`
+	// Slice (R3a, additive) is the site's limits, sent with a request for a
+	// site whose PHP runs in a service of its own: a version switch, or the
+	// same version chosen again, writes that service's unit in its slice.
+	Slice *SiteSlice `json:",omitempty"`
+	// OwnServiceEnable and OwnServiceStart (R3a part 5, additive) are sent
+	// only by the security emergency's move of a site whose own PHP service
+	// its lock stopped and disabled on the version the site leaves: after the
+	// switch that service is enabled again (only where the lock disabled it)
+	// and started and proven to answer (only where it ran before the lock),
+	// on the new version. A failure puts the previous version's files back
+	// and leaves the service stopped and disabled, as the lock left it.
+	OwnServiceEnable bool `json:",omitempty"`
+	OwnServiceStart  bool `json:",omitempty"`
+	// SubscriptionID and DomainID (R3a fix round, A-S2; additive) are the
+	// site's immutable identity. For a site whose PHP runs in a service of
+	// its own the Agent derives the site home from them and proves that the
+	// account named by Username lives there before it writes anything; a
+	// request without them (an earlier Panel) or whose account lives
+	// elsewhere is refused (SiteFileReasonPerSitePHPIdentity), never taken
+	// by the name alone. The shared form does not read them.
+	SubscriptionID int `json:",omitempty"`
+	DomainID       int `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

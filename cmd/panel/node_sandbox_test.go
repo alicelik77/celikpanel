@@ -20,6 +20,8 @@ type fakeNodeSandbox struct {
 	applied  []transport.AppApplyRequest
 	putBack  map[int]bool
 	capReads int
+	// egressFile is the mail block file's D-031 state the caps report.
+	egressFile string
 }
 
 func newNodeSandboxFixture(t *testing.T) (serviceAppFixture, *fakeNodeSandbox) {
@@ -42,7 +44,7 @@ func newNodeSandboxFixture(t *testing.T) (serviceAppFixture, *fakeNodeSandbox) {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.capReads++
-		resp := transport.SandboxCapsResponse{Level: "reduced", Gaps: []string{"bpf_missing"}, Generation: sitesandbox.Generation}
+		resp := transport.SandboxCapsResponse{Level: "reduced", Gaps: []string{"bpf_missing"}, Generation: sitesandbox.Generation, EgressFile: fake.egressFile}
 		for _, u := range fake.units {
 			resp.Units = append(resp.Units, u)
 		}
@@ -73,6 +75,21 @@ func nodeSandboxPage(t *testing.T, f serviceAppFixture) nodeSandboxView {
 		t.Fatal(err)
 	}
 	return view
+}
+
+// TestNodeSandboxPageSaysTheMailBlockFileState: the card needs the mail
+// block file's state to say that an owner-kept file decides which mail ports
+// the sites reach (mail rule fix round, 2 Dec 2026).
+func TestNodeSandboxPageSaysTheMailBlockFileState(t *testing.T) {
+	f, fake := newNodeSandboxFixture(t)
+	for _, state := range []string{transport.SiteFileOwnerEdited, transport.SiteFileForeign, transport.SiteFileUnknownOrigin, "managed_unchanged"} {
+		fake.mu.Lock()
+		fake.egressFile = state
+		fake.mu.Unlock()
+		if view := nodeSandboxPage(t, f); view.EgressFile != state {
+			t.Fatalf("egress_file = %q, want %q", view.EgressFile, state)
+		}
+	}
 }
 
 func TestNodeSandboxMoveIsExplicitAndOnce(t *testing.T) {

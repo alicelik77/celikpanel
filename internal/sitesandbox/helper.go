@@ -1,6 +1,7 @@
 package sitesandbox
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -74,10 +75,25 @@ const (
 	// section 9.4).
 	TaskHelperName = "sandbox-task-helper"
 	TaskHelperPath = EgressDir + "/" + TaskHelperName
+	// SiteHelperName and SiteHelperPath (R3a fix round, 3 Dec 2026): the
+	// same program under a third name, which only a site's own PHP service
+	// (celikphp-*) and that site's tool steps (celiktool-*) call, through
+	// their own bind template SiteBindTemplate. alpha.156 and every earlier
+	// release install, check and overwrite only HelperPath and TaskHelperPath
+	// and write only BindTemplate; they never remove a file of EgressDir or a
+	// template unit they do not know (pinned against alpha.156's code by
+	// TestTheSitesHelperNamesAreNoEarlierReleases). Their copy of HelperPath
+	// refuses the celikphp and celiktool names, so after a return to such a
+	// release a site's own PHP service still starts, restarts and reboots
+	// from these two native files, written by this release.
+	SiteHelperName = "sandbox-site-helper"
+	SiteHelperPath = EgressDir + "/" + SiteHelperName
 	// MountRoot holds one root-only folder per running unit.
 	MountRoot = "/run/celikpanel-sandbox"
 	// BindTemplate is the bind unit's template file name.
 	BindTemplate = "celikpanel-sandbox@.service"
+	// SiteBindTemplate is the bind template of the units HomeUnit names.
+	SiteBindTemplate = "celikpanel-sitebind@.service"
 )
 
 // UnitMountDir is the unit's root-only folder (root:root 0700).
@@ -88,9 +104,24 @@ func UnitMountDir(unit string) string { return MountRoot + "/" + unit }
 func BindSource(unit string) string { return UnitMountDir(unit) + "/app" }
 
 // BindUnit is the bind unit of a sandboxed unit:
-// celikpanel-sandbox@celikrt-5.service for celikrt-5.service.
+// celikpanel-sandbox@celikrt-5.service for celikrt-5.service, and
+// celikpanel-sitebind@celikphp-5.service for a site's own PHP service or its
+// tool step (SiteBindTemplate).
 func BindUnit(unit string) string {
+	if HomeUnit(unit) {
+		return "celikpanel-sitebind@" + strings.TrimSuffix(unit, ".service") + ".service"
+	}
 	return "celikpanel-sandbox@" + strings.TrimSuffix(unit, ".service") + ".service"
+}
+
+// HelperFor is the helper copy a unit's own lines and its bind unit call:
+// SiteHelperPath for a site's own PHP service and its tool steps, HelperPath
+// for every other sandboxed unit.
+func HelperFor(unit string) string {
+	if HomeUnit(unit) {
+		return SiteHelperPath
+	}
+	return HelperPath
 }
 
 // BindTemplateText is the bind unit's template (a native file the Agent
@@ -105,7 +136,25 @@ func BindTemplateText() string {
 #   systemctl status celikpanel-sandbox@<name> ; journalctl -u celikpanel-sandbox@<name>
 #
 # CelikPanel site korumasi: korumali birimin uygulama klasorunu baglantisiz acip baglar.
-[Unit]
+` + bindTemplateBody(HelperPath)
+}
+
+// SiteBindTemplateText is the bind template of a site's own PHP service and
+// its tool steps (R3a fix round): BindTemplateText's unit, calling
+// SiteHelperPath.
+func SiteBindTemplateText() string {
+	return `# CelikPanel site sandbox: binds the site home of a site's own PHP service (docs/SITE-SANDBOX.md §10).
+# The instance is that unit's name without ".service" (a site's PHP service or tool step). The unit
+# requires this unit and starts after it; a stop or restart of the unit stops or restarts it
+# too, and it stops when that unit no longer runs. It works without CelikPanel:
+#   systemctl status celikpanel-sitebind@<name> ; journalctl -u celikpanel-sitebind@<name>
+#
+# CelikPanel site korumasi: sitenin kendi PHP hizmetinin site klasorunu baglantisiz acip baglar.
+` + bindTemplateBody(SiteHelperPath)
+}
+
+func bindTemplateBody(helper string) string {
+	return `[Unit]
 Description=CelikPanel site sandbox: app folder of %i.service
 PartOf=%i.service
 StopWhenUnneeded=yes
@@ -113,8 +162,8 @@ StopWhenUnneeded=yes
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=` + HelperPath + ` bind --unit=%i.service
-ExecStop=` + HelperPath + ` unbind --unit=%i.service
+ExecStart=` + helper + ` bind --unit=%i.service
+ExecStop=` + helper + ` unbind --unit=%i.service
 `
 }
 
@@ -123,10 +172,41 @@ ExecStop=` + HelperPath + ` unbind --unit=%i.service
 func EgressAddArgs(unit string) []string    { return []string{"egress-add", "--unit=" + unit} }
 func EgressRemoveArgs(unit string) []string { return []string{"egress-remove", "--unit=" + unit} }
 
-// HelperCommand is the command text systemd shows for a helper call
+// PHPSocketLockArgs are the helper's arguments in a site's own PHP service's
+// ExecStartPost=+ (R3a fix round): the site's number and nothing else.
+func PHPSocketLockArgs(siteID int) []string {
+	return []string{"php-socket-lock", "--site=" + strconv.Itoa(siteID)}
+}
+
+// PHPSocketUnpublishArgs are the helper's arguments in a site's own PHP
+// service's ExecStopPost=+ (R3a second fix round, N-B1): the site's number
+// and nothing else.
+func PHPSocketUnpublishArgs(siteID int) []string {
+	return []string{"php-socket-unpublish", "--site=" + strconv.Itoa(siteID)}
+}
+
+// PHPListenFolder is the folder, under a site's root-owned socket folder,
+// that systemd makes for the site's own PHP service and gives its account
+// (N-B1): the master binds its socket there; root publishes it one level up.
+const PHPListenFolder = "fpm"
+
+// PHPRuntimeDirectory is a site's own PHP service's RuntimeDirectory=
+// (relative to /run): celikphp/<id>/fpm. systemd gives the account only this
+// innermost folder; the ones above it are root's.
+func PHPRuntimeDirectory(siteID int) string {
+	return "celikphp/" + strconv.Itoa(siteID) + "/" + PHPListenFolder
+}
+
+// HelperCommand is the command text systemd shows for a call of HelperPath
 // (`systemctl show`'s "argv[]=" part).
 func HelperCommand(args []string) string {
 	return HelperPath + " " + strings.Join(args, " ")
+}
+
+// UnitHelperCommand is the command text of a helper call in a unit's own
+// lines: the copy HelperFor names for that unit.
+func UnitHelperCommand(unit string, args []string) string {
+	return HelperFor(unit) + " " + strings.Join(args, " ")
 }
 
 // TaskHelperCommand is a scheduled task's helper call (TaskHelperPath).
@@ -145,8 +225,8 @@ func HelperLines(p Profile, c Caps) (unitLines, pre, post []string, err error) {
 	bind := BindUnit(p.Unit)
 	unitLines = []string{"Requires=" + bind, "After=" + bind}
 	if c.EgressEnforced() {
-		pre = []string{"ExecStartPre=+" + HelperCommand(EgressAddArgs(p.Unit))}
-		post = []string{"ExecStopPost=-+" + HelperCommand(EgressRemoveArgs(p.Unit))}
+		pre = []string{"ExecStartPre=+" + UnitHelperCommand(p.Unit, EgressAddArgs(p.Unit))}
+		post = []string{"ExecStopPost=-+" + UnitHelperCommand(p.Unit, EgressRemoveArgs(p.Unit))}
 	}
 	for _, line := range append(append(append([]string{}, unitLines...), pre...), post...) {
 		if err := checkLine(line); err != nil {

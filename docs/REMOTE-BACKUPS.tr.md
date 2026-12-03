@@ -256,11 +256,12 @@ yedeklerini listeler ve önceki sitenin paketini başka bir sitenin yedeği olar
 
 6. **Her veritabanını yükleyin**, root ya da postgres olarak değil, veritabanının kendi
    kullanıcısıyla: başkasının yazabildiği bir yerde duran paket veriden fazlasını taşıyabilir.
-   - MariaDB ya da MySQL (`--sandbox` istemcinin kabuk ve dosya komutlarını reddeder; MariaDB
-     10.5.25, 10.6.18, 10.11.8 ya da sonrası):
+   - MariaDB ya da MySQL (`--sandbox` istemcinin kabuk ve dosya komutlarını reddeder,
+     `--local-infile=0` dosyadaki `LOAD DATA LOCAL INFILE` satırının yerel dosya okumasını
+     kapatır; MariaDB 10.5.25, 10.6.18, 10.11.8 ya da sonrası):
 
      ```sh
-     gunzip -c restore/payload/databases/12.sql.gz | mariadb --sandbox -u veritabani_kullanicisi -p veritabani_adi
+     gunzip -c restore/payload/databases/12.sql.gz | mariadb --sandbox --local-infile=0 -u veritabani_kullanicisi -p veritabani_adi
      ```
 
    - PostgreSQL: önce ters bölüyle başlayan satırların yalnız `\restrict`,

@@ -29,6 +29,25 @@ var InaccessiblePaths = []string{
 	"/var/spool/postfix",
 }
 
+// PHPHiddenBus is hidden from a site's own PHP service and its tool steps
+// besides InaccessiblePaths (R3a fix round, A-M5): the system bus. Through it
+// every local account can read the properties of every unit (a step's
+// command line among them), and nothing PHP-FPM, a site's PHP code or a step
+// needs goes through it: account lookups read /etc/passwd or systemd's
+// userdb (varlink under /run/systemd/userdb), name lookups /etc/resolv.conf
+// or resolved's varlink socket (/run/systemd/resolve), the start's readiness
+// the notify socket (/run/systemd/notify), mail the sendmail program; none
+// of these lies under /run/dbus. The other kinds are unchanged in this round.
+const PHPHiddenBus = "/run/dbus"
+
+// inaccessiblePathsOf is the kind's hidden paths.
+func inaccessiblePathsOf(k Kind) []string {
+	if k == KindPHP {
+		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus)
+	}
+	return InaccessiblePaths
+}
+
 // DeniedAddresses are never reachable from a sandboxed program: link-local
 // (the cloud metadata service at 169.254.169.254) and the metadata
 // addresses some providers put elsewhere.
@@ -149,7 +168,7 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "SystemCallFilter=" + SyscallDeny},
 		{line: "SystemCallErrorNumber=EPERM"},
 		{line: "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK"},
-		{line: "UMask=0077"},
+		{line: "UMask=" + kindUMask(p.Kind)},
 		// Every other site and subscription disappears: an empty read-only
 		// hosting tree with only this program's folder bound into it. The
 		// source is the helper's root-owned mount point, never the folder's
@@ -160,17 +179,26 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		// (systemd drops one at the same path as a duplicate of the bind).
 		{line: "TemporaryFileSystem=" + hostingpath.HostingBase() + ":ro"},
 		{line: "BindPaths=" + BindSource(p.Unit) + ":" + p.AppDir},
-		{line: "InaccessiblePaths=" + withOptional(InaccessiblePaths)},
+		{line: "InaccessiblePaths=" + withOptional(inaccessiblePathsOf(p.Kind))},
 		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true},
 		{line: "LogRateLimitIntervalSec=30s"},
 		{line: "LogRateLimitBurst=1000"},
-		{line: "MemoryMax=" + strconv.Itoa(p.Limits.MemoryMB) + "M"},
-		{line: "MemorySwapMax=0"},
-		{line: "CPUQuota=" + strconv.Itoa(p.Limits.CPUPercent) + "%"},
-		{line: "TasksMax=" + strconv.Itoa(p.Limits.Tasks)},
-		{line: "LimitNOFILE=" + strconv.Itoa(nofile)},
-		{line: "LimitCORE=0"},
 	}
+	if p.Kind != KindPHP {
+		// A site's PHP service has no limits of its own: the site's slice
+		// holds its memory, tasks and processor share (R3a: "the slice's
+		// default; nothing new").
+		list = append(list,
+			directive{line: "MemoryMax=" + strconv.Itoa(p.Limits.MemoryMB) + "M"},
+			directive{line: "MemorySwapMax=0"},
+			directive{line: "CPUQuota=" + strconv.Itoa(p.Limits.CPUPercent) + "%"},
+			directive{line: "TasksMax=" + strconv.Itoa(p.Limits.Tasks)},
+		)
+	}
+	list = append(list,
+		directive{line: "LimitNOFILE=" + strconv.Itoa(nofile)},
+		directive{line: "LimitCORE=0"},
+	)
 	if len(p.ReadOnlyPaths) > 0 {
 		list = append(list, directive{line: "ReadOnlyPaths=" + strings.Join(p.ReadOnlyPaths, " ")})
 	}
@@ -211,8 +239,10 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		)
 	}
 	if c.SystemdVersion >= 257 {
+		if PrivatePIDs(p.Kind) {
+			list = append(list, directive{line: "PrivatePIDs=yes", min: 257})
+		}
 		list = append(list,
-			directive{line: "PrivatePIDs=yes", min: 257},
 			directive{line: "ProtectControlGroups=strict", min: 257, transient: "ProtectControlGroupsEx=strict"},
 		)
 	} else {
@@ -238,8 +268,29 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 	return out, nil
 }
 
-// ProcSubsetPID reports whether a kind gets ProcSubset=pid.
+// ProcSubsetPID reports whether a kind gets ProcSubset=pid. A site's PHP
+// keeps the full /proc view, as Node.js sites do: WordPress reads
+// /proc/loadavg and /proc/meminfo (sys_getloadavg()); ProtectProc=invisible
+// still hides every other account's processes.
 func ProcSubsetPID(k Kind) bool { return k == KindPython || k == KindProgram }
+
+// PrivatePIDs reports whether a kind gets PrivatePIDs=yes (systemd 257+). A
+// site's PHP service does not (R3a decision): php-fpm's master as PID 1 of its
+// own namespace under Type=notify was not established.
+func PrivatePIDs(k Kind) bool { return k != KindPHP }
+
+// kindUMask is the unit's UMask=. A site's PHP keeps the 0022 php-fpm has
+// always run with (systemd's default; the distribution's unit does not change
+// it), and it is load-bearing: move_uploaded_file() chmods an upload to
+// 0666 & ~umask, so under 0077 every uploaded file would be 0600 and the web
+// server could no longer serve it (R3 design §2.3). The site home's 0750 keeps
+// other accounts out.
+func kindUMask(k Kind) string {
+	if k == KindPHP {
+		return "0022"
+	}
+	return "0077"
+}
 
 // checkLine refuses a rendered line systemd would expand: the only "%" is
 // CPUQuota's own unit and there is never a "$".
@@ -261,6 +312,30 @@ func checkLine(line string) error {
 // being restarted after five starts in five minutes.
 func UnitDirectives() []string {
 	return []string{"StartLimitIntervalSec=300", "StartLimitBurst=5"}
+}
+
+// PHPStartLimitIntervalSec and PHPStartLimitBurst are a site's own PHP
+// service's start limit (R3a third fix round, S1): ten starts in ten minutes.
+// Every restart or start of the version's shared PHP-FPM service (the owner,
+// a package step, the panel's Restarts card) reaches the site's service
+// through PartOf= and WantedBy= and counts against its limit, so five in five
+// minutes could stop every site of a version. Ten shared restarts in ten
+// minutes do not happen in ordinary operation, and a service whose own start
+// keeps failing is still stopped by it (one refused at once, RestartSec=3
+// apart, after about half a minute). CelikPanel's own restarts clear the
+// count first (the Agent's resetPerSitePHPStartCount). The other kinds keep
+// UnitDirectives.
+const (
+	PHPStartLimitIntervalSec = 600
+	PHPStartLimitBurst       = 10
+)
+
+// PHPUnitDirectives are the [Unit] lines of a site's own PHP service.
+func PHPUnitDirectives() []string {
+	return []string{
+		"StartLimitIntervalSec=" + strconv.Itoa(PHPStartLimitIntervalSec),
+		"StartLimitBurst=" + strconv.Itoa(PHPStartLimitBurst),
+	}
 }
 
 // Permit refuses a profile the host cannot hold at its accepted level: a

@@ -125,7 +125,7 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		writeServerError(w, err)
 		return
 	}
-	if !p.requireAppPrerequisites(w, r, wp, appSiteIdentity(target, domainID, site.phpVersion)) {
+	if !p.requireAppPrerequisites(w, r, wp, appSiteIdentity(target, domainID, site)) {
 		return
 	}
 

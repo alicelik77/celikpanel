@@ -62,9 +62,11 @@ type emergencyEffectView struct {
 	Target string `json:"target"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
-	// Note (R3-0 fix round, additive): "site_php_not_locked" when a lock
-	// left sites' own PHP services stopped but not masked; the screen says
-	// in the reader's language that they start again after a restart.
+	// Note (R3-0 fix round, additive): "site_php_not_locked" when alpha.155's
+	// lock left sites' own PHP services stopped but not masked (the screen
+	// says they start again after a restart); "site_php_disabled" (R3a part
+	// 5) when this release's lock stopped and disabled them (the screen says
+	// they do not start at boot and are not locked against their owner).
 	Note string `json:"note,omitempty"`
 }
 
@@ -574,6 +576,16 @@ func (p *Panel) refuseWithdrawnVersion(w http.ResponseWriter, r *http.Request, c
 	if !versionWithdrawn(withdrawn, component, requested) {
 		return false
 	}
+	writeVersionWithdrawn(w, component, requested)
+	return true
+}
+
+// writeVersionWithdrawn writes the refusal of a version withdrawn for
+// security (409 VERSION_WITHDRAWN): the Panel's own check above, and the
+// Agent's refusal of a switch of a site's own PHP service to a version the
+// security emergency's lock holds on the server (R3a fifth fix round, minor
+// 3), whose row the Panel's check did not see.
+func writeVersionWithdrawn(w http.ResponseWriter, component, requested string) {
 	// "*" asks about a whole component (a database engine).
 	name := emergencyComponents[component].Name
 	if requested != "*" {
@@ -586,7 +598,6 @@ func (p *Panel) refuseWithdrawnVersion(w http.ResponseWriter, r *http.Request, c
 		Code:  errCodeVersionWithdrawn,
 		Vars:  map[string]string{"name": name},
 	})
-	return true
 }
 
 // refuseAppStartUnderEmergency refuses starting a Node.js application that

@@ -202,7 +202,8 @@ func TestEgressFileAndLines(t *testing.T) {
 		"table inet celikpanel_egress {", "set smtp_blocked {", "typeof socket cgroupv2 level 2",
 		"counter smtp_rejects {", "type filter hook output priority filter; policy accept;",
 		"flush chain inet celikpanel_egress output",
-		`tcp dport { 25, 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset`,
+		`meta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset`,
+		`oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset`,
 		`iifname != "lo"`,
 	} {
 		if !strings.Contains(text, want) {

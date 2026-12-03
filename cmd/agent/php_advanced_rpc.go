@@ -69,7 +69,11 @@ func (a *Agent) GetExtendedPHPConfig(req transport.PHPVersionRequest, resp *tran
 func (a *Agent) UpdateExtendedPHPConfig(req transport.ExtendedPHPConfigRequest, resp *transport.Empty) error {
 	log.Printf("Updating extended PHP %s configuration", req.Version)
 
-	return a.phpManager.ConfigManager.UpdateExtendedConfig(req.Version, &req.Config)
+	if err := a.phpManager.ConfigManager.UpdateExtendedConfig(req.Version, &req.Config); err != nil {
+		return err
+	}
+	afterPHPServerChange(req.Version, "php.ini") // R3a part 5
+	return nil
 }
 
 // MigratePHPPool migrates a pool from one PHP version to another

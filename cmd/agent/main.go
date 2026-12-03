@@ -442,6 +442,7 @@ func (a *Agent) serviceActionContext(ctx context.Context, serviceName, action st
 	// that status is the named unit's job result, and on some platforms the
 	// named unit is a wrapper (service_action_verify.go, 10 Oct 2026).
 	// Yanıt gözlenendir; yalnız systemctl çıkış durumu değildir.
+	beforeSharedPHPRestart(name, action)
 	*reply = verifiedServiceAction(serviceActionRunner(ctx, systemctl), service.ID, name, action)
 	return nil
 }
@@ -722,6 +723,13 @@ func main() {
 	// else reads or writes limits.
 	cleanupSiteSliceRuntime()
 	startClock.step("site limits pushed for a moment, cleaned up")
+	// R3a second part: a site's tool step (celiktool-<id>) an earlier Agent
+	// left running is stopped before anything is reconciled or served; its
+	// operation answers as when the Agent stopped (site_tool_step.go).
+	for _, note := range stopLeftoverSiteToolSteps(appUnitSystemctl) {
+		log.Printf("[site tool steps] %s", note)
+	}
+	startClock.step("site tool steps of an earlier Agent")
 
 	// A ledger that cannot be brought up is a reason to refuse mutations, not a
 	// reason to leave the host without an agent. Exiting here is what turned a
@@ -770,6 +778,11 @@ func main() {
 	// meets the new tool.
 	reconcileDNSPeerInspectorToolsAtStartup()
 	startClock.step("DNS check tool")
+	// R3a third fix round (M3): the site sandbox helper's copies on the
+	// server become this release's at the start, not only at the next
+	// sandbox change (sandbox_helper.go); an owner's file is kept.
+	refreshSandboxHelpersAtStartup()
+	startClock.step("site sandbox helper")
 	// S4 R2a: a move of a site's programs into its limits, or a limit
 	// pushed to running slices, that an Agent stop interrupted is finished
 	// or put back from its record before any request is served

@@ -23,15 +23,19 @@ import (
 // their vhost renders name their own socket, and their PHP screens show the
 // site's own configuration. It never writes the form, and it never writes the
 // shared form's pool over such a site either: while that service is on the
-// server, every pool write, the version switch and the site's deletion are
-// refused with errCodeSitePHPOwnService before anything changes. On a server
-// where no site is in that form nothing here changes what anyone sees.
+// server, every pool write and the version switch are refused with
+// errCodeSitePHPOwnService before anything changes. On a server where no
+// site is in that form nothing here changes what anyone sees. (R3a, 2 Dec
+// 2026: such a site is created by this release, and its deletion goes ahead
+// as for any site: the Agent removes the service first. R3a part 4: every
+// pool write and the version choice of such a site go to its own service;
+// the refusal is left for a request whose form is not the record's, and for
+// a service that is gone, whose way on is its version applied again.)
 //
 // The way out (fix round, 2 Dec 2026): when neither the service's unit file
 // nor its configuration is on the server any more (the owner removed the
 // service, as the refusal's words for an administrator say how), the site is
-// a site whose PHP place is gone. Its deletion then goes ahead as for any
-// site, and a PHP version choice or the pool page's save gives it this
+// a site whose PHP place is gone. A PHP version choice or the pool page's save gives it this
 // release's own pool and record (giveSiteSharedPHPPlace: the pool "create"
 // a site that becomes a PHP site sends, the record, the vhost). Every other
 // pool write is refused with words that name that way.
@@ -43,49 +47,57 @@ import (
 
 // errCodeSitePHPOwnService: the site's PHP runs in a PHP service of its own,
 // which a later release set up and this release does not change; nothing was
-// changed. Reasons: "change" (a pool write), "delete" (the site's deletion),
-// "gone" (the service is no longer on the server; the PHP version choice
+// changed. Reasons: "change" (a pool write), "gone" (the service is no longer on the server; the PHP version choice
 // gives the site this release's pool).
 const errCodeSitePHPOwnService = "SITE_PHP_OWN_SERVICE"
+
+// sitePHPServiceSocketUnsafeReason is the Agent's reason when the root step of
+// a site's own PHP service refused to publish its socket (cmd/agent's
+// PerSitePHPSocketUnsafe).
+const sitePHPServiceSocketUnsafeReason = "php_service_socket_unsafe"
 
 const (
 	// What everyone reads: no unit, file or command (an administrator's
 	// answer carries those, sitePHPOwnServiceAdminWords).
-	sitePHPOwnServiceMessage = "This site's PHP runs in a PHP service of its own, which a newer CelikPanel release set up. " +
-		"This release reads that service but does not change it, so nothing was changed and the site keeps serving. " +
-		"The server administrator can make this change possible: by installing the newer CelikPanel release again, or by removing that service on the server."
-	sitePHPOwnServiceDeleteMessage = "This site's PHP runs in a PHP service of its own, which a newer CelikPanel release set up and this release cannot remove, so the site was not deleted and nothing was changed. " +
-		"The server administrator can make the deletion possible: by installing the newer CelikPanel release again, or by removing that service on the server."
-	sitePHPServiceGoneMessage = "This site's own PHP service, which a newer CelikPanel release had set up, is no longer on the server, so the site's PHP does not run now. " +
-		"Nothing was changed. Choose the site's PHP version again on its PHP settings page: CelikPanel then gives the site this release's PHP pool and the site serves PHP again."
-	// An administrator's words: %[1]s the unit, %[2]s its unit file,
-	// %[3]s its configuration, %[4]s the commands that stop and remove it.
-	sitePHPOwnServiceChangeAdmin = "This site's PHP runs in a PHP service of its own, %[1]s, which a newer CelikPanel release set up. " +
-		"This release reads that service but does not change it, so nothing was changed and the site keeps serving. " +
-		"The newer CelikPanel release makes this change: install it again from the panel's update page, then make the change again. " +
-		"If that release cannot be installed, stop and remove the service on the server with %[4]s (this removes %[2]s and %[3]s). " +
-		"The site's PHP is then off until its PHP version is chosen again on its PHP settings page, which gives the site this release's PHP pool."
-	sitePHPOwnServiceDeleteAdmin = "This site's PHP runs in a PHP service of its own, %[1]s, which a newer CelikPanel release set up and this release cannot remove, so the site was not deleted and nothing was changed. " +
-		"The newer CelikPanel release deletes such a site: install it again from the panel's update page, then delete the site. " +
-		"If that release cannot be installed, stop and remove the service on the server with %[4]s (this removes %[2]s and %[3]s); then delete the site again here."
+	// R3a part 4: every change of such a site goes to its own service; this
+	// refusal is left for a request whose form is not the record's (the
+	// site's PHP moved while the change was made).
+	sitePHPOwnServiceMessage = "This site's PHP moved between the server's shared PHP service and a PHP service of its own while this change was being made, so nothing was changed and the site keeps serving. " +
+		"Open the page again and make the change again."
+	sitePHPServiceGoneMessage = "This site's own PHP service is no longer (all) on the server, so the site's PHP may not run now. " +
+		"Nothing was changed. Apply the site's PHP version again on its PHP settings page: CelikPanel sets that service up again and the site serves PHP again."
+	// R3a fix round (A-S2): the server could not prove that the site's
+	// system account is this site's (the screens' words:
+	// err.SITE_PHP_OWN_SERVICE.identity).
+	sitePHPOwnServiceIdentityMessage = "CelikPanel could not confirm on the server that the system account of this site's PHP belongs to this site, so nothing was changed and the site keeps running as it did. " +
+		"The server administrator checks that account on the server (the details name it and where it should live); then make the change again."
+	// R3a third fix round (M6): the root step of the site's own PHP service
+	// refused to publish its socket (the screens' words:
+	// err.SITE_PHP_OWN_SERVICE.socket_refused). The Agent's line, with the
+	// step's reason, is the administrator's.
+	sitePHPOwnServiceSocketRefusedMessage = "This site's PHP was not started: in the place where the site's PHP takes requests the server found something CelikPanel did not put there, and refused to connect the web server to it. " +
+		"Pressing Apply again does not help until the server administrator has dealt with it on the server (the details say what was found); then apply the site's PHP version again."
+	// An administrator's words: %[1]s the unit, %[2]s the command that shows
+	// it, %[3]s the command that shows its log.
+	sitePHPOwnServiceChangeAdmin = "This site's PHP moved between the server's shared PHP service and its own PHP service, %[1]s, while this change was being made, so nothing was changed and the site keeps serving. " +
+		"Open the page again and make the change again. On the server, %[2]s shows that service and %[3]s its log."
 )
 
 // sitePHPOwnServiceAdminWords are an administrator's words for the site
-// whose own PHP configuration is `configPath`: the unit by its real name, its
-// two files and the commands that stop and remove it (the values of the
-// screens' sentences, and the server's own sentence from `format`). ok is
-// false for a path that is not a per-site configuration.
+// whose own PHP configuration is `configPath`: the unit by its real name and
+// the commands that show it and its log (the values of the screens'
+// sentences, and the server's own sentence from `format`). ok is false for a
+// path that is not a per-site configuration.
 func sitePHPOwnServiceAdminWords(configPath, format string) (map[string]string, string, bool) {
 	id, ok := services.PerSitePHPConfigSiteID(configPath)
 	if !ok {
 		return nil, "", false
 	}
-	unitFile := services.PerSitePHPUnitFileDir + "/" + services.PerSitePHPUnit(id)
 	unit := strings.TrimSuffix(services.PerSitePHPUnit(id), ".service")
-	config := services.PerSitePHPConfigPath(id)
-	command := "sudo systemctl disable --now " + unit + " && sudo rm -f " + unitFile + " " + config + " && sudo systemctl daemon-reload"
-	vars := map[string]string{"unit": unit, "unit_file": unitFile, "config_file": config, "command": command}
-	return vars, fmt.Sprintf(format, unit, unitFile, config, command), true
+	status := "systemctl status " + unit
+	journal := "journalctl -u " + unit
+	vars := map[string]string{"unit": unit, "status": status, "journal": journal}
+	return vars, fmt.Sprintf(format, unit, status, journal), true
 }
 
 // sitePHPPlace reads where site `siteID`'s PHP runs from its record (the one
@@ -183,7 +195,7 @@ func (p *Panel) sitePHPSettingsSite(ctx context.Context, site siteFileSite) (tra
 // the Agent and nothing recorded. gone: neither of the service's files is on
 // the server any more.
 func sitePHPOwnServiceHeld(domain string, place services.SitePHPPlace, gone bool) *siteFileHeldError {
-	reason, detail := transport.SiteFileReasonPerSitePHP, "the site's PHP runs in "+place.Unit+", which this release does not change"
+	reason, detail := transport.SiteFileReasonPerSitePHP, "the site's PHP form changed while the change was made (its record names "+place.Unit+")"
 	if gone {
 		reason, detail = transport.SiteFileReasonPerSitePHPGone, "the site's own PHP service "+place.Unit+" is no longer on the server"
 	}
@@ -221,63 +233,82 @@ func classifySitePHPOwnService(file transport.SiteFileResult) agentRPCPlatformEr
 	return classification
 }
 
-// refuseDeleteOfSiteWithOwnPHP answers the deletion of a site whose record
-// names its own PHP service before anything is changed (this release cannot
-// remove that service, and deleting the site's account under a running
-// service would leave the deletion half done). When neither of the
-// service's files is on the server any more, the deletion goes ahead as for
-// any site.
-func (p *Panel) refuseDeleteOfSiteWithOwnPHP(w http.ResponseWriter, r *http.Request, domainID, siteID int) bool {
-	ctx := r.Context()
-	place, err := p.sitePHPPlace(ctx, siteID)
-	if err != nil {
-		writeServerError(w, err)
-		return true
-	}
-	if !place.PerSite() {
-		return false
-	}
-	if site, err := p.loadSiteFileSite(ctx, domainID); err == nil && p.sitePHPServiceGone(ctx, site, place) {
-		log.Printf("site %s: its own PHP service %s is no longer on the server, so it is deleted as any site", site.Domain, place.Unit)
-		return false
-	}
-	body := apiErrorBody{Error: sitePHPOwnServiceDeleteMessage, Code: errCodeSitePHPOwnService, Reason: "delete"}
-	if callerIsAdministrator(r) {
-		if vars, message, ok := sitePHPOwnServiceAdminWords(place.ConfigPath, sitePHPOwnServiceDeleteAdmin); ok {
-			body.Error, body.Vars = message, vars
-		}
-	}
+// errCodeDomainDeleteStepRunning refuses a domain's deletion while an
+// application of the site is being set up or removed (R3a fix round, L-S3
+// and A-M6; domain_handlers.go).
+const errCodeDomainDeleteStepRunning = "DOMAIN_DELETE_STEP_RUNNING"
+
+// sitePHPUnderEmergencyMessage is the refusal of the same version applied
+// again while the security emergency keeps the site's PHP stopped (R3a fix
+// round, L-M4): the reason, who acts (the customer), the next action and how
+// the site resumes (it starts again on the other version: R3a fourth fix
+// round, SF-2, that one press of Apply enables and starts it there as it ran
+// before the lock; switchSiteOwnPHPService).
+const sitePHPUnderEmergencyMessage = "This site's PHP was stopped because its PHP version has a security problem, so it is not started again on that version. Choose another PHP version for the site, then press Apply; the site starts again there."
+
+// writeSitePHPUnderEmergency answers that refusal: 409,
+// SECURITY_EMERGENCY_MAINTENANCE with reason "own_php".
+func writeSitePHPUnderEmergency(w http.ResponseWriter, version string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
-	_ = json.NewEncoder(w).Encode(body)
-	return true
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: sitePHPUnderEmergencyMessage, Code: errCodeEmergencyMaintenance, Reason: "own_php",
+		Vars: map[string]string{"version": version}})
 }
+
+// A site's deletion is no longer refused for its own PHP service (R3a, 2 Dec
+// 2026): the Agent's DeleteSite stops, disables and removes that service
+// before the site's limits, account and home go, and reports the deletion
+// incomplete (to be repeated) while it could not (cmd/agent/site_rpc.go).
 
 // choosePHPOfSiteWithOwnService is the PHP version choice (the PHP settings
 // page) for a site whose record names its own PHP service: refused while
 // that service is on the server (or whether it is cannot be read); once it
 // is gone, the chosen version — the same one or another — gives the site this
 // release's own PHP place. It reports whether the change was made (false:
-// the answer is written).
-func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) bool {
+// the answer is written) and, R3a fix round, what the answer adds
+// (sitePHPOwnNote*: an owner's file kept, its limits not confirmed, the
+// service left stopped) and, fifth fix round (SF-b), what failed where the
+// limits were not confirmed (sitePHPOwnWhy).
+func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Request, domainID int, domainName string, place services.SitePHPPlace, from, to string) (made bool, note, why string) {
 	ctx := r.Context()
 	site, err := p.loadSiteFileSite(ctx, domainID)
 	if err != nil {
 		writeServerError(w, err)
-		return false
+		return false, "", ""
 	}
 	site.PHPVersion = from
-	reportOperationStep(ctx, "pool")
-	if !p.sitePHPServiceGone(ctx, site, place) {
-		writeServerErrorFor(w, r, sitePHPOwnServiceHeld(site.Domain, place, false))
-		return false
+	// R3a fix round (L-M4): while the security emergency keeps this site's
+	// PHP stopped and disabled, Apply of the same version would start it:
+	// refused with the emergency's own words (another version is the
+	// emergency's way on).
+	if from == to {
+		under, err := sitePHPUnderEmergencyLock(ctx, p.db.GetDB(), domainID)
+		if err != nil {
+			writeServerError(w, err)
+			return false, "", ""
+		}
+		if under {
+			writeSitePHPUnderEmergency(w, to)
+			return false, "", ""
+		}
 	}
+	reportOperationStep(ctx, "pool")
+	// R3a part 4: the site's own service moves to the chosen version (the
+	// same version, or a service that is gone: it is written again where a
+	// part of it is missing, all of it when it is gone). Only a host that
+	// cannot hold such a service at all answers "gone" to that; the site
+	// then gets this release's shared PHP place below, as R3-0's way out.
+	made, hostCannot, note, why := p.switchSiteOwnPHPService(w, r, site, place, from, to)
+	if !hostCannot {
+		return made, note, why
+	}
+	log.Printf("site %s: its own PHP service is gone and this server cannot hold one; it gets the shared PHP-FPM pool at PHP %s", domainName, to)
 	if p.refuseWhileWebServerStopped(w, r, domainName, to) {
-		return false
+		return false, "", ""
 	}
 	if err := p.giveSiteSharedPHPPlace(ctx, site, place, to); err != nil {
 		writeServerErrorFor(w, r, err)
-		return false
+		return false, "", ""
 	}
 	reportOperationStep(ctx, "save")
 	reportOperationStep(ctx, "web_server")
@@ -289,7 +320,168 @@ func (p *Panel) choosePHPOfSiteWithOwnService(w http.ResponseWriter, r *http.Req
 			"site": domainName, "component": "php-fpm", "from": from, "to": to, "own_service_gone": place.Unit,
 		})
 	}
-	return true
+	return true, "", ""
+}
+
+// switchSiteOwnPHPService is the PHP version choice of a site whose own PHP
+// service is on the server (R3a part 4): the Agent moves that service to the
+// chosen version (its unit names the new program; one graceful restart; put
+// back on any failure) or, for the version it already has, writes again
+// what is missing of it and proves it answers. Then the record takes the
+// version, only while it still names the site's own socket; a record that
+// cannot take it moves the service back. The vhost is unchanged: the
+// socket does not depend on the version. It reports whether the change was
+// made (false: the answer is written, unless hostCannot: the service is gone
+// and this server cannot hold one, nothing was written or answered).
+func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, site siteFileSite, place services.SitePHPPlace, from, to string) (made, hostCannot bool, note, why string) {
+	ctx := r.Context()
+	request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
+	request.NewPHPVersion = to
+	// R3a fourth fix round (SF-2): a site whose PHP version the security
+	// emergency's lock holds, moved by its own press to a version no lock
+	// holds, runs on the new version in the same press exactly as the
+	// emergency's own move would run it: enabled again where the lock
+	// disabled it, started where it ran before the lock. A service stopped
+	// for any other reason (before the lock) stays stopped.
+	locked, resumed, err := p.sitePHPLockedOwnService(ctx, site.SiteID, from, to)
+	if err != nil {
+		writeServerErrorFor(w, r, err)
+		return false, false, "", ""
+	}
+	if resumed {
+		emergencyOwnServiceResume(&request, locked)
+	}
+	file, err := p.applySitePool(ctx, site, request)
+	if err != nil {
+		var held *siteFileHeldError
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone && p.sitePHPServiceGone(ctx, site, place) {
+			return false, true, "", ""
+		}
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
+			// R3a fifth fix round (minor 3): the security emergency's lock
+			// holds the chosen version on the server (taken after the Panel's
+			// own check above, or not recorded here): refused as a withdrawn
+			// version, nothing changed, the site stays on its version.
+			writeVersionWithdrawn(w, "php", to)
+			return false, false, "", ""
+		}
+		writeServerErrorFor(w, r, err)
+		return false, false, "", ""
+	}
+	note = sitePHPOwnNote(file, from, to)
+	why = sitePHPOwnWhy(r, file, note)
+	reportOperationStep(ctx, "save")
+	result, err := p.db.GetDB().ExecContext(ctx, `UPDATE sites SET php_version = ?, updated_at = datetime('now') WHERE id = ? AND php_fpm_socket = ?`, to, site.SiteID, place.Socket)
+	if err == nil {
+		if rows, rowsErr := result.RowsAffected(); rowsErr != nil || rows != 1 {
+			err = errors.New("the site's record changed while its PHP version was being changed")
+		}
+	}
+	if err != nil {
+		// SF-2: a service this press enabled or started on the new version
+		// is never moved back onto the version the lock holds (it would run,
+		// or start at boot, there); it stays on the new version, the error
+		// says what failed and the version chosen again records it.
+		if from != to && !(resumed && (request.OwnServiceStart || request.OwnServiceEnable)) {
+			back := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
+			back.PHPVersion, back.NewPHPVersion = to, from
+			if _, backErr := p.applySitePool(ctx, site, back); backErr != nil {
+				err = errors.Join(err, fmt.Errorf("move the site's PHP service back to PHP %s: %w", from, backErr))
+			}
+		}
+		writeServerErrorFor(w, r, err)
+		return false, false, "", ""
+	}
+	reportOperationStep(ctx, "web_server")
+	if from != to {
+		// D-043: a site that leaves a version under a security emergency
+		// leaves its maintenance list (as the shared form's switch).
+		p.noteEmergencySiteMoved(ctx, site.DomainID)
+	} else {
+		p.auditDetailed(r, "site.php_version:"+site.Domain+":"+from+"->"+to, "domain", site.DomainID, map[string]any{
+			"site": site.Domain, "component": "php-fpm", "from": from, "to": to, "own_service": place.Unit,
+		})
+	}
+	return true, false, note, why
+}
+
+// The success answer's own_service (R3a fix round, L-S2 and L-M6): what the
+// customer is told beside "changed". Additive: an older screen ignores it.
+const (
+	// sitePHPOwnNoteKept: the same version applied again kept a file the
+	// owner had changed (its pending copy beside it) and the service answers.
+	sitePHPOwnNoteKept = "kept"
+	// sitePHPOwnNoteLimitsUnconfirmed: as kept, but the site's limits could
+	// not be confirmed on its running service.
+	sitePHPOwnNoteLimitsUnconfirmed = "limits_unconfirmed"
+	// sitePHPOwnNoteStopped: the service was stopped before another version
+	// was chosen and stays stopped on that version.
+	sitePHPOwnNoteStopped = "stopped"
+	// sitePHPOwnNoteRestarted (R3a third fix round, S3): the service ran, but
+	// the web server could not reach it; Apply restarted it once and it
+	// answers.
+	sitePHPOwnNoteRestarted = "restarted"
+	// sitePHPOwnNoteDropIn (R3a third fix round, S4): as limits_unconfirmed,
+	// with settings the owner added beside the service on the server.
+	sitePHPOwnNoteDropIn = "drop_in"
+)
+
+// sitePHPOwnWhy is the success answer's own_service_why (R3a fifth fix round,
+// SF-b; additive): with limits_unconfirmed or drop_in, what the sandbox proof
+// could not confirm, as the Agent bounded it. Only an administrator is told
+// (it can name the server's units and files, which a customer never reads);
+// "" otherwise.
+func sitePHPOwnWhy(r *http.Request, file *transport.SiteFileResult, note string) string {
+	if file == nil || !callerIsAdministrator(r) || (note != sitePHPOwnNoteLimitsUnconfirmed && note != sitePHPOwnNoteDropIn) {
+		return ""
+	}
+	// The words put their own full stop after it.
+	return strings.TrimRight(boundedAgentDiagnostic(file.LimitsWhy), ". ")
+}
+
+// sitePHPOwnNote reads the Agent's answer for the success answer's
+// own_service: "" when there is nothing to add.
+func sitePHPOwnNote(file *transport.SiteFileResult, from, to string) string {
+	if file == nil {
+		return ""
+	}
+	switch file.Reason {
+	case transport.SiteFileReasonPerSitePHPLimitsUnconfirmed:
+		return sitePHPOwnNoteLimitsUnconfirmed
+	case transport.SiteFileReasonPerSitePHPKept:
+		return sitePHPOwnNoteKept
+	case transport.SiteFileReasonPerSitePHPRestarted:
+		return sitePHPOwnNoteRestarted
+	case transport.SiteFileReasonPerSitePHPDropIn:
+		// R3a fourth fix round (minor 5): another version that runs with the
+		// owner's drop-ins answers as a plain change (its words are those of
+		// the same version applied again); the Problems now line names them.
+		if from == to {
+			return sitePHPOwnNoteDropIn
+		}
+	}
+	if from != to && file.ServiceActive == transport.SiteFileServiceActiveFalse {
+		return sitePHPOwnNoteStopped
+	}
+	return ""
+}
+
+// restoreGoneSitePHPPlace gives a site whose own PHP service is gone its PHP
+// again at `version` before the pool page's save writes into it (R3a part
+// 4): the service set up again (the version choice's same-version switch);
+// only a host that cannot hold such a service at all gives the site this
+// release's shared PHP place instead (giveSiteSharedPHPPlace, R3-0's way).
+// It reports whether the site is now in the shared form.
+func (p *Panel) restoreGoneSitePHPPlace(ctx context.Context, site siteFileSite, place services.SitePHPPlace, version string) (bool, error) {
+	request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
+	request.PHPVersion, request.NewPHPVersion = version, version
+	_, err := p.applySitePool(ctx, site, request)
+	var held *siteFileHeldError
+	if err == nil || !errors.As(err, &held) || held.File.Reason != transport.SiteFileReasonPerSitePHPGone || !p.sitePHPServiceGone(ctx, site, place) {
+		return false, err
+	}
+	log.Printf("site %s: its own PHP service is gone and this server cannot hold one; it gets the shared PHP-FPM pool at PHP %s", site.Domain, version)
+	return true, p.giveSiteSharedPHPPlace(ctx, site, place, version)
 }
 
 // giveSiteSharedPHPPlace gives a site whose own PHP service is gone this

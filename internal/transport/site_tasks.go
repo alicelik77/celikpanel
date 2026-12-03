@@ -97,7 +97,8 @@ const (
 	// and tasks may reach them at this server's own addresses.
 	MailSubmissionOurs = "ours"
 	// MailSubmissionOwner: an entry or a program of the server owner's is on
-	// 465 or 587; the SMTP block keeps those ports closed to sites.
+	// 465 or 587; the SMTP block keeps those ports of this server closed to
+	// sites (465 and 587 of every other server stay open to them).
 	MailSubmissionOwner = "owner"
 	// MailSubmissionAbsent: no submission service; nothing to reach.
 	MailSubmissionAbsent = "absent"
@@ -158,8 +159,9 @@ type SiteTasksMoveResponse struct {
 	// administrator has not kept (Reason SiteTaskLineMarked).
 	Blocking []SiteTaskLine `json:"blocking,omitempty"`
 	// Mail: some task line sends mail (names sendmail, mail, an SMTP port):
-	// after the move only submission to this server's own mail service on
-	// ports 465 and 587 is allowed, and only where MailSubmission is "ours"
+	// after the move mail goes only by SMTP on ports 465 and 587 with a login,
+	// to an outside mail provider, or to this server's own mail service where
+	// MailSubmission is "ours"; port 25 is refused everywhere
 	// (docs/SITE-SANDBOX.md section 3).
 	Mail           bool   `json:"mail,omitempty"`
 	MailSubmission string `json:"mail_submission,omitempty"`

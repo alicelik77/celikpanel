@@ -1,6 +1,6 @@
 # Resilient operation: architecture contract and implementation audit
 
-*September 14, 2026 Â· [TÃ¼rkÃ§e](RESILIENCE-CONTRACT.tr.md) Â· D-025*
+*September 14, 2026 · [Türkçe](RESILIENCE-CONTRACT.tr.md) · D-025*
 
 **Status: required direction and reviewed implementation plan, not completed capability.**
 The owner requested an examination of the constitution and architecture after
@@ -9081,7 +9081,7 @@ until the backup reports ready.
   administrator's PostgreSQL sessions inside a customer database used that
   database's search path.
 - **Contract.** One loader (`cmd/agent/database_owner_load.go`): MariaDB by
-  the client with `--no-defaults --sandbox` as the database's own user under
+  the client with `--no-defaults --sandbox --local-infile=0` as the database's own user under
   the site's account (a client without sandbox mode is refused, never
   replaced; DEFINER written as the loading user; a binary-log gate read
   before anything is loaded); PostgreSQL over the protocol as the owner role
@@ -9949,6 +9949,287 @@ until the backup reports ready.
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
 
+### Branch sandbox/r3a-php-service (a new PHP site's PHP runs in a service of its own, written, changed, locked and removed by CelikPanel; existing sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-02)
+
+- **Why it is here.** It changes the native service ownership of hosted PHP:
+  a PHP site created from this release on (a domain with the PHP type, an
+  import, a type changed to PHP) gets `celikphp-<id>.service`, its
+  configuration `/etc/celikpanel-php/<id>.conf` and socket
+  `/run/celikphp/<id>/php.sock`, in the site's slice and sandbox, instead of
+  a pool in the distribution's shared `php<ver>-fpm`. Existing sites, the
+  shared services and the tools' and webmail's pools are not changed,
+  reloaded or restarted by it. Full description: SITE-SANDBOX.md §10;
+  what such a PHP can reach: TENANT-ISOLATION.md §3a.
+- **Contract.** The site's record stays the one source of its form. The
+  Agent's writer is one recoverable operation (preconditions first; the
+  configuration checked by `php-fpm<ver> -t` as the site's account; the unit;
+  `daemon-reload`; `enable --now`; the sandbox proof; the FPM ping) and the
+  vhost names the socket only after it answers; a failure after a write
+  takes back only what that call did (since 3 December 2026, block below).
+  Each change reloads or restarts only that site's service; the version
+  switch checks the new program first and puts the previous version's files
+  back and restarts on them on any failure. A server event (extension,
+  server php.ini) reaches the version's running sites' services, at most
+  eight at once, after the shared service took it; one failure never stops
+  the others. `PartOf=php<ver>-fpm.service` carries a stop or restart of the
+  shared service to them; the install section's second link
+  (`WantedBy=php<ver>-fpm.service`, since 3 December 2026) makes its start
+  start them.
+  The security emergency keeps them from starting and stops them in one step
+  (`disable --now`; not masked) and the unlock enables and starts exactly
+  those that were enabled and running before; the before-image gains
+  `Disabled`.
+  Deletion and a type changed away from PHP remove the service (owner-changed
+  files moved aside); a removal that fails stops the deletion (reported
+  incomplete) or undoes the type change and starts the service again. A gone
+  service is set up again by applying the site's PHP version again. A
+  service that does not run while the record says it should (enabled, or
+  disabled outside the emergency's lock) is a Problems now line (read in
+  the background, at most once a minute, in one call; reading starts
+  nothing).
+- **What it does not do.** It moves no existing site, does not keep the old
+  service running until the new version answers (one unit and one socket per
+  site cannot run two programs), starts nothing at a read, and gives the
+  security emergency no way to stop the owner starting a service by hand.
+  The panel's figures of a site include its PHP service (its slice); the
+  site card lists no unit for it.
+- **Schema / version transition.** None; no settings row. The transport
+  fields are additive (`OwnServiceStart`, `OwnServiceEnable`, `Disabled`,
+  two new Agent calls `Agent.SitePHPServicesV1` (read) and
+  `Agent.RemoveSitePHPServiceV1`); an Agent without the read is taken as one
+  with no such services, and alpha.156's (and earlier releases')
+  before-images (no `Disabled`) are read as before.
+- **Recovery.** Interrupted creation, change, switch and removal: each point
+  is listed in the pull request (what is on disk, what the next start does).
+  Going back to alpha.156: the services keep starting from native files
+  alone (the Recovery of the block of 3 December 2026 below lists what
+  stays). alpha.156 serves, shows and refuses to change or delete such a
+  site with its own readers and words, and names the commands that remove
+  its service; alpha.156's lock stops these services but does not disable
+  them (nor mask them), so while it holds a reboot starts them again
+  (SITE-SANDBOX.md §10 names the administrator's commands), and its unlock
+  starts those that ran before the lock. Known gap: a service this release disabled at a lock that
+  alpha.156 then unlocks is started but stays disabled, so after a reboot it
+  does not start until `sudo systemctl enable --now celikphp-<id>` or this
+  release's Apply beside the site's PHP version. Going back changes no
+  existing site; the egress guard's text goes back to alpha.156's.
+- **Evidence.** Component tests in `cmd/agent` (`site_php_service_test.go`,
+  `site_php_create_test.go`, `site_php_change_test.go`,
+  `site_php_events_test.go`, `site_php_service_transition_test.go`,
+  `site_php_form_test.go`), `cmd/panel` (`site_php_form_test.go`,
+  `site_php_service_create_test.go`, `site_php_service_events_test.go`,
+  `hosting_php_own_service_test.go`, `hosting_php_transition_test.go`),
+  `internal/services` (`site_php_service_test.go`,
+  `site_php_form_writers_test.go`: only the listed functions write the
+  form), `internal/sitesandbox`, `internal/sandboxbind`,
+  `web/tests/site-php-own-r30.test.mjs`,
+  `web/tests/site-php-service-r3a.test.mjs`; each fails with its part taken
+  out (listed in the pull request). No real PHP-FPM, nginx or unit was
+  started.
+- **Open.** Tested as components only, not yet proven on a real system: the
+  check on Debian 13 and Ubuntu 24.04 (its list is in the pull request) has
+  not been made. Existing sites are not moved. **No P0 item is closed.**
+
+### Branch sandbox/r3a-php-service (the catalogue installers and WordPress tools of a site whose PHP runs in a service of its own run inside that site's limits and sandbox; earlier-form sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
+
+- **Why it is here.** It changes where the panel runs commands as a site's
+  account (lifecycle and native service ownership): for a site whose PHP
+  runs in a service of its own (the block above), every application
+  catalogue step (installer, the steps
+  after it, its file writes, the removal) and every WordPress tool step
+  (inventory, verified copies, WordPress's database step, maintenance, a
+  copy's reading of its source) runs as the transient unit
+  `celiktool-<site id>.service` (`systemd-run --wait --pipe --collect
+  --quiet`) in the site's slice, with the sandbox of the site's own PHP
+  service, instead of a direct child of the Agent outside any sandbox. Full
+  description: SITE-SANDBOX.md §10.1; reach: TENANT-ISOLATION.md §3a.
+- **Contract.** The step's properties are rendered by the php kind's own
+  directives for the site's service, with exactly two lines substituted (the
+  step's own home bind source, the runner's `UMask=0027`) and the panel's
+  tool folders shown empty and read-only with only the named files bound
+  back. No secret travels in the unit's command or environment (stdin only);
+  a word with `$` is refused, so `sh -c`/`php -r` texts become fixed,
+  content-named root scripts under `/var/lib/celikpanel-app-setup/steps`.
+  One step per site at a time; a leftover unit of that name is cleared before
+  a step. When the caller's time ends the unit is killed and cleared and the
+  runner's own time-out answer is returned; `RuntimeMaxSec=` a minute above
+  is systemd's backstop. An Agent that starts kills and clears every
+  `celiktool-*` unit before serving. Outcomes beyond the program's own exit
+  code are told apart (not started, the site's memory limit, its task limit)
+  from systemd's own journal lines (`_PID=1`) and the slice's counters, with
+  their own codes and words (administrators alone read the unit and the
+  journal command). Nothing reloads, restarts or stops a service that serves
+  visitors.
+- **What it does not do.** It changes nothing for an earlier-form site (its
+  runners, environment and groups are as before; tests pin both forms),
+  moves no existing site, and does not change the database tools' clients,
+  the fixed commands of runtime and service applications, the PHP
+  configuration check or the SQLite owner worker (fixed programs, not
+  customer code). A step runs with its account's supplementary groups, as
+  the site's own PHP service does; the earlier runners set none. The site
+  card is unchanged.
+- **Schema / version transition.** None. Transport additive: `StepLimit` on
+  the catalogue's setup and removal answers, the WordPress codes
+  `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT`,
+  `WORDPRESS_SITE_TASK_LIMIT`; a panel that does not know them shows the
+  runner's text as before. The egress guard's lists and the bind helper's
+  whole-home rule gain `celiktool`.
+- **Recovery.** An interrupted step is a killed step, as when its Agent
+  stopped before: the catalogue and WordPress operations' own recovery
+  (start again; it continues where it stopped) is unchanged. Going back to
+  alpha.156: it runs these steps with its own runners again; the `steps/`
+  scripts and the guard text's `celiktool` names stay and are harmless; a
+  step running at the downgrade is not stopped by alpha.156's Agent and ends
+  at its `RuntimeMaxSec=`.
+- **Evidence.** Component tests: `internal/sitesandbox/tool_test.go` (the
+  properties on systemd 249, 252, 255, 256, 257, 258 and 262, the
+  refusals), `egress_r2b_test.go` and `php_kind_test.go` (the guard),
+  `internal/sandboxbind/php_home_test.go`, `cmd/agent/site_tool_step_test.go`
+  (both forms of both runners, the scripts, the time-out kill, the outcomes,
+  one step at a time, the Agent start), `cmd/panel/site_tool_step_words_test.go`,
+  `internal/services/site_php_form_writers_test.go`,
+  `web/tests/site-tool-steps-r3a2.test.mjs`. `systemd-run` was not run; no
+  unit was started.
+- **Open.** Tested as components only, not yet proven on a real system (the
+  check on Debian 13 and Ubuntu 24.04 has not been made); existing sites are
+  not moved. **No P0 item is closed.**
+
+### Branch sandbox/r3a-php-service (corrections after two independent reviews: the native files a site's service starts from, its socket folder, its writer and operations, the tool steps; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-03)
+
+- **Why it is here.** Two independent reviews of the two blocks above found
+  that a site's code could point nginx at another account's PHP pool
+  through its own socket folder, that going back to alpha.155 stopped every
+  new-form site at its next start, that every new PHP site was refused
+  under the Agent's umask, and a list of lifecycle gaps. The corrections
+  change native service ownership (the files a unit starts from, the socket
+  folder's owner), lifecycle (Apply, the switch, the lock, deletion) and
+  access gates (the change request's identity). Full description:
+  SITE-SANDBOX.md §10 and §10.1; reach: TENANT-ISOLATION.md §3a.
+- **Contract.** Everything `celikphp-*` and `celiktool-*` call at a start is
+  in `/usr/lib/celikpanel-sandbox/sandbox-site-helper` and
+  `celikpanel-sitebind@.service`, names no earlier release writes,
+  replaces or removes. The master listens in the account's runtime folder
+  `/run/celikphp/<id>/fpm` (`RuntimeDirectory=celikphp/<id>/fpm`); nginx,
+  the record and every root reader use only `/run/celikphp/<id>/php.sock`
+  in root's folder. The unit's root step after the
+  start (`php-socket-lock`) opens the folders without following links,
+  refuses a `<id>` folder that is not root's alone, removes a leftover
+  published name, gives `fpm` to `root:root 0711` first, then accepts
+  exactly one entry, `php.sock`, a socket of the unit's account whose
+  listener (read from the kernel) is the unit's main process, and only then
+  publishes it as a hard link read back to be the same inode; anything else
+  fails the start with a fixed line and nothing is published.
+  `ExecStopPost=+… php-socket-unpublish` removes the published name at
+  every stop; every root reader checks the published path before it
+  connects.
+  `/etc/celikpanel-php` is made and kept `root:root 0711` explicitly. The
+  install section names `multi-user.target` and `php<ver>-fpm.service`; a
+  switch re-enables an enabled unit so its link moves. The php kind and the
+  tool step hide `/run/dbus`. A change request carries the site's
+  subscription and domain and the Agent proves the account from them, never
+  by name alone. Apply reads the unit's states first, clears a failed state,
+  keeps an owner's file and says so, never stops a service it could not
+  prove, reloads only on a change, and a failed Apply takes back only what
+  it did and names the state left. The emergency lock is one step per unit
+  (`disable --now`, `mask --now`) and Apply is refused under it. A switch to
+  a version the lock holds is refused as a version withdrawn for security,
+  and a switch and a lock never run at once (both take the Agent's
+  emergency lock mutex first). Before each disable of such a unit (the
+  lock, a failed Apply's undo, a failed move's put-back) the links the
+  server's owner made to it by hand (`add-wants`/`add-requires`: a link to
+  the unit's file in a real `.wants` or `.requires` folder of
+  `/etc/systemd/system` that is not one of its install folders) are
+  recorded; after each enable (the unlock, Apply, a switch or move) each
+  recorded link that is absent is made again and the record is removed. Server
+  events reload eight services at once. A deletion closes the site for tool
+  steps first (the running one killed and cleared); an operation's runner is
+  decided once and a step whose service's files are gone is refused. A tool
+  step is "not started" only by systemd's own start-job line (`Type=exec`),
+  a memory end by the unit's own result; the step files' folders are checked
+  (root's, not writable by others, no link) before use; the database user
+  and the administrator's e-mail travel on standard input. The MariaDB
+  client that loads a file runs with `--local-infile=0` beside `--sandbox`.
+- **What it does not do.** It does not compare a crashed switch's unit
+  program with the record and the running master (documented windows and
+  the way back only); it does not drop a tool step's supplementary groups
+  (systemd cannot; a group the owner adds by hand carries over); the
+  Node.js/Python kinds keep the system bus; a WordPress operation has no
+  Panel gate against a deletion (the Agent's deletion stops its step); the
+  task limit is still read from the slice's counter.
+- **Schema / version transition.** None; no settings row. Transport fields
+  are additive: `SitePoolRequest.SubscriptionID`, `.DomainID` (an Agent
+  request without them for a new-form site is refused with
+  `per_site_php_identity` and its words, never taken by name),
+  `SitePHPServiceState.SocketUnsafe`, `.OwnerFiles`, `.ListensEarlier`
+  (a configuration an earlier build of this branch wrote; Apply rewrites it
+  and restarts once), the reasons
+  `per_site_php_kept`, `per_site_php_limits_unconfirmed`,
+  `per_site_php_version_locked`, the success answer's `own_service`,
+  `SitePHPServiceState.LimitsUnconfirmed` and `SiteFileResult.LimitsWhy`
+  (what the sandbox proof could not confirm; administrators alone read it),
+  `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: an owner's link
+  the lock could not record or the unlock could not put back, with the
+  owner's command; an earlier Panel ignores it).
+  The pinned egress guard hash moved (pull request). New persisted
+  evidence, root's alone: the record of the owner's links,
+  `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
+  (`0600`, JSON `{"unit": "celikphp-<id>.service", "folders": ["<name>.wants",
+  …]}`, written whole by an atomic rename). Writer: the Agent, before each
+  disable named above, merged with an earlier record (a scan that finds no
+  link never empties it). Reader: the Agent, after each enable named above,
+  which then removes it; a site's deletion removes it. A record that cannot
+  be read is kept and named in the answer and the journal, never taken as
+  "none". An earlier build (alpha.156 and before) neither reads, writes nor
+  removes it.
+- **Recovery.** Going back to alpha.156, what stays first: alpha.156 does not
+  show or manage these services (it reads them, serves them and refuses
+  their changes and deletion with the commands that remove them); they keep
+  starting, restarting and coming back after a reboot from native files
+  alone (alpha.156 manages none of the two new names); after alpha.156
+  loaded its own mail table and guard, a running new-form site's PHP is out
+  of the mail limit until its next start (its own `ExecStartPre` puts it
+  back; `sudo systemctl restart celikphp-<id>` does it at once); a
+  `.celikpanel-pending` file beside a kept file is neither read nor removed;
+  alpha.156's PHP screens of such a site cannot read its values (its
+  `listen =` names the `fpm` folder) and say so or read none, while every
+  write they could start is refused before anything is sent, as it was.
+  The record of the owner's links stays and is harmless: alpha.156's unlock
+  neither enables these units nor reads it (it only unmasks and starts what
+  its lock stopped: `cmd/agent/security_emergency.go:234-239` at
+  `v0.1.0-alpha.156`), so links recorded at a lock this release took stay
+  absent after alpha.156's unlock until, after coming forward, the next
+  enable (Apply beside the site's PHP version) puts them back, or the
+  server's owner runs `sudo systemctl add-wants|add-requires <target>
+  celikphp-<id>.service`.
+  Coming forward again changes nothing that was kept. A refused socket step
+  is a failed start: `sudo systemctl restart celikphp-<id>` after the cause
+  is removed. A failed Apply leaves the state it names.
+- **Evidence.** Component tests named in the pull request's tables of
+  corrections (each with what it fails without): `internal/sandboxbind/php_socket_linux_test.go`,
+  `internal/sitesandbox` (`site_helper_test.go`, `php_kind_test.go`,
+  `tool_test.go`, `egress_r2b_test.go`), `internal/services`
+  (`site_php_service_test.go`, `site_php_config_owner_linux_test.go`),
+  `cmd/agent` (`site_php_fix_round_test.go`, `site_php_fix_round2_test.go`,
+  `site_tool_close_test.go`, `site_tool_step_test.go`,
+  `site_php_events_test.go`, `security_emergency_test.go`,
+  `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
+  `site_php_fix_round2_test.go`). The published socket:
+  `internal/sitesandbox/php_publish_proof_test.go`,
+  `cmd/agent/site_php_socket_publish_test.go`,
+  `cmd/panel/site_php_socket_earlier_test.go`, and the reviewer's sequence
+  in `php_socket_linux_test.go`, shown failing on the earlier step. The
+  owner's links, the switch under the lock, what failed beside the
+  drop-ins and the socket step's refusals: `cmd/agent/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fourth_round_test.go`,
+  `internal/sandboxbind/php_socket_fifth_round_linux_test.go`,
+  `web/tests/site-php-fifth-round-r3a.test.mjs`, each shown failing without
+  its change. No PHP-FPM, nginx, unit or `systemd-run` was started.
+- **Open.** Tested as components only, not yet proven on a real system: the
+  check on Debian 13 and Ubuntu 24.04 (the pull request's complete list,
+  from both reviews) has not been made; existing sites are not moved. **No
+  P0 item is closed.**
+
 ### Branch security/c2-dbtools-upstream-key (security lane A2, slice C2: the database tools' local server answers only the panel; no schema change; constitution 1, 2 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
 
 - **Why it is here.** It changes a file the Agent owns in the server's nginx
@@ -10081,3 +10362,54 @@ until the backup reports ready.
   `web/tests/side-doors-problems.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real nginx was started or reloaded. **No P0 item
   is closed.**
+
+### Branch sandbox/mail-rule-outside-submission (the sites' outgoing mail rule: port 25 refused everywhere, this server's own 465 and 587 as before, 465 and 587 at other servers allowed; no schema change; constitution 1 and 2; invariants 1, 3 and 4; D-022; D-024; D-025; 2026-12-02)
+
+- **Invariant.** For every member of the SMTP block's set (a site's
+  programs and tasks), on IPv4 and IPv6: port 25 is refused on every
+  address; this server's own 465 and 587 (traffic that leaves through `lo`)
+  are refused unless the file carries the submission exception, which the
+  Agent writes only while those ports are CelikPanel's own unchanged
+  submission services (unchanged condition and check); 465 and 587 at every
+  other server are allowed (the owner's decision of 2 December 2026). The
+  rule names no outside address. The table's name, set, counter (it counts
+  every refusal), input chain, atomic reload that keeps the set's members,
+  and fail-closed start of a unit are unchanged; the firewall's own table is
+  not touched.
+- **Schema / version transition.** None in the database and no settings
+  row: the transition is the text of `/usr/lib/celikpanel-sandbox/egress.nft`
+  on the server. The Agent replaces CelikPanel's unchanged earlier text at
+  its next write of the block (the panel's start-up side doors step, the mail
+  sending step, or the first program, task or site move it writes) and loads
+  it once; the update itself writes nothing of it, and no site's unit is
+  restarted (only `daemon-reload` and the guard timer's `enable --now`). A
+  file the server owner changed is kept and decides, with CelikPanel's text
+  beside it (unchanged rule, D-022).
+- **Recovery.** The guard (its reading of the table unchanged since
+  alpha.150; a site's own PHP service, joined into the same release, changes
+  only its list of units) takes the new and the
+  earlier texts as present, so it loads nothing every 30 seconds, and loads
+  the file on disk after `nft flush ruleset`. A failed update returns before
+  this release's Agent starts and finds the earlier file. Were the earlier
+  release brought back after a completed update, it writes its own file at
+  its first such step; until then the new rule stays loaded, its guard takes
+  it as present and its helper loads the file on disk at each unit start.
+  Nobody acts and every unit starts.
+- **Evidence.** `internal/sitesandbox/egress_outside_submission_test.go`
+  (both texts pinned; the decision table over port, destination and
+  exception derived from the rendered rules' order);
+  `internal/sitesandbox/egress_going_back_test.go` (this release's and
+  alpha.155's guard, byte for byte alpha.156's, recognise both new texts and both earlier ones and load
+  a flushed chain again); `cmd/agent/sandbox_egress_update_test.go` (an
+  updated server's start-up step replaces the earlier file, loads it once,
+  restarts no unit, loads nothing the second time, keeps the owner's file).
+  Each fails with its part taken out (listed in the pull request). `nft -c`
+  of both texts in a throwaway namespace on nft 1.1.3, with the cgroup match
+  replaced (that guest cannot resolve it; the earlier release's proven text
+  fails the same way there); the CI's configuration matrix checks both texts
+  on the supported systems.
+- **Open.** No lab run yet: a task and a program reaching an outside 587 and
+  refused on 25 everywhere and on local 465/587 without the exception; the
+  table after an update without a unit restart; `nft flush ruleset` repaired
+  by the guard; a reboot. Password guessing at this server's 465 and 587 is
+  still not limited by CelikPanel (R4). **No P0 item is closed.**

@@ -40,7 +40,8 @@ export function decodeRestartNeeds(raw: unknown): RestartNeeds {
     return body.needs;
 }
 
-const INTERRUPTIONS = new Set(['web', 'php', 'database', 'mail', 'dns', 'panel', 'ssh', 'other']);
+// R3a part 6: php_site is a site's own PHP service (one site's PHP only).
+const INTERRUPTIONS = new Set(['web', 'php', 'php_site', 'database', 'mail', 'dns', 'panel', 'ssh', 'other']);
 // DNS engines change only through their own workflow (D-020), and the panel
 // itself is restarted by the owner: those get the command.
 const PANEL_RESTARTS = (item: RestartNeeds['services'][number]) => Boolean(item.component) && item.interruption !== 'dns' && item.interruption !== 'panel';

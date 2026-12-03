@@ -843,6 +843,40 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "dbtools_firewall":
 		return "CelikPanel's firewall does not let port 1924 in yet, so the database tools cannot be reached from outside. Press Open the port in Monitoring.",
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
+	case "site_php_stopped":
+		// R3a part 5: name is the site's own PHP service (celikphp-<id>).
+		return fmt.Sprintf("The website %s's own PHP service %s is not running, so its PHP pages answer with an error. Open the site's PHP settings and press Apply beside its PHP version; on the server, sudo systemctl status %s and sudo journalctl -u %s say why it stopped.", subject, item.name, item.name, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s çalışmıyor; PHP sayfaları hata veriyor. Sitenin PHP ayarlarını açıp PHP sürümünün yanındaki Uygula'ya basın; sunucuda sudo systemctl status %s ve sudo journalctl -u %s neden durduğunu söyler.", subject, item.name, item.name, item.name)
+	case "site_php_socket_unsafe":
+		// R3a fix round: name is the site's own PHP service (celikphp-<id>).
+		// Second fix round (N-B1): the socket the web server uses is published
+		// by root only after its check. Third fix round (S3, SF-2): Apply
+		// restarts such a running service once and checks it again.
+		return fmt.Sprintf("The website %s's own PHP service %s runs, but the PHP socket the web server uses for it is missing or is not that service's own; CelikPanel does not connect to it and changed nothing, and the web server answers the site's PHP pages with an error. Open the site's PHP settings and press Apply beside its PHP version: CelikPanel restarts that service once and checks its socket again before it is published; this line goes away at the next reading.", subject, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s çalışıyor, ama web sunucusunun onun için kullandığı PHP soketi yok ya da o hizmetin kendi soketi değil; CelikPanel ona bağlanmaz ve hiçbir şeyi değiştirmedi, web sunucusu sitenin PHP sayfalarına hata verir. Sitenin PHP ayarlarını açıp PHP sürümünün yanındaki Uygula'ya basın: CelikPanel o hizmeti bir kez yeniden başlatır ve soketi yayımlanmadan önce yeniden denetler; bu satır bir sonraki okumada kalkar.", subject, item.name)
+	case "site_php_socket_earlier":
+		// R3a second fix round (N-B1): name is the site's own PHP service.
+		return fmt.Sprintf("The website %s's own PHP service %s uses a socket place an earlier test build of CelikPanel gave it, so it would not start again after a stop. Open the site's PHP settings and press Apply beside its PHP version: CelikPanel writes its files anew and restarts it once.", subject, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s, CelikPanel'in daha önceki bir deneme yapısının verdiği soket yerini kullanıyor; bu yüzden bir durmadan sonra yeniden başlamaz. Sitenin PHP ayarlarını açıp PHP sürümünün yanındaki Uygula'ya basın: CelikPanel dosyalarını yeniden yazar ve hizmeti bir kez yeniden başlatır.", subject, item.name)
+	case "site_php_owner_file":
+		if strings.HasSuffix(item.name, ".service.d") || strings.HasSuffix(item.name, ".conf") {
+			// R3a third fix round (S4): name is the owner's drop-ins of the
+			// site's own PHP service (fourth fix round, minors 4 and 5: the
+			// drop-in files, named only while the site's limits are not
+			// confirmed with them; an earlier build named the folder). Fifth
+			// fix round (SF-b): the name starts with what failed, when the
+			// Agent said it; the files are present and may be the cause.
+			why, files := sitePHPDropInLineParts(item.name)
+			whyEN, whyTR := "", ""
+			if why != "" {
+				whyEN, whyTR = " What failed: "+why+".", " Başarısız olan: "+why+"."
+			}
+			return fmt.Sprintf("The website %s's own PHP service runs, but the site's limits and protection could not be confirmed.%s Settings added on the server are present in %s (systemd drop-ins) and may be the cause; CelikPanel never reads or changes them. The server owner checks what failed; if those settings are the cause and are not meant to stay, the server owner moves them away, runs sudo systemctl daemon-reload and restarts the service.", subject, whyEN, files),
+				fmt.Sprintf("%s web sitesinin kendi PHP hizmeti çalışıyor, ama sitenin sınırları ve koruması doğrulanamadı.%s Sunucuda %s içine eklenmiş ayarlar var (systemd ek dosyaları) ve neden onlar olabilir; CelikPanel onları asla okumaz ya da değiştirmez. Sunucu sahibi başarısız olana bakar; neden bu ayarlarsa ve kalmayacaklarsa sunucu sahibi onları kaldırır, sudo systemctl daemon-reload çalıştırır ve hizmeti yeniden başlatır.", subject, whyTR, files)
+		}
+		// R3a fix round (L-S2): name is the site's own PHP service.
+		return fmt.Sprintf("The website %s's own PHP service %s runs from a file that was changed on the server; CelikPanel kept it, so the site's limits in it are that file's. If the change is not meant to stay, open the site's configuration files, take CelikPanel's text, then press Apply beside its PHP version.", subject, item.name),
+			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s, sunucuda değiştirilmiş bir dosyadan çalışıyor; CelikPanel dosyayı korudu, bu yüzden sitenin sınırları o dosyada yazdığı gibidir. Değişiklik kalmayacaksa sitenin yapılandırma dosyalarını açın, CelikPanel'in metnini alın ve PHP sürümünün yanındaki Uygula'ya basın.", subject, item.name)
 	// Slice C2: the database tools' local server (side_doors.go).
 	case "dbtools_server_key":
 		return "The database tools' key file on this server cannot be used, so CelikPanel writes nothing with it. Monitoring says what it means for the tools now and what the server owner does.",

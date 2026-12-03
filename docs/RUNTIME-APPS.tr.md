@@ -383,8 +383,11 @@ koyar ve programı yeniden başlatır; durdurulmuş program durmuş kalır. Bund
 
 ## 14. Kapsam dışı
 
-- 2525 numaralı port ve web posta API'leri üzerinden gönderilen e-posta (yalnız 25, 465 ve 587
-  kapalıdır).
+- 2525 numaralı port ve web posta API'leri üzerinden gönderilen e-posta. Engel 25 numaralı portu
+  her yerde ve bu sunucunun kendi 465 ve 587 numaralı portlarını reddeder (sunucu bunu sunuyorsa,
+  posta kutusu parolasıyla kendi posta hizmeti hariç); dışarıdaki bir posta sağlayıcısının 465 ve
+  587 numaralı portlarına bilerek izin verilir (2 Aralık 2026'dan beri,
+  [SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §3).
 - Programın kendi dış trafiği aboneliğin trafiğine sayılmaz.
 - CelikPanel programı kaynak koddan derlemez. Müşteri hazır programı yükler.
 
@@ -678,7 +681,9 @@ Yöneticinin sunmadan önce, müşterinin yayımlamadan önce okuduğu:
 - **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar, tek yerel
   portta dinler, dışa bağlantı açar, PyPI'dan kendi ortamına paket kurar.
 - **Koruma engeller:** diğer siteler, CelikPanel dosyaları, yetki yükseltme,
-  posta portları, bulut bilgi adresi, diğer portlar.
+  25 numaralı porttan ve bu sunucunun kendi 465 ve 587 numaralı portlarından
+  posta (dışarıdaki posta sağlayıcılarının 465 ve 587'si açık kalır), bulut
+  bilgi adresi, diğer portlar.
 - **Risk olarak kalır:** dışa dönük kötüye kullanım; posta arayüzleri; işlemci
   ve belleğin paylaşılması; kabul edilmişse eksik koruma düzeyi; müşterinin
   kendi kodu; **PyPI paketleri başkalarının kodudur — CelikPanel yalnız

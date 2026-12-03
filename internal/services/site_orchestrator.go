@@ -333,6 +333,11 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			}
 			return nil, errors.Join(cause, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
 		}
+		if agentReply.ErrorCode == transport.SitePHPServiceFailed {
+			// R3a: the site's own PHP service. The Agent took back what it
+			// made; the deletion below confirms it, as for any failure.
+			cause = NewSitePHPServiceFailedError(agentReply.ErrorDetail)
+		}
 		if agentReply.ErrorCode == transport.WebServerRefusedConfig {
 			cause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}
 		}

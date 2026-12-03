@@ -462,6 +462,31 @@ const screenPartBudgets = {
   // local server (pnow.dbtools_server_*). A new part, so no existing part's
   // budget is raised; set with at least 25% headroom from its Turkish file.
   dbtoolsServer: kib(8, 3),
+  // R3a parts 5 and 6 (2 Dec 2026): what a site's own PHP service shows once this release
+  // writes them - the site's PHP page, the Problems now line of such a service that does not
+  // run and the security emergency's note that its lock keeps them from starting at boot. A
+  // new part beside sitePHPOwn, which has no room, so no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file (its strings measure about 2.4 KiB
+  // raw when it was made).
+  sitePHPService: kib(3.5, 1.4),
+  // R3a second part (2 Dec 2026): what the application catalogue and the WordPress tools
+  // say when a site's tool step could not be started inside the site's protection or the
+  // site's memory or process limit ended it. A part of its own, so the two screens' words
+  // for a tool step stay together and no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file (1.91 / 0.62 KiB when it was made).
+  siteToolSteps: kib(3.5, 1.4),
+  // R3a fix round (3 Dec 2026): what a change of a site's own PHP service says after the
+  // two independent reviews (the account not proved, Apply during the security emergency,
+  // a kept file, a version chosen for a stopped service, a deletion while an application
+  // step runs). A part of its own, so no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file.
+  sitePHPChange: kib(3.5, 1.4),
+  // R3a third fix round (3 Dec 2026): what a site's own PHP service says when the server's
+  // owner added settings beside it on the server (its drop-in folder): Apply's answer and
+  // the Problems now line; and (M6) Apply's answer when the service's socket step refused.
+  // A part of its own, so no existing part's budget changes; set with at least 25%
+  // headroom from its Turkish file.
+  sitePHPOwnerSettings: kib(2, 1.1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

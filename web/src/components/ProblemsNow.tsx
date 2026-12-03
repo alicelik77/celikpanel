@@ -108,7 +108,11 @@ export type ProblemKind =
     | 'dbtools_server_owner_config'
     | 'dbtools_server_nginx_owner'
     | 'dbtools_server_failed'
-    | 'dbtools_server_key_write';
+    | 'dbtools_server_key_write'
+    | 'site_php_stopped'
+    | 'site_php_socket_unsafe'
+    | 'site_php_socket_earlier'
+    | 'site_php_owner_file';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -190,6 +194,16 @@ const KINDS: readonly ProblemKind[] = [
     'dbtools_server_key', 'dbtools_server_owner_config', 'dbtools_server_nginx_owner', 'dbtools_server_failed',
     // C2 third fix round: the key file could not be written (a full or read-only disk).
     'dbtools_server_key_write',
+    // R3a part 5: a site's own PHP service that does not run (its words: the
+    // screen part sitePHPService).
+    'site_php_stopped',
+    // R3a fix round: such a service's socket folder is not as it made it.
+    'site_php_socket_unsafe',
+    // R3a second fix round: its configuration from an earlier test build.
+    'site_php_socket_earlier',
+    // R3a fix round: such a service runs from a file the owner changed (its
+    // words: the screen part sitePHPChange).
+    'site_php_owner_file',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
@@ -235,6 +249,12 @@ export function problemVars(
     // (an earlier release's text) is the general sentence pointing to the journal.
     // Fix round (F9): each site by its own reason.
     if (problem.kind === 'site_limits_unapplied') Object.assign(vars, unappliedVars(problem, t as (key: string, values?: Record<string, string | number>) => string));
+    // R3a fifth fix round (SF-b): the drop-in line's name is what failed, a line break, then the files.
+    if (problem.kind === 'site_php_owner_file') {
+        const [reason, files] = (problem.name ?? '').includes('\n') ? (problem.name ?? '').split('\n', 2) : ['', problem.name ?? ''];
+        vars.other = files;
+        vars.why = reason ? ` ${t('php.limitsWhy', { reason })}` : '';
+    }
     return vars;
 }
 
@@ -285,9 +305,14 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // Second review (N3): the panel's own record of the moves cannot be read.
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
     // Slice B1 fix round (point 4): 1924 not let in, and the panel did not open it by itself.
+    // R3a part 6: the site is down because its own PHP service is not running (its own line names the service).
+    if (problem.kind === 'site_down' && problem.reason === 'own_php_stopped') return 'pnow.site_down.body_own_php' as TranslationKey;
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
+    // R3a third fix round (S4): the line names the owner's drop-ins of a site's own PHP service
+    // (fourth fix round: the drop-in files, .conf; an earlier build's Agent named the folder, .service.d).
+    if (problem.kind === 'site_php_owner_file' && /\.(service\.d|conf)$/.test(problem.name ?? '')) return 'pnow.site_php_owner_file.body_drop_in' as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 

@@ -49,6 +49,12 @@ interface PHPSettings {
     pool_config: PoolConfig | null;
     /** The tenant-safe list a team member may pick from. */
     availableVersions: string[];
+    /** R3a: the site's PHP runs in a service of its own; its version can be applied again. */
+    ownService: boolean;
+    /** R3a part 6: that service is not running now (its fix: Apply). */
+    ownServiceStopped: boolean;
+    /** R3a part 6: its name, sent to an administrator only. */
+    ownServiceUnit: string;
 }
 
 const poolFields: (keyof PoolConfig)[] = ['pm', 'pm_max_children', 'pm_start_servers', 'pm_min_spare_servers', 'pm_max_spare_servers', 'user', 'group'];
@@ -97,6 +103,9 @@ function decodePHPSettings(raw: unknown): PHPSettings {
         pool_name: typeof body.pool_name === 'string' ? body.pool_name : '',
         pool_config: (pool as PoolConfig | null | undefined) ?? null,
         availableVersions: parseAvailablePHPVersions(body.available_versions),
+        ownService: body.own_service === true,
+        ownServiceStopped: body.own_service === true && body.own_service_stopped === true,
+        ownServiceUnit: typeof body.own_service_unit === 'string' && /^celikphp-[0-9]+$/.test(body.own_service_unit) ? body.own_service_unit : '',
     };
 }
 
@@ -169,13 +178,19 @@ export function DomainPHPSettings({
     const resetPool = pool.reset;
     useEffect(() => resetPool(), [domainId, resetPool]);
 
+    // R3a: a site whose PHP runs in a service of its own can apply the version
+    // it already has again: that service is set up again where a part of it
+    // is missing (the way on when the page says it is gone).
+    // Kendi PHP hizmeti olan site mevcut sürümünü yeniden uygulayabilir.
+    const ownService = settings.remote.state === 'known' && settings.remote.value.ownService;
+    const again = selectedVersion === currentVersion;
     const handleVersionChange = async () => {
-        if (readOnly || !settled || selectedVersion === currentVersion) return;
+        if (readOnly || !settled || (again && !ownService)) return;
         if (isAdditionalUser && !versions.includes(selectedVersion)) return;
         // A version that no longer receives security fixes asks its own
         // confirmation, and the server is told it was confirmed.
-        const unsupported = supportConfirmation(t, locale, support, 'php', selectedVersion, 'choose');
-        await confirmAction({ message: unsupported || t('php.changeConfirm', { from: currentVersion, to: selectedVersion }),
+        const unsupported = again ? '' : supportConfirmation(t, locale, support, 'php', selectedVersion, 'choose');
+        await confirmAction({ message: unsupported || (again ? t('php.reapplyConfirm', { version: selectedVersion }) : t('php.changeConfirm', { from: currentVersion, to: selectedVersion })),
             progressTitle: t('opstep.php.title', { name: domainName, version: selectedVersion }),
             action: async (report) => {
                 setSaving(true);
@@ -205,7 +220,18 @@ export function DomainPHPSettings({
                         setPicked(null);
                         return;
                     }
-                    showToast('success', t('php.changed', { version: selectedVersion }));
+                    // R3a fix round: what the site's own PHP service adds (a file
+                    // kept as changed on the server, its limits not confirmed, a
+                    // service that stays stopped, a running service the web server
+                    // could not reach, restarted once); an older panel sends none.
+                    // The success answer is always the handler's JSON object.
+                    const ownBody = (await res.clone().json()) as { own_service?: string; own_service_why?: string } | null;
+                    const own = ownBody?.own_service;
+                    const ownKey = own === 'kept' ? 'php.reappliedKept' : own === 'limits_unconfirmed' ? 'php.reappliedUnconfirmed' : own === 'stopped' ? 'php.changedStopped' : own === 'restarted' ? 'php.reappliedRestarted' : own === 'drop_in' ? 'php.reappliedDropIn' : null;
+                    // Fifth fix round (SF-b): what failed, when the panel says it (administrators only).
+                    const why = typeof ownBody?.own_service_why === 'string' && ownBody.own_service_why ? ` ${t('php.limitsWhy', { reason: ownBody.own_service_why })}` : '';
+                    showToast(own === 'limits_unconfirmed' || own === 'stopped' || own === 'drop_in' ? 'warning' : 'success',
+                        t(ownKey ?? (again ? 'php.reapplied' : 'php.changed'), { version: selectedVersion, why }));
                     answer.settle();
                     onVersionChange(selectedVersion);
                     setPicked(null);
@@ -284,7 +310,13 @@ export function DomainPHPSettings({
                 return (
                     <div>
                         <ResultUnknown answer={answer} className="mb-4" />
-                        <FormSection title={t('php.version')} description={pending ? t('php.reloadWarning') : undefined}>
+                        <FormSection title={t('php.version')} description={pending ? t(shown.value.ownService ? 'php.reloadWarningOwn' : 'php.reloadWarning') : undefined}>
+                            {/* R3a part 6: a site whose PHP runs in a service of its own; the
+                                problem and its fix (Apply, beside it) together; the service's
+                                name and commands for an administrator only. */}
+                            {shown.value.ownServiceStopped && (
+                                <p role="alert" className="mb-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" data-own-php-stopped="">{t('php.ownStopped')}</p>
+                            )}
                             <div className="flex gap-2">
                                 <select
                                     value={selectedVersion}
@@ -306,12 +338,22 @@ export function DomainPHPSettings({
                                     variant="primary"
                                     icon={Save}
                                     onClick={handleVersionChange}
-                                    disabled={readOnly || saving || !canSave || !pending || (isAdditionalUser && !versions.includes(selectedVersion))}
+                                    disabled={readOnly || saving || !canSave || (!pending && !shown.value.ownService) || (isAdditionalUser && !versions.includes(selectedVersion))}
                                     loading={saving}
                                 >
                                     {saving ? t('php.applying') : t('php.apply')}
                                 </Button>
                             </div>
+                            {shown.value.ownService && (
+                                <p className="mt-2 text-xs text-fg-muted" data-own-php="">
+                                    {t('php.own')}
+                                    {shown.value.ownServiceUnit && <>{' '}{t('php.ownAdmin', {
+                                        unit: shown.value.ownServiceUnit,
+                                        status: `sudo systemctl status ${shown.value.ownServiceUnit}`,
+                                        journal: `sudo journalctl -u ${shown.value.ownServiceUnit}`,
+                                    })}</>}
+                                </p>
+                            )}
                             <SupportLine table={support} component="php" version={selectedVersion} />
                             {offered && (
                                 <OfferedVersionNote component="php" version={currentVersion} offered={isOffered(offered, 'php', currentVersion)} restricted={offered.restricted} />

@@ -122,13 +122,90 @@ dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmad
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
+## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
+
+*Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
+24.04 üzerindeki denetim henüz yapılmadı.* Bu sürümden itibaren oluşturulan bir PHP sitesi
+PHP'sini kendine ait bir hizmette, `celikphp-<kimlik>`, sitenin hesabıyla, sitenin diliminde ve
+site korumasında çalıştırır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10). Var olan siteler
+ortak havuzu korur; bu sürüm onları taşımaz.
+
+**Artık yapamadıkları:**
+
+- başka sitelerin dosyalarını görmek: barındırma ağacı boş, salt okunur bir tmpfs'tir ve içine
+  yalnız sitenin kendi ev dizini geri bağlanır;
+- başka bir sitenin PHP yapılandırmasını okumak (`/etc/celikpanel-php/<kimlik>.conf`
+  `root:<site grubu> 0640`'tır, yalnız o sitenin grubu okur; klasör `root:root 0711`'dir, içinden
+  geçilir ama listelenemez);
+- başka bir sitenin PHP soketine bağlanmak: `/run/celikphp/<kimlik>/php.sock` `0660`'tır ve
+  erişim kuralı yalnız web sunucusunun hesabına izin verir, klasörü listelenemez; ortak `/run/php`
+  ve `/run/php-fpm` gizlidir;
+- kendi soketinin yerine başka bir havuzun (web postasının, veritabanı araçlarının, önceki
+  biçimdeki bir sitenin) soketine bağlantı koyup yolu izleyen nginx'e sitenin dosyasını başka bir
+  hesapla çalıştırtmak: ana süreç hesabın `/run/celikphp/<kimlik>/fpm` klasöründe dinler; nginx
+  o klasörü hiç kullanmaz. Ana süreç dinlemeye başlayınca birimin root adımı o klasörü `root:root
+  0711` yapar (böylece sitenin hesabı denetimle yayımlama arasında oradakini değiştiremez;
+  sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, hesap onu ne yeniden
+  adlandırabilir ne de değiştirebilir), onu
+  bağlantı izlemeden denetler (tam bir girdi, `php.sock`, dinleyeni hizmetin ana süreci olan,
+  sitenin hesabına ait bir soket) ve ancak ondan sonra aynı soketi root'un klasöründe, nginx'in
+  kullandığı yol olan `/run/celikphp/<kimlik>/php.sock` sert bağlantısı olarak yayımlar;
+  reddedilen adım hiçbir şey yayımlamaz, her durdurma yayımlanmış adı kaldırır. Root'un kendi
+  okuyucuları bağlanmadan önce yayımlanmış yolu denetler ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+  §10);
+- sistem veri yolu üzerinden sunucunun birimlerinin özelliklerini (bir araç adımının komut satırı
+  dahil) okumak: `/run/dbus` ondan ve araç adımlarından gizlidir;
+- panelin klasörlerine, `/root`'a ya da posta kuyruğuna ulaşmak;
+- yetki ya da yetenek kazanmak, hata ayıklama, bağlama (mount) ve ham G/Ç sistem çağrılarını
+  kullanmak;
+- bir portu dinlemek (`SocketBindDeny=any`, çekirdeğin uyguladığı yerde);
+- 25 numaralı porttan posta göndermek (SITE-SANDBOX.tr.md §3'teki SMTP engeli);
+- bulut üst veri adreslerine ulaşmak.
+
+**Eskisi gibi yapabildikleri:** bu sunucunun geri döngü (loopback) adreslerindeki hizmetlere ve
+gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
+sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
+dış bir sağlayıcıyla posta dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun
+arayüzlerinden birinde yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve
+orada bu iki port, CelikPanel'in
+kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
+(SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
+adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
+(`ProtectProc=invisible`, systemd 247 ve sonrası). Bu sürüm, bir sitenin sunucu içinde
+ulaşabildiklerini bundan öte sınırlamaz.
+
+**Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
+kataloğunun kurucusu, ondan sonraki adımlar ve kaldırması ile WordPress araçlarının envanteri,
+dosya kopyaları, veritabanı adımı ve bakım anahtarı, tam olarak bu korumayla, sitenin diliminde
+`celiktool-<kimlik>` olarak çalışır; buna ek olarak panelin araç klasörleri boş ve salt-okur
+görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+§10.1). Önceden bunlar sitenin hesabıyla, hiçbir koruma olmadan çalışıyordu; bu yüzden bir kurucu
+ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
+erişimle çalıştırıyordu. Önceki biçimdeki bir site, taşınana kadar önceki çalıştırıcıları korur.
+
+Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra düzeltildi, 3 Aralık 2026):
+
+- bir katalog kurucusunun veritabanı kullanıcısı ve yöneticinin e-posta adresi, her yerel hesabın
+  okuyabildiği komut satırında değil, parolalarla birlikte standart girişten geçer;
+- bir adımın sabit dosyalarının klasörleri, bir dosyaları yazılmadan ya da kullanılmadan önce
+  denetlenir (root'un, başkası yazamaz, bağlantı değil);
+- bir adım hesabının ek gruplarını korur (systemd bunları bırakmanın yolunu sunmaz): CelikPanel'in
+  bir site hesabına verdiği tek ek grup sshd'nin işareti `celikpanel-site`'tır ve hiçbir dosya
+  açmaz; sahibin bir site hesabına elle eklediği grup sitenin adımlarına ve PHP hizmetine de geçer;
+- bir sitenin silinmesi önce çalışan adımını durdurur ve silinmekte olan sitenin hiçbir adımı
+  başlamaz;
+- bir dökümü yükleyen MariaDB istemcisi (geri yükleme, kopya, içe aktarma) `--sandbox
+  --local-infile=0` ile çalışır; böylece bir `LOAD DATA LOCAL INFILE` satırı hesabın okuyabildiği
+  bir dosyayı okuyamaz.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
-- Her sitenin PHP-FPM havuzunun ve zamanlanmış görevlerinin programların aldığı systemd
-  korumasında çalışması (site başına dilim, gizli barındırma ağacı, giden posta engeli, sınırlar).
+- Var olan her sitenin PHP'sinin programların aldığı systemd korumasında çalışması. Yeni PHP
+  siteleri bunu 2 Aralık 2026'dan beri alır (bölüm 3a); var olan siteler ortak PHP-FPM
+  havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
 - Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
   yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi

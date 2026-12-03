@@ -304,11 +304,23 @@ func pgLoadErrorText(err error) error {
 // ---- MariaDB ----
 
 // mariadbLoadArgv is the client's command line: no option file (a file on
-// the system could undo the sandbox), sandbox mode, the database's own user.
+// the system could undo the sandbox), sandbox mode, LOAD DATA LOCAL INFILE
+// off, the database's own user.
+//
+// R3a fix round (A-M2): --sandbox refuses the client's own commands that
+// reach the system, but a `LOAD DATA LOCAL INFILE` statement in the file is
+// SQL, not such a command: the client would read a local file the account
+// can read and send it to the server. The client (MariaDB 10.11 and 11.8,
+// client/mysql.cc) sets the connection's local-infile option only when
+// --local-infile is given, and the connector it is built with allows it by
+// default, so it is given here explicitly off. --local-infile=0 is the form
+// both versions' option table takes (a boolean with an optional value).
+// Dosyadaki LOAD DATA LOCAL INFILE yerel dosya okuyamaz: istemci açıkça
+// --local-infile=0 ile başlar.
 func mariadbLoadArgv(client, database, user string) []string {
 	// S4 R2a: the user's statement time does not cut the load
 	// (database_load_limits.go).
-	return mariadbLoadArgvWithLimits([]string{client, "--no-defaults", "--sandbox", "--batch", "--protocol=socket",
+	return mariadbLoadArgvWithLimits([]string{client, "--no-defaults", "--sandbox", "--local-infile=0", "--batch", "--protocol=socket",
 		"--user=" + user, "--database=" + database, "--default-character-set=utf8mb4",
 		"--max-allowed-packet=1073741824"})
 }
