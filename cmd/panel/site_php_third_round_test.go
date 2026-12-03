@@ -52,3 +52,11 @@ func TestAnApplyTheSocketStepRefusedHasItsOwnAnswer(t *testing.T) {
 		t.Fatal("the creation does not treat the socket step's refusal as refused")
 	}
 }
+
+// M1: the emergency's refusal of Apply (the server's own words, used while the
+// screens' part is not loaded) names both presses: another version, then Apply.
+func TestTheEmergencysRefusalOfApplyNamesBothPresses(t *testing.T) {
+	if !strings.Contains(sitePHPUnderEmergencyMessage, "Choose another PHP version for the site, then press Apply;") {
+		t.Fatalf("words %q", sitePHPUnderEmergencyMessage)
+	}
+}

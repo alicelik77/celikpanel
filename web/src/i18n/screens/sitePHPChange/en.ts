@@ -14,7 +14,7 @@
 
 export const enSitePHPChangeScreens = {
     'err.SITE_PHP_OWN_SERVICE.identity': 'CelikPanel could not confirm on the server that the system account of this site’s PHP belongs to this site, so nothing was changed and the site keeps running as it did. The server administrator checks that account on the server (the details name it and where it should live); then make the change again.',
-    'err.SECURITY_EMERGENCY_MAINTENANCE.own_php': 'This site’s PHP was stopped and kept from starting because its PHP version has a security problem, so CelikPanel did not start it again and nothing was changed. Choose another PHP version for the site here: its PHP starts again on that version.',
+    'err.SECURITY_EMERGENCY_MAINTENANCE.own_php': 'This site’s PHP was stopped and kept from starting because its PHP version has a security problem, so CelikPanel did not start it again and nothing was changed. Choose another PHP version for the site here, then press Apply: its PHP starts again on that version.',
     'php.reappliedKept': 'PHP {version} applied again; the site’s PHP answers. A file of its own PHP service was changed on the server: CelikPanel kept that file and runs the service with it. The site’s Configuration file section shows it.',
     'php.reappliedUnconfirmed': 'PHP {version} applied again and the site’s PHP answers, but its own PHP service runs from a file changed on the server, and CelikPanel could not confirm that the site’s limits and protection hold in it. The service was not stopped. To give it CelikPanel’s own file, open the site’s Configuration file section and take CelikPanel’s text.',
     // R3a third fix round: Apply found the running service unreachable for the web server and restarted it.

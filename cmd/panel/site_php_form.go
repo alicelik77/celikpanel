@@ -242,7 +242,7 @@ const errCodeDomainDeleteStepRunning = "DOMAIN_DELETE_STEP_RUNNING"
 // again while the security emergency keeps the site's PHP stopped (R3a fix
 // round, L-M4): the reason, who acts (the customer), the next action and how
 // the site resumes (it starts again on the other version).
-const sitePHPUnderEmergencyMessage = "This site's PHP was stopped because its PHP version has a security problem, so it is not started again on that version. Choose another PHP version for the site; the site starts again there."
+const sitePHPUnderEmergencyMessage = "This site's PHP was stopped because its PHP version has a security problem, so it is not started again on that version. Choose another PHP version for the site, then press Apply; the site starts again there."
 
 // writeSitePHPUnderEmergency answers that refusal: 409,
 // SECURITY_EMERGENCY_MAINTENANCE with reason "own_php".
