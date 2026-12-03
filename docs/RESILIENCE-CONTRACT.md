@@ -10115,7 +10115,8 @@ until the backup reports ready.
   fixed role name CelikPanel makes in PostgreSQL that a site's account can
   equal) is refused for a site whether PostgreSQL is installed or not, by
   the panel (`account_kept`) and by the Agent (`site_account_name_kept`),
-  before anything else is read. The Agent does not make that account, nor
+  before the server's accounts and PostgreSQL's roles are read and before
+  anything is made. The Agent does not make that account, nor
   give it a new password, while a system account has its name: it looks the
   name up under the same lock before anything is sent and answers
   `NameIsSystemAccount`; the panel answers the administrator
@@ -10154,7 +10155,12 @@ until the backup reports ready.
   and the audit lists the pair). If the panel stops waiting for the Agent
   while the Agent still makes a site, the panel's list has already let the
   name go. Moving a database to another cluster recreates its existing
-  roles (no new name).
+  roles there (no new name), except that a missing role named like any
+  system account of this server refuses the move (`ROLE_NAME_IS_ACCOUNT`,
+  looked up under the same lock before the role definitions are read;
+  accounts that cannot be read refuse it too, `ROLE_ACCOUNTS_UNREADABLE`):
+  nothing is created or copied, the source is unchanged, and the
+  administrator resolves the pair and moves the database again.
 - **Schema / version transition.** None: no table, column or setting. The
   existing alerts table (`monitoring_alerts`) gets rows of the new kind
   `postgresql_role_account` when a critical line lasts past the alert
@@ -10194,6 +10200,10 @@ until the backup reports ready.
   `cmd/agent/pg_kept_name_test.go` (CreateSite refuses that name before
   anything is read; the provisioning sends nothing while a system account
   has the name);
+  `cmd/agent/pg_move_names_test.go` (a move that would create a role named
+  like a system account sends nothing to the target and copies nothing;
+  unreadable accounts refuse it; a role the target has is not concerned;
+  the lock is released on every return);
   `cmd/panel/pg_peer_audit_test.go` (the three kinds, the alert check's
   lines, asking in parts and leaving out names that cannot be asked);
   `cmd/agent/pg_role_names_test.go` (every cluster read, stopped clusters

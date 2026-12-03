@@ -1184,8 +1184,9 @@ denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
   (`celikpanel_admin`, `celikpanel.admin` alan adının hesabı), PostgreSQL
   kurulu olsun ya da olmasın. O hesap PostgreSQL kurulduğunda, yani siteden
   sonra da oluşturulabilir ve her müşterinin veritabanı kullanıcılarını
-  oluşturup değiştirebilir. Panel de Ajan da bu adı başka hiçbir şey
-  okunmadan reddeder. Bu, CelikPanel'in PostgreSQL'de oluşturduğu ve bir
+  oluşturup değiştirebilir. Panel de Ajan da bu adı, sunucunun hesapları ve
+  PostgreSQL'in rolleri okunmadan ve hiçbir şey oluşturulmadan önce
+  reddeder. Bu, CelikPanel'in PostgreSQL'de oluşturduğu ve bir
   sitenin hesabının eşit olabileceği tek sabit rol adıdır; CelikPanel'in
   orada oluşturduğu diğer her rolün adını bir kişi verir ya da ad bir alan
   adından veya veritabanından gelir ve var olan rollerle karşılaştırılır.
@@ -1207,12 +1208,22 @@ denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
   kaldırın ve başka bir adla yeniden ekleyin." ve "Sonra “CelikPanel’in
   hesabını aç”a basın." Hiçbir siteye ait olmayan bir sistem hesabını
   sunucunun sahibi sunucuda kaldırır ya da ona başka bir ad verir.
-  PostgreSQL kurulduğunda panel bir kez sorar ve kendiliğinden yeniden
+  Panel kendiliğinden yalnız az önce oluşturduğu bir PostgreSQL kaydı için,
+  kayıt başına bir kez sorar ve nedeni günlüğe yazar; hiçbir döngü yeniden
   sormaz. CelikPanel'in hesabı ve böyle bir site ikisi de zaten varsa hiçbir
   şey oluşturulmaz ya da değiştirilmez; saatlik denetim bu çifti listeler.
+  Bir veritabanının bu sunucudaki başka bir PostgreSQL kümesine taşınması
+  da böyle bir çifti yaymaz: orada bu sunucudaki herhangi bir sistem
+  hesabıyla aynı adı taşıyan bir veritabanı kullanıcısı oluşturacak taşıma
+  reddedilir (Ajan adları aynı kilit altında, rol tanımları okunmadan önce
+  arar), hiçbir şey oluşturulmaz ya da kopyalanmaz, kaynak değişmez ve
+  yönetici hangi veritabanı kullanıcıları olduğunu, nedenini, önce çiftin
+  çözüleceğini (Şu anki sorunlar onu listeliyorsa satırı nasıl yapılacağını
+  söyler) ve veritabanının sonra yeniden taşınacağını okur.
 - **Denetim ile yazma arasında** hiçbir ad öbür tarafça alınamaz. Ajanda
-  tek bir kilit yeni siteyi, veritabanıyla yapılan kullanıcıyı ve eklenen
-  kullanıcıyı kapsar. Hesap düzeyi kullanıcıları Ajan değil, panel kendi
+  tek bir kilit yeni siteyi, veritabanıyla yapılan kullanıcıyı, eklenen
+  kullanıcıyı, CelikPanel'in kendi hesabını ve bir veritabanı taşımasının
+  başka bir kümede yaptığı kullanıcıları kapsar. Hesap düzeyi kullanıcıları Ajan değil, panel kendi
   motor hesabıyla yapar; onlar için panel o anda oluşturulan adların bir
   listesini tutar: yeni bir site (eklenen bir alan adı ya da bir içe
   aktarma) hesabının adını, çağıranın o aboneliğe alan adı ekleme hakkı
@@ -1284,7 +1295,12 @@ sitenin hesap adıyla sonradan elle yapılan, giriş yapabilen bir rol, bir
 sonraki saatlik
 denetimde CelikPanel'in kaydı olmayan bir rol olarak listelenir. Bir
 veritabanını başka bir kümeye taşımak var olan kullanıcılarını orada
-yeniden yapar (yeni ad yoktur).
+yeniden yapar (yeni ad yoktur); orada oluşturulacak kullanıcılardan biri
+bu sunucudaki bir sistem hesabıyla aynı adı taşıyorsa taşıma reddedilir
+(yukarıda); öbür kümede zaten olan bir kullanıcı olduğu gibi kalır.
+Kullanıcısı kendi aboneliğindeki bir sitenin hesabıyla aynı adı taşıyan
+bir veritabanının taşınması da (saatlik denetimin listelemediği bir çift)
+aynı biçimde reddedilir.
 
 **Kapsanmayanlar.**
 

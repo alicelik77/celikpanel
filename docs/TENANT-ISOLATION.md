@@ -1381,7 +1381,8 @@ Agent checks again; `cmd/panel/pg_peer_names.go`,
   `celikpanel.admin`), whether PostgreSQL is installed or not. That account
   is made when PostgreSQL is installed, which can be after the site, and it
   can make and change every customer's database users. The panel and the
-  Agent each refuse the name before anything else is read. It is the only
+  Agent each refuse the name before the server's accounts and PostgreSQL's
+  roles are read and before anything is made. It is the only
   fixed role name CelikPanel makes in PostgreSQL that a site's account can
   equal; every other role CelikPanel makes there is named by a person or
   after a domain or a database, and is checked against the roles that
@@ -1403,13 +1404,22 @@ Agent checks again; `cmd/panel/pg_peer_names.go`,
   account": the site whose account it is, then "Take a backup of {domain},
   remove it, and add it again under another name." and "Then press “Open
   CelikPanel’s account”." For a system account that is no site's, the
-  server's owner removes it on the server or gives it another name. When
-  PostgreSQL is installed the panel asks once and does not ask again by
-  itself. Where CelikPanel's account and such a site both exist already,
-  nothing is made or changed, and the hourly check lists the pair.
+  server's owner removes it on the server or gives it another name. The
+  panel asks by itself only for a PostgreSQL record it has just made, once
+  per record, and logs the reason; no loop asks again. Where CelikPanel's
+  account and such a site both exist already, nothing is made or changed,
+  and the hourly check lists the pair. Nor does a move of a database to
+  another PostgreSQL cluster of this server spread such a pair: a move that
+  would create there a database user named like any system account of this
+  server is refused (the Agent looks the names up under the same lock,
+  before the role definitions are read), nothing is created or copied, the
+  source is unchanged, and the administrator reads which database users,
+  why, that the pair is resolved first (where Problems now lists it, its
+  line says how) and that the database is then moved again.
 - **Between a check and its write** neither name can be taken by the
   other. In the Agent one lock covers a new site, the user made with a
-  database and an added user. Account-level users are made by the panel
+  database, an added user, CelikPanel's own account and the users a
+  database move makes on another cluster. Account-level users are made by the panel
   through its own engine account, not by the Agent; for them the panel keeps
   a list of the names being made at this moment: a new site (a domain added,
   or an import) puts its account's name in before its check, once the
@@ -1476,7 +1486,12 @@ the code itself (`TestPGRoleNamesRunsOnlyItsOneConstantStatement`). A role
 that can sign in, made by hand later with an existing site's account name,
 is listed at the
 next hourly check as a role CelikPanel has no record of. Moving a database
-to another cluster makes its existing users there again (no new name).
+to another cluster makes its existing users there again (no new name);
+where a user it would make there has the name of a system account of this
+server, the move is refused (above); a user the other cluster already has
+is kept as it is. The move is refused in the same way for a database whose
+user has the name of a site's account of its own subscription (a pair the
+hourly check does not list).
 
 **What is not covered.**
 

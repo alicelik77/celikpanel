@@ -9305,9 +9305,10 @@ bağlantıyı tutar.
   CelikPanel'in kendi PostgreSQL hesabının adı (`celikpanel_admin`,
   `transport.PostgreSQLRoleNameKept` listesinden; CelikPanel'in
   PostgreSQL'de yaptığı, bir site hesabının eşit olabileceği tek sabit rol
-  adı) PostgreSQL kurulu olsun ya da olmasın, her şeyden önce bir site için
-  panel (`account_kept`) ve Ajan (`site_account_name_kept`) tarafından
-  reddedilir. Bir sistem hesabı bu adı taşırken Ajan o hesabı oluşturmaz ve
+  adı) PostgreSQL kurulu olsun ya da olmasın, sunucunun hesapları ve
+  PostgreSQL'in rolleri okunmadan ve hiçbir şey oluşturulmadan önce bir
+  site için panel (`account_kept`) ve Ajan (`site_account_name_kept`)
+  tarafından reddedilir. Bir sistem hesabı bu adı taşırken Ajan o hesabı oluşturmaz ve
   ona yeni parola vermez: hiçbir şey göndermeden önce adı aynı kilit altında
   arar ve `NameIsSystemAccount` yanıtını verir; panel yöneticiye sitenin alan
   adıyla `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` yanıtını verir ve PostgreSQL
@@ -9348,8 +9349,13 @@ bağlantıyı tutar.
   kullanıcı denetiminde başka bir sunucu sayılır (Ajan böyle bir siteyi yine
   reddeder, denetim çifti listeler). Ajan bir siteyi hâlâ oluştururken panel
   Ajanı beklemeyi bırakırsa panelin listesi adı çoktan bırakmıştır. Bir
-  veritabanını başka bir kümeye taşımak var olan rollerini yeniden yapar
-  (yeni ad yoktur).
+  veritabanını başka bir kümeye taşımak var olan rollerini orada yeniden
+  yapar (yeni ad yoktur); yalnız, eksik rollerden biri bu sunucudaki
+  herhangi bir sistem hesabıyla aynı adı taşıyorsa taşıma reddedilir
+  (`ROLE_NAME_IS_ACCOUNT`; aynı kilit altında, rol tanımları okunmadan
+  önce aranır; hesaplar okunamazsa da reddedilir,
+  `ROLE_ACCOUNTS_UNREADABLE`): hiçbir şey oluşturulmaz ya da kopyalanmaz,
+  kaynak değişmez ve yönetici çifti çözüp veritabanını yeniden taşır.
 - **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar eklenmez. Var olan
   uyarılar tablosu (`monitoring_alerts`), kritik bir satır uyarı
   gecikmesinden uzun sürünce yeni `postgresql_role_account` türünde satırlar
@@ -9390,6 +9396,10 @@ bağlantıyı tutar.
   `cmd/agent/pg_kept_name_test.go` (CreateSite bu adı hiçbir şey okunmadan
   reddeder; bir sistem hesabı bu adı taşırken hesap açma hiçbir şey
   göndermez);
+  `cmd/agent/pg_move_names_test.go` (sistem hesabı adında bir rol
+  oluşturacak taşıma hedefe hiçbir şey göndermez ve hiçbir şey kopyalamaz;
+  okunamayan hesaplar onu reddeder; hedefte olan bir rol ilgilendirmez;
+  kilit her dönüşte bırakılır);
   `cmd/panel/pg_peer_audit_test.go` (üç tür, uyarı denetiminin satırları,
   parçalarla sorma ve sorulamayan adları dışarıda bırakma);
   `cmd/agent/pg_role_names_test.go` (her küme okunur, durmuş kümeler
