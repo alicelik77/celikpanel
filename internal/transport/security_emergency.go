@@ -63,6 +63,13 @@ type SetEmergencyUnitLockRequest struct {
 type SetEmergencyUnitLockResponse struct {
 	SuspensionApplyResult
 	Units []EmergencyUnitObservation `json:"units"`
+	// OwnerLinks (R3a fifth fix round, SF-a; additive): links the server's
+	// owner made by hand to a site's own PHP service (systemctl add-wants or
+	// add-requires) that the lock could not record before it disabled the
+	// service, or that the unlock could not put back after it enabled it
+	// again: one sentence naming each with the command the owner runs. ""
+	// when there is none. An earlier Panel ignores it.
+	OwnerLinks string `json:"owner_links,omitempty"`
 }
 
 // SetEmergencyAppLockRequest (alpha.117, D-043) writes or removes the start

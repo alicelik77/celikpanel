@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -312,16 +313,42 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			}
 		}
 	}
+	// R3a fifth fix round (SF-a): `disable` removes every link to a site's own
+	// PHP service, also the links its server's owner made by hand (systemctl
+	// add-wants …); `enable` puts back only the unit's own. So the owner's
+	// links are recorded before each disable of such a unit and put back
+	// after each enable, then one daemon-reload; one that cannot be recorded
+	// or put back is named in the answer with the command the owner runs.
+	var ownerNotes []string
+	ownerLinksMade := false
 	for _, step := range steps {
+		unit := step[len(step)-1]
+		siteID, ownPHP := services.PerSitePHPUnitSiteID(unit)
+		if ownPHP && step[0] == "disable" {
+			ownerNotes = append(ownerNotes, perSitePHPRememberOwnerLinks(siteID, req.Version))
+		}
 		if out, err := emergencySystemctl(step...); err != nil {
 			resp.Error = fmt.Sprintf("systemctl %s failed: %v: %s", strings.Join(step, " "), err, strings.TrimSpace(string(out)))
+			resp.OwnerLinks = joinNotes(ownerNotes...)
 			if after, readErr := inspectEmergencyUnits(req.Service, req.Version); readErr == nil {
 				resp.Units = after
 			}
 			return nil
 		}
 		resp.Changed = true
+		if ownPHP && step[0] == "enable" {
+			made, note := perSitePHPPutBackOwnerLinks(siteID)
+			ownerLinksMade = ownerLinksMade || made
+			ownerNotes = append(ownerNotes, note)
+		}
 	}
+	if ownerLinksMade {
+		// The links put back are read by systemd at this one reload.
+		if out, err := emergencySystemctl("daemon-reload"); err != nil {
+			ownerNotes = append(ownerNotes, fmt.Sprintf("systemctl daemon-reload after the server owner's links were put back failed (%v: %s); they take effect at the next daemon-reload", err, strings.TrimSpace(string(out))))
+		}
+	}
+	resp.OwnerLinks = joinNotes(ownerNotes...)
 	after, err := inspectEmergencyUnits(req.Service, req.Version)
 	if err != nil {
 		resp.Error = "the change finished but the units could not be read back, so the result is unknown: " + err.Error()

@@ -1,0 +1,278 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/alicelik/celikpanel/internal/services"
+)
+
+// The links the server's owner made by hand to a site's own PHP service (R3a
+// fifth fix round, SF-a, 3 Dec 2026): `systemctl add-wants custom.target
+// celikphp-<id>.service` puts a link to the unit's file in
+// /etc/systemd/system/custom.target.wants. `systemctl disable` removes EVERY
+// link to the unit, the owner's too, and `enable` puts back only the links of
+// the unit's own [Install] section. So before each disable of such a unit the
+// Agent records the owner's links (a root-only record beside its record of
+// the sandbox's files), and after each enable it puts back those that are
+// absent and removes the record. Nothing leaves root's hands; no new
+// systemctl verb is launched (a link is a file operation of the Agent's).
+//
+// What counts as the owner's link: in a real folder (not a link) of
+// /etc/systemd/system whose name is a systemd unit name ending .wants or
+// .requires, an entry named celikphp-<id>.service that is a symbolic link to
+// the unit's own file (absolute, or relative to its folder), in a folder that
+// is none of the unit's own [Install] folders (services.PerSitePHPInstallFolders)
+// and none of a versioned shared PHP-FPM service's .wants folders (SF-1's rule:
+// such a link in another version's folder is CelikPanel's own stale link,
+// which Apply and a switch remove; an owner's own add-wants php<v>-fpm.service
+// cannot be told apart from it and is not recorded).
+//
+// Sitenin kendi PHP hizmetine sunucu sahibinin elle eklediği bağlantılar,
+// hizmet devre dışı bırakılmadan önce kaydedilir ve yeniden etkinleştirildikten
+// sonra geri konur.
+
+// perSitePHPOwnerLinkFolderRe is a folder whose links an owner can make with
+// add-wants or add-requires: a unit name of systemd's characters (no
+// backslash; it starts with a letter or digit), a type, then .wants or
+// .requires. Anything else is never recorded.
+var perSitePHPOwnerLinkFolderRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_.@-]{0,200}\.[a-z]{1,16}\.(wants|requires)$`)
+
+// perSitePHPOwnerLinksMu serializes the records' read-modify-write.
+var perSitePHPOwnerLinksMu sync.Mutex
+
+// perSitePHPOwnerLinks is the record of one site's unit.
+type perSitePHPOwnerLinks struct {
+	Unit    string   `json:"unit"`
+	Folders []string `json:"folders"`
+}
+
+// perSitePHPOwnerLinksPath is site siteID's record: root-only, beside the
+// Agent's record of the sandbox's files
+// (/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json).
+func perSitePHPOwnerLinksPath(siteID int) string {
+	return filepath.Join(filepath.Dir(sandboxLedgerPath), strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")+".owner-links.json")
+}
+
+// perSitePHPLinkTarget is where the symbolic link at path points, cleaned
+// (a relative target joined to the link's folder); "" when path is not a
+// symbolic link.
+func perSitePHPLinkTarget(path string) string {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return ""
+	}
+	target, err := os.Readlink(path)
+	if err != nil || target == "" {
+		return ""
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	return filepath.Clean(target)
+}
+
+// perSitePHPOwnerLinkFolders reads which folders hold an owner's link to site
+// siteID's unit (the unit's own [Install] folders for `version` excluded). It
+// reads only.
+func perSitePHPOwnerLinkFolders(siteID int, version string) ([]string, error) {
+	unit := services.PerSitePHPUnit(siteID)
+	unitFile := perSitePHPUnitFile(siteID)
+	own := map[string]bool{}
+	for _, folder := range services.PerSitePHPInstallFolders(version) {
+		own[folder] = true
+	}
+	entries, err := os.ReadDir(perSitePHPUnitDir)
+	if err != nil {
+		return nil, err
+	}
+	var folders []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || own[name] || !perSitePHPOwnerLinkFolderRe.MatchString(name) || perSitePHPSharedWantsRe.MatchString(name) {
+			continue
+		}
+		if perSitePHPLinkTarget(filepath.Join(perSitePHPUnitDir, name, unit)) == unitFile {
+			folders = append(folders, name)
+		}
+	}
+	return folders, nil
+}
+
+// readPerSitePHPOwnerLinks reads site siteID's record (nil when there is
+// none). A record that cannot be read is an error, never "none".
+func readPerSitePHPOwnerLinks(siteID int) (*perSitePHPOwnerLinks, error) {
+	path := perSitePHPOwnerLinksPath(siteID)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	var record perSitePHPOwnerLinks
+	if err == nil {
+		err = json.Unmarshal(raw, &record)
+	}
+	if err == nil && record.Unit != services.PerSitePHPUnit(siteID) {
+		err = fmt.Errorf("it names %q", record.Unit)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the record %s could not be read: %v", path, err)
+	}
+	return &record, nil
+}
+
+// perSitePHPOwnerLinkCommand is the command the server's owner runs to make
+// the link in `folder` again (the target taken from the validated folder
+// name only).
+func perSitePHPOwnerLinkCommand(siteID int, folder string) string {
+	unit := services.PerSitePHPUnit(siteID)
+	if target, ok := strings.CutSuffix(folder, ".requires"); ok {
+		return "sudo systemctl add-requires " + target + " " + unit
+	}
+	return "sudo systemctl add-wants " + strings.TrimSuffix(folder, ".wants") + " " + unit
+}
+
+func perSitePHPOwnerLinkCommands(siteID int, folders []string) string {
+	commands := make([]string, 0, len(folders))
+	for _, folder := range folders {
+		commands = append(commands, perSitePHPOwnerLinkCommand(siteID, folder))
+	}
+	return strings.Join(commands, " ; ")
+}
+
+// perSitePHPRememberOwnerLinks is the step before a disable of site siteID's
+// unit (whose [Install] section names PHP `version`): the owner's links are
+// added to the record (merged: a scan that finds none, as after an earlier
+// disable, never empties it); the record is written atomically, 0600, in the
+// Agent's root-only folder. It returns "" or, when the links could not be
+// read or recorded, the sentence that names them with the commands the
+// server's owner runs once the service is enabled again (also in the
+// journal); the disable goes ahead either way.
+func perSitePHPRememberOwnerLinks(siteID int, version string) string {
+	name := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
+	found, err := perSitePHPOwnerLinkFolders(siteID, version)
+	if err != nil {
+		note := fmt.Sprintf("the links the server owner may have added to %s by hand could not be read before it was disabled (%v), so any such link is not put back when it is enabled again; systemctl add-wants makes one again", name, err)
+		log.Printf("site %d: %s", siteID, note)
+		return note
+	}
+	perSitePHPOwnerLinksMu.Lock()
+	defer perSitePHPOwnerLinksMu.Unlock()
+	record, err := readPerSitePHPOwnerLinks(siteID)
+	if err == nil {
+		if record == nil {
+			record = &perSitePHPOwnerLinks{Unit: services.PerSitePHPUnit(siteID)}
+		}
+		before := len(record.Folders)
+		record.Folders = mergePerSitePHPFolders(record.Folders, found)
+		if len(record.Folders) == before {
+			return ""
+		}
+		var raw []byte
+		if raw, err = json.MarshalIndent(record, "", "  "); err == nil {
+			err = writePrivateFile(perSitePHPOwnerLinksPath(siteID), raw)
+		}
+	}
+	if err != nil {
+		note := fmt.Sprintf("the links the server owner added to %s by hand could not be recorded before it was disabled (%v); once it is enabled again the server owner runs %s", name, err, perSitePHPOwnerLinkCommands(siteID, found))
+		log.Printf("site %d: %s", siteID, note)
+		return note
+	}
+	log.Printf("site %d: recorded the links the server owner added to %s by hand (%s) in %s before it is disabled; they are put back when it is enabled again", siteID, name, strings.Join(found, ", "), perSitePHPOwnerLinksPath(siteID))
+	return ""
+}
+
+func mergePerSitePHPFolders(have, found []string) []string {
+	seen := map[string]bool{}
+	merged := []string{}
+	for _, folder := range append(append([]string{}, have...), found...) {
+		if !seen[folder] {
+			seen[folder] = true
+			merged = append(merged, folder)
+		}
+	}
+	sort.Strings(merged)
+	return merged
+}
+
+// perSitePHPPutBackOwnerLinks is the step after an enable of site siteID's
+// unit: each recorded link that is absent is made again (os.Symlink to the
+// unit's own file), only in a folder that is still a real folder (never made,
+// never followed through a link); then the record is removed. It returns
+// whether a link was made (the caller then runs one daemon-reload, or reuses
+// the one its path runs next) and "" or the sentence naming each link that
+// could not be put back with the command the server's owner runs (also in the
+// journal). A record that cannot be read is kept and named.
+func perSitePHPPutBackOwnerLinks(siteID int) (bool, string) {
+	name := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
+	perSitePHPOwnerLinksMu.Lock()
+	defer perSitePHPOwnerLinksMu.Unlock()
+	record, err := readPerSitePHPOwnerLinks(siteID)
+	if err != nil {
+		note := fmt.Sprintf("the links the server owner added to %s by hand were not put back: %v; it is left as it is", name, err)
+		log.Printf("site %d: %s", siteID, note)
+		return false, note
+	}
+	if record == nil {
+		return false, ""
+	}
+	unit := services.PerSitePHPUnit(siteID)
+	unitFile := perSitePHPUnitFile(siteID)
+	made := false
+	var missed, back []string
+	for _, folder := range record.Folders {
+		if !perSitePHPOwnerLinkFolderRe.MatchString(folder) {
+			log.Printf("site %d: the record of its owner's links names %q, which is no unit folder; it is not used", siteID, folder)
+			continue
+		}
+		dir := filepath.Join(perSitePHPUnitDir, folder)
+		link := filepath.Join(dir, unit)
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			missed = append(missed, folder)
+			continue
+		}
+		if perSitePHPLinkTarget(link) == unitFile {
+			continue
+		}
+		if _, err := os.Lstat(link); err == nil {
+			// Something else is at that name now: it is the owner's, left.
+			missed = append(missed, folder)
+			continue
+		}
+		if err := os.Symlink(unitFile, link); err != nil {
+			missed = append(missed, folder)
+			continue
+		}
+		made = true
+		back = append(back, folder)
+	}
+	if err := os.Remove(perSitePHPOwnerLinksPath(siteID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("site %d: the record of its owner's links could not be removed: %v", siteID, err)
+	}
+	if len(back) > 0 {
+		log.Printf("site %d: put back the links the server owner had added to %s by hand: %s", siteID, name, strings.Join(back, ", "))
+	}
+	if len(missed) == 0 {
+		return made, ""
+	}
+	note := fmt.Sprintf("links the server owner had added to %s by hand could not be put back after it was enabled again (their folder is gone, is not a real folder, or holds something else at that name); the server owner runs %s", name, perSitePHPOwnerLinkCommands(siteID, missed))
+	log.Printf("site %d: %s", siteID, note)
+	return made, note
+}
+
+// forgetPerSitePHPOwnerLinks removes site siteID's record (the site's
+// deletion: its unit is gone, so are the links' meaning).
+func forgetPerSitePHPOwnerLinks(siteID int) {
+	perSitePHPOwnerLinksMu.Lock()
+	defer perSitePHPOwnerLinksMu.Unlock()
+	if err := os.Remove(perSitePHPOwnerLinksPath(siteID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("site %d: the record of its owner's links could not be removed: %v", siteID, err)
+	}
+}

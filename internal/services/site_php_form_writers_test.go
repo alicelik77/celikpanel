@@ -112,6 +112,15 @@ var intendedWriters = map[string]string{
 	// R3a fix round (L-B1, A-M7): the writer's precondition makes or repairs
 	// the configurations' folder root:root 0711 (TestTheConfigurationFolderIsPassableUnderTheAgentsUmask).
 	"cmd/agent/site_php_service.go:ensurePerSitePHPConfigDir": "makes the per-site configurations' folder root:root 0711, or repairs a root folder's mode (the writer's precondition)",
+	// R3a fourth fix round (SF-1): Apply and a switch remove only CelikPanel's
+	// own stale link of the unit in another PHP version's .wants folder
+	// (TestApplyRemovesOnlyItsOwnStaleVersionLink).
+	"cmd/agent/site_php_service.go:removePerSitePHPStaleVersionLinks": "removes CelikPanel's own stale link of one site's unit in another PHP version's .wants folder (a link to the unit's own file only)",
+	// R3a fifth fix round (SF-a): the links the server's owner made by hand
+	// are recorded before a disable and put back after an enable
+	// (TestALockAndItsEndKeepTheOwnersLinks).
+	"cmd/agent/site_php_owner_links.go:perSitePHPRememberOwnerLinks": "writes the Agent's root-only record of the owner's links to one site's unit before a disable (no unit, no link changed)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPPutBackOwnerLinks":  "makes again, after an enable, each recorded owner's link that is absent (in a real folder only), then removes the record",
 }
 
 // perSiteReferences is net 3's list: every function (file:function, or
@@ -209,10 +218,10 @@ var perSiteReferences = map[string]string{
 	// account by the number's unit file (TestAChangeNamingAnotherSitesNumberIsRefusedByThatSitesUnitFile);
 	// M-3 refuses a tool step the Panel records in the site's own service when
 	// the server holds none of it (TestACatalogueStepOfASiteRecordedInItsOwnServiceIsRefusedWhenTheServerHoldsNone).
-	"cmd/agent/site_php_service_change.go:perSitePHPIdentityRefused":      "the refusal of a change whose site is not the account's (no write)",
-	"cmd/agent/site_php_service_change.go:perSitePHPUnitIdentityMismatch": "reads the site number's unit file for its User= and bound home (read)",
-	"cmd/agent/site_tool_step.go:decideSiteToolForm":                      "decides a tool step's runner from the server and the Panel's record (read)",
-	"cmd/panel/app_catalog_handlers.go:sitePHPRecordWireForm":             "the wire form of a site's recorded socket for the tool requests (read)",
+	"cmd/agent/site_php_service_change.go:perSitePHPIdentityRefused":   "the refusal of a change whose site is not the account's (no write)",
+	"cmd/agent/site_php_service_change.go:perSitePHPUnitUsersAndHomes": "reads the site number's unit file for its User= and bound home (read; perSitePHPUnitIdentityMismatch calls it)",
+	"cmd/agent/site_tool_step.go:decideSiteToolForm":                   "decides a tool step's runner from the server and the Panel's record (read)",
+	"cmd/panel/app_catalog_handlers.go:sitePHPRecordWireForm":          "the wire form of a site's recorded socket for the tool requests (read)",
 	// R3a fix round: the writer's folder precondition (intendedWriters) and
 	// the sites' helper's root step and readers' check of the socket folder
 	// (no write but the folder's owner and mode in the step, which the unit
@@ -224,6 +233,15 @@ var perSiteReferences = map[string]string{
 	// R3a second fix round (N-B1): the state read's seam of an earlier
 	// build's configuration (a bounded read of the file; no write).
 	"cmd/agent/site_php_service_state.go:<package>": "the seam that reads whether a configuration still listens at the published path (read)",
+	// R3a fourth fix round (SF-1): CelikPanel's own stale version link.
+	"cmd/agent/site_php_service.go:removePerSitePHPStaleVersionLinks": "removes CelikPanel's own stale link of one site's unit (intendedWriters)",
+	// R3a fifth fix round (SF-a): the owner's links to a site's unit.
+	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinksPath":     "the record's path of a site number (path only)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkFolders":   "reads which folders hold an owner's link to the unit (read)",
+	"cmd/agent/site_php_owner_links.go:readPerSitePHPOwnerLinks":     "reads the record (read)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkCommand":   "names the command the server's owner runs (no write)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPRememberOwnerLinks": "records the owner's links before a disable (intendedWriters)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPPutBackOwnerLinks":  "puts the owner's links back after an enable (intendedWriters)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

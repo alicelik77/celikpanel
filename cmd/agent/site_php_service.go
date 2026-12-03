@@ -131,6 +131,10 @@ type perSitePHPOutcome struct {
 	// not this service's), so it was restarted once and checked again; the
 	// check's reason. "" when it was not restarted for that.
 	Restarted string
+	// OwnerLinks (R3a fifth fix round, SF-a): the links the server's owner
+	// had added by hand that could not be put back after the enable, with
+	// the command the owner runs; "" when none.
+	OwnerLinks string
 }
 
 // Seams (tests replace them).
@@ -345,7 +349,7 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		}
 	}
 
-	written := perSitePHPWritten{wasActive: ranBefore}
+	written := perSitePHPWritten{wasActive: ranBefore, version: req.Version}
 	fail := func(code, detail string) error {
 		undoErr := perSitePHPUndo(req.SiteID, written)
 		e := &perSitePHPError{Code: code, Detail: detail, Undone: undoErr == nil}
@@ -427,6 +431,19 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	written.enabled = !enabledBefore
 	if out, err := appUnitSystemctl(systemctlArgs("enable", unit)...); err != nil {
 		return outcome, fail(PerSitePHPNotStarted, "systemctl enable "+unit+": "+strings.TrimSpace(string(out)))
+	}
+	// R3a fifth fix round (SF-a): the links its server's owner had added by
+	// hand, recorded before an earlier disable (the emergency's lock, a
+	// switch put back), are put back after this enable; systemd reads them
+	// at one daemon-reload (none follows on this path). A link that cannot
+	// be put back is named in the answer and the journal.
+	if made, note := perSitePHPPutBackOwnerLinks(req.SiteID); made || note != "" {
+		outcome.OwnerLinks = note
+		if made {
+			if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
+				outcome.OwnerLinks = joinNotes(note, "systemctl daemon-reload after the server owner's links were put back: "+strings.TrimSpace(string(out)))
+			}
+		}
 	}
 	written.started = !ranBefore
 	if out, err := appUnitSystemctl(systemctlArgs("start", unit)...); err != nil {
@@ -793,6 +810,9 @@ type perSitePHPWritten struct {
 	configBefore, unitBefore   *perSitePHPPrevious
 	started, enabled, reloaded bool
 	wasActive                  bool
+	// version is the PHP version the operation wrote the unit for (its
+	// [Install] folders: R3a fifth fix round, SF-a).
+	version string
 }
 
 // perSitePHPUndo takes back what one operation did: what it started is
@@ -814,6 +834,11 @@ func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 		undo = []string{"disable", unit}
 	}
 	if undo != nil {
+		if written.enabled {
+			// R3a fifth fix round (SF-a): the owner's links are recorded before
+			// the disable removes them; the next enable puts them back.
+			_ = perSitePHPRememberOwnerLinks(siteID, written.version)
+		}
 		if out, err := appUnitSystemctl(systemctlArgs(undo...)...); err != nil {
 			errs = append(errs, fmt.Errorf("systemctl %s: %v: %s", strings.Join(undo, " "), err, strings.TrimSpace(string(out))))
 		}
@@ -936,6 +961,7 @@ func removePerSitePHPService(siteID int) ([]string, error) {
 	there := perSitePHPServiceFiles(siteID)
 	_, dropIns := os.Lstat(unitFile + ".d")
 	if !there.UnitFile && !there.ConfigFile && dropIns != nil {
+		forgetPerSitePHPOwnerLinks(siteID)
 		return nil, nil
 	}
 	ledger, err := loadSandboxLedger()
@@ -996,6 +1022,9 @@ func removePerSitePHPService(siteID int) ([]string, error) {
 		errs = append(errs, fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out))))
 	}
 	_, _ = appUnitSystemctl(systemctlArgs("reset-failed", unit)...)
+	// R3a fifth fix round (SF-a): the record of the links its server's owner
+	// had added by hand goes with the service.
+	forgetPerSitePHPOwnerLinks(siteID)
 	for _, name := range aside {
 		log.Printf("site PHP service: the deleted site %d's %s was changed on this server; it is kept as %s (systemd does not load it)", siteID, filepath.Base(name), name)
 	}

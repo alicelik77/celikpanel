@@ -861,13 +861,21 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 		for _, unit := range resp.Units {
 			names = append(names, unit.Unit)
 		}
+		// R3a fifth fix round (SF-a): links the server's owner made by hand to a
+		// site's own PHP service that the Agent could not record before its
+		// disable, or put back after its enable, are named with the command the
+		// owner runs (the Agent's bounded sentence).
+		owner := ""
+		if resp.OwnerLinks != "" {
+			owner = "; " + boundedAgentDiagnostic(resp.OwnerLinks)
+		}
 		if lock {
-			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names), emergencyLockText("already stopped and locked: ", "already ", names))
+			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names)+owner, emergencyLockText("already stopped and locked: ", "already ", names)+owner)
 		}
 		if resp.Error != "" && !resp.Conflict && !resp.Applied {
-			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again", resp.Error)
+			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again%s", resp.Error, owner)
 		}
-		return applyResult(resp.SuspensionApplyResult, "unlocked and started as before: "+strings.Join(names, ", "), "already as before: "+strings.Join(names, ", "))
+		return applyResult(resp.SuspensionApplyResult, "unlocked and started as before: "+strings.Join(names, ", ")+owner, "already as before: "+strings.Join(names, ", ")+owner)
 
 	case emergencyEffectApp:
 		stop := op.Kind == emergencyOpStop

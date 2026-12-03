@@ -193,8 +193,36 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	// R3a fix round (L-S4): an owner's stop and start of the version's shared
 	// service (or a package step that does that) starts the site's service
 	// again natively; a disable removes both links.
-	fmt.Fprintf(&b, "\n[Install]\nWantedBy=multi-user.target %s\n", PerSitePHPSharedUnit(s.Version))
+	fmt.Fprintf(&b, "\n[Install]\n%s\n", perSitePHPInstallLines(s.Version))
 	return b.String(), nil
+}
+
+// perSitePHPInstallLines is the unit's [Install] section as RenderPerSitePHPUnit
+// writes it (without its heading).
+func perSitePHPInstallLines(version string) string {
+	return "WantedBy=multi-user.target " + PerSitePHPSharedUnit(version)
+}
+
+// PerSitePHPInstallFolders names the folders under /etc/systemd/system in
+// which `systemctl enable` makes the unit's own links (R3a fifth fix round,
+// SF-a): read from the [Install] lines RenderPerSitePHPUnit writes for
+// `version` (WantedBy= gives <target>.wants, RequiredBy= <target>.requires),
+// never from a list of its own. A link to the unit in any other folder is not
+// one an enable makes.
+func PerSitePHPInstallFolders(version string) []string {
+	suffixes := map[string]string{"WantedBy": ".wants", "RequiredBy": ".requires"}
+	var folders []string
+	for _, line := range strings.Split(perSitePHPInstallLines(version), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		suffix := suffixes[strings.TrimSpace(key)]
+		if !ok || suffix == "" {
+			continue
+		}
+		for _, target := range strings.Fields(value) {
+			folders = append(folders, target+suffix)
+		}
+	}
+	return folders
 }
 
 // perSitePoolText is the pool section of a site's own PHP service: the shared

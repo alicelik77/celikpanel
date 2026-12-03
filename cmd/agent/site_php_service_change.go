@@ -243,6 +243,14 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		write.KeepOwnerFiles = true
 		outcome, err := perSitePHPRewrite(ctx, write)
 		result := perSitePHPConfigResult(req.SiteID)
+		// R3a fifth fix round (SF-a): the owner's links that could not be put
+		// back after the enable are named first in the answer's detail.
+		withOwnerLinks := func(result transport.SiteFileResult) (transport.SiteFileResult, error) {
+			if outcome.OwnerLinks != "" {
+				result.Detail = boundedDetail(joinNotes(outcome.OwnerLinks, result.Detail), nil)
+			}
+			return result, nil
+		}
 		if err == nil && outcome.LimitsUnconfirmed != "" {
 			result.Outcome, result.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPLimitsUnconfirmed
 			if outcome.DropIn != "" {
@@ -251,12 +259,12 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 				result.Reason = transport.SiteFileReasonPerSitePHPDropIn
 			}
 			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", ")+"; "+outcome.LimitsUnconfirmed, nil)
-			return result, nil
+			return withOwnerLinks(result)
 		}
 		if err == nil && len(outcome.Kept) > 0 {
 			result.Outcome, result.Reason = transport.SiteFileOutcomeUnchanged, transport.SiteFileReasonPerSitePHPKept
 			result.Detail = boundedDetail("kept "+strings.Join(outcome.Kept, ", "), nil)
-			return result, nil
+			return withOwnerLinks(result)
 		}
 		if err != nil {
 			if files.Gone() && perSitePHPErrorCode(err) == PerSitePHPHostCannot {
@@ -274,7 +282,7 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 			result.Reason = transport.SiteFileReasonPerSitePHPRestarted
 			result.Detail = boundedDetail("restarted: "+outcome.Restarted, nil)
 		}
-		return result, nil
+		return withOwnerLinks(result)
 	}
 	if !files.UnitFile || !files.ConfigFile {
 		return perSitePHPGone(req.SiteID, "a part of "+files.Unit+" is missing; choose PHP "+from+" again first, which writes it again"), nil
@@ -343,16 +351,23 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	// lock stopped and disabled enables it again where the lock disabled it
 	// and starts it where it ran before the lock, on the new version.
 	resumed, enabled := !wasActive && req.OwnServiceStart, false
+	var ownerNotes []string
 	if err == nil && !wasActive && req.OwnServiceEnable {
 		if out, enableErr := appUnitSystemctl(systemctlArgs("enable", unit)...); enableErr != nil {
 			err = fmt.Errorf("systemctl enable %s: %v: %s", unit, enableErr, strings.TrimSpace(string(out)))
 		} else {
 			enabled = true
+			// R3a fifth fix round (SF-a): the links the server's owner had
+			// added by hand, recorded before the lock's disable, are put back
+			// after this enable; the take's daemon-reload below reads them.
+			_, note := perSitePHPPutBackOwnerLinks(req.SiteID)
+			ownerNotes = append(ownerNotes, note)
 		}
 	}
-	dropIn := ""
+	dropIn, ownerLinks := "", ""
 	if err == nil {
-		dropIn, err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
+		dropIn, ownerLinks, err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
+		ownerNotes = append(ownerNotes, ownerLinks)
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
@@ -360,6 +375,10 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 			// R3a fourth fix round (minor 5): it runs on the new version with
 			// the owner's drop-ins, its limits not confirmed (Apply's answer).
 			configResult.Reason, configResult.Detail = transport.SiteFileReasonPerSitePHPDropIn, dropIn
+		}
+		if note := joinNotes(ownerNotes...); note != "" {
+			// First, so the bound never cuts it.
+			configResult.Detail = boundedDetail(joinNotes(note, configResult.Detail), nil)
 		}
 		if !wasActive && !resumed {
 			// R3a fix round (L-M6): a service that was not running was
@@ -378,6 +397,10 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		args := []string{"stop", unit}
 		if enabled {
 			args = []string{"disable", "--now", unit}
+			// R3a fifth fix round (SF-a): the owner's links (put back above)
+			// are recorded again before this disable removes them; the lock's
+			// end puts them back with the service.
+			ownerNotes = append(ownerNotes, perSitePHPRememberOwnerLinks(req.SiteID, to))
 		}
 		if out, stopErr := appUnitSystemctl(systemctlArgs(args...)...); stopErr != nil {
 			lockErr = fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), stopErr, strings.TrimSpace(string(out)))
@@ -387,7 +410,7 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	back.Version = from
 	backErr := errors.Join(lockErr, perSitePHPPutBack(ctx, req, account, back, wasActive, caps))
 	configResult.Outcome, configResult.Reason = transport.SiteFileOutcomeFailed, transport.SiteFileReasonReloadFailed
-	configResult.Detail = boundedDetail("PHP "+to+": "+err.Error(), nil)
+	configResult.Detail = boundedDetail(joinNotes(joinNotes(ownerNotes...), "PHP "+to+": "+err.Error()), nil)
 	configResult.Restore = transport.SiteFileRestoreConfirmed
 	if backErr != nil {
 		configResult.Restore = transport.SiteFileRestoreUnconfirmed
@@ -429,33 +452,44 @@ func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFi
 // put back for them; the answer (dropIn: "kept <drop-ins>; <the proof's
 // reason>") says the site's limits are not confirmed, and the state read's
 // line names them. Without drop-ins the refusal fails the take as before.
-func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) (dropIn string, err error) {
+//
+// R3a fifth fix round (SF-a): after its enable, the links the server's owner
+// had added by hand and an earlier disable recorded are put back (then one
+// daemon-reload); ownerLinks names those that could not be.
+func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) (dropIn, ownerLinks string, err error) {
 	enabled := perSitePHPUnitFileState(unit) == "enabled"
 	removePerSitePHPStaleVersionLinks(siteID, service.Version)
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
-		return "", fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
+		return "", "", fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	if enabled {
 		if out, err := appUnitSystemctl(systemctlArgs("enable", unit)...); err != nil {
-			return "", fmt.Errorf("systemctl enable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+			return "", "", fmt.Errorf("systemctl enable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+		}
+		made, note := perSitePHPPutBackOwnerLinks(siteID)
+		ownerLinks = note
+		if made {
+			if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
+				ownerLinks = joinNotes(note, "systemctl daemon-reload after the server owner's links were put back: "+strings.TrimSpace(string(out)))
+			}
 		}
 	}
 	if !wasActive {
-		return "", nil
+		return "", ownerLinks, nil
 	}
 	resetPerSitePHPStartCount(unit) // S1
 	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
-		return "", fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
+		return "", ownerLinks, fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
 	}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		dropIns := perSitePHPOwnerDropIns(unit)
 		if len(dropIns) == 0 {
-			return "", fmt.Errorf("%s: %s", proof.Code, proof.Detail)
+			return "", ownerLinks, fmt.Errorf("%s: %s", proof.Code, proof.Detail)
 		}
 		dropIn = boundedDetail("kept "+strings.Join(dropIns, ", ")+"; "+proof.Code+": "+proof.Detail, nil)
 		log.Printf("site %d: its own PHP service runs on PHP %s with the owner's settings beside it (%s); the site's limits and protection could not be confirmed with them; it was not stopped", siteID, service.Version, dropIn)
 	}
-	return dropIn, perSitePHPAnswers(siteID, uid)
+	return dropIn, ownerLinks, perSitePHPAnswers(siteID, uid)
 }
 
 // perSitePHPUnitFileState is the unit's UnitFileState ("enabled",
@@ -488,8 +522,12 @@ func perSitePHPPutBack(ctx context.Context, req transport.SitePoolRequest, accou
 	if len(errs) == 0 {
 		// A put-back that runs with the owner's drop-ins is a put-back that
 		// worked (minor 5); perSitePHPTake logged it.
-		_, err := perSitePHPTake(ctx, req.SiteID, account.UID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps)
+		_, ownerLinks, err := perSitePHPTake(ctx, req.SiteID, account.UID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps)
 		errs = append(errs, err)
+		if ownerLinks != "" {
+			// The put-back worked; the links not put back are named (SF-a).
+			log.Printf("site %d: the previous PHP version's files are back; %s", req.SiteID, ownerLinks)
+		}
 	}
 	return errors.Join(errs...)
 }
