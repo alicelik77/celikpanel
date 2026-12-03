@@ -24,12 +24,15 @@ test('a customer is told only the name, the same whoever holds it', () => {
 test('every reason, the port refusal and the transfer refusal exist in both languages with the same placeholders', () => {
   const keys = ['own_name', 'other_account', 'server_name', 'remote_zone', 'account_taken']
     .map((reason) => `err.HOSTNAME_NOT_AVAILABLE.${reason}`)
-    .concat(['err.HOSTNAME_NOT_AVAILABLE', 'err.APP_PORT_NOT_ALLOWED']);
+    .concat(['err.HOSTNAME_NOT_AVAILABLE', 'err.APP_PORT_NOT_ALLOWED', 'err.APP_NO_FREE_PORT']);
   for (const key of keys) {
     assert.ok(enErrorsScreens[key] && trErrorsScreens[key], key);
     assert.deepEqual(placeholders(trErrorsScreens[key]), placeholders(enErrorsScreens[key]), key);
   }
   assert.deepEqual(placeholders(enErrorsScreens['err.APP_PORT_NOT_ALLOWED']), ['max', 'min']);
+  // R4a fourth fix round: the hosting save's "no free port" answer has its code and its words.
+  assert.deepEqual(placeholders(enErrorsScreens['err.APP_NO_FREE_PORT']), []);
+  assert.match(readFileSync(new URL('../../cmd/panel/hosting_handlers.go', import.meta.url), 'utf8'), /const errCodeAppNoFreePort = "APP_NO_FREE_PORT"/);
   assert.ok(enTransfersScreens['err.TRANSFER_NAME_OVERLAP'] && trTransfersScreens['err.TRANSFER_NAME_OVERLAP']);
 });
 

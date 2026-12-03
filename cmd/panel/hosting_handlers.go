@@ -196,6 +196,21 @@ func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// errCodeAppNoFreePort: no port of the Node.js range is free (R4a fourth
+// fix round: the hosting save's 409 gets a code, so the screen says it in
+// the reader's language; err.APP_NO_FREE_PORT).
+const errCodeAppNoFreePort = "APP_NO_FREE_PORT"
+
+// writeAppNoFreePort answers 409 APP_NO_FREE_PORT.
+func writeAppNoFreePort(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{
+		Error: "Nothing was changed: no free port is left for Node.js sites on this server. The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.",
+		Code:  errCodeAppNoFreePort,
+	})
+}
+
 // handleDomainApp serves the supervised-app surface of a domain:
 //
 //	GET  /domains/{id}/app/status

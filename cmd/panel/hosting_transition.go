@@ -288,7 +288,7 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		// other site's or service's port.
 		writeAppPortRefusal(w)
 	case errors.Is(err, errHostingNoFreePort):
-		writeClientError(w, http.StatusConflict, "Nothing was changed: no free port is left for Node.js sites on this server. The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.")
+		writeAppNoFreePort(w)
 	case errors.Is(err, errHostingPHPMissing):
 		writeHostingPHPRefusal(w, errCodePHPRequired, adminInstallAction(r, "php-fpm"),
 			"PHP-FPM is not installed on this server, so the site was not switched to PHP. Nothing was changed. "+

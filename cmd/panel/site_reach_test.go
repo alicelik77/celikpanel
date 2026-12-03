@@ -489,9 +489,16 @@ func TestReachAllocatorsSkipHeldPorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(source), "case errors.Is(err, errHostingNoFreePort):\n\t\twriteClientError(w, http.StatusConflict, \"Nothing was changed: no free port is left for Node.js sites on this server. "+
-		"The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.\")") {
+	if !strings.Contains(string(source), "case errors.Is(err, errHostingNoFreePort):\n\t\twriteAppNoFreePort(w)\n") {
 		t.Fatal("the save does not answer the full range with its reason")
+	}
+	// R4a fourth fix round: with a code the screen translates (EN and TR).
+	rec := httptest.NewRecorder()
+	writeAppNoFreePort(rec)
+	var body apiErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusConflict || body.Code != "APP_NO_FREE_PORT" ||
+		body.Error != "Nothing was changed: no free port is left for Node.js sites on this server. The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs." {
+		t.Fatalf("the answer: %d %+v %v", rec.Code, body, err)
 	}
 }
 
