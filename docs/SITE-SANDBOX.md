@@ -1978,8 +1978,8 @@ public addresses):
 
 Everything else at this server's own addresses is refused at once (a TCP connection is reset, a
 UDP send fails; nothing waits). Other sites' programs are among it, the services this server
-refuses by default (the mail filters' sign-in 4190, the mail filter's hand-over ports 10024 and
-10025, a second DNS server's ports 1953 and 8053, the VPN tunnel 51820), and this **fixed list,
+refuses by default (the mail filters' sign-in 4190, a second DNS server's ports 1953 and 8053,
+the VPN tunnel 51820), and this **fixed list,
 closed to every site on purpose**. It is one list in the source (`ReachClosedPorts` in
 `internal/sitesandbox/reach.go`), which the rules, this table and the panel's lines share:
 
@@ -1997,6 +1997,7 @@ closed to every site on purpose**. It is one list in the source (`ReachClosedPor
 | 8306 | the database tools' local server |
 | 8891 | the mail signing service (OpenDKIM) |
 | 8953 | the DNS resolver's control channel |
+| 10024, 10025 | the mail system's content filter: its hand-over, and the mail server's way back in after it (no sign-in) |
 | 10040 | the outgoing mail limits (postfwd) |
 | 11211 | Memcached (no password) |
 | 11332, 11333, 11334 | the spam filter (Rspamd; 11334 its console) |

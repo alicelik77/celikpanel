@@ -145,9 +145,83 @@ var reachRefusedByDefault = map[int]string{
 	1953:  "a DNS server's second port (PowerDNS behind a resolver): a site asks DNS only at the resolvers /etc/resolv.conf names",
 	4190:  "the mail filters' sign-in (ManageSieve): it asks for a password, and the server's owner may open it to a site that needs it",
 	8053:  "a DNS server's second port: as 1953",
-	10024: "the mail filter's hand-over inside the mail system: a site sends mail through 587 with a sign-in",
-	10025: "the mail system's hand-back after filtering: as 10024",
 	51820: "the VPN's tunnel (UDP, WireGuard): reached from outside, never by a site's code here",
+}
+
+// reachClosedClass (round 5c, S-A3) classes every port of the fixed closed
+// list: "owner" - the server owner's exact entry (owner_allow: one account,
+// one port) opens it to that one site; "never" - nothing in the owner's file
+// opens it to a site. Each with its reason. A new closed port fails
+// TestReachOwnerOpenableClasses until it is classed here.
+var reachClosedClass = map[int][2]string{
+	21:    {"owner", "FTP: it asks for a sign-in of its own"},
+	22:    {"owner", "SSH: it asks for a sign-in of its own"},
+	25:    {"never", "the mail server takes mail handed over here without a sign-in and signs it"},
+	953:   {"never", "the DNS server's control channel"},
+	1923:  {"never", "the panel: loopback is always on its administrator address list"},
+	1924:  {"never", "the database tools' door"},
+	2083:  {"never", "the panel (older installations): as 1923"},
+	2084:  {"never", "the panel's recovery view: shares the rate-limit key with the owner's recovery tunnel"},
+	6379:  {"owner", "Redis: a cache; every site let in can read and change what the others keep there"},
+	8081:  {"never", "the PowerDNS API"},
+	8306:  {"never", "the database tools' local server"},
+	8891:  {"never", "OpenDKIM: loopback is an internal host, a site let in gets signatures for every hosted domain"},
+	8953:  {"never", "the DNS resolver's control channel"},
+	10024: {"never", "the content filter's hand-over inside the mail system"},
+	10025: {"never", "the mail server's unauthenticated way back in after the content filter"},
+	10040: {"never", "the outgoing mail limits' policy queries"},
+	11211: {"owner", "Memcached: as Redis"},
+	11332: {"never", "the spam filter"},
+	11333: {"never", "the spam filter"},
+	11334: {"never", "the spam filter's controller"},
+}
+
+// TestReachOwnerOpenableClasses (round 5c, S-A3 and M-e): every closed port is
+// in exactly one class, the code's one source (ReachOwnerOpenablePorts,
+// ReachNeverOpenable) agrees with the classes, the panel's configured ports
+// are never openable, and the rendered chain leaves out exactly those: the
+// owner_any accept every closed port (S-A1), the owner_allow accept every
+// never-openable one (S-A3).
+func TestReachOwnerOpenableClasses(t *testing.T) {
+	closed := map[int]bool{}
+	for _, p := range ReachClosedPorts {
+		closed[p] = true
+		class, ok := reachClosedClass[p]
+		if !ok {
+			t.Errorf("the closed port %d is not classed: decide whether the owner's exact entry may open it", p)
+			continue
+		}
+		if class[1] == "" || ReachNeverOpenable(p) != (class[0] == "never") {
+			t.Errorf("closed port %d: class %q, ReachNeverOpenable %v", p, class[0], ReachNeverOpenable(p))
+		}
+	}
+	for p := range reachClosedClass {
+		if !closed[p] {
+			t.Errorf("port %d is classed but not on the closed list", p)
+		}
+	}
+	for _, p := range ReachOwnerOpenablePorts {
+		if !closed[p] || reachClosedClass[p][0] != "owner" {
+			t.Errorf("ReachOwnerOpenablePorts holds %d, which is not a closed port of the class owner", p)
+		}
+	}
+	if !ReachNeverOpenable(40000, 40000) || !ReachNeverOpenable(6379, 6379) || ReachNeverOpenable(9200) || ReachNeverOpenable(9200, 8443) || ReachNeverOpenable(6379, 8443) {
+		t.Error("the panel's ports are never openable; a port that is not closed is not")
+	}
+	never := "25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334"
+	all := "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334"
+	if got := joinInts(ReachNeverOpenablePorts(8443)); got != never {
+		t.Errorf("never openable: %s", got)
+	}
+	text := ReachRuleset(reachFixture())
+	for _, rule := range []string{
+		"meta l4proto { tcp, udp } th dport != { " + never + " } meta skuid . th dport @owner_allow accept",
+		"meta l4proto { tcp, udp } th dport != { " + all + " } th dport @owner_any accept",
+	} {
+		if !strings.Contains(text, "\t\t"+rule+"\n") {
+			t.Errorf("the chain does not hold: %s", rule)
+		}
+	}
 }
 
 // reachReachableByRecords are the ports internal/panellisten names that a
@@ -220,7 +294,7 @@ func TestReachClosedStatelessFollowsLocalRange(t *testing.T) {
 	in := reachFixture()
 	in.PanelPorts = []int{8443, 40000}
 	in.DatabasePorts = append(in.DatabasePorts, 8443, 40000)
-	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334" {
+	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334" {
 		t.Fatalf("default range: %s", got)
 	}
 	rules, sets := reachRendered(t, ReachRuleset(in))
@@ -588,6 +662,24 @@ var reachClosedRule = regexp.MustCompile(`^meta l4proto (\{ tcp, udp \} th|tcp t
 // not a bare SYN).
 var reachToClientRule = regexp.MustCompile(`^(ct direction reply meta l4proto \{ tcp, udp \} th|ct state \{ invalid, untracked \} tcp flags & \(syn \| ack\) != syn tcp) dport >= ([0-9]+) meta skuid \. (th|tcp) sport @(own_ports|owner_listen) accept$`)
 
+// reachOwnerAnyRule and reachOwnerAllowRule (round 5c, S-A1 and S-A3): the
+// owner's accepts, each leaving out the ports it names (read from the rule):
+// owner_any every closed port, owner_allow every never-openable one.
+var (
+	reachOwnerAnyRule   = regexp.MustCompile(`^meta l4proto \{ tcp, udp \} th dport != \{ ([0-9, ]+) \} th dport @owner_any accept$`)
+	reachOwnerAllowRule = regexp.MustCompile(`^meta l4proto \{ tcp, udp \} th dport != \{ ([0-9, ]+) \} meta skuid \. th dport @owner_allow accept$`)
+)
+
+// reachListHas: the rule's port list ("21, 22, 25") names port.
+func reachListHas(list string, port int) bool {
+	for _, field := range strings.Split(list, ", ") {
+		if n, err := strconv.Atoi(field); err == nil && n == port {
+			return true
+		}
+	}
+	return false
+}
+
 // reachVerdict walks the rendered rules in order: "accept", "drop",
 // "reject" or "policy" (the chain's policy accept). A rule this walker does
 // not know fails the test, so a new rule must be given its meaning here. A
@@ -700,6 +792,18 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			}
 			continue
 		}
+		if m := reachOwnerAnyRule.FindStringSubmatch(rule); m != nil {
+			if th && !reachListHas(m[1], p.dport) && sets.ownerAny[p.dport] {
+				return "accept"
+			}
+			continue
+		}
+		if m := reachOwnerAllowRule.FindStringSubmatch(rule); m != nil {
+			if sk && th && !reachListHas(m[1], p.dport) && sets.ownerAllow[[2]int{p.uid, p.dport}] {
+				return "accept"
+			}
+			continue
+		}
 		if m := reachToClientRule.FindStringSubmatch(rule); m != nil {
 			start, _ := strconv.Atoi(m[2])
 			listen := sets.own
@@ -761,12 +865,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = reply && sk && sets.sites[p.uid], "reject"
 		case `meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept`:
 			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
-		case `meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept`:
-			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
 		case `ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
 			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reset"
-		case `meta l4proto { tcp, udp } th dport @owner_any accept`:
-			match, verdict = th && sets.ownerAny[p.dport], "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept`:
 			match, verdict = th && p.dport == 53 && v4 && inAddrSet(sets.dnsV4, daddr), "accept"
 		case `meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept`:
@@ -809,7 +909,12 @@ const (
 )
 
 func reachModel(t *testing.T) (reachRules, reachSets) {
-	rules, sets := reachRendered(t, ReachRuleset(reachFixture()))
+	return reachModelOf(t, reachFixture())
+}
+
+// reachModelOf renders in and loads reachModel's owner's file into its sets.
+func reachModelOf(t *testing.T, in ReachInput) (reachRules, reachSets) {
+	rules, sets := reachRendered(t, ReachRuleset(in))
 	// The owner's file, as loaded.
 	sets.ownerAllow[[2]int{reachSite, 9200}] = true
 	sets.ownerAllow[[2]int{reachSite, 993}] = true
@@ -817,8 +922,9 @@ func reachModel(t *testing.T) (reachRules, reachSets) {
 	sets.ownerAny[9300] = true
 	sets.ownerAny[110] = true
 	sets.ownerMetadata[reachOther] = true
-	// Round 5b: the owner's exact entry for ONE account opens even a port
-	// CelikPanel keeps closed to websites (Redis, Memcached) to that site.
+	// Round 5b, as round 5c keeps it: the owner's exact entry for ONE account
+	// opens the caches CelikPanel keeps closed to websites (Redis, Memcached)
+	// to that site.
 	sets.ownerAllow[[2]int{reachOther, 6379}] = true
 	sets.ownerAllow[[2]int{reachOther, 11211}] = true
 	return rules, sets
@@ -853,10 +959,135 @@ func reachOwnerAnyFlowCells() []reachFlow {
 	}
 }
 
-// TestReachOwnerAnyNeverOpensClosed (round 5b).
+// reachLowAnswer is what the table makes of a site's packet toward a port
+// that is refused without being in the chain's stateless part (a closed port
+// at or above the local port range's start, a port nobody allowed): refused
+// and recorded by the port it tried, except where conntrack saw the other side
+// begin - then recorded by its source port (guard_seen).
+var reachLowAnswer = [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}
+
+// reachModelLowRange (round 5c, S-A1): the owner lowered the local port range
+// to start at 1024, so no closed port from 1024 up is in the chain's stateless
+// part; owner_any holds the range 6000-6999 (Redis's 6379 inside), the tools'
+// local server 8306 and the mail server's way back in 10025.
+func reachModelLowRange(t *testing.T) (reachRules, reachSets) {
+	in := reachFixture()
+	in.LocalPortStart = 1024
+	rules, sets := reachModelOf(t, in)
+	for port := 6000; port <= 6999; port++ {
+		sets.ownerAny[port] = true
+	}
+	sets.ownerAny[8306], sets.ownerAny[10025] = true, true
+	// Round 5c (S-A3): an exact entry for a never-openable port opens nothing
+	// in this range either.
+	sets.ownerAllow[[2]int{reachOther, 8891}] = true
+	return rules, sets
+}
+
+func reachLowRangeFlowCells() []reachFlow {
+	const lo, pub = "127.0.0.1", "192.0.2.10"
+	return []reachFlow{
+		{name: "lowered range: owner_any's 6000-6999 does not open Redis to a site without the entry", uid: reachSite, proto: "tcp", sport: 50000, dport: 6379, daddr: pub, want: reachLowAnswer},
+		{name: "lowered range: owner_any's 6000-6999 does not open Redis over UDP", uid: reachSite, proto: "udp", sport: 50000, dport: 6379, daddr: lo, want: reachLowAnswer},
+		{name: "lowered range: owner_any's 8306 does not open the tools' local server", uid: reachSite, proto: "tcp", sport: 50000, dport: 8306, daddr: lo, want: reachLowAnswer},
+		{name: "lowered range: owner_any's 10025 does not open the mail server's way back in", uid: reachSite, proto: "tcp", sport: 50000, dport: 10025, daddr: lo, want: reachLowAnswer},
+		{name: "lowered range: an exact entry for OpenDKIM opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 8891, daddr: lo, want: reachLowAnswer},
+		{name: "lowered range: the site with the exact entry still reaches Redis", uid: reachOther, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, want: reachEvery("accept")},
+		{name: "lowered range: a port of owner_any's range that is not closed opens to every site", uid: reachSite, proto: "tcp", sport: 50000, dport: 6400, daddr: lo, want: reachEvery("accept")},
+		// Its program answering a local client whose ephemeral port is 6379
+		// (inside the lowered range and owner_any's range) is judged like any
+		// answer of its program: the same outcome as the matrix's "server on
+		// its own port answers a local client".
+		{name: "lowered range: its program answers a local client on port 6379", uid: reachSite, proto: "tcp", sport: 3001, dport: 6379, daddr: lo, server: true,
+			want: [5]string{"reject seen", "reject seen", "accept", "accept", "accept"}},
+	}
+}
+
+// reachModelPanelInRange (round 5c, S-A1, S-A3): the panel is configured on
+// 40000 (inside the kernel's default local port range, so out of the chain's
+// stateless part) and owner_any holds 30000-50000; the other site has an
+// exact entry for 40000.
+func reachModelPanelInRange(t *testing.T) (reachRules, reachSets) {
+	in := reachFixture()
+	in.PanelPorts = []int{8443, 40000}
+	rules, sets := reachModelOf(t, in)
+	for port := 30000; port <= 50000; port++ {
+		sets.ownerAny[port] = true
+	}
+	sets.ownerAllow[[2]int{reachOther, 40000}] = true
+	return rules, sets
+}
+
+func reachPanelInRangeFlowCells() []reachFlow {
+	const lo, pub = "127.0.0.1", "192.0.2.10"
+	return []reachFlow{
+		{name: "the panel's port 40000 inside owner_any's 30000-50000 stays closed", uid: reachSite, proto: "tcp", sport: 50000, dport: 40000, daddr: lo, want: reachLowAnswer},
+		{name: "the panel's port 40000 at the public address stays closed", uid: reachSite, proto: "tcp", sport: 50000, dport: 40000, daddr: pub, want: reachLowAnswer},
+		{name: "an exact entry for the panel's port 40000 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 40000, daddr: lo, want: reachLowAnswer},
+		{name: "a port of that range that is not closed opens to every site", uid: reachSite, proto: "tcp", sport: 50000, dport: 39000, daddr: lo, want: reachEvery("accept")},
+	}
+}
+
+// TestReachOwnerAnyNeverOpensClosed (round 5b; round 5c, S-A1: in every place
+// of the port range, with the local port range lowered and the panel's port
+// inside it).
 func TestReachOwnerAnyNeverOpensClosed(t *testing.T) {
-	rules, sets := reachModelOwnerAny(t)
-	for _, f := range reachOwnerAnyFlowCells() {
+	for _, c := range []struct {
+		model func(*testing.T) (reachRules, reachSets)
+		cells []reachFlow
+	}{{reachModelOwnerAny, reachOwnerAnyFlowCells()}, {reachModelLowRange, reachLowRangeFlowCells()}, {reachModelPanelInRange, reachPanelInRangeFlowCells()}} {
+		rules, sets := c.model(t)
+		for _, f := range c.cells {
+			for view := range reachViews {
+				if got := reachFlowOutcome(t, rules, sets, f, view); got != f.want[view] {
+					t.Errorf("%s (%s, %s): %s, want %s", f.name, f.proto, reachViews[view].name, got, f.want[view])
+				}
+			}
+		}
+	}
+}
+
+// reachModelExact (round 5c, S-A3) is reachModel with the other site's exact
+// entries for the never-openable ports OpenDKIM 8891, 25, the tools' local
+// server 8306, the panel 1923, the panel's configured port 8443 and the mail
+// server's way back in 10025, and for FTP 21 and SSH 22 (openable, like Redis
+// and Memcached in reachModel). Its own model: in reachModel the entry for 21
+// would change the sign-in cap's FTP cell.
+func reachModelExact(t *testing.T) (reachRules, reachSets) {
+	rules, sets := reachModel(t)
+	for _, port := range []int{8891, 25, 8306, 1923, 8443, 10025, 21, 22} {
+		sets.ownerAllow[[2]int{reachOther, port}] = true
+	}
+	return rules, sets
+}
+
+// reachOwnerAllowFlowCells are judged with reachModelExact: the owner's exact
+// entry opens exactly the four ports of ReachOwnerOpenablePorts and any port
+// that is not closed, and nothing else on the closed list.
+func reachOwnerAllowFlowCells() []reachFlow {
+	const lo, lo6, pub = "127.0.0.1", "::1", "192.0.2.10"
+	return []reachFlow{
+		{name: "an exact entry for OpenDKIM 8891 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 8891, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry for OpenDKIM 8891 opens nothing over UDP", uid: reachOther, proto: "udp", sport: 50000, dport: 8891, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry for 25 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 25, daddr: pub, want: reachEvery("reject seen")},
+		{name: "an exact entry for the tools' local server 8306 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 8306, daddr: lo6, want: reachEvery("reject seen")},
+		{name: "an exact entry for the panel 1923 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 1923, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry for the panel's configured port opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 8443, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry for the mail server's way back in 10025 opens nothing", uid: reachOther, proto: "tcp", sport: 50000, dport: 10025, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry for OpenDKIM opens nothing from the site's own port either", uid: reachOther, proto: "tcp", sport: 21000, dport: 8891, daddr: lo, want: reachEvery("reject seen")},
+		{name: "an exact entry opens FTP 21", uid: reachOther, proto: "tcp", sport: 50000, dport: 21, daddr: lo, want: reachEvery("accept")},
+		{name: "an exact entry opens SSH 22", uid: reachOther, proto: "tcp", sport: 50000, dport: 22, daddr: pub, want: reachEvery("accept")},
+		{name: "an exact entry opens Redis 6379", uid: reachOther, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, want: reachEvery("accept")},
+		{name: "an exact entry opens Memcached 11211 over UDP", uid: reachOther, proto: "udp", sport: 50000, dport: 11211, daddr: lo, want: reachEvery("accept")},
+		{name: "an exact entry for a port that is not closed (9200) opens it as before", uid: reachSite, proto: "tcp", sport: 50000, dport: 9200, daddr: lo, want: reachEvery("accept")},
+		{name: "the other site without an entry for 21 is refused there", uid: reachSite, proto: "tcp", sport: 50000, dport: 21, daddr: lo, want: reachEvery("reject seen")},
+	}
+}
+
+// TestReachOwnerAllowOpensOnlyFour (round 5c, S-A3).
+func TestReachOwnerAllowOpensOnlyFour(t *testing.T) {
+	rules, sets := reachModelExact(t)
+	for _, f := range reachOwnerAllowFlowCells() {
 		for view := range reachViews {
 			if got := reachFlowOutcome(t, rules, sets, f, view); got != f.want[view] {
 				t.Errorf("%s (%s, %s): %s, want %s", f.name, f.proto, reachViews[view].name, got, f.want[view])
@@ -1230,6 +1461,15 @@ func TestReachEveryRuleIsPinned(t *testing.T) {
 		for _, f := range reachOwnerAnyFlowCells() {
 			for view := range reachViews {
 				_, sets := reachModelOwnerAny(t)
+				if reachFlowOutcome(t, rules, sets, f, view) != f.want[view] {
+					n++
+				}
+			}
+		}
+		// Round 5c (S-A3).
+		for _, f := range reachOwnerAllowFlowCells() {
+			for view := range reachViews {
+				_, sets := reachModelExact(t)
 				if reachFlowOutcome(t, rules, sets, f, view) != f.want[view] {
 					n++
 				}

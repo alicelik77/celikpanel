@@ -26,7 +26,9 @@ import (
 //     the resolvers /etc/resolv.conf names; UDP only where the product's
 //     DNS engine listens there), the web server, the
 //     database engines' ports, the mail sign-in ports, its own
-//     recorded ports and what the server's owner allows. Everything else
+//     recorded ports and what the server's owner allows (of the ports
+//     closed to websites, only Redis, Memcached, FTP and SSH, each to one
+//     site by an exact entry: round 5c). Everything else
 //     there is refused; other servers are not touched by this table, except
 //     the cloud provider's metadata address (refused) and broadcast and
 //     multicast destinations (refused unless the port is the account's own or
@@ -113,8 +115,9 @@ const (
 	ReachDNSUDPv4Set = "dns_udp_v4"
 	ReachDNSUDPv6Set = "dns_udp_v6"
 	// The server owner's sets: declared by the base file, filled only by the
-	// owner's file. owner_allow: an account may REACH a port here, even a
-	// closed one (round 5b); owner_listen: an account may LISTEN on a port
+	// owner's file. owner_allow: an account may REACH a port here; of the
+	// closed ports only ReachOwnerOpenablePorts (round 5b; round 5c, S-A3);
+	// owner_listen: an account may LISTEN on a port
 	// (the guard lets its handshakes through; review A-S3); owner_any: every
 	// site may reach a port here, never a closed one; owner_metadata: an
 	// account may reach the cloud provider's metadata address.
@@ -201,6 +204,8 @@ var ReachClosedPorts = []int{
 	8306,  // the database tools' local server
 	8891,  // the mail signing service (OpenDKIM)
 	8953,  // the DNS resolver's control channel (fifth fix round, M-9)
+	10024, // the content filter's hand-over inside the mail system (round 5c, M-e)
+	10025, // the mail server's way back in after the content filter: no sign-in (round 5c, M-e)
 	10040, // the outgoing mail limits (postfwd)
 	11211, // Memcached (no password)
 	11332, // the spam filter (Rspamd)
@@ -217,6 +222,60 @@ func ReachClosed(port int, panelPorts ...int) bool {
 		}
 	}
 	return false
+}
+
+// ReachOwnerOpenablePorts (round 5c, S-A3) are the ONLY ports of
+// ReachClosedPorts that the server owner's exact entry (owner_allow: one
+// account, one port) opens to that one site: the caches Redis 6379 and
+// Memcached 11211 (every site let in can read and change what the others
+// keep there), FTP 21 and SSH 22 (they ask for a sign-in of their own). Every
+// other closed port - and the panel's configured ports - is opened to a site
+// by nothing in the owner's file: services there trust a caller on this
+// server (the mail signing service signs for every hosted domain, the panel
+// counts loopback as an administrator's address, the mail server takes mail
+// handed over without a sign-in). owner_any opens no closed port at all.
+// TestReachOwnerOpenableClasses classes every closed port: a new one fails it
+// until someone decides.
+var ReachOwnerOpenablePorts = []int{21, 22, 6379, 11211}
+
+// ReachNeverOpenable (round 5c, S-A3): port is closed to websites
+// (ReachClosed with the panel's configured ports) and nothing in the owner's
+// file opens it to a site: a panel port always, a fixed closed port unless it
+// is one of ReachOwnerOpenablePorts. A port that is not closed is not.
+func ReachNeverOpenable(port int, panelPorts ...int) bool {
+	for _, p := range panelPorts {
+		if p == port {
+			return true
+		}
+	}
+	if !ReachClosed(port) {
+		return false
+	}
+	for _, p := range ReachOwnerOpenablePorts {
+		if p == port {
+			return false
+		}
+	}
+	return true
+}
+
+// ReachNeverOpenablePorts are the ports of ReachNeverOpenable, sorted: what
+// the chain's owner_allow accept leaves out (S-A3).
+func ReachNeverOpenablePorts(panelPorts ...int) []int {
+	out := []int{}
+	for _, p := range ReachAllClosedPorts(panelPorts...) {
+		if ReachNeverOpenable(p, panelPorts...) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ReachAllClosedPorts are ReachClosedPorts and the panel's configured ports,
+// sorted, in every place of the range: what the chain's owner_any accept
+// leaves out (round 5c, S-A1).
+func ReachAllClosedPorts(panelPorts ...int) []int {
+	return sortedPorts(append(append([]int{}, ReachClosedPorts...), panelPorts...))
 }
 
 // ReachOwnPortWritten: port may be written into own_ports for a site (fifth
@@ -513,8 +572,9 @@ func ReachHighestFixedClosed() int {
 // packets can be "reply"). In this order:
 //  0. the site's own ports as destination (fifth fix round, S-4; own_ports
 //     never holds a closed port but the kept 1924, S-3), then the owner's
-//     exact entries (owner_allow: one account, one port; round 5b), so the
-//     server's owner can open even a closed port to ONE site;
+//     exact entries (owner_allow: one account, one port; round 5b) toward
+//     any port but a never-openable one (round 5c, S-A3: of the closed list
+//     the owner can open only Redis, Memcached, FTP and SSH to ONE site);
 //  1. the closed list, whatever the state or direction (closed: the ports of
 //     ReachClosedStateless; no healthy packet of a site goes to one of them:
 //     clients use ephemeral source ports, every one below that range);
@@ -537,8 +597,18 @@ func ReachHighestFixedClosed() int {
 // every state, even when conntrack picked it up from the other side's packet.
 // A local client that binds a port below the start and talks to a site's
 // program is refused.
-func ReachOutputRules(closed []int, localStart int) []string {
+//
+// Round 5c: the owner_any accept (3) leaves out EVERY closed port, the fixed
+// list and the panel's ports, wherever they lie in the port range (S-A1: a
+// closed port at or above the local range's start is not in the stateless
+// part 1, so a range in owner_any reached it before); the owner_allow accept
+// (0) leaves out every never-openable closed port (S-A3).
+func ReachOutputRules(in ReachInput) []string {
+	in = in.Normalized()
+	closed, localStart := ReachClosedStateless(in), in.LocalStart()
 	toClient := ` dport >= ` + strconv.Itoa(localStart)
+	notClosed := ` th dport != { ` + joinInts(ReachAllClosedPorts(in.PanelPorts...)) + ` }`
+	notNever := ` th dport != { ` + joinInts(ReachNeverOpenablePorts(in.PanelPorts...)) + ` }`
 	// Fifth fix round (M-2): a TCP refusal answers with a reset, as the
 	// sign-in cap does - a refused connect still reads "refused", and an
 	// established flow (one opened while the table was gone) ends at once
@@ -595,11 +665,12 @@ func ReachOutputRules(closed []int, localStart int) []string {
 	// must reach its own program.
 	rules = append(rules, `meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnSet+` accept`)
 	// Then the owner's exact entries (round 5b), whatever the state or
-	// direction: an owner_allow entry names ONE account and ONE port, so the
-	// server's owner can open even a closed port (Redis, Memcached) to that
-	// one site. owner_any (ports or ranges for every site) stays after the
-	// closed list: a range never opens a closed port.
-	rules = append(rules, `meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnerAllowSet+` accept`)
+	// direction: an owner_allow entry names ONE account and ONE port. Of the
+	// closed list it opens only ReachOwnerOpenablePorts (Redis, Memcached,
+	// FTP, SSH) to that one site; never a port of ReachNeverOpenable, the
+	// panel's ports included (round 5c, S-A3). owner_any (ports or ranges for
+	// every site) stays after the closed list and opens no closed port (S-A1).
+	rules = append(rules, `meta l4proto { tcp, udp }`+notNever+` meta skuid . th dport @`+ReachOwnerAllowSet+` accept`)
 	// 1. The closed list, whatever the state or direction (fourth fix round,
 	// N1/N2): recorded (a rule of its own: a full set never keeps the
 	// refusal from happening), then refused.
@@ -616,9 +687,10 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		// before the closed list): the sign-in cap (NEW connections only;
 		// before owner_any, so an owner's range does not switch it off by
 		// accident; owner_allow for one account, accepted earlier, does),
-		// owner_any, this server's services.
+		// owner_any - never toward a closed port, wherever it lies in the
+		// port range (round 5c, S-A1) -, this server's services.
 		`ct state new meta l4proto tcp tcp dport { `+joinInts(ReachSignInPorts)+` } add @`+ReachMailSet+` { meta skuid ct count over `+strconv.Itoa(ReachSignInLimit)+` } counter name "`+ReachMailCounter+`" reject with tcp reset`,
-		`meta l4proto { tcp, udp } th dport @`+ReachOwnerAnySet+` accept`,
+		`meta l4proto { tcp, udp }`+notClosed+` th dport @`+ReachOwnerAnySet+` accept`,
 		`meta l4proto tcp tcp dport @`+ReachServerTCPSet+` accept`,
 		// 4. The site's program is the SERVER of the flow (its packets go in
 		// the reply direction): they pass from its own port or one the owner
@@ -792,7 +864,7 @@ flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 	b.WriteString(`table ` + t + ` {
 	chain output {
 `)
-	for _, rule := range ReachOutputRules(ReachClosedStateless(in), in.LocalStart()) {
+	for _, rule := range ReachOutputRules(in) {
 		b.WriteString("\t\t" + rule + "\n")
 	}
 	b.WriteString("\t}\n\tchain " + ReachGuardChain + " {\n")

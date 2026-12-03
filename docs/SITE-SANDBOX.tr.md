@@ -1805,8 +1805,7 @@ Bir site hesabı bu sunucunun kendi adreslerinde (127.0.0.1, ::1 ve sunucunun ge
 Bu sunucunun kendi adreslerindeki geri kalan her şey hemen reddedilir (bir TCP bağlantısı
 sıfırlanır, bir UDP gönderimi başarısız olur; hiçbir şey beklemez). Başka sitelerin programları
 bunlar arasındadır; bu sunucunun varsayılan olarak reddettiği hizmetler (posta süzgeçlerinin
-oturum açması 4190, posta süzgecinin devir portları 10024 ve 10025, ikinci bir DNS sunucusunun
-1953 ve 8053 portları, VPN tüneli 51820) ve şu **sabit liste de bilerek her siteye kapalıdır**.
+oturum açması 4190, ikinci bir DNS sunucusunun 1953 ve 8053 portları, VPN tüneli 51820) ve şu **sabit liste de bilerek her siteye kapalıdır**.
 Kaynakta tek bir listedir (`internal/sitesandbox/reach.go` içindeki `ReachClosedPorts`); kurallar,
 bu tablo ve panelin satırları onu paylaşır:
 
@@ -1824,6 +1823,7 @@ bu tablo ve panelin satırları onu paylaşır:
 | 8306 | veritabanı araçlarının yerel sunucusu |
 | 8891 | posta imzalama hizmeti (OpenDKIM) |
 | 8953 | DNS çözümleyicisinin denetim kanalı |
+| 10024, 10025 | posta sisteminin içerik süzgeci: devir portu ve süzgeçten sonra posta sunucusuna geri dönüş yolu (oturum açmadan) |
 | 10040 | giden posta sınırları (postfwd) |
 | 11211 | Memcached (parola yok) |
 | 11332, 11333, 11334 | istenmeyen posta süzgeci (Rspamd; 11334 konsolu) |
