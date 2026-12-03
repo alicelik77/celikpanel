@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,7 +144,7 @@ func (p *Panel) readPGPeerCollisions(ctx context.Context) (*pgPeerAuditResult, e
 	if err != nil {
 		return nil, err
 	}
-	read, err := claimDatabaseRoles(p, ctx, names)
+	read, err := p.askPGRoleNamesInParts(ctx, names)
 	if err != nil || read.Error != "" {
 		result.unread = true
 		return result, nil
@@ -172,6 +173,49 @@ func (p *Panel) readPGPeerCollisions(ctx context.Context) (*pgPeerAuditResult, e
 	}
 	sort.Slice(result.findings, func(i, j int) bool { return result.findings[i].DomainID < result.findings[j].DomainID })
 	return result, nil
+}
+
+var (
+	// pgPeerAskableName is the shape of a name the Agent answers for.
+	pgPeerAskableName = regexp.MustCompile(transport.PostgreSQLRoleNameAsked)
+	// pgPeerAskPart is the most names one request asks: the Agent's limit
+	// (a variable so a test can use small parts).
+	pgPeerAskPart = transport.PostgreSQLRoleNamesAskedMax
+)
+
+// askPGRoleNamesInParts asks the Agent in parts of at most the most names
+// one request may ask (review M5: a server with more sites than that would
+// otherwise never be checked) and puts the answers together: a part that
+// could not be asked, or that was refused, makes the whole read refused.
+//
+// A name the Agent does not answer for is left out first (review M5: one
+// such name would refuse the whole read, every hour). The database keeps
+// domain names to a-z, 0-9, "." and "-" (migration 018), so this is a guard,
+// not a case met today. Such a name cannot be a role CelikPanel made (its
+// database user names are letters, digits and underscores); adding a site
+// still refuses a name it cannot check.
+func (p *Panel) askPGRoleNamesInParts(ctx context.Context, asked []string) (transport.PostgreSQLRoleNamesResponse, error) {
+	names := make([]string, 0, len(asked))
+	for _, name := range asked {
+		if pgPeerAskableName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	var all transport.PostgreSQLRoleNamesResponse
+	for start := 0; start < len(names); start += pgPeerAskPart {
+		end := min(start+pgPeerAskPart, len(names))
+		part, err := claimDatabaseRoles(p, ctx, names[start:end])
+		if err != nil {
+			return transport.PostgreSQLRoleNamesResponse{}, err
+		}
+		if part.Error != "" {
+			return transport.PostgreSQLRoleNamesResponse{Error: part.Error}, nil
+		}
+		all.Installed = all.Installed || part.Installed
+		all.Found = append(all.Found, part.Found...)
+		all.Unread = append(all.Unread, part.Unread...)
+	}
+	return all, nil
 }
 
 // runPGPeerAudit reads once and keeps the result; it says whether every

@@ -14,6 +14,15 @@ package transport
 //
 // Sistem hesabı adında PostgreSQL rolleri: salt okunur sorgu.
 
+// PostgreSQLRoleNamesAskedMax is the most names one request may ask; the
+// Panel asks in parts of at most this many (review M5).
+const PostgreSQLRoleNamesAskedMax = 20000
+
+// PostgreSQLRoleNameAsked is the shape of a name the Agent answers for:
+// letters, digits and underscores, at most 63 characters (the longest role
+// name). A request with another name is refused as a whole (Error).
+const PostgreSQLRoleNameAsked = `^[A-Za-z0-9_]{1,63}$`
+
 // PostgreSQLRoleNamesRequest names the system account names to look for.
 type PostgreSQLRoleNamesRequest struct {
 	Names []string `json:"names"`

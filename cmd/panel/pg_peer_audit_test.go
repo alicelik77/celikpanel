@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,8 +166,120 @@ func TestPGPeerAuditListsAPlantedCollisionAndNothingElse(t *testing.T) {
 	}
 }
 
+// Review M5: the Agent refuses a whole request with a name it does not
+// answer for, or with more names than it takes. The audit leaves such names
+// out and asks in parts, so a server with more sites than one request takes
+// is still checked (small parts here: the database's own rules make planting
+// 20,000 sites take minutes), and one odd name does not refuse the read;
+// adding a site with such a name is still refused as "could not be checked".
+func TestPGPeerAuditAsksInPartsAndLeavesOutNamesItCannotAsk(t *testing.T) {
+	if pgPeerAskPart != transport.PostgreSQLRoleNamesAskedMax || transport.PostgreSQLRoleNamesAskedMax != 20000 {
+		t.Fatalf("the panel's part is %d, the Agent's limit %d", pgPeerAskPart, transport.PostgreSQLRoleNamesAskedMax)
+	}
+	p, _ := nameRuleFixture(t)
+	ctx := context.Background()
+	savedPart := pgPeerAskPart
+	pgPeerAskPart = 3
+	t.Cleanup(func() {
+		pgPeerAskPart = savedPart
+		pgPeerAudits.Lock()
+		delete(pgPeerAudits.last, p)
+		pgPeerAudits.Unlock()
+	})
+	askable := regexp.MustCompile(transport.PostgreSQLRoleNameAsked)
+	var parts [][]string
+	withDatabaseRoles(t, func(names []string) (transport.PostgreSQLRoleNamesResponse, error) {
+		// The Agent's own rule (cmd/agent/pg_role_names.go), with the
+		// test's part as its limit.
+		if len(names) > 3 {
+			return transport.PostgreSQLRoleNamesResponse{Error: "too many names"}, nil
+		}
+		for _, name := range names {
+			if !askable.MatchString(name) {
+				return transport.PostgreSQLRoleNamesResponse{Error: "a name CelikPanel never makes"}, nil
+			}
+		}
+		parts = append(parts, names)
+		resp := transport.PostgreSQLRoleNamesResponse{Installed: true}
+		for _, name := range names {
+			if name == "bulk_1_test" || name == "bulk_6_test" {
+				resp.Found = append(resp.Found, transport.PostgreSQLRoleNameFound{Name: name, Cluster: "PostgreSQL 16/main", Port: 5432, Login: true})
+			}
+		}
+		return resp, nil
+	})
+	db := p.db.GetDB()
+	for i := 0; i < 7; i++ {
+		id := 500 + i
+		if _, err := db.Exec(`INSERT INTO domains(id,subscription_id,name) VALUES (?,3,?)`, id, "bulk-"+strconv.Itoa(i)+".test"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO sites(domain_id,document_root,project_type) VALUES (?,'/srv/bulk','static')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := pgPeerServer(t, p, "postgresql", "localhost", 5432)
+	pgPeerUser(t, p, server, 2, "bulk_1_test")
+	if !p.runPGPeerAudit(ctx) {
+		t.Fatal("the audit stayed not checked")
+	}
+	if len(parts) != 3 || len(parts[0]) != 3 || len(parts[1]) != 3 || len(parts[2]) != 1 {
+		t.Fatalf("parts asked: %v", parts)
+	}
+	problems, unknown := p.pgPeerProblems(false)
+	if unknown != nil || len(problems) != 2 {
+		t.Fatalf("problems: %+v %+v", problems, unknown)
+	}
+	kinds := map[string]string{}
+	for _, line := range problems {
+		kinds[line.Name] = line.Reason
+	}
+	if kinds["bulk_1_test"] != pgPeerOtherCustomer || kinds["bulk_6_test"] != pgPeerUnrecorded {
+		t.Fatalf("found in the first and the last part: %v", kinds)
+	}
+	// A name the Agent does not answer for is left out, not sent: the read
+	// of the others is made (the database refuses such a domain, so it is
+	// given here directly).
+	parts = nil
+	read, err := p.askPGRoleNamesInParts(ctx, []string{"bulk_1_test", "çiçek_test", "bad-name", ""})
+	if err != nil || read.Error != "" || len(read.Found) != 1 || len(parts) != 1 || len(parts[0]) != 1 || parts[0][0] != "bulk_1_test" {
+		t.Fatalf("odd names: %+v %v, asked %v", read, err, parts)
+	}
+	// A part refused, or not answered, makes the whole read not checked.
+	saved := claimDatabaseRoles
+	calls := 0
+	withDatabaseRoles(t, func(names []string) (transport.PostgreSQLRoleNamesResponse, error) {
+		if calls++; calls == 2 {
+			return transport.PostgreSQLRoleNamesResponse{}, errors.New("no answer")
+		}
+		return transport.PostgreSQLRoleNamesResponse{Installed: true}, nil
+	})
+	if p.runPGPeerAudit(ctx) {
+		t.Fatal("a part without an answer was reported complete")
+	}
+	if _, unknown := p.pgPeerProblems(false); unknown == nil || unknown.Reason != "unreadable" {
+		t.Fatalf("unread part: %+v", unknown)
+	}
+	withDatabaseRoles(t, func(names []string) (transport.PostgreSQLRoleNamesResponse, error) {
+		return transport.PostgreSQLRoleNamesResponse{Installed: true, Unread: []transport.PostgreSQLRoleNamesUnread{{Cluster: "PostgreSQL 15/old", Reason: "stopped"}}}, nil
+	})
+	if p.runPGPeerAudit(ctx) {
+		t.Fatal("a cluster not read was reported complete")
+	}
+	claimDatabaseRoles = saved
+	// A site whose account cannot be asked is still refused when added.
+	refusal, err := p.siteAccountDatabaseRoleClaim(ctx, "odd.test", "çiçek_test")
+	if err != nil || refusal == nil || refusal.Reason != hostnameClaimDatabaseRolesUnread {
+		t.Fatalf("the single-name claim: %+v %v", refusal, err)
+	}
+}
+
 // This slice reads roles and refuses names; it never changes or removes a
-// role and never touches PostgreSQL's access file.
+// role and never touches PostgreSQL's access file. This is a search of the
+// words; the guarantee itself is pinned by the Agent's
+// TestPGRoleNamesRunsOnlyItsOneConstantStatement (review M4): the Agent sends
+// one constant SELECT with no name put into it, and opens the role file
+// read-only.
 func TestPGPeerNamesSliceNeverChangesARole(t *testing.T) {
 	for _, path := range []string{"pg_peer_names.go", "pg_peer_audit.go", "../agent/pg_role_names.go"} {
 		source, err := os.ReadFile(path)

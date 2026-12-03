@@ -53,10 +53,10 @@ const pgRoleNamesStatement = "SELECT 'role=' || rolname || chr(31) || rolcanlogi
 // pgRoleAskedName: the names asked are system account names CelikPanel makes
 // or reads (letters, digits, underscores; at most 63 characters, the longest
 // role name).
-var pgRoleAskedName = regexp.MustCompile(`^[A-Za-z0-9_]{1,63}$`)
+var pgRoleAskedName = regexp.MustCompile(transport.PostgreSQLRoleNameAsked)
 
 const (
-	pgRoleNamesAskedCap = 20000
+	pgRoleNamesAskedCap = transport.PostgreSQLRoleNamesAskedMax
 	// pgAuthidReadCap bounds the read of a stopped cluster's role file.
 	pgAuthidReadCap = 16 << 20
 	// pgRoleNamesBudget bounds one whole read (the Panel waits 60 seconds).
