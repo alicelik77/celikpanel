@@ -55,9 +55,10 @@ var perSiteFormNames = map[string]bool{
 	"emergencyLockedStateOf": true, "perSitePHPServiceFiles": true, "perSitePoolListensOnItsOwnSocket": true,
 	// R3a part 5: the seam of a version's units and the list of all of them.
 	"perSitePHPVersionUnits": true, "perSitePHPServiceUnits": true,
-	// R3a second fix round (N-B1): where the master listens, its runtime
-	// folder, and the read of an earlier build's configuration.
-	"PerSitePHPListenPath": true, "PerSitePHPRuntimeDirectory": true, "PerSitePHPConfigListensEarlier": true,
+	// R3a second fix round (N-B1): where the master listens, and the read of
+	// an earlier build's configuration; alpha.157 seventh fix round: the
+	// site's socket folder (the unit's ReadWritePaths=, no runtime folder).
+	"PerSitePHPListenPath": true, "PerSitePHPSocketFolder": true, "PerSitePHPConfigListensEarlier": true,
 }
 
 // placeReaders read where a site's PHP runs: the shared form's writers use
@@ -154,7 +155,7 @@ var perSiteReferences = map[string]string{
 	"internal/services/site_php_service.go:perSitePHPConfigBody": "renders the configuration's text (no write)",
 	"internal/services/site_php_service.go:perSitePHPConfigFile": "the configuration as a managed file (no write; the writer applies it)",
 	// R3a part 2: the Agent's writer and removal (intendedWriters) and their helpers.
-	"cmd/agent/site_php_service.go:<package>":                     "the seam of the services' runtime folders",
+	"cmd/agent/site_php_service.go:<package>":                     "the seam of the services' socket folders",
 	"cmd/agent/site_php_service.go:perSitePHPUnitFile":            "the unit's file of a site number (path only)",
 	"cmd/agent/site_php_service.go:perSitePHPAnswers":             "pings the site's own socket (read)",
 	"cmd/agent/site_php_service.go:writePerSitePHPServiceKeeping": "the writer (intendedWriters); writePerSitePHPService calls it and names no form itself",

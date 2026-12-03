@@ -193,15 +193,23 @@ func PHPSocketUnpublishArgs(siteID int) []string {
 }
 
 // PHPListenFolder is the folder, under a site's root-owned socket folder,
-// that systemd makes for the site's own PHP service and gives its account
-// (N-B1): the master binds its socket there; root publishes it one level up.
+// that the unit's root prepare step makes before each start and gives the
+// site's account (N-B1; alpha.157 seventh fix round): the master binds its
+// socket there; root publishes it one level up.
 const PHPListenFolder = "fpm"
 
-// PHPRuntimeDirectory is a site's own PHP service's RuntimeDirectory=
-// (relative to /run): celikphp/<id>/fpm. systemd gives the account only this
-// innermost folder; the ones above it are root's.
-func PHPRuntimeDirectory(siteID int) string {
-	return "celikphp/" + strconv.Itoa(siteID) + "/" + PHPListenFolder
+// phpSocketRunFolder is the folder under /run of the sites' own PHP
+// services' socket folders (services.PerSitePHPSocketRoot).
+const phpSocketRunFolder = "celikphp"
+
+// PHPSocketFolder is a site's own PHP service's socket folder,
+// /run/celikphp/<id> (services.PerSitePHPSocketFolder). alpha.157 seventh fix
+// round: the unit asks systemd for no runtime folder (RuntimeDirectory= made
+// the account's folder a mount of its own, across which the lock's hard link
+// failed); it names this whole folder writable, ReadWritePaths=-<it>, one
+// mount, and its root steps make, lock and clear what is in it.
+func PHPSocketFolder(siteID int) string {
+	return "/run/" + phpSocketRunFolder + "/" + strconv.Itoa(siteID)
 }
 
 // HelperCommand is the command text systemd shows for a call of HelperPath

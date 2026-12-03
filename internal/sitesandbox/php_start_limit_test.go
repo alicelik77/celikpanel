@@ -64,6 +64,11 @@ func TestASitesOwnPHPServiceHasItsOwnStartLimitAndTheOtherKindsKeepTheirs(t *tes
 		if want.Contains {
 			value = strings.Join(append([]string{want.Value}, want.Also...), " ; ")
 		}
+		if len(want.Either) > 0 {
+			// alpha.157 seventh fix round: ReadWritePaths= in one of its
+			// accepted printed forms.
+			value = want.Either[0]
+		}
 		show += name + "=" + value + "\n"
 	}
 	show += "ControlGroup=" + AllowedControlGroups(12, php.Unit)[0] + "\n"

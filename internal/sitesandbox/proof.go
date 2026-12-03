@@ -49,6 +49,10 @@ type Expectation struct {
 	// Also are further texts the value must include (with Contains; R3a
 	// second fix round: a property two of the unit's lines fill).
 	Also []string
+	// Either, when set, are the values the property may show, exactly one of
+	// them (alpha.157 seventh fix round: how systemctl show prints a path
+	// with the "-" prefix is for the lab to confirm on systemd 255 and 257).
+	Either []string
 }
 
 // ShowProperties are the properties Prove reads (systemctl show -p ...).
@@ -60,7 +64,7 @@ func ShowProperties() []string {
 		"PrivateIPC", "PrivatePIDs", "RestrictSUIDSGID", "RestrictRealtime", "LockPersonality",
 		"RemoveIPC", "MemoryDenyWriteExecute", "CapabilityBoundingSet", "AmbientCapabilities",
 		"UMask", "MemoryMax", "MemorySwapMax", "TasksMax", "IPAddressDeny", "SocketBindDeny",
-		"ExecStartPre", "ExecStartPost", "ExecStopPost", "RuntimeDirectory", "LogRateLimitBurst",
+		"ExecStartPre", "ExecStartPost", "ExecStopPost", "ReadWritePaths", "LogRateLimitBurst",
 		"BindPaths", "BindReadOnlyPaths", "EnvironmentFiles", "Requires", "After",
 		// R3a third fix round (S1): a site's own PHP service's start limit.
 		"StartLimitIntervalUSec", "StartLimitBurst",
@@ -135,10 +139,21 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	if p.Kind == KindPHP {
 		// R3a fix round (A-B1): the step that gives the socket folder to root
 		// once the service's own master listens in it. Second fix round
-		// (N-B1): the account's runtime folder below root's, and the step that
-		// takes the published socket away at every stop.
+		// (N-B1): the step that takes the published socket away at every
+		// stop. alpha.157 seventh fix round: no runtime folder; the site's
+		// socket folder is the one writable path (with "-", in either printed
+		// form, nothing else), and the root step that makes the folders runs
+		// before the start.
 		e["ExecStartPost"] = Expectation{Value: "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketLockArgs(p.SiteID), " "), Contains: true}
-		e["RuntimeDirectory"] = Expectation{Value: PHPRuntimeDirectory(p.SiteID)}
+		folder := PHPSocketFolder(p.SiteID)
+		e["ReadWritePaths"] = Expectation{Either: []string{"-" + folder, folder}}
+		prepare := "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketPrepareArgs(p.SiteID), " ")
+		if pre, ok := e["ExecStartPre"]; ok {
+			pre.Also = append(pre.Also, prepare)
+			e["ExecStartPre"] = pre
+		} else {
+			e["ExecStartPre"] = Expectation{Value: prepare, Contains: true}
+		}
 		unpublish := "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketUnpublishArgs(p.SiteID), " ")
 		if stop, ok := e["ExecStopPost"]; ok {
 			stop.Also = append(stop.Also, unpublish)
@@ -253,6 +268,16 @@ func Prove(in ProofInput) ProofResult {
 		got, ok := props[name]
 		if !ok {
 			return refuse(ProofProperty, "%s: systemd did not show %s", in.Unit, name)
+		}
+		if len(want.Either) > 0 {
+			matched := false
+			for _, value := range want.Either {
+				matched = matched || got == value
+			}
+			if !matched {
+				return refuse(ProofProperty, "%s: %s is %q, expected one of %q", in.Unit, name, got, want.Either)
+			}
+			continue
 		}
 		if want.Contains {
 			for _, part := range append([]string{want.Value}, want.Also...) {

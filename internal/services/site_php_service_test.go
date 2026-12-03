@@ -62,9 +62,9 @@ After=celikpanel-sitebind@celikphp-12.service
 Type=notify
 User=shop_example_com
 Group=shop_example_com
-RuntimeDirectory=celikphp/12/fpm
-RuntimeDirectoryMode=0711
+ReadWritePaths=-/run/celikphp/12
 ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-add --unit=celikphp-12.service
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-prepare --site=12
 ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf
 ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12
 ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service
@@ -161,21 +161,31 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	if strings.Contains(text, "/sandbox-helper ") || strings.Contains(text, "celikpanel-sandbox@") {
 		t.Errorf("the unit calls a helper copy or bind template an earlier release manages")
 	}
-	// R3a second fix round (N-B1): the account's runtime folder is the
-	// innermost fpm (systemd makes celikphp/12 above it root's); the step
-	// that publishes comes right after ExecStart, the one that takes the
-	// published name away after the egress line (whose failure is ignored,
-	// so both always run), and nothing else stops or starts in between.
+	// R3a second fix round (N-B1): the step that publishes comes right after
+	// ExecStart, the one that takes the published name away after the egress
+	// line (whose failure is ignored, so both always run), and nothing else
+	// stops or starts in between. alpha.157 seventh fix round (two lab
+	// findings, 4 Dec 2026): NO RuntimeDirectory= (systemd bound the
+	// account's folder as a mount of its own, across which the lock's hard
+	// link failed with "invalid cross-device link", and a reload gave the
+	// folder back to the account); the site's folder is the one writable path
+	// WITH the "-" (without it the start fails with 226/NAMESPACE: the
+	// namespace is built before the prepare step has made the folder); the
+	// prepare step comes right before ExecStart.
 	for _, want := range []string{
-		"\nRuntimeDirectory=celikphp/12/fpm\nRuntimeDirectoryMode=0711\n",
+		"\nGroup=shop_example_com\nReadWritePaths=-/run/celikphp/12\nExecStartPre=",
+		"\nExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-prepare --site=12\nExecStart=/usr/sbin/php-fpm8.4 ",
 		"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service\nExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=12\nExecReload=",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if strings.Count(text, "RuntimeDirectory=") != 1 || strings.Count(text, "php-socket-unpublish") != 1 {
-		t.Errorf("one runtime folder and one unpublish line, got:\n%s", text)
+	if strings.Contains(text, "RuntimeDirectory") {
+		t.Errorf("the unit asks systemd for a runtime folder:\n%s", text)
+	}
+	if strings.Count(text, "ReadWritePaths=") != 1 || strings.Count(text, "php-socket-prepare") != 1 || strings.Count(text, "php-socket-unpublish") != 1 {
+		t.Errorf("one writable path, one prepare and one unpublish line, got:\n%s", text)
 	}
 }
 
@@ -190,8 +200,11 @@ func TestThePoolListensInTheAccountsFolderAndTheWebServersPathIsUnchanged(t *tes
 	if got := PerSitePHPSocketPath(12); got != "/run/celikphp/12/php.sock" {
 		t.Fatalf("the web server's path moved: %q", got)
 	}
-	if got := PerSitePHPRuntimeDirectory(12); "/run/"+got+"/php.sock" != PerSitePHPListenPath(12) || got != "celikphp/12/fpm" {
-		t.Fatalf("runtime directory %q does not hold the listen path", got)
+	// alpha.157 seventh fix round: the unit's one writable path, the site's
+	// socket folder, holds both names; sitesandbox's proof names the same.
+	if got := PerSitePHPSocketFolder(12); got+"/"+sitesandbox.PHPListenFolder+"/php.sock" != PerSitePHPListenPath(12) ||
+		got+"/php.sock" != PerSitePHPSocketPath(12) || got != sitesandbox.PHPSocketFolder(12) {
+		t.Fatalf("the socket folder %q does not hold the listen path and the published path", got)
 	}
 	if id, ok := PerSitePHPSocketSiteID(PerSitePHPSocketPath(12)); !ok || id != 12 {
 		t.Fatal("the published path is not the per-site socket the readers know")

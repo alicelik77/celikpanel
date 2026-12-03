@@ -25,7 +25,7 @@ import (
 // (sitePoolChoose gives both forms the same values, own settings and uploads
 // line): no user or group (the master is not root), the site's own socket
 // with an ACL for the web server's account instead of an owner (N-B1: bound
-// in the account's runtime folder, published by root), sessions in
+// in the account's listening folder, published by root), sessions in
 // the site home, the workers' output in the journal and the FPM ping for the
 // Agent's probe. New sites start with pm = ondemand.
 //
@@ -159,14 +159,26 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	}
 	b.WriteString("\n[Service]\nType=notify\n")
 	fmt.Fprintf(&b, "User=%s\nGroup=%s\n", s.User, s.Group)
-	// R3a second fix round (N-B1): the account's runtime folder is
-	// celikphp/<id>/fpm; systemd makes celikphp/<id> above it root's, where
-	// the root step below publishes the checked socket for the web server.
-	fmt.Fprintf(&b, "RuntimeDirectory=%s\n", PerSitePHPRuntimeDirectory(s.SiteID))
-	b.WriteString("RuntimeDirectoryMode=0711\n")
+	// alpha.157 seventh fix round (the lab's finding, 4 Dec 2026): no
+	// RuntimeDirectory=. With it systemd bound the account's folder as a
+	// mount of its own in every step's namespace, so the lock's hard link
+	// into the folder above it failed (invalid cross-device link), and a
+	// reload gave that folder back to the account and dropped the socket's
+	// ACL. The whole site folder is one writable mount instead; the "-" is
+	// required: the namespace is built before the prepare step below has
+	// made the folder (without it the start fails with 226/NAMESPACE).
+	fmt.Fprintf(&b, "ReadWritePaths=-%s\n", PerSitePHPSocketFolder(s.SiteID))
 	for _, line := range pre {
 		b.WriteString(line + "\n")
 	}
+	// The root step that makes /run/celikphp/<id> and its listening folder
+	// fpm (empty, the account's, 0711) before the master starts
+	// (internal/sandboxbind/php_socket_linux.go). It comes after the mail
+	// block's step: the two touch different things (the block's table, the
+	// socket folder), neither reads what the other made, and a failure of
+	// either fails the start and runs both stop steps, so their order
+	// changes nothing.
+	fmt.Fprintf(&b, "ExecStartPre=+%s %s\n", sitesandbox.SiteHelperPath, strings.Join(sitesandbox.PHPSocketPrepareArgs(s.SiteID), " "))
 	fmt.Fprintf(&b, "ExecStart=%s -F -O -y %s\n", PerSitePHPProgramPath(s.Version), config)
 	// R3a fix round (A-B1): once the master is ready, root takes the socket
 	// folder from the account and checks, following no link, that the

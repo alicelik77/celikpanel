@@ -19,33 +19,35 @@ import (
 )
 
 // The socket of a site's own PHP service (R3a fix round, A-B1; second fix
-// round, N-B1, 3 Dec 2026). systemd makes the service's runtime folder
-// /run/celikphp/<id>/fpm (RuntimeDirectory=celikphp/<id>/fpm) and gives that
-// innermost folder alone to the unit's account; the folders above it it makes
-// root's (0755). The FPM master binds fpm/php.sock. Until the root step below
-// runs, the site's own PHP code can rename that entry and put a link to
-// another pool's socket in its place, so nothing outside the step ever uses
-// it: the web server, the panel's record and every root reader name
-// /run/celikphp/<id>/php.sock, a name in root's folder that only the step
-// makes. Right after the master signals that it is ready, the unit's root step
+// round, N-B1, 3 Dec 2026; alpha.157 seventh fix round, 4 Dec 2026). The
+// unit's root prepare step (Prepare, below) makes /run/celikphp/<id> root's
+// (0755) and in it the listening folder fpm, empty, given to the unit's
+// account (0711); systemd makes, owns and gives back nothing there (the unit
+// has no RuntimeDirectory=; its one writable path is the whole site folder,
+// one mount, so every step's link stays inside one file system). The FPM
+// master binds fpm/php.sock. Until the root step below runs, the site's own
+// PHP code can rename that entry and put a link to another pool's socket in
+// its place, so nothing outside the step ever uses it: the web server, the
+// panel's record and every root reader name /run/celikphp/<id>/php.sock, a
+// name in root's folder that only the step makes. Right after the master
+// signals that it is ready, the unit's root step
 //
 //	ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=<id>
 //
 // works by descriptors and *at calls, never following a link:
-//  1. /run/celikphp/<id> must be root's and writable by nobody else (systemd
-//     makes it so; whatever made it, anything else is refused, and nothing in
-//     it is touched);
+//  1. /run/celikphp/<id> must be root's and writable by nobody else (the
+//     prepare step makes it so; whatever made it, anything else is refused,
+//     and nothing in it is touched);
 //  2. a published php.sock left there (only root can have put it there) is
 //     removed first, whatever it is, so a refused start leaves no path for
 //     the web server at all;
 //  3. fpm (the account's, or already root's 0711) is given to root FIRST,
 //     0711, so that the account cannot change what is in it between the
-//     check and the publication. That is all the lock is relied on for (R3a
-//     third fix round, MINOR-1): systemd may give fpm back to the account
-//     when a later control process of the unit starts (a reload), so nothing
-//     assumes the folder stays root's afterwards. What the boundary rests on
-//     is the published name in root's folder: it is the socket checked here
-//     (same device and inode), and the account can neither rename nor
+//     check and the publication. It stays root's 0711 from here until the
+//     next start's prepare step gives it to the account again: a reload
+//     runs no step and changes no owner. What the boundary rests on is
+//     still the published name in root's folder: it is the socket checked
+//     here (same device and inode), and the account can neither rename nor
 //     replace it;
 //  4. it must hold exactly one entry, php.sock, a socket (not a link) owned by
 //     the unit's account; root connects to it through the locked folder's
@@ -61,16 +63,16 @@ import (
 //	ExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=<id>
 //
 // removes the published name at every stop, restart and refused start (the
-// web server then gets "no such file", never another socket); systemd removes
-// fpm itself. A reload passes the master's listening socket to the
-// re-executed master: nothing is bound again and the published name stays the
-// same socket.
+// web server then gets "no such file", never another socket), then the
+// master's socket in fpm and fpm itself when it is empty. A reload passes the
+// master's listening socket to the re-executed master: nothing is bound again
+// and the published name stays the same socket.
 //
 // Sitenin kendi PHP hizmetinin soketi: ana süreç hesabın klasöründe dinler;
 // root klasörü kilitleyip denetledikten sonra soketi kendi klasöründe yayımlar.
 // Web sunucusu yalnız yayımlanan adı kullanır.
 
-// PHPSocketName is the socket's name in the account's runtime folder and the
+// PHPSocketName is the socket's name in the account's listening folder and the
 // published name in root's folder (services.PerSitePHPSocketPath).
 const PHPSocketName = "php.sock"
 
@@ -88,7 +90,7 @@ type PHPSocketLock struct {
 
 // PHPSocketRefusal is why the step refused (one fixed reason line).
 // InAccountFolder (R3a third fix round, S3) says that what was refused is
-// an entry of the account's own runtime folder fpm (what the site's own
+// an entry of the account's own listening folder fpm (what the site's own
 // PHP code can have put there before the lock); every other refusal is
 // about a folder only root changes.
 type PHPSocketRefusal struct {
@@ -164,8 +166,9 @@ func (l PHPSocketLock) Lock(siteID int) error {
 	if _, err := removePublishedPHPSocket(siteFD, site); err != nil {
 		return err
 	}
-	// 3. The account's runtime folder, locked first: from here on the
-	// account cannot change an entry.
+	// 3. The account's listening folder, locked first: from here on the
+	// account cannot change an entry, and the folder stays root's until the
+	// next start's prepare step (no reload gives it back).
 	folder := site + "/" + sitesandbox.PHPListenFolder
 	fd, err := unix.Openat(siteFD, sitesandbox.PHPListenFolder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {

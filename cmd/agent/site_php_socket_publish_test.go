@@ -14,7 +14,7 @@ import (
 // of this release wrote still listens at the published path (a lab server).
 // The pool page reads it, the state read gives a line (never an error page),
 // and Apply writes it anew; the running service is restarted once, because
-// its new runtime folder is made only at a start.
+// its new listening folder is made only at a start (the unit's prepare step).
 func TestAConfigurationFromAnEarlierBuildIsAStateLineAndApplyWritesItAnew(t *testing.T) {
 	h := fakePerSitePHPHost(t)
 	request := perSitePHPFixtureRequest()

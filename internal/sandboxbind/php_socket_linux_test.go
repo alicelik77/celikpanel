@@ -17,9 +17,10 @@ import (
 // R3a fix round (A-B1, A-S1) and second fix round (N-B1): the root step of a
 // site's own PHP service, run here as an ordinary account on temporary
 // folders: "root" is this test's own account, the unit's account this
-// account or another number. The layout is the one systemd makes for
-// RuntimeDirectory=celikphp/<id>/fpm: <root>/12 is root's (0755), <root>/12/fpm
-// the account's; the master listens in fpm, the web server uses <root>/12/php.sock.
+// account or another number. The layout is the one the unit's root prepare
+// step makes (alpha.157 seventh fix round; before it, systemd's
+// RuntimeDirectory=): <root>/12 is root's (0755), <root>/12/fpm the account's;
+// the master listens in fpm, the web server uses <root>/12/php.sock.
 
 type socketFixture struct {
 	root, site, folder string

@@ -37,14 +37,15 @@ import (
 // hiçbir yerde yazmaz.
 
 const (
-	// PerSitePHPSocketRoot is the runtime folder of the per-site services'
-	// sockets. R3a second fix round (N-B1, 3 Dec 2026): the unit's
-	// RuntimeDirectory= is celikphp/<id>/fpm (PerSitePHPRuntimeDirectory), the
-	// one folder systemd gives the site's account; its master binds
-	// PerSitePHPListenPath there. systemd makes the folders above it root's,
-	// and the unit's root step publishes the checked socket as
-	// PerSitePHPSocketPath in root's /run/celikphp/<id>, the path the web
-	// server and the panel's record name.
+	// PerSitePHPSocketRoot is the folder of the per-site services' socket
+	// folders. R3a second fix round (N-B1, 3 Dec 2026) and alpha.157 seventh
+	// fix round (4 Dec 2026): the unit's root prepare step makes root's
+	// /run/celikphp/<id> (PerSitePHPSocketFolder, the one folder the unit
+	// names writable) and in it fpm, the one folder it gives the site's
+	// account; the master binds PerSitePHPListenPath there, and the unit's
+	// root lock step publishes the checked socket as PerSitePHPSocketPath in
+	// root's /run/celikphp/<id>, the path the web server and the panel's
+	// record name. The unit asks systemd for no runtime folder.
 	PerSitePHPSocketRoot = "/run/celikphp"
 	// PerSitePHPUnitPrefix starts every per-site PHP unit's name.
 	PerSitePHPUnitPrefix = "celikphp-"
@@ -100,14 +101,16 @@ func PerSitePHPSocketPath(siteID int) string {
 	return fmt.Sprintf("%s/%d/php.sock", PerSitePHPSocketRoot, siteID)
 }
 
-// PerSitePHPRuntimeDirectory is the unit's RuntimeDirectory= (relative to
-// /run): the only folder systemd gives the site's account (N-B1).
-func PerSitePHPRuntimeDirectory(siteID int) string {
-	return sitesandbox.PHPRuntimeDirectory(siteID)
+// PerSitePHPSocketFolder is site `siteID`'s socket folder, root's
+// /run/celikphp/<id>: the one path its unit names writable
+// (ReadWritePaths=-<it>; alpha.157 seventh fix round), which holds the
+// published socket and the account's listening folder.
+func PerSitePHPSocketFolder(siteID int) string {
+	return fmt.Sprintf("%s/%d", PerSitePHPSocketRoot, siteID)
 }
 
 // PerSitePHPListenPath is where the site's own master binds its socket (the
-// configuration's `listen =`), in the account's runtime folder; nothing but
+// configuration's `listen =`), in the account's listening folder; nothing but
 // the unit's root step reads it there (N-B1).
 func PerSitePHPListenPath(siteID int) string {
 	return fmt.Sprintf("%s/%d/%s/php.sock", PerSitePHPSocketRoot, siteID, sitesandbox.PHPListenFolder)

@@ -177,8 +177,9 @@ var (
 	// perSitePHPSettle bounds the wait for a started service to answer.
 	perSitePHPSettle = 15 * time.Second
 	// perSitePHPRuntimeRoot holds the services' socket folders (root's
-	// <id>/php.sock above systemd's RuntimeDirectory=celikphp/<id>/fpm; a
-	// test seam).
+	// <id> with the published <id>/php.sock and the account's listening
+	// folder <id>/fpm, both made by the unit's root prepare step; a test
+	// seam).
 	perSitePHPRuntimeRoot = services.PerSitePHPSocketRoot
 )
 
@@ -350,7 +351,7 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 	ranBefore := nodeSiteActive(unit) == "active"
 	enabledBefore := perSitePHPUnitFileState(unit) == "enabled"
 	// R3a second fix round (N-B1): a configuration an earlier build of this
-	// release wrote listens at the published path. The new runtime folder is
+	// release wrote listens at the published path. The new listening folder is
 	// made only when the service starts, so a reload cannot take the new
 	// file: a running service is restarted once instead.
 	earlierSocket := ranBefore && perSitePHPListensEarlier(req.SiteID)
