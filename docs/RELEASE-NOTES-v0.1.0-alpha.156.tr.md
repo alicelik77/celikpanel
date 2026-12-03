@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.156.md)
 
+> **Yayımlandı**, 3 Aralık 2026 (UTC): sürüm commit'i `f8cd228ce`, GitHub ön sürümü 00:26:43Z, indirme portalı yaklaşık 00:30Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: veritabanı araçlarının kendi yerel web sunucusu
 yalnız paneli yanıtlar.** Şimdiye kadar barındırılan bir sitenin programı,
 bir PHP sitesi, zamanlanmış bir görev ya da sunucudaki başka herhangi bir

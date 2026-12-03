@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.156.tr.md)
 
+> **Published** on 2026-12-03 (UTC): release commit `f8cd228ce`, GitHub pre-release at 00:26:43Z, download portal at about 00:30Z (public check 27/27).
+
 **A security release: the database tools' own local web server answers only
 the panel.** Until now a hosted site's program, a PHP site, a scheduled task
 or any other account on the server could ask the tools' local web server
