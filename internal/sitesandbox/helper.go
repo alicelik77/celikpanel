@@ -172,6 +172,13 @@ ExecStop=` + helper + ` unbind --unit=%i.service
 func EgressAddArgs(unit string) []string    { return []string{"egress-add", "--unit=" + unit} }
 func EgressRemoveArgs(unit string) []string { return []string{"egress-remove", "--unit=" + unit} }
 
+// PHPSocketPrepareArgs are the helper's arguments in a site's own PHP
+// service's ExecStartPre=+ (alpha.157 seventh fix round): the site's number
+// and nothing else.
+func PHPSocketPrepareArgs(siteID int) []string {
+	return []string{"php-socket-prepare", "--site=" + strconv.Itoa(siteID)}
+}
+
 // PHPSocketLockArgs are the helper's arguments in a site's own PHP service's
 // ExecStartPost=+ (R3a fix round): the site's number and nothing else.
 func PHPSocketLockArgs(siteID int) []string {

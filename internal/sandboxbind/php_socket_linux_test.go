@@ -393,8 +393,15 @@ func TestUnpublishRemovesThePublishedNameWhateverItIsAndFollowsNothing(t *testin
 	if reaches(t, filepath.Join(f.root, "pool.sock"), other) != other {
 		t.Fatal("the link's target was touched")
 	}
-	// The published socket of a running master: the name goes, the master's
-	// own entry in the locked folder stays (systemd removes that folder).
+	// The published socket of a running master: the name goes. alpha.157
+	// seventh fix round: systemd no longer removes the locked folder, so the
+	// step also removes the master's own entry and then the empty folder
+	// (before this round both stayed for systemd).
+	// The runs above removed the fixture's empty listening folder (the
+	// prepare step makes it at a start).
+	if err := os.Mkdir(f.folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	master := f.listen(t, PHPSocketName)
 	if err := step.Lock(12); err != nil {
 		t.Fatal(err)
@@ -405,8 +412,8 @@ func TestUnpublishRemovesThePublishedNameWhateverItIsAndFollowsNothing(t *testin
 	if got := reaches(t, f.published(), master); got != nil {
 		t.Fatal("the web server's path still reaches the master after the unpublish")
 	}
-	if _, err := os.Lstat(filepath.Join(f.folder, PHPSocketName)); err != nil {
-		t.Fatalf("the master's own entry was removed: %v", err)
+	if _, err := os.Lstat(f.folder); !os.IsNotExist(err) {
+		t.Fatalf("the master's entry and the empty locked folder are left: %v", err)
 	}
 	// A site's folder that is not root's alone: nothing in it is removed.
 	if err := os.WriteFile(f.published(), nil, 0o600); err != nil {

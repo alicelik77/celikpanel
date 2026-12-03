@@ -231,6 +231,11 @@ var perSiteReferences = map[string]string{
 	"internal/sandboxbind/php_socket_linux.go:Lock":                    "the unit's own root step: gives its socket folder to root after checking it (run by systemd, never by the Agent)",
 	"internal/sandboxbind/php_socket_linux.go:phpSocketLockMain":       "names the unit in the step's journal line",
 	"internal/sandboxbind/php_socket_linux.go:ProductionPHPSocketLock": "the step's runtime root (read)",
+	// alpha.157 seventh fix round: the unit's own root step before the master
+	// starts makes the socket folders systemd no longer makes
+	// (TestThePrepareStepMakesTheFoldersAndGivesOnlyTheListeningFolderToTheAccount).
+	"internal/sandboxbind/php_socket_linux.go:Prepare":              "the unit's own root step: makes and empties its socket folders and gives the listening one to the account (run by systemd, never by the Agent)",
+	"internal/sandboxbind/php_socket_linux.go:phpSocketPrepareMain": "names the unit in the step's journal line",
 	// R3a second fix round (N-B1): the state read's seam of an earlier
 	// build's configuration (a bounded read of the file; no write).
 	"cmd/agent/site_php_service_state.go:<package>": "the seam that reads whether a configuration still listens at the published path (read)",
