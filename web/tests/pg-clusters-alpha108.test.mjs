@@ -158,6 +158,28 @@ test('a copied move shows its proof and switches only as its own step', async ()
   } finally { await unmount(); }
 });
 
+// R4a third review S1: a move refused because a database user it needs has a
+// system account's name is said in words (reason, who acts, the next step),
+// in Turkish; any other refusal keeps the Agent's own sentence.
+test('a move refused for a database user named like a system account says why and what to do', async () => {
+  let refusal = { error: 'the database users celikpanel_admin that shop needs are not on cluster 18/main …', code: 'PG_COPY_ROLE_NAME_IS_ACCOUNT', roles: ['celikpanel_admin'], proof: { ...proof, tables_total: 0, tables: [], roles_created: [] }, cleaned: false };
+  await mount([clusters()], { words: tr, post: (url) => (url === '/api/v1/service/postgresql/moves' ? answer(refusal, 409) : answer({}, 404)) });
+  try {
+    await act(async () => { attr('data-pg-move-offer')[0].props.onClick(); });
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    const said = fill(tr['pgc.move.roleIsAccount'], { database: 'shop', to: '18/main', roles: 'celikpanel_admin' });
+    assert.ok(text().includes(said), text());
+    assert.match(said, /Sunucunun yöneticisi/);
+    assert.match(said, /Şu anki sorunlar/);
+    assert.match(fill(en['pgc.move.roleIsAccount'], { database: 'shop', to: '18/main', roles: 'celikpanel_admin' }), /without a password, so nothing was created or copied.*server’s administrator.*Then move the database again\.$/);
+    refusal = { error: 'cluster 18/main refused to create the roles shop needs; nothing was copied', code: 'PG_COPY_ROLES_FAILED', proof: { ...proof, tables_total: 0, tables: [] } };
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    assert.ok(text().includes(fill(tr['pgc.failed'], { reason: refusal.error })));
+  } finally { await unmount(); }
+});
+
 test('a server without postgresql-common and a failed read say so', async () => {
   await mount([{ ...clusters(), supported: false, clusters: [], offers: [] }]);
   try {

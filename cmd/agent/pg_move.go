@@ -482,23 +482,13 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		}
 		resp.Cleaned = ok
 	}
-	if len(missing) > 0 {
-		dump := &pgBuffer{limit: pgRolesDumpLimit}
-		if err := host.stream(ctx, source.Owner, "pg_dumpall", nil, dump, "--port", strconv.Itoa(source.Port), "--roles-only", "--no-password"); err != nil {
-			fail("ROLES_UNREADABLE", "the role definitions could not be read from the source; nothing was changed")
-			return
-		}
-		// The script carries password hashes: PostgreSQL's own answer is not
-		// returned, only that it refused.
-		if _, err := host.query(ctx, target.Owner, target.Port, "postgres", pgRoleScript(dump.String(), missing)); err != nil {
-			fail("ROLES_FAILED", "cluster %s refused to create the roles %s needs; nothing was copied", pgClusterRef(target.Version, target.Name), req.Database)
-			return
-		}
-		for name := range missing {
-			created = append(created, name)
-		}
-		sort.Strings(created)
+	if len(missing) > 0 && !createPGMissingRoles(ctx, host, source, target, req, resp, missing, fail) {
+		return
 	}
+	for name := range missing {
+		created = append(created, name)
+	}
+	sort.Strings(created)
 
 	file, err := os.CreateTemp(pgDumpDir, "copy-*.dump")
 	if err != nil {
@@ -568,6 +558,60 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		return
 	}
 	resp.Copied = true
+}
+
+// createPGMissingRoles creates on the target the roles the database needs
+// that it lacks, from the source's own definitions (third review S1, 3
+// December 2026). PostgreSQL's "peer" rule (pg_role_names.go) lets a system
+// account sign in over the local socket as the role of the same name without
+// a password, on every cluster of this server: a role carried to another
+// cluster while a system account has its name would hand that account the
+// role there too (an existing pair spread to the cluster). So, under the lock
+// a new site's account and every other role-making path take from their
+// check until the role exists, a missing role that is a system account's
+// name refuses the whole move before anything is read for the roles or sent
+// to the target; accounts that cannot be read refuse it too. Roles the
+// target already has are not this check's matter: nothing is created for
+// them. false: refused or failed, with resp's code and words set.
+//
+// Hedefte eksik olan ve bir sistem hesabının adını taşıyan rol varsa taşıma
+// reddedilir; hedefte hiçbir şey oluşturulmaz, hiçbir şey kopyalanmaz.
+func createPGMissingRoles(ctx context.Context, host pgClusterHost, source, target transport.PostgreSQLCluster, req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse, missing map[string]bool, fail func(code, format string, args ...any)) bool {
+	accountRoleNamesMu.Lock()
+	defer accountRoleNamesMu.Unlock()
+	names := make([]string, 0, len(missing))
+	for name := range missing {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var accounts []string
+	for _, name := range names {
+		is, err := databaseUserNameIsAccount(name)
+		if err != nil {
+			fail("ROLE_ACCOUNTS_UNREADABLE", "the server's accounts could not be read to check the names of the database users %s needs on cluster %s; nothing was created or copied, the source is unchanged. Try again", req.Database, pgClusterRef(target.Version, target.Name))
+			return false
+		}
+		if is {
+			accounts = append(accounts, name)
+		}
+	}
+	if len(accounts) > 0 {
+		resp.RolesNamedLikeAccounts = accounts
+		fail("ROLE_NAME_IS_ACCOUNT", "the database users %s that %s needs are not on cluster %s and have the names of system accounts of this server; PostgreSQL would let those accounts sign in as them there too without a password, so nothing was created or copied and the source is unchanged. The server's administrator resolves that first; then move the database again", strings.Join(accounts, ", "), req.Database, pgClusterRef(target.Version, target.Name))
+		return false
+	}
+	dump := &pgBuffer{limit: pgRolesDumpLimit}
+	if err := host.stream(ctx, source.Owner, "pg_dumpall", nil, dump, "--port", strconv.Itoa(source.Port), "--roles-only", "--no-password"); err != nil {
+		fail("ROLES_UNREADABLE", "the role definitions could not be read from the source; nothing was changed")
+		return false
+	}
+	// The script carries password hashes: PostgreSQL's own answer is not
+	// returned, only that it refused.
+	if _, err := host.query(ctx, target.Owner, target.Port, "postgres", pgRoleScript(dump.String(), missing)); err != nil {
+		fail("ROLES_FAILED", "cluster %s refused to create the roles %s needs; nothing was copied", pgClusterRef(target.Version, target.Name), req.Database)
+		return false
+	}
+	return true
 }
 
 // DropPostgreSQLDatabaseV1 drops one database on one cluster, only while a
