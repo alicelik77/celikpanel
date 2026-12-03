@@ -747,4 +747,45 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		got[0].Subject != "app.test" || got[0].Action.Kind != "none" {
 		t.Fatalf("%+v", got)
 	}
+	// Fifth fix round (S-5): a site refused while the list of refused
+	// attempts was full - one line for the site, no port; the list nearly
+	// full - ONE administrator line naming the site holding most, by its
+	// domain, with nothing to press and nothing to copy.
+	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Unlisted: true}}
+	state.SeenFull = &transport.ReachSeenFull{Set: sitesandbox.ReachGuardSeenSet, Account: "app_test", UID: 1013, Count: 3685, Total: 3687, Size: 4096}
+	got = reachProblems(state, false, sites)
+	noCopy(got)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if u := got[0]; u.Kind != "reach_seen" || u.Reason != "unlisted" || u.Port != 0 || u.Way != "refused" || u.Subject != "shop.test" || u.DomainID != 12 ||
+		u.Key != "reach_seen:shop_test:unlisted" || u.Action.Kind != "none" {
+		t.Fatalf("unlisted: %+v", u)
+	}
+	if f := got[1]; f.Kind != "reach_seen_full" || f.Key != "reach_seen_full" || f.Actor != "administrator" || f.Subject != "app.test" || f.DomainID != 13 ||
+		f.Value != 3685 || f.Name != "3687" || f.Action.Kind != "none" {
+		t.Fatalf("full: %+v", f)
+	}
+	// A site no longer recorded: named by its account; an empty answer: none.
+	state.Seen = nil
+	state.SeenFull = &transport.ReachSeenFull{Account: "gone_test", UID: 1099, Count: 4000, Total: 4000, Size: 4096}
+	if got := reachProblems(state, false, sites); len(got) != 1 || got[0].Subject != "gone_test" || got[0].DomainID != 0 {
+		t.Fatalf("%+v", got)
+	}
+	state.SeenFull = &transport.ReachSeenFull{}
+	if got := reachProblems(state, false, sites); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	// The alert's words name the count, the site and how it leaves.
+	en, tr := alertLine(pendingAlertMail{kind: "reach_seen_full", subject: "app.test", name: "3687", value: 3685})
+	for _, words := range []string{"3687", "4096", "3685", "app.test", "24 hours", "90 %"} {
+		if !strings.Contains(en, words) {
+			t.Fatalf("en lacks %q: %s", words, en)
+		}
+	}
+	for _, words := range []string{"3687", "4096", "3685", "app.test", "24 saat", "%90"} {
+		if !strings.Contains(tr, words) {
+			t.Fatalf("tr lacks %q: %s", words, tr)
+		}
+	}
 }

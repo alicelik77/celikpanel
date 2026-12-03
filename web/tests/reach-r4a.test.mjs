@@ -7,6 +7,8 @@ import { enReachLinesScreens } from '../src/i18n/screens/reachLines/en.ts';
 import { trReachLinesScreens } from '../src/i18n/screens/reachLines/tr.ts';
 import { enReachAdminScreens } from '../src/i18n/screens/reachAdmin/en.ts';
 import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
+import { enReachMoreScreens } from '../src/i18n/screens/reachMore/en.ts';
+import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
 
 // R4a (2 Dec 2026): what websites may reach on their own server. Every line
 // the panel makes of the reach table is one this screen shows, with its
@@ -17,12 +19,12 @@ import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
 // görünür; iki dil aynı şeyi söyler.
 
 // The three parts together ("reachLines" holds the lines the fix round added, "reachAdmin" the
-// administrator lines of the second boundary review).
-const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens };
-const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens };
+// administrator lines of the second boundary review, "reachMore" the lines of the fifth fix round).
+const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens };
+const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens };
 // Lines that only tell: no press. (A site listening on ports not its own has its Open the site when
 // the panel knows the site, so it has words for a press and may also come without one.)
-const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start'];
+const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start', 'reach_seen_full'];
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -33,6 +35,10 @@ test('the part has the same keys and the same values in both languages', () => {
   assert.deepEqual(Object.keys(trReachAdminScreens).sort(), Object.keys(enReachAdminScreens).sort());
   for (const key of Object.keys(enReachLinesScreens)) assert.ok(!(key in enReachScreens), `${key} is in both parts`);
   for (const key of Object.keys(enReachAdminScreens)) assert.ok(!(key in enReachScreens) && !(key in enReachLinesScreens), `${key} is in two parts`);
+  assert.deepEqual(Object.keys(trReachMoreScreens).sort(), Object.keys(enReachMoreScreens).sort());
+  for (const key of Object.keys(enReachMoreScreens)) {
+    assert.ok(!(key in enReachScreens) && !(key in enReachLinesScreens) && !(key in enReachAdminScreens), `${key} is in two parts`);
+  }
   for (const key of Object.keys(en)) {
     assert.deepEqual(placeholders(tr[key]), placeholders(en[key]), `${key}: the two languages use different values`);
     assert.ok(!/plesk|cpanel|aapanel/i.test(en[key] + tr[key]), `${key} names another product`);
@@ -52,7 +58,7 @@ test('every reach line the panel makes is shown with its words and its action', 
     // turned off), and its press - except the owner's unused entry, which only says.
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed', 'body_masked']
-      : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'owner_reach', 'owner_listen', 'leaves',
+      : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'owner_reach', 'owner_listen', 'leaves', 'title_unlisted', 'unlisted', 'leaves_unlisted',
         ...['closed', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
     const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
     for (const part of parts) {
@@ -147,7 +153,7 @@ test('per site and port, what the table refused: the way on per case in words, n
   assert.doesNotMatch(panel, /reachSeenOffer|Offer:/);
   assert.doesNotMatch(read('../../cmd/panel/monitoring_problems.go'), /json:"offer/);
   assert.match(panel, /const reachScanPorts = 10/);
-  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'\]/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full'\]/);
   // Second boundary review S-5, S-6: a site's wide listening comes with its count and ports, a lowered
   // start with the setting's value below 1024; anything else is not shown.
   assert.match(screen, /p\.kind !== 'reach_wide_listen' \|\| \(p\.value > 0 && isPorts\(p\.ports\)\)/);

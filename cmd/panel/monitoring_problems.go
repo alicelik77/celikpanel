@@ -270,6 +270,10 @@ var problemKindOrder = map[string]int{
 	"reach_low_port_start": 86,
 	// Third fix round (N-S2): a site limited without its programs' ports.
 	"reach_ports_unproven": 87,
+	// Fifth fix round (S-5, S-2): a list of refused attempts nearly full; a
+	// fixed closed port inside the local port range.
+	"reach_seen_full":       88,
+	"reach_local_range_low": 89,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

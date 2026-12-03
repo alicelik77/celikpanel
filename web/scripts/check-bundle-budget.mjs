@@ -476,6 +476,11 @@ const screenPartBudgets = {
   // "reachLines", so no existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file.
   reachAdmin: kib(6, 2.5),
+  // R4a fifth fix round (3 Dec 2026): the reach table's lines that round added (a site refused while
+  // the list of refused attempts was full, that list nearly full, a fixed closed port inside the
+  // local port range). A new part beside "reach", "reachLines" and "reachAdmin", so no existing
+  // part's budget is raised; set with at least 25% headroom from its Turkish file.
+  reachMore: kib(6, 2.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

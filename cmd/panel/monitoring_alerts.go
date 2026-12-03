@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/mutationpayload"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
 // Alerts (alpha.127, monitoring stage 3; owner decisions of 5 Nov 2026).
@@ -893,6 +894,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "reach_seen_scan":
 		return fmt.Sprintf("The code of the site %s tried %s different ports on this server in the last day; that is what a scan looks like. Monitoring names the first ten. The administrator checks the site's code and programs, and suspends the site if it goes on.", subject, n),
 			fmt.Sprintf("%s sitesinin kodu son bir günde bu sunucuda %s farklı porta ulaşmaya çalıştı; bir tarama böyle görünür. İlk onunu İzleme gösterir. Yönetici sitenin kodunu ve programlarını denetler, sürerse siteyi askıya alır.", subject, n)
+	// Fifth fix round (S-5): a list of refused attempts nearly full.
+	case "reach_seen_full":
+		return fmt.Sprintf("The list of refused attempts of websites on this server holds %s entries, near its limit of %d; %s of them are the site %s's. While it is full, new refusals are still refused but their ports are not listed. The administrator looks at that site in Monitoring. The list empties by itself within 24 hours, and this line goes when it is below 90 %%.", item.name, sitesandbox.ReachSeenSize, n, subject),
+			fmt.Sprintf("Bu sunucudaki web sitelerinin reddedilen denemeler listesinde %s kayıt var, %d sınırına yakın; bunların %s tanesi %s sitesinin. Liste doluyken yeni denemeler yine reddedilir ama portları listelenmez. Yönetici İzleme'de o siteye bakar. Liste 24 saat içinde kendiliğinden boşalır ve %%90'ın altına inince bu satır kaybolur.", item.name, sitesandbox.ReachSeenSize, n, subject)
 	case "reach_owner_entry_unused":
 		return fmt.Sprintf("Your additions in %s give account number %s ports %s, but no website on this server has that account now. A site made later with that number would get them. If they are not needed, remove the line, then run sudo nft -f %s.", subject, n, item.name, subject),
 			fmt.Sprintf("%s dosyasındaki eklemeleriniz %s numaralı hesaba %s portlarını veriyor, ama bu sunucuda şu anda o hesaba sahip bir site yok. Daha sonra bu numarayla açılan bir site onları alır. Gerekmiyorlarsa satırı silin, sonra sudo nft -f %s komutunu çalıştırın.", subject, n, item.name, subject)

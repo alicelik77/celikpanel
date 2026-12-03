@@ -2304,8 +2304,14 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 		}
 		return byUID[uid]
 	}
-	for _, pair := range sitesandbox.ParseReachPairs(list(sitesandbox.ReachSeenSet)) {
+	// Fifth fix round (S-5): an account with any pair in either detail set,
+	// shown or not, has its ports listed; one in seen_uids without any pair
+	// was refused while the detail sets were full.
+	inDetail := map[int]bool{}
+	seenPairs := sitesandbox.ParseReachPairs(list(sitesandbox.ReachSeenSet))
+	for _, pair := range seenPairs {
 		uid, port := pair.UID, pair.From
+		inDetail[uid] = true
 		if names[uid] == "" || own[[2]int{uid, port}] || within(allow, uid, port) {
 			continue
 		}
@@ -2330,11 +2336,21 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 	}
 	for _, pair := range guardPairs {
 		uid, port := pair.UID, pair.From
+		inDetail[uid] = true
 		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) || !listeners[[2]int{uid, port}] {
 			continue
 		}
 		seen(uid).Dropped = append(seen(uid).Dropped, port)
 	}
+	for _, uid := range sitesandbox.ParseReachUIDs(list(sitesandbox.ReachSeenUIDsSet)) {
+		if names[uid] != "" && !inDetail[uid] {
+			seen(uid).Unlisted = true
+		}
+	}
+	state.SeenFull = reachSeenFull(names, map[string][]sitesandbox.ReachPair{
+		sitesandbox.ReachSeenSet:      seenPairs,
+		sitesandbox.ReachGuardSeenSet: guardPairs,
+	})
 	uids := make([]int, 0, len(byUID))
 	for uid := range byUID {
 		uids = append(uids, uid)
@@ -2357,6 +2373,32 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 		}
 		state.Seen = append(state.Seen, *s)
 	}
+}
+
+// reachSeenFull (fifth fix round, S-5): the fuller detail set when it holds
+// 90 % or more of its size, with the site account holding most of it (the
+// lower number on a tie); nil otherwise. Only numbers the kernel listed and
+// names from the Agent's record of the panel's sites.
+func reachSeenFull(names map[int]string, sets map[string][]sitesandbox.ReachPair) *transport.ReachSeenFull {
+	var full *transport.ReachSeenFull
+	for _, set := range []string{sitesandbox.ReachSeenSet, sitesandbox.ReachGuardSeenSet} {
+		pairs := sets[set]
+		if len(pairs)*10 < sitesandbox.ReachSeenSize*9 || (full != nil && len(pairs) <= full.Total) {
+			continue
+		}
+		count := map[int]int{}
+		for _, pair := range pairs {
+			count[pair.UID]++
+		}
+		top := -1
+		for uid, n := range count {
+			if top < 0 || n > count[top] || (n == count[top] && uid < top) {
+				top = uid
+			}
+		}
+		full = &transport.ReachSeenFull{Set: set, Account: names[top], UID: top, Count: count[top], Total: len(pairs), Size: sitesandbox.ReachSeenSize}
+	}
+	return full
 }
 
 // reachPortKind names what a port a site's account was refused (or answered

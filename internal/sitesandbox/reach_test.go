@@ -75,7 +75,7 @@ func TestReachRulesetLabCorrections(t *testing.T) {
 	}
 	// The owner's sets, the sign-in cap's and the two "seen" sets are
 	// declared but never flushed nor filled by the base file.
-	for _, set := range []string{ReachOwnerAllowSet, ReachOwnerListenSet, ReachOwnerAnySet, ReachOwnerMetadataSet, ReachMailSet, ReachSeenSet, ReachGuardSeenSet} {
+	for _, set := range []string{ReachOwnerAllowSet, ReachOwnerListenSet, ReachOwnerAnySet, ReachOwnerMetadataSet, ReachMailSet, ReachSeenSet, ReachGuardSeenSet, ReachSeenUIDsSet} {
 		if !strings.Contains(text, "\tset "+set+" {\n") {
 			t.Fatalf("the base file does not declare %s", set)
 		}
@@ -468,6 +468,8 @@ type reachSets struct {
 	reachSeen, guardSeen         map[[2]int]bool
 	// refusedWith["reset"]: the refusal answered TCP with a reset (M-2).
 	refusedWith map[string]bool
+	// seenUIDs: the accounts seen_uids got (S-5).
+	seenUIDs map[int]bool
 }
 
 type reachRules struct {
@@ -484,7 +486,7 @@ var reachElementLine = regexp.MustCompile(`^add element inet celikpanel_reach ([
 func reachRendered(t *testing.T, text string) (reachRules, reachSets) {
 	t.Helper()
 	sets := reachSets{sites: map[int]bool{}, ownerMetadata: map[int]bool{}, own: map[[2]int]bool{}, ownerAllow: map[[2]int]bool{}, ownerListen: map[[2]int]bool{},
-		ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, reachSeen: map[[2]int]bool{}, guardSeen: map[[2]int]bool{}, refusedWith: map[string]bool{}}
+		ownerAny: map[int]bool{}, serverTCP: map[int]bool{}, reachSeen: map[[2]int]bool{}, guardSeen: map[[2]int]bool{}, refusedWith: map[string]bool{}, seenUIDs: map[int]bool{}}
 	var rules reachRules
 	m := regexp.MustCompile(`type filter hook output priority (-?[0-9]+); policy accept;`).FindStringSubmatch(text)
 	if m == nil {
@@ -576,7 +578,7 @@ var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib dadd
 // refused whatever its state or direction. The ports are read from the rule.
 // Fifth fix round (M-2): a TCP refusal there answers with a reset (its own
 // rule, TCP only), the general reject refuses the rest.
-var reachClosedRule = regexp.MustCompile(`^meta l4proto (\{ tcp, udp \} th|tcp tcp) dport \{ ([0-9, ]+) \} meta skuid @site_uids (update @reach_seen \{ meta skuid \. th dport \}|counter name "reach_refused" reject( with tcp reset)?)$`)
+var reachClosedRule = regexp.MustCompile(`^meta l4proto (\{ tcp, udp \} th|tcp tcp) dport \{ ([0-9, ]+) \} meta skuid @site_uids (update @reach_seen \{ meta skuid \. th dport \}|update @seen_uids \{ meta skuid \}|counter name "reach_refused" reject( with tcp reset)?)$`)
 
 // reachToClientRule is parts 4 and 5 (fifth fix round, S-1): a site's
 // program answering from its own or its owner_listen port, toward a
@@ -635,6 +637,11 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 				match, verdict = sk && isTCP && sets.own[[2]int{p.uid, p.sport}], ""
 			case rule == `meta skuid . tcp sport @owner_listen return`:
 				match, verdict = sk && isTCP && sets.ownerListen[[2]int{p.uid, p.sport}], ""
+			case rule == `meta skuid @site_uids update @seen_uids { meta skuid }`:
+				if sk && sets.sites[p.uid] {
+					sets.seenUIDs[p.uid] = true
+				}
+				continue
 			case rule == `meta skuid @site_uids update @guard_seen { meta skuid . tcp sport }`:
 				if sk && sets.sites[p.uid] && isTCP {
 					sets.guardSeen[[2]int{p.uid, p.sport}] = true
@@ -672,6 +679,12 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 				t.Fatalf("a closed-list rule whose protocol and reject do not belong together: %s", rule)
 			}
 			hit := proto && sk && sets.sites[p.uid] && closed
+			if strings.HasPrefix(m[3], "update @seen_uids") {
+				if hit {
+					sets.seenUIDs[p.uid] = true
+				}
+				continue
+			}
 			if strings.HasPrefix(m[3], "update") {
 				if hit {
 					sets.reachSeen[[2]int{p.uid, p.dport}] = true
@@ -726,6 +739,16 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = dtype != "local" && dtype != "anycast", "accept"
 		case `ct state related accept`:
 			match, verdict = p.ct == "related", "accept"
+		case `ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @seen_uids { meta skuid }`:
+			if reply && th && sk && sets.sites[p.uid] {
+				sets.seenUIDs[p.uid] = true
+			}
+			continue
+		case `meta l4proto { tcp, udp } meta skuid @site_uids update @seen_uids { meta skuid }`:
+			if th && sk && sets.sites[p.uid] {
+				sets.seenUIDs[p.uid] = true
+			}
+			continue
 		case `ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }`:
 			if reply && th && sk && sets.sites[p.uid] {
 				sets.guardSeen[[2]int{p.uid, p.sport}] = true
@@ -1051,6 +1074,54 @@ func reachSeenSetsWrong(t *testing.T, rules reachRules) string {
 	return ""
 }
 
+// reachSeenUIDCells (fifth fix round, S-5): each place a refusal is
+// recorded also records the account alone in seen_uids, before its detail
+// update - so a site whose pairs a full detail set no longer takes is still
+// known to have been refused. An accepted packet records nothing.
+func reachSeenUIDCells() []reachCell {
+	const lo = "127.0.0.1"
+	return []reachCell{
+		{"the closed list (Redis)", conn(reachSite, "tcp", lo, 6379), "seen"},
+		{"the guard (a SYN-ACK from a port not its own)", reachPacket{socket: true, uid: reachOther, proto: "tcp", synAck: true, sport: 3002, dport: 51000, daddr: lo, ct: "established", dir: "reply"}, "seen"},
+		{"part 6, an answer in the reply direction", reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 9999, dport: 51000, daddr: lo, ct: "established", dir: "reply"}, "seen"},
+		{"part 6, anything else", conn(reachSite, "tcp", lo, 9999), "seen"},
+		{"an accepted client to the web server", conn(reachSite, "tcp", lo, 443), "unseen"},
+	}
+}
+
+// reachSeenUIDsWrong is the number of reachSeenUIDCells that fail, each on
+// fresh sets.
+func reachSeenUIDsWrong(t *testing.T, rules reachRules) int {
+	n := 0
+	for _, c := range reachSeenUIDCells() {
+		_, sets := reachModel(t)
+		reachVerdict(t, rules, sets, c.p)
+		got := "unseen"
+		if sets.seenUIDs[c.p.uid] {
+			got = "seen"
+		}
+		if len(sets.seenUIDs) > 1 {
+			got = "more"
+		}
+		if got != c.want {
+			n++
+		}
+	}
+	return n
+}
+
+// TestReachSeenUIDs (fifth fix round, S-5).
+func TestReachSeenUIDs(t *testing.T) {
+	rules, _ := reachModel(t)
+	for _, c := range reachSeenUIDCells() {
+		_, sets := reachModel(t)
+		reachVerdict(t, rules, sets, c.p)
+		if sets.seenUIDs[c.p.uid] != (c.want == "seen") || len(sets.seenUIDs) > 1 {
+			t.Errorf("%s: seen_uids %v, want %s", c.name, sets.seenUIDs, c.want)
+		}
+	}
+}
+
 // TestReachEveryRuleIsPinned (fourth fix round, m4): each rule of both
 // chains, taken out, makes at least one cell of the verdict tables fail -
 // its verdict or what it records. A rule no cell needs is a rule nobody
@@ -1062,6 +1133,7 @@ func TestReachEveryRuleIsPinned(t *testing.T) {
 		if reachSeenSetsWrong(t, rules) != "" {
 			n++
 		}
+		n += reachSeenUIDsWrong(t, rules)
 		for _, cells := range [][]reachCell{reachVerdictCells(), reachGuardCells()} {
 			for _, c := range cells {
 				_, sets := reachModel(t)
@@ -1323,6 +1395,14 @@ func TestParseReachSets(t *testing.T) {
 	seen := ParseReachPairs("set reach_seen {\n\t\ttypeof meta skuid . th dport\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { 1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m,\n\t\t\t     1013 . 11211 timeout 1d expires 10s }\n\t}\n")
 	if len(seen) != 3 || seen[0] != (ReachPair{UID: 1012, From: 6379, To: 6379}) || seen[1].From != 25 || seen[2] != (ReachPair{UID: 1013, From: 11211, To: 11211}) {
 		t.Fatalf("reach_seen: %+v", seen)
+	}
+	// seen_uids (fifth fix round, S-5): accounts alone.
+	uids := ParseReachUIDs("set seen_uids {\n\t\ttypeof meta skuid\n\t\tsize 65536\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { 1012 timeout 1d expires 23h59m58s120ms, 1013 timeout 1d expires 10s }\n\t}\n")
+	if len(uids) != 2 || uids[0] != 1012 || uids[1] != 1013 {
+		t.Fatalf("seen_uids: %+v", uids)
+	}
+	if got := ParseReachUIDs("set seen_uids {\n\t\ttypeof meta skuid\n\t}\n"); len(got) != 0 {
+		t.Fatalf("an empty seen_uids: %+v", got)
 	}
 	if got := NFTFirstLine("\n/etc/celikpanel-reach/allow.nft:3:12-15: Error: syntax error, unexpected inet\nadd elemnt inet\n"); got != "/etc/celikpanel-reach/allow.nft:3:12-15: Error: syntax error, unexpected inet" {
 		t.Fatalf("first line: %q", got)

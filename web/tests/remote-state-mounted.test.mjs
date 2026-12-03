@@ -2930,6 +2930,28 @@ test('Problems now (R4a, second boundary review B-1, fourth fix round N3): one l
   }
 });
 
+test('Problems now (R4a fifth fix round, S-5): a site refused while the list was full has its line without ports; the nearly full list is ONE line naming the site holding most; neither offers a press or a command', async () => {
+  const unlisted = { key: 'reach_seen:shop_test:unlisted', kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test', value: 1012, way: 'refused', reason: 'unlisted', action: { kind: 'none' } };
+  const full = { key: 'reach_seen_full', kind: 'reach_seen_full', severity: 'warning', actor: 'administrator', subject: 'app.test', value: 3685, name: '3687', action: { kind: 'none' } };
+  // Shapes that are not these lines are left out.
+  const unlistedWithPort = { ...unlisted, key: 'reach_seen:x', port: 6379 };
+  const unlistedDropped = { ...unlisted, key: 'reach_seen:y', way: 'dropped' };
+  const fullNoCount = { ...full, key: 'reach_seen_full:z', name: 'all of it' };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [unlisted, full, unlistedWithPort, unlistedDropped, fullNoCount], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_seen.title_unlisted') && has('pnow.reach_seen.unlisted') && has('pnow.reach_seen.leaves_unlisted'));
+    assert.ok(!has('"pnow.reach_seen.title"') && !has('pnow.reach_seen.refused') && !has('pnow.reach_seen.kind_'), 'an unlisted line names no port');
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-kind'] === 'unlisted').length, 1, 'one unlisted line');
+    assert.ok(has('pnow.reach_seen_full.title') && has('pnow.reach_seen_full.body'));
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-owner'] !== undefined).length, 0);
+    assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');
+    for (const word of ['sudo', 'nft ', 'add element']) assert.ok(!has(word), word);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('Problems now: unknown is never "no problem", and the quiet copy shows only problems', async () => {
   serve({ '/api/v1/metrics/problems': json({ checked_at: '', problems: [], unknown: [{ source: 'mail_queue', reason: 'checking' }] }) });
   try {

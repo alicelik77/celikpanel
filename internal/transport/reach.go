@@ -150,6 +150,23 @@ type ReachSeen struct {
 	// listeners it reads - never from anything the site's code chose. An
 	// earlier panel ignores the field.
 	Ports []ReachSeenPort `json:"ports,omitempty"`
+	// Unlisted (fifth fix round, S-5): the account is in seen_uids (it was
+	// refused in the last 24 hours) but neither detail set holds a pair of
+	// it, because they were full: the ports are not known.
+	Unlisted bool `json:"unlisted,omitempty"`
+}
+
+// ReachSeenFull (fifth fix round, S-5): a detail set (reach_seen or
+// guard_seen) holds 90 % or more of its size, so new refused pairs may not be
+// recorded. Account and UID are the site account holding most of it, Count
+// how many of the Total entries are that account's; Size is the set's size.
+type ReachSeenFull struct {
+	Set     string `json:"set"`
+	Account string `json:"account"`
+	UID     int    `json:"uid"`
+	Count   int    `json:"count"`
+	Total   int    `json:"total"`
+	Size    int    `json:"size"`
 }
 
 // ReachSeenPort is one port a site's code was refused (Way "refused") or
@@ -227,6 +244,9 @@ type ReachState struct {
 	// Seen: per site account, what the loaded table refused in the last 24
 	// hours (read only; an earlier panel ignores the field).
 	Seen []ReachSeen `json:"seen,omitempty"`
+	// SeenFull (fifth fix round, S-5): the fuller of the detail sets when one
+	// holds 90 % or more of its size.
+	SeenFull *ReachSeenFull `json:"seen_full,omitempty"`
 	// SynCookiesAlways (second boundary review S-1): net.ipv4.tcp_syncookies
 	// is 2 now, so CelikPanel's file is rendered without the socketless drop.
 	SynCookiesAlways bool `json:"syncookies_always,omitempty"`

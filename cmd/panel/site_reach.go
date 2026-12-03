@@ -528,6 +528,16 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 			})
 			continue
 		}
+		// Fifth fix round (S-5): refused while the list of refused attempts
+		// was full, so its ports are not known: one line for the site.
+		if seen.Unlisted && len(seen.Ports) == 0 {
+			lines = append(lines, monitoringProblem{
+				Key: "reach_seen:" + seen.Account + ":" + reachSeenUnlisted, Kind: "reach_seen", Severity: "warning", Actor: "administrator",
+				Subject: subject, DomainID: domainID, Value: float64(seen.UID), Way: transport.ReachSeenRefused, Reason: reachSeenUnlisted,
+				ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+			})
+			continue
+		}
 		for _, port := range seen.Ports {
 			if !reachSeenKinds[port.Kind] || port.Port <= 0 || port.Port > 65535 || (port.Way != transport.ReachSeenRefused && port.Way != transport.ReachSeenDropped) {
 				continue
@@ -555,14 +565,48 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 		}
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Subject < lines[j].Subject })
-	if len(lines) <= reachSeenLines {
-		return lines
+	if len(lines) > reachSeenLines {
+		more := monitoringProblem{
+			Key: "reach_seen_more", Kind: "reach_seen_more", Severity: "warning", Actor: "administrator",
+			Value: float64(len(lines) - reachSeenLines), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+		}
+		lines = append(lines[:reachSeenLines], more)
 	}
-	more := monitoringProblem{
-		Key: "reach_seen_more", Kind: "reach_seen_more", Severity: "warning", Actor: "administrator",
-		Value: float64(len(lines) - reachSeenLines), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+	if full := reachSeenFullProblem(state, sites); full != nil {
+		lines = append(lines, *full)
 	}
-	return append(lines[:reachSeenLines], more)
+	return lines
+}
+
+// reachSeenUnlisted (fifth fix round, S-5) is the Reason of a site's
+// reach_seen line when the site was refused while the list of refused
+// attempts was full: its ports are not listed.
+const reachSeenUnlisted = "unlisted"
+
+// reachSeenFullProblem (fifth fix round, S-5): ONE administrator line while
+// a list of refused attempts holds 90 % or more of its size - the site
+// holding most of it (Subject, the domain; Value, how many of the list's
+// entries are that site's; Name, how many entries the list holds). Nothing
+// to press and nothing to copy: the administrator looks at that site; the
+// kernel empties each entry 24 hours after its last refusal, and the line
+// leaves when the list is below 90 % again.
+func reachSeenFullProblem(state *transport.ReachState, sites map[string]reachSite) *monitoringProblem {
+	full := state.SeenFull
+	if full == nil || full.Count <= 0 || full.Total <= 0 {
+		return nil
+	}
+	line := monitoringProblem{
+		Key: "reach_seen_full", Kind: "reach_seen_full", Severity: "warning", Actor: "administrator",
+		Subject: full.Account, Value: float64(full.Count), Name: strconv.Itoa(full.Total),
+		ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+	}
+	if site, ok := sites[full.Account]; ok {
+		line.Subject, line.DomainID = site.Domain, site.DomainID
+	}
+	if line.Subject == "" {
+		line.Subject = strconv.Itoa(full.UID)
+	}
+	return &line
 }
 
 // siteReachMailRefused: the site's code tried to hand mail to this server on

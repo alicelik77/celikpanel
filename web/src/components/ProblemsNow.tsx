@@ -123,7 +123,8 @@ export type ProblemKind =
     | 'reach_web_account'
     | 'reach_wide_listen'
     | 'reach_low_port_start'
-    | 'reach_ports_unproven';
+    | 'reach_ports_unproven'
+    | 'reach_seen_full';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -216,6 +217,8 @@ const KINDS: readonly ProblemKind[] = [
     'reach_web_account', 'reach_wide_listen', 'reach_low_port_start',
     // Third fix round (N-S2): a site limited without its programs' ports (the second kind of "entry failed").
     'reach_ports_unproven',
+    // Fifth fix round (S-5): the list of refused attempts nearly full.
+    'reach_seen_full',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -226,7 +229,7 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 // Why a program start was refused (reach_start_refused); another reason has no words here.
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
-const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'];
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full'];
 // What a refused port is (the agent names it from the panel's records, never the site; second boundary
 // review, B-1). No line carries anything to copy (fourth fix round, N3).
 // 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
@@ -349,6 +352,7 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
 export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string; way?: string }): TranslationKey {
     if (problem.kind === 'reach_seen' && problem.way === 'dropped') return 'pnow.reach_seen.title_dropped' as TranslationKey;
+    if (problem.kind === 'reach_seen' && problem.reason === 'unlisted') return 'pnow.reach_seen.title_unlisted' as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
@@ -436,7 +440,10 @@ export function decodeProblems(raw: unknown): ProblemsReport {
                 && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
             : p.action.kind === 'turn_on_reach' ? REACH_OFF.includes(p.kind)
             : p.action.kind === 'none' ? REACH_TELL.includes(p.kind)
-                && (p.kind !== 'reach_seen' || (p.value > 0 && isPort(p.port) && (p.way === 'refused' || p.way === 'dropped') && REACH_PORT_KINDS.includes(p.reason ?? '')))
+                && (p.kind !== 'reach_seen' || (p.value > 0 && isPort(p.port) && (p.way === 'refused' || p.way === 'dropped') && REACH_PORT_KINDS.includes(p.reason ?? ''))
+                    // Fifth fix round (S-5): refused while the list was full - no port.
+                    || (p.value > 0 && p.reason === 'unlisted' && p.way === 'refused' && !p.port))
+                && (p.kind !== 'reach_seen_full' || (Number.isInteger(p.value) && p.value > 0 && /^[0-9]{1,6}$/.test(p.name ?? '') && !!p.subject))
                 && (p.kind !== 'reach_seen_scan' || (p.value > 0 && isPorts(p.ports)))
                 && (p.kind !== 'reach_wide_listen' || (p.value > 0 && isPorts(p.ports)))
                 && (p.kind !== 'reach_low_port_start' || (Number.isInteger(p.value) && p.value >= 0 && p.value < 1024))
@@ -464,6 +471,15 @@ function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationK
     const dropped = problem.way === 'dropped';
     const vars = { port, holder: problem.holder ?? '', file, account };
     const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'unproven';
+    // Fifth fix round (S-5): refused while the list of refused attempts was full - no port is known.
+    if (problem.reason === 'unlisted') {
+        return (
+            <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-kind="unlisted">
+                <p>{t('pnow.reach_seen.unlisted')}</p>
+                <p className="text-xs text-fg-subtle">{t('pnow.reach_seen.leaves_unlisted')}</p>
+            </div>
+        );
+    }
     return (
         <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-port={port}>
             {!dropped && port === 25 ? <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p> : (

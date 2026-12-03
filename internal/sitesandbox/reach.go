@@ -126,6 +126,13 @@ const (
 	// their content.
 	ReachSeenSet      = "reach_seen"
 	ReachGuardSeenSet = "guard_seen"
+	// ReachSeenUIDsSet (fifth fix round, S-5): every site account refused in
+	// the last 24 hours, by its uid alone, updated before the two detail sets
+	// at every place they are: one account cannot fill it (ReachSeenUIDsSize
+	// is above any number of accounts), so a site whose refusals found the
+	// detail sets full is still named.
+	ReachSeenUIDsSet  = "seen_uids"
+	ReachSeenUIDsSize = 65536
 	// ReachGuardChain is the port guard's own chain: every SYN-ACK goes
 	// through it (review A-B1).
 	ReachGuardChain = "synack_guard"
@@ -504,10 +511,13 @@ func ReachOutputRules(closed []int, localStart int) []string {
 	// instead of hanging until the client sends or a time-out; the general
 	// reject refuses the rest.
 	refused := ` counter name "` + ReachRefusedCounter + `" reject`
+	// S-5: the account alone, before each detail update (rules of their own).
+	seenUID := ` update @` + ReachSeenUIDsSet + ` { meta skuid }`
 	closedRules := []string{}
 	if len(closed) > 0 {
 		ports := `meta l4proto { tcp, udp } th dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet
 		closedRules = []string{
+			ports + seenUID,
 			ports + ` update @` + ReachSeenSet + ` { meta skuid . th dport }`,
 			`meta l4proto tcp tcp dport { ` + joinInts(closed) + ` } meta skuid @` + ReachSiteSet + refused + ` with tcp reset`,
 			ports + refused,
@@ -589,9 +599,11 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		// direction by the port it answered on (guard_seen), anything else by
 		// the port it tried (reach_seen).
 		// TCP answered with a reset (M-2), the rest refused.
+		`ct direction reply meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+seenUID,
 		`ct direction reply meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachGuardSeenSet+` { meta skuid . th sport }`,
 		`ct direction reply meta l4proto tcp meta skuid @`+ReachSiteSet+refused+` with tcp reset`,
 		`ct direction reply meta skuid @`+ReachSiteSet+refused,
+		`meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+seenUID,
 		`meta l4proto { tcp, udp } meta skuid @`+ReachSiteSet+` update @`+ReachSeenSet+` { meta skuid . th dport }`,
 		`meta l4proto tcp meta skuid @`+ReachSiteSet+refused+` with tcp reset`,
 		`meta skuid @`+ReachSiteSet+refused,
@@ -607,6 +619,7 @@ func ReachGuardRules(unprivilegedStart int, synCookiesAlways bool) []string {
 		`meta skuid != @` + ReachSiteSet + ` return`,
 		`meta skuid . tcp sport @` + ReachOwnSet + ` return`,
 		`meta skuid . tcp sport @` + ReachOwnerListenSet + ` return`,
+		`meta skuid @` + ReachSiteSet + ` update @` + ReachSeenUIDsSet + ` { meta skuid }`,
 		`meta skuid @` + ReachSiteSet + ` update @` + ReachGuardSeenSet + ` { meta skuid . tcp sport }`,
 		`meta skuid @` + ReachSiteSet + ` counter name "` + ReachGuardCounter + `" drop`,
 	}
@@ -704,6 +717,7 @@ table ` + t + ` {
 `)
 	b.WriteString(seenSet(ReachSeenSet))
 	b.WriteString(seenSet(ReachGuardSeenSet))
+	b.WriteString("\tset " + ReachSeenUIDsSet + " {\n\t\ttypeof meta skuid\n\t\tsize " + strconv.Itoa(ReachSeenUIDsSize) + "\n\t\tflags dynamic,timeout\n\t\ttimeout " + ReachSeenTimeout + "\n\t}\n")
 	for _, counter := range []string{ReachGuardCounter, ReachNoSocketCounter, ReachMailCounter, ReachRefusedCounter} {
 		b.WriteString("\tcounter " + counter + " {\n\t}\n")
 	}
@@ -1072,6 +1086,18 @@ func ParseReachPorts(output string) [][2]int {
 			to, _ = strconv.Atoi(m[2])
 		}
 		out = append(out, [2]int{from, to})
+	}
+	return out
+}
+
+// ParseReachUIDs reads `nft list set inet celikpanel_reach seen_uids`: the
+// accounts' numbers (each element is "uid timeout 1d expires 2h1m"; a
+// duration's digits are joined to their unit, so they never read as a
+// number).
+func ParseReachUIDs(output string) []int {
+	out := []int{}
+	for _, r := range ParseReachPorts(output) {
+		out = append(out, r[0])
 	}
 	return out
 }

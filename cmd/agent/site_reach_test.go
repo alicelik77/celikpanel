@@ -1681,6 +1681,52 @@ func TestReachSeenPerSite(t *testing.T) {
 	}
 }
 
+// TestReachSeenUnlistedAndFull (fifth fix round, S-5): a site account in
+// seen_uids with no pair in either detail set (they were full) is shown with
+// Unlisted; one with a pair - even a pair not shown - is not; an account that
+// is not a site's never shows. A detail set at 90 % of its size or more
+// names the site account holding most of it; below, nothing.
+func TestReachSeenUnlistedAndFull(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	set := func(name, typ, elements string) {
+		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof " + typ + "\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { " + elements + " }\n\t}\n}\n"
+	}
+	set(sitesandbox.ReachSeenUIDsSet, "meta skuid", "1012 timeout 1d expires 3h, 1013 timeout 1d expires 3h, 1014 timeout 1d expires 3h, 1099 timeout 1d expires 3h")
+	set(sitesandbox.ReachSeenSet, "meta skuid . th dport", "1012 . 6379 timeout 1d expires 3h")
+	// 1013's only pair is a client's port where nothing of it listens: not
+	// shown, yet its ports were recorded, so it is not "unlisted".
+	set(sitesandbox.ReachGuardSeenSet, "meta skuid . th dport", "1013 . 50000 timeout 1d expires 3h")
+	state := readReachState()
+	got := []string{}
+	for _, s := range state.Seen {
+		got = append(got, fmt.Sprintf("%s:%v:%v", s.Account, s.Refused, s.Unlisted))
+	}
+	if strings.Join(got, " ") != "shop_test:[6379]:false blog_test:[]:true" {
+		t.Fatalf("seen: %v", got)
+	}
+	if state.SeenFull != nil {
+		t.Fatalf("not full: %+v", state.SeenFull)
+	}
+	// 90 % of 4096 is 3686.4: 3686 entries are below, 3687 are at it.
+	fill := func(n int) {
+		parts := []string{"1012 . 6379 timeout 1d expires 3h", "1014 . 9100 timeout 1d expires 3h"}
+		for i := 0; len(parts) < n; i++ {
+			parts = append(parts, fmt.Sprintf("1013 . %d timeout 1d expires 3h", 20000+i))
+		}
+		set(sitesandbox.ReachGuardSeenSet, "meta skuid . th dport", strings.Join(parts, ", "))
+	}
+	fill(3686)
+	if state := readReachState(); state.SeenFull != nil {
+		t.Fatalf("3686: %+v", state.SeenFull)
+	}
+	fill(3687)
+	full := readReachState().SeenFull
+	if full == nil || *full != (transport.ReachSeenFull{Set: sitesandbox.ReachGuardSeenSet, Account: "app_test", UID: 1013, Count: 3685, Total: 3687, Size: 4096}) {
+		t.Fatalf("3687: %+v", full)
+	}
+}
+
 // TestReachClosedRecordedPorts (fifth fix round, S-3): a record that names a
 // closed port puts no own_ports entry for it - 1924 kept for a site recorded
 // on it from before - in the file, the loaded table and a start's lines; a
