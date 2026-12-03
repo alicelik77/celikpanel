@@ -1816,7 +1816,11 @@ root'un olmalı ve başka kimse yazamamalıdır (systemd öyle yapar; onu kim ya
 her durum reddedilir ve içindeki hiçbir şeye dokunulmaz); orada kalmış yayımlanmış bir `php.sock`'u,
 ne olursa olsun, kaldırır (onu oraya yalnız root koyabilir), böylece reddedilen bir başlatma nginx'e
 hiç yol bırakmaz; `fpm`'i açar (hesabın ya da zaten root'un `0711`'i) ve önce `root:root 0711`
-yapar (o andan sonra hesap orada hiçbir şey oluşturamaz, adlandıramaz, silemez); orada tam bir girdi
+yapar (böylece hesap denetimle yayımlama arasında oradakini değiştiremez; kilide yalnız bunun
+için güvenilir: systemd, birimin sonraki bir denetim süreci başladığında, örneğin yeniden
+yüklemede, `fpm`'i hesaba geri verebilir; sınırın dayandığı şey root'un klasöründeki yayımlanmış
+addır, yani burada denetlenen soketin ta kendisi; hesap onu ne yeniden adlandırabilir ne de
+değiştirebilir; üçüncü düzeltme turu, MINOR-1); orada tam bir girdi
 olduğunu denetler: `php.sock`, birimin hesabına ait bir soket (bağlantı değil); kilitli klasörün
 tanımlayıcısı üzerinden ona root olarak bağlanır ve dinleyenin kimliğini çekirdekten okur (birimin
 hesabıyla birimin ana süreci; hiçbir şey gönderilmez); sonra onu yayımlar: aynı soketin

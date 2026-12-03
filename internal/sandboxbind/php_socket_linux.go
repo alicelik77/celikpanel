@@ -39,8 +39,14 @@ import (
 //     removed first, whatever it is, so a refused start leaves no path for
 //     the web server at all;
 //  3. fpm (the account's, or already root's 0711) is given to root FIRST,
-//     0711, so that nothing in it can change between the check and the
-//     publication;
+//     0711, so that the account cannot change what is in it between the
+//     check and the publication. That is all the lock is relied on for (R3a
+//     third fix round, MINOR-1): systemd may give fpm back to the account
+//     when a later control process of the unit starts (a reload), so nothing
+//     assumes the folder stays root's afterwards. What the boundary rests on
+//     is the published name in root's folder: it is the socket checked here
+//     (same device and inode), and the account can neither rename nor
+//     replace it;
 //  4. it must hold exactly one entry, php.sock, a socket (not a link) owned by
 //     the unit's account; root connects to it through the locked folder's
 //     descriptor and reads from the kernel who listens there (SO_PEERCRED):

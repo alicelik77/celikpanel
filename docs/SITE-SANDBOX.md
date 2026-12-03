@@ -1989,8 +1989,11 @@ link: opens `/run/celikphp` and `<id>`, which must be root's and writable by nob
 (systemd makes it so; whatever made it, anything else is refused and nothing in it is touched);
 removes a published `php.sock` left there, whatever it is (only root can have put it there), so
 a refused start leaves no path for nginx at all; opens `fpm` (the account's, or already root's
-`0711`) and gives it to `root:root 0711` first (from then on the account cannot create, rename
-or remove anything there); checks that exactly one entry is there, `php.sock`, a socket (not a
+`0711`) and gives it to `root:root 0711` first (so the account cannot change what is there
+between the check and the publication; that is all the lock is relied on for: systemd may give
+`fpm` back to the account when a later control process of the unit starts, such as a reload,
+and what the boundary rests on is the published name in root's folder, the very socket checked
+here, which the account can neither rename nor replace; third fix round, MINOR-1); checks that exactly one entry is there, `php.sock`, a socket (not a
 link) of the unit's account, connects to it as root through the locked folder's descriptor and
 reads the listener's credentials from the kernel (the unit's main process as the unit's account;
 nothing is sent); then publishes it: a hard link of that same socket as `<id>/php.sock`

@@ -161,7 +161,9 @@ second part moves them.
   an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
   account: the master listens in the account's folder `/run/celikphp/<id>/fpm`, which nginx
   never uses. Once the master listens, the unit's root step gives that folder to `root:root
-  0711` (the site's account can then create, rename or remove nothing there), checks it without
+  0711` (so the site's account cannot change what is there between the check and the
+  publication; what the boundary rests on is the published name in root's folder, which the
+  account can neither rename nor replace), checks it without
   following links (exactly one entry, `php.sock`, a socket of the site's account whose listener
   is the service's main process) and only then publishes that same socket as a hard link
   `/run/celikphp/<id>/php.sock` in root's folder, the path nginx uses; a refused step publishes
