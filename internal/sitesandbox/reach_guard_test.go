@@ -44,7 +44,7 @@ func newReachGuardRun(t *testing.T) *reachGuardRun {
 			"denied) echo 'netlink: Error: cache initialization failed: Operation not permitted' >&2; exit 1 ;;\n" +
 			"esac\nexit 1\n",
 		"systemctl": "#!/bin/sh\necho \"systemctl $*\" >> " + r.log + "\ncase \"$1\" in\n" +
-			"is-enabled) exit $(cat " + dir + "/enabled) ;;\nrestart) exit $(cat " + dir + "/restart) ;;\nesac\nexit 0\n",
+			"is-enabled) [ \"$2\" = --quiet ] || cat " + dir + "/word 2>/dev/null; exit $(cat " + dir + "/enabled) ;;\nrestart) exit $(cat " + dir + "/restart) ;;\nesac\nexit 0\n",
 	}
 	for name, body := range fakes {
 		if err := os.WriteFile(filepath.Join(r.bin, name), []byte(body), 0o755); err != nil {
@@ -170,6 +170,15 @@ func TestReachGuardDoesNothingWhenOff(t *testing.T) {
 			t.Fatalf("%s: %v %q %q", c.name, err, out, calls)
 		}
 	}
+	// N-M6: a masked unit is a line of its own that says how to undo it.
+	if err := os.WriteFile(filepath.Join(r.dir, "word"), []byte("masked\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.set(t, "gone", 1, 0, true)
+	if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || !strings.Contains(out, ReachUnit+" is masked on this server: the table is turned off, nothing is loaded; systemctl unmask "+ReachUnit+" undoes the mask") {
+		t.Fatalf("masked: %v %q %q", err, out, calls)
+	}
+	_ = os.Remove(filepath.Join(r.dir, "word"))
 	// N-M5: CelikPanel's file deleted while the unit is enabled is not "off":
 	// nothing is restarted and the line says it is written again.
 	r.set(t, "gone", 0, 0, false)
@@ -230,7 +239,7 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "f148632f4f1a2294dfc01ea973a1c01571fa132c1fc69790d95c1b21ee084c6b"
+const reachGuardScriptSHA256 = "bc21d6ff2818dbeb3b08349d7b25c27616c658ffac7dfd1c64d394f86a45adf8"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;

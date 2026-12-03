@@ -27,7 +27,10 @@ export const enReachAdminScreens = {
     'pnow.reach_ports_unproven.body': 'The site’s system account is in the reach table, so its code is limited, but it could not be proven to be this site’s account ({detail}). Until it is, the site’s programs answer no one on this server, the web server included. Open the site to see what is wrong with its account, then press Try again.',
     'pnow.reach_ports_unproven.action': 'Try again',
     'pnow.reach_seen.kind_unproven': 'This site’s programs have no entry for their ports until its account is proven to be the site’s (the line about its account says why), so nothing is offered to open the port.',
-    'err.REACH_SITE_REFUSED': 'The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, the server’s administrator finds why in the agent’s journal on the server.',
+    // Third fix round (N-M6): the owner masked the boot unit or the guard's timer ({domain}: what is masked).
+    'pnow.reach_turned_off.body_masked': 'Masked on this server: {domain}. The table is not loaded, so websites on this server are not limited in what they may reach here and their programs can answer on any port. Turn on again cannot undo a mask, so it does nothing until you run on the server: sudo systemctl unmask {domain}; then press Turn on again.',
+    'pnow.reach_off_loaded.body_masked': 'Masked on this server: {domain}. The table is still loaded: its limits hold until the server restarts, and CelikPanel keeps adding new programs’ ports to it meanwhile. Turn on again cannot undo a mask, so it does nothing until you run on the server: sudo systemctl unmask {domain}; then press Turn on again.',
+    'err.REACH_SITE_REFUSED':'The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, the server’s administrator finds why in the agent’s journal on the server.',
 } as const;
 
 export type ReachAdminScreenKey = keyof typeof enReachAdminScreens;

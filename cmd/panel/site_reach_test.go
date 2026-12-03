@@ -78,6 +78,8 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffDisabled}, []string{"reach_turned_off"}},
 		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffUnitRemoved}, []string{"reach_turned_off"}},
 		{transport.ReachState{State: transport.ReachOffLoaded, OffReason: transport.ReachOffDisabled}, []string{"reach_off_loaded"}},
+		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffMasked, Masked: []string{"celikpanel-reach.service", "celikpanel-reach-guard.timer"}}, []string{"reach_turned_off"}},
+		{transport.ReachState{State: transport.ReachOffLoaded, OffReason: transport.ReachOffMasked, Masked: []string{"celikpanel-reach-guard.timer"}}, []string{"reach_off_loaded"}},
 		{transport.ReachState{State: transport.ReachInPlace, FileKept: true, PendingPath: "/p"}, []string{"reach_file_changed"}},
 		{transport.ReachState{State: transport.ReachInPlace, FileKept: true, KeptSetsMissing: "Error: No such file or directory"}, []string{"reach_file_changed", "reach_kept_sets_missing"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerError: "allow.nft:1: Error: y", OwnerFile: "/etc/celikpanel-reach/allow.nft"}, []string{"reach_owner_file_broken"}},
@@ -134,6 +136,10 @@ func TestReachProblems(t *testing.T) {
 				// Try again cannot undo the owner's choice; the one press is
 				// Turn on again, and the line says how it was turned off.
 				if problem.Action.Kind != "turn_on_reach" || problem.Name != state.OffReason {
+					t.Fatalf("%+v", problem)
+				}
+				// N-M6: a masked line names what is masked.
+				if problem.Subject != strings.Join(state.Masked, " ") {
 					t.Fatalf("%+v", problem)
 				}
 			case "reach_syncookies_always":

@@ -80,6 +80,10 @@ const (
 const (
 	ReachOffDisabled    = "disabled"
 	ReachOffUnitRemoved = "unit_removed"
+	// ReachOffMasked (third fix round, N-M6): the boot unit or the guard's
+	// timer is masked (ReachState.Masked); Turn on again does nothing until
+	// the owner unmasks them.
+	ReachOffMasked = "masked"
 )
 
 // ReachRefusedStart is the last program start the Agent refused because the
@@ -171,6 +175,10 @@ type ReachState struct {
 	State string `json:"state"`
 	// OffReason: how the owner turned it off (ReachTurnedOff, ReachOffLoaded).
 	OffReason string `json:"off_reason,omitempty"`
+	// Masked (third fix round, N-M6): with OffReason ReachOffMasked, the
+	// units masked on this server (the boot unit, the guard's timer); Turn
+	// on again changes nothing until they are unmasked.
+	Masked []string `json:"masked,omitempty"`
 	// KeptSetsMissing (review A-S1): the owner's version of CelikPanel's file
 	// lacks the sets CelikPanel keeps current; nft's first line.
 	KeptSetsMissing string `json:"kept_sets_missing,omitempty"`

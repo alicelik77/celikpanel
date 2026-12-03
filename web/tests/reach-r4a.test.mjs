@@ -51,7 +51,7 @@ test('every reach line the panel makes is shown with its words and its action', 
     // Each kind's title and body (a refused start by its reason, an "off" line by how it was
     // turned off), and its press - except the owner's unused entry, which only says.
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
-      : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed']
+      : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed', 'body_masked']
       : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'allow', 'listen', 'line', 'load', 'leaves',
         ...['closed', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
     const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
@@ -100,6 +100,19 @@ test('the way on loads the table (review L-S4): never enable --now on the reach 
   for (const key of ['pnow.reach_off_loaded.body', 'pnow.reach_off_loaded.body_removed']) {
     assert.ok(en[key].includes('sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach') && tr[key].includes('sudo nft delete table inet celikpanel_reach'), key);
   }
+});
+
+test('a masked unit or timer has its own words: the command that unmasks, the press does nothing (third fix round, N-M6)', () => {
+  for (const kind of ['reach_turned_off', 'reach_off_loaded']) {
+    const key = `pnow.${kind}.body_masked`;
+    assert.ok(en[key].includes('sudo systemctl unmask {domain}') && tr[key].includes('sudo systemctl unmask {domain}'), key);
+    assert.ok(en[key].includes('it does nothing until') && tr[key].includes('hiçbir şey yapmaz'), key);
+  }
+  const screen = read('../src/components/ProblemsNow.tsx');
+  assert.match(screen, /problem\.name === 'masked'\) return `pnow\.\$\{problem\.kind\}\.body_masked`/);
+  // The Agent names the state and what is masked; the panel passes the names as the line's subject.
+  assert.match(read('../../internal/transport/reach.go'), /ReachOffMasked = "masked"/);
+  assert.match(read('../../cmd/panel/site_reach.go'), /add\("reach_turned_off", "server_owner", strings\.Join\(state\.Masked, " "\), state\.OffReason, turnOn\)/);
 });
 
 test('per site and port, what the table refused: the way on per case, copied only when offered, never pressed (review L-B2; second boundary review B-1)', () => {

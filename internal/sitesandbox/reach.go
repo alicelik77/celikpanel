@@ -706,7 +706,10 @@ note() {
 	return 0
 }
 if ! systemctl is-enabled --quiet ` + ReachUnit + `; then
-	note off "` + ReachUnit + ` is not enabled or its unit file is not there: the table is turned off, nothing is loaded"
+	case "$(systemctl is-enabled ` + ReachUnit + ` 2>/dev/null)" in
+		masked*) note masked "` + ReachUnit + ` is masked on this server: the table is turned off, nothing is loaded; systemctl unmask ` + ReachUnit + ` undoes the mask" ;;
+		*) note off "` + ReachUnit + ` is not enabled or its unit file is not there: the table is turned off, nothing is loaded" ;;
+	esac
 	exit 0
 fi
 if ! [ -f ` + ReachFile + ` ]; then

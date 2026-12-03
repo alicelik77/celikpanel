@@ -1014,15 +1014,36 @@ func reachOffReason(model reachModel) string {
 	if !recorded && !ours {
 		return ""
 	}
+	off := ""
 	if !reachUnitPresent() {
-		return transport.ReachOffUnitRemoved
+		off = transport.ReachOffUnitRemoved
+	} else {
+		out, _ := appUnitSystemctl(systemctlArgs("is-enabled", sitesandbox.ReachUnit)...)
+		switch strings.TrimSpace(string(out)) {
+		case "disabled", "masked", "masked-runtime":
+			off = transport.ReachOffDisabled
+		}
 	}
-	out, _ := appUnitSystemctl(systemctlArgs("is-enabled", sitesandbox.ReachUnit)...)
-	switch strings.TrimSpace(string(out)) {
-	case "disabled", "masked", "masked-runtime":
-		return transport.ReachOffDisabled
+	// N-M6: off with the unit or the guard's timer masked is a state of its
+	// own: Turn on again cannot enable a masked unit.
+	if off != "" && len(reachMaskedUnits()) > 0 {
+		off = transport.ReachOffMasked
 	}
-	return ""
+	return off
+}
+
+// reachMaskedUnits names the reach table's units systemd says are masked on
+// this server (third fix round, N-M6): the boot unit and the guard's timer.
+func reachMaskedUnits() []string {
+	var masked []string
+	for _, unit := range []string{sitesandbox.ReachUnit, sitesandbox.ReachGuardTimer} {
+		out, _ := appUnitSystemctl(systemctlArgs("is-enabled", unit)...)
+		switch strings.TrimSpace(string(out)) {
+		case "masked", "masked-runtime":
+			masked = append(masked, unit)
+		}
+	}
+	return masked
 }
 
 // reachAccount is a site's account as a start path knows it.
@@ -1620,10 +1641,22 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	loaded, loadedErr := reachLoaded()
 	off := reachOffReason(model)
 	if req.TurnOn {
-		// The administrator's press is the owner's will: the unit and the
-		// guard are written and enabled again, the owner's file made if it
-		// is gone.
-		off, model.EnabledOnce, model.GuardEnabledOnce = "", false, false
+		if masked := reachMaskedUnits(); len(masked) > 0 {
+			// N-M6: a masked unit or timer cannot be enabled; the press
+			// changes nothing and says so (the owner unmasks first). With the
+			// unit on and only the timer masked, nothing is off to turn on.
+			if off != "" || !model.Installed {
+				off = transport.ReachOffMasked
+			}
+		} else {
+			// The administrator's press is the owner's will: the unit and the
+			// guard are written and enabled again, the owner's file made if it
+			// is gone.
+			off, model.EnabledOnce, model.GuardEnabledOnce = "", false, false
+		}
+	}
+	if off == transport.ReachOffMasked {
+		state.Masked = reachMaskedUnits()
 	}
 	if !model.Installed && !req.Install && !req.TurnOn {
 		if err := saveReachModel(model); err != nil {
@@ -1882,6 +1915,9 @@ func readReachState() transport.ReachState {
 	}
 	loaded, loadedErr := reachLoaded()
 	state.OffReason = off
+	if off == transport.ReachOffMasked {
+		state.Masked = reachMaskedUnits()
+	}
 	switch {
 	case off != "" && loaded:
 		state.State = transport.ReachOffLoaded

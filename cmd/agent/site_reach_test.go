@@ -30,6 +30,7 @@ type reachHost struct {
 	refuseOnce map[string]string // the same, for the next call only
 	enabled    string
 	enableFail bool
+	timer      string
 	listeners  map[[2]int]bool
 	unresolved map[string]bool
 	names      map[string]int
@@ -162,6 +163,10 @@ func newReachHost(t *testing.T) *reachHost {
 		h.calls = append(h.calls, "systemctl "+strings.Join(args, " "))
 		h.stdins = append(h.stdins, "")
 		if len(args) > 0 && args[0] == "is-enabled" {
+			// N-M6, N-M8: the guard's timer answers apart when a test says so.
+			if len(args) > 1 && args[1] == sitesandbox.ReachGuardTimer && h.timer != "" {
+				return []byte(h.timer + "\n"), nil
+			}
 			return []byte(h.enabled + "\n"), nil
 		}
 		if len(args) > 0 && args[0] == "enable" {
@@ -1188,6 +1193,42 @@ func TestReachUnfinishedEnableIsFinished(t *testing.T) {
 	}
 }
 
+// TestReachMaskedTurnOnChangesNothing (third fix round, N-M6): the boot unit
+// or the guard's timer masked is its own "off", naming what is masked; Turn
+// on again enables nothing and loads nothing until they are unmasked, then
+// it works.
+func TestReachMaskedTurnOnChangesNothing(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	press := reachRecords()
+	press.TurnOn = true
+	for _, c := range []struct {
+		unit, timer string
+		masked      []string
+	}{
+		{"masked", "", []string{sitesandbox.ReachUnit, sitesandbox.ReachGuardTimer}},
+		{"disabled", "masked", []string{sitesandbox.ReachGuardTimer}},
+	} {
+		h.enabled, h.timer, h.loaded, h.calls = c.unit, c.timer, false, nil
+		read := readReachState()
+		if read.State != transport.ReachTurnedOff || read.OffReason != transport.ReachOffMasked || strings.Join(read.Masked, " ") != strings.Join(c.masked, " ") {
+			t.Fatalf("%s/%s: read %+v", c.unit, c.timer, read)
+		}
+		state := syncReach(press)
+		if state.State != transport.ReachTurnedOff || state.OffReason != transport.ReachOffMasked || strings.Join(state.Masked, " ") != strings.Join(c.masked, " ") {
+			t.Fatalf("%s/%s: the press %+v", c.unit, c.timer, state)
+		}
+		if h.loaded || h.hasPrefix("systemctl enable") || h.hasPrefix("systemctl restart") || h.has("nft -f "+reachFilePath()) >= 0 {
+			t.Fatalf("%s/%s: the press did something: %q", c.unit, c.timer, h.calls)
+		}
+	}
+	// Unmasked by the owner (the unit is then disabled): the press works.
+	h.enabled, h.timer = "disabled", ""
+	if state := syncReach(press); state.State != transport.ReachInPlace || h.enabled != "enabled" || !h.loaded || len(state.Masked) != 0 {
+		t.Fatalf("after unmask: %+v %s", state, h.enabled)
+	}
+}
+
 // TestReachLostRecordKeepsTheOwnersOff (third fix round, N-S4): a record
 // that is lost, or an earlier build's without enabled_once, does not turn on
 // what the owner turned off: CelikPanel's unit file (its ledger entry) that
@@ -1209,11 +1250,16 @@ func TestReachLostRecordKeepsTheOwnersOff(t *testing.T) {
 			} else if err := os.WriteFile(reachModelPath, []byte(record), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if read := readReachState(); read.State != transport.ReachTurnedOff || read.OffReason != transport.ReachOffDisabled {
+			// N-M6: masked is a state of its own.
+			want := transport.ReachOffDisabled
+			if said == "masked" {
+				want = transport.ReachOffMasked
+			}
+			if read := readReachState(); read.State != transport.ReachTurnedOff || read.OffReason != want {
 				t.Fatalf("%q %s: read %+v", record, said, read)
 			}
 			state := syncReach(reachRecords())
-			if state.State != transport.ReachTurnedOff || state.OffReason != transport.ReachOffDisabled {
+			if state.State != transport.ReachTurnedOff || state.OffReason != want {
 				t.Fatalf("%q %s: sync %+v", record, said, state)
 			}
 			if h.loaded || h.has("nft -f "+reachFilePath()) >= 0 || h.hasPrefix("systemctl enable") {
@@ -1224,7 +1270,9 @@ func TestReachLostRecordKeepsTheOwnersOff(t *testing.T) {
 			}
 		}
 	}
-	// A unit file CelikPanel wrote and the owner removed, record lost: off too.
+	// A unit file CelikPanel wrote and the owner removed, record lost: off too
+	// (nothing masked: N-M6).
+	h.enabled = "disabled"
 	os.Remove(reachModelPath)
 	if err := os.Remove(h.unitPath()); err != nil {
 		t.Fatal(err)

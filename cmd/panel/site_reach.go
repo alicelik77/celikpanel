@@ -603,8 +603,8 @@ func reachPorts(ports []int) string {
 // reachProblems turns the kept state into Problems now (D-024: the reason,
 // who acts, the action, how it resumes). gaveUp: the step after this start
 // ended without an answer. sites names the accounts.
-//   - The owner's "off" (turned_off, off_loaded; Name says how: disabled or
-//     unit_removed) has ONE press, Turn on again (review L-S2's decision),
+//   - The owner's "off" (turned_off, off_loaded; Name says how: disabled,
+//     unit_removed, or masked with the masked units in Subject) has ONE press, Turn on again (review L-S2's decision),
 //     never Try again: the owner's choice is undone only by a press.
 //   - A refused program start (review L-S7) names the site, its ports and
 //     the cause (Reason: set, record, kept_file, port_held, or stopped for a
@@ -638,9 +638,10 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 	case transport.ReachNotLoadable:
 		add("reach_not_loadable", "server_owner", state.LoadError, state.FilePath, retry)
 	case transport.ReachTurnedOff:
-		add("reach_turned_off", "server_owner", "", state.OffReason, turnOn)
+		// Third fix round (N-M6): masked names what is masked (Subject).
+		add("reach_turned_off", "server_owner", strings.Join(state.Masked, " "), state.OffReason, turnOn)
 	case transport.ReachOffLoaded:
-		add("reach_off_loaded", "server_owner", "", state.OffReason, turnOn)
+		add("reach_off_loaded", "server_owner", strings.Join(state.Masked, " "), state.OffReason, turnOn)
 	}
 	if state.FileKept {
 		add("reach_file_changed", "server_owner", state.FilePath, state.PendingPath, retry)

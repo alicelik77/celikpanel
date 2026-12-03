@@ -856,16 +856,23 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "reach_not_loadable":
 		return fmt.Sprintf("nft refuses the reach table %s: %s. Websites keep working, but while it is not loaded they can reach this server's other services. The server owner checks the file (sudo nft -c -f %s shows the line); if it was changed on this server, they put CelikPanel's text back, then press Try again in Monitoring.", name, subject, name),
 			fmt.Sprintf("nft erişim tablosunu (%s) kabul etmiyor: %s. Siteler çalışmaya devam ediyor, ama tablo yüklü değilken bu sunucunun diğer hizmetlerine ulaşabiliyorlar. Sunucu sahibi dosyayı denetler (sudo nft -c -f %s satırı gösterir); dosya bu sunucuda değiştirildiyse CelikPanel'in metnini geri koyar, sonra İzleme'de Tekrar dene'ye basar.", name, subject, name)
-	case "reach_turned_off":
+	case "reach_turned_off", "reach_off_loaded":
+		// Third fix round (N-M6): a masked unit or timer; Turn on again does
+		// nothing until it is unmasked.
+		if item.name == "masked" {
+			return fmt.Sprintf("Masked on this server: %s. The reach table is turned off (while it is still loaded, its limits hold until the server restarts). Turn on again cannot undo a mask, so it does nothing until the server owner runs on the server: sudo systemctl unmask %s; then press Turn on again in Monitoring.", subject, subject),
+				fmt.Sprintf("Bu sunucuda maskelenmiş: %s. Erişim tablosu kapatıldı (hâlâ yüklüyse sınırları sunucu yeniden başlayana kadar geçerli). Yeniden aç bir maskeyi kaldıramaz; sunucu sahibi sunucuda sudo systemctl unmask %s komutunu çalıştırana kadar hiçbir şey yapmaz; sonra İzleme'de Yeniden aç'a basın.", subject, subject)
+		}
+		if item.kind == "reach_off_loaded" {
+			return "The server owner turned off celikpanel-reach.service, but the reach table is still loaded: its limits hold until the server restarts, and CelikPanel keeps adding new programs' ports to it meanwhile. After a restart websites are no longer limited. To keep it, press Turn on again in Monitoring. To finish turning it off now: " + reachOffCommand + ".",
+				"Sunucu sahibi celikpanel-reach.service hizmetini kapattı, ama erişim tablosu hâlâ yüklü: sınırları sunucu yeniden başlayana kadar geçerli ve CelikPanel bu arada yeni programların portlarını eklemeye devam ediyor. Yeniden başlatmadan sonra siteler artık sınırlı olmaz. Korumak için İzleme'de Yeniden aç'a basın. Kapatmayı şimdi tamamlamak için: " + reachOffCommand + "."
+		}
 		if item.name == "unit_removed" {
 			return "The file of celikpanel-reach.service was removed from this server and the reach table is not loaded, so websites on this server are not limited in what they may reach here and their programs can answer on any port. CelikPanel leaves it off. To turn it on again, press Turn on again in Monitoring: CelikPanel writes the file again, turns it on and loads the table.",
 				"celikpanel-reach.service dosyası bu sunucudan silindi ve erişim tablosu yüklü değil; bu yüzden bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlı değil ve programları her portta yanıt verebilir. CelikPanel onu kapalı bırakır. Yeniden açmak için İzleme'de Yeniden aç'a basın: CelikPanel dosyayı yeniden yazar, hizmeti açar ve tabloyu yükler."
 		}
 		return "The server owner turned off celikpanel-reach.service and the reach table is not loaded, so websites on this server are not limited in what they may reach here and their programs can answer on any port. CelikPanel leaves it off. To turn it on again, press Turn on again in Monitoring, or run on the server: " + reachOnCommand + ".",
 			"Sunucu sahibi celikpanel-reach.service hizmetini kapattı ve erişim tablosu yüklü değil; bu yüzden bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlı değil ve programları her portta yanıt verebilir. CelikPanel onu kapalı bırakır. Yeniden açmak için İzleme'de Yeniden aç'a basın ya da sunucuda şunu çalıştırın: " + reachOnCommand + "."
-	case "reach_off_loaded":
-		return "The server owner turned off celikpanel-reach.service, but the reach table is still loaded: its limits hold until the server restarts, and CelikPanel keeps adding new programs' ports to it meanwhile. After a restart websites are no longer limited. To keep it, press Turn on again in Monitoring. To finish turning it off now: " + reachOffCommand + ".",
-			"Sunucu sahibi celikpanel-reach.service hizmetini kapattı, ama erişim tablosu hâlâ yüklü: sınırları sunucu yeniden başlayana kadar geçerli ve CelikPanel bu arada yeni programların portlarını eklemeye devam ediyor. Yeniden başlatmadan sonra siteler artık sınırlı olmaz. Korumak için İzleme'de Yeniden aç'a basın. Kapatmayı şimdi tamamlamak için: " + reachOffCommand + "."
 	case "reach_kept_sets_missing":
 		return fmt.Sprintf("The changed reach table file %s that CelikPanel keeps lacks the sets CelikPanel keeps current (nft says %s), so new sites and new programs' ports are not added to the loaded table: new programs are not started and new sites are not limited. The server owner puts CelikPanel's text back or adds those sets to the file, then presses Try again in Monitoring.", subject, item.name),
 			fmt.Sprintf("CelikPanel'in koruduğu değiştirilmiş erişim tablosu dosyasında (%s) CelikPanel'in güncel tuttuğu kümeler yok (nft %s diyor); bu yüzden yeni siteler ve yeni programların portları yüklü tabloya eklenmiyor: yeni programlar başlatılmıyor ve yeni siteler sınırlanmıyor. Sunucu sahibi CelikPanel'in metnini geri koyar ya da bu kümeleri dosyaya ekler, sonra İzleme'de Tekrar dene'ye basar.", subject, item.name)
