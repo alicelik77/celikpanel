@@ -163,8 +163,9 @@ func EgressRulesetWith(submission bool) string {
 	}
 	return `# CelikPanel site sandbox: SMTP egress block (docs/SITE-SANDBOX.md).
 # Members of @smtp_blocked are the cgroups of sandboxed programs (celiksvc-*,
-# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*) and of
-# sites' scheduled tasks (celikcron-*).
+# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*), of
+# sites' own PHP services (celikphp-*) and the panel's steps for a site (celiktool-*), and
+# of sites' scheduled tasks (celikcron-*).
 ` + mailSentence + `
 # Nothing outside reaches a port they opened on another address than loopback. Each unit
 # adds its own cgroup before it starts and removes it after it stops (a task's cgroup stays

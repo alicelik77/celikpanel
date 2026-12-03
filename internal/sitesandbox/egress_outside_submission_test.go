@@ -16,8 +16,9 @@ import (
 // exactly (without CelikPanel's header line).
 const wantEgressClosed = `# CelikPanel site sandbox: SMTP egress block (docs/SITE-SANDBOX.md).
 # Members of @smtp_blocked are the cgroups of sandboxed programs (celiksvc-*,
-# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*) and of
-# sites' scheduled tasks (celikcron-*).
+# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*), of
+# sites' own PHP services (celikphp-*) and the panel's steps for a site (celiktool-*), and
+# of sites' scheduled tasks (celikcron-*).
 # They cannot connect to port 25 on any address, 127.0.0.1 included, nor to ports 465
 # and 587 at this server's own addresses (traffic to a local address leaves through "lo"),
 # so sites cannot send mail through this server: CelikPanel opens those to them only while
@@ -62,8 +63,9 @@ table inet celikpanel_egress {
 
 const wantEgressOpen = `# CelikPanel site sandbox: SMTP egress block (docs/SITE-SANDBOX.md).
 # Members of @smtp_blocked are the cgroups of sandboxed programs (celiksvc-*,
-# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*) and of
-# sites' scheduled tasks (celikcron-*).
+# celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*), of
+# sites' own PHP services (celikphp-*) and the panel's steps for a site (celiktool-*), and
+# of sites' scheduled tasks (celikcron-*).
 # They cannot connect to port 25 on any address, 127.0.0.1 included. They can reach
 # ports 465 and 587 of every other server, where they sign in with an account of their own
 # at that mail provider, and at this server's own addresses (traffic to a local address
