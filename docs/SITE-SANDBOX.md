@@ -1985,7 +1985,7 @@ public addresses):
   there may allow zone transfers to the server's own address);
 - the web server (80, 443);
 - the database engines' ports (MariaDB's and every PostgreSQL cluster's on this server);
-- the sign-in ports — FTP 21 and mail 110, 143, 465, 587, 993, 995 — **at most four connections
+- the mail sign-in ports — 110, 143, 465, 587, 993, 995 — **at most four connections
   at a time** per site account. The limit is checked before the owner's `owner_any`, so a range
   there does not lift it; `owner_allow` for one account and port does (§10.3);
 - its own programs' ports (a Node.js site's, an app's and its second port, an uploaded program's);
@@ -1994,9 +1994,11 @@ public addresses):
 Everything else at this server's own addresses is refused at once (the connection is reset or
 refused; nothing waits). Other sites' programs are among them, and this **fixed list, closed to
 every site on purpose** (one list in the source, `ReachClosedPorts` in
-`internal/sitesandbox/reach.go`, which the rules, this list and the panel's lines share): port 25
-(mail handed over without signing in), 953 (the DNS server's control channel), 1923 (the panel),
-1924 (the tools' door), 6379 (Redis), 8306 (the tools' local server), 8891 (the mail signing
+`internal/sitesandbox/reach.go`, which the rules, this list and the panel's lines share): ports 21
+(FTP) and 22 (SSH) — a site's code writes its own files directly, never through FTP or SSH to its
+own server — 25 (mail handed over without signing in), 953 (the DNS server's control channel),
+1923 (the panel), 2083 (the panel of installations made before alpha.114) and the panel's
+configured port, 1924 (the tools' door), 6379 (Redis), 8306 (the tools' local server), 8891 (the mail signing
 service), 10040 (the outgoing mail limits), 11211 (Memcached), 11332, 11333 and 11334 (Rspamd).
 Even a record that names one of them as a database port does not open it, and the panel never
 offers a line to copy that opens one. A port in the table means TCP and UDP alike (`th dport`).

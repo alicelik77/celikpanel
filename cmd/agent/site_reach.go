@@ -174,6 +174,7 @@ func (m reachModel) input() sitesandbox.ReachInput {
 	f := reachHostFacts()
 	in.Resolvers, in.DNSUDPOnly, in.UnprivilegedPortStart, in.UnprivilegedPortKnown = f.Resolvers, f.DNSUDPOnly, f.UnprivilegedStart, f.UnprivilegedKnown
 	in.SynCookiesAlways = f.SynCookiesAlways
+	in.PanelPorts, in.LocalPortStart, in.LocalPortKnown = f.PanelPorts, f.LocalPortStart, f.LocalPortKnown
 	return in
 }
 
@@ -195,6 +196,14 @@ type reachFacts struct {
 	// review S-1): the table is rendered without the socketless drop and
 	// Problems says so. Unknown or any other value: false.
 	SynCookiesAlways bool
+	// PanelPorts (fourth fix round, N4): the panel's configured port, as
+	// panel.env (or the unit, or the default) says: closed to sites.
+	PanelPorts []int
+	// LocalPortStart: the first port of net.ipv4.ip_local_port_range (a
+	// closed port at or above it is left out of the chain's stateless first
+	// part); unknown: the kernel's default.
+	LocalPortStart int
+	LocalPortKnown bool
 }
 
 // reachHostFacts reads them (a test seam). A value that cannot be read is
@@ -217,7 +226,25 @@ var reachHostFacts = func() reachFacts {
 	if raw, err := os.ReadFile("/proc/sys/net/ipv4/tcp_syncookies"); err == nil {
 		f.SynCookiesAlways = strings.TrimSpace(string(raw)) == "2"
 	}
+	f.PanelPorts = []int{agentPanelPort()}
+	// Read as a file, like the two above (no new launch): "32768\t60999".
+	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+		f.LocalPortStart, f.LocalPortKnown = parseLocalPortRange(string(raw))
+	}
 	return f
+}
+
+// parseLocalPortRange reads the first port of ip_local_port_range's text.
+func parseLocalPortRange(text string) (int, bool) {
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(fields[0])
+	if err != nil || n < 1 || n > 65535 {
+		return 0, false
+	}
+	return n, true
 }
 
 // reachDNSEngineAccounts are the accounts the product's DNS engines run as
@@ -522,7 +549,9 @@ func reachRebuildModel() reachModel {
 		fixed[p] = true
 	}
 	for el := range els[sitesandbox.ReachServerTCPSet] {
-		if p, err := strconv.Atoi(el); err == nil && !fixed[p] {
+		// An earlier file's 21 (fourth fix round, N4: closed now) is no
+		// database port either.
+		if p, err := strconv.Atoi(el); err == nil && !fixed[p] && !sitesandbox.ReachClosed(p) {
 			m.DatabasePorts = append(m.DatabasePorts, p)
 		}
 	}
@@ -1970,7 +1999,7 @@ func readReachState() transport.ReachState {
 // whatever the record or the unit say.
 func readReachPerSite(state *transport.ReachState, model reachModel, facts reachFacts) {
 	readReachOwnerEntries(state, model)
-	readReachSeen(state, model)
+	readReachSeen(state, model, facts)
 	readReachHostLines(state, model, facts)
 }
 
@@ -2056,7 +2085,7 @@ func readReachOwnerEntries(state *transport.ReachState, model reachModel) {
 // owner_any entry (refused), an owner_listen entry (dropped) - is left out:
 // the line leaves when the owner allows it, or 24 hours after the last
 // refusal. Read only (nft lists).
-func readReachSeen(state *transport.ReachState, model reachModel) {
+func readReachSeen(state *transport.ReachState, model reachModel, facts reachFacts) {
 	list := func(set string) string {
 		out, err := reachNFT("", "list", "set", "inet", sitesandbox.ReachTable, set)
 		if err != nil {
@@ -2126,7 +2155,7 @@ func readReachSeen(state *transport.ReachState, model reachModel) {
 			ports []int
 		}{{transport.ReachSeenRefused, s.Refused}, {transport.ReachSeenDropped, s.Dropped}} {
 			for _, port := range way.ports {
-				kind, holder := reachPortKind(model, listeners, uid, port)
+				kind, holder := reachPortKind(model, listeners, uid, port, facts.PanelPorts)
 				s.Ports = append(s.Ports, transport.ReachSeenPort{Port: port, Way: way.name, Kind: kind, Holder: holder})
 			}
 		}
@@ -2139,8 +2168,9 @@ func readReachSeen(state *transport.ReachState, model reachModel) {
 // listeners of this server now - never from the site (second boundary
 // review, B-1). The site's own listeners do not count: it is about whom
 // else the port belongs to.
-func reachPortKind(model reachModel, listeners map[[2]int]bool, uid, port int) (string, string) {
-	if sitesandbox.ReachClosed(port) {
+func reachPortKind(model reachModel, listeners map[[2]int]bool, uid, port int, panelPorts []int) (string, string) {
+	// Fourth fix round (N4): the panel's configured port is closed too.
+	if sitesandbox.ReachClosed(port, panelPorts...) {
 		return transport.ReachPortClosed, ""
 	}
 	accounts := map[int]string{}

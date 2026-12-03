@@ -1477,13 +1477,28 @@ func TestReachDNSEngineHeldIsUDPOnly(t *testing.T) {
 // were dropped, in the last 24 hours; what the site may use now (its own
 // port, the owner's entries) and accounts that are not a site's are left
 // out. Nothing is changed by the read.
+// TestReachLocalPortRange (fourth fix round, N4): the first port of
+// /proc/sys/net/ipv4/ip_local_port_range, read as a file.
+func TestReachLocalPortRange(t *testing.T) {
+	for text, want := range map[string]int{"32768\t60999\n": 32768, "1024 65000": 1024, "": -1, "0\t100": -1, "x 1": -1} {
+		n, ok := parseLocalPortRange(text)
+		if (want < 0 && ok) || (want >= 0 && (!ok || n != want)) {
+			t.Errorf("%q: %d %v, want %d", text, n, ok, want)
+		}
+	}
+}
+
 func TestReachSeenPerSite(t *testing.T) {
 	h := newReachHost(t)
 	syncReach(reachRecords())
 	set := func(name, elements string) {
 		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { " + elements + " }\n\t}\n}\n"
 	}
-	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m, "+
+	// Fourth fix round (N4): the panel's configured port is closed like the list.
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, PanelPorts: []int{8443}}
+	}
+	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m, 1012 . 8443 timeout 1d expires 1h, "+
 		"1012 . 21000 timeout 1d expires 1h, 1012 . 9300 timeout 1d expires 1h, 1012 . 9400 timeout 1d expires 1h, 1012 . 9500 timeout 1d expires 1h, 1012 . 9600 timeout 1d expires 1h, 1012 . 9700 timeout 1d expires 1h")
 	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h, 1013 . 8891 timeout 1d expires 3h, 1013 . 3001 timeout 1d expires 3h")
 	set(sitesandbox.ReachOwnerAllowSet, "1013 . 9200")
@@ -1496,7 +1511,7 @@ func TestReachSeenPerSite(t *testing.T) {
 	calls := len(h.calls)
 	state := readReachState()
 	want := []transport.ReachSeen{
-		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 9300, 9400, 9500, 9600, 9700, 21000}},
+		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379, 8443, 9300, 9400, 9500, 9600, 9700, 21000}},
 		{Account: "app_test", UID: 1013, Dropped: []int{3001, 4000, 8891}},
 	}
 	if len(state.Seen) != len(want) {
@@ -1516,7 +1531,7 @@ func TestReachSeenPerSite(t *testing.T) {
 		}
 		return strings.Join(words, " ")
 	}
-	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test" {
+	if got := kinds(state.Seen[0]); got != "refused:25:closed: refused:6379:closed: refused:8443:closed: refused:9300:service: refused:9400:account: refused:9500:nothing: refused:9600:site:app_test refused:9700:nothing: refused:21000:site:app_test" {
 		t.Fatalf("shop_test: %s", got)
 	}
 	if got := kinds(state.Seen[1]); got != "dropped:3001:site:shop_test dropped:4000:nothing: dropped:8891:closed:" {

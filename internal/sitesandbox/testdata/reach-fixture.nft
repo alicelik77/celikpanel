@@ -1,7 +1,7 @@
 # CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
 # A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
 # the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
-# the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most 4 at a time), its
+# the mail sign-in ports (110, 143, 465, 587, 993, 995; at most 4 at a time), its
 # own programs' ports and what you allow in /etc/celikpanel-reach/allow.nft. A program of a site never
 # completes a TCP connection on a port that is not its own. Other servers are not affected by
 # this table, except the cloud metadata address and broadcast/multicast (refused to sites).
@@ -13,7 +13,7 @@
 # Remove it: systemctl disable --now celikpanel-reach-guard.timer; systemctl disable celikpanel-reach.service; nft delete table inet celikpanel_reach
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
-# veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+# veritabanlari, posta girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
 table inet celikpanel_reach {
 	set site_uids {
 		typeof meta skuid
@@ -94,7 +94,7 @@ flush set inet celikpanel_reach dns_udp_v4
 flush set inet celikpanel_reach dns_udp_v6
 add element inet celikpanel_reach site_uids { 1012, 1013 }
 add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
-add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
+add element inet celikpanel_reach server_tcp { 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
 add element inet celikpanel_reach dns_v4 { 127.0.0.53, 168.63.129.16, 169.254.169.253, 203.0.113.53 }
 add element inet celikpanel_reach dns_v6 { 2001:db8::53 }
 add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }
@@ -112,12 +112,12 @@ table inet celikpanel_reach {
 		fib daddr type { broadcast, multicast } meta skuid @site_uids meta l4proto != { tcp, udp } reject
 		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
 		fib daddr type != { local, anycast } accept
-		meta l4proto { tcp, udp } th dport { 25, 953, 1923, 1924, 6379, 8306, 8891, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
-		meta l4proto { tcp, udp } th dport { 25, 953, 1923, 1924, 6379, 8306, 8891, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
+		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 6379, 8306, 8443, 8891, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 6379, 8306, 8443, 8891, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
 		ct state related accept
 		meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept
 		meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept
-		ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
+		ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		meta l4proto { tcp, udp } th dport @owner_any accept
 		meta l4proto tcp tcp dport @server_tcp accept
 		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept

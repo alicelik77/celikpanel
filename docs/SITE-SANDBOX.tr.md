@@ -1810,7 +1810,7 @@ Bir site hesabı bu sunucunun kendi adreslerinde (127.0.0.1, ::1 ve sunucunun ge
   (oradaki yetkili bir DNS sunucusu sunucunun kendi adresine bölge aktarımı izni verebilir);
 - web sunucusuna (80, 443);
 - veritabanı motorlarının portlarına (bu sunucudaki MariaDB'nin ve her PostgreSQL kümesinin);
-- oturum açma portlarına — FTP 21 ve posta 110, 143, 465, 587, 993, 995 — site hesabı başına
+- posta oturum açma portlarına — 110, 143, 465, 587, 993, 995 — site hesabı başına
   **aynı anda en çok dört bağlantı**. Sınır sahibin `owner_any`'sinden önce denetlenir, bu yüzden
   oradaki bir aralık onu kaldırmaz; tek bir hesap ve port için `owner_allow` kaldırır (§10.3);
 - kendi programlarının portlarına (bir Node.js sitesinin, bir uygulamanın ve ikinci portunun,
@@ -1820,9 +1820,11 @@ Bir site hesabı bu sunucunun kendi adreslerinde (127.0.0.1, ::1 ve sunucunun ge
 Bu sunucunun kendi adreslerindeki geri kalan her şey hemen reddedilir (bağlantı sıfırlanır ya da
 reddedilir; hiçbir şey beklemez). Başka sitelerin programları bunlar arasındadır; şu **sabit
 liste de bilerek her siteye kapalıdır** (kaynakta tek bir liste, `internal/sitesandbox/reach.go`
-içindeki `ReachClosedPorts`; kurallar, bu liste ve panelin satırları onu paylaşır): port 25
-(oturum açmadan verilen posta), 953 (DNS sunucusunun denetim kanalı), 1923 (panel), 1924
-(araçların kapısı), 6379 (Redis), 8306 (araçların yerel sunucusu), 8891 (posta imzalama hizmeti),
+içindeki `ReachClosedPorts`; kurallar, bu liste ve panelin satırları onu paylaşır): 21 (FTP) ve
+22 (SSH) portları — bir sitenin kodu kendi dosyalarını doğrudan yazar, kendi sunucusuna asla FTP
+ya da SSH ile bağlanmaz —, 25 (oturum açmadan verilen posta), 953 (DNS sunucusunun denetim
+kanalı), 1923 (panel), 2083 (alpha.114'ten önce yapılmış kurulumların paneli) ve panelin
+yapılandırılmış portu, 1924 (araçların kapısı), 6379 (Redis), 8306 (araçların yerel sunucusu), 8891 (posta imzalama hizmeti),
 10040 (giden posta sınırları), 11211 (Memcached), 11332, 11333 ve 11334 (Rspamd). Bir kayıt
 bunlardan birini veritabanı portu olarak adlandırsa bile açılmaz ve panel bunlardan birini açan
 kopyalanacak bir satır asla önermez. Tablodaki bir port TCP ve UDP için aynı anlama gelir

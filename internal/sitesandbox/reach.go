@@ -23,7 +23,7 @@ import (
 //     the public addresses) a site's account may reach only DNS (exactly at
 //     the resolvers /etc/resolv.conf names; UDP only where the product's
 //     DNS engine listens there), the web server, the
-//     database engines' ports, the sign-in ports (mail and FTP's 21), its own
+//     database engines' ports, the mail sign-in ports, its own
 //     recorded ports and what the server's owner allows. Everything else
 //     there is refused; other servers are not touched by this table, except
 //     the cloud provider's metadata address (refused) and broadcast and
@@ -44,8 +44,8 @@ import (
 //     own listener (fix round, review A-B1). Ports below that start are
 //     exempt: an account that is not root cannot bind them.
 //   - At most ReachSignInLimit simultaneous connections per site account to
-//     the sign-in ports here (mail and FTP; facts probe Q2: the declared
-//     counter form).
+//     the mail sign-in ports here (facts probe Q2: the declared counter
+//     form).
 //   - The table remembers for 24 hours which site account was refused which
 //     port here (reach_seen) and which one's handshake was dropped
 //     (guard_seen): the panel names the site to the administrator. Their
@@ -128,8 +128,8 @@ const (
 	ReachNoSocketCounter = "synack_nosocket_dropped"
 	ReachMailCounter     = "mail_guess_refused"
 	ReachRefusedCounter  = "reach_refused"
-	// ReachSignInLimit is the most simultaneous sign-in connections (mail and
-	// FTP) one site account may hold to this server.
+	// ReachSignInLimit is the most simultaneous mail sign-in connections one
+	// site account may hold to this server.
 	ReachSignInLimit = 4
 	// ReachChainPriority: after conntrack (-200), before the output NAT
 	// (-100): a destination is judged before a DNAT rewrites it.
@@ -147,25 +147,32 @@ const (
 )
 
 // ReachServerTCP are the ports of this server's own services every site's
-// account may reach over TCP: FTP 21, the web server 80/443 (a site calls
-// itself by its public name), the mail sign-in ports. DNS has its own rules
-// (only to loopback and the resolvers); the database engines' actual ports
-// are added from the records. Not in it: 25, the panel's ports, the database
-// tools' local server, OpenDKIM, postfwd, Rspamd, Redis, Memcached, rndc,
-// other sites' ports and anything else.
-var ReachServerTCP = []int{21, 80, 110, 143, 443, 465, 587, 993, 995}
+// account may reach over TCP: the web server 80/443 (a site calls itself by
+// its public name), the mail sign-in ports. DNS has its own rules (only to
+// the resolvers); the database engines' actual ports are added from the
+// records. Not in it: FTP 21 and SSH 22 (fourth fix round, N4: a site's code
+// writes its own files directly, never through FTP or SSH to its own
+// server), 25, the panel's ports, the database tools' local server,
+// OpenDKIM, postfwd, Rspamd, Redis, Memcached, rndc, other sites' ports and
+// anything else.
+var ReachServerTCP = []int{80, 110, 143, 443, 465, 587, 993, 995}
 
 // ReachClosedPorts are this server's own services' ports that the table
 // refuses to every site on purpose (docs/SITE-SANDBOX.md §10.1 lists them;
 // second boundary review, B-1). It is the ONE source three places share:
-// the rules (server_tcp never holds one, whatever the records say), the
+// the rules (the chain's first part refuses them whatever the state or
+// direction, and server_tcp never holds one, whatever the records say), the
 // documents' list (a test reads §10.1) and the panel's lines about what a
-// site was refused (a line to copy is never offered for one of them).
+// site was refused (their kind "closed"). The panel's configured port joins
+// them at render (ReachInput.PanelPorts).
 var ReachClosedPorts = []int{
+	21,    // FTP: a site's code writes its files directly (fourth fix round, N4)
+	22,    // SSH: likewise
 	25,    // mail handed over without signing in (SMTP)
 	953,   // the DNS server's control channel (rndc)
-	1923,  // the panel
+	1923,  // the panel (the default port of new installations)
 	1924,  // the database tools' door
+	2083,  // the panel (the default port of installations older than alpha.114)
 	6379,  // Redis (no password)
 	8306,  // the database tools' local server
 	8891,  // the mail signing service (OpenDKIM)
@@ -176,9 +183,10 @@ var ReachClosedPorts = []int{
 	11334, // the spam filter's console (Rspamd)
 }
 
-// ReachClosed: port is one of ReachClosedPorts.
-func ReachClosed(port int) bool {
-	for _, p := range ReachClosedPorts {
+// ReachClosed: port is one of ReachClosedPorts, or one of panelPorts (the
+// panel's configured ports, where the caller knows them).
+func ReachClosed(port int, panelPorts ...int) bool {
+	for _, p := range append(append([]int{}, ReachClosedPorts...), panelPorts...) {
 		if p == port {
 			return true
 		}
@@ -195,9 +203,10 @@ func ReachClosed(port int) bool {
 // an address that /etc/resolv.conf names keeps answering on 53.
 var ReachMetadataV4 = []string{"169.254.0.0/16", "100.100.100.200", "168.63.129.16"}
 
-// ReachSignInPorts are the sign-in ports the per-account cap counts: FTP's
-// 21 (review A-S5 c) and the mail sign-in ports.
-var ReachSignInPorts = []int{21, 110, 143, 465, 587, 993, 995}
+// ReachSignInPorts are the sign-in ports the per-account cap counts: the
+// mail sign-in ports (FTP's 21 left with the fourth fix round, N4: it is
+// closed).
+var ReachSignInPorts = []int{110, 143, 465, 587, 993, 995}
 
 // ReachSite is one site account: its uid and its programs' recorded ports.
 type ReachSite struct {
@@ -226,6 +235,29 @@ type ReachInput struct {
 	// local TCP client of every service on a port at or above the
 	// unprivileged start (second boundary review, S-1).
 	SynCookiesAlways bool
+	// PanelPorts are the panel's configured listen ports when rendering
+	// (fourth fix round, N4): closed to sites like ReachClosedPorts.
+	PanelPorts []int
+	// LocalPortStart is the first port of net.ipv4.ip_local_port_range when
+	// rendering (LocalPortKnown); unknown: the kernel's default. A closed
+	// port at or above it may be a client's ephemeral port, so it is left out
+	// of the chain's stateless first part (it stays closed by the ordinary
+	// rules).
+	LocalPortStart int
+	LocalPortKnown bool
+}
+
+// ReachDefaultLocalPortStart is the kernel's default first port of
+// net.ipv4.ip_local_port_range.
+const ReachDefaultLocalPortStart = 32768
+
+// LocalStart is the first ephemeral port: the value read when rendering,
+// else the kernel's default.
+func (in ReachInput) LocalStart() int {
+	if !in.LocalPortKnown || in.LocalPortStart < 1 || in.LocalPortStart > 65535 {
+		return ReachDefaultLocalPortStart
+	}
+	return in.LocalPortStart
 }
 
 // ReachMinUID is the lowest uid a site account has (serviceAppLookupAccount
@@ -272,6 +304,8 @@ func (in ReachInput) Normalized() ReachInput {
 	out.DNSUDPOnly = normalizedResolvers(in.DNSUDPOnly)
 	out.UnprivilegedPortStart, out.UnprivilegedPortKnown = in.UnprivilegedStart(), true
 	out.SynCookiesAlways = in.SynCookiesAlways
+	out.PanelPorts = sortedPorts(in.PanelPorts)
+	out.LocalPortStart, out.LocalPortKnown = in.LocalStart(), true
 	return out
 }
 
@@ -354,12 +388,16 @@ func joinInts(values []int) string {
 }
 
 // ReachServerTCPPorts is the server-wide TCP list with the database ports,
-// never a port of ReachClosedPorts (a record that names one as a database
-// port does not open it).
-func ReachServerTCPPorts(databasePorts []int) []int {
+// never a port of ReachClosedPorts nor a panel port (a record that names one
+// as a database port does not open it).
+func ReachServerTCPPorts(databasePorts []int, panelPorts ...int) []int {
+	panel := map[int]bool{}
+	for _, p := range panelPorts {
+		panel[p] = true
+	}
 	out := []int{}
 	for _, p := range sortedPorts(append(append([]int{}, ReachServerTCP...), databasePorts...)) {
-		if !ReachClosed(p) {
+		if !ReachClosed(p) && !panel[p] {
 			out = append(out, p)
 		}
 	}
@@ -368,9 +406,22 @@ func ReachServerTCPPorts(databasePorts []int) []int {
 
 // ReachClosedStateless are the ports of the chain's first part (fourth fix
 // round, N1/N2): a site's packet to one of them is refused whatever its
-// state or direction. Taken from ReachClosedPorts, sorted.
+// state or direction. Taken from ReachClosedPorts and the panel's configured
+// ports (N4), each only when it lies BELOW the local ephemeral range: a port
+// in that range may be a local client's source port, and a site's program
+// answering that client sends to it. Such a port stays closed by the
+// ordinary rules (nothing accepts it), only not before state and direction.
+// With the kernel's default range (from 32768) every port of
+// ReachClosedPorts is below it.
 func ReachClosedStateless(in ReachInput) []int {
-	return sortedPorts(ReachClosedPorts)
+	start := in.LocalStart()
+	out := []int{}
+	for _, p := range sortedPorts(append(append([]int{}, ReachClosedPorts...), in.PanelPorts...)) {
+		if p < start {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // ReachOutputRules are the rules of the table's output chain, in order. The
@@ -534,7 +585,7 @@ func ReachRuleset(in ReachInput) string {
 	b.WriteString(`# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
 # A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
 # the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
-# the sign-in ports (FTP 21 and mail 110, 143, 465, 587, 993, 995; at most ` + strconv.Itoa(ReachSignInLimit) + ` at a time), its
+# the mail sign-in ports (110, 143, 465, 587, 993, 995; at most ` + strconv.Itoa(ReachSignInLimit) + ` at a time), its
 # own programs' ports and what you allow in ` + ReachOwnerFile + `. ` + guardWords + ` Other servers are not affected by
 # this table, except the cloud metadata address and broadcast/multicast (refused to sites).
 # CelikPanel writes this file again when sites or their ports change; your own additions
@@ -545,7 +596,7 @@ func ReachRuleset(in ReachInput) string {
 # Remove it: systemctl disable --now ` + ReachGuardTimer + `; systemctl disable ` + ReachUnit + `; nft delete table ` + t + `
 #
 # CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
-# veritabanlari, posta ve FTP girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+# veritabanlari, posta girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
 table ` + t + ` {
 	set ` + ReachSiteSet + ` {
 		typeof meta skuid
@@ -607,7 +658,7 @@ flush set ` + t + ` ` + ReachDNSUDPv4Set + `
 flush set ` + t + ` ` + ReachDNSUDPv6Set + `
 `)
 	b.WriteString(ReachElementLines(in))
-	b.WriteString(`add element ` + t + ` ` + ReachServerTCPSet + ` { ` + joinInts(ReachServerTCPPorts(in.DatabasePorts)) + ` }
+	b.WriteString(`add element ` + t + ` ` + ReachServerTCPSet + ` { ` + joinInts(ReachServerTCPPorts(in.DatabasePorts, in.PanelPorts...)) + ` }
 `)
 	v4, v6, udp4, udp6 := reachDNSElements(in.Resolvers, in.DNSUDPOnly)
 	for _, set := range []struct {
@@ -863,8 +914,8 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # answers DNS without this):
 # add element ` + t + ` ` + ReachOwnerMetadataSet + ` { 1012 }
 #
-# A website may hold at most ` + strconv.Itoa(ReachSignInLimit) + ` connections at a time to this server's sign-in ports (FTP 21,
-# mail 110, 143, 465, 587, 993, 995); an owner_any entry does not lift that. To lift it for
+# A website may hold at most ` + strconv.Itoa(ReachSignInLimit) + ` connections at a time to this server's mail sign-in ports
+# (110, 143, 465, 587, 993, 995); an owner_any entry does not lift that. To lift it for
 # one website, give its account the port in owner_allow (example: { 1012 . 993 }).
 #
 # Sizin eklemeleriniz: CelikPanel bu dosyayi bir kez yazdi, bir daha degistirmez. Port TCP ve

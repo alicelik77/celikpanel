@@ -20,9 +20,11 @@ import (
 // at one of its own IPv6 addresses, 2001:db8::53; the server is a BIND
 // secondary listening on 127.0.0.1, ::1 and 192.0.2.10 (so the named
 // 192.0.2.10 and ::1 are UDP only: second boundary review S-2);
-// ip_unprivileged_port_start 1024.
+// ip_unprivileged_port_start 1024; the panel is configured on 8443; the
+// local ephemeral range starts at the kernel's default 32768.
 func reachFixture() ReachInput {
 	return ReachInput{
+		PanelPorts: []int{8443}, LocalPortStart: 32768, LocalPortKnown: true,
 		Sites:                 []ReachSite{{UID: 1013, Ports: []int{21001, 21000, 21000}}, {UID: 1012, Ports: []int{3001}}, {UID: 999, Ports: []int{4000}}},
 		DatabasePorts:         []int{5433, 3306, 5432, 3306},
 		Resolvers:             []string{"127.0.0.53", "192.0.2.10", "203.0.113.53", "::1", "fe80::1%eth0", "not an address", "169.254.169.253", "168.63.129.16", "2001:db8::53"},
@@ -132,6 +134,46 @@ func TestReachClosedPortsOneSource(t *testing.T) {
 	}
 }
 
+// TestReachClosedStatelessFollowsLocalRange (fourth fix round, N4): the
+// panel's configured port joins the closed list; a closed port is put in the
+// chain's stateless first part only while it lies below the local ephemeral
+// range (a local client's source port can be one in that range, and a
+// site's program answering it sends there), and stays closed by the
+// ordinary rules otherwise. server_tcp never holds a panel port.
+func TestReachClosedStatelessFollowsLocalRange(t *testing.T) {
+	in := reachFixture()
+	in.PanelPorts = []int{8443, 40000}
+	in.DatabasePorts = append(in.DatabasePorts, 8443, 40000)
+	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 6379, 8306, 8443, 8891, 10040, 11211, 11332, 11333, 11334" {
+		t.Fatalf("default range: %s", got)
+	}
+	rules, sets := reachRendered(t, ReachRuleset(in))
+	if sets.serverTCP[8443] || sets.serverTCP[40000] {
+		t.Fatalf("server_tcp holds a panel port: %v", sets.serverTCP)
+	}
+	for _, port := range []int{8443, 40000} {
+		if got := reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", port)); got != "reject" {
+			t.Fatalf("a site to the panel's port %d: %s", port, got)
+		}
+	}
+	// An owner who widened the range down to 1024: only the closed ports
+	// below it stay in the first part; a site's program answering a local
+	// client whose source port is 6379 is not cut, and a site's client to
+	// Redis is still refused.
+	in.LocalPortStart = 1024
+	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953" {
+		t.Fatalf("range from 1024: %s", got)
+	}
+	rules, sets = reachRendered(t, ReachRuleset(in))
+	answer := reachPacket{socket: true, uid: reachSite, proto: "tcp", sport: 3001, dport: 6379, daddr: "127.0.0.1", ct: "established", dir: "reply"}
+	if got := reachVerdict(t, rules, sets, answer); got != "accept" {
+		t.Fatalf("its program answering a client from port 6379: %s", got)
+	}
+	if got := reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", 6379)); got != "reject" {
+		t.Fatalf("a site to Redis: %s", got)
+	}
+}
+
 func serverTCPLine(text string) string {
 	for _, line := range strings.Split(text, "\n") {
 		if strings.HasPrefix(line, "add element inet "+ReachTable+" "+ReachServerTCPSet) {
@@ -146,7 +188,7 @@ func TestReachRulesetEmpty(t *testing.T) {
 	if strings.Contains(text, "add element inet "+ReachTable+" "+ReachSiteSet) || strings.Contains(text, "add element inet "+ReachTable+" "+ReachOwnSet) {
 		t.Fatalf("an empty server renders element lines nft refuses:\n%s", text)
 	}
-	if !strings.Contains(text, "add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995 }\n") {
+	if !strings.Contains(text, "add element inet celikpanel_reach server_tcp { 80, 110, 143, 443, 465, 587, 993, 995 }\n") {
 		t.Fatalf("server list without database ports:\n%s", serverTCPLine(text))
 	}
 	// No resolver given: no DNS element at all (an empty set gets no line;
@@ -532,7 +574,7 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = sk && th && sets.own[[2]int{p.uid, p.dport}], "accept"
 		case `meta l4proto { tcp, udp } meta skuid . th dport @owner_allow accept`:
 			match, verdict = sk && th && sets.ownerAllow[[2]int{p.uid, p.dport}], "accept"
-		case `ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
+		case `ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset`:
 			match, verdict = p.ct == "new" && isTCP && signIn[p.dport] && sk && p.signIn >= 4, "reject"
 		case `meta l4proto { tcp, udp } th dport @owner_any accept`:
 			match, verdict = th && sets.ownerAny[p.dport], "accept"
@@ -629,7 +671,11 @@ func reachVerdictCells() []reachCell {
 		{"site to a resolver at this server's own IPv6 address that resolv.conf names, over TCP", conn(reachSite, "tcp", "2001:db8::53", 53), "accept"},
 		{"site to MariaDB", conn(reachSite, "tcp", lo, 3306), "accept"},
 		{"site to the second PostgreSQL cluster", conn(reachSite, "tcp", lo, 5433), "accept"},
-		{"site to FTP 21", conn(reachSite, "tcp", lo, 21), "accept"},
+		// FTP and SSH to its own server are closed (fourth fix round, N4).
+		{"site to FTP 21", conn(reachSite, "tcp", lo, 21), "reject"},
+		{"site to SSH 22", conn(reachSite, "tcp", pub, 22), "reject"},
+		{"site to the panel's configured port", conn(reachSite, "tcp", pub, 8443), "reject"},
+		{"site to the panel's earlier default port", conn(reachSite, "tcp", lo, 2083), "reject"},
 		{"site to submission 587", conn(reachSite, "tcp", pub, 587), "accept"},
 		{"site to IMAPS 993", conn(reachSite, "tcp", lo, 993), "accept"},
 		{"site to port 25 here", conn(reachSite, "tcp", lo, 25), "reject"},
@@ -918,6 +964,10 @@ func reachFlowCells() []reachFlow {
 		{name: "own-source-port flow to Redis (N2)", uid: reachSite, proto: "tcp", sport: 3001, dport: 6379, daddr: lo, want: reachEvery("reject seen")},
 		{name: "owner_listen-source-port flow to OpenDKIM", uid: reachSite, proto: "tcp", sport: 9400, dport: 8891, daddr: lo, want: reachEvery("reject seen")},
 		{name: "own-source-port flow to Memcached over UDP", uid: reachSite, proto: "udp", sport: 3001, dport: 11211, daddr: lo, want: reachEvery("reject seen")},
+		// FTP and SSH to its own server, and the panel's configured port (N4).
+		{name: "client to FTP 21 here", uid: reachSite, proto: "tcp", sport: 50000, dport: 21, daddr: lo, want: reachEvery("reject seen")},
+		{name: "client to SSH 22 at the public address", uid: reachSite, proto: "tcp", sport: 50000, dport: 22, daddr: pub, want: reachEvery("reject seen")},
+		{name: "own-source-port flow to the panel's configured port", uid: reachSite, proto: "tcp", sport: 3001, dport: 8443, daddr: lo6, want: reachEvery("reject seen")},
 		// Not on the closed list: a tracked flow from its own port is judged
 		// by where it goes; what stays open where nothing tracks the flow
 		// (untracked loopback, or invalid with nf_conntrack_tcp_loose 0) or
