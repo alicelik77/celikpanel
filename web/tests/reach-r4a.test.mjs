@@ -190,6 +190,12 @@ test('the customer reads only the port-25 block, in plain words (review L-B2 (c)
   assert.match(read('../src/lib/siteLimits.ts'), /reach_mail: body\.reach_mail === true/);
 });
 
+test('a refused new website ends with asking the server’s administrator, no journal (fourth fix round)', () => {
+  assert.match(en['err.REACH_SITE_REFUSED'], /ask the server’s administrator\.$/);
+  assert.match(tr['err.REACH_SITE_REFUSED'], /sunucunun yöneticisine başvurun\.$/);
+  for (const words of [en, tr]) assert.doesNotMatch(words['err.REACH_SITE_REFUSED'], /journal|günlü|\/|nft|sudo/);
+});
+
 test('a Node.js site’s refused Start is translated, held port named, holder never (fourth fix round, N-M7)', () => {
   for (const words of [en, tr]) {
     assert.deepEqual(placeholders(words['err.APP_REACH_ENTRY']), []);

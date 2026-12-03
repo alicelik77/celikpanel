@@ -408,7 +408,12 @@ func TestReachSiteRefusedIsWorded(t *testing.T) {
 	if !ok || got.Code != errCodeReachSiteRefused || got.Status != http.StatusServiceUnavailable || got.Message != reachSiteRefusedMessage {
 		t.Fatalf("%+v %v", got, ok)
 	}
-	for _, word := range []string{"/", "nft", "reach table", "sudo", "celikpanel-"} {
+	// Fourth fix round: the customer's words end with asking the server's
+	// administrator; no journal (nothing a customer can open).
+	if !strings.HasSuffix(reachSiteRefusedMessage, "ask the server's administrator.") {
+		t.Fatalf("the words do not end with asking the administrator: %s", reachSiteRefusedMessage)
+	}
+	for _, word := range []string{"/", "nft", "reach table", "sudo", "celikpanel-", "journal"} {
 		if strings.Contains(reachSiteRefusedMessage, word) {
 			t.Fatalf("the words a customer may read name %q: %s", word, reachSiteRefusedMessage)
 		}

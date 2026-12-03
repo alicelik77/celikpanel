@@ -827,7 +827,7 @@ const (
 	// could not be limited. Whoever adds a site may read it (a customer too):
 	// no path, no table name, no command.
 	errCodeReachSiteRefused = "REACH_SITE_REFUSED"
-	reachSiteRefusedMessage = "The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, the server's administrator finds why in the agent's journal on the server."
+	reachSiteRefusedMessage = "The new website was not created: CelikPanel could not put its account inside the limits every website on this server runs in. Try again in a minute; if it is refused again, ask the server's administrator."
 )
 
 // siteReachView is the administrator's read-only line on a site's card: the
