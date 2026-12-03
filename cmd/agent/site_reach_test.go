@@ -1500,14 +1500,22 @@ func TestReachSeenPerSite(t *testing.T) {
 	}
 	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m, 1012 . 8443 timeout 1d expires 1h, "+
 		"1012 . 21000 timeout 1d expires 1h, 1012 . 9300 timeout 1d expires 1h, 1012 . 9400 timeout 1d expires 1h, 1012 . 9500 timeout 1d expires 1h, 1012 . 9600 timeout 1d expires 1h, 1012 . 9700 timeout 1d expires 1h")
-	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h, 1013 . 8891 timeout 1d expires 3h, 1013 . 3001 timeout 1d expires 3h")
+	// Fourth fix round (N1/N3): 1013 . 50000 is a client's packet of a flow
+	// conntrack picked up from the server's side (its source port is the
+	// client's ephemeral port; nothing of 1013 listens there): never a
+	// "answered on a port that is not its own" line. 1012 . 9100: the site
+	// answered there once and no longer listens.
+	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h, 1013 . 8891 timeout 1d expires 3h, 1013 . 3001 timeout 1d expires 3h, "+
+		"1013 . 50000 timeout 1d expires 3h, 1012 . 9100 timeout 1d expires 3h")
 	set(sitesandbox.ReachOwnerAllowSet, "1013 . 9200")
 	set(sitesandbox.ReachOwnerListenSet, "1013 . 4001")
 	h.lists[sitesandbox.ReachOwnerAnySet] = "table inet celikpanel_reach {\n\tset owner_any {\n\t\ttype inet_service\n\t\tflags interval\n\t\telements = { 11000-11300 }\n\t}\n}\n"
 	// Who listens now (second boundary review, B-1): root on 9300, an
 	// account that is not a site's on 9400, the other site on 9600, the site
 	// itself on 9700 (its own listener does not count) and on 4000.
-	h.listeners = map[[2]int]bool{{0, 9300}: true, {1500, 9400}: true, {1013, 9600}: true, {1012, 9700}: true, {1013, 4000}: true}
+	// The other site listens on 3001, 4000 and 8891 now (its dropped answers
+	// there are shown).
+	h.listeners = map[[2]int]bool{{0, 9300}: true, {1500, 9400}: true, {1013, 9600}: true, {1012, 9700}: true, {1013, 4000}: true, {1013, 3001}: true, {1013, 8891}: true}
 	calls := len(h.calls)
 	state := readReachState()
 	want := []transport.ReachSeen{

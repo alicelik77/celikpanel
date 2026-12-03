@@ -2082,9 +2082,11 @@ func readReachOwnerEntries(state *transport.ReachState, model reachModel) {
 // the last 24 hours (review L-B2 (b)): the destination ports in reach_seen
 // and the dropped answers' source ports in guard_seen, per account of a
 // site. A pair the site may use now - its own port, an owner_allow or
-// owner_any entry (refused), an owner_listen entry (dropped) - is left out:
-// the line leaves when the owner allows it, or 24 hours after the last
-// refusal. Read only (nft lists).
+// owner_any entry (refused), an owner_listen entry (dropped) - is left out,
+// and so is a dropped answer's port the account does not listen on now
+// (fourth fix round): the line leaves when the owner allows it, when the
+// program no longer listens there, or 24 hours after the last refusal.
+// Read only (nft lists, /proc/net/tcp).
 func readReachSeen(state *transport.ReachState, model reachModel, facts reachFacts) {
 	list := func(set string) string {
 		out, err := reachNFT("", "list", "set", "inet", sitesandbox.ReachTable, set)
@@ -2131,9 +2133,20 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 			seen(uid).Refused = append(seen(uid).Refused, port)
 		}
 	}
-	for _, pair := range sitesandbox.ParseReachPairs(list(sitesandbox.ReachGuardSeenSet)) {
+	var listeners map[[2]int]bool
+	// Fourth fix round (N1/N3): a guard_seen pair is shown as "answered on a
+	// port that is not its own" only while that account holds a listener on
+	// that port now. The pair records the source port of a refused packet in
+	// the reply direction; a client's packet of a flow conntrack picked up
+	// from the server's side is such a packet too, and its source port is
+	// the client's ephemeral port, where nothing of the site listens.
+	guardPairs := sitesandbox.ParseReachPairs(list(sitesandbox.ReachGuardSeenSet))
+	if len(guardPairs) > 0 {
+		listeners = reachListeners()
+	}
+	for _, pair := range guardPairs {
 		uid, port := pair.UID, pair.From
-		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) {
+		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) || !listeners[[2]int{uid, port}] {
 			continue
 		}
 		seen(uid).Dropped = append(seen(uid).Dropped, port)
@@ -2143,8 +2156,7 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 		uids = append(uids, uid)
 	}
 	sort.Ints(uids)
-	var listeners map[[2]int]bool
-	if len(uids) > 0 {
+	if len(uids) > 0 && listeners == nil {
 		listeners = reachListeners()
 	}
 	for _, uid := range uids {

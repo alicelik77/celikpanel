@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -575,13 +576,13 @@ func TestReachSeenLines(t *testing.T) {
 	}
 	first := got[0]
 	if first.Kind != "reach_seen" || first.Subject != "s00.test" || first.DomainID != 100 || first.Value != 1100 || first.Port != 25 || first.Way != "refused" ||
-		first.Reason != "closed" || first.Offer || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
+		first.Reason != "closed" || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
 		t.Fatalf("%+v", first)
 	}
 	if got[1].Port != 6379 || got[1].Key == first.Key {
 		t.Fatalf("one line per port: %+v", got[1])
 	}
-	if got[6].Subject != "s03.test" || got[6].Port != 4000 || got[6].Way != "dropped" || !got[6].Offer {
+	if got[6].Subject != "s03.test" || got[6].Port != 4000 || got[6].Way != "dropped" || got[6].Reason != "nothing" {
 		t.Fatalf("%+v", got[6])
 	}
 	if !reachClear(got) {
@@ -593,13 +594,14 @@ func TestReachSeenLines(t *testing.T) {
 	}
 }
 
-// TestReachSeenNeverOffersAPortThatIsSomebodys (second boundary review,
-// B-1): a port of the fixed refused list, a port another site's record
-// names and a port a system listener holds are never offerable - whatever
-// kind the Agent's answer claims for a fixed-list port; a dropped answer is
-// offered only owner_listen (Way dropped, the screen's choice); a site that
-// tried more than ten ports gets ONE scan line with no offer at all.
-func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
+// TestReachSeenNamesWhatThePortIsAndOffersNothing (second boundary review,
+// B-1; fourth fix round, N3): each line names what the port is - a port of
+// the fixed refused list is "closed" whatever kind the Agent's answer
+// claims, another site's program by its domain, a kind the panel does not
+// know is left out - and NO line carries anything to copy: the answer's
+// JSON has no "offer" and no command (no "add element", no "nft", no
+// "sudo"); a site that tried more than ten ports gets ONE scan line.
+func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	resetPanelReach(t)
 	state := &transport.ReachState{State: transport.ReachInPlace, OwnerFile: "/etc/celikpanel-reach/allow.nft", CheckedAt: "2026-12-03T10:00:00Z"}
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}, "app_test": {Domain: "app.test", DomainID: 13}}
@@ -615,13 +617,22 @@ func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
 	}
 	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{1923, 21000, 9300, 9500, 9600}, Dropped: []int{11334, 9400, 9700}, Ports: ports}}
 	got := reachProblems(state, false, sites)
-	offered := map[int]bool{}
+	noCopy := func(lines []monitoringProblem) {
+		t.Helper()
+		raw, err := json.Marshal(lines)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, word := range []string{`"offer"`, "add element", "nft ", "sudo", "owner_allow", "owner_listen"} {
+			if strings.Contains(string(raw), word) {
+				t.Fatalf("a reach line carries %q: %s", word, raw)
+			}
+		}
+	}
+	noCopy(got)
 	for _, line := range got {
 		if line.Kind != "reach_seen" {
 			t.Fatalf("%+v", line)
-		}
-		if line.Offer {
-			offered[line.Port] = true
 		}
 		if line.Port == 1923 && line.Reason != "closed" {
 			t.Fatalf("a fixed-list port is named closed whatever the answer says: %+v", line)
@@ -633,33 +644,37 @@ func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
 			t.Fatalf("a kind the panel does not know is left out: %+v", line)
 		}
 	}
-	if len(got) != 7 || len(offered) != 2 || !offered[9600] || !offered[9700] {
-		t.Fatalf("offered %v of %d lines", offered, len(got))
+	if len(got) != 7 {
+		t.Fatalf("%d lines: %+v", len(got), got)
 	}
 	// Third fix round (N-S2): a site limited without its programs' ports - its
-	// dropped answers are that, never an owner_listen line; refusals of its
-	// code and the closed list are unchanged.
+	// dropped answers are that; refusals of its code and the closed list are
+	// unchanged.
 	state.Unproven = []transport.ReachUnproven{{Domain: "shop.test", Account: "shop_test"}}
-	for _, line := range reachProblems(state, false, sites) {
+	unproven := reachProblems(state, false, sites)
+	noCopy(unproven)
+	for _, line := range unproven {
 		if line.Kind != "reach_seen" {
 			continue
 		}
 		switch {
-		case line.Way == "dropped" && line.Port != 11334 && (line.Reason != "unproven" || line.Offer):
+		case line.Way == "dropped" && line.Port != 11334 && line.Reason != "unproven":
 			t.Fatalf("an unproven site's dropped answer: %+v", line)
 		case line.Port == 11334 && line.Reason != "closed":
 			t.Fatalf("%+v", line)
-		case line.Port == 9600 && !line.Offer:
-			t.Fatalf("a refusal of its code lost its offer: %+v", line)
+		case line.Port == 9600 && line.Reason != "nothing":
+			t.Fatalf("a refusal of its code: %+v", line)
 		}
 	}
 	state.Unproven = nil
+	// Every port of the closed list reads "closed" whatever the answer says.
 	for _, p := range sitesandbox.ReachClosedPorts {
-		if reachSeenOffer(transport.ReachSeenPort{Port: p, Way: "refused", Kind: transport.ReachPortNothing}) {
-			t.Fatalf("closed port %d offered", p)
+		state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{p}, Ports: []transport.ReachSeenPort{{Port: p, Way: "refused", Kind: transport.ReachPortNothing}}}}
+		if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed" {
+			t.Fatalf("closed port %d: %+v", p, lines)
 		}
 	}
-	// The scan: more than ten different ports, one line, nothing offered.
+	// The scan: more than ten different ports, one line.
 	scan := transport.ReachSeen{Account: "app_test", UID: 1013}
 	for p := 9000; p < 9012; p++ {
 		scan.Refused = append(scan.Refused, p)
@@ -667,7 +682,8 @@ func TestReachSeenNeverOffersAPortThatIsSomebodys(t *testing.T) {
 	}
 	state.Seen = []transport.ReachSeen{scan}
 	got = reachProblems(state, false, sites)
-	if len(got) != 1 || got[0].Kind != "reach_seen_scan" || got[0].Value != 12 || got[0].Offer || len(got[0].Ports) != 10 || got[0].Ports[0] != 9000 ||
+	noCopy(got)
+	if len(got) != 1 || got[0].Kind != "reach_seen_scan" || got[0].Value != 12 || len(got[0].Ports) != 10 || got[0].Ports[0] != 9000 ||
 		got[0].Subject != "app.test" || got[0].Action.Kind != "none" {
 		t.Fatalf("%+v", got)
 	}

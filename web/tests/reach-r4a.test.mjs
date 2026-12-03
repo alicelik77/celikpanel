@@ -52,7 +52,7 @@ test('every reach line the panel makes is shown with its words and its action', 
     // turned off), and its press - except the owner's unused entry, which only says.
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
       : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed', 'body_masked']
-      : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'allow', 'listen', 'line', 'load', 'leaves',
+      : kind === 'reach_seen' ? ['title_dropped', 'mail', 'refused', 'dropped', 'owner_reach', 'owner_listen', 'leaves',
         ...['closed', 'site', 'service', 'account', 'nothing', 'unproven'].map((k) => `kind_${k}`)] : ['body'];
     const parts = ['title', ...bodies, ...(TELL.includes(kind) ? [] : ['action'])];
     for (const part of parts) {
@@ -124,19 +124,28 @@ test('a masked unit or timer has its own words: the command that unmasks, the pr
   assert.match(read('../../cmd/panel/site_reach.go'), /add\("reach_turned_off", "server_owner", strings\.Join\(state\.Masked, " "\), state\.OffReason, turnOn\)/);
 });
 
-test('per site and port, what the table refused: the way on per case, copied only when offered, never pressed (review L-B2; second boundary review B-1)', () => {
+test('per site and port, what the table refused: the way on per case in words, nothing to copy, never pressed (review L-B2; second boundary review B-1; fourth fix round N3)', () => {
   const screen = read('../src/components/ProblemsNow.tsx');
   const body = screen.slice(screen.indexOf('function ReachSeenBody'), screen.indexOf('export function ProblemsNow'));
-  // A Copy text only for a port the panel offered, naming that ONE port; a dropped answer only owner_listen.
-  assert.match(body, /const offer = problem\.offer === true && problem\.reason === 'nothing';/);
-  assert.match(body, /\$\{dropped \? 'owner_listen' : 'owner_allow'\} \{ \$\{uid\} \. \$\{port\} \}/);
-  assert.match(body, /\{offer && \(/);
-  assert.match(body, /`sudo nft -f \$\{file\}`/);
+  // No Copy text and no command built from what the table saw, for any kind (fourth fix round, N3).
+  assert.doesNotMatch(body, /CopyCommand|owner_allow|owner_listen \{|add element|sudo|nft -f|offer/);
+  assert.doesNotMatch(screen, /CopyCommand|problem\.offer|offer\?: boolean/);
+  assert.match(body, /const ownersEntry = problem\.reason !== 'closed' && problem\.reason !== 'unproven';/);
+  assert.match(body, /t\(dropped \? 'pnow\.reach_seen\.owner_listen' : 'pnow\.reach_seen\.owner_reach', vars\)/);
   assert.doesNotMatch(body, /onClick|fetch\(|<Button|\.join\(|\.map\(/);
-  assert.ok(!en['pnow.reach_seen.allow'].includes('nothing else') && en['pnow.reach_seen.allow'].includes('whatever listens on port {port}'));
-  // The panel decides the offer from the same Go list as the rules.
+  for (const lang of [en, tr]) {
+    for (const key of ['pnow.reach_seen.owner_reach', 'pnow.reach_seen.owner_listen']) {
+      // The site's account number as text, the owner's file named; no command.
+      assert.ok(lang[key].includes('{account}') && lang[key].includes('{file}') && !/sudo|nft|add element|owner_/.test(lang[key]), key);
+    }
+    for (const key of ['allow', 'listen', 'line', 'load']) assert.equal(lang[`pnow.reach_seen.${key}`], undefined, `pnow.reach_seen.${key} is gone`);
+    // The kind "nothing" says what it is: a snapshot of TCP listeners.
+    assert.ok(lang['pnow.reach_seen.kind_nothing'].includes('TCP') && lang['pnow.reach_seen.kind_nothing'].includes('UDP'));
+  }
+  // The panel offers nothing: no offer logic is left.
   const panel = read('../../cmd/panel/site_reach.go');
-  assert.match(panel, /port\.Kind == transport\.ReachPortNothing && !sitesandbox\.ReachClosed\(port\.Port\)/);
+  assert.doesNotMatch(panel, /reachSeenOffer|Offer:/);
+  assert.doesNotMatch(read('../../cmd/panel/monitoring_problems.go'), /json:"offer/);
   assert.match(panel, /const reachScanPorts = 10/);
   assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'\]/);
   // Second boundary review S-5, S-6: a site's wide listening comes with its count and ports, a lowered

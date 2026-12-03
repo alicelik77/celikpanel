@@ -468,24 +468,20 @@ func reachWebAccountProblems(sites []reachSite) []monitoringProblem {
 const reachSeenLines = 20
 
 // reachScanPorts: a site with more distinct refused ports than this gets
-// one scan line naming the first reachScanPorts of them, with nothing to
-// copy (second boundary review, B-1).
+// one scan line naming the first reachScanPorts of them (second boundary
+// review, B-1).
 const reachScanPorts = 10
 
-// reachSeenOffer decides whether the screen may build the one owner's-file
-// line to copy for a port (second boundary review, B-1): only for a port
-// that is nobody's - not on the fixed refused list (checked here again from
-// the same Go source as the rules, whatever the Agent said), not named by
-// another site's record, not held by root, a system account or another
-// account. A kind this panel does not know offers nothing.
-func reachSeenOffer(port transport.ReachSeenPort) bool {
-	return port.Kind == transport.ReachPortNothing && !sitesandbox.ReachClosed(port.Port) && port.Port > 0 && port.Port <= 65535 &&
-		(port.Way == transport.ReachSeenRefused || port.Way == transport.ReachSeenDropped)
-}
+// No line of the reach table carries a line to copy or a command built from
+// what it saw (fourth fix round, N3): three reviews in a row found a way for
+// a port the customer's code chose to reach the administrator's clipboard.
+// A line names the site, the port, what the port is and, for a port that is
+// not closed on purpose, that the server's owner adds an entry for the
+// site's account number to the owner's file (the screen's words).
 
 // reachPortUnproven (third fix round, N-S2) is the panel's own kind of a
 // dropped answer of a site whose programs' ports wait for its account's
-// proof (state.Unproven): nothing is offered to copy.
+// proof (state.Unproven).
 const reachPortUnproven = "unproven"
 
 // reachSeenKinds are the kinds a line words; another is left out.
@@ -495,17 +491,17 @@ var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.
 // reachSeenProblems: what the table refused in the last 24 hours, one line
 // per site and port (never bundled: second boundary review, B-1), each
 // naming what the port is; a site that tried more than reachScanPorts
-// different ports gets ONE scan line instead, with nothing to copy. In the
-// order of the sites' names, at most reachSeenLines, then "and N more".
-// Each line leaves by itself: the Agent leaves out what the owner allowed
-// since, and the kernel forgets a pair 24 hours after its last refusal.
-// Nobody presses anything: the screen words the way on per case (port 25:
-// the site's owner; a port that is nobody's: the one owner's-file line).
+// different ports gets ONE scan line instead. In the order of the sites'
+// names, at most reachSeenLines, then "and N more". Each line leaves by
+// itself: the Agent leaves out what the owner allowed since, and the kernel
+// forgets a pair 24 hours after its last refusal. Nobody presses anything
+// and nothing is offered to copy (fourth fix round, N3): the screen words
+// the way on per case (port 25: the site's owner; a port that is not closed
+// on purpose: the server's owner's entry, in words).
 func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) []monitoringProblem {
 	lines := []monitoringProblem{}
 	// Third fix round (N-S2): a site whose programs' ports wait for its
-	// account's proof: its dropped answers are that, never an owner_listen
-	// line to copy.
+	// account's proof: its dropped answers are that.
 	unproven := map[string]bool{}
 	for _, site := range state.Unproven {
 		unproven[site.Account] = true
@@ -540,14 +536,13 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 			if sitesandbox.ReachClosed(port.Port) {
 				kind = transport.ReachPortClosed
 			}
-			offer := reachSeenOffer(port)
 			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed {
-				kind, offer = reachPortUnproven, false
+				kind = reachPortUnproven
 			}
 			line := monitoringProblem{
 				Key: "reach_seen:" + seen.Account + ":" + port.Way + ":" + strconv.Itoa(port.Port), Kind: "reach_seen", Severity: "warning", Actor: "administrator",
 				Subject: subject, DomainID: domainID, Name: state.OwnerFile, Value: float64(seen.UID), Port: port.Port, Way: port.Way, Reason: kind,
-				Offer: offer, ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+				ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
 			}
 			if kind == transport.ReachPortSite {
 				line.Holder = port.Holder

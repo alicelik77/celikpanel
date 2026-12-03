@@ -10,7 +10,6 @@ import { sizeWord } from './kit/words';
 import { invalidate, readRemote, useInvalidation, useRemote } from '../lib/remote';
 import { startVisibleReads } from '../lib/visibleReads';
 import { Button } from './ui';
-import { CopyCommand } from './CopyCommand';
 import { isServiceActionOutcome, ServiceActionNotice } from './ServiceActionNotice';
 import { showToast } from './Toast';
 import { confirmAction, followOperation } from '../lib/confirmAction';
@@ -228,10 +227,10 @@ const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
 const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
 // Lines that only tell: nothing for a press to do.
 const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start'];
-// What a refused port is (the agent names it from the panel's records, never the site): a line to copy
-// is built only for a port the panel marked offerable (second boundary review, B-1).
+// What a refused port is (the agent names it from the panel's records, never the site; second boundary
+// review, B-1). No line carries anything to copy (fourth fix round, N3).
 // 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
-// ports wait for its account's proof - never offered.
+// ports wait for its account's proof.
 const REACH_PORT_KINDS: readonly string[] = ['closed', 'site', 'service', 'account', 'nothing', 'unproven'];
 const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
@@ -387,13 +386,12 @@ export interface Problem {
     /**
      * R4a (reach_seen, one line per site and port; second boundary review, B-1): the port, the way (refused: its code
      * tried to reach it; dropped: its program answered on it), what the port is (reason), the site whose program it
-     * is (holder) and whether the panel offers the one owner's-file line for it; value is the account's number.
+     * is (holder); value is the account's number. Nothing is offered to copy (fourth fix round, N3).
      * reach_seen_scan: ports are the first ten of value different ports.
      */
     port?: number;
     way?: string;
     holder?: string;
-    offer?: boolean;
     ports?: number[];
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
@@ -452,35 +450,28 @@ export function decodeProblems(raw: unknown): ProblemsReport {
     return { checked_at: typeof body.checked_at === 'string' ? body.checked_at : '', problems, unknown, site_move_progress: decodeMoveProgress(body.site_move_progress) };
 }
 
-// R4a (review L-B2 (b); second boundary review, B-1): one port a site's code
-// was refused, or its program answered on, in the last 24 hours, with what
-// the port is - port 25 is the site owner's (587 signed in). The one line
-// for the server owner's file and the command that loads it are offered,
-// each with Copy, ONLY when the panel marked the port offerable (a port
-// that is nobody's); the line names that one port. A dropped answer is
-// never offered owner_allow. Copying runs nothing; the line leaves by itself.
+// R4a (review L-B2 (b); second boundary review, B-1; fourth fix round, N3):
+// one port a site's code was refused, or its program answered on, in the
+// last 24 hours, with what the port is - port 25 is the site owner's (587
+// signed in). Nothing is offered to copy and no command is built from what
+// the table saw: for a port that is not closed on purpose the line says in
+// words that the server's owner adds an entry for the site's account number
+// to the owner's file. The line leaves by itself.
 function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationKey, vars?: Record<string, string | number>) => string }) {
-    const uid = problem.value;
+    const account = problem.value;
     const port = problem.port as number;
     const file = problem.name || '/etc/celikpanel-reach/allow.nft';
     const dropped = problem.way === 'dropped';
-    const vars = { port, holder: problem.holder ?? '', file };
-    const offer = problem.offer === true && problem.reason === 'nothing';
-    const line = `add element inet celikpanel_reach ${dropped ? 'owner_listen' : 'owner_allow'} { ${uid} . ${port} }`;
+    const vars = { port, holder: problem.holder ?? '', file, account };
+    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'unproven';
     return (
-        <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={uid} data-reach-seen-port={port}>
+        <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-port={port}>
             {!dropped && port === 25 ? <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p> : (
                 <p data-reach-seen-kind={problem.reason}>
                     {t(dropped ? 'pnow.reach_seen.dropped' : 'pnow.reach_seen.refused', vars)} {t(`pnow.reach_seen.kind_${problem.reason}` as TranslationKey, vars)}
                 </p>
             )}
-            {offer && (
-                <div data-reach-seen-offer="">
-                    <p>{t(dropped ? 'pnow.reach_seen.listen' : 'pnow.reach_seen.allow', vars)}</p>
-                    <CopyCommand command={line} label={t('pnow.reach_seen.line', { file })} />
-                    <CopyCommand command={`sudo nft -f ${file}`} label={t('pnow.reach_seen.load')} />
-                </div>
-            )}
+            {ownersEntry && <p data-reach-seen-owner="">{t(dropped ? 'pnow.reach_seen.owner_listen' : 'pnow.reach_seen.owner_reach', vars)}</p>}
             <p className="text-xs text-fg-subtle">{t('pnow.reach_seen.leaves')}</p>
         </div>
     );

@@ -2884,19 +2884,21 @@ test('Problems now: a stopped service is started with one request and the list r
   }
 });
 
-test('Problems now (R4a, second boundary review B-1): one line per site and port; a Copy text only for a port the panel offers, naming that one port; never for a closed, another site\'s or a service\'s port; no press; an "off" line offers Turn on again', async () => {
+test('Problems now (R4a, second boundary review B-1, fourth fix round N3): one line per site and port; no line of any kind carries a Copy control or a command, whatever the answer claims; the owner\'s entry in words with the account number; no press; an "off" line offers Turn on again', async () => {
+  // An answer that still says "offer" (an earlier panel's field) changes nothing.
   const line = (port, way, reason, offer, extra = {}) => ({
     key: `reach_seen:shop_test:${way}:${port}`, kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test',
     name: '/etc/celikpanel-reach/allow.nft', value: 1012, port, way, reason, offer, action: { kind: 'none' }, ...extra,
   });
   const lines = [
     line(25, 'refused', 'closed', false),
-    line(6379, 'refused', 'closed', false),
+    line(6379, 'refused', 'closed', true),
     line(21000, 'refused', 'site', false, { holder: 'other.test' }),
     line(8891, 'dropped', 'service', false),
     line(9200, 'refused', 'nothing', true),
     line(4000, 'dropped', 'nothing', true),
-    // A kind the browser could claim offerable is still not built: the words and the offer must agree.
+    line(9400, 'refused', 'account', true),
+    line(9500, 'dropped', 'unproven', true),
     line(1923, 'refused', 'service', true),
   ];
   const scan = {
@@ -2910,12 +2912,15 @@ test('Problems now (R4a, second boundary review B-1): one line per site and port
   try {
     await mount(ProblemsNowList);
     assert.ok(has('pnow.reach_seen.title') && has('pnow.reach_seen.title_dropped') && has('pnow.reach_seen.mail'));
-    for (const kind of ['closed', 'site', 'service', 'nothing']) assert.ok(has(`pnow.reach_seen.kind_${kind}`), kind);
-    assert.ok(has('add element inet celikpanel_reach owner_allow { 1012 . 9200 }'), 'the port nobody holds is offered to reach');
-    assert.ok(has('add element inet celikpanel_reach owner_listen { 1012 . 4000 }') && has('sudo nft -f /etc/celikpanel-reach/allow.nft'));
-    for (const port of [25, 6379, 21000, 8891, 1923, 7000, 7001, 7002, 1, 10]) assert.ok(!has(`{ 1012 . ${port} }`), `port ${port} is in no Copy text`);
-    assert.ok(!has('owner_allow { 1012 . 4000 }'), 'a dropped answer is never offered owner_allow');
-    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-offer'] !== undefined).length, 2, 'only the two offered ports carry a Copy text');
+    for (const kind of ['closed', 'site', 'service', 'account', 'nothing', 'unproven']) assert.ok(has(`pnow.reach_seen.kind_${kind}`), kind);
+    // No Copy control and no command in any line (fourth fix round, N3).
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && (node.props['data-copy-command'] !== undefined || node.props['data-reach-seen-offer'] !== undefined)).length, 0, 'a Copy control in a reach line');
+    for (const word of ['add element', 'owner_allow', 'owner_listen {', 'sudo', 'nft -f']) assert.ok(!has(word), `a reach line carries ${word}`);
+    assert.equal(hostButtons().filter((node) => labelOf(node).includes('copy') || labelOf(node).includes('Copy')).length, 0, 'a Copy button');
+    // The owner's entry in words, with the site's account number, only where the port is not closed on purpose.
+    const owners = tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-owner'] !== undefined);
+    assert.equal(owners.length, 6, 'the owner\'s entry is said for site, service (twice), nothing (twice) and account, never for closed or unproven');
+    assert.ok(has('pnow.reach_seen.owner_reach') && has('pnow.reach_seen.owner_listen'));
     assert.ok(has('pnow.reach_seen_scan.title') && has('pnow.reach_seen_scan.body'), 'the scan line');
     assert.ok(has('pnow.reach_turned_off.body_removed') && buttons('pnow.reach_turned_off.action').length === 1);
     assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');

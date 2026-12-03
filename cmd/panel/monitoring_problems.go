@@ -102,14 +102,12 @@ type monitoringProblem struct {
 	// B-1): Port is the port, Way "refused" (the site's code tried to reach
 	// it) or "dropped" (its program answered on it), Reason what the port is
 	// (closed, site, service, account, nothing), Holder the site whose
-	// program it is (Reason site), Value the site account's number. Offer:
-	// the panel decided that the screen may build the one owner's-file line
-	// to copy for this port; the screen builds none without it.
+	// program it is (Reason site), Value the site account's number. Nothing
+	// is offered to copy (R4a fourth fix round, N3).
 	// reach_seen_scan: Ports are the first ten of Value different ports.
 	Port   int    `json:"port,omitempty"`
 	Way    string `json:"way,omitempty"`
 	Holder string `json:"holder,omitempty"`
-	Offer  bool   `json:"offer,omitempty"`
 	Ports  []int  `json:"ports,omitempty"`
 }
 
