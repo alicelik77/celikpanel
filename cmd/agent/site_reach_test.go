@@ -286,6 +286,58 @@ func TestReachKernelSettingsFollowed(t *testing.T) {
 	}
 }
 
+// TestReachSyncOnePortOneAccount (second boundary review M-4): records that
+// name one port for two sites give it to one account - the one the earlier
+// record of the Agent gave it to, else the site first in the Panel's records
+// - and the other gets the port-taken line, never both entries.
+func TestReachSyncOnePortOneAccount(t *testing.T) {
+	h := newReachHost(t)
+	req := reachRecords()
+	req.Sites[2].Ports = []int{3001, 4000} // blog.test names shop.test's port too
+	state := syncReach(req)
+	text := fileText(t)
+	if state.State != transport.ReachInPlace || !strings.Contains(text, "1012 . 3001") || strings.Contains(text, "1014 . 3001") || !strings.Contains(text, "1014 . 4000") {
+		t.Fatalf("both records name 3001: %+v\n%s", state, text)
+	}
+	if r := state.LastRefused; r == nil || r.Account != "blog_test" || r.Cause != transport.ReachCausePortHeld || len(r.Ports) != 1 || r.Ports[0] != 3001 || strings.Contains(r.Detail, "shop") {
+		t.Fatalf("the port-taken line: %+v", state.LastRefused)
+	}
+	if !h.loadedOwn["1012 . 3001"] || h.loadedOwn["1014 . 3001"] {
+		t.Fatalf("the loaded table: %v", h.loadedOwn)
+	}
+
+	// The Agent's earlier record gave 3001 to blog.test: it keeps it, though
+	// shop.test comes first in the records.
+	model, _ := loadReachModel()
+	for i := range model.Sites {
+		switch model.Sites[i].Account {
+		case "shop_test":
+			model.Sites[i].Ports = nil
+		case "blog_test":
+			model.Sites[i].Ports = []int{3001, 4000}
+		}
+	}
+	model.LastRefused = nil
+	if err := saveReachModel(model); err != nil {
+		t.Fatal(err)
+	}
+	state = syncReach(req)
+	text = fileText(t)
+	if !strings.Contains(text, "1014 . 3001") || strings.Contains(text, "1012 . 3001") {
+		t.Fatalf("the earlier holder keeps it:\n%s", text)
+	}
+	if r := state.LastRefused; r == nil || r.Account != "shop_test" || r.Ports[0] != 3001 {
+		t.Fatalf("the port-taken line names the other: %+v", state.LastRefused)
+	}
+
+	// The records name it once again: nothing is left out.
+	req.Sites[2].Ports = []int{4000}
+	syncReach(req)
+	if text := fileText(t); !strings.Contains(text, "1012 . 3001") || strings.Contains(text, "1014 . 3001") {
+		t.Fatalf("named once:\n%s", text)
+	}
+}
+
 // TestReachNewSiteAccountRefusedOnlyWhileOn (R4a second fix round, M-8): a
 // new site's account that cannot be put in the table while it is ON (put in
 // place, not turned off) is an error, and CreateSite refuses the site; when

@@ -1918,7 +1918,9 @@ dosyaları, web sunucusundaki kaydı) önce tabloya konur; tablo yüklüyken bu 
 oluşturulmaz, onun için yapılanlar geri alınır ve siteyi ekleyen kişi bir dakika sonra yeniden
 denenebileceğini okur. Bir kayıt yalnız sitesi ya da programı
 panelin kayıtlarından çıkmışsa, o hesabın hiçbir süreci portu dinlemiyorsa ve son 15 dakikada
-eklenmemişse silinir; bir port aynı anda tek bir hesaba verilir. Ajan'ın tabloya koyduklarının
+eklenmemişse silinir; bir port aynı anda tek bir hesaba verilir — panelin kayıtları bir portu iki
+site için adlandırdığında da: portu elinde tutan hesap onu korur (yoksa önce oluşturulan site) ve
+Şu anki sorunlar öteki siteyi portun alındığını söyleyen satırla adlandırır. Ajan'ın tabloya koyduklarının
 kendi kaydı `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`'dır (CelikPanel'in birimi
 ve koruyucu zamanlayıcıyı bir kez açıp açmadığını da söyler); panelin veritabanına hiçbir şey
 eklenmez.

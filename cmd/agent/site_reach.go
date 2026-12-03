@@ -1337,6 +1337,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		state.Unresolved = append(state.Unresolved, domain)
 	}
 	sort.Strings(state.Unresolved)
+	reachOnePortOneAccount(&model, previous)
 	named := map[int]string{}
 	for _, s := range model.Sites {
 		for _, p := range s.Ports {
@@ -1473,6 +1474,57 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	readReachOwnerEntries(&state, model)
 	readReachSeen(&state, model)
 	return state
+}
+
+// reachOnePortOneAccount (second boundary review M-4): the Panel's records
+// may name one port for two sites' accounts; the sync then gives it to ONE
+// account, as a start path does. The earlier record keeps it: the account
+// the Agent's previous record gave it to (its program may be running on
+// it), else the site first in the Panel's records (they come in the order
+// the sites were made). The other account's entry is left out, and the
+// existing port-taken line names it (the last refused start, cause
+// port_held: the site's page, another port or the holder freed).
+func reachOnePortOneAccount(model *reachModel, previous reachModel) {
+	before := map[int]string{}
+	for _, s := range previous.Sites {
+		for _, p := range s.Ports {
+			before[p] = s.Account
+		}
+	}
+	holder := map[int]string{}
+	for _, s := range model.Sites {
+		for _, p := range s.Ports {
+			if current, ok := holder[p]; !ok || (before[p] == s.Account && before[p] != current) {
+				holder[p] = s.Account
+			}
+		}
+	}
+	var first *transport.ReachRefusedStart
+	for i := range model.Sites {
+		s := &model.Sites[i]
+		kept, lost := []int{}, []int{}
+		for _, p := range s.Ports {
+			if holder[p] == s.Account {
+				kept = append(kept, p)
+			} else {
+				lost = append(lost, p)
+			}
+		}
+		if len(lost) == 0 {
+			continue
+		}
+		s.Ports = kept
+		for _, p := range lost {
+			log.Printf("site reach: port %d is named for %s and for %s; %s keeps it, %s gets no entry for it", p, holder[p], s.Account, holder[p], s.Account)
+		}
+		if first == nil {
+			first = &transport.ReachRefusedStart{Account: s.Account, UID: s.UID, Ports: lost, Cause: transport.ReachCausePortHeld,
+				Detail: errReachPortHeld{port: lost[0], holder: "another website's program"}.Error(), At: reachClock().UTC().Format(time.RFC3339)}
+		}
+	}
+	if first != nil {
+		model.LastRefused = first
+	}
 }
 
 // reachRefusedNowHeld clears the last refused start (review L-S7) when the

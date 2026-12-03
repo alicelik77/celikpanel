@@ -2089,7 +2089,9 @@ files, its web server entry); while the table is loaded and that fails, the site
 what was made for it is taken back, and whoever added it reads that it may be tried again in a
 minute. An entry is removed only when its site or
 program is gone from the panel's records, no process of that account listens on the port and it
-was not added in the last 15 minutes; a port is given to one account at a time. The Agent's own
+was not added in the last 15 minutes; a port is given to one account at a time — also when the
+panel's records name one port for two sites: the account that had it keeps it (else the site
+made first), and Problems names the other site with the port-taken line. The Agent's own
 record of what it put in the table is
 `/var/lib/celikpanel-agent-private/sandbox/reach-model.json` (it also says whether CelikPanel
 enabled the unit and the guard timer once); nothing is added to the panel's database.
