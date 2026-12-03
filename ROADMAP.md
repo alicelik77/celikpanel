@@ -76,56 +76,31 @@ back, it moves to the next one and is written down here.
 
 ### Where we are
 
-- **Latest release:** v0.1.0-alpha.154 (row 77), published on 1 December
-  2026: a security release (release PR #391
-  from `release/v0.1.0-alpha.154`, joining PR #386 and PR #388). The
-  sign-in proof of alpha.152 is required (`proofRequired = true`): every
-  request the panel's port admits with the session cookie must carry that
-  session's proof, or it is refused 401 before anything is written; only
-  `POST /api/v1/auth/logout` passes without it. A cookie that a website or
-  service on the panel's host name read is useless alone. API tokens and the
-  remote DNS machine requests are unchanged. On a direct update from a
-  release before alpha.152 only the administrator sessions that existed when
-  the start that wrote `auth.signin_proof_since` ran are carried, for one
-  hour of that process's running time (monotonic clock). One correction
-  rides with it (PR #388): CelikPanel's own MariaDB account connects through
-  the local socket, so it matches with MariaDB's host name lookup off (since
-  alpha.130 every panel action in MariaDB failed there as "did not answer"),
-  and ERROR 1130 is its own refusal, `DATABASE_ENGINE_HOST_REFUSED`. No
-  schema change (stays 81; no new settings row). A website or service on the
-  panel's host name can still sign the person out and reach an open tool
-  from the person's own network address: that host name should serve the
-  panel alone. One lab run (1 December 2026, about 09:20–10:35 UTC, a
-  Debian 13 and an Ubuntu 24.04 lab server): both updates ended by
-  themselves and signed nobody out, the page's requests carried the key
-  (617 of 617), the panel's cookie alone was refused everywhere it was
-  tried (31 of 31) with nothing written, a key removed on the way ended in
-  its reason without a loop, and MariaDB databases were created from the
-  panel with MariaDB's host name lookup off; what it met is in the notes'
-  known limits
-  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.154.md)).
-- **Candidate:** v0.1.0-alpha.155 (row 78), a security release (release PR
-  from `release/v0.1.0-alpha.155`, joining PR #392 and PR #395). On the
-  database tools' port no request a tool sends counts as use of the panel
-  session any more: use is only a navigation the person started
-  (`Sec-Fetch-User: ?1`) and the door's own activity report
-  (`POST /.celikpanel/activity`, sent by a constant same-origin script the
-  door adds before `</head>` of a tool's HTML document, after the person's
-  own event, at most once a minute), so an open phpMyAdmin window no longer
-  keeps the panel session alive past the idle setting. A closed tool window
-  names the one recorded cause (told only at the bound client address); a
-  tool being removed, a body above the tools' web server's limit and the
-  first minutes after a start (`opening` / `not_let_in` for every role) get
-  their own words. The panel and the Agent read and accept a site whose PHP
-  runs in `celikphp-<id>.service` (socket `/run/celikphp/<id>/php.sock`) and
-  refuse every write of it with `SITE_PHP_OWN_SERVICE`; nothing in this
-  release writes that form or sets such a site up. No schema change (stays 81; no new
-  settings row). A script on a tool's page, or a website on the panel's host
-  name with both cookies from the person's own network address, can still
-  keep that panel session alive: that host name should serve the panel
-  alone. Lab check: finished on 2 December 2026 (one run; the release
-  notes' "Checked in the lab"); what it met is in the notes' known limits
-  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md)).
+- **Latest release:** v0.1.0-alpha.156 (row 79), published on 3 December
+  2026: a security release (release PR #400
+  from `release/v0.1.0-alpha.156`, carrying PR #393). The database tools'
+  local nginx server (`127.0.0.1:8306`) answers only requests that carry
+  the panel's key (`X-CelikPanel-Tools`, from
+  `/etc/celikpanel/dbtools-upstream.key`, 0640 root:celikpanel): its
+  server-level check refuses everything else with 403 before any location,
+  so a site's program, a PHP site, a scheduled task or any other local
+  account reaches no PHP of the tools. The side doors step after a start
+  (or Try again) turns CelikPanel's own earlier forms of
+  `/etc/nginx/conf.d/celikpanel-dbtools.conf` into the keyed form (0600
+  root; 8 MB and 300 s only where the owner set no such value) with one
+  graceful nginx reload; an owner's own file is never written or keyed.
+  The door sends the key only to a root listener and only after the
+  refusal text. No schema change (stays 81; no new settings row). A process
+  of the web server's account can still talk FastCGI to the tools' PHP
+  directly. Two lab runs (2 December 2026, about 18:15–19:50 and
+  21:05–22:30 UTC, a Debian 13 and an Ubuntu 24.04 lab server): every
+  update brought the panel back in 68 to 84 seconds and signed nobody out,
+  the change came with one graceful nginx reload while the hosted sites
+  answered every request (721 of 721 each), every other account was refused
+  and the key was in no log, process or answer, the tools opened through the
+  panel, and an update over the keyed form wrote and reloaded nothing; what
+  it met is in the notes' known limits
+  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.156.md)).
 - **The owner's decisions of 23 November 2026 about the product:** the
   public site and the release notes state what the product is and does,
   never open internal questions or process, and product limits in plain
@@ -730,7 +705,7 @@ alone for that hour; a script on the panel's own origin is not defended against;
 of alpha.153 stay. That host name should serve the panel alone. Release sequence 153 → 154; schema
 stays 81 (no migration). Lab check: finished on 1 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. No P0 item is closed.
 
-**alpha.155 — The idle setting holds against an open database tool window; the tools' door says what happened (Candidate)**
+**alpha.155 — The idle setting holds against an open database tool window; the tools' door says what happened (Published 2 December 2026)**
 A security release on the published alpha.154, in the release PR from `release/v0.1.0-alpha.155`
 joining PR #392 (the tools' door: use and its words) and PR #395 (readers of a site whose PHP runs in
 a service of its own) with merge commits. Both are closed after publication. See row 78.
@@ -775,6 +750,42 @@ alpha.153 and alpha.154 stay. That host name should serve the panel alone. Relea
 155; schema stays 81 (no migration). Lab check: finished on 2 December 2026 (one run; the release
 notes' "Checked in the lab"); what it met is in the notes' known limits. No P0 item is closed.
 
+**alpha.156 — The database tools' local web server answers only the panel (Published 3 December 2026)**
+A security release on the published alpha.155, in the release PR from `release/v0.1.0-alpha.156`
+carrying PR #393 (`security/c2-dbtools-upstream-key`) with a merge commit. It is closed after
+publication. See row 79.
+1. The key (`cmd/agent/dbtools_upstream_key.go`): 32 random bytes, hex, in
+   `/etc/celikpanel/dbtools-upstream.key` (0640 root:celikpanel); a new key whenever a form that does
+   not check it becomes the keyed form, and when the step puts an earlier form back after nginx had
+   loaded the keyed one; a keyed form only rewritten keeps it; a key file that is not exactly so is
+   never used nor replaced by itself.
+2. The keyed form: 0600 root (also over an earlier 0644 file; temporary file and read-back), a
+   server-level `if` on `$http_x_celikpanel_tools` returning 403 `celikpanel-dbtools-key-refused`
+   before any location, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""` in every PHP block, the mark
+   `X-CelikPanel-Tools-Keyed` on every answer, `client_max_body_size 8m` and
+   `fastcgi_read_timeout 300s` only where `nginx -T` shows no inherited value
+   (`dbtools_upstream_limits.go`; anything uncertain counts as set).
+3. The step (`dbtools_upstream_step.go`): only the side doors job (three minutes after a start, when
+   quiet, never inside an update) and Try again (`ReClose` `dbtools_server`); `nginx -T`, write,
+   read-back, `nginx -t`, one graceful reload, the tools that answered before must answer; any
+   refusal puts the previous file back. "Current" means nginx refuses a keyless request, otherwise
+   one reload and the question again. A tools' file that is not exactly one of CelikPanel's own forms
+   is the owner's (`owner_config`): never written, never keyed. Problems now lines
+   `dbtools_server_owner_config`, `_key`, `_key_write`, `_nginx_owner`, `_failed`, each with Try again.
+4. The door (`cmd/panel/dbtool_upstream_key.go`, `internal/loopbackowner`): it connects to
+   `127.0.0.1:8306` only when the listener is root's, read in the dial before every new connection;
+   it sends the key only after the refusal text and while answers carry the mark; every
+   `X-CelikPanel-*` header is removed both ways; a refusal it cannot answer, another account's
+   listener and an unreadable socket table get the door's own pages.
+
+Still open (not in this release): a process of the web server's account can talk FastCGI to the
+tools' PHP-FPM sockets directly, past nginx; root and, where the kernel allows it, nginx's worker
+account can read the key; while nginx is stopped another account can take port 8306 (it receives
+nothing from the panel; nginx then cannot start); before the step has run after a start the local
+server answers every account as before; the residuals of alpha.153 to alpha.155 on the panel's host
+name stay. That host name should serve the panel alone. Release sequence 155 → 156; schema stays 81
+(no migration). Lab check: open. No P0 item is closed.
+
 **The plan after alpha.145 (owner, 22 and 23 November 2026)**
 The owner asked on 22 November that no risky change be pushed to his servers, and on 23 November
 that the product have no known security hole and that the first beta come as soon as possible.
@@ -794,8 +805,8 @@ What follows has no promised release number or date.
   where it is planned:
   - the customer-separation slices: R1 — published in alpha.147; R2a (PR #349) — published in
     alpha.148; R2b (PR #353) — published in alpha.150 (joined in the release PR #376); R3 — the
-    panel and the Agent read and accept a site whose PHP runs in a service of its own, in the
-    candidate alpha.155 (PR #395; it sets up no such service), the service per site itself not
+    panel and the Agent read and accept a site whose PHP runs in a service of its own, published in
+    alpha.155 (PR #395, joined in the release PR #396; it sets up no such service), the service per site itself not
     built; R4 — designed, not built;
   - existing sites inside their limits only after the administrator's press (no site was, on a
     server where nobody pressed) — published in alpha.150 (D-048: every site by itself);
@@ -819,11 +830,14 @@ What follows has no promised release number or date.
   - the database tools on an origin of their own — on their own port of the panel's host name (1924;
     the owner's decision of 24 November 2026), no tool content on the panel's origin and the tools'
     cookies kept in the panel, published in alpha.153 (PR #383, joined in the release PR #385); the
-    idle setting holding against an open tool window, in the candidate alpha.155 (PR #392); they
+    idle setting holding against an open tool window, published in alpha.155 (PR #392, joined in the
+    release PR #396); they
     still share the panel's host name (the residuals in the alpha.153 and alpha.155 notes: a script
     on a tool's page, or such a service with both cookies from the person's own network address,
-    can keep that panel session alive while a tool is open) and the tools' local server on
-    `127.0.0.1:8306` is still reachable by every local account — open;
+    can keep that panel session alive while a tool is open) — open; the tools' local server on
+    `127.0.0.1:8306` answers only the panel's key once the side doors step has run after a start,
+    published in alpha.156 (PR #393, carried by the release PR #400); a process of the web server's
+    account can still talk FastCGI to the tools' PHP directly (the residuals in the alpha.156 notes) — open;
   - the PostgreSQL server move with its owners' rights — lane open, not scheduled;
   - mail lookup files readable by other accounts — not scheduled;
   - the backup destination test (reaching a destination on someone's behalf) — not scheduled;
@@ -3223,7 +3237,8 @@ above and below stays open.
 | 75 | Release review of `v0.1.0-alpha.152`. **Published 2026-11-30 (release commit `09874d636`; pre-release at 19:01:08Z; portal at about 19:04Z, public check 27/27).** A security release on the published alpha.151, in the release PR #382 from `release/v0.1.0-alpha.152` joining PR #381 (`security/s1-signin-proof`, security lane A2, slice S1) with a merge commit, after its independent review and fix round. The panel hands every new sign-in a second value, the sign-in proof (`X-CelikPanel-Session-Proof`, an HMAC of the session token under a key derived from `secret.key`; nothing stored, nothing new to back up), only where a new session token goes into the cookie; "Log in as" and Return only to a request that carried its session's proof. The page keeps it in its origin's storage and sends it with its `/api/` requests; `requireAuth` checks it when present, before anything writes: a cookie a website or service on the panel's exact host name planted or replaced is refused (401 `SIGNIN_PROOF_MISMATCH` / `SIGNIN_PROOF_MISSING`, nothing written), with one 24-hour exception for sessions from before the update planted into a browser whose page holds no proof. A request without the header still passes (the proof is not yet required), so a cookie such a service read still works: that host name should serve the panel alone. A sign-in whose answer arrives without the header keeps working as before, with a notice. Release sequence 151 → 152; schema stays 81 (no migration; one settings row `auth.signin_proof_since`). Lab check (one run, 30 November 2026 UTC about 15:50 to 17:10, a Debian 13 and an Ubuntu 24.04 lab server, both from the alpha.151 state updated through the panel's own page): no hard failure. Both updates by themselves (94 s and 102 s; a second update between two builds of this release 74 s and 76 s), nobody signed out, the settings row written once at the real start; after a sign-in every request of the page carried the header (85 of 85, 58 of 58); a customer's cookie planted into the signed-in administrator's browser refused on both (reason and host name shown, nothing done or recorded in the customer's account, one sign-in back); refused requests wrote nothing (a control request without the header did); the 24-hour exception produced once and a header-removing proxy tried (sign-in at the first try, that browser protected only as before), both as the notes say; a cookie the lab website read worked without the header, "Log in as" and Return handing it no proof; "Log in as" from a reseller's sign-in older than the update refused with nothing created; two-step changes, a password change, cleared site data, a private window, two tabs and two browsers as described; an update made to fail returned to alpha.151 by itself without the settings row. Not checked: another panel port (the lab pair is linked), a browser's own storage-blocking mode, the page's one retry and the sign-out exemption's idle clock (tests only), browsers other than Chromium. Found, none security or data loss in this release, in the notes' known limits: the notice about a removed header does not show on every sign-in page; a "Log in as" started on a page from before the update asks for one sign-in at its reload with words that do not fit; a cookie flood asks for a sign-in without naming the cause; a browser with site data blocked altogether does not open the panel (already so in alpha.151). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.152.md). | Published |
 | 76 | Release review of `v0.1.0-alpha.153`. **Published 2026-12-01 (release commit `24ecc8b9b`, the tagged commit: the release PR was merged as `9928b2873` (#385) and the tagged commit adds a test-only fix (#389) after the first main run failed on a race between tests; pre-release at 07:14:53Z; portal at about 07:18Z, public check 27/27).** A security release on the published alpha.152, in the release PR #385 from `release/v0.1.0-alpha.153` joining PR #383 (`security/b1-dbtools-port`, security lane A2, slice B1) with a merge commit, after its independent reviews and two fix rounds. phpMyAdmin and phpPgAdmin open on their own door, port 1924 of the panel's host name (a second listener of the panel process, after the startup gate; a bind failure never stops the panel and is shown with one action); entered with a one-time pass (60 s, single use, bound to the panel session, account, tool and host name); every tool request admitted again through the shared admission `admitSessionCookie` (unchanged on the panel's port), from the redemption's client address; no cookie crosses the door (the tools' cookies in a jar per panel session and tool, in memory); a change (`POST`) or a page the person opened moves the idle clock, and phpMyAdmin's own `POST` requests count too (the notes' known limits). No tool content on the panel's origin (`/dbtool/` redirects to Databases; the tools had never rendered there). Port 1924 refused where a port is newly chosen; a Node.js site that holds it keeps it and everything it had; the panel itself, a site or another program on 1924 keeps the tools closed with a Problems now line naming who acts. A firewall step lets TCP 1924 in once per installation, at least three minutes after the start, only when nothing else differs from CelikPanel's rules (`dbtools.firewall_opened`); otherwise Open the port. Release sequence 152 → 153; schema stays 81 (no migration; one settings row). Still open: the sign-in proof is not required (a read panel cookie is the whole session and a pass), the tools' local server reachable by every local account, 1 MiB uploads, same-site navigation into a tool; that host name should serve the panel alone. Lab check: finished on 1 December 2026 (two runs; no hard failure; what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.153.md). | Published |
 | 77 | Release review of `v0.1.0-alpha.154`. **Published 2026-12-01 (release commit `4e106d35c`; pre-release at 21:10:58Z; portal at about 21:15Z, public check 27/27).** A security release on the published alpha.153, in the release PR #391 from `release/v0.1.0-alpha.154` joining PR #386 (the sign-in proof required) and PR #388 (CelikPanel's own MariaDB connection) with merge commits. The sign-in proof of alpha.152 is required (`proofRequired = true` in `cmd/panel/signin_proof.go`): every request the panel's port admits with the session cookie, the start-up recovery view included, must carry its session's proof; a request without the header counts as `absent` and is refused 401 (`SIGNIN_PROOF_MISMATCH`, `SIGNIN_FROM_BEFORE_UPDATE`, `SIGNIN_PROOF_MISSING`) before anything is written; only `POST /api/v1/auth/logout` passes without it and is not use; API tokens and the remote DNS machine requests are unchanged; the tools' door on 1924 needs a pass minted by an `/api/` request with the proof, and the panel cookie alone opens nothing there. The transition reads `auth.signin_proof_since` (no new row): from alpha.152 or alpha.153 nothing is asked; on a direct update from an earlier release only the process whose start inserted that row carries the administrator sessions that existed then, for one hour of its monotonic clock, not for "Log in as"; everyone else signs in once. The page ends a session whose proof does not get through, in either direction, and keeps the reason on every load until a sign-in works (no loop); scripts that sign in with a password must send the proof from the sign-in's answer. CelikPanel's own MariaDB account connects through the local socket (`host="localhost"`, `protocol=socket`), so it matches with MariaDB's host name lookup off, where since alpha.130 every panel action in MariaDB failed as "did not answer"; other records keep TCP; ERROR 1130 is `DATABASE_ENGINE_HOST_REFUSED` (409); nothing in MariaDB is written or restarted. The boot path's gzip ceiling goes from 111 to 112 KiB (measured 111.03). Release sequence 153 → 154; schema stays 81 (no migration, no new settings row). Still open: a service on the panel's host name can sign the person out, make the next request refused, reach an open tool from the person's own network address, and use a carried administrator cookie alone for the hour after a direct update from before alpha.152; that host name should serve the panel alone. Lab check: finished on 1 December 2026 (one run; no hard failure; what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.154.md). | Published |
-| 78 | Release review of `v0.1.0-alpha.155`. **Candidate.** A security release on the published alpha.154, in the release PR from `release/v0.1.0-alpha.155` joining PR #392 (the database tools' door: what counts as use, and its words) and PR #395 (readers of a site whose PHP runs in a PHP service of its own) with merge commits. On port 1924 no request a tool sends counts as use of the panel session: use is a navigation the person started (`Sec-Fetch-User: ?1`) or the door's activity report (`POST /.celikpanel/activity`, same admission as a tool request, `Sec-Fetch-Site: same-origin`, 10 a minute per tools session), which a constant script the door adds to a tool's HTML documents (before `</head>` within the first 256 KiB, found as the HTML tokenizer reads the bytes; at most 32 documents at once, 4 per client address) sends after the person's own event at most once a minute; use is recorded only after every check passed. An open phpMyAdmin window no longer keeps the panel session alive past the idle setting. A closed tool window names its one cause (recorded for 24 hours, at most 2000, told only to the bound client address; a tools cookie names its panel process, so a restart is told); the door checks the client address right after the host name. A tool's removal closes its windows with the door's page from right before the Agent's call (all three callers); a body above the tools' web server's limit gets the door's page for a document, with no limit of the door's own; the tools status says `opening` / `not_let_in` for every role. The panel and the Agent read and accept a site whose PHP runs in `celikphp-<id>.service` (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`): served, shown, every write and the deletion refused (`SITE_PHP_OWN_SERVICE`) while that service is there, the deletion and this release's shared pool once it is gone; the security emergency stops and does not mask such units; a later release's move record is kept byte for byte; nothing in this release writes that form. Release sequence 154 → 155; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw). Still open: a script on a tool's page, or a service on the panel's host name with both cookies from the person's own network address, can keep that panel session alive while a tool is open; a page the door does not tag counts less; a browser without fetch metadata is signed out while it works in a tool; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md). | Candidate |
+| 78 | Release review of `v0.1.0-alpha.155`. **Published 2026-12-02 (release commit `1eddcbeeb`; pre-release at 16:29:34Z; portal at about 16:33Z, public check 27/27).** A security release on the published alpha.154, in the release PR #396 from `release/v0.1.0-alpha.155` joining PR #392 (the database tools' door: what counts as use, and its words) and PR #395 (readers of a site whose PHP runs in a PHP service of its own) with merge commits. On port 1924 no request a tool sends counts as use of the panel session: use is a navigation the person started (`Sec-Fetch-User: ?1`) or the door's activity report (`POST /.celikpanel/activity`, same admission as a tool request, `Sec-Fetch-Site: same-origin`, 10 a minute per tools session), which a constant script the door adds to a tool's HTML documents (before `</head>` within the first 256 KiB, found as the HTML tokenizer reads the bytes; at most 32 documents at once, 4 per client address) sends after the person's own event at most once a minute; use is recorded only after every check passed. An open phpMyAdmin window no longer keeps the panel session alive past the idle setting. A closed tool window names its one cause (recorded for 24 hours, at most 2000, told only to the bound client address; a tools cookie names its panel process, so a restart is told); the door checks the client address right after the host name. A tool's removal closes its windows with the door's page from right before the Agent's call (all three callers); a body above the tools' web server's limit gets the door's page for a document, with no limit of the door's own; the tools status says `opening` / `not_let_in` for every role. The panel and the Agent read and accept a site whose PHP runs in `celikphp-<id>.service` (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`): served, shown, every write and the deletion refused (`SITE_PHP_OWN_SERVICE`) while that service is there, the deletion and this release's shared pool once it is gone; the security emergency stops and does not mask such units; a later release's move record is kept byte for byte; nothing in this release writes that form. Release sequence 154 → 155; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw). Still open: a script on a tool's page, or a service on the panel's host name with both cookies from the person's own network address, can keep that panel session alive while a tool is open; a page the door does not tag counts less; a browser without fetch metadata is signed out while it works in a tool; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md). | Published |
+| 79 | Release review of `v0.1.0-alpha.156`. **Published 2026-12-03 (release commit `f8cd228ce`; pre-release at 00:26:43Z; portal at about 00:30Z, public check 27/27).** A security release on the published alpha.155, in the release PR #400 from `release/v0.1.0-alpha.156` carrying PR #393 (`security/c2-dbtools-upstream-key`, security lane A2) with a merge commit. The database tools' local nginx server (`127.0.0.1:8306`, `/etc/nginx/conf.d/celikpanel-dbtools.conf`) answers only requests that carry the panel's key (`X-CelikPanel-Tools`; 32 random bytes in `/etc/celikpanel/dbtools-upstream.key`, 0640 root:celikpanel, a new key whenever a form that does not check it becomes the keyed form): a server-level `if` refuses everything else with 403 before any location, so a site's program, a PHP site, a scheduled task or any other local account reaches no PHP of the tools. The keyed form is 0600 root, sets the header's FastCGI parameter empty, marks its answers (`X-CelikPanel-Tools-Keyed`) and adds `client_max_body_size 8m` and `fastcgi_read_timeout 300s` only where `nginx -T` shows no inherited value. Only the side doors job (three minutes after a start, when quiet, never inside an update) and the administrator's Try again turn CelikPanel's own earlier forms into it (`nginx -T`, write, read-back, `nginx -t`, one graceful reload, the tools must answer; any refusal puts the previous file back); a current file counts only when nginx refuses a keyless request. A tools' file that is not exactly one of CelikPanel's own forms is the owner's (`owner_config`): never written, never keyed. The panel's door sends the key only after the refusal text and while answers carry the mark, connects only to a root listener (checked in the dial before every new connection, `internal/loopbackowner`), and strips every `X-CelikPanel-*` header both ways. Five Problems now lines (`dbtools_server_*`) name who acts, each with Try again. Release sequence 155 → 156; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw, 111.03 KiB gzip). Still open: a process of the web server's account can talk FastCGI to the tools' PHP sockets directly; while nginx is stopped another account can take port 8306 (it receives nothing from the panel); before the step has run after a start the local server answers every account as before; the residuals of alpha.153 to alpha.155 on the panel's host name stay; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (two runs; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.156.md). | Published |
 
 **Open item (alpha.95, 2026-10-17): read installed package versions for every component.** The component scan fills a version only for PHP-FPM and Node.js (from runtime instances). The Agent's per-unit binary probe is not a package version, is unreliable for several units and does not cover tools without a unit, so the Components rows say a version only where it is known. A real answer needs a new Agent RPC or extended `dpkg`/`pacman` queries; it is not part of any release yet ([D-034 amendment](docs/DECISIONS.md)). **Update 2026-10-21: implemented in source for the v0.1.0-alpha.97 candidate** ([D-036](docs/DECISIONS.md)): a read-only Agent query of the package database per component scan, shown on the Components rows and every component page; unknown stays unknown. **Still open:** measured on no installed server; the item is closed only when the owner sees real versions on Boston and Frankfurt. **Update 2026-10-22: Boston measured.** The owner's screenshot shows Boston on alpha.97 with real versions on Components (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): the first measurement of D-036 on an installed server. **Still open after that:** Frankfurt's alpha.97 state was not reported, so the item is not closed; one screenshot of one server is also not a check of every component, of a busy package manager or of a kept reading. **Update 2026-10-22 (alpha.98):** the owner reported Frankfurt on alpha.98, but not its Components versions, so the item stays open. **Update 2026-10-22 (alpha.100, recorded with the alpha.101 candidate):** the owner's Frankfurt screen showed package versions on Components; phpMyAdmin's short form read "5.2.2-really…", because a Debian "really" version was not shortened to the version actually shipped. That is corrected in source for the v0.1.0-alpha.101 candidate ([D-036 note](docs/DECISIONS.md)). The item stays open: the corrected short form is seen on no installed server yet.
 

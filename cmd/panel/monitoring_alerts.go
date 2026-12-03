@@ -868,6 +868,22 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// R3a fix round (L-S2): name is the site's own PHP service.
 		return fmt.Sprintf("The website %s's own PHP service %s runs from a file that was changed on the server; CelikPanel kept it, so the site's limits in it are that file's. If the change is not meant to stay, open the site's configuration files, take CelikPanel's text, then press Apply beside its PHP version.", subject, item.name),
 			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s, sunucuda değiştirilmiş bir dosyadan çalışıyor; CelikPanel dosyayı korudu, bu yüzden sitenin sınırları o dosyada yazdığı gibidir. Değişiklik kalmayacaksa sitenin yapılandırma dosyalarını açın, CelikPanel'in metnini alın ve PHP sürümünün yanındaki Uygula'ya basın.", subject, item.name)
+	// Slice C2: the database tools' local server (side_doors.go).
+	case "dbtools_server_key":
+		return "The database tools' key file on this server cannot be used, so CelikPanel writes nothing with it. Monitoring says what it means for the tools now and what the server owner does.",
+			"Bu sunucudaki veritabanı araçlarının anahtar dosyası kullanılamıyor; CelikPanel onunla hiçbir şey yazmıyor. Bunun araçlar için şu an anlamı ve sunucu sahibinin ne yapacağı İzleme'de."
+	case "dbtools_server_key_write":
+		return "CelikPanel could not write the database tools' key file on this server (the disk is full or read-only), so it wrote nothing with a key. Monitoring gives the cause and what the server owner does.",
+			"CelikPanel bu sunucuda veritabanı araçlarının anahtar dosyasını yazamadı (disk dolu ya da salt okunur); anahtarla hiçbir şey yazmadı. Nedeni ve sunucu sahibinin yapacağı İzleme'de."
+	case "dbtools_server_owner_config":
+		return "The database tools' local server file was changed outside CelikPanel, so CelikPanel does not manage it and does not put its key in it. Monitoring says the server owner's two ways on.",
+			"Veritabanı araçlarının yerel sunucu dosyası CelikPanel dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz. Sunucu sahibinin iki seçeneği İzleme'de."
+	case "dbtools_server_nginx_owner":
+		return "nginx refuses its configuration for a reason outside the database tools' file, so CelikPanel did not change the tools' server. Monitoring quotes nginx.",
+			"nginx yapılandırmasını veritabanı araçlarının dosyası dışındaki bir nedenle reddediyor; CelikPanel araçların sunucusunu değiştirmedi. nginx'in sözü İzleme'de."
+	case "dbtools_server_failed":
+		return "The database tools' local server does not answer only the panel as it should. Monitoring says what CelikPanel found and offers Try again.",
+			"Veritabanı araçlarının yerel sunucusu olması gerektiği gibi yalnız paneli yanıtlamıyor. CelikPanel'in bulduğu ve Tekrar dene İzleme'de."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

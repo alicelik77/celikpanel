@@ -110,6 +110,7 @@ import type { SiteTasksScreenKey } from './screens/siteTasks/en';
 import type { SiteTasksProblemsScreenKey } from './screens/siteTasksProblems/en';
 import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
+import type { DbtoolsServerScreenKey } from './screens/dbtoolsServer/en';
 import type { SitePHPServiceScreenKey } from './screens/sitePHPService/en';
 import type { SiteToolStepsScreenKey } from './screens/siteToolSteps/en';
 import type { SitePHPChangeScreenKey } from './screens/sitePHPChange/en';
@@ -652,6 +653,7 @@ export type ScreenKey =
     | SiteTasksProblemsScreenKey
     | UpdateRefusalsScreenKey
     | SitePHPOwnScreenKey
+    | DbtoolsServerScreenKey
     | SitePHPServiceScreenKey
     | SiteToolStepsScreenKey
     | SitePHPChangeScreenKey

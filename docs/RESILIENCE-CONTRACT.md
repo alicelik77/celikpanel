@@ -10183,3 +10183,136 @@ until the backup reports ready.
 - **Open.** The lab round on Debian 13 and Ubuntu 24.04 (the pull request's
   complete list, from both reviews); moving existing sites. **No P0 item is
   closed.**
+
+### Branch security/c2-dbtools-upstream-key (security lane A2, slice C2: the database tools' local server answers only the panel; no schema change; constitution 1, 2 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
+
+- **Why it is here.** It changes a file the Agent owns in the server's nginx
+  (`/etc/nginx/conf.d/celikpanel-dbtools.conf`), adds an Agent file
+  (`/etc/celikpanel/dbtools-upstream.key`), a sub-step of the side doors
+  job, and what the panel's door sends inward: an access gate between the
+  hosted sites and the server itself.
+- **Contract.** The Agent makes the key (32 random bytes, hex; 0640
+  root:celikpanel; `cmd/agent/dbtools_upstream_key.go`); a key lives only
+  as long as the keyed form it was written for: a new key is made whenever
+  a form that does not check it (an earlier form, or no file) becomes the
+  keyed form, and when the step puts an earlier form back after nginx had
+  loaded the keyed one (and reloaded the earlier form); a keyed form that
+  is only rewritten keeps its key (second fix round, point 1). A key file
+  that is there and not exactly so is never used nor replaced by itself. The keyed
+  form of the tools' file (0600 root) refuses with 403 every request
+  without the key at the server level, before any location (nginx's rewrite
+  phase); every location that hands a request to PHP sets
+  `fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""` (nginx then leaves the header
+  out) and `HTTPS on`; `client_max_body_size 8m` and
+  `fastcgi_read_timeout 300s` are written only where `nginx -T` shows
+  that the server's owner set no such value the tools' server inherits
+  (`dbtools_upstream_limits.go`; anything uncertain counts as set). Only
+  the side doors job (after a start, three minutes on, when quiet, never
+  inside an update) and the administrator's Try again turn CelikPanel's own
+  earlier forms into the keyed form (`dbtools_upstream_step.go`): `nginx -T`
+  first (a refusal for the owner's reasons changes nothing), a current file
+  not written, otherwise write, `nginx -t`, a graceful reload, and the tools
+  that answered before must answer with the key; any refusal puts the
+  previous file back. "Current" includes "loaded" (third fix round, point
+  3): the tools' server is asked once without the key through the Agent's
+  checked dial; only its refusal makes the file current; otherwise
+  `nginx -t` and one graceful reload, the question again, and a server that
+  still does not refuse is "failed". The keyed form is published exactly 0600 and root's
+  even over an earlier 0644 file (the writer's `ForceMode`; its temporary
+  file has that mode from its first byte) and read back; a file that is not
+  so is put back before nginx reads it, and a keyed form put back is 0600
+  too (first fix round, point 1). A tools' file that is not exactly one of
+  CelikPanel's own forms is the server owner's, whatever it holds (third
+  fix round, point 1): it is never written, no key is made for it or put in
+  it, the Agent's own check asks it without a key only, and it has one
+  state (`owner_config`) with one warning line for the server's owner (what
+  was found, what it means, the two ways on: delete it and choose each
+  tool's PHP version again so that CelikPanel writes its own form, or keep
+  it). CelikPanel keys only the file it wrote itself. Installs, removals and
+  moves keep the form the file has; a missing file is written keyed, the
+  key made then (point 5), without the two optional lines, which only the
+  step writes: they come at its next run (the next start, or Try again on
+  one of its Problems now lines where one is shown). They and the step
+  cannot overlap: all are steps
+  of a service mutation under the host's one mutation lease. The door
+  (`cmd/panel/dbtool_upstream_key.go`) connects to `127.0.0.1:8306` only
+  when the listener there is root's: the kernel's socket table
+  (`internal/loopbackowner`) is read in the transport's dial immediately
+  before every new connection, with no answer kept (second fix round,
+  point 2; a pooled connection was checked when it was made, and a TCP
+  connection cannot change its peer); another account's listener or an
+  unreadable table gets the door's own page. It sends the key only after
+  the tools' server refused a request with its refusal text (it then reads
+  the key, keeps it in memory, reads it again at the next refusal and sends
+  a request without a body once more), and only while each answer to a
+  keyed request carries the keyed form's mark (`X-CelikPanel-Tools-Keyed`,
+  point 3); any other refusal gets the door's own page; every
+  `X-CelikPanel-*` header is removed both ways. The Agent's own check asks
+  without the key first and sends it only after the refusal text; each of
+  its requests goes on a new connection checked the same way, and it
+  follows no redirect. A configuration dump the limits' reader cannot read
+  with certainty (a name printed twice, unreadable text), or in which any
+  file's text is not that file's content on disk, counts as set (point 4;
+  second fix round, point 4).
+- **What it does.** A site's program, a PHP site, a scheduled task or any
+  other local account that asks `127.0.0.1:8306` gets 403 before any PHP
+  of the tools runs. The tools open through the door as before. The only
+  disturbance is one graceful nginx reload per write of the file (the step
+  writes it once per server, and again only when it must change, and
+  reloads a current file once only when nginx has not loaded it; an
+  install, a removal or a move reloads once, as before); nothing of a
+  customer's or the owner's is restarted; PHP-FPM is not touched.
+- **What it does not do.** Root can read the key, and so can a process of
+  nginx's worker account where the kernel lets it read a worker's memory
+  (as it could read the TLS keys every worker holds); the side doors step
+  turns the distribution's own PHP pool of that account off where nothing
+  uses it. An older gap stays open: the tools' PHP-FPM sockets are the web
+  server account's (mode 0660, `cmd/agent/php_tool_pool.go`), so a process
+  of that account can talk FastCGI to the tools' PHP directly, past nginx.
+  With nginx stopped, another account may listen on 8306; it receives
+  nothing from the door or the Agent (no connection is made to it; a
+  connection already open when nginx stops belongs to nginx and dies with
+  it; what remains is the moment between reading the kernel's table and
+  connecting). Before the first fix round the door forwarded its requests
+  there; before the second, for up to a second after nginx stopped. An
+  older residual stays: while nginx is stopped, another account on the
+  server can take the tools' local port, and nginx then cannot start until
+  that program is stopped (the panel's listener page and the Agent's check
+  name the port). When the keyed form is taken back, the door's requests
+  sent before the earlier form's first answer came back (usually one)
+  carry the key to that form's PHP: after the step's put-back that key has
+  been replaced; after the owner's own replacement it is the key file's
+  key, which nothing checks any more, until the next keying makes a new
+  one. A residual of the server owner's own doing: the door answers the
+  refusal text with the key, so an owner who writes CelikPanel's refusal
+  text into a tools' file of their own will be sent the key by the door;
+  CelikPanel does not check what that file does with it. A request inside the
+  tools' own window still goes through the door with the person's rightful
+  sessions, as in C1. Webmail's local socket is unchanged.
+- **Schema / version transition.** None in the panel's database. On the
+  server: the key file (new) and the tools' file in its keyed form; neither
+  is written by an update.
+- **Recovery.** An update that returns before the sub-step leaves nothing
+  of it. After it, the earlier release reads the keyed file as changed
+  outside CelikPanel: its door sends no key (the tools answer 403), its
+  Agent refuses installs, removals and moves of the tools with its own
+  words, and at each start reloads nginx gracefully once per tool on its
+  own account while it tries the tools, which do not answer it. The one
+  action: delete
+  `/etc/nginx/conf.d/celikpanel-dbtools.conf`, then choose the tool's PHP
+  version again in its Manage window (the earlier release writes its own
+  form). The key file left behind is harmless; this release keys that form
+  again at its next start, with a new key. Removing CelikPanel leaves a file that
+  needs nothing of CelikPanel's: nginx starts and answers 403 on the
+  loopback address.
+- **Evidence.** `cmd/agent/dbtools_upstream_key_test.go`,
+  `dbtools_upstream_limits_test.go`, `dbtools_upstream_step_test.go`,
+  `dbtools_upstream_orders_test.go`, `dbtools_upstream_mode_linux_test.go`
+  (the real writer on a temporary folder);
+  `internal/secureconfigwriter/writer_linux_test.go`,
+  `internal/loopbackowner/loopbackowner_test.go`;
+  `cmd/panel/dbtool_upstream_key_test.go`,
+  `dbtool_upstream_listener_test.go`, `dbtool_server_side_doors_test.go`;
+  `web/tests/side-doors-problems.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run; no real nginx was started or reloaded. **No P0 item
+  is closed.**

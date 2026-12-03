@@ -68,7 +68,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		return nil
 	}
 	switch req.ReClose {
-	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger:
+	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer:
 	case transport.SideDoorsReCloseStockPool:
 		if !phpVersionText.MatchString(req.Version) {
 			resp.Error = fmt.Sprintf("invalid PHP version %q", req.Version)
@@ -108,8 +108,16 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 	case transport.SideDoorsReCloseLinger:
 		state.Scope = transport.SideDoorsScopeReClose
 		state.Linger = closeSiteLingerFor(hostSiteLingerOps(), true)
+	case transport.SideDoorsReCloseDBToolsServer:
+		// Slice C2: the administrator's Try again of the database tools'
+		// local server, decided and changed as at a start (only that).
+		state.Scope = transport.SideDoorsScopeReClose
+		state.DBToolsServer = closeDBToolsServer(ctx)
 	default:
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
+		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
+		// only the panel's key, after the tools' own moves above.
+		state.DBToolsServer = closeDBToolsServer(ctx)
 		state.StockPools = closeStockFPMPoolsWith(ctx, hostStockPoolOps())
 		// 3 and 4 (21 Nov 2026, side_doors_jobs.go): at closed to site
 		// accounts; site crontabs with lines not made in CelikPanel counted.
@@ -176,6 +184,8 @@ func (a *Agent) ReadSideDoorsV1(_ *transport.SideDoorsReadRequest, resp *transpo
 	state.StockPools = closeStockFPMPoolsFor(ctx, hostStockPoolOps(), stockPoolPass{readOnly: true})
 	state.At = closeSiteAtFor(ctx, hostSiteAtOps(), atPass{readOnly: true})
 	state.SiteCrontabs = checkSiteCrontabsFor(true)
+	// Slice C2: the tools' local server, read only.
+	state.DBToolsServer = readDBToolsServerWith(hostDBToolsServerOps())
 	resp.State = &state
 	return nil
 }

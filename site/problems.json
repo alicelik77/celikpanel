@@ -947,7 +947,7 @@
           "says": "An open phpMyAdmin window can keep the panel sign-in past the idle"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:29",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:31",
           "says": "The idle setting holds against an open tool window."
         }
       ]
@@ -967,7 +967,7 @@
           "says": "the closed tool's page names three possible causes"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:38",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:40",
           "says": "A closed tool window names the one cause."
         }
       ]
@@ -987,7 +987,7 @@
           "says": "above 1 MB sent there is answered with the web server's plain"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:52",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:54",
           "says": "gets the panel's own page, which"
         }
       ]
@@ -1007,8 +1007,52 @@
           "says": "a customer's or reseller's box says that port 1924 does not answer"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:56",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:58",
           "says": "A customer's or reseller's"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-50",
+      "opened": "2026-11-24",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.156",
+      "summary": {
+        "en": "The database tools’ local web server on the server answered every account of the server: a hosted site’s program, a PHP site or a scheduled task reached phpMyAdmin’s and phpPgAdmin’s sign-in pages and ran the tools’ PHP with no panel sign-in in front.",
+        "tr": "Veritabanı araçlarının sunucudaki yerel web sunucusu sunucunun her hesabını yanıtlıyordu: barındırılan bir sitenin programı, bir PHP sitesi ya da zamanlanmış bir görev, önünde panel girişi olmadan phpMyAdmin’in ve phpPgAdmin’in giriş sayfalarına ulaşıyor ve araçların PHP’sini çalıştırıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.147.md:200",
+          "says": "The database tools' local server"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.153.md:221",
+          "says": "The tools' local server on the server"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:33",
+          "says": "Other accounts on the server are refused by the tools' local web"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-51",
+      "opened": "2026-12-02",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.156",
+      "summary": {
+        "en": "The Databases page said that the database tools take files up to 1 MB, also on a server whose owner had set the tools’ web server to take larger files.",
+        "tr": "Veritabanları sayfası, sunucunun sahibinin araçların web sunucusunu daha büyük dosyaları alacak biçimde ayarladığı bir sunucuda da veritabanı araçlarının 1 MB’a kadar dosya aldığını söylüyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.155.md:263",
+          "says": "the Databases page says 1 MB"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:54",
+          "says": "The Databases box no longer names a figure."
         }
       ]
     }

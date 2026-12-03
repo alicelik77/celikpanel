@@ -102,7 +102,9 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	if len(tools) == 0 {
 		_ = os.Remove(dbToolsConfPath)
 		if out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx"); err != nil {
-			resp.Error = commandFailureDetail("nginx reload", out, err)
+			// Slice C2, second fix round, point 5: nginx's own words pass the
+			// key's redaction as every other text about the tools' file.
+			resp.Error = redactDBToolsKey(commandFailureDetail("nginx reload", out, err), "")
 			return
 		}
 		resp.Configured = true
@@ -169,7 +171,14 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 		return
 	}
 	tools = dbToolsServed(tools, leftOut)
-	conf := renderDBToolsConfig(tools, installedRoots, sockets)
+	// Slice C2: the file keeps its form; a keyed one stays keyed with the
+	// key file's key, a missing one is written keyed (first fix round,
+	// point 5), and nothing is written without a good key.
+	conf, err := renderDBToolsNext(tools, installedRoots, sockets)
+	if err != nil {
+		resp.Error = err.Error()
+		return
+	}
 
 	// Atomic publication, and the previous file kept to put back when nginx
 	// refuses the new one (alpha.104; before, a refusal deleted the file).
@@ -180,7 +189,13 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 		return
 	}
 	if err := writeDBToolsConfFile(dbToolsConfPath, []byte(conf)); err != nil {
-		resp.Error = fmt.Sprintf("write nginx config: %v", err)
+		// Slice C2, first fix round, point 1: a keyed file that is not
+		// root's only once written is never left in place.
+		if restoreErr := restoreDBToolsConfFile(previous); restoreErr != nil {
+			resp.Error = redactDBToolsKey(fmt.Sprintf("write nginx config: %v; the previous configuration could not be put back: %v", err, restoreErr), "")
+			return
+		}
+		resp.Error = redactDBToolsKey(fmt.Sprintf("write nginx config: %v; the previous configuration was put back", err), "")
 		return
 	}
 	// Validate before reload — a broken tools config must not take the web
@@ -188,15 +203,15 @@ func configureDBToolsWith(ctx context.Context, resp *ConfigureDBToolsResponse) {
 	// Yeniden yüklemeden önce doğrula — bozuk bir araç yapılandırması web
 	// sunucusunu (ve tüm müşteri sitelerini) beraberinde düşürmemeli.
 	if out, err := serviceMutationCommand(ctx, "nginx", "-t").CombinedOutput(); err != nil {
-		if restoreErr := restoreMailFile(previous); restoreErr != nil {
-			resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration could not be put back: %v", firstLine(string(out)), restoreErr)
+		if restoreErr := restoreDBToolsConfFile(previous); restoreErr != nil {
+			resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration could not be put back: %v", redactDBToolsKey(firstLine(string(out)), ""), restoreErr)
 			return
 		}
-		resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration was put back", firstLine(string(out)))
+		resp.Error = fmt.Sprintf("nginx rejected the tools config: %s; the previous configuration was put back", redactDBToolsKey(firstLine(string(out)), ""))
 		return
 	}
 	if out, err := runServiceMutationCombinedOutput(ctx, "systemctl", "reload", "nginx"); err != nil {
-		resp.Error = commandFailureDetail("nginx reload", out, err)
+		resp.Error = redactDBToolsKey(commandFailureDetail("nginx reload", out, err), "")
 		return
 	}
 

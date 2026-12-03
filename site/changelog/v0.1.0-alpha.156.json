@@ -1,0 +1,68 @@
+{
+  "version": "v0.1.0-alpha.156",
+  "published": "2026-12-03",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:7",
+    "says": "A security release: the database tools' own local web server answers only"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "The database tools’ own local web server on the server answers only the panel: a hosted site’s program, a PHP site, a scheduled task or any other account on the server is refused before any program of the tools runs. The tools open through the panel as before.",
+        "tr": "Veritabanı araçlarının sunucudaki kendi yerel web sunucusu yalnız paneli yanıtlar: barındırılan bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev ya da sunucudaki başka herhangi bir hesap, araçların hiçbir programı çalışmadan geri çevrilir. Araçlar panelden eskisi gibi açılır."
+      },
+      "case": "CP-2026-50",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:33",
+        "says": "Other accounts on the server are refused by the tools' local web"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Where the server’s owner set no such value, the database tools’ web server takes files up to 8 MB (until now 1 MB) and waits up to 300 seconds for the tools’ work; PHP’s own limit for uploaded files still applies.",
+        "tr": "Sunucunun sahibinin böyle bir değer ayarlamadığı yerde veritabanı araçlarının web sunucusu 8 MB’a kadar dosya alır (şimdiye kadar 1 MB) ve araçların işi için 300 saniyeye kadar bekler; PHP’nin yüklenen dosyalar için kendi sınırı geçerli kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:44",
+        "says": "Larger files and longer work in the tools."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The Databases page no longer says that the database tools take files up to 1 MB, which was not true where the server’s owner had set a larger limit; it names phpMyAdmin’s Import page and the panel’s own Import.",
+        "tr": "Veritabanları sayfası artık veritabanı araçlarının 1 MB’a kadar dosya aldığını söylemez; sunucunun sahibi daha büyük bir sınır ayarladıysa bu doğru değildi. Sayfa phpMyAdmin’in İçe aktar sayfasını ve panelin kendi İçe aktar düğmesini gösterir."
+      },
+      "case": "CP-2026-51",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:54",
+        "says": "The Databases box no longer names a figure."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Until the panel’s step has run a few minutes after a start, the tools’ local web server answers every account on the server as before.",
+        "tr": "Panelin adımı bir açılıştan birkaç dakika sonra çalışana kadar araçların yerel web sunucusu sunucudaki her hesabı eskisi gibi yanıtlar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:258",
+        "says": "Until the panel's step has run after a start,"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A program running as the web server’s account can still talk to the database tools’ PHP directly through their sockets, past the web server and its key check.",
+        "tr": "Web sunucusunun hesabıyla çalışan bir program, veritabanı araçlarının PHP’siyle soketleri üzerinden, web sunucusunu ve anahtar denetimini atlayarak hâlâ doğrudan konuşabilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.156.md:183",
+        "says": "The tools' programs through their own sockets."
+      }
+    }
+  ]
+}

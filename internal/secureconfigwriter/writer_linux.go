@@ -34,7 +34,18 @@ type Options struct {
 	ParentValidator        func(int) (unix.Stat_t, error)
 	BeforeFinalParentProof func()
 	PathRefused            error
+	// ForceMode publishes the file with exactly the asked mode even when a
+	// file is already there (by default an existing file's mode is kept).
+	// The temporary file is created with that mode from its first byte, so
+	// content that must stay private (the database tools' keyed nginx file,
+	// slice C2) never exists under wider modes. Callers that leave it false
+	// are unchanged.
+	ForceMode bool
 }
+
+// afterTempCreate is a test seam: it sees the temporary file right after
+// its creation, before its owner or mode is set explicitly.
+var afterTempCreate func(parentFD int, name string)
 
 func relativePath(path string, refused error) (string, error) {
 	clean := filepath.Clean(path)
@@ -168,10 +179,13 @@ func Write(
 			return errors.New("managed configuration replacement preimage appeared")
 		}
 		existingExists = true
-		fileMode = existingStat.Mode & 0o777
+		existingMode := existingStat.Mode & 0o777
+		if !options.ForceMode {
+			fileMode = existingMode
+		}
 		ownerUID, ownerGID = int(existingStat.Uid), int(existingStat.Gid)
 		if expected != nil {
-			if fileMode != expected.Mode || existingStat.Uid != expected.UID ||
+			if existingMode != expected.Mode || existingStat.Uid != expected.UID ||
 				existingStat.Gid != expected.GID {
 				unix.Close(existingFD)
 				return errors.New("managed configuration replacement ownership or mode changed")
@@ -231,6 +245,9 @@ func Write(
 	}
 	if fd < 0 {
 		return fmt.Errorf("create atomic managed configuration %s: no unique temporary name", path)
+	}
+	if afterTempCreate != nil {
+		afterTempCreate(parentFD, tempName)
 	}
 	published := false
 	defer func() {

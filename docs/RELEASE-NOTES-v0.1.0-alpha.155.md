@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.155.tr.md)
 
+> **Published** on 2026-12-02 (UTC): release commit `1eddcbeeb`, GitHub pre-release at 16:29:34Z, download portal at about 16:33Z (public check 27/27).
+
 **A security release: an open database tool window no longer keeps the
 panel sign-in alive past the panel's idle setting.** Only the person's own
 clicks, keys, scrolling and touches in the tool's window, and a page of the

@@ -225,18 +225,26 @@ var problemKindOrder = map[string]int{
 	"dbtools_firewall":   66,
 	// Second fix round, point 3: the check for a site on 1924 unread.
 	"dbtools_port_unchecked": 67,
+	// Slice C2: the database tools' local server that still answers every
+	// local account, or whose key the panel cannot use (side_doors.go).
+	"dbtools_server_key":          68,
+	"dbtools_server_owner_config": 69,
+	"dbtools_server_nginx_owner":  70,
+	"dbtools_server_failed":       71,
+	// Third fix round, point 5(a): the key file could not be written.
+	"dbtools_server_key_write": 72,
 	// R3a part 5: a site's own PHP service that does not run
-	// (site_php_service_problems.go).
-	"site_php_stopped": 68,
+	// (site_php_service_problems.go). Joined after alpha.156's kinds.
+	"site_php_stopped": 73,
 	// R3a fix round: such a service runs, but its socket folder is not as
 	// it made it (site_php_service_problems.go).
-	"site_php_socket_unsafe": 68,
+	"site_php_socket_unsafe": 74,
 	// R3a fix round (L-S2): such a service runs from a file the owner
 	// changed, kept; its limits there are the owner's.
-	"site_php_owner_file": 69,
+	"site_php_owner_file": 75,
 	// R3a second fix round (N-B1): such a service's configuration listens
 	// where an earlier build put the socket; Apply writes it anew.
-	"site_php_socket_earlier": 69,
+	"site_php_socket_earlier": 76,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

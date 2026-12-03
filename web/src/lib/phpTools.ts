@@ -177,6 +177,9 @@ const CAUSE_KINDS: ReadonlySet<string> = new Set([
     'config_owner_edited', 'config_prepare_failed', 'config_read_failed', 'config_write_failed', 'nginx_rejected', 'nginx_reload_failed',
     // S4 R1: the tool's own account and pool on that version.
     'own_account_failed',
+    // Slice C2, first fix round: the database tools' local address not served by the server's own nginx;
+    // the tools' local server refused CelikPanel's key (point 6).
+    'tools_listener', 'key_refused',
 ]);
 
 export function decodePHPToolCause(value: unknown): PHPToolCause | null {
