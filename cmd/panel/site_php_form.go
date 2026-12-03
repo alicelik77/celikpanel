@@ -241,7 +241,9 @@ const errCodeDomainDeleteStepRunning = "DOMAIN_DELETE_STEP_RUNNING"
 // sitePHPUnderEmergencyMessage is the refusal of the same version applied
 // again while the security emergency keeps the site's PHP stopped (R3a fix
 // round, L-M4): the reason, who acts (the customer), the next action and how
-// the site resumes (it starts again on the other version).
+// the site resumes (it starts again on the other version: R3a fourth fix
+// round, SF-2, that one press of Apply enables and starts it there as it ran
+// before the lock; switchSiteOwnPHPService).
 const sitePHPUnderEmergencyMessage = "This site's PHP was stopped because its PHP version has a security problem, so it is not started again on that version. Choose another PHP version for the site, then press Apply; the site starts again there."
 
 // writeSitePHPUnderEmergency answers that refusal: 409,
@@ -334,6 +336,20 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 	ctx := r.Context()
 	request := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 	request.NewPHPVersion = to
+	// R3a fourth fix round (SF-2): a site whose PHP version the security
+	// emergency's lock holds, moved by its own press to a version no lock
+	// holds, runs on the new version in the same press exactly as the
+	// emergency's own move would run it: enabled again where the lock
+	// disabled it, started where it ran before the lock. A service stopped
+	// for any other reason (before the lock) stays stopped.
+	locked, resumed, err := p.sitePHPLockedOwnService(ctx, site.SiteID, from, to)
+	if err != nil {
+		writeServerErrorFor(w, r, err)
+		return false, false, ""
+	}
+	if resumed {
+		emergencyOwnServiceResume(&request, locked)
+	}
 	file, err := p.applySitePool(ctx, site, request)
 	if err != nil {
 		var held *siteFileHeldError
@@ -352,7 +368,11 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if err != nil {
-		if from != to {
+		// SF-2: a service this press enabled or started on the new version
+		// is never moved back onto the version the lock holds (it would run,
+		// or start at boot, there); it stays on the new version, the error
+		// says what failed and the version chosen again records it.
+		if from != to && !(resumed && (request.OwnServiceStart || request.OwnServiceEnable)) {
 			back := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSwitch)
 			back.PHPVersion, back.NewPHPVersion = to, from
 			if _, backErr := p.applySitePool(ctx, site, back); backErr != nil {

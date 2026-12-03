@@ -330,8 +330,7 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 		// R3a part 5: the emergency's lock stopped and disabled that service
 		// on the version the site leaves; on the new one it runs again only
 		// as it did before the lock (its owner's own stop is kept).
-		request.OwnServiceEnable = ownService.Present && !ownService.Disabled
-		request.OwnServiceStart = ownService.Active
+		emergencyOwnServiceResume(&request, ownService)
 	case sourceGone:
 		site.PHPVersion = to
 		request = p.sitePoolRequest(ctx, site, transport.SitePoolOperationCreate)
@@ -709,6 +708,56 @@ func (p *Panel) emergencyBeforeImage(ctx context.Context, emergencyID, kind, tar
 		return false, err
 	}
 	return p.emergencyBeforeImage(ctx, emergencyID, kind, target, nil, into)
+}
+
+// emergencyOwnServiceResume asks, on a version switch of a site's own PHP
+// service that the security emergency's lock stopped and disabled, for that
+// service to run on the new version exactly as it did before the lock
+// (ownService: the lock's before-image): enabled again where the lock
+// disabled it, started where it ran (R3a part 5). The one place both the
+// emergency's own move and the customer's choice of another version
+// (switchSiteOwnPHPService, R3a fourth fix round SF-2) set it.
+func emergencyOwnServiceResume(request *transport.SitePoolRequest, ownService transport.EmergencyUnitState) {
+	request.OwnServiceEnable = ownService.Present && !ownService.Disabled
+	request.OwnServiceStart = ownService.Active
+}
+
+// sitePHPLockedOwnService is the lock's before-image of site `siteID`'s own
+// PHP service when the site leaves PHP `from`, which the security emergency's
+// lock holds (stage stopped or removed: the lock stopped and disabled that
+// service), for PHP `to`, which no lock holds (R3a fourth fix round, SF-2).
+// ok is false otherwise: no lock on `from`, a lock on `to` too, or a lock
+// that recorded no such service. It reads only.
+func (p *Panel) sitePHPLockedOwnService(ctx context.Context, siteID int, from, to string) (transport.EmergencyUnitState, bool, error) {
+	db := p.db.GetDB()
+	lockOn := func(version string) (string, error) {
+		var id string
+		err := db.QueryRowContext(ctx, `SELECT id FROM security_emergencies
+			WHERE component = 'php' AND stage IN ('stopped', 'removed') AND version = ? ORDER BY created_at DESC LIMIT 1`, version).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return id, err
+	}
+	if from == to {
+		return transport.EmergencyUnitState{}, false, nil
+	}
+	fromLock, err := lockOn(from)
+	if err != nil || fromLock == "" {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	if toLock, err := lockOn(to); err != nil || toLock != "" {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	e, err := loadEmergency(ctx, db, fromLock)
+	if err != nil {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	before, err := p.emergencySiteOwnPHPBefore(ctx, e, siteID)
+	if err != nil || !before.Present {
+		return transport.EmergencyUnitState{}, false, err
+	}
+	return before, true, nil
 }
 
 // emergencySiteOwnPHPBefore is the lock's before-image of site `siteID`'s own

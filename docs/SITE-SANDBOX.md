@@ -2245,7 +2245,10 @@ a stop).
   the lock holds, with the emergency's own words. The unlock enables and starts again exactly
   those that were enabled and running before the lock; one the owner had stopped or disabled
   before stays so. The emergency's move of a site to another version runs its service as it ran
-  before the lock. An alpha.156 lock of such a service (stopped, not disabled) is taken as
+  before the lock, and so does the customer's own choice of another version that no lock holds:
+  one press of Apply enables and starts the service on that version where it was enabled and
+  running before the lock (the same request as the emergency's move); one stopped before the
+  lock stays stopped. Such a press is never moved back onto the locked version. An alpha.156 lock of such a service (stopped, not disabled) is taken as
   locked at the unlock.
 - *A type changed to PHP* gets the service through the same writer as a version choice, and
   the record its socket only once it answers; if the vhost is then refused, what was written is

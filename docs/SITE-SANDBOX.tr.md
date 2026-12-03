@@ -2056,8 +2056,11 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   birini yine elle başlatabilir. Kilit sürerken sürümün yanındaki Uygula acil durumun kendi
   sözleriyle reddedilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
   etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
-  Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır.
-  alpha.156'nın böyle bir hizmet için kilidi (durdurulmuş, devre dışı değil) geri açışta kilitli
+  Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır;
+  müşterinin kilit altında olmayan başka bir sürümü kendisinin seçmesi de öyle: Uygula'ya bir kez
+  basmak, kilitten önce etkin olup çalışan hizmeti o sürümde etkinleştirir ve başlatır (acil
+  durumun taşımasıyla aynı istek); kilitten önce durmuş olan durmuş kalır. Böyle bir basış asla
+  kilitli sürüme geri taşınmaz. alpha.156'nın böyle bir hizmet için kilidi (durdurulmuş, devre dışı değil) geri açışta kilitli
   sayılır.
 - *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
   ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
