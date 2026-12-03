@@ -1879,16 +1879,18 @@ eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak
   `UMask=0027` ayarı onu `0750` yapardı ve hiçbir site hesabı içinden geçemezdi; kimse onu
   listelemez; orada gerçek klasör olmayan ya da root'un olmayan bir klasör nedeniyle reddedilir;
 - soket: ana süreç `/run/celikphp/<kimlik>/fpm/php.sock` yolunu dinler (`listen =`), `0660`,
-  yalnız web sunucusunun hesabına erişim listesiyle, systemd'nin site hesabına verdiği tek
-  klasörde (`RuntimeDirectory=celikphp/<kimlik>/fpm`, kip `0711`; üstündeki klasörleri systemd
-  root'un yapar). Birimin başlangıçtan sonraki root adımı (`ExecStartPost=+… php-socket-lock`,
-  aşağıda) o klasörü `root:root 0711` yapar, denetler ve ancak ondan sonra soketi root'un
-  klasöründe `/run/celikphp/<kimlik>/php.sock` olarak yayımlar: nginx'in, panelin kaydının ve her
+  yalnız web sunucusunun hesabına erişim listesiyle, site hesabına verilen tek klasörde, `fpm`
+  (kip `0711`). Birimin başlangıçtan önceki root adımı (`ExecStartPre=+… php-socket-prepare`,
+  aşağıda) o klasörü ve üstündekileri (root'un) yapar; birim systemd'den çalışma klasörü istemez
+  ve tek yazılabilir yol olarak `/run/celikphp/<kimlik>`'i adlandırır
+  (`ReadWritePaths=-/run/celikphp/<kimlik>`). Birimin başlangıçtan sonraki root adımı
+  (`ExecStartPost=+… php-socket-lock`, aşağıda) `fpm`'i `root:root 0711` yapar, denetler ve
+  ancak ondan sonra soketi root'un klasöründe `/run/celikphp/<kimlik>/php.sock` olarak yayımlar: nginx'in, panelin kaydının ve her
   root okuyucunun kullandığı yol budur, alpha.155'ten beri değişmedi. `ExecStopPost=+…
   php-socket-unpublish` onu her durdurmada kaldırır;
 - birimin başlangıçta çağırdığı her şey, hiçbir önceki sürümün yazmadığı, değiştirmediği ya da
   silmediği iki addadır: yardımcı `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (bağlama,
-  SMTP engelinin `egress-add`/`egress-remove` adımları, soket adımı) ve bağlama şablonu
+  SMTP engelinin `egress-add`/`egress-remove` adımları, soket adımları) ve bağlama şablonu
   `/etc/systemd/system/celikpanel-sitebind@.service`. Bunları yalnız `celikphp-*` ve
   `celiktool-*` kullanır; başka her birim `sandbox-helper` ve `celikpanel-sandbox@` ile kalır.
   Ajan, sunucuda bulunan her yardımcı kopyasını kendi başlangıcında bir kez kendi derlemesine
@@ -1911,21 +1913,48 @@ yalnız `celikphp-*` birimi ve sitenin araç adımı `celiktool-*` (§10.1) bağ
 her birimi reddeder. `SocketBindDeny=any` (çekirdeğin uyguladığı yerde): PHP'si hiçbir portu
 dinlemez. SMTP engelinin listesindedir (§3).
 
+**Soketin klasörleri, ana süreç başlamadan önce.** Birim systemd'den çalışma klasörü istemez
+(Debian 13 ve Ubuntu 24.04'te ölçüldü: `RuntimeDirectory=` ile systemd o klasörü her adımın
+görünümünde ayrıca bağlar, bu yüzden aşağıdaki yayımlama "invalid cross-device link" ile
+reddedilir; ve bir yeniden yükleme `fpm`'i hesaba geri verir ve soketin erişim listesini kaldırır,
+böylece web sunucusu bir sonraki başlatmaya kadar reddedilir). Birim tek yazılabilir yol, tek
+bağlama olarak `/run/celikphp/<kimlik>`'i adlandırır (`ReadWritePaths=-/run/celikphp/<kimlik>`;
+`-` klasör henüz yokken başlatmanın sürmesini sağlar, çünkü systemd hizmetin görünümünü
+aşağıdaki adım klasörü yapmadan önce kurar). Root adımı `ExecStartPre=+… php-socket-prepare
+--site=<kimlik>`, tanımlayıcılarla ve hiçbir bağlantı izlemeden: eksiklerse `/run/celikphp`'yi
+ve `/run/celikphp/<kimlik>`'i `root:root 0755` yapar (ikisi de klasör, root'un ve başka kimsenin
+yazamadığı olmalıdır; başka her durum reddedilir ve içindeki hiçbir şeye dokunulmaz); orada
+kalmış yayımlanmış bir `php.sock`'u kaldırır; `fpm`'i yapar ya da orada olan bir `fpm`'i (bir
+klasör, bağlantı değil; root'un ya da birimin hesabının) alır ve boşaltır: önceki bir
+başlatmanın bıraktığı soketi ve klasör onlarınken sitenin programlarının oraya koyduğu her şeyi
+(dosyalar ve bağlantılar kaldırılır, asla izlenmez; içindeki bir klasör yalnız en çok 4 düzey
+derinlikte ve 256 girdiye kadar, yoksa adım reddeder, o klasörün adını verir ve sunucunun
+yöneticisi onu bir sonraki başlatmadan önce sunucuda kaldırır); sonra `fpm`'i birimin hesabına ve
+onun grubuna verir, `0711`. Hesabı birimden okur (`User=`) ve çalışan bir süreç gerektirmez;
+başka hiçbir sitenin klasörüne dokunmaz. Retleri ve başarısızlıkları başlatmayı, başlangıçtan
+sonraki adımla (aşağıda) aynı çıkış durumlarıyla (ret için `3`, başka durumda `1`) ve hizmetin
+günlüğünde aynı türden satırlarla düşürür; Uygula böyle bir başlatmayı "başlatılmadı" olarak
+bildirir, nedenini günlük söyler. Yeniden açılıştan sonra `/run` boştur: bu adım her şeyi yeniden
+yapar ve hizmet panel olmadan sistemle başlar. SMTP engelinin `egress-add` adımından sonra
+çalışır; ikisi farklı şeylere dokunur (engelin tablosu, soket klasörü), hiçbiri diğerinin
+yaptığını okumaz ve birinin başarısızlığı başlatmayı düşürüp iki durdurma adımını da çalıştırır,
+bu yüzden sıraları hiçbir şeyi değiştirmez.
+
 **Soketin root adımı ve nginx'in neden hesabın sahip olduğu bir klasörü hiç kullanmadığı.** Ana
-sürecin bağlanmasıyla herhangi bir root adımı arasında çalışma klasörü sitenin kodunundur: kod
+sürecin bağlanmasıyla herhangi bir root adımı arasında dinleme klasörü `fpm` sitenin kodunundur: kod
 `php.sock`'un adını değiştirip yerine başka bir havuzun soketine bağlantı koyabilir ve bir
 denetimden önce gerçeğini geri koyabilir (incelemede bulundu, 3 Aralık 2026). Bu yüzden nginx, panelin
 kaydı ve hiçbir root okuyucu o klasörü kullanmaz: onlar `/run/celikphp/<kimlik>/php.sock` adını
 kullanır; bu, root'un klasöründe yalnız adımın yaptığı bir addır. Başlangıçtan sonraki adım,
 tanımlayıcılarla ve hiçbir bağlantı izlemeden: `/run/celikphp`'yi ve `<kimlik>`'i açar; bunlar
-root'un olmalı ve başka kimse yazamamalıdır (systemd öyle yapar; onu kim yapmış olursa olsun başka
-her durum reddedilir ve içindeki hiçbir şeye dokunulmaz); orada kalmış yayımlanmış bir `php.sock`'u,
+root'un olmalı ve başka kimse yazamamalıdır (başlangıçtan önceki adım öyle yapar; onları kim
+yapmış olursa olsun başka her durum reddedilir ve içlerindeki hiçbir şeye dokunulmaz); orada kalmış yayımlanmış bir `php.sock`'u,
 ne olursa olsun, kaldırır (onu oraya yalnız root koyabilir), böylece reddedilen bir başlatma nginx'e
 hiç yol bırakmaz; `fpm`'i açar (hesabın ya da zaten root'un `0711`'i) ve önce `root:root 0711`
-yapar (böylece hesap denetimle yayımlama arasında oradakini değiştiremez; kilide yalnız bunun
-için güvenilir: systemd, birimin sonraki bir denetim süreci başladığında, örneğin yeniden
-yüklemede, `fpm`'i hesaba geri verebilir; sınırın dayandığı şey root'un klasöründeki yayımlanmış
-addır, yani burada denetlenen soketin ta kendisi; hesap onu ne yeniden adlandırabilir ne de
+yapar (böylece hesap denetimle yayımlama arasında oradakini değiştiremez; `fpm` bundan sonra,
+bir sonraki başlatmanın başlangıçtan önceki adımı onu yeniden hesaba verene kadar root'un `0711`'i
+kalır: yeniden yükleme hiçbir adım çalıştırmaz ve hiçbir sahibi değiştirmez, soket erişim
+listesini korur; sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, yani burada denetlenen soketin ta kendisi; hesap onu ne yeniden adlandırabilir ne de
 değiştirebilir); orada tam bir girdi
 olduğunu denetler: `php.sock`, birimin hesabına ait bir soket (bağlantı değil); kilitli klasörün
 tanımlayıcısı üzerinden ona root olarak bağlanır ve dinleyenin kimliğini çekirdekten okur (birimin
@@ -1949,15 +1978,20 @@ müşteri için de yönetici bunu gidermeden yeniden basmanın işe yaramadığ�
 `ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
 başlatmada ve reddedilen başlatmada kaldırır (yoksa sorun değil; her zaman 0 ile çıkar ve ne
 yaptığını söyler); böylece nginx o zaman "böyle bir dosya yok" (`502`) alır, asla başka bir soketi
-değil; systemd `fpm`'in kendisini kaldırır, root'un `<kimlik>`'ini bırakır (silme onu kaldırır).
-Yayımlamadan önce (süren bir başlatma) ve reddedilen bir adımdan sonra ziyaretçi nginx'in `502`'sini
+değil; sonra, tanımlayıcıyla ve hiçbir bağlantı izlemeden, `fpm/php.sock`'u (ne olursa olsun) ve
+boşsa `fpm`'in kendisini kaldırır; `fpm` içindeki başka her şey bir sonraki başlatmanın
+başlangıçtan önceki adımına bırakılır (satırı bunu söyler). Böylece durmuş bir hizmet, durmuş ve
+devre dışı bırakılmış olan da, root'un `<kimlik>`'ini bırakır (`root:root 0755`, `fpm` başka
+girdiler tutmadıysa boş): bu beklenen durumdur, kusur değildir; sitenin silinmesi onu kaldırır,
+başarısız bir oluşturma da. Yayımlamadan önce (süren bir başlatma) ve reddedilen bir adımdan sonra ziyaretçi nginx'in `502`'sini
 alır. Her root okuyucu bağlanmadan önce yayımlanmış yolu denetler (Ajan'ın FPM yoklaması, dakikalık
 okuma): klasörü root'un ve başka kimsenin yazamadığı, girdi sitenin hesabının bir soketi; oradaki bir
 girdiyi yalnız root değiştirebilir, böylece denetlendiği gibi kalır. Reddedilen denetim kendi
 nedenidir, asla "cevap vermiyor" değildir. Yeniden yükleme (`USR2`) ana süreci yeniden çalıştırır, o
 da dinleyen soketini korur: hiçbir şey yeniden bağlanmaz ve yayımlanmış ad aynı soket kalır (kod
-yeniden yükleme çalıştıramaz; laboratuvar bunu ve systemd'nin `<kimlik>`'i root'un `0755`'i yapıp
-durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
+yeniden yükleme çalıştıramaz; laboratuvar bunu ve bir yeniden yüklemeden sonra `fpm`'in hâlâ
+root'un `0711`'i olduğunu, soketin erişim listesini koruduğunu ve nginx'in sitenin PHP'sine hâlâ
+ulaştığını kanıtlar).
 
 **Onu ne korur, yaşamı.**
 
@@ -2122,8 +2156,12 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   bekleyin, sonra silin). Sonra hizmeti vhost'tan sonra, hesap ve ev dizininden önce kaldırır:
   `disable --now`,
   CelikPanel'in değişmemiş dosyaları silinir, sahibin değiştirdiği dosyalar ve ek dosyalar kenara
-  alınır (`.celikpanel-aside-<zaman>`), çalışma klasörü, `daemon-reload`, `reset-failed`. Durmayan
-  hizmet dosyalarını korur ve silme orada durur, eksik olarak bildirilir.
+  alınır (`.celikpanel-aside-<zaman>`), içindekilerle birlikte soket klasörü
+  `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır: hesabın doldurduğu bir `fpm` içindeki
+  bağlantı kaldırılır, asla izlenmez), `daemon-reload`, `reset-failed`. Durmayan hizmet
+  dosyalarını korur ve silme orada durur, eksik olarak bildirilir. Başarısız bir oluşturma
+  yazdığını geri alır ve başlattığı hizmet durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla
+  kaldırır.
 - *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
 
 **İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını
@@ -2175,8 +2213,8 @@ birim ve yapılandırma kalır, site PHP sunmaya devam eder.
   `celikpanel-sitebind@.service` içindedir; alpha.156 bu iki adı ne yazar, ne değiştirir, ne siler
   (yalnız `sandbox-helper`, `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` ve
   `celikpanel-sandbox@.service` dosyalarını yönetir; bu listeyi onun kodundan alınmış hâliyle bir
-  test sabitler). Soketin yayımlama ve kaldırma adımları ve kurulum bölümünün iki bağlantısı bu
-  dosyalarda ve birimdedir.
+  test sabitler). Soketin hazırlama, yayımlama ve kaldırma adımları ve kurulum bölümünün iki
+  bağlantısı bu dosyalarda ve birimdedir.
 - Soket: nginx ve kayıt `/run/celikphp/<kimlik>/php.sock` yolunu korur; alpha.156 onu sitenin kendi
   numarası için kabul eder; hizmet onu her başlangıçta oraya yayımlamayı sürdürür. alpha.156'nın
   böyle bir sitenin PHP ekranları (PHP ayarları, havuz sayfası, PHP sınırları, düşürülen bir

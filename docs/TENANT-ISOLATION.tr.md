@@ -143,7 +143,8 @@ ortak havuzu korur; bu sürüm onları taşımaz.
 - kendi soketinin yerine başka bir havuzun (web postasının, veritabanı araçlarının, önceki
   biçimdeki bir sitenin) soketine bağlantı koyup yolu izleyen nginx'e sitenin dosyasını başka bir
   hesapla çalıştırtmak: ana süreç hesabın `/run/celikphp/<kimlik>/fpm` klasöründe dinler; nginx
-  o klasörü hiç kullanmaz. Ana süreç dinlemeye başlayınca birimin root adımı o klasörü `root:root
+  o klasörü hiç kullanmaz. Her başlatmadan önce birimin bir root adımı o klasörü yapar, orada
+  kalanı bağlantı izlemeden boşaltır ve hesaba verir. Ana süreç dinlemeye başlayınca birimin root adımı o klasörü `root:root
   0711` yapar (böylece sitenin hesabı denetimle yayımlama arasında oradakini değiştiremez;
   sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, hesap onu ne yeniden
   adlandırabilir ne de değiştirebilir), onu

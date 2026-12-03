@@ -10115,10 +10115,14 @@ until the backup reports ready.
 - **Contract.** Everything `celikphp-*` and `celiktool-*` call at a start is
   in `/usr/lib/celikpanel-sandbox/sandbox-site-helper` and
   `celikpanel-sitebind@.service`, names no earlier release writes,
-  replaces or removes. The master listens in the account's runtime folder
-  `/run/celikphp/<id>/fpm` (`RuntimeDirectory=celikphp/<id>/fpm`); nginx,
-  the record and every root reader use only `/run/celikphp/<id>/php.sock`
-  in root's folder. The unit's root step after the
+  replaces or removes. The master listens in the account's listening folder
+  `/run/celikphp/<id>/fpm`; the unit asks systemd for no runtime folder,
+  names `/run/celikphp/<id>` as its one writable path
+  (`ReadWritePaths=-/run/celikphp/<id>`), and its root step before the start
+  (`php-socket-prepare`) makes the folders root's without following links,
+  empties a leftover `fpm` within a fixed bound and gives it to the account;
+  nginx, the record and every root reader use only
+  `/run/celikphp/<id>/php.sock` in root's folder. The unit's root step after the
   start (`php-socket-lock`) opens the folders without following links,
   refuses a `<id>` folder that is not root's alone, removes a leftover
   published name, gives `fpm` to `root:root 0711` first, then accepts
@@ -10127,8 +10131,9 @@ until the backup reports ready.
   publishes it as a hard link read back to be the same inode; anything else
   fails the start with a fixed line and nothing is published.
   `ExecStopPost=+… php-socket-unpublish` removes the published name at
-  every stop; every root reader checks the published path before it
-  connects.
+  every stop, then `fpm/php.sock` and an empty `fpm`; a deletion and a
+  failed creation remove `/run/celikphp/<id>`; every root reader checks the
+  published path before it connects.
   `/etc/celikpanel-php` is made and kept `root:root 0711` explicitly. The
   install section names `multi-user.target` and `php<ver>-fpm.service`; a
   switch re-enables an enabled unit so its link moves. The php kind and the

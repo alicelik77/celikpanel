@@ -2076,16 +2076,18 @@ source of its form: its own socket means its own service.
   `UMask=0027` would make it `0750`, which no site account can pass; nobody lists it; a folder
   there that is not a real folder or not root's is refused with its reason;
 - socket: the master binds `/run/celikphp/<id>/fpm/php.sock` (`listen =`), `0660`, with an ACL
-  for the web server's account only, in the one folder systemd gives the site's account
-  (`RuntimeDirectory=celikphp/<id>/fpm`, mode `0711`; systemd makes the folders above it
-  root's). The unit's root step after the start (`ExecStartPost=+… php-socket-lock`, below)
-  gives that folder to `root:root 0711`, checks it and only then publishes the socket as
-  `/run/celikphp/<id>/php.sock` in root's folder: that is the path nginx, the panel's record and
-  every root reader use, unchanged since alpha.155. `ExecStopPost=+… php-socket-unpublish` takes it
-  away at every stop;
+  for the web server's account only, in the one folder the site's account is given, `fpm`
+  (mode `0711`). The unit's root step before the start (`ExecStartPre=+… php-socket-prepare`,
+  below) makes that folder and the ones above it (root's); the unit asks systemd for no runtime
+  folder and names `/run/celikphp/<id>` as its one writable path
+  (`ReadWritePaths=-/run/celikphp/<id>`). The unit's root step after the start
+  (`ExecStartPost=+… php-socket-lock`, below) gives `fpm` to `root:root 0711`, checks it and only
+  then publishes the socket as `/run/celikphp/<id>/php.sock` in root's folder: that is the path
+  nginx, the panel's record and every root reader use, unchanged since alpha.155.
+  `ExecStopPost=+… php-socket-unpublish` takes it away at every stop;
 - what the unit calls at a start lives in two names no earlier release writes, replaces or
   removes: the helper `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (the bind, the SMTP
-  block's `egress-add`/`egress-remove`, the socket step) and the bind template
+  block's `egress-add`/`egress-remove`, the socket steps) and the bind template
   `/etc/systemd/system/celikpanel-sitebind@.service`. They are used by `celikphp-*` and
   `celiktool-*` only; every other unit keeps `sandbox-helper` and `celikpanel-sandbox@`. The
   Agent brings every helper copy that is on the server up to its own build once at its start
@@ -2106,21 +2108,49 @@ bus in this round). Only a `celikphp-*` unit and a site's tool step `celiktool-*
 bind a whole home; the helper refuses every other unit. `SocketBindDeny=any` (where the kernel
 enforces it): its PHP listens on no port. It is in the SMTP block's list (§3).
 
+**The socket's folders, before the master starts.** The unit asks systemd for no runtime folder
+(measured on Debian 13 and Ubuntu 24.04: with `RuntimeDirectory=` systemd mounts that folder
+separately in each step's view, so the publication below is refused as "invalid cross-device
+link"; and a reload gives `fpm` back to the account and removes the socket's ACL, so the web
+server is refused until the next start). The unit names `/run/celikphp/<id>` as its one
+writable path, one mount (`ReadWritePaths=-/run/celikphp/<id>`; the `-` lets the start go on while the folder is not
+there yet, since systemd builds the service's view before the step below makes it). Its root
+step `ExecStartPre=+… php-socket-prepare --site=<id>`, by descriptors and without following a
+link: makes `/run/celikphp` and `/run/celikphp/<id>` `root:root 0755` when they are missing
+(either must be a folder, root's and writable by nobody else; anything else is refused and
+nothing in it is touched); removes a published `php.sock` left there; makes `fpm`, or takes an
+`fpm` that is there (a folder, not a link, of root or of the unit's account) and empties it:
+the socket an earlier start left and whatever the site's programs put there while the folder
+was theirs (files and links are removed, never followed; a folder inside it only up to 4
+levels deep and 256 entries, else the step refuses, names that folder, and the server's
+administrator removes it on the server before the next start); then gives `fpm` to the unit's
+account and its group, `0711`. It reads the account from the unit (`User=`) and needs no running
+process; it touches no other site's folder. Its refusals and failures fail the start with the
+same exit statuses (`3` for a refusal, `1` otherwise) and the same kind of lines in the
+service's journal as the step after the start (below); Apply reports such a start as not
+started, and the journal says why. After a
+reboot `/run` is empty: this step makes everything again, and the service starts with the
+system without the panel. It runs after the SMTP block's `egress-add` step; the two touch
+different things (the block's table, the socket folder), neither reads what the other made,
+and a failure of either fails the start and runs both stop steps, so their order changes
+nothing.
+
 **The socket's root step, and why nginx never uses a folder the account owned.** Between the
-master's bind and any root step, the site's code owns the runtime folder: it can rename
+master's bind and any root step, the site's code owns the listening folder `fpm`: it can rename
 `php.sock` away and put a link to another pool's socket in its place, and put the real one back
 before a check (found in review, 3 December 2026). So nginx, the panel's record and every root
 reader never use that folder: they use `/run/celikphp/<id>/php.sock`, a name in root's folder
 that only the step makes. The step after the start, by descriptors and without following a
 link: opens `/run/celikphp` and `<id>`, which must be root's and writable by nobody else
-(systemd makes it so; whatever made it, anything else is refused and nothing in it is touched);
-removes a published `php.sock` left there, whatever it is (only root can have put it there), so
-a refused start leaves no path for nginx at all; opens `fpm` (the account's, or already root's
-`0711`) and gives it to `root:root 0711` first (so the account cannot change what is there
-between the check and the publication; that is all the lock is relied on for: systemd may give
-`fpm` back to the account when a later control process of the unit starts, such as a reload,
-and what the boundary rests on is the published name in root's folder, the very socket checked
-here, which the account can neither rename nor replace); checks that exactly one entry is there, `php.sock`, a socket (not a
+(the step before the start makes them so; whatever made them, anything else is refused and
+nothing in them is touched); removes a published `php.sock` left there, whatever it is (only
+root can have put it there), so a refused start leaves no path for nginx at all; opens `fpm`
+(the account's, or already root's `0711`) and gives it to `root:root 0711` first (so the
+account cannot change what is there between the check and the publication; `fpm` then stays
+root's `0711` until the next start's step before the start gives it to the account again: a
+reload runs no step and changes no owner, and the socket keeps its ACL; what the boundary rests
+on is the published name in root's folder, the very socket checked here, which the account can
+neither rename nor replace); checks that exactly one entry is there, `php.sock`, a socket (not a
 link) of the unit's account, connects to it as root through the locked folder's descriptor and
 reads the listener's credentials from the kernel (the unit's main process as the unit's account;
 nothing is sent); then publishes it: a hard link of that same socket as `<id>/php.sock`
@@ -2141,16 +2171,20 @@ step refused (`php_service_socket_unsafe`: the Panel's "refused", with the step'
 the administrator and, for the customer, that pressing again does not help until the
 administrator has dealt with it), not "not started". `ExecStopPost=+… php-socket-unpublish` removes the
 published name at every stop, restart and refused start (absent is fine; it always exits 0 and
-says what it did), so nginx then gets "no such file" (`502`), never another socket; systemd
-removes `fpm` itself and leaves root's `<id>` (the deletion removes it). Before publication (a
-start in progress) and after a refused step a visitor gets nginx's `502`. Every root reader
+says what it did), so nginx then gets "no such file" (`502`), never another socket; then it
+removes, by descriptor and following no link, `fpm/php.sock` (whatever it is) and `fpm` itself
+when it is empty; anything else in `fpm` is left for the next start's step before the start
+(its line says so). A stopped service, also a stopped and disabled one, so leaves root's `<id>`
+(`root:root 0755`, empty unless `fpm` held other entries): that is expected, not a fault; the
+site's deletion removes it, and so does a failed creation. Before publication (a start in
+progress) and after a refused step a visitor gets nginx's `502`. Every root reader
 checks the published path before it connects (the Agent's FPM ping, the minute read): its
 folder root's and writable by nobody else, the entry a socket of the site's uid; only root can
 change an entry there, so it stays what was checked. A refused check is its own cause, never
 "not answering". A reload (`USR2`) re-executes the master, which keeps its listening socket:
 nothing is bound again and the published name stays the same socket (the code cannot run a
-reload; the lab proves it, and that systemd makes `<id>` root's `0755` and removes only `fpm` at
-a stop).
+reload; the lab proves it, and that after a reload `fpm` is still root's `0711`, the socket
+keeps its ACL and nginx still reaches the site's PHP).
 
 **What protects it, and its life.**
 
@@ -2307,8 +2341,11 @@ a stop).
   removed, with words (what runs; wait for it, then delete). It then removes the service after
   the vhost and before the account and home: `disable --now`, CelikPanel's unchanged files
   removed, an owner's changed files and drop-ins moved
-  aside (`.celikpanel-aside-<time>`), the runtime folder, `daemon-reload`, `reset-failed`. A
-  service that does not stop keeps its files and the deletion stops there, reported incomplete.
+  aside (`.celikpanel-aside-<time>`), the socket folder `/run/celikphp/<id>` with what is in
+  it (removed by descriptors: a link in an `fpm` the account filled is removed, never followed),
+  `daemon-reload`, `reset-failed`. A service that does not stop keeps its files and the deletion
+  stops there, reported incomplete. A creation that fails takes back what it wrote and, once the
+  service it started has stopped, removes `/run/celikphp/<id>` the same way.
 - *Version removal* counts these sites as users of their version and is refused while they are
   there.
 
@@ -2360,8 +2397,8 @@ unit and the configuration stay and the site keeps serving PHP.
   everything they call at a start is in `sandbox-site-helper` and `celikpanel-sitebind@.service`,
   two names alpha.156 neither writes, replaces nor removes (it manages only `sandbox-helper`,
   `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` and `celikpanel-sandbox@.service`; a
-  test pins that list, taken from its code). The socket's publish and unpublish steps and the
-  install section's two links are in those files and in the unit.
+  test pins that list, taken from its code). The socket's prepare, publish and unpublish steps
+  and the install section's two links are in those files and in the unit.
 - The socket: nginx and the record keep `/run/celikphp/<id>/php.sock`, which alpha.156 accepts
   for the site's own number; the service keeps publishing it there at every start. alpha.156's
   PHP screens of such a site (its PHP settings, its pool page, its PHP limits, a plan's preview of

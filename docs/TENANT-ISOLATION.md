@@ -160,7 +160,8 @@ release does not move them.
 - replace its own socket with a link to another pool's socket (webmail's, the database tools',
   an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
   account: the master listens in the account's folder `/run/celikphp/<id>/fpm`, which nginx
-  never uses. Once the master listens, the unit's root step gives that folder to `root:root
+  never uses. Before each start a root step of the unit makes that folder, empties what was left
+  there without following links and gives it to the account. Once the master listens, the unit's root step gives that folder to `root:root
   0711` (so the site's account cannot change what is there between the check and the
   publication; what the boundary rests on is the published name in root's folder, which the
   account can neither rename nor replace), checks it without

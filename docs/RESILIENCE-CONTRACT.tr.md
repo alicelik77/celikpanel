@@ -9308,9 +9308,12 @@ bağlantıyı tutar.
 - **Sözleşme.** `celikphp-*` ve `celiktool-*` birimlerinin başlangıçta
   çağırdığı her şey `/usr/lib/celikpanel-sandbox/sandbox-site-helper` ve
   `celikpanel-sitebind@.service` içindedir; bu adları hiçbir önceki sürüm
-  yazmaz, değiştirmez, silmez. Ana süreç hesabın çalışma klasöründe
-  `/run/celikphp/<kimlik>/fpm` dinler (`RuntimeDirectory=celikphp/<kimlik>/fpm`);
-  nginx, kayıt ve her root okuyucu yalnız root'un klasöründeki
+  yazmaz, değiştirmez, silmez. Ana süreç hesabın dinleme klasöründe
+  `/run/celikphp/<kimlik>/fpm` dinler; birim systemd'den çalışma klasörü
+  istemez, tek yazılabilir yol olarak `/run/celikphp/<kimlik>`'i adlandırır
+  (`ReadWritePaths=-/run/celikphp/<kimlik>`) ve başlangıçtan önceki root adımı
+  (`php-socket-prepare`) klasörleri bağlantı izlemeden root'un yapar, kalmış
+  bir `fpm`'i sabit bir sınır içinde boşaltır ve hesaba verir; nginx, kayıt ve her root okuyucu yalnız root'un klasöründeki
   `/run/celikphp/<kimlik>/php.sock` yolunu kullanır. Birimin başlangıçtan sonraki root adımı (`php-socket-lock`)
   klasörleri bağlantı izlemeden açar, yalnız root'un olmayan bir `<kimlik>`
   klasörünü reddeder, kalmış yayımlanmış adı kaldırır, önce `fpm`'i
@@ -9319,8 +9322,9 @@ bağlantıyı tutar.
   bir soket; ancak ondan sonra onu, geri okunup aynı düğüm olduğu doğrulanan
   bir sert bağlantı olarak yayımlar; başka her durum başlatmayı sabit bir
   satırla düşürür ve hiçbir şey yayımlanmaz. `ExecStopPost=+…
-  php-socket-unpublish` yayımlanmış adı her durdurmada kaldırır; her root
-  okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
+  php-socket-unpublish` yayımlanmış adı her durdurmada kaldırır, sonra
+  `fpm/php.sock`'u ve boş bir `fpm`'i; silme ve başarısız bir oluşturma
+  `/run/celikphp/<kimlik>`'i kaldırır; her root okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
   `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`
   ve `php<sürüm>-fpm.service` adlarını taşır; sürüm değişikliği etkin bir
   birimi yeniden etkinleştirir, böylece bağlantısı taşınır. php türü ve araç
