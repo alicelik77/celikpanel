@@ -916,8 +916,16 @@ func siteReachCard(domain string) *siteReachView {
 	view := &siteReachView{State: state.State, OwnerFile: state.OwnerFile, OwnerAny: state.OwnerAny}
 	account := services.SiteUsername(strings.ToLower(strings.TrimSpace(domain)))
 	for _, entry := range state.OwnerAllow {
-		if entry.Account == account {
-			view.OwnerPorts = append(view.OwnerPorts, entry.Ports...)
+		if entry.Account != account {
+			continue
+		}
+		// Round 5d (S1): an entry for a port nothing in the owner's file
+		// opens (the panel's port included) gives the site nothing, so the
+		// card does not list it as a port the site may reach.
+		for _, port := range entry.Ports {
+			if !sitesandbox.ReachNeverOpenable(port, panelPort()) {
+				view.OwnerPorts = append(view.OwnerPorts, port)
+			}
 		}
 	}
 	sort.Ints(view.OwnerPorts)

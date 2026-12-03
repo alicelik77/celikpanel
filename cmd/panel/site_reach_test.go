@@ -496,6 +496,15 @@ func TestSiteReachCard(t *testing.T) {
 	if card == nil || len(card.OwnerPorts) != 2 || card.OwnerPorts[0] != 9200 || len(card.OwnerAny) != 1 || card.OwnerFile == "" {
 		t.Fatalf("%+v", card)
 	}
+	// Round 5d (S1): an entry for a port nothing in the owner's file opens
+	// (OpenDKIM's 8891, FTP's 21, the panel's configured port) is not on the
+	// card; one for Redis (openable) and one for a port that is not closed are.
+	t.Setenv("CELIKPANEL_LISTEN", ":8443")
+	panelReach.keep(&transport.ReachState{State: transport.ReachInPlace, OwnerFile: "/etc/celikpanel-reach/allow.nft",
+		OwnerAllow: []transport.ReachOwnerEntry{{Account: "app_example", UID: 1012, Ports: []int{21, 6379, 8443, 8891, 9200}}}})
+	if card := siteReachCard("app.example"); card == nil || fmt.Sprint(card.OwnerPorts) != "[6379 9200]" {
+		t.Fatalf("never-openable ports on the card: %+v", card)
+	}
 }
 
 // TestReachAllocatorsSkipHeldPorts (review A-B2 point 3, A-S6): the three
