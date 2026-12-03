@@ -122,7 +122,11 @@ func (l PHPSocketLock) Lock(siteID int) error {
 		return fmt.Errorf("the settings of %s could not be read: %v", unit, err)
 	}
 	if !userName.MatchString(name) || name == "root" || mainPID < 2 {
-		return socketRefused("%s names no site account or has no main process", unit)
+		// R3a fourth fix round (minor 2): not a refusal of what a folder
+		// holds, so not the refusal's exit status: the step could not check,
+		// and the start reads as an ordinary failed start (its journal says
+		// why).
+		return fmt.Errorf("%s names no site account or has no main process", unit)
 	}
 	account, err := l.LookupUser(name)
 	if err != nil {
@@ -397,7 +401,10 @@ func phpSocketLockMain(site string, stderr io.Writer) int {
 
 // phpSocketLockStatus is the step's exit status for its error (R3a third fix
 // round, M6): a verified refusal has its own, so the Agent can tell it from a
-// step that could not check.
+// step that could not check. R3a fourth fix round (minor 2): a refusal is
+// only ever about what the service's socket folder holds or about a folder
+// only root changes (PHPSocketRefusal); every other failure, the unit's
+// account or main process unread or unusable included, exits 1.
 func phpSocketLockStatus(err error) int {
 	var refusal *PHPSocketRefusal
 	if errors.As(err, &refusal) {

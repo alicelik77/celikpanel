@@ -493,7 +493,9 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 // perSitePHPSocketStepRefused says whether the unit's last socket step
 // (ExecStartPost=+… php-socket-lock) exited with the step's own refusal
 // status (R3a third fix round, M6): it found something in the service's
-// socket folder that is not the service's own socket and published nothing.
+// socket folder that is not the service's own socket, or a folder above it
+// that only root changes not as it must be (fourth fix round, minor 2: only
+// those), and published nothing.
 // One systemctl show of the unit's result, read after a start or restart
 // failed; nothing else is read or changed. An unreadable result is no
 // refusal (the start's own failure stands).
@@ -539,7 +541,7 @@ func perSitePHPStepStatus(show, step string) (int, bool) {
 // refusal (the customer is told only that the server refused, and who acts).
 func perSitePHPSocketStepRefusedDetail(unit string) string {
 	name := strings.TrimSuffix(unit, ".service")
-	return fmt.Sprintf("the root step that publishes the socket of %s refused it (exit status %d): what was in the service's socket folder was not the service's own socket, so nothing was published and the web server reaches no PHP through it; the step's line in journalctl -u %s names what it found", name, sandboxbind.PHPSocketRefusedStatus, name)
+	return fmt.Sprintf("the root step that publishes the socket of %s refused it (exit status %d): the service's socket folder did not hold only the service's own socket, or a folder above it that only root changes was not as it must be, so nothing was published and the web server reaches no PHP through it; the step's line in journalctl -u %s names what it found", name, sandboxbind.PHPSocketRefusedStatus, name)
 }
 
 // perSitePHPDropIn is the site's unit's drop-in folder
