@@ -1681,6 +1681,86 @@ func TestReachSeenPerSite(t *testing.T) {
 	}
 }
 
+// TestReachClosedRecordedPorts (fifth fix round, S-3): a record that names a
+// closed port puts no own_ports entry for it - 1924 kept for a site recorded
+// on it from before - in the file, the loaded table and a start's lines; a
+// start of a program on such a port is refused with the port-taken words
+// (the holder "a system service"); a program of the apps' range recorded on
+// the panel's own port gets the records' port-taken note (a Node.js site's
+// port has the panel's own line), which keeps its time and leaves with the
+// record; what the site was refused on that port is shown, not hidden as
+// "its own"; the panel-port choice reads the record's ports.
+func TestReachClosedRecordedPorts(t *testing.T) {
+	h := newReachHost(t)
+	panel := agentPanelPort
+	t.Cleanup(func() { agentPanelPort = panel })
+	agentPanelPort = func() int { return 25000 }
+	reachHostFacts = func() reachFacts {
+		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true, PanelPorts: []int{25000}}
+	}
+	req := reachRecords()
+	req.Sites[2].Ports = []int{1924} // blog.test, kept on the tools' door from before
+	req.Sites = append(req.Sites,
+		transport.ReachSiteRecord{SubscriptionID: 3, DomainID: 20, Domain: "new.test", Ports: []int{6379, 3002}},
+		transport.ReachSiteRecord{SubscriptionID: 3, DomainID: 21, Domain: "other.test", Ports: []int{25000}})
+	reachClock = func() time.Time { return time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC) }
+	state := syncReach(req)
+	text := fileText(t)
+	if state.State != transport.ReachInPlace || !strings.Contains(text, "1014 . 1924") || !strings.Contains(text, "1020 . 3002") || strings.Contains(text, "1020 . 6379") || strings.Contains(text, "1021 . 25000") {
+		t.Fatalf("own_ports: %+v\n%s", state, text)
+	}
+	if h.loadedOwn["1020 . 6379"] || h.loadedOwn["1021 . 25000"] || !h.loadedOwn["1014 . 1924"] {
+		t.Fatalf("the loaded table: %v", h.loadedOwn)
+	}
+	note := func(s transport.ReachState, account string) *transport.ReachRefusedStart {
+		for i := range s.Refused {
+			if s.Refused[i].Account == account {
+				return &s.Refused[i]
+			}
+		}
+		return nil
+	}
+	if n := note(state, "other_test"); n == nil || !n.Records || n.Cause != transport.ReachCausePortHeld || fmt.Sprint(n.Ports) != "[25000]" || !strings.Contains(n.Detail, "a system service") {
+		t.Fatalf("the app on the panel's port: %+v", state.Refused)
+	}
+	if n := note(state, "new_test"); n != nil {
+		t.Fatalf("a Node.js site's closed port has the panel's own line, not a note: %+v", n)
+	}
+	at := note(state, "other_test").At
+	reachClock = func() time.Time { return time.Date(2026, 12, 3, 10, 5, 0, 0, time.UTC) }
+	// Its program runs on that port: the note stays (the port is not held for it).
+	h.listeners = map[[2]int]bool{{1021, 25000}: true}
+	if n := note(syncReach(req), "other_test"); n == nil || n.At != at {
+		t.Fatalf("the next sync: %+v (at %s)", n, at)
+	}
+	// The record no longer names the panel's port: the note leaves.
+	req.Sites[4].Ports = []int{21005}
+	if n := note(syncReach(req), "other_test"); n != nil {
+		t.Fatalf("after the move: %+v", n)
+	}
+	// A start on a closed port is refused; on the kept 1924 it is not.
+	var held errReachPortHeld
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 6379); !errors.As(err, &held) || held.holder != transport.ReachHolderService || held.port != 6379 {
+		t.Fatalf("a start on 6379: %v", err)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "other_test", UID: 1021}, 25000); !errors.As(err, &held) || held.port != 25000 {
+		t.Fatalf("a start on the panel's port: %v", err)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "blog_test", UID: 1014}, 1924); err != nil || !h.loadedOwn["1014 . 1924"] {
+		t.Fatalf("a start on the kept 1924: %v %v", err, h.loadedOwn)
+	}
+	// What it was refused on its recorded closed port is shown.
+	h.lists[sitesandbox.ReachSeenSet] = "table inet celikpanel_reach {\n\tset reach_seen {\n\t\ttypeof meta skuid . th dport\n\t\telements = { 1020 . 6379 timeout 1d expires 1h, 1014 . 1924 timeout 1d expires 1h }\n\t}\n}\n"
+	seen := readReachState().Seen
+	if len(seen) != 1 || seen[0].Account != "new_test" || fmt.Sprint(seen[0].Refused) != "[6379]" {
+		t.Fatalf("seen: %+v", seen)
+	}
+	// The panel-port choice reads the record's ports.
+	if names := reachRecordedPortNames(); names[3002] == "" || names[1924] == "" || names[3306] != "" {
+		t.Fatalf("the recorded ports: %v", names)
+	}
+}
+
 // TestReachHostLines (second boundary review S-5, S-6): per site account,
 // the ports it listens on now that are not its own (its record's, or the
 // owner's owner_listen entries for it), counted with the first ten; the

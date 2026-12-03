@@ -1193,6 +1193,16 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 		log.Printf("site reach: %s: the program's entry was not written (%s): %v", account.Name, cause, err)
 		return errReachEntryRefused{detail: err}
 	}
+	// Fifth fix round (S-3): a closed port (a service of this server's, or
+	// the panel's configured port) is never a program's own, whatever its
+	// record says - the port-taken words with the holder "a system service"
+	// (1924 kept for a site recorded on it from before).
+	panel := agentPanelPort()
+	for _, p := range ports {
+		if !sitesandbox.ReachOwnPortWritten(p, panel) {
+			return refuse(transport.ReachCausePortHeld, errReachPortHeld{port: p, holder: transport.ReachHolderService})
+		}
+	}
 	// A port another account's program listens on is not given (review
 	// A-S6): who acts is the site's owner (another port) or the
 	// administrator (free it).
@@ -1240,7 +1250,7 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	// account's entry for these ports leaves in the same transaction. Since
 	// N-M11 the record names no other site's account for them (refused
 	// above); what is left is an entry of the same uid under an earlier name.
-	delta := sitesandbox.ReachElementLines(sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: account.UID, Ports: ports}}})
+	delta := sitesandbox.ReachElementLines(sitesandbox.ReachInput{Sites: []sitesandbox.ReachSite{{UID: account.UID, Ports: ports}}, PanelPorts: []int{panel}})
 	delta += reachTakeFromOthers(&model, account.Name, ports)
 	if err := saveReachModel(model); err != nil {
 		return refuse(transport.ReachCauseRecord, fmt.Errorf("the reach table's record could not be written: %v", err))
@@ -1491,8 +1501,10 @@ func reachFileHolds(path string, uid int, ports []int) bool {
 	if err != nil || !els[sitesandbox.ReachSiteSet][strconv.Itoa(uid)] {
 		return false
 	}
+	panel := agentPanelPort()
 	for _, p := range ports {
-		if !els[sitesandbox.ReachOwnSet][strconv.Itoa(uid)+" . "+strconv.Itoa(p)] {
+		// A closed port is never written (fifth fix round, S-3).
+		if sitesandbox.ReachOwnPortWritten(p, panel) && !els[sitesandbox.ReachOwnSet][strconv.Itoa(uid)+" . "+strconv.Itoa(p)] {
 			return false
 		}
 	}
@@ -1769,6 +1781,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	// N-S1: kept for the read (every save below writes it).
 	model.Unresolved, model.Unproven = state.Unresolved, state.Unproven
 	reachOnePortOneAccount(&model, previous)
+	reachClosedRecords(&model, previous, reachHostFacts().PanelPorts)
 	named := map[int]string{}
 	for _, s := range model.Sites {
 		for _, p := range s.Ports {
@@ -1989,6 +2002,40 @@ func reachOnePortOneAccount(model *reachModel, previous reachModel) {
 	}
 }
 
+// reachClosedRecords (fifth fix round, S-3): a record that names a closed
+// port gets no entry for it (sitesandbox.ReachOwnPortWritten). A Node.js
+// site's port is named by the panel's own line for a Node.js site on a
+// server's port; a program's port in the range of the service apps and
+// programs is closed only when it is the panel's configured port, and no
+// other line names that site, so it gets the port-taken note with the holder
+// "a system service" (a note of the records, Records: it leaves when the
+// record no longer names the port; reachOnePortOneAccount's own note of the
+// same site is kept).
+func reachClosedRecords(model *reachModel, previous reachModel, panelPorts []int) {
+	for _, s := range model.Sites {
+		closed := []int{}
+		for _, p := range s.Ports {
+			if !sitesandbox.ReachOwnPortWritten(p, panelPorts...) && p >= sitesandbox.PortMin && p <= sitesandbox.PortMax {
+				closed = append(closed, p)
+			}
+		}
+		if len(closed) == 0 {
+			continue
+		}
+		log.Printf("site reach: %s: its record names port %d, which is closed to every site (the panel's port); it gets no entry for it", s.Account, closed[0])
+		if note := model.refusedOf(s.Account); note != nil && note.Records {
+			continue
+		}
+		note := transport.ReachRefusedStart{Account: s.Account, UID: s.UID, Ports: closed, Cause: transport.ReachCausePortHeld, Records: true,
+			Detail: errReachPortHeld{port: closed[0], holder: transport.ReachHolderService}.Error(), At: reachClock().UTC().Format(time.RFC3339)}
+		// The same note as the last sync's keeps its time.
+		if old := previous.refusedOf(s.Account); old != nil && old.Records && old.UID == note.UID && old.Detail == note.Detail && fmt.Sprint(old.Ports) == fmt.Sprint(note.Ports) {
+			note.At = old.At
+		}
+		model.setRefused(note)
+	}
+}
+
 // reachRefusedNowHeld clears, after a load, every note (review L-S7; one per
 // site since N-M3) whose ports the table just loaded holds for its site: the
 // records (or the start's own recent entry) named them and the file loaded,
@@ -2001,6 +2048,7 @@ func reachOnePortOneAccount(model *reachModel, previous reachModel) {
 // write succeeds.
 func reachRefusedNowHeld(model *reachModel, listeners map[[2]int]bool) bool {
 	cleared := false
+	panel := reachHostFacts().PanelPorts
 	for _, note := range append([]transport.ReachRefusedStart{}, model.Refused...) {
 		site := model.site(note.Account)
 		if site == nil || site.UID != note.UID {
@@ -2008,7 +2056,9 @@ func reachRefusedNowHeld(model *reachModel, listeners map[[2]int]bool) bool {
 		}
 		have := map[int]bool{}
 		for _, p := range site.Ports {
-			have[p] = true
+			// A closed port the record names is not held for it (fifth fix
+			// round, S-3: it gets no entry).
+			have[p] = sitesandbox.ReachOwnPortWritten(p, panel...)
 		}
 		held := true
 		for _, p := range note.Ports {
@@ -2239,7 +2289,9 @@ func readReachSeen(state *transport.ReachState, model reachModel, facts reachFac
 	for _, s := range model.Sites {
 		names[s.UID] = s.Account
 		for _, p := range s.Ports {
-			own[[2]int{s.UID, p}] = true
+			// A closed port its record names is not its own in the table
+			// (fifth fix round, S-3): what it was refused there shows.
+			own[[2]int{s.UID, p}] = sitesandbox.ReachOwnPortWritten(p, facts.PanelPorts...)
 		}
 	}
 	allow := sitesandbox.ParseReachPairs(list(sitesandbox.ReachOwnerAllowSet))
@@ -2391,6 +2443,24 @@ func readReachHeld() transport.ReachHeldPorts {
 	}
 	held.Recorded = uniqueSortedPorts(held.Recorded)
 	return held
+}
+
+// reachRecordedPortNames (fifth fix round, S-3 b) are the ports the reach
+// record gives to a site's program, for the panel-port choice's refusal;
+// read only. A record that cannot be read gives none (the panel checked the
+// sites' own records before asking).
+func reachRecordedPortNames() map[int]string {
+	out := map[int]string{}
+	model, err := loadReachModel()
+	if err != nil {
+		return out
+	}
+	for _, s := range model.Sites {
+		for _, p := range s.Ports {
+			out[p] = "a website's program"
+		}
+	}
+	return out
 }
 
 // ReachHeldPortsV1 answers readReachHeld; it changes nothing.

@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/panellisten"
 )
 
 // The reach table (R4a, 2 Dec 2026): what a site's ACCOUNT may reach on this
@@ -196,6 +198,30 @@ func ReachClosed(port int, panelPorts ...int) bool {
 		}
 	}
 	return false
+}
+
+// ReachOwnPortWritten: port may be written into own_ports for a site (fifth
+// fix round, S-3). A record that names a closed port (ReachClosed with the
+// panel's configured ports) - one made before the 20 November rule, or the
+// panel's port moved onto a stopped site's port - does not give the site
+// that port: neither the destination accept nor the port guard's return nor
+// the answers' accept. The one exception is the database tools' door 1924
+// for a site recorded on it from before: internal/panellisten keeps such a
+// site on purpose (the door does not bind while it is recorded), and the
+// own-destination accept comes before the closed list (S-4), so its own code
+// reaches its own program. The site is named to the administrator by the
+// panel's line for a Node.js site on a server's port, and a start of a
+// program on such a port is refused with the port-taken words.
+func ReachOwnPortWritten(port int, panelPorts ...int) bool {
+	if port == panellisten.DBToolsPort {
+		for _, p := range panelPorts {
+			if p == port {
+				return false
+			}
+		}
+		return true
+	}
+	return !ReachClosed(port, panelPorts...)
 }
 
 // ReachMetadataV4 are the cloud providers' instance metadata addresses over
@@ -438,11 +464,13 @@ func ReachClosedStateless(in ReachInput) []int {
 // began the flow (with nf_conntrack_tcp_loose at 1, a flow whose entry was
 // lost is picked up from whichever side sends next, so a healthy client's
 // packets can be "reply"). In this order:
+//  0. the site's own ports as destination (fifth fix round, S-4; own_ports
+//     never holds a closed port but the kept 1924, S-3);
 //  1. the closed list, whatever the state or direction (closed: the ports of
 //     ReachClosedStateless; no healthy packet of a site goes to one of them:
 //     clients use ephemeral source ports, every one below that range);
 //  2. related (error messages);
-//  3. the destination accepts, whatever the state or direction;
+//  3. the other destination accepts, whatever the state or direction;
 //  4. a site's program answering local clients (reply direction, from its
 //     own or its owner_listen port);
 //  5. only where the packet is not validly tracked: TCP, not a bare SYN,
@@ -502,8 +530,13 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		// too (second boundary review, M-10).
 		`fib daddr type != { local, anycast } accept`,
 	}
-	// 1. The closed list first, whatever the state or direction (fourth fix
-	// round, N1/N2): recorded (a rule of its own: a full set never keeps the
+	// The site's own ports first, whatever the state or direction (fifth fix
+	// round, S-4): own_ports never holds a closed port (ReachOwnPortWritten,
+	// S-3) except 1924 for a site recorded on it from before, whose own code
+	// must reach its own program.
+	rules = append(rules, `meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnSet+` accept`)
+	// 1. The closed list, whatever the state or direction (fourth fix round,
+	// N1/N2): recorded (a rule of its own: a full set never keeps the
 	// refusal from happening), then refused.
 	rules = append(rules, closedRules...)
 	return append(rules,
@@ -514,12 +547,11 @@ func ReachOutputRules(closed []int, localStart int) []string {
 		`ct state related accept`,
 		// 3. Where the packet goes, whatever the state or direction (N1: a
 		// client's packet is judged by its destination, never by who
-		// conntrack thinks began): the site's own ports, the owner's
-		// owner_allow, the sign-in cap (NEW connections only; before
-		// owner_any, so an owner's range does not switch it off by accident;
-		// owner_allow for one account does), owner_any, this server's
-		// services.
-		`meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnSet+` accept`,
+		// conntrack thinks began): the owner's owner_allow (the site's own
+		// ports came before the closed list), the sign-in cap (NEW
+		// connections only; before owner_any, so an owner's range does not
+		// switch it off by accident; owner_allow for one account does),
+		// owner_any, this server's services.
 		`meta l4proto { tcp, udp } meta skuid . th dport @`+ReachOwnerAllowSet+` accept`,
 		`ct state new meta l4proto tcp tcp dport { `+joinInts(ReachSignInPorts)+` } add @`+ReachMailSet+` { meta skuid ct count over `+strconv.Itoa(ReachSignInLimit)+` } counter name "`+ReachMailCounter+`" reject with tcp reset`,
 		`meta l4proto { tcp, udp } th dport @`+ReachOwnerAnySet+` accept`,
@@ -712,7 +744,10 @@ func ReachElementLines(in ReachInput) string {
 	for _, s := range in.Sites {
 		uids = append(uids, s.UID)
 		for _, p := range s.Ports {
-			own = append(own, strconv.Itoa(s.UID)+" . "+strconv.Itoa(p))
+			// Fifth fix round (S-3): never a closed port (1924 kept).
+			if ReachOwnPortWritten(p, in.PanelPorts...) {
+				own = append(own, strconv.Itoa(s.UID)+" . "+strconv.Itoa(p))
+			}
 		}
 	}
 	var b strings.Builder

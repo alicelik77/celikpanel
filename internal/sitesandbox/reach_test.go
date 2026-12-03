@@ -174,6 +174,63 @@ func TestReachClosedStatelessFollowsLocalRange(t *testing.T) {
 	}
 }
 
+// TestReachClosedOwnPorts (fifth fix round, S-3 and S-4): a site's record
+// that names a closed port (one recorded before the 20 November rule, or the
+// panel's port moved onto a stopped site's port) does not put it in own_ports
+// - except 1924 for a site recorded on it from before (internal/panellisten
+// keeps such a site on purpose) - so neither the destination accept nor the
+// port guard's return nor the answers' accept holds there. A site kept on
+// 1924 reaches its own program in every view: the own-destination accept
+// comes before the closed list (S-4).
+func TestReachClosedOwnPorts(t *testing.T) {
+	const kept, stale = 1014, 1015
+	in := reachFixture()
+	in.Sites = append(in.Sites, ReachSite{UID: kept, Ports: []int{1924}}, ReachSite{UID: stale, Ports: []int{6379, 8443, 3002}})
+	text := ReachRuleset(in)
+	if !strings.Contains(text, "add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001, 1014 . 1924, 1015 . 3002 }\n") {
+		t.Errorf("own_ports holds a closed port or lacks a kept one:\n%s", text)
+	}
+	if got := ReachElementLines(ReachInput{Sites: []ReachSite{{UID: stale, Ports: []int{6379, 8443}}}, PanelPorts: []int{8443}}); got != "add element inet celikpanel_reach site_uids { 1015 }\n" {
+		t.Errorf("a start's lines for closed ports: %q", got)
+	}
+	for port, want := range map[int]bool{1924: true, 3001: true, 6379: false, 8443: false, 2083: false, 22: false} {
+		if got := ReachOwnPortWritten(port, 8443); got != want {
+			t.Errorf("ReachOwnPortWritten(%d): %v", port, got)
+		}
+	}
+	rules, _ := reachRendered(t, text)
+	const lo = "127.0.0.1"
+	for _, f := range []reachFlow{
+		{name: "a site kept on 1924 reaches its own program", uid: kept, proto: "tcp", sport: 50000, dport: 1924, daddr: lo, want: reachEvery("accept")},
+		{name: "a site kept on 1924 reaches its own program over UDP", uid: kept, proto: "udp", sport: 50000, dport: 1924, daddr: "::1", want: reachEvery("accept")},
+		{name: "its program on 1924 answers a local client", uid: kept, proto: "tcp", sport: 1924, dport: 51000, daddr: lo, server: true,
+			want: [5]string{"reject seen", "reject seen", "accept", "accept", "accept"}},
+		{name: "another site to the kept 1924", uid: reachSite, proto: "tcp", sport: 50000, dport: 1924, daddr: lo, want: reachEvery("reject seen")},
+		{name: "a site recorded on 6379 to Redis", uid: stale, proto: "tcp", sport: 50000, dport: 6379, daddr: lo, want: reachEvery("reject seen")},
+		{name: "a site recorded on 6379: its answers there", uid: stale, proto: "tcp", sport: 6379, dport: 51000, daddr: lo, server: true,
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
+		{name: "a site recorded on the panel's port: its answers there", uid: stale, proto: "tcp", sport: 8443, dport: 51000, daddr: lo, server: true,
+			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
+		{name: "a site recorded on 6379 keeps its other own port", uid: stale, proto: "tcp", sport: 50000, dport: 3002, daddr: lo, want: reachEvery("accept")},
+	} {
+		for view := range reachViews {
+			_, sets := reachRendered(t, text)
+			if got := reachFlowOutcome(t, rules, sets, f, view); got != f.want[view] {
+				t.Errorf("%s (%s, %s): %s, want %s", f.name, f.proto, reachViews[view].name, got, f.want[view])
+			}
+		}
+	}
+	_, sets := reachRendered(t, text)
+	synAck := reachPacket{socket: true, uid: stale, proto: "tcp", synAck: true, sport: 6379, dport: 51000, daddr: lo, ct: "established", dir: "reply"}
+	if got := reachVerdict(t, rules, sets, synAck); got != "drop" || !sets.guardSeen[[2]int{stale, 6379}] {
+		t.Errorf("a SYN-ACK of a site recorded on 6379: %s, guard_seen %v", got, sets.guardSeen)
+	}
+	synAck.uid, synAck.sport = kept, 1924
+	if got := reachVerdict(t, rules, sets, synAck); got != "accept" {
+		t.Errorf("a SYN-ACK of a site kept on 1924: %s", got)
+	}
+}
+
 func serverTCPLine(text string) string {
 	for _, line := range strings.Split(text, "\n") {
 		if strings.HasPrefix(line, "add element inet "+ReachTable+" "+ReachServerTCPSet) {
