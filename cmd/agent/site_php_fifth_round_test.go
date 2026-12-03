@@ -216,7 +216,7 @@ func TestAnOwnersLinkThatCannotBePutBackIsNamed(t *testing.T) {
 	if !resp.Applied || resp.Error != "" {
 		t.Fatalf("unlock %+v", resp)
 	}
-	for _, command := range []string{"sudo systemctl add-wants custom.target celikphp-12.service", "sudo systemctl add-requires backup.target celikphp-12.service"} {
+	for _, command := range []string{"sudo systemctl add-wants 'custom.target' celikphp-12.service", "sudo systemctl add-requires 'backup.target' celikphp-12.service"} {
 		if !strings.Contains(resp.OwnerLinks, command) {
 			t.Fatalf("the unlock's answer does not name %q: %q", command, resp.OwnerLinks)
 		}

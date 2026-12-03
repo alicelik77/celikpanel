@@ -230,8 +230,25 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	if err := services.ValidatePHPVersion(to); err != nil {
 		return transport.SiteFileResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), perSitePHPCallTimeout)
+	// R3a fifth fix round (minor 3) and sixth fix round (SF-1): every way
+	// this entry can enable or start the site's own PHP service (the move to
+	// another version, Apply beside the site's own version, the service set
+	// up again where its files are gone) holds the security emergency lock's
+	// mutex for its whole duration, taken BEFORE the managed configurations'
+	// lock (the lock handler takes only its own mutex and never calls into a
+	// switch or Apply, so the order is the same everywhere): a lock of the
+	// version left waits and then finds the unit as this left it; a lock that
+	// finished just before is seen here, from systemd, before anything is
+	// written, and the version it holds is refused, nothing changed.
+	defer lockEmergencyForSitePHP()()
+	// R3a sixth fix round (SF-3): the deadline starts once the mutex is held,
+	// so a switch that waited behind a lock still has all of it for its
+	// restart, its proof and a put-back's proof.
+	ctx, cancel := perSitePHPDeadline()
 	defer cancel()
+	if refused, ok := perSitePHPSwitchToLockedVersion(req.SiteID, from, to); !ok {
+		return refused, nil
+	}
 	write := perSitePHPRequest{SiteID: req.SiteID, Username: account.Name, Version: to, Home: account.Home, Limits: req.PHPLimits, Slice: req.Slice}
 	if from == to || files.Gone() {
 		// Written again where a part of it is missing (all of it when both
@@ -298,18 +315,6 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	}
 	caps := perSitePHPCaps(ctx)
 	unit := services.PerSitePHPUnit(req.SiteID)
-	// R3a fifth fix round (minor 3): a switch and the security emergency's
-	// lock never run at the same time. The switch holds the lock's own mutex
-	// for its whole duration, taken BEFORE the managed configurations' lock
-	// (the lock takes only its own and never calls into a switch, so the
-	// order is the same everywhere): a lock on the version left waits and
-	// then finds the unit on the new version; a lock that finished just
-	// before is seen here, from systemd, before anything is written.
-	emergencyLockMu.Lock()
-	defer emergencyLockMu.Unlock()
-	if refused, ok := perSitePHPSwitchToLockedVersion(req.SiteID, from, to); !ok {
-		return refused, nil
-	}
 	wasActive := nodeSiteActive(unit) == "active"
 	unlock := services.LockManagedConfigs()
 	defer unlock()
@@ -465,23 +470,44 @@ var perSitePHPVersionLocked = func(version string) (bool, error) {
 // emergency's lock holds (R3a fifth fix round, minor 3), read while the
 // switch holds the lock's mutex and before anything is written: ok is false
 // and the refusal says why (the Panel words it as a version withdrawn for
-// security). A version whose state cannot be read is refused too, as unknown.
+// security when it holds a lock of that version; otherwise as a version its
+// owner turned off, with this detail for administrators). A version whose
+// state cannot be read is refused too, as unknown.
 func perSitePHPSwitchToLockedVersion(siteID int, from, to string) (transport.SiteFileResult, bool) {
-	locked, err := perSitePHPVersionLocked(to)
-	if err == nil && !locked {
+	code, why := perSitePHPLockedVersionRefusal(to)
+	if code == "" {
 		return transport.SiteFileResult{}, true
 	}
 	result := perSitePHPConfigResult(siteID)
-	result.Outcome = transport.SiteFileOutcomeRefused
-	if err != nil {
-		result.Reason = PerSitePHPHostUnknown
-		result.Detail = boundedDetail("whether PHP "+to+" is held by the security emergency's lock could not be read ("+err.Error()+"), so the site's PHP stays on PHP "+from+"; nothing was changed", nil)
+	result.Outcome, result.Reason = transport.SiteFileOutcomeRefused, code
+	if from == to {
+		// R3a sixth fix round (SF-1): Apply beside the site's own version.
+		result.Detail = boundedDetail(why+", so the site's own PHP service was not written again or started on it; nothing was changed", nil)
 	} else {
-		result.Reason = transport.SiteFileReasonPerSitePHPVersionLocked
-		result.Detail = "PHP " + to + " is held by the security emergency's lock on this server (its shared PHP-FPM service is masked), so the site's PHP stays on PHP " + from + "; nothing was changed"
+		result.Detail = boundedDetail(why+", so the site's PHP stays on PHP "+from+"; nothing was changed", nil)
 	}
-	log.Printf("site %d: a switch of its own PHP service to PHP %s was refused: %s", siteID, to, result.Detail)
+	log.Printf("site %d: a change of its own PHP service to PHP %s was refused: %s", siteID, to, result.Detail)
 	return result, false
+}
+
+// perSitePHPLockedVersionRefusal reads, under the security emergency lock's
+// mutex, whether PHP `version` may not be enabled or started for a site's own
+// PHP service (R3a sixth fix round, SF-1): its shared PHP-FPM service in the
+// locked state (code SiteFileReasonPerSitePHPVersionLocked), or that state
+// unreadable (PerSitePHPHostUnknown). "" when it may; why says what was read.
+func perSitePHPLockedVersionRefusal(version string) (code, why string) {
+	locked, err := perSitePHPVersionLocked(version)
+	switch {
+	case err != nil:
+		return PerSitePHPHostUnknown, "whether PHP " + version + "'s shared service is masked on this server could not be read (" + err.Error() + ")"
+	case locked:
+		// R3a sixth fix round (minor 2): the Agent reads only that the shared
+		// service is masked, not who masked it: the security emergency's lock
+		// or the server's owner himself (the Panel knows whether it holds a
+		// lock of the version, and words the refusal by that).
+		return transport.SiteFileReasonPerSitePHPVersionLocked, "PHP " + version + "'s shared service is masked on this server (the security emergency's lock, or the server owner's own choice)"
+	}
+	return "", ""
 }
 
 // perSitePHPLimitsDetail is the detail of a site's own PHP service that runs

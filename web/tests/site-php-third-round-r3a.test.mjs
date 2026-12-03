@@ -40,3 +40,16 @@ test('M6: a refused socket step says who acts and what to do, and names no path,
     assert.ok(!/\{|\/|celikphp|systemctl|journalctl|\.service|php-fpm/i.test(words), words);
   }
 });
+
+test('sixth fix round (minor 2): a version turned off on the server, not by a security emergency, is not called withdrawn for security', () => {
+  const key = 'err.SITE_PHP_OWN_SERVICE.version_off';
+  const en = enSitePHPOwnerSettingsScreens[key];
+  const tr = trSitePHPOwnerSettingsScreens[key];
+  assert.match(en, /^The chosen PHP version is turned off on this server, so nothing was changed/);
+  assert.match(en, /Choose another version, or ask the server administrator to turn it on again/);
+  assert.match(tr, /^Seçilen PHP sürümü bu sunucuda kapalı; bu yüzden hiçbir şey değiştirilmedi/);
+  assert.match(tr, /Başka bir sürüm seçin ya da sunucu yöneticisinden onu yeniden açmasını isteyin/);
+  for (const words of [en, tr]) {
+    assert.ok(!/\{|\/|celikphp|systemctl|masked|security|güvenlik|acil/i.test(words), words);
+  }
+});

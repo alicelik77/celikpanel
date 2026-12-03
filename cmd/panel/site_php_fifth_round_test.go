@@ -24,7 +24,10 @@ import (
 // name the version), the record keeps its version; the emergency's own move
 // names that version as withdrawn and the site as not moved. Without the
 // change the press was answered as an unwritable configuration file and the
-// move as a pool file changed on the server.
+// move as a pool file changed on the server. Sixth fix round (minor 2): this
+// holds while the Panel holds a lock of that version (here at stage stopped,
+// not marked withdrawn, so the Panel's own check lets the press through);
+// without one, see TestAVersionItsOwnerMaskedIsNotWithdrawnForSecurity.
 func TestASwitchTheAgentRefusesForTheLockIsAWithdrawnVersion(t *testing.T) {
 	panel, domainID, siteID, agent := perSitePHPFixture(t)
 	version, _ := perSiteRecord(t, panel, siteID)
@@ -32,9 +35,12 @@ func TestASwitchTheAgentRefusesForTheLockIsAWithdrawnVersion(t *testing.T) {
 	if version == other {
 		other = "8.2"
 	}
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO security_emergencies (id, component, version, reason, stage) VALUES ('emergency-php-lock-000051', 'php', ?, 'CVE-2026-0001', 'stopped')`, other); err != nil {
+		t.Fatal(err)
+	}
 	agent.ownAnswer = func(f *transport.SiteFileResult) {
 		f.State, f.Outcome, f.Reason = transport.SiteFileStateUnknown, transport.SiteFileOutcomeRefused, transport.SiteFileReasonPerSitePHPVersionLocked
-		f.Detail = "PHP " + other + " is held by the security emergency's lock on this server (its shared PHP-FPM service is masked), so the site's PHP stays on PHP " + version + "; nothing was changed"
+		f.Detail = "PHP " + other + "'s shared service is masked on this server (the security emergency's lock, or the server owner's own choice), so the site's PHP stays on PHP " + version + "; nothing was changed"
 	}
 	recorder := httptest.NewRecorder()
 	panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+other+`"}`, roleAdmin))

@@ -35,6 +35,8 @@ export const enSitePHPServiceScreens = {
     // The Restarts card: a site's own PHP service serves that one site.
     'life.restarts.interruption.php_site': 'Restarting it interrupts this one site’s PHP for about a second; no other site is touched.',
     'emg.effect.sitePHPDisabled': 'The sites’ own PHP services named here were stopped and do not start when the server restarts. They are not locked like the shared PHP service: the server’s owner can still start one by hand. Re-enabling this version starts again those that ran before.',
+    // R3a sixth fix round (SF-2): an unlock names apart what it left stopped (administrators).
+    'emg.effect.sitePHPLeftStopped': 'Left stopped: the sites’ own PHP services named after “left stopped” are not in the lock’s record, so re-enabling this version did not start them. Apply beside the site’s PHP version starts it.',
 } as const;
 
 export type SitePHPServiceScreenKey = keyof typeof enSitePHPServiceScreens;

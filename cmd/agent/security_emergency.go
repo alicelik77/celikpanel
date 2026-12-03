@@ -75,6 +75,18 @@ func emergencyPHPUnits(instances []core.ServiceInstance, version string) []strin
 // emergencyLockMu serializes emergency lock calls.
 var emergencyLockMu sync.Mutex
 
+// lockEmergencyForSitePHP takes emergencyLockMu for an Agent entry that can
+// enable or start a site's own PHP service (R3a sixth fix round, SF-1): the
+// switch and Apply of a site's own PHP service, a new site's own PHP service,
+// the server's PHP events. It returns the unlock. Taken at those entries only,
+// before services.LockManagedConfigs where both are taken, never by a
+// function the lock handler or another holder calls (a sync.Mutex is not
+// re-entrant). A seam: a test injects a long wait behind it (SF-3).
+var lockEmergencyForSitePHP = func() func() {
+	emergencyLockMu.Lock()
+	return emergencyLockMu.Unlock
+}
+
 func validEmergencyTarget(service, version string) error {
 	switch service {
 	case "php-fpm":
@@ -268,6 +280,16 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			locked := emergencyLockedStateOf(unit.Unit)
 			needMask, needDisable := !unit.State.Masked && locked.Masked, !unit.State.Disabled && locked.Disabled
 			running := unit.State.Active
+			if needMask || needDisable || running {
+				// R3a sixth fix round (SF-2): the state read under this mutex
+				// before the lock changes the unit, for the Panel's
+				// before-image (a unit a switch moved onto the version after
+				// the Panel read the units is not in it).
+				if resp.ChangedFrom == nil {
+					resp.ChangedFrom = map[string]transport.EmergencyUnitState{}
+				}
+				resp.ChangedFrom[unit.Unit] = unit.State
+			}
 			if needMask {
 				step := []string{"mask"}
 				if running && !needDisable {

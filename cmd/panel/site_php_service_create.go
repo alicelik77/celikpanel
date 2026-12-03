@@ -55,6 +55,10 @@ var sitePHPServiceRefusedCodes = map[string]bool{
 	// R3a third fix round (MINOR-2): the site number's unit file is already on
 	// the server for another account or home; nothing was written.
 	transport.SiteFileReasonPerSitePHPIdentity: true,
+	// R3a sixth fix round (SF-1): the security emergency's lock holds the
+	// version on the server (taken after the Panel's own check, or by the
+	// server's owner: its shared PHP-FPM service is masked); nothing written.
+	transport.SiteFileReasonPerSitePHPVersionLocked: true,
 }
 
 // The server's own sentences (the screens' are web/src/i18n, err.SITE_PHP_SERVICE_FAILED.<reason>).

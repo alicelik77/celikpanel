@@ -181,7 +181,8 @@ dosya kopyaları, veritabanı adımı ve bakım anahtarı, tam olarak bu korumay
 görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
 §10.1). Önceden bunlar sitenin hesabıyla, hiçbir koruma olmadan çalışıyordu; bu yüzden bir kurucu
 ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
-erişimle çalıştırıyordu. Önceki biçimdeki bir site, taşınana kadar önceki çalıştırıcıları korur.
+erişimle çalıştırıyordu. Önceki biçimdeki bir site (PHP'si ortak havuzda) bu adımları önceki
+çalıştırıcılarla, hesabıyla ve hiçbir koruma olmadan çalıştırır.
 
 Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra düzeltildi, 3 Aralık 2026):
 

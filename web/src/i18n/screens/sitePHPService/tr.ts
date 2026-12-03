@@ -17,4 +17,5 @@ export const trSitePHPServiceScreens: Record<SitePHPServiceScreenKey, string> = 
     'pnow.site_down.body_own_php': 'Site hata veriyor, çünkü kendi PHP hizmeti çalışmıyor (buradaki PHP satırı). Yönetici sitenin PHP ayarlarını açar ve PHP sürümünün yanındaki Uygula’ya basar: CelikPanel hizmeti yeniden başlatır ve bu satır bir sonraki başarılı denetimde kalkar.',
     'life.restarts.interruption.php_site': 'Yeniden başlatmak yalnız bu sitenin PHP’sini yaklaşık bir saniye keser; başka hiçbir siteye dokunulmaz.',
     'emg.effect.sitePHPDisabled': 'Burada adı geçen, sitelere ait PHP hizmetleri durduruldu ve sunucu yeniden başlarsa çalışmazlar. Ortak PHP hizmeti gibi kilitlenmediler: sunucunun sahibi birini elle başlatabilir. Bu sürüm yeniden açılınca önceden çalışanlar yeniden başlar.',
+    'emg.effect.sitePHPLeftStopped': 'Durdurulmuş bırakıldı: “left stopped” sonrasında adı geçen, sitelere ait PHP hizmetleri kilidin kaydında yok, bu yüzden bu sürümü yeniden açmak onları başlatmadı. Sitenin PHP sürümünün yanındaki Uygula onu başlatır.',
 };

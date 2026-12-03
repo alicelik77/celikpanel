@@ -178,6 +178,7 @@ var perSiteReferences = map[string]string{
 	"cmd/panel/domain_php_handlers.go:handleDomainPHPPool":     "reads the place for the read's and the save's way out of a service that is gone",
 	"cmd/panel/security_emergency_run.go:moveSitePHPVersion":   "reads the place for the pool's name (refused for a per-site site)",
 	"cmd/panel/security_emergency_run.go:emergencyLockText":    "names per-site units apart in the lock's result line",
+	"cmd/panel/security_emergency_run.go:emergencyUnlockText":  "names per-site units the unlock left stopped apart in its result line (read)",
 	"cmd/panel/site_config_files.go:sitePoolRequest":           "sends the form the record names (reads and refusals)",
 	"cmd/panel/site_config_files.go:applySitePool":             "refuses a write whose form is not the record's; sends a per-site site's write with its slice",
 	"cmd/panel/site_config_files.go:inspectOtherSiteFile":      "offers a per-site site's file only the actions that are true for it (sitePHPOwnConfigActions)",
@@ -240,6 +241,7 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkFolders":   "reads which folders hold an owner's link to the unit (read)",
 	"cmd/agent/site_php_owner_links.go:readPerSitePHPOwnerLinks":     "reads the record (read)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkCommand":   "names the command the server's owner runs (no write)",
+	"cmd/agent/site_php_owner_links.go:perSitePHPUnnamedOwnerLinks":  "names the owner's links in folders the pattern does not admit (no write)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPRememberOwnerLinks": "records the owner's links before a disable (intendedWriters)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPPutBackOwnerLinks":  "puts the owner's links back after an enable (intendedWriters)",
 	// R3a fifth fix round (minor 3): the switch's read of whether the

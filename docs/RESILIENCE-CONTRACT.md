@@ -9945,7 +9945,7 @@ until the backup reports ready.
   `internal/services/site_php_form_writers_test.go`
   (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
   `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; each
-  test fails with its part taken out (listed in the pull request).
+  test fails with its part taken out.
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
 
@@ -9999,8 +9999,15 @@ until the backup reports ready.
   `Agent.RemoveSitePHPServiceV1`); an Agent without the read is taken as one
   with no such services, and alpha.156's (and earlier releases')
   before-images (no `Disabled`) are read as before.
-- **Recovery.** Interrupted creation, change, switch and removal: each point
-  is listed in the pull request (what is on disk, what the next start does).
+- **Recovery.** Interrupted creation leaves at most the configuration, the
+  unit and an enabled service no vhost names; the creation's rollback (the
+  site's deletion) stops and disables it and removes CelikPanel's unchanged
+  files. An interrupted change leaves the previous or the new configuration
+  whole (each is written atomically), the new one loaded at the service's
+  next reload or start; an interrupted switch can leave the unit on
+  another version than the record (SITE-SANDBOX.md §10: choose the version
+  the page shows again). An interrupted removal is reported incomplete and
+  is repeated.
   Going back to alpha.156: the services keep starting from native files
   alone (the Recovery of the block of 3 December 2026 below lists what
   stays). alpha.156 serves, shows and refuses to change or delete such a
@@ -10024,11 +10031,11 @@ until the backup reports ready.
   form), `internal/sitesandbox`, `internal/sandboxbind`,
   `web/tests/site-php-own-r30.test.mjs`,
   `web/tests/site-php-service-r3a.test.mjs`; each fails with its part taken
-  out (listed in the pull request). No real PHP-FPM, nginx or unit was
-  started.
+  out. No real PHP-FPM, nginx or unit was started.
 - **Open.** Tested as components only, not yet proven on a real system: the
-  check on Debian 13 and Ubuntu 24.04 (its list is in the pull request) has
-  not been made. Existing sites are not moved. **No P0 item is closed.**
+  check on Debian 13 and Ubuntu 24.04 (creating, changing, switching,
+  locking and deleting such a site's service on a real server) has not been
+  made. Existing sites are not moved. **No P0 item is closed.**
 
 ### Branch sandbox/r3a-php-service (the catalogue installers and WordPress tools of a site whose PHP runs in a service of its own run inside that site's limits and sandbox; earlier-form sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
 
@@ -10131,15 +10138,32 @@ until the backup reports ready.
   keeps an owner's file and says so, never stops a service it could not
   prove, reloads only on a change, and a failed Apply takes back only what
   it did and names the state left. The emergency lock is one step per unit
-  (`disable --now`, `mask --now`) and Apply is refused under it. A switch to
-  a version the lock holds is refused as a version withdrawn for security,
-  and a switch and a lock never run at once (both take the Agent's
-  emergency lock mutex first). Before each disable of such a unit (the
-  lock, a failed Apply's undo, a failed move's put-back) the links the
-  server's owner made to it by hand (`add-wants`/`add-requires`: a link to
-  the unit's file in a real `.wants` or `.requires` folder of
-  `/etc/systemd/system` that is not one of its install folders) are
-  recorded; after each enable (the unlock, Apply, a switch or move) each
+  (`disable --now`, `mask --now`) and Apply is refused under it. Since the
+  sixth fix round (3 December 2026) nothing that can enable or start such a
+  unit runs at once with a lock or unlock: Apply, a switch, a new site's
+  creation and a server PHP settings change that restarts the version's
+  services each hold the Agent's emergency lock mutex for their whole
+  duration (taken before the managed configurations' lock, the one order
+  everywhere), and Apply, a switch to a version and a new site at it are
+  refused under it while the version's shared service is masked, before
+  anything is written; a switch's time limit starts after that wait. The
+  refusal is called a version withdrawn for security only while the Panel
+  holds a lock of that version; a shared service the server's owner masked
+  himself is called a version turned off on this server (the Agent's line
+  for administrators). The lock's answer names each unit it changed with its
+  state just before, and the Panel adds each one its stored before-image
+  lacks (a service a switch moved onto the version after the Panel read the
+  units) before the step can be done, so the unlock puts it back; one the
+  image still lacks is left stopped and its line names it apart, with Apply
+  beside the site's PHP version as the way on, never as started. Before
+  each disable of such a unit (the lock, a failed Apply's undo, a failed
+  move's put-back) the links the server's owner made to it by hand
+  (`add-wants`/`add-requires`: a link to the unit's file in a real `.wants`
+  or `.requires` folder of `/etc/systemd/system` that is not one of its
+  install folders) are recorded (a folder name with systemd's own `\xNN`
+  escapes counts; a folder whose name is not read as a unit's but which
+  holds such a link is named in the answer and the journal, never
+  recorded); after each enable (the unlock, Apply, a switch or move) each
   recorded link that is absent is made again and the record is removed. Server
   events reload eight services at once. A deletion closes the site for tool
   steps first (the running one killed and cleared); an operation's runner is
@@ -10169,8 +10193,18 @@ until the backup reports ready.
   (what the sandbox proof could not confirm; administrators alone read it),
   `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: an owner's link
   the lock could not record or the unlock could not put back, with the
-  owner's command; an earlier Panel ignores it).
-  The pinned egress guard hash moved (pull request). New persisted
+  owner's command; an earlier Panel ignores it),
+  `SetEmergencyUnitLockResponse.ChangedFrom` (`changed_from`, sixth fix
+  round: each unit the lock changed, with its state read under the lock's
+  mutex just before; absent from an earlier Agent, ignored by an earlier
+  Panel), and the refusal reason `version_off` of `SITE_PHP_OWN_SERVICE`.
+  The Panel's stored before-image of a units step
+  (`security_emergency_before_images`, no schema change) is still never
+  replaced; since the sixth fix round it is completed after a lock with the
+  units of `changed_from` it lacks (compare-and-set on the stored text; a
+  stored unit keeps its state). The pinned egress guard hash moved
+  (`internal/sitesandbox/egress_r2b_test.go` pins the guard's new text, which
+  names `celikphp-*` and `celiktool-*` and the site helper's `egress-add`). New persisted
   evidence, root's alone: the record of the owner's links,
   `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
   (`0600`, JSON `{"unit": "celikphp-<id>.service", "folders": ["<name>.wants",
@@ -10203,9 +10237,15 @@ until the backup reports ready.
   celikphp-<id>.service`.
   Coming forward again changes nothing that was kept. A refused socket step
   is a failed start: `sudo systemctl restart celikphp-<id>` after the cause
-  is removed. A failed Apply leaves the state it names.
-- **Evidence.** Component tests named in the pull request's tables of
-  corrections (each with what it fails without): `internal/sandboxbind/php_socket_linux_test.go`,
+  is removed. A failed Apply leaves the state it names. A before-image
+  completed after a lock (sixth fix round) is the same JSON an earlier Panel
+  reads. If the Panel cannot complete it (its database refuses the write),
+  the step is not done and is tried again, but the lock's next answer no
+  longer names a unit it already locked: the unlock then leaves that
+  service stopped and says so, and Apply beside the site's PHP version
+  starts it.
+- **Evidence.** Component tests, each shown failing without its change:
+  `internal/sandboxbind/php_socket_linux_test.go`,
   `internal/sitesandbox` (`site_helper_test.go`, `php_kind_test.go`,
   `tool_test.go`, `egress_r2b_test.go`), `internal/services`
   (`site_php_service_test.go`, `site_php_config_owner_linux_test.go`),
@@ -10223,12 +10263,20 @@ until the backup reports ready.
   `cmd/panel/site_php_fifth_round_test.go`,
   `cmd/panel/site_php_fourth_round_test.go`,
   `internal/sandboxbind/php_socket_fifth_round_linux_test.go`,
-  `web/tests/site-php-fifth-round-r3a.test.mjs`, each shown failing without
-  its change. No PHP-FPM, nginx, unit or `systemd-run` was started.
+  `web/tests/site-php-fifth-round-r3a.test.mjs`. What may start such a
+  service while a lock holds its version, the lock's record and the
+  unlock's words, a version masked by its owner, and the owner's link to an
+  escaped unit (sixth fix round): `cmd/agent/site_php_sixth_round_test.go`,
+  `cmd/panel/site_php_sixth_round_test.go`,
+  `web/tests/site-php-service-r3a.test.mjs`,
+  `web/tests/site-php-third-round-r3a.test.mjs`. No PHP-FPM, nginx, unit or
+  `systemd-run` was started.
 - **Open.** Tested as components only, not yet proven on a real system: the
-  check on Debian 13 and Ubuntu 24.04 (the pull request's complete list,
-  from both reviews) has not been made; existing sites are not moved. **No
-  P0 item is closed.**
+  check on Debian 13 and Ubuntu 24.04 (creating, changing, switching,
+  locking, unlocking and deleting such a site's service, its socket step,
+  the owner's links and settings beside it, Apply or a switch pressed while
+  a lock is taken, and the tool steps of such a site) has not been made;
+  existing sites are not moved. **No P0 item is closed.**
 
 ### Branch security/c2-dbtools-upstream-key (security lane A2, slice C2: the database tools' local server answers only the panel; no schema change; constitution 1, 2 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
 

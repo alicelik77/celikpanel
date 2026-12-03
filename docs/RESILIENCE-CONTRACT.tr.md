@@ -9133,7 +9133,7 @@ bağlantıyı tutar.
   `internal/services/site_php_form_writers_test.go`
   (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
   `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; her
-  test kendi parçası çıkarılınca başarısız olur (çekme isteğinde listelenir).
+  test kendi parçası çıkarılınca başarısız olur.
 - **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
   yok). **Hiçbir P0 maddesi kapanmaz.**
 
@@ -9187,9 +9187,16 @@ bağlantıyı tutar.
   çağrısını bilmeyen Ajan, böyle hizmeti olmayan Ajan sayılır ve
   alpha.156'nın (ve daha önceki sürümlerin) önceki durum kayıtları
   (`Disabled` yok) eskisi gibi okunur.
-- **Kurtarma.** Kesilen oluşturma, değişiklik, sürüm değişikliği ve kaldırma:
-  her nokta çekme isteğinde listelenir (diskte ne olduğu, bir sonraki
-  başlangıcın ne yaptığı). alpha.156'ya dönüş: hizmetler yalnız yerel
+- **Kurtarma.** Kesilen oluşturma en fazla yapılandırmayı, birimi ve hiçbir
+  vhost'un adlandırmadığı etkin bir hizmeti bırakır; oluşturmanın geri
+  alınması (sitenin silinmesi) onu durdurur, devre dışı bırakır ve
+  CelikPanel'in değişmemiş dosyalarını kaldırır. Kesilen bir değişiklik önceki
+  ya da yeni yapılandırmayı bütün olarak bırakır (her biri bölünmeden
+  yazılır); yenisi hizmetin bir sonraki yeniden yüklenmesinde ya da
+  başlamasında yüklenir. Kesilen bir sürüm değişikliği birimi kayıttakinden
+  başka bir sürümde bırakabilir (SITE-SANDBOX.tr.md §10: sayfanın gösterdiği
+  sürümü yeniden seçin). Kesilen bir kaldırma eksik bildirilir ve yinelenir.
+  alpha.156'ya dönüş: hizmetler yalnız yerel
   dosyalarla başlamayı sürdürür (kalanları aşağıdaki 3 Aralık 2026 bloğunun
   Kurtarma maddesi sayar). alpha.156 böyle bir siteyi kendi okuyucuları ve
   sözleriyle sunar, gösterir, değiştirilmesini ve silinmesini
@@ -9214,11 +9221,12 @@ bağlantıyı tutar.
   `internal/sitesandbox`, `internal/sandboxbind`,
   `web/tests/site-php-own-r30.test.mjs`,
   `web/tests/site-php-service-r3a.test.mjs` içindeki bileşen testleri; her
-  biri kendi parçası çıkarılınca başarısız olur (çekme isteğinde
-  listelenir). Gerçek bir PHP-FPM, nginx ya da birim başlatılmadı.
+  biri kendi parçası çıkarılınca başarısız olur. Gerçek bir PHP-FPM, nginx
+  ya da birim başlatılmadı.
 - **Açık.** Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz
-  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (listesi çekme
-  isteğinde) henüz yapılmadı. Var olan siteler taşınmaz. **Hiçbir P0
+  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (gerçek bir
+  sunucuda böyle bir sitenin hizmetini oluşturmak, değiştirmek, sürümünü
+  değiştirmek, kilitlemek ve silmek) henüz yapılmadı. Var olan siteler taşınmaz. **Hiçbir P0
   maddesi kapanmaz.**
 
 ### Dal sandbox/r3a-php-service (PHP'si kendine ait bir hizmette çalışan sitenin katalog kurucuları ve WordPress araçları o sitenin sınırları ve koruması içinde çalışır; önceki biçimdeki sitelere dokunulmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
@@ -9323,17 +9331,34 @@ bağlantıyı tutar.
   yalnız değişiklik olunca yeniden yükler; başarısız bir Uygula yalnız kendi
   yaptığını geri alır ve bıraktığı durumu adlandırır. Acil durum kilidi her
   birim için tek adımdır (`disable --now`, `mask --now`) ve kilit altında
-  Uygula reddedilir. Kilidin tuttuğu bir sürüme geçiş, güvenlik için geri
-  çekilmiş bir sürüm olarak reddedilir; bir geçiş ve bir kilit asla aynı
-  anda çalışmaz (ikisi de önce Ajan'ın acil durum kilidi muteksini alır).
-  Böyle bir birimin her devre dışı bırakılmasından önce (kilit, başarısız
-  bir Uygula'nın geri alınması, başarısız bir taşımanın geri konması)
-  sunucu sahibinin ona elle kurduğu bağlantılar (`add-wants`/`add-requires`:
-  `/etc/systemd/system` içinde, birimin kurulum klasörlerinden biri olmayan
-  gerçek bir `.wants` ya da `.requires` klasöründe birimin dosyasına giden
-  bağlantı) kaydedilir; her etkinleştirmeden sonra (geri açış, Uygula, bir
-  geçiş ya da taşıma) kayıtlı her eksik bağlantı yeniden kurulur ve kayıt
-  silinir. Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
+  Uygula reddedilir. Altıncı düzeltme turundan beri (3 Aralık 2026) böyle bir
+  birimi etkinleştirebilecek ya da başlatabilecek hiçbir şey bir kilit ya da
+  geri açışla aynı anda çalışmaz: Uygula, bir geçiş, yeni bir sitenin
+  oluşturulması ve sürümün hizmetlerini yeniden başlatan bir sunucu PHP
+  ayarı değişikliği, Ajan'ın acil durum kilidi muteksini baştan sona tutar
+  (yönetilen yapılandırmaların kilidinden önce alınır; her yerde tek sıra);
+  sürümün ortak hizmeti maskeliyken Uygula, o sürüme geçiş ve o sürümde yeni
+  bir site bu muteks altında, hiçbir şey yazılmadan reddedilir; geçişin süre
+  sınırı bu beklemeden sonra başlar. Ret, yalnız Panel o sürümün bir kilidini
+  tutarken güvenlik için geri çekilmiş bir sürüm diye adlandırılır; sunucu
+  sahibinin kendisinin maskelediği ortak hizmet bu sunucuda kapalı bir sürüm
+  diye adlandırılır (yöneticiler için Ajan'ın satırıyla). Kilidin yanıtı
+  değiştirdiği her birimi hemen önceki durumuyla adlandırır; Panel, saklı
+  önceki durum kaydında olmayan her birini (Panel birimleri okuduktan sonra
+  bir geçişin sürüme taşıdığı bir hizmet) adım bitmeden ekler, böylece geri
+  açış onu da geri koyar; kaydın hâlâ içermediği bir hizmet durmuş bırakılır
+  ve satırı onu, sitenin PHP sürümünün yanındaki Uygula'yı çıkış yolu olarak
+  göstererek ayrıca adlandırır; asla başlatıldı demez. Böyle bir birimin her
+  devre dışı bırakılmasından önce (kilit, başarısız bir Uygula'nın geri
+  alınması, başarısız bir taşımanın geri konması) sunucu sahibinin ona elle
+  kurduğu bağlantılar (`add-wants`/`add-requires`: `/etc/systemd/system`
+  içinde, birimin kurulum klasörlerinden biri olmayan gerçek bir `.wants` ya
+  da `.requires` klasöründe birimin dosyasına giden bağlantı) kaydedilir
+  (systemd'nin kendi `\xNN` kaçış dizilerini taşıyan bir klasör adı sayılır;
+  adı bir birim adı olarak okunmayan ama böyle bir bağlantı tutan klasör
+  kaydedilmez, cevapta ve günlükte adlandırılır); her etkinleştirmeden
+  sonra (geri açış, Uygula, bir geçiş ya da taşıma) kayıtlı her eksik
+  bağlantı yeniden kurulur ve kayıt silinir. Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
   Silme önce siteyi araç adımlarına kapatır (çalışan adım öldürülür ve
   temizlenir); bir işlemin çalıştırıcısı bir kez seçilir ve hizmet dosyaları
   gitmiş bir adım reddedilir. Bir araç adımı yalnız systemd'nin kendi başlatma
@@ -9360,8 +9385,20 @@ bağlantıyı tutar.
   (koruma kanıtının doğrulayamadığı; yalnız yöneticiler okur),
   `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: kilidin
   kaydedemediği ya da geri açışın geri kuramadığı bir sahip bağlantısı,
-  sahibin komutuyla; daha önceki bir Panel onu yok sayar). Sabitlenmiş
-  giden posta bekçisi özeti değişti (çekme isteği). Yeni kalıcı kanıt,
+  sahibin komutuyla; daha önceki bir Panel onu yok sayar),
+  `SetEmergencyUnitLockResponse.ChangedFrom` (`changed_from`, altıncı
+  düzeltme turu: kilidin değiştirdiği her birim, kilidin muteksi altında
+  hemen önce okunan durumuyla; daha önceki bir Ajan göndermez, daha önceki
+  bir Panel yok sayar) ve `SITE_PHP_OWN_SERVICE` retinin `version_off`
+  nedeni. Panelin bir birim adımı için saklı önceki durum kaydı
+  (`security_emergency_before_images`, şema değişikliği yok) yine asla
+  değiştirilmez; altıncı düzeltme turundan beri bir kilitten sonra
+  `changed_from` içinde olup kendisinde olmayan birimlerle tamamlanır
+  (saklı metne karşı karşılaştır-ve-yaz; saklı bir birim durumunu korur).
+  Sabitlenmiş giden posta bekçisi özeti değişti
+  (`internal/sitesandbox/egress_r2b_test.go` bekçinin yeni metnini sabitler;
+  o metin `celikphp-*` ve `celiktool-*` adlarını ve site yardımcısının
+  `egress-add` adımını anar). Yeni kalıcı kanıt,
   yalnız root'un: sahibin bağlantılarının kaydı,
   `/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`
   (`0600`, JSON `{"unit": "celikphp-<kimlik>.service", "folders":
@@ -9397,10 +9434,14 @@ bağlantıyı tutar.
   korunan hiçbir şeyi değiştirmez.
   Reddedilen soket adımı başarısız bir başlatmadır: neden giderildikten sonra
   `sudo systemctl restart celikphp-<kimlik>`. Başarısız bir Uygula adlandırdığı
-  durumu bırakır.
-- **Kanıt.** Çekme isteğinin düzeltme tablolarında adı geçen bileşen
-  testleri (her biri neyin eksikliğinde düştüğüyle):
-  `internal/sandboxbind/php_socket_linux_test.go`, `internal/sitesandbox`
+  durumu bırakır. Bir kilitten sonra tamamlanan önceki durum kaydı (altıncı
+  düzeltme turu), daha önceki bir Panelin okuduğu aynı JSON'dur. Panel onu
+  tamamlayamazsa (veritabanı yazmayı reddederse) adım bitmez ve yeniden
+  denenir, ama kilidin bir sonraki yanıtı zaten kilitlediği bir birimi artık
+  adlandırmaz: geri açış o hizmeti durmuş bırakır ve bunu söyler; sitenin
+  PHP sürümünün yanındaki Uygula onu başlatır.
+- **Kanıt.** Her biri kendi değişikliği olmadan düştüğü gösterilen bileşen
+  testleri: `internal/sandboxbind/php_socket_linux_test.go`, `internal/sitesandbox`
   (`site_helper_test.go`, `php_kind_test.go`, `tool_test.go`,
   `egress_r2b_test.go`), `internal/services` (`site_php_service_test.go`,
   `site_php_config_owner_linux_test.go`), `cmd/agent`
@@ -9418,13 +9459,22 @@ bağlantıyı tutar.
   `cmd/panel/site_php_fifth_round_test.go`,
   `cmd/panel/site_php_fourth_round_test.go`,
   `internal/sandboxbind/php_socket_fifth_round_linux_test.go`,
-  `web/tests/site-php-fifth-round-r3a.test.mjs`; her biri kendi değişikliği
-  olmadan düştüğü gösterildi. Hiçbir PHP-FPM, nginx, birim ya da
-  `systemd-run` başlatılmadı.
+  `web/tests/site-php-fifth-round-r3a.test.mjs`. Bir kilit sürümünü
+  tutarken böyle bir hizmeti neyin başlatabileceği, kilidin kaydı ve geri
+  açışın sözleri, sahibinin maskelediği bir sürüm ve sahibin kaçış dizili
+  bir birime bağlantısı (altıncı düzeltme turu):
+  `cmd/agent/site_php_sixth_round_test.go`,
+  `cmd/panel/site_php_sixth_round_test.go`,
+  `web/tests/site-php-service-r3a.test.mjs`,
+  `web/tests/site-php-third-round-r3a.test.mjs`. Hiçbir PHP-FPM, nginx,
+  birim ya da `systemd-run` başlatılmadı.
 - **Açık.** Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz
-  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (çekme
-  isteğindeki, iki incelemeden alınmış tam liste) henüz yapılmadı; var olan
-  siteler taşınmaz. **Hiçbir P0 maddesi kapanmaz.**
+  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (böyle bir
+  sitenin hizmetini oluşturmak, değiştirmek, sürümünü değiştirmek,
+  kilitlemek, geri açmak ve silmek; soket adımı; sahibin yanına koyduğu
+  bağlantılar ve ayarlar; bir kilit alınırken basılan Uygula ya da geçiş;
+  böyle bir sitenin araç adımları) henüz yapılmadı; var olan siteler
+  taşınmaz. **Hiçbir P0 maddesi kapanmaz.**
 
 ### Dal security/c2-dbtools-upstream-key (güvenlik kulvarı A2, dilim C2: veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar; şema değişmez; anayasa 1, 2 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
 

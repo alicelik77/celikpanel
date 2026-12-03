@@ -257,11 +257,39 @@ func (p *Panel) putNodeSiteBackStopped(ctx context.Context, original hostingRunt
 // disabled, so they stay stopped across a reboot; they are not masked
 // (systemctl mask refuses a unit whose file is in /etc/systemd/system), so
 // the server's owner can still start one by hand. The operation's view reads
-// both (emergencyEffectNote).
+// both (emergencyEffectNote). emergencySitePHPLeftStopped (R3a sixth fix
+// round, SF-2) marks, in an unlock's result line, the sites' own PHP services
+// of the version the unlock left alone because the lock's record does not
+// hold them: they stay stopped until Apply beside the site's PHP version.
 const (
-	emergencySitePHPNotLocked = "stopped, not locked: "
-	emergencySitePHPDisabled  = "stopped and kept from starting at boot (disabled, not masked): "
+	emergencySitePHPNotLocked   = "stopped, not locked: "
+	emergencySitePHPDisabled    = "stopped and kept from starting at boot (disabled, not masked): "
+	emergencySitePHPLeftStopped = "left stopped, not in the lock's record (Apply beside the site's PHP version starts it): "
 )
+
+// emergencyUnlockText is an unlock's result lines (changed, unchanged): it
+// names as started as before only the units of the lock's record, and apart
+// from them the sites' own PHP services it left stopped because the record
+// lacks them (R3a sixth fix round, SF-2). Never "started" for a unit it did
+// not start.
+func emergencyUnlockText(before map[string]transport.EmergencyUnitState, units []transport.EmergencyUnitObservation) (string, string) {
+	var restored, leftStopped []string
+	for _, unit := range units {
+		if _, known := before[unit.Unit]; known {
+			restored = append(restored, unit.Unit)
+			continue
+		}
+		if _, ownPHP := services.PerSitePHPUnitSiteID(unit.Unit); ownPHP && !unit.State.Active {
+			leftStopped = append(leftStopped, unit.Unit)
+		}
+	}
+	changed, same := "unlocked and started as before: "+strings.Join(restored, ", "), "already as before: "+strings.Join(restored, ", ")
+	if len(leftStopped) > 0 {
+		tail := "; " + emergencySitePHPLeftStopped + strings.Join(leftStopped, ", ")
+		changed, same = changed+tail, same+tail
+	}
+	return changed, same
+}
 
 // emergencyLockText is a lock's result line: the units it stopped and masked
 // after `locked`, and apart from them the sites' own PHP services, which it
@@ -284,12 +312,16 @@ func emergencyLockText(locked, again string, names []string) string {
 
 // emergencyEffectNote is the screens' code for an effect's result line:
 // "site_php_disabled" when a lock stopped and disabled sites' own PHP
-// services, "site_php_not_locked" for alpha.155's line that only stopped them.
+// services, "site_php_not_locked" for alpha.155's line that only stopped them,
+// "site_php_left_stopped" when an unlock left some stopped because the lock's
+// record lacks them (R3a sixth fix round, SF-2).
 func emergencyEffectNote(kind, detail string) string {
 	if kind != emergencyEffectUnits {
 		return ""
 	}
 	switch {
+	case strings.Contains(detail, emergencySitePHPLeftStopped):
+		return "site_php_left_stopped"
 	case strings.Contains(detail, emergencySitePHPDisabled):
 		return "site_php_disabled"
 	case strings.Contains(detail, emergencySitePHPNotLocked):
@@ -354,9 +386,19 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's system account could not be proved to belong to this site (%s), so the site was not moved; the administrator checks the account on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail))}
 		}
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
-			// R3a fifth fix round (minor 3): the security emergency's lock
-			// holds the version the site would move to; nothing was changed.
-			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+			// R3a fifth fix round (minor 3): the version the site would move to
+			// is masked on the server; nothing was changed. Sixth fix round
+			// (minor 2): "withdrawn for security" only while this Panel holds
+			// a lock of that version; otherwise the Agent's own words (its
+			// owner may have masked it).
+			lockHeld, lockErr := p.phpVersionLockHeld(ctx, to)
+			if lockErr != nil {
+				return unknownResult(lockErr)
+			}
+			if lockHeld {
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+			}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site was not moved: %s; the administrator chooses another PHP version, or unmasks PHP %s's shared service on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail), boundedAgentDiagnostic(to))}
 		}
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
@@ -715,6 +757,51 @@ func (p *Panel) emergencyBeforeImage(ctx context.Context, emergencyID, kind, tar
 	return p.emergencyBeforeImage(ctx, emergencyID, kind, target, nil, into)
 }
 
+// mergeEmergencyUnitsBefore adds to the stored before-image of a units effect
+// every unit of `changedFrom` (the lock's answer: what it changed, as read
+// under its mutex) that the image lacks (R3a sixth fix round, SF-2). A unit
+// already in the image keeps its stored state: an image is never replaced,
+// only completed. The write is compare-and-set against the image it read.
+func (p *Panel) mergeEmergencyUnitsBefore(ctx context.Context, emergencyID, target string, changedFrom map[string]transport.EmergencyUnitState) error {
+	if len(changedFrom) == 0 {
+		return nil
+	}
+	db := p.db.GetDB()
+	for attempt := 0; attempt < 3; attempt++ {
+		var raw string
+		if err := db.QueryRowContext(ctx, `SELECT before FROM security_emergency_before_images WHERE emergency_id = ? AND kind = ? AND target = ?`,
+			emergencyID, emergencyEffectUnits, target).Scan(&raw); err != nil {
+			return err
+		}
+		image := map[string]transport.EmergencyUnitState{}
+		if err := json.Unmarshal([]byte(raw), &image); err != nil {
+			return err
+		}
+		added := false
+		for unit, state := range changedFrom {
+			if _, known := image[unit]; !known {
+				image[unit], added = state, true
+			}
+		}
+		if !added {
+			return nil
+		}
+		encoded, err := json.Marshal(image)
+		if err != nil {
+			return err
+		}
+		result, err := db.ExecContext(ctx, `UPDATE security_emergency_before_images SET before = ? WHERE emergency_id = ? AND kind = ? AND target = ? AND before = ?`,
+			string(encoded), emergencyID, emergencyEffectUnits, target, raw)
+		if err != nil {
+			return err
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 1 {
+			return err
+		}
+	}
+	return errors.New("the lock's record of the units changed while the units the lock found later were added to it; tried again shortly")
+}
+
 // emergencyOwnServiceResume asks, on a version switch of a site's own PHP
 // service that the security emergency's lock stopped and disabled, for that
 // service to run on the new version exactly as it did before the lock
@@ -763,6 +850,22 @@ func (p *Panel) sitePHPLockedOwnService(ctx context.Context, siteID int, from, t
 		return transport.EmergencyUnitState{}, false, err
 	}
 	return before, true, nil
+}
+
+// phpVersionLockHeld says whether this Panel holds the security emergency's
+// lock of PHP `version` (R3a sixth fix round, minor 2): an emergency of that
+// version at stage stopped or removed, or one whose latest operation is a
+// stop (running, or failed part way: the lock may be partly on the server).
+// The Agent reads only that the version's shared service is masked, which
+// its owner may also have chosen; the Panel words a refusal as a version
+// withdrawn for security only when this says so. It reads only.
+func (p *Panel) phpVersionLockHeld(ctx context.Context, version string) (bool, error) {
+	var held bool
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM security_emergencies e
+		WHERE e.component = 'php' AND e.version = ? AND (e.stage IN ('stopped', 'removed') OR
+			(SELECT o.kind FROM security_emergency_operations o WHERE o.emergency_id = e.id ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1) = 'stop'))`,
+		version).Scan(&held)
+	return held, err
 }
 
 // emergencySiteOwnPHPBefore is the lock's before-image of site `siteID`'s own
@@ -875,12 +978,21 @@ func (p *Panel) runEmergencyEffect(ctx context.Context, native emergencyNative, 
 			owner = "; " + boundedAgentDiagnostic(resp.OwnerLinks)
 		}
 		if lock {
+			// R3a sixth fix round (SF-2): a unit the lock changed that the
+			// stored before-image lacks (a site's own PHP service a switch moved
+			// onto the version after the units were read) joins it as the Agent
+			// read it under the lock's mutex, whatever the answer, before the
+			// effect can be marked done; the unlock then puts it back too.
+			if err := p.mergeEmergencyUnitsBefore(ctx, e.ID, effect.Target, resp.ChangedFrom); err != nil {
+				return "", "", unknownResult(err)
+			}
 			return applyResult(resp.SuspensionApplyResult, emergencyLockText("stopped and locked (masked): ", "", names)+owner, emergencyLockText("already stopped and locked: ", "already ", names)+owner)
 		}
 		if resp.Error != "" && !resp.Conflict && !resp.Applied {
 			return "", "", verifiedFailure("%s; if the package was removed, install the patched version first, then re-enable again%s", resp.Error, owner)
 		}
-		return applyResult(resp.SuspensionApplyResult, "unlocked and started as before: "+strings.Join(names, ", ")+owner, "already as before: "+strings.Join(names, ", ")+owner)
+		changed, same := emergencyUnlockText(before, resp.Units)
+		return applyResult(resp.SuspensionApplyResult, changed+owner, same+owner)
 
 	case emergencyEffectApp:
 		stop := op.Kind == emergencyOpStop

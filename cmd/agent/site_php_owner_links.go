@@ -41,10 +41,14 @@ import (
 // sonra geri konur.
 
 // perSitePHPOwnerLinkFolderRe is a folder whose links an owner can make with
-// add-wants or add-requires: a unit name of systemd's characters (no
-// backslash; it starts with a letter or digit), a type, then .wants or
-// .requires. Anything else is never recorded.
-var perSitePHPOwnerLinkFolderRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_.@-]{0,200}\.[a-z]{1,16}\.(wants|requires)$`)
+// add-wants or add-requires: a unit name of systemd's characters (it starts
+// with a letter, a digit or an escape), a type, then .wants or .requires.
+// R3a sixth fix round (minor 3): systemd's own escapes \xNN count as one
+// character (a mount unit's name escapes a dash in its path, as
+// srv-my\x2ddata.mount for /srv/my-data); no other backslash, no quote, no
+// space. Anything else is never recorded: a folder that does not match but
+// holds a link to the unit is named instead (perSitePHPRememberOwnerLinks).
+var perSitePHPOwnerLinkFolderRe = regexp.MustCompile(`^(?:[A-Za-z0-9]|\\x[0-9a-fA-F]{2})(?:[A-Za-z0-9:_.@-]|\\x[0-9a-fA-F]{2}){0,200}\.[a-z]{1,16}\.(wants|requires)$`)
 
 // perSitePHPOwnerLinksMu serializes the records' read-modify-write.
 var perSitePHPOwnerLinksMu sync.Mutex
@@ -81,9 +85,11 @@ func perSitePHPLinkTarget(path string) string {
 }
 
 // perSitePHPOwnerLinkFolders reads which folders hold an owner's link to site
-// siteID's unit (the unit's own [Install] folders for `version` excluded). It
-// reads only.
-func perSitePHPOwnerLinkFolders(siteID int, version string) ([]string, error) {
+// siteID's unit (the unit's own [Install] folders for `version` excluded):
+// folders, recorded and put back; and unnamed (R3a sixth fix round, minor 3),
+// the real folders whose name is not one the pattern admits but which hold a
+// link to the unit: never recorded, only named. It reads only.
+func perSitePHPOwnerLinkFolders(siteID int, version string) (folders, unnamed []string, err error) {
 	unit := services.PerSitePHPUnit(siteID)
 	unitFile := perSitePHPUnitFile(siteID)
 	own := map[string]bool{}
@@ -92,19 +98,23 @@ func perSitePHPOwnerLinkFolders(siteID int, version string) ([]string, error) {
 	}
 	entries, err := os.ReadDir(perSitePHPUnitDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var folders []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.IsDir() || own[name] || !perSitePHPOwnerLinkFolderRe.MatchString(name) || perSitePHPSharedWantsRe.MatchString(name) {
+		if !entry.IsDir() || own[name] || perSitePHPSharedWantsRe.MatchString(name) {
 			continue
 		}
-		if perSitePHPLinkTarget(filepath.Join(perSitePHPUnitDir, name, unit)) == unitFile {
+		if perSitePHPLinkTarget(filepath.Join(perSitePHPUnitDir, name, unit)) != unitFile {
+			continue
+		}
+		if perSitePHPOwnerLinkFolderRe.MatchString(name) {
 			folders = append(folders, name)
+		} else {
+			unnamed = append(unnamed, name)
 		}
 	}
-	return folders, nil
+	return folders, unnamed, nil
 }
 
 // readPerSitePHPOwnerLinks reads site siteID's record (nil when there is
@@ -130,13 +140,15 @@ func readPerSitePHPOwnerLinks(siteID int) (*perSitePHPOwnerLinks, error) {
 
 // perSitePHPOwnerLinkCommand is the command the server's owner runs to make
 // the link in `folder` again (the target taken from the validated folder
-// name only).
+// name only). R3a sixth fix round (minor 3): the target is single-quoted, so
+// the shell passes an escape such as \x2d to systemctl as it is (the pattern
+// admits no quote).
 func perSitePHPOwnerLinkCommand(siteID int, folder string) string {
 	unit := services.PerSitePHPUnit(siteID)
 	if target, ok := strings.CutSuffix(folder, ".requires"); ok {
-		return "sudo systemctl add-requires " + target + " " + unit
+		return "sudo systemctl add-requires '" + target + "' " + unit
 	}
-	return "sudo systemctl add-wants " + strings.TrimSuffix(folder, ".wants") + " " + unit
+	return "sudo systemctl add-wants '" + strings.TrimSuffix(folder, ".wants") + "' " + unit
 }
 
 func perSitePHPOwnerLinkCommands(siteID int, folders []string) string {
@@ -157,12 +169,15 @@ func perSitePHPOwnerLinkCommands(siteID int, folders []string) string {
 // journal); the disable goes ahead either way.
 func perSitePHPRememberOwnerLinks(siteID int, version string) string {
 	name := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
-	found, err := perSitePHPOwnerLinkFolders(siteID, version)
+	found, unnamed, err := perSitePHPOwnerLinkFolders(siteID, version)
 	if err != nil {
 		note := fmt.Sprintf("the links the server owner may have added to %s by hand could not be read before it was disabled (%v), so any such link is not put back when it is enabled again; systemctl add-wants makes one again", name, err)
 		log.Printf("site %d: %s", siteID, note)
 		return note
 	}
+	// R3a sixth fix round (minor 3): links in folders the pattern does not
+	// admit are named, never recorded.
+	unnamedNote := perSitePHPUnnamedOwnerLinks(siteID, name, unnamed)
 	perSitePHPOwnerLinksMu.Lock()
 	defer perSitePHPOwnerLinksMu.Unlock()
 	record, err := readPerSitePHPOwnerLinks(siteID)
@@ -173,7 +188,7 @@ func perSitePHPRememberOwnerLinks(siteID int, version string) string {
 		before := len(record.Folders)
 		record.Folders = mergePerSitePHPFolders(record.Folders, found)
 		if len(record.Folders) == before {
-			return ""
+			return unnamedNote
 		}
 		var raw []byte
 		if raw, err = json.MarshalIndent(record, "", "  "); err == nil {
@@ -183,10 +198,27 @@ func perSitePHPRememberOwnerLinks(siteID int, version string) string {
 	if err != nil {
 		note := fmt.Sprintf("the links the server owner added to %s by hand could not be recorded before it was disabled (%v); once it is enabled again the server owner runs %s", name, err, perSitePHPOwnerLinkCommands(siteID, found))
 		log.Printf("site %d: %s", siteID, note)
-		return note
+		return joinNotes(unnamedNote, note)
 	}
 	log.Printf("site %d: recorded the links the server owner added to %s by hand (%s) in %s before it is disabled; they are put back when it is enabled again", siteID, name, strings.Join(found, ", "), perSitePHPOwnerLinksPath(siteID))
-	return ""
+	return unnamedNote
+}
+
+// perSitePHPUnnamedOwnerLinks names (answer and journal) the links to site
+// siteID's unit in folders whose name the pattern does not admit (R3a sixth
+// fix round, minor 3): the disable removes them and nothing puts them back,
+// so the server's owner is told which, quoted as read, to make them again.
+func perSitePHPUnnamedOwnerLinks(siteID int, name string, unnamed []string) string {
+	if len(unnamed) == 0 {
+		return ""
+	}
+	quoted := make([]string, 0, len(unnamed))
+	for _, folder := range unnamed {
+		quoted = append(quoted, fmt.Sprintf("%q", folder))
+	}
+	note := fmt.Sprintf("links to %s in folders of %s whose names CelikPanel does not read as a unit's (%s) were not recorded before it was disabled, so they are not put back when it is enabled again; the server owner makes each again by hand then", name, perSitePHPUnitDir, strings.Join(quoted, ", "))
+	log.Printf("site %d: %s", siteID, note)
+	return note
 }
 
 func mergePerSitePHPFolders(have, found []string) []string {

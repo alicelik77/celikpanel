@@ -2260,26 +2260,41 @@ a stop).
   lock stays stopped. Such a press is never left running or enabled on the locked version; if
   the move fails it is put back there stopped and disabled, as the lock left it (where that
   disable itself fails, the answer says first that the service may start at the next boot and
-  names `sudo systemctl disable --now celikphp-<id>.service`). A switch to a version the lock
-  holds is refused as a version withdrawn for security, nothing changed, also when the lock was
-  taken after the page was read: a switch and a lock never run at the same time (a lock waits
-  for a switch and then finds the moved service; a switch reads the new version's shared service
-  first and refuses it while it is masked). An alpha.156 lock of such a service (stopped, not
-  disabled) is taken as locked at the unlock.
+  names `sudo systemctl disable --now celikphp-<id>.service`). Nothing that can start such a
+  service runs at the same time as a lock or an unlock: Apply beside the version, a switch, a new
+  site's creation and a change of the server's PHP settings that restarts the version's services
+  each wait for a lock or unlock under way, and a lock waits for them (one order everywhere: the
+  emergency's lock first, then the managed configurations' lock). Each then reads the version's
+  shared service first: Apply, a switch to that version and a new site at it are refused while
+  it is masked, before anything is written (a new site is then not created; nothing of it
+  stays). The switch's time limit starts after that wait. Such a refusal is called a version
+  withdrawn for security only while the panel holds a security emergency's lock of the version;
+  a shared service the server's owner masked himself is called a version turned off on this
+  server, with the Agent's line for administrators. A service that came onto the version
+  between the panel's reading of its units and the lock (a switch that finished just before)
+  joins the lock's record as it was just before the lock, so the unlock starts and enables it
+  again. One the record still lacks (the lock's answer was lost on the way) is left stopped by
+  the unlock, and its line names it apart as left stopped, with Apply beside the site's PHP
+  version as the way on; the unlock never says it started a service it did not start. An
+  alpha.156 lock of such a service (stopped, not disabled) is taken as locked at the unlock.
 - *The owner's links to the service.* `systemctl disable` removes every link to the unit, the
   ones the owner made by hand too (`systemctl add-wants|add-requires <target>
   celikphp-<id>.service`), and `enable` makes only the unit's own. So before each disable
   CelikPanel makes of such a service (the lock, a failed Apply's undo, a failed move's put-back)
   it records the owner's links: each symbolic link to the unit's file in a real
   `/etc/systemd/system/<name>.wants` or `.requires` folder that is not one of the unit's own
-  install folders. The record is root's alone
+  install folders. A unit name with systemd's own escapes counts (`srv-my\x2ddata.mount.wants`,
+  the mount unit of `/srv/my-data`); a folder whose name CelikPanel does not read as a unit's
+  but which holds a link to the unit is not recorded, and is named in the lock's answer and the
+  Agent's journal so the owner can make that link again. The record is root's alone
   (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`, `0600`, written
   whole and atomically, merged with an earlier record and never emptied by a scan that finds
   none). After each enable (the unlock, Apply, a move) each recorded link that is absent is made
   again, only in a folder that is still a real folder, then the record is removed and systemd
   reloads once. A link that cannot be put back is named in the answer and in one line of the
   Agent's journal with the command the server owner runs (`sudo systemctl
-  add-wants|add-requires <target> celikphp-<id>.service`). A service disabled on purpose keeps
+  add-wants|add-requires '<target>' celikphp-<id>.service`; the target is quoted so the shell
+  keeps an escape). A service disabled on purpose keeps
   its record; deleting the site removes it.
 - *A type changed to PHP* gets the service through the same writer as a version choice, and
   the record its socket only once it answers; if the vhost is then refused, what was written is
