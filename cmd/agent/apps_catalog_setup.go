@@ -23,10 +23,17 @@ import (
 // configuration) are written by that file with mode 0600 and removed when
 // the installer ends.
 //
+// R3a fix round (A-M5's first half, A-M8): the database user and the
+// administrator's e-mail address travel the same way, as @@CELIKPANEL:DBUSER@@
+// and @@CELIKPANEL:ADMINEMAIL@@. A command line is readable by every local
+// account (a tool step's through the system manager too), and a "$" in an
+// e-mail address on it made a site's tool step refuse the command.
+//
 // Kurulum tarifleri: uygulamanın kendi etkileşimsiz kurucusu sitenin
 // kullanıcısıyla çalışır. Gizli bilgi komut satırına yazılmaz; komut satırı
 // yalnız bir belirteç taşır, gerçek değeri önceden yüklenen sabit bir PHP
-// dosyası standart girişten okur.
+// dosyası standart girişten okur. Veritabanı kullanıcısı ve yöneticinin
+// e-posta adresi de aynı yoldan gider.
 
 // setupPrependPath is the fixed PHP file; it holds no secret.
 var setupPrependPath = "/var/lib/celikpanel-app-setup/prepend.php"
@@ -79,6 +86,13 @@ func ensureSetupPrepend() error {
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("the setup helper folder is not a real directory")
+	}
+	// R3a fix round (A-M3): nothing is written into the folder unless it is
+	// root's and only root can write it (the same check a site's tool step
+	// makes before it uses the folder's files).
+	var refused *siteToolError
+	if err := siteToolCheckFolder(dir, false); errors.As(err, &refused) {
+		return errors.New(refused.Detail)
 	}
 	// The site's user must reach the file: the agent runs with UMask=0027, so
 	// MkdirAll alone left the folder 0750 root:root and PHP stopped with
@@ -211,8 +225,11 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 	if req.HTTPS {
 		scheme = "https"
 	}
-	secrets := map[string]string{"DBPASS": req.DBPass, "ADMINPASS": req.AdminPass}
+	// The database user and the e-mail address are not secrets, but they stay
+	// off the command line as the passwords do (A-M5, A-M8).
+	secrets := map[string]string{"DBPASS": req.DBPass, "ADMINPASS": req.AdminPass, "DBUSER": req.DBUser, "ADMINEMAIL": email}
 	input := setupInput{Secrets: secrets}
+	dbUser, adminEmail := setupToken("DBUSER"), setupToken("ADMINEMAIL")
 	app := site.app
 	switch app.Setup {
 	case appcatalog.SetupNextcloud:
@@ -225,7 +242,7 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 				name: "occ maintenance:install", script: "occ", input: input,
 				args: []string{"maintenance:install", "--no-interaction",
 					"--database=mysql", "--database-host=" + dbHost,
-					"--database-name=" + req.DBName, "--database-user=" + req.DBUser,
+					"--database-name=" + req.DBName, "--database-user=" + dbUser,
 					"--database-pass=" + setupToken("DBPASS"),
 					"--admin-user=admin", "--admin-pass=" + setupToken("ADMINPASS"),
 					"--data-dir=" + dataDir},
@@ -265,8 +282,8 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 				args: []string{"install", "--no-interaction",
 					"--site-name=" + site.domain, "--admin-user=Administrator",
 					"--admin-username=admin", "--admin-password=" + setupToken("ADMINPASS"),
-					"--admin-email=" + email, "--db-type=mysqli", "--db-host=" + dbHost,
-					"--db-user=" + req.DBUser, "--db-pass=" + setupToken("DBPASS"),
+					"--admin-email=" + adminEmail, "--db-type=mysqli", "--db-host=" + dbHost,
+					"--db-user=" + dbUser, "--db-pass=" + setupToken("DBPASS"),
 					"--db-name=" + req.DBName, "--db-prefix=" + "j" + prefix + "_",
 					"--db-encryption=0"},
 			}},
@@ -283,9 +300,9 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 			steps: []setupStep{{
 				name: "PrestaShop CLI installer", script: "install/index_cli.php", input: input,
 				args: []string{"--domain=" + site.domain, "--db_server=" + dbHost,
-					"--db_name=" + req.DBName, "--db_user=" + req.DBUser,
+					"--db_name=" + req.DBName, "--db_user=" + dbUser,
 					"--db_password=" + setupToken("DBPASS"), "--prefix=ps_", "--db_create=0",
-					"--name=" + site.domain, "--email=" + email, "--password=" + setupToken("ADMINPASS"),
+					"--name=" + site.domain, "--email=" + adminEmail, "--password=" + setupToken("ADMINPASS"),
 					"--firstname=Shop", "--lastname=Administrator", "--language=en", "--country=us",
 					"--ssl=" + ssl, "--rewrite=0", "--fixtures=0"},
 			}},
@@ -303,8 +320,8 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 			steps: []setupStep{{
 				name: "MediaWiki installer", script: "maintenance/run.php", input: input,
 				args: []string{"install", "--dbtype=mysql", "--dbserver=" + dbHost,
-					"--dbname=" + req.DBName, "--dbuser=" + req.DBUser, "--dbpass=" + setupToken("DBPASS"),
-					"--installdbuser=" + req.DBUser, "--installdbpass=" + setupToken("DBPASS"),
+					"--dbname=" + req.DBName, "--dbuser=" + dbUser, "--dbpass=" + setupToken("DBPASS"),
+					"--installdbuser=" + dbUser, "--installdbpass=" + setupToken("DBPASS"),
 					"--server=" + scheme + "://" + site.domain, "--scriptpath=", "--lang=en",
 					"--pass=" + setupToken("ADMINPASS"), site.domain, "Admin"},
 			}},
@@ -313,7 +330,7 @@ func buildSetupPlan(site catalogSite, req *SetupCatalogAppRequest) (setupPlan, e
 
 	case appcatalog.SetupPhpBB:
 		configPath := filepath.Join(site.siteHome, ".celikpanel-phpbb-install.yml")
-		input.Files = map[string]string{configPath: phpbbInstallYAML(site.domain, email, dbHost, req.DBName, req.DBUser, req.HTTPS)}
+		input.Files = map[string]string{configPath: phpbbInstallYAML(site.domain, adminEmail, dbHost, req.DBName, dbUser, req.HTTPS)}
 		return setupPlan{
 			steps: []setupStep{{
 				name: "phpBB CLI installer", script: "install/phpbbcli.php", input: input,

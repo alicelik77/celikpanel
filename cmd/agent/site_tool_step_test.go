@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/user"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/appcatalog"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -152,6 +154,11 @@ func installFakeToolStep(t *testing.T, newForm bool) *fakeToolStep {
 		keep(func() { siteToolScriptDir = v })
 		siteToolScriptDir = filepath.Join(t.TempDir(), "app-setup", "steps")
 	}
+	{
+		v := siteToolFolderOwner
+		keep(func() { siteToolFolderOwner = v })
+		siteToolFolderOwner = os.Getuid()
+	}
 	t.Cleanup(func() {
 		for i := len(saved) - 1; i >= 0; i-- {
 			saved[i]()
@@ -258,6 +265,98 @@ func TestCatalogStepTextsBecomeFixedScripts(t *testing.T) {
 	if _, err := siteToolArgv([]string{"/usr/bin/find", "$HOME"}); err == nil {
 		t.Fatal("a word with $ outside a shell or PHP text was taken")
 	}
+}
+
+// R3a fix round (A-M3): the folders of a step's files are checked without
+// following links before a file of theirs is written or used: a folder that
+// is a link, is not root's, or can be written by group or others makes the
+// step "not started" (nothing runs, nothing in the folder is touched); a
+// script that only root should write but others can is replaced. Without
+// the check each case below runs the step.
+func TestSiteToolStepFoldersAreCheckedBeforeTheirFilesAreUsed(t *testing.T) {
+	shell := []string{"/bin/sh", "-c", `rm -f -- "$1"`, "sh", "x"}
+	notStarted := func(t *testing.T, err error) {
+		t.Helper()
+		var refused *siteToolError
+		if !errors.As(err, &refused) || refused.Outcome != siteToolNotStarted {
+			t.Fatalf("err = %v, want a step that was not started", err)
+		}
+		if strings.Contains(err.Error(), "/") {
+			t.Fatalf("the customer's words name a path: %q", err.Error())
+		}
+	}
+	t.Run("the steps folder is a link", func(t *testing.T) {
+		f := installFakeToolStep(t, true)
+		parent, elsewhere := filepath.Dir(siteToolScriptDir), t.TempDir()
+		if err := os.Mkdir(parent, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(elsewhere, siteToolScriptDir); err != nil {
+			t.Fatal(err)
+		}
+		site := toolCatalogSite(t)
+		_, err := catalogRunStep(context.Background(), site, site.docRoot, shell, nil)
+		notStarted(t, err)
+		if entries, _ := os.ReadDir(elsewhere); len(f.args) != 0 || len(entries) != 0 {
+			t.Fatalf("%d runs, %d files written through the link", len(f.args), len(entries))
+		}
+	})
+	t.Run("the setup folder can be written by others", func(t *testing.T) {
+		f := installFakeToolStep(t, true)
+		parent := filepath.Dir(siteToolScriptDir)
+		if err := os.Mkdir(parent, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(parent, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		site := toolCatalogSite(t)
+		// A step with no script of its own uses the folder's prepend file.
+		_, err := catalogRunStep(context.Background(), site, site.docRoot, []string{"/usr/bin/true"}, nil)
+		notStarted(t, err)
+		if len(f.args) != 0 {
+			t.Fatalf("%d runs", len(f.args))
+		}
+	})
+	t.Run("the steps folder is not root's", func(t *testing.T) {
+		f := installFakeToolStep(t, true)
+		if err := os.MkdirAll(siteToolScriptDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		siteToolFolderOwner = os.Getuid() + 1 // another owner than the folder's
+		site := toolCatalogSite(t)
+		_, err := catalogRunStep(context.Background(), site, site.docRoot, shell, nil)
+		notStarted(t, err)
+		if len(f.args) != 0 {
+			t.Fatalf("%d runs", len(f.args))
+		}
+	})
+	t.Run("a script others can write is replaced", func(t *testing.T) {
+		f := installFakeToolStep(t, true)
+		if err := os.MkdirAll(siteToolScriptDir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		script, err := ensureSiteToolScript("sh", shell[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(script, []byte("planted"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(script, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		site := toolCatalogSite(t)
+		if _, err := catalogRunStep(context.Background(), site, site.docRoot, shell, nil); err != nil {
+			t.Fatal(err)
+		}
+		content, _ := os.ReadFile(script)
+		info, _ := os.Lstat(script)
+		folder, _ := os.Lstat(siteToolScriptDir)
+		if string(content) != shell[2] || info.Mode().Perm() != 0o644 || folder.Mode().Perm() != 0o755 || len(f.args) != 1 {
+			t.Fatalf("script %q mode %v, folder %v, %d runs", content, info.Mode().Perm(), folder.Mode().Perm(), len(f.args))
+		}
+	})
 }
 
 // The time ends: the unit is killed and cleared, and the answer is the
@@ -522,6 +621,65 @@ func TestAgentStartStopsLeftoverToolSteps(t *testing.T) {
 	}
 }
 
+// R3a fix round (A-M5's first half, A-M8): every catalogue application's
+// setup steps run as a new-form site's tool step with an administrator's
+// e-mail that holds "$"; neither the e-mail nor the database user is a word
+// of any step's command line (systemd shows those to every local account),
+// both reach the installer on standard input. Without the tokens the e-mail
+// is a command-line word and its "$" makes the step refused.
+func TestCatalogSetupStepsCarryTheEmailAndTheDatabaseUserOnStandardInput(t *testing.T) {
+	const email, dbUser = "o$w$ner@example.test", "shop_dbuser_x9"
+	for _, app := range appcatalog.All() {
+		if app.Legacy() {
+			continue
+		}
+		t.Run(app.ID, func(t *testing.T) {
+			f := installFakeToolStep(t, true)
+			previousPrepend := setupPrependPath
+			setupPrependPath = filepath.Join(t.TempDir(), "setup", "prepend.php")
+			t.Cleanup(func() { setupPrependPath = previousPrepend })
+			bin, previousPHP := t.TempDir(), phpCLIAlternative
+			if err := os.WriteFile(filepath.Join(bin, "php8.3"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			phpCLIAlternative = filepath.Join(bin, "php")
+			t.Cleanup(func() { phpCLIAlternative = previousPHP })
+			site := toolCatalogSite(t)
+			site.app, site.form = app, &siteToolForm{newForm: true}
+			plan, err := buildSetupPlan(site, &transport.SetupCatalogAppRequest{
+				DBName: "shop_db_x9", DBUser: dbUser, DBPass: "DbSecretValue123456789",
+				AdminPass: "AdminSecretValue987654", AdminEmail: email, HTTPS: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			carried := false
+			for _, step := range append(append([]setupStep{}, plan.steps...), plan.after...) {
+				argv, stdin, err := step.command(site)
+				if err != nil {
+					t.Fatalf("%s: %v", step.name, err)
+				}
+				if _, err := catalogRunStep(context.Background(), site, site.docRoot, argv, stdin); err != nil {
+					t.Fatalf("%s was not run: %v", step.name, err)
+				}
+				if strings.Contains(string(stdin), email) && strings.Contains(string(stdin), dbUser) {
+					carried = true
+				}
+			}
+			if !carried {
+				t.Fatal("the installer does not receive the e-mail and the database user on standard input")
+			}
+			for _, args := range f.args {
+				for _, word := range args {
+					if strings.Contains(word, "o$w") || strings.Contains(word, "ner@example.test") || strings.Contains(word, dbUser) {
+						t.Fatalf("a command-line word carries the e-mail or the database user: %q", word)
+					}
+				}
+			}
+		})
+	}
+}
+
 // The setup and the removal carry a step's limit in their answer
 // (StepLimit), so the panel can say which limit ended it.
 func TestCatalogSetupAndRemovalCarryTheStepsLimit(t *testing.T) {
@@ -532,6 +690,7 @@ func TestCatalogSetupAndRemovalCarryTheStepsLimit(t *testing.T) {
 	catalogRunInToolStep = func(context.Context, catalogSite, string, []string, []byte) (string, error) {
 		return "", &siteToolError{Outcome: outcome}
 	}
+	useOwnFolderOwner(t)
 	previousPrepend := setupPrependPath
 	setupPrependPath = filepath.Join(t.TempDir(), "prepend.php")
 	t.Cleanup(func() { setupPrependPath = previousPrepend })

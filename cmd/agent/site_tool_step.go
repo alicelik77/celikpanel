@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
@@ -606,31 +607,105 @@ func wordpressToolCode(err error) string {
 // files, readable by every account, named by their digest, no secret in them.
 var siteToolScriptDir = "/var/lib/celikpanel-app-setup/steps"
 
+// siteToolFolderOwner is the owner the step files' folders must have: root
+// (tests that run as an ordinary account set their own).
+var siteToolFolderOwner = 0
+
+// siteToolFolders are the two folders a step's files live in: the setup
+// folder (the prepend file) and its steps folder (the fixed scripts).
+func siteToolFolders() []string {
+	return []string{filepath.Dir(siteToolScriptDir), siteToolScriptDir}
+}
+
+// siteToolCheckFolder is the R3a fix round's check (A-M3), made without
+// following a link (Lstat): the folder is a real folder, root's, and not
+// writable by its group or by others. Anything else is a step that is not
+// started, with its reason for the administrator; nothing in the folder is
+// read, written or removed. A folder that is not there passes when absentOK
+// (nothing of it is used; it is made and checked when a file is written).
+func siteToolCheckFolder(dir string, absentOK bool) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) && absentOK {
+		return nil
+	}
+	if err != nil {
+		return &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s could not be read: %v", dir, err)}
+	}
+	if !info.IsDir() {
+		return &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s is not a real folder (a link or a file is there); CelikPanel follows nothing in it", dir)}
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(stat.Uid) != siteToolFolderOwner {
+		return &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s does not belong to root; CelikPanel uses nothing in it until root owns it again", dir)}
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		return &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s can be written by accounts other than root (mode %04o); CelikPanel uses nothing in it until only root can write it", dir, info.Mode().Perm())}
+	}
+	return nil
+}
+
+// logSiteToolRefusal writes a not-started step's reason to the Agent's log
+// (the answer carries only the customer's words) and returns err.
+func logSiteToolRefusal(siteID int, err error) error {
+	var refused *siteToolError
+	if errors.As(err, &refused) && refused.Outcome == siteToolNotStarted {
+		log.Printf("site tool step of site %d was not started: %s", siteID, refused.Detail)
+	}
+	return err
+}
+
+// siteToolCheckFolders checks both folders before a step that may use a
+// file of theirs (the prepend file, a fixed script) runs.
+func siteToolCheckFolders() error {
+	for _, dir := range siteToolFolders() {
+		if err := siteToolCheckFolder(dir, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ensureSiteToolScript writes one such script (once) and returns its path.
+// R3a fix round (A-M3): each folder is checked by siteToolCheckFolder after
+// it is made and before anything in it is read or written; a script already
+// there is used only when it is a regular file of root's that only root can
+// write, else it is replaced (the folder is root's alone by then).
 func ensureSiteToolScript(extension, content string) (string, error) {
-	for _, dir := range []string{filepath.Dir(siteToolScriptDir), siteToolScriptDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+	for _, dir := range siteToolFolders() {
+		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s could not be made: %v", dir, err)}
+		}
+		if err := siteToolCheckFolder(dir, false); err != nil {
 			return "", err
 		}
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() {
-			return "", errors.New("the step scripts' folder is not a real folder")
-		}
-		if info.Mode().Perm() != 0o755 {
+		if info, err := os.Lstat(dir); err == nil && info.Mode().Perm() != 0o755 {
+			// Made under the Agent's UMask=0027 (0750): every site's account
+			// must read the scripts.
 			if err := os.Chmod(dir, 0o755); err != nil {
-				return "", err
+				return "", &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step files' folder %s could not be made readable: %v", dir, err)}
 			}
 		}
 	}
 	sum := sha256.Sum256([]byte(content))
 	target := filepath.Join(siteToolScriptDir, hex.EncodeToString(sum[:])+"."+extension)
-	if current, err := os.ReadFile(target); err == nil && string(current) == content {
-		return target, nil
+	if info, err := os.Lstat(target); err == nil {
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if info.Mode().IsRegular() && ok && int(stat.Uid) == siteToolFolderOwner && info.Mode().Perm()&0o022 == 0 {
+			if current, err := os.ReadFile(target); err == nil && string(current) == content {
+				return target, nil
+			}
+		}
+		if err := os.Remove(target); err != nil {
+			return "", &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step file %s could not be replaced: %v", target, err)}
+		}
 	}
 	if err := services.WriteFileDurably(target, []byte(content), 0o644); err != nil {
-		return "", err
+		return "", &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step file %s could not be written: %v", target, err)}
 	}
-	return target, os.Chmod(target, 0o644)
+	if err := os.Chmod(target, 0o644); err != nil {
+		return "", &siteToolError{Outcome: siteToolNotStarted, Detail: fmt.Sprintf("the step file %s could not be made readable: %v", target, err)}
+	}
+	return target, nil
 }
 
 // siteToolArgv turns a command whose text holds "$" into the same command

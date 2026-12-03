@@ -643,9 +643,16 @@ var catalogRunInToolStep = func(ctx context.Context, site catalogSite, dir strin
 	if dir != account.Home && !strings.HasPrefix(dir, account.Home+"/") {
 		return "", errors.New("the site user does not belong to this site")
 	}
+	// R3a fix round (A-M3): the folders of the step's files (the prepend
+	// file, the fixed scripts) are checked without following links before
+	// any of their files is written or used; a refusal is a step that was
+	// not started, with its reason in the Agent's log.
+	if err := siteToolCheckFolders(); err != nil {
+		return "", logSiteToolRefusal(site.siteID, err)
+	}
 	words, err := siteToolArgv(argv)
 	if err != nil {
-		return "", err
+		return "", logSiteToolRefusal(site.siteID, err)
 	}
 	if words[0], err = siteToolProgram(words[0], catalogSearchPath); err != nil {
 		return "", err
