@@ -153,7 +153,7 @@ func TestReachRulesetEmpty(t *testing.T) {
 		t.Fatalf("DNS sets without resolvers:\n%s", text)
 	}
 	// The unprivileged start not read: the kernel's default.
-	if !strings.Contains(text, "tcp sport 1024-65535 fib daddr type local") {
+	if !strings.Contains(text, "tcp sport 1024-65535 fib daddr type { local, anycast }") {
 		t.Fatalf("the default unprivileged start:\n%s", text)
 	}
 }
@@ -203,6 +203,10 @@ type reachPacket struct {
 	signIn int // connections this uid holds to the sign-in ports now
 }
 
+// reachAnycast is the subnet-router anycast address of the fixture
+// server's IPv6 prefix 2001:db8::/64 (fib daddr type anycast; review M-10).
+const reachAnycast = "2001:db8::"
+
 // reachLocal are this fixture server's own addresses (fib daddr type local).
 var reachLocal = []string{"127.0.0.0/8", "::1/128", "192.0.2.10/32", "192.0.2.11/32", "2001:db8::10/128"}
 
@@ -215,6 +219,8 @@ func reachAddrType(addr string) string {
 		}
 	}
 	switch {
+	case ip.Equal(net.ParseIP(reachAnycast)):
+		return "anycast"
 	case ip.IsMulticast():
 		return "multicast"
 	case addr == "255.255.255.255" || addr == "192.0.2.255":
@@ -331,7 +337,7 @@ func inAddrSet(elements []string, addr string) bool {
 	return false
 }
 
-var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib daddr type local counter name "synack_nosocket_dropped" drop$`)
+var reachGuardStartRule = regexp.MustCompile(`^tcp sport ([0-9]+)-65535 fib daddr type \{ local, anycast \} counter name "synack_nosocket_dropped" drop$`)
 
 // reachVerdict walks the rendered rules in order: "accept", "drop",
 // "reject" or "policy" (the chain's policy accept). A rule this walker does
@@ -379,7 +385,7 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 				match, verdict = sk && sets.sites[p.uid], "drop"
 			case reachGuardStartRule.MatchString(rule):
 				start, _ := strconv.Atoi(reachGuardStartRule.FindStringSubmatch(rule)[1])
-				match, verdict = isTCP && p.sport >= start && dtype == "local", "drop"
+				match, verdict = isTCP && p.sport >= start && (dtype == "local" || dtype == "anycast"), "drop"
 			default:
 				t.Fatalf("a guard rule the verdict walker does not know: %s", rule)
 			}
@@ -410,8 +416,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && sets.sites[p.uid] && !th, "reject"
 		case `fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject`:
 			match, verdict = (dtype == "broadcast" || dtype == "multicast") && sk && th && !sets.own[[2]int{p.uid, p.dport}] && !sets.ownerAllow[[2]int{p.uid, p.dport}] && !sets.ownerAny[p.dport], "reject"
-		case `fib daddr type != local accept`:
-			match, verdict = dtype != "local", "accept"
+		case `fib daddr type != { local, anycast } accept`:
+			match, verdict = dtype != "local" && dtype != "anycast", "accept"
 		case `ct state related accept`:
 			match, verdict = p.ct == "related", "accept"
 		case `ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept`:
@@ -551,6 +557,9 @@ func TestReachVerdicts(t *testing.T) {
 		{"site to Redis on another server", conn(reachSite, "tcp", far, 6379), "accept"},
 		{"site to port 25 on another server (this table)", conn(reachSite, "tcp", far, 25), "accept"},
 		{"site to UDP elsewhere", conn(reachSite, "udp", far, 123), "accept"},
+		// This server's IPv6 anycast address is this server (review M-10).
+		{"site to Redis at this server's anycast address", conn(reachSite, "tcp", reachAnycast, 6379), "reject"},
+		{"site to its own port at the anycast address", conn(reachSite, "udp", reachAnycast, 3001), "accept"},
 		// The cloud metadata address (review A-S5 d).
 		{"site to the metadata address", conn(reachSite, "tcp", "169.254.169.254", 80), "reject"},
 		{"site to the IPv6 metadata address", conn(reachSite, "tcp", "fd00:ec2::254", 80), "reject"},
@@ -640,6 +649,7 @@ func TestReachPortGuard(t *testing.T) {
 		{"a cookie from OpenDKIM's port over ::1", cookie(8891, "::1"), "drop"},
 		{"a cookie beside a loopback-only service, on 127.0.0.2", cookie(10040, "127.0.0.2"), "drop"},
 		{"a cookie to the server's own public address", cookie(3001, "192.0.2.10"), "drop"},
+		{"a cookie to the server's anycast address (review M-10)", cookie(21000, reachAnycast), "drop"},
 		{"a cookie from a port below the unprivileged start (nginx under a flood)", cookie(443, "127.0.0.1"), "policy"},
 		{"a cookie to an outside client (stays: TLS and the service's login protect there)", cookie(1923, "198.51.100.7"), "accept"},
 	}

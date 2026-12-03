@@ -110,7 +110,7 @@ table inet celikpanel_reach {
 		ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject
 		fib daddr type { broadcast, multicast } meta skuid @site_uids meta l4proto != { tcp, udp } reject
 		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
-		fib daddr type != local accept
+		fib daddr type != { local, anycast } accept
 		ct state related accept
 		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @own_ports accept
 		ct direction reply meta l4proto { tcp, udp } meta skuid . th sport @owner_listen accept
@@ -132,6 +132,6 @@ table inet celikpanel_reach {
 		meta skuid . tcp sport @owner_listen return
 		meta skuid @site_uids update @guard_seen { meta skuid . tcp sport }
 		meta skuid @site_uids counter name "port_guard_dropped" drop
-		tcp sport 1024-65535 fib daddr type local counter name "synack_nosocket_dropped" drop
+		tcp sport 1024-65535 fib daddr type { local, anycast } counter name "synack_nosocket_dropped" drop
 	}
 }

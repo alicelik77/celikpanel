@@ -385,8 +385,10 @@ func ReachOutputRules() []string {
 		// there are refused as before.
 		`fib daddr type { broadcast, multicast } meta skuid @` + ReachSiteSet + ` meta l4proto != { tcp, udp } reject`,
 		`fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @` + ReachOwnSet + ` meta skuid . th dport != @` + ReachOwnerAllowSet + ` th dport != @` + ReachOwnerAnySet + ` reject`,
-		// Other servers: untouched.
-		`fib daddr type != local accept`,
+		// Other servers: untouched. An IPv6 anycast address of this server
+		// (the subnet-router anycast of a prefix it holds) is this server
+		// too (second boundary review, M-10).
+		`fib daddr type != { local, anycast } accept`,
 		// A flow's past is no reason (second boundary review, S-3): only
 		// error messages pass for it. A flow opened while the table was gone
 		// (a flush, a reload of the server's firewall) is judged like a new
@@ -437,7 +439,7 @@ func ReachGuardRules(unprivilegedStart int) []string {
 		// What is left has no socket (a SYN cookie): towards this server's
 		// own addresses, from a port an unprivileged account can bind, it
 		// is dropped (a local client retries; review A-B1).
-		`tcp sport ` + strconv.Itoa(unprivilegedStart) + `-65535 fib daddr type local counter name "` + ReachNoSocketCounter + `" drop`,
+		`tcp sport ` + strconv.Itoa(unprivilegedStart) + `-65535 fib daddr type { local, anycast } counter name "` + ReachNoSocketCounter + `" drop`,
 	}
 }
 
