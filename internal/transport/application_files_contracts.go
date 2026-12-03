@@ -66,6 +66,11 @@ type NodeSandboxResult struct {
 	// not_running / not_listening (the application did not answer).
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Port and Holder (R4a fourth fix round, N-M7): a start refused with
+	// reason reach_entry because another account holds its port - the port
+	// and that account's kind (ReachHolder*); empty otherwise.
+	Port   int    `json:"port,omitempty"`
+	Holder string `json:"holder,omitempty"`
 	// Proof is the sandbox proof of the running unit (nil: not run, the
 	// application was not running).
 	Proof *SandboxProof `json:"proof,omitempty"`

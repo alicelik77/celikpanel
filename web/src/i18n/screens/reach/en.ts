@@ -52,6 +52,9 @@ export const enReachScreens = {
     'reach.tasksMail': 'A site’s tasks and programs can hold at most four mail connections to this server at a time.',
     'svcapps.reason.reach_entry': 'CelikPanel could not let this app answer on its own port on this server, so it was not started and nothing else was changed. The server’s administrator sees why in Monitoring; once it is corrected there, try again.',
     'nodesandbox.why.reach_entry': 'it could not be given its port on this server',
+    // A Node.js site's Start refused (fourth fix round, N-M7): the Agent's reason as a code.
+    'err.APP_REACH_ENTRY': 'CelikPanel could not give this program its port on this server, so it was not started and nothing else was changed. The server’s administrator sees why in Monitoring; once it is corrected there, try again.',
+    'err.APP_REACH_ENTRY.held': 'Port {port} is in use by another program on this server, so it was not given to this program and nothing was changed. Choose another port in the site’s hosting settings (left empty, the panel picks a free one), or ask the server’s administrator to free that one; then try again.',
 } as const;
 
 export type ReachScreenKey = keyof typeof enReachScreens;

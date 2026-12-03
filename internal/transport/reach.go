@@ -86,6 +86,16 @@ const (
 	ReachOffMasked = "masked"
 )
 
+// The kind of account that holds a port a start asked for
+// (NodeSandboxResult.Holder; fourth fix round, N-M7): never another
+// customer's name.
+const (
+	ReachHolderRoot    = "root"
+	ReachHolderService = "service"
+	ReachHolderSite    = "site"
+	ReachHolderAccount = "account"
+)
+
 // ReachRefusedStart is the last program start the Agent refused because the
 // program's entry could not be written (review L-S7).
 type ReachRefusedStart struct {

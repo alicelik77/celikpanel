@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +19,47 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
+
+// TestAppReachRefusalIsACode (R4a fourth fix round, N-M7): a Node.js site's
+// Start the Agent refused for its port answers 409 with a code the panel's
+// texts translate - "held" with the port when another account holds it,
+// never that account's kind or name - and the Agent's English sentence only
+// as the message an earlier screen shows. The handler sends it for every
+// reach_entry answer.
+func TestAppReachRefusalIsACode(t *testing.T) {
+	for _, c := range []struct {
+		sandbox      transport.NodeSandboxResult
+		reason, port string
+	}{
+		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "fixed sentence"}, "", ""},
+		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "port 3010 is in use", Port: 3010, Holder: transport.ReachHolderSite}, "held", "3010"},
+		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "port 3010 is in use", Port: 3010, Holder: transport.ReachHolderRoot}, "held", "3010"},
+		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "x", Port: 3010, Holder: "someone"}, "", ""},
+	} {
+		sandbox := c.sandbox
+		rec := httptest.NewRecorder()
+		writeAppReachRefusal(rec, transport.AppApplyResponse{Error: sandbox.Detail, Sandbox: &sandbox})
+		var body apiErrorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusConflict || body.Code != "APP_REACH_ENTRY" || body.Reason != c.reason || body.Vars["port"] != c.port || body.Error != sandbox.Detail {
+			t.Fatalf("%+v: %d %+v", c.sandbox, rec.Code, body)
+		}
+		for _, no := range []string{transport.ReachHolderSite, transport.ReachHolderRoot, "someone"} {
+			if body.Reason == no || body.Vars["holder"] != "" {
+				t.Fatalf("the answer names the holder: %+v", body)
+			}
+		}
+	}
+	source, err := os.ReadFile("hosting_handlers.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(source), "if resp.Sandbox != nil && resp.Sandbox.Reason == \"reach_entry\" {\n\t\t\twriteAppReachRefusal(w, resp)\n\t\t\treturn\n\t\t}\n\t\tif resp.Error != \"\" {") {
+		t.Fatal("the Start handler does not answer a refused port with its code before the Agent's words")
+	}
+}
 
 func resetPanelReach(t *testing.T) {
 	t.Helper()

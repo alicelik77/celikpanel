@@ -1289,14 +1289,26 @@ func (e errReachEntryRefused) Unwrap() error { return e.detail }
 
 const reachEntryRefusedSentence = "CelikPanel could not give this program its port on this server, so it was not started; the server's administrator has been shown why in Monitoring"
 
-// errReachPortHeld: another account's program listens on the port.
+// errReachPortHeld: another account's program listens on the port, or
+// another site's account holds it in the record (fourth fix round, N-M11).
+// holder is the holder's KIND as a code (transport.ReachHolder*), never
+// another customer's name.
 type errReachPortHeld struct {
 	port   int
 	holder string
 }
 
 func (e errReachPortHeld) Error() string {
-	return fmt.Sprintf("port %d is in use by %s on this server, so it was not given to this program; the site's owner chooses another port, or the administrator frees that one", e.port, e.holder)
+	return fmt.Sprintf("port %d is in use by %s on this server, so it was not given to this program; the site's owner chooses another port, or the administrator frees that one", e.port, reachHolderWords[e.holder])
+}
+
+// reachHolderWords are the journal's (and an earlier panel's) words for a
+// holder kind.
+var reachHolderWords = map[string]string{
+	transport.ReachHolderRoot:    "the system administrator's account (root)",
+	transport.ReachHolderService: "a system service",
+	transport.ReachHolderSite:    "another website's program",
+	transport.ReachHolderAccount: "another account's program",
 }
 
 // reachHolderKind names the KIND of account that holds a port, never
@@ -1304,16 +1316,29 @@ func (e errReachPortHeld) Error() string {
 func reachHolderKind(uid int, model reachModel) string {
 	switch {
 	case uid == 0:
-		return "the system administrator's account (root)"
+		return transport.ReachHolderRoot
 	case uid < sitesandbox.ReachMinUID:
-		return "a system service"
+		return transport.ReachHolderService
 	}
 	for _, s := range model.Sites {
 		if s.UID == uid {
-			return "another website's program"
+			return transport.ReachHolderSite
 		}
 	}
-	return "another account's program"
+	return transport.ReachHolderAccount
+}
+
+// reachRefusalResult is what a refused Node.js start answers the Panel
+// (fourth fix round, N-M7): the reason code, the held port and its holder's
+// kind as codes the panel's texts translate; Detail keeps the English words
+// for an earlier panel and the journal.
+func reachRefusalResult(err error) *transport.NodeSandboxResult {
+	result := &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
+	var held errReachPortHeld
+	if errors.As(err, &held) {
+		result.Port, result.Holder = held.port, held.holder
+	}
+	return result
 }
 
 // reachTakeFromOthers takes ports out of every other account's entries in
@@ -1924,7 +1949,7 @@ func reachOnePortOneAccount(model *reachModel, previous reachModel) {
 		}
 		// N-M3: every site that loses a port gets its own note.
 		model.setRefused(transport.ReachRefusedStart{Account: s.Account, UID: s.UID, Ports: lost, Cause: transport.ReachCausePortHeld, Records: true,
-			Detail: errReachPortHeld{port: lost[0], holder: "another website's program"}.Error(), At: reachClock().UTC().Format(time.RFC3339)})
+			Detail: errReachPortHeld{port: lost[0], holder: transport.ReachHolderSite}.Error(), At: reachClock().UTC().Format(time.RFC3339)})
 	}
 }
 

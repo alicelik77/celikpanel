@@ -172,6 +172,30 @@ func writeAppPortRefusal(w http.ResponseWriter) {
 	})
 }
 
+// errCodeAppReachEntry: a Node.js site's program was not started because
+// CelikPanel could not give it its port on this server (R4a fourth fix
+// round, N-M7). When another account holds the port (the Agent names its
+// kind, transport.ReachHolder*), the reason is "held" with the port; the
+// words are the panel's texts (err.APP_REACH_ENTRY, err.APP_REACH_ENTRY.held),
+// EN and TR: who acts and what to do, never who holds it.
+const errCodeAppReachEntry = "APP_REACH_ENTRY"
+
+// writeAppReachRefusal answers 409 APP_REACH_ENTRY. The Agent's English
+// sentence stays the message an earlier screen shows.
+func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse) {
+	body := apiErrorBody{Error: firstNonEmpty(resp.Error, resp.Sandbox.Detail), Code: errCodeAppReachEntry}
+	switch resp.Sandbox.Holder {
+	case transport.ReachHolderRoot, transport.ReachHolderService, transport.ReachHolderSite, transport.ReachHolderAccount:
+		if resp.Sandbox.Port > 0 {
+			body.Reason = "held"
+			body.Vars = map[string]string{"port": strconv.Itoa(resp.Sandbox.Port)}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
 // handleDomainApp serves the supervised-app surface of a domain:
 //
 //	GET  /domains/{id}/app/status
@@ -235,6 +259,10 @@ func (p *Panel) handleDomainApp(w http.ResponseWriter, r *http.Request, domainID
 		}
 		if err := p.callAgent("Agent.ControlAppUnit", control, &resp); err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if resp.Sandbox != nil && resp.Sandbox.Reason == "reach_entry" {
+			writeAppReachRefusal(w, resp)
 			return
 		}
 		if resp.Error != "" {

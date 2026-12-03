@@ -995,6 +995,7 @@ func TestReachFreedPortGivenToAnotherSite(t *testing.T) {
 func TestReachPortHeldByAnotherAccount(t *testing.T) {
 	h := newReachHost(t)
 	syncReach(reachRecords())
+	codes := map[int]string{0: transport.ReachHolderRoot, 115: transport.ReachHolderService, 1013: transport.ReachHolderSite, 1500: transport.ReachHolderAccount}
 	for uid, kind := range map[int]string{0: "root", 115: "a system service", 1013: "another website's program", 1500: "another account's program"} {
 		h.listeners = map[[2]int]bool{{uid, 3010}: true}
 		err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3010)
@@ -1002,6 +1003,14 @@ func TestReachPortHeldByAnotherAccount(t *testing.T) {
 		if !errors.As(err, &held) || !strings.Contains(err.Error(), kind) || strings.Contains(err.Error(), "app_test") {
 			t.Fatalf("uid %d: %v", uid, err)
 		}
+		// Fourth fix round (N-M7): what a refused Node.js start answers the
+		// Panel carries the port and the holder's kind as codes.
+		if r := reachRefusalResult(err); r.Reason != "reach_entry" || r.Port != 3010 || r.Holder != codes[uid] || r.Detail != err.Error() {
+			t.Fatalf("uid %d: the answer %+v", uid, r)
+		}
+	}
+	if r := reachRefusalResult(errReachEntryRefused{detail: errors.New("nft: busy")}); r.Reason != "reach_entry" || r.Port != 0 || r.Holder != "" || r.Detail != reachEntryRefusedSentence {
+		t.Fatalf("the fixed refusal: %+v", r)
 	}
 	if m, _ := loadReachModel(); m.latestRefused() == nil || m.latestRefused().Cause != transport.ReachCausePortHeld {
 		t.Fatalf("%+v", m.Refused)

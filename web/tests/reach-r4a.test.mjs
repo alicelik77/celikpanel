@@ -179,7 +179,7 @@ test('the customer reads only the port-25 block, in plain words (review L-B2 (c)
   const admin = card.slice(card.indexOf('function AdminPart'), card.indexOf('export async function moveSiteIntoLimits'));
   assert.doesNotMatch(admin, /reach_mail|ReachMailBlock/, 'never only in the administrator’s part');
   // Everything a customer may read: no path, no table, no command, no other port.
-  for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry']) {
+  for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry', 'err.APP_REACH_ENTRY', 'err.APP_REACH_ENTRY.held']) {
     for (const words of [en, tr]) {
       const text = words[key];
       if (text === undefined) continue;
@@ -188,4 +188,15 @@ test('the customer reads only the port-25 block, in plain words (review L-B2 (c)
   }
   assert.match(read('../../cmd/panel/site_limits_view.go'), /view\.ReachMail = siteReachMailRefused\(site\.Domain\)/);
   assert.match(read('../src/lib/siteLimits.ts'), /reach_mail: body\.reach_mail === true/);
+});
+
+test('a Node.js site’s refused Start is translated, held port named, holder never (fourth fix round, N-M7)', () => {
+  for (const words of [en, tr]) {
+    assert.deepEqual(placeholders(words['err.APP_REACH_ENTRY']), []);
+    assert.deepEqual(placeholders(words['err.APP_REACH_ENTRY.held']), ['port']);
+  }
+  // The panel answers the code the screen's coded-refusal reader turns into these words.
+  assert.match(read('../../cmd/panel/hosting_handlers.go'), /const errCodeAppReachEntry = "APP_REACH_ENTRY"/);
+  assert.match(read('../../cmd/panel/hosting_handlers.go'), /body\.Reason = "held"/);
+  assert.match(read('../src/components/HostingTypePanel.tsx'), /app\/\$\{action\}`, \{ method: 'POST' \}\);\n\s+if \(!res\) return;\n\s+if \(!res\.ok\) showToast\('error', apiErrorText\(await readApiError\(res\), t\)\);/);
 });

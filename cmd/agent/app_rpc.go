@@ -337,7 +337,7 @@ func (a *Agent) ApplyAppUnit(req *AppApplyRequest, resp *AppApplyResponse) error
 		// The words may reach a customer (review L-M9): the fixed sentence,
 		// or the held port's words; the reason code is in Sandbox.
 		resp.Error = err.Error()
-		resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
+		resp.Sandbox = reachRefusalResult(err)
 		return nil
 	}
 	wasServing := false
@@ -561,7 +561,7 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 		}
 		if err := reachEnsureRunAs(runAs, port); err != nil {
 			resp.Error = err.Error()
-			resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
+			resp.Sandbox = reachRefusalResult(err)
 			return nil
 		}
 	}

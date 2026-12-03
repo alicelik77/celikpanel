@@ -70,8 +70,12 @@ func TestReachEveryProgramStartWritesItsEntry(t *testing.T) {
 	// Decision D-1 (fix round): a program started through a control path
 	// gets its entry first too - a unit written to stay stopped may lack it
 	// (review L-S5). Each control function writes the entry before its
-	// systemctl steps, and refuses the start with reach_entry.
-	bodies := reachFuncBodies(t, "app_rpc.go", "service_apps.go", "runtime_apps.go")
+	// systemctl steps, and refuses the start with reach_entry (a Node.js
+	// site's through reachRefusalResult since the fourth fix round, N-M7).
+	bodies := reachFuncBodies(t, "app_rpc.go", "service_apps.go", "runtime_apps.go", "site_reach.go")
+	if !strings.Contains(bodies["reachRefusalResult"], `Reason: "reach_entry"`) {
+		t.Fatal("reachRefusalResult does not answer reach_entry")
+	}
 	for name, steps := range map[string]string{
 		"ControlAppUnit":      `exec.Command("systemctl"`,
 		"ServiceAppControlV1": "for _, step := range steps",
@@ -87,7 +91,7 @@ func TestReachEveryProgramStartWritesItsEntry(t *testing.T) {
 		if body == "" || run < 0 {
 			t.Fatalf("%s or its systemctl steps were not found", name)
 		}
-		if at < 0 || at > run || !strings.Contains(body, `"reach_entry"`) {
+		if at < 0 || at > run || !(strings.Contains(body, `"reach_entry"`) || strings.Contains(body, "reachRefusalResult(err)")) {
 			t.Errorf("%s starts a program without writing its reach entry first (decision D-1)", name)
 		}
 	}
