@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -199,6 +200,58 @@ func (p *Panel) localPGRecordedUsers(ctx context.Context) (map[string][]int, err
 	return users, rows.Err()
 }
 
+// localPGRecordedUserHolder says, for the administrator's refusal, where a
+// recorded PostgreSQL user of this machine named user is ("PostgreSQL, port
+// N") and the domain it belongs to (the domain of a database it may use; ""
+// for a user of no domain's database).
+func (p *Panel) localPGRecordedUserHolder(ctx context.Context, user string) (where, domain string, err error) {
+	rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT u.id, COALESCE(ds.host, ''), COALESCE(ds.port, 0)
+		FROM database_users u
+		JOIN database_servers ds ON ds.id = u.server_id
+		JOIN database_server_types t ON t.id = ds.type_id
+		WHERE t.name = 'postgresql' AND u.username = ? ORDER BY u.id`, user)
+	if err != nil {
+		return "", "", err
+	}
+	var ids []int
+	for rows.Next() {
+		var id, port int
+		var host string
+		if err := rows.Scan(&id, &host, &port); err != nil {
+			rows.Close()
+			return "", "", err
+		}
+		if databaseEngineIsOnThisMachine(host) {
+			ids = append(ids, id)
+			if where == "" {
+				where = "PostgreSQL"
+				if port > 0 {
+					where += ", port " + strconv.Itoa(port)
+				}
+			}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", "", err
+	}
+	for _, id := range ids {
+		err := p.db.GetDB().QueryRowContext(ctx, `
+			SELECT d.name FROM database_user_grants g
+			JOIN databases_v2 db ON db.id = g.database_id
+			JOIN domains d ON d.id = db.domain_id
+			WHERE g.user_id = ? ORDER BY db.id LIMIT 1`, id).Scan(&domain)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", "", err
+		}
+	}
+	return where, domain, nil
+}
+
 // siteAccountDatabaseRoleClaim refuses a new site whose account would be a
 // PostgreSQL user's name on this server, or whose name cannot be checked.
 func (p *Panel) siteAccountDatabaseRoleClaim(ctx context.Context, name, account string) (*hostnameClaimRefusal, error) {
@@ -207,7 +260,11 @@ func (p *Panel) siteAccountDatabaseRoleClaim(ctx context.Context, name, account 
 		return nil, err
 	}
 	if len(recorded[account]) > 0 {
-		return &hostnameClaimRefusal{Reason: hostnameClaimDatabaseRole, Name: name, Other: account, Holder: "this server's PostgreSQL (in CelikPanel's records)"}, nil
+		where, domain, err := p.localPGRecordedUserHolder(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		return &hostnameClaimRefusal{Reason: hostnameClaimDatabaseRole, Name: name, Other: account, Holder: where, OwnerDomain: domain}, nil
 	}
 	read, err := claimDatabaseRoles(p, ctx, []string{account})
 	unread := func(why string) *hostnameClaimRefusal {

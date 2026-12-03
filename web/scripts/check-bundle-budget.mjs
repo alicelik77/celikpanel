@@ -468,6 +468,11 @@ const screenPartBudgets = {
   // (pnow.postgresql_role_account). A new part, as nameRule and problemsNow
   // have no room; set with at least 25% headroom from its Turkish file.
   pgPeerNames: kib(4.5, 2),
+  // R4a fix round (3 Dec 2026): that pair's Problems now line in its three
+  // kinds (pnow.postgresql_role_account.*), moved out of pgPeerNames so that
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  pgPeerProblems: kib(4.5, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

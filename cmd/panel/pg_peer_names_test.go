@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,8 +87,31 @@ func TestPGPeerNamesSiteWhoseAccountIsARecordedDatabaseUserIsRefused(t *testing.
 	w = nameRuleCreate(t, p, nameRuleAdmin, 1, domain)
 	answer = decodeClaimAnswer(t, w.Body.String())
 	if w.Code != http.StatusConflict || answer.Reason != hostnameClaimDatabaseRole || answer.Vars["account"] != "shop_com_main_user" ||
-		!strings.Contains(answer.Vars["where"], "CelikPanel's records") || !strings.Contains(answer.Error, "without a password") {
+		answer.Vars["where"] != "PostgreSQL, port 5432" || !strings.Contains(answer.Error, "without a password") ||
+		!strings.HasSuffix(answer.Error, "Nothing was changed. Choose another name for the site.") || strings.Contains(strings.ToLower(answer.Error), "remove") {
 		t.Fatalf("the administrator's answer: %d %+v", w.Code, answer)
+	}
+	// Review S2: when the recorded user belongs to a domain (a database of
+	// that domain), the administrator reads which; still one action.
+	db := p.db.GetDB()
+	for _, stmt := range []string{
+		`INSERT INTO domains(id,subscription_id,name) VALUES (60,2,'shop.com')`,
+		`INSERT INTO databases_v2(id,server_id,subscription_id,domain_id,name) VALUES (61,` + strconv.Itoa(server) + `,2,60,'shop_com_main')`,
+		`INSERT INTO database_user_grants(database_id,user_id) SELECT 61, id FROM database_users WHERE username = 'shop_com_main_user'`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	w = nameRuleCreate(t, p, nameRuleAdmin, 1, domain)
+	answer = decodeClaimAnswer(t, w.Body.String())
+	if w.Code != http.StatusConflict || answer.Reason != hostnameClaimDatabaseRole+"_domain" || answer.Vars["owner"] != "shop.com" ||
+		!strings.Contains(answer.Error, "belongs to the domain shop.com") || strings.Contains(strings.ToLower(answer.Error), "remove") {
+		t.Fatalf("the administrator's answer with the domain: %d %+v", w.Code, answer)
+	}
+	w = nameRuleCreate(t, p, nameRuleBob, 3, domain)
+	if answer := decodeClaimAnswer(t, w.Body.String()); answer.Reason != "" || len(answer.Vars) != 1 || strings.Contains(w.Body.String(), "shop.com") {
+		t.Fatalf("the customer's answer names the domain: %s", w.Body.String())
 	}
 	if names := agent.createdNames(); len(names) != 0 {
 		t.Fatalf("sites made on the server: %v", names)
@@ -227,6 +251,58 @@ func TestPGPeerNamesAgentRefusalIsTheNameRulesAnswer(t *testing.T) {
 		_, message, vars := hostnameClaimMessage(&hostnameClaimRefusal{Reason: hostnameClaimDatabaseRole, Name: "x.test", Other: "x_test", Holder: "PostgreSQL 16/main"}, admin)
 		if admin != strings.Contains(message, "PostgreSQL 16/main") || admin != (vars["where"] != "") {
 			t.Fatalf("admin=%v: %q %v", admin, message, vars)
+		}
+	}
+}
+
+// Review S2: no customer reads a path, a command, an account or a cluster
+// name that is not theirs - in every refusal of this slice a customer can
+// receive - and the lines and alerts that name them are the
+// administrator's alone (admin-only API paths; alert mail goes to
+// administrators only).
+func TestPGPeerNamesCustomerReadsNothingThatIsNotTheirs(t *testing.T) {
+	foreign := []string{"victim_user", "victim.example", "PostgreSQL", "16/main", "/var/lib", "global/1260", "pg_lsclusters", "psql", "celikpanel_admin", "port 5432"}
+	holder := "PostgreSQL 16/main: it does not run and its role file could not be read (open /var/lib/postgresql/16/main/global/1260: permission denied); pg_lsclusters"
+	for _, reason := range []string{hostnameClaimDatabaseRole, hostnameClaimDatabaseRolesUnread, hostnameClaimDatabaseNameBusy, hostnameClaimAccountTaken} {
+		refusal := &hostnameClaimRefusal{Reason: reason, Name: "mine.test", Other: "victim_user", Holder: holder, OwnerDomain: "victim.example"}
+		_, message, vars := hostnameClaimMessage(refusal, false)
+		for key, value := range vars {
+			if key != "name" || value != "mine.test" {
+				t.Fatalf("%s: the customer's answer carries %s=%q", reason, key, value)
+			}
+		}
+		for _, word := range foreign {
+			if strings.Contains(message, word) {
+				t.Fatalf("%s: the customer reads %q: %s", reason, word, message)
+			}
+		}
+		// The administrator does read why (the same refusal).
+		if _, adminMessage, _ := hostnameClaimMessage(refusal, true); !strings.Contains(adminMessage, "victim_user") {
+			t.Fatalf("%s: the administrator's answer does not say why: %s", reason, adminMessage)
+		}
+	}
+	customer := httptest.NewRequest(http.MethodPost, "/", nil)
+	customer = customer.WithContext(context.WithValue(customer.Context(), callerKey, nameRuleBob))
+	for name, write := range map[string]func(http.ResponseWriter, *http.Request, string){
+		"reserved": writeDatabaseUserNameReserved, "busy": writeDatabaseUserNameBusy,
+	} {
+		w := httptest.NewRecorder()
+		write(w, customer, "s3_mine")
+		answer := decodeClaimAnswer(t, w.Body.String())
+		if answer.Reason != "" || len(answer.Vars) != 1 || answer.Vars["name"] != "s3_mine" {
+			t.Fatalf("%s: %s", name, w.Body.String())
+		}
+		for _, word := range append(foreign, "site", "system account") {
+			if strings.Contains(w.Body.String(), word) {
+				t.Fatalf("%s: the customer reads %q: %s", name, word, w.Body.String())
+			}
+		}
+	}
+	// Problems now and its alerts are the administrator's; alert mail goes
+	// to administrators only.
+	for _, path := range []string{"/api/v1/metrics/problems", "/api/v1/metrics/alerts"} {
+		if !isAdminOnlyPath(path) {
+			t.Fatalf("%s is not the administrator's alone", path)
 		}
 	}
 }

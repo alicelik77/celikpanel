@@ -1,0 +1,15 @@
+// The Turkish half of the screen catalogue part "pgPeerProblems"; ./en.ts defines its keys.
+// "pgPeerProblems" ekran parçasının Türkçe yarısı; anahtarlarını ./en.ts tanımlar.
+import type { PgPeerProblemsScreenKey } from './en';
+
+export const trPgPeerProblemsScreens: Record<PgPeerProblemsScreenKey, string> = {
+    'pnow.source.database_roles': 'PostgreSQL kullanıcıları ve site hesapları',
+    'pnow.postgresql_role_account.title': '{domain} sitesi başka bir müşterinin PostgreSQL kullanıcısı olarak girebilir',
+    'pnow.postgresql_role_account.body': '{domain} {other} sistem hesabıyla çalışıyor ve {other} aynı zamanda başka bir aboneliğin PostgreSQL kullanıcısının adı. PostgreSQL bir sistem hesabının yerel soket üzerinden aynı adlı kullanıcı olarak parolasız girmesine izin verir; sitenin programları o kullanıcının veritabanlarını okuyup değiştirebilir. Hiçbir şey değiştirilmedi. İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir; genellikle sonra oluşturulan kalkar. Siteyi taşımak için: sitenin yedeğini alın, siteyi kaldırın ve başka bir adla yeniden ekleyin. Veritabanı kullanıcısını taşımak için: onu tutan alan adının Veritabanları sayfasında o veritabanına başka bir kullanıcı ekleyin, uygulamayı yeni kullanıcıya geçirin, sonra eski kullanıcıyı kaldırın; bir uygulamanın hâlâ girdiği veritabanı kullanıcısını asla kaldırmayın. Bu satır, ikisinden biri kalktıktan sonraki ilk saatlik denetimde kalkar.',
+    'pnow.postgresql_role_account.action': 'Veritabanlarını aç',
+    'pnow.postgresql_role_account.title_engine': '{domain} sitesi CelikPanel’in kendi PostgreSQL hesabı olarak girebilir',
+    'pnow.postgresql_role_account.body_engine': '{domain} {other} sistem hesabıyla çalışıyor; bu, CelikPanel’in kendi PostgreSQL hesabı. PostgreSQL bir sistem hesabının yerel soket üzerinden aynı adlı kullanıcı olarak parolasız girmesine izin verir ve bu hesap veritabanı kullanıcıları oluşturup değiştirebilir. Hiçbir şey değiştirilmedi. Bunu sunucunun yöneticisi yapar ve kalkması gereken sitedir: sitenin yedeğini alın, siteyi kaldırın ve başka bir adla yeniden ekleyin. Bu satır, site kalktıktan sonraki ilk saatlik denetimde kalkar.',
+    'pnow.postgresql_role_account.title_unrecorded': '{domain} sitesi CelikPanel ile oluşturulmamış bir PostgreSQL kullanıcısı olarak girebilir',
+    'pnow.postgresql_role_account.body_unrecorded': '{domain} {other} sistem hesabıyla çalışıyor ve bu sunucunun PostgreSQL’inde bu adda, CelikPanel ile oluşturulmamış bir kullanıcı var (sunucuda elle oluşturulmuş ya da daha önceki bir kaldırmadan kalmış). PostgreSQL sitenin programlarının yerel soket üzerinden bu kullanıcı olarak parolasız girmesine izin verir. Hiçbir şey değiştirilmedi. Bunu sunucunun yöneticisi yapar: sitenin yedeğini alın, siteyi kaldırın ve başka bir adla yeniden ekleyin; ya da o PostgreSQL kullanıcısı gerekmiyorsa sunucunun sahibi onu sunucuda kaldırır. Sahibi onu bu site için bilerek oluşturduysa kalabilir. Bu satır, ikisinden biri kalktıktan sonraki ilk saatlik denetimde kalkar.',
+    'pnow.postgresql_role_account.action_site': 'Siteyi aç',
+};

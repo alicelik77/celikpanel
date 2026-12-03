@@ -112,6 +112,7 @@ import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
 import type { DbtoolsServerScreenKey } from './screens/dbtoolsServer/en';
 import type { PgPeerNamesScreenKey } from './screens/pgPeerNames/en';
+import type { PgPeerProblemsScreenKey } from './screens/pgPeerProblems/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -651,5 +652,6 @@ export type ScreenKey =
     | UpdateRefusalsScreenKey
     | SitePHPOwnScreenKey
     | DbtoolsServerScreenKey
-    | PgPeerNamesScreenKey;
+    | PgPeerNamesScreenKey
+    | PgPeerProblemsScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

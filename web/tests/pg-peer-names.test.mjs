@@ -2,13 +2,19 @@
 // name. The refusals' words (a customer reads nothing of other accounts; the
 // administrator reads why), the words of a check that could not be made (with
 // a way to try again) and the Problems now line of a pair made before the
-// check, in both languages, in their own catalogue part.
+// check, in both languages, in their own catalogue parts (the refusals in
+// pgPeerNames, the Problems now line in pgPeerProblems since the fix round).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { enPgPeerNamesScreens as en } from '../src/i18n/screens/pgPeerNames/en.ts';
-import { trPgPeerNamesScreens as tr } from '../src/i18n/screens/pgPeerNames/tr.ts';
+import { enPgPeerNamesScreens } from '../src/i18n/screens/pgPeerNames/en.ts';
+import { trPgPeerNamesScreens } from '../src/i18n/screens/pgPeerNames/tr.ts';
+import { enPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/en.ts';
+import { trPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/tr.ts';
 import { screenParts } from './locale-catalogue.mjs';
+
+const en = { ...enPgPeerNamesScreens, ...enPgPeerProblemsScreens };
+const tr = { ...trPgPeerNamesScreens, ...trPgPeerProblemsScreens };
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -36,7 +42,6 @@ test('the customer’s words name no other account, user or cluster', () => {
   }
   assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /Try again/);
   assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /yeniden deneyin/);
-  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread_admin'], /\{why\}.*Components/);
 });
 
 test('the administrator reads why: the account, where the user is and the password-free sign-in', () => {
@@ -58,16 +63,54 @@ test('the Problems now line is shown, with its source, and says what, why, who a
     assert.match(words['pnow.postgresql_role_account.body'], /\{other\}/);
     assert.ok(words['pnow.source.database_roles']);
   }
-  assert.match(en['pnow.postgresql_role_account.body'], /without a password.*Nothing was changed.*Remove that database user.*next hourly check/);
+  // Review S2: who acts, the order of the ways out, never a working user removed first, how it resumes.
+  assert.match(en['pnow.postgresql_role_account.body'],
+    /without a password.*Nothing was changed.*administrator decides which of the two leaves.*made later.*backup.*another name.*add another user to that database.*switch the application.*then remove the old user.*never remove a database user an application still signs in with.*next hourly check after either is gone/);
+  assert.match(tr['pnow.postgresql_role_account.body'],
+    /parolasız.*Hiçbir şey değiştirilmedi.*yöneticisi karar verir.*sonra oluşturulan.*yedeğini.*başka bir adla.*başka bir kullanıcı ekleyin.*yeni kullanıcıya geçirin.*sonra eski kullanıcıyı kaldırın.*asla kaldırmayın.*saatlik denetimde/);
+});
+
+test('a refused site is told one action - another name - and never to remove a database user (review S2)', () => {
+  for (const words of [en, tr]) {
+    for (const key of ['err.HOSTNAME_NOT_AVAILABLE.database_role', 'err.HOSTNAME_NOT_AVAILABLE.database_role_domain']) {
+      assert.doesNotMatch(words[key], /remove|kaldır|moving its data|taşı/i, key);
+    }
+  }
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_role'], /Nothing was changed\. Choose another name for the site\.$/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_role'], /Hiçbir şey değiştirilmedi\. Site için başka bir ad seçin\.$/);
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_role_domain'], /\{where\}.*belongs to the domain \{owner\}/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_role_domain'], /\{where\}.*\{owner\} alan adına ait/);
+  // Review M9: roles that could not be read name both ways out, and the cluster and reason stay.
+  assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread_admin'], /\(\{why\}\).*passing fault, try again.*administrator acts: start that PostgreSQL \(Components\), or.*no longer used.*Archive and remove under PostgreSQL clusters.*add the site again/);
+  assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread_admin'], /\(\{why\}\).*yeniden deneyin.*yöneticisi yapar: o PostgreSQL’i başlatın \(Bileşenler\).*artık kullanılmayan.*Arşivle ve kaldır.*yeniden ekleyin/);
 });
 
 test('each kind of the line has its own title, body and link words (review S1)', () => {
   const source = read('../src/components/ProblemsNow.tsx');
   // The body, title and link switch on the line's reason; an alert (no reason)
-  // of CelikPanel's own account is known by its name.
-  assert.match(source, /function pgRoleKind[\s\S]*?'engine'[\s\S]*?'unrecorded'[\s\S]*?celikpanel_admin|PG_ENGINE_ACCOUNT/);
-  assert.match(source, /body_\$\{pgRole\}/);
-  assert.match(source, /title_\$\{pgRole\}/);
+  // of CelikPanel's own account is known by its name. Evaluated as the screen
+  // and the alerts list use them (each function stands alone, as other tests
+  // evaluate them).
+  const keyFunction = (name) => {
+    const found = source.match(new RegExp(`export function ${name}\\(problem[^)]*\\): TranslationKey \\{([\\s\\S]*?)\\n\\}`));
+    assert.ok(found, name);
+    const body = found[1].replace(/ as TranslationKey/g, '').replace(/unappliedKey\(problem, '(\w+)'\)/g, "'unapplied.$1'");
+    return new Function('problem', body);
+  };
+  const body = keyFunction('problemBodyKey'), title = keyFunction('problemTitleKey'), action = keyFunction('problemActionKey');
+  for (const reason of ['engine', 'unrecorded']) {
+    const line = { kind: 'postgresql_role_account', reason, name: 'x', subject: 'site.test' };
+    assert.equal(body(line), `pnow.postgresql_role_account.body_${reason}`);
+    assert.equal(title(line), `pnow.postgresql_role_account.title_${reason}`);
+    assert.equal(action(line), 'pnow.postgresql_role_account.action_site');
+  }
+  const other = { kind: 'postgresql_role_account', reason: 'other_customer', name: 'shop_com_main_user' };
+  assert.equal(body(other), 'pnow.postgresql_role_account.body');
+  assert.equal(title(other), 'pnow.postgresql_role_account.title');
+  assert.equal(action(other), 'pnow.postgresql_role_account.action');
+  // An alert: no reason; CelikPanel's own account by its name, another customer's user as before.
+  assert.equal(title({ kind: 'postgresql_role_account', name: 'celikpanel_admin' }), 'pnow.postgresql_role_account.title_engine');
+  assert.equal(title({ kind: 'postgresql_role_account', name: 'shop_com_main_user' }), 'pnow.postgresql_role_account.title');
   assert.match(source, /t\(problemActionKey\(problem\)\)/);
   for (const words of [en, tr]) {
     for (const kind of ['engine', 'unrecorded']) {
@@ -84,9 +127,14 @@ test('each kind of the line has its own title, body and link words (review S1)',
   assert.match(tr['pnow.postgresql_role_account.body_unrecorded'], /CelikPanel ile oluşturulmamış.*parolasız.*başka bir adla.*sunucunun sahibi.*bilerek/);
 });
 
-test('the part is loaded, typed and held to its own budget', () => {
-  assert.ok(screenParts.includes('pgPeerNames'));
-  assert.match(read('../src/i18n/screenParts.ts'), /screens\/pgPeerNames\/en'\)[\s\S]*screens\/pgPeerNames\/tr'\)/);
-  assert.match(read('../src/i18n/en.ts'), /\| PgPeerNamesScreenKey/);
-  assert.match(read('../scripts/check-bundle-budget.mjs'), /pgPeerNames: kib\(/);
+test('both parts are loaded, typed and held to their own budgets', () => {
+  for (const [part, type] of [['pgPeerNames', 'PgPeerNamesScreenKey'], ['pgPeerProblems', 'PgPeerProblemsScreenKey']]) {
+    assert.ok(screenParts.includes(part), part);
+    assert.match(read('../src/i18n/screenParts.ts'), new RegExp(`screens/${part}/en'\\)[\\s\\S]*screens/${part}/tr'\\)`), part);
+    assert.match(read('../src/i18n/en.ts'), new RegExp(`\\| ${type}`), part);
+    assert.match(read('../scripts/check-bundle-budget.mjs'), new RegExp(`${part}: kib\\(`), part);
+  }
+  // The refusals and the line live apart: neither part holds the other's keys.
+  assert.ok(Object.keys(enPgPeerNamesScreens).every((key) => key.startsWith('err.')));
+  assert.ok(Object.keys(enPgPeerProblemsScreens).every((key) => key.startsWith('pnow.')));
 });

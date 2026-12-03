@@ -93,6 +93,9 @@ type hostnameClaimRefusal struct {
 	// system account; Holder the account that holds Other (administrator
 	// answers only).
 	Name, Other, Holder string
+	// OwnerDomain (database_role, administrator answers only): the domain
+	// a recorded PostgreSQL user of that name belongs to, when it has one.
+	OwnerDomain string
 }
 
 // Is: a refused alias is still an alias conflict for code that asks so.
@@ -517,8 +520,9 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 				"Nothing was changed. Try again in a few minutes; if it keeps happening, ask the server's administrator.", refusal.Name), vars
 		}
 		vars["account"], vars["why"] = refusal.Other, refusal.Holder
+		// Review M9: a leftover cluster that cannot be started has a way out too.
 		return hostnameClaimDatabaseRolesUnread + "_admin", fmt.Sprintf("%s cannot be added just now: CelikPanel could not read this server's PostgreSQL users to check that the system account %s is not the name of one (%s). "+
-			"Nothing was changed. Make sure PostgreSQL runs (Components), then try again.", refusal.Name, refusal.Other, refusal.Holder), vars
+			"Nothing was changed. If that was a passing fault, try again in a few minutes. Otherwise the server's administrator acts: start that PostgreSQL (Components), or, if it is a cluster that is no longer used, remove it with Archive and remove under PostgreSQL clusters; then add the site again.", refusal.Name, refusal.Other, refusal.Holder), vars
 	}
 	if refusal.Reason == hostnameClaimDatabaseNameBusy {
 		// Review S3: not "taken" - the name may free itself in a moment. A
@@ -554,10 +558,18 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 		vars["account"] = refusal.Other
 		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, which another site or the system already has. Nothing was changed. Choose another name, or remove what uses that account first.", refusal.Name, refusal.Other), vars
 	case hostnameClaimDatabaseRole:
+		// Review S2: the reason, where the name was found, then one action:
+		// another name. The holder is a working user (another customer's, or
+		// CelikPanel's own account): nothing advises removing it.
 		vars["account"], vars["where"] = refusal.Other, refusal.Holder
-		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and %s has a database user of that name. "+
-			"PostgreSQL lets a system account sign in over the local socket as the database user of the same name without a password, so the site could use that user's databases. "+
-			"Nothing was changed. Choose another name, or first remove that database user (the Databases page of the domain that has it).", refusal.Name, refusal.Other, refusal.Holder), vars
+		why := "PostgreSQL lets a system account sign in over the local socket as the database user of the same name without a password, so the site could use that user's databases. " +
+			"Nothing was changed. Choose another name for the site."
+		if refusal.OwnerDomain != "" {
+			vars["owner"] = refusal.OwnerDomain
+			return hostnameClaimDatabaseRole + "_domain", fmt.Sprintf("A site of %s would run as the system account %s, and %s has a PostgreSQL user of that name, which belongs to the domain %s. %s",
+				refusal.Name, refusal.Other, refusal.Holder, refusal.OwnerDomain, why), vars
+		}
+		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and %s has a PostgreSQL user of that name. %s", refusal.Name, refusal.Other, refusal.Holder, why), vars
 	}
 	return "", fmt.Sprintf("%s cannot be added here. Nothing was changed.", refusal.Name), vars
 }
