@@ -180,7 +180,10 @@ second part moves them.
 **It still can, as before:** connect to services on this server's loopback addresses and to
 their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
 loopback ports of other sites' programs — and to outside addresses (mail through an outside
-provider on 587 or 465 included). `/etc/passwd` and the names in `/etc/nginx` and
+provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to any
+of this server's addresses leaves through the loopback interface, where those two ports are
+refused to a site's code unless the exception for CelikPanel's own mail submission services
+is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
 `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
 (`ProtectProc=invisible`, systemd 247 and later). What a site can reach inside the server is
 the next lane's work (R4).

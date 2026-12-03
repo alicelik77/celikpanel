@@ -165,7 +165,10 @@ kadar ortak havuzu korur.
 **Eskisi gibi yapabildikleri:** bu sunucunun geri döngü (loopback) adreslerindeki hizmetlere ve
 gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
 sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
-dış bir sağlayıcıyla posta dahil). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
+dış bir sağlayıcıyla posta dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun
+herhangi bir adresine giden trafik geri döngü arayüzünden çıkar ve orada bu iki port, CelikPanel'in
+kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
+(SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
 adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
 (`ProtectProc=invisible`, systemd 247 ve sonrası). Bir sitenin sunucu içinde ulaşabildikleri
 sonraki kulvarın (R4) işidir.
