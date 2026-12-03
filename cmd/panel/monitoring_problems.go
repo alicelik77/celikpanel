@@ -233,6 +233,9 @@ var problemKindOrder = map[string]int{
 	"dbtools_server_failed":       71,
 	// Third fix round, point 5(a): the key file could not be written.
 	"dbtools_server_key_write": 72,
+	// R4a: a site whose system account is another subscription's PostgreSQL
+	// user, which PostgreSQL lets in without a password (pg_peer_audit.go).
+	"postgresql_role_account": 73,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -325,6 +328,10 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// not a node_port_reserved line: it keeps being rendered, point 1 of the
 	// second fix round).
 	add(p.dbToolsProblems(observations, unknown == nil), nil)
+	// R4a: site accounts that are a PostgreSQL role crossing a boundary,
+	// from the last hourly read (pg_peer_audit.go); the alert check is not
+	// given the warning-level unrecorded lines (no alert mail by themselves).
+	add(p.pgPeerProblems(background))
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

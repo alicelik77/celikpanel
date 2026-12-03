@@ -98,6 +98,11 @@ type siteLifecycleOps struct {
 	// file and drop-in folder of the new site's id, moved aside together
 	// before anything of the new site exists. Nil skips it.
 	setAsideSiteSlice func(int) ([]string, error)
+	// R4a (PostgreSQL peer names, pg_role_names.go): which of the names are
+	// roles of a PostgreSQL cluster on this server. A new site whose account
+	// is one is refused before anything is made. Nil skips it (component
+	// tests); the Agent's own operations always set it.
+	databaseRoles func([]string) transport.PostgreSQLRoleNamesResponse
 }
 
 func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
@@ -144,6 +149,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		},
 		removeSiteSlice:   removeSiteSlice,
 		setAsideSiteSlice: setAsideEarlierSiteSlice,
+		databaseRoles:     readPGRoleNames,
 		createSiteTasks:   createSiteTasks,
 		removeSiteTasks:   removeSiteTasks,
 		syncUserManagers:  syncSiteUserManagers,
@@ -423,6 +429,16 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		reply.ErrorMessage = err.Error()
 		return nil
 	}
+	// Second review B1: a role name CelikPanel itself makes in PostgreSQL is
+	// never a site's account, PostgreSQL installed or not (the role can be
+	// made after the site). Refused before anything is read or made.
+	if transport.PostgreSQLRoleNameKept(req.Username) {
+		log.Printf("CreateSite %s: refused: the account %s is kept for CelikPanel's own PostgreSQL account", req.Domain, req.Username)
+		reply.Success = false
+		reply.ErrorCode = transport.SiteAccountNameKept
+		reply.ErrorMessage = "site provisioning refused: the site's system account would have the name of CelikPanel's own PostgreSQL account"
+		return nil
+	}
 	identityMu := siteUsernameMutex(req.Username)
 	identityMu.Lock()
 	defer identityMu.Unlock()
@@ -457,6 +473,34 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	} else if !unknownSiteUser(lookupErr) {
 		failCreateSite(reply, req.Domain, "site identity preflight", lookupErr, nil)
 		return nil
+	}
+	// R4a (PostgreSQL peer names): the account must not be the name of a
+	// PostgreSQL role on this server, or the site's code would sign in as
+	// that role over the local socket without a password. Checked and kept
+	// apart from a new database user's check until the account exists
+	// (accountRoleNamesMu); refused before anything is made.
+	releaseAccountName := func() {}
+	if ops.databaseRoles != nil {
+		accountRoleNamesMu.Lock()
+		held := true
+		releaseAccountName = func() {
+			if held {
+				held = false
+				accountRoleNamesMu.Unlock()
+			}
+		}
+		defer releaseAccountName()
+		if code, detail := siteAccountRoleRefusal(ops.databaseRoles([]string{req.Username}), req.Username); code != "" {
+			log.Printf("CreateSite %s: refused: the account %s: %s (%s)", req.Domain, req.Username, code, detail)
+			reply.Success = false
+			reply.ErrorCode = code
+			reply.ErrorDetail = detail
+			reply.ErrorMessage = "site provisioning refused: a PostgreSQL role of this server has the name of the site's system account"
+			if code == transport.SiteAccountDatabaseRolesUnread {
+				reply.ErrorMessage = "site provisioning refused: the PostgreSQL roles of this server could not be read to check the site's system account name"
+			}
+			return nil
+		}
 	}
 	// S4 R2a: nothing of this site exists yet (its home and account are
 	// new), so a limits file or drop-in folder of its id that the Agent's
@@ -531,6 +575,7 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 
 	// 2. Create Linux user
 	userMayExist, err = ops.createUser(req.Username, siteHome, req.Password)
+	releaseAccountName()
 	if err != nil {
 		fail("system user creation", err)
 		return nil

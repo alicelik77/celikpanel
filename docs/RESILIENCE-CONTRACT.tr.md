@@ -9272,3 +9272,141 @@ bağlantıyı tutar.
   isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı; gerçek bir nginx başlatılmadı ya da
   yeniden yüklenmedi. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/pg-peer-name-collision (güvenlik dilimi R4a: bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz; şema değişmez; anayasa 1 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 3 Aralık 2026)
+
+- **Neden burada.** Barındırılan sitelerle sunucunun veritabanları arasına
+  bir erişim kapısı (yeni siteler ve yeni PostgreSQL kullanıcıları adlarına
+  göre reddedilir), Ajanın her PostgreSQL kümesinin rollerini okuması ve bir
+  Şu anki sorunlar satırı ekler.
+- **Sözleşme.** PostgreSQL'in yerel soket bağlantılarındaki `peer` kuralı
+  (`pg_createcluster`'ın varsayılanı) X adlı bir sistem hesabının X rolü
+  olarak parolasız girmesine izin verir; CelikPanel `pg_hba.conf` dosyasını
+  değiştirmez (sahibin dosyası, D-022). Onun yerine, hiçbir şey yazılmadan:
+  hesabı CelikPanel'in bu sunucuda kaydettiği bir PostgreSQL kullanıcısının
+  ya da buradaki herhangi bir kümenin bir rolünün adı olan yeni site
+  (`Agent.PostgreSQLRoleNamesV1`, salt okunur: çalışan küme sahibi olarak
+  sorulur, durmuş küme `global/1260` dosyasından okunur) panel tarafından
+  (tek ad kuralı: `HOSTNAME_NOT_AVAILABLE`, yönetici için `database_role`
+  nedeni, diğerleri için genel yanıt) ve yeniden Ajanın `CreateSite`
+  işlemince (`site_account_database_role`) reddedilir; okunamayan roller
+  siteyi bu nedenle reddeder (`database_roles_unread`, "Yeniden deneyin"),
+  PostgreSQL olmayan bir sunucuda rol yoktur. Adı bir sistem hesabının ya da
+  bir site hesabının adı olan, bu sunucudaki yeni bir PostgreSQL kullanıcısı
+  panel (`DATABASE_USER_NAME_RESERVED`) ve Ajan (`name_reserved`) tarafından
+  reddedilir. Ajanın denetimleri hesap ya da rol oluşana kadar tek bir
+  kilidi paylaşır; panelin kendisinin yaptığı hesap düzeyi kullanıcılar için
+  panel kendi sürecinde o anda oluşturulan adların bir listesini tutar: bir
+  site hesabı ve böyle bir kullanıcı adını denetimden önce listeye koyar ve
+  oluşturma bitince çıkarır; öbür tarafın tuttuğu bir ad "biraz sonra
+  yeniden deneyin" ile reddedilir (`HOSTNAME_NOT_AVAILABLE`,
+  `database_name_busy` nedeni; `DATABASE_USER_NAME_BUSY`); yeni bir site
+  adını listeye ancak çağıranın erişim denetiminden sonra koyar.
+  CelikPanel'in kendi PostgreSQL hesabının adı (`celikpanel_admin`,
+  `transport.PostgreSQLRoleNameKept` listesinden; CelikPanel'in
+  PostgreSQL'de yaptığı, bir site hesabının eşit olabileceği tek sabit rol
+  adı) PostgreSQL kurulu olsun ya da olmasın, sunucunun hesapları ve
+  PostgreSQL'in rolleri okunmadan ve hiçbir şey oluşturulmadan önce bir
+  site için panel (`account_kept`) ve Ajan (`site_account_name_kept`)
+  tarafından reddedilir. Bir sistem hesabı bu adı taşırken Ajan o hesabı oluşturmaz ve
+  ona yeni parola vermez: hiçbir şey göndermeden önce adı aynı kilit altında
+  arar ve `NameIsSystemAccount` yanıtını verir; panel yöneticiye sitenin alan
+  adıyla `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` yanıtını verir ve PostgreSQL
+  hesap kartı da aynısını söyler. Panelin
+  başlangıcında ve her saat çalışan salt okunur bir denetim, hesabı giriş
+  yapabilen bir PostgreSQL rolünün adı olan her site için bir satır gösterir
+  (`postgresql_role_account`); o adın her kaydı sitenin kendi aboneliğine
+  aitse göstermez: başka bir aboneliğin kullanıcısı (kritik), CelikPanel'in
+  kendi veritabanı hesabı (kritik) ya da CelikPanel'in kaydı olmayan bir rol
+  (uyarı; uyarı denetimine verilmez). Denetim bir kümedeki rolü değil adı
+  yargılar; bağlantısı başka bir aboneliğin kullanıcısı için Veritabanları'nı,
+  diğerlerinde Alan adları'nı açar. Denetimin sonucu bellekte tutulur;
+  Ajana en çok 20.000 adlık parçalarla sorar ve harf, rakam ve alt çizgiden
+  oluşmayan adları dışarıda bırakır. Okuma, içine hiçbir ad konmayan tek bir
+  sabit `SELECT` gönderir ve durmuş bir kümenin rol dosyasını salt okunur
+  açar; 16 MiB'tan büyük, tam sayfa olmayan, eksik okunan ya da okunurken
+  büyüyen bir rol dosyası o kümeyi "okunamadı" yapar, asla daha kısa bir
+  liste vermez.
+- **Ne yapar.** Var olan siteler, kullanıcılar ve dosyalar için hiçbir şey
+  değişmez; site eklemek Ajana bir kez daha sorar (45 saniyeyle sınırlı;
+  süre dolarsa site bir nedenle ve "Yeniden deneyin" ile reddedilir).
+- **Ne yapmaz.** Var olan hiçbir hesap ya da rol yeniden adlandırılmaz ya da
+  kaldırılmaz, `pg_hba.conf` dosyasına dokunulmaz; hiçbir yanıt kimseye
+  bir uygulamanın hâlâ girdiği bir veritabanı kullanıcısını kaldırmasını
+  söylemez.
+  `pg_ident.conf` eşlemeleri okunmaz. Yalnız `/etc/passwd` içindeki
+  hesaplar karşılaştırılır (LDAP, sssd ve systemd'nin kendi kullanıcıları
+  karşılaştırılmaz). Temiz kapanmadan durmuş bir kümenin yalnız önceden
+  yazma günlüğünde bulunan bir rolü, o küme yeniden çalışana kadar görülmez.
+  Bir müşteri, tahmin ettiği bir adın kullanımda olduğunu bir retten
+  anlayabilir; hesap adları da zaten böyle yanıt veriyordu; o anda
+  oluşturulan bir adı alınmış bir addan da ayırabilir. Panelin bu sunucunun
+  bir PostgreSQL'ine yaptığı kendi çağrılarının süre sınırı yoktur: takılan
+  bir motor, hesap düzeyi bir kullanıcının adını takıldığı sürece listede
+  tutar. Rol tablosu yeniden yazılmış (`VACUUM FULL pg_authid`) durmuş bir
+  küme okunamadı sayılır. Elle sunucunun
+  kendi adresiyle kaydedilmiş yerel bir PostgreSQL, panelin hesap düzeyi
+  kullanıcı denetiminde başka bir sunucu sayılır (Ajan böyle bir siteyi yine
+  reddeder, denetim çifti listeler). Ajan bir siteyi hâlâ oluştururken panel
+  Ajanı beklemeyi bırakırsa panelin listesi adı çoktan bırakmıştır. Bir
+  veritabanını başka bir kümeye taşımak var olan rollerini orada yeniden
+  yapar (yeni ad yoktur); yalnız, eksik rollerden biri bu sunucudaki
+  herhangi bir sistem hesabıyla aynı adı taşıyorsa taşıma reddedilir
+  (`ROLE_NAME_IS_ACCOUNT`; aynı kilit altında, rol tanımları okunmadan
+  önce aranır; hesaplar okunamazsa da reddedilir,
+  `ROLE_ACCOUNTS_UNREADABLE`): hiçbir şey oluşturulmaz ya da kopyalanmaz,
+  kaynak değişmez ve yönetici çifti çözüp veritabanını yeniden taşır.
+- **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar eklenmez. Var olan
+  uyarılar tablosu (`monitoring_alerts`), kritik bir satır uyarı
+  gecikmesinden uzun sürünce yeni `postgresql_role_account` türünde satırlar
+  alır; uyarı e-postası açık olsun ya da olmasın.
+- **Kurtarma.** Bir sistem hesabı CelikPanel'in kendi PostgreSQL hesabının
+  adını taşırken o hesap oluşturulmaz ya da değiştirilmez: barındırılan
+  veritabanları ve siteler çalışmayı sürdürür, yalnız panelin o PostgreSQL'i
+  yönetmesi (panelden veritabanı ve kullanıcı eklemek) bekler. Yönetici
+  nedeni, siteyi ve yapılacak işi PostgreSQL hesap kartında ve düğmeye
+  basınca okur; site gidince (yedek, kaldırma, başka bir adla yeniden
+  ekleme) "CelikPanel'in hesabını aç"a basmak hesabı oluşturur. Hiçbir şey
+  kendiliğinden yeniden sormaz: otomatik bulma hesabı yalnız yeni yaptığı
+  bir kayıtta bir kez açar ve nedeni günlüğe yazar; onu yeniden deneyen bir
+  döngü yoktur. Önceki bir sürüme dönüş: retler ve satır durur, hesabı
+  `celikpanel_admin` olan bir site yeniden kabul edilir ve böyle bir sistem
+  hesabı varken hesap yeniden oluşturulur. alpha.156 sürümü bu uyarı türünü
+  tanımaz (`v0.1.0-alpha.156` etiketinde denetlendi,
+  `cmd/panel/monitoring_alerts.go:243-275`): bekleyen bir satır ilk
+  dakikasında silinir, açık bir satır on dakika sonra bitti olarak
+  işaretlenir ve biten satırlar 30 günlük temizlik
+  (`cmd/panel/metrics.go:362`) onları silene kadar tabloda kalır. alpha.156
+  onları göstermez: `decodeAlerts`
+  (`web/src/components/MonitoringDetail.tsx:78-79`) türünü tanımadığı her
+  uyarıyı dışarıda bırakır ve görülmemiş sayısı bu süzülmüş listeden alınır
+  (`:88`). Böyle bir satırın henüz gönderilmemiş e-postası genel sözlerle
+  gider (`monitoring_alerts.go:862-863`). Başka hiçbir şey değişmez.
+  CelikPanel'i kaldırmak PostgreSQL'i olduğu gibi bırakır.
+- **Kanıt.** `cmd/panel/pg_peer_names_test.go` (ürünün kendi adlarından
+  kurulan çakışma, her ret ve sözleri, okunamayan roller, Ajanın reddi,
+  müşteri kendisine ait olmayan hiçbir şey okumaz);
+  `cmd/panel/pg_peer_register_test.go` (oluşturulan adlar listesi: önce
+  site (ad denetiminde ve Ajanda bekletilerek) ve önce kullanıcı, içe
+  aktarma, her dönüşte bırakma, erişim denetiminden sonra tutma);
+  `cmd/panel/pg_peer_kept_name_test.go` (CelikPanel'in kendi hesabının adı
+  PostgreSQL olmadan reddedilir, müşterinin yanıtı sıradan bir retle bayt
+  bayt aynıdır, Ajanın reddi, hesap açmanın düğmede, kartta ve otomatik
+  bulmada reddi, bir kez sorulur);
+  `cmd/agent/pg_kept_name_test.go` (CreateSite bu adı hiçbir şey okunmadan
+  reddeder; bir sistem hesabı bu adı taşırken hesap açma hiçbir şey
+  göndermez);
+  `cmd/agent/pg_move_names_test.go` (sistem hesabı adında bir rol
+  oluşturacak taşıma hedefe hiçbir şey göndermez ve hiçbir şey kopyalamaz;
+  okunamayan hesaplar onu reddeder; hedefte olan bir rol ilgilendirmez;
+  kilit her dönüşte bırakılır);
+  `cmd/panel/pg_peer_audit_test.go` (üç tür, uyarı denetiminin satırları,
+  parçalarla sorma ve sorulamayan adları dışarıda bırakma);
+  `cmd/agent/pg_role_names_test.go` (her küme okunur, durmuş kümeler
+  dosyalarından, sınırı aşan ya da tam sayfa olmayan rol dosyası okunamadı
+  sayılır, PostgreSQL yok, okunamayan kümeler, CreateSite ve iki veritabanı
+  kullanıcısı yolu hiçbir komuttan önce reddeder ve kodun söz dizimi
+  üzerinde `TestPGRoleNamesRunsOnlyItsOneConstantStatement`);
+  `web/tests/pg-peer-names.test.mjs`; laboratuvar adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e
+  bağlanılmadı. **Hiçbir P0 işi kapanmadı.**
