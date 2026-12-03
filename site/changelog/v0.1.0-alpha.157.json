@@ -59,7 +59,7 @@
         "tr": "Güncellemeden önce var olan PHP siteleri taşınmaz: PHP’leri, kurucuları ve WordPress araçlarıyla birlikte eskisi gibi PHP sürümünün ortak hizmetinde, sitenin sınırlarının dışında kalır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:378",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:402",
         "says": "PHP sites that exist before the update are not moved** into a service"
       }
     },
@@ -70,7 +70,7 @@
         "tr": "PHP’nin kendi mail() işlevi ve 25 numaralı port yeni bir PHP sitesinden göndermez; böyle bir site oturum açarak SMTP ile gönderir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:411",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:443",
         "says": "do not send from a new PHP site (see"
       }
     },
@@ -81,7 +81,7 @@
         "tr": "Sunucunun sahibinin yeni bir sitenin PHP hizmetine başka bir PHP sürümünün kendi klasöründe eklediği bir bağlantıyı Uygula, bir sürüm değişikliği ve güvenlik acil durumunun kilidi kaldırır; başka her yerde yapılan bağlantılar korunur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:396",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:420",
         "says": "A link you add in another PHP version's own folder"
       }
     }

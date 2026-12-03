@@ -139,7 +139,10 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
     değiştirilmesi onları korur: CelikPanel hizmetin başlamasını
     engellemeden önce onları yalnız root'un okuduğu bir kayda
     (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<numara>.owner-links.json`)
-    yazar ve hizmet yeniden başlayabildiğinde geri koyar. Geri konamayan bir
+    yazar ve hizmet yeniden başlayabildiğinde geri koyar. Adında systemd'nin
+    kaçış dizileri olan bir klasördeki bir bağlantıyla da böyle yapar
+    (örneğin `srv-my\x2ddata.mount.wants`, `/srv/my-data` için bağlama
+    biriminin klasörü). Geri konamayan bir
     bağlantı, yanıtta ve panel yardımcısının günlüğünde onu yeniden yapan
     komutla birlikte adıyla söylenir. **Tek istisna:** sitenin hizmetine
     başka bir PHP sürümünün kendi klasöründeki bir bağlantı (`sudo systemctl
@@ -264,8 +267,31 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   birlikte başlar ve ondan önce çalıştığı yerde başlatılır; acil durumdan
   önce durmuş olan durmuş kalır. Acil durumun tuttuğu bir sürümü seçmek
   reddedilir: "{name} bu sunucuda güvenlik için geri çekildi. Başka birini
-  seçin. Hiçbir şey değişmedi." Acil durumun bitmesi ondan önce çalışanları
-  bağlantılarınızla birlikte yeniden başlatır.
+  seçin. Hiçbir şey değişmedi." O sürümde yeni bir PHP sitesi aynı sözlerle
+  reddedilir. Bu, acil durumun sürümü tuttuğu anın kendisinde de geçerlidir:
+  o sürümün yanındaki Uygula, onun seçilmesi ve onda yeni bir site ya önce
+  biter ve acil durum o sitenin hizmetini de durdurur, ya da hiçbir şey
+  değiştirilmeden reddedilir (yeni bir site şu sözlerle: "{domain} sitesi
+  oluşturulmadı: bu sunucu, sunucunun kendisindeki bir nedenle sitenin
+  kendi PHP hizmetini kurmayı reddetti. Geride hiçbir şey kalmadı ve başka
+  hiçbir siteye dokunulmadı."). Acil durumun bitmesi ondan önce çalışanları
+  bağlantılarınızla birlikte yeniden başlatır; bir sürüm değişikliğinin tam
+  o anda o sürüme taşıdığı bir sitenin hizmeti de buna dahildir. Sonucu
+  yalnız başlattıklarını adlandırır; acil durumun kaydında olmadığı için
+  başlatmadığı, bir siteye ait hizmeti ayrıca durdurulmuş bırakılmış olarak
+  ve devam yoluyla söyler: "Sitenin PHP sürümünün yanındaki Uygula onu
+  başlatır." ("Bilinen sınırlar" bölümüne bakın).
+- **Sunucuda sahibi tarafından kapatılmış bir PHP sürümü** (ortak PHP-FPM
+  hizmeti maskelenmiş, panelin hiçbir güvenlik acil durumu onu tutmazken)
+  güvenlik için geri çekilmiş diye anılmaz. PHP'si kendine ait bir hizmette
+  çalışan bir site için onun yanındaki Uygula ve onun seçilmesi
+  reddedilir: "Seçilen PHP sürümü bu sunucuda kapalı; bu yüzden hiçbir şey
+  değiştirilmedi ve site kendi PHP sürümünde kalıyor. Başka bir sürüm
+  seçin ya da sunucu yöneticisinden onu yeniden açmasını isteyin
+  (ayrıntılar sunucunun ne bildirdiğini söyler)." Yöneticinin ayrıntıları
+  sunucunun bildirdiğini taşır. Böyle bir sürümde yeni bir PHP sitesi
+  oluşturulmaz: "bu sunucu, sunucunun kendisindeki bir nedenle sitenin
+  kendi PHP hizmetini kurmayı reddetti".
 - **Sürümün ortak PHP hizmeti durduğunda ya da yeniden başladığında**
   (sunucunun sahibi, bir paket yükseltmesi), o sürümdeki yeni biçimli
   siteler onunla birlikte durur ya da yeniden başlar ve onun başlaması
@@ -418,6 +444,14 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
 - **Başka bir PHP sürümünün kendi klasörüne eklediğiniz bir bağlantı**
   Uygula, bir sürüm değişikliği ve acil durumun kilidi tarafından kaldırılır
   ("Güncellemeden önce" bölümüne bakın).
+- **Acil durum bittiğinde durdurulmuş bırakılan, bir siteye ait PHP
+  hizmeti.** Acil durum bir sürümü tutarken, bir sürüm değişikliğinin o
+  sürüme henüz taşıdığı bir sitenin hizmetini panel kaydedemediyse
+  (panelin veritabanı kaydı reddetti ya da uzun bir sürüm değişikliği hâlâ
+  sürerken panelin sunucuya çağrısı zaman aşımına uğradı), acil durumun
+  adımı yeniden denenir ama o hizmeti kaydetmek için artık bulamaz. Acil
+  durumun bitmesi onu o zaman durdurulmuş bırakır ve bunu söyler ("left
+  stopped"); sitenin PHP sürümünün yanındaki Uygula onu başlatır.
 - **Yeni başlamasını, sitenin PHP'sinin istekleri aldığı yerde bulduğu bir
   şey yüzünden sunucunun reddettiği bir sürüm değişikliği,** Uygula'nın o
   durum için sözleriyle değil, başarısız bir sürüm değişikliği olarak
@@ -484,10 +518,10 @@ eklediyse, onların yalnız root'un okuduğu kaydı; böyle ilk site için
 yardımcı kopyası `/usr/lib/celikpanel-sandbox/sandbox-site-helper` ve
 `/etc/systemd/system/celikpanel-sitebind@.service`. Güncelleme bunların
 hiçbirini yazmaz. Sayfanın ilk yükleme yolu: 361 KiB tavanının 357.82
-KiB'i, sıkıştırılmış olarak 112 KiB tavanının 111.05 KiB'i. Her biri kendi
+KiB'i, sıkıştırılmış olarak 112 KiB tavanının 111.04 KiB'i. Her biri kendi
 bütçesiyle yeni ekran parçaları, hiçbiri yükseltilmedi: sitenin kendi PHP
-hizmeti (İngilizce 2.94 KiB, Türkçe 3.08 KiB, 3.5 KiB'den), değişiklikleri
-(3.5 KiB'den 3.04 ve 3.38 KiB), sahibin ayarları (2 KiB'den 1.46 ve 1.42
+hizmeti (İngilizce 3.17 KiB, Türkçe 3.35 KiB, 3.5 KiB'den), değişiklikleri
+(3.5 KiB'den 3.04 ve 3.38 KiB), sahibin ayarları (2 KiB'den 1.72 ve 1.71
 KiB) ve kurucu ile WordPress adımları (3.5 KiB'den 1.81 ve 1.91 KiB).
 
 Bölüme göre testler:
@@ -545,10 +579,21 @@ Bölüme göre testler:
   `TestALockTakenDuringASwitchFindsTheMovedUnit`,
   `TestASwitchTheAgentRefusesForTheLockIsAWithdrawnVersion`,
   `TestAPutBackThatCannotDisableSaysTheServiceMayStartAtBoot`,
-  `TestAnEarlierReleasesLockOfASitesOwnPHPServiceIsUndone`; sahibin
+  `TestAnEarlierReleasesLockOfASitesOwnPHPServiceIsUndone`,
+  `TestApplyBesideALockedVersionIsRefused`,
+  `TestANewSiteAtALockedVersionIsRefused`,
+  `TestAnApplyThatBeganFirstHoldsTheLocksMutex`,
+  `TestASwitchThatWaitedBehindTheLockStillProves`,
+  `TestTheLocksAnswerCarriesWhatItChanged`,
+  `TestAServiceASwitchMovedOntoTheLockedVersionIsPutBack`,
+  `TestTheMergeKeepsWhatTheRecordHeld`,
+  `TestAnUnlockNamesWhatItLeftStopped`,
+  `TestAVersionItsOwnerMaskedIsNotWithdrawnForSecurity`,
+  `TestWhatCountsAsThePanelsLockOfAVersion`; sahibin
   bağlantıları: `TestALockAndItsEndKeepTheOwnersLinks`,
   `TestAnOwnersLinkThatCannotBePutBackIsNamed`,
-  `TestTheOnePressMoveKeepsTheOwnersLinks`.
+  `TestTheOnePressMoveKeepsTheOwnersLinks`,
+  `TestAnOwnersLinkToAnEscapedMountUnitComesBack`.
 - Ekranlar ve Şu anki sorunlar:
   `TestThePHPPageNamesTheSitesOwnServiceToTheAdministratorOnly`,
   `TestTheStateReadIsOneShowAndChecksEachRunningSocket`,

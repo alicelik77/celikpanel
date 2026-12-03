@@ -133,8 +133,10 @@ panels, from the panel's own update screen.**
     keep them: before CelikPanel keeps the service from starting it
     records them in a record only root reads
     (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<number>.owner-links.json`)
-    and puts them back when the service may start again. A link that
-    cannot be put back is named in the answer and in the panel helper's
+    and puts them back when the service may start again. So it does with a
+    link in a folder whose name carries systemd's escapes (for example
+    `srv-my\x2ddata.mount.wants`, the folder of the mount unit for
+    `/srv/my-data`). A link that cannot be put back is named in the answer and in the panel helper's
     log with the command that makes it again. **One exception:** a link to
     the site's service in another PHP version's own folder (`sudo systemctl
     add-wants php<other version>-fpm.service celikphp-<number>.service`)
@@ -252,8 +254,30 @@ panels, from the panel's own update screen.**
   where it ran before it; one stopped before the emergency stays stopped.
   Choosing a version the emergency holds is refused: "{name} is withdrawn
   for security on this server. Choose another one. Nothing was changed."
-  Ending the emergency starts again those that ran before it,
-  with your links.
+  A new PHP site at that version is refused with the same words. This
+  holds at the very moment the emergency takes hold of the version too:
+  Apply beside that version, a choice of it and a new site at it either
+  finish first, and the emergency then stops that site's service as well,
+  or are refused with nothing changed (a new site with "The site {domain}
+  was not created: this server refused to set up its own PHP service, for
+  a reason on the server itself. Nothing was left behind and no other site
+  was touched."). Ending the emergency starts again those that ran before
+  it, with your links, a site's service that a version change moved onto
+  that version at that very moment included. Its result names only what it
+  started; a site's own service it did not start because the emergency's
+  record does not hold it is named apart as left stopped, with the way on:
+  "Apply beside the site’s PHP version starts it." (see "Known limits").
+- **A PHP version turned off on the server by its owner** (its shared
+  PHP-FPM service masked, while no security emergency of the panel holds
+  it) is not called withdrawn for security. For a site whose PHP runs in a
+  service of its own, Apply beside it and a choice of it are refused: "The
+  chosen PHP version is turned off on this server, so nothing was changed
+  and the site keeps its PHP version. Choose another version, or ask the
+  server administrator to turn it on again (the details say what the
+  server reports)." An administrator's details carry what the server
+  reports. A new PHP site at such a version is not created: "this server
+  refused to set up its own PHP service, for a reason on the server
+  itself".
 - **When the version's shared PHP service stops or restarts** (the
   server's owner, a package upgrade), the new-form sites of that version
   stop or restart with it, and a start of it starts them again. An
@@ -396,6 +420,14 @@ panels, from the panel's own update screen.**
 - **A link you add in another PHP version's own folder** is removed by
   Apply, a version change and the emergency's lock (see "Before
   updating").
+- **A site's own PHP service left stopped when the emergency ends.** When
+  the panel could not record, as the emergency took hold of a version, a
+  site's service that a version change had just moved onto it (the panel's
+  database refused the record, or its call to the server ran out of time
+  while a long version change was still running), the emergency's step is
+  tried again but no longer finds that service to record. Ending the
+  emergency then leaves it stopped and says so ("left stopped"); Apply
+  beside the site's PHP version starts it.
 - **A version change whose new start the server refuses** because of what
   it found in the place the site's PHP takes requests is answered as a
   failed version change (the previous version is put back), not with
@@ -459,10 +491,10 @@ server's owner added links, the root-only record of them; for the first
 such site, the helper copy `/usr/lib/celikpanel-sandbox/sandbox-site-helper`
 and `/etc/systemd/system/celikpanel-sitebind@.service`. The update writes
 none of these. The page's first-load path: 357.82 KiB of its 361 KiB
-ceiling, 111.05 of its 112 KiB ceiling compressed. New screen parts, each
-with its own budget, none raised: the site's own PHP service (2.94 KiB in
-English, 3.08 KiB in Turkish, of 3.5 KiB), its changes (3.04 and 3.38 KiB
-of 3.5 KiB), the owner's settings (1.46 and 1.42 KiB of 2 KiB) and the
+ceiling, 111.04 of its 112 KiB ceiling compressed. New screen parts, each
+with its own budget, none raised: the site's own PHP service (3.17 KiB in
+English, 3.35 KiB in Turkish, of 3.5 KiB), its changes (3.04 and 3.38 KiB
+of 3.5 KiB), the owner's settings (1.72 and 1.71 KiB of 2 KiB) and the
 installer and WordPress steps (1.81 and 1.91 KiB of 3.5 KiB).
 
 Tests by part:
@@ -520,10 +552,21 @@ Tests by part:
   `TestALockTakenDuringASwitchFindsTheMovedUnit`,
   `TestASwitchTheAgentRefusesForTheLockIsAWithdrawnVersion`,
   `TestAPutBackThatCannotDisableSaysTheServiceMayStartAtBoot`,
-  `TestAnEarlierReleasesLockOfASitesOwnPHPServiceIsUndone`; the owner's
+  `TestAnEarlierReleasesLockOfASitesOwnPHPServiceIsUndone`,
+  `TestApplyBesideALockedVersionIsRefused`,
+  `TestANewSiteAtALockedVersionIsRefused`,
+  `TestAnApplyThatBeganFirstHoldsTheLocksMutex`,
+  `TestASwitchThatWaitedBehindTheLockStillProves`,
+  `TestTheLocksAnswerCarriesWhatItChanged`,
+  `TestAServiceASwitchMovedOntoTheLockedVersionIsPutBack`,
+  `TestTheMergeKeepsWhatTheRecordHeld`,
+  `TestAnUnlockNamesWhatItLeftStopped`,
+  `TestAVersionItsOwnerMaskedIsNotWithdrawnForSecurity`,
+  `TestWhatCountsAsThePanelsLockOfAVersion`; the owner's
   links: `TestALockAndItsEndKeepTheOwnersLinks`,
   `TestAnOwnersLinkThatCannotBePutBackIsNamed`,
-  `TestTheOnePressMoveKeepsTheOwnersLinks`.
+  `TestTheOnePressMoveKeepsTheOwnersLinks`,
+  `TestAnOwnersLinkToAnEscapedMountUnitComesBack`.
 - The screens and Problems now:
   `TestThePHPPageNamesTheSitesOwnServiceToTheAdministratorOnly`,
   `TestTheStateReadIsOneShowAndChecksEachRunningSocket`,
