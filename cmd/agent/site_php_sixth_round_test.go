@@ -70,8 +70,9 @@ func TestApplyBesideALockedVersionIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := perSitePHPApplyAgain(h)
+	// Minor 2: the words say what the Agent read, not who did it.
 	if err != nil || result.Outcome != transport.SiteFileOutcomeRefused || result.Reason != transport.SiteFileReasonPerSitePHPVersionLocked ||
-		!strings.Contains(result.Detail, "masked") {
+		!strings.HasPrefix(result.Detail, "PHP 8.4's shared service is masked on this server (the security emergency's lock, or the server owner's own choice)") {
 		t.Fatalf("Apply beside the locked version: %+v, %v", result, err)
 	}
 	if len(h.calls) != 0 {

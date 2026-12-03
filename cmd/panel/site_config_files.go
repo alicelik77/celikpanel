@@ -167,6 +167,16 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "identity", Message: sitePHPOwnServiceIdentityMessage,
 			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
 		}
+	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHPVersionLocked:
+		// R3a sixth fix round (minor 2): the chosen version's shared PHP
+		// service is masked on the server and no lock of this Panel holds it
+		// (its owner's choice, as far as the Panel knows; a held lock is
+		// answered VERSION_WITHDRAWN before this); nothing changed. The
+		// Agent's line is the administrator's.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "version_off", Message: sitePHPOwnServiceVersionOffMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
 	case file.Outcome == transport.SiteFileOutcomeFailed && file.Reason == sitePHPServiceSocketUnsafeReason:
 		// R3a third fix round (M6): the service's root step refused to publish
 		// its socket (it found something else there); nothing in the pool text

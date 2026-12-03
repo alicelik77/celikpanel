@@ -386,9 +386,19 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's system account could not be proved to belong to this site (%s), so the site was not moved; the administrator checks the account on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail))}
 		}
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
-			// R3a fifth fix round (minor 3): the security emergency's lock
-			// holds the version the site would move to; nothing was changed.
-			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+			// R3a fifth fix round (minor 3): the version the site would move to
+			// is masked on the server; nothing was changed. Sixth fix round
+			// (minor 2): "withdrawn for security" only while this Panel holds
+			// a lock of that version; otherwise the Agent's own words (its
+			// owner may have masked it).
+			lockHeld, lockErr := p.phpVersionLockHeld(ctx, to)
+			if lockErr != nil {
+				return unknownResult(lockErr)
+			}
+			if lockHeld {
+				return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+			}
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site was not moved: %s; the administrator chooses another PHP version, or unmasks PHP %s's shared service on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail), boundedAgentDiagnostic(to))}
 		}
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
@@ -840,6 +850,22 @@ func (p *Panel) sitePHPLockedOwnService(ctx context.Context, siteID int, from, t
 		return transport.EmergencyUnitState{}, false, err
 	}
 	return before, true, nil
+}
+
+// phpVersionLockHeld says whether this Panel holds the security emergency's
+// lock of PHP `version` (R3a sixth fix round, minor 2): an emergency of that
+// version at stage stopped or removed, or one whose latest operation is a
+// stop (running, or failed part way: the lock may be partly on the server).
+// The Agent reads only that the version's shared service is masked, which
+// its owner may also have chosen; the Panel words a refusal as a version
+// withdrawn for security only when this says so. It reads only.
+func (p *Panel) phpVersionLockHeld(ctx context.Context, version string) (bool, error) {
+	var held bool
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM security_emergencies e
+		WHERE e.component = 'php' AND e.version = ? AND (e.stage IN ('stopped', 'removed') OR
+			(SELECT o.kind FROM security_emergency_operations o WHERE o.emergency_id = e.id ORDER BY o.created_at DESC, o.rowid DESC LIMIT 1) = 'stop'))`,
+		version).Scan(&held)
+	return held, err
 }
 
 // emergencySiteOwnPHPBefore is the lock's before-image of site `siteID`'s own

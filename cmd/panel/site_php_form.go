@@ -77,6 +77,12 @@ const (
 	// step's reason, is the administrator's.
 	sitePHPOwnServiceSocketRefusedMessage = "This site's PHP was not started: in the place where the site's PHP takes requests the server found something CelikPanel did not put there, and refused to connect the web server to it. " +
 		"Pressing Apply again does not help until the server administrator has dealt with it on the server (the details say what was found); then apply the site's PHP version again."
+	// R3a sixth fix round (minor 2): the chosen version's shared PHP service
+	// is turned off (masked) on the server and no security emergency of this
+	// Panel holds it (the screens' words: err.SITE_PHP_OWN_SERVICE.version_off).
+	// The Agent's line is the administrator's.
+	sitePHPOwnServiceVersionOffMessage = "The chosen PHP version is turned off on this server, so nothing was changed and the site keeps its PHP version. " +
+		"Choose another version, or ask the server administrator to turn it on again (the details say what the server reports)."
 	// An administrator's words: %[1]s the unit, %[2]s the command that shows
 	// it, %[3]s the command that shows its log.
 	sitePHPOwnServiceChangeAdmin = "This site's PHP moved between the server's shared PHP service and its own PHP service, %[1]s, while this change was being made, so nothing was changed and the site keeps serving. " +
@@ -358,12 +364,22 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 			return false, true, "", ""
 		}
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
-			// R3a fifth fix round (minor 3): the security emergency's lock
-			// holds the chosen version on the server (taken after the Panel's
-			// own check above, or not recorded here): refused as a withdrawn
-			// version, nothing changed, the site stays on its version.
-			writeVersionWithdrawn(w, "php", to)
-			return false, false, "", ""
+			// R3a fifth fix round (minor 3): the chosen version's shared
+			// service is masked on the server; nothing changed, the site stays
+			// on its version. Sixth fix round (minor 2): answered as a version
+			// withdrawn for security only while this Panel holds a lock of it
+			// (taken after the Panel's own check above); otherwise the ordinary
+			// refusal below (classifyOtherSiteFileHeld: reason version_off),
+			// with the Agent's line for an administrator.
+			lockHeld, lockErr := p.phpVersionLockHeld(ctx, to)
+			if lockErr != nil {
+				writeServerErrorFor(w, r, lockErr)
+				return false, false, "", ""
+			}
+			if lockHeld {
+				writeVersionWithdrawn(w, "php", to)
+				return false, false, "", ""
+			}
 		}
 		writeServerErrorFor(w, r, err)
 		return false, false, "", ""

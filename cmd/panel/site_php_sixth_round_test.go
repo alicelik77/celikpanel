@@ -1,7 +1,12 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -108,5 +113,86 @@ func TestTheMergeKeepsWhatTheRecordHeld(t *testing.T) {
 	}
 	if before["php8.5-fpm"] != (transport.EmergencyUnitState{Present: true, Active: true}) || before["celikphp-12"] != (transport.EmergencyUnitState{Present: true, Active: true}) || len(before) != 2 {
 		t.Fatalf("the record after a second merge: %+v", before)
+	}
+}
+
+// Minor 2: the Agent refuses a switch to a version whose shared service is
+// masked on the server, and this Panel holds no lock of it (the server's
+// owner masked it himself). The press is the ordinary refusal of the site's
+// own PHP service (409 SITE_PHP_OWN_SERVICE, reason version_off), with the
+// Agent's line for an administrator; the emergency's move says the Agent's
+// words, never "withdrawn for security"; the record keeps its version.
+// Without the change both said the version was withdrawn for security on
+// this server, which no emergency had done.
+func TestAVersionItsOwnerMaskedIsNotWithdrawnForSecurity(t *testing.T) {
+	panel, domainID, siteID, agent := perSitePHPFixture(t)
+	version, _ := perSiteRecord(t, panel, siteID)
+	other := "8.4"
+	if version == other {
+		other = "8.2"
+	}
+	detail := "PHP " + other + "'s shared service is masked on this server (the security emergency's lock, or the server owner's own choice), so the site's PHP stays on PHP " + version + "; nothing was changed"
+	agent.ownAnswer = func(f *transport.SiteFileResult) {
+		f.State, f.Outcome, f.Reason = transport.SiteFileStateUnknown, transport.SiteFileOutcomeRefused, transport.SiteFileReasonPerSitePHPVersionLocked
+		f.Detail = detail
+	}
+	// A resolved emergency of that version holds no lock.
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO security_emergencies (id, component, version, reason, stage) VALUES ('emergency-php-lock-000061', 'php', ?, 'CVE-2026-0001', 'resolved')`, other); err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	panel.handleDomainPHPSettings(recorder, perSiteRequestAs(http.MethodPost, fmt.Sprintf("/api/v1/domains/%d/php", domainID), `{"php_version":"`+other+`"}`, roleAdmin))
+	var body apiErrorBody
+	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+	if recorder.Code != http.StatusConflict || body.Code != errCodeSitePHPOwnService || body.Reason != "version_off" ||
+		strings.Contains(body.Error, "withdrawn") || len(body.Details) != 1 || body.Details[0] != detail {
+		t.Fatalf("the refused switch: %d %s", recorder.Code, recorder.Body.String())
+	}
+	for _, never := range []string{"/", "celikphp", "systemctl", "masked", "emergency"} {
+		if strings.Contains(sitePHPOwnServiceVersionOffMessage, never) {
+			t.Fatalf("everyone's words name %q: %q", never, sitePHPOwnServiceVersionOffMessage)
+		}
+	}
+	if got, _ := perSiteRecord(t, panel, siteID); got != version {
+		t.Fatalf("the record took %q", got)
+	}
+	err := panel.moveSitePHPVersion(context.Background(), domainID, version, other, false, transport.EmergencyUnitState{Present: true, Active: true})
+	var step *suspensionStepError
+	if !errors.As(err, &step) || step.kind != "prerequisite" || strings.Contains(err.Error(), "withdrawn for security") ||
+		!strings.Contains(err.Error(), "the site was not moved: "+detail) {
+		t.Fatalf("the emergency's move: %v", err)
+	}
+}
+
+// Minor 2: what counts as this Panel's lock of a version: an emergency at
+// stage stopped or removed, or one whose latest operation is a stop (running
+// or failed part way); not one only declared, nor one re-enabled and kept
+// withdrawn, nor one resolved, nor another version's.
+func TestWhatCountsAsThePanelsLockOfAVersion(t *testing.T) {
+	f := newEmergencyFixture(t)
+	held := func(version string) bool {
+		t.Helper()
+		got, err := f.panel.phpVersionLockHeld(t.Context(), version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	id := f.declare(t, "php", "8.5", "").Emergency.ID
+	if held("8.5") {
+		t.Fatal("a declared emergency holds no lock")
+	}
+	f.step(t, id, "stop", confirmBody("PHP 8.5", ""), http.StatusAccepted, "")
+	if !held("8.5") || held("8.4") {
+		t.Fatal("a stop under way holds the lock of its version only")
+	}
+	f.run(t)
+	if !held("8.5") {
+		t.Fatal("a stopped emergency holds the lock")
+	}
+	f.step(t, id, "reenable", `{"reason":"patched","password":"`+emergencyTestPassword+`","keep_withdrawn":true}`, http.StatusAccepted, "")
+	f.run(t)
+	if v := f.detail(t, id); v.Emergency.Stage != emergencyStageWithdrawn || held("8.5") {
+		t.Fatalf("re-enabled and kept withdrawn: stage %q, held %v", v.Emergency.Stage, held("8.5"))
 	}
 }

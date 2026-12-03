@@ -148,10 +148,12 @@ const (
 	// detail names. An earlier Panel reads the outcome alone: applied.
 	SiteFileReasonPerSitePHPDropIn = "per_site_php_drop_in"
 	// SiteFileReasonPerSitePHPVersionLocked, with a refused outcome of a
-	// switch of a site's own PHP service: the version switched to is held by
-	// the security emergency's lock on this server (its shared PHP-FPM
-	// service is masked); nothing was changed and the site stays on its
-	// version. An earlier Panel reads the outcome alone: refused.
+	// switch, Apply or creation of a site's own PHP service: the version's
+	// shared PHP-FPM service is masked on this server (the security
+	// emergency's lock, or the server owner's own choice: the Agent cannot
+	// tell which; the Panel knows whether it holds a lock of the version);
+	// nothing was changed and the site stays on its version. An earlier
+	// Panel reads the outcome alone: refused.
 	SiteFileReasonPerSitePHPVersionLocked = "per_site_php_version_locked"
 )
 

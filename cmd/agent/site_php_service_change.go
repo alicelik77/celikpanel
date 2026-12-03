@@ -470,7 +470,9 @@ var perSitePHPVersionLocked = func(version string) (bool, error) {
 // emergency's lock holds (R3a fifth fix round, minor 3), read while the
 // switch holds the lock's mutex and before anything is written: ok is false
 // and the refusal says why (the Panel words it as a version withdrawn for
-// security). A version whose state cannot be read is refused too, as unknown.
+// security when it holds a lock of that version; otherwise as a version its
+// owner turned off, with this detail for administrators). A version whose
+// state cannot be read is refused too, as unknown.
 func perSitePHPSwitchToLockedVersion(siteID int, from, to string) (transport.SiteFileResult, bool) {
 	code, why := perSitePHPLockedVersionRefusal(to)
 	if code == "" {
@@ -497,9 +499,13 @@ func perSitePHPLockedVersionRefusal(version string) (code, why string) {
 	locked, err := perSitePHPVersionLocked(version)
 	switch {
 	case err != nil:
-		return PerSitePHPHostUnknown, "whether PHP " + version + " is held by the security emergency's lock could not be read (" + err.Error() + ")"
+		return PerSitePHPHostUnknown, "whether PHP " + version + "'s shared service is masked on this server could not be read (" + err.Error() + ")"
 	case locked:
-		return transport.SiteFileReasonPerSitePHPVersionLocked, "PHP " + version + " is held by the security emergency's lock on this server (its shared PHP-FPM service is masked)"
+		// R3a sixth fix round (minor 2): the Agent reads only that the shared
+		// service is masked, not who masked it: the security emergency's lock
+		// or the server's owner himself (the Panel knows whether it holds a
+		// lock of the version, and words the refusal by that).
+		return transport.SiteFileReasonPerSitePHPVersionLocked, "PHP " + version + "'s shared service is masked on this server (the security emergency's lock, or the server owner's own choice)"
 	}
 	return "", ""
 }
