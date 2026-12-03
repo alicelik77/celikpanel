@@ -81,7 +81,7 @@ test('every reach line the panel makes is shown with its words and its action', 
 
 test('the site card only reads the owner’s entries', () => {
   const card = read('../src/components/SiteLimitsCard.tsx');
-  const part = card.slice(card.indexOf('data-site-limits-reach'), card.indexOf('slim.move.busy'));
+  const part = card.slice(card.indexOf('data-site-limits-reach=""'), card.indexOf('slim.move.busy'));
   assert.ok(part.includes('slim.reach.ownerPorts') && part.includes('slim.reach.file'));
   assert.doesNotMatch(part, /onClick|fetch\(|<Button/);
   // The Go view sends them to the administrator only.
@@ -133,9 +133,13 @@ test('per site and port, what the table refused: the way on per case, copied onl
 
 test('the customer reads only the port-25 block, in plain words (review L-B2 (c), L-M9)', () => {
   const card = read('../src/components/SiteLimitsCard.tsx');
-  const block = card.slice(card.indexOf('data-site-limits-reach-mail'), card.indexOf('slim.move.busy'));
-  assert.ok(block.includes('slim.reachMail.body'));
+  // Third fix round (N-B1): the block is its own part, outside the administrator's (rendered in
+  // reach-mail-card-r4a-mounted.test.mjs for a customer, a customer of a PHP-only site and the administrator).
+  const block = card.slice(card.indexOf('function ReachMailBlock'), card.indexOf('function AdminPart'));
+  assert.ok(block.includes('slim.reachMail.body') && block.includes('data-site-limits-reach-mail'));
   assert.doesNotMatch(block, /onClick|fetch\(|<Button|admin/);
+  const admin = card.slice(card.indexOf('function AdminPart'), card.indexOf('export async function moveSiteIntoLimits'));
+  assert.doesNotMatch(admin, /reach_mail|ReachMailBlock/, 'never only in the administrator’s part');
   // Everything a customer may read: no path, no table, no command, no other port.
   for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry']) {
     for (const words of [en, tr]) {

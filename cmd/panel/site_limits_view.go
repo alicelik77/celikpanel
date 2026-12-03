@@ -601,6 +601,9 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 		view.DBOwner = p.dbOwnerSettingsOf(ctx, site.SubscriptionID)
 		view.ApplyDone, view.ApplyTotal = siteLimitApplying.read()
 	}
+	// R4a third fix round (N-B1): every reader, the customer first, and also
+	// when the server does not answer the limits' read (the panel's own state).
+	view.ReachMail = siteReachMailRefused(site.Domain)
 	resp, err := readSiteSlicesCall(p, ctx, siteSliceQueries(sites))
 	if err == nil && resp.Error != "" {
 		err = errorString(resp.Error)
@@ -681,7 +684,6 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 	if admin {
 		view.Reach = siteReachCard(site.Domain)
 	}
-	view.ReachMail = siteReachMailRefused(site.Domain)
 	// A reader's reading keeps the administrator's Problems now line current
 	// (written only when the list changed).
 	p.noteSiteLimitOutside(ctx, resp.Sites, false, time.Now())
