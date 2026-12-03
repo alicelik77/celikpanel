@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/user"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -82,7 +84,9 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 	if len(units) == 0 {
 		return states, nil
 	}
-	args := append(append([]string{"show"}, units...), "--property=Id,ActiveState,UnitFileState,User")
+	// R3a fourth fix round (minor 4): the same one show also reads each
+	// unit's drop-ins (DropInPaths) and its Group (for the proof below).
+	args := append(append([]string{"show"}, units...), "--property=Id,ActiveState,UnitFileState,User,Group,DropInPaths")
 	out, err := appUnitSystemctl(systemctlArgs(args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show of %d PHP services: %v", len(units), err)
@@ -126,14 +130,49 @@ func readPerSitePHPServiceStates() ([]transport.SitePHPServiceState, error) {
 				state.OwnerFiles = append(state.OwnerFiles, path)
 			}
 		}
-		// R3a third fix round (S4): the owner's drop-in folder beside the
-		// unit is an owner's file too (one Lstat; nothing in it is read).
-		if dropIn := perSitePHPDropIn(id); dropIn != "" {
-			state.OwnerFiles = append(state.OwnerFiles, dropIn)
+		// R3a third fix round (S4), fourth fix round (minors 4 and 5): the
+		// owner's drop-ins of a running unit (systemd's DropInPaths; an empty
+		// folder is none) are named only while the sandbox proof does NOT
+		// confirm the site's limits with them; drop-ins whose limits prove
+		// fine are named nowhere. The proof is a read (systemctl show, nft
+		// list), made only for a running unit that has drop-ins. A unit that
+		// does not run is not proven (its own line says it is stopped; Apply
+		// starts it, proves it and names them).
+		if dropIns := perSitePHPDropInPaths("DropInPaths=" + props["DropInPaths"]); len(dropIns) > 0 && (state.ActiveState == "active" || state.ActiveState == "reloading") {
+			if _, ok := perSitePHPStateProof(id, props["User"], props["Group"]); !ok {
+				state.OwnerFiles = append(state.OwnerFiles, dropIns...)
+			}
 		}
 		states = append(states, state)
 	}
 	return states, nil
+}
+
+// perSitePHPStateProof proves a running site's own PHP service for the state
+// read (R3a fourth fix round, minor 5): the profile Apply proves it with,
+// built from the unit's User=, Group= and the home its unit file binds (one
+// bounded read of that file; a unit file that names no single home cannot be
+// proven). It reads only. ok with "" when the site's limits are confirmed;
+// otherwise the proof's reason.
+var perSitePHPStateProof = func(siteID int, user, group string) (string, bool) {
+	_, homes, why := perSitePHPUnitUsersAndHomes(siteID)
+	if why != "" {
+		return why, false
+	}
+	if len(homes) != 1 || user == "" {
+		return "the unit file does not name exactly one site home and account", false
+	}
+	if group == "" {
+		group = user
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	caps := perSitePHPCaps(ctx)
+	service := services.PerSitePHPService{SiteID: siteID, User: user, Group: group, Home: homes[0], Caps: caps}
+	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
+		return proof.Code + ": " + proof.Detail, false
+	}
+	return "", true
 }
 
 // SitePHPServicesV1 reports every site's own PHP service. Read-only.

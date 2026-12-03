@@ -33,10 +33,13 @@ type perSitePHPHost struct {
 	socketUnsafe string
 	// unitFileState: what "systemctl show UnitFileState" answers.
 	unitFileState string
-	order         []string
-	units         string
-	configs       string
-	runtime       string
+	// dropIns: what "systemctl show DropInPaths" answers (R3a fourth fix
+	// round, minor 4: the unit's drop-ins as systemd loaded them).
+	dropIns string
+	order   []string
+	units   string
+	configs string
+	runtime string
 }
 
 func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
@@ -108,6 +111,9 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 		if args[0] == "show" {
 			if strings.Contains(call, "--property=UnitFileState") {
 				return []byte(h.unitFileState + "\n"), nil
+			}
+			if strings.HasSuffix(call, " --property=DropInPaths") {
+				return []byte("DropInPaths=" + h.dropIns + "\n"), nil
 			}
 			return []byte(h.active + "\n"), nil
 		}

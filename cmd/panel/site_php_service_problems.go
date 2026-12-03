@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -186,6 +187,18 @@ func sitePHPUnderEmergencyLock(ctx context.Context, q sqlQueryer, domainID int) 
 	return locked, err
 }
 
+// sitePHPDropInName is the drop-in line's Name: the drop-ins, joined, at
+// most 400 bytes; it always ends in the last one's name (.conf or
+// .service.d), which the screens and the alert mail read to word the line.
+func sitePHPDropInName(dropIns []string) string {
+	name := strings.Join(dropIns, ", ")
+	for len(name) > 400 && len(dropIns) > 1 {
+		dropIns = dropIns[1:]
+		name = "…, " + strings.Join(dropIns, ", ")
+	}
+	return name
+}
+
 // sitePHPServiceProblemLines turns a reading into the lines.
 func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transport.SitePHPServiceState, at time.Time) []monitoringProblem {
 	var stopped []transport.SitePHPServiceState
@@ -227,12 +240,23 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			continue
 		}
 		changed, dropIn := false, ""
+		var dropIns []string
 		for _, file := range state.OwnerFiles {
-			if strings.HasSuffix(file, ".service.d") {
-				dropIn = file[strings.LastIndex(file, "/")+1:]
-			} else {
+			switch {
+			case strings.HasSuffix(file, ".service.d"):
+				// An earlier build's Agent: the drop-in folder itself.
+				dropIns = append(dropIns, path.Base(file))
+			case strings.HasSuffix(path.Dir(file), ".d"):
+				// R3a fourth fix round (minors 4 and 5): a drop-in file
+				// (systemd's DropInPaths), named only while the service's
+				// limits are not confirmed with it.
+				dropIns = append(dropIns, file)
+			default:
 				changed = true
 			}
+		}
+		if len(dropIns) > 0 {
+			dropIn = sitePHPDropInName(dropIns)
 		}
 		if changed {
 			// R3a fix round (L-S2): the service runs from a file the owner
@@ -246,11 +270,12 @@ func (p *Panel) sitePHPServiceProblemLines(ctx context.Context, states []transpo
 			})
 		}
 		if dropIn != "" {
-			// R3a third fix round (S4): settings the owner added beside the
-			// service (its drop-in folder, named: Name ends in .service.d);
-			// CelikPanel never reads or changes them, so the site's limits
-			// with them are not confirmed. Who acts: the server owner, on the
-			// server (the panel has no screen for that folder).
+			// R3a third fix round (S4): settings the owner added to the
+			// service (its drop-ins, named: Name ends in .conf, or in
+			// .service.d from an earlier build's Agent); CelikPanel never
+			// reads or changes them, and the site's limits with them are not
+			// confirmed. Who acts: the server owner, on the server (the panel
+			// has no screen for them).
 			problems = append(problems, monitoringProblem{
 				Key: "site_php_dropin:" + strconv.Itoa(state.SiteID), Kind: "site_php_owner_file", Severity: "warning", Actor: "server_owner",
 				Subject: domain, Name: dropIn, ObservedAt: metricsTime(at),

@@ -430,7 +430,12 @@ func sitePHPOwnNote(file *transport.SiteFileResult, from, to string) string {
 	case transport.SiteFileReasonPerSitePHPRestarted:
 		return sitePHPOwnNoteRestarted
 	case transport.SiteFileReasonPerSitePHPDropIn:
-		return sitePHPOwnNoteDropIn
+		// R3a fourth fix round (minor 5): another version that runs with the
+		// owner's drop-ins answers as a plain change (its words are those of
+		// the same version applied again); the Problems now line names them.
+		if from == to {
+			return sitePHPOwnNoteDropIn
+		}
 	}
 	if from != to && file.ServiceActive == transport.SiteFileServiceActiveFalse {
 		return sitePHPOwnNoteStopped

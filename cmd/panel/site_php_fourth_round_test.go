@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -127,5 +130,69 @@ func TestALockedVersionsSwitchStartsTheSitesOwnServiceInOnePress(t *testing.T) {
 	}
 	if sent := last(); sent.OwnServiceStart || sent.OwnServiceEnable {
 		t.Fatalf("a switch without a lock asked start %v enable %v", sent.OwnServiceStart, sent.OwnServiceEnable)
+	}
+}
+
+// Minors 4 and 5: the Agent names the owner's drop-in files (systemd's
+// DropInPaths, wherever they are) only while the site's limits are not
+// confirmed with them. They are one line for the server owner whose Name
+// joins them and ends in the last one's .conf (the screens and the alert
+// mail word the line by that ending); the alert says the server owner moves
+// them away. A changed file beside them is the administrator's own line. A
+// version switch whose service runs with them answers nothing extra: its
+// state line names them. Without the change a drop-in file counted as a
+// changed file (the administrator's line, the wrong words).
+func TestTheOwnersDropInFilesAreOneServerOwnersLine(t *testing.T) {
+	panel, _, siteID, _ := perSitePHPFixture(t)
+	oldStart, oldCall, oldNeeds := startSitePHPServiceRead, sitePHPServicesCall, sitePHPServiceReadNeedsAgent
+	t.Cleanup(func() {
+		startSitePHPServiceRead, sitePHPServicesCall, sitePHPServiceReadNeedsAgent = oldStart, oldCall, oldNeeds
+		sitePHPServiceProblemReading = sitePHPServiceReading{}
+	})
+	startSitePHPServiceRead, sitePHPServiceReadNeedsAgent = func(run func()) { run() }, false
+	unit := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
+	read := func(state transport.SitePHPServiceState) []monitoringProblem {
+		sitePHPServiceProblemReading = sitePHPServiceReading{}
+		sitePHPServicesCall = func(context.Context, *Panel) (transport.SitePHPServicesResponse, error) {
+			return transport.SitePHPServicesResponse{Services: []transport.SitePHPServiceState{state}}, nil
+		}
+		return panel.sitePHPServiceProblems(context.Background(), time.Now())
+	}
+	dropIns := []string{
+		"/etc/systemd/system/celikphp-.service.d/limits.conf",
+		"/etc/systemd/system.control/" + unit + ".service.d/50-MemoryMax.conf",
+	}
+	state := transport.SitePHPServiceState{SiteID: siteID, Unit: unit, ActiveState: "active", UnitFileState: "enabled", OwnerFiles: dropIns}
+	got := read(state)
+	if len(got) != 1 || got[0].Kind != "site_php_owner_file" || got[0].Actor != "server_owner" || got[0].Name != strings.Join(dropIns, ", ") {
+		t.Fatalf("the owner's drop-in files: %+v", got)
+	}
+	en, tr := alertLine(pendingAlertMail{kind: got[0].Kind, subject: got[0].Subject, name: got[0].Name})
+	if !strings.Contains(en, dropIns[1]) || !strings.Contains(en, "could not be confirmed with them in place") || !strings.Contains(en, "moves them away") ||
+		!strings.Contains(tr, dropIns[1]) || !strings.Contains(tr, "onlar varken doğrulanamadı") || strings.Contains(en, "take CelikPanel's text") {
+		t.Fatalf("the drop-in alert words %q / %q", en, tr)
+	}
+	state.OwnerFiles = append([]string{"/etc/celikpanel-php/1.conf"}, dropIns...)
+	if got := read(state); len(got) != 2 || got[0].Actor != "administrator" || got[0].Name != unit || got[1].Actor != "server_owner" || !strings.HasSuffix(got[1].Name, ".conf") {
+		t.Fatalf("a changed file and drop-in files: %+v", got)
+	}
+	// A long list keeps the last names, so the Name still ends in .conf.
+	var many []string
+	for i := 0; i < 20; i++ {
+		many = append(many, fmt.Sprintf("/etc/systemd/system/%s.service.d/%02d-owner-settings-for-this-site.conf", unit, i))
+	}
+	if name := sitePHPDropInName(many); len(name) > 400+len("…, ") || !strings.HasPrefix(name, "…, ") || !strings.HasSuffix(name, many[19]) {
+		t.Fatalf("a long list's name %q", name)
+	}
+
+	// A switch to another version answers no drop-in note (the line names
+	// them); the same version applied again does.
+	file := &transport.SiteFileResult{Outcome: transport.SiteFileOutcomeWritten, Reason: transport.SiteFileReasonPerSitePHPDropIn}
+	if note := sitePHPOwnNote(file, "8.4", "8.3"); note != "" {
+		t.Fatalf("a switch's note %q", note)
+	}
+	file.Outcome = transport.SiteFileOutcomeUnchanged
+	if note := sitePHPOwnNote(file, "8.4", "8.4"); note != sitePHPOwnNoteDropIn {
+		t.Fatalf("Apply's note %q", note)
 	}
 }

@@ -121,9 +121,10 @@ type perSitePHPRequest struct {
 type perSitePHPOutcome struct {
 	Kept              []string
 	LimitsUnconfirmed string
-	// DropIn (R3a third fix round, S4): the owner's drop-in folder beside the
-	// unit (also in Kept), when the sandbox proof could not confirm the
-	// site's limits with it; "" otherwise.
+	// DropIn (R3a third fix round, S4): the owner's drop-ins of the unit
+	// (fourth fix round, minor 4: systemd's DropInPaths, joined; also in
+	// Kept), when the sandbox proof could not confirm the site's limits with
+	// them; "" otherwise.
 	DropIn string
 	// Restarted (R3a third fix round, S3 and SF-2): the service ran, but its
 	// published socket failed the check every root reader makes (missing, or
@@ -461,12 +462,14 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		}
 	}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
-		// R3a third fix round (S4): the owner's drop-in folder beside the unit
-		// is the owner's file like an edited unit: on Apply the service runs
-		// with it and is not stopped for it; the answer names it.
-		if dropIn := perSitePHPDropIn(req.SiteID); dropIn != "" && req.KeepOwnerFiles {
-			outcome.Kept = append(outcome.Kept, dropIn)
-			outcome.DropIn = dropIn
+		// R3a third fix round (S4): the owner's drop-ins of the unit are the
+		// owner's files like an edited unit: on Apply the service runs with
+		// them and is not stopped for them; the answer names them. Fourth fix
+		// round (minor 4): systemd's own list of them (DropInPaths), wherever
+		// they are; an empty folder is nothing.
+		if dropIns := perSitePHPOwnerDropIns(unit); len(dropIns) > 0 && req.KeepOwnerFiles {
+			outcome.Kept = append(outcome.Kept, dropIns...)
+			outcome.DropIn = strings.Join(dropIns, ", ")
 		}
 		if len(outcome.Kept) == 0 {
 			return outcome, fail(PerSitePHPProofFailed, proof.Code+": "+proof.Detail)
@@ -544,16 +547,41 @@ func perSitePHPSocketStepRefusedDetail(unit string) string {
 	return fmt.Sprintf("the root step that publishes the socket of %s refused it (exit status %d): the service's socket folder did not hold only the service's own socket, or a folder above it that only root changes was not as it must be, so nothing was published and the web server reaches no PHP through it; the step's line in journalctl -u %s names what it found", name, sandboxbind.PHPSocketRefusedStatus, name)
 }
 
-// perSitePHPDropIn is the site's unit's drop-in folder
-// (/etc/systemd/system/celikphp-<id>.service.d) when anything is there by
-// that name, "" otherwise (one Lstat; nothing in it is read: R3a third fix
-// round, S4). CelikPanel never writes or removes it.
-func perSitePHPDropIn(siteID int) string {
-	path := perSitePHPUnitFile(siteID) + ".d"
-	if _, err := os.Lstat(path); err != nil {
-		return ""
+// perSitePHPOwnerDropIns is the unit's drop-ins as systemd loaded them (R3a
+// fourth fix round, minor 4): its DropInPaths, read once by systemctl show
+// (the launch the socket step's result is read with). That is every drop-in
+// systemd applies, wherever it is (celikphp-<id>.service.d, the prefix folder
+// celikphp-.service.d, a top-level service.d, /run/systemd/system,
+// /etc/systemd/system.control from systemctl set-property); a folder with
+// nothing in it is no drop-in. CelikPanel writes none of them and reads none
+// of their text. nil when there are none, or when the list cannot be read
+// (then nothing is the owner's: the caller's refusal stands). The one reading
+// both Apply and a version switch (perSitePHPTake) use after the sandbox proof
+// refused the service (third fix round S4, fourth round minor 5).
+func perSitePHPOwnerDropIns(unit string) []string {
+	out, err := appUnitSystemctl(systemctlArgs("show", unit, "--property=DropInPaths")...)
+	if err != nil {
+		return nil
 	}
-	return path
+	return perSitePHPDropInPaths(string(out))
+}
+
+// perSitePHPDropInPaths reads DropInPaths=... out of systemctl show's answer
+// (absolute paths, space-separated; at most 32 are taken).
+func perSitePHPDropInPaths(show string) []string {
+	var paths []string
+	for _, line := range strings.Split(show, "\n") {
+		value, ok := strings.CutPrefix(strings.TrimSpace(line), "DropInPaths=")
+		if !ok {
+			continue
+		}
+		for _, path := range strings.Fields(value) {
+			if filepath.IsAbs(path) && len(paths) < 32 {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return paths
 }
 
 // perSitePHPSharedWantsRe is the .wants folder of a versioned shared PHP-FPM

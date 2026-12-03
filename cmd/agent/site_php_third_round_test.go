@@ -179,12 +179,21 @@ func TestTheProductsOwnRestartsClearTheStartCountFirst(t *testing.T) {
 // service and does not stop it again; the answer names the folder and says the
 // limits are not confirmed, and the state read lists it as the owner's.
 // Without the folder the same refusal stops what Apply started.
+//
+// Fourth fix round (minor 4): the drop-ins are systemd's DropInPaths (here
+// the owner's file in the unit's own folder); the folder alone is nothing
+// (TestADropInIsWhatSystemdLoadsNotAnEmptyFolder).
 func TestApplyKeepsAServiceWithTheOwnersDropInRunningAndNamesIt(t *testing.T) {
 	h := perSitePHPEnabledHost(t, "inactive")
-	dropIn := h.unitFile() + ".d"
-	if err := os.Mkdir(dropIn, 0o755); err != nil {
+	folder := h.unitFile() + ".d"
+	if err := os.Mkdir(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	dropIn := filepath.Join(folder, "override.conf")
+	if err := os.WriteFile(dropIn, []byte("[Service]\nMemoryMax=infinity\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.dropIns = dropIn
 	h.proofFails = true
 	result, err := perSitePHPApplyAgain(h)
 	if err != nil || result.Outcome != transport.SiteFileOutcomeUnchanged || result.Reason != transport.SiteFileReasonPerSitePHPDropIn ||
@@ -195,14 +204,14 @@ func TestApplyKeepsAServiceWithTheOwnersDropInRunningAndNamesIt(t *testing.T) {
 		t.Fatalf("not started, or stopped again: %q", h.calls)
 	}
 	if _, err := os.Stat(dropIn); err != nil {
-		t.Fatalf("the drop-in folder was touched: %v", err)
+		t.Fatalf("the drop-in was touched: %v", err)
 	}
 	onlyThisSite(t, h.calls)
 
 	systemctl := appUnitSystemctl
 	appUnitSystemctl = func(args ...string) ([]byte, error) {
 		if args[0] == "show" && len(args) > 2 && strings.HasPrefix(args[len(args)-1], "--property=Id,") {
-			return []byte("Id=celikphp-12.service\nActiveState=active\nUnitFileState=enabled\nUser=shop_example_com\n"), nil
+			return []byte("Id=celikphp-12.service\nActiveState=active\nUnitFileState=enabled\nUser=shop_example_com\nGroup=shop_example_com\nDropInPaths=" + dropIn + "\n"), nil
 		}
 		return systemctl(args...)
 	}
@@ -212,10 +221,11 @@ func TestApplyKeepsAServiceWithTheOwnersDropInRunningAndNamesIt(t *testing.T) {
 	}
 	appUnitSystemctl = systemctl
 
-	// No drop-in folder: the same refusal stops what Apply started.
+	// No drop-in: the same refusal stops what Apply started.
 	if err := os.Remove(dropIn); err != nil {
 		t.Fatal(err)
 	}
+	h.dropIns = ""
 	h.calls = nil
 	result, err = perSitePHPApplyAgain(h)
 	if err != nil || result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != PerSitePHPProofFailed {

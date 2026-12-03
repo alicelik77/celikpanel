@@ -95,23 +95,41 @@ func perSitePHPIdentityRefused(siteID int, detail string) transport.SiteFileResu
 // file CelikPanel writes (an owner's drop-in is not read: it cannot change
 // which site a unit file was written for).
 func perSitePHPUnitIdentityMismatch(siteID int, account serviceAppAccount) string {
+	path := perSitePHPUnitFile(siteID)
+	users, homes, why := perSitePHPUnitUsersAndHomes(siteID)
+	if why != "" {
+		return why + "; nothing was changed"
+	}
+	if len(users) != 1 || users[0] != account.Name {
+		return fmt.Sprintf("the unit file %s runs as %s, not as the site's account %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(users, ", "), account.Name, siteID)
+	}
+	if len(homes) != 1 || homes[0] != account.Home {
+		return fmt.Sprintf("the unit file %s binds %s, not the site's home %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(homes, ", "), account.Home, siteID)
+	}
+	return ""
+}
+
+// perSitePHPUnitUsersAndHomes reads the site number's unit file CelikPanel
+// writes (never through a link, bounded): its User= values and the site homes
+// it binds (BindPaths=<the unit's bind source>:<home>). why says why it could
+// not be read ("" when it was).
+func perSitePHPUnitUsersAndHomes(siteID int) (users, homes []string, why string) {
 	unit := services.PerSitePHPUnit(siteID)
 	path := perSitePHPUnitFile(siteID)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return "the unit file " + path + " is not a regular file, so it could not be proved to be this site's; nothing was changed"
+		return nil, nil, "the unit file " + path + " is not a regular file, so it could not be proved to be this site's"
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return "the unit file " + path + " could not be read (" + err.Error() + "); nothing was changed"
+		return nil, nil, "the unit file " + path + " could not be read (" + err.Error() + ")"
 	}
 	defer file.Close()
 	raw, err := io.ReadAll(io.LimitReader(file, perSitePHPUnitReadCap))
 	if err != nil {
-		return "the unit file " + path + " could not be read (" + err.Error() + "); nothing was changed"
+		return nil, nil, "the unit file " + path + " could not be read (" + err.Error() + ")"
 	}
 	source := sitesandbox.BindSource(unit) + ":"
-	var users, homes []string
 	for _, line := range strings.Split(string(raw), "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
@@ -129,13 +147,7 @@ func perSitePHPUnitIdentityMismatch(siteID int, account serviceAppAccount) strin
 			}
 		}
 	}
-	if len(users) != 1 || users[0] != account.Name {
-		return fmt.Sprintf("the unit file %s runs as %s, not as the site's account %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(users, ", "), account.Name, siteID)
-	}
-	if len(homes) != 1 || homes[0] != account.Home {
-		return fmt.Sprintf("the unit file %s binds %s, not the site's home %s, so the change does not belong to site %d; nothing was changed", path, strings.Join(homes, ", "), account.Home, siteID)
-	}
-	return ""
+	return users, homes, ""
 }
 
 // perSitePHPGone is the refusal of a change of a site whose own PHP service
@@ -338,11 +350,17 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 			enabled = true
 		}
 	}
+	dropIn := ""
 	if err == nil {
-		err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
+		dropIn, err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)
+		if dropIn != "" {
+			// R3a fourth fix round (minor 5): it runs on the new version with
+			// the owner's drop-ins, its limits not confirmed (Apply's answer).
+			configResult.Reason, configResult.Detail = transport.SiteFileReasonPerSitePHPDropIn, dropIn
+		}
 		if !wasActive && !resumed {
 			// R3a fix round (L-M6): a service that was not running was
 			// switched and left stopped (CelikPanel does not start what was
@@ -404,28 +422,40 @@ func applyPerSitePHPUnitFile(siteID int, text, trigger string) (transport.SiteFi
 // the owner's too): only CelikPanel's own link in another version's .wants
 // folder is removed, then daemon-reload once, then enable where the unit was
 // enabled.
-func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) error {
+//
+// R3a fourth fix round (minor 5): a sandbox proof refused while the unit runs
+// with the owner's drop-ins gets Apply's treatment (third fix round S4, the
+// same reading perSitePHPOwnerDropIns): the service is kept running and not
+// put back for them; the answer (dropIn: "kept <drop-ins>; <the proof's
+// reason>") says the site's limits are not confirmed, and the state read's
+// line names them. Without drop-ins the refusal fails the take as before.
+func perSitePHPTake(ctx context.Context, siteID, uid int, unit string, wasActive bool, service services.PerSitePHPService, caps sitesandbox.Caps) (dropIn string, err error) {
 	enabled := perSitePHPUnitFileState(unit) == "enabled"
 	removePerSitePHPStaleVersionLinks(siteID, service.Version)
 	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
-		return fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("systemctl daemon-reload: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	if enabled {
 		if out, err := appUnitSystemctl(systemctlArgs("enable", unit)...); err != nil {
-			return fmt.Errorf("systemctl enable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+			return "", fmt.Errorf("systemctl enable %s: %v: %s", unit, err, strings.TrimSpace(string(out)))
 		}
 	}
 	if !wasActive {
-		return nil
+		return "", nil
 	}
 	resetPerSitePHPStartCount(unit) // S1
 	if out, err := appUnitSystemctl(systemctlArgs("restart", unit)...); err != nil {
-		return fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
+		return "", fmt.Errorf("systemctl restart %s: %v: %s (journalctl -u %s says why)", unit, err, strings.TrimSpace(string(out)), strings.TrimSuffix(unit, ".service"))
 	}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
-		return fmt.Errorf("%s: %s", proof.Code, proof.Detail)
+		dropIns := perSitePHPOwnerDropIns(unit)
+		if len(dropIns) == 0 {
+			return "", fmt.Errorf("%s: %s", proof.Code, proof.Detail)
+		}
+		dropIn = boundedDetail("kept "+strings.Join(dropIns, ", ")+"; "+proof.Code+": "+proof.Detail, nil)
+		log.Printf("site %d: its own PHP service runs on PHP %s with the owner's settings beside it (%s); the site's limits and protection could not be confirmed with them; it was not stopped", siteID, service.Version, dropIn)
 	}
-	return perSitePHPAnswers(siteID, uid)
+	return dropIn, perSitePHPAnswers(siteID, uid)
 }
 
 // perSitePHPUnitFileState is the unit's UnitFileState ("enabled",
@@ -456,7 +486,10 @@ func perSitePHPPutBack(ctx context.Context, req transport.SitePoolRequest, accou
 		errs = append(errs, errors.New(perSitePHPKeptDetail(result, nil)))
 	}
 	if len(errs) == 0 {
-		errs = append(errs, perSitePHPTake(ctx, req.SiteID, account.UID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps))
+		// A put-back that runs with the owner's drop-ins is a put-back that
+		// worked (minor 5); perSitePHPTake logged it.
+		_, err := perSitePHPTake(ctx, req.SiteID, account.UID, services.PerSitePHPUnit(req.SiteID), wasActive, service, caps)
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

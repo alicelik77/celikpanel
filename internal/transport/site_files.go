@@ -190,7 +190,10 @@ type SitePHPServiceState struct {
 	// none) are the service's files that were changed on the server and
 	// kept, CelikPanel's own text waiting beside each (<file>.celikpanel-
 	// pending): the service runs from the owner's file, and the site's limits
-	// in it are the owner's.
+	// in it are the owner's. R3a fourth fix round (minors 4 and 5): also the
+	// unit's drop-in files (systemd's DropInPaths; each in a folder whose name
+	// ends in ".d") while the running service's limits are not confirmed with
+	// them; an earlier build sent the drop-in folder itself (".service.d").
 	OwnerFiles []string `json:",omitempty"`
 	// ListensEarlier (R3a second fix round, N-B1; additive: an Agent without
 	// it sends false) says that the service's configuration still listens at

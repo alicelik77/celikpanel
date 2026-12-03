@@ -2199,11 +2199,16 @@ a stop).
   when it is a link to the unit's own file; anything else there is left and named in the
   Agent's journal), then `daemon-reload`, `systemctl enable` and start, and proves it. It never
   uses `systemctl reenable`, whose disable would remove every link to the unit, the owner's own
-  (`systemctl add-wants`, a link in another target's `.wants`) too. A drop-in folder beside the unit (`celikphp-<id>.service.d`, the
-  owner's own settings; CelikPanel never reads, writes or removes it) is the owner's file like
-  an edited unit: when the sandbox proof cannot confirm the site's limits with it, the service
-  is started and not stopped again, the answer names the folder and says the limits are not
-  confirmed, and a Problems now line for the server owner names it until it is gone. A site's
+  (`systemctl add-wants`, a link in another target's `.wants`) too. The owner's drop-ins of the
+  unit (the owner's own settings; CelikPanel never reads, writes or removes them) are the files
+  systemd itself lists for it (`systemctl show -p DropInPaths`), wherever they are: beside the
+  unit (`celikphp-<id>.service.d`), in the prefix folder `celikphp-.service.d`, in a top-level
+  `service.d`, under `/run/systemd/system`, or from `systemctl set-property`
+  (`system.control`); an empty folder is none. They are the owner's files like an edited unit:
+  when the sandbox proof cannot confirm the site's limits with them, the service is started and
+  not stopped again, and the answer names them and says the limits are not confirmed. A version
+  switch, and the security emergency's move of a site to another version, that meet them the
+  same way keep the service running on the new version and do not put it back. A site's
   creation whose site number's unit file is already on the server for another account or home
   (a panel database restored beside units left there) is refused before anything is written
   (`per_site_php_identity`), as every change of an existing service is. A service that runs but whose published socket fails the check every root reader
@@ -2287,10 +2292,13 @@ and changes nothing. Four Problems now lines come from that read, each for the a
   then would not start; Apply beside the version writes the files anew and restarts it once;
 - a unit or configuration the owner changed and CelikPanel kept (`site_php_owner_file`,
   a warning): the service runs from the owner's file; the action opens the site's configuration
-  files, where CelikPanel's own text can be taken, then Apply. A drop-in folder beside the
-  unit is its own line of the same kind (third fix round, S4), which names the folder; who
-  acts: the server owner, on the server (moves it away if it is not meant to stay, then
-  `systemctl daemon-reload` and a restart of the service).
+  files, where CelikPanel's own text can be taken, then Apply. The owner's drop-ins of a
+  running service are their own line of the same kind, which names the drop-in files, shown
+  only while the sandbox proof (a read: `systemctl show`, `nft list`, made only for a running
+  service that has drop-ins) does not confirm the site's limits with them; drop-ins with which
+  the limits are confirmed make no line. Who acts: the server owner, on the server (moves them
+  away if they are not meant to stay, then `systemctl daemon-reload` and a restart of the
+  service).
 
 The Restarts card says restarting it interrupts that one site's PHP. The site card is
 unchanged: its figures already include the service, which runs in the site's slice.

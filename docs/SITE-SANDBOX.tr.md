@@ -2008,12 +2008,17 @@ durdurmada yalnız `fpm`'i kaldırdığını kanıtlar).
   şey varsa olduğu gibi bırakılır ve Ajan'ın günlüğünde adı geçer), sonra `daemon-reload`,
   `systemctl enable` ve başlatma gelir ve hizmeti kanıtlar. `systemctl reenable` asla
   kullanılmaz: onun devre dışı bırakma adımı birime giden her bağlantıyı, sahibinkileri de
-  (`systemctl add-wants`, başka bir hedefin `.wants` klasöründeki bir bağlantı) kaldırırdı. Birimin yanındaki ek
-  dosyalar klasörü (`celikphp-<kimlik>.service.d`, sahibin kendi ayarları; CelikPanel onu asla
-  okumaz, yazmaz ya da kaldırmaz), değiştirilmiş bir birim gibi sahibin dosyasıdır: korumalı
-  alan kanıtı sitenin sınırlarını onunla doğrulayamazsa hizmet başlatılır ve yeniden
-  durdurulmaz, yanıt klasörün adını verir ve sınırların doğrulanmadığını söyler, klasör
-  kalkana kadar "Şu anki sorunlar"da sunucu sahibi için onu adlandıran bir satır durur. Site
+  (`systemctl add-wants`, başka bir hedefin `.wants` klasöründeki bir bağlantı) kaldırırdı. Birimin sahibe ait ek
+  dosyaları (sahibin kendi ayarları; CelikPanel onları asla okumaz, yazmaz ya da kaldırmaz),
+  systemd'nin kendisinin o birim için saydığı dosyalardır (`systemctl show -p DropInPaths`),
+  nerede olurlarsa olsunlar: birimin yanında (`celikphp-<kimlik>.service.d`), önek klasörü
+  `celikphp-.service.d` içinde, üst düzey bir `service.d` içinde, `/run/systemd/system`
+  altında ya da `systemctl set-property`'den (`system.control`); boş bir klasör ek dosya
+  değildir. Değiştirilmiş bir birim gibi sahibin dosyalarıdır: korumalı alan kanıtı sitenin
+  sınırlarını onlarla doğrulayamazsa hizmet başlatılır ve yeniden durdurulmaz, yanıt onları
+  adlandırır ve sınırların doğrulanmadığını söyler. Onlarla aynı biçimde karşılaşan bir sürüm
+  değişikliği ve güvenlik acil durumunun bir siteyi başka sürüme taşıması da hizmeti yeni
+  sürümde çalışır tutar ve geri taşımaz. Site
   numarasının birim dosyası sunucuda başka bir hesap ya da ev klasörü için zaten varsa (orada
   kalmış birimlerin yanına geri yüklenmiş bir panel veritabanı) sitenin oluşturulması hiçbir
   şey yazılmadan reddedilir (`per_site_php_identity`); var olan bir hizmetin her değişikliği
@@ -2097,10 +2102,12 @@ değiştirmez. Bu okumadan yönetici için dört "Şu anki sorunlar" satırı ge
   sonra başlamaz; sürümün yanındaki Uygula dosyaları yeniden yazar ve onu bir kez yeniden başlatır;
 - sahibin değiştirdiği ve CelikPanel'in koruduğu birim ya da yapılandırma (`site_php_owner_file`,
   uyarı): hizmet sahibin dosyasıyla çalışır; eylemi sitenin yapılandırma dosyalarını açar, orada
-  CelikPanel'in kendi metni alınabilir, sonra Uygula. Birimin yanındaki ek dosyalar klasörü
-  aynı türden kendi satırıdır (üçüncü düzeltme turu, S4) ve klasörün adını verir; kim yapar:
-  sunucu sahibi, sunucuda (kalmayacaksa onu kaldırır, sonra `systemctl daemon-reload` ve
-  hizmetin yeniden başlatılması).
+  CelikPanel'in kendi metni alınabilir, sonra Uygula. Çalışan bir hizmetin sahibe ait ek
+  dosyaları aynı türden kendi satırıdır ve ek dosyaların adlarını verir; yalnız korumalı alan
+  kanıtı (bir okuma: `systemctl show`, `nft list`; yalnız ek dosyaları olan çalışan bir hizmet
+  için yapılır) sitenin sınırlarını onlarla doğrulamadığı sürece görünür; sınırların onlarla
+  doğrulandığı ek dosyalar satır açmaz. Kim yapar: sunucu sahibi, sunucuda (kalmayacaklarsa
+  onları kaldırır, sonra `systemctl daemon-reload` ve hizmetin yeniden başlatılması).
 
 Yeniden başlatmalar kartı onu yeniden başlatmanın yalnız o sitenin PHP'sini kestiğini söyler. Site
 kartı değişmedi: rakamları, sitenin diliminde çalışan hizmeti zaten içerir.

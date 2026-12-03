@@ -859,11 +859,13 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return fmt.Sprintf("The website %s's own PHP service %s uses a socket place an earlier test build of CelikPanel gave it, so it would not start again after a stop. Open the site's PHP settings and press Apply beside its PHP version: CelikPanel writes its files anew and restarts it once.", subject, item.name),
 			fmt.Sprintf("%s web sitesinin kendi PHP hizmeti %s, CelikPanel'in daha önceki bir deneme yapısının verdiği soket yerini kullanıyor; bu yüzden bir durmadan sonra yeniden başlamaz. Sitenin PHP ayarlarını açıp PHP sürümünün yanındaki Uygula'ya basın: CelikPanel dosyalarını yeniden yazar ve hizmeti bir kez yeniden başlatır.", subject, item.name)
 	case "site_php_owner_file":
-		if strings.HasSuffix(item.name, ".service.d") {
-			// R3a third fix round (S4): name is the owner's drop-in folder
-			// beside the site's own PHP service.
-			return fmt.Sprintf("The website %s's own PHP service runs with settings added on the server in %s (systemd drop-ins); CelikPanel never reads or changes them, so it does not confirm the site's limits and protection with them. If they are not meant to stay, the server owner moves that folder away, runs sudo systemctl daemon-reload and restarts the service.", subject, item.name),
-				fmt.Sprintf("%s web sitesinin kendi PHP hizmeti, sunucuda %s içine eklenmiş ayarlarla çalışıyor (systemd ek dosyaları); CelikPanel onları asla okumaz ya da değiştirmez, bu yüzden sitenin sınırlarını ve korumasını onlarla doğrulamaz. Kalmayacaklarsa sunucu sahibi o klasörü kaldırır, sudo systemctl daemon-reload çalıştırır ve hizmeti yeniden başlatır.", subject, item.name)
+		if strings.HasSuffix(item.name, ".service.d") || strings.HasSuffix(item.name, ".conf") {
+			// R3a third fix round (S4): name is the owner's drop-ins of the
+			// site's own PHP service (fourth fix round, minors 4 and 5: the
+			// drop-in files, named only while the site's limits are not
+			// confirmed with them; an earlier build named the folder).
+			return fmt.Sprintf("The website %s's own PHP service runs with settings added on the server in %s (systemd drop-ins); CelikPanel never reads or changes them, and the site's limits and protection could not be confirmed with them in place. If they are not meant to stay, the server owner moves them away, runs sudo systemctl daemon-reload and restarts the service.", subject, item.name),
+				fmt.Sprintf("%s web sitesinin kendi PHP hizmeti, sunucuda %s içine eklenmiş ayarlarla çalışıyor (systemd ek dosyaları); CelikPanel onları asla okumaz ya da değiştirmez, ve sitenin sınırları ve koruması onlar varken doğrulanamadı. Kalmayacaklarsa sunucu sahibi onları kaldırır, sudo systemctl daemon-reload çalıştırır ve hizmeti yeniden başlatır.", subject, item.name)
 		}
 		// R3a fix round (L-S2): name is the site's own PHP service.
 		return fmt.Sprintf("The website %s's own PHP service %s runs from a file that was changed on the server; CelikPanel kept it, so the site's limits in it are that file's. If the change is not meant to stay, open the site's configuration files, take CelikPanel's text, then press Apply beside its PHP version.", subject, item.name),
