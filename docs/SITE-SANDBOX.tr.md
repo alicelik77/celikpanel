@@ -1862,9 +1862,10 @@ Sırayla:
    port o aralığın altındadır. Böylece tablo yokken açılmış bir akış (bir temizleme, sunucunun
    güvenlik duvarının yeniden yüklenmesi) burada da kesilir. **Sunucunun yerel port aralığının
    başlangıcında ya da üstünde olan kapalı bir port bu ilk, durumsuz bölümde değildir:** aşağıdaki
-   kurallarla, yalnız olağan durumlarda kapalı kalır (§10.2 aralığı düşürülmüş bir sunucuyu
-   adlandırır). `net.ipv4.ip_local_port_range`'in başlangıcında ya da üstünde seçilmiş bir panel
-   portu web sitelerine yalnız olağan durumlarda kapalıdır; onun altında bir port seçin.
+   kurallarla, yalnız olağan durumlarda kapalı kalır ve onu kapsayan bir `owner_any` kaydı onu
+   açar (§10.2 aralığı düşürülmüş bir sunucuyu adlandırır). `net.ipv4.ip_local_port_range`'in
+   başlangıcında ya da üstünde seçilmiş bir panel portu web sitelerine yalnız olağan durumlarda
+   kapalıdır ve onu kapsayan bir `owner_any` aralığı onu açar; onun altında bir port seçin.
 10. Bir bağlantıya ait hata iletileri (`ct state related`): kabul edilir.
 11. **Akışı kimin başlattığına değil, paketin nereye gittiğine bakılır.**
     `net.netfilter.nf_conntrack_tcp_loose` 1 iken (varsayılan) izleme kaydı yitmiş bir akış, sonra
@@ -2055,8 +2056,11 @@ Her web sitesi sizin bir hizmetinize 9200 portunda ulaşabilir:
 add element inet celikpanel_reach owner_any { 9200 }
 ```
 
-**Bir `owner_any` kaydı, port da olsa aralık da olsa, kapalı bir portu asla açmaz** ve oturum açma
-sınırını kaldırmaz. İçindeki öteki her port her siteye açılır: oradaki bir aralık, içine düşerlerse
+**Bir `owner_any` kaydı, port da olsa aralık da olsa, sunucunun yerel port aralığının
+başlangıcının altındaki kapalı bir portu asla açmaz** (aralığı 32768'den başlayan ve panel portu
+onun altında olan bir sunucuda her kapalı portu) ve oturum açma sınırını kaldırmaz. O başlangıçta
+ya da üstünde olan kapalı bir portu (düşürülmüş bir aralık, orada seçilmiş bir panel portu) onu
+kapsayan bir `owner_any` kaydı açar. İçindeki öteki her port her siteye açılır: oradaki bir aralık, içine düşerlerse
 başka sitelerin programlarının portlarını (3001–3999, 21000–34999) ve bu sunucunun varsayılan
 olarak reddettiği hizmetleri de açar.
 
@@ -2287,9 +2291,11 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   hizmeti yerel istemcilere yanıt veremez ve istemcinin portu satırında denediği bir port olarak
   görünebilir.
 - **Yerel port aralığının altında bir kaynak portuna bağlanan yerel bir istemci** bir sitenin
-  programıyla konuşursa reddedilir.
+  programıyla konuşursa yanıt alamaz: programın yanıtı reddedilir, bu yüzden istemci bağlantısı
+  zaman aşımına uğrayana dek bekler.
 - **Düşürülmüş bir yerel port aralığı:** başlangıcında ya da üstündeki kapalı portlar yalnız olağan
-  durumlarda kapalıdır (satırı bunu söyler); orada seçilmiş bir panel portu da öyle.
+  durumlarda kapalıdır (satırı bunu söyler) ve onları kapsayan bir `owner_any` kaydı onları açar;
+  orada seçilmiş bir panel portu da öyle.
 - **Bu sunucudaki konteynerler ve sanal makineler** başka sunucular sayılır.
 - **Çekirdek ayarları** sunucu sahibi değiştirince panel çalışırken yaklaşık beş buçuk dakika
   içinde izlenir; panel olmadan tablo en son yazıldığı gibi kalır.
@@ -2314,8 +2320,8 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   reddedilen başlatma notları yitirilir (satırları sonraki reddetmeyle geri gelir), her portun 15
   dakikalık tutuluşu yeniden kurulmadan başlar (daha geniş, asla daha dar) ve son adımın bulduğu
   satırlar sonraki adımla geri gelir.
-- **Bir `owner_any` aralığı** kapalı olanlar dışında içindeki her portu, başka sitelerin
-  programları da dahil, her siteye açar (§10.3).
+- **Bir `owner_any` aralığı** içindeki her portu, başka sitelerin programları da dahil, her
+  siteye açar; yerel port aralığının başlangıcının altındaki kapalı portlar dışında (§10.3).
 - **Ortak PHP:** hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama kendi PHP
   hizmetlerine taşınana kadar başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
 - **SSH hakkı:** verilmiş bir hesap yüklenmiş programları sitenin sınırları dışında çalıştırır,

@@ -2034,9 +2034,10 @@ through one of the server's own addresses, is refused like any local port. In or
    lies below that range. So a flow opened while the table was gone (a flush, a reload of the
    server's firewall) is cut here too. **A closed port at or above the start of the server's
    local port range is not in this first, stateless part:** it stays closed by the rules below,
-   in ordinary states only (§10.2 names a server whose range was lowered). A panel port chosen at
-   or above the start of `net.ipv4.ip_local_port_range` is closed to websites in ordinary states
-   only; choose one below it.
+   in ordinary states only, and an `owner_any` entry that covers it opens it (§10.2 names a
+   server whose range was lowered). A panel port chosen at or above the start of
+   `net.ipv4.ip_local_port_range` is closed to websites in ordinary states only, and is opened by
+   an `owner_any` range that covers it; choose one below it.
 10. Error messages that belong to a connection (`ct state related`): accepted.
 11. **Where the packet goes decides, never who began the flow.** With
     `net.netfilter.nf_conntrack_tcp_loose` at 1 (the default) a flow whose tracking entry was lost
@@ -2224,8 +2225,11 @@ Every website may reach a service of yours on port 9200:
 add element inet celikpanel_reach owner_any { 9200 }
 ```
 
-**An `owner_any` entry, a port or a range, never opens a closed port**, and it does not lift the
-sign-in limit. Every other port in it is opened to every site: a range there also opens other
+**An `owner_any` entry, a port or a range, never opens a closed port below the start of the
+server's local port range** (every closed port, on a server whose range starts at 32768 and whose
+panel port lies below it), and it does not lift the sign-in limit. A closed port at or above that
+start (a lowered range, a panel port chosen there) is opened by an `owner_any` entry that covers
+it. Every other port in it is opened to every site: a range there also opens other
 sites' programs' ports (3001–3999, 21000–34999) and the services this server refuses by default
 when they lie in it.
 
@@ -2454,9 +2458,11 @@ off and offers Turn on again; after the press the next step brings the table up 
   UDP service cannot answer local clients, and the client's port may show in its line as a port
   it tried.
 - **A local client that binds a source port below the local port range** and talks to a site's
-  program is refused.
+  program gets no answer: the program's reply is refused, so the client waits until its
+  connection times out.
 - **A lowered local port range:** closed ports at or above its start are closed in ordinary states
-  only (its line says so); a panel port chosen there likewise.
+  only (its line says so), and an `owner_any` entry that covers one opens it; a panel port chosen
+  there likewise.
 - **Containers and virtual machines on this server** count as other servers.
 - **Kernel settings** changed by the server's owner are followed within about five and a half
   minutes while the panel runs; without the panel the table stays as it was last written.
@@ -2480,8 +2486,8 @@ off and offers Turn on again; after the press the next step brings the table up 
   are lost (their lines come back with the next refusal), every port's 15-minute keep starts again
   from the rebuild (wider, never narrower), and the lines the last step found come back with the
   next step.
-- **An `owner_any` range** opens every port in it except the closed ones to every site,
-  other sites' programs included (§10.3).
+- **An `owner_any` range** opens every port in it to every site, other sites' programs
+  included, except the closed ones below the start of the local port range (§10.3).
 - **Shared PHP:** sites still in the shared PHP service are inside the table, but still see other
   customers' names and processes until they are moved into their own PHP service.
 - **The SSH right:** an account given it runs uploaded programs outside the site's limits, never

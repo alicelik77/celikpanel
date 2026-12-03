@@ -9163,7 +9163,8 @@ bağlantıyı tutar.
   süzgeç hizmetleri, Redis, Memcached, DNS denetim kanalları ve PowerDNS
   API'si), port sunucunun yerel port aralığının altındaysa her bağlantı
   durumunda reddedilir; posta giriş portları aynı anda en çok dört; sahibin
-  `owner_any` kayıtları, kapalı bir portu asla açmaz; sunucunun web, posta
+  `owner_any` kayıtları, yerel port aralığının başlangıcının altındaki
+  kapalı bir portu asla açmaz (o başlangıçta ya da üstünde olanı açar); sunucunun web, posta
   ve veritabanı portları; bir sitenin kendi portlarından yanıtlar; geri
   kalan her şey reddedilir ve kaydedilir (24 saat, site hesabı ve porta
   göre). Bir port bekçisi, bir sitenin kendine ait olmayan herhangi bir

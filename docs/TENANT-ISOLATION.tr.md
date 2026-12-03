@@ -1034,8 +1034,9 @@ Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
    indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler).
    Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular sayılır.
 9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
-   her siteye açar; kapalı bir portu asla. Tek bir site için tam bir girdi, kapalı bir portu bile o
-   siteye açar.
+   her siteye açar; sunucunun yerel port aralığının başlangıcının altındaki kapalı bir portu asla
+   (düşürülmüş bir aralıkta ya da orada seçilmiş bir panel portunda, o başlangıçta ya da üstünde
+   olanı açar). Tek bir site için tam bir girdi, kapalı bir portu bile o siteye açar.
 10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
     taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
 11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine

@@ -9974,7 +9974,8 @@ until the backup reports ready.
   channels and the PowerDNS API), refused in every connection state when
   the port is below the server's local port range; the mail sign-in ports
   at most four at a time; the owner's `owner_any` entries, which never
-  open a closed port; the server's web, mail and database ports; replies
+  open a closed port below the local port range's start (one at or above
+  it, they do); the server's web, mail and database ports; replies
   from a site's own ports; everything else refused and recorded (24 hours,
   by site account and port). A port guard drops a site's handshake answer
   on any port that is not its own (TCP; without its socketless part when

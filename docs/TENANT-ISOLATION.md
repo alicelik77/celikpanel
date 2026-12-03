@@ -1237,8 +1237,9 @@ What still holds (said in full in SITE-SANDBOX.md §10.6):
    is closed in ordinary states only (Problems now says so). Containers and virtual machines on
    this server count as other servers.
 9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
-   included, to every site — never a closed port. An exact entry for one site opens even a closed
-   port to that site.
+   included, to every site — never a closed port below the start of the server's local port range
+   (one at or above it, on a lowered range or a panel port chosen there, it opens). An exact entry
+   for one site opens even a closed port to that site.
 10. A Node.js program made by an earlier version that still runs as the shared web server account
     is limited by neither the table nor the port guard until it is moved (Problems now names it).
 11. Sites still in the shared PHP service are inside the table, but their PHP still sees other
