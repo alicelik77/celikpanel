@@ -49,7 +49,6 @@ export const enReachLinesScreens = {
     'pnow.reach_seen.kind_nothing': 'No other TCP program listens on port {port} here right now; a service that is stopped at this moment, or one that uses UDP, would not show here.',
     'pnow.reach_seen.owner_reach': 'If this site must reach it, the server’s owner adds an entry for the site’s account number {account} to the owner’s file {file}; the notes at the top of that file say how.',
     'pnow.reach_seen.owner_listen': 'If its program must answer there, the server’s owner adds an entry for the site’s account number {account} to the owner’s file {file}; the notes at the top of that file say how.',
-    'pnow.reach_seen.leaves': 'This line leaves by itself when the port is allowed, or 24 hours after the last refusal.',
     'pnow.reach_seen_more.title': '{value} more refusals of websites’ code on this server',
     'pnow.reach_seen_more.body': 'The lines above name the first 20; the others appear as those leave. On the server, sudo nft list set inet celikpanel_reach reach_seen lists every one.',
     'pnow.reach_seen_scan.title': 'The code of {domain} tried {value} different ports on this server',

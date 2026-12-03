@@ -40,7 +40,6 @@ export const trReachLinesScreens: Record<ReachLinesScreenKey, string> = {
     'pnow.reach_seen.kind_nothing': 'Burada şu anda {port} portunda başka bir TCP programı dinlemiyor; şu an durmuş ya da UDP kullanan bir hizmet burada görünmez.',
     'pnow.reach_seen.owner_reach': 'Bu sitenin oraya ulaşması gerekiyorsa sunucunun sahibi, sahibin {file} dosyasına sitenin {account} numaralı hesabı için bir kayıt ekler; nasıl yapılacağını o dosyanın başındaki notlar anlatır.',
     'pnow.reach_seen.owner_listen': 'Programının orada yanıt vermesi gerekiyorsa sunucunun sahibi, sahibin {file} dosyasına sitenin {account} numaralı hesabı için bir kayıt ekler; nasıl yapılacağını o dosyanın başındaki notlar anlatır.',
-    'pnow.reach_seen.leaves': 'Bu satır, porta izin verilince ya da son reddetmeden 24 saat sonra kendiliğinden kalkar.',
     'pnow.reach_seen_more.title': 'Web sitelerinin kodunun bu sunucuda reddedildiği {value} durum daha',
     'pnow.reach_seen_more.body': 'Yukarıdaki satırlar ilk 20 durumu gösterir; ötekiler bunlar kalktıkça görünür. Sunucuda sudo nft list set inet celikpanel_reach reach_seen hepsini listeler.',
     'pnow.reach_seen_scan.title': '{domain} sitesinin kodu bu sunucuda {value} farklı porta ulaşmaya çalıştı',

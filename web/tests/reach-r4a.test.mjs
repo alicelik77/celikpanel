@@ -183,6 +183,32 @@ test('per site and port, what the table refused: the way on per case in words, n
   // At most 20 lines, then one more (cmd/panel/site_reach.go).
   assert.match(read('../../cmd/panel/site_reach.go'), /const reachSeenLines = 20/);
   for (const key of ['pnow.reach_seen.mail', 'pnow.reach_seen.leaves']) assert.ok(en[key].includes(key.endsWith('mail') ? '587' : '24'), key);
+  // Fifth fix round (M-3): the answers' one exception and the cost to websites at tcp_syncookies 2; the
+  // wide listening's tcp_syncookies 2 case; a dropped-answers line that leaves when the listener stops.
+  for (const lang of [en, tr]) {
+    const cookies = lang['pnow.reach_syncookies_always.body'];
+    assert.ok(cookies.includes(lang === en ? 'except toward a local client whose own port number happens to be one of that site’s ports or an entry the owner opened' : 'yalnız kendi port numarası rastlantıyla o sitenin portlarından biri ya da sahibin açtığı bir kayıt olan yerel bir istemciye gidenler dışında'));
+    assert.ok(cookies.includes(lang === en ? 'and websites’ own programs behind the web server answered with an error' : 'web sunucusunun arkasındaki sitelerin kendi programları hatayla yanıt verdi'));
+    assert.ok(lang['pnow.reach_wide_listen.body'].includes('net.ipv4.tcp_syncookies'));
+    assert.ok(lang['pnow.reach_seen.leaves'].includes('32768'));
+  }
+});
+
+test('the cache servers’ help says websites cannot reach them, and programs outside websites reach them as before (fifth fix round, M-8)', () => {
+  const help = read('../src/help/serviceHelp.ts');
+  const entry = (name) => help.slice(help.indexOf(`    '${name}': {`), help.indexOf('\n    },\n', help.indexOf(`    '${name}': {`)));
+  for (const [name, port] of [['redis', '6379'], ['memcached', '11211'], ['valkey', '6379']]) {
+    const text = entry(name);
+    const en = text.slice(text.indexOf('en: {'));
+    const tr = text.slice(0, text.indexOf('en: {'));
+    assert.ok(en.includes('Websites on this server cannot reach it: it asks for no password, so every site could read and change every site\\\'s data.'), `${name} en tip`);
+    assert.ok(en.includes('Programs you run on this server outside websites reach it as before'), `${name} en outside`);
+    assert.ok(tr.includes('Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz'), `${name} tr tip`);
+    assert.ok(tr.includes('Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi'), `${name} tr outside`);
+    assert.ok(en.includes(port) && tr.includes(port), `${name} port`);
+    // No tip tells a website's application to point at the cache any more.
+    assert.doesNotMatch(text, /Apps (on this server )?reach it at 127\.0\.0\.1|has to be pointed at it|uygulamalar ona 127\.0\.0\.1|uygulamanın önbellek ayarında/i, name);
+  }
 });
 
 test('the customer reads only the port-25 block, in plain words (review L-B2 (c), L-M9)', () => {
