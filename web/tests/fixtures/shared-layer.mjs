@@ -128,6 +128,10 @@ const visibleReadsURL = compileSource('lib/visibleReads.ts', unexpected('lib/vis
 export const packageVersionURL = compileSource('lib/packageVersion.ts', unexpected('lib/packageVersion.ts'));
 // One running rule for every screen that reads a component's status (alpha.98).
 export const serviceStatusURL = compileSource('lib/serviceStatus.ts', unexpected('lib/serviceStatus.ts'));
+// Whether this host holds the sites' mail block and whose file it is (the
+// mail rule's second fix round): the Node.js card, the apps card and the
+// runtime risk sheet read it. It has no imports of its own.
+export const mailBlockURL = compileSource('lib/mailBlock.ts', unexpected('lib/mailBlock.ts'));
 // Which PHP version each PHP tool runs on, and who uses each version (alpha.104).
 // It reads a lost answer the one way (alpha.104 review).
 export const phpToolsURL = compileSource('lib/phpTools.ts', (specifier) => (
@@ -289,6 +293,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/visibleReads': visibleReadsURL,
     '/lib/packageVersion': packageVersionURL,
     '/lib/serviceStatus': serviceStatusURL,
+    '/lib/mailBlock': mailBlockURL,
     '/lib/phpTools': phpToolsURL,
     '/lib/installPreview': installPreviewLibURL,
     '/lib/componentRepo': componentRepoURL,

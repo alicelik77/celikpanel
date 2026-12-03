@@ -438,9 +438,14 @@ export async function moveSiteIntoLimits(domainId: number, view: SiteLimitsView,
         const privileged = privilegedList(p);
         // Mail: through this server only while its submission services are
         // CelikPanel's own; otherwise the card says sites cannot send through it.
+        // The ports sentence only where the Agent last wrote the block with
+        // its exception ('ours'); with no state (the block was never written
+        // on this host, or a state this screen does not know) nothing is said
+        // of the mail ports, since nothing true about them is known.
         const mail = !p.mail ? '' : p.mail_submission === 'owner' ? t('slim.tasks.mailOwner')
             : p.mail_submission === 'absent' ? t('slim.tasks.mailAbsent')
-                : p.mail_submission === 'owner_file' ? t('slim.tasks.mailOwnerFile') : t('slim.tasks.mail');
+                : p.mail_submission === 'owner_file' ? t('slim.tasks.mailOwnerFile')
+                    : p.mail_submission === 'ours' ? t('slim.tasks.mail') : '';
         return [n > 0 ? t('slim.tasks.rows', { n }) : t('slim.tasks.none'), n > 0 ? t('stasks.timers') : '', mail,
             privileged ? t('slim.tasks.privileged', { list: privileged }) : ''].filter(Boolean).join(' ');
     };

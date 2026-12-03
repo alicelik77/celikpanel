@@ -4,6 +4,8 @@
 
 *S4 R2b (22 Kasım 2026) · Bir sitenin zamanlanmış görevleri kendi diliminde zamanlayıcı olarak çalışır (§9); SMTP engeli üyelerinin bu sunucunun kendi gönderim hizmetine sunucunun kendi adreslerinde, yalnız o hizmet CelikPanel'in kendisiyken ulaşmasına izin verir (§3).*
 
+*2 Aralık 2026 (sahibin kararı) · SMTP engeli 25 numaralı portu her yerde ve bu sunucunun kendi 465 ve 587 numaralı portlarını (kendi gönderim hizmeti sitelere açık değilse, önceden olduğu gibi) reddeder; başka her sunucunun 465 ve 587 numaralı portlarına sitelerin ulaşmasına izin verir: bir site dışarıdaki bir posta sağlayıcısı üzerinden gönderebilir (§3).*
+
 *alpha.127 · Node.js siteleri korumaya katıldı (§1, §6a, §7). Kaynakta var, bileşen testlerinden geçti; deneme takımının Node.js maddeleri (19, 20 ve Node.js sitesinin birimi altında matris) WSL Debian 13 (systemd 257, Node.js 22.23.4) üzerinde kısa denendi. Beş sistemde laboratuvar turu hâlâ açık.*
 
 İngilizcesi: [SITE-SANDBOX.md](SITE-SANDBOX.md).
@@ -216,14 +218,68 @@ tanımlıdır: `/usr/lib/celikpanel-sandbox/egress.nft`. Güvenlik duvarının `
 tablosuna asla girmez.
 
 - Korumalı birimlerin cgroup'ları `smtp_blocked` kümesinde tutulur.
-- Bu programların 25, 465 ve 587 numaralı portlara her adrese (127.0.0.1 ve ::1 dahil) açtığı
-  bağlantılar, aşağıdaki tek ayrık dışında reddedilir. Reddedilen her deneme `smtp_rejects`
-  sayacına yazılır.
+- Çıkış zinciri, kümedeki üyelerin TCP bağlantıları için, IPv4 ve IPv6'da aynı biçimde şöyle
+  karar verir (sahibin 2 Aralık 2026 kararı):
+  - **25 numaralı port her adrese reddedilir**, 127.0.0.1 ve ::1 dahil: postanın girişsiz
+    aktarıldığı port budur;
+  - **bu sunucunun kendi adreslerindeki 465 ve 587 numaralı portlar reddedilir**, aşağıdaki tek
+    ayrık dışında. Bu sunucunun arabirimlerinden birinde tanımlı herhangi bir adrese (127.0.0.1,
+    ::1 ve orada tanımlı genel adresler) giden trafik yerel arabirimden çıkar; bu yüzden kural
+    `oifname "lo"` ile eşleşir ve hiçbir adres anmaz. "Bu sunucunun kendi adresleri" tam olarak
+    bunlardır: bir arabirimde tanımlı olmayan genel adres (sağlayıcının bire bir özel bir adrese
+    eşlediği bir bulut adresi) ve yerel trafiği bir VRF üzerinden yönlendiren bir sunucu kapsam
+    dışıdır. Orada bir site bu sunucunun 465 ve 587 numaralı portlarına, ayrık olsun olmasın,
+    internetteki her istemci gibi ulaşır; yani internetin ulaştığına ulaşır. 25 numaralı port
+    yine reddedilir. İnternetteki bir istemciden tek farkı: bağlantı sağlayıcıya çıkar ve onun bire
+    bir NAT'ından **kaynağı bu sunucunun kendi genel adresi olarak** geri gelir. Bu sunucuda, bu
+    sunucunun kendi adresine güvenen bir posta hizmeti ya da güvenlik duvarı (Postfix'in
+    `mynetworks` ayarı, bir izin listesi) bu yüzden oradaki 465 ve 587'de sitelere de güvenir;
+    sahip sunucunun kendi genel adresini güvenilirler arasına yazmaz;
+  - **başka her sunucunun 465 ve 587 numaralı portlarına izin verilir** (2 Aralık 2026'dan önce
+    reddediliyordu). Bir WordPress SMTP eklentisi, bir görev ya da bir program böylece dışarıdaki
+    bir posta sağlayıcısı üzerinden, oradaki kendi hesabıyla giriş yaparak gönderebilir. Bu
+    sunucunun kendi posta hizmeti bir siteden posta kutusu girişi olmadan yine posta almaz. Bu
+    sunucunun adresinden gelen postayı 465 ya da 587'de **girişsiz** kabul eden başka bir sunucu —
+    bu makinedeki, köprüsü üzerinden ulaşılan bir posta kapsayıcısı, yerel ağdaki bir aktarıcı, adrese
+    göre yetki veren bir sağlayıcı — sitelerin onun üzerinden göndermesine izin verir: sahibi böyle
+    bir aktarıcıya giriş zorunluluğu koyar. Kural dışarıdaki hiçbir adresi anmaz: güncel tutulması
+    gereken bir şey yoktur.
+
+  Her ret `smtp_rejects` adlı sayaca yazılır. Çıkış zincirinin iki biçimi tek satırla, ayrığın
+  kabul satırıyla ayrılır:
+
+  ```
+  # ayrık yokken
+  meta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+
+  # ayrık varken
+  meta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  oifname "lo" tcp dport { 465, 587 } accept
+  oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  ```
+
+  Bir kapsayıcı köprüsünün bu makinedeki kendi adresi (köprü arabiriminin adresi) burada
+  tanımlıdır; yani ona hiçbir kapsayıcının yayımlamadığı bir porttan yapılan bağlantı yereldir ve
+  yerel arabirim gibi reddedilir. Köprünün arkasındaki kapsayıcılar ve özel bir ağın öteki
+  makineleri başka sunucu sayılır: onların 465 ve 587 numaralı portlarına izin verilir. **Bir
+  kapsayıcının bu sunucuda yayımladığı port başkadır:** kapsayıcı çalışma ortamının yerel hedefler
+  için kendi NAT kuralı (çıkış NAT'ı, öncelik -100), bu tablonun süzgeci (öncelik 0) bağlantıyı
+  görmeden önce hedefi kapsayıcıya çevirir; bu yüzden bir sitenin köprünün adresine ya da sunucunun
+  genel adresine, yayımlanmış bir 465 ya da 587 numaralı porttan yaptığı bağlantı köprüden çıkar ve
+  ayrık olsun olmasın izin alır. Yalnız çalışma ortamının çevirmediği bağlantı reddedilir: Docker'ın
+  varsayılan kullanıcı alanı vekiliyle 127.0.0.1 ve ::1; bunlar çalışma ortamının vekiline `lo`
+  üzerinden ulaşır. Yani 465 ya da 587 numaralı portu bu sunucuda yayımlanmış bir posta
+  kapsayıcısına siteler sunucunun genel adresinden ulaşır; onu kapsayıcının kendi giriş zorunluluğu
+  korur. Ajan o zaman 465 ya da 587'de Postfix dışında bir program (çalışma ortamının vekili) görür
+  ve gönderim hizmetini sahibinki (`owner`) olarak kaydeder: sitenin kartı, CelikPanel'in orada
+  hiçbir şey açmadığını ve sitelerin o programa ancak yayımlanışı izin verirse ulaştığını söyler.
 - **Bu sunucuya gönderim, yalnız güvenli olduğu yerde (S4 R2b, 22 Kasım 2026, düzeltme turunda
   daraltıldı; kümedeki her birim için geçerlidir, bir sitenin programları da zamanlanmış görevleri
   de).** Reddetme kuralından önceki bir kural, yerel arabirimden (`oifname "lo"`) çıkan 465 ve 587
-  numaralı port bağlantılarını kabul eder: bu sunucunun kendi adreslerinden herhangi birine giden
-  trafik oradan çıkar; 127.0.0.1, ::1 ve sunucunun genel adresleri aynı. Böylece sunucunun adına
+  numaralı port bağlantılarını kabul eder: bu sunucunun arabirimlerinde tanımlı herhangi bir adrese
+  giden trafik oradan çıkar; 127.0.0.1, ::1 ve sunucunun tanımlı genel adresleri aynı (arabirimde
+  tanımlı olmayan bir genel adres değil, yukarıda). Böylece sunucunun adına
   bağlanan bir görev, sertifikanın taşıdığı ada ulaşır. Ajan bu kuralı **yalnız** `master.cf`
   içindeki iki gönderim kaydı da CelikPanel'in kendi, değişmemiş kayıtlarıyken
   (`submission/inet` ve `smtps/inet`, `cmd/agent/mail_submission_rpc.go`'nun yazdığı biçimde) ve
@@ -240,13 +296,28 @@ tablosuna asla girmez.
   katılmaz; onu tutan hiçbir süreç kalmamış dinleyen bir soket ve okunamayan bir süreç başka bir
   program sayılır. Bu portlarda sahibin kendi kaydı ya da
   başka bir program (bir msmtpd, bir akıllı sunucuya giden stunnel, ana sürecin başlatmadığı `smtpd`
-  adlı bir program) varsa ya da hiç gönderim hizmeti yoksa dosyada ayrık
-  yoktur ve sitenin Genel Bakış kartı, sitelerin görevlerinin ve programlarının bu sunucu üzerinden
-  e-posta gönderemediğini ve nedenini söyler. Karar her Panel açılışında ve posta gönderim adımından
+  adlı bir program, yayımlanmış bir port için bir kapsayıcı çalışma ortamının vekili) varsa ya da
+  hiç gönderim hizmeti yoksa dosyada ayrık yoktur ve sitenin Genel Bakış kartı, CelikPanel'in orada
+  sitelerin görev ve programlarına hiçbir şey açmadığını (başka bir programda: o programa ancak
+  yayımlanışı izin verirse ulaştıklarını; hizmet yokken: CelikPanel'in kendi hizmetinin kurulu
+  olmadığını) ve dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587 numaralı porttan
+  gönderebileceklerini söyler. Kart ve taşımanın ön izlemesi bunu yalnız engel geçerliyken söyler
+  (ikinci düzeltme turu): engeli tutamayan bir sunucuda posta portlarından hiç söz etmez; engelin
+  dosyası sahibinse (değiştirilmiş, yerine başkası konmuş, kökeni bilinmeyen ya da okunamayan:
+  CelikPanel'in asla yazmadığı bir bağlantı, sıradan olmayan ya da çok büyük bir dosya) kararı o
+  dosyanın verdiğini söyler. Karar her Panel açılışında ve posta gönderim adımından
   sonra yeniden verilir; değişen kural takımı hemen çalışan tabloya yüklenir. **Karar, Panel'in bir
   sonraki açılışına kadar son verildiği gibi kalır; panel olmadan da kalıcı olarak öyle kalır**:
-  sonradan 465 ya da 587'ye başka bir program koyan sahip kuralı elle kaldırır (dosyanın kendi başlığı
-  nasıl yapılacağını söyler). Sunucu sahibi engelin dosyasını değiştirdiyse dosya korunur ve kart,
+  sonradan 465 ya da 587'ye başka bir program koyan sahip kabul satırını elle siler ve dosyayı
+  yeniden yükler (dosyanın kendi başlığı nasıl yapılacağını söyler); ayrık yoksa dosyaya bir şey
+  yapmak gerekmez. **Dosyanın kendi sözlerinin bir sınırı** (yorumu değişmedi): "so sites cannot
+  send mail through this server" ve "Another program of yours on 465 or 587 here needs nothing:
+  sites stay refused there" cümleleri, bu sunucunun arabirimlerinde tanımlı adreslerde ve hiçbir
+  kapsayıcının yayımlamadığı portlarda geçerlidir. Bir arabirimde tanımlı olmayan genel adreste
+  siteler o programa internetten gelir gibi, kaynakları bu sunucunun kendi adresiyle ulaşır;
+  bir kapsayıcının yayımladığı porta da çalışma ortamının NAT'ı üzerinden ulaşılır (ikisi de
+  yukarıda): böyle bir program kendi giriş zorunluluğunu korur ve sunucunun kendi adresine
+  güvenmez. Sunucu sahibi engelin dosyasını değiştirdiyse dosya korunur ve kart,
   kararı korunan dosyanın verdiğini söyler (CelikPanel'in yazacağını değil). 25 numaralı port her
   yerde kapalı kalır: Postfix'in aktarma listesi alpha.125'ten beri bu sunucunun kendi adreslerine
   parolasız izin vermiyor, engel de onu yine kapalı tutar.
@@ -259,11 +330,35 @@ tablosuna asla girmez.
   (`smtpd_hard_error_limit`), onuncudan sonraki her hatada bir saniye beklenir; Dovecot her
   başarısız girişi ancak `auth_failure_delay` sonra yanıtlar (varsayılan 2 saniye; belgeleri yerel
   istemciler için bir ayrık saymıyor). Bir sitenin kodu aynı anda çok oturum açabilir; bu tahmini
-  yavaşlatır ama durdurmaz.
+  yavaşlatır ama durdurmaz. 2 Aralık 2026'dan beri bir sitenin kodu başka sunucuların 465 ve 587
+  numaralı portlarına da ulaşıp orada parola deneyebilir, internetteki her istemci gibi; o
+  sağlayıcının neye izin verdiği kendi işidir. Bu sunucunun kendi posta hizmeti üzerinden bir posta
+  kutusunun parolası olmadan yine gönderemez; bu sunucunun adresini 465 ya da 587'de girişsiz kabul
+  eden başka bir sunucu üzerinden (yukarıda) ise, o sunucunun sahibi giriş isteyene kadar
+  gönderebilir.
 - Program kendi portunda 0.0.0.0 açsa bile dışarıdan gelen yeni bağlantı düşürülür.
 - Dosyayı yeniden yüklemek zararsızdır ve tek seferde (atomik) olur. Yalnız iki zincir
   boşaltılıp yeniden doldurulur; kümedeki üyeler ve sayaç korunur. Bu, nft 1.1.3 üzerinde bir
   ağ ad alanında ölçüldü.
+- **2 Aralık 2026 kuralı çalışan bir sunucuya nasıl ulaşır, geri dönüş.** Güncellemenin kendisi
+  engelden hiçbir şey yazmaz. Önceki kural, Ajan engelin dosyalarını bir sonraki yazışına kadar
+  yüklü kalır: panelin açılış adımı (yan kapılar; panel açıldıktan yaklaşık üç dakika sonra,
+  sunucu sakinken), posta gönderim adımı ya da yazdığı ilk program, görev ya da site taşıma. O
+  zaman CelikPanel'in değişmemiş önceki dosyasını değiştirir ve bir kez, tek seferde yükler; küme
+  üyelerini korur, bu yüzden çalışan programlar ve görevler bu sırada da engellidir ve hiçbir
+  sitenin birimi yeniden başlatılmaz (yalnız `systemctl daemon-reload` ve koruyucu zamanlayıcının
+  `enable --now` adımı çalışır). Bundan önce başlayan bir birim önceki dosyayı yükler; yardımcısı
+  diskteki dosya hangisiyse onu yükler. Koruyucunun sınaması, yüklü çıkış zincirinin
+  `@smtp_blocked` adını anıp anmadığıdır: iki metinde de ve önceki sürümünkünde de öyledir, bu
+  yüzden koruyucu 30 saniyede bir boşuna yüklemez; `nft flush ruleset` sonrasında diskteki
+  dosyayı yükler. Sunucu sahibinin değiştirdiği dosya eskisi gibi korunur: CelikPanel'in metni
+  yanında `egress.nft.celikpanel-pending` olarak bekler, onun için hiçbir şey yüklenmez ve kararı
+  sahibin dosyası verir. **Geri dönüş:** başarısız bir güncelleme bu sürümün Ajanı başlamadan önce
+  geri döner, bu yüzden önceki dosyayı bulur (§8.8); tamamlanmış bir güncelleme geri alınmaz.
+  Önceki sürüm yine de geri getirilirse aynı şey ters yönde olur: ilk böyle adımında kendi
+  dosyasını yazar ve yükler (başka sunuculardaki 465 ve 587 yeniden reddedilir); o zamana kadar
+  yeni kural yüklü kalır, koruyucusu onu var sayar ve yardımcısı diskteki dosyayı yükler. Kimsenin
+  bir şey yapması gerekmez ve her birim başlar.
 
 Engeli tutabilen sunucuda her korumalı birim yardımcıyı (§1a) çalıştırır:
 `ExecStartPre=+… sandbox-helper egress-add --unit=<birim>` tabloyu yükler ve birimin gerçek
@@ -302,8 +397,16 @@ sürümün yazdığı birim kümeye asla sessizce eklenmez. alpha.127'den beri k
 `celikappinst-*` birimlerini de kapsar; önceki sürümün yazdığı Node.js birimi yardımcı satırı
 taşımadığı için dışarıda kalır.
 
-**Kapsam dışı:** 2525 numaralı port, web posta API'leri üzerinden gönderilen e-posta ve
-programın kendi genel dış trafiği. Programın dış trafiği aboneliğin trafiğine de sayılmaz.
+**Kapsam dışı:** 2525 numaralı port ve bir posta sağlayıcısının sunabileceği başka portlar, web
+posta API'leri üzerinden gönderilen e-posta ve programın kendi genel dış trafiği (başka
+sunuculardaki 465 ve 587 numaralı portlara yukarıda anlatıldığı gibi bilerek izin verilir). Programın dış trafiği aboneliğin trafiğine de sayılmaz.
+Tablo bir bağlantının hedefini sahibin kendi NAT kurallarından sonra görür (onların çıkış NAT'ı
+ondan önce çalışır): sahibin 25 numaralı portu başka bir porta ya da dışarıya giden trafiği başka
+bir porttaki yerel bir dinleyiciye yönlendirmesi, vardığı yere göre değerlendirilir; bu yüzden
+kuralın görebildiğinin dışındadır. Bir kapsayıcı çalışma ortamının NAT'ı için de aynısı geçerlidir:
+465 ya da 587 numaralı portu bu sunucuda yayımlanmış bir posta kapsayıcısına siteler, ayrık ne
+derse desin, köprünün adresinden ve sunucunun genel adresinden ulaşır (yukarıda); onu kapsayıcının
+kendi giriş zorunluluğu korur.
 
 ## 4. Yerel dosyalar ve sahibin bağımsızlığı (D-022, D-031)
 
@@ -1240,7 +1343,8 @@ olsaydı sitenin dosyalarını yazan görevleri durdururdu. PHP ve dosya sistemi
 grubunu aldı). Bu yüzden ek yetki isteyen bir program bir görevde çalışmaz: `sudo`, `su`, `crontab`,
 `at`, dosya yetenekli `ping`, `dotlockfile` ve sunucunun kendi `sendmail` komutu; dolayısıyla bir
 komut satırı betiğinden çağrılan ve iletiyi `sendmail`'e veren PHP `mail()` işlevi de. Bir görev
-e-postayı bir posta kutusunun adı ve parolasıyla SMTP üzerinden gönderir (§3). Taşımanın ön
+e-postayı 465 ya da 587 numaralı porttan bir girişle SMTP üzerinden gönderir: bu sunucudaki bir
+posta kutusunun adı ve parolasıyla ya da dışarıdaki bir posta sağlayıcısındaki kendi hesabıyla (§3). Taşımanın ön
 izlemesi böyle bir programı komut konumunda (komutun başında ya da `;`, `&&`, `||`, `|`'den sonra)
 çağıran her görevi programın adına göre adlandırır.
 
@@ -1347,7 +1451,7 @@ ayar dosyasına hiçbir zaman yazılmaz; buna ihtiyaç duyan bir görev onu komu
 | açık dosya üst sınırı (Ubuntu) | 1048576 | 524288 |
 | saati geldiğinde hâlâ çalışıyorsa | ikinci bir kopya başlar | yeniden başlatılmaz; bittikten hemen sonra bir kez daha başlar |
 | arka planda çalışır bırakılan bir süreç | çalışmayı sürdürür | sitenin diliminde ve §3'ün kuralı altında çalışmayı sürdürür; systemd bunu yazar (yukarıda) |
-| set-user-id ya da set-group-id bir program (`sudo`, `crontab`, dosya yetenekli `ping`, `dotlockfile`, `at`, sunucunun `sendmail`'i ve dolayısıyla bir betikten PHP `mail()`) | yetkisini alır | yetkisi olmadan çalışır (`NoNewPrivileges=yes` açıkça konur) ve başarısız olabilir; e-posta bir posta kutusu girişiyle SMTP üzerinden gider |
+| set-user-id ya da set-group-id bir program (`sudo`, `crontab`, dosya yetenekli `ping`, `dotlockfile`, `at`, sunucunun `sendmail`'i ve dolayısıyla bir betikten PHP `mail()`) | yetkisini alır | yetkisi olmadan çalışır (`NoNewPrivileges=yes` açıkça konur) ve başarısız olabilir; e-posta bir girişle (bu sunucudaki bir posta kutusu ya da dışarıdaki bir posta sağlayıcısındaki bir hesap) SMTP üzerinden gider |
 | sitenin sınır dosyası yok | — | çalışma atlanır (başarısız sayılmaz), yeniden başlatmadan sonra da, panel olmadan da |
 | sunucu sahibinin giriş başına sınırları (`/etc/security/limits.conf`, `pam_limits`) | geçerlidir (cron bir PAM oturumu açar) | geçerli değildir (PAM oturumu yok); sitenin dilim sınırları geçerlidir |
 | aynı saniyede başlayacak çok görev | hepsi o saniyede başlar (cron rastgele gecikme koymaz) | aynı: rastgele gecikme eklenmez |
@@ -1378,8 +1482,10 @@ sitenin programlarından önce, aynı basışta. Crontab'ı olmayan bir site de 
 çıkar (`crontab -e` onun için kapanır, §9.5) ve gelecekteki görevleri zamanlayıcıdır. Tekrar dene (siteyi
 içeri almayan bir taşımanın yanında) ve bilerek geri konan bir sitenin taşıması önce bir **ön izleme**
 okur (neyin neye dönüştüğü, birlikte gelen ayarlar ve duraklatılmış görevler, set-user-id bir
-program çağıran bir görev ve e-posta gönderen bir görev: taşımadan sonra yalnız bu sunucunun kendi
-gönderim hizmetiyle ya da bu sunucu üzerinden hiç gönderemez, §3). Çevrilemeyen bir satır ve
+program çağıran bir görev ve e-posta gönderen bir görev: taşımadan sonra 25 numaralı port ona
+kapalıdır ve 465 ya da 587 numaralı porttan SMTP ile gönderir; sunucu bunu sitelere açıyorsa bu
+sunucunun kendi gönderim hizmetiyle ya da dışarıdaki bir posta sağlayıcısıyla, §3; öbür portlar
+posta kuralının işi değildir). Çevrilemeyen bir satır ve
 CelikPanel'de yapılmamış, yöneticinin tutmadığı bir satır (S4 R1) **bütün** crontab'ı cron'da tutar
 ve adı söylenir; hiçbir şey yarım taşınmaz (işçi siteyi o zaman "bırakıldı" diye işaretler: programları
 girer, görevleri cron'da kalır ve kart satırları kimin yapacağıyla söyler; Şu anki sorunlar'da yapılacak

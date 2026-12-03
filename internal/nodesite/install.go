@@ -14,7 +14,7 @@ import (
 // The install step of a Node.js site (alpha.127): a transient unit
 // celikappinst-<site id> made by systemd-run, the site's own account, the
 // same sandbox as the application (no listening port; outbound network open
-// for the npm registry, the mail ports still blocked), Type=oneshot. Its
+// for the npm registry, still under the SMTP block), Type=oneshot. Its
 // steps are separate command lines, never a shell of CelikPanel's:
 //
 //	ExecStart      <version>/bin/node <version>/lib/node_modules/npm/bin/npm-cli.js ci|install --no-audit --no-fund --foreground-scripts

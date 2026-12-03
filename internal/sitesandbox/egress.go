@@ -7,23 +7,59 @@ import (
 	"strings"
 )
 
-// The SMTP egress block. A program in the sandbox may not open a mail
-// connection (ports 25, 465, 587) to any address, with one exception (S4
-// R2b, 22 Nov 2026; narrowed in its fix round): submission to this server's
-// own mail service on ports 465 and 587, at any of this server's own
-// addresses (traffic to a local address leaves through the loopback
-// interface, so `oifname "lo"` covers 127.0.0.1, ::1 and the server's public
-// addresses, and a task that connects to the server's host name reaches the
-// name its certificate carries). The Agent writes the exception ONLY while
-// the listeners on 465 and 587 are CelikPanel's own unchanged submission
-// entries that take nothing but SASL-authenticated clients
-// (smtpd_client_restrictions=permit_sasl_authenticated,reject,
-// mail_submission_rpc.go; cmd/agent/site_tasks_mail.go checks it); with an
-// owner's own entry or another program there, the file has no exception and
-// the screens say that sites cannot send mail through this server. Port 25
-// stays refused on every address, loopback included (Postfix relayed from
-// 127.0.0.1 without a password before alpha.125's permit_mynetworks
-// change), and so do 465 and 587 to any address that is not this server's.
+// The SMTP egress block: what a program or task in the sandbox may do with
+// the mail ports (the owner's decision of 2 December 2026).
+//
+//   - Port 25 is refused on every address, loopback included (Postfix
+//     relayed from 127.0.0.1 without a password before alpha.125's
+//     permit_mynetworks change, and port 25 is where mail is handed on
+//     without a login).
+//   - Ports 465 and 587 at this server's own addresses are refused, with one
+//     exception (S4 R2b, 22 Nov 2026; narrowed in its fix round): this
+//     server's own submission services. Traffic to an address configured on
+//     one of this server's interfaces leaves through the loopback interface,
+//     so `oifname "lo"` covers 127.0.0.1, ::1 and the server's configured
+//     public addresses, IPv4 and IPv6 alike, and a task that connects to the
+//     server's host name reaches the name its certificate carries. A public
+//     address that is not on an interface (a cloud address the provider maps
+//     one-to-one onto a private one) and a host that routes local traffic
+//     through a VRF are not covered: there a site reaches this server's 465
+//     and 587 the way any internet client does, with or without the
+//     exception, except that its connection comes back through the
+//     provider's one-to-one NAT with THIS SERVER'S OWN public address as its
+//     source, so a mail service or firewall that trusts the server's own
+//     address (mynetworks, an allow-list) trusts sites too on 465 and 587
+//     there (the owner does not list that address as trusted); port 25 stays
+//     refused. The rendered file's "sites stay refused there" holds only for
+//     the addresses configured on an interface. The Agent writes the exception ONLY while the
+//     listeners on 465 and 587 are CelikPanel's own unchanged submission
+//     entries that take nothing but SASL-authenticated clients
+//     (smtpd_client_restrictions=permit_sasl_authenticated,reject,
+//     mail_submission_rpc.go; cmd/agent/site_tasks_mail.go checks it); with
+//     an owner's own entry or another program there, the file has no
+//     exception and the screens say that CelikPanel opened nothing there for
+//     sites. A port a container publishes on this server is not refused at
+//     the bridge's or the server's public address: the runtime's own output
+//     NAT (priority -100) sends the connection to the container through the
+//     bridge before this table's filter sees it, so only what the runtime
+//     does not rewrite (with Docker's default proxy, 127.0.0.1 and ::1
+//     through "lo") is refused; the container's own login keeps it
+//     (docs/SITE-SANDBOX.md section 3).
+//   - Ports 465 and 587 at every other server are allowed (new on 2 December
+//     2026; before, they were refused). This is what lets a site (a WordPress
+//     SMTP plugin, a task) send through an outside mail provider, signing in
+//     with an account of its own there. This server's own mail service still
+//     takes no mail from a site without a mailbox's login. Another server
+//     that accepts mail from this server's address WITHOUT a login on 465 or
+//     587 (a mail container on this machine reached over its bridge, a relay
+//     on the local network, a provider that authorises by address) lets
+//     sites send through it; its owner gives such a relay a login
+//     requirement. The rule names no outside address, so nothing has to be
+//     kept current.
+//
+// The rule is written so that the two forms differ by one line, the accept
+// of this server's own 465 and 587, which an owner deletes by hand to close
+// them again; the refusals are counted in smtp_rejects.
 //
 // It is a separate nftables table (inet celikpanel_egress), never the
 // firewall's own inet celikpanel_fw: the firewall policy (V2) is input-only
@@ -55,17 +91,39 @@ const (
 	NFT = "/usr/sbin/nft"
 )
 
-// SMTPPorts are the mail ports the block refuses.
-var SMTPPorts = []int{25, 465, 587}
+// RelayPorts are the mail ports the block refuses on every address.
+var RelayPorts = []int{25}
 
-// SubmissionPorts are the mail ports a member may still reach at this
-// server's own addresses, when the exception is written: this server's own
-// submission services, which take only clients that log in with a mailbox's
-// password (S4 R2b).
+// SubmissionPorts are the mail ports the block refuses only at this server's
+// own addresses (traffic that leaves through "lo"), and not there either when
+// the exception is written: this server's own submission services, which
+// take only clients that log in with a mailbox's password (S4 R2b). At every
+// other server they are allowed.
 var SubmissionPorts = []int{465, 587}
 
+// EgressSubmissionAccept is the exception's one line (as the file has it):
+// this server's own 465 and 587 accepted for everyone. Deleting it closes
+// them to members again.
+func EgressSubmissionAccept() string {
+	return `oifname "lo" tcp dport ` + nftPorts(SubmissionPorts) + ` accept`
+}
+
+// nftPorts renders ports as nft's port match: one port alone, several as an
+// anonymous set.
+func nftPorts(ports []int) string {
+	parts := make([]string, len(ports))
+	for i, p := range ports {
+		parts[i] = strconv.Itoa(p)
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "{ " + strings.Join(parts, ", ") + " }"
+}
+
 // EgressRuleset is the text of EgressFile without the submission exception
-// (without CelikPanel's header): every mail port refused for members.
+// (without CelikPanel's header): port 25 refused everywhere, 465 and 587
+// refused at this server's own addresses, for members.
 func EgressRuleset() string { return EgressRulesetWith(false) }
 
 // EgressRulesetWith is the text of EgressFile; submission adds the accept
@@ -76,34 +134,32 @@ func EgressRuleset() string { return EgressRulesetWith(false) }
 // Running units therefore stay in the set across every reload, and the
 // exception comes or goes at once.
 func EgressRulesetWith(submission bool) string {
-	ports := make([]string, len(SMTPPorts))
-	for i, p := range SMTPPorts {
-		ports[i] = strconv.Itoa(p)
-	}
-	portSet := "{ " + strings.Join(ports, ", ") + " }"
-	subPorts := make([]string, len(SubmissionPorts))
-	for i, p := range SubmissionPorts {
-		subPorts[i] = strconv.Itoa(p)
-	}
-	submissionSet := "{ " + strings.Join(subPorts, ", ") + " }"
-	mailSentence := `# They cannot connect to port 25, 465 or 587 on any address, 127.0.0.1 included.
-# (Sites cannot send mail through this server: CelikPanel opens 465 and 587 to them only
-# while those ports are its own submission services that take a mailbox's password.)`
-	mailSentenceTR := `# CelikPanel site korumasi: korumadaki programlar 25, 465 ve 587 numarali portlara
-# hicbir adrese (127.0.0.1 dahil) baglanamaz.`
+	reject := ` socket cgroupv2 level 2 @` + EgressSet + ` counter name "` + EgressCounter + `" reject with tcp reset`
+	mailSentence := `# They cannot connect to port 25 on any address, 127.0.0.1 included, nor to ports 465
+# and 587 at this server's own addresses (traffic to a local address leaves through "lo"),
+# so sites cannot send mail through this server: CelikPanel opens those to them only while
+# they are its own submission services that take a mailbox's name and password, and when it
+# last checked they were not. They can reach ports 465 and 587 of every other server, where
+# they sign in with an account of their own at that mail provider. Another program of yours
+# on 465 or 587 here needs nothing: sites stay refused there.`
+	mailSentenceTR := `# CelikPanel site korumasi: korumadaki programlar 25 numarali porta hicbir adrese
+# (127.0.0.1 dahil) baglanamaz; 465 ve 587'ye bu sunucunun kendi adreslerinde baglanamaz,
+# baska her sunucuda (o posta saglayicisindaki kendi hesaplariyla) baglanabilir.`
 	acceptRule := ""
 	if submission {
-		mailSentence = `# They cannot connect to port 25 on any address, 127.0.0.1 included, nor to ports 465
-# and 587 anywhere but this server's own addresses (its own submission services, which
-# take only a mailbox's name and password; traffic to a local address leaves through "lo").
-# CelikPanel decided this when it last checked those services (at the panel's start and
-# after its mail sending step); it stays so until the panel's next start, and for good
-# without the panel. If you put another program on 465 or 587, delete the "oifname" line
-# below and run: nft -f ` + EgressFile
+		mailSentence = `# They cannot connect to port 25 on any address, 127.0.0.1 included. They can reach
+# ports 465 and 587 of every other server, where they sign in with an account of their own
+# at that mail provider, and at this server's own addresses (traffic to a local address
+# leaves through "lo") its own submission services, which take only a mailbox's name and
+# password. CelikPanel decided this when it last checked those services (at the panel's
+# start and after its mail sending step); it stays so until the panel's next start, and for good
+# without the panel. If you put another program on 465 or 587 here, delete the line
+# '` + EgressSubmissionAccept() + `' below and run: nft -f ` + EgressFile
 		mailSentenceTR = `# CelikPanel site korumasi: korumadaki programlar 25 numarali porta hicbir adrese
-# (127.0.0.1 dahil) baglanamaz; 465 ve 587'ye yalniz bu sunucunun kendi adreslerindeki
-# posta hizmetine (posta kutusu parolasiyla) baglanabilir.`
-		acceptRule = "\t\toifname \"lo\" tcp dport " + submissionSet + " accept\n"
+# (127.0.0.1 dahil) baglanamaz; 465 ve 587'ye baska her sunucuda (o posta saglayicisindaki
+# kendi hesaplariyla) ve bu sunucunun kendi posta hizmetine (posta kutusu parolasiyla)
+# baglanabilir.`
+		acceptRule = "\t\t" + EgressSubmissionAccept() + "\n"
 	}
 	return `# CelikPanel site sandbox: SMTP egress block (docs/SITE-SANDBOX.md).
 # Members of @smtp_blocked are the cgroups of sandboxed programs (celiksvc-*,
@@ -134,7 +190,8 @@ flush chain inet ` + EgressTable + ` output
 flush chain inet ` + EgressTable + ` input
 table inet ` + EgressTable + ` {
 	chain output {
-` + acceptRule + `		meta l4proto tcp tcp dport ` + portSet + ` socket cgroupv2 level 2 @` + EgressSet + ` counter name "` + EgressCounter + `" reject with tcp reset
+		meta l4proto tcp tcp dport ` + nftPorts(RelayPorts) + reject + `
+` + acceptRule + `		oifname "lo" meta l4proto tcp tcp dport ` + nftPorts(SubmissionPorts) + reject + `
 	}
 	chain input {
 		iifname != "lo" tcp flags & (fin | syn | rst | ack) == syn socket cgroupv2 level 2 @` + EgressSet + ` drop

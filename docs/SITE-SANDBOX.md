@@ -8,6 +8,11 @@ pending in the lab.*
 (§9); the SMTP block lets its members reach this server's own submission service at the
 server's own addresses, only while that service is CelikPanel's own (§3).*
 
+*2 December 2026 (the owner's decision) · The SMTP block refuses port 25 everywhere and this
+server's own ports 465 and 587 (unless its own submission service is open to sites, as before),
+and lets sites reach ports 465 and 587 of every other server: a site can send through an outside
+mail provider (§3).*
+
 *alpha.127 · Node.js sites joined the sandbox (§1, §6, §7). In source and
 component-tested; the Node.js items of the escape kit (19, 20, with the
 matrix under a Node.js site's unit) were smoke-run on WSL Debian 13 (systemd
@@ -275,15 +280,79 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
 
 - The set `smtp_blocked` (`typeof socket cgroupv2 level 2`) holds the cgroups
   of sandboxed units.
-- The output chain rejects TCP to ports 25, 465 and 587 on any address,
-  127.0.0.1 and ::1 included, for members of the set, with the one exception
-  below. It counts the rejections in the named counter `smtp_rejects`.
+- The output chain decides, for TCP from members of the set, IPv4 and IPv6
+  alike (the owner's decision of 2 December 2026):
+  - **port 25 is refused on every address**, 127.0.0.1 and ::1 included: it is
+    where mail is handed on without a login;
+  - **ports 465 and 587 at this server's own addresses are refused**, with the
+    one exception below. Traffic to any address configured on one of this
+    server's interfaces (127.0.0.1, ::1 and the public addresses configured
+    there) leaves through the loopback interface, so the rule matches
+    `oifname "lo"` and names no address. "This server's own addresses" means
+    exactly those: a public address that is not on an interface (a cloud
+    address the provider maps one-to-one onto a private one) and a host that
+    routes local traffic through a VRF are not covered. There a site reaches
+    this server's 465 and 587 the way any internet client does, with or
+    without the exception, so it reaches what the internet reaches; port 25
+    stays refused. One difference from an internet client: the connection
+    leaves for the provider and comes back through its one-to-one NAT with
+    **this server's own public address as its source**. A mail service or a
+    firewall on this server that trusts this server's own address (Postfix's
+    `mynetworks`, an allow-list) therefore trusts sites too on 465 and 587
+    there; the owner does not list the server's own public address as
+    trusted;
+  - **ports 465 and 587 at every other server are allowed** (before 2 December
+    2026 they were refused). A WordPress SMTP plugin, a task or a program can
+    so send through an outside mail provider, signing in with an account of
+    its own there. This server's own mail service still takes no mail from a
+    site without a mailbox's login. Another server that accepts mail from
+    this server's address **without** a login on 465 or 587 — a mail
+    container on this machine reached over its bridge, a relay on the local
+    network, a provider that authorises by address — lets sites send
+    through it: the owner gives such a relay a login requirement. The rule
+    names no outside address: nothing has to be kept current.
+
+  Every refusal is counted in the named counter `smtp_rejects`. The two forms
+  of the output chain differ by one line, the exception's accept:
+
+  ```
+  # without the exception
+  meta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+
+  # with the exception
+  meta l4proto tcp tcp dport 25 socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  oifname "lo" tcp dport { 465, 587 } accept
+  oifname "lo" meta l4proto tcp tcp dport { 465, 587 } socket cgroupv2 level 2 @smtp_blocked counter name "smtp_rejects" reject with tcp reset
+  ```
+
+  A container bridge's own address on this machine (the bridge interface's
+  address) is configured here, so a connection to it on a port that no
+  container publishes is local and refused like loopback. The containers
+  behind the bridge, and a private network's other hosts, count as other
+  servers: their 465 and 587 are allowed. **A port a container publishes
+  on this server is different:** the container runtime's own NAT rule for
+  local destinations (its output NAT, priority -100) rewrites the
+  destination to the container before this table's filter (priority 0)
+  sees the connection, so a site's connection to the bridge's address or
+  to the server's public address on a published 465 or 587 leaves through
+  the bridge and is allowed, with or without the exception. Only a
+  connection the runtime does not rewrite is refused: with Docker's default
+  userland proxy, 127.0.0.1 and ::1, which reach the runtime's proxy
+  through `lo`. So a mail container whose 465 or 587 is published on this
+  server is reachable by sites at the server's public address, and the
+  container's own login requirement is what keeps it. The Agent then sees
+  a program other than Postfix on 465 or 587 (the runtime's proxy) and
+  records the submission service as the owner's (`owner`): the site's card
+  says that CelikPanel opened nothing there and that sites reach that
+  program only if the way it is published lets them.
 - **Submission to this server, only where it is safe (S4 R2b, 22 November
   2026, narrowed in its fix round; it applies to every unit in the set, a
   site's programs and its scheduled tasks alike).** One rule before the
   reject accepts TCP to ports 465 and 587 that leaves through the loopback
-  interface (`oifname "lo"`): traffic to any of this server's own addresses
-  does, 127.0.0.1, ::1 and its public addresses alike, so a task that
+  interface (`oifname "lo"`): traffic to any address configured on this
+  server's interfaces does, 127.0.0.1, ::1 and its configured public
+  addresses alike (not a public address that is not on an interface, above), so a task that
   connects to the server's host name reaches the name its certificate
   carries. The Agent writes this rule **only while** both submission
   entries in `master.cf` are CelikPanel's own, unchanged ones
@@ -306,14 +375,32 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   process that cannot be read, count as another program.
   With an owner's own entry or another program on those ports (an msmtpd,
   an stunnel to a smarthost, a program named `smtpd` that master did not
-  start), or no submission service at all, the file has no
-  exception, and the site's Overview card says that tasks and programs of
-  sites cannot send mail through this server and why. The decision is made
+  start, a container runtime's proxy for a published port), or no
+  submission service at all, the file has no exception, and the site's
+  Overview card says that CelikPanel opened nothing there for sites' tasks
+  and programs (with another program: that they reach it only if the way it
+  is published lets them; without a service: that CelikPanel's own is not
+  set up), and that they can send through an outside mail provider on 465 or
+  587. The card and the move's preview say this only where the block is in
+  force (second fix round): on a host that cannot hold it they say nothing
+  of the mail ports, and where its file is the owner's (changed, replaced,
+  of unknown origin, or unreadable: a link, not a regular file or too large,
+  which CelikPanel never writes) they say that this file decides. The decision is made
   again at each Panel start and after the mail submission step, and a
   changed rule set is loaded into the running table at once. **It stays as
   last decided until the Panel's next start, and for good without the
-  panel**: an owner who later puts another program on 465 or 587 removes the
-  rule by hand (the file's own header says how). When the server owner has
+  panel**: an owner who later puts another program on 465 or 587 deletes the
+  accept line by hand and loads the file again (the file's own header says
+  how); without the exception the file needs nothing. **A limit of the file's
+  own words** (its comment is unchanged): "so sites cannot send mail through
+  this server" and "Another program of yours on 465 or 587 here needs
+  nothing: sites stay refused there" hold at the addresses configured on this
+  server's interfaces and on ports no container publishes. At a public
+  address that is not on an interface sites reach that program as from the
+  internet, with this server's own address as their source, and a port a
+  container publishes is reached through the runtime's NAT (both above): such
+  a program keeps its own login requirement and does not trust the server's
+  own address. When the server owner has
   changed the block's file, it is kept, and the card says that the kept file
   decides (not what CelikPanel would have written). Port 25 stays
   refused everywhere: Postfix's relay list has not allowed this server's own
@@ -331,7 +418,13 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   past the tenth, and Dovecot answers each failed login only after
   `auth_failure_delay` (2 seconds by default; its documentation names no
   exemption for local clients). A site's code can open many sessions at
-  once, so this slows guessing but does not stop it.
+  once, so this slows guessing but does not stop it. Since 2 December 2026 a
+  site's code can also reach other servers' 465 and 587 and try passwords
+  there, as any client on the internet can; what that provider allows is its
+  own matter. Through this server's own mail service it still cannot send
+  without a mailbox's password; through another server that accepts this
+  server's address without a login on 465 or 587 (above) it can, until that
+  server's owner requires a login.
 - The input chain drops new connections from outside (not `lo`) to a socket
   of a set member. A program that opens 0.0.0.0 on its own port cannot be
   reached from outside.
@@ -339,6 +432,30 @@ firewall's `inet celikpanel_fw`, because firewall policy V2 is input-only.
   chains are declared. Only the two chains are flushed and refilled, in the
   same transaction. The set's elements and the counter survive a reload.
   This was measured on nft 1.1.3 in a network namespace.
+- **How the rule of 2 December 2026 reaches a running server, and back.**
+  The update itself writes nothing of the block. The earlier rule stays
+  loaded until the Agent next writes the block's files: the panel's start-up
+  step (side doors, about three minutes after the panel starts, when the
+  server is quiet), the mail sending step, or the first program, task or site
+  move it writes. It then replaces CelikPanel's unchanged earlier file and
+  loads it once, atomically; the set keeps its members, so running programs
+  and tasks stay blocked throughout, and no site's unit is restarted (only
+  `systemctl daemon-reload` and the guard timer's `enable --now` run). A unit
+  that starts before that loads the earlier file, as its helper loads
+  whatever file is on disk. The guard's test is whether the loaded output
+  chain names `@smtp_blocked`: it holds for both texts and for the earlier
+  release's, so the guard loads nothing every 30 seconds, and after
+  `nft flush ruleset` it loads the file on disk. A file the server owner
+  changed is kept as before: CelikPanel's text waits beside it as
+  `egress.nft.celikpanel-pending`, nothing is loaded for it, and the owner's
+  file decides. **Going back:** an update that fails returns before this
+  release's Agent has started, so it finds the earlier file (§8.8); a
+  completed update is not taken back. Were the earlier release nevertheless
+  brought back, it is the same in the other direction: it writes its own file
+  at its first such step and loads it (465 and 587 at other servers are
+  refused again); until then the new rule stays loaded, its guard takes it as
+  present and its helper loads the file on disk. Nobody acts and every unit
+  starts.
 
 On a host that holds the block, every sandboxed unit gets these lines
 (the helper, §1a):
@@ -393,9 +510,16 @@ up to 30 seconds. A unit started by an earlier release (with no
 covers `celikapp-*` and `celikappinst-*`; a Node.js site's unit an earlier
 release wrote has no helper line and stays out.
 
-**Not covered:** port 2525, mail sent through HTTP mail APIs, and a program's
-own outbound traffic in general. A program's outbound traffic is also not
-counted against the subscription's traffic.
+**Not covered:** port 2525 and other ports a mail provider may offer, mail sent
+through HTTP mail APIs, and a program's own outbound traffic in general (ports
+465 and 587 at other servers are allowed on purpose, above). A program's outbound traffic is also not
+counted against the subscription's traffic. The table sees a connection's destination after the
+owner's own NAT rules (their output NAT runs before it): an owner's redirect of port 25 to another
+port, or of outside traffic to a local listener on another port, is judged by where it lands, so it
+is outside what the rule can see. The same holds for a container runtime's NAT: a mail container
+whose 465 or 587 is published on this server is reached by sites at the bridge's address and at the
+server's public address (above), whatever the exception says; the container's own login requirement
+keeps it.
 
 ## 4. Native files and owner independence (D-022, D-031)
 
@@ -1411,7 +1535,8 @@ does **not** imply it (a set-group-id `crontab` gained its group inside a task w
 a program that needs extra rights does not work in a task: `sudo`, `su`, `crontab`, `at`,
 `ping` with file capabilities, `dotlockfile`, and the server's own `sendmail` command - and
 therefore PHP's `mail()` called from a command-line script, which hands the message to
-`sendmail`. A task sends mail by SMTP with a mailbox's name and password (§3). The move's
+`sendmail`. A task sends mail by SMTP on port 465 or 587 with a login: a mailbox's name and
+password at this server, or its own account at an outside mail provider (§3). The move's
 preview names every task that calls such a program in command position (the start of the
 command, or after `;`, `&&`, `||`, `|`), by the program's name.
 
@@ -1518,7 +1643,7 @@ settings file; a task that needs one sets it in its command (`GOGC=off ./job`).
 | open files hard limit (Ubuntu) | 1048576 | 524288 |
 | still running when its time comes | a second copy starts | not started again; starts once more right after it ends |
 | a process left running in the background | keeps running | keeps running, in the site's slice and under §3's rule; systemd logs it (above) |
-| a set-user-id or set-group-id program (`sudo`, `crontab`, `ping` with file capabilities, `dotlockfile`, `at`, the server's `sendmail` and so PHP's `mail()` from a script) | gains its rights | runs without them (`NoNewPrivileges=yes`, set explicitly) and may fail; mail goes by SMTP with a mailbox's login |
+| a set-user-id or set-group-id program (`sudo`, `crontab`, `ping` with file capabilities, `dotlockfile`, `at`, the server's `sendmail` and so PHP's `mail()` from a script) | gains its rights | runs without them (`NoNewPrivileges=yes`, set explicitly) and may fail; mail goes by SMTP with a login (a mailbox of this server, or an account at an outside mail provider) |
 | the site's limits file is missing | — | the run is skipped (not failed), also after a reboot and without the panel |
 | the server owner's per-login limits (`/etc/security/limits.conf`, `pam_limits`) | apply (cron opens a PAM session) | do not apply (no PAM session); the site's slice limits do |
 | many tasks due in the same second | all start in that second (cron has no random delay) | the same: no random delay is added |
@@ -1550,8 +1675,10 @@ account then leaves cron (`crontab -e` is closed for it, §9.5) and its future t
 Try again (next to a move that did not bring the site inside) and the move of a site put back on
 purpose read a **preview** first
 (what becomes what, the settings and paused tasks that come along, a task that calls a
-set-user-id program, and a task that sends mail: after the move it can send only through
-this server's own submission service, or not through this server at all, §3). A line that
+set-user-id program, and a task that sends mail: after the move port 25 is refused to it and it
+sends by SMTP on port 465 or 587, through this server's own submission service where the server
+offers it to sites or through an outside mail provider, §3; other ports are not the mail rule's
+business). A line that
 cannot be translated, and a line not made in CelikPanel that the administrator has not kept
 (S4 R1), keep the **whole** crontab in cron and are named; nothing is half-moved (the
 worker then marks the site "left": its programs go in, its tasks stay in cron, and the card

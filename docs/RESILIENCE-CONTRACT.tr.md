@@ -9514,3 +9514,53 @@ bağlantıyı tutar.
   isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı; gerçek bir nginx başlatılmadı ya da
   yeniden yüklenmedi. **Hiçbir P0 işi kapanmadı.**
+
+### Dal sandbox/mail-rule-outside-submission (sitelerin giden posta kuralı: 25 numaralı port her yerde reddedilir, bu sunucunun kendi 465 ve 587'si önceki gibi, başka sunuculardaki 465 ve 587'ye izin verilir; şema değişmez; anayasa 1 ve 2; ilke 1, 3 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
+
+- **İlke.** SMTP engelinin kümesindeki her üye için (bir sitenin programları
+  ve görevleri), IPv4 ve IPv6'da: 25 numaralı port her adrese reddedilir; bu
+  sunucunun kendi 465 ve 587'si (`lo` üzerinden çıkan trafik), dosyada
+  gönderim ayrığı yoksa reddedilir; Ajan bu ayrığı yalnız o portlar
+  CelikPanel'in kendi, değişmemiş gönderim hizmetleriyken yazar (koşul ve
+  denetim değişmedi); başka her sunucudaki 465 ve 587'ye izin verilir (sahibin
+  2 Aralık 2026 kararı). Kural dışarıdaki hiçbir adresi anmaz. Tablonun adı,
+  kümesi, sayacı (her reddi sayar), giriş zinciri, küme üyelerini koruyan
+  tek seferlik yeniden yükleme ve bir birimin başlarken kapalı kalması
+  değişmedi; güvenlik duvarının kendi tablosuna dokunulmaz.
+- **Şema / sürüm geçişi.** Veritabanında yok, ayar satırı yok: geçiş
+  sunucudaki `/usr/lib/celikpanel-sandbox/egress.nft` dosyasının metnidir.
+  Ajan, CelikPanel'in değişmemiş önceki metnini engeli bir sonraki yazışında
+  (panelin açılıştaki yan kapılar adımı, posta gönderim adımı ya da yazdığı
+  ilk program, görev ya da site taşıma) değiştirir ve bir kez yükler;
+  güncellemenin kendisi bundan hiçbir şey yazmaz ve hiçbir sitenin birimi
+  yeniden başlatılmaz (yalnız `daemon-reload` ve koruyucu zamanlayıcının
+  `enable --now` adımı). Sunucu sahibinin değiştirdiği dosya korunur ve
+  kararı o verir; CelikPanel'in metni yanında bekler (kural değişmedi,
+  D-022).
+- **Kurtarma.** Koruyucu (alpha.150'den beri değişmedi) yeni ve önceki
+  metinleri var sayar, bu yüzden 30 saniyede bir boşuna yüklemez ve
+  `nft flush ruleset` sonrasında diskteki dosyayı yükler. Başarısız bir
+  güncelleme bu sürümün Ajanı başlamadan geri döner ve önceki dosyayı bulur.
+  Önceki sürüm tamamlanmış bir güncellemeden sonra yine de geri getirilirse
+  ilk böyle adımında kendi dosyasını yazar; o zamana kadar yeni kural yüklü
+  kalır, koruyucusu onu var sayar ve yardımcısı her birim başlarken diskteki
+  dosyayı yükler. Kimsenin bir şey yapması gerekmez ve her birim başlar.
+- **Kanıt.** `internal/sitesandbox/egress_outside_submission_test.go` (iki
+  metin birebir sabitlenir; port, hedef ve ayrık üzerinden karar tablosu
+  işlenmiş kuralların sırasından çıkarılır);
+  `internal/sitesandbox/egress_going_back_test.go` (bu sürümün ve
+  alpha.155'in koruyucusu iki yeni metni ve iki önceki metni tanır,
+  boşaltılmış zinciri yeniden yükler); `cmd/agent/sandbox_egress_update_test.go` (güncellenmiş
+  sunucunun açılış adımı önceki dosyayı değiştirir, bir kez yükler, hiçbir
+  birimi yeniden başlatmaz, ikinci kez hiçbir şey yüklemez, sahibin dosyasını
+  korur). Her test kendi parçası çıkarılınca başarısız olur (çekme isteğinde
+  listelenir). İki metnin `nft -c` denetimi nft 1.1.3 üzerinde atılacak bir
+  ad alanında, cgroup eşleşmesi değiştirilerek (o konuk onu çözemiyor;
+  önceki sürümün kanıtlanmış metni de orada aynı biçimde başarısız olur);
+  CI'daki yapılandırma matrisi iki metni desteklenen sistemlerde denetler.
+- **Açık.** Henüz laboratuvar çalışması yok: bir görevin ve bir programın
+  dışarıdaki 587'ye ulaşması, 25'te her yerde ve ayrık yokken yerel
+  465/587'de reddedilmesi; güncellemeden sonra birim yeniden başlatılmadan
+  tablo; koruyucunun onardığı `nft flush ruleset`; yeniden başlatma. Bu
+  sunucunun 465 ve 587'sinde parola tahminini CelikPanel hâlâ sınırlamıyor
+  (R4). **Hiçbir P0 maddesi kapanmaz.**

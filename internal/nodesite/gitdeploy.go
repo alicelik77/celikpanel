@@ -14,7 +14,7 @@ import (
 // Git deploy of a site (alpha.128, PLESK-GAP G32): the site's document root
 // follows one branch of a repository. One deploy is a transient unit
 // celikgit-<site id>, the site's own account, the same sandbox as the Node.js
-// install step (outbound network open, mail ports blocked, only the document
+// install step (outbound network open, under the SMTP block, only the document
 // root writable), Type=oneshot, its steps separate command lines and never a
 // shell of CelikPanel's:
 //
