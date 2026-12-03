@@ -2051,17 +2051,17 @@ programs run where CelikPanel starts them; a user manager that already lingered 
 until the owner ends it, and a process a finished task left behind keeps running inside the
 site's limits until the administrator ends it (§9.2).
 
-## 10. A site's own PHP service (R3a, first part)
+## 10. A site's own PHP service
 
-*R3a part one (pull request #397, 2 December 2026), corrected by the fix round after the two
-independent reviews (3 December 2026) · In source and component-tested. No PHP-FPM, nginx or
-unit was started for it: php-fpm is not installed in the test guest. The lab round on Debian 13
-and Ubuntu 24.04 is open (the list is in the pull request).*
+*2 December 2026, corrected after two independent reviews (3 December 2026) · Tested as
+components only, not yet proven on a real system: no PHP-FPM, nginx or unit was started for it
+(php-fpm is not installed in the test guest). The check on Debian 13 and Ubuntu 24.04 has not
+been made yet.*
 
 **Which sites.** A PHP site created from this release on (a domain added with the PHP type,
 a site an import creates, a site whose type is changed to PHP) runs its PHP in a service of its
 own instead of the distribution's shared `php<ver>-fpm` pool. Existing sites stay in the shared
-pool until the second part moves them. A host that cannot hold a site's limits (no unified
+pool; this release does not move them. A host that cannot hold a site's limits (no unified
 cgroup hierarchy with the memory, pids and cpu controllers) keeps giving new sites the shared
 pool, and the Agent's log says why. The site's record (`sites.php_fpm_socket`) is the one
 source of its form: its own socket means its own service.
@@ -2081,7 +2081,7 @@ source of its form: its own socket means its own service.
   root's). The unit's root step after the start (`ExecStartPost=+… php-socket-lock`, below)
   gives that folder to `root:root 0711`, checks it and only then publishes the socket as
   `/run/celikphp/<id>/php.sock` in root's folder: that is the path nginx, the panel's record and
-  every root reader use, unchanged since R3-0. `ExecStopPost=+… php-socket-unpublish` takes it
+  every root reader use, unchanged since alpha.155. `ExecStopPost=+… php-socket-unpublish` takes it
   away at every stop;
 - what the unit calls at a start lives in two names no earlier release writes, replaces or
   removes: the helper `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (the bind, the SMTP
@@ -2089,7 +2089,7 @@ source of its form: its own socket means its own service.
   `/etc/systemd/system/celikpanel-sitebind@.service`. They are used by `celikphp-*` and
   `celiktool-*` only; every other unit keeps `sandbox-helper` and `celikpanel-sandbox@`. The
   Agent brings every helper copy that is on the server up to its own build once at its start
-  (third fix round, M3; before, only at the next sandbox change, so after an update every
+  (since 3 December 2026; before, only at the next sandbox change, so after an update every
   unit's start ran the earlier build's helper until then): an equal copy is not written again,
   CelikPanel's earlier copy is replaced, a file the owner put there is kept, and a copy that is
   not there is left to the next sandbox change.
@@ -2109,7 +2109,7 @@ enforces it): its PHP listens on no port. It is in the SMTP block's list (§3).
 **The socket's root step, and why nginx never uses a folder the account owned.** Between the
 master's bind and any root step, the site's code owns the runtime folder: it can rename
 `php.sock` away and put a link to another pool's socket in its place, and put the real one back
-before a check (second review, 3 December 2026). So nginx, the panel's record and every root
+before a check (found in review, 3 December 2026). So nginx, the panel's record and every root
 reader never use that folder: they use `/run/celikphp/<id>/php.sock`, a name in root's folder
 that only the step makes. The step after the start, by descriptors and without following a
 link: opens `/run/celikphp` and `<id>`, which must be root's and writable by nobody else
@@ -2120,7 +2120,7 @@ a refused start leaves no path for nginx at all; opens `fpm` (the account's, or 
 between the check and the publication; that is all the lock is relied on for: systemd may give
 `fpm` back to the account when a later control process of the unit starts, such as a reload,
 and what the boundary rests on is the published name in root's folder, the very socket checked
-here, which the account can neither rename nor replace; third fix round, MINOR-1); checks that exactly one entry is there, `php.sock`, a socket (not a
+here, which the account can neither rename nor replace); checks that exactly one entry is there, `php.sock`, a socket (not a
 link) of the unit's account, connects to it as root through the locked folder's descriptor and
 reads the listener's credentials from the kernel (the unit's main process as the unit's account;
 nothing is sent); then publishes it: a hard link of that same socket as `<id>/php.sock`
@@ -2133,8 +2133,9 @@ restart is refused once the start limit is reached; the socket is checked again 
 published, and the panel's line goes away at its next reading; the line names the site's own
 code only when what was refused is an entry of the account's own folder `fpm`, and otherwise
 says that only root changes the folder it names), so the start fails and nothing is published.
-A refusal exits with status `3` of its own (a step that could not check exits `1`; third fix
-round, M6): after a failed start or restart, Apply reads the step's result from the unit
+A refusal exits with status `3` of its own; a step that could not check exits `1`, and so does
+one that finds a folder on the way missing: only a link or something that is not a folder in a
+folder's place is a refusal (3 December 2026). After a failed start or restart, Apply reads the step's result from the unit
 (`systemctl show <unit> --property=ExecStartPost`, `code=exited ; status=3`) and answers that the
 step refused (`php_service_socket_unsafe`: the Panel's "refused", with the step's reason for
 the administrator and, for the customer, that pressing again does not help until the
@@ -2161,7 +2162,7 @@ a stop).
 - *`PartOf=php<ver>-fpm.service`* (never `Requires=` or `BindsTo=`): a stop or restart of the
   shared service, by the owner or by a package upgrade, is carried to the sites' own services of
   that version that run. A stopped and disabled one is never started by the shared service.
-- *Its start limit* (third fix round, 3 December 2026): ten starts in ten minutes
+- *Its start limit* (3 December 2026): ten starts in ten minutes
   (`StartLimitIntervalSec=600`, `StartLimitBurst=10` in `[Unit]`; every other kind keeps five
   in five minutes). Each restart of the version's shared service counts as a start of every
   site's own service of that version that runs, so five in five minutes could have stopped all
@@ -2197,7 +2198,9 @@ a stop).
   CelikPanel's own stale link of the unit (`celikphp-<id>.service` in the `.wants` folder of
   another PHP version's shared service, which a version switch cut short can leave, and only
   when it is a link to the unit's own file; anything else there is left and named in the
-  Agent's journal), then `daemon-reload`, `systemctl enable` and start, and proves it. It never
+  Agent's journal; the one exception: a link the owner made there by hand, `systemctl add-wants
+  php<other>-fpm.service celikphp-<id>.service`, is the same link and is removed too), then
+  `daemon-reload`, `systemctl enable` and start, and proves it. It never
   uses `systemctl reenable`, whose disable would remove every link to the unit, the owner's own
   (`systemctl add-wants`, a link in another target's `.wants`) too. The owner's drop-ins of the
   unit (the owner's own settings; CelikPanel never reads, writes or removes them) are the files
@@ -2206,7 +2209,8 @@ a stop).
   `service.d`, under `/run/systemd/system`, or from `systemctl set-property`
   (`system.control`); an empty folder is none. They are the owner's files like an edited unit:
   when the sandbox proof cannot confirm the site's limits with them, the service is started and
-  not stopped again, and the answer names them and says the limits are not confirmed. A version
+  not stopped again, and the answer says that the limits could not be confirmed, what failed
+  (first, so no bound cuts it) and that these files are present and may be the cause. A version
   switch, and the security emergency's move of a site to another version, that meet them the
   same way keep the service running on the new version and do not put it back. A site's
   creation whose site number's unit file is already on the server for another account or home
@@ -2253,8 +2257,30 @@ a stop).
   before the lock, and so does the customer's own choice of another version that no lock holds:
   one press of Apply enables and starts the service on that version where it was enabled and
   running before the lock (the same request as the emergency's move); one stopped before the
-  lock stays stopped. Such a press is never moved back onto the locked version. An alpha.156 lock of such a service (stopped, not disabled) is taken as
-  locked at the unlock.
+  lock stays stopped. Such a press is never left running or enabled on the locked version; if
+  the move fails it is put back there stopped and disabled, as the lock left it (where that
+  disable itself fails, the answer says first that the service may start at the next boot and
+  names `sudo systemctl disable --now celikphp-<id>.service`). A switch to a version the lock
+  holds is refused as a version withdrawn for security, nothing changed, also when the lock was
+  taken after the page was read: a switch and a lock never run at the same time (a lock waits
+  for a switch and then finds the moved service; a switch reads the new version's shared service
+  first and refuses it while it is masked). An alpha.156 lock of such a service (stopped, not
+  disabled) is taken as locked at the unlock.
+- *The owner's links to the service.* `systemctl disable` removes every link to the unit, the
+  ones the owner made by hand too (`systemctl add-wants|add-requires <target>
+  celikphp-<id>.service`), and `enable` makes only the unit's own. So before each disable
+  CelikPanel makes of such a service (the lock, a failed Apply's undo, a failed move's put-back)
+  it records the owner's links: each symbolic link to the unit's file in a real
+  `/etc/systemd/system/<name>.wants` or `.requires` folder that is not one of the unit's own
+  install folders. The record is root's alone
+  (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`, `0600`, written
+  whole and atomically, merged with an earlier record and never emptied by a scan that finds
+  none). After each enable (the unlock, Apply, a move) each recorded link that is absent is made
+  again, only in a folder that is still a real folder, then the record is removed and systemd
+  reloads once. A link that cannot be put back is named in the answer and in one line of the
+  Agent's journal with the command the server owner runs (`sudo systemctl
+  add-wants|add-requires <target> celikphp-<id>.service`). A service disabled on purpose keeps
+  its record; deleting the site removes it.
 - *A type changed to PHP* gets the service through the same writer as a version choice, and
   the record its socket only once it answers; if the vhost is then refused, what was written is
   removed. *A type changed away from PHP* removes the service as the deletion does; if that
@@ -2293,12 +2319,13 @@ and changes nothing. Four Problems now lines come from that read, each for the a
 - a unit or configuration the owner changed and CelikPanel kept (`site_php_owner_file`,
   a warning): the service runs from the owner's file; the action opens the site's configuration
   files, where CelikPanel's own text can be taken, then Apply. The owner's drop-ins of a
-  running service are their own line of the same kind, which names the drop-in files, shown
-  only while the sandbox proof (a read: `systemctl show`, `nft list`, made only for a running
-  service that has drop-ins) does not confirm the site's limits with them; drop-ins with which
-  the limits are confirmed make no line. Who acts: the server owner, on the server (moves them
-  away if they are not meant to stay, then `systemctl daemon-reload` and a restart of the
-  service).
+  running service are their own line of the same kind, shown only while the sandbox proof (a
+  read: `systemctl show`, `nft list`, made only for a running service that has drop-ins) does
+  not confirm the site's limits with them; it says that the limits could not be confirmed, what
+  failed (the proof's reason, also in the alert) and that the drop-in files it names are present
+  and may be the cause; drop-ins with which the limits are confirmed make no line. Who acts: the
+  server owner, on the server (checks what failed; moves them away if they are the cause and
+  are not meant to stay, then `systemctl daemon-reload` and a restart of the service).
 
 The Restarts card says restarting it interrupts that one site's PHP. The site card is
 unchanged: its figures already include the service, which runs in the site's slice.
@@ -2310,7 +2337,7 @@ unit and the configuration stay and the site keeps serving PHP.
 
 **Going back to alpha.156.** What stays, first:
 
-- alpha.156 does not show or manage these sites' services: it reads them with its R3-0
+- alpha.156 does not show or manage these sites' services: it reads them with its own
   readers, serves them (its vhost check accepts the site's own socket for its own number), shows
   their configuration and refuses their changes and their deletion (`SITE_PHP_OWN_SERVICE`) with
   the commands that remove the service.
@@ -2337,6 +2364,13 @@ unit and the configuration stay and the site keeps serving PHP.
   restart celikphp-<id>`.
 - A `<file>.celikpanel-pending` beside a kept unit or configuration is a name systemd does not
   load; alpha.156 neither reads nor removes it. `/etc/celikpanel-php` stays `root:root 0711`.
+- The record of the owner's links (`celikphp-<id>.owner-links.json`) stays and is harmless:
+  alpha.156's unlock neither enables these units nor reads the record (it only unmasks and
+  starts what its lock stopped: `cmd/agent/security_emergency.go:234-239` at
+  `v0.1.0-alpha.156`). So owner's links recorded at a lock this release took stay absent after
+  alpha.156's unlock; after coming forward again, the next enable of the service (Apply beside
+  the site's PHP version) puts them back, or the server owner runs `sudo systemctl
+  add-wants|add-requires <target> celikphp-<id>.service`.
 
 A known gap: a service this release disabled at a lock that alpha.156 then unlocks is started
 but stays disabled, so after the next reboot it does not start and the site's PHP pages answer
@@ -2344,7 +2378,7 @@ with an error (alpha.156 has no line for it). The way out is `sudo systemctl ena
 celikphp-<id>`, or, after coming forward again, Apply beside the site's PHP version: this
 release's Problems now line names such a disabled service (reason `disabled`).
 
-A second gap (third fix round, M5): a lock that alpha.156 itself TAKES, after going back, stops
+A second gap: a lock that alpha.156 itself TAKES, after going back, stops
 the version's shared service and these sites' own services, but leaves them enabled
 (alpha.156's lock stops them but does not disable them). While that lock holds, a reboot starts
 them again from their install links, on the locked version, and alpha.156 shows no line for it.
@@ -2355,12 +2389,11 @@ the unlock, `sudo systemctl enable --now celikphp-<id>` starts each again, or, a
 forward to this release, Apply beside the site's PHP version does (its Problems now line names
 the disabled service). A lock taken by this release disables them itself.
 
-### 10.1 The panel's own steps for such a site (R3a, second part)
+### 10.1 The panel's own steps for such a site
 
-*R3a part two (pull request #397, 2 December 2026), corrected by the fix round after the two
-reviews (3 December 2026) · In source and component-tested (the unit's properties pinned for
-systemd 249, 252, 255, 256, 257, 258 and 262; `systemd-run` itself was not run). The lab round
-is open (the list is in the pull request).*
+*2 December 2026, corrected after two reviews (3 December 2026) · Tested as components only,
+not yet proven on a real system (the unit's properties pinned for systemd 249, 252, 255, 256,
+257, 258 and 262; `systemd-run` itself was not run).*
 
 **What moves.** For a site whose PHP runs in a service of its own, every command the panel
 runs as that site's account for the application catalogue (the installer, the steps after it,

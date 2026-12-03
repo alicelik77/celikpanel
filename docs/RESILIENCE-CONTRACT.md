@@ -9949,7 +9949,7 @@ until the backup reports ready.
 - **Open.** No lab run (there is no per-site service to read yet). **No P0
   item is closed.**
 
-### Branch sandbox/r3a-php-service (R3a, first part: a new PHP site's PHP runs in a service of its own, written, changed, locked and removed by CelikPanel; existing sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-02)
+### Branch sandbox/r3a-php-service (a new PHP site's PHP runs in a service of its own, written, changed, locked and removed by CelikPanel; existing sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-02)
 
 - **Why it is here.** It changes the native service ownership of hosted PHP:
   a PHP site created from this release on (a domain with the PHP type, an
@@ -9965,7 +9965,7 @@ until the backup reports ready.
   configuration checked by `php-fpm<ver> -t` as the site's account; the unit;
   `daemon-reload`; `enable --now`; the sandbox proof; the FPM ping) and the
   vhost names the socket only after it answers; a failure after a write
-  takes back only what that call did (fix round below).
+  takes back only what that call did (since 3 December 2026, block below).
   Each change reloads or restarts only that site's service; the version
   switch checks the new program first and puts the previous version's files
   back and restarts on them on any failure. A server event (extension,
@@ -9973,7 +9973,8 @@ until the backup reports ready.
   eight at once, after the shared service took it; one failure never stops
   the others. `PartOf=php<ver>-fpm.service` carries a stop or restart of the
   shared service to them; the install section's second link
-  (`WantedBy=php<ver>-fpm.service`, fix round) makes its start start them.
+  (`WantedBy=php<ver>-fpm.service`, since 3 December 2026) makes its start
+  start them.
   The security emergency keeps them from starting and stops them in one step
   (`disable --now`; not masked) and the unlock enables and starts exactly
   those that were enabled and running before; the before-image gains
@@ -10000,9 +10001,10 @@ until the backup reports ready.
   before-images (no `Disabled`) are read as before.
 - **Recovery.** Interrupted creation, change, switch and removal: each point
   is listed in the pull request (what is on disk, what the next start does).
-  Going back to alpha.156: see the fix round's block below (what stays is
-  said there first). It serves, shows and refuses to change or delete such
-  a site with R3-0's readers and words, and names the commands that remove
+  Going back to alpha.156: the services keep starting from native files
+  alone (the Recovery of the block of 3 December 2026 below lists what
+  stays). alpha.156 serves, shows and refuses to change or delete such a
+  site with its own readers and words, and names the commands that remove
   its service; alpha.156's lock stops these services but does not disable
   them (nor mask them), so while it holds a reboot starts them again
   (SITE-SANDBOX.md §10 names the administrator's commands), and its unlock
@@ -10024,15 +10026,16 @@ until the backup reports ready.
   `web/tests/site-php-service-r3a.test.mjs`; each fails with its part taken
   out (listed in the pull request). No real PHP-FPM, nginx or unit was
   started.
-- **Open.** The lab round on Debian 13 and Ubuntu 24.04 (pull request);
-  moving existing sites, the catalogue installers and WordPress tools inside
-  the site's limits (the second part). **No P0 item is closed.**
+- **Open.** Tested as components only, not yet proven on a real system: the
+  check on Debian 13 and Ubuntu 24.04 (its list is in the pull request) has
+  not been made. Existing sites are not moved. **No P0 item is closed.**
 
-### Branch sandbox/r3a-php-service (R3a, second part: the catalogue installers and WordPress tools of a site whose PHP runs in a service of its own run inside that site's limits and sandbox; earlier-form sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
+### Branch sandbox/r3a-php-service (the catalogue installers and WordPress tools of a site whose PHP runs in a service of its own run inside that site's limits and sandbox; earlier-form sites untouched; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; 2026-12-02)
 
 - **Why it is here.** It changes where the panel runs commands as a site's
-  account (lifecycle and native service ownership): for a site in the form
-  of the first part, every application catalogue step (installer, the steps
+  account (lifecycle and native service ownership): for a site whose PHP
+  runs in a service of its own (the block above), every application
+  catalogue step (installer, the steps
   after it, its file writes, the removal) and every WordPress tool step
   (inventory, verified copies, WordPress's database step, maintenance, a
   copy's reading of its source) runs as the transient unit
@@ -10087,12 +10090,13 @@ until the backup reports ready.
   `internal/services/site_php_form_writers_test.go`,
   `web/tests/site-tool-steps-r3a2.test.mjs`. `systemd-run` was not run; no
   unit was started.
-- **Open.** The lab round (pull request); moving existing sites. **No P0
-  item is closed.**
+- **Open.** Tested as components only, not yet proven on a real system (the
+  check on Debian 13 and Ubuntu 24.04 has not been made); existing sites are
+  not moved. **No P0 item is closed.**
 
-### Branch sandbox/r3a-php-service (R3a, fix round after the two independent reviews: the native files a site's service starts from, its socket folder, its writer and operations, the tool steps; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-03)
+### Branch sandbox/r3a-php-service (corrections after two independent reviews: the native files a site's service starts from, its socket folder, its writer and operations, the tool steps; no schema change; constitution 1 and 3; invariants 1, 2 and 4; D-022; D-024; D-025; D-031; 2026-12-03)
 
-- **Why it is here.** Two independent reviews of the two parts above found
+- **Why it is here.** Two independent reviews of the two blocks above found
   that a site's code could point nginx at another account's PHP pool
   through its own socket folder, that going back to alpha.155 stopped every
   new-form site at its next start, that every new PHP site was refused
@@ -10107,7 +10111,7 @@ until the backup reports ready.
   replaces or removes. The master listens in the account's runtime folder
   `/run/celikphp/<id>/fpm` (`RuntimeDirectory=celikphp/<id>/fpm`); nginx,
   the record and every root reader use only `/run/celikphp/<id>/php.sock`
-  in root's folder (second fix round, N-B1). The unit's root step after the
+  in root's folder. The unit's root step after the
   start (`php-socket-lock`) opens the folders without following links,
   refuses a `<id>` folder that is not root's alone, removes a leftover
   published name, gives `fpm` to `root:root 0711` first, then accepts
@@ -10127,7 +10131,16 @@ until the backup reports ready.
   keeps an owner's file and says so, never stops a service it could not
   prove, reloads only on a change, and a failed Apply takes back only what
   it did and names the state left. The emergency lock is one step per unit
-  (`disable --now`, `mask --now`) and Apply is refused under it. Server
+  (`disable --now`, `mask --now`) and Apply is refused under it. A switch to
+  a version the lock holds is refused as a version withdrawn for security,
+  and a switch and a lock never run at once (both take the Agent's
+  emergency lock mutex first). Before each disable of such a unit (the
+  lock, a failed Apply's undo, a failed move's put-back) the links the
+  server's owner made to it by hand (`add-wants`/`add-requires`: a link to
+  the unit's file in a real `.wants` or `.requires` folder of
+  `/etc/systemd/system` that is not one of its install folders) are
+  recorded; after each enable (the unlock, Apply, a switch or move) each
+  recorded link that is absent is made again and the record is removed. Server
   events reload eight services at once. A deletion closes the site for tool
   steps first (the running one killed and cleared); an operation's runner is
   decided once and a step whose service's files are gone is refused. A tool
@@ -10150,8 +10163,21 @@ until the backup reports ready.
   `SitePHPServiceState.SocketUnsafe`, `.OwnerFiles`, `.ListensEarlier`
   (a configuration an earlier build of this branch wrote; Apply rewrites it
   and restarts once), the reasons
-  `per_site_php_kept`, `per_site_php_limits_unconfirmed`, the success
-  answer's `own_service`. The pinned egress guard hash moved (pull request).
+  `per_site_php_kept`, `per_site_php_limits_unconfirmed`,
+  `per_site_php_version_locked`, the success answer's `own_service`,
+  `SitePHPServiceState.LimitsUnconfirmed` and `SiteFileResult.LimitsWhy`
+  (what the sandbox proof could not confirm; administrators alone read it).
+  The pinned egress guard hash moved (pull request). New persisted
+  evidence, root's alone: the record of the owner's links,
+  `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
+  (`0600`, JSON `{"unit": "celikphp-<id>.service", "folders": ["<name>.wants",
+  …]}`, written whole by an atomic rename). Writer: the Agent, before each
+  disable named above, merged with an earlier record (a scan that finds no
+  link never empties it). Reader: the Agent, after each enable named above,
+  which then removes it; a site's deletion removes it. A record that cannot
+  be read is kept and named in the answer and the journal, never taken as
+  "none". An earlier build (alpha.156 and before) neither reads, writes nor
+  removes it.
 - **Recovery.** Going back to alpha.156, what stays first: alpha.156 does not
   show or manage these services (it reads them, serves them and refuses
   their changes and deletion with the commands that remove them); they keep
@@ -10164,11 +10190,19 @@ until the backup reports ready.
   alpha.156's PHP screens of such a site cannot read its values (its
   `listen =` names the `fpm` folder) and say so or read none, while every
   write they could start is refused before anything is sent, as it was.
+  The record of the owner's links stays and is harmless: alpha.156's unlock
+  neither enables these units nor reads it (it only unmasks and starts what
+  its lock stopped: `cmd/agent/security_emergency.go:234-239` at
+  `v0.1.0-alpha.156`), so links recorded at a lock this release took stay
+  absent after alpha.156's unlock until, after coming forward, the next
+  enable (Apply beside the site's PHP version) puts them back, or the
+  server's owner runs `sudo systemctl add-wants|add-requires <target>
+  celikphp-<id>.service`.
   Coming forward again changes nothing that was kept. A refused socket step
   is a failed start: `sudo systemctl restart celikphp-<id>` after the cause
   is removed. A failed Apply leaves the state it names.
-- **Evidence.** Component tests named in the pull request's fix-round table
-  (each with what it fails without): `internal/sandboxbind/php_socket_linux_test.go`,
+- **Evidence.** Component tests named in the pull request's tables of
+  corrections (each with what it fails without): `internal/sandboxbind/php_socket_linux_test.go`,
   `internal/sitesandbox` (`site_helper_test.go`, `php_kind_test.go`,
   `tool_test.go`, `egress_r2b_test.go`), `internal/services`
   (`site_php_service_test.go`, `site_php_config_owner_linux_test.go`),
@@ -10176,15 +10210,22 @@ until the backup reports ready.
   `site_tool_close_test.go`, `site_tool_step_test.go`,
   `site_php_events_test.go`, `security_emergency_test.go`,
   `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
-  `site_php_fix_round2_test.go`). Second fix round (N-B1):
+  `site_php_fix_round2_test.go`). The published socket:
   `internal/sitesandbox/php_publish_proof_test.go`,
   `cmd/agent/site_php_socket_publish_test.go`,
   `cmd/panel/site_php_socket_earlier_test.go`, and the reviewer's sequence
-  in `php_socket_linux_test.go`, shown failing on the first fix round's
-  step. No PHP-FPM, nginx, unit or `systemd-run` was started.
-- **Open.** The lab round on Debian 13 and Ubuntu 24.04 (the pull request's
-  complete list, from both reviews); moving existing sites. **No P0 item is
-  closed.**
+  in `php_socket_linux_test.go`, shown failing on the earlier step. The
+  owner's links, the switch under the lock, what failed beside the
+  drop-ins and the socket step's refusals: `cmd/agent/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fourth_round_test.go`,
+  `internal/sandboxbind/php_socket_fifth_round_linux_test.go`,
+  `web/tests/site-php-fifth-round-r3a.test.mjs`, each shown failing without
+  its change. No PHP-FPM, nginx, unit or `systemd-run` was started.
+- **Open.** Tested as components only, not yet proven on a real system: the
+  check on Debian 13 and Ubuntu 24.04 (the pull request's complete list,
+  from both reviews) has not been made; existing sites are not moved. **No
+  P0 item is closed.**
 
 ### Branch security/c2-dbtools-upstream-key (security lane A2, slice C2: the database tools' local server answers only the panel; no schema change; constitution 1, 2 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-01)
 
@@ -10342,8 +10383,8 @@ until the backup reports ready.
   file the server owner changed is kept and decides, with CelikPanel's text
   beside it (unchanged rule, D-022).
 - **Recovery.** The guard (its reading of the table unchanged since
-  alpha.150; R3a, joined into the same release, changes only its list of
-  units) takes the new and the
+  alpha.150; a site's own PHP service, joined into the same release, changes
+  only its list of units) takes the new and the
   earlier texts as present, so it loads nothing every 30 seconds, and loads
   the file on disk after `nft flush ruleset`. A failed update returns before
   this release's Agent starts and finds the earlier file. Were the earlier

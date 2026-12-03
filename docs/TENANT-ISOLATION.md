@@ -139,13 +139,13 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
-## 3a. What a new PHP site's PHP can reach (R3a, 2 December 2026)
+## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
-*In source and component-tested (pull request #397); the lab round on Debian 13 and Ubuntu
-24.04 is open.* A PHP site created from R3a on runs its PHP in a service of its own,
-`celikphp-<id>`, as the site's account, in the site's slice and the site sandbox
-([SITE-SANDBOX.md](SITE-SANDBOX.md) §10). Existing sites keep the shared pool until the
-second part moves them.
+*Tested as components only, not yet proven on a real system; the check on Debian 13 and
+Ubuntu 24.04 has not been made yet.* A PHP site created from this release on runs its PHP in a
+service of its own, `celikphp-<id>`, as the site's account, in the site's slice and the site
+sandbox ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10). Existing sites keep the shared pool; this
+release does not move them.
 
 **It can no longer:**
 
@@ -180,15 +180,16 @@ second part moves them.
 **It still can, as before:** connect to services on this server's loopback addresses and to
 their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
 loopback ports of other sites' programs — and to outside addresses (mail through an outside
-provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to any
-of this server's addresses leaves through the loopback interface, where those two ports are
+provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to an
+address configured on one of this server's interfaces leaves through the loopback interface,
+where those two ports are
 refused to a site's code unless the exception for CelikPanel's own mail submission services
 is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
 `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
-(`ProtectProc=invisible`, systemd 247 and later). What a site can reach inside the server is
-the next lane's work (R4).
+(`ProtectProc=invisible`, systemd 247 and later). This release limits nothing further of what
+a site can reach inside the server.
 
-**The panel's own steps for such a site** (R3a second part, same pull request): an application
+**The panel's own steps for such a site** (2 December 2026, tested as components only): an application
 catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
 file copies, database step and maintenance switch run as `celiktool-<id>` with exactly this
 sandbox, in the site's slice, plus an empty read-only view of the panel's tool folders with only
@@ -197,7 +198,7 @@ site's account outside any sandbox, so an installer or WordPress's own database 
 the site controls with more reach than the site's PHP has. A site in the earlier form keeps the
 earlier runners until it moves.
 
-What else holds for those steps (fix round after the two reviews, same pull request):
+What else holds for those steps (corrected after two independent reviews, 3 December 2026):
 
 - the database user and the administrator's e-mail address of a catalogue installer travel on
   standard input with the passwords, not on the command line every local account can read;
@@ -218,8 +219,8 @@ What else holds for those steps (fix round after the two reviews, same pull requ
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
 - Each existing site's PHP in the same systemd sandbox as programs. New PHP
-  sites have it from R3a (section 3a); existing sites stay in the shared
-  PHP-FPM pool until the second part moves them. Scheduled tasks have it
+  sites have it since 2 December 2026 (section 3a); existing sites stay in
+  the shared PHP-FPM pool. Scheduled tasks have it
   since S4 R2b.
 - Site accounts named by id rather than by domain.
 - Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:

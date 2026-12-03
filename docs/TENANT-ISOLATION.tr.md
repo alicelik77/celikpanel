@@ -122,13 +122,13 @@ dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmad
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
-## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (R3a, 2 Aralık 2026)
+## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
-*Kaynakta var, bileşen testlerinden geçti (#397 numaralı istek); Debian 13 ve Ubuntu 24.04
-laboratuvar turu açık.* R3a'dan itibaren oluşturulan bir PHP sitesi PHP'sini kendine ait bir
-hizmette, `celikphp-<kimlik>`, sitenin hesabıyla, sitenin diliminde ve site korumasında çalıştırır
-([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10). Var olan siteler, ikinci bölüm onları taşıyana
-kadar ortak havuzu korur.
+*Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
+24.04 üzerindeki denetim henüz yapılmadı.* Bu sürümden itibaren oluşturulan bir PHP sitesi
+PHP'sini kendine ait bir hizmette, `celikphp-<kimlik>`, sitenin hesabıyla, sitenin diliminde ve
+site korumasında çalıştırır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10). Var olan siteler
+ortak havuzu korur; bu sürüm onları taşımaz.
 
 **Artık yapamadıkları:**
 
@@ -166,14 +166,15 @@ kadar ortak havuzu korur.
 gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
 sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
 dış bir sağlayıcıyla posta dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun
-herhangi bir adresine giden trafik geri döngü arayüzünden çıkar ve orada bu iki port, CelikPanel'in
+arayüzlerinden birinde yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve
+orada bu iki port, CelikPanel'in
 kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
 (SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
 adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
-(`ProtectProc=invisible`, systemd 247 ve sonrası). Bir sitenin sunucu içinde ulaşabildikleri
-sonraki kulvarın (R4) işidir.
+(`ProtectProc=invisible`, systemd 247 ve sonrası). Bu sürüm, bir sitenin sunucu içinde
+ulaşabildiklerini bundan öte sınırlamaz.
 
-**Panelin böyle bir site için kendi adımları** (R3a ikinci bölüm, aynı istek): bir uygulama
+**Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
 kataloğunun kurucusu, ondan sonraki adımlar ve kaldırması ile WordPress araçlarının envanteri,
 dosya kopyaları, veritabanı adımı ve bakım anahtarı, tam olarak bu korumayla, sitenin diliminde
 `celiktool-<kimlik>` olarak çalışır; buna ek olarak panelin araç klasörleri boş ve salt-okur
@@ -182,7 +183,7 @@ görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](
 ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
 erişimle çalıştırıyordu. Önceki biçimdeki bir site, taşınana kadar önceki çalıştırıcıları korur.
 
-Bu adımlar için ayrıca geçerli olanlar (iki incelemeden sonraki düzeltme turu, aynı istek):
+Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra düzeltildi, 3 Aralık 2026):
 
 - bir katalog kurucusunun veritabanı kullanıcısı ve yöneticinin e-posta adresi, her yerel hesabın
   okuyabildiği komut satırında değil, parolalarla birlikte standart girişten geçer;
@@ -203,8 +204,8 @@ Bu adımlar için ayrıca geçerli olanlar (iki incelemeden sonraki düzeltme tu
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
 - Var olan her sitenin PHP'sinin programların aldığı systemd korumasında çalışması. Yeni PHP
-  siteleri bunu R3a'dan itibaren alır (bölüm 3a); var olan siteler, ikinci bölüm onları taşıyana
-  kadar ortak PHP-FPM havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
+  siteleri bunu 2 Aralık 2026'dan beri alır (bölüm 3a); var olan siteler ortak PHP-FPM
+  havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
 - Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
   yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi
