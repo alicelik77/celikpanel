@@ -1556,6 +1556,8 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 			if err := reachApplyLoaded(elements); err != nil {
 				state.LoadError = err.Error()
 			}
+			// N-M9: the per-site lines whenever the table is loaded.
+			readReachPerSite(&state, model, reachHostFacts())
 		}
 		state.State = transport.ReachNotInstalled
 		return state
@@ -1577,6 +1579,8 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 			if err := reachApplyLoaded(elements); err != nil {
 				state.LoadError = err.Error()
 			}
+			// N-M9: as the read does for a loaded table turned off.
+			readReachPerSite(&state, model, reachHostFacts())
 		}
 		return state
 	}
@@ -1638,9 +1642,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		}
 		state.LastRefused = nil
 	}
-	readReachOwnerEntries(&state, model)
-	readReachSeen(&state, model)
-	readReachHostLines(&state, model, reachHostFacts())
+	readReachPerSite(&state, model, reachHostFacts())
 	return state
 }
 
@@ -1753,6 +1755,11 @@ func readReachState() transport.ReachState {
 	off := reachOffReason(model)
 	if !model.Installed && off == "" {
 		state.State = transport.ReachNotInstalled
+		// Third fix round (N-M9): the per-site lines whenever the table is
+		// loaded, whatever the record says.
+		if loaded, err := reachLoaded(); err == nil && loaded {
+			readReachPerSite(&state, model, reachHostFacts())
+		}
 		return state
 	}
 	path := reachFilePath()
@@ -1797,10 +1804,18 @@ func readReachState() transport.ReachState {
 			state.OwnerError = sitesandbox.NFTFirstLine(string(out))
 		}
 	}
-	readReachOwnerEntries(&state, model)
-	readReachSeen(&state, model)
-	readReachHostLines(&state, model, facts)
+	readReachPerSite(&state, model, facts)
 	return state
+}
+
+// readReachPerSite reads the per-site lines of a loaded table: the owner's
+// entries, what it refused, the host lines (read only). Third fix round
+// (N-M9): every read and sync that finds the table loaded reads them,
+// whatever the record or the unit say.
+func readReachPerSite(state *transport.ReachState, model reachModel, facts reachFacts) {
+	readReachOwnerEntries(state, model)
+	readReachSeen(state, model)
+	readReachHostLines(state, model, facts)
 }
 
 // readReachHostLines reads what the administrator's host lines need (second

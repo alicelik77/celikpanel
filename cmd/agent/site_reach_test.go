@@ -600,9 +600,22 @@ func TestReachLoadedButNotRecorded(t *testing.T) {
 	}
 	req := reachRecords()
 	req.Install = false
-	syncReach(req)
+	// Third fix round (N-M9): the per-site lines are read whenever the table
+	// is loaded, whatever the record says.
+	h.lists[sitesandbox.ReachSeenSet] = "table inet celikpanel_reach {\n\tset reach_seen {\n\t\telements = { 1012 . 6379 timeout 1d expires 1h }\n\t}\n}\n"
+	state := syncReach(req)
 	if !h.loadedOwn["1012 . 3001"] {
 		t.Fatalf("a sync did not add the records' entries to the loaded table: %v", h.loadedOwn)
+	}
+	if state.State != transport.ReachNotInstalled || len(state.Seen) != 1 || state.Seen[0].Account != "shop_test" {
+		t.Fatalf("sync: %+v", state)
+	}
+	if read := readReachState(); read.State != transport.ReachNotInstalled || len(read.Seen) != 1 {
+		t.Fatalf("read: %+v", read)
+	}
+	h.loaded = false
+	if read := readReachState(); len(read.Seen) != 0 {
+		t.Fatalf("not loaded: %+v", read)
 	}
 }
 
