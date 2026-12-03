@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -280,6 +281,159 @@ func TestTheOnePressMoveKeepsTheOwnersLinks(t *testing.T) {
 				t.Fatalf("unlock after the put-back %+v; the owner's link back %v", resp, linkTo(custom, own))
 			}
 		})
+	}
+}
+
+// realPerSitePHPVersionLocked is the switch's read of a version's lock as
+// built (fakePerSitePHPHost replaces it with "never locked").
+var realPerSitePHPVersionLocked = perSitePHPVersionLocked
+
+// switchLockHost is the emergency's fake host for PHP 8.3 (its shared service
+// and site 12's own one), read and changed through emergencySystemctl, whose
+// candidates are found as the lock finds them: the shared service and the
+// per-site units whose unit file names the version's program.
+func switchLockHost(t *testing.T) *emergencyHost {
+	t.Helper()
+	oldSystemctl, oldCandidates, oldLocked := emergencySystemctl, emergencyUnitCandidates, perSitePHPVersionLocked
+	t.Cleanup(func() {
+		emergencySystemctl, emergencyUnitCandidates, perSitePHPVersionLocked = oldSystemctl, oldCandidates, oldLocked
+	})
+	host := &emergencyHost{units: map[string]*emergencyHostUnit{
+		"php8.3-fpm":  {active: true, enabled: true},
+		"celikphp-12": {active: true, enabled: true},
+	}}
+	emergencySystemctl = func(args ...string) ([]byte, error) {
+		if args[0] == "daemon-reload" {
+			return nil, nil
+		}
+		return host.systemctl(args...)
+	}
+	emergencyUnitCandidates = func(_, version string) ([]string, error) {
+		return append([]string{"php" + version + "-fpm"}, perSitePHPUnitsOfVersion(version)...), nil
+	}
+	perSitePHPVersionLocked = realPerSitePHPVersionLocked
+	return host
+}
+
+func emergencyLockPHP83(t *testing.T) transport.SetEmergencyUnitLockResponse {
+	t.Helper()
+	var resp transport.SetEmergencyUnitLockResponse
+	if err := (&Agent{}).SetEmergencyUnitLockV1(&transport.SetEmergencyUnitLockRequest{
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Service: "php-fpm", Version: "8.3", Lock: true,
+	}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+// Minor 3: a switch of a site's own PHP service to a version the security
+// emergency's lock took just before is refused, read from systemd while the
+// switch holds the lock's mutex and before anything is written: the site stays
+// on PHP 8.4, running as before, its files untouched, no systemctl call made,
+// and the answer's reason is the one the Panel words as a withdrawn version.
+// Without the change the switch wrote the unit for PHP 8.3 and enabled the
+// site on the locked version.
+func TestASwitchToAVersionTheLockHoldsIsRefused(t *testing.T) {
+	h := perSitePHPChangeHost(t, "active")
+	host := switchLockHost(t)
+	if resp := emergencyLockPHP83(t); !resp.Applied || resp.Error != "" || !host.units["php8.3-fpm"].masked {
+		t.Fatalf("lock %+v", resp)
+	}
+	unitBefore, err := os.ReadFile(h.unitFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	configBefore, err := os.ReadFile(h.configFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	move.NewPHPVersion = "8.3"
+	result, err := applyPerSitePHPPool(move)
+	if err != nil || result.Outcome != transport.SiteFileOutcomeRefused || result.Reason != transport.SiteFileReasonPerSitePHPVersionLocked ||
+		!strings.Contains(result.Detail, "stays on PHP 8.4") {
+		t.Fatalf("the switch to the locked version: %+v, %v", result, err)
+	}
+	unitAfter, _ := os.ReadFile(h.unitFile())
+	configAfter, _ := os.ReadFile(h.configFile())
+	if string(unitAfter) != string(unitBefore) || string(configAfter) != string(configBefore) {
+		t.Fatal("the refused switch changed the site's files")
+	}
+	if len(h.calls) != 0 || h.active != "active" {
+		t.Fatalf("the refused switch called systemctl %q", h.calls)
+	}
+	// The site's own service is no unit of the locked version, so the lock
+	// left it running.
+	if !host.units["celikphp-12"].active {
+		t.Fatal("the site's own PHP service does not run")
+	}
+}
+
+// Minor 3: a lock of the version a switch moves a site to, taken while the
+// switch runs, waits for it (the switch holds the lock's mutex from before the
+// managed configurations' lock to its end) and then finds the moved unit among
+// the version's units: it is stopped and disabled with them. Without the
+// change the lock ran in the middle of the switch, read the unit while it
+// still named PHP 8.4 and left the site running on the locked version. The
+// switch is held inside its check of the new configuration by a channel; no
+// sleep orders the two.
+func TestALockTakenDuringASwitchFindsTheMovedUnit(t *testing.T) {
+	perSitePHPChangeHost(t, "active")
+	host := switchLockHost(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	check := perSitePHPConfigTest
+	perSitePHPConfigTest = func(account serviceAppAccount, program, config string) error {
+		if filepath.Base(program) == "php-fpm8.3" {
+			once.Do(func() {
+				close(entered)
+				<-release
+			})
+		}
+		return check(account, program, config)
+	}
+	move := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
+	move.NewPHPVersion = "8.3"
+	type switched struct {
+		result transport.SiteFileResult
+		err    error
+	}
+	switchDone := make(chan switched, 1)
+	go func() {
+		result, err := applyPerSitePHPPool(move)
+		switchDone <- switched{result, err}
+	}()
+	<-entered
+	if emergencyLockMu.TryLock() {
+		emergencyLockMu.Unlock()
+		close(release)
+		<-switchDone
+		t.Fatal("the switch runs without holding the security emergency lock's mutex")
+	}
+	lockDone := make(chan transport.SetEmergencyUnitLockResponse, 1)
+	go func() {
+		var resp transport.SetEmergencyUnitLockResponse
+		_ = (&Agent{}).SetEmergencyUnitLockV1(&transport.SetEmergencyUnitLockRequest{
+			ExpectedBuildCommit: strings.TrimSpace(buildCommit), Service: "php-fpm", Version: "8.3", Lock: true,
+		}, &resp)
+		lockDone <- resp
+	}()
+	close(release)
+	moved := <-switchDone
+	if moved.err != nil || !perSitePHPApplied(moved.result.Outcome) {
+		t.Fatalf("the switch: %+v, %v", moved.result, moved.err)
+	}
+	resp := <-lockDone
+	if !resp.Applied || resp.Error != "" {
+		t.Fatalf("lock %+v", resp)
+	}
+	found := false
+	for _, unit := range resp.Units {
+		found = found || unit.Unit == "celikphp-12"
+	}
+	if !found || host.units["celikphp-12"].enabled || host.units["celikphp-12"].active {
+		t.Fatalf("the lock's units %+v: the moved unit is not among them (enabled %v, running %v)", resp.Units,
+			host.units["celikphp-12"].enabled, host.units["celikphp-12"].active)
 	}
 }
 

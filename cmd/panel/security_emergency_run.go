@@ -353,6 +353,11 @@ func (p *Panel) moveSitePHPVersion(ctx context.Context, domainID int, from, to s
 			// this site's; nothing was written.
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's system account could not be proved to belong to this site (%s), so the site was not moved; the administrator checks the account on the server, then moves the site again", boundedAgentDiagnostic(held.File.Detail))}
 		}
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
+			// R3a fifth fix round (minor 3): the security emergency's lock
+			// holds the version the site would move to; nothing was changed.
+			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("PHP %s is itself withdrawn for security on this server (the emergency's lock holds it), so the site was not moved and stays on PHP %s; the administrator chooses another PHP version, then moves the site again", boundedAgentDiagnostic(to), boundedAgentDiagnostic(from))}
+		}
 		if errors.As(err, &held) {
 			return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("the site's PHP pool file was changed on the server, so CelikPanel kept it and did not move the site; the administrator reviews it on the domain's Site configuration screen, then moves the site again")}
 		}

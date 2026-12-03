@@ -576,6 +576,16 @@ func (p *Panel) refuseWithdrawnVersion(w http.ResponseWriter, r *http.Request, c
 	if !versionWithdrawn(withdrawn, component, requested) {
 		return false
 	}
+	writeVersionWithdrawn(w, component, requested)
+	return true
+}
+
+// writeVersionWithdrawn writes the refusal of a version withdrawn for
+// security (409 VERSION_WITHDRAWN): the Panel's own check above, and the
+// Agent's refusal of a switch of a site's own PHP service to a version the
+// security emergency's lock holds on the server (R3a fifth fix round, minor
+// 3), whose row the Panel's check did not see.
+func writeVersionWithdrawn(w http.ResponseWriter, component, requested string) {
 	// "*" asks about a whole component (a database engine).
 	name := emergencyComponents[component].Name
 	if requested != "*" {
@@ -588,7 +598,6 @@ func (p *Panel) refuseWithdrawnVersion(w http.ResponseWriter, r *http.Request, c
 		Code:  errCodeVersionWithdrawn,
 		Vars:  map[string]string{"name": name},
 	})
-	return true
 }
 
 // refuseAppStartUnderEmergency refuses starting a Node.js application that

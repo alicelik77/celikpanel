@@ -356,6 +356,14 @@ func (p *Panel) switchSiteOwnPHPService(w http.ResponseWriter, r *http.Request, 
 		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPGone && p.sitePHPServiceGone(ctx, site, place) {
 			return false, true, ""
 		}
+		if errors.As(err, &held) && held.File.Reason == transport.SiteFileReasonPerSitePHPVersionLocked {
+			// R3a fifth fix round (minor 3): the security emergency's lock
+			// holds the chosen version on the server (taken after the Panel's
+			// own check above, or not recorded here): refused as a withdrawn
+			// version, nothing changed, the site stays on its version.
+			writeVersionWithdrawn(w, "php", to)
+			return false, false, ""
+		}
 		writeServerErrorFor(w, r, err)
 		return false, false, ""
 	}

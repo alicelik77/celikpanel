@@ -147,6 +147,12 @@ const (
 	// beside the unit (celikphp-<id>.service.d) is among the kept files the
 	// detail names. An earlier Panel reads the outcome alone: applied.
 	SiteFileReasonPerSitePHPDropIn = "per_site_php_drop_in"
+	// SiteFileReasonPerSitePHPVersionLocked, with a refused outcome of a
+	// switch of a site's own PHP service: the version switched to is held by
+	// the security emergency's lock on this server (its shared PHP-FPM
+	// service is masked); nothing was changed and the site stays on its
+	// version. An earlier Panel reads the outcome alone: refused.
+	SiteFileReasonPerSitePHPVersionLocked = "per_site_php_version_locked"
 )
 
 // The forms of a site's PHP (R3-0, services.SitePHPPlaceOf): a pool of the

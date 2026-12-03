@@ -242,6 +242,9 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_owner_links.go:perSitePHPOwnerLinkCommand":   "names the command the server's owner runs (no write)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPRememberOwnerLinks": "records the owner's links before a disable (intendedWriters)",
 	"cmd/agent/site_php_owner_links.go:perSitePHPPutBackOwnerLinks":  "puts the owner's links back after an enable (intendedWriters)",
+	// R3a fifth fix round (minor 3): the switch's read of whether the
+	// security emergency's lock holds the version it moves to.
+	"cmd/agent/site_php_service_change.go:<package>": "the seam that reads whether the version switched to is under the security emergency's lock (read)",
 }
 
 var perSiteFormLiteral = regexp.MustCompile(`/etc/celikpanel-php($|/)|/run/celikphp($|/)|celikphp-($|%|[0-9])`)

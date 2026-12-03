@@ -294,6 +294,18 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	}
 	caps := perSitePHPCaps(ctx)
 	unit := services.PerSitePHPUnit(req.SiteID)
+	// R3a fifth fix round (minor 3): a switch and the security emergency's
+	// lock never run at the same time. The switch holds the lock's own mutex
+	// for its whole duration, taken BEFORE the managed configurations' lock
+	// (the lock takes only its own and never calls into a switch, so the
+	// order is the same everywhere): a lock on the version left waits and
+	// then finds the unit on the new version; a lock that finished just
+	// before is seen here, from systemd, before anything is written.
+	emergencyLockMu.Lock()
+	defer emergencyLockMu.Unlock()
+	if refused, ok := perSitePHPSwitchToLockedVersion(req.SiteID, from, to); !ok {
+		return refused, nil
+	}
 	wasActive := nodeSiteActive(unit) == "active"
 	unlock := services.LockManagedConfigs()
 	defer unlock()
@@ -417,6 +429,46 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 		return configResult, fmt.Errorf("switch the PHP service of site %d to PHP %s: %w; rollback incomplete: %v", req.SiteID, to, err, backErr)
 	}
 	return configResult, nil
+}
+
+// perSitePHPVersionLocked reads whether PHP `version` is under the security
+// emergency's lock: its shared PHP-FPM service in the locked state (masked),
+// read through the inspection the lock itself uses (inspectEmergencyUnits). A
+// seam; it reads only.
+var perSitePHPVersionLocked = func(version string) (bool, error) {
+	units, err := inspectEmergencyUnits("php-fpm", version)
+	if err != nil {
+		return false, err
+	}
+	for _, unit := range units {
+		if !perSitePHPUnit(unit.Unit) && unit.State.Masked {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// perSitePHPSwitchToLockedVersion refuses a switch to a version the security
+// emergency's lock holds (R3a fifth fix round, minor 3), read while the
+// switch holds the lock's mutex and before anything is written: ok is false
+// and the refusal says why (the Panel words it as a version withdrawn for
+// security). A version whose state cannot be read is refused too, as unknown.
+func perSitePHPSwitchToLockedVersion(siteID int, from, to string) (transport.SiteFileResult, bool) {
+	locked, err := perSitePHPVersionLocked(to)
+	if err == nil && !locked {
+		return transport.SiteFileResult{}, true
+	}
+	result := perSitePHPConfigResult(siteID)
+	result.Outcome = transport.SiteFileOutcomeRefused
+	if err != nil {
+		result.Reason = PerSitePHPHostUnknown
+		result.Detail = boundedDetail("whether PHP "+to+" is held by the security emergency's lock could not be read ("+err.Error()+"), so the site's PHP stays on PHP "+from+"; nothing was changed", nil)
+	} else {
+		result.Reason = transport.SiteFileReasonPerSitePHPVersionLocked
+		result.Detail = "PHP " + to + " is held by the security emergency's lock on this server (its shared PHP-FPM service is masked), so the site's PHP stays on PHP " + from + "; nothing was changed"
+	}
+	log.Printf("site %d: a switch of its own PHP service to PHP %s was refused: %s", siteID, to, result.Detail)
+	return result, false
 }
 
 // perSitePHPRewrite writes a site's own PHP service again at its version (a
