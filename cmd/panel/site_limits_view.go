@@ -552,6 +552,11 @@ type siteLimitsView struct {
 	// Reach (R4a, administrator only): what the server owner allows this
 	// site's account on this server beyond CelikPanel's list (site_reach.go).
 	Reach *siteReachView `json:"reach,omitempty"`
+	// ReachMail (R4a fix round, review L-B2 (c); every reader of the card,
+	// the customer too): the site's code tried to hand mail to this server
+	// on port 25 in the last 24 hours and was refused. The card says, in
+	// plain words, how to send instead; nothing else of the table is named.
+	ReachMail bool `json:"reach_mail,omitempty"`
 }
 
 func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -676,6 +681,7 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 	if admin {
 		view.Reach = siteReachCard(site.Domain)
 	}
+	view.ReachMail = siteReachMailRefused(site.Domain)
 	// A reader's reading keeps the administrator's Problems now line current
 	// (written only when the list changed).
 	p.noteSiteLimitOutside(ctx, resp.Sites, false, time.Now())

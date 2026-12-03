@@ -2884,6 +2884,28 @@ test('Problems now: a stopped service is started with one request and the list r
   }
 });
 
+test('Problems now (R4a fix round): a site\'s refusals offer the owner\'s-file lines to copy and no press; an "off" line offers Turn on again', async () => {
+  const seen = {
+    key: 'reach_seen:shop_test', kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test',
+    name: '/etc/celikpanel-reach/allow.nft', value: 1012, ports: [25, 6379], dropped: [4000], action: { kind: 'none' },
+  };
+  const off = { key: 'reach_turned_off', kind: 'reach_turned_off', severity: 'warning', actor: 'server_owner', name: 'unit_removed', value: 0, action: { kind: 'turn_on_reach' } };
+  const wrong = { ...seen, key: 'reach_seen:x', ports: ['6379'] };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [seen, off, wrong], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_seen.title') && has('pnow.reach_seen.mail') && has('pnow.reach_seen.ports') && has('pnow.reach_seen.dropped'));
+    assert.ok(has('add element inet celikpanel_reach owner_allow { 1012 . 6379 }'), 'port 6379 line');
+    assert.ok(!has('1012 . 25'), 'port 25 is the site owner\'s way, never an owner\'s-file line');
+    assert.ok(has('add element inet celikpanel_reach owner_listen { 1012 . 4000 }') && has('sudo nft -f /etc/celikpanel-reach/allow.nft'));
+    assert.ok(has('pnow.reach_turned_off.body_removed') && buttons('pnow.reach_turned_off.action').length === 1);
+    assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');
+    assert.equal(text().split('pnow.reach_seen.title').length - 1, 1, 'a line of another shape is left out');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('Problems now: unknown is never "no problem", and the quiet copy shows only problems', async () => {
   serve({ '/api/v1/metrics/problems': json({ checked_at: '', problems: [], unknown: [{ source: 'mail_queue', reason: 'checking' }] }) });
   try {

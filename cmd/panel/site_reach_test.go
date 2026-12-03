@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -383,5 +384,39 @@ func TestReachPortsOnlyGivenByKnownPaths(t *testing.T) {
 		if strings.Join(got, " ") != files {
 			t.Errorf("%s is called in %v, not only in %s: the new path must give the Agent the port before the program starts", call, got, files)
 		}
+	}
+}
+
+// TestReachSeenLines (review L-B2 (b), (c)): one line per site, several
+// ports in one line, named by the site, at most 20 then "and N more"; no
+// press; the customer's flag only for a refused port 25 of their own site.
+func TestReachSeenLines(t *testing.T) {
+	resetPanelReach(t)
+	state := &transport.ReachState{State: transport.ReachInPlace, OwnerFile: "/etc/celikpanel-reach/allow.nft", CheckedAt: "2026-12-03T10:00:00Z"}
+	sites := map[string]reachSite{}
+	for i := 0; i < 22; i++ {
+		account := fmt.Sprintf("s%02d_test", i)
+		sites[account] = reachSite{Domain: fmt.Sprintf("s%02d.test", i), DomainID: 100 + i}
+		state.Seen = append(state.Seen, transport.ReachSeen{Account: account, UID: 1100 + i, Refused: []int{25, 6379}})
+	}
+	state.Seen[3].Refused, state.Seen[3].Dropped = nil, []int{4000}
+	got := reachProblems(state, false, sites)
+	if len(got) != 21 || got[20].Kind != "reach_seen_more" || got[20].Value != 2 || got[20].Action.Kind != "none" {
+		t.Fatalf("%d lines, last %+v", len(got), got[len(got)-1])
+	}
+	first := got[0]
+	if first.Kind != "reach_seen" || first.Subject != "s00.test" || first.DomainID != 100 || first.Value != 1100 || fmt.Sprint(first.Ports) != "[25 6379]" ||
+		first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" {
+		t.Fatalf("%+v", first)
+	}
+	if got[3].Subject != "s03.test" || len(got[3].Ports) != 0 || fmt.Sprint(got[3].Dropped) != "[4000]" {
+		t.Fatalf("%+v", got[3])
+	}
+	if !reachClear(got) {
+		t.Fatal("a line that only tells keeps a press from saying done")
+	}
+	panelReach.keep(state)
+	if !siteReachMailRefused("S00.test") || siteReachMailRefused("s03.test") || siteReachMailRefused("other.test") {
+		t.Fatal("the customer's block is for a refused port 25 of their own site only")
 	}
 }

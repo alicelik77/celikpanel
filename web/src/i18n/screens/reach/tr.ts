@@ -39,5 +39,5 @@ export const trReachScreens: Record<ReachScreenKey, string> = {
     'reach.cache': 'Bu sunucudaki web siteleri bu önbellek sunucusuna ulaşamaz: programları ve PHP’leri yalnız bu sunucunun web, posta, DNS ve veritabanı hizmetlerine ve kendi portlarına ulaşır. Sunucu sahibi bir siteye izin verebilir (/etc/celikpanel-reach/allow.nft).',
     'reach.tasksMail': 'Bir sitenin görevleri ve programları bu sunucuya aynı anda en çok dört posta bağlantısı açabilir.',
     'svcapps.reason.reach_entry': 'CelikPanel bu uygulamanın bu sunucuda kendi portunda yanıt vermesini sağlayamadı; bu yüzden uygulama başlatılmadı ve başka hiçbir şey değiştirilmedi. Sunucunun yöneticisi nedenini İzleme’de görür; orada düzeltilince yeniden deneyin.',
-    'nodesandbox.why.reach_entry': 'portu erişim tablosuna yazılamadı',
+    'nodesandbox.why.reach_entry': 'bu sunucuda kendi portu verilemedi',
 };

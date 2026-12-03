@@ -400,10 +400,70 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	gaveUp := panelReach.gaveUp
 	panelReach.mu.Unlock()
 	var sites map[string]reachSite
-	if state != nil && state.LastRefused != nil {
+	if state != nil && (state.LastRefused != nil || len(state.Seen) > 0) {
 		sites = p.reachSitesByAccount(ctx)
 	}
 	return reachProblems(state, gaveUp, sites)
+}
+
+// reachSeenLines is the most per-site lines of what the table refused
+// (review L-B2 (b)); the rest are counted in one line.
+const reachSeenLines = 20
+
+// reachSeenProblems: one line per site whose code the table refused in the
+// last 24 hours (several ports in one line), in the order of the sites'
+// names, at most reachSeenLines, then "and N more". Each line leaves by
+// itself: the Agent leaves out what the owner allowed since, and the
+// kernel forgets a pair 24 hours after its last refusal. Nobody presses
+// anything: the screen words the way on per case (port 25: the site's
+// owner; another port: the owner's-file line to copy).
+func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) []monitoringProblem {
+	lines := []monitoringProblem{}
+	for _, seen := range state.Seen {
+		if len(seen.Refused) == 0 && len(seen.Dropped) == 0 {
+			continue
+		}
+		line := monitoringProblem{
+			Key: "reach_seen:" + seen.Account, Kind: "reach_seen", Severity: "warning", Actor: "administrator",
+			Subject: seen.Account, Name: state.OwnerFile, Value: float64(seen.UID), Ports: seen.Refused, Dropped: seen.Dropped,
+			ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+		}
+		if site, ok := sites[seen.Account]; ok {
+			line.Subject, line.DomainID = site.Domain, site.DomainID
+		}
+		lines = append(lines, line)
+	}
+	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Subject < lines[j].Subject })
+	if len(lines) <= reachSeenLines {
+		return lines
+	}
+	more := monitoringProblem{
+		Key: "reach_seen_more", Kind: "reach_seen_more", Severity: "warning", Actor: "administrator",
+		Value: float64(len(lines) - reachSeenLines), ObservedAt: state.CheckedAt, Action: monitoringProblemAction{Kind: "none"},
+	}
+	return append(lines[:reachSeenLines], more)
+}
+
+// siteReachMailRefused: the site's code tried to hand mail to this server on
+// port 25 in the last 24 hours and was refused (review L-B2 (c): the
+// customer's block on the site's card says how to send instead).
+func siteReachMailRefused(domain string) bool {
+	state := panelReach.current()
+	if state == nil {
+		return false
+	}
+	account := services.SiteUsername(strings.ToLower(strings.TrimSpace(domain)))
+	for _, seen := range state.Seen {
+		if seen.Account != account {
+			continue
+		}
+		for _, port := range seen.Refused {
+			if port == 25 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // reachPorts is a list of ports in words ("3001, 3002").
@@ -503,7 +563,7 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 			})
 		}
 	}
-	return problems
+	return append(problems, reachSeenProblems(state, sites)...)
 }
 
 // reachClear: no line CelikPanel's press could act on is left (a press

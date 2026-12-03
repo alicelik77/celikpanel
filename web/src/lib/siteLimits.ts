@@ -70,6 +70,8 @@ export interface SiteLimitsView {
     db_owner?: DbOwnerSetting[];
     /** R4a (administrator): the server owner's own reach entries for this site and for every site, read-only. */
     reach?: SiteReach;
+    /** R4a fix round (every reader): the site's code was refused handing mail to the server on port 25 in the last 24 hours. */
+    reach_mail?: boolean;
     apply_done?: number;
     apply_total?: number;
     live?: { memory_mb: number; tasks: number; cpu_percent: number };
@@ -170,6 +172,7 @@ export function decodeSiteLimits(raw: unknown): SiteLimitsView {
         tasks: decodeTasksPlacement(body.tasks),
         auto_move: decodeAutoMove(body.auto_move),
         reach: decodeSiteReach(body.reach),
+        reach_mail: body.reach_mail === true,
     };
 }
 

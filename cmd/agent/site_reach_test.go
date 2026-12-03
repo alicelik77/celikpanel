@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,6 +32,8 @@ type reachHost struct {
 	listeners  map[[2]int]bool
 	unresolved map[string]bool
 	names      map[string]int
+	// lists: what "nft list set inet celikpanel_reach <set>" prints.
+	lists map[string]string
 }
 
 var reachTestElement = regexp.MustCompile(`^(add|delete) element inet celikpanel_reach ([a-z_]+) \{ (.*) \}$`)
@@ -38,7 +41,7 @@ var reachTestElement = regexp.MustCompile(`^(add|delete) element inet celikpanel
 func newReachHost(t *testing.T) *reachHost {
 	t.Helper()
 	h := &reachHost{dir: t.TempDir(), refuse: map[string]string{}, refuseOnce: map[string]string{}, enabled: "enabled", listeners: map[[2]int]bool{}, unresolved: map[string]bool{},
-		loadedUIDs: map[string]bool{}, loadedOwn: map[string]bool{},
+		loadedUIDs: map[string]bool{}, loadedOwn: map[string]bool{}, lists: map[string]string{},
 		names: map[string]int{"shop_test": 1012, "app_test": 1013, "blog_test": 1014, "new_test": 1020, "other_test": 1021}}
 	for _, d := range []string{"lib", "units", "etc", "state", "run"} {
 		if err := os.MkdirAll(filepath.Join(h.dir, d), 0o755); err != nil {
@@ -132,6 +135,8 @@ func newReachHost(t *testing.T) *reachHost {
 					}
 				}
 			}
+		case len(args) == 5 && args[0] == "list" && args[1] == "set":
+			return []byte(h.lists[args[4]]), nil
 		case len(args) >= 3 && args[0] == "list" && args[1] == "chain":
 			if !h.loaded {
 				return []byte("Error: No such file or directory\nlist chain inet celikpanel_reach output\n"), errors.New("exit status 1")
@@ -497,7 +502,9 @@ func TestReachEnsurePortsFailsWhenNotWritten(t *testing.T) {
 	syncReach(reachRecords())
 	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
 	err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002)
-	if err == nil || !strings.Contains(err.Error(), "No buffer space available") {
+	// The caller (and a customer) reads one fixed sentence; the Agent's
+	// words are kept for the administrator (review L-M9).
+	if err == nil || err.Error() != reachEntryRefusedSentence || !strings.Contains(errors.Unwrap(err).Error(), "No buffer space available") {
 		t.Fatalf("err %v", err)
 	}
 	if strings.Contains(fileText(t), "1012 . 3002") {
@@ -592,7 +599,7 @@ func TestReachOwnerChangedFile(t *testing.T) {
 	}
 	err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3009)
 	var kept errReachFileKept
-	if !errors.As(err, &kept) || !strings.Contains(err.Error(), "cp ") {
+	if !errors.As(err, &kept) || !strings.Contains(kept.Error(), "cp ") || err.Error() != reachEntryRefusedSentence {
 		t.Fatalf("err %v", err)
 	}
 	if model, _ := loadReachModel(); model.LastRefused == nil || model.LastRefused.Cause != transport.ReachCauseKeptFile {
@@ -941,5 +948,70 @@ func TestParseProcNetListener(t *testing.T) {
 	}
 	if _, _, ok := parseProcNetListener("   2: 0100007F:0BB9 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1012        0 1 1"); ok {
 		t.Fatal("an established socket is not a listener")
+	}
+}
+
+// TestReachSeenPerSite (review L-B2 (b)): the read names, per site account,
+// the ports its code was refused here and the answers of its program that
+// were dropped, in the last 24 hours; what the site may use now (its own
+// port, the owner's entries) and accounts that are not a site's are left
+// out. Nothing is changed by the read.
+func TestReachSeenPerSite(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	set := func(name, elements string) {
+		h.lists[name] = "table inet celikpanel_reach {\n\tset " + name + " {\n\t\ttypeof meta skuid . th dport\n\t\tsize 4096\n\t\tflags dynamic,timeout\n\t\ttimeout 1d\n\t\telements = { " + elements + " }\n\t}\n}\n"
+	}
+	set(sitesandbox.ReachSeenSet, "1012 . 6379 timeout 1d expires 23h59m58s120ms, 1012 . 25 timeout 1d expires 2h1m, 1012 . 3001 timeout 1d expires 1h, 1013 . 9200 timeout 1d expires 10s, 1013 . 11211 timeout 1d expires 5m, 1099 . 6379 timeout 1d expires 1m")
+	set(sitesandbox.ReachGuardSeenSet, "1013 . 4000 timeout 1d expires 3h, 1013 . 4001 timeout 1d expires 3h, 1013 . 21000 timeout 1d expires 3h")
+	set(sitesandbox.ReachOwnerAllowSet, "1013 . 9200")
+	set(sitesandbox.ReachOwnerListenSet, "1013 . 4001")
+	h.lists[sitesandbox.ReachOwnerAnySet] = "table inet celikpanel_reach {\n\tset owner_any {\n\t\ttype inet_service\n\t\tflags interval\n\t\telements = { 11000-11300 }\n\t}\n}\n"
+	calls := len(h.calls)
+	state := readReachState()
+	want := []transport.ReachSeen{
+		{Account: "shop_test", UID: 1012, Refused: []int{25, 6379}},
+		{Account: "app_test", UID: 1013, Dropped: []int{4000}},
+	}
+	if len(state.Seen) != len(want) {
+		t.Fatalf("%+v", state.Seen)
+	}
+	for i := range want {
+		got := state.Seen[i]
+		if got.Account != want[i].Account || got.UID != want[i].UID || fmt.Sprint(got.Refused) != fmt.Sprint(want[i].Refused) || fmt.Sprint(got.Dropped) != fmt.Sprint(want[i].Dropped) {
+			t.Fatalf("%d: %+v, want %+v", i, got, want[i])
+		}
+	}
+	for _, call := range h.calls[calls:] {
+		if !strings.HasPrefix(call, "nft list ") && !strings.HasPrefix(call, "nft --check ") && !strings.HasPrefix(call, "systemctl is-enabled ") {
+			t.Fatalf("the read changed something: %s", call)
+		}
+	}
+	// The sync's answer carries them too (the step and Try again).
+	if state := syncReach(reachRecords()); len(state.Seen) != 2 {
+		t.Fatalf("sync: %+v", state.Seen)
+	}
+}
+
+// TestReachRefusalWordsACustomerMayRead (review L-M9): what a refused start
+// answers its caller names no path, no table and no command; a held port
+// names only the holder's kind.
+func TestReachRefusalWordsACustomerMayRead(t *testing.T) {
+	for _, no := range []string{"/", "nft", "reach table", "celikpanel_reach", "sudo", "systemctl"} {
+		if strings.Contains(reachEntryRefusedSentence, no) {
+			t.Fatalf("the sentence names %q", no)
+		}
+	}
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.refuse["-f -"] = "Error: Could not process rule: No buffer space available\n"
+	if err := reachEnsurePorts(reachAccount{Name: "shop_test", UID: 1012}, 3002); err == nil || err.Error() != reachEntryRefusedSentence {
+		t.Fatalf("%v", err)
+	}
+	if model, _ := loadReachModel(); model.LastRefused == nil || !strings.Contains(model.LastRefused.Detail, "No buffer space available") {
+		t.Fatalf("the administrator's words were not kept: %+v", model.LastRefused)
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "root", UID: 0}, 3002); err == nil || err.Error() != reachEntryRefusedSentence {
+		t.Fatalf("a system account: %v", err)
 	}
 }

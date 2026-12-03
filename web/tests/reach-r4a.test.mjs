@@ -43,8 +43,9 @@ test('every reach line the panel makes is shown with its words and its action', 
     // Each kind's title and body (a refused start by its reason, an "off" line by how it was
     // turned off), and its press - except the owner's unused entry, which only says.
     const bodies = kind === 'reach_start_refused' ? ['set', 'record', 'kept_file', 'port_held', 'stopped'].map((r) => `body_${r}`)
-      : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed'] : ['body'];
-    const parts = ['title', ...bodies, ...(kind === 'reach_owner_entry_unused' ? [] : ['action'])];
+      : ['reach_turned_off', 'reach_off_loaded'].includes(kind) ? ['body', 'body_removed']
+      : kind === 'reach_seen' ? ['mail', 'ports', 'dropped', 'line', 'load', 'leaves'] : ['body'];
+    const parts = ['title', ...bodies, ...(['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more'].includes(kind) ? [] : ['action'])];
     for (const part of parts) {
       assert.ok(en[`pnow.${kind}.${part}`] && tr[`pnow.${kind}.${part}`], `pnow.${kind}.${part}`);
     }
@@ -90,4 +91,36 @@ test('the way on loads the table (review L-S4): never enable --now on the reach 
   for (const key of ['pnow.reach_off_loaded.body', 'pnow.reach_off_loaded.body_removed']) {
     assert.ok(en[key].includes('sudo systemctl disable --now celikpanel-reach-guard.timer && sudo nft delete table inet celikpanel_reach') && tr[key].includes('sudo nft delete table inet celikpanel_reach'), key);
   }
+});
+
+test('per site, what the table refused: the way on per case, copied, never pressed (review L-B2)', () => {
+  const screen = read('../src/components/ProblemsNow.tsx');
+  const body = screen.slice(screen.indexOf('function ReachSeenBody'), screen.indexOf('export function ProblemsNow'));
+  // Port 25 is the site owner's way (587 signed in): no owner's-file line for it.
+  assert.match(body, /\.filter\(\(p\) => p !== 25\)/);
+  assert.match(body, /set\('owner_allow', ports\)/);
+  assert.match(body, /set\('owner_listen', dropped\)/);
+  assert.match(body, /`sudo nft -f \$\{file\}`/);
+  assert.doesNotMatch(body, /onClick|fetch\(|<Button/);
+  assert.match(screen, /const REACH_TELL: readonly string\[\] = \['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more'\]/);
+  // At most 20 lines, then one more (cmd/panel/site_reach.go).
+  assert.match(read('../../cmd/panel/site_reach.go'), /const reachSeenLines = 20/);
+  for (const key of ['pnow.reach_seen.mail', 'pnow.reach_seen.leaves']) assert.ok(en[key].includes(key.endsWith('mail') ? '587' : '24'), key);
+});
+
+test('the customer reads only the port-25 block, in plain words (review L-B2 (c), L-M9)', () => {
+  const card = read('../src/components/SiteLimitsCard.tsx');
+  const block = card.slice(card.indexOf('data-site-limits-reach-mail'), card.indexOf('slim.move.busy'));
+  assert.ok(block.includes('slim.reachMail.body'));
+  assert.doesNotMatch(block, /onClick|fetch\(|<Button|admin/);
+  // Everything a customer may read: no path, no table, no command, no other port.
+  for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry']) {
+    for (const words of [en, tr]) {
+      const text = words[key];
+      if (text === undefined) continue;
+      assert.doesNotMatch(text, /\/|nft|sudo|systemctl|celikpanel_reach|reach table|erişim tablosu|6379|11211/i, key);
+    }
+  }
+  assert.match(read('../../cmd/panel/site_limits_view.go'), /view\.ReachMail = siteReachMailRefused\(site\.Domain\)/);
+  assert.match(read('../src/lib/siteLimits.ts'), /reach_mail: body\.reach_mail === true/);
 });

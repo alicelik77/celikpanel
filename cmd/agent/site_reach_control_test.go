@@ -112,7 +112,7 @@ func TestReachControlStartsWriteTheEntryFirst(t *testing.T) {
 	entries, refusing = nil, true
 	var node AppApplyResponse
 	_ = (&Agent{}).ControlAppUnit(&AppControlRequest{SiteID: 4, Action: "restart", RunAsUser: "shop_test", Port: 3001}, &node)
-	if !strings.Contains(node.Error, "reach_entry") || node.Sandbox == nil || node.Sandbox.Reason != "reach_entry" || node.Unit != "" {
+	if node.Error == "" || strings.Contains(node.Error, "reach_entry") || node.Sandbox == nil || node.Sandbox.Reason != "reach_entry" || node.Unit != "" {
 		t.Fatalf("a Node.js program restarted without its entry: %+v", node)
 	}
 	if len(entries) != 1 || entries[0].account != "shop_test" || entries[0].ports != "3001" {

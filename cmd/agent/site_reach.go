@@ -680,18 +680,26 @@ var reachEnsurePorts = reachEnsurePortsOnHost
 
 func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	if account.UID < sitesandbox.ReachMinUID || account.Name == "" {
-		return fmt.Errorf("the site's account %q (uid %d) cannot be put in the reach table", account.Name, account.UID)
+		err := fmt.Errorf("the site's account %q (uid %d) cannot be put in the reach table", account.Name, account.UID)
+		log.Printf("site reach: %v", err)
+		return errReachEntryRefused{detail: err}
 	}
 	ports = uniqueSortedPorts(ports)
 	unlock := reachLock()
 	defer unlock()
 	model, err := loadReachModel()
 	if err != nil {
-		return err
+		log.Printf("site reach: %s: the program's entry was not written: %v", account.Name, err)
+		return errReachEntryRefused{detail: err}
 	}
 	refuse := func(cause string, err error) error {
 		reachNoteRefused(&model, account, ports, cause, err)
-		return err
+		if cause == transport.ReachCausePortHeld {
+			// Words a customer may read: the holder's kind, never a name.
+			return err
+		}
+		log.Printf("site reach: %s: the program's entry was not written (%s): %v", account.Name, cause, err)
+		return errReachEntryRefused{detail: err}
 	}
 	// A port another account's program listens on is not given (review
 	// A-S6): who acts is the site's owner (another port) or the
@@ -776,6 +784,19 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	}
 	return nil
 }
+
+// errReachEntryRefused is what the caller of a refused start reads (review
+// L-M9): its words may reach a customer (the hosting screen shows the
+// Agent's error to whoever pressed Start; a service app's step shows its
+// message), so they are one fixed sentence - no path, no table name, no
+// command. The Agent's own words are in the record's last refused start
+// (the administrator's line in Problems) and in the journal.
+type errReachEntryRefused struct{ detail error }
+
+func (e errReachEntryRefused) Error() string { return reachEntryRefusedSentence }
+func (e errReachEntryRefused) Unwrap() error { return e.detail }
+
+const reachEntryRefusedSentence = "CelikPanel could not give this program its port on this server, so it was not started; the server's administrator has been shown why in Monitoring"
 
 // errReachPortHeld: another account's program listens on the port.
 type errReachPortHeld struct {
@@ -1292,6 +1313,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		state.LastRefused = nil
 	}
 	readReachOwnerEntries(&state, model)
+	readReachSeen(&state, model)
 	return state
 }
 
@@ -1379,6 +1401,7 @@ func readReachState() transport.ReachState {
 		}
 	}
 	readReachOwnerEntries(&state, model)
+	readReachSeen(&state, model)
 	return state
 }
 
@@ -1412,6 +1435,78 @@ func readReachOwnerEntries(state *transport.ReachState, model reachModel) {
 				state.OwnerAny = append(state.OwnerAny, strconv.Itoa(r[0])+"-"+strconv.Itoa(r[1]))
 			}
 		}
+	}
+}
+
+// readReachSeen reads what the loaded table refused each site account in
+// the last 24 hours (review L-B2 (b)): the destination ports in reach_seen
+// and the dropped answers' source ports in guard_seen, per account of a
+// site. A pair the site may use now - its own port, an owner_allow or
+// owner_any entry (refused), an owner_listen entry (dropped) - is left out:
+// the line leaves when the owner allows it, or 24 hours after the last
+// refusal. Read only (nft lists).
+func readReachSeen(state *transport.ReachState, model reachModel) {
+	list := func(set string) string {
+		out, err := reachNFT("", "list", "set", "inet", sitesandbox.ReachTable, set)
+		if err != nil {
+			return ""
+		}
+		return string(out)
+	}
+	within := func(pairs []sitesandbox.ReachPair, uid, port int) bool {
+		for _, pair := range pairs {
+			if pair.UID == uid && port >= pair.From && port <= pair.To {
+				return true
+			}
+		}
+		return false
+	}
+	names, own := map[int]string{}, map[[2]int]bool{}
+	for _, s := range model.Sites {
+		names[s.UID] = s.Account
+		for _, p := range s.Ports {
+			own[[2]int{s.UID, p}] = true
+		}
+	}
+	allow := sitesandbox.ParseReachPairs(list(sitesandbox.ReachOwnerAllowSet))
+	listen := sitesandbox.ParseReachPairs(list(sitesandbox.ReachOwnerListenSet))
+	anyPorts := sitesandbox.ParseReachPorts(list(sitesandbox.ReachOwnerAnySet))
+	byUID := map[int]*transport.ReachSeen{}
+	seen := func(uid int) *transport.ReachSeen {
+		if byUID[uid] == nil {
+			byUID[uid] = &transport.ReachSeen{Account: names[uid], UID: uid}
+		}
+		return byUID[uid]
+	}
+	for _, pair := range sitesandbox.ParseReachPairs(list(sitesandbox.ReachSeenSet)) {
+		uid, port := pair.UID, pair.From
+		if names[uid] == "" || own[[2]int{uid, port}] || within(allow, uid, port) {
+			continue
+		}
+		open := false
+		for _, r := range anyPorts {
+			open = open || (port >= r[0] && port <= r[1])
+		}
+		if !open {
+			seen(uid).Refused = append(seen(uid).Refused, port)
+		}
+	}
+	for _, pair := range sitesandbox.ParseReachPairs(list(sitesandbox.ReachGuardSeenSet)) {
+		uid, port := pair.UID, pair.From
+		if names[uid] == "" || own[[2]int{uid, port}] || within(listen, uid, port) {
+			continue
+		}
+		seen(uid).Dropped = append(seen(uid).Dropped, port)
+	}
+	uids := make([]int, 0, len(byUID))
+	for uid := range byUID {
+		uids = append(uids, uid)
+	}
+	sort.Ints(uids)
+	for _, uid := range uids {
+		s := byUID[uid]
+		s.Refused, s.Dropped = uniqueSortedPorts(s.Refused), uniqueSortedPorts(s.Dropped)
+		state.Seen = append(state.Seen, *s)
 	}
 }
 

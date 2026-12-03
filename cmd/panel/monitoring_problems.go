@@ -98,6 +98,12 @@ type monitoringProblem struct {
 	// words for the refusal (nft's first line, or which kind of account
 	// holds the port), on the administrator's line only.
 	Detail string `json:"detail,omitempty"`
+	// Ports and Dropped (R4a fix round, reach_seen only): the ports on this
+	// server a site's code was refused, and its program's ports whose
+	// answers were dropped, in the last 24 hours; Value is its account's
+	// number (uid), for the owner's-file lines the screen offers to copy.
+	Ports   []int `json:"ports,omitempty"`
+	Dropped []int `json:"dropped,omitempty"`
 }
 
 type monitoringUnknown struct {
@@ -245,6 +251,9 @@ var problemKindOrder = map[string]int{
 	"reach_kept_sets_missing":  77,
 	"reach_start_refused":      78,
 	"reach_owner_entry_unused": 79,
+	// Per site, what the table refused in the last 24 hours (review L-B2).
+	"reach_seen":      80,
+	"reach_seen_more": 81,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

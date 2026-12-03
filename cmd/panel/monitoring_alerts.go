@@ -872,9 +872,15 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "reach_start_refused":
 		return fmt.Sprintf("A program of %s (port %s) could not be given its entry in the reach table, so it was not started or stays stopped. Monitoring says why and what to do.", subject, item.name),
 			fmt.Sprintf("%s sitesinin bir programına (port %s) erişim tablosunda yer verilemedi; bu yüzden başlatılmadı ya da durmuş kalıyor. Nedenini ve ne yapılacağını İzleme söyler.", subject, item.name)
+	case "reach_seen":
+		return fmt.Sprintf("The code of the site %s tried to reach something on this server that websites may not reach, and it was refused. Monitoring names the ports and the way on (for mail: port 587 with a mailbox's name and password).", subject),
+			fmt.Sprintf("%s sitesinin kodu bu sunucuda web sitelerinin ulaşamayacağı bir şeye ulaşmaya çalıştı ve reddedildi. Portları ve yapılacakları İzleme söyler (posta için: bir posta kutusunun adı ve parolasıyla 587 numaralı port).", subject)
+	case "reach_seen_more":
+		return fmt.Sprintf("The code of %s more sites was refused on this server as well. Monitoring names them as the first lines leave.", n),
+			fmt.Sprintf("%s site daha bu sunucuda reddedildi. İlk satırlar gittikçe İzleme onları da adlarıyla gösterir.", n)
 	case "reach_owner_entry_unused":
-		return fmt.Sprintf("Your additions in %s give account number %s ports %s, but no website on this server has that account now. A site made later with that number would get them. Remove the line if it is not needed.", subject, n, item.name),
-			fmt.Sprintf("%s dosyasındaki eklemeleriniz %s numaralı hesaba %s portlarını veriyor, ama bu sunucuda şu anda o hesaba sahip bir site yok. Daha sonra bu numarayla açılan bir site onları alır. Gerekmiyorsa satırı silin.", subject, n, item.name)
+		return fmt.Sprintf("Your additions in %s give account number %s ports %s, but no website on this server has that account now. A site made later with that number would get them. If they are not needed, remove the line, then run sudo nft -f %s.", subject, n, item.name, subject),
+			fmt.Sprintf("%s dosyasındaki eklemeleriniz %s numaralı hesaba %s portlarını veriyor, ama bu sunucuda şu anda o hesaba sahip bir site yok. Daha sonra bu numarayla açılan bir site onları alır. Gerekmiyorlarsa satırı silin, sonra sudo nft -f %s komutunu çalıştırın.", subject, n, item.name, subject)
 	case "reach_file_changed":
 		return fmt.Sprintf("CelikPanel's reach table file %s was changed on this server. CelikPanel keeps it and loads it as it is, so a new website program whose port is not in it does not start. The server owner either puts CelikPanel's text back (it is in %s) or adds the port to the file, then presses Try again in Monitoring.", subject, name),
 			fmt.Sprintf("CelikPanel'in erişim tablosu dosyası (%s) bu sunucuda değiştirildi. CelikPanel onu korur ve olduğu gibi yükler; bu yüzden portu dosyada olmayan yeni bir site programı başlamaz. Sunucu sahibi ya CelikPanel'in metnini geri koyar (%s dosyasında) ya da portu dosyaya ekler, sonra İzleme'de Tekrar dene'ye basar.", subject, name)

@@ -114,6 +114,21 @@ type ReachOwnerEntry struct {
 	Ports   []int  `json:"ports"`
 }
 
+// ReachSeen is what one site's account tried on this server in the last 24
+// hours that the loaded table refused (review L-B2, the sets reach_seen and
+// guard_seen; their content is the kernel's and a load of the table empties
+// them). Ports the site may use now (its own, or allowed in the owner's file
+// since) are left out, so the panel's line leaves when the owner allows them.
+type ReachSeen struct {
+	Account string `json:"account"`
+	UID     int    `json:"uid"`
+	// Refused: ports on this server its code tried to reach.
+	Refused []int `json:"refused,omitempty"`
+	// Dropped: ports its program answered on whose handshake was dropped
+	// (not recorded as the site's own).
+	Dropped []int `json:"dropped,omitempty"`
+}
+
 // ReachState is what the Agent found and did.
 type ReachState struct {
 	State string `json:"state"`
@@ -141,7 +156,10 @@ type ReachState struct {
 	// OwnerAllow and OwnerAny: the owner's entries as loaded.
 	OwnerAllow []ReachOwnerEntry `json:"owner_allow,omitempty"`
 	OwnerAny   []string          `json:"owner_any,omitempty"`
-	CheckedAt  string            `json:"checked_at"`
+	// Seen: per site account, what the loaded table refused in the last 24
+	// hours (read only; an earlier panel ignores the field).
+	Seen      []ReachSeen `json:"seen,omitempty"`
+	CheckedAt string      `json:"checked_at"`
 }
 
 // ReachResponse is the answer of Agent.SyncReachV1 and Agent.ReadReachV1.

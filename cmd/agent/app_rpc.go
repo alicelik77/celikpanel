@@ -334,7 +334,9 @@ func (a *Agent) ApplyAppUnit(req *AppApplyRequest, resp *AppApplyResponse) error
 	if req.KeepStopped || req.NoStart {
 		reachEnsureRunAsStopped(req.RunAsUser, req.Port)
 	} else if err := reachEnsureRunAs(req.RunAsUser, req.Port); err != nil {
-		resp.Error = "the application unit was not changed: reach_entry: " + err.Error()
+		// The words may reach a customer (review L-M9): the fixed sentence,
+		// or the held port's words; the reason code is in Sandbox.
+		resp.Error = err.Error()
 		resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
 		return nil
 	}
@@ -546,7 +548,7 @@ func (a *Agent) ControlAppUnit(req *AppControlRequest, resp *AppApplyResponse) e
 		// stay stopped may lack it, review L-S5); an entry that cannot be
 		// written stops the start with the same reason.
 		if err := reachEnsureRunAs(req.RunAsUser, req.Port); err != nil {
-			resp.Error = "the application was not started: reach_entry: " + err.Error()
+			resp.Error = err.Error()
 			resp.Sandbox = &transport.NodeSandboxResult{Reason: "reach_entry", Detail: err.Error()}
 			return nil
 		}

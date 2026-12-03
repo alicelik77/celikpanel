@@ -51,7 +51,7 @@ export const enReachScreens = {
     'reach.cache': 'Websites on this server cannot reach this cache server: their programs and PHP reach only this server’s web, mail, DNS and database services and their own ports. The server owner can let a site in (/etc/celikpanel-reach/allow.nft).',
     'reach.tasksMail': 'A site’s tasks and programs can hold at most four mail connections to this server at a time.',
     'svcapps.reason.reach_entry': 'CelikPanel could not let this app answer on its own port on this server, so it was not started and nothing else was changed. The server’s administrator sees why in Monitoring; once it is corrected there, try again.',
-    'nodesandbox.why.reach_entry': 'its port could not be put in the reach table',
+    'nodesandbox.why.reach_entry': 'it could not be given its port on this server',
 } as const;
 
 export type ReachScreenKey = keyof typeof enReachScreens;

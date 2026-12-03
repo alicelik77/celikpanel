@@ -2,7 +2,8 @@
 // table's Problems now lines the reviews added - the step that never ran,
 // the owner's "off" states and their one press Turn on again, the owner's
 // changed file without CelikPanel's sets, a refused program start and an
-// owner entry no site has now. A new part beside "reach", so no existing
+// owner entry no site has now; per site, what the table refused in the last 24 hours, and the
+// customer's block on the site's card for port 25. A new part beside "reach", so no existing
 // part's budget is raised.
 //
 // EKRAN katalogu parçası "reachLines": erişim tablosunun incelemelerden sonra
@@ -30,10 +31,24 @@ export const enReachLinesScreens = {
     'pnow.reach_start_refused.action': 'Try again',
     'pnow.reach_start_refused.open': 'Open the site',
     'pnow.reach_owner_entry_unused.title': 'Your additions to the reach table name an account no site has',
-    'pnow.reach_owner_entry_unused.body': '{domain} gives account number {value} the ports {other}, but no website on this server has that account now (its site was deleted). A site made later with that number would get them. If they are not needed, remove the line, then run on the server: sudo nft delete table inet celikpanel_reach && sudo systemctl restart celikpanel-reach.service',
+    'pnow.reach_owner_entry_unused.body': '{domain} gives account number {value} the ports {other}, but no website on this server has that account now (its site was deleted). A site made later with that number would get them. If they are not needed, remove the line, then run on the server: sudo nft -f {domain}',
     'pnow.reach.turnOnProgress': 'Turning the reach table on again',
     'pnow.reach.turnOnStep': 'CelikPanel writes what is missing, turns celikpanel-reach.service and its guard on and loads the table',
     'pnow.reach.turnedOn': 'The reach table is on and loaded.',
+    // Per site, what the table refused in the last 24 hours (review L-B2 (b)); the screen builds
+    // the line from these with the owner's-file lines to copy.
+    'pnow.reach_seen.title': 'The code of {domain} was refused on this server',
+    'pnow.reach_seen.mail': 'Port 25: it tried to hand mail to this server without signing in. Mail from this server must be sent signed in, so it is refused. The site’s owner sends through port 587 with a mailbox’s name and password; the site’s card tells them. Nothing for you to change.',
+    'pnow.reach_seen.ports': 'Ports {list} here: a service that asks for no password could show it other customers’ data, so they are refused. If this site should reach them, add this line to {file} and load the file; it lets this site’s programs reach those ports here, and nothing else.',
+    'pnow.reach_seen.dropped': 'Its program answered on ports {list}, which are not recorded as its own, so the answers were dropped. If it should answer there, add these lines to {file} and load the file.',
+    'pnow.reach_seen.line': 'Add to {file}:',
+    'pnow.reach_seen.load': 'Then load the file (run as root on the server):',
+    'pnow.reach_seen.leaves': 'This line leaves by itself when the ports are allowed, or 24 hours after the last refusal.',
+    'pnow.reach_seen_more.title': 'The code of {value} more sites was refused on this server',
+    'pnow.reach_seen_more.body': 'The lines above name the first 20; the others appear as those leave. On the server, sudo nft list set inet celikpanel_reach reach_seen lists every one.',
+    // The customer's block on the site's card (review L-B2 (c)): port 25 only, plain words.
+    'slim.reachMail.title': 'This site’s mail is not sent this way',
+    'slim.reachMail.body': 'The site’s code (a contact form or a mail plugin) tried to hand mail to the server without signing in, and the server refused it: mail must be sent signed in. In the site’s mail settings, send through port 587 with a mailbox’s name and password. Nothing else on the site is affected.',
 } as const;
 
 export type ReachLinesScreenKey = keyof typeof enReachLinesScreens;

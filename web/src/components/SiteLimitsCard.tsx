@@ -373,6 +373,13 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
                     {view.reach.owner_file && <p className="mt-1 text-xs text-fg-subtle">{t('slim.reach.file', { file: view.reach.owner_file })}</p>}
                 </div>
             )}
+            {/* R4a fix round (review L-B2 (c)): the site's code handed mail to the server without signing in; plain words, nothing to press. */}
+            {view.reach_mail && (
+                <div className="mt-3" data-site-limits-reach-mail="" role="status">
+                    <h3 className="text-xs font-semibold text-fg">{t('slim.reachMail.title')}</h3>
+                    <p className="mt-1 text-sm text-fg-muted">{t('slim.reachMail.body')}</p>
+                </div>
+            )}
             {view.busy && <p className="mt-2 text-sm text-fg-muted">{t('slim.move.busy')}</p>}
             {/* alpha.150 (D-048): while the panel moves sites by itself, one calm line; nothing to press. */}
             {(auto?.total ?? 0) > 0 && (
