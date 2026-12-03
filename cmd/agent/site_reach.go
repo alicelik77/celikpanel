@@ -353,9 +353,119 @@ func loadReachModel() (reachModel, error) {
 		err = json.Unmarshal(raw, &m)
 	}
 	if err != nil {
-		return reachModel{}, fmt.Errorf("the Agent's record of the reach table (%s) could not be read: %v", reachModelPath, err)
+		return reachModel{}, errReachModelUnreadable{fmt.Errorf("the Agent's record of the reach table (%s) could not be read: %v", reachModelPath, err)}
 	}
 	return m, nil
+}
+
+// errReachModelUnreadable: the record is there but cannot be read.
+type errReachModelUnreadable struct{ err error }
+
+func (e errReachModelUnreadable) Error() string { return e.err.Error() }
+func (e errReachModelUnreadable) Unwrap() error { return e.err }
+
+// reachModelKeptCopy is where an unreadable record is moved (one copy: a
+// later unreadable record replaces it).
+func reachModelKeptCopy() string { return reachModelPath + ".unreadable" }
+
+// loadReachModelForWrite is loadReachModel for a step that writes the record
+// (third fix round, N-S5): the record is the Agent's own derived state, so an
+// unreadable one is moved aside (one kept copy beside it, a journal line
+// naming it) and rebuilt in the same call from this server's facts
+// (reachRebuildModel); the sync then rebuilds it from the panel's records as
+// always. No program start is refused because of it. Called with the lock
+// held.
+func loadReachModelForWrite() (reachModel, error) {
+	m, err := loadReachModel()
+	if err == nil {
+		return m, nil
+	}
+	kept := reachModelKeptCopy()
+	if moveErr := os.Rename(reachModelPath, kept); moveErr != nil {
+		log.Printf("site reach: %v; it could not be moved aside to %s (%v); it is rebuilt and written over", err, kept, moveErr)
+	} else {
+		log.Printf("site reach: %v; it was moved aside to %s and is rebuilt from this server's file and units (the 15-minute keeps are kept for 15 minutes from now; the last refused start is not known any more)", err, kept)
+	}
+	m = reachRebuildModel()
+	if saveErr := saveReachModel(m); saveErr != nil {
+		log.Printf("site reach: the rebuilt record could not be written: %v", saveErr)
+	}
+	return m, nil
+}
+
+// reachRebuildModel derives the record again from this server (N-S5), read
+// only: CelikPanel's file holds every site account (site_uids), every
+// program's port (own_ports) and the database ports (server_tcp beyond the
+// fixed list); an account's name is read by its uid (an account that no
+// longer exists is left out: its site is gone). Every port read back is kept
+// as if added now (the 15-minute keep), so nothing is narrowed before the
+// sync rebuilds the record from the panel's records. "Installed": CelikPanel
+// wrote the file (its ledger entry); "enabled once": the unit was written
+// and the owner's "off" is read from the server (N-S4); the guard: its timer
+// was written. What cannot be derived again: the start paths' real add
+// times (replaced by now: wider, never narrower) and the last refused start
+// (its line comes back with the next refusal).
+func reachRebuildModel() reachModel {
+	m := reachModel{}
+	path := reachFilePath()
+	els, err := reachFileElements(path)
+	if err != nil {
+		return m
+	}
+	ledger := readSandboxLedger()
+	m.Installed = ledger[path].RenderSHA256 != ""
+	m.EnabledOnce = m.Installed && reachUnitLedgered()
+	if guard, err := reachGuardFiles(); err == nil {
+		m.GuardEnabledOnce = ledger[guard[len(guard)-1].Path].RenderSHA256 != ""
+	}
+	now := reachClock().UTC().Format(time.RFC3339)
+	byUID := map[int]int{}
+	for el := range els[sitesandbox.ReachSiteSet] {
+		uid, err := strconv.Atoi(el)
+		if err != nil || uid < sitesandbox.ReachMinUID {
+			continue
+		}
+		name, err := reachLookupUID(uid)
+		if err != nil || name == "" {
+			continue
+		}
+		byUID[uid] = len(m.Sites)
+		m.Sites = append(m.Sites, reachModelSite{Account: name, UID: uid, AddedAt: map[string]string{}})
+	}
+	for el := range els[sitesandbox.ReachOwnSet] {
+		u, p, ok := strings.Cut(el, " . ")
+		uid, errU := strconv.Atoi(strings.TrimSpace(u))
+		port, errP := strconv.Atoi(strings.TrimSpace(p))
+		i, known := byUID[uid]
+		if !ok || errU != nil || errP != nil || !known {
+			continue
+		}
+		m.Sites[i].Ports = append(m.Sites[i].Ports, port)
+		m.Sites[i].AddedAt[strconv.Itoa(port)] = now
+	}
+	fixed := map[int]bool{}
+	for _, p := range sitesandbox.ReachServerTCP {
+		fixed[p] = true
+	}
+	for el := range els[sitesandbox.ReachServerTCPSet] {
+		if p, err := strconv.Atoi(el); err == nil && !fixed[p] {
+			m.DatabasePorts = append(m.DatabasePorts, p)
+		}
+	}
+	for i := range m.Sites {
+		m.Sites[i].Ports = uniqueSortedPorts(m.Sites[i].Ports)
+	}
+	m.DatabasePorts = uniqueSortedPorts(m.DatabasePorts)
+	return m
+}
+
+// reachLookupUID reads an account's name by its uid (a test seam).
+var reachLookupUID = func(uid int) (string, error) {
+	u, err := user.LookupId(strconv.Itoa(uid))
+	if err != nil {
+		return "", err
+	}
+	return u.Username, nil
 }
 
 func saveReachModel(m reachModel) error {
@@ -861,7 +971,7 @@ func reachEnsurePortsOnHost(account reachAccount, ports ...int) error {
 	ports = uniqueSortedPorts(ports)
 	unlock := reachLock()
 	defer unlock()
-	model, err := loadReachModel()
+	model, err := loadReachModelForWrite()
 	if err != nil {
 		log.Printf("site reach: %s: the program's entry was not written: %v", account.Name, err)
 		return errReachEntryRefused{detail: err}
@@ -1046,7 +1156,7 @@ func reachNoteRefused(model *reachModel, account reachAccount, ports []int, caus
 func reachMarkStopped(account string) {
 	unlock := reachLock()
 	defer unlock()
-	model, err := loadReachModel()
+	model, err := loadReachModelForWrite()
 	if err != nil || model.LastRefused == nil || model.LastRefused.Account != account {
 		return
 	}
@@ -1130,11 +1240,11 @@ var reachAddDatabasePorts = reachAddDatabasePortsOnHost
 func reachAddDatabasePortsOnHost(ports ...int) error {
 	unlock := reachLock()
 	defer unlock()
-	model, err := loadReachModel()
+	model, err := loadReachModelForWrite()
 	if err != nil {
 		return err
 	}
-	model.DatabasePorts = uniqueSortedPorts(append(model.DatabasePorts, ports...))
+	model.DatabasePorts =uniqueSortedPorts(append(model.DatabasePorts, ports...))
 	if err := saveReachModel(model); err != nil {
 		return fmt.Errorf("the reach table's record could not be written: %v", err)
 	}
@@ -1247,7 +1357,7 @@ var reachForgetPorts = reachForgetPortsOnHost
 func reachForgetPortsOnHost(accountName string, all bool, ports ...int) error {
 	unlock := reachLock()
 	defer unlock()
-	model, err := loadReachModel()
+	model, err := loadReachModelForWrite()
 	if err != nil {
 		return err
 	}
@@ -1335,7 +1445,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	// Taken inside the lock (review L-M5): a later answer is a later state.
 	state.CheckedAt = reachNow()
 	state.SynCookiesAlways = reachHostFacts().SynCookiesAlways
-	previous, err := loadReachModel()
+	previous, err := loadReachModelForWrite()
 	if err != nil {
 		state.State, state.LoadError = transport.ReachNotInstalled, err.Error()
 		return state
@@ -1610,8 +1720,10 @@ func readReachState() transport.ReachState {
 	state.CheckedAt = reachNow()
 	model, err := loadReachModel()
 	if err != nil {
-		state.State, state.LoadError = transport.ReachNotInstalled, err.Error()
-		return state
+		// Third fix round (N-S5): the record is derived state; the read
+		// derives it in memory (it moves nothing: the next write does).
+		log.Printf("site reach: %v; read from this server's file and units instead", err)
+		model = reachRebuildModel()
 	}
 	state.LastRefused = model.LastRefused
 	// Third fix round (N-S4): the owner's "off" is read from the server too
@@ -1902,8 +2014,8 @@ func readReachHeld() transport.ReachHeldPorts {
 	held.Listening = uniqueSortedPorts(held.Listening)
 	model, err := loadReachModel()
 	if err != nil {
-		held.Error = err.Error()
-		return held
+		// Third fix round (N-S5): derived in memory, read only.
+		model = reachRebuildModel()
 	}
 	for _, s := range model.Sites {
 		held.Recorded = append(held.Recorded, s.Ports...)

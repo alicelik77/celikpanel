@@ -56,6 +56,16 @@ func newReachHost(t *testing.T) *reachHost {
 	ensure, forget, addDB := reachEnsurePorts, reachForgetPorts, reachAddDatabasePorts
 	facts := reachHostFacts
 	keep(func() { reachHostFacts = facts })
+	byUID := reachLookupUID
+	keep(func() { reachLookupUID = byUID })
+	reachLookupUID = func(uid int) (string, error) {
+		for name, id := range h.names {
+			if id == uid {
+				return name, nil
+			}
+		}
+		return "", errors.New("unknown uid")
+	}
 	reachHostFacts = func() reachFacts {
 		return reachFacts{Resolvers: []string{"127.0.0.53"}, UnprivilegedStart: 1024, UnprivilegedKnown: true}
 	}
@@ -1110,6 +1120,53 @@ func TestReachLostRecordKeepsTheOwnersOff(t *testing.T) {
 	}
 	if _, err := os.Stat(h.unitPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the removed unit was written again")
+	}
+}
+
+// TestReachUnreadableRecordIsRebuilt (third fix round, N-S5): an unreadable
+// record refused every program start and the read said "not yet limited".
+// Now it is moved aside (one kept copy) and rebuilt in the same call from
+// CelikPanel's file: the start goes ahead, every other site's entry stays in
+// the file and the loaded table; the read derives it without moving
+// anything.
+func TestReachUnreadableRecordIsRebuilt(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	if err := os.WriteFile(reachModelPath, []byte("{ not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The read: in place, nothing moved.
+	if read := readReachState(); read.State != transport.ReachInPlace {
+		t.Fatalf("read %+v", read)
+	}
+	if _, err := os.Stat(reachModelKeptCopy()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the read moved the record")
+	}
+	if err := reachEnsurePorts(reachAccount{Name: "new_test", UID: 1020}, 30000); err != nil {
+		t.Fatalf("a start was refused for the unreadable record: %v", err)
+	}
+	if kept, err := os.ReadFile(reachModelKeptCopy()); err != nil || string(kept) != "{ not json" {
+		t.Fatalf("the unreadable record was not kept aside: %q %v", kept, err)
+	}
+	m, err := loadReachModel()
+	if err != nil || !m.Installed || !m.EnabledOnce || !m.GuardEnabledOnce {
+		t.Fatalf("rebuilt %+v %v", m, err)
+	}
+	text := fileText(t)
+	for _, el := range []string{"1012 . 3001", "1013 . 21000", "1013 . 21001", "1020 . 30000", "5432"} {
+		if !strings.Contains(text, el) {
+			t.Fatalf("the rebuilt record lost %s:\n%s", el, text)
+		}
+	}
+	if !h.loadedOwn["1012 . 3001"] || !h.loadedOwn["1020 . 30000"] || !h.loadedUIDs["1014"] {
+		t.Fatalf("the loaded table lost entries: %v %v", h.loadedOwn, h.loadedUIDs)
+	}
+	if s := m.site("shop_test"); s == nil || !s.recent(3001, time.Now()) || !containsInt(m.DatabasePorts, 3306) {
+		t.Fatalf("rebuilt sites %+v", m)
+	}
+	// The sync rebuilds it from the panel's records as always.
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace {
+		t.Fatalf("sync %+v", state)
 	}
 }
 
