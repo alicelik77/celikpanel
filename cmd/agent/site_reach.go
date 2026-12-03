@@ -109,6 +109,13 @@ type reachModel struct {
 	// is an unfinished installation the next step finishes; after it, it is
 	// the server owner's "off" (review L-S1, L-S2).
 	EnabledOnce bool `json:"enabled_once,omitempty"`
+	// EnablePending (third fix round, N-S4): this build is about to write the
+	// boot unit and enable it for the first time; written BEFORE the unit
+	// file, cleared with EnabledOnce. Only with it is a written but disabled
+	// unit an unfinished installation (review L-S1); without it (a lost
+	// record, an earlier build's) a unit CelikPanel wrote that systemd says
+	// is disabled or masked is the server owner's "off".
+	EnablePending bool `json:"enable_pending,omitempty"`
 	// GuardEnabledOnce: CelikPanel put the table's own guard in place and
 	// enabled and started its timer once (decision D-2; written only after
 	// that succeeded). After it, a guard file the owner removed is not made
@@ -699,6 +706,14 @@ func reachEnsureUnit(model *reachModel) error {
 	if err != nil {
 		return err
 	}
+	if !model.EnabledOnce && !model.EnablePending {
+		// Third fix round (N-S4): said before the unit is written, so a step
+		// cut between the write and the enable is not read as the owner's "off".
+		model.EnablePending = true
+		if err := saveReachModel(*model); err != nil {
+			return fmt.Errorf("the reach table's record could not be written: %v", err)
+		}
+	}
 	guard, err := reachGuardFiles()
 	if err != nil {
 		return err
@@ -750,6 +765,7 @@ func reachEnsureUnit(model *reachModel) error {
 		}
 		model.EnabledOnce = true
 	}
+	model.EnablePending = false
 	if !model.GuardEnabledOnce {
 		if out, err := appUnitSystemctl(systemctlArgs("enable", "--now", sitesandbox.ReachGuardTimer)...); err != nil {
 			return fmt.Errorf("systemctl enable --now %s: %v: %s", sitesandbox.ReachGuardTimer, err, strings.TrimSpace(string(out)))
@@ -784,13 +800,32 @@ func reachUnitPresent() bool {
 	return err == nil
 }
 
+// reachUnitLedgered: the native-file ledger says CelikPanel wrote the boot
+// unit's file on this server (third fix round, N-S4). The ledger is not the
+// reach record: it survives the record's loss.
+func reachUnitLedgered() bool {
+	f, err := reachUnitFile("")
+	if err != nil {
+		return false
+	}
+	return readSandboxLedger()[f.Path].RenderSHA256 != ""
+}
+
 // reachOffReason is how the server's owner turned the table off for the
 // next boot: "" when not. Only after CelikPanel enabled the unit once
 // (review L-S1): before that a disabled or missing unit is an unfinished
 // installation. After it, a unit file that is gone is the owner's "off"
 // too (review L-S2): nothing is recreated without the administrator's press.
+//
+// Third fix round (N-S4): the server's facts decide as well, whatever the
+// record says or lacks (a lost record, an earlier build's): when the boot
+// unit's ledger entry says CelikPanel wrote its file, a file that is gone,
+// or one systemd says is disabled or masked, is the owner's "off" - unless
+// this build's own record says its first enable is still pending.
 func reachOffReason(model reachModel) string {
-	if !model.Installed || !model.EnabledOnce {
+	recorded := model.Installed && model.EnabledOnce
+	ours := !model.EnablePending && reachUnitLedgered()
+	if !recorded && !ours {
 		return ""
 	}
 	if !reachUnitPresent() {
@@ -1306,7 +1341,7 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		return state
 	}
 	listeners := reachListeners()
-	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, GuardEnabledOnce: previous.GuardEnabledOnce, LastRefused: previous.LastRefused}
+	model := reachModel{Installed: previous.Installed, EnabledOnce: previous.EnabledOnce, EnablePending: previous.EnablePending, GuardEnabledOnce: previous.GuardEnabledOnce, LastRefused: previous.LastRefused}
 	unresolved := map[string]bool{}
 	for _, site := range req.Sites {
 		member, err := reachLookupName(services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain))))
@@ -1400,7 +1435,10 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	if off != "" {
 		// Turned off for the next boot. Loaded or not is another fact
-		// (review L-B1): a loaded table keeps getting the entries.
+		// (review L-B1): a loaded table keeps getting the entries. Read from
+		// the server when the record lacked it (N-S4): the record says so
+		// from now on, so nothing is enabled or loaded by a later step.
+		model.Installed, model.EnabledOnce, model.EnablePending = true, true, false
 		_ = saveReachModel(model)
 		reachWriteWhileOff(model)
 		state.OffReason, state.State = off, transport.ReachTurnedOff
@@ -1576,7 +1614,10 @@ func readReachState() transport.ReachState {
 		return state
 	}
 	state.LastRefused = model.LastRefused
-	if !model.Installed {
+	// Third fix round (N-S4): the owner's "off" is read from the server too
+	// when the record lacks the installation.
+	off := reachOffReason(model)
+	if !model.Installed && off == "" {
 		state.State = transport.ReachNotInstalled
 		return state
 	}
@@ -1596,7 +1637,6 @@ func readReachState() transport.ReachState {
 		state.RenderStale = diff != ""
 	}
 	loaded, loadedErr := reachLoaded()
-	off := reachOffReason(model)
 	state.OffReason = off
 	switch {
 	case off != "" && loaded:

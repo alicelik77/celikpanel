@@ -1063,6 +1063,56 @@ func TestReachUnfinishedEnableIsFinished(t *testing.T) {
 	}
 }
 
+// TestReachLostRecordKeepsTheOwnersOff (third fix round, N-S4): a record
+// that is lost, or an earlier build's without enabled_once, does not turn on
+// what the owner turned off: CelikPanel's unit file (its ledger entry) that
+// systemd says is disabled or masked is the owner's "off" - nothing is
+// enabled or loaded, the turned_off line shows, and the record says so from
+// then on.
+func TestReachLostRecordKeepsTheOwnersOff(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	for _, record := range []string{"", `{"installed": true, "sites": []}`} {
+		for _, said := range []string{"disabled", "masked"} {
+			// The owner turned it off; the server restarted; the record is lost
+			// (or is an earlier build's).
+			h.enabled, h.loaded, h.calls = said, false, nil
+			if record == "" {
+				if err := os.Remove(reachModelPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(reachModelPath, []byte(record), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if read := readReachState(); read.State != transport.ReachTurnedOff || read.OffReason != transport.ReachOffDisabled {
+				t.Fatalf("%q %s: read %+v", record, said, read)
+			}
+			state := syncReach(reachRecords())
+			if state.State != transport.ReachTurnedOff || state.OffReason != transport.ReachOffDisabled {
+				t.Fatalf("%q %s: sync %+v", record, said, state)
+			}
+			if h.loaded || h.has("nft -f "+reachFilePath()) >= 0 || h.hasPrefix("systemctl enable") {
+				t.Fatalf("%q %s: the owner's off was turned on: %q", record, said, h.calls)
+			}
+			if m, err := loadReachModel(); err != nil || !m.Installed || !m.EnabledOnce {
+				t.Fatalf("%q %s: the record does not say it now: %+v %v", record, said, m, err)
+			}
+		}
+	}
+	// A unit file CelikPanel wrote and the owner removed, record lost: off too.
+	os.Remove(reachModelPath)
+	if err := os.Remove(h.unitPath()); err != nil {
+		t.Fatal(err)
+	}
+	h.calls = nil
+	if state := syncReach(reachRecords()); state.State != transport.ReachTurnedOff || state.OffReason != transport.ReachOffUnitRemoved || h.loaded {
+		t.Fatalf("removed unit: %+v %q", state, h.calls)
+	}
+	if _, err := os.Stat(h.unitPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the removed unit was written again")
+	}
+}
+
 // TestReachLoadedReadsOnlyNoTableAsNotLoaded (review L-M1): only nft's "no
 // such table" answer means "not loaded"; another error is a failure with
 // its reason, also for a start path's add.

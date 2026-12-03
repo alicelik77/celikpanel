@@ -120,12 +120,25 @@ func reachFuncBodies(t *testing.T, names ...string) map[string]string {
 
 // TestReachWritersTakeTheLock (review L-M2, L-M5): every function that
 // writes the reach record takes the lock the boot unit's nft steps share
-// (reachNoteRefused is called with it held, by reachEnsurePortsOnHost).
+// (reachNoteRefused is called with it held, by reachEnsurePortsOnHost;
+// reachEnsureUnit by syncReach - third fix round, N-S4).
 func TestReachWritersTakeTheLock(t *testing.T) {
 	bodies := reachFuncBodies(t, "site_reach.go")
+	held := map[string]string{"reachNoteRefused": "reachEnsurePortsOnHost", "reachEnsureUnit": "syncReach"}
 	writers := 0
 	for name, body := range bodies {
-		if !strings.Contains(body, "saveReachModel(") || name == "reachNoteRefused" {
+		if !strings.Contains(body, "saveReachModel(") {
+			continue
+		}
+		if caller, ok := held[name]; ok {
+			if !strings.Contains(bodies[caller], name+"(") || !strings.Contains(bodies[caller], "reachLock()") {
+				t.Errorf("%s is not called by %s with the lock held", name, caller)
+			}
+			for other, body := range bodies {
+				if other != caller && other != name && strings.Contains(body, name+"(") {
+					t.Errorf("%s is called by %s too", name, other)
+				}
+			}
 			continue
 		}
 		writers++
