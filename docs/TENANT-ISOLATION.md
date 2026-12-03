@@ -1172,8 +1172,8 @@ What this closes, each in product words:
 - **Redis and Memcached** have no password; any site could read and change every site's keys
   (sessions, cached pages, carts) or empty them. Now no site reaches them; the server's owner can
   let one site in with an exact entry for that site's account (every site let in to one cache
-  shares its keys). Redis, Memcached, FTP and SSH are the only closed ports such an entry opens;
-  nothing opens the others.
+  shares its keys). Redis, Memcached and SSH are the only closed ports such an entry opens;
+  nothing opens the others, FTP included.
 - **Another site's program.** A site could call another site's Node.js program or app straight on
   its port, around that site's password-protected folders, IP rules and suspension page. Now only
   the web server reaches a site's program; a site calls another site by its public name.
@@ -1242,8 +1242,9 @@ What still holds (said in full in SITE-SANDBOX.md §10.6):
    virtual machines on this server count as other servers.
 9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
    included, to every site — never a closed port, wherever it lies. An exact entry for one site
-   opens only Redis 6379, Memcached 11211, FTP 21 and SSH 22 of the closed ports to that site;
-   nothing in the owner's file opens any other closed port.
+   opens only Redis 6379, Memcached 11211 and SSH 22 of the closed ports to that site; nothing
+   in the owner's file opens any other closed port (FTP 21 included), not toward a broadcast or
+   multicast address either, and an `owner_listen` entry on such a port gives nothing.
 10. A Node.js program made by an earlier version that still runs as the shared web server account
     is limited by neither the table nor the port guard until it is moved (Problems now names it).
 11. Sites still in the shared PHP service are inside the table, but their PHP still sees other

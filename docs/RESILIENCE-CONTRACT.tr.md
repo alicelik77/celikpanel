@@ -9158,8 +9158,10 @@ bağlantıyı tutar.
   bulut üst veri adresleri reddedilir; başka sunuculara dokunulmaz; bir
   sitenin kendi programlarının portları; sahibin tam kaydı (bir hesap, bir
   port), kapalı listeden önce durur ve kapalı portlardan o tek hesaba
-  yalnız Redis'i, Memcached'i, FTP'yi ve SSH'yi açar (öteki bir kapalı port
-  ya da bir panel portu için kayıt hiçbir şey açmaz); kapalı liste (panelin portları, veritabanı araçlarının kapısı ve
+  yalnız Redis'i, Memcached'i ve SSH'yi açar (FTP'ninki dahil öteki bir
+  kapalı port ya da bir panel portu için kayıt, bir yayın ya da çoklu yayın
+  adresine doğru da, hiçbir şey açmaz; böyle bir porttaki bir `owner_listen`
+  kaydı hiçbir şey vermez); kapalı liste (panelin portları, veritabanı araçlarının kapısı ve
   yerel sunucusu, FTP, SSH, 25 numaralı port, posta imzalama, sınır ve
   süzgeç hizmetleri, Redis, Memcached, DNS denetim kanalları ve PowerDNS
   API'si), port sunucunun yerel port aralığının altındaysa her bağlantı

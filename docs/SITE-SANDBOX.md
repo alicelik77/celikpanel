@@ -1951,10 +1951,15 @@ keep it working without a gap, the server's owner looks, while the sites are in 
 accounts hold a connection to them:
 
 ```
-sudo ss -tnpe state established '( dport = :6379 or dport = :11211 )'
+sudo ss -tnpe state established '( dport = :6379 or dport = :11211 ) and ( dst 127.0.0.0/8 or dst [::1] )'
 ```
 
-Each line names the connecting program and, for an account that is not root, its number as
+This lists only connections to a Redis or Memcached on this server over 127.0.0.1 or ::1. A site
+connected to a Redis or Memcached on **another** server needs no entry; leave such lines out. Where
+sites reach the cache at one of this server's own addresses (`hostname -I` lists them), add
+`or dst <that address>` inside the second brackets; count only lines whose peer address (the
+column after the local one) is this server's own. Each line names the connecting program and, for
+an account that is not root, its number as
 `uid:<number>` (`getent passwd <number>` shows which site). For each site and port the owner puts
 one line into `/etc/celikpanel-reach/allow.nft` — for example
 `add element inet celikpanel_reach owner_allow { 1012 . 6379 }` — before the update: that file is
@@ -1972,7 +1977,7 @@ refused (§10.2), and the customer reads the one block that is theirs to act on.
 | A contact form or mail plugin that hands mail to `127.0.0.1:25` (or the server's address on 25) | Mail from this server must be sent signed in; on 25 any site could send as any other | The **site's owner** sets the site to send through port **587** with a mailbox's name and password. Nothing for the administrator to change. |
 | Sessions or caches in Redis (6379) or Memcached (11211) on this server | They ask for no password: any site could read and change every site's keys | The **server's owner** decides per site: an entry for that site's account and that port in the owner's file (§10.3). Every site let in shares the same keys, so let in only sites of one customer you trust. A cache of its own inside the site is the better way. |
 | FTP or SSH from a site's code to this server (an application set to update itself over FTP) | A site's code writes its own files directly; it never needs FTP or SSH to its own server | The **site's owner** sets the application to write its files directly. |
-| A service the server's owner installed on this server (any other port) | Not on CelikPanel's list | The **server's owner**: an entry for that site, or one for every site (§10.3). A service on a port CelikPanel keeps closed to websites (other than Redis, Memcached, FTP and SSH) cannot be opened: it belongs on another port. |
+| A service the server's owner installed on this server (any other port) | Not on CelikPanel's list | The **server's owner**: an entry for that site, or one for every site (§10.3). A service on a port CelikPanel keeps closed to websites (other than Redis, Memcached and SSH) cannot be opened: it belongs on another port. |
 | A program's second port that no record names (an app that opens a port of its own) | Only a site's recorded ports may answer (the port guard) | The **server's owner**: entries for that site's account to listen and to reach on that port (§10.3). |
 
 ### 10.1 What the table allows
@@ -2005,7 +2010,8 @@ table and the panel's lines share:
 
 | Port | What listens there | Can the server's owner open it to one site? |
 |---|---|---|
-| 21, 22 | FTP and SSH: a site's code writes its own files directly, never through FTP or SSH to its own server | yes, by an exact entry (they ask for a sign-in of their own) |
+| 21 | FTP: a site's code writes its own files directly, never through FTP to its own server (FTP's transfer ports are closed to websites too, so an entry would open the sign-in alone) | no |
+| 22 | SSH: likewise, a site's code never needs SSH to its own server | yes, by an exact entry (it asks for a sign-in of its own) |
 | 25 | mail handed over without signing in | no |
 | 953 | the DNS server's control channel | no |
 | 1923 | the panel (the default port of new installations) | no |
@@ -2025,12 +2031,13 @@ table and the panel's lines share:
 
 A record that names one of them as a database port does not open it, and a program's record that
 names one does not make it that site's port (its start is refused with the words for a port
-another program holds; §10.2). **The server's owner can open four of them, and only to one site
-at a time:** Redis 6379, Memcached 11211, FTP 21 and SSH 22, each by an exact entry for that site's
+another program holds; §10.2). **The server's owner can open three of them, and only to one site
+at a time:** Redis 6379, Memcached 11211 and SSH 22, each by an exact entry for that site's
 account (§10.3). Nothing in the owner's file opens the others — not an exact entry, not an
 `owner_any` port or range: the services there trust a caller on this server (the mail signing
 service signs for every hosted domain, the panel counts 127.0.0.1 as an administrator's address,
-the mail server takes mail handed to it here without a sign-in). A port in the
+the mail server takes mail handed to it here without a sign-in), and FTP is closed to websites
+with no way to open it (a site's code writes its own files directly). A port in the
 table means TCP and UDP alike.
 
 **The order of the rules (chain `output`, priority -150 of the output hook).** It runs after
@@ -2045,15 +2052,17 @@ through one of the server's own addresses, is refused like any local port. In or
 4. The cloud providers' metadata addresses — all of `169.254.0.0/16`, `100.100.100.200`,
    `168.63.129.16` and `fd00:ec2::254` — refused unless the owner named the account in
    `owner_metadata` (credentials of the server's cloud account live there).
-5. Broadcast and multicast destinations: refused unless the port is the account's own or the
-   owner's (other protocols there are refused).
+5. Broadcast and multicast destinations (127.255.255.255 among them): toward a closed port,
+   accepted only for the owner's exact entry on Redis, Memcached or SSH, and otherwise recorded
+   and refused, whatever `owner_allow` or `owner_any` hold; toward any other port, refused unless
+   the port is the account's own or the owner's (other protocols there are refused).
 6. Another server: accepted; this table says nothing more there. An IPv6 anycast address of this
    server counts as this server.
 7. **The site's own ports** as destination: accepted, whatever the state or direction.
 8. **The owner's exact entries** (`owner_allow`: one account, one port): accepted, whatever the
-   state or direction — before the closed list, so the server's owner can open Redis, Memcached,
-   FTP or SSH to one site. This rule leaves out every other closed port and the panel's ports, so
-   an exact entry for one of them opens nothing.
+   state or direction — before the closed list, so the server's owner can open Redis, Memcached
+   or SSH to one site. This rule leaves out every other closed port (FTP's included) and the
+   panel's ports, so an exact entry for one of them opens nothing.
 9. **The closed list**, without regard to the connection's state or direction: recorded, then
    refused (TCP with a reset, the rest with an error). It is stateless because no healthy packet
    of a site goes to one of these ports: a client's own port is a port of the server's local port
@@ -2062,7 +2071,8 @@ through one of the server's own addresses, is refused like any local port. In or
    server's firewall) is cut here too. **A closed port at or above the start of the server's
    local port range is not in this first, stateless part:** it stays closed by the rules below,
    in ordinary states only (§10.2 names a server whose range was lowered); no owner entry opens
-   it (steps 8 and 11 leave every closed port out, wherever it lies). A panel port chosen at or
+   it, except an exact entry for Redis, Memcached or SSH (step 8 leaves out every other closed
+   port, step 11 every closed port, wherever it lies). A panel port chosen at or
    above the start of `net.ipv4.ip_local_port_range` is closed to websites in ordinary states
    only; choose one below it.
 10. Error messages that belong to a connection (`ct state related`): accepted.
@@ -2078,7 +2088,8 @@ through one of the server's own addresses, is refused like any local port. In or
 12. **A site's program answering local clients:** a packet in the reply direction from its own
     port, or from a port the owner let it listen on (`owner_listen`), toward a destination port at
     or above the start of the local port range (a local client's own port is always there):
-    accepted, TCP and UDP.
+    accepted, TCP and UDP. An `owner_listen` entry on a closed port nothing in the owner's file
+    opens (the panel's ports included) gives nothing, here, in step 13 and in the port guard.
 13. **Only where the packet is not validly tracked** (`ct state invalid` or `untracked`, as on a
     server whose owner turned connection tracking off on loopback): a TCP packet that is not a
     bare SYN, from its own port or its `owner_listen` port, toward a destination port at or above
@@ -2091,7 +2102,8 @@ through one of the server's own addresses, is refused like any local port. In or
 
 **The port guard (`synack_guard`, TCP).** A site's program can still open a listening socket on
 any free port, but a TCP connection to it is never completed: a SYN-ACK from a site's account
-passes only from its own port or an `owner_listen` port; any other is recorded and dropped. This
+passes only from its own port or an `owner_listen` port (never one of the closed ports nothing in
+the owner's file opens); any other is recorded and dropped. This
 holds toward local and outside clients alike. So a site cannot take another program's port while
 that program restarts and receive its connections. FTP's passive ports are not affected (vsftpd
 opens them under its own account). A SYN-ACK the kernel sends **without a socket** (a SYN cookie)
@@ -2208,13 +2220,13 @@ refused which port here (`reach_seen`), whose answers on a port not its own were
 into **one line per site and port** (never several ports in one line; at most 20 lines, then
 "and N more"). Each line names what the port is, from the panel's records and the listeners the
 Agent reads — never from anything the site chose: **closed to websites on purpose** (the fixed
-list and the panel's ports, in two kinds: Redis, Memcached, FTP and SSH, and the ones nothing
+list and the panel's ports, in two kinds: Redis, Memcached and SSH, and the ones nothing
 opens); **the program of** another site (named); **a service of this server** (root or a system
 account listens there); a program of another account; **no other TCP program listens there right
 now** (a service stopped at that moment, or one that uses UDP, would not show). For a port that is
 not closed on purpose the line says that, if this site must reach it (or answer there), the
 server's owner adds an entry for the site's account number to the owner's file, whose notes say
-how; for Redis, Memcached, FTP and SSH, that only the server's owner can open it to a site with
+how; for Redis, Memcached and SSH, that only the server's owner can open it to a site with
 such an entry; for every other closed port, that nothing opens it to a site, and that a service
 of the owner's that a site must reach belongs on another port. A refusal on a closed port is
 listed even where an `owner_any` entry covers it, or an exact entry names it and it is one that
@@ -2249,14 +2261,15 @@ here (one port per entry):
 add element inet celikpanel_reach owner_allow { 1012 . 9200 }
 ```
 
-**Of the ports CelikPanel keeps closed to websites, such an exact entry opens only four, to that
+**Of the ports CelikPanel keeps closed to websites, such an exact entry opens only three, to that
 one site:** Redis 6379 and Memcached 11211 — every site let in to one Redis or Memcached can read
-and change what the others keep there, so let in only sites of one customer you trust — and FTP
-21 and SSH 22 (sign-in attempts from that site are not seen by tools that ban by address). **Every
-other closed port** (the panel's, the mail system's, the DNS server's, the database tools'; the
-table in §10.1) **cannot be opened**, by an exact entry or by `owner_any`: a service of your own
-that a site must reach belongs on another port. An exact entry for a mail sign-in port also lifts
-the limit of four for that site.
+and change what the others keep there, so let in only sites of one customer you trust — and SSH
+22 (tools that ban by address ignore sign-in attempts that come from this server itself). **Every
+other closed port** (the panel's, the mail system's, the DNS server's, the database tools', and
+FTP's: a site's code writes its own files directly; the table in §10.1) **cannot be opened**, by
+an exact entry or by `owner_any`: a service of your own that a site must reach belongs on another
+port. An exact entry for a mail sign-in port also lifts the limit of four connections for that
+site.
 
 Every website may reach a service of yours on port 9200:
 
@@ -2267,14 +2280,18 @@ add element inet celikpanel_reach owner_any { 9200 }
 **An `owner_any` entry, a port or a range, never opens a closed port**, wherever it lies in the
 port range (the panel's ports included), and it does not lift the sign-in limit. Every other port
 in it is opened to every site: a range also opens other sites' programs' ports (3001–3999,
-21000–34999) and the services this server refuses by default when they lie in it, so keep ranges
-clear of those.
+21000–34999) and the services this server refuses by default when they lie in it (1953 and 8053:
+a second DNS server answers zone copies to local callers by its package's default; 4190; 51820),
+so keep ranges clear of those.
 
 A program of site 1012 may answer on port 9300, a port CelikPanel did not give it:
 
 ```
 add element inet celikpanel_reach owner_listen { 1012 . 9300 }
 ```
+
+An `owner_listen` entry gives nothing on a closed port that cannot be opened (the table in §10.1,
+the panel's ports included).
 
 That site may reach the cloud provider's metadata addresses:
 
@@ -2285,7 +2302,9 @@ add element inet celikpanel_reach owner_metadata { 1012 }
 Entries name an account's number. **If a website is deleted and a new account later gets the
 same number, the entry applies to the new website**: remove an entry when you delete its
 website. Problems now names an `owner_allow` entry whose number no site has now. The
-administrator's site card lists the owner's entries for that site and for every site, read only.
+administrator's site card lists the owner's entries for that site and for every site, read only;
+an exact entry for a closed port that cannot be opened is not listed there (it gives the site
+nothing).
 A file nft refuses is named in Problems now with nft's message; CelikPanel's table stays in force
 without the owner's additions until the file is corrected.
 
@@ -2430,7 +2449,7 @@ What the earlier release does with what this change wrote:
   and timer: it does not know them and leaves them as they are. Without the three lines above
   the table stays loaded, loads at every boot and is loaded again after a flush, the owner's file
   (0600 as it was created) is still loaded after it, and the frozen table keeps this release's
-  rules (an exact entry opens only Redis, Memcached, FTP and SSH; nothing opens another closed
+  rules (an exact entry opens only Redis, Memcached and SSH; nothing opens another closed
   port); the sites that existed keep the narrower reach and their programs keep their entries,
   while new programs and ports get none.
 - A site created after going back is not in the table, unless its account gets the number of a

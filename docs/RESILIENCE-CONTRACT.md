@@ -9968,8 +9968,10 @@ until the backup reports ready.
   DNS engine holds); the cloud metadata addresses refused; other servers
   untouched; a site's own programs' ports; the owner's exact entry (one
   account, one port), which stands before the closed list and opens to that
-  one account only Redis, Memcached, FTP and SSH of the closed ports (an
-  entry for any other closed port or a panel port opens nothing); the
+  one account only Redis, Memcached and SSH of the closed ports (an entry
+  for any other closed port, FTP's included, or a panel port opens
+  nothing, toward a broadcast or multicast address too; an `owner_listen`
+  entry on such a port gives nothing); the
   closed list (the panel's ports, the
   database tools' door and local server, FTP, SSH, port 25, the mail
   signing, limit and filter services, Redis, Memcached, the DNS control

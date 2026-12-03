@@ -970,7 +970,7 @@ Kapattıkları, ürün diliyle:
   önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
   onlara ulaşmaz; sunucu sahibi o sitenin hesabı için tam bir girdiyle tek bir siteye izin verebilir
   (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır). Böyle bir girdinin
-  açtığı kapalı portlar yalnız Redis, Memcached, FTP ve SSH'dir; ötekileri hiçbir şey açmaz.
+  açtığı kapalı portlar yalnız Redis, Memcached ve SSH'dir; ötekileri, FTP dahil, hiçbir şey açmaz.
 - **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
   o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
   portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
@@ -1040,8 +1040,10 @@ Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
    sayılır.
 9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
    her siteye açar; nerede olursa olsun asla kapalı bir portu değil. Tek bir site için tam bir
-   girdi, kapalı portlardan yalnız Redis 6379'u, Memcached 11211'i, FTP 21'i ve SSH 22'yi o siteye
-   açar; sahibin dosyasındaki hiçbir şey öteki kapalı portları açmaz.
+   girdi, kapalı portlardan yalnız Redis 6379'u, Memcached 11211'i ve SSH 22'yi o siteye açar;
+   sahibin dosyasındaki hiçbir şey öteki kapalı portları (FTP 21 dahil) açmaz, bir yayın ya da
+   çoklu yayın adresine doğru da açmaz ve böyle bir porttaki bir `owner_listen` girdisi hiçbir
+   şey vermez.
 10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
     taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
 11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
