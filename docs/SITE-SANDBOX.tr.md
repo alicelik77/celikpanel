@@ -1824,8 +1824,10 @@ içindeki `ReachClosedPorts`; kurallar, bu liste ve panelin satırları onu payl
 22 (SSH) portları — bir sitenin kodu kendi dosyalarını doğrudan yazar, kendi sunucusuna asla FTP
 ya da SSH ile bağlanmaz —, 25 (oturum açmadan verilen posta), 953 (DNS sunucusunun denetim
 kanalı), 1923 (panel), 2083 (alpha.114'ten önce yapılmış kurulumların paneli) ve panelin
-yapılandırılmış portu, 1924 (araçların kapısı), 6379 (Redis), 8306 (araçların yerel sunucusu), 8891 (posta imzalama hizmeti),
-10040 (giden posta sınırları), 11211 (Memcached), 11332, 11333 ve 11334 (Rspamd). Bir kayıt
+yapılandırılmış portu, 1924 (araçların kapısı), 2084 (panelin kurtarma görünümü), 6379 (Redis),
+8081 (PowerDNS API'si), 8306 (araçların yerel sunucusu), 8891 (posta imzalama hizmeti), 8953 (DNS
+çözümleyicisinin denetim kanalı), 10040 (giden posta sınırları), 11211 (Memcached), 11332, 11333
+ve 11334 (Rspamd). Bir kayıt
 bunlardan birini veritabanı portu olarak adlandırsa bile açılmaz ve panel bunlardan birini açan
 kopyalanacak bir satır asla önermez. Tablodaki bir port TCP ve UDP için aynı anlama gelir
 (`th dport`).

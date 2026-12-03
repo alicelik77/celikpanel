@@ -170,7 +170,12 @@ var ReachServerTCP = []int{80, 110, 143, 443, 465, 587, 993, 995}
 // direction, and server_tcp never holds one, whatever the records say), the
 // documents' list (a test reads §10.1) and the panel's lines about what a
 // site was refused (their kind "closed"). The panel's configured port joins
-// them at render (ReachInput.PanelPorts).
+// them at render (ReachInput.PanelPorts). Fifth fix round (M-9): every port
+// internal/panellisten names is closed here, reachable (server_tcp), or on
+// the test's short "refused by default, on purpose" list with its reason
+// (TestReachClosedListAndPanelListen): a new port there fails that test until
+// someone decides. CelikPanel's own listeners and the managed services' local
+// control and API listeners are closed.
 var ReachClosedPorts = []int{
 	21,    // FTP: a site's code writes its files directly (fourth fix round, N4)
 	22,    // SSH: likewise
@@ -179,9 +184,12 @@ var ReachClosedPorts = []int{
 	1923,  // the panel (the default port of new installations)
 	1924,  // the database tools' door
 	2083,  // the panel (the default port of installations older than alpha.114)
+	2084,  // the panel's recovery view (fifth fix round, M-9)
 	6379,  // Redis (no password)
+	8081,  // the PowerDNS API (fifth fix round, M-9)
 	8306,  // the database tools' local server
 	8891,  // the mail signing service (OpenDKIM)
+	8953,  // the DNS resolver's control channel (fifth fix round, M-9)
 	10040, // the outgoing mail limits (postfwd)
 	11211, // Memcached (no password)
 	11332, // the spam filter (Rspamd)

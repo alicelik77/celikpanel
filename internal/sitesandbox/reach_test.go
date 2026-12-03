@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/panellisten"
 )
 
 // reachFixture is a server with two sites: uid 1012 (a Node.js site on
@@ -134,6 +136,79 @@ func TestReachClosedPortsOneSource(t *testing.T) {
 	}
 }
 
+// reachRefusedByDefault are the ports internal/panellisten names that the
+// reach table refuses by default without closing them (fifth fix round,
+// M-9): the server's owner may open one to a site in the owner's file. Each
+// with its reason.
+var reachRefusedByDefault = map[int]string{
+	1953:  "a DNS server's second port (PowerDNS behind a resolver): a site asks DNS only at the resolvers /etc/resolv.conf names",
+	4190:  "the mail filters' sign-in (ManageSieve): it asks for a password, and the server's owner may open it to a site that needs it",
+	8053:  "a DNS server's second port: as 1953",
+	10024: "the mail filter's hand-over inside the mail system: a site sends mail through 587 with a sign-in",
+	10025: "the mail system's hand-back after filtering: as 10024",
+	51820: "the VPN's tunnel (UDP, WireGuard): reached from outside, never by a site's code here",
+}
+
+// reachReachableByRecords are the ports internal/panellisten names that a
+// site reaches when the panel's records name them as a local database
+// engine's port (server_tcp).
+var reachReachableByRecords = map[int]string{
+	3306: "MariaDB/MySQL",
+	5432: "PostgreSQL",
+}
+
+// TestReachClosedListAndPanelListen (fifth fix round, M-9): every port
+// internal/panellisten names is closed, reachable through server_tcp when a
+// record names it, or refused by default on purpose with its reason - a port
+// added to panellisten fails here until someone decides. The three lists do
+// not overlap, and every port they name is still named by panellisten.
+func TestReachClosedListAndPanelListen(t *testing.T) {
+	named := map[int]bool{}
+	for _, port := range panellisten.NamedPorts() {
+		named[port] = true
+		closed := ReachClosed(port)
+		_, byDefault := reachRefusedByDefault[port]
+		_, byRecords := reachReachableByRecords[port]
+		decided := 0
+		for _, yes := range []bool{closed, byDefault, byRecords} {
+			if yes {
+				decided++
+			}
+		}
+		if decided != 1 {
+			t.Errorf("port %d (panellisten) is closed %v, refused by default %v, reachable %v: decide exactly one", port, closed, byDefault, byRecords)
+		}
+		if byRecords {
+			if got := ReachServerTCPPorts([]int{port}); !containsPort(got, port) {
+				t.Errorf("port %d: a record naming it does not put it in server_tcp: %v", port, got)
+			}
+		}
+	}
+	for _, list := range []map[int]string{reachRefusedByDefault, reachReachableByRecords} {
+		for port, reason := range list {
+			if !named[port] || reason == "" {
+				t.Errorf("port %d is on a list without panellisten naming it, or without a reason", port)
+			}
+		}
+	}
+	// The refused-by-default ports: no healthy rule accepts them.
+	rules, sets := reachModel(t)
+	for port := range reachRefusedByDefault {
+		if got := reachVerdict(t, rules, sets, conn(reachSite, "tcp", "127.0.0.1", port)); got != "reject" {
+			t.Errorf("port %d refused by default: %s", port, got)
+		}
+	}
+}
+
+func containsPort(ports []int, port int) bool {
+	for _, p := range ports {
+		if p == port {
+			return true
+		}
+	}
+	return false
+}
+
 // TestReachClosedStatelessFollowsLocalRange (fourth fix round, N4): the
 // panel's configured port joins the closed list; a closed port is put in the
 // chain's stateless first part only while it lies below the local ephemeral
@@ -144,7 +219,7 @@ func TestReachClosedStatelessFollowsLocalRange(t *testing.T) {
 	in := reachFixture()
 	in.PanelPorts = []int{8443, 40000}
 	in.DatabasePorts = append(in.DatabasePorts, 8443, 40000)
-	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 6379, 8306, 8443, 8891, 10040, 11211, 11332, 11333, 11334" {
+	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10040, 11211, 11332, 11333, 11334" {
 		t.Fatalf("default range: %s", got)
 	}
 	rules, sets := reachRendered(t, ReachRuleset(in))

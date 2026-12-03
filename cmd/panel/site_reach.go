@@ -533,7 +533,8 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 				continue
 			}
 			kind := port.Kind
-			if sitesandbox.ReachClosed(port.Port) {
+			// Fifth fix round (M-9): the panel's configured port is closed too.
+			if sitesandbox.ReachClosed(port.Port, panelPort()) {
 				kind = transport.ReachPortClosed
 			}
 			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed {

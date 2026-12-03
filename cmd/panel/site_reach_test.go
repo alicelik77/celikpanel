@@ -728,6 +728,12 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 			t.Fatalf("closed port %d: %+v", p, lines)
 		}
 	}
+	// Fifth fix round (M-9): the panel's configured port reads "closed" too.
+	t.Setenv("CELIKPANEL_LISTEN", ":8443")
+	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{8443}, Ports: []transport.ReachSeenPort{{Port: 8443, Way: "refused", Kind: transport.ReachPortNothing}}}}
+	if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed" {
+		t.Fatalf("the panel's configured port: %+v", lines)
+	}
 	// The scan: more than ten different ports, one line.
 	scan := transport.ReachSeen{Account: "app_test", UID: 1013}
 	for p := 9000; p < 9012; p++ {

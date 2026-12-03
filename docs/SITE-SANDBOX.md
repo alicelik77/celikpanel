@@ -1998,8 +1998,10 @@ every site on purpose** (one list in the source, `ReachClosedPorts` in
 (FTP) and 22 (SSH) — a site's code writes its own files directly, never through FTP or SSH to its
 own server — 25 (mail handed over without signing in), 953 (the DNS server's control channel),
 1923 (the panel), 2083 (the panel of installations made before alpha.114) and the panel's
-configured port, 1924 (the tools' door), 6379 (Redis), 8306 (the tools' local server), 8891 (the mail signing
-service), 10040 (the outgoing mail limits), 11211 (Memcached), 11332, 11333 and 11334 (Rspamd).
+configured port, 1924 (the tools' door), 2084 (the panel's recovery view), 6379 (Redis), 8081 (the
+PowerDNS API), 8306 (the tools' local server), 8891 (the mail signing service), 8953 (the DNS
+resolver's control channel), 10040 (the outgoing mail limits), 11211 (Memcached), 11332, 11333 and
+11334 (Rspamd).
 Even a record that names one of them as a database port does not open it, and the panel never
 offers a line to copy that opens one. A port in the table means TCP and UDP alike (`th dport`).
 
