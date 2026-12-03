@@ -131,9 +131,9 @@ const (
 	// ReachSeenSize and ReachSeenTimeout bound the two "seen" sets.
 	ReachSeenSize    = 4096
 	ReachSeenTimeout = "24h"
-	// The cloud providers' instance metadata addresses: refused to site
-	// accounts unless the owner names the account in owner_metadata.
-	ReachMetadataV4 = "169.254.169.254"
+	// The cloud providers' instance metadata address over IPv6: refused to
+	// site accounts unless the owner names the account in owner_metadata
+	// (ReachMetadataV4 below holds the IPv4 ones).
 	ReachMetadataV6 = "fd00:ec2::254"
 	// ReachDefaultUnprivilegedStart is the kernel's default of
 	// net.ipv4.ip_unprivileged_port_start.
@@ -179,6 +179,15 @@ func ReachClosed(port int) bool {
 	}
 	return false
 }
+
+// ReachMetadataV4 are the cloud providers' instance metadata addresses over
+// IPv4 (second boundary review, M-7): the whole link-local range (AWS, GCP,
+// OpenStack and others at 169.254.169.254, and every other link-local
+// service), Alibaba Cloud's 100.100.100.200 and Azure's 168.63.129.16. They
+// are refused to site accounts unless the owner names the account in
+// owner_metadata - AFTER the DNS accept, so a provider's resolver at such
+// an address that /etc/resolv.conf names keeps answering on 53.
+var ReachMetadataV4 = []string{"169.254.0.0/16", "100.100.100.200", "168.63.129.16"}
 
 // ReachSignInPorts are the sign-in ports the per-account cap counts: FTP's
 // 21 (review A-S5 c) and the mail sign-in ports.
@@ -356,9 +365,18 @@ func ReachOutputRules() []string {
 		// Not a site's account (root, the web server, the panel, the
 		// database engines, ...): this table has nothing to say.
 		`meta skuid != @` + ReachSiteSet + ` accept`,
-		// The cloud provider's metadata address is not "another server" for
-		// a site (review A-S5 d): refused unless the owner named the account.
-		`ip daddr ` + ReachMetadataV4 + ` meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
+		// DNS, exactly at the resolvers /etc/resolv.conf names (UDP only at
+		// those the product's DNS engine holds: second boundary review S-2),
+		// before the metadata refusal: several clouds answer DNS at such an
+		// address (M-7).
+		`meta l4proto { tcp, udp } th dport 53 ip daddr @` + ReachDNSv4Set + ` accept`,
+		`meta l4proto { tcp, udp } th dport 53 ip6 daddr @` + ReachDNSv6Set + ` accept`,
+		`meta l4proto udp udp dport 53 ip daddr @` + ReachDNSUDPv4Set + ` accept`,
+		`meta l4proto udp udp dport 53 ip6 daddr @` + ReachDNSUDPv6Set + ` accept`,
+		// The cloud providers' metadata addresses are not "another server"
+		// for a site (review A-S5 d; M-7): refused unless the owner named the
+		// account.
+		`ip daddr { ` + strings.Join(ReachMetadataV4, ", ") + ` } meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
 		`ip6 daddr ` + ReachMetadataV6 + ` meta skuid != @` + ReachOwnerMetadataSet + ` reject`,
 		// Broadcast and multicast: refused unless the port is the account's
 		// own or the owner's.
@@ -394,10 +412,6 @@ func ReachOutputRules() []string {
 		// one account does).
 		`ct state new meta l4proto tcp tcp dport { ` + joinInts(ReachSignInPorts) + ` } add @` + ReachMailSet + ` { meta skuid ct count over ` + strconv.Itoa(ReachSignInLimit) + ` } counter name "` + ReachMailCounter + `" reject with tcp reset`,
 		`th dport @` + ReachOwnerAnySet + ` accept`,
-		`meta l4proto { tcp, udp } th dport 53 ip daddr @` + ReachDNSv4Set + ` accept`,
-		`meta l4proto { tcp, udp } th dport 53 ip6 daddr @` + ReachDNSv6Set + ` accept`,
-		`meta l4proto udp udp dport 53 ip daddr @` + ReachDNSUDPv4Set + ` accept`,
-		`meta l4proto udp udp dport 53 ip6 daddr @` + ReachDNSUDPv6Set + ` accept`,
 		`meta l4proto tcp tcp dport @` + ReachServerTCPSet + ` accept`,
 		// What is refused is remembered (a rule of its own: a full set never
 		// keeps the refusal below from happening).
@@ -735,7 +749,9 @@ flush set ` + t + ` ` + ReachOwnerMetadataSet + `
 # give it):
 # add element ` + t + ` ` + ReachOwnerListenSet + ` { 1012 . 9300 }
 #
-# Example: that website may reach the cloud provider's metadata address (169.254.169.254):
+# Example: that website may reach the cloud providers' metadata addresses (169.254.0.0/16,
+# 100.100.100.200, 168.63.129.16 and fd00:ec2::254; a resolver /etc/resolv.conf names there
+# answers DNS without this):
 # add element ` + t + ` ` + ReachOwnerMetadataSet + ` { 1012 }
 #
 # A website may hold at most ` + strconv.Itoa(ReachSignInLimit) + ` connections at a time to this server's sign-in ports (FTP 21,

@@ -14,7 +14,8 @@ import (
 // 3001) and uid 1013 (a service app with its second port, 21000 and 21001),
 // MariaDB on 3306 and two PostgreSQL clusters (5432, 5433). Its
 // /etc/resolv.conf names Ubuntu's stub (loopback), the server's own public
-// address 192.0.2.10, ::1 and another server; the server is a BIND
+// address 192.0.2.10, ::1, another server and two cloud resolvers at
+// metadata-range addresses (169.254.169.253, 168.63.129.16); the server is a BIND
 // secondary listening on 127.0.0.1, ::1 and 192.0.2.10 (so the named
 // 192.0.2.10 and ::1 are UDP only: second boundary review S-2);
 // ip_unprivileged_port_start 1024.
@@ -22,7 +23,7 @@ func reachFixture() ReachInput {
 	return ReachInput{
 		Sites:                 []ReachSite{{UID: 1013, Ports: []int{21001, 21000, 21000}}, {UID: 1012, Ports: []int{3001}}, {UID: 999, Ports: []int{4000}}},
 		DatabasePorts:         []int{5433, 3306, 5432, 3306},
-		Resolvers:             []string{"127.0.0.53", "192.0.2.10", "203.0.113.53", "::1", "fe80::1%eth0", "not an address"},
+		Resolvers:             []string{"127.0.0.53", "192.0.2.10", "203.0.113.53", "::1", "fe80::1%eth0", "not an address", "169.254.169.253", "168.63.129.16"},
 		DNSUDPOnly:            []string{"192.0.2.10", "::1"},
 		UnprivilegedPortStart: 1024, UnprivilegedPortKnown: true,
 	}
@@ -401,8 +402,8 @@ func reachVerdict(t *testing.T, rules reachRules, sets reachSets, p reachPacket)
 			continue
 		case `meta skuid != @site_uids accept`:
 			match, verdict = sk && !sets.sites[p.uid], "accept"
-		case `ip daddr 169.254.169.254 meta skuid != @owner_metadata reject`:
-			match, verdict = daddr == "169.254.169.254" && sk && !sets.ownerMetadata[p.uid], "reject"
+		case `ip daddr { 169.254.0.0/16, 100.100.100.200, 168.63.129.16 } meta skuid != @owner_metadata reject`:
+			match, verdict = v4 && inAddrSet([]string{"169.254.0.0/16", "100.100.100.200", "168.63.129.16"}, daddr) && sk && !sets.ownerMetadata[p.uid], "reject"
 		case `ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject`:
 			match, verdict = net.ParseIP(daddr).Equal(net.ParseIP("fd00:ec2::254")) && sk && !sets.ownerMetadata[p.uid], "reject"
 		case `fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject`:
@@ -545,6 +546,13 @@ func TestReachVerdicts(t *testing.T) {
 		{"site to the IPv6 metadata address", conn(reachSite, "tcp", "fd00:ec2::254", 80), "reject"},
 		{"the owner named the other site for metadata", conn(reachOther, "tcp", "169.254.169.254", 80), "accept"},
 		{"not a site: root to the metadata address", conn(0, "tcp", "169.254.169.254", 80), "accept"},
+		// Other providers' metadata addresses (second boundary review, M-7).
+		{"site to another link-local address", conn(reachSite, "tcp", "169.254.10.20", 80), "reject"},
+		{"site to Alibaba Cloud's metadata address", conn(reachSite, "tcp", "100.100.100.200", 80), "reject"},
+		{"site to Azure's wireserver", conn(reachSite, "tcp", "168.63.129.16", 80), "reject"},
+		{"site to a cloud resolver at a link-local address resolv.conf names", conn(reachSite, "udp", "169.254.169.253", 53), "accept"},
+		{"site to Azure's DNS at 168.63.129.16, named in resolv.conf", conn(reachSite, "tcp", "168.63.129.16", 53), "accept"},
+		{"site to that address's metadata port, named for DNS only", conn(reachSite, "tcp", "168.63.129.16", 80), "reject"},
 		// Broadcast and multicast.
 		{"site to a broadcast address", conn(reachSite, "udp", "255.255.255.255", 9999), "reject"},
 		{"site to the subnet broadcast", conn(reachSite, "udp", "192.0.2.255", 137), "reject"},

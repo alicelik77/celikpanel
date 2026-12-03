@@ -95,14 +95,18 @@ flush set inet celikpanel_reach dns_udp_v6
 add element inet celikpanel_reach site_uids { 1012, 1013 }
 add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
 add element inet celikpanel_reach server_tcp { 21, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
-add element inet celikpanel_reach dns_v4 { 127.0.0.53, 203.0.113.53 }
+add element inet celikpanel_reach dns_v4 { 127.0.0.53, 168.63.129.16, 169.254.169.253, 203.0.113.53 }
 add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }
 add element inet celikpanel_reach dns_udp_v6 { ::1 }
 table inet celikpanel_reach {
 	chain output {
 		tcp flags & (syn | ack) == syn | ack jump synack_guard
 		meta skuid != @site_uids accept
-		ip daddr 169.254.169.254 meta skuid != @owner_metadata reject
+		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
+		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept
+		meta l4proto udp udp dport 53 ip daddr @dns_udp_v4 accept
+		meta l4proto udp udp dport 53 ip6 daddr @dns_udp_v6 accept
+		ip daddr { 169.254.0.0/16, 100.100.100.200, 168.63.129.16 } meta skuid != @owner_metadata reject
 		ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject
 		fib daddr type { broadcast, multicast } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
 		fib daddr type != local accept
@@ -117,10 +121,6 @@ table inet celikpanel_reach {
 		meta skuid . th dport @owner_allow accept
 		ct state new meta l4proto tcp tcp dport { 21, 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
 		th dport @owner_any accept
-		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
-		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept
-		meta l4proto udp udp dport 53 ip daddr @dns_udp_v4 accept
-		meta l4proto udp udp dport 53 ip6 daddr @dns_udp_v6 accept
 		meta l4proto tcp tcp dport @server_tcp accept
 		meta skuid @site_uids update @reach_seen { meta skuid . th dport }
 		meta skuid @site_uids counter name "reach_refused" reject
