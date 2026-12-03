@@ -274,6 +274,14 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		steps = append(steps, importStep{Step: step, OK: true, Detail: detail, State: state})
 	}
 
+	// Review S3 (pg_peer_names.go): the site's account is in the register of
+	// names being made from before its checks until its creation has ended.
+	releaseAccount, held := holdNewSiteAccount(w, currentCaller(r), req.Domain)
+	if !held {
+		return
+	}
+	defer releaseAccount()
+
 	// 1. Domain + site under the chosen subscription (quota enforced).
 	// 1. Seçilen abonelik altında domain + site (kota uygulanır).
 	caps, err := p.hostingCaps(ctx)
@@ -396,6 +404,8 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		ParentDomainID:        importParentID,
 	})
 	cancelCreate()
+	// The creation has ended: the account exists, or nothing was made.
+	releaseAccount()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) || errors.Is(err, services.ErrSiteAccountTaken) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))

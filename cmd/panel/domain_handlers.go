@@ -445,6 +445,15 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	// oluşturduğu aboneliğin sahibi olmalıdır.
 	caller := currentCaller(r)
 	isAdmin := caller != nil && caller.Role == roleAdmin
+	// Review S3 (pg_peer_names.go): the site's account is in the register of
+	// names being made from before its checks until its creation has ended,
+	// so an account-level PostgreSQL user of that name cannot be checked and
+	// made in between (and the other way round).
+	releaseAccount, held := holdNewSiteAccount(w, caller, req.Domain)
+	if !held {
+		return
+	}
+	defer releaseAccount()
 	// One name rule (hostname_claim.go), before anything is created. The
 	// administrator's default subscription is its own, made on first use
 	// below, so its name is checked before that bootstrap.
@@ -679,6 +688,8 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	createCtx, cancelCreate := context.WithTimeout(r.Context(), domainCreateTimeout)
 	result, err := p.orchestrator.CreateSite(createCtx, &req)
 	cancelCreate()
+	// The creation has ended: the account exists, or nothing was made.
+	releaseAccount()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) {
 			// The database refused the name (migrations 018, 042, 080)

@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -43,6 +44,125 @@ import (
 // Site hesabı ile PostgreSQL kullanıcısı aynı adı taşıyamaz: iki yönde de,
 // hiçbir şey yazılmadan reddedilir; müşteri başka hesaplar hakkında bir şey
 // öğrenmez.
+
+// pgNamesInCreation (review S3) is the register of names being made right
+// now by this panel process: the ACCOUNT names of new sites and the names of
+// new PostgreSQL users of this machine that the panel makes alone (the
+// account-level users, database_v2_handlers.go). The Agent keeps its own
+// paths apart under one lock (cmd/agent/pg_role_names.go), but an
+// account-level user is checked and made by the panel, outside that lock:
+// without the register, a site's role check could pass before the user
+// exists while the user's account check passes before the site's account
+// exists, and both would then be made.
+//
+// Each side puts its name in before its check and takes it out when the
+// creation has ended (made or failed, on every return), and is refused while
+// the OTHER side holds the same name; that refusal says "try again in a
+// moment" (the name may free itself), never "taken". The same name twice on
+// one side is counted, not refused: the ordinary checks answer that. The
+// mutex guards the register only; it is never held across an Agent call, a
+// statement or a request. One panel process serves every request, so one
+// register in memory is the whole of it; nothing is written.
+//
+// Yapılmakta olan adlar kaydı: yeni sitenin hesap adı ve panelin tek başına
+// yaptığı yeni PostgreSQL kullanıcısının adı, denetimden önce girer ve iş
+// bitince (başarılı ya da başarısız) çıkar; öbür tarafta aynı ad varken
+// "biraz sonra yeniden deneyin" yanıtı verilir.
+var pgNamesInCreation = struct {
+	sync.Mutex
+	sites map[string]int
+	users map[string]int
+}{sites: map[string]int{}, users: map[string]int{}}
+
+// beginPGNameCreation puts name in own unless other holds it; release takes
+// it out once, whatever number of times it is called.
+func beginPGNameCreation(own, other map[string]int, name string) (release func(), free bool) {
+	pgNamesInCreation.Lock()
+	defer pgNamesInCreation.Unlock()
+	if other[name] > 0 {
+		return func() {}, false
+	}
+	own[name]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			pgNamesInCreation.Lock()
+			defer pgNamesInCreation.Unlock()
+			if own[name]--; own[name] <= 0 {
+				delete(own, name)
+			}
+		})
+	}, true
+}
+
+// beginNewSiteAccount: a new site's account name, before its checks; refused
+// (free false) while a new PostgreSQL user of that name is being made.
+func beginNewSiteAccount(account string) (release func(), free bool) {
+	return beginPGNameCreation(pgNamesInCreation.sites, pgNamesInCreation.users, account)
+}
+
+// beginNewPGUserName: a new PostgreSQL user of this machine made by the
+// panel alone, before pgUserNameIsAccount; refused (free false) while a new
+// site whose account has that name is being made.
+func beginNewPGUserName(user string) (release func(), free bool) {
+	return beginPGNameCreation(pgNamesInCreation.users, pgNamesInCreation.sites, user)
+}
+
+// holdNewSiteAccount is the site side for a domain add or an import: the
+// account of domain is put in the register, or the person reads "try again
+// in a moment" (written here; ok false). The caller releases it when the
+// site's creation has ended, and defers the release for every other return.
+func holdNewSiteAccount(w http.ResponseWriter, caller *Caller, domain string) (release func(), ok bool) {
+	account := services.SiteUsername(domain)
+	release, free := beginNewSiteAccount(account)
+	if !free {
+		log.Printf("one name rule: %s: a PostgreSQL user named %s is being made at this moment; the site was not added (try again)", domain, account)
+		writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimDatabaseNameBusy, Name: domain, Other: account})
+		return release, false
+	}
+	return release, true
+}
+
+// pgServerIsThisMachine: serverID is a PostgreSQL engine of this machine.
+func (p *Panel) pgServerIsThisMachine(ctx context.Context, serverID int) (bool, error) {
+	var engine, host string
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT t.name, COALESCE(ds.host, '') FROM database_servers ds
+		JOIN database_server_types t ON t.id = ds.type_id WHERE ds.id = ?`, serverID).Scan(&engine, &host)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return engine == "postgresql" && databaseEngineIsOnThisMachine(host), nil
+}
+
+// holdNewPGUserName is the user side for the account-level handlers: user
+// is put in the register when serverID is a PostgreSQL of this machine, or
+// the person reads "try again in a moment" (written here; ok false). The
+// caller releases it when driver.CreateUser has returned, and defers the
+// release for every other return.
+func (p *Panel) holdNewPGUserName(w http.ResponseWriter, r *http.Request, serverID int, user string) (release func(), ok bool) {
+	release = func() {}
+	if user == "" {
+		return release, true
+	}
+	local, err := p.pgServerIsThisMachine(r.Context(), serverID)
+	if err != nil {
+		writeServerError(w, err)
+		return release, false
+	}
+	if !local {
+		return release, true
+	}
+	release, free := beginNewPGUserName(user)
+	if !free {
+		log.Printf("database users: %s: a site whose system account has that name is being added at this moment; the user was not made (try again)", user)
+		writeDatabaseUserNameBusy(w, r, user)
+		return release, false
+	}
+	return release, true
+}
 
 // claimDatabaseRoles asks the Agent which names are PostgreSQL roles on
 // this server (a seam: tests never ask a real Agent).
@@ -154,17 +274,8 @@ func (p *Panel) pgUserNameIsAccount(ctx context.Context, serverID int, user stri
 	if user == "" {
 		return false, nil
 	}
-	var engine, host string
-	err := p.db.GetDB().QueryRowContext(ctx, `SELECT t.name, COALESCE(ds.host, '') FROM database_servers ds
-		JOIN database_server_types t ON t.id = ds.type_id WHERE ds.id = ?`, serverID).Scan(&engine, &host)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
+	if local, err := p.pgServerIsThisMachine(ctx, serverID); err != nil || !local {
 		return false, err
-	}
-	if engine != "postgresql" || !databaseEngineIsOnThisMachine(host) {
-		return false, nil
 	}
 	if claimSystemAccountExists(user) {
 		return true, nil
@@ -189,6 +300,26 @@ func writeDatabaseUserNameReserved(w http.ResponseWriter, r *http.Request, name 
 		body.Reason = "system_account"
 		body.Error = name + " is also the name of a system account on this server (a site's account or the system's own). " +
 			"PostgreSQL lets that account sign in as the database user of the same name without a password, so the name is refused. Choose another name; nothing was changed."
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// errCodeDatabaseUserNameBusy (review S3): a site whose system account has
+// the new database user's name is being added at this moment; nothing was
+// changed, and the user can be asked for again in a moment.
+const errCodeDatabaseUserNameBusy = "DATABASE_USER_NAME_BUSY"
+
+// writeDatabaseUserNameBusy is that answer. An ordinary account reads only
+// that the name could not be checked just now; the administrator reads why.
+func writeDatabaseUserNameBusy(w http.ResponseWriter, r *http.Request, name string) {
+	body := apiErrorBody{Code: errCodeDatabaseUserNameBusy, Vars: map[string]string{"name": name},
+		Error: "The name " + name + " could not be checked for a database user just now. Nothing was changed. Try again in a moment."}
+	if caller := currentCaller(r); caller != nil && caller.hasAccountRole(roleAdmin) {
+		body.Reason = "site_account"
+		body.Error = "A site whose system account is " + name + " is being added on this server at this moment, so the database user was not made. " +
+			"Nothing was changed. Try again in a moment: once that site exists the name is refused for a database user; if the site is not added, the name can be used."
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)

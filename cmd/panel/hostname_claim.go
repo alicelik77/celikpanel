@@ -80,6 +80,9 @@ const (
 	// nothing of other accounts; the administrator's answer says why).
 	hostnameClaimDatabaseRole        = "database_role"
 	hostnameClaimDatabaseRolesUnread = "database_roles_unread"
+	// Review S3: a PostgreSQL user named like the site's account is being
+	// made at this moment (pgNamesInCreation); try again in a moment.
+	hostnameClaimDatabaseNameBusy = "database_name_busy"
 )
 
 // hostnameClaimRefusal is why a name cannot be given to a subscription.
@@ -516,6 +519,17 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 		vars["account"], vars["why"] = refusal.Other, refusal.Holder
 		return hostnameClaimDatabaseRolesUnread + "_admin", fmt.Sprintf("%s cannot be added just now: CelikPanel could not read this server's PostgreSQL users to check that the system account %s is not the name of one (%s). "+
 			"Nothing was changed. Make sure PostgreSQL runs (Components), then try again.", refusal.Name, refusal.Other, refusal.Holder), vars
+	}
+	if refusal.Reason == hostnameClaimDatabaseNameBusy {
+		// Review S3: not "taken" - the name may free itself in a moment. A
+		// customer reads only that it could not be checked just now.
+		if !adminCaller {
+			return hostnameClaimDatabaseNameBusy, fmt.Sprintf("%s cannot be added just now: its name could not be checked at this moment. "+
+				"Nothing was changed. Try again in a moment; if it keeps happening, ask the server's administrator.", refusal.Name), vars
+		}
+		vars["account"] = refusal.Other
+		return hostnameClaimDatabaseNameBusy + "_admin", fmt.Sprintf("%s cannot be added just now: a PostgreSQL user named %s, the system account a site of %s would get, is being made on this server at this moment. "+
+			"Nothing was changed. Try again in a moment: if that user is made, this name is refused for a site; if not, the site can be added.", refusal.Name, refusal.Other, refusal.Name), vars
 	}
 	if !adminCaller {
 		return "", fmt.Sprintf("%s cannot be added here: this name, a name above it or a name under it is already in use on this server or reserved by it. "+

@@ -645,6 +645,15 @@ func (p *Panel) handleCreateDatabaseV2(w http.ResponseWriter, r *http.Request) {
 	if newUserSecret != "" {
 		newUserName = selectedUser.Username
 	}
+	// Review S3 (pg_peer_names.go): a new user of this machine's PostgreSQL
+	// is in the register of names being made from before its check until
+	// CreateUser has returned, so a site of that account name cannot be
+	// checked and made in between (and the other way round).
+	releaseUserName, held := p.holdNewPGUserName(w, r, serverID, newUserName)
+	if !held {
+		return
+	}
+	defer releaseUserName()
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, dbName, newUserName, false); err != nil {
 		writeServerError(w, err)
 		return
@@ -716,7 +725,10 @@ func (p *Panel) handleCreateDatabaseV2(w http.ResponseWriter, r *http.Request) {
 	if newUserSecret != "" {
 		// CreateUser makes no account when it answers an error (its CREATE
 		// USER is its last statement), so its clean-up leaves the name alone.
-		if err := driver.CreateUser(selectedUser.Username, newUserSecret); err != nil {
+		err := driver.CreateUser(selectedUser.Username, newUserSecret)
+		// The user's creation has ended: the role exists, or it was not made.
+		releaseUserName()
+		if err != nil {
 			compensation := compensateCreatedDatabase(driver, dbName, selectedUser.Username, false, false)
 			if databaseNameTakenByEngine(err) && compensation == nil {
 				writeDatabaseNameTaken(w, "user", selectedUser.Username)
@@ -1043,6 +1055,13 @@ func (p *Panel) handleCreateDatabaseV2User(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Review S3 (pg_peer_names.go): in the register of names being made from
+	// before the check until CreateUser has returned.
+	releaseUserName, held := p.holdNewPGUserName(w, r, serverID, username)
+	if !held {
+		return
+	}
+	defer releaseUserName()
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, "", username, false); err != nil {
 		writeServerError(w, err)
 		return
@@ -1078,7 +1097,10 @@ func (p *Panel) handleCreateDatabaseV2User(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Create user on server
-	if err := driver.CreateUser(username, password); err != nil {
+	err = driver.CreateUser(username, password)
+	// The user's creation has ended: the role exists, or it was not made.
+	releaseUserName()
+	if err != nil {
 		if databaseNameTakenByEngine(err) {
 			writeDatabaseNameTaken(w, "user", username)
 			return

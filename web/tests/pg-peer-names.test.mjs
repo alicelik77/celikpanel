@@ -22,12 +22,18 @@ test('both languages have the same keys, and each keeps its placeholders', () =>
 
 test('the customer’s words name no other account, user or cluster', () => {
   for (const words of [en, tr]) {
-    for (const key of ['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread', 'err.DATABASE_USER_NAME_RESERVED']) {
+    for (const key of ['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread', 'err.DATABASE_USER_NAME_RESERVED',
+      'err.HOSTNAME_NOT_AVAILABLE.database_name_busy', 'err.DATABASE_USER_NAME_BUSY']) {
       assert.deepEqual([...words[key].matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]), ['name'], key);
       assert.doesNotMatch(words[key], /PostgreSQL|parolasız|without a password/, key);
     }
   }
-  // A check that could not be made says so and how to go on.
+  // A check that could not be made says so and how to go on; a name being
+  // made by the other side at this moment says "in a moment", never "taken".
+  for (const key of ['err.HOSTNAME_NOT_AVAILABLE.database_name_busy', 'err.HOSTNAME_NOT_AVAILABLE.database_name_busy_admin', 'err.DATABASE_USER_NAME_BUSY', 'err.DATABASE_USER_NAME_BUSY.site_account']) {
+    assert.match(en[key], /Try again in a moment/, key);
+    assert.match(tr[key], /Biraz sonra yeniden deneyin/, key);
+  }
   assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /Try again/);
   assert.match(tr['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread'], /yeniden deneyin/);
   assert.match(en['err.HOSTNAME_NOT_AVAILABLE.database_roles_unread_admin'], /\{why\}.*Components/);
