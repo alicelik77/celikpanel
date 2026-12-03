@@ -9357,7 +9357,10 @@ bağlantıyı tutar.
   başlatır), `per_site_php_kept`, `per_site_php_limits_unconfirmed`,
   `per_site_php_version_locked` nedenleri, başarı cevabının `own_service`
   alanı, `SitePHPServiceState.LimitsUnconfirmed` ve `SiteFileResult.LimitsWhy`
-  (koruma kanıtının doğrulayamadığı; yalnız yöneticiler okur). Sabitlenmiş
+  (koruma kanıtının doğrulayamadığı; yalnız yöneticiler okur),
+  `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: kilidin
+  kaydedemediği ya da geri açışın geri kuramadığı bir sahip bağlantısı,
+  sahibin komutuyla; daha önceki bir Panel onu yok sayar). Sabitlenmiş
   giden posta bekçisi özeti değişti (çekme isteği). Yeni kalıcı kanıt,
   yalnız root'un: sahibin bağlantılarının kaydı,
   `/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`

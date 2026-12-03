@@ -10166,7 +10166,10 @@ until the backup reports ready.
   `per_site_php_kept`, `per_site_php_limits_unconfirmed`,
   `per_site_php_version_locked`, the success answer's `own_service`,
   `SitePHPServiceState.LimitsUnconfirmed` and `SiteFileResult.LimitsWhy`
-  (what the sandbox proof could not confirm; administrators alone read it).
+  (what the sandbox proof could not confirm; administrators alone read it),
+  `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: an owner's link
+  the lock could not record or the unlock could not put back, with the
+  owner's command; an earlier Panel ignores it).
   The pinned egress guard hash moved (pull request). New persisted
   evidence, root's alone: the record of the owner's links,
   `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
