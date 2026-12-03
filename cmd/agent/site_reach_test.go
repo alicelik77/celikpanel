@@ -1106,6 +1106,31 @@ func TestReachTurnedOffByOwner(t *testing.T) {
 	}
 }
 
+// TestReachDeletedFileIsNotOff (third fix round, N-M5): CelikPanel's file
+// deleted is not the owner's "off": the read asks the Panel for the sync
+// (RenderStale), which writes it again and loads it.
+func TestReachDeletedFileIsNotOff(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	if err := os.Remove(reachFilePath()); err != nil {
+		t.Fatal(err)
+	}
+	h.loaded = false
+	read := readReachState()
+	if read.OffReason != "" || read.State == transport.ReachTurnedOff || !read.RenderStale {
+		t.Fatalf("a deleted file read: %+v", read)
+	}
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace || !h.loaded {
+		t.Fatalf("the sync after a deleted file: %+v", state)
+	}
+	if _, err := os.Stat(reachFilePath()); err != nil {
+		t.Fatalf("the file was not written again: %v", err)
+	}
+	if read := readReachState(); read.RenderStale {
+		t.Fatalf("still stale after the sync: %+v", read)
+	}
+}
+
 // TestReachUnitFileRemovedIsOff (review L-S2): after the installation, a
 // unit file the owner removed is the owner's "off": not recreated; an
 // owner's file they removed is not recreated either.

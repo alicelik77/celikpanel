@@ -1874,6 +1874,11 @@ func readReachState() transport.ReachState {
 		// the resolvers changed since it was written. The Panel asks for the
 		// sync, which writes and loads it again; this read changes nothing.
 		state.RenderStale = diff != ""
+	case transport.SiteFileAbsent, transport.SiteFileMissingState:
+		// Third fix round (N-M5): deleting CelikPanel's file is not a way to
+		// turn the table off; the Panel asks for the sync, which writes it
+		// again (and loads it when the table is gone).
+		state.RenderStale = off == ""
 	}
 	loaded, loadedErr := reachLoaded()
 	state.OffReason = off

@@ -150,8 +150,9 @@ func TestReachGuardLoadsTheTableAgain(t *testing.T) {
 }
 
 // TestReachGuardDoesNothingWhenOff (decision D-2): the owner's "off" - the
-// unit disabled (or masked), its file removed (is-enabled fails), or
-// CelikPanel's file not there - is respected: no restart; and an nft error
+// unit disabled (or masked), its file removed (is-enabled fails) - is
+// respected: no restart; CelikPanel's file not there is no restart either,
+// with a line of its own (N-M5); and an nft error
 // that is not "no such table" does nothing either and is said once.
 func TestReachGuardDoesNothingWhenOff(t *testing.T) {
 	r := newReachGuardRun(t)
@@ -162,12 +163,18 @@ func TestReachGuardDoesNothingWhenOff(t *testing.T) {
 	}{
 		{"the unit disabled", 1, true},
 		{"the unit's file removed", 4, true},
-		{"CelikPanel's file not there", 0, false},
+		{"the unit disabled and CelikPanel's file not there", 1, false},
 	} {
 		r.set(t, "gone", c.enabled, 0, c.file)
 		if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") {
 			t.Fatalf("%s: %v %q %q", c.name, err, out, calls)
 		}
+	}
+	// N-M5: CelikPanel's file deleted while the unit is enabled is not "off":
+	// nothing is restarted and the line says it is written again.
+	r.set(t, "gone", 0, 0, false)
+	if err, out, calls := r.run(t); err != nil || strings.Contains(calls, "restart") || strings.Contains(out, "turned off, nothing") || !strings.Contains(out, r.file+" is missing, so nothing is loaded again until CelikPanel writes it again at its next step (deleting it does not turn the table off; disabling "+ReachUnit+" does)") {
+		t.Fatalf("CelikPanel's file deleted: %v %q %q", err, out, calls)
 	}
 	r.set(t, "denied", 0, 0, true)
 	err, out, calls := r.run(t)
@@ -223,7 +230,7 @@ func TestReachGuardTextPinned(t *testing.T) {
 	}
 }
 
-const reachGuardScriptSHA256 = "ba6d88ec1f1d4fa560c2b4984fe32a5b9e86e0e4990f2fcdf6b726a20349d3ca"
+const reachGuardScriptSHA256 = "f148632f4f1a2294dfc01ea973a1c01571fa132c1fc69790d95c1b21ee084c6b"
 
 // TestReachGuardUnitAndTimer: the oneshot runs the fixed script and keeps
 // systemd's lines every 30 seconds out of the journal while its own go in;

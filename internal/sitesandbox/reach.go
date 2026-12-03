@@ -674,7 +674,9 @@ AccuracySec=5s
 // ReachUnit, which loads CelikPanel's file and the owner's under the shared
 // lock. A server without nft at its path is a line of its own and nothing is
 // restarted (third fix round, N-M1: bash's "No such file or directory" for
-// a missing program must not read as "the table is gone"). It does nothing in every "off" state (the unit disabled, masked or
+// a missing program must not read as "the table is gone"). CelikPanel's
+// file missing is not an "off" (N-M5): its line says the file is written
+// again at CelikPanel's next step, and nothing is restarted meanwhile. It does nothing in every "off" state (the unit disabled, masked or
 // its file removed). It always exits 0: a load that fails is ReachUnit's
 // failed state, which the panel's state read sees, never a failed guard.
 // Its journal line is written once per change of what it found (the last
@@ -688,7 +690,8 @@ func ReachGuardScriptText() string {
 # Run by ` + ReachGuardUnit + ` every 30 seconds; it works without CelikPanel.
 # When ` + ReachUnit + ` is enabled, its file is there and the table is gone (for example after
 # "nft flush ruleset"), it restarts that unit, which loads CelikPanel's file and yours again.
-# While that unit is disabled or its file removed (the table turned off) it does nothing.
+# While that unit is disabled or its unit file removed (the table turned off) it does nothing;
+# while CelikPanel's file is missing it waits for CelikPanel to write it again.
 # It always ends with success: a load that fails shows as ` + ReachUnit + ` failed,
 # and the same file is not tried again until it changes.
 # It writes a journal line when what it finds changes, not at every run.
@@ -702,8 +705,12 @@ note() {
 	[ -z "$2" ] || echo "celikpanel-reach-guard: $2"
 	return 0
 }
-if ! [ -f ` + ReachFile + ` ] || ! systemctl is-enabled --quiet ` + ReachUnit + `; then
-	note off "` + ReachUnit + ` is not enabled or its file ` + ReachFile + ` is not there: the table is turned off, nothing is loaded"
+if ! systemctl is-enabled --quiet ` + ReachUnit + `; then
+	note off "` + ReachUnit + ` is not enabled or its unit file is not there: the table is turned off, nothing is loaded"
+	exit 0
+fi
+if ! [ -f ` + ReachFile + ` ]; then
+	note missing "` + ReachFile + ` is missing, so nothing is loaded again until CelikPanel writes it again at its next step (deleting it does not turn the table off; disabling ` + ReachUnit + ` does)"
 	exit 0
 fi
 if ! [ -x "$nft" ]; then
