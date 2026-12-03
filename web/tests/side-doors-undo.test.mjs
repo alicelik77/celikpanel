@@ -39,8 +39,10 @@ test('the owner’s undo is closed again only by an explicit action, asked first
   // alpha.149: Apply again of the database limits has its own one request.
   // Slice B1: the database tools' door has its own one request per press
   // (Try again / Open the port). R4a: the reach table's Try again has its own
-  // one request per press.
-  assert.equal((source.match(/method: 'POST'/g) ?? []).length, 6, 'one start request (and the service start, the default’s sender, Apply again, the tools’ door and the reach table), never one per read');
+  // one request per press (one fetch whose options are written twice: with
+  // turn_on for Turn on again, without for Try again).
+  assert.equal((source.match(/method: 'POST'/g) ?? []).length, 7, 'one start request (and the service start, the default’s sender, Apply again, the tools’ door and the reach table), never one per read');
+  assert.equal((source.match(/fetch\(REACH_URL/g) ?? []).length, 1, 'the reach table’s press is one request');
   assert.equal((source.match(/fetch\(RECLOSE_URL/g) ?? []).length, 1, 'the close again is sent once');
   assert.match(source, /report\.steps\(/, 'the work is shown while it runs');
   assert.match(source, /handle\.retry\(\)/, 'the list reads itself again');

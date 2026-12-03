@@ -326,7 +326,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
     // R4a fix round: the owner removed the unit's file; a refused program start by its reason.
-    if (REACH_OFF.includes(problem.kind) && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
+    // The two "off" kinds (REACH_OFF) spelled out: this function stands on its own (tests evaluate it).
+    if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
     if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
