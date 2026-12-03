@@ -104,6 +104,23 @@ bu bölümde öyle yazılır.
   anahtarlı biçim üzerindeki bir güncelleme hiçbir şey yazmadı ve yeniden
   yüklemedi; karşılaştıkları notların bilinen sınırlarındadır
   ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.156.tr.md)).
+- **Aday:** v0.1.0-alpha.157 (satır 80), bir güvenlik sürümü
+  (`release/v0.1.0-alpha.157` dalından açılan sürüm PR'ı, PR #397'yi ve
+  onun içinde PR #398'i taşır). Güncellemeden sonra oluşturulan her PHP
+  sitesi PHP'sini kendine ait bir hizmette (`celikphp-<id>.service`,
+  ayarları `/etc/celikpanel-php/<id>.conf` içinde), sitenin hesabıyla,
+  sitenin diliminin (bellek, işlemci ve süreç sınırları) ve korumalı
+  alanının içinde çalıştırır; web sunucusu ona yalnız root'un yayımladığı
+  ve o hizmetin kendisine ait olduğu denetlenen bir soketten ulaşır. Böyle
+  bir site için katalog kurucuları ve WordPress araçları aynı sınırların
+  içinde çalışır (`celiktool-<id>`). Güncellemeden önce var olan PHP
+  siteleri taşınmaz. Posta kuralı: bir sitenin programları, görevleri ve
+  yeni PHP hizmetleri başka sunucuların 465 ve 587 numaralı portlarına
+  ulaşabilir; 25 numaralı port her yerde kapalı kalır, bu sunucunun kendi
+  465 ve 587 numaralı portları da CelikPanel'in değiştirilmemiş kendi
+  gönderme hizmeti olmadıkça kapalı kalır. Şema değişikliği yok (81 kalır;
+  yeni ayar satırı yok). Laboratuvar denetimi: açık
+  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md)).
 - **Sahibin 23 Kasım 2026'da ürünle ilgili kararları:** herkese açık site ve
   sürüm notları ürünün ne olduğunu ve ne yaptığını söyler, iç soruları ya da
   süreci asla söylemez, ürünün sınırlarını sade sözlerle yazar; lisans
@@ -121,7 +138,8 @@ bu bölümde öyle yazılır.
   R2b (PR #353) kendi dallarında yapıldı ve incelendi; her biri bağımsız
   incelemelerinden ve kendi laboratuvar denemesinden sonra kendi sürümü
   olarak, birer birer çıkar ve her biri sahibe sade sözlerle anlatılır
-  (her güncellemeyi kendisi kurar); R3 ve R4 tasarlandı, yapılmadı. R1
+  (her güncellemeyi kendisi kurar); R3 güncellemeden sonra oluşturulan PHP
+  siteleri için aday alpha.157'de yapıldı; R4 tasarlandı, yapılmadı. R1
   alpha.147'de yayımlandı; R2a alpha.148'de yayımlandı; bir düzeltme turu olan alpha.149 yayımlandı;
   D-048'in kendiliğinden taşımasıyla birlikte sürüm PR'ı #376'ya katılan R2b
   (PR #353) alpha.150'de yayımlandı. İlk betadan
@@ -824,6 +842,45 @@ yerel sunucu her hesabı eskisi gibi yanıtlar; alpha.153–alpha.155'in panelin
 kalan riskleri sürer. O ana makine adı yalnız panel için kullanılmalıdır. Sürüm sırası 155 → 156; şema
 81 kalır (geçiş yok). Laboratuvar denetimi: açık. Hiçbir P0 işi kapanmadı.
 
+**alpha.157 — Her yeni PHP sitesi kendine ait bir PHP hizmetinde; dışarıdaki bir hizmet üzerinden posta (Aday)**
+Yayımlanmış alpha.156 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.157` dalından açılan sürüm
+PR'ı PR #397'yi ve onun içinde PR #398'i bir birleştirme commit'iyle taşır (birleşik ağaç PR #397'nin
+başına eşittir). Yayından sonra kapatılır. Bkz. satır 80.
+1. Hizmet: `celikphp-<id>.service` (0644) sürümün PHP-FPM ana sürecini sitenin hesabıyla
+   `celiksite_<id>.slice` içinde, sitenin korumalı alanıyla çalıştırır (öbür sitelerin dosyaları, PHP
+   soketleri ve sistem ileti yolu gizli, dinleme yok, 25 numaralı port yok); `WantedBy=multi-user.target
+   php<ver>-fpm.service`, `PartOf=php<ver>-fpm.service`, kendi başlama sınırı (on dakikada on).
+   Ayarları `/etc/celikpanel-php/<id>.conf` (root ve sitenin grubu, 0640, 0711 bir klasörde).
+   Başlamadan sonraki bir root adımı ana sürecin soketini, yalnız o ana sürecin kendisine aitse,
+   `/run/celikphp/<id>/php.sock` olarak yayımlar; okuyucular yayımlanan yolu denetler.
+2. Nerede kullanılır: PHP türüyle eklenen bir alan adı, bir içe aktarma, barındırma türünün PHP'ye
+   çevrilmesi (ortak havuzu olan bir site onu tutar); bir sitenin sınırlarını tutamayan bir sunucu
+   ortak biçimi korur. Böyle bir sitenin her değişikliği yalnız kendi hizmetini yeniden yükler; bir
+   sürüm değişikliği onu bir kez yeniden başlatır ve başarısızlıkta geri konur. Uygula etkinleştirir,
+   başlatır ve denetler; sahibin değiştirdiği birim ya da ayar dosyası korunur ve adıyla söylenir;
+   sahibin ek dosyalarına asla dokunulmaz, sınırlar onlarla doğrulanamazsa yanıt ve bir Şu anki
+   sorunlar uyarısı neyin başarısız olduğunu söyler.
+3. Güvenlik acil durumu bu hizmetleri ortak olanı maskelemeden önce devre dışı bırakır ve durdurur;
+   yeniden açılışta durmuş kalırlar; acil durumun tuttuğu bir sürüme geçiş reddedilir; sahibin
+   bağlantıları her devre dışı bırakmadan önce
+   `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json` içine kaydedilir ve her
+   etkinleştirmeden sonra geri konur; başka bir sürümün `php<ver>-fpm.service.wants` klasöründeki
+   bağlantı hariç.
+4. Böyle bir sitenin kurucuları ve WordPress araçları aynı korumalı alanla dilimin içinde
+   `celiktool-<id>` adımları olarak çalışır; her site için kurucunun e-posta adresi ve veritabanı
+   kullanıcısı standart girişten gider ve döküm yükleyici `--local-infile=0` ile başlar.
+5. Posta kuralı (`inet celikpanel_egress`): 25 numaralı port her adreste reddedilir; 465 ve 587
+   numaralı portlar yalnız bu sunucunun kendi adreslerinde, CelikPanel'in değiştirilmemiş kendi
+   gönderme hizmeti için yazılan istisna geçerli değilse reddedilir. Güncellemeden sonraki ilk açılış
+   tabloyu bir kez yazar ve hiçbir şeyi yeniden başlatmaz.
+
+Hâlâ açık (bu sürümde yok): güncellemeden önce var olan PHP siteleri PHP'lerini sürümün ortak
+hizmetinde, sınırlarının dışında tutar; yeni bir PHP sitesinin PHP'si sunucunun geri döngü
+hizmetlerine ve dış adreslere hâlâ ulaşır; başka bir sürümün kendi klasöründeki bir bağlantı
+kaldırılır; yarıda kalan bir sürüm değişikliği sayfanın sürümünü çalışandan farklı bırakabilir.
+Sürüm sırası 156 → 157; şema 81 kalır (geçiş yok). Laboratuvar denetimi: açık. Hiçbir P0 işi
+kapanmadı.
+
 **alpha.145'ten sonraki plan (sahip, 22 ve 23 Kasım 2026)**
 Sahip 22 Kasım'da sunucularına riskli hiçbir değişikliğin gönderilmemesini, 23 Kasım'da üründe
 bilinen güvenlik açığı olmamasını ve ilk betanın bir an önce çıkmasını istedi. Aşağıdakiler için söz
@@ -836,16 +893,19 @@ verilen bir sürüm numarası ya da tarih yoktur.
   görevleri sınırlarının içinde zamanlayıcı olarak (PR #353), kendi dallarında yapıldı ve bağımsız
   olarak incelendi. Birer birer, her biri bağımsız incelemelerinden ve kendi laboratuvar denemesinden
   sonra kendi sürümü olarak çıkar; her biri öncesinde sahibe sade sözlerle anlatılır (her güncellemeyi
-  kendisi kurar). R3 (site başına bir PHP hizmeti, sitenin korumalı alanının içinde) ve R4 (siteler
-  arasında sunucunun iç adresi üzerinden erişim yok; diğer sitelerin hesap adları görünmez)
-  tasarlandı, yapılmadı.
+  kendisi kurar). R3 (site başına bir PHP hizmeti, sitenin korumalı alanının içinde) güncellemeden
+  sonra oluşturulan PHP siteleri için aday alpha.157'de yapıldı (PR #397); var olan PHP siteleri
+  taşınmaz. R4 (siteler arasında sunucunun iç adresi üzerinden erişim yok; diğer sitelerin hesap
+  adları görünmez) tasarlandı, yapılmadı.
 - **İlk betadan önce bilinen güvenlik açıklarının tek listesi (açık).** İlk beta bilinen güvenlik
   açığı olmadan çıkar; bu liste önce kapanır ya da her maddesi sahibe anlatılır. Her biri nerede
   planlandığıyla:
   - müşteri ayırma dilimleri: R1 — alpha.147'de yayımlandı; R2a (PR #349) — alpha.148'de yayımlandı; R2b
     (PR #353) — alpha.150'de yayımlandı (sürüm PR'ı #376'ya katıldı); R3 — panel ve Ajan PHP'si
     kendine ait bir hizmette çalışan bir siteyi okur ve kabul eder, alpha.155'te yayımlandı (PR #395,
-    sürüm PR'ı #396'ya katıldı; böyle bir hizmet kurmaz), site başına hizmetin kendisi yapılmadı; R4 — tasarlandı, yapılmadı;
+    sürüm PR'ı #396'ya katıldı; böyle bir hizmet kurmaz); güncellemeden sonra oluşturulan her PHP
+    sitesi sınırlarının içinde kendine ait bir PHP hizmetinde, aday alpha.157'de (PR #397);
+    güncellemeden önce var olan PHP siteleri taşınmaz — açık; R4 — tasarlandı, yapılmadı;
   - var olan sitelerin ancak yöneticinin basmasıyla sınırlarının içine girmesi (kimsenin basmadığı bir
     sunucuda hiçbiri girmemişti) — alpha.150'de yayımlandı (D-048: her site kendiliğinden);
   - uzak veritabanı süzgecinin koruma zamanlayıcısı bulut görüntülerinde açılışta bir sıralama
@@ -3243,6 +3303,7 @@ kabul işi açık kalır.
 | 77 | `v0.1.0-alpha.154` sürüm incelemesi. **Yayımlandı, 1 Aralık 2026 (sürüm commit'i `4e106d35c`; ön sürüm 21:10:58Z; portal yaklaşık 21:15Z, dış denetim 27/27).** Yayımlanmış alpha.153 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.154` dalından açılan sürüm PR'ı #391'de PR #386 (giriş kanıtı zorunlu) ve PR #388 (CelikPanel'in kendi MariaDB bağlantısı) birleştirme commit'leriyle katıldı. alpha.152'nin giriş kanıtı zorunludur (`cmd/panel/signin_proof.go` içinde `proofRequired = true`): panelin portunun oturum çereziyle kabul ettiği her istek, açılış kurtarma görünümü dahil, oturumunun kanıtını taşımalıdır; başlığı olmayan bir istek `absent` sayılır ve hiçbir şey yazılmadan önce 401 ile reddedilir (`SIGNIN_PROOF_MISMATCH`, `SIGNIN_FROM_BEFORE_UPDATE`, `SIGNIN_PROOF_MISSING`); kanıtsız yalnız `POST /api/v1/auth/logout` geçer ve kullanım sayılmaz; API belirteçleri ve uzak DNS makine istekleri değişmez; araçların 1924'teki kapısı kanıtla bir `/api/` isteğinin ürettiği bir geçiş ister ve panel çerezi tek başına orada hiçbir şey açmaz. Geçiş `auth.signin_proof_since` satırını okur (yeni satır yok): alpha.152 ya da alpha.153'ten hiçbir şey istenmez; daha eski bir sürümden doğrudan güncellemede yalnız o satırı ekleyen açılışın süreci o anda var olan yönetici oturumlarını kendi monoton saatinin bir saati boyunca, "Farklı giriş yap" için değil, taşır; diğer herkes bir kez giriş yapar. Sayfa, kanıtı iki yönden birinde geçmeyen bir oturumu bitirir ve nedeni bir giriş çalışana kadar her yüklemede korur (döngü yok); parolayla giriş yapan betikler girişin yanıtındaki kanıtı göndermelidir. CelikPanel'in kendi MariaDB hesabı yerel soketten bağlanır (`host="localhost"`, `protocol=socket`); böylece MariaDB'nin ana makine adı çözümlemesi kapalıyken de eşleşir; orada alpha.130'dan beri panelin MariaDB'deki her işlemi "yanıt vermedi" diye başarısız oluyordu; diğer kayıtlar TCP'de kalır; ERROR 1130 `DATABASE_ENGINE_HOST_REFUSED`'dır (409); MariaDB'de hiçbir şey yazılmaz ya da yeniden başlatılmaz. Açılış yolunun gzip tavanı 111'den 112 KiB'a çıkar (ölçülen 111.03). Sürüm sırası 153 → 154; şema 81 kalır (geçiş yok, yeni ayar satırı yok). Hâlâ açık: panelin ana makine adındaki bir hizmet kişinin girişini kapatabilir, bir sonraki isteği reddettirebilir, açık bir araca kişinin kendi ağ adresinden ulaşabilir ve alpha.152'den önceki bir sürümden doğrudan güncellemeden sonraki saatte taşınan bir yönetici çerezini tek başına kullanabilir; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: 1 Aralık 2026'da bitti (tek tur; durduran kusur yok; denenenler ve denenmeyenler sürüm notlarında). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.154.tr.md). | Yayımlandı |
 | 78 | `v0.1.0-alpha.155` sürüm incelemesi. **Yayımlandı, 2 Aralık 2026 (sürüm commit'i `1eddcbeeb`; ön sürüm 16:29:34Z; portal yaklaşık 16:33Z, dış denetim 27/27).** Yayımlanmış alpha.154 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.155` dalından açılan sürüm PR'ı #396'da PR #392 (veritabanı araçlarının kapısı: kullanım sayılan ve sözleri) ve PR #395 (PHP'si kendine ait bir PHP hizmetinde çalışan bir sitenin okuyucuları) birleştirme commit'leriyle katıldı. 1924 numaralı portta bir aracın gönderdiği hiçbir istek panel oturumunun kullanımı sayılmaz: kullanım, kişinin başlattığı bir gezinme (`Sec-Fetch-User: ?1`) ya da kapının etkinlik bildirimidir (`POST /.celikpanel/activity`, bir araç isteğiyle aynı kabul, `Sec-Fetch-Site: same-origin`, araç oturumu başına dakikada 10); bunu, kapının bir aracın HTML belgelerine eklediği sabit bir betik (ilk 256 KiB içinde `</head>` önüne, baytları HTML ayrıştırıcısının okuduğu gibi bularak; aynı anda en çok 32 belge, istemci adresi başına 4) kişinin kendi olayından sonra dakikada en çok bir kez gönderir; kullanım yalnız her denetim geçtikten sonra kaydedilir. Açık bir phpMyAdmin penceresi panel oturumunu artık boşta kalma ayarından uzun süre açık tutmaz. Kapanan bir araç penceresi tek nedenini söyler (24 saat, en çok 2000 kayıt, yalnız bağlı istemci adresine; araç çerezi kendi panel sürecini adlandırır, böylece yeniden başlama söylenir); kapı istemci adresini ana makine adından hemen sonra denetler. Bir aracın kaldırılması, Ajan çağrısından hemen önceden itibaren (üç çağıranın hepsi) pencerelerini kapının sayfasıyla kapatır; araçların web sunucusunun sınırını aşan bir gövde, bir belge için kapının sayfasını alır, kapının kendi sınırı yoktur; araç durumu her rol için `opening` / `not_let_in` der. Panel ve Ajan, PHP'si `celikphp-<id>.service` içinde çalışan (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`) bir siteyi okur ve kabul eder: sunulur, gösterilir, o hizmet oradayken her yazım ve silme reddedilir (`SITE_PHP_OWN_SERVICE`), hizmet gidince silme ve bu sürümün ortak havuzu yapılır; güvenlik acil durumu böyle birimleri durdurur ve maskelemez; daha yeni bir sürümün taşıma kaydı bayt bayt korunur; bu sürümde hiçbir şey o biçimi yazmaz. Sürüm sırası 154 → 155; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu değişmez (357.78 KiB ham). Hâlâ açık: bir aracın sayfasındaki bir betik ya da iki çerezi de kişinin kendi ağ adresinden kullanan, panelin ana makine adındaki bir hizmet, bir araç açıkken o panel oturumunu açık tutabilir; kapının etiketlemediği bir sayfa daha az sayılır; getirme üst verisi göndermeyen bir tarayıcının girişi bir araçta çalışırken kapanır; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: 2 Aralık 2026'da bitti (tek tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.155.tr.md). | Yayımlandı |
 | 79 | `v0.1.0-alpha.156` sürüm incelemesi. **Yayımlandı, 3 Aralık 2026 (sürüm commit'i `f8cd228ce`; ön sürüm 00:26:43Z; portal yaklaşık 00:30Z, dış denetim 27/27).** Yayımlanmış alpha.155 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.156` dalından açılan sürüm PR'ı #400, PR #393'ü (`security/c2-dbtools-upstream-key`, güvenlik şeridi A2) bir birleştirme commit'iyle taşır. Veritabanı araçlarının yerel nginx sunucusu (`127.0.0.1:8306`, `/etc/nginx/conf.d/celikpanel-dbtools.conf`) yalnız panelin anahtarını taşıyan istekleri yanıtlar (`X-CelikPanel-Tools`; `/etc/celikpanel/dbtools-upstream.key` içinde 32 rastgele bayt, 0640 root:celikpanel; onu denetlemeyen bir biçim anahtarlı biçime her dönüştüğünde yeni bir anahtar): sunucu düzeyindeki bir `if` geri kalan her şeyi herhangi bir konumdan önce 403 ile geri çevirir; böylece bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev ya da başka herhangi bir yerel hesap araçların hiçbir PHP'sine ulaşmaz. Anahtarlı biçim 0600 root'tur, başlığın FastCGI parametresini boş bırakır, yanıtlarını işaretler (`X-CelikPanel-Tools-Keyed`) ve `client_max_body_size 8m` ile `fastcgi_read_timeout 300s` satırlarını yalnız `nginx -T` miras alınan bir değer göstermediğinde ekler. CelikPanel'in kendi eski biçimlerini ona yalnız yan kapılar işi (bir açılıştan üç dakika sonra, sunucu sakinken, bir güncellemenin içinde asla) ve yöneticinin Tekrar dene düğmesi getirir (`nginx -T`, yazma, geri okuma, `nginx -t`, bir kesintisiz yeniden yükleme, araçlar yanıt vermelidir; her ret önceki dosyayı geri koyar); güncel bir dosya yalnız nginx anahtarsız bir isteği reddettiğinde güncel sayılır. CelikPanel'in kendi biçimlerinden tam olarak biri olmayan bir araç dosyası sahibindir (`owner_config`): asla yazılmaz, asla anahtarlanmaz. Panelin kapısı anahtarı yalnız ret metninden sonra ve yanıtlar işareti taşıdıkça gönderir, yalnız root'a ait bir dinleyiciye bağlanır (her yeni bağlantıdan önce bağlanma adımında denetlenir, `internal/loopbackowner`) ve her `X-CelikPanel-*` başlığını iki yönde de kaldırır. Beş Şu anki sorunlar satırı (`dbtools_server_*`) kimin işlem yapacağını söyler, her biri Tekrar dene ile. Sürüm sırası 155 → 156; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu değişmez (357.78 KiB ham, 111.03 KiB gzip). Hâlâ açık: web sunucusunun hesabına ait bir süreç araçların PHP soketleriyle doğrudan FastCGI konuşabilir; nginx durmuşken başka bir hesap 8306 numaralı portu alabilir (panelden hiçbir şey almaz); adım bir açılıştan sonra çalışana kadar yerel sunucu her hesabı eskisi gibi yanıtlar; alpha.153–alpha.155'in panelin ana makine adıyla ilgili kalan riskleri sürer; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: 2 Aralık 2026'da bitti (iki tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.156.tr.md). | Yayımlandı |
+| 80 | `v0.1.0-alpha.157` sürüm incelemesi. **Aday.** Yayımlanmış alpha.156 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.157` dalından açılan sürüm PR'ı PR #397'yi ve onun içinde PR #398'i bir birleştirme commit'iyle taşır (birleşik ağaç PR #397'nin başına eşittir). Güncellemeden sonra oluşturulan her PHP sitesi (PHP türüyle eklenen bir alan adı, bir içe aktarma, barındırma türünün PHP'ye çevrilmesi) PHP'sini `celikphp-<id>.service` içinde sitenin hesabıyla `celiksite_<id>.slice` ve sitenin korumalı alanı içinde çalıştırır (öbür sitelerin dosyaları, PHP soketleri ve sistem ileti yolu gizli, dinleme yok, 25 numaralı port yok); ayarları `/etc/celikpanel-php/<id>.conf` içindedir (root ve sitenin grubu, 0640); bir root adımı ana sürecin kendi soketini `/run/celikphp/<id>/php.sock` olarak yayımlar ve başka her şeyi reddeder; böyle bir sitenin her değişikliği yalnız kendi hizmetini yeniden yükler; Uygula onu etkinleştirir, başlatır ve denetler; sahibin değiştirdiği bir dosya korunur, sahibin ek dosyalarına asla dokunulmaz ve sınırlar onlarla doğrulanamazsa adlarıyla söylenir; güvenlik acil durumu bu hizmetleri ortak olanı maskelemeden önce devre dışı bırakır ve durdurur, yeniden açılışta durmuş tutar ve tuttuğu bir sürüme geçişi reddeder; sahibin bağlantıları kaydedilir ve geri konur, başka bir sürümün kendi `.wants` klasöründeki bağlantı hariç. Dört Şu anki sorunlar satırı (`site_php_stopped`, `site_php_socket_unsafe`, `site_php_owner_file`, `site_php_socket_earlier`) ve `site_down` nedeni `own_php_stopped` kimin işlem yapacağını söyler. Böyle bir site için katalog kurucuları ve WordPress araçları aynı sınırların içinde `celiktool-<id>` adımları olarak çalışır; her site için kurucunun e-posta adresi ve veritabanı kullanıcısı standart girişten gider ve döküm yükleyici `--local-infile=0` ile başlar. Güncellemeden önce var olan PHP siteleri taşınmaz. Posta kuralı (`inet celikpanel_egress`): bir sitenin programları, görevleri, uygulamaları ve yeni PHP hizmetleri başka sunucuların 465 ve 587 numaralı portlarına ulaşabilir; 25 numaralı port her adreste reddedilir; bu sunucunun kendi 465 ve 587 numaralı portları CelikPanel'in değiştirilmemiş kendi gönderme hizmeti olmadıkça kapalı kalır. Güncellemeden sonraki ilk açılış var olan korumalı alan yardımcı kopyalarını yeniler, posta tablosunu bir kez yazar (bir `daemon-reload`, bir `nft -f`) ve hiçbir şeyi yeniden başlatmaz. Sürüm sırası 156 → 157; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357.82 KiB ham, 111.05 KiB gzip. Hâlâ açık: güncellemeden önce var olan PHP siteleri PHP'lerini sınırlarının dışında tutar; yeni bir PHP sitesinin PHP'si sunucunun geri döngü hizmetlerine ve dış adreslere hâlâ ulaşır; yarıda kalan bir sürüm değişikliği sayfanın sürümünü çalışandan farklı bırakabilir; alpha.153–alpha.156'nın kalan riskleri sürer. Laboratuvar denetimi: açık. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md). | Aday |
 
 **Açık iş (alpha.95, 17 Ekim 2026): her bileşen için kurulu paket sürümünü okumak.** Bileşen taraması bir sürümü yalnız PHP-FPM ve Node.js için doldurur (çalışma ortamı örneklerinden). Agent'ın birim başına ikili yoklaması bir paket sürümü değildir, birkaç birim için güvenilmezdir ve birimi olmayan araçları kapsamaz; bu yüzden Bileşenler satırları sürümü yalnız bilindiği yerde söyler. Gerçek yanıt yeni bir Agent RPC'si ya da genişletilmiş `dpkg`/`pacman` sorguları ister; henüz hiçbir sürümün parçası değildir ([D-034 değişikliği](docs/DECISIONS.tr.md)). **Güncelleme 2026-10-21: v0.1.0-alpha.97 adayı için kaynakta uygulandı** ([D-036](docs/DECISIONS.tr.md)): bileşen taraması başına paket veritabanının salt-okur bir Agent sorgusu, Bileşenler satırlarında ve her bileşen sayfasında gösterilir; bilinmeyen, bilinmeyen olarak kalır. **Hâlâ açık:** hiçbir kurulu sunucuda ölçülmedi; açık iş ancak sahip Boston ve Frankfurt'ta gerçek sürümleri gördüğünde kapanır. **Güncelleme 2026-10-22: Boston ölçüldü.** Sahibin ekran görüntüsü, Boston'un alpha.97'de olduğunu ve Bileşenler'de gerçek sürümlerin göründüğünü gösterir (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): D-036'nın kurulu bir sunucudaki ilk ölçümü. **Bundan sonra hâlâ açık:** Frankfurt'un alpha.97 durumu bildirilmedi, bu yüzden açık iş kapanmaz; tek bir sunucunun tek bir ekran görüntüsü de her bileşenin, meşgul bir paket yöneticisinin ya da korunan bir okumanın denetimi değildir. **Güncelleme 22 Ekim 2026 (alpha.98):** sahip Frankfurt'un alpha.98'de olduğunu bildirdi, ama Bileşenler'deki sürümlerini bildirmedi; bu yüzden açık iş açık kalır. **Güncelleme 22 Ekim 2026 (alpha.100; alpha.101 adayıyla kaydedildi):** sahibin Frankfurt ekranı Bileşenler'de paket sürümlerini gösterdi; phpMyAdmin'in kısa biçimi "5.2.2-really…" okunuyordu, çünkü Debian'daki bir "really" sürümü gerçekte dağıtılan sürüme kısaltılmıyordu. Bu, v0.1.0-alpha.101 adayı için kaynakta düzeltildi ([D-036 notu](docs/DECISIONS.tr.md)). Açık iş açık kalır: düzeltilmiş kısa biçim henüz hiçbir kurulu sunucuda görülmedi.
 

@@ -1,0 +1,89 @@
+{
+  "version": "v0.1.0-alpha.157",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:5",
+    "says": "A security release: every new PHP site runs its PHP in a service of its"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "Every PHP site created after the update runs its PHP in a service of its own, as the site’s own account, inside the site’s memory, processor and process limits and its protection: it sees no other site’s files and cannot reach another site’s PHP. Every change of such a site reaches that site alone.",
+        "tr": "Güncellemeden sonra oluşturulan her PHP sitesi PHP’sini kendine ait bir hizmette, sitenin kendi hesabıyla, sitenin bellek, işlemci ve süreç sınırları ve koruması içinde çalıştırır: başka hiçbir sitenin dosyalarını görmez ve başka bir sitenin PHP’sine ulaşamaz. Böyle bir sitenin her değişikliği yalnız o siteye ulaşır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:32",
+        "says": "A new PHP site's PHP runs in a service of its own."
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "For such a site the application catalogue’s installers and the WordPress tools run as the site’s account inside the site’s limits; a step that reaches the site’s memory says so and names what to do.",
+        "tr": "Böyle bir site için uygulama kataloğunun kurucuları ve WordPress araçları sitenin hesabıyla, sitenin sınırları içinde çalışır; sitenin belleğine ulaşan bir adım bunu söyler ve ne yapılacağını bildirir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:61",
+        "says": "The installers and WordPress tools run inside the same limits."
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "For every site, an installer’s database user and administrator e-mail address travel on standard input, not on a command line, and the MariaDB client that loads a dump starts with local file loading off.",
+        "tr": "Her site için bir kurucunun veritabanı kullanıcısı ve yönetici e-posta adresi bir komut satırında değil, standart girişten gider; bir dökümü yükleyen MariaDB istemcisi de yerel dosya yükleme kapalı başlar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:73",
+        "says": "No e-mail address or database user on a command line."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A site’s programs, scheduled tasks, Node.js and Python applications, and a new PHP site’s PHP can send mail through an outside mail provider on ports 465 and 587. Port 25 stays closed to them everywhere, and this server’s own 465 and 587 stay closed unless they are CelikPanel’s own unchanged mail sending service.",
+        "tr": "Bir sitenin programları, zamanlanmış görevleri, Node.js ve Python uygulamaları ve yeni bir PHP sitesinin PHP’si, dışarıdaki bir posta hizmeti üzerinden 465 ve 587 numaralı portlarla posta gönderebilir. 25 numaralı port onlara her yerde kapalı kalır; bu sunucunun kendi 465 ve 587 numaralı portları da CelikPanel’in değiştirilmemiş kendi posta gönderme hizmeti olmadıkça kapalı kalır."
+      },
+      "case": "CP-2026-52",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:85",
+        "says": "Mail through an outside provider.** A site's programs, scheduled tasks,"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "PHP sites that exist before the update are not moved: their PHP stays in the PHP version’s shared service, outside the site’s limits, with their installers and WordPress tools as before.",
+        "tr": "Güncellemeden önce var olan PHP siteleri taşınmaz: PHP’leri, kurucuları ve WordPress araçlarıyla birlikte eskisi gibi PHP sürümünün ortak hizmetinde, sitenin sınırlarının dışında kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:378",
+        "says": "PHP sites that exist before the update are not moved** into a service"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "PHP’s own mail() and port 25 do not send from a new PHP site; such a site sends by SMTP with a login.",
+        "tr": "PHP’nin kendi mail() işlevi ve 25 numaralı port yeni bir PHP sitesinden göndermez; böyle bir site oturum açarak SMTP ile gönderir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:411",
+        "says": "do not send from a new PHP site (see"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A link the server’s owner adds to a new site’s PHP service in another PHP version’s own folder is removed by Apply, a version change and the security emergency’s lock; links made anywhere else are kept.",
+        "tr": "Sunucunun sahibinin yeni bir sitenin PHP hizmetine başka bir PHP sürümünün kendi klasöründe eklediği bir bağlantıyı Uygula, bir sürüm değişikliği ve güvenlik acil durumunun kilidi kaldırır; başka her yerde yapılan bağlantılar korunur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:396",
+        "says": "A link you add in another PHP version's own folder"
+      }
+    }
+  ]
+}

@@ -48,6 +48,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.157</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">Every PHP site created after the update runs its PHP in a service of its own, as the site’s own account, inside the site’s memory, processor and process limits and its protection: it sees no other site’s files and cannot reach another site’s PHP. Every change of such a site reaches that site alone.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">For such a site the application catalogue’s installers and the WordPress tools run as the site’s account inside the site’s limits; a step that reaches the site’s memory says so and names what to do.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">For every site, an installer’s database user and administrator e-mail address travel on standard input, not on a command line, and the MariaDB client that loads a dump starts with local file loading off.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A site’s programs, scheduled tasks, Node.js and Python applications, and a new PHP site’s PHP can send mail through an outside mail provider on ports 465 and 587. Port 25 stays closed to them everywhere, and this server’s own 465 and 587 stay closed unless they are CelikPanel’s own unchanged mail sending service.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-52">CP-2026-52</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">PHP sites that exist before the update are not moved: their PHP stays in the PHP version’s shared service, outside the site’s limits, with their installers and WordPress tools as before.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">PHP’s own mail() and port 25 do not send from a new PHP site; such a site sends by SMTP with a login.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A link the server’s owner adds to a new site’s PHP service in another PHP version’s own folder is removed by Apply, a version change and the security emergency’s lock; links made anywhere else are kept.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.157.md">Full release notes of v0.1.0-alpha.157</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.156" aria-labelledby="h-v0.1.0-alpha.156">
 <header><span class="num">2026-12-03</span><h2 id="h-v0.1.0-alpha.156">v0.1.0-alpha.156</h2></header>
 <div>

@@ -48,6 +48,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.157</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Güncellemeden sonra oluşturulan her PHP sitesi PHP’sini kendine ait bir hizmette, sitenin kendi hesabıyla, sitenin bellek, işlemci ve süreç sınırları ve koruması içinde çalıştırır: başka hiçbir sitenin dosyalarını görmez ve başka bir sitenin PHP’sine ulaşamaz. Böyle bir sitenin her değişikliği yalnız o siteye ulaşır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Böyle bir site için uygulama kataloğunun kurucuları ve WordPress araçları sitenin hesabıyla, sitenin sınırları içinde çalışır; sitenin belleğine ulaşan bir adım bunu söyler ve ne yapılacağını bildirir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Her site için bir kurucunun veritabanı kullanıcısı ve yönetici e-posta adresi bir komut satırında değil, standart girişten gider; bir dökümü yükleyen MariaDB istemcisi de yerel dosya yükleme kapalı başlar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir sitenin programları, zamanlanmış görevleri, Node.js ve Python uygulamaları ve yeni bir PHP sitesinin PHP’si, dışarıdaki bir posta hizmeti üzerinden 465 ve 587 numaralı portlarla posta gönderebilir. 25 numaralı port onlara her yerde kapalı kalır; bu sunucunun kendi 465 ve 587 numaralı portları da CelikPanel’in değiştirilmemiş kendi posta gönderme hizmeti olmadıkça kapalı kalır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-52">CP-2026-52</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Güncellemeden önce var olan PHP siteleri taşınmaz: PHP’leri, kurucuları ve WordPress araçlarıyla birlikte eskisi gibi PHP sürümünün ortak hizmetinde, sitenin sınırlarının dışında kalır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">PHP’nin kendi mail() işlevi ve 25 numaralı port yeni bir PHP sitesinden göndermez; böyle bir site oturum açarak SMTP ile gönderir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Sunucunun sahibinin yeni bir sitenin PHP hizmetine başka bir PHP sürümünün kendi klasöründe eklediği bir bağlantıyı Uygula, bir sürüm değişikliği ve güvenlik acil durumunun kilidi kaldırır; başka her yerde yapılan bağlantılar korunur.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.157</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.156" aria-labelledby="h-v0.1.0-alpha.156">
 <header><span class="num">2026-12-03</span><h2 id="h-v0.1.0-alpha.156">v0.1.0-alpha.156</h2></header>
 <div>

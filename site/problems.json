@@ -1055,6 +1055,26 @@
           "says": "The Databases box no longer names a figure."
         }
       ]
+    },
+    {
+      "id": "CP-2026-52",
+      "opened": "2026-11-04",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.157",
+      "summary": {
+        "en": "A site’s programs, scheduled tasks and applications could not send mail through an outside mail provider: ports 465 and 587 were closed to them at every address, not only on this server.",
+        "tr": "Bir sitenin programları, zamanlanmış görevleri ve uygulamaları dışarıdaki bir posta hizmeti üzerinden posta gönderemiyordu: 465 ve 587 numaralı portlar onlara yalnız bu sunucuda değil, her adreste kapalıydı."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.119.md:89",
+          "says": "Only mail ports 25, 465 and 587 are blocked"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:85",
+          "says": "Mail through an outside provider.** A site's programs, scheduled tasks,"
+        }
+      ]
     }
   ]
 }
