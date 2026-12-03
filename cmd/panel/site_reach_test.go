@@ -74,6 +74,7 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachNotInstalled}, nil}, // the step has not run yet: nothing to act on
 		{transport.ReachState{State: transport.ReachNotInstalled, LoadError: "reach.nft:3: Error: x"}, []string{"reach_not_installed"}},
 		{transport.ReachState{State: transport.ReachMissing}, []string{"reach_missing"}},
+		{transport.ReachState{State: transport.ReachMissing, GuardOff: "disabled"}, []string{"reach_missing"}},
 		{transport.ReachState{State: transport.ReachNotLoadable, LoadError: "Error: x", FilePath: "/usr/lib/celikpanel-sandbox/reach.nft"}, []string{"reach_not_loadable"}},
 		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffDisabled}, []string{"reach_turned_off"}},
 		{transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffUnitRemoved}, []string{"reach_turned_off"}},
@@ -141,6 +142,11 @@ func TestReachProblems(t *testing.T) {
 				// N-M6: a masked line names what is masked.
 				if problem.Subject != strings.Join(state.Masked, " ") {
 					t.Fatalf("%+v", problem)
+				}
+			case "reach_missing":
+				// N-M8: no reload promised while the guard's timer is off.
+				if (problem.Name == "guard_off") != (state.GuardOff != "") {
+					t.Fatalf("%+v: %+v", state, problem)
 				}
 			case "reach_syncookies_always":
 				// Nothing to press: it leaves after the setting is 1.

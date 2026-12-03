@@ -339,6 +339,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // R4a fix round: the owner removed the unit's file; a refused program start by its reason.
     // The two "off" kinds (REACH_OFF) spelled out: this function stands on its own (tests evaluate it).
     if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
+    // Third fix round (N-M8): the guard's timer is not on, so no reload is promised.
+    if (problem.kind === 'reach_missing' && problem.name === 'guard_off') return 'pnow.reach_missing.body_noguard' as TranslationKey;
     // Third fix round (N-M6): a masked unit or timer (subject names them).
     if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'masked') return `pnow.${problem.kind}.body_masked` as TranslationKey;
     if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;

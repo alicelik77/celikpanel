@@ -102,6 +102,15 @@ test('the way on loads the table (review L-S4): never enable --now on the reach 
   }
 });
 
+test('a table that is gone promises the guard’s reload only while its timer is on (third fix round, N-M8)', () => {
+  assert.ok(en['pnow.reach_missing.body'].includes('within a minute'));
+  const key = 'pnow.reach_missing.body_noguard';
+  assert.ok(!en[key].includes('within a minute') && !tr[key].includes('bir dakika içinde'), key);
+  assert.ok(en[key].includes('is not turned on on this server') && tr[key].includes('bu sunucuda açık değil'), key);
+  assert.match(read('../src/components/ProblemsNow.tsx'), /problem\.kind === 'reach_missing' && problem\.name === 'guard_off'\) return 'pnow\.reach_missing\.body_noguard'/);
+  assert.match(read('../../cmd/panel/site_reach.go'), /if state\.GuardOff != "" \{\s*guard = "guard_off"/);
+});
+
 test('a masked unit or timer has its own words: the command that unmasks, the press does nothing (third fix round, N-M6)', () => {
   for (const kind of ['reach_turned_off', 'reach_off_loaded']) {
     const key = `pnow.${kind}.body_masked`;

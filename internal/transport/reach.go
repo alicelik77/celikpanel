@@ -179,6 +179,10 @@ type ReachState struct {
 	// units masked on this server (the boot unit, the guard's timer); Turn
 	// on again changes nothing until they are unmasked.
 	Masked []string `json:"masked,omitempty"`
+	// GuardOff (third fix round, N-M8): with ReachMissing, the guard's timer
+	// is not enabled on this server (systemctl is-enabled's word, such as
+	// "disabled" or "masked"), so nothing loads the table again by itself.
+	GuardOff string `json:"guard_off,omitempty"`
 	// KeptSetsMissing (review A-S1): the owner's version of CelikPanel's file
 	// lacks the sets CelikPanel keeps current; nft's first line.
 	KeptSetsMissing string `json:"kept_sets_missing,omitempty"`

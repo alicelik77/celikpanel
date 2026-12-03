@@ -634,7 +634,13 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 			add("reach_not_run", "administrator", "", "", retry)
 		}
 	case transport.ReachMissing:
-		add("reach_missing", "server_owner", "", "", retry)
+		// Third fix round (N-M8): the guard's reload is promised only while
+		// its timer is enabled (Name "guard_off" when it is not).
+		guard := ""
+		if state.GuardOff != "" {
+			guard = "guard_off"
+		}
+		add("reach_missing", "server_owner", "", guard, retry)
 	case transport.ReachNotLoadable:
 		add("reach_not_loadable", "server_owner", state.LoadError, state.FilePath, retry)
 	case transport.ReachTurnedOff:

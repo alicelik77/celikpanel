@@ -1032,6 +1032,20 @@ func reachOffReason(model reachModel) string {
 	return off
 }
 
+// reachGuardTimerOff is systemd's word for the guard's timer when it is not
+// enabled on this server ("disabled", "masked", "not-found"...), "" when it
+// is (third fix round, N-M8). Any other answer (systemd could not say) is ""
+// too: the line then keeps its usual words.
+func reachGuardTimerOff() string {
+	out, _ := appUnitSystemctl(systemctlArgs("is-enabled", sitesandbox.ReachGuardTimer)...)
+	switch word := strings.TrimSpace(string(out)); word {
+	case "disabled", "masked", "masked-runtime", "not-found", "linked", "linked-runtime", "indirect":
+		return word
+	default:
+		return ""
+	}
+}
+
 // reachMaskedUnits names the reach table's units systemd says are masked on
 // this server (third fix round, N-M6): the boot unit and the guard's timer.
 func reachMaskedUnits() []string {
@@ -1933,6 +1947,11 @@ func readReachState() transport.ReachState {
 		state.State = transport.ReachMissing
 		if out, err := reachNFT("", "--check", "-f", path); err != nil {
 			state.State, state.LoadError = transport.ReachNotLoadable, sitesandbox.NFTFirstLine(string(out))
+		}
+		// Third fix round (N-M8): the line promises the guard's reload only
+		// while its timer is enabled.
+		if state.State == transport.ReachMissing {
+			state.GuardOff = reachGuardTimerOff()
 		}
 		return state
 	}

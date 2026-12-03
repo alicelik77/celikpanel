@@ -1111,6 +1111,27 @@ func TestReachTurnedOffByOwner(t *testing.T) {
 	}
 }
 
+// TestReachMissingSaysWhetherTheGuardRuns (third fix round, N-M8): a table
+// that is gone says the guard's timer is off when it is, so the line does
+// not promise a reload nothing will do.
+func TestReachMissingSaysWhetherTheGuardRuns(t *testing.T) {
+	h := newReachHost(t)
+	syncReach(reachRecords())
+	h.loaded = false
+	for _, c := range []struct{ timer, want string }{{"", ""}, {"disabled", "disabled"}, {"masked", "masked"}, {"not-found", "not-found"}} {
+		h.timer = c.timer
+		read := readReachState()
+		if read.State != transport.ReachMissing || read.GuardOff != c.want {
+			t.Fatalf("timer %q: %+v", c.timer, read)
+		}
+	}
+	// In place: nothing said about the guard.
+	h.timer, h.loaded = "disabled", true
+	if read := readReachState(); read.State != transport.ReachInPlace || read.GuardOff != "" {
+		t.Fatalf("in place: %+v", read)
+	}
+}
+
 // TestReachDeletedFileIsNotOff (third fix round, N-M5): CelikPanel's file
 // deleted is not the owner's "off": the read asks the Panel for the sync
 // (RenderStale), which writes it again and loads it.
