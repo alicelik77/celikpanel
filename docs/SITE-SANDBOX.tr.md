@@ -2100,6 +2100,10 @@ ulaştığını kanıtlar).
   birini yine elle başlatabilir. Kilit sürerken sürümün yanındaki Uygula acil durumun kendi
   sözleriyle reddedilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
   etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
+  Önce sürümün ortak hizmetini başlatır, site hizmetlerini ancak ondan sonra yeniden
+  etkinleştirir ve çalışmış olanları başlatır: ortak hizmetin başlatılması o anda etkin olan her
+  site hizmetini başlatır; bu sırayla kilitten önce etkin olup çalışmayan bir hizmet (elle
+  durdurulmuş ya da başarısız olmuş) yeniden etkinleştirilir ve durmuş kalır.
   Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır;
   müşterinin kilit altında olmayan başka bir sürümü kendisinin seçmesi de öyle: Uygula'ya bir kez
   basmak, kilitten önce etkin olup çalışan hizmeti o sürümde etkinleştirir ve başlatır (acil
@@ -2140,12 +2144,16 @@ ulaştığını kanıtlar).
   (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`, `0600`,
   bütün olarak ve bölünmeden yazılır, önceki bir kayıtla birleştirilir ve hiçbir şey bulamayan
   bir tarama onu asla boşaltmaz). Her etkinleştirmeden sonra (geri açış, Uygula, taşıma) kayıtlı
-  her eksik bağlantı, yalnız hâlâ gerçek bir klasör olan klasörde, yeniden kurulur; sonra kayıt
-  silinir ve systemd bir kez yeniden yüklenir. Geri kurulamayan bir bağlantı yanıtta ve Ajan'ın
-  günlüğünde tek satırda, sunucu sahibinin çalıştıracağı komutla (`sudo systemctl
+  her eksik bağlantı yeniden kurulur ve systemd bir kez yeniden yüklenir. `systemctl disable`
+  boşalttığı klasörü kaldırır; bu yüzden kayıtlı ama artık olmayan bir klasör, `add-wants`'ın
+  yaptığı gibi bağlantıyla birlikte yeniden kurulur (`0755`, doğrudan `/etc/systemd/system`
+  içinde); o adda gerçek klasör olmayan bir yol (bağlantı, dosya) ya da bağlantının adında başka
+  bir şey asla kullanılmaz, yerine bir şey konmaz. Geri kurulamayan bir bağlantı yanıtta ve
+  Ajan'ın günlüğünde tek satırda, sunucu sahibinin çalıştıracağı komutla (`sudo systemctl
   add-wants|add-requires '<hedef>' celikphp-<kimlik>.service`; kabuk bir kaçış dizisini korusun
-  diye hedef tırnak içindedir) adlandırılır. Bilerek devre dışı
-  bırakılmış bir hizmet kaydını korur; siteyi silmek onu kaldırır.
+  diye hedef tırnak içindedir) adlandırılır; kaydı korunur ve bir sonraki etkinleştirme yeniden
+  dener. Kayıt, adını verdiği her bağlantı geri gelince silinir. Bilerek devre dışı bırakılmış
+  bir hizmet kaydını korur; siteyi silmek onu kaldırır.
 - *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
   ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
   başka bir şeye çevrilen sitenin* hizmeti silmedeki gibi kaldırılır; bu kaldırma başarısız olursa

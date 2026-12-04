@@ -2289,7 +2289,11 @@ keeps its ACL and nginx still reaches the site's PHP).
   not masked: the owner can still start one by hand. Apply beside the version is refused while
   the lock holds, with the emergency's own words. The unlock enables and starts again exactly
   those that were enabled and running before the lock; one the owner had stopped or disabled
-  before stays so. The emergency's move of a site to another version runs its service as it ran
+  before stays so. It starts the version's shared service first and only then enables the
+  sites' services again and starts those that ran: a start of the shared service starts every
+  site's service that is enabled at that moment, so in this order one that was enabled but not
+  running before the lock (stopped by hand, or failed) is enabled again and stays stopped. The
+  emergency's move of a site to another version runs its service as it ran
   before the lock, and so does the customer's own choice of another version that no lock holds:
   one press of Apply enables and starts the service on that version where it was enabled and
   running before the lock (the same request as the emergency's move); one stopped before the
@@ -2326,12 +2330,15 @@ keeps its ACL and nginx still reaches the site's PHP).
   (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`, `0600`, written
   whole and atomically, merged with an earlier record and never emptied by a scan that finds
   none). After each enable (the unlock, Apply, a move) each recorded link that is absent is made
-  again, only in a folder that is still a real folder, then the record is removed and systemd
-  reloads once. A link that cannot be put back is named in the answer and in one line of the
-  Agent's journal with the command the server owner runs (`sudo systemctl
-  add-wants|add-requires '<target>' celikphp-<id>.service`; the target is quoted so the shell
-  keeps an escape). A service disabled on purpose keeps
-  its record; deleting the site removes it.
+  again, and systemd reloads once. `systemctl disable` removes a folder it emptied, so a
+  recorded folder that is gone is made again with the link, as `add-wants` makes it (`0755`,
+  directly in `/etc/systemd/system`); a path at that name that is not a real folder (a link, a
+  file), or something else at the link's name, is never used or replaced. A link that cannot be
+  put back is named in the answer and in one line of the Agent's journal with the command the
+  server owner runs (`sudo systemctl add-wants|add-requires '<target>' celikphp-<id>.service`;
+  the target is quoted so the shell keeps an escape); its record is kept and the next enable
+  tries again. The record is removed once every link it names is back. A service disabled on
+  purpose keeps its record; deleting the site removes it.
 - *A type changed to PHP* gets the service through the same writer as a version choice, and
   the record its socket only once it answers; if the vhost is then refused, what was written is
   removed. *A type changed away from PHP* removes the service as the deletion does; if that

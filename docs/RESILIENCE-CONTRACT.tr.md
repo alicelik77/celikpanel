@@ -9167,7 +9167,11 @@ bağlantıyı tutar.
   onları da başlatmasını sağlar. Güvenlik acil durumu onları tek adımda
   başlamaktan alıkoyar ve durdurur (`disable --now`; maskelemez); geri açış tam olarak
   önceden etkin olup çalışanları yeniden etkinleştirir ve başlatır; önceki
-  durum kaydı `Disabled` alanını kazanır. Silme ve türün PHP'den başka bir
+  durum kaydı `Disabled` alanını kazanır. Geri açış önce ortak hizmeti
+  başlatır, site hizmetlerini ancak sonra etkinleştirir ve çalışmış olanları
+  başlatır (4 Aralık 2026'dan beri): onun başlatılması o anda etkin olan her
+  site hizmetini başlatır; böylece kilitten önce etkin olup çalışmayan bir
+  hizmet durmuş kalır. Silme ve türün PHP'den başka bir
   şeye çevrilmesi hizmeti kaldırır (sahibin değiştirdiği dosyalar kenara
   alınır); başarısız bir kaldırma silmeyi durdurur (eksik olarak bildirilir)
   ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Yok olmuş bir
@@ -9367,7 +9371,12 @@ bağlantıyı tutar.
   adı bir birim adı olarak okunmayan ama böyle bir bağlantı tutan klasör
   kaydedilmez, cevapta ve günlükte adlandırılır); her etkinleştirmeden
   sonra (geri açış, Uygula, bir geçiş ya da taşıma) kayıtlı her eksik
-  bağlantı yeniden kurulur ve kayıt silinir. Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
+  bağlantı yeniden kurulur; `systemctl disable` boşalttığı klasörü
+  kaldırdıysa klasörüyle birlikte (doğrudan `/etc/systemd/system` içinde
+  tek bir `0755` klasör; orada gerçek klasör olmayan bir yol asla
+  kullanılmaz); kayıt her bağlantı geri gelince silinir; geri kurulamayan
+  bağlantı komutuyla adlandırılır ve kaydı bir sonraki etkinleştirme için
+  korunur (4 Aralık 2026'dan beri). Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
   Silme önce siteyi araç adımlarına kapatır (çalışan adım öldürülür ve
   temizlenir); bir işlemin çalıştırıcısı bir kez seçilir ve hizmet dosyaları
   gitmiş bir adım reddedilir. Bir araç adımı yalnız systemd'nin kendi başlatma
@@ -9415,7 +9424,9 @@ bağlantıyı tutar.
   yazılır). Yazan: Ajan, yukarıda sayılan her devre dışı bırakmadan önce,
   önceki bir kayıtla birleştirerek (hiç bağlantı bulamayan bir tarama onu
   asla boşaltmaz). Okuyan: Ajan, yukarıda sayılan her etkinleştirmeden
-  sonra; sonra onu siler; sitenin silinmesi de onu siler. Okunamayan kayıt
+  sonra; adını verdiği her bağlantı geri gelince onu siler (geri kurulamayan
+  bir bağlantı onu korur, bir sonraki etkinleştirme yeniden dener); sitenin
+  silinmesi de onu siler. Okunamayan kayıt
   korunur ve cevapta ve günlükte adlandırılır, asla "yok" sayılmaz. Daha
   önceki bir derleme (alpha.156 ve öncesi) onu ne okur, ne yazar, ne siler.
 - **Kurtarma.** alpha.156'ya dönüşte önce kalanlar: alpha.156 bu hizmetleri

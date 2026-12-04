@@ -9978,7 +9978,10 @@ until the backup reports ready.
   The security emergency keeps them from starting and stops them in one step
   (`disable --now`; not masked) and the unlock enables and starts exactly
   those that were enabled and running before; the before-image gains
-  `Disabled`.
+  `Disabled`. The unlock starts the shared service first and only then
+  enables the sites' services and starts those that ran (since 4 December
+  2026): its start starts every site's service enabled at that moment, so
+  one enabled but not running before the lock stays stopped.
   Deletion and a type changed away from PHP remove the service (owner-changed
   files moved aside); a removal that fails stops the deletion (reported
   incomplete) or undoes the type change and starts the service again. A gone
@@ -10174,7 +10177,12 @@ until the backup reports ready.
   escapes counts; a folder whose name is not read as a unit's but which
   holds such a link is named in the answer and the journal, never
   recorded); after each enable (the unlock, Apply, a switch or move) each
-  recorded link that is absent is made again and the record is removed. Server
+  recorded link that is absent is made again, with its folder where
+  `systemctl disable` removed the folder it emptied (one `0755` folder made
+  directly in `/etc/systemd/system`; a path there that is not a real folder
+  is never used), and the record is removed once every link is back; one
+  that cannot be put back is named with its command and its record is kept
+  for the next enable (since 4 December 2026). Server
   events reload eight services at once. A deletion closes the site for tool
   steps first (the running one killed and cleared); an operation's runner is
   decided once and a step whose service's files are gone is refused. A tool
@@ -10221,7 +10229,9 @@ until the backup reports ready.
   …]}`, written whole by an atomic rename). Writer: the Agent, before each
   disable named above, merged with an earlier record (a scan that finds no
   link never empties it). Reader: the Agent, after each enable named above,
-  which then removes it; a site's deletion removes it. A record that cannot
+  which then removes it once every link it names is back (a link that cannot
+  be put back keeps it, and the next enable tries again); a site's deletion
+  removes it. A record that cannot
   be read is kept and named in the answer and the journal, never taken as
   "none". An earlier build (alpha.156 and before) neither reads, writes nor
   removes it.
