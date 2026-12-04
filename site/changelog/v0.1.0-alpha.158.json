@@ -1,0 +1,67 @@
+{
+  "version": "v0.1.0-alpha.158",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:5",
+    "says": "A security release: a site's account and a PostgreSQL user can no longer"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "A new site whose system account would have the name of a PostgreSQL user of the server — another customer’s database user or CelikPanel’s own PostgreSQL account — is refused before anything is made: PostgreSQL lets a system account sign in as the database user of the same name without a password. A customer reads the ordinary answer for a name that is taken; the administrator reads why.",
+        "tr": "Sistem hesabı sunucudaki bir PostgreSQL kullanıcısının — başka bir müşterinin veritabanı kullanıcısının ya da CelikPanel’in kendi PostgreSQL hesabının — adını taşıyacak yeni bir site, hiçbir şey oluşturulmadan reddedilir: PostgreSQL bir sistem hesabının aynı adlı veritabanı kullanıcısı olarak parolasız girmesine izin verir. Bir müşteri kullanılan bir ad için olağan yanıtı okur; yönetici nedenini okur."
+      },
+      "case": "CP-2026-53",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:40",
+        "says": "A new site whose account is the name of a PostgreSQL user is refused."
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "The name of CelikPanel’s own PostgreSQL account is kept from every site, PostgreSQL installed or not.",
+        "tr": "CelikPanel’in kendi PostgreSQL hesabının adı, PostgreSQL kurulu olsun olmasın, hiçbir siteye verilmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:66",
+        "says": "The name `celikpanel_admin` is kept for CelikPanel's own PostgreSQL"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "A new PostgreSQL user named like a site’s account or another system account of the server is refused, and so is a database move that would make such a user on another cluster.",
+        "tr": "Bir sitenin hesabıyla ya da sunucunun başka bir sistem hesabıyla aynı adı taşıyan yeni bir PostgreSQL kullanıcısı reddedilir; başka bir kümede böyle bir kullanıcı oluşturacak bir veritabanı taşıma işlemi de reddedilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:82",
+        "says": "A new PostgreSQL user named like a system account is refused"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "Problems now shows the administrator every site that already runs as such a PostgreSQL user, says who acts and how, and raises an alert where another customer’s user or CelikPanel’s own account is concerned.",
+        "tr": "Şu anki sorunlar, zaten böyle bir PostgreSQL kullanıcısı olarak çalışan her siteyi yöneticiye gösterir, kimin ne yapacağını söyler ve başka bir müşterinin kullanıcısı ya da CelikPanel’in kendi hesabı söz konusuysa bir uyarı açar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:100",
+        "says": "Problems now lists the pairs that already exist"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A site and a database user that already share a name are not renamed or removed by the update; the server’s administrator moves one of them, as Problems now describes.",
+        "tr": "Zaten aynı adı taşıyan bir site ile bir veritabanı kullanıcısı güncellemeyle yeniden adlandırılmaz ya da kaldırılmaz; sunucunun yöneticisi, Şu anki sorunlar’ın anlattığı gibi birini taşır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:127",
+        "says": "A pair that exists before the update is not renamed, removed or"
+      }
+    }
+  ]
+}
