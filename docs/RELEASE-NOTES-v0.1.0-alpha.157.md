@@ -361,7 +361,7 @@ panels, from the panel's own update screen.**
   - **alpha.156 shows such a site and refuses every change of its PHP and
     its deletion,** with the commands that remove the service. Its PHP
     settings page shows no pool, its pool page answers with a server error,
-    its PHP limits page shows the read error, a plan's preview of a lowered
+    a plan's preview of a lowered
     limit does not name it and an application's upload size reads zero;
     nothing of the site is changed. Installing this release again brings
     these screens back. No hand action is needed.
@@ -498,6 +498,16 @@ panels, from the panel's own update screen.**
   database was not filled (seen in the lab with PrestaShop, whose shop
   then answered with an error). The way on: on the site's Applications
   tab, remove the application with its database, then install it again.
+- **A panel database restored from a backup older than sites that are
+  still on the server.** A new site can then get the number of such a
+  site. When that site is a PHP site with a service of its own, the new
+  site's creation is refused and that service, its settings and its unit
+  are left untouched. The clean-up of the refused creation still removes
+  what the server keeps under that number for the older site, its limits
+  file and the timers of its scheduled tasks, and stops an application
+  step of it that is running; the words "no other site was touched" are
+  not true then. Until the panel's database knows every site that is on
+  the server, do not create new sites.
 - **The database tools,** as in the alpha.156 notes: until the panel's step
   has run after a start, the tools' local web server answers every account
   on the server; while nginx is stopped another account can take the
@@ -686,6 +696,17 @@ measured.
   the same main processes, start times and files), nothing was written
   for the sites, and nginx was reloaded gracefully once, its main process
   kept.
+- **A third, short run** on the same day, between about 09:35 and 10:10
+  UTC, updated both servers to the final build of this release: the panel
+  was back 67 to 83 seconds after the press, nobody was signed out and no
+  site's own PHP service was restarted. With a unit of another account
+  put, in the lab, at the number a new site would get, the new site's
+  creation was refused and that unit was still there byte for byte, on
+  both servers; when that unit's service was running it kept running with
+  the same main process and its site answered. A site's deletion, and a
+  change of its type away from PHP and back, still removed its own service
+  and made it again, and a new PHP site made right afterwards worked on
+  both servers.
 - **Not checked in the lab:** a dump with a `LOAD DATA LOCAL INFILE`
   line; the catalogue's time-out; Nextcloud (the servers lacked the disk
   room or the PHP extensions it needs); deleting a new PHP site on

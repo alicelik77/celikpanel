@@ -2363,8 +2363,8 @@ keeps its ACL and nginx still reaches the site's PHP).
   another account and does not bind this site's home is another site's (for example a panel database
   restored beside the units of sites made after its backup): a deletion, a creation's undo and
   a type changed away from PHP leave it untouched with its service (no `systemctl` call, its
-  configuration, drop-ins and socket folder as they are), the Agent's log names it, and they
-  go on with what is the site's (D-022: a hosted workload is never stopped; D-025: an undo
+  configuration, drop-ins and socket folder as they are), the Agent's log names it. What a
+  deletion keeps by the site's number alone (the site's limits file, its scheduled tasks, a running application step) is still removed then (D-022: a hosted workload is never stopped; D-025: an undo
   takes back only what its operation made).
 - *Version removal* counts these sites as users of their version and is refused while they are
   there.

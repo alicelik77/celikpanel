@@ -248,7 +248,8 @@ type RemoveSitePHPServiceRequest struct {
 	SiteID              int
 	// Username and Home are the site's account and immutable home (alpha.157
 	// thirteenth fix round, additive): a unit file at the site's number that
-	// runs as another account and binds another home is another site's and
+	// runs as another account and does not bind this site's home is another
+	// site's and
 	// is left as it is; with a unit file there, an empty one is refused and
 	// nothing is changed.
 	Username string

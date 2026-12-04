@@ -381,7 +381,7 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   - **alpha.156 böyle bir siteyi gösterir ve PHP'sinin her değişikliğini ve
     silinmesini reddeder,** hizmeti kaldıran komutlarla birlikte. PHP
     ayarları sayfası hiçbir havuz göstermez, havuz sayfası bir sunucu
-    hatasıyla yanıt verir, PHP sınırları sayfası okuma hatasını gösterir,
+    hatasıyla yanıt verir,
     bir paketin düşürülen bir sınır önizlemesi onu adıyla söylemez ve bir
     uygulamanın yükleme boyutu sıfır okunur; sitenin hiçbir şeyi
     değiştirilmez. Bu sürümü yeniden kurmak bu ekranları geri getirir. Elle
@@ -526,6 +526,16 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   görüldü; mağaza sonra hatayla yanıt verdi). Yol: sitenin Uygulamalar
   sekmesinde uygulamayı veritabanıyla birlikte kaldırın, sonra yeniden
   kurun.
+- **Sunucuda hâlâ duran sitelerden daha eski bir yedekten geri yüklenen
+  panel veritabanı.** Yeni bir site o zaman böyle bir sitenin numarasını
+  alabilir. O site kendi hizmeti olan bir PHP sitesiyse yeni sitenin
+  oluşturulması reddedilir ve o hizmete, ayarlarına ve unit dosyasına
+  dokunulmaz. Reddedilen oluşturmanın temizliği yine de sunucunun o
+  numara altında eski site için tuttuklarını, sınır dosyasını ve
+  zamanlanmış görevlerinin zamanlayıcılarını kaldırır ve onun çalışmakta
+  olan bir uygulama adımını durdurur; "başka hiçbir siteye dokunulmadı"
+  sözü o durumda doğru değildir. Panelin veritabanı sunucudaki her siteyi
+  bilene kadar yeni site oluşturmayın.
 - **Veritabanı araçları,** alpha.156 notlarındaki gibi: panelin adımı bir
   açılıştan sonra çalışana kadar araçların yerel web sunucusu sunucudaki
   her hesabı yanıtlar; nginx durmuşken başka bir hesap araçların yerel
@@ -719,6 +729,17 @@ güncelleme panelin kendi güncelleme sayfasından yapıldı. Aşağıdaki sayı
   sunucusunda 3: aynı ana süreçler, başlama zamanları ve dosyalar),
   siteler için hiçbir şey yazılmadı ve nginx ana süreci korunarak bir kez
   kesintisiz yeniden yüklendi.
+- **Üçüncü, kısa bir deneme** aynı gün, yaklaşık 09:35 ile 10:10 UTC
+  arasında, iki sunucuyu bu sürümün son derlemesine güncelledi: panel
+  düğmeye basıldıktan 67 ile 83 saniye sonra geri geldi, kimsenin oturumu
+  kapanmadı ve hiçbir siteye ait PHP hizmeti yeniden başlatılmadı. Yeni bir
+  sitenin alacağı numaraya, laboratuvarda, başka bir hesaba ait bir unit
+  konduğunda yeni sitenin oluşturulması reddedildi ve o unit iki sunucuda
+  da baytı baytına yerinde kaldı; o unit'in hizmeti çalışıyorken aynı ana
+  süreçle çalışmayı sürdürdü ve sitesi yanıt verdi. Bir sitenin silinmesi
+  ve türünün PHP'den başka bir türe çevrilip geri çevrilmesi sitenin kendi
+  hizmetini yine kaldırdı ve yeniden kurdu; hemen ardından oluşturulan
+  yeni bir PHP sitesi iki sunucuda da çalıştı.
 - **Laboratuvarda denenmeyenler:** `LOAD DATA LOCAL INFILE` satırı olan
   bir döküm; kataloğun zaman aşımı; Nextcloud (sunucularda onun gerektirdiği
   disk alanı ya da PHP uzantıları yoktu); elle geri getirilmiş alpha.156'da
