@@ -925,10 +925,12 @@ func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 // fpm can keep adding entries. The removal is sandboxbind's
 // (RemovePHPSocketFolder): by descriptors, never following a link, fpm taken
 // by root and closed first, and bounded (1024 entries and 4 levels of folders
-// in all, each folder read once). A folder left past the bound or refilled
-// meanwhile is root's and closed to the account; one that is not root's alone
-// is left untouched. Either is named in one log line and fails nothing: a
-// deletion or an undo is never failed or held by what the account put there.
+// in all, each folder read once). A folder left past the bound or changed
+// meanwhile (tenth fix round: below fpm any failure is a change the account
+// made, never an error) is root's and closed to the account; one that is not
+// root's alone is left untouched. Either is named in one log line and fails
+// nothing: a deletion or an undo is never failed or held by what the account
+// put there or does.
 // Absent is fine.
 func removePerSitePHPSocketFolder(siteID int) error {
 	left, err := perSitePHPRemoveSocketFolder(perSitePHPRuntimeRoot, siteID)

@@ -642,10 +642,16 @@ const phpSocketRemoveEntries = 1024
 var (
 	// errPastRemoveBound is the measure pass past the budget or the depth.
 	errPastRemoveBound = errors.New("past the bound")
-	// errRemoveRefilled is the remove pass finding more than it measured: an
-	// entry that appeared meanwhile, a folder not empty when it is removed.
-	errRemoveRefilled = errors.New("refilled")
+	// errRemoveChanged is fpm changed while it was being removed: the remove
+	// pass finding more than it measured (an entry that appeared meanwhile, a
+	// folder not empty when it is removed), and in either pass any failure
+	// below fpm (phpSocketRemoval.failed).
+	errRemoveChanged = errors.New("changed while it was being removed")
 )
+
+// phpSocketFolderChanged is why a folder that changed while it was being
+// removed is left.
+const phpSocketFolderChanged = "it changed while it was being removed (a program of the site's account is still writing there)"
 
 // readFolderNamesAtMost lists at most atMost names of a folder by its
 // descriptor, from its beginning (a duplicate: the caller's stays open). The
@@ -669,6 +675,16 @@ var readFolderNamesAtMost = func(fd, atMost int) ([]string, error) {
 	return names, err
 }
 
+// WrapFolderReadForTest puts wrap(read) in place of the removal's bounded
+// folder read (readFolderNamesAtMost) and returns what puts read back: a seam
+// for another package's tests (the Agent's) to change a folder while the
+// removal walks it. Nothing outside tests calls it.
+func WrapFolderReadForTest(wrap func(read func(fd, atMost int) ([]string, error)) func(fd, atMost int) ([]string, error)) (restore func()) {
+	read := readFolderNamesAtMost
+	readFolderNamesAtMost = wrap(read)
+	return func() { readFolderNamesAtMost = read }
+}
+
 // phpSocketRemoval is one pass over fpm: the entries the budget still allows,
 // and whether this pass removes.
 type phpSocketRemoval struct {
@@ -679,9 +695,29 @@ type phpSocketRemoval struct {
 // stop is the pass's reason to stop where it is.
 func (r *phpSocketRemoval) stop() error {
 	if r.remove {
-		return errRemoveRefilled
+		return errRemoveChanged
 	}
 	return errPastRemoveBound
+}
+
+// failed is the pass's answer to the failure err of an operation by the
+// descriptor of the folder at depth (alpha.157 tenth fix round). Below fpm
+// (depth >= 1) every folder is the site's account's, and a program of the
+// account whose current folder or descriptor is inside can change it at any
+// moment: remove a folder between its opening and its read (ENOENT from the
+// read), move a folder away and put a file at its name before its removal
+// (ENOTDIR). No failure there is a real error: each ends the walk as a change,
+// in both passes (a change is not past the bound), and the folder is left
+// root's 0700. fpm's own entries (depth 0) cannot change: fpm is root's 0700
+// before the walk, so nothing in it is added, removed or renamed; a folder the
+// account owns there can only change inside (its read is at depth 1; a
+// removal that finds it not empty already stops). A failure at depth 0 is a
+// real one and stays an error.
+func (r *phpSocketRemoval) failed(depth int, err error) error {
+	if depth > 0 {
+		return errRemoveChanged
+	}
+	return err
 }
 
 // empty reads the folder fd (at depth: 0 for fpm) once and measures, or
@@ -691,7 +727,7 @@ func (r *phpSocketRemoval) stop() error {
 func (r *phpSocketRemoval) empty(fd, depth int) error {
 	names, err := readFolderNamesAtMost(fd, r.budget+1)
 	if err != nil {
-		return err
+		return r.failed(depth, err)
 	}
 	if len(names) > r.budget {
 		return r.stop()
@@ -703,7 +739,7 @@ func (r *phpSocketRemoval) empty(fd, depth int) error {
 			if errors.Is(err, unix.ENOENT) {
 				continue
 			}
-			return err
+			return r.failed(depth, err)
 		}
 		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
 			if r.remove {
@@ -711,7 +747,7 @@ func (r *phpSocketRemoval) empty(fd, depth int) error {
 					if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
 						return r.stop() // a folder now, put there meanwhile
 					}
-					return err
+					return r.failed(depth, err)
 				}
 			}
 			continue
@@ -730,12 +766,12 @@ func (r *phpSocketRemoval) empty(fd, depth int) error {
 					if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
 						return r.stop() // a folder again, put there meanwhile
 					}
-					return err
+					return r.failed(depth, err)
 				}
 			}
 			continue
 		case err != nil:
-			return err
+			return r.failed(depth, err)
 		}
 		err = r.empty(sub, depth+1)
 		unix.Close(sub)
@@ -747,7 +783,7 @@ func (r *phpSocketRemoval) empty(fd, depth int) error {
 				if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
 					return r.stop()
 				}
-				return err
+				return r.failed(depth, err)
 			}
 		}
 	}
@@ -769,7 +805,7 @@ func phpSocketFolderNotRoots(path string) string {
 // (root/<id> with its published name and fpm) by descriptors, within the
 // bound. left is "" when nothing is left, else one sentence for a log line:
 // which folder was left, why, and what the administrator does. err is only a
-// failure on a folder in its expected state; the bound, an entry added
+// failure on a folder in its expected state; the bound, a change below fpm
 // meanwhile, a folder not root's alone are left, never err.
 func (l PHPSocketLock) RemoveSiteFolder(siteID int) (left string, err error) {
 	if siteID < 1 {
@@ -837,7 +873,7 @@ func (l PHPSocketLock) RemoveSiteFolder(siteID int) (left string, err error) {
 		}
 		if err := unix.Unlinkat(siteFD, sitesandbox.PHPListenFolder, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
 			if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
-				return phpSocketFolderLeft(folder, "a program of the site's account kept adding entries while it was being removed"), nil
+				return phpSocketFolderLeft(folder, phpSocketFolderChanged), nil
 			}
 			return "", fmt.Errorf("remove %s: %v", folder, err)
 		}
@@ -866,8 +902,8 @@ func (l PHPSocketLock) emptyListenFolder(fd int, folder string) (string, error) 
 		switch {
 		case errors.Is(err, errPastRemoveBound):
 			return phpSocketFolderLeft(folder, fmt.Sprintf("it holds more than %d entries or folders more than %d levels deep", phpSocketRemoveEntries, phpSocketPrepareDepth)), nil
-		case errors.Is(err, errRemoveRefilled):
-			return phpSocketFolderLeft(folder, "a program of the site's account kept adding entries while it was being removed"), nil
+		case errors.Is(err, errRemoveChanged):
+			return phpSocketFolderLeft(folder, phpSocketFolderChanged), nil
 		case err != nil:
 			return "", fmt.Errorf("empty %s: %v", folder, err)
 		}

@@ -25,7 +25,7 @@ ortamı işi de Python uygulamaları ve yüklenen programlar için bunu kullanı
 
 | Alan | Ayarlar |
 |---|---|
-| Hesap | Sitenin kendi hesabı, asla root değil; `NoNewPrivileges`, boş yetki kümesi. `RestrictSUIDSGID` hizmet uygulamalarında, Python uygulamalarında, yüklenen programlarda ve Node.js sitelerinde vardır; sitenin kendi PHP hizmetinde ve araç adımlarında (§10) yoktur. Sitenin belge klasörleri web sunucusunun grubuyla set-group-ID'dir ve PHP uygulamaları yeni klasörleri üst klasörün kipiyle açar (örneğin WordPress'in yüklemeleri); `RestrictSUIDSGID` bunu reddeder. Onlar için geçerli olmaya devam edenler: sitenin dosyalarına set-ID bitleri sitenin FTP ya da SSH girişiyle ve ortak hizmetteki her sitenin PHP'siyle zaten verilebilir; hesabın yaptığı set-ID dosya hesabındır ve yalnız hesabın kendi kimliğini taşır; sitenin her biriminde `NoNewPrivileges` sayesinde set-ID bir program hiçbir yetki kazanmaz; hesabın hiçbir yeteneği yoktur ve bir dosyayı başka bir hesaba veremez. |
+| Hesap | Sitenin kendi hesabı, asla root değil; `NoNewPrivileges`, boş yetki kümesi. `RestrictSUIDSGID` hizmet uygulamalarında, Python uygulamalarında, yüklenen programlarda ve Node.js sitelerinde vardır; sitenin kendi PHP hizmetinde ve araç adımlarında (§10) yoktur. Sitenin belge klasörleri web sunucusunun grubuyla set-group-ID'dir ve PHP uygulamaları yeni klasörleri üst klasörün kipiyle açar (örneğin WordPress'in yüklemeleri); `RestrictSUIDSGID` bunu reddeder. Bu satır olmadan sitenin PHP'si sitenin kendi dosyalarına set-user-ID ve set-group-ID bitlerini koyabilir; ortak PHP hizmetindeki her sitenin PHP'si de kendi dosyalarına bunu her zaman yapabiliyordu, sunucunun sahibi siteye dosya erişimi verdiyse sitenin hesabı da SFTP ya da SSH (komut satırı) ile yapabilir (FTP yapamaz: yalnız izin bitlerini korur). Geçerli olmaya devam edenler: sitenin her biriminde `NoNewPrivileges` sayesinde set-ID bir program hiçbir yetki kazanmaz; hesabın hiçbir yeteneği yoktur; hesap bir dosyayı başka bir hesaba ya da üyesi olmadığı bir gruba veremez. |
 | Dosyalar | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp ve /var/tmp birime özeldir, durunca silinir), `PrivateDevices`, `UMask=0077`. Barındırma ağacı boş ve salt okunurdur; içine yalnız programın kendi klasörü bağlanır. Yazılabilen tek yer o klasördür. |
 | Gizlenen yollar | `/run/celikpanel` (ajan soketi), `/run/php` ve `/run/php-fpm` (bütün sitelerin PHP-FPM soketleri), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (`sendmail` yolu dahil). |
 | Çekirdek | Çekirdek ayarları, modüller, günlükler, saat, makine adı, cgroup ağacı ve ad alanları korunur. `PrivateIPC` açıktır. |
@@ -2160,8 +2160,8 @@ ulaştığını kanıtlar).
   alınır (`.celikpanel-aside-<zaman>`), içindekilerle birlikte soket klasörü
   `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır, hiçbir bağlantı izlenmez, `fpm` önce
   root'a verilir ve hesaba kapatılır; kaldırma sınırlıdır: toplam 1024 girdi ve 4 düzey klasör),
-  `daemon-reload`, `reset-failed`. Sınır aşılırsa ya da sitenin hesabının bir programı girdi
-  eklemeyi sürdürürse silme devam eder: klasör root'un ve hesaba kapalı olarak bırakılır,
+  `daemon-reload`, `reset-failed`. Sınır aşılırsa ya da sitenin hesabının bir programı klasörü
+  bu sırada değiştirirse silme devam eder: klasör root'un ve hesaba kapalı olarak bırakılır,
   Agent'ın günlüğü adını verir ve sunucunun yeniden başlatılması onu temizler (ya da yönetici
   `rm -r` ile kaldırır). Durmayan hizmet dosyalarını korur ve silme orada durur, eksik olarak
   bildirilir. Başarısız bir oluşturma ya da Uygula yazdığını geri alır ve başlattığı hizmet

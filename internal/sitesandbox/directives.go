@@ -162,14 +162,13 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		// site's own PHP service nor, through this render, its tool steps. A
 		// site's document folders are set-group-ID (the web server's group)
 		// and PHP applications make new folders with their parent's mode
-		// (WordPress's uploads), which this line's filter refuses. What still
-		// holds: the account can already set these bits through its FTP or
-		// SSH sign-in, and the PHP of every site of the earlier form (the
-		// shared service) never had this line; a set-ID file the account
-		// makes is its own and carries only its own identity;
-		// NoNewPrivileges=yes makes a set-ID program gain nothing in every
-		// unit of the site; the account holds no capability and cannot give
-		// a file to another account.
+		// (WordPress's uploads), which this line's filter refuses.
+		// Without it the site's PHP can set set-ID bits on the site's own files, as the shared
+		// service's PHP always could, and the account through SFTP or SSH where the owner gave file
+		// access (FTP cannot: vsftpd keeps only the permission bits). What still holds:
+		// NoNewPrivileges=yes makes a set-ID program gain nothing in every unit of the site; the
+		// account holds no capability and cannot give a file to another account or a group it is
+		// not a member of.
 		list = append(list, directive{line: "RestrictSUIDSGID=yes"})
 	}
 	list = append(list, []directive{

@@ -310,3 +310,87 @@ func TestADeletionAndAnUndoSucceedAndLeaveAFolderPastTheBoundClosed(t *testing.T
 		})
 	}
 }
+
+// alpha.157 tenth fix round (4 Dec 2026): a program of the site's account
+// removed fpm/a/b just before the removal read it; the read of the dead folder
+// failed, and the deletion stopped as incomplete, the undo said it could not
+// take everything back. Now any change below fpm leaves the folder closed and
+// named, and both succeed.
+
+// removedBeforeItsRead plants h.runtime/12/fpm/a/b with files and makes the
+// removal's remove pass (b's second read) find b removed by the account.
+func removedBeforeItsRead(t *testing.T, h *perSitePHPHost) string {
+	t.Helper()
+	fpm := filepath.Join(h.runtime, "12", "fpm")
+	b := filepath.Join(fpm, "a", "b")
+	if err := os.MkdirAll(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"one", "two"} {
+		if err := os.WriteFile(filepath.Join(b, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(h.runtime, "12", "php.sock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ino, reads := info.Sys().(*syscall.Stat_t).Ino, 0
+	t.Cleanup(sandboxbind.WrapFolderReadForTest(func(read func(fd, atMost int) ([]string, error)) func(fd, atMost int) ([]string, error) {
+		return func(fd, atMost int) ([]string, error) {
+			var st syscall.Stat_t
+			if syscall.Fstat(fd, &st) == nil && st.Ino == ino {
+				if reads++; reads == 2 {
+					if err := os.RemoveAll(b); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			return read(fd, atMost)
+		}
+	}))
+	return fpm
+}
+
+func TestADeletionAndAnUndoSucceedWhenTheAccountChangesTheFolderDuringItsRemoval(t *testing.T) {
+	changedOnce := func(t *testing.T, h *perSitePHPHost, fpm string, logged *bytes.Buffer) {
+		t.Helper()
+		leftClosedAndLoggedOnce(t, h, fpm, logged)
+		if !strings.Contains(logged.String(), "it changed while it was being removed") {
+			t.Fatalf("log: %q, want the folder named as changed while it was being removed", logged.String())
+		}
+	}
+	t.Run("a deletion", func(t *testing.T) {
+		h := fakePerSitePHPHost(t)
+		if err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()); err != nil {
+			t.Fatal(err)
+		}
+		fpm := removedBeforeItsRead(t, h)
+		logged := captureAgentLog(t)
+		var err error
+		promptly(t, func() { _, err = removePerSitePHPService(12) })
+		if err != nil {
+			t.Fatalf("the deletion failed: %v", err)
+		}
+		if _, err := os.Lstat(h.unitFile()); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the unit file is left: %v", err)
+		}
+		changedOnce(t, h, fpm, logged)
+	})
+	t.Run("an undo", func(t *testing.T) {
+		h := fakePerSitePHPHost(t)
+		h.proofFails = true
+		fpm := removedBeforeItsRead(t, h)
+		logged := captureAgentLog(t)
+		var err error
+		promptly(t, func() { err = writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()) })
+		var e *perSitePHPError
+		if !errors.As(err, &e) || !e.Undone || strings.Contains(err.Error(), "socket folder") {
+			t.Fatalf("error = %v, want the proof's failure, undone", err)
+		}
+		changedOnce(t, h, fpm, logged)
+	})
+}

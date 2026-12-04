@@ -409,3 +409,97 @@ func TestTheSocketFolderRemovalReadsABigFolderBoundedly(t *testing.T) {
 	}
 	f.closedToTheAccount(t)
 }
+
+// alpha.157 tenth fix round (4 Dec 2026): below fpm the site's account can
+// change anything at any moment (a program whose current folder or descriptor
+// is in fpm/a). A folder removed before its read was read as a dead folder
+// (ENOENT, returned as an error); a folder moved away with a file put at its
+// name before its removal gave ENOTDIR (an error): the deletion or the undo
+// failed. Now any failure below fpm ends the walk as a change, in both passes:
+// fpm is left root's 0700, the sentence says it changed, err is nil.
+
+// leftBecauseItChanged runs the removal with change made just before the nth
+// read of the folder at path, and checks the result: fpm left root's 0700, the
+// "changed" sentence (not the bound's), no error.
+func (f prepareFixture) leftBecauseItChanged(t *testing.T, path string, nth int, change func()) {
+	t.Helper()
+	ino, reads := statOf(t, path).Ino, 0
+	old := readFolderNamesAtMost
+	readFolderNamesAtMost = func(fd, atMost int) ([]string, error) {
+		var st unix.Stat_t
+		if unix.Fstat(fd, &st) == nil && st.Ino == ino {
+			if reads++; reads == nth {
+				change()
+			}
+		}
+		return old(fd, atMost)
+	}
+	t.Cleanup(func() { readFolderNamesAtMost = old })
+	left, err := f.remover().RemoveSiteFolder(12)
+	if err != nil || reads < nth {
+		t.Fatalf("left %q, err %v, %d reads of %s; want the folder left as changed, no error", left, err, reads, path)
+	}
+	want := "the folder " + f.folder + " was left because it changed while it was being removed (a program of the site's account is still writing there)"
+	if !strings.Contains(left, want) || strings.Contains(left, "more than") {
+		t.Fatalf("left %q, want %q", left, want)
+	}
+	f.closedToTheAccount(t)
+}
+
+// (a) fpm/a/b is removed by the account just before the remove pass reads it.
+// Without the change: "empty …: readdirent …: no such file or directory".
+func TestTheSocketFolderRemovalLeavesAFolderRemovedBeforeItsRead(t *testing.T) {
+	f := newPrepareFixture(t)
+	b := filepath.Join(f.plantSite(t), "a", "b")
+	if err := os.MkdirAll(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, b, 3)
+	f.leftBecauseItChanged(t, b, 2, func() {
+		if err := os.RemoveAll(b); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// (b) In the remove pass, fpm/a/b's last entry (the empty folder c) is being
+// read when the account moves b away and puts a file at its name: b's removal
+// meets the file. Without the change: "empty …: not a directory".
+func TestTheSocketFolderRemovalLeavesAFolderReplacedByAFileBeforeItsRemoval(t *testing.T) {
+	f := newPrepareFixture(t)
+	a := filepath.Join(f.plantSite(t), "a")
+	c := filepath.Join(a, "b", "c")
+	if err := os.MkdirAll(c, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.leftBecauseItChanged(t, c, 2, func() {
+		if err := os.Rename(filepath.Join(a, "b"), filepath.Join(a, "moved")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(a, "b"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if info, err := os.Lstat(filepath.Join(a, "b")); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("fpm/a/b: %v %v, want the account's file left", info, err)
+	}
+}
+
+// (c) The measure pass's twin of (a): fpm/a/b is removed just before the
+// measure pass reads it. The sentence is the change's, not the bound's.
+// Without the change: "empty …: readdirent …: no such file or directory".
+func TestTheSocketFolderRemovalLeavesAFolderRemovedBeforeItsMeasure(t *testing.T) {
+	f := newPrepareFixture(t)
+	b := filepath.Join(f.plantSite(t), "a", "b")
+	if err := os.MkdirAll(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.leftBecauseItChanged(t, b, 1, func() {
+		if err := os.Remove(b); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := os.Lstat(filepath.Join(f.folder, "a")); err != nil {
+		t.Fatalf("fpm/a: %v (nothing is removed after a change in the measure pass)", err)
+	}
+}

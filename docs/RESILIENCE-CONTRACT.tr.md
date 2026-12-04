@@ -9327,7 +9327,7 @@ bağlantıyı tutar.
   Uygula `/run/celikphp/<kimlik>`'i tanımlayıcılarla, hiçbir bağlantı
   izlemeden, `fpm`'i önce root'a verip hesaba kapatarak ve sınırlı olarak
   (toplam 1024 girdi ve 4 düzey klasör) kaldırır; sınır aşılırsa ya da sitenin
-  hesabının bir programı girdi eklemeyi sürdürürse silme ya da geri alma devam
+  hesabının bir programı klasörü bu sırada değiştirirse silme ya da geri alma devam
   eder, klasör root'un ve hesaba kapalı olarak bırakılır, Agent'ın günlüğü
   adını verir ve sunucunun yeniden başlatılması onu temizler; her root okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
   `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`

@@ -10135,7 +10135,7 @@ until the backup reports ready.
   failed creation or Apply remove `/run/celikphp/<id>` by descriptors,
   following no link, `fpm` first made root's and closed to the account, and
   bounded (1024 entries and 4 levels of folders in all); past the bound, or
-  when a program of the site's account keeps adding entries, the deletion or
+  when a program of the site's account changes it meanwhile, the deletion or
   the undo goes on, the folder is left root's and closed to the account, the
   Agent's log names it, and a restart of the server clears it; every root
   reader checks the published path before it connects.
