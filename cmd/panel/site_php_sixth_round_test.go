@@ -96,6 +96,46 @@ func TestAnUnlockNamesWhatItLeftStopped(t *testing.T) {
 	}
 }
 
+// R3a twelfth fix round: a site's own PHP service of the lock's record that
+// did not run before the lock (enabled, stopped) is put back stopped, and the
+// unlock's line names it apart as stopped as before, never as started; the
+// shared service and the site's service that ran stand as started. Without
+// the change the line named all three after "unlocked and started as
+// before: " (the lab's fourth attempt read the same for two services the
+// unlock rightly left stopped).
+func TestAnUnlockNamesAsStartedOnlyWhatRanBeforeTheLock(t *testing.T) {
+	f := newEmergencyFixture(t)
+	ran, stopped := transport.EmergencyUnitState{Present: true, Active: true}, transport.EmergencyUnitState{Present: true}
+	f.native.units["celikphp-9940"] = ran
+	f.native.units["celikphp-9941"] = stopped
+	id := f.declare(t, "php", "8.5", "").Emergency.ID
+	f.step(t, id, "stop", confirmBody("PHP 8.5", ""), http.StatusAccepted, "")
+	f.run(t)
+	for unit, u := range f.native.units {
+		if u.Active || !u.Masked {
+			t.Fatalf("the lock left %s %+v", unit, u)
+		}
+	}
+	effect := unlockEmergency(t, f, id)
+	if effect.State != effectDone {
+		t.Fatalf("unlock effect %+v", effect)
+	}
+	for unit, want := range map[string]transport.EmergencyUnitState{"php8.5-fpm": ran, "celikphp-9940": ran, "celikphp-9941": stopped} {
+		if got := f.native.units[unit]; got != want {
+			t.Fatalf("after the unlock %s is %+v, not %+v as before the lock", unit, got, want)
+		}
+	}
+	const startedMarker = "unlocked and started as before: "
+	if !strings.HasPrefix(effect.Detail, startedMarker) {
+		t.Fatalf("unlock line %q", effect.Detail)
+	}
+	started, rest, _ := strings.Cut(strings.TrimPrefix(effect.Detail, startedMarker), "; ")
+	if !strings.Contains(started, "php8.5-fpm") || !strings.Contains(started, "celikphp-9940") || strings.Contains(started, "celikphp-9941") ||
+		rest != emergencyUnlockStoppedAsBefore+"celikphp-9941" || effect.Note != "" {
+		t.Fatalf("unlock line %q, note %q", effect.Detail, effect.Note)
+	}
+}
+
 // SF-2: the merge only completes the record: a unit already in it keeps the
 // state stored before the lock, and a second answer adds nothing twice.
 func TestTheMergeKeepsWhatTheRecordHeld(t *testing.T) {

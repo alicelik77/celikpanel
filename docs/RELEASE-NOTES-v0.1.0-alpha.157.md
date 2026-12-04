@@ -263,9 +263,10 @@ panels, from the panel's own update screen.**
   a reason on the server itself. Nothing was left behind and no other site
   was touched."). Ending the emergency starts again those that ran before
   it, with your links, a site's service that a version change moved onto
-  that version at that very moment included. Its result names only what it
-  started; a site's own service it did not start because the emergency's
-  record does not hold it is named apart as left stopped, with the way on:
+  that version at that very moment included. Its result names what it
+  started and, apart, what it left stopped because it did not run before
+  the emergency; a site's service it did not start because the emergency's
+  record lacks it is named apart as left stopped, with the way on:
   "Apply beside the site’s PHP version starts it." (see "Known limits").
 - **A PHP version turned off on the server by its owner** (its shared
   PHP-FPM service masked, while no security emergency of the panel holds

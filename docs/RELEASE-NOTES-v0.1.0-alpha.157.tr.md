@@ -277,7 +277,8 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   hiçbir siteye dokunulmadı."). Acil durumun bitmesi ondan önce çalışanları
   bağlantılarınızla birlikte yeniden başlatır; bir sürüm değişikliğinin tam
   o anda o sürüme taşıdığı bir sitenin hizmeti de buna dahildir. Sonucu
-  yalnız başlattıklarını adlandırır; acil durumun kaydında olmadığı için
+  başlattıklarını ve bunlardan ayrı olarak, acil durumdan önce çalışmadığı
+  için durmuş bıraktıklarını adlandırır; acil durumun kaydında olmadığı için
   başlatmadığı, bir siteye ait hizmeti ayrıca durdurulmuş bırakılmış olarak
   ve devam yoluyla söyler: "Sitenin PHP sürümünün yanındaki Uygula onu
   başlatır." ("Bilinen sınırlar" bölümüne bakın).

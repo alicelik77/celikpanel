@@ -267,28 +267,52 @@ const (
 	emergencySitePHPLeftStopped = "left stopped, not in the lock's record (Apply beside the site's PHP version starts it): "
 )
 
-// emergencyUnlockText is an unlock's result lines (changed, unchanged): it
-// names as started as before only the units of the lock's record, and apart
-// from them the sites' own PHP services it left stopped because the record
-// lacks them (R3a sixth fix round, SF-2). Never "started" for a unit it did
-// not start.
+// emergencyUnlockStoppedAsBefore (R3a twelfth fix round) marks, in an unlock's
+// result line, the units of the lock's record that did not run before the
+// lock: the unlock put them back as they were and did not start them.
+const emergencyUnlockStoppedAsBefore = "unlocked, stopped as before the lock: "
+
+// emergencyUnlockText is an unlock's result lines (changed, unchanged). The
+// changed line names as started as before only the units of the lock's record
+// that ran before the lock; apart, those of the record that did not run
+// (emergencyUnlockStoppedAsBefore), then the sites' own PHP services it left
+// stopped because the record lacks them (R3a sixth fix round, SF-2). A part
+// with no unit is left out. Never "started" for a unit it did not start. The
+// unchanged line names every unit of the record: all are as before.
 func emergencyUnlockText(before map[string]transport.EmergencyUnitState, units []transport.EmergencyUnitObservation) (string, string) {
-	var restored, leftStopped []string
+	var restored, started, stoppedAsBefore, leftStopped []string
 	for _, unit := range units {
-		if _, known := before[unit.Unit]; known {
+		if state, known := before[unit.Unit]; known {
 			restored = append(restored, unit.Unit)
+			if state.Active {
+				started = append(started, unit.Unit)
+			} else {
+				stoppedAsBefore = append(stoppedAsBefore, unit.Unit)
+			}
 			continue
 		}
 		if _, ownPHP := services.PerSitePHPUnitSiteID(unit.Unit); ownPHP && !unit.State.Active {
 			leftStopped = append(leftStopped, unit.Unit)
 		}
 	}
-	changed, same := "unlocked and started as before: "+strings.Join(restored, ", "), "already as before: "+strings.Join(restored, ", ")
-	if len(leftStopped) > 0 {
-		tail := "; " + emergencySitePHPLeftStopped + strings.Join(leftStopped, ", ")
-		changed, same = changed+tail, same+tail
+	var parts []string
+	if len(started) > 0 {
+		parts = append(parts, "unlocked and started as before: "+strings.Join(started, ", "))
 	}
-	return changed, same
+	if len(stoppedAsBefore) > 0 {
+		parts = append(parts, emergencyUnlockStoppedAsBefore+strings.Join(stoppedAsBefore, ", "))
+	}
+	same := "already as before: " + strings.Join(restored, ", ")
+	if len(leftStopped) > 0 {
+		parts = append(parts, emergencySitePHPLeftStopped+strings.Join(leftStopped, ", "))
+		same += "; " + emergencySitePHPLeftStopped + strings.Join(leftStopped, ", ")
+	}
+	if len(parts) == 0 {
+		// The record held no unit and none was left stopped: the line of
+		// earlier releases, which names nothing as started.
+		parts = append(parts, "unlocked and started as before: ")
+	}
+	return strings.Join(parts, "; "), same
 }
 
 // emergencyLockText is a lock's result line: the units it stopped and masked
