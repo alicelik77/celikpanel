@@ -33,6 +33,48 @@ type phpHostingTestAgent struct {
 	poolRequests []transport.SitePoolRequest
 	deleted      []core.DeletePHPPoolRequest
 	vhostSockets []string
+
+	// R3a (B): the answer to a site's own PHP service: "" this server cannot
+	// hold one (the Agent's "gone" refusal before writing anything),
+	// "written", or a forced outcome; removeFails makes its removal fail.
+	ownPHP      string
+	ownRequests []transport.SitePoolRequest
+	ownRemoved  []int
+	removeFails bool
+	// ownRemoveRequests: the removals asked for (alpha.157 thirteenth fix
+	// round: each names the site's account and home).
+	ownRemoveRequests []transport.RemoveSitePHPServiceRequest
+}
+
+func (a *phpHostingTestAgent) applyOwnPHP(request *transport.SitePoolRequest, reply *transport.ApplySiteFileResponse) error {
+	a.record("own-php", request.Operation)
+	a.ownRequests = append(a.ownRequests, *request)
+	file := transport.SiteFileResult{Kind: transport.SiteFileKindPHPPool, Path: services.PerSitePHPConfigPath(request.SiteID)}
+	switch a.ownPHP {
+	case "":
+		file.State, file.Outcome, file.Reason = transport.SiteFileStateUnknown, transport.SiteFileOutcomeRefused, transport.SiteFileReasonPerSitePHPGone
+		file.Detail = "this server cannot hold the site's own PHP service: no unified cgroup hierarchy"
+	case "written":
+		file.State, file.Outcome = transport.SiteFileAbsent, transport.SiteFileOutcomeWritten
+	default:
+		file.State, file.Outcome, file.Reason = transport.SiteFileAbsent, a.ownPHP, "php_service_not_started"
+	}
+	reply.File = &file
+	return nil
+}
+
+func (a *phpHostingTestAgent) RemoveSitePHPServiceV1(request *transport.RemoveSitePHPServiceRequest, reply *transport.RemoveSitePHPServiceResponse) error {
+	a.record("remove-own-php", "")
+	a.poolMu.Lock()
+	defer a.poolMu.Unlock()
+	if a.removeFails {
+		reply.Error = "celikphp unit still deactivating"
+		return nil
+	}
+	a.ownRemoved = append(a.ownRemoved, request.SiteID)
+	a.ownRemoveRequests = append(a.ownRemoveRequests, *request)
+	reply.Removed = true
+	return nil
 }
 
 func (a *phpHostingTestAgent) ListServiceInstances(
@@ -52,9 +94,12 @@ func (a *phpHostingTestAgent) ApplySitePool(
 	request *transport.SitePoolRequest,
 	reply *transport.ApplySiteFileResponse,
 ) error {
-	a.record("apply-pool", request.Operation)
 	a.poolMu.Lock()
 	defer a.poolMu.Unlock()
+	if request.PHPForm == transport.SitePHPFormPerSite {
+		return a.applyOwnPHP(request, reply)
+	}
+	a.record("apply-pool", request.Operation)
 	a.poolRequests = append(a.poolRequests, *request)
 	file := transport.SiteFileResult{
 		Kind: transport.SiteFileKindPHPPool,
@@ -157,7 +202,10 @@ func TestHostingTransitionStaticToPHPWritesPoolAndRecordsSocket(t *testing.T) {
 	if len(agent.vhostSockets) != 1 || agent.vhostSockets[0] != wantSocket {
 		t.Fatalf("vhost sockets = %#v, want %s", agent.vhostSockets, wantSocket)
 	}
+	// R3a (B): the site's own PHP service is asked for first; this server
+	// cannot hold one, so the shared form's pool is written as before.
 	assertHostingCalls(t, agent.hostingTestAgent, []hostingAgentCall{
+		{Method: "own-php", ProjectType: transport.SitePoolOperationSwitch},
 		{Method: "apply-pool", ProjectType: transport.SitePoolOperationCreate},
 		{Method: "apply-vhost", ProjectType: "php"},
 	})
@@ -209,6 +257,7 @@ func TestHostingTransitionStaticToPHPUndoesPoolWhenVhostIsRefused(t *testing.T) 
 		t.Fatalf("restored state = %#v, want the static row as it was", state)
 	}
 	assertHostingCalls(t, agent.hostingTestAgent, []hostingAgentCall{
+		{Method: "own-php", ProjectType: transport.SitePoolOperationSwitch},
 		{Method: "apply-pool", ProjectType: transport.SitePoolOperationCreate},
 		{Method: "apply-vhost", ProjectType: "php"},
 		{Method: "remove-app"},
@@ -250,6 +299,7 @@ func TestHostingTransitionToPHPRefusedPoolChangesNothing(t *testing.T) {
 		t.Fatalf("state = %#v, want the static row as it was", state)
 	}
 	assertHostingCalls(t, agent.hostingTestAgent, []hostingAgentCall{
+		{Method: "own-php", ProjectType: transport.SitePoolOperationSwitch},
 		{Method: "apply-pool", ProjectType: transport.SitePoolOperationCreate},
 	})
 }

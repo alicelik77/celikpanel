@@ -50,6 +50,14 @@ const (
 	// under the Node.js version the site chose, in the site's document
 	// root, and its install step (npm install and build).
 	KindNode Kind = "node"
+	// KindPHP: a PHP site's own PHP service (R3a, 2 Dec 2026): the
+	// distribution's php-fpm program as the site's account, one master per
+	// site, celikphp-<site id>. Its folder is the whole site home (the pool's
+	// sessions live in <home>/.php/sessions, the document root below it), it
+	// listens on no TCP port (its socket is a unix socket under
+	// /run/celikphp/<site id>), it always runs in its site's slice and has no
+	// limits of its own: the slice's limits are the site's.
+	KindPHP Kind = "php"
 )
 
 // RuntimesBase holds the Node.js versions CelikPanel installs
@@ -207,12 +215,18 @@ func PortRange(k Kind) (int, int) {
 // Validate checks a profile before anything is rendered.
 func (p Profile) Validate() error {
 	switch p.Kind {
-	case KindServiceApp, KindPython, KindProgram, KindNode:
+	case KindServiceApp, KindPython, KindProgram, KindNode, KindPHP:
 	default:
 		return errors.New("unknown sandbox kind")
 	}
 	if !ValidUnitName(p.Unit) {
 		return errors.New("the sandbox needs its unit's name")
+	}
+	if (p.Kind == KindPHP) != PHPUnit(p.Unit) {
+		return errors.New("only a site's PHP service is of the php kind")
+	}
+	if p.Kind == KindPHP {
+		return p.validatePHP()
 	}
 	if !userPattern.MatchString(p.User) || !userPattern.MatchString(p.Group) || p.User == "root" || p.Group == "root" {
 		return errors.New("the sandbox needs the site's own account")
@@ -276,11 +290,79 @@ func (p Profile) Validate() error {
 	return nil
 }
 
+// validatePHP checks a php profile (R3a): the site's own account, the site
+// home itself as its one folder, no port, its site's slice, no limits of its
+// own (the slice's are the site's) and the unit's own site number.
+func (p Profile) validatePHP() error {
+	if !userPattern.MatchString(p.User) || !userPattern.MatchString(p.Group) || p.User == "root" || p.Group == "root" {
+		return errors.New("the sandbox needs the site's own account")
+	}
+	if err := CheckValue(p.AppDir); err != nil {
+		return err
+	}
+	if !SiteHomeFolder(p.AppDir) {
+		return errors.New("a site's PHP service binds the site home itself")
+	}
+	if len(p.ReadOnlyPaths) > 0 || p.RuntimeDir != "" || p.Port != 0 || len(p.ExtraPorts) > 0 {
+		return errors.New("a site's PHP service has no extra paths, runtime or port")
+	}
+	if p.Limits.MemoryMB != 0 || p.Limits.CPUPercent != 0 || p.Limits.Tasks != 0 {
+		return errors.New("a site's PHP service has no limits of its own: its site's slice holds them")
+	}
+	if p.Limits.NOFILE != 0 && (p.Limits.NOFILE < 256 || p.Limits.NOFILE > 65536) {
+		return errors.New("the open-file limit is outside the sandbox range")
+	}
+	switch p.Level {
+	case LevelFull, LevelReduced:
+	default:
+		return errors.New("the accepted sandbox level is missing")
+	}
+	id, _ := phpUnitSiteID(p.Unit)
+	if !p.InSlice || p.SiteID != id {
+		return errors.New("a site's PHP service runs in its own site's slice")
+	}
+	return nil
+}
+
+// SiteHomeFolder reports whether dir is a site home itself
+// (<subscriptions>/<s>/sites/<d>), the folder a php unit binds.
+func SiteHomeFolder(dir string) bool {
+	root := hostingpath.SubscriptionsRoot()
+	clean := path.Clean(dir)
+	if clean != dir || !strings.HasPrefix(clean, root+"/") {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(clean, root+"/"), "/")
+	return len(parts) == 3 && siteIDPart.MatchString(parts[0]) && parts[1] == "sites" && siteIDPart.MatchString(parts[2])
+}
+
+var siteIDPart = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+
 // ValidUnitName is a sandboxed unit's name: a service app's long-running or
 // install unit, a runtime app's unit or its build (celikrtbuild, a Python
 // app's environment build), or a Node.js site's unit or its install step
-// (celikapp, celikappinst; alpha.127; celikgit, the Git deploy of alpha.128).
-var unitNamePattern = regexp.MustCompile(`^((celiksvc|celiksvcinst|celikrt|celikrtbuild|celikapp|celikappinst|celikgit)-[1-9][0-9]{0,9}|celikcron-[1-9][0-9]{0,9}-[1-9][0-9]{0,3})\.service$`)
+// (celikapp, celikappinst; alpha.127; celikgit, the Git deploy of alpha.128),
+// or a site's own PHP service (celikphp, R3a) and that site's tool steps
+// (celiktool, R3a second part: tool.go).
+var unitNamePattern = regexp.MustCompile(`^((celiksvc|celiksvcinst|celikrt|celikrtbuild|celikapp|celikappinst|celikgit|celikphp|celiktool)-[1-9][0-9]{0,9}|celikcron-[1-9][0-9]{0,9}-[1-9][0-9]{0,3})\.service$`)
+
+var phpUnitPattern = regexp.MustCompile(`^celikphp-([1-9][0-9]{0,9})\.service$`)
 
 // ValidUnitName reports whether name (with ".service") is a sandboxed unit.
 func ValidUnitName(name string) bool { return unitNamePattern.MatchString(name) }
+
+// PHPUnit reports whether name (with ".service") is a site's own PHP service
+// (celikphp-<site id>.service, the name R3-0 fixed).
+func PHPUnit(name string) bool { return phpUnitPattern.MatchString(name) }
+
+func phpUnitSiteID(name string) (int, bool) {
+	m := phpUnitPattern.FindStringSubmatch(name)
+	if m == nil {
+		return 0, false
+	}
+	id := 0
+	for _, r := range m[1] {
+		id = id*10 + int(r-'0')
+	}
+	return id, true
+}

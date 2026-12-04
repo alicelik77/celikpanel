@@ -41,6 +41,11 @@ type nodeSandboxView struct {
 	Gaps           []string `json:"gaps"`
 	SystemdVersion int      `json:"systemd_version,omitempty"`
 	EgressLoaded   bool     `json:"egress_loaded"`
+	// EgressFile is the D-031 state of the mail block's file
+	// (transport.SandboxCapsResponse.EgressFile): when the server's owner
+	// keeps their own file, that file decides which mail ports the sites
+	// reach, and the card says only that.
+	EgressFile string `json:"egress_file,omitempty"`
 	// Sandboxed counts the sites whose unit is in the sandbox.
 	Sandboxed int `json:"sandboxed"`
 	// NeedsMove are the sites the action moves, Running how many of them
@@ -123,6 +128,7 @@ func (p *Panel) nodeSandboxPlan(ctx context.Context) (transport.SandboxCapsRespo
 	}
 	view.Known = true
 	view.Level, view.Gaps, view.SystemdVersion, view.EgressLoaded = caps.Level, caps.Gaps, caps.Caps.SystemdVersion, caps.EgressLoaded
+	view.EgressFile = caps.EgressFile
 	if view.Gaps == nil {
 		view.Gaps = []string{}
 	}

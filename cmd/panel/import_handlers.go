@@ -413,6 +413,12 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			writeSiteWebServerRefused(w, currentCaller(r), req.Domain, refusal, confirmed, true)
 			return
 		}
+		if failed, confirmed, ok := sitePHPServiceFailure(err); ok {
+			// The site is the import's first step: nothing of the archive
+			// was imported (the words say the site was not created).
+			writeSitePHPServiceFailed(w, currentCaller(r), req.Domain, caps.PHPVersions[0], failed, confirmed)
+			return
+		}
 		if _, stable := classifyStableAgentError(err); stable {
 			writeServerError(w, err)
 			return

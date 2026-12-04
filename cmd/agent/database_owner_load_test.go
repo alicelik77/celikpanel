@@ -46,6 +46,27 @@ func TestMariaDBDefinerClausesBecomeTheLoadingAccount(t *testing.T) {
 	}
 }
 
+// R3a fix round (A-M2): the client that loads a file starts with LOAD DATA
+// LOCAL INFILE explicitly off, in the one form MariaDB 10.11's and 11.8's
+// client take, and keeps its sandbox. Without the argument the client leaves
+// the connector's default (allowed), and a dump's LOAD DATA LOCAL INFILE
+// reads a file the account can read.
+func TestTheLoadClientStartsWithLocalInfileOff(t *testing.T) {
+	argv := mariadbLoadArgv("/usr/bin/mariadb", "shop", "shop_user")
+	if len(argv) < 4 || argv[1] != "--no-defaults" || argv[2] != "--sandbox" || argv[3] != "--local-infile=0" {
+		t.Fatalf("argv = %q, want --no-defaults --sandbox --local-infile=0 first", argv)
+	}
+	forms := 0
+	for _, word := range argv {
+		if strings.Contains(word, "local-infile") || strings.Contains(word, "local_infile") {
+			forms++
+		}
+	}
+	if forms != 1 {
+		t.Fatalf("argv = %q, want exactly one local-infile argument", argv)
+	}
+}
+
 func TestMariaDBRoutineLinesAreFound(t *testing.T) {
 	yes := []string{
 		"CREATE DEFINER=`u`@`localhost` FUNCTION `f`() RETURNS int(11)\n",

@@ -235,6 +235,10 @@ function EmergencyCard({ id, onChanged }: { id: string; onChanged: () => void })
                                 {effect.detail && <span className="text-fg-muted">{effect.detail}</span>}
                                 {/* R3-0 fix round: sites' own PHP services are stopped, not locked. */}
                                 {effect.note === 'site_php_not_locked' && <span className="text-warning" data-emergency-effect-note={effect.note}>{t('emg.effect.sitePHPNotLocked')}</span>}
+                                {/* R3a part 5: since this release they are also kept from starting at boot (disabled). */}
+                                {effect.note === 'site_php_disabled' && <span className="text-fg-muted" data-emergency-effect-note={effect.note}>{t('emg.effect.sitePHPDisabled')}</span>}
+                                {/* R3a sixth fix round: an unlock names apart what it left stopped and what starts it. */}
+                                {effect.note === 'site_php_left_stopped' && <span className="text-warning" data-emergency-effect-note={effect.note}>{t('emg.effect.sitePHPLeftStopped')}</span>}
                             </li>
                         ))}
                     </ul>

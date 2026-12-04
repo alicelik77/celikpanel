@@ -173,6 +173,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
 		Agent.ReadSideDoorsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
+		Agent.SitePHPServicesV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -198,7 +199,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.DeletePHPPool Agent.TogglePHPExtension Agent.UpdateConfig
 		Agent.UpdateExtendedPHPConfig Agent.UpdateMySQLConfig Agent.UpdatePHPConfig
 		Agent.UpdatePHPConfiguration Agent.UpdatePHPPoolConfig Agent.ApplySitePool
-		Agent.SetPanelListenPortV1
+		Agent.SetPanelListenPortV1 Agent.RemoveSitePHPServiceV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityHostingSite, `
 		Agent.CreateSite Agent.DeleteSite Agent.InstallWordPress Agent.ApplyFileAccessV1
@@ -570,6 +571,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.EnsureDKIMKey":                agentRPCDatabaseTimeout,
 	"Agent.ImportMailAccount":            agentRPCDatabaseTimeout,
 	"Agent.ApplySitePool":                agentRPCDatabaseTimeout,
+	"Agent.RemoveSitePHPServiceV1":       agentRPCDatabaseTimeout,
 	"Agent.ApplySiteSettingsIncludeV1":   agentRPCDatabaseTimeout,
 	"Agent.SecureDNSZoneV2":              agentRPCDatabaseTimeout,
 	"Agent.SyncDNSZoneV2":                agentRPCDatabaseTimeout,
@@ -722,6 +724,9 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.UndoSiteTasksMoveV1":     agentRPCDeploymentTimeout,
 	"Agent.SiteTasksMovedV1":        agentRPCStandardReadTimeout,
 	"Agent.RebuildSiteTaskSourceV1": agentRPCMutationTimeout,
+
+	// R3a part 5: the sites' own PHP services as systemd reports them (a read).
+	"Agent.SitePHPServicesV1": agentRPCStandardReadTimeout,
 
 	// alpha.128 ops: server maintenance (G29 reboot, G31 certificate requests;
 	// an RSA 4096 key can take a few seconds to make).

@@ -33,7 +33,11 @@ func lookupAccount(name string) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	return Account{UID: uint32(uid), Home: u.HomeDir}, nil
+	gid, err := strconv.ParseUint(u.Gid, 10, 32)
+	if err != nil {
+		return Account{}, err
+	}
+	return Account{UID: uint32(uid), GID: uint32(gid), Home: u.HomeDir}, nil
 }
 
 // cleanEnv is the only environment a program the helper starts gets.
@@ -145,7 +149,7 @@ func CheckAppFolder(appDir string, uid uint32) error {
 	return Check(plan)
 }
 
-const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | ftp-bind|ftp-unbind --login=<login> ..."
+const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit=<sandboxed unit> | php-socket-prepare|php-socket-lock|php-socket-unpublish --site=<site number> | ftp-bind|ftp-unbind --login=<login> ..."
 
 // Main is the helper's command line:
 //
@@ -167,6 +171,38 @@ func Main(args []string, stderr io.Writer) int {
 	switch args[0] {
 	case "ftp-bind", "ftp-unbind":
 		return ftpMain(args, stderr)
+	case "php-socket-prepare":
+		// The same unit's ExecStartPre=+ (alpha.157 seventh fix round): it
+		// makes the socket folders the unit no longer asks systemd for.
+		fs := flag.NewFlagSet("sandbox-helper php-socket-prepare", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		site := fs.String("site", "", "the site's number")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		return phpSocketPrepareMain(*site, stderr)
+	case "php-socket-lock":
+		// A site's own PHP service's ExecStartPost=+ (R3a fix round):
+		// php_socket_linux.go.
+		fs := flag.NewFlagSet("sandbox-helper php-socket-lock", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		site := fs.String("site", "", "the site's number")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		return phpSocketLockMain(*site, stderr)
+	case "php-socket-unpublish":
+		// The same unit's ExecStopPost=+ (R3a second fix round, N-B1).
+		fs := flag.NewFlagSet("sandbox-helper php-socket-unpublish", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		site := fs.String("site", "", "the site's number")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		return phpSocketUnpublishMain(*site, stderr)
 	case "bind", "unbind", "egress-add", "egress-remove":
 	default:
 		fmt.Fprintln(stderr, usage)

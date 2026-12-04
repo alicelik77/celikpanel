@@ -101,6 +101,21 @@ back, it moves to the next one and is written down here.
   panel, and an update over the keyed form wrote and reloaded nothing; what
   it met is in the notes' known limits
   ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.156.md)).
+- **Candidate:** v0.1.0-alpha.157 (row 80), a security release (release PR
+  from `release/v0.1.0-alpha.157`, carrying PR #397 and, inside it, PR
+  #398). Every PHP site created after the update runs its PHP in a service
+  of its own (`celikphp-<id>.service`, settings in
+  `/etc/celikpanel-php/<id>.conf`), as the site's account, inside the
+  site's slice (memory, processor and process limits) and its sandbox; the
+  web server reaches it only at a root-published socket checked to be that
+  service's own. For such a site the catalogue installers and the
+  WordPress tools run inside the same limits (`celiktool-<id>`). PHP sites
+  that exist before the update are not moved. The mail rule: a site's
+  programs, tasks and new PHP services may reach other servers' ports 465
+  and 587; port 25 stays refused everywhere, and this server's own 465 and
+  587 stay refused unless they are CelikPanel's own unchanged submission
+  service. No schema change (stays 81; no new settings row). Lab check:
+  open ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.157.md)).
 - **The owner's decisions of 23 November 2026 about the product:** the
   public site and the release notes state what the product is and does,
   never open internal questions or process, and product limits in plain
@@ -119,7 +134,8 @@ back, it moves to the next one and is written down here.
   (PR #353) are built and reviewed on their branches and go out one by one,
   each as its own release after its independent reviews and its own lab
   run, each explained to the owner in plain words (he installs every update
-  himself); R3 and R4 are designed and not built. R1 is published in
+  himself); R3 is built for PHP sites created after the update, in the
+  candidate alpha.157; R4 is designed and not built. R1 is published in
   alpha.147; R2a is published in alpha.148; alpha.149, a fix round, is published; R2b (PR #353),
   joined in the release PR #376 with the automatic move of D-048, is
   published in alpha.150. One list of known security
@@ -786,6 +802,42 @@ server answers every account as before; the residuals of alpha.153 to alpha.155 
 name stay. That host name should serve the panel alone. Release sequence 155 → 156; schema stays 81
 (no migration). Lab check: open. No P0 item is closed.
 
+**alpha.157 — Every new PHP site in a PHP service of its own; mail through an outside provider (Candidate)**
+A security release on the published alpha.156, in the release PR from `release/v0.1.0-alpha.157`
+carrying PR #397 and, inside it, PR #398, with a merge commit (the merged tree equals PR #397's
+head). It is closed after publication. See row 80.
+1. The service: `celikphp-<id>.service` (0644) runs the version's PHP-FPM master as the site's
+   account in `celiksite_<id>.slice`, with the site sandbox (other sites' files, the PHP sockets and
+   the system bus hidden, no listening, no port 25); `WantedBy=multi-user.target
+   php<ver>-fpm.service`, `PartOf=php<ver>-fpm.service`, its own start limit (ten in ten minutes).
+   Its settings `/etc/celikpanel-php/<id>.conf` (root and the site's group, 0640, in a 0711 folder).
+   A root step after the start publishes the master's socket as `/run/celikphp/<id>/php.sock`
+   only when it is that master's own; the readers check the published path.
+2. Where it is used: a domain added with the PHP type, an import, a change of the hosting type to
+   PHP (a site that had a shared pool keeps it); a host that cannot hold a site's limits keeps the
+   shared form. Every change of such a site reloads only its own service; a version change restarts
+   it once and is put back on failure. Apply enables, starts and checks; an owner's changed unit or
+   settings file is kept and named; an owner's drop-ins are never touched, and when the limits
+   cannot be confirmed with them the answer and a Problems now warning say what failed.
+3. The security emergency disables and stops these services before it masks the shared one; they
+   stay stopped across a reboot; a switch to a version the emergency holds is refused; the owner's
+   links are recorded in `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
+   before each disable and put back after each enable, except a link in another version's
+   `php<ver>-fpm.service.wants` folder.
+4. The installers and WordPress tools of such a site run as `celiktool-<id>` steps with the same
+   sandbox inside the slice; for every site the installer's e-mail and database user go on
+   standard input, and the dump loader starts with `--local-infile=0`.
+5. The mail rule (`inet celikpanel_egress`): port 25 refused at every address; ports 465 and 587
+   refused only at this server's own addresses unless the written exception for CelikPanel's own
+   unchanged submission service holds. The first start after the update writes the table once and
+   restarts nothing.
+
+Still open (not in this release): PHP sites that exist before the update keep their PHP in the
+version's shared service, outside their limits; a new PHP site's PHP still reaches the server's
+loopback services and outside addresses; a link in another version's own folder is removed; an
+interrupted version change can leave the page's version different from the running one. Release
+sequence 156 → 157; schema stays 81 (no migration). Lab check: open. No P0 item is closed.
+
 **The plan after alpha.145 (owner, 22 and 23 November 2026)**
 The owner asked on 22 November that no risky change be pushed to his servers, and on 23 November
 that the product have no known security hole and that the first beta come as soon as possible.
@@ -798,16 +850,19 @@ What follows has no promised release number or date.
   its limits (PR #353), are built and independently reviewed on their branches. They go out one by
   one, each as its own release after its independent reviews and its own lab run, each explained to
   the owner in plain words before it (he installs every update himself). R3 (one PHP service per
-  site, inside the site's sandbox) and R4 (no reach between sites over the server's inside address;
-  account names of other sites not visible) are designed and not built.
+  site, inside the site's sandbox) is built for PHP sites created after the update, in the candidate
+  alpha.157 (PR #397); existing PHP sites are not moved. R4 (no reach between sites over the
+  server's inside address; account names of other sites not visible) is designed and not built.
 - **One list of known security gaps before the first beta (open).** The first beta ships with no
   known security gap; this list is closed or each item explained to the owner first. Each with
   where it is planned:
   - the customer-separation slices: R1 — published in alpha.147; R2a (PR #349) — published in
     alpha.148; R2b (PR #353) — published in alpha.150 (joined in the release PR #376); R3 — the
     panel and the Agent read and accept a site whose PHP runs in a service of its own, published in
-    alpha.155 (PR #395, joined in the release PR #396; it sets up no such service), the service per site itself not
-    built; R4 — designed, not built;
+    alpha.155 (PR #395, joined in the release PR #396; it sets up no such service); every PHP site
+    created after the update in a PHP service of its own, inside its limits, in the candidate
+    alpha.157 (PR #397); PHP sites that exist before that update are not moved — open; R4 —
+    designed, not built;
   - existing sites inside their limits only after the administrator's press (no site was, on a
     server where nobody pressed) — published in alpha.150 (D-048: every site by itself);
   - the database ports without their address filter for up to 30 seconds at boot, or the server
@@ -3239,6 +3294,7 @@ above and below stays open.
 | 77 | Release review of `v0.1.0-alpha.154`. **Published 2026-12-01 (release commit `4e106d35c`; pre-release at 21:10:58Z; portal at about 21:15Z, public check 27/27).** A security release on the published alpha.153, in the release PR #391 from `release/v0.1.0-alpha.154` joining PR #386 (the sign-in proof required) and PR #388 (CelikPanel's own MariaDB connection) with merge commits. The sign-in proof of alpha.152 is required (`proofRequired = true` in `cmd/panel/signin_proof.go`): every request the panel's port admits with the session cookie, the start-up recovery view included, must carry its session's proof; a request without the header counts as `absent` and is refused 401 (`SIGNIN_PROOF_MISMATCH`, `SIGNIN_FROM_BEFORE_UPDATE`, `SIGNIN_PROOF_MISSING`) before anything is written; only `POST /api/v1/auth/logout` passes without it and is not use; API tokens and the remote DNS machine requests are unchanged; the tools' door on 1924 needs a pass minted by an `/api/` request with the proof, and the panel cookie alone opens nothing there. The transition reads `auth.signin_proof_since` (no new row): from alpha.152 or alpha.153 nothing is asked; on a direct update from an earlier release only the process whose start inserted that row carries the administrator sessions that existed then, for one hour of its monotonic clock, not for "Log in as"; everyone else signs in once. The page ends a session whose proof does not get through, in either direction, and keeps the reason on every load until a sign-in works (no loop); scripts that sign in with a password must send the proof from the sign-in's answer. CelikPanel's own MariaDB account connects through the local socket (`host="localhost"`, `protocol=socket`), so it matches with MariaDB's host name lookup off, where since alpha.130 every panel action in MariaDB failed as "did not answer"; other records keep TCP; ERROR 1130 is `DATABASE_ENGINE_HOST_REFUSED` (409); nothing in MariaDB is written or restarted. The boot path's gzip ceiling goes from 111 to 112 KiB (measured 111.03). Release sequence 153 → 154; schema stays 81 (no migration, no new settings row). Still open: a service on the panel's host name can sign the person out, make the next request refused, reach an open tool from the person's own network address, and use a carried administrator cookie alone for the hour after a direct update from before alpha.152; that host name should serve the panel alone. Lab check: finished on 1 December 2026 (one run; no hard failure; what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.154.md). | Published |
 | 78 | Release review of `v0.1.0-alpha.155`. **Published 2026-12-02 (release commit `1eddcbeeb`; pre-release at 16:29:34Z; portal at about 16:33Z, public check 27/27).** A security release on the published alpha.154, in the release PR #396 from `release/v0.1.0-alpha.155` joining PR #392 (the database tools' door: what counts as use, and its words) and PR #395 (readers of a site whose PHP runs in a PHP service of its own) with merge commits. On port 1924 no request a tool sends counts as use of the panel session: use is a navigation the person started (`Sec-Fetch-User: ?1`) or the door's activity report (`POST /.celikpanel/activity`, same admission as a tool request, `Sec-Fetch-Site: same-origin`, 10 a minute per tools session), which a constant script the door adds to a tool's HTML documents (before `</head>` within the first 256 KiB, found as the HTML tokenizer reads the bytes; at most 32 documents at once, 4 per client address) sends after the person's own event at most once a minute; use is recorded only after every check passed. An open phpMyAdmin window no longer keeps the panel session alive past the idle setting. A closed tool window names its one cause (recorded for 24 hours, at most 2000, told only to the bound client address; a tools cookie names its panel process, so a restart is told); the door checks the client address right after the host name. A tool's removal closes its windows with the door's page from right before the Agent's call (all three callers); a body above the tools' web server's limit gets the door's page for a document, with no limit of the door's own; the tools status says `opening` / `not_let_in` for every role. The panel and the Agent read and accept a site whose PHP runs in `celikphp-<id>.service` (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`): served, shown, every write and the deletion refused (`SITE_PHP_OWN_SERVICE`) while that service is there, the deletion and this release's shared pool once it is gone; the security emergency stops and does not mask such units; a later release's move record is kept byte for byte; nothing in this release writes that form. Release sequence 154 → 155; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw). Still open: a script on a tool's page, or a service on the panel's host name with both cookies from the person's own network address, can keep that panel session alive while a tool is open; a page the door does not tag counts less; a browser without fetch metadata is signed out while it works in a tool; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md). | Published |
 | 79 | Release review of `v0.1.0-alpha.156`. **Published 2026-12-03 (release commit `f8cd228ce`; pre-release at 00:26:43Z; portal at about 00:30Z, public check 27/27).** A security release on the published alpha.155, in the release PR #400 from `release/v0.1.0-alpha.156` carrying PR #393 (`security/c2-dbtools-upstream-key`, security lane A2) with a merge commit. The database tools' local nginx server (`127.0.0.1:8306`, `/etc/nginx/conf.d/celikpanel-dbtools.conf`) answers only requests that carry the panel's key (`X-CelikPanel-Tools`; 32 random bytes in `/etc/celikpanel/dbtools-upstream.key`, 0640 root:celikpanel, a new key whenever a form that does not check it becomes the keyed form): a server-level `if` refuses everything else with 403 before any location, so a site's program, a PHP site, a scheduled task or any other local account reaches no PHP of the tools. The keyed form is 0600 root, sets the header's FastCGI parameter empty, marks its answers (`X-CelikPanel-Tools-Keyed`) and adds `client_max_body_size 8m` and `fastcgi_read_timeout 300s` only where `nginx -T` shows no inherited value. Only the side doors job (three minutes after a start, when quiet, never inside an update) and the administrator's Try again turn CelikPanel's own earlier forms into it (`nginx -T`, write, read-back, `nginx -t`, one graceful reload, the tools must answer; any refusal puts the previous file back); a current file counts only when nginx refuses a keyless request. A tools' file that is not exactly one of CelikPanel's own forms is the owner's (`owner_config`): never written, never keyed. The panel's door sends the key only after the refusal text and while answers carry the mark, connects only to a root listener (checked in the dial before every new connection, `internal/loopbackowner`), and strips every `X-CelikPanel-*` header both ways. Five Problems now lines (`dbtools_server_*`) name who acts, each with Try again. Release sequence 155 → 156; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw, 111.03 KiB gzip). Still open: a process of the web server's account can talk FastCGI to the tools' PHP sockets directly; while nginx is stopped another account can take port 8306 (it receives nothing from the panel); before the step has run after a start the local server answers every account as before; the residuals of alpha.153 to alpha.155 on the panel's host name stay; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (two runs; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.156.md). | Published |
+| 80 | Release review of `v0.1.0-alpha.157`. **Candidate.** A security release on the published alpha.156, in the release PR from `release/v0.1.0-alpha.157` carrying PR #397 and, inside it, PR #398, with a merge commit (the merged tree equals PR #397's head). Every PHP site created after the update (a domain added with the PHP type, an import, a change of the hosting type to PHP) runs its PHP in `celikphp-<id>.service` as the site's account inside `celiksite_<id>.slice` and the site sandbox (other sites' files, PHP sockets and the system bus hidden, no listening, no port 25), with its settings in `/etc/celikpanel-php/<id>.conf` (root and the site's group, 0640); a root step publishes the master's own socket as `/run/celikphp/<id>/php.sock` and refuses anything else; every change of such a site reloads only its own service; Apply enables, starts and checks it; an owner's changed file is kept, an owner's drop-ins are never touched and named when the limits cannot be confirmed with them; the security emergency disables and stops these services before masking the shared one, keeps them stopped across a reboot and refuses a switch to a version it holds; the owner's links are recorded and put back, except a link in another version's own `.wants` folder. Four Problems now lines (`site_php_stopped`, `site_php_socket_unsafe`, `site_php_owner_file`, `site_php_socket_earlier`) and the `site_down` cause `own_php_stopped` name who acts. For such a site the catalogue installers and the WordPress tools run as `celiktool-<id>` steps inside the same limits; for every site an installer's e-mail and database user go on standard input and the dump loader starts with `--local-infile=0`. PHP sites that exist before the update are not moved. The mail rule (`inet celikpanel_egress`): a site's programs, tasks, applications and new PHP services may reach other servers' ports 465 and 587; port 25 is refused at every address; this server's own 465 and 587 stay refused unless they are CelikPanel's own unchanged submission service. The first start after the update refreshes existing sandbox helper copies, writes the mail table once (one `daemon-reload`, one `nft -f`) and restarts nothing. Release sequence 156 → 157; schema stays 81 (no migration, no new settings row). The first-load path: 357.82 KiB raw, 111.04 KiB gzip. Still open: PHP sites that exist before the update keep their PHP outside their limits; a new PHP site's PHP still reaches the server's loopback services and outside addresses; an interrupted version change can leave the page's version different from the running one; the residuals of alpha.153 to alpha.156 stay. Lab check: open. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.157.md). | Candidate |
 
 **Open item (alpha.95, 2026-10-17): read installed package versions for every component.** The component scan fills a version only for PHP-FPM and Node.js (from runtime instances). The Agent's per-unit binary probe is not a package version, is unreliable for several units and does not cover tools without a unit, so the Components rows say a version only where it is known. A real answer needs a new Agent RPC or extended `dpkg`/`pacman` queries; it is not part of any release yet ([D-034 amendment](docs/DECISIONS.md)). **Update 2026-10-21: implemented in source for the v0.1.0-alpha.97 candidate** ([D-036](docs/DECISIONS.md)): a read-only Agent query of the package database per component scan, shown on the Components rows and every component page; unknown stays unknown. **Still open:** measured on no installed server; the item is closed only when the owner sees real versions on Boston and Frankfurt. **Update 2026-10-22: Boston measured.** The owner's screenshot shows Boston on alpha.97 with real versions on Components (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): the first measurement of D-036 on an installed server. **Still open after that:** Frankfurt's alpha.97 state was not reported, so the item is not closed; one screenshot of one server is also not a check of every component, of a busy package manager or of a kept reading. **Update 2026-10-22 (alpha.98):** the owner reported Frankfurt on alpha.98, but not its Components versions, so the item stays open. **Update 2026-10-22 (alpha.100, recorded with the alpha.101 candidate):** the owner's Frankfurt screen showed package versions on Components; phpMyAdmin's short form read "5.2.2-really…", because a Debian "really" version was not shortened to the version actually shipped. That is corrected in source for the v0.1.0-alpha.101 candidate ([D-036 note](docs/DECISIONS.md)). The item stays open: the corrected short form is seen on no installed server yet.
 

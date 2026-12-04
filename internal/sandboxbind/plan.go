@@ -27,7 +27,16 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
+
+// PHPSocketRefusedStatus is the exit status of the socket step of a site's
+// own PHP service (php-socket-lock) when it verified that what is in the
+// service's socket folder is not the service's own socket and refused to
+// publish it (R3a third fix round, M6). Any other failure of the step (it
+// could not check) exits 1. systemd keeps the status in the unit's
+// ExecStartPost property ("status=3"), where the Agent reads it.
+const PHPSocketRefusedStatus = 3
 
 // Refusal codes. They are the runtime's entry codes and the service apps'
 // reasons; the screens word them (D-024).
@@ -100,7 +109,9 @@ var (
 // PlanFor is the walk to appDir, which must be a site's runtime folder
 // (<subscriptions>/<s>/sites/<d>/app), a service app's folder
 // (<subscriptions>/<s>/sites/<d>/apps/<app>) or a Node.js site's document
-// root (<subscriptions>/<s>/sites/<d>/public_html, alpha.127): root owns the subscription and
+// root (<subscriptions>/<s>/sites/<d>/public_html, alpha.127), or the site
+// home itself (<subscriptions>/<s>/sites/<d>, R3a: the folder of a site's own
+// PHP service only, see HomeFolder): root owns the subscription and
 // its "sites" folder (the SFTP chroot), the site's account owns its home and
 // everything below it.
 func PlanFor(appDir string, siteUID uint32) (Plan, error) {
@@ -110,9 +121,10 @@ func PlanFor(appDir string, siteUID uint32) (Plan, error) {
 		return Plan{}, fmt.Errorf("%s is not an app folder in the hosting tree", appDir)
 	}
 	parts := strings.Split(strings.TrimPrefix(clean, root+"/"), "/")
-	ok := len(parts) >= 4 && idPart.MatchString(parts[0]) && parts[1] == "sites" && idPart.MatchString(parts[2])
+	ok := len(parts) >= 3 && idPart.MatchString(parts[0]) && parts[1] == "sites" && idPart.MatchString(parts[2])
 	switch {
 	case !ok:
+	case len(parts) == 3:
 	case len(parts) == 4 && (parts[3] == "app" || parts[3] == "public_html"):
 	case len(parts) == 5 && parts[3] == "apps" && appPart.MatchString(parts[4]):
 	default:
@@ -137,6 +149,28 @@ func PlanFor(appDir string, siteUID uint32) (Plan, error) {
 		plan.Steps = append(plan.Steps, Step{Name: name, UID: siteUID, SameMount: true})
 	}
 	return plan, nil
+}
+
+// HomeFolder reports whether a plan binds the site home itself (R3a). Only a
+// site's own PHP service binds the whole home; every other unit binds one
+// folder below it, and the helper refuses any other pairing (KindFits).
+func (p Plan) HomeFolder() bool { return p.AppDir == p.Home }
+
+// KindFits says whether a unit may bind the plan's folder: a site's own PHP
+// service (celikphp-<id>) and that site's tool steps (celiktool-<id>, R3a
+// second part: they have the service's view) bind exactly the site home and
+// nothing else; every other sandboxed unit binds a folder below the home,
+// never the home itself. The helper reads the folder from the unit's own
+// BindPaths=, so this keeps an edited program unit from binding the whole
+// home (the pool's sessions, other applications' folders) into its sandbox.
+func KindFits(unit string, plan Plan) error {
+	if sitesandbox.HomeUnit(unit) != plan.HomeFolder() {
+		if plan.HomeFolder() {
+			return refused(CodeNotReal, plan.AppDir, "is a site home, which only the site's own PHP service binds")
+		}
+		return refused(CodeNotReal, plan.AppDir, "is not the site home, which a site's PHP service binds")
+	}
+	return nil
 }
 
 // StartRequest is one "start" call.

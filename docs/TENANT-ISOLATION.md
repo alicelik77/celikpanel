@@ -139,14 +139,91 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
+## 3a. What a new PHP site's PHP can reach (2 December 2026)
+
+*Tested as components only, not yet proven on a real system; the check on Debian 13 and
+Ubuntu 24.04 has not been made yet.* A PHP site created from this release on runs its PHP in a
+service of its own, `celikphp-<id>`, as the site's account, in the site's slice and the site
+sandbox ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10). Existing sites keep the shared pool; this
+release does not move them.
+
+**It can no longer:**
+
+- see other sites' files: the hosting tree is an empty read-only tmpfs with only the site's own
+  home bound back in;
+- read another site's PHP configuration (`/etc/celikpanel-php/<id>.conf` is `root:<site
+  group> 0640`, readable by that site's group only; the folder is `root:root 0711`, so it can be
+  passed and not listed);
+- connect to another site's PHP socket: `/run/celikphp/<id>/php.sock` is `0660` with an access
+  rule for the web server's account only, its folder cannot be listed, and the shared
+  `/run/php` and `/run/php-fpm` are hidden;
+- replace its own socket with a link to another pool's socket (webmail's, the database tools',
+  an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
+  account: the master listens in the account's folder `/run/celikphp/<id>/fpm`, which nginx
+  never uses. Before each start a root step of the unit makes that folder, empties what was left
+  there without following links and gives it to the account. Once the master listens, the unit's root step gives that folder to `root:root
+  0711` (so the site's account cannot change what is there between the check and the
+  publication; what the boundary rests on is the published name in root's folder, which the
+  account can neither rename nor replace), checks it without
+  following links (exactly one entry, `php.sock`, a socket of the site's account whose listener
+  is the service's main process) and only then publishes that same socket as a hard link
+  `/run/celikphp/<id>/php.sock` in root's folder, the path nginx uses; a refused step publishes
+  nothing, and every stop removes the published name. Root's own readers check the published
+  path before they connect ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10);
+- read the properties of the server's units (a tool step's command line among them) through
+  the system bus: `/run/dbus` is hidden from it and from its tool steps;
+- reach the panel's folders, `/root` or the mail spool;
+- gain privileges or capabilities, or use the debug, mount and raw I/O system calls;
+- listen on a port (`SocketBindDeny=any`, where the kernel enforces it);
+- send mail on port 25 (the SMTP block of SITE-SANDBOX.md §3);
+- reach the cloud metadata addresses.
+
+**It still can, as before:** connect to services on this server's loopback addresses and to
+their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
+loopback ports of other sites' programs — and to outside addresses (mail through an outside
+provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to an
+address configured on one of this server's interfaces leaves through the loopback interface,
+where those two ports are
+refused to a site's code unless the exception for CelikPanel's own mail submission services
+is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
+`/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
+(`ProtectProc=invisible`, systemd 247 and later). This release limits nothing further of what
+a site can reach inside the server.
+
+**The panel's own steps for such a site** (2 December 2026, tested as components only): an application
+catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
+file copies, database step and maintenance switch run as `celiktool-<id>` with exactly this
+sandbox, in the site's slice, plus an empty read-only view of the panel's tool folders with only
+the named files bound back ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10.1). Before, they ran as the
+site's account outside any sandbox, so an installer or WordPress's own database step ran code
+the site controls with more reach than the site's PHP has. A site in the earlier form (its PHP
+in the shared pool) runs these steps with the earlier runners, as its account outside any
+sandbox.
+
+What else holds for those steps (corrected after two independent reviews, 3 December 2026):
+
+- the database user and the administrator's e-mail address of a catalogue installer travel on
+  standard input with the passwords, not on the command line every local account can read;
+- the folders of a step's fixed files are checked (root's, not writable by others, no link)
+  before a file of theirs is written or used;
+- a step keeps its account's supplementary groups (systemd offers no way to drop them): the only
+  one CelikPanel gives a site account is `celikpanel-site`, sshd's marker, which opens no file;
+  a group the owner adds to a site's account by hand carries over into the site's steps and its
+  PHP service;
+- a site's deletion stops its running step first, and no step of a site being deleted starts;
+- the MariaDB client that loads a dump (restore, copy, import) runs with `--sandbox
+  --local-infile=0`, so a `LOAD DATA LOCAL INFILE` line cannot read a file the account can
+  read.
+
 ## 4. Open (proposals, not built)
 
 - One group per site for nginx instead of the web server's group on every
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
-- Each site's PHP-FPM pool and scheduled tasks in the same systemd sandbox
-  as programs (per-site slice, hidden hosting tree, the outgoing-mail block,
-  limits).
+- Each existing site's PHP in the same systemd sandbox as programs. New PHP
+  sites have it since 2 December 2026 (section 3a); existing sites stay in
+  the shared PHP-FPM pool. Scheduled tasks have it
+  since S4 R2b.
 - Site accounts named by id rather than by domain.
 - Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:
   they list every mailbox and forwarding address. Postfix's readers and the

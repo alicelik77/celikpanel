@@ -44,9 +44,15 @@ import (
 //     out; a listening socket left without any holder, and a process that
 //     cannot be read, count as another program (submissionListeners).
 //
-// Otherwise the block keeps 465 and 587 closed to sites, and the screens say
-// that sites' tasks and programs cannot send mail through this server, and
-// why. Password guessing over this path is not limited by CelikPanel yet
+// Otherwise the block keeps this server's own 465 and 587 closed to sites at
+// the addresses configured on its interfaces, and the screens say that
+// CelikPanel opened nothing there for sites' tasks and programs, and why (a
+// port a container publishes is reached through the runtime's NAT whatever
+// the block says: docs/SITE-SANDBOX.md section 3). Either way 465 and 587 at every other server stay open to
+// them (an outside mail provider, where they sign in with an account of their
+// own; 2 December 2026) and port 25 stays closed everywhere
+// (internal/sitesandbox/egress.go). Password guessing over this path is not
+// limited by CelikPanel yet
 // (a known limit, a precondition of the reach slice R4: section 3). The
 // decision is taken at each Panel start and after the mail sending step; it
 // stays as last decided until the next start, and for good without the

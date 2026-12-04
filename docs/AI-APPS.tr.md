@@ -111,8 +111,10 @@ işlem yapacağını ve sonraki adımı söyler (D-024).
 
 alpha.119'dan beri her uygulama ortak site korumasında çalışır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)):
 aşağıdakilere ek olarak ajan soketi ve bütün PHP-FPM soketleri gizlenir, bağlantı yerel ve üst veri
-adresleri kapanır, uygulama yalnız kendi döngü portlarına bağlanır ve 25, 465, 587 posta portları
-ona kapalıdır (127.0.0.1 dahil). alpha.118 ile kurulan uygulamalar, yönetici yeni korumayı
+adresleri kapanır, uygulama yalnız kendi döngü portlarına bağlanır, 25 numaralı port ona her yerde
+kapalıdır (127.0.0.1 dahil), bu sunucunun kendi 465 ve 587 numaralı portları da kapalıdır (sunucu
+bunu sunuyorsa, posta kutusu parolasıyla kendi posta hizmeti hariç); dışarıdaki bir posta
+sağlayıcısının 465 ya da 587 numaralı portuna ulaşabilir (2 Aralık 2026'dan beri). alpha.118 ile kurulan uygulamalar, yönetici yeni korumayı
 uygulayana kadar kendi birimlerini korur.
 
 Her uygulamanın birimi (ve kurulum birimi) şu ayarlarla çalışır:

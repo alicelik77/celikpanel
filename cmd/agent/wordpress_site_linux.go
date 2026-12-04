@@ -35,8 +35,12 @@ import (
 // every site home is <user>:<web group> 0750, so the web group would let the
 // site's PHP (a plugin run by upgrade.php) read every other site. New files
 // still get the web group from the document root's setgid bit.
+//
+// R3a second part: for a site whose PHP runs in a service of its own, the
+// same checks run and then the command runs as the site's tool step
+// (wordpressRunInToolStep); every other site keeps the direct form below.
 var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite, dir string, stdin []byte, name string, args ...string) ([]byte, error) {
-	account, err := user.Lookup(site.Username)
+	account, err := wordpressLookupAccount(site.Username)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +74,21 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 			return nil, errWordPressPHPMissing
 		}
 		return nil, err
+	}
+	// R3a fix round (L-S3, A-M6): the runner the operation decided when it
+	// began (carried by ctx from the WordPress entry points); never while the
+	// site is deleted.
+	if siteToolStepClosed(site.SiteID) {
+		return nil, &siteToolError{Outcome: siteToolNotStarted, Detail: "the site is being deleted"}
+	}
+	form := siteToolFormOf(ctx, site.SiteID)
+	// R3a second fix round (M-3): never the earlier runner for a site the
+	// Panel records in its own service when the server holds none of it.
+	if err := siteToolFormRefusal(site.SiteID, form); err != nil {
+		return nil, err
+	}
+	if form.newForm {
+		return wordpressRunInToolStep(ctx, wordpressToolSite{SiteID: site.SiteID, Username: site.Username, Home: filepath.Clean(account.HomeDir)}, dir, stdin, binary, args)
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = dir
@@ -111,6 +130,9 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	}
 	return stdout.buffer.Bytes(), nil
 }
+
+// wordpressLookupAccount finds the site's account (tests replace it).
+var wordpressLookupAccount = user.Lookup
 
 // rewriteStagedWordPressConfig points the staged copy's wp-config.php at the
 // copy's database. It runs on the staging folder's descriptor while the tree

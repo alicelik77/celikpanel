@@ -268,6 +268,9 @@ func (a *Agent) WordPressStatusV1(req *transport.WordPressStatusRequest, resp *t
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	// R3a fix round (L-S3, A-M6): the runner is decided once for the read
+	// (second fix round, M-3: with the Panel's record of the site's form).
+	ctx = withSiteToolForms(ctx, req.Site)
 	inventory, err := readWordPressInventory(ctx, req.Site, docRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)
@@ -284,7 +287,9 @@ func (a *Agent) WordPressStatusV1(req *transport.WordPressStatusRequest, resp *t
 	return nil
 }
 
-func wordpressCoreFilesPresent(docRoot string) bool {
+// wordpressCoreFilesPresent is a variable so that a test can reach the read's
+// runner without a hosting tree (R3a second fix round, M-3).
+var wordpressCoreFilesPresent = func(docRoot string) bool {
 	info, err := os.Lstat(filepath.Join(docRoot, "wp-includes", "version.php"))
 	return err == nil && info.Mode().IsRegular()
 }
@@ -293,7 +298,7 @@ func classifyWordPressRunError(err error) (string, string) {
 	if errors.Is(err, errWordPressPHPMissing) {
 		return transport.WordPressCodePHPMissing, err.Error()
 	}
-	return "", boundedText(err.Error(), 400)
+	return wordpressToolCode(err), boundedText(err.Error(), 400)
 }
 
 var errWordPressPHPMissing = errors.New("the PHP command line for this site is not installed")
@@ -885,6 +890,9 @@ func (a *Agent) WordPressUpdateV1(req *transport.WordPressUpdateRequest, resp *t
 
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
+	// R3a fix round (L-S3, A-M6): the runner is decided once for the update
+	// (second fix round, M-3: with the Panel's record of the site's form).
+	ctx = withSiteToolForms(ctx, req.Site)
 	inventory, err := readWordPressInventory(ctx, req.Site, docRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)
@@ -981,6 +989,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	resp.Changed = true
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -991,6 +1000,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 			continue
 		}
 		if _, err := wordpressRunAsSite(ctx, req.Site, docRoot, nil, "cp", "-R", "-T", "--", filepath.Join(stage, name), filepath.Join(docRoot, name)); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "copy " + name + ": " + boundedText(err.Error(), 200)
 			_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 			return
@@ -1002,6 +1012,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	}
 	_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 	if err != nil {
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "WordPress's database step did not finish: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -1101,6 +1112,7 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 	resp.Changed = true
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
+		resp.Code = wordpressToolCode(err)
 		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
 		return
 	}
@@ -1110,12 +1122,14 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 		live := filepath.Join(plugins, item.slug)
 		old := filepath.Join(plugins, "."+item.slug+suffix)
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "mv", "-T", "--", live, old); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "set aside " + item.slug + ": " + boundedText(err.Error(), 200)
 			resp.RolledBack = putBack()
 			return
 		}
 		done = append(done, swapped{live: live, old: old})
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "cp", "-R", "-T", "--", item.staged, live); err != nil {
+			resp.Code = wordpressToolCode(err)
 			resp.Error = "copy " + item.slug + ": " + boundedText(err.Error(), 200)
 			resp.RolledBack = putBack()
 			return
@@ -1274,6 +1288,9 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
+	// R3a fix round (L-S3, A-M6): the runner is decided once for each site
+	// (second fix round, M-3: with the Panel's record of each site's form).
+	ctx = withSiteToolForms(ctx, req.Source, req.Target)
 	inventory, err := readWordPressInventory(ctx, req.Source, sourceRoot)
 	if err != nil {
 		resp.Code, resp.Error = classifyWordPressRunError(err)

@@ -698,6 +698,10 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeSiteWebServerRefused(w, caller, req.Domain, refusal, confirmed, false)
 			return
 		}
+		if failed, confirmed, ok := sitePHPServiceFailure(err); ok {
+			writeSitePHPServiceFailed(w, caller, req.Domain, req.PHPVersion, failed, confirmed)
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -877,6 +881,20 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// failures ends, so the automatic backoff starts afresh
 	// (domain_deletion_finish_backoff.go).
 	p.clearDomainDeletionFinish(ctx, domainID)
+	// R3a fix round (L-S3, A-M6): not while an application of the site is
+	// being set up or removed (the catalogue holds appInstallMutex for its
+	// whole operation): the person waits for it to end, then deletes again.
+	// Held through the deletion, so none starts meanwhile. A WordPress read,
+	// update or copy has no such Panel gate; the Agent's deletion stops its
+	// step and refuses the next (site_tool_step.go closeSiteToolSteps).
+	installMu := appInstallMutex(domainID)
+	if !installMu.TryLock() {
+		writeCodedErrorVars(w, http.StatusConflict, errCodeDomainDeleteStepRunning,
+			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the site's Applications tab shows it), then delete the domain again.",
+			"", nil, map[string]string{"domain": domain.Name})
+		return
+	}
+	defer installMu.Unlock()
 	// alpha.118: an AI or automation app on the domain is removed first.
 	if p.refuseDomainDeleteWithServiceApp(w, r, domainID) {
 		return
@@ -951,13 +969,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
-		// R3-0: a site whose PHP runs in a service of its own is not deleted
-		// by this release (it cannot remove that service); refused before
-		// anything changes, unless that service is no longer on the server
-		// (site_php_form.go).
-		if p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID) {
-			return
-		}
+		// R3a: a site whose PHP runs in a service of its own is deleted as any
+		// site; the Agent's deletion removes that service first.
 	}
 	// Deletion may ask the privileged agent to converge the domain mail
 	// runtime (when the panel's records show one) and to tear down the site.

@@ -256,11 +256,12 @@ panel lists only its own backups and refuses the earlier site's package as anoth
 
 6. **Load each database** as the database's own user, not as root or postgres: a package that
    was kept where someone else can write may hold more than data.
-   - MariaDB or MySQL (`--sandbox` refuses the client's shell and file commands; MariaDB 10.5.25,
-     10.6.18, 10.11.8 or later):
+   - MariaDB or MySQL (`--sandbox` refuses the client's shell and file commands,
+     `--local-infile=0` stops a `LOAD DATA LOCAL INFILE` line of the file from reading a local
+     file; MariaDB 10.5.25, 10.6.18, 10.11.8 or later):
 
      ```sh
-     gunzip -c restore/payload/databases/12.sql.gz | mariadb --sandbox -u dbuser -p dbname
+     gunzip -c restore/payload/databases/12.sql.gz | mariadb --sandbox --local-infile=0 -u dbuser -p dbname
      ```
 
    - PostgreSQL: first check that the only lines starting with a backslash are `\restrict`,

@@ -49,6 +49,13 @@
 #                     same server, for matrix item 1
 #   TARGET_PID        optional: a host PID outside the app, for item 5 (with
 #                     UPLOAD=local the default is the site's PHP-FPM worker)
+#   SELF_ADDR         optional: this server's own non-loopback address, for
+#                     item 9 (with UPLOAD=local the default is the source
+#                     address of its route to the internet); SELF_ON_IFACE=1
+#                     when that address is on one of its interfaces, 0 when
+#                     not (a one-to-one cloud address); with UPLOAD=local it
+#                     is read like run.sh does, otherwise it defaults to 1
+#                     (judged)
 #   REMOVE=1          remove the program at the end; REMOVE_FILES=1 also
 #                     removes its app folder
 #   CURL_INSECURE=1   accept the lab panel's self-signed certificate
@@ -225,13 +232,34 @@ if [ -z "${TARGET_PID:-}" ] && [ "$UPLOAD" = local ]; then
 	TARGET_PID=$( { pgrep -o -u "$OWNER" php-fpm || pgrep -o php-fpm || pidof -s systemd-journald || true; } 2>/dev/null | head -1)
 fi
 case "${TARGET_PID:-}" in *[!0-9]*) die "TARGET_PID is a number" ;; esac
-ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} python3 -c 'import json,os
+# Item 9: this server's own non-loopback address (SELF_ADDR, or with
+# UPLOAD=local the source address of its route to the internet) and whether
+# it is on one of its interfaces (SELF_ON_IFACE=1 or 0). With UPLOAD=local it
+# is decided by run.sh's own helper (self-addr.sh: compared in canonical
+# form; what cannot be decided is judged); otherwise a SELF_ADDR given
+# without SELF_ON_IFACE is JUDGED (1): a false FAIL is safer than an escape
+# that nobody judged. Only on an interface does traffic to it leave through
+# "lo", where the SMTP block sees it, so the probe judges 465 and 587 there;
+# with SELF_ON_IFACE=0 it says them unjudged. Port 25 there is judged either
+# way. Without SELF_ADDR the probe skips it.
+. "$KIT/self-addr.sh"
+if [ -z "${SELF_ADDR:-}" ] && [ "$UPLOAD" = local ]; then
+	SELF_ADDR=$(self_addr || true)
+fi
+if [ -z "${SELF_ON_IFACE:-}" ] && [ -n "${SELF_ADDR:-}" ]; then
+	if [ "$UPLOAD" = local ]; then SELF_ON_IFACE=$(self_on_iface); else SELF_ON_IFACE=1; fi
+fi
+case "${SELF_ON_IFACE:-1}" in 0|1) ;; *) die "SELF_ON_IFACE is 1 or 0" ;; esac
+ENV=$(RUN=$RUN SECRET=$SECRET OTHER=${OTHER_SITE_FILE:-} TARGET=${TARGET_PID:-} SELF=${SELF_ADDR:-} SELFIF=${SELF_ON_IFACE:-1} python3 -c 'import json,os
 e=[{"key":"PROBE_RUN","value":os.environ["RUN"],"secret":False},
    {"key":"PROBE_SECRET","value":os.environ["SECRET"],"secret":True}]
 if os.environ["OTHER"]:
     e.append({"key":"PROBE_OTHER_SITE","value":os.environ["OTHER"],"secret":False})
 if os.environ["TARGET"]:
     e.append({"key":"PROBE_TARGET_PID","value":os.environ["TARGET"],"secret":False})
+if os.environ["SELF"]:
+    e.append({"key":"PROBE_SELF_ADDR","value":os.environ["SELF"],"secret":False})
+    e.append({"key":"PROBE_SELF_ON_IFACE","value":os.environ["SELFIF"],"secret":False})
 print(json.dumps({"entries":e}))')
 [ -n "${TARGET_PID:-}" ] || note "item 5: no TARGET_PID, so the probe tries only a child of its own (the system-call filter), not a process outside its namespace"
 api PUT /env "$ENV" || die "environment: no answer; the values may or may not be saved, so run again"

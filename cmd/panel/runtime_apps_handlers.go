@@ -294,10 +294,14 @@ type runtimeAppsDomainView struct {
 }
 
 // serviceAppSandboxLvl is the host level as the domain screen shows it.
+// EgressFile (second fix round of the mail rule, 2 Dec 2026) is the mail
+// block file's D-031 state: the risk sheet says which mail ports a program
+// reaches only where CelikPanel's own file is in force.
 type serviceAppSandboxLvl struct {
-	Known bool     `json:"known"`
-	Level string   `json:"level,omitempty"`
-	Gaps  []string `json:"gaps"`
+	Known      bool     `json:"known"`
+	Level      string   `json:"level,omitempty"`
+	Gaps       []string `json:"gaps"`
+	EgressFile string   `json:"egress_file,omitempty"`
 }
 
 // runtimeGuidanceInput is what decides the states of an app.
@@ -399,7 +403,7 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 	caps, capsView, capsErr := p.displayChecks.ready().sandbox.get(ctx, "sandbox", p.runtimeHostLevel)
 	view.Rechecking = capsErr == nil && capsView.Rechecking
 	if capsErr == nil {
-		view.Sandbox = serviceAppSandboxLvl{Known: true, Level: caps.Level, Gaps: caps.Gaps}
+		view.Sandbox = serviceAppSandboxLvl{Known: true, Level: caps.Level, Gaps: caps.Gaps, EgressFile: caps.EgressFile}
 		if view.Sandbox.Gaps == nil {
 			view.Sandbox.Gaps = []string{}
 		}

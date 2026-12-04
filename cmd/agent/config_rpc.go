@@ -35,6 +35,7 @@ func (a *Agent) UpdatePHPConfig(req transport.UpdatePHPConfigRequest, _ *transpo
 	if err := services.NewConfigManager().UpdatePHPSettings(req.PHPVersion, settings); err != nil {
 		return fmt.Errorf("failed to update PHP config: %w", err)
 	}
+	afterPHPServerChange(req.PHPVersion, "php.ini") // R3a part 5
 	return nil
 }
 

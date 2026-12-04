@@ -421,8 +421,11 @@ program, and the Backups tab says so.
 
 ## 14. Not covered
 
-- Port 2525 and mail sent through HTTP mail APIs (only 25, 465 and 587 are
-  blocked).
+- Port 2525 and mail sent through HTTP mail APIs. The block refuses port 25
+  everywhere and this server's own 465 and 587 (except its own mail service
+  with a mailbox's password, where the server offers it); ports 465 and 587
+  of an outside mail provider are allowed on purpose (since 2 December 2026,
+  [SITE-SANDBOX.md](SITE-SANDBOX.md) §3).
 - The program's own outbound traffic is not counted against the
   subscription's traffic.
 - CelikPanel does not build programs from source. The customer uploads a
@@ -748,8 +751,9 @@ deploying:
 - **It can:** run any code, read and write its own folder, listen on one
   loopback port, open outbound connections, install packages from PyPI into
   its own environment.
-- **The sandbox blocks:** other sites, CelikPanel's files, privileges, the
-  mail ports, the metadata address, other ports.
+- **The sandbox blocks:** other sites, CelikPanel's files, privileges, mail
+  on port 25 and on this server's own 465 and 587 (outside mail providers on
+  465 and 587 stay reachable), the metadata address, other ports.
 - **Remains a risk:** outbound abuse; mail APIs; sharing CPU and memory; the
   reduced level where accepted; the customer's own code; **PyPI packages are
   third-party code — CelikPanel checks only that a file matches PyPI's

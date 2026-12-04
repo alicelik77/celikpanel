@@ -8,6 +8,8 @@ type managedFileOwnership struct{}
 
 func rootFileOwnership() managedFileOwnership { return managedFileOwnership{} }
 
+func rootGroupFileOwnership(int) managedFileOwnership { return managedFileOwnership{} }
+
 func managedOwnershipFromInfo(os.FileInfo) (managedFileOwnership, error) {
 	return managedFileOwnership{}, nil
 }
