@@ -33,8 +33,10 @@ import (
 //
 // A package upgrade, and the package's own trigger when an extension package
 // is installed, restart php<ver>-fpm; the unit's PartOf= carries that restart
-// to every site's own service of the version that runs (a stopped one stays
-// stopped: lab 2 Dec 2026, item 9).
+// to every site's own service of the version that runs (lab 2 Dec 2026, item
+// 9). Since the install section names php<ver>-fpm.service (WantedBy=, 3 Dec
+// 2026), that restart, like its start, also starts a stopped site's service
+// that is enabled; a disabled one stays stopped.
 //
 // Sunucunun PHP olayları (eklenti, php.ini) sürümün site hizmetlerine de
 // ulaşır: önce ortak hizmet, sonra çalışan her site hizmeti tek tek ve

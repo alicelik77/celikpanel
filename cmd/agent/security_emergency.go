@@ -264,7 +264,9 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 		// stops them too: masked first, an Agent cut short between the two
 		// steps would leave sites stopped but still enabled, and a reboot would
 		// start them on the locked version with no line. The order is issued
-		// explicitly, never left to the units' names.
+		// explicitly, never left to the units' names. The unlock issues the
+		// mirror order (alpha.157 eleventh fix round, below): the shared
+		// service first, then the sites' own PHP services.
 		lockOrder := make([]transport.EmergencyUnitObservation, 0, len(current))
 		for _, unit := range current {
 			if perSitePHPUnit(unit.Unit) {
@@ -309,7 +311,30 @@ func (a *Agent) SetEmergencyUnitLockV1(req *transport.SetEmergencyUnitLockReques
 			}
 		}
 	} else {
+		// alpha.157 eleventh fix round (the lab's third run, 4 Dec 2026): the
+		// mirror of the lock's order, issued explicitly, never left to the
+		// units' names: the steps of the version's shared service (unmask,
+		// start) first, then those of the sites' own PHP services (enable, and
+		// start only where it ran before the lock). A site's service is
+		// WantedBy= the shared service, so the shared service's start starts
+		// every site's service ENABLED at that moment: with the sites' enables
+		// first, it also started one that was enabled but not running before
+		// the lock (stopped by hand, or failed), and the read-back below found
+		// it running where the before-image says it did not. Issued in this
+		// order none is enabled yet when the shared service starts, so such a
+		// service is enabled again and left stopped, as before the lock.
+		unlockOrder := make([]transport.EmergencyUnitObservation, 0, len(current))
 		for _, unit := range current {
+			if !perSitePHPUnit(unit.Unit) {
+				unlockOrder = append(unlockOrder, unit)
+			}
+		}
+		for _, unit := range current {
+			if perSitePHPUnit(unit.Unit) {
+				unlockOrder = append(unlockOrder, unit)
+			}
+		}
+		for _, unit := range unlockOrder {
 			before, known := req.Before[unit.Unit]
 			if !known {
 				// Not part of the lock (it appeared later): left alone.

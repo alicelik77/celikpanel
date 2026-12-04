@@ -85,7 +85,9 @@ func PerSitePHPProgramPath(version string) string {
 
 // PerSitePHPSharedUnit is the version's shared PHP-FPM unit, which a site's own
 // service is PartOf= (a package upgrade's or an emergency's restart or stop of
-// it reaches the site's service; its start never starts it).
+// it reaches the site's service) and WantedBy= (its start, a restart's too,
+// starts every site's service of the version that is ENABLED; a disabled one
+// is not started by it).
 func PerSitePHPSharedUnit(version string) string { return phpLayoutFor(version).unit() + ".service" }
 
 func (s PerSitePHPService) validate() error {
@@ -148,9 +150,10 @@ func RenderPerSitePHPUnit(s PerSitePHPService) (string, error) {
 	fmt.Fprintf(&b, "Description=CelikPanel PHP %s of site %d\n", s.Version, s.SiteID)
 	b.WriteString("After=network.target\n")
 	// A restart or stop of the version's shared service (a package upgrade,
-	// an extension's trigger, an emergency) reaches this one; its start does
-	// not start it. Never Requires= or BindsTo=: a shared service that fails
-	// must not stop the site.
+	// an extension's trigger, an emergency) reaches this one through PartOf=;
+	// its start starts this one only through the [Install] section's
+	// WantedBy= (below), so only while this one is enabled. Never Requires= or
+	// BindsTo=: a shared service that fails must not stop the site.
 	fmt.Fprintf(&b, "PartOf=%s\n", PerSitePHPSharedUnit(s.Version))
 	// R3a third fix round (S1): its own start limit, ten starts in ten
 	// minutes; the shared service's restarts count against it.
