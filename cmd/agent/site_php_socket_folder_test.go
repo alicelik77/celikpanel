@@ -3,12 +3,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/sandboxbind"
 )
@@ -168,5 +172,141 @@ func TestADeletionLeavesNoSocketFolderWithItsListeningFolder(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(h.runtime, "12", "php.sock")); err != nil {
 		t.Fatalf("a running service's socket folder was removed: %v", err)
+	}
+}
+
+// alpha.157 eighth fix round (4 Dec 2026): the removal had no bound
+// (os.RemoveAll re-read a refilled folder without end and held a descriptor
+// per level), while a deletion's other steps and an undo's emergency-lock
+// mutex waited behind it. Now what the site's account planted past the bound
+// is left root's 0700, closed to the account, named in one log line, and the
+// deletion or the undo succeeds at once.
+
+// plantPastTheBound fills h.runtime/12/fpm past the removal's bound: 1100
+// files, or a chain of 5,000 folders (made through os.Root: its path is far
+// longer than any path the kernel takes whole).
+func plantPastTheBound(t *testing.T, h *perSitePHPHost, deep bool) string {
+	t.Helper()
+	fpm := filepath.Join(h.runtime, "12", "fpm")
+	if err := os.MkdirAll(fpm, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.runtime, "12", "php.sock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !deep {
+		for i := 0; i < 1100; i++ {
+			if err := os.WriteFile(filepath.Join(fpm, "f"+strconv.Itoa(i)), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return fpm
+	}
+	r, err := os.OpenRoot(fpm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5000; i++ {
+		if err := r.Mkdir("d", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		next, err := r.OpenRoot("d")
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = next
+	}
+	r.Close()
+	return fpm
+}
+
+// promptly runs call and fails the test (it does not hang the suite) when it
+// has not returned within 20 seconds.
+func promptly(t *testing.T, call func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		call()
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the call did not return within 20 seconds")
+	}
+}
+
+// leftClosedAndLoggedOnce checks the folder left: fpm root's 0700 (this
+// test's account is root here), the published name gone, one log line that
+// names it.
+func leftClosedAndLoggedOnce(t *testing.T, h *perSitePHPHost, fpm string, logged *bytes.Buffer) {
+	t.Helper()
+	info, err := os.Lstat(fpm)
+	if err != nil {
+		t.Fatalf("fpm: %v", err)
+	}
+	st := info.Sys().(*syscall.Stat_t)
+	if !info.IsDir() || info.Mode().Perm() != 0o700 || st.Uid != uint32(os.Getuid()) {
+		t.Fatalf("fpm: %v owner %d, want root's 0700", info.Mode(), st.Uid)
+	}
+	if _, err := os.Lstat(filepath.Join(h.runtime, "12", "php.sock")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the published name is left: %v", err)
+	}
+	var lines []string
+	for _, line := range strings.Split(logged.String(), "\n") {
+		if strings.Contains(line, "socket folder was not removed whole") {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], "site 12: ") || !strings.Contains(lines[0], "rm -r "+fpm) {
+		t.Fatalf("log lines about the folder left: %q", lines)
+	}
+}
+
+func TestADeletionAndAnUndoSucceedAndLeaveAFolderPastTheBoundClosed(t *testing.T) {
+	for _, deep := range []bool{false, true} {
+		fill := map[bool]string{false: "1100 files", true: "a chain of 5000 folders"}[deep]
+		t.Run("a deletion, "+fill, func(t *testing.T) {
+			h := fakePerSitePHPHost(t)
+			if err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()); err != nil {
+				t.Fatal(err)
+			}
+			fpm := plantPastTheBound(t, h, deep)
+			logged := captureAgentLog(t)
+			var err error
+			promptly(t, func() { _, err = removePerSitePHPService(12) })
+			if err != nil {
+				t.Fatalf("the deletion failed: %v", err)
+			}
+			if _, err := os.Lstat(h.unitFile()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the unit file is left: %v", err)
+			}
+			leftClosedAndLoggedOnce(t, h, fpm, logged)
+		})
+		t.Run("a deletion's early path, "+fill, func(t *testing.T) {
+			h := fakePerSitePHPHost(t)
+			fpm := plantPastTheBound(t, h, deep)
+			logged := captureAgentLog(t)
+			var err error
+			promptly(t, func() { _, err = removePerSitePHPService(12) })
+			if err != nil {
+				t.Fatalf("the deletion failed: %v", err)
+			}
+			leftClosedAndLoggedOnce(t, h, fpm, logged)
+		})
+		t.Run("an undo, "+fill, func(t *testing.T) {
+			h := fakePerSitePHPHost(t)
+			h.proofFails = true
+			fpm := plantPastTheBound(t, h, deep)
+			logged := captureAgentLog(t)
+			var err error
+			promptly(t, func() { err = writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()) })
+			var e *perSitePHPError
+			if !errors.As(err, &e) || !e.Undone || strings.Contains(err.Error(), "socket folder") {
+				t.Fatalf("error = %v, want the proof's failure, undone", err)
+			}
+			leftClosedAndLoggedOnce(t, h, fpm, logged)
+		})
 	}
 }
