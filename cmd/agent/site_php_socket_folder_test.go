@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -7,7 +9,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 )
+
+// removeSocketFolderAsThisTest is the Agent's removal of the socket folder
+// (sandboxbind's, by descriptors and bounded) with this test's account as
+// root (alpha.157 eighth fix round).
+func removeSocketFolderAsThisTest(root string, siteID int) (string, error) {
+	return sandboxbind.PHPSocketLock{Root: root, RootUID: uint32(os.Getuid()), RootGID: uint32(os.Getgid())}.RemoveSiteFolder(siteID)
+}
 
 // alpha.157 seventh fix round (4 Dec 2026): the unit has no RuntimeDirectory=
 // any more, so systemd removes nothing under /run/celikphp/<id>; its root

@@ -289,9 +289,11 @@ func removePublishedPHPSocket(siteFD int, site string) (bool, error) {
 // bağlantı izlemeden yapar, hesabın klasörünü boşaltır ve hesaba verir.
 
 // phpSocketPrepareDepth and phpSocketPrepareEntries bound what the prepare
-// step removes of a folder found inside fpm: at most this many levels of
-// folders and this many entries in them, together. Past either, the step
-// removes nothing of that folder and refuses; the administrator removes it.
+// step removes of each folder found directly inside fpm: at most this many
+// levels of folders, and this many entries counted over all its levels
+// together; every folder found directly in fpm has a count of its own. Past
+// either, the step removes nothing of that folder and refuses; the
+// administrator removes it.
 const (
 	phpSocketPrepareDepth   = 4
 	phpSocketPrepareEntries = 256
@@ -595,6 +597,288 @@ func (l PHPSocketLock) Unpublish(siteID int) (string, error) {
 		return site + "/" + PHPSocketName + " was removed; the web server reaches no PHP of this site until the service has started and been checked again; " + clearPHPListenFolder(siteFD, site), nil
 	}
 	return site + "/" + PHPSocketName + " was not there; " + clearPHPListenFolder(siteFD, site), nil
+}
+
+// The Agent's removal of a stopped service's socket folder (alpha.157 eighth
+// fix round, 4 Dec 2026). A site's deletion and an Apply's undo remove
+// /run/celikphp/<id> while the site's account may still have programs running
+// (a deletion stops them after this; an undo runs on a site that keeps them).
+// fpm and what is in it survive a stop, and a program of the account whose
+// current folder or open descriptor is inside fpm/<sub> can keep writing
+// there. A removal that re-reads a folder as long as it finds names, or that
+// holds a descriptor per level of an arbitrarily deep chain, would then never
+// end, or exhaust the Agent, while the Agent holds the security emergency
+// lock's mutex. So the removal works by descriptors and *at calls, never
+// following a link, and is bounded:
+//  1. the root folder must be a folder of root's alone, the site's folder too
+//     (a link or another kind of file at the site folder's name is removed as
+//     a name), else nothing is touched;
+//  2. the published name is removed;
+//  3. fpm (a link or another kind of file at its name is removed as a name) is
+//     given to root, 0700, by its descriptor FIRST: nothing can be added to
+//     fpm itself any more, and nothing in it is reachable by path;
+//  4. fpm is emptied within ONE budget for the whole removal:
+//     phpSocketRemoveEntries entries counted at every level together (the
+//     entries directly in fpm too) and phpSocketPrepareDepth levels of
+//     folders. A measure pass removes nothing; only if it stayed inside the
+//     budget, a remove pass with the same budget again. Each folder is read
+//     once per pass, never more than the remaining budget + 1 names; files,
+//     links, sockets and FIFOs are unlinked by name, never opened;
+//  5. then the empty fpm and the site's folder are removed.
+//
+// Nothing is retried or read again: past the bound, an entry that appears
+// meanwhile, a folder that is not empty when it is removed, stop the removal
+// there. What is left is said in one sentence and stays root's, 0700, closed
+// to the account; a restart of the server (an empty /run) clears it.
+//
+// Agent'ın soket klasörü kaldırması: bağlantı izlemez, tanımlayıcılarla ve
+// sınırlı çalışır; sınır aşılırsa ya da klasör doldurulmaya devam ederse
+// klasör root'un ve hesaba kapalı olarak bırakılır, adı günlüğe yazılır.
+
+// phpSocketRemoveEntries is the removal's budget of entries, counted at every
+// level of fpm together (the entries directly in fpm too), per pass.
+const phpSocketRemoveEntries = 1024
+
+var (
+	// errPastRemoveBound is the measure pass past the budget or the depth.
+	errPastRemoveBound = errors.New("past the bound")
+	// errRemoveRefilled is the remove pass finding more than it measured: an
+	// entry that appeared meanwhile, a folder not empty when it is removed.
+	errRemoveRefilled = errors.New("refilled")
+)
+
+// readFolderNamesAtMost lists at most atMost names of a folder by its
+// descriptor, from its beginning (a duplicate: the caller's stays open). The
+// read is bounded: a folder holding millions of entries costs at most atMost
+// names and one fixed read buffer. A test seam (it counts the names read).
+var readFolderNamesAtMost = func(fd, atMost int) ([]string, error) {
+	dup, err := unix.Dup(fd)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(dup), "folder")
+	defer f.Close()
+	// The duplicate shares the position: every read starts at the beginning.
+	if _, err := unix.Seek(dup, 0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	names, err := f.Readdirnames(atMost)
+	if errors.Is(err, io.EOF) {
+		return nil, nil
+	}
+	return names, err
+}
+
+// phpSocketRemoval is one pass over fpm: the entries the budget still allows,
+// and whether this pass removes.
+type phpSocketRemoval struct {
+	budget int
+	remove bool
+}
+
+// stop is the pass's reason to stop where it is.
+func (r *phpSocketRemoval) stop() error {
+	if r.remove {
+		return errRemoveRefilled
+	}
+	return errPastRemoveBound
+}
+
+// empty reads the folder fd (at depth: 0 for fpm) once and measures, or
+// removes, every entry in it: a folder below within phpSocketPrepareDepth
+// levels the same way, then the folder itself; anything else is unlinked by
+// name, never opened.
+func (r *phpSocketRemoval) empty(fd, depth int) error {
+	names, err := readFolderNamesAtMost(fd, r.budget+1)
+	if err != nil {
+		return err
+	}
+	if len(names) > r.budget {
+		return r.stop()
+	}
+	r.budget -= len(names)
+	for _, name := range names {
+		var st unix.Stat_t
+		if err := unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if errors.Is(err, unix.ENOENT) {
+				continue
+			}
+			return err
+		}
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+			if r.remove {
+				if err := unix.Unlinkat(fd, name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+					if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
+						return r.stop() // a folder now, put there meanwhile
+					}
+					return err
+				}
+			}
+			continue
+		}
+		if depth+1 > phpSocketPrepareDepth {
+			return r.stop()
+		}
+		sub, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		switch {
+		case errors.Is(err, unix.ENOENT):
+			continue
+		case errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR):
+			// Changed into something else meanwhile: the name itself goes.
+			if r.remove {
+				if err := unix.Unlinkat(fd, name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+					if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
+						return r.stop() // a folder again, put there meanwhile
+					}
+					return err
+				}
+			}
+			continue
+		case err != nil:
+			return err
+		}
+		err = r.empty(sub, depth+1)
+		unix.Close(sub)
+		if err != nil {
+			return err
+		}
+		if r.remove {
+			if err := unix.Unlinkat(fd, name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+				if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
+					return r.stop()
+				}
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// phpSocketFolderLeft is the sentence for a folder left root's and closed.
+func phpSocketFolderLeft(path, why string) string {
+	return fmt.Sprintf("the folder %s was left because %s; the server's administrator removes it on the server (rm -r %s); it is root's and closed to the site's account, and a restart of the server clears it", path, why, path)
+}
+
+// phpSocketFolderNotRoots is the sentence for a folder that is not root's
+// alone: nothing in it was touched.
+func phpSocketFolderNotRoots(path string) string {
+	return fmt.Sprintf("the folder %s was left untouched because it is not a folder of root's alone; the server's administrator finds what changed it and removes it on the server (rm -r %s); a restart of the server clears it", path, path)
+}
+
+// RemoveSiteFolder removes the stopped service's socket folder of site siteID
+// (root/<id> with its published name and fpm) by descriptors, within the
+// bound. left is "" when nothing is left, else one sentence for a log line:
+// which folder was left, why, and what the administrator does. err is only a
+// failure on a folder in its expected state; the bound, an entry added
+// meanwhile, a folder not root's alone are left, never err.
+func (l PHPSocketLock) RemoveSiteFolder(siteID int) (left string, err error) {
+	if siteID < 1 {
+		return "", errors.New("a positive site number is required")
+	}
+	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	rootFD, err := unix.Open(l.Root, flags, 0)
+	switch {
+	case errors.Is(err, unix.ENOENT):
+		return "", nil
+	case errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR):
+		return phpSocketFolderNotRoots(l.Root), nil
+	case err != nil:
+		return "", fmt.Errorf("open the folder %s: %v", l.Root, err)
+	}
+	defer unix.Close(rootFD)
+	var st unix.Stat_t
+	if err := unix.Fstat(rootFD, &st); err != nil {
+		return "", err
+	}
+	if st.Uid != l.RootUID || st.Mode&0o022 != 0 {
+		return phpSocketFolderNotRoots(l.Root), nil
+	}
+	// The site's folder: a link or another file at its name goes as a name.
+	dir := strconv.Itoa(siteID)
+	site := l.Root + "/" + dir
+	siteFD, err := unix.Openat(rootFD, dir, flags, 0)
+	switch {
+	case errors.Is(err, unix.ENOENT):
+		return "", nil
+	case errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR):
+		if err := unix.Unlinkat(rootFD, dir, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+			return "", fmt.Errorf("remove %s: %v", site, err)
+		}
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("open the folder %s: %v", site, err)
+	}
+	defer unix.Close(siteFD)
+	if err := unix.Fstat(siteFD, &st); err != nil {
+		return "", err
+	}
+	if st.Uid != l.RootUID || st.Mode&0o022 != 0 {
+		return phpSocketFolderNotRoots(site), nil
+	}
+	if _, err := removePublishedPHPSocket(siteFD, site); err != nil {
+		return "", err
+	}
+	// fpm: taken by root and closed FIRST, then emptied within the budget.
+	folder := site + "/" + sitesandbox.PHPListenFolder
+	fd, err := unix.Openat(siteFD, sitesandbox.PHPListenFolder, flags, 0)
+	switch {
+	case errors.Is(err, unix.ENOENT):
+	case errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR):
+		if err := unix.Unlinkat(siteFD, sitesandbox.PHPListenFolder, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+			return "", fmt.Errorf("remove %s: %v", folder, err)
+		}
+	case err != nil:
+		return "", fmt.Errorf("open the folder %s: %v", folder, err)
+	default:
+		left, err = l.emptyListenFolder(fd, folder)
+		unix.Close(fd)
+		if left != "" || err != nil {
+			return left, err
+		}
+		if err := unix.Unlinkat(siteFD, sitesandbox.PHPListenFolder, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+			if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
+				return phpSocketFolderLeft(folder, "a program of the site's account kept adding entries while it was being removed"), nil
+			}
+			return "", fmt.Errorf("remove %s: %v", folder, err)
+		}
+	}
+	if err := unix.Unlinkat(rootFD, dir, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+		if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
+			return phpSocketFolderLeft(site, "it holds other entries"), nil
+		}
+		return "", fmt.Errorf("remove %s: %v", site, err)
+	}
+	return "", nil
+}
+
+// emptyListenFolder gives fpm (fd) to root, 0700, then empties it: a measure
+// pass, and only within the budget a remove pass.
+func (l PHPSocketLock) emptyListenFolder(fd int, folder string) (string, error) {
+	if err := unix.Fchown(fd, int(l.RootUID), int(l.RootGID)); err != nil {
+		return "", fmt.Errorf("give %s to root: %v", folder, err)
+	}
+	if err := unix.Fchmod(fd, 0o700); err != nil {
+		return "", fmt.Errorf("set the mode of %s: %v", folder, err)
+	}
+	for _, remove := range []bool{false, true} {
+		pass := phpSocketRemoval{budget: phpSocketRemoveEntries, remove: remove}
+		err := pass.empty(fd, 0)
+		switch {
+		case errors.Is(err, errPastRemoveBound):
+			return phpSocketFolderLeft(folder, fmt.Sprintf("it holds more than %d entries or folders more than %d levels deep", phpSocketRemoveEntries, phpSocketPrepareDepth)), nil
+		case errors.Is(err, errRemoveRefilled):
+			return phpSocketFolderLeft(folder, "a program of the site's account kept adding entries while it was being removed"), nil
+		case err != nil:
+			return "", fmt.Errorf("empty %s: %v", folder, err)
+		}
+	}
+	return "", nil
+}
+
+// RemovePHPSocketFolder is the Agent's removal of a stopped site service's
+// socket folder root/<id> (RemoveSiteFolder, root owning root's folders).
+func RemovePHPSocketFolder(root string, siteID int) (string, error) {
+	return PHPSocketLock{Root: root}.RemoveSiteFolder(siteID)
 }
 
 // readDirNames lists a folder by its descriptor (a duplicate: the caller's
