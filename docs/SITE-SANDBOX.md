@@ -39,7 +39,7 @@ Python apps and uploaded programs. Node.js sites render theirs through
 
 | Area | Settings |
 |---|---|
-| Account | `User=`/`Group=` is the site's own account, never root. `NoNewPrivileges`, an empty `CapabilityBoundingSet` and `AmbientCapabilities`, `RestrictSUIDSGID`. |
+| Account | `User=`/`Group=` is the site's own account, never root. `NoNewPrivileges`, an empty `CapabilityBoundingSet` and `AmbientCapabilities`. `RestrictSUIDSGID` for the service apps, Python apps, uploaded programs and Node.js sites; a site's own PHP service and its tool steps (§10) do not carry it. A site's document folders are set-group-ID with the web server's group, and PHP applications make new folders with their parent's mode (WordPress's uploads, for example), which `RestrictSUIDSGID` refuses. What still holds for them: the site's files can be given set-ID bits through the site's FTP or SSH sign-in and by the PHP of every site in the shared service; a set-ID file the account makes belongs to the account and carries only the account's own identity; inside every unit of the site `NoNewPrivileges` makes a set-ID program gain nothing; the account holds no capability and cannot give a file to another account. |
 | Files | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp and /var/tmp are the unit's own and gone after a stop), `PrivateDevices`, `UMask=0077`. The hosting tree is an empty read-only `TemporaryFileSystem` with only the program's folder bound back in, from the helper's root-owned mount point (§1a). That folder is the only writable path. |
 | Hidden paths | `/run/celikpanel` (the Agent socket), `/run/php` and `/run/php-fpm` (every site's PHP-FPM socket), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (with it the `sendmail` drop). |
 | Kernel | `ProtectKernelTunables/Modules/Logs`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups`, `RestrictNamespaces`, `RestrictRealtime`, `LockPersonality`, `RemoveIPC`, `PrivateIPC`. |
@@ -2098,8 +2098,10 @@ source of its form: its own socket means its own service.
 
 It runs as the site's account, in the site's slice `celiksite_<id>.slice` (its memory, tasks
 and processor share count in the site's limits; the unit has no limits of its own), under the
-site sandbox of §1 with four differences for PHP: `UMask=0022` (uploads stay readable for the
-web server), no `PrivatePIDs=`, the whole site home bound into the empty hosting tree, and the
+site sandbox of §1 with five differences for PHP: `UMask=0022` (uploads stay readable for the
+web server), no `PrivatePIDs=`, no `RestrictSUIDSGID=` (its applications make folders in the
+site's set-group-ID document folders; why, and what still holds: §1, "Account"), the whole site
+home bound into the empty hosting tree, and the
 system bus `/run/dbus` hidden besides §1's paths (through it every local account reads every
 unit's properties; nothing PHP-FPM, a site's code or a step needs goes through it: account
 lookups read `/etc/passwd` or systemd's userdb, name lookups `/etc/resolv.conf` or resolved's

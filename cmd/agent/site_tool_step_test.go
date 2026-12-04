@@ -219,6 +219,11 @@ func TestCatalogStepRunsAsTheSitesToolStep(t *testing.T) {
 			t.Errorf("the service's %s is not the step's", line)
 		}
 	}
+	// alpha.157 ninth fix round: the step, like the service, has no
+	// RestrictSUIDSGID= (a plugin makes its own folder under the uploads).
+	if strings.Contains(text, "RestrictSUIDSGID") {
+		t.Error("the tool step carries RestrictSUIDSGID")
+	}
 	if strings.Contains(text, "from-stdin") || string(f.stdin[0]) != `{"secrets":{"DBPASS":"from-stdin"}}` {
 		t.Fatal("the step's input travels on standard input only")
 	}
@@ -534,6 +539,11 @@ func TestWordPressCommandRunsAsTheSitesToolStep(t *testing.T) {
 		if !strings.Contains(text, "\n"+want+"\n") {
 			t.Errorf("missing %s", want)
 		}
+	}
+	// alpha.157 ninth fix round: a plugin the tools activate makes its own
+	// folder under the uploads; the step has no RestrictSUIDSGID=.
+	if strings.Contains(text, "RestrictSUIDSGID") || !strings.Contains(text, "\n--property=NoNewPrivileges=yes\n") {
+		t.Error("the WordPress tools' step carries RestrictSUIDSGID or lost NoNewPrivileges")
 	}
 	// The program's own failure keeps the earlier form.
 	f.run = func(_ context.Context, _ []string, _ []byte, _, stderr io.Writer) (int, error) {

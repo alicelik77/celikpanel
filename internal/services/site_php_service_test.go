@@ -88,7 +88,6 @@ ProtectClock=yes
 ProtectHostname=yes
 ProtectProc=invisible
 PrivateIPC=yes
-RestrictSUIDSGID=yes
 RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
@@ -131,7 +130,9 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	for _, never := range []string{"MemoryDenyWriteExecute", "ProcSubset", "NoExecPaths", "PrivatePIDs", "Requires=php", "BindsTo=", "MemoryMax=", "CPUQuota=", "TasksMax="} {
+	// alpha.157 ninth fix round: no RestrictSUIDSGID= (the site's applications
+	// make folders in its set-group-ID document folders).
+	for _, never := range []string{"MemoryDenyWriteExecute", "ProcSubset", "NoExecPaths", "PrivatePIDs", "Requires=php", "BindsTo=", "MemoryMax=", "CPUQuota=", "TasksMax=", "RestrictSUIDSGID"} {
 		if strings.Contains(text, never) {
 			t.Errorf("the php kind carries %s", never)
 		}

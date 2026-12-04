@@ -99,6 +99,11 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		"UMask":                 {Value: kindUMask(p.Kind)},
 		"LogRateLimitBurst":     {Value: "1000"},
 	}
+	if p.Kind == KindPHP {
+		// alpha.157 ninth fix round: a site's own PHP service carries no
+		// RestrictSUIDSGID= (render says why); systemd shows "no".
+		e["RestrictSUIDSGID"] = Expectation{Value: "no"}
+	}
 	if p.Kind != KindPHP {
 		// A site's PHP service has no limits of its own; its cgroup in the
 		// site's slice (ControlGroup) is what puts it under the site's.

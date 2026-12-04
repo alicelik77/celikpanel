@@ -25,7 +25,7 @@ ortamı işi de Python uygulamaları ve yüklenen programlar için bunu kullanı
 
 | Alan | Ayarlar |
 |---|---|
-| Hesap | Sitenin kendi hesabı, asla root değil; `NoNewPrivileges`, boş yetki kümesi, `RestrictSUIDSGID`. |
+| Hesap | Sitenin kendi hesabı, asla root değil; `NoNewPrivileges`, boş yetki kümesi. `RestrictSUIDSGID` hizmet uygulamalarında, Python uygulamalarında, yüklenen programlarda ve Node.js sitelerinde vardır; sitenin kendi PHP hizmetinde ve araç adımlarında (§10) yoktur. Sitenin belge klasörleri web sunucusunun grubuyla set-group-ID'dir ve PHP uygulamaları yeni klasörleri üst klasörün kipiyle açar (örneğin WordPress'in yüklemeleri); `RestrictSUIDSGID` bunu reddeder. Onlar için geçerli olmaya devam edenler: sitenin dosyalarına set-ID bitleri sitenin FTP ya da SSH girişiyle ve ortak hizmetteki her sitenin PHP'siyle zaten verilebilir; hesabın yaptığı set-ID dosya hesabındır ve yalnız hesabın kendi kimliğini taşır; sitenin her biriminde `NoNewPrivileges` sayesinde set-ID bir program hiçbir yetki kazanmaz; hesabın hiçbir yeteneği yoktur ve bir dosyayı başka bir hesaba veremez. |
 | Dosyalar | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp ve /var/tmp birime özeldir, durunca silinir), `PrivateDevices`, `UMask=0077`. Barındırma ağacı boş ve salt okunurdur; içine yalnız programın kendi klasörü bağlanır. Yazılabilen tek yer o klasördür. |
 | Gizlenen yollar | `/run/celikpanel` (ajan soketi), `/run/php` ve `/run/php-fpm` (bütün sitelerin PHP-FPM soketleri), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (`sendmail` yolu dahil). |
 | Çekirdek | Çekirdek ayarları, modüller, günlükler, saat, makine adı, cgroup ağacı ve ad alanları korunur. `PrivateIPC` açıktır. |
@@ -1902,8 +1902,9 @@ eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak
 
 Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği, görevleri ve işlemci
 payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
-dört farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
-`PrivatePIDs=` yok, sitenin bütün ev dizini boş barındırma ağacına bağlanır ve §1'in yollarına ek
+beş farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
+`PrivatePIDs=` yok, `RestrictSUIDSGID=` yok (uygulamaları sitenin set-group-ID belge
+klasörlerinde klasör açar; nedeni ve geçerli olmaya devam edenler: §1, "Hesap"), sitenin bütün ev dizini boş barındırma ağacına bağlanır ve §1'in yollarına ek
 olarak sistem veri yolu `/run/dbus` gizlenir (onun üzerinden her yerel hesap her birimin
 özelliklerini okur; PHP-FPM'in, sitenin kodunun ya da bir adımın ihtiyaç duyduğu hiçbir şey ondan
 geçmez: hesap aramaları `/etc/passwd` ya da systemd'nin userdb'sini, ad aramaları

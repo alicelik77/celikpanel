@@ -156,7 +156,23 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "ProtectHostname=yes"},
 		{line: "ProtectProc=invisible", min: 247},
 		{line: "PrivateIPC=yes", min: 248},
-		{line: "RestrictSUIDSGID=yes"},
+	}
+	if p.Kind != KindPHP {
+		// alpha.157 ninth fix round (the lab's finding, 4 Dec 2026): not for a
+		// site's own PHP service nor, through this render, its tool steps. A
+		// site's document folders are set-group-ID (the web server's group)
+		// and PHP applications make new folders with their parent's mode
+		// (WordPress's uploads), which this line's filter refuses. What still
+		// holds: the account can already set these bits through its FTP or
+		// SSH sign-in, and the PHP of every site of the earlier form (the
+		// shared service) never had this line; a set-ID file the account
+		// makes is its own and carries only its own identity;
+		// NoNewPrivileges=yes makes a set-ID program gain nothing in every
+		// unit of the site; the account holds no capability and cannot give
+		// a file to another account.
+		list = append(list, directive{line: "RestrictSUIDSGID=yes"})
+	}
+	list = append(list, []directive{
 		{line: "RestrictRealtime=yes"},
 		{line: "RestrictNamespaces=yes"},
 		{line: "LockPersonality=yes"},
@@ -183,7 +199,7 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true},
 		{line: "LogRateLimitIntervalSec=30s"},
 		{line: "LogRateLimitBurst=1000"},
-	}
+	}...)
 	if p.Kind != KindPHP {
 		// A site's PHP service has no limits of its own: the site's slice
 		// holds its memory, tasks and processor share (R3a: "the slice's
