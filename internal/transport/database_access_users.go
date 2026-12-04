@@ -62,6 +62,9 @@ type DatabaseAccessUserResponse struct {
 	// Exists: creation found the account name already on the engine; nothing
 	// was changed.
 	Exists bool `json:"exists,omitempty"`
+	// NameReserved (R4a, PostgreSQL peer names): creation found the name is a
+	// system account's name on this server; nothing was changed.
+	NameReserved bool `json:"name_reserved,omitempty"`
 	// Absent: removal found no such account; nothing was left to remove.
 	Absent bool `json:"absent,omitempty"`
 	// CleanupIncomplete: a failed creation could not take back the account

@@ -625,6 +625,14 @@ func (p *Panel) handleDatabaseCopy(w http.ResponseWriter, r *http.Request, domai
 		writeClientError(w, http.StatusConflict, "a database with this name already exists")
 		return
 	}
+	// R4a (pg_peer_names.go): the copy's user never has a system account's name.
+	if reserved, err := p.pgUserNameIsAccount(ctx, source.serverID, dbUser); err != nil {
+		writeServerError(w, err)
+		return
+	} else if reserved {
+		writeDatabaseUserNameReserved(w, r, dbUser)
+		return
+	}
 	sealed, err := p.secrets.Encrypt(body.Password)
 	if err != nil {
 		writeServerError(w, err)
@@ -646,6 +654,10 @@ func (p *Panel) handleDatabaseCopy(w http.ResponseWriter, r *http.Request, domai
 	}
 	if err == nil && created.NameTooLong {
 		writeDatabaseNameTooLong(w, dbName, services.DatabaseNamesOver(source.identity.Type, dbName, dbUser))
+		return
+	}
+	if err == nil && created.NameReserved {
+		writeDatabaseUserNameReserved(w, r, dbUser)
 		return
 	}
 	if err == nil && created.NameTaken != "" {

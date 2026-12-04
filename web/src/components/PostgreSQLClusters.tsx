@@ -620,7 +620,15 @@ function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; 
                 onClose({ tone: 'ok', text: t(answer.body.recorded ? 'pgc.move.copied' : 'pgc.move.copiedUnrecorded', { database, from: pgRef(source), to: pgRef(chosen) }) });
                 return;
             }
-            setFailure({ text: t('pgc.failed', { reason: String(answer.body.error ?? '') }), proof: answer.body.proof as PGProof | undefined });
+            // R4a third review S1: a database user it needs has a system
+            // account's name; said in words, with who acts and the next step.
+            const roles = Array.isArray(answer.body.roles) ? answer.body.roles.map(String).join(', ') : '';
+            setFailure({
+                text: answer.body.code === 'PG_COPY_ROLE_NAME_IS_ACCOUNT' && roles
+                    ? t('pgc.move.roleIsAccount', { database, to: pgRef(chosen), roles })
+                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }),
+                proof: answer.body.proof as PGProof | undefined,
+            });
         } catch {
             onClose({ tone: 'bad', text: t('pgc.lost') });
         } finally {

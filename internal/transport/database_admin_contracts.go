@@ -62,6 +62,14 @@ type ProvisionDatabaseAdminAccountResponse struct {
 	// Error, olmadiginda operatorun cumlesidir. Motorun kendi sozlerini asla
 	// tasimaz.
 	Error string
+	// NameIsSystemAccount (second review B1): PostgreSQL only. A system
+	// account of this server has the account's name, so nothing was created
+	// or changed: PostgreSQL's "peer" rule would let whatever runs as that
+	// system account sign in as CelikPanel's account without a password.
+	// The Panel tells the administrator which site it is and what to do.
+	// NameIsSystemAccount: bu adda bir sistem hesabı var; hiçbir şey
+	// oluşturulmadı ya da değiştirilmedi.
+	NameIsSystemAccount bool `json:",omitempty"`
 }
 
 // RemoveDatabaseAdminAccountRequest asks the agent to take the panel's own

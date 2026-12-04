@@ -1392,3 +1392,226 @@ per write of the file). The one action: delete
 version again in its Manage window. Removing CelikPanel leaves a file that
 needs nothing of CelikPanel's: nginx starts and answers 403 on the loopback
 address.
+
+## A site's account and a PostgreSQL user never share a name (security slice R4a, 3 December 2026)
+
+**The gap.** On Debian and Ubuntu every PostgreSQL cluster's `pg_hba.conf`
+gives local socket connections the `peer` rule (`local all all peer`,
+`pg_createcluster`'s default; the lab read it on both systems): a system
+account named X signs in over the socket as the PostgreSQL user X without a
+password. A site's account is its domain with `.` and `-` as `_`, cut at 32
+characters, and a domain needs no known top-level name. CelikPanel names
+PostgreSQL users `<domain as a name>_<database>_user` (the user made with a
+database), `<database>_<name>` (an added user) and `s<subscription>_<name>`
+(an account-level user). So a customer could add `shop-com-main.user`, whose
+site account `shop_com_main_user` is the user of the database `main` of
+another customer's `shop.com`: the site's PHP, its scheduled tasks or its
+SFTP shell then ran `psql -U shop_com_main_user shop_com_main` and could
+read and change that database. `shop-com-main.rw` reached an added user
+`rw`, `s5.app` an account-level user of subscription 5, and a domain cut at
+32 characters any role of 32 characters that begins like it
+(`cmd/panel/pg_peer_names_test.go` builds these from the product's own
+naming functions). The one name rule did not stop them: the names use
+dashes, not subdomains. MariaDB is not concerned: its socket sign-in is for
+`root` and `mysql` only (lab, both systems); every other user needs its
+password.
+
+**What is refused, before anything is written** (the panel checks, and the
+Agent checks again; `cmd/panel/pg_peer_names.go`,
+`cmd/agent/pg_role_names.go`):
+
+- **A new site whose account is a PostgreSQL user's name** - a domain added
+  by the administrator, a reseller or a customer, or an import - when the
+  account is the name of a user CelikPanel records on a PostgreSQL of this
+  server, or of a role of any cluster on this server: a running cluster is
+  asked, a stopped one is read from its own files, a role the server's owner
+  made by hand included. A customer or reseller reads the one name rule's
+  answer, which says nothing of other accounts ("{name} cannot be added
+  here: this name, a name above it or a name under it is already in use on
+  this server or reserved by it. ..."); the administrator reads why, where
+  the user is (the cluster; for a user CelikPanel records, "PostgreSQL, port
+  N" and the domain it belongs to) and one action: "Nothing was changed.
+  Choose another name for the site." No refusal tells anyone to remove a
+  database user. When PostgreSQL is installed but its users cannot be read
+  (the Agent does not answer, or a cluster neither answers nor can be read
+  from its files), the site is refused with that reason: a customer reads
+  "{name} cannot be added just now: CelikPanel could not check its name
+  against this server's database users. Nothing was changed. Try again in a
+  few minutes; if it keeps happening, ask the server's administrator."; the
+  administrator reads which cluster and why, and both ways out: "If that was
+  a passing fault, try again in a few minutes. Otherwise the server's
+  administrator acts: start that PostgreSQL (Components), or, if it is a
+  cluster that is no longer used, remove it with Archive and remove under
+  PostgreSQL clusters; then add the site again." A server without
+  PostgreSQL has no users to meet. A domain added for DNS only is refused
+  in the same way, as the rule for account names already did.
+- **A new PostgreSQL user named like a system account** - the user made with
+  a database, an added user, an account-level user or a copy's user, on a
+  PostgreSQL of this server - when its name is any account's of the server
+  or a site's account. A customer reads "The name {name} cannot be used for
+  a database user on this server. Choose another name; nothing was
+  changed."; the administrator reads that it is a system account's name and
+  why it is refused. Where the server's accounts cannot be read, the Agent
+  refuses too and says so.
+- **A site whose account would be the name of CelikPanel's own PostgreSQL
+  account** (`celikpanel_admin`, the account of the domain
+  `celikpanel.admin`), whether PostgreSQL is installed or not. That account
+  is made when PostgreSQL is installed, which can be after the site, and it
+  can make and change every customer's database users. The panel and the
+  Agent each refuse the name before the server's accounts and PostgreSQL's
+  roles are read and before anything is made. It is the only
+  fixed role name CelikPanel makes in PostgreSQL that a site's account can
+  equal; every other role CelikPanel makes there is named by a person or
+  after a domain or a database, and is checked against the roles that
+  exist. A customer or reseller reads the one name rule's answer; the
+  administrator reads "A site of {name} would run as the system account
+  celikpanel_admin, and that name is kept for CelikPanel's own PostgreSQL
+  account: PostgreSQL would let the site sign in as that account over the
+  local socket without a password. Nothing was changed. Choose another name
+  for the site."
+- **CelikPanel's own PostgreSQL account while a system account has its
+  name.** A site of that name added before the name was kept, or a system
+  account of that name made on the server, stays as it is; while it exists,
+  CelikPanel neither makes its PostgreSQL account nor gives it a new
+  password (the Agent looks the name up, under the same lock as a new
+  site's account, before anything is sent). Hosted databases and sites keep
+  running; only the panel's own management of that PostgreSQL (adding
+  databases and users from the panel) waits. The administrator reads why on
+  that PostgreSQL's account card and when pressing "Open CelikPanel's
+  account": the site whose account it is, then "Take a backup of {domain},
+  remove it, and add it again under another name." and "Then press “Open
+  CelikPanel’s account”." For a system account that is no site's, the
+  server's owner removes it on the server or gives it another name. The
+  panel asks by itself only for a PostgreSQL record it has just made, once
+  per record, and logs the reason; no loop asks again. Where CelikPanel's
+  account and such a site both exist already, nothing is made or changed,
+  and the hourly check lists the pair. Nor does a move of a database to
+  another PostgreSQL cluster of this server spread such a pair: a move that
+  would create there a database user named like any system account of this
+  server is refused (the Agent looks the names up under the same lock,
+  before the role definitions are read), nothing is created or copied, the
+  source is unchanged, and the administrator reads which database users,
+  why, that the pair is resolved first (where Problems now lists it, its
+  line says how) and that the database is then moved again.
+- **Between a check and its write** neither name can be taken by the
+  other. In the Agent one lock covers a new site, the user made with a
+  database, an added user, CelikPanel's own account and the users a
+  database move makes on another cluster. Account-level users are made by the panel
+  through its own engine account, not by the Agent; for them the panel keeps
+  a list of the names being made at this moment: a new site (a domain added,
+  or an import) puts its account's name in before its check, once the
+  caller's right to add a domain to that subscription has been checked, and
+  takes it out when its creation has ended, whether it was made or not; a new
+  account-level user of a PostgreSQL of this server puts its name in before
+  its check and takes it out when the user has been made or refused. When
+  the other side holds the name, the answer is "try again in a moment", not
+  "the name is taken": a customer reads "{name} cannot be added just now:
+  its name could not be checked at this moment. Nothing was changed. Try
+  again in a moment; if it keeps happening, ask the server's administrator."
+  or "The name {name} could not be checked for a database user just now.
+  Nothing was changed. Try again in a moment."; the administrator reads
+  which name is being made.
+
+**What existing installations are shown.** Problems now lists, read only at
+the panel's start and every hour (five minutes after a read that could not
+be made), one line for the administrator per site whose account is the name
+of a PostgreSQL role that can sign in, on any cluster of this server, except
+where every record of that name is the site's own subscription's (nothing
+crosses a boundary there). Three kinds:
+
+- **Another subscription's PostgreSQL user** (critical): the site's
+  programs can read and change that user's databases. The server's
+  administrator decides which of the two leaves, normally the one made
+  later: the site (take a backup of it, remove it, add it again under
+  another name), or the database user (on the Databases page of the domain
+  that has it, add another user to that database, switch the application to
+  the new user, then remove the old user; a database user an application
+  still signs in with is never removed). The link opens Databases.
+- **CelikPanel's own PostgreSQL account** (critical): that account can make
+  and change database users, so the site is what must leave (backup, remove,
+  add again under another name). The link opens Domains, where the site is
+  removed.
+- **A role CelikPanel has no record of** (a warning) on this server's own
+  PostgreSQL: it was made on the server, was left behind by an earlier
+  removal, or belongs to a PostgreSQL registered in CelikPanel under another
+  address of this server; the line says to find out which before removing
+  anything, and that a database user an application still signs in with is
+  never removed first. The site leaves in the same way, or the server's
+  owner removes that role on the server when it is not needed; a role the
+  owner made on purpose for that site may stay. The link opens Domains.
+  This kind is not given to the alert check, so it never becomes an alert
+  or an alert mail by itself.
+
+The check judges a name, not a role on one cluster: a role of the name on
+any cluster counts, and a name every record of which is the site's own
+subscription's is not listed, whichever cluster its role is on. Each line
+goes away at the first hourly check after the site or the role is gone. The check changes nothing and writes no setting; roles that cannot be
+read are said in the list's "not checked" line, never as fine. A site whose
+account is not only letters, digits and underscores is left out of this
+read (no role CelikPanel makes has such a name), and a server with more
+than 20,000 sites is read in parts. A critical line is given to the alert check like any other Problems now line: once it
+lasts past the alert delay it is kept as an alert (a row of kind
+`postgresql_role_account` in the existing alerts table, whether alert mail
+is on or not) and, with alert mail on, mailed in those words.
+
+**What stays.** CelikPanel does not change `pg_hba.conf` (it is the owner's
+file, D-022, and the Agent's own access as the cluster's owner relies on
+`peer`), and it renames or removes no existing account or user. The read
+changes nothing: the Agent sends one constant `SELECT` into which no name is
+put, and opens a stopped cluster's role file read only; a test pins both on
+the code itself (`TestPGRoleNamesRunsOnlyItsOneConstantStatement`). A role
+that can sign in, made by hand later with an existing site's account name,
+is listed at the
+next hourly check as a role CelikPanel has no record of. Moving a database
+to another cluster makes its existing users there again (no new name);
+where a user it would make there has the name of a system account of this
+server, the move is refused (above); a user the other cluster already has
+is kept as it is. The move is refused in the same way for a database whose
+user has the name of a site's account of its own subscription (a pair the
+hourly check does not list).
+
+**What is not covered.**
+
+- Only the accounts in `/etc/passwd` are compared (CelikPanel's programs do
+  not use the system's account lookup). PostgreSQL's `peer` rule asks the
+  system's whole account lookup, so accounts that come from LDAP, sssd or
+  systemd's own users are not compared.
+- A role that exists only in the write-ahead log of a cluster stopped
+  without a clean shutdown (made just before a crash) is not yet in its role
+  file: a stopped cluster read from its files misses it until the cluster
+  runs again, when the hourly check lists it.
+- Maps the owner adds to `pg_ident.conf` are the owner's doing and are not
+  read.
+- A customer can tell that a guessed name is in use from a refusal against
+  an acceptance, as account names already answered, and can tell a name
+  being made at this moment (the "try again in a moment" answer) from one
+  that is taken; the answer says nothing of whose it is.
+- The panel's own calls to a PostgreSQL of this server have no time limit:
+  while such an engine hangs during an account-level user's creation, that
+  user's name stays in the list of names being made, and a new site of that
+  account name is answered "try again in a moment" for as long as it hangs.
+- A stopped cluster whose role table was rewritten (`VACUUM FULL
+  pg_authid`) no longer has its roles in the file CelikPanel reads: that
+  cluster is read as unread, and a new site is refused with "try again"
+  until the cluster runs.
+- A PostgreSQL of this server recorded by hand under the server's own
+  address or name, not as a local one, is treated as another server by the
+  panel's check of a new account-level user. A new site whose account is a
+  role there is still refused (the Agent reads every cluster of the
+  server), and the hourly check lists such an existing pair (as a role
+  CelikPanel has no record of).
+- If the panel stops waiting for the Agent while the Agent still makes a
+  site, the panel's list of names being made has already let the account's
+  name go; the Agent's own lock still holds on its paths.
+
+**Going back.** An earlier release stops refusing and shows no line; it
+again accepts a site whose account is `celikpanel_admin`, and makes
+CelikPanel's own PostgreSQL account while a system account has that name.
+Nothing else changes. The only thing kept is alert rows of kind
+`postgresql_role_account` in the alerts table. Version alpha.157 does not
+know this kind: a waiting row is deleted at its first minute, an open one
+is marked ended ten minutes later, and ended rows stay in the table until
+the 30-day clean-up removes them. alpha.157 does not show them: Monitoring's
+alert list leaves out a kind it does not know and does not count it as
+unseen. A mail of such a row not sent yet goes with the general words "A
+monitored problem lasts. Open Monitoring for details."

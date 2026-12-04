@@ -750,8 +750,13 @@ func (p *Panel) handlePGCopy(w http.ResponseWriter, r *http.Request) {
 	}
 	if !response.Copied {
 		p.auditDetailed(r, "postgresql.database.copy.failed:"+req.Database+" — "+auditReason(response.Error), "service", 0, details)
+		body := map[string]any{"error": response.Error, "code": "PG_COPY_" + response.ErrorCode, "proof": response.Proof, "cleaned": response.Cleaned}
+		if len(response.RolesNamedLikeAccounts) > 0 {
+			// R4a third review S1: the move's screen names them in its words.
+			body["roles"] = response.RolesNamedLikeAccounts
+		}
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]any{"error": response.Error, "code": "PG_COPY_" + response.ErrorCode, "proof": response.Proof, "cleaned": response.Cleaned})
+		json.NewEncoder(w).Encode(body)
 		return
 	}
 	var databaseID, sourceServer, targetServer any

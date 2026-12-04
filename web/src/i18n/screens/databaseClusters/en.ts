@@ -114,6 +114,7 @@ export const enDatabaseClustersScreens = {
     'pgc.move.busy': 'Copying {database} and counting every table on both sides. A large database takes several minutes; you do not need to do anything. The source is not changed.',
     'pgc.move.copied': '{database} was copied from {from} to {to} and every table has the same rows on both sides. CelikPanel’s record still points at {from}: switch it below when you are ready.',
     'pgc.move.copiedUnrecorded': '{database} was copied from {from} to {to} and every table has the same rows on both sides. Point your application at the new cluster, then remove the source below.',
+    'pgc.move.roleIsAccount': 'One or more database users that {database} needs are not on {to} and have the names of system accounts of this server: {roles}. PostgreSQL would let each such account sign in as that database user on {to} too, without a password, so nothing was created or copied and the source is unchanged. You, the server’s administrator, resolve that pair first; where Problems now lists it, its line says how. Then move the database again.',
 
     'pgc.proof.equal': 'Proof: all {tables} tables have the same number of rows on PostgreSQL {from} and PostgreSQL {to}.',
     'pgc.proof.differs': 'Not proved: {mismatches} of {tables} tables do not have the same rows on both sides.',

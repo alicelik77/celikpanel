@@ -254,6 +254,43 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 	}
 }
 
+// R4a third review S1: a copy the Agent refuses because a database user it
+// needs has a system account's name travels as the move's other coded
+// failures do (PG_COPY_ + the Agent's code), with the roles for the screen's
+// words; no move is recorded and no server record is made.
+func TestPGCopyRefusedForARoleNamedLikeAnAccountCarriesItsCodeAndRoles(t *testing.T) {
+	panel, _, database, userID := newServiceStateAtomicPanel(t)
+	pgTestRecords(t, database.GetDB(), userID)
+	clusters := pgTestClusters(false)
+	pgStubAgent(t, &clusters)
+	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
+		return transport.PostgreSQLCopyResponse{Proof: transport.PostgreSQLCopyProof{Tables: []transport.PostgreSQLTableCount{}, RolesCreated: []string{}, RolesKept: []string{}},
+			ErrorCode: "ROLE_NAME_IS_ACCOUNT", Error: "the database users celikpanel_admin that shop needs are not on cluster 18/main", RolesNamedLikeAccounts: []string{"celikpanel_admin"}}, nil
+	}
+	recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	var body struct {
+		Code  string   `json:"code"`
+		Roles []string `json:"roles"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.Code != "PG_COPY_ROLE_NAME_IS_ACCOUNT" || len(body.Roles) != 1 || body.Roles[0] != "celikpanel_admin" {
+		t.Fatalf("refusal: %d %s", recorder.Code, recorder.Body.String())
+	}
+	var moves, servers int
+	database.GetDB().QueryRow(`SELECT COUNT(*) FROM postgresql_database_moves`).Scan(&moves)
+	database.GetDB().QueryRow(`SELECT COUNT(*) FROM database_servers`).Scan(&servers)
+	if moves != 0 || servers != 1 {
+		t.Fatalf("after a refused copy: %d moves, %d server records", moves, servers)
+	}
+	// Any other refusal carries no roles.
+	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
+		return transport.PostgreSQLCopyResponse{ErrorCode: "ROLES_FAILED", Error: "cluster 18/main refused to create the roles shop needs; nothing was copied"}, nil
+	}
+	recorder = pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "PG_COPY_ROLES_FAILED") || strings.Contains(recorder.Body.String(), `"roles"`) {
+		t.Fatalf("other refusal: %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestPGRemovalPreviewRefusesWhileAClusterHoldsDatabases(t *testing.T) {
 	simulation := removalSimulationFrom("postgresql", transport.ServiceRemovalPreviewResponse{State: "checked", HoldsDatabases: []string{"17/main: shop"}}, nil)
 	if !simulation.Refuses || len(simulation.HoldsDatabases) != 1 {

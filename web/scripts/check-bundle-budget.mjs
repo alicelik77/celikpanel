@@ -487,6 +487,23 @@ const screenPartBudgets = {
   // A part of its own, so no existing part's budget changes; set with at least 25%
   // headroom from its Turkish file.
   sitePHPOwnerSettings: kib(2, 1.1),
+  // R4a (3 Dec 2026): a site's account and a PostgreSQL user of the same name
+  // - the two refusals (err.HOSTNAME_NOT_AVAILABLE.database_role*,
+  // err.DATABASE_USER_NAME_RESERVED) and the Problems now line of such a pair
+  // (pnow.postgresql_role_account). A new part, as nameRule and problemsNow
+  // have no room; set with at least 25% headroom from its Turkish file.
+  pgPeerNames: kib(4.5, 2),
+  // R4a fix round (3 Dec 2026): that pair's Problems now line in its three
+  // kinds (pnow.postgresql_role_account.*), moved out of pgPeerNames so that
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  pgPeerProblems: kib(4.5, 2),
+  // R4a second fix round (3 Dec 2026): the PostgreSQL account card's line
+  // while a system account has the name of CelikPanel's own PostgreSQL
+  // account (err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.*), moved out of
+  // pgPeerNames so that no part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  pgOwnAccount: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -112,7 +112,8 @@ export type ProblemKind =
     | 'site_php_stopped'
     | 'site_php_socket_unsafe'
     | 'site_php_socket_earlier'
-    | 'site_php_owner_file';
+    | 'site_php_owner_file'
+    | 'postgresql_role_account';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -204,6 +205,9 @@ const KINDS: readonly ProblemKind[] = [
     // R3a fix round: such a service runs from a file the owner changed (its
     // words: the screen part sitePHPChange).
     'site_php_owner_file',
+    // R4a: a site whose system account is another subscription's PostgreSQL
+    // user, which PostgreSQL lets in without a password.
+    'postgresql_role_account',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
@@ -230,7 +234,7 @@ export function dbLimitsLine(problem: { name?: string; reason?: string; value: n
 // The action of a site's default memory limit fixed for the server's earlier memory (S4 R2a).
 const SITE_MEMORY_DEFAULT_URL = '/api/v1/rights/site-memory-default';
 const RECLOSE = ['at', 'stock_pool', 'cron', 'linger', 'dbtools_server'];
-const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names'] as const;
+const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names', 'database_roles'] as const;
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
@@ -313,11 +317,26 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // R3a third fix round (S4): the line names the owner's drop-ins of a site's own PHP service
     // (fourth fix round: the drop-in files, .conf; an earlier build's Agent named the folder, .service.d).
     if (problem.kind === 'site_php_owner_file' && /\.(service\.d|conf)$/.test(problem.name ?? '')) return 'pnow.site_php_owner_file.body_drop_in' as TranslationKey;
+    // R4a review S1: a site whose account is a PostgreSQL role is one of three kinds (the line's
+    // reason): CelikPanel's own database account and a role CelikPanel has no record of have words
+    // of their own; another customer's user keeps the first words. (Each key function stays
+    // self-contained: tests evaluate them alone.)
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
+/** The catalogue key of a problem's link: a site whose account is CelikPanel's own or an unrecorded role opens the site (R4a review S1). */
+export function problemActionKey(problem: { kind: string; name?: string; reason?: string }): TranslationKey {
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return 'pnow.postgresql_role_account.action_domains' as TranslationKey;
+    return `pnow.${problem.kind}.action` as TranslationKey;
+}
+
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
-export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number }): TranslationKey {
+export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
+    // R4a review S1: the kind is the line's reason; an alert carries none, and CelikPanel's own
+    // database account is known there by its name (only the critical kinds become alerts).
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.title_${problem.reason}` as TranslationKey;
+    if (problem.kind === 'postgresql_role_account' && !problem.reason && problem.name === 'celikpanel_admin') return 'pnow.postgresql_role_account.title_engine' as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
@@ -804,7 +823,7 @@ export function ProblemsNow({
                                         </Button>
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">
-                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(problemActionKey(problem))}
                                         </Link>
                                     ) : null}
                                 </li>

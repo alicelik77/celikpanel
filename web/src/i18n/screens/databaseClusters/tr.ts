@@ -107,6 +107,7 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'pgc.move.busy': '{database} kopyalanıyor ve her tablo iki tarafta sayılıyor. Büyük bir veritabanı birkaç dakika sürer; bir şey yapmanız gerekmiyor. Kaynak değişmez.',
     'pgc.move.copied': '{database}, {from} kümesinden {to} kümesine kopyalandı ve her tablonun iki tarafta aynı satırları var. CelikPanel’in kaydı hâlâ {from} kümesini gösteriyor: hazır olduğunuzda aşağıdan geçirin.',
     'pgc.move.copiedUnrecorded': '{database}, {from} kümesinden {to} kümesine kopyalandı ve her tablonun iki tarafta aynı satırları var. Uygulamanızı yeni kümeye yöneltin, sonra kaynağı aşağıdan kaldırın.',
+    'pgc.move.roleIsAccount': '{database} veritabanının gerektirdiği, {to} kümesinde olmayan bir ya da daha çok veritabanı kullanıcısı bu sunucudaki sistem hesaplarıyla aynı adı taşıyor: {roles}. PostgreSQL bu hesapların her birinin {to} üzerinde de o veritabanı kullanıcısı olarak parolasız girmesine izin verirdi; bu yüzden hiçbir şey oluşturulmadı ya da kopyalanmadı ve kaynak değişmedi. Sunucunun yöneticisi olarak önce bu eşleşmeyi çözün; Şu anki sorunlar onu listeliyorsa satırı nasıl yapılacağını söyler. Sonra veritabanını yeniden taşıyın.',
 
     'pgc.proof.equal': 'Kanıt: {tables} tablonun hepsinde PostgreSQL {from} ve PostgreSQL {to} üzerinde aynı sayıda satır var.',
     'pgc.proof.differs': 'Kanıtlanmadı: {tables} tablodan {mismatches} tanesinin iki taraftaki satırları aynı değil.',

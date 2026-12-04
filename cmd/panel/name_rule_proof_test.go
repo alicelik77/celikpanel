@@ -26,16 +26,29 @@ import (
 type nameRuleAgent struct {
 	setupDNSHostingAgent
 	refuseCreate bool
-	deleted      []transport.DeleteSiteRequest
+	// refuseCode, refuseDetail: the Agent's own refusal of a site (R4a).
+	refuseCode, refuseDetail string
+	deleted                  []transport.DeleteSiteRequest
+	// entered, hold: when set, a creation says it has started and waits
+	// until the test lets it go (review S3's interleavings).
+	entered, hold chan struct{}
 }
 
 func (a *nameRuleAgent) CreateSite(req *transport.CreateSiteRequest, out *transport.CreateSiteResponse) error {
+	if a.hold != nil {
+		a.entered <- struct{}{}
+		<-a.hold
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.created = append(a.created, *req)
 	if a.refuseCreate {
 		out.ErrorMessage = "site provisioning refused because its system user already exists"
 		out.ErrorCode = "site_identity_exists"
+		return nil
+	}
+	if a.refuseCode != "" {
+		out.ErrorMessage, out.ErrorCode, out.ErrorDetail = "site provisioning refused", a.refuseCode, a.refuseDetail
 		return nil
 	}
 	out.Success = true

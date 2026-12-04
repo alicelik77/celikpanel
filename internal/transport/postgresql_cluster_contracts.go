@@ -318,6 +318,11 @@ type PostgreSQLCopyResponse struct {
 	Cleaned   bool                `json:"cleaned,omitempty"`
 	ErrorCode string              `json:"error_code,omitempty"`
 	Error     string              `json:"error,omitempty"`
+	// RolesNamedLikeAccounts (R4a third review S1): with ErrorCode
+	// ROLE_NAME_IS_ACCOUNT, the roles the database needs that the target
+	// lacks and whose names are system accounts of the server; nothing was
+	// created or copied.
+	RolesNamedLikeAccounts []string `json:"roles_named_like_accounts,omitempty"`
 }
 
 // PostgreSQLDropRequest drops one database on the cluster on Port, only
