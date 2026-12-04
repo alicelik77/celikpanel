@@ -10132,8 +10132,13 @@ until the backup reports ready.
   fails the start with a fixed line and nothing is published.
   `ExecStopPost=+… php-socket-unpublish` removes the published name at
   every stop, then `fpm/php.sock` and an empty `fpm`; a deletion and a
-  failed creation remove `/run/celikphp/<id>`; every root reader checks the
-  published path before it connects.
+  failed creation or Apply remove `/run/celikphp/<id>` by descriptors,
+  following no link, `fpm` first made root's and closed to the account, and
+  bounded (1024 entries and 4 levels of folders in all); past the bound, or
+  when a program of the site's account keeps adding entries, the deletion or
+  the undo goes on, the folder is left root's and closed to the account, the
+  Agent's log names it, and a restart of the server clears it; every root
+  reader checks the published path before it connects.
   `/etc/celikpanel-php` is made and kept `root:root 0711` explicitly. The
   install section names `multi-user.target` and `php<ver>-fpm.service`; a
   switch re-enables an enabled unit so its link moves. The php kind and the

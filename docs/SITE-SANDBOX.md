@@ -2121,8 +2121,8 @@ link: makes `/run/celikphp` and `/run/celikphp/<id>` `root:root 0755` when they 
 nothing in it is touched); removes a published `php.sock` left there; makes `fpm`, or takes an
 `fpm` that is there (a folder, not a link, of root or of the unit's account) and empties it:
 the socket an earlier start left and whatever the site's programs put there while the folder
-was theirs (files and links are removed, never followed; a folder inside it only up to 4
-levels deep and 256 entries, else the step refuses, names that folder, and the server's
+was theirs (files and links are removed, never followed; each folder inside it only up to 4
+levels deep and 256 entries over all its levels, else the step refuses, names that folder, and the server's
 administrator removes it on the server before the next start); then gives `fpm` to the unit's
 account and its group, `0711`. It reads the account from the unit (`User=`) and needs no running
 process; it touches no other site's folder. Its refusals and failures fail the start with the
@@ -2342,10 +2342,15 @@ keeps its ACL and nginx still reaches the site's PHP).
   the vhost and before the account and home: `disable --now`, CelikPanel's unchanged files
   removed, an owner's changed files and drop-ins moved
   aside (`.celikpanel-aside-<time>`), the socket folder `/run/celikphp/<id>` with what is in
-  it (removed by descriptors: a link in an `fpm` the account filled is removed, never followed),
-  `daemon-reload`, `reset-failed`. A service that does not stop keeps its files and the deletion
-  stops there, reported incomplete. A creation that fails takes back what it wrote and, once the
-  service it started has stopped, removes `/run/celikphp/<id>` the same way.
+  it (removed by descriptors, following no link, `fpm` first made root's and closed to the
+  account, and bounded: 1024 entries and 4 levels of folders in all), `daemon-reload`,
+  `reset-failed`. Past the bound, or when a program of the site's account keeps adding entries,
+  the deletion goes on: the folder is left root's and closed to the account, the Agent's log
+  names it, and a restart of the server clears it (or the administrator removes it with
+  `rm -r`). A service that does not stop keeps its files and the deletion stops there, reported
+  incomplete. A creation or an Apply that fails takes back what it wrote and, once the service
+  it started has stopped, removes `/run/celikphp/<id>` the same way; past the bound the undo
+  goes on and leaves the folder the same way.
 - *Version removal* counts these sites as users of their version and is refused while they are
   there.
 

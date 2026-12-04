@@ -9323,8 +9323,13 @@ bağlantıyı tutar.
   bir sert bağlantı olarak yayımlar; başka her durum başlatmayı sabit bir
   satırla düşürür ve hiçbir şey yayımlanmaz. `ExecStopPost=+…
   php-socket-unpublish` yayımlanmış adı her durdurmada kaldırır, sonra
-  `fpm/php.sock`'u ve boş bir `fpm`'i; silme ve başarısız bir oluşturma
-  `/run/celikphp/<kimlik>`'i kaldırır; her root okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
+  `fpm/php.sock`'u ve boş bir `fpm`'i; silme ve başarısız bir oluşturma ya da
+  Uygula `/run/celikphp/<kimlik>`'i tanımlayıcılarla, hiçbir bağlantı
+  izlemeden, `fpm`'i önce root'a verip hesaba kapatarak ve sınırlı olarak
+  (toplam 1024 girdi ve 4 düzey klasör) kaldırır; sınır aşılırsa ya da sitenin
+  hesabının bir programı girdi eklemeyi sürdürürse silme ya da geri alma devam
+  eder, klasör root'un ve hesaba kapalı olarak bırakılır, Agent'ın günlüğü
+  adını verir ve sunucunun yeniden başlatılması onu temizler; her root okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
   `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`
   ve `php<sürüm>-fpm.service` adlarını taşır; sürüm değişikliği etkin bir
   birimi yeniden etkinleştirir, böylece bağlantısı taşınır. php türü ve araç
