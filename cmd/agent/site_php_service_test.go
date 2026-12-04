@@ -50,10 +50,13 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 	oldSystemctl, oldLookup, oldRefusal, oldSupport := appUnitSystemctl, serviceAppLookupAccountByName, sandboxFolderRefusal, siteSliceHostSupport
 	oldUnitDir, oldLedger := perSitePHPUnitDir, sandboxLedgerPath
 	oldDirOwner, oldSocketCheck := perSitePHPConfigDirOwner, perSitePHPSocketCheck
-	oldVersionLocked := perSitePHPVersionLocked
+	oldVersionLocked, oldRemoveFolder := perSitePHPVersionLocked, perSitePHPRemoveSocketFolder
 	// R3a fifth fix round (minor 3): no version is under the security
 	// emergency's lock here unless a test says so.
 	perSitePHPVersionLocked = func(string) (bool, error) { return false, nil }
+	// alpha.157 eighth fix round: the socket folder's removal is the real one,
+	// with this test's account as root (site_php_socket_folder_test.go).
+	perSitePHPRemoveSocketFolder = removeSocketFolderAsThisTest
 	restoreConfigs := services.SetPerSitePHPConfigDirForTest(h.configs)
 	// R3a fix round: the configurations' folder is this test's own ("root"
 	// here), and the socket folder's check answers as h says.
@@ -67,7 +70,7 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 	}
 	t.Cleanup(func() {
 		perSitePHPConfigDirOwner, perSitePHPSocketCheck = oldDirOwner, oldSocketCheck
-		perSitePHPVersionLocked = oldVersionLocked
+		perSitePHPVersionLocked, perSitePHPRemoveSocketFolder = oldVersionLocked, oldRemoveFolder
 		perSitePHPCaps, perSitePHPProgramPresent, perSitePHPPrepareSandbox, perSitePHPEnsureSlice, perSitePHPSessions = oldCaps, oldProgram, oldPrepare, oldSlice, oldSessions
 		perSitePHPConfigTest, perSitePHPProve, perSitePHPPingSocket, perSitePHPSettle, perSitePHPRuntimeRoot = oldTest, oldProve, oldPing, oldSettle, oldRuntime
 		appUnitSystemctl, serviceAppLookupAccountByName, sandboxFolderRefusal, siteSliceHostSupport = oldSystemctl, oldLookup, oldRefusal, oldSupport

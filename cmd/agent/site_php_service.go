@@ -181,6 +181,10 @@ var (
 	// folder <id>/fpm, both made by the unit's root prepare step; a test
 	// seam).
 	perSitePHPRuntimeRoot = services.PerSitePHPSocketRoot
+	// perSitePHPRemoveSocketFolder removes a stopped service's socket folder
+	// under a runtime root, by descriptors and within a bound (alpha.157
+	// eighth fix round); it says what it left (a test seam).
+	perSitePHPRemoveSocketFolder = sandboxbind.RemovePHPSocketFolder
 )
 
 // perSitePHPConfigDirOwner is the configuration folder's owner and group:
@@ -915,19 +919,24 @@ func perSitePHPUndo(siteID int, written perSitePHPWritten) error {
 // /run/celikphp/<id> with everything in it: its published name and its
 // listening folder fpm, root's or the account's, with whatever the account's
 // programs put there (alpha.157 seventh fix round: systemd no longer removes
-// any of it). os.RemoveAll works by descriptors on Linux (unlinkat; a folder
-// is opened with openat O_NOFOLLOW|O_DIRECTORY), so a link anywhere in it is
-// removed, never followed, and an fpm the account owned and filled cannot
-// lead the removal outside the folder; /run/celikphp above it is root's
-// alone. A link or a file at the folder's own name is removed as a name.
+// any of it). alpha.157 eighth fix round: the site's account may still have
+// programs running here (a deletion stops them later; an undo runs on a site
+// that keeps them), and one whose current folder or open descriptor is inside
+// fpm can keep adding entries. The removal is sandboxbind's
+// (RemovePHPSocketFolder): by descriptors, never following a link, fpm taken
+// by root and closed first, and bounded (1024 entries and 4 levels of folders
+// in all, each folder read once). A folder left past the bound or refilled
+// meanwhile is root's and closed to the account; one that is not root's alone
+// is left untouched. Either is named in one log line and fails nothing: a
+// deletion or an undo is never failed or held by what the account put there.
 // Absent is fine.
 func removePerSitePHPSocketFolder(siteID int) error {
-	folder := filepath.Join(perSitePHPRuntimeRoot, strconv.Itoa(siteID))
-	if _, err := os.Lstat(folder); errors.Is(err, os.ErrNotExist) {
-		return nil
+	left, err := perSitePHPRemoveSocketFolder(perSitePHPRuntimeRoot, siteID)
+	if err != nil {
+		return fmt.Errorf("remove the socket folder %s: %v", filepath.Join(perSitePHPRuntimeRoot, strconv.Itoa(siteID)), err)
 	}
-	if err := os.RemoveAll(folder); err != nil {
-		return fmt.Errorf("remove the socket folder %s: %v", folder, err)
+	if left != "" {
+		log.Printf("site %d: its own PHP service's socket folder was not removed whole: %s", siteID, left)
 	}
 	return nil
 }

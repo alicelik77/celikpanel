@@ -1928,8 +1928,8 @@ yazamadığı olmalıdır; başka her durum reddedilir ve içindeki hiçbir şey
 kalmış yayımlanmış bir `php.sock`'u kaldırır; `fpm`'i yapar ya da orada olan bir `fpm`'i (bir
 klasör, bağlantı değil; root'un ya da birimin hesabının) alır ve boşaltır: önceki bir
 başlatmanın bıraktığı soketi ve klasör onlarınken sitenin programlarının oraya koyduğu her şeyi
-(dosyalar ve bağlantılar kaldırılır, asla izlenmez; içindeki bir klasör yalnız en çok 4 düzey
-derinlikte ve 256 girdiye kadar, yoksa adım reddeder, o klasörün adını verir ve sunucunun
+(dosyalar ve bağlantılar kaldırılır, asla izlenmez; içindeki her klasör yalnız en çok 4 düzey
+derinlikte ve bütün düzeyleriyle 256 girdiye kadar, yoksa adım reddeder, o klasörün adını verir ve sunucunun
 yöneticisi onu bir sonraki başlatmadan önce sunucuda kaldırır); sonra `fpm`'i birimin hesabına ve
 onun grubuna verir, `0711`. Hesabı birimden okur (`User=`) ve çalışan bir süreç gerektirmez;
 başka hiçbir sitenin klasörüne dokunmaz. Retleri ve başarısızlıkları başlatmayı, başlangıçtan
@@ -2158,11 +2158,15 @@ ulaştığını kanıtlar).
   `disable --now`,
   CelikPanel'in değişmemiş dosyaları silinir, sahibin değiştirdiği dosyalar ve ek dosyalar kenara
   alınır (`.celikpanel-aside-<zaman>`), içindekilerle birlikte soket klasörü
-  `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır: hesabın doldurduğu bir `fpm` içindeki
-  bağlantı kaldırılır, asla izlenmez), `daemon-reload`, `reset-failed`. Durmayan hizmet
-  dosyalarını korur ve silme orada durur, eksik olarak bildirilir. Başarısız bir oluşturma
-  yazdığını geri alır ve başlattığı hizmet durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla
-  kaldırır.
+  `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır, hiçbir bağlantı izlenmez, `fpm` önce
+  root'a verilir ve hesaba kapatılır; kaldırma sınırlıdır: toplam 1024 girdi ve 4 düzey klasör),
+  `daemon-reload`, `reset-failed`. Sınır aşılırsa ya da sitenin hesabının bir programı girdi
+  eklemeyi sürdürürse silme devam eder: klasör root'un ve hesaba kapalı olarak bırakılır,
+  Agent'ın günlüğü adını verir ve sunucunun yeniden başlatılması onu temizler (ya da yönetici
+  `rm -r` ile kaldırır). Durmayan hizmet dosyalarını korur ve silme orada durur, eksik olarak
+  bildirilir. Başarısız bir oluşturma ya da Uygula yazdığını geri alır ve başlattığı hizmet
+  durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla kaldırır; sınır aşılırsa geri alma da
+  devam eder ve klasörü aynı biçimde bırakır.
 - *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
 
 **İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını

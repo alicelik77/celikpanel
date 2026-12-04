@@ -34,6 +34,12 @@ func CheckPHPSocket(root string, siteID int, uid uint32) error {
 	return errors.New("the socket check runs only on Linux")
 }
 
+// RemovePHPSocketFolder needs Linux (removal by descriptors, never following
+// a link); nothing is removed.
+func RemovePHPSocketFolder(root string, siteID int) (string, error) {
+	return "", errors.New("the socket folder's removal runs only on Linux")
+}
+
 // Main needs Linux.
 func Main(_ []string, stderr io.Writer) int {
 	fmt.Fprintln(stderr, "celikpanel-sandbox: the helper runs only on Linux")
