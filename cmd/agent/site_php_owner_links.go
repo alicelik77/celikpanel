@@ -23,7 +23,8 @@ import (
 // the unit's own [Install] section. So before each disable of such a unit the
 // Agent records the owner's links (a root-only record beside its record of
 // the sandbox's files), and after each enable it puts back those that are
-// absent and removes the record. Nothing leaves root's hands; no new
+// absent (and the folder systemd removed when it emptied it) and removes the
+// record once every link is back. Nothing leaves root's hands; no new
 // systemctl verb is launched (a link is a file operation of the Agent's).
 //
 // What counts as the owner's link: in a real folder (not a link) of
@@ -236,12 +237,24 @@ func mergePerSitePHPFolders(have, found []string) []string {
 
 // perSitePHPPutBackOwnerLinks is the step after an enable of site siteID's
 // unit: each recorded link that is absent is made again (os.Symlink to the
-// unit's own file), only in a folder that is still a real folder (never made,
-// never followed through a link); then the record is removed. It returns
-// whether a link was made (the caller then runs one daemon-reload, or reuses
-// the one its path runs next) and "" or the sentence naming each link that
-// could not be put back with the command the server's owner runs (also in the
-// journal). A record that cannot be read is kept and named.
+// unit's own file), never through a link. It returns whether a link was made
+// (the caller then runs one daemon-reload, or reuses the one its path runs
+// next) and "" or the sentence naming each link that could not be put back
+// with the command the server's owner runs (also in the journal). A record
+// that cannot be read is kept and named.
+//
+// alpha.157 eleventh fix round (the lab's third run, 4 Dec 2026):
+// `systemctl disable` removes a .wants or .requires folder it emptied, so the
+// commonest case, a folder that held only this link, came back as "folder
+// gone" and the link was never put back. A recorded folder that is missing
+// is made again, as `systemctl add-wants`/`add-requires` makes it: one
+// os.Mkdir (never MkdirAll) directly in the unit folder, which must itself be
+// a real folder, for a name the pattern admits, mode 0755 whatever the
+// Agent's umask. A path there that is not a real folder (a link, a file), or
+// something else at the link's name, is never used or replaced: that link is
+// missed. The record is removed only when every link it names is back; with
+// one missed it stays (a later record merges into it) and the next enable of
+// this service (an Apply, a version switch, another unlock) tries again.
 func perSitePHPPutBackOwnerLinks(siteID int) (bool, string) {
 	name := strings.TrimSuffix(services.PerSitePHPUnit(siteID), ".service")
 	perSitePHPOwnerLinksMu.Lock()
@@ -266,7 +279,28 @@ func perSitePHPPutBackOwnerLinks(siteID int) (bool, string) {
 		}
 		dir := filepath.Join(perSitePHPUnitDir, folder)
 		link := filepath.Join(dir, unit)
-		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		madeFolder := false
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			// systemd removed the folder it emptied at the disable: it is made
+			// again directly in the unit folder, only while that is a real
+			// folder (never a link), as add-wants makes it: root's, 0755.
+			unitDir, dirErr := os.Lstat(perSitePHPUnitDir)
+			if dirErr != nil || !unitDir.IsDir() {
+				missed = append(missed, folder)
+				continue
+			}
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				missed = append(missed, folder)
+				continue
+			}
+			madeFolder = true
+			if err := os.Chmod(dir, 0o755); err != nil {
+				_ = os.Remove(dir)
+				missed = append(missed, folder)
+				continue
+			}
+		} else if err != nil || !info.IsDir() {
 			missed = append(missed, folder)
 			continue
 		}
@@ -279,22 +313,26 @@ func perSitePHPPutBackOwnerLinks(siteID int) (bool, string) {
 			continue
 		}
 		if err := os.Symlink(unitFile, link); err != nil {
+			if madeFolder {
+				_ = os.Remove(dir)
+			}
 			missed = append(missed, folder)
 			continue
 		}
 		made = true
 		back = append(back, folder)
 	}
-	if err := os.Remove(perSitePHPOwnerLinksPath(siteID)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("site %d: the record of its owner's links could not be removed: %v", siteID, err)
-	}
 	if len(back) > 0 {
 		log.Printf("site %d: put back the links the server owner had added to %s by hand: %s", siteID, name, strings.Join(back, ", "))
 	}
 	if len(missed) == 0 {
+		if err := os.Remove(perSitePHPOwnerLinksPath(siteID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("site %d: the record of its owner's links could not be removed: %v", siteID, err)
+		}
 		return made, ""
 	}
-	note := fmt.Sprintf("links the server owner had added to %s by hand could not be put back after it was enabled again (their folder is gone, is not a real folder, or holds something else at that name); the server owner runs %s", name, perSitePHPOwnerLinkCommands(siteID, missed))
+	// alpha.157 eleventh fix round: the record stays while a link is missing.
+	note := fmt.Sprintf("links the server owner had added to %s by hand could not be put back after it was enabled again (their folder is not a real folder or could not be made, or holds something else at that name); the server owner runs %s; the record is kept and CelikPanel tries again the next time it enables this service", name, perSitePHPOwnerLinkCommands(siteID, missed))
 	log.Printf("site %d: %s", siteID, note)
 	return made, note
 }

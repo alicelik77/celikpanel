@@ -388,7 +388,12 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	dropIn, ownerLinks := "", ""
 	if err == nil {
 		dropIn, ownerLinks, err = perSitePHPTake(ctx, req.SiteID, account.UID, unit, wasActive || resumed, perSitePHPServiceFor(write, account, caps), caps)
-		ownerNotes = append(ownerNotes, ownerLinks)
+		// alpha.157 eleventh fix round: a link that could not be put back
+		// keeps its record, so the take's enable tries it again and names it
+		// in the same words: named once.
+		if !containsString(ownerNotes, ownerLinks) {
+			ownerNotes = append(ownerNotes, ownerLinks)
+		}
 	}
 	if err == nil {
 		log.Printf("site %d: its own PHP service moved from PHP %s to PHP %s", req.SiteID, from, to)

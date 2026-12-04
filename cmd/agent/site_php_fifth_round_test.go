@@ -188,10 +188,13 @@ func placeLink(t *testing.T, dir, folder, name, target string) string {
 	return placeUnitLink(t, &perSitePHPHost{units: dir}, folder, name, target)
 }
 
-// SF-a: a recorded link whose folder is gone, or has become a symbolic link,
-// is not created (no folder is made, none is followed): the unlock's answer
-// names it with the command the server's owner runs. Without the change it
-// was lost without a word.
+// SF-a: a recorded link whose folder has become a symbolic link is not
+// created (none is followed): the unlock's answer names it with the command
+// the server's owner runs, and the record is kept. Without the change it was
+// lost without a word. alpha.157 eleventh fix round: a recorded folder that
+// is gone (as systemctl disable leaves a folder it emptied) is made again
+// with the link, as add-wants makes it; this test asserted before that it
+// was not made.
 func TestAnOwnersLinkThatCannotBePutBackIsNamed(t *testing.T) {
 	host, links, _ := ownerLinksHost(t)
 	dir := links.dir
@@ -216,16 +219,17 @@ func TestAnOwnersLinkThatCannotBePutBackIsNamed(t *testing.T) {
 	if !resp.Applied || resp.Error != "" {
 		t.Fatalf("unlock %+v", resp)
 	}
-	for _, command := range []string{"sudo systemctl add-wants 'custom.target' celikphp-12.service", "sudo systemctl add-requires 'backup.target' celikphp-12.service"} {
-		if !strings.Contains(resp.OwnerLinks, command) {
-			t.Fatalf("the unlock's answer does not name %q: %q", command, resp.OwnerLinks)
-		}
+	if command := "sudo systemctl add-requires 'backup.target' celikphp-12.service"; !strings.Contains(resp.OwnerLinks, command) {
+		t.Fatalf("the unlock's answer does not name %q: %q", command, resp.OwnerLinks)
 	}
-	if _, err := os.Lstat(filepath.Dir(custom)); !os.IsNotExist(err) {
-		t.Fatal("a folder that was gone was made")
+	if strings.Contains(resp.OwnerLinks, "'custom.target'") || !linkTo(custom, own) {
+		t.Fatalf("the link whose folder was gone is not back with its folder: %q", resp.OwnerLinks)
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
 		t.Fatal("a link was made through a folder that is a symbolic link")
+	}
+	if _, err := os.Lstat(perSitePHPOwnerLinksPath(12)); err != nil {
+		t.Fatalf("the record was removed while a link is not back: %v", err)
 	}
 }
 
