@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.157.md)
 
+> **Yayımlandı**, 4 Aralık 2026 (UTC): sürüm commit'i `0c491324d`, GitHub ön sürümü 12:02:09Z, indirme portalı yaklaşık 12:06Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: her yeni PHP sitesi PHP'sini, sitenin sınırları
 içinde, kendine ait bir hizmette çalıştırır.** Şimdiye kadar her PHP
 sitesinin PHP'si, PHP sürümünün ortak hizmetinde, sitenin bellek, işlemci
