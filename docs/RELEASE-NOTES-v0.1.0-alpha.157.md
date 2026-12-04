@@ -184,7 +184,8 @@ panels, from the panel's own update screen.**
     there is kept; running programs keep running;
   - about three minutes after the panel's start, the mail block's file and
     its guard are written in this release's form, systemd reads its unit
-    files again once (`systemctl daemon-reload`) and the block's table is
+    files again twice (`systemctl daemon-reload`, then once more as the
+    guard's timer is enabled) and the block's table is
     loaded once (`nft -f`, which replaces the table's rules in one step and
     keeps the list of programs it covers). No program, scheduled task or
     site is restarted, and no connection that was allowed before is
@@ -228,8 +229,8 @@ panels, from the panel's own update screen.**
     reached. The administrator presses Apply beside the version, which
     restarts that service once and checks its place again.
   - "The PHP of {domain} runs from a file changed on the server" (a
-    warning): the administrator keeps the change or takes CelikPanel's
-    text on the site's configuration files, then presses Apply.
+    warning): the administrator keeps the change, or CelikPanel's text is
+    put back on the server (see "Known limits"), then presses Apply.
   - The same warning with drop-ins (see "Before updating"): the server's
     owner acts, on the server.
 - **What Apply can answer** besides success: that a changed file was kept;
@@ -433,6 +434,13 @@ panels, from the panel's own update screen.**
   it found in the place the site's PHP takes requests is answered as a
   failed version change (the previous version is put back), not with
   Apply's words for that case.
+- **Apply after the server refused to start a site's own PHP service**
+  because of what it found in that place (seen in the lab while a program
+  of the site's account kept writing there) can answer that PHP-FPM did
+  not accept CelikPanel's pool text, although the pool text is not the
+  cause; the panel helper's log names the folder. Once the cause is gone,
+  Apply may have to be pressed twice: the first press clears the place,
+  the second starts the service.
 - **The process limit of an installer step** is read from the site's
   counters: a step that fails while the site's PHP service has reached the
   process limit is reported as stopped by the process limit.
@@ -451,6 +459,45 @@ panels, from the panel's own update screen.**
   is: this release neither finishes nor undoes it, and until it is
   finished no other site is moved into its limits. The site's card and
   Problems now say so.
+- **Ending the security emergency after a site's own PHP service was
+  enabled by hand during it, or when one cannot start.** Re-enabling then
+  stops at its first step and every site of that PHP version stays on the
+  maintenance page. The words name the service, and add that a removed
+  package should be installed again first, which is not the cause here.
+  Continue finishes the re-enabling; a service enabled by hand during the
+  emergency is left as systemd started it, running. When a site's own
+  service could not start, the result can still name it among those
+  "started as before", and that site's PHP pages answer with an error
+  until, once the cause is gone, Apply beside the site's PHP version
+  starts it.
+- **A new PHP site's service stopped by hand but left enabled** starts
+  again whenever the version's shared PHP service starts or restarts, for
+  example when a re-installation or an upgrade of its package restarts it:
+  an enabled service starts with that shared service (`WantedBy=`). To keep
+  it stopped: `sudo systemctl disable --now celikphp-<number>`. Apply
+  beside the site's PHP version enables and starts it again.
+- **"Take CelikPanel's" for a new PHP site's own files.** When the
+  server's owner changed the site's PHP settings file
+  (`/etc/celikpanel-php/<number>.conf`) or its unit, the warning "The PHP
+  of {domain} runs from a file changed on the server" opens the site's
+  configuration files, but there "Take CelikPanel's" is refused, and a
+  changed unit is not shown at all. The way on, on the server: CelikPanel
+  keeps its own text beside the changed file as
+  `<file>.celikpanel-pending`; the server's owner copies it over the
+  changed file (for example `sudo cp
+  /etc/celikpanel-php/<number>.conf.celikpanel-pending
+  /etc/celikpanel-php/<number>.conf`) or removes the changed file, then
+  presses Apply beside the site's PHP version. The warning goes at the
+  next reading; a running service may keep the changed settings until its
+  next start (`sudo systemctl restart celikphp-<number>`).
+- **An application's setup cut short by a restart of the panel's helper.**
+  When the panel's helper restarts while an application from the
+  catalogue is being set up on a new PHP site, the press answers only
+  "internal server error", and the site's Applications tab offers Retry
+  setup. Retry can then report the application as set up although its
+  database was not filled (seen in the lab with PrestaShop, whose shop
+  then answered with an error). The way on: on the site's Applications
+  tab, remove the application with its database, then install it again.
 - **The database tools,** as in the alpha.156 notes: until the panel's step
   has run after a start, the tools' local web server answers every account
   on the server; while nginx is stopped another account can take the
@@ -479,7 +526,173 @@ panels, from the panel's own update screen.**
 
 ## Checked in the lab
 
-**OPEN.**
+Lab check finished: two runs on the pair of test servers, a Debian 13
+server and an Ubuntu 24.04 server, on 4 December 2026, between about 05:10
+and 06:55 UTC and between about 07:10 and 09:05 UTC. The first run updated
+both servers from alpha.156 to a build of this release; the second updated
+them from that build to a later build of this release. An administrator, a
+reseller and a customer were signed in on each server, and every update
+was made through the panel's own update page. The figures below are as
+measured.
+
+- **The update** brought the panel back 70 to 75 seconds after the
+  press, and each page said by itself that it had finished, with no
+  sign-in form. Nobody was signed out: the reseller's and the customer's
+  open tabs went on with their next pages. nginx, PHP-FPM, MariaDB,
+  PostgreSQL and the sites' programs kept their main processes and start
+  times and wrote no line in their logs; the existing sites' PHP pages
+  showed the same values as before; no site's own PHP service and none of
+  its files appeared. A reader outside asked a hosted site of each server
+  about once a second and got all 403 answers of each site across the
+  update. Across the restart of the servers later on, it missed only the
+  answers while each server was down, and got one error answer from the
+  Debian server as it started, when nginx answered before the version's
+  shared PHP service was up.
+- **The mail block** was written once on each server, three minutes and
+  one second after the panel's start, in this release's form; systemd read
+  its unit files twice then (see "What to expect after updating").
+  Afterwards the existing sites' PHP reached exactly the mail ports it
+  reached before the update.
+- **A new PHP site, made by a customer on each server,** got its own PHP
+  service, running as the site's account inside the site's limits, and its
+  page answered through nginx. A graceful reload of that service and a
+  save of the site's PHP limits by the customer (the upload size from 2 to
+  3 MB) kept its main process, and its page answered at once; the
+  version's shared PHP service and nginx's main process were not touched.
+  After a restart of both servers every site's service, the new ones
+  included, started by itself and every hosted site answered from outside.
+  At the first start of the panel after a new site was made, that site's
+  web server file was written once more, with one graceful reload of
+  nginx; no answer was lost to it.
+- **WordPress from the catalogue** was installed by the customer on the
+  new site on each server (WordPress 7.1.5, in 37 to 39 seconds) and set
+  up in the browser; an image uploaded in its Media Library was stored and
+  then served by nginx. The installer's step ran as the site's account
+  inside the site's limits and protection. A WordPress session stayed
+  signed in across a save of the site's PHP settings. The site's PHP could
+  not make a program that runs with the web server's group: every way
+  tried dropped the set-group-ID bit, or kept it only on a file without
+  the group's execute permission, which gives nobody the group and which
+  the account could not change afterwards; a set-user-ID program it made
+  ran as the site's own account and gained nothing; a hard link to a file
+  of the system was refused.
+- **The boundary and staying up.** From inside an installer step and a
+  WordPress tool step, port 25 was refused at the loopback address and at
+  both servers' addresses, the database tools' local web server refused
+  the step, other accounts' homes and the folder of the sites' PHP
+  settings could not be read, and two installer steps running at the same
+  time did not see each other's files. A process started from a site's
+  PHP that grew past 2816 MB was ended by the kernel at the site's memory
+  limit (3 GiB on that plan); the site's PHP service stayed up with the
+  same main process and its pages answered at once. A re-installation of
+  the PHP 8.4 package restarted the version's shared service and with it
+  the sites' own services; every site answered afterwards.
+- **The security emergency** on both servers: the lock stopped the sites'
+  own services first and the shared PHP service last, 2.5 seconds (Debian)
+  and 1.8 seconds (Ubuntu) after the first of them had stopped, and put
+  the version's sites on the maintenance page (10 on the Debian server, 7
+  on the Ubuntu server, 33 in a later check). Through a restart
+  of the server under the lock all of them stayed stopped and the sites
+  stayed on the maintenance page. Apply beside the locked version, by the
+  customer and by the administrator, was refused with the words quoted
+  under "What to expect after updating" and started nothing. Ending the
+  emergency took 7 seconds on the Ubuntu server and 36 seconds with 31
+  site services: the shared service started first, then every site
+  service that ran before the lock; one stopped before it stayed stopped,
+  one disabled by hand while it ran kept running and stayed disabled, the
+  links the owner had added by hand came back with their folders (one with
+  systemd's escapes in its name), and no site was left on the maintenance
+  page. On the later build the result named the services it started and,
+  apart, "unlocked, stopped as before the lock: …". A link that could not
+  be put back was named with the command that makes it again, and Apply
+  put it back once the obstacle was gone. With a second PHP version
+  installed: one Apply moved a site from the locked version to it, with
+  the owner's links; an Apply pressed as the lock began finished first,
+  and the lock then stopped that service too; a version change and a lock
+  of the target version at the same moment, in both orders, never left a
+  service running on the locked version. An end of the emergency cut short
+  by killing the panel's helper finished by itself about a minute after
+  the helper was back, with the same result.
+- **A defective build of an update** (made to fail in the lab, on the
+  Ubuntu server, from alpha.156) returned the server to alpha.156 by
+  itself, 79 seconds after the press. Nothing of this release was left: no
+  site's own PHP service, none of its files, and alpha.156's mail block.
+  The update page said that the update had been tried and taken back.
+- **Going back by hand:** the installer refused to put alpha.156 over this
+  release, also when given alpha.156's signed values. With alpha.156's
+  programs put in place in the lab, the new site kept serving WordPress
+  and its uploaded image, alpha.156 refused a change of its PHP with its
+  own words and changed nothing, its pool page answered with a server
+  error, and the site's service restarted and came back by itself after a
+  restart of the server.
+- **The owner's hand:** a settings file and a unit of a site's own service
+  changed by the server's owner were kept by Apply: the service ran from
+  them, Apply said so and Problems now showed the warning (see "Known
+  limits" for the way back). The owner's `add-wants` links stayed across
+  Apply and a version change. CelikPanel's own link left in another
+  version's folder was removed; a file of the owner's there was left, with
+  a line saying that a start of that version may start the site's service
+  too. Of the owner's drop-ins, an empty folder and one that keeps the
+  protection changed nothing, and a memory limit set with `systemctl
+  set-property` was accepted; one that weakens the protection was kept,
+  the service kept running, and Apply and a Problems now line for the
+  server's owner said what failed and named the files; the line went by
+  itself once the owner moved them away. With the site's socket removed by
+  hand its page answered with an error; Apply restarted the service once
+  and the page answered; a second press restarted nothing. With the panel
+  and its helper removed and the server restarted, every site's service,
+  PHP-FPM, nginx, MariaDB and the mail block came up and every site
+  answered, WordPress and its uploaded image included.
+- **A site's changes:** a version change of a running site restarted its
+  service once on the new version, with the owner's links; one of a
+  stopped site switched it without starting it, and the answer said so.
+  Switching a PHP extension off and changing the server's PHP settings
+  reloaded the version's shared service first and then that version's
+  running site services gracefully, with their main processes kept; a
+  stopped one stayed stopped. A save of one site's PHP settings reloaded
+  only that site's service. Changing a site from PHP to static and back
+  removed its service and its files and made them again. Deleting a site
+  removed its service, its settings, its links, its socket folder and its
+  account (in 25 seconds); deleting one while a program of its account
+  kept writing in its socket folder finished too (in 23 seconds).
+- **The tools:** Joomla 5.4.10 and Drupal 11.4.11 were installed at the
+  same time on two new sites (in 47 and 53 seconds), their steps running
+  as the site's account inside its limits; WordPress 7.1.5 on new sites
+  took 21 to 39 seconds. The database passwords appeared on no command
+  line, in no environment and in no log line. An e-mail address with `$`
+  in it was stored as written, on a new and on an existing site. Removing
+  an application with its database took 4 to 5 seconds. WordPress's core
+  update made a backup first and kept the site on the maintenance page for
+  about 20 seconds (65 of 180 answers); a plugin update for 8 of 180
+  answers. A copy of a WordPress site to a new site took 43 seconds. A
+  step that reached the site's memory ended with the words for that; one
+  that the site's process limit or the server kept from starting got the
+  words for a step that could not be started; the site's PHP went on
+  serving.
+- **Twenty new sites,** made one after another in 218 seconds, added
+  294 MB of used memory on a server with 4.3 GB, read after a minute
+  idle; the sites' PHP services used 276 MB more, about 14 MB for each
+  new idle one, and the largest site service used 56 MB. With 31 site services, stopping the version's shared service
+  took 2.18 seconds and stopped all 31; starting it took 0.43 seconds and
+  all 31 were running 7.79 seconds later. Eight Applies pressed at once
+  all succeeded, one after another on the server at about two seconds
+  each, the last after 15.9 seconds.
+- **The second update,** between two builds of this release on both
+  servers, brought the panel back 62 to 63 seconds after the press, each
+  page said by itself that it had finished, and the administrators' and
+  the customer's tabs stayed signed in (three tabs not used for more than
+  an hour ended by the panel's 60-minute idle setting). No site's own PHP
+  service was restarted (31 on the Debian server, 3 on the Ubuntu server:
+  the same main processes, start times and files), nothing was written
+  for the sites, and nginx was reloaded gracefully once, its main process
+  kept.
+- **Not checked in the lab:** a dump with a `LOAD DATA LOCAL INFILE`
+  line; the catalogue's time-out; Nextcloud (the servers lacked the disk
+  room or the PHP extensions it needs); deleting a new PHP site on
+  alpha.156 brought back by hand, and going back while this release's
+  emergency holds a version; more than ten starts in ten minutes.
+
+What the lab met is in "Known limits".
 
 ## Evidence
 

@@ -194,8 +194,9 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
     bulundukları yerde, bu sürüme getirir; sunucunun sahibinin oraya
     koyduğu bir kopya korunur; çalışan programlar çalışmayı sürdürür;
   - panelin açılışından yaklaşık üç dakika sonra posta engelinin dosyası ve
-    bekçisi bu sürümün biçiminde yazılır, systemd birim dosyalarını bir kez
-    yeniden okur (`systemctl daemon-reload`) ve engelin tablosu bir kez
+    bekçisi bu sürümün biçiminde yazılır, systemd birim dosyalarını iki kez
+    yeniden okur (`systemctl daemon-reload`, sonra bekçinin zamanlayıcısı
+    etkinleştirilirken bir kez daha) ve engelin tablosu bir kez
     yüklenir (`nft -f`; tablonun kurallarını tek adımda değiştirir ve
     kapsadığı programların listesini korur). Hiçbir program, zamanlanmış
     görev ya da site yeniden başlatılmaz ve önceden izin verilen hiçbir
@@ -240,9 +241,9 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
     PHP'sine ulaşılmaz. Yönetici sürümün yanındaki Uygula'ya basar; bu o
     hizmeti bir kez yeniden başlatır ve yerini yeniden denetler.
   - "{domain} sitesinin PHP’si sunucuda değiştirilmiş bir dosyadan
-    çalışıyor" (bir uyarı): yönetici değişikliği korur ya da sitenin
-    yapılandırma dosyalarında CelikPanel'in metnini alır, sonra Uygula'ya
-    basar.
+    çalışıyor" (bir uyarı): yönetici değişikliği korur ya da CelikPanel'in
+    metni sunucuda yerine konur ("Bilinen sınırlar" bölümüne bakın), sonra
+    Uygula'ya basar.
   - Ek dosyalarla aynı uyarı ("Güncellemeden önce" bölümüne bakın): işlemi
     sunucunun sahibi, sunucuda yapar.
 - **Uygula başarının yanında neyi yanıtlayabilir:** değiştirilmiş bir
@@ -457,6 +458,13 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   şey yüzünden sunucunun reddettiği bir sürüm değişikliği,** Uygula'nın o
   durum için sözleriyle değil, başarısız bir sürüm değişikliği olarak
   yanıtlanır (önceki sürüm geri konur).
+- **Sunucu, bir siteye ait PHP hizmetini o yerde bulduğu bir şey yüzünden
+  başlatmayı reddettikten sonra Uygula** (laboratuvarda sitenin hesabına
+  ait bir program oraya yazmayı sürdürürken görüldü), PHP-FPM'in
+  CelikPanel'in havuz metnini kabul etmediğini söyleyebilir; oysa neden
+  havuz metni değildir; panelin yardımcısının günlüğü klasörü adlandırır.
+  Neden ortadan kalktıktan sonra Uygula'ya iki kez basmak gerekebilir: ilk
+  basış o yeri temizler, ikincisi hizmeti başlatır.
 - **Bir kurucu adımının süreç sınırı** sitenin sayaçlarından okunur:
   sitenin PHP hizmeti süreç sınırına ulaşmışken başarısız olan bir adım
   süreç sınırı yüzünden durdurulmuş olarak bildirilir.
@@ -476,6 +484,48 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
   olduğu gibi korunur: bu sürüm onu ne bitirir ne geri alır ve bitene
   kadar başka hiçbir site onun sınırlarına taşınmaz. Sitenin kartı ve Şu
   anki sorunlar bunu söyler.
+- **Bir siteye ait PHP hizmeti güvenlik acil durumu sırasında elle
+  etkinleştirildiyse ya da biri başlayamıyorsa acil durumu bitirmek.**
+  Yeniden açma o zaman ilk adımında durur ve o PHP sürümünün bütün siteleri
+  bakım sayfasında kalır. Sözler hizmeti adlandırır ve önce kaldırılmış bir
+  paketin yeniden kurulmasını ekler; oysa buradaki neden bu değildir. Devam
+  et yeniden açmayı bitirir; acil durum sırasında elle etkinleştirilen bir
+  hizmet, systemd'nin başlattığı gibi çalışır halde bırakılır. Bir siteye
+  ait hizmet başlayamadığında sonuç onu yine de "started as before"
+  arasında sayabilir ve o sitenin PHP sayfaları, neden ortadan kalktıktan
+  sonra sitenin PHP sürümünün yanındaki Uygula onu başlatana kadar hatayla
+  yanıt verir.
+- **Elle durdurulmuş ama etkin bırakılmış, yeni bir PHP sitesine ait
+  hizmet,** sürümün ortak PHP hizmeti her başladığında ya da yeniden
+  başladığında, örneğin paketinin yeniden kurulması ya da yükseltilmesi
+  onu yeniden başlattığında, yeniden başlar: etkin bir hizmet o ortak
+  hizmetle birlikte başlar (`WantedBy=`). Durmuş kalması için: `sudo
+  systemctl disable --now celikphp-<numara>`. Sitenin PHP sürümünün
+  yanındaki Uygula onu yeniden etkinleştirir ve başlatır.
+- **Yeni bir PHP sitesinin kendi dosyaları için "CelikPanel’in metnini
+  al".** Sunucunun sahibi sitenin PHP ayar dosyasını
+  (`/etc/celikpanel-php/<numara>.conf`) ya da birimini değiştirdiyse "{domain}
+  sitesinin PHP’si sunucuda değiştirilmiş bir dosyadan çalışıyor" uyarısı
+  sitenin yapılandırma dosyalarını açar, ama orada "CelikPanel’in metnini
+  al" reddedilir ve değiştirilmiş bir birim hiç gösterilmez. Yol, sunucuda:
+  CelikPanel kendi metnini değiştirilen dosyanın yanında
+  `<dosya>.celikpanel-pending` olarak saklar; sunucunun sahibi onu
+  değiştirilen dosyanın üzerine kopyalar (örneğin `sudo cp
+  /etc/celikpanel-php/<numara>.conf.celikpanel-pending
+  /etc/celikpanel-php/<numara>.conf`) ya da değiştirilen dosyayı kaldırır,
+  sonra sitenin PHP sürümünün yanındaki Uygula'ya basar. Uyarı bir sonraki
+  okumada gider; çalışan bir hizmet değiştirilmiş ayarları bir sonraki
+  başlamasına kadar koruyabilir (`sudo systemctl restart
+  celikphp-<numara>`).
+- **Panelin yardımcısının yeniden başlamasıyla yarıda kalan bir uygulama
+  kurulumu.** Katalogdan bir uygulama yeni bir PHP sitesine kurulurken
+  panelin yardımcısı yeniden başlarsa düğmeye basış yalnız "internal server
+  error" yanıtını alır ve sitenin Uygulamalar sekmesi Kurulumu tekrar
+  dene'yi sunar. Tekrar deneme o zaman veritabanı doldurulmamış olsa da
+  uygulamayı kurulmuş olarak bildirebilir (laboratuvarda PrestaShop ile
+  görüldü; mağaza sonra hatayla yanıt verdi). Yol: sitenin Uygulamalar
+  sekmesinde uygulamayı veritabanıyla birlikte kaldırın, sonra yeniden
+  kurun.
 - **Veritabanı araçları,** alpha.156 notlarındaki gibi: panelin adımı bir
   açılıştan sonra çalışana kadar araçların yerel web sunucusu sunucudaki
   her hesabı yanıtlar; nginx durmuşken başka bir hesap araçların yerel
@@ -505,7 +555,177 @@ sahibi, panelin kendi güncelleme ekranından günceller.**
 
 ## Laboratuvarda denenenler
 
-**AÇIK.**
+Laboratuvar denetimi bitti: iki deneme sunucusunda, bir Debian 13 ve bir
+Ubuntu 24.04 sunucusunda, 4 Aralık 2026'da yaklaşık 05:10 ile 06:55 UTC
+arasında ve yaklaşık 07:10 ile 09:05 UTC arasında iki tur. İlk tur iki
+sunucuyu alpha.156'dan bu sürümün bir derlemesine güncelledi; ikinci tur
+onları o derlemeden bu sürümün daha sonraki bir derlemesine güncelledi. Her
+sunucuda bir yönetici, bir bayi ve bir müşteri giriş yapmıştı; her
+güncelleme panelin kendi güncelleme sayfasından yapıldı. Aşağıdaki sayılar
+ölçülenlerdir.
+
+- **Güncelleme** paneli düğmeye basıldıktan 70 ile 75 saniye sonra geri
+  getirdi ve her sayfa bittiğini kendiliğinden, giriş formu göstermeden
+  söyledi. Kimsenin girişi kapanmadı: bayinin ve müşterinin açık sekmeleri
+  sonraki sayfalarıyla devam etti. nginx, PHP-FPM, MariaDB, PostgreSQL ve
+  sitelerin programları ana süreçlerini ve başlama zamanlarını korudu ve
+  günlüklerine hiçbir satır yazmadı; var olan sitelerin PHP sayfaları
+  önceki değerlerin aynısını gösterdi; hiçbir siteye ait PHP hizmeti ve
+  onun dosyalarından hiçbiri ortaya çıkmadı. Dışarıdan bir okuyucu her
+  sunucunun barındırılan bir sitesini yaklaşık saniyede bir sordu ve
+  güncelleme boyunca her site için 403 yanıtın hepsini aldı. Daha sonraki
+  sunucu yeniden başlatmaları boyunca yalnız her sunucu kapalıyken
+  yanıtları kaçırdı ve Debian sunucusundan, açılırken nginx sürümün ortak
+  PHP hizmeti hazır olmadan yanıt verdiği için, bir hata yanıtı aldı.
+- **Posta engeli** her sunucuda panelin açılışından üç dakika bir saniye
+  sonra, bu sürümün biçiminde bir kez yazıldı; systemd o sırada birim
+  dosyalarını iki kez okudu ("Güncellemeden sonra ne beklenir" bölümüne
+  bakın). Ardından var olan sitelerin PHP'si güncellemeden önce ulaştığı
+  posta portlarının tam aynısına ulaştı.
+- **Her sunucuda bir müşterinin açtığı yeni bir PHP sitesi** kendine ait,
+  sitenin hesabıyla ve sitenin sınırları içinde çalışan bir PHP hizmeti
+  aldı ve sayfası nginx üzerinden yanıt verdi. O hizmetin kesintisiz
+  yeniden yüklenmesi ve müşterinin sitenin PHP sınırlarını kaydetmesi
+  (yükleme boyutu 2 MB'tan 3 MB'a) ana sürecini korudu ve sayfası hemen
+  yanıt verdi; sürümün ortak PHP hizmetine ve nginx'in ana sürecine
+  dokunulmadı. İki sunucu yeniden başlatıldıktan sonra yeniler dahil her
+  sitenin hizmeti kendiliğinden başladı ve barındırılan her site dışarıdan
+  yanıt verdi. Yeni bir site açıldıktan sonraki ilk panel açılışında o
+  sitenin web sunucusu dosyası bir kez daha, nginx'in bir kez kesintisiz
+  yeniden yüklenmesiyle yazıldı; bu sırada hiçbir yanıt kaybolmadı.
+- **Katalogdan WordPress** müşteri tarafından her sunucudaki yeni siteye
+  kuruldu (WordPress 7.1.5, 37 ile 39 saniyede) ve tarayıcıda ayarlandı;
+  Ortam Kütüphanesi'ne yüklenen bir resim saklandı ve sonra nginx
+  tarafından sunuldu. Kurucunun adımı sitenin hesabıyla, sitenin sınırları
+  ve koruması içinde çalıştı. Bir WordPress oturumu sitenin PHP
+  ayarlarının kaydedilmesi boyunca açık kaldı. Sitenin PHP'si web
+  sunucusunun grubuyla çalışan bir program yapamadı: denenen her yol
+  set-group-ID bitini düşürdü ya da onu yalnız grubun çalıştırma izni
+  olmayan bir dosyada bıraktı; böyle bir dosya kimseye grubu vermez ve
+  hesap onu sonradan değiştiremedi; yaptığı bir set-user-ID programı
+  sitenin kendi hesabıyla çalıştı ve hiçbir şey kazanmadı; sistemin bir
+  dosyasına sabit bağlantı reddedildi.
+- **Sınır ve ayakta kalma.** Bir kurucu adımının ve bir WordPress aracı
+  adımının içinden 25 numaralı port geri döngü adresinde ve iki sunucunun
+  adreslerinde reddedildi, veritabanı araçlarının yerel web sunucusu adımı
+  geri çevirdi, başka hesapların ev klasörleri ve sitelerin PHP ayarlarının
+  klasörü okunamadı ve aynı anda çalışan iki kurucu adımı birbirinin
+  dosyalarını görmedi. Bir sitenin PHP'sinden başlatılıp 2816 MB'ı aşan
+  bir süreç, sitenin bellek sınırında (o planda 3 GiB) çekirdek tarafından
+  sonlandırıldı; sitenin PHP hizmeti aynı ana süreçle ayakta kaldı ve
+  sayfaları hemen yanıt verdi. PHP 8.4 paketinin yeniden kurulması sürümün
+  ortak hizmetini ve onunla birlikte sitelere ait hizmetleri yeniden
+  başlattı; ardından her site yanıt verdi.
+- **Güvenlik acil durumu** iki sunucuda: kilit önce sitelere ait
+  hizmetleri, en son ortak PHP hizmetini, ilki durduktan 2,5 saniye
+  (Debian) ve 1,8 saniye (Ubuntu) sonra durdurdu ve sürümün sitelerini
+  bakım sayfasına aldı (Debian sunucusunda 10, Ubuntu sunucusunda 7, daha
+  sonraki bir denetimde 33). Kilit altındayken sunucunun yeniden
+  başlatılması boyunca hepsi durmuş kaldı ve siteler bakım sayfasında
+  kaldı. Kilitli sürümün yanındaki Uygula, müşteri ve yönetici tarafından,
+  "Güncellemeden sonra ne beklenir" bölümünde aktarılan sözlerle
+  reddedildi ve hiçbir şey başlatmadı. Acil durumu bitirmek Ubuntu
+  sunucusunda 7 saniye, 31 site hizmetiyle 36 saniye sürdü: önce ortak
+  hizmet başladı, sonra kilitten önce çalışan her site hizmeti; kilitten
+  önce durmuş olan durmuş kaldı, çalışırken elle devre dışı bırakılan biri
+  çalışmayı sürdürdü ve devre dışı kaldı, sahibin elle eklediği
+  bağlantılar klasörleriyle geri geldi (biri adında systemd'nin kaçış
+  karakterleriyle) ve hiçbir site bakım sayfasında bırakılmadı. Daha
+  sonraki derlemede sonuç başlattığı hizmetleri ve ayrıca "unlocked,
+  stopped as before the lock: …" satırını adlandırdı. Geri konamayan bir
+  bağlantı, onu yeniden yapan komutla adlandırıldı ve engel kalkınca
+  Uygula onu geri koydu. İkinci bir PHP sürümü kuruluyken: tek bir Uygula
+  bir siteyi kilitli sürümden ona, sahibin bağlantılarıyla taşıdı; kilit
+  başlarken basılan bir Uygula önce bitti ve kilit sonra o hizmeti de
+  durdurdu; bir sürüm değişikliği ve hedef sürümün kilidi aynı anda, iki
+  sırada da, kilitli sürümde çalışan hiçbir hizmet bırakmadı. Panelin
+  yardımcısı öldürülerek yarıda kesilen bir acil durum bitişi, yardımcı
+  geri geldikten yaklaşık bir dakika sonra kendiliğinden aynı sonuçla
+  bitti.
+- **Bir güncellemenin bozuk bir derlemesi** (laboratuvarda başarısız
+  olacak biçimde yapıldı, Ubuntu sunucusunda, alpha.156'dan) sunucuyu
+  düğmeye basıldıktan 79 saniye sonra kendiliğinden alpha.156'ya döndürdü.
+  Bu sürümden hiçbir şey kalmadı: siteye ait PHP hizmeti yok, onun
+  dosyalarından hiçbiri yok ve posta engeli alpha.156'nınki. Güncelleme
+  sayfası güncellemenin denendiğini ve geri alındığını söyledi.
+- **Elle geri dönmek:** kurucu, alpha.156'nın imzalı değerleri verildiğinde
+  de alpha.156'yı bu sürümün üzerine koymayı reddetti. Laboratuvarda
+  alpha.156'nın programları yerine konunca yeni site WordPress'i ve
+  yüklenen resmi sunmayı sürdürdü, alpha.156 PHP'sinin değiştirilmesini
+  kendi sözleriyle reddetti ve hiçbir şeyi değiştirmedi, havuz sayfası
+  sunucu hatasıyla yanıt verdi ve sitenin hizmeti yeniden başladı ve
+  sunucunun yeniden başlatılmasından sonra kendiliğinden geri geldi.
+- **Sahibin eli:** sunucunun sahibinin değiştirdiği, bir siteye ait
+  hizmetin ayar dosyası ve birimi Uygula tarafından korundu: hizmet
+  onlardan çalıştı, Uygula bunu söyledi ve Şu anki sorunlar uyarıyı
+  gösterdi (geri dönüş yolu için "Bilinen sınırlar" bölümüne bakın).
+  Sahibin `add-wants` bağlantıları Uygula ve bir sürüm değişikliği boyunca
+  kaldı. CelikPanel'in başka bir sürümün klasöründe kalan kendi bağlantısı
+  kaldırıldı; sahibin oradaki bir dosyası, o sürümün başlamasının sitenin
+  hizmetini de başlatabileceğini söyleyen bir satırla bırakıldı. Sahibin
+  ek dosyalarından boş bir klasör ve korumayı koruyan biri hiçbir şeyi
+  değiştirmedi ve `systemctl set-property` ile konan bir bellek sınırı
+  kabul edildi; korumayı zayıflatan biri korundu, hizmet çalışmayı
+  sürdürdü, Uygula ve sunucunun sahibi için Şu anki sorunlar'daki bir
+  satır neyin başarısız olduğunu söyledi ve dosyaları adlandırdı; sahip
+  onları kaldırınca satır kendiliğinden gitti. Sitenin soketi elle
+  kaldırılınca sayfası hatayla yanıt verdi; Uygula hizmeti bir kez yeniden
+  başlattı ve sayfa yanıt verdi; ikinci bir basış hiçbir şeyi yeniden
+  başlatmadı. Panel ve yardımcısı kaldırılıp sunucu yeniden başlatılınca
+  her sitenin hizmeti, PHP-FPM, nginx, MariaDB ve posta engeli açıldı ve
+  WordPress ve yüklenen resmi dahil her site yanıt verdi.
+- **Bir sitenin değişiklikleri:** çalışan bir sitenin sürüm değişikliği
+  hizmetini yeni sürümde, sahibin bağlantılarıyla bir kez yeniden
+  başlattı; durmuş bir sitenin sürüm değişikliği onu başlatmadan geçirdi
+  ve yanıt bunu söyledi. Bir PHP uzantısını kapatmak ve sunucunun PHP
+  ayarlarını değiştirmek önce sürümün ortak hizmetini, sonra o sürümün
+  çalışan site hizmetlerini kesintisiz yeniden yükledi, ana süreçleri
+  korundu; durmuş olan durmuş kaldı. Bir sitenin PHP ayarlarını kaydetmek
+  yalnız o sitenin hizmetini yeniden yükledi. Bir siteyi PHP'den statiğe
+  ve geri çevirmek hizmetini ve dosyalarını kaldırdı ve yeniden yaptı. Bir
+  siteyi silmek hizmetini, ayarlarını, bağlantılarını, soket klasörünü ve
+  hesabını kaldırdı (25 saniyede); hesabının bir programı soket klasörüne
+  yazmayı sürdürürken bir siteyi silmek de bitti (23 saniyede).
+- **Araçlar:** Joomla 5.4.10 ve Drupal 11.4.11 aynı anda iki yeni siteye
+  kuruldu (47 ve 53 saniyede), adımları sitenin hesabıyla, sınırları
+  içinde çalıştı; yeni sitelere WordPress 7.1.5 21 ile 39 saniye sürdü.
+  Veritabanı parolaları hiçbir komut satırında, hiçbir ortamda ve hiçbir
+  günlük satırında görünmedi. İçinde `$` olan bir e-posta adresi, yeni ve
+  var olan bir sitede yazıldığı gibi saklandı. Bir uygulamayı
+  veritabanıyla kaldırmak 4 ile 5 saniye sürdü. WordPress'in çekirdek
+  güncellemesi önce bir yedek aldı ve siteyi yaklaşık 20 saniye bakım
+  sayfasında tuttu (180 yanıttan 65'i); bir eklenti güncellemesi 180
+  yanıttan 8'i boyunca. Bir WordPress sitesinin yeni bir siteye kopyası
+  43 saniye sürdü. Sitenin belleğine ulaşan bir adım bunun sözleriyle
+  bitti; sitenin süreç sınırının ya da sunucunun başlatmadığı bir adım,
+  başlatılamayan bir adımın sözlerini aldı; sitenin PHP'si sunmayı
+  sürdürdü.
+- **Yirmi yeni site,** 218 saniyede birbiri ardına açıldı ve bir dakika
+  boşta kaldıktan sonra okunduğunda 4,3 GB'lık bir sunucuda kullanılan
+  belleği 294 MB artırdı; sitelerin PHP hizmetleri 276 MB daha fazla,
+  boşta duran her yeni hizmet için yaklaşık 14 MB kullandı ve en büyük
+  site hizmeti 56 MB kullandı. 31 site hizmetiyle sürümün ortak hizmetini
+  durdurmak 2,18 saniye sürdü ve 31'inin hepsini durdurdu; başlatmak
+  0,43 saniye sürdü ve 7,79 saniye sonra 31'inin hepsi çalışıyordu. Aynı
+  anda basılan sekiz Uygula'nın hepsi başarılı oldu; sunucuda birbiri
+  ardına, her biri yaklaşık iki saniyede, sonuncusu 15,9 saniye sonra
+  bitti.
+- **İkinci güncelleme,** iki sunucuda bu sürümün iki derlemesi arasında,
+  paneli düğmeye basıldıktan 62 ile 63 saniye sonra geri getirdi, her sayfa
+  bittiğini kendiliğinden söyledi ve yöneticilerin ve müşterinin
+  sekmelerinde giriş açık kaldı (bir saatten uzun süredir kullanılmayan üç
+  sekme panelin 60 dakikalık boşta kalma ayarıyla kapandı). Hiçbir siteye
+  ait PHP hizmeti yeniden başlatılmadı (Debian sunucusunda 31, Ubuntu
+  sunucusunda 3: aynı ana süreçler, başlama zamanları ve dosyalar),
+  siteler için hiçbir şey yazılmadı ve nginx ana süreci korunarak bir kez
+  kesintisiz yeniden yüklendi.
+- **Laboratuvarda denenmeyenler:** `LOAD DATA LOCAL INFILE` satırı olan
+  bir döküm; kataloğun zaman aşımı; Nextcloud (sunucularda onun gerektirdiği
+  disk alanı ya da PHP uzantıları yoktu); elle geri getirilmiş alpha.156'da
+  yeni bir PHP sitesini silmek ve bu sürümün acil durumu bir sürümü
+  tutarken geri dönmek; on dakikada ondan fazla başlama.
+
+Laboratuvarın karşılaştıkları "Bilinen sınırlar"dadır.
 
 ## Kanıt
 
