@@ -15,8 +15,8 @@ import (
 )
 
 // alpha.157 thirteenth fix round (the lab's fourth attempt, Run B, B-H1): a
-// unit file at a site's number that runs as another account and binds
-// another home is another site's (a panel database restored beside the units
+// unit file at a site's number that runs as another account and does not
+// bind this site's home is another site's (a panel database restored beside the units
 // of sites made after its backup). A deletion, a creation's undo and a type
 // changed away from PHP leave it, its service, its configuration, its
 // drop-ins, its records and its socket folder as they are (D-022: a hosted
@@ -176,6 +176,119 @@ func TestTheRemovalStillRemovesAUnitNamingThisAccountOrThisHome(t *testing.T) {
 			}
 		})
 	}
+}
+
+// plantEditedUnit writes the genuine site-12 unit, then rewrites its User=
+// and BindPaths= lines: dropped, or User= set to user and the bound home
+// replaced by otherSiteHome. It returns the planted text.
+func plantEditedUnit(t *testing.T, h *perSitePHPHost, dropUser, dropBind bool, user string) string {
+	t.Helper()
+	req := perSitePHPFixtureRequest()
+	if err := writePerSitePHPService(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(h.unitFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	sawUser, sawBind := false, false
+	for _, line := range strings.Split(string(body), "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trimmed, "User="):
+			sawUser = true
+			if dropUser {
+				continue
+			}
+			line = "User=" + user
+		case strings.HasPrefix(trimmed, "BindPaths="):
+			sawBind = true
+			if dropBind {
+				continue
+			}
+			line = strings.ReplaceAll(line, req.Home, otherSiteHome)
+		}
+		kept = append(kept, line)
+	}
+	if !sawUser || !sawBind {
+		t.Fatalf("the fixture's unit has no User= (%v) or BindPaths= (%v) line", sawUser, sawBind)
+	}
+	planted := strings.Join(kept, "\n")
+	if err := os.WriteFile(h.unitFile(), []byte(planted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return planted
+}
+
+// A unit with no User= line names no account: it is not proved to be another
+// site's and is handled as before the thirteenth round (stopped; CelikPanel's
+// unchanged configuration removed; the changed unit file moved aside and
+// kept), with no "belongs to another site" line. Without the change it was
+// counted as another site's and left running. A unit with another User= and
+// no home bound from this number's source (the lab's byte copy of another
+// number's unit) is another site's and is left as it is (this case passes
+// without the change too).
+func TestTheRemovalStillRemovesAUnitNamingNoAccount(t *testing.T) {
+	req := perSitePHPFixtureRequest()
+	for _, c := range []struct {
+		name     string
+		dropBind bool
+	}{
+		{"no User= line, another home bound", false},
+		{"no User= line and no home bound", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := fakePerSitePHPHost(t)
+			planted := plantEditedUnit(t, h, true, c.dropBind, "")
+			h.active = "inactive"
+			h.calls = nil
+			logged := captureAgentLog(t)
+			aside, err := removePerSitePHPService(12, req.Username, req.Home)
+			if err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+			want := []string{"disable --now celikphp-12.service", "daemon-reload", "reset-failed celikphp-12.service"}
+			if !reflect.DeepEqual(h.calls, want) {
+				t.Fatalf("calls:\n got %q\nwant %q", h.calls, want)
+			}
+			for _, path := range []string{h.unitFile(), h.configFile()} {
+				if _, err := os.Lstat(path); err == nil {
+					t.Errorf("%s is left", path)
+				}
+			}
+			if len(aside) != 1 || !strings.HasPrefix(aside[0], h.unitFile()) {
+				t.Fatalf("aside %q, want the changed unit file only", aside)
+			}
+			if got, err := os.ReadFile(aside[0]); err != nil || string(got) != planted {
+				t.Fatalf("the unit moved aside: %v", err)
+			}
+			if strings.Contains(logged.String(), "belongs to another site") {
+				t.Fatalf("log: %q", logged.String())
+			}
+		})
+	}
+	t.Run("another User=, no home bound", func(t *testing.T) {
+		h := fakePerSitePHPHost(t)
+		plantEditedUnit(t, h, false, true, otherSiteAccount)
+		h.active = "active"
+		h.calls = nil
+		before := perSitePHPTree(t, h)
+		logged := captureAgentLog(t)
+		aside, err := removePerSitePHPService(12, req.Username, req.Home)
+		if err != nil || len(aside) != 0 {
+			t.Fatalf("removal: aside %q, error %v", aside, err)
+		}
+		if len(h.calls) != 0 {
+			t.Fatalf("systemctl was called on another site's unit: %q", h.calls)
+		}
+		if after := perSitePHPTree(t, h); !reflect.DeepEqual(after, before) {
+			t.Fatal("something was changed")
+		}
+		if line := logged.String(); !strings.Contains(line, "runs as "+otherSiteAccount+" and binds no home of this number, not this site's account") {
+			t.Fatalf("log: %q", line)
+		}
+	})
 }
 
 // An empty account or home while a unit file is there is refused before

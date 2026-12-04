@@ -9175,8 +9175,8 @@ bağlantıyı tutar.
   şeye çevrilmesi hizmeti kaldırır (sahibin değiştirdiği dosyalar kenara
   alınır); başarısız bir kaldırma silmeyi durdurur (eksik olarak bildirilir)
   ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Sitenin
-  numarasındaki bir unit dosyası başka bir hesap olarak çalışıyor ve başka
-  bir ev dizinini bağlıyorsa başka bir sitenindir: silme, bir oluşturmanın
+  numarasındaki bir unit dosyası başka bir hesap olarak çalışıyor ve bu
+  sitenin ev dizinini bağlamıyorsa başka bir sitenindir: silme, bir oluşturmanın
   geri alınması ve tür değişikliği ona ve hizmetine dokunmaz, Agent'ın
   günlüğü adını verir (4 Aralık 2026'dan beri; D-022: barındırılan bir iş
   yükü asla durdurulmaz; D-025: geri alma yalnız kendi işleminin yaptığını

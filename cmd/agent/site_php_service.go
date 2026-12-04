@@ -1029,11 +1029,13 @@ func boundedDetail(detail string, err error) string {
 //
 // username and home are the site's account and immutable home (alpha.157
 // thirteenth fix round, the lab's B-H1): a unit file at the site's number
-// that runs as another account and binds another home is another site's (a
+// that runs as another account and does not bind this site's home is
+// another site's (a
 // panel database restored beside the units of sites made after its backup)
 // and is left as it is with its service, configuration and socket folder
 // (perSitePHPUnitOfAnotherSite): D-022, a hosted workload is never stopped;
-// D-025, an undo takes back only what its operation made.
+// D-025, an undo takes back only what its operation made. A unit that names
+// no account is not proved to be another site's and is removed as before.
 func removePerSitePHPService(siteID int, username, home string) ([]string, error) {
 	if siteID < 1 {
 		return nil, nil
@@ -1135,12 +1137,13 @@ func removePerSitePHPService(siteID int, username, home string) ([]string, error
 // binds none of its home: then it belongs to another site, and the removal
 // leaves it, its service, configuration, drop-ins, records and socket folder
 // as they are, with one line in the Agent's log. A unit file that cannot be
-// read, or that names this account or this home (either one), is not
-// another site's: it is removed as before (a deletion never leaves a service
-// running as this account or in this home).
+// read, that names no account (it is not proved to be another site's), or
+// that names this account or this home (either one), is not another site's:
+// it is removed as before (a deletion never leaves a service running as this
+// account or in this home).
 func perSitePHPUnitOfAnotherSite(siteID int, username, home string) bool {
 	users, homes, why := perSitePHPUnitUsersAndHomes(siteID)
-	if why != "" {
+	if why != "" || len(users) == 0 {
 		return false
 	}
 	for _, user := range users {
@@ -1153,13 +1156,11 @@ func perSitePHPUnitOfAnotherSite(siteID int, username, home string) bool {
 			return false
 		}
 	}
-	named := func(values []string) string {
-		if len(values) == 0 {
-			return "(none)"
-		}
-		return strings.Join(values, ", ")
+	binds := "binds no home of this number"
+	if len(homes) > 0 {
+		binds = "binds " + strings.Join(homes, ", ")
 	}
-	log.Printf("site %d: the unit file %s runs as %s and binds %s, not this site's account %s and home %s: it belongs to another site and was left as it is, with its service, configuration and socket folder",
-		siteID, perSitePHPUnitFile(siteID), named(users), named(homes), username, home)
+	log.Printf("site %d: the unit file %s runs as %s and %s, not this site's account %s and home %s: it belongs to another site and was left as it is, with its service, configuration and socket folder",
+		siteID, perSitePHPUnitFile(siteID), strings.Join(users, ", "), binds, username, home)
 	return true
 }

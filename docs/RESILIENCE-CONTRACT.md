@@ -9985,8 +9985,8 @@ until the backup reports ready.
   Deletion and a type changed away from PHP remove the service (owner-changed
   files moved aside); a removal that fails stops the deletion (reported
   incomplete) or undoes the type change and starts the service again. A
-  unit file at the site's number that runs as another account and binds
-  another home is another site's: a deletion, a creation's undo and a type
+  unit file at the site's number that runs as another account and does not
+  bind this site's home is another site's: a deletion, a creation's undo and a type
   change leave it untouched with its service, and the Agent's log names it
   (since 4 December 2026; D-022: a hosted workload is never stopped; D-025:
   an undo takes back only what its operation made). A gone

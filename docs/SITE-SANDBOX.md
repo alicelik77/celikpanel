@@ -2360,7 +2360,7 @@ keeps its ACL and nginx still reaches the site's PHP).
   incomplete. A creation or an Apply that fails takes back what it wrote and, once the service
   it started has stopped, removes `/run/celikphp/<id>` the same way; past the bound the undo
   goes on and leaves the folder the same way. A unit file at the site's number that runs as
-  another account and binds another home is another site's (for example a panel database
+  another account and does not bind this site's home is another site's (for example a panel database
   restored beside the units of sites made after its backup): a deletion, a creation's undo and
   a type changed away from PHP leave it untouched with its service (no `systemctl` call, its
   configuration, drop-ins and socket folder as they are), the Agent's log names it, and they
