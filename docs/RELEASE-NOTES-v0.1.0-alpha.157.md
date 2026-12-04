@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.157.tr.md)
 
+> **Published** on 2026-12-04 (UTC): release commit `0c491324d`, GitHub pre-release at 12:02:09Z, download portal at about 12:06Z (public check 27/27).
+
 **A security release: every new PHP site runs its PHP in a service of its
 own, inside the site's limits.** Until now every PHP site's PHP ran in the
 PHP version's shared service, outside the site's memory, processor and
