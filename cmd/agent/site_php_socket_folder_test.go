@@ -149,7 +149,7 @@ func TestADeletionLeavesNoSocketFolderWithItsListeningFolder(t *testing.T) {
 				t.Fatal(err)
 			}
 			outside := plantSocketFolder(t, h, accountFilled)
-			if _, err := removePerSitePHPService(12); err != nil {
+			if _, err := removeFixturePHPService(); err != nil {
 				t.Fatal(err)
 			}
 			noSocketFolderLeft(t, h, outside)
@@ -159,7 +159,7 @@ func TestADeletionLeavesNoSocketFolderWithItsListeningFolder(t *testing.T) {
 	// the folder still goes, with no systemctl call that changes anything...
 	h := fakePerSitePHPHost(t)
 	outside := plantSocketFolder(t, h, true)
-	if aside, err := removePerSitePHPService(12); err != nil || aside != nil || len(h.calls) != 0 {
+	if aside, err := removeFixturePHPService(); err != nil || aside != nil || len(h.calls) != 0 {
 		t.Fatalf("no files, a socket folder: %v %v %q", aside, err, h.calls)
 	}
 	noSocketFolderLeft(t, h, outside)
@@ -167,7 +167,7 @@ func TestADeletionLeavesNoSocketFolderWithItsListeningFolder(t *testing.T) {
 	h = fakePerSitePHPHost(t)
 	plantSocketFolder(t, h, false)
 	h.active = "active"
-	if _, err := removePerSitePHPService(12); err == nil || !strings.Contains(err.Error(), "still active") {
+	if _, err := removeFixturePHPService(); err == nil || !strings.Contains(err.Error(), "still active") {
 		t.Fatalf("error = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(h.runtime, "12", "php.sock")); err != nil {
@@ -275,7 +275,7 @@ func TestADeletionAndAnUndoSucceedAndLeaveAFolderPastTheBoundClosed(t *testing.T
 			fpm := plantPastTheBound(t, h, deep)
 			logged := captureAgentLog(t)
 			var err error
-			promptly(t, func() { _, err = removePerSitePHPService(12) })
+			promptly(t, func() { _, err = removeFixturePHPService() })
 			if err != nil {
 				t.Fatalf("the deletion failed: %v", err)
 			}
@@ -289,7 +289,7 @@ func TestADeletionAndAnUndoSucceedAndLeaveAFolderPastTheBoundClosed(t *testing.T
 			fpm := plantPastTheBound(t, h, deep)
 			logged := captureAgentLog(t)
 			var err error
-			promptly(t, func() { _, err = removePerSitePHPService(12) })
+			promptly(t, func() { _, err = removeFixturePHPService() })
 			if err != nil {
 				t.Fatalf("the deletion failed: %v", err)
 			}
@@ -371,7 +371,7 @@ func TestADeletionAndAnUndoSucceedWhenTheAccountChangesTheFolderDuringItsRemoval
 		fpm := removedBeforeItsRead(t, h)
 		logged := captureAgentLog(t)
 		var err error
-		promptly(t, func() { _, err = removePerSitePHPService(12) })
+		promptly(t, func() { _, err = removeFixturePHPService() })
 		if err != nil {
 			t.Fatalf("the deletion failed: %v", err)
 		}

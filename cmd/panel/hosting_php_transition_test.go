@@ -41,6 +41,9 @@ type phpHostingTestAgent struct {
 	ownRequests []transport.SitePoolRequest
 	ownRemoved  []int
 	removeFails bool
+	// ownRemoveRequests: the removals asked for (alpha.157 thirteenth fix
+	// round: each names the site's account and home).
+	ownRemoveRequests []transport.RemoveSitePHPServiceRequest
 }
 
 func (a *phpHostingTestAgent) applyOwnPHP(request *transport.SitePoolRequest, reply *transport.ApplySiteFileResponse) error {
@@ -69,6 +72,7 @@ func (a *phpHostingTestAgent) RemoveSitePHPServiceV1(request *transport.RemoveSi
 		return nil
 	}
 	a.ownRemoved = append(a.ownRemoved, request.SiteID)
+	a.ownRemoveRequests = append(a.ownRemoveRequests, *request)
 	reply.Removed = true
 	return nil
 }

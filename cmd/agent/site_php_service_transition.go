@@ -38,7 +38,9 @@ func (a *Agent) RemoveSitePHPServiceV1(req *transport.RemoveSitePHPServiceReques
 	}
 	mutationMu := siteMutationMutex(req.SiteID) // as every change of the site's PHP
 	mutationMu.Lock()
-	aside, err := removeSitePHPServiceForTransition(req.SiteID)
+	// alpha.157 thirteenth fix round: the site's account and home, so that
+	// another site's unit at the number is left as it is.
+	aside, err := removeSitePHPServiceForTransition(req.SiteID, req.Username, req.Home)
 	mutationMu.Unlock()
 	resp.Aside = aside
 	if err != nil {

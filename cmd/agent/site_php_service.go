@@ -1026,13 +1026,29 @@ func boundedDetail(detail string, err error) string {
 // the ledger rows. Where neither file is there, a socket folder left by a
 // creation's undo is still removed while the service does not run. It
 // returns what was moved aside.
-func removePerSitePHPService(siteID int) ([]string, error) {
+//
+// username and home are the site's account and immutable home (alpha.157
+// thirteenth fix round, the lab's B-H1): a unit file at the site's number
+// that runs as another account and binds another home is another site's (a
+// panel database restored beside the units of sites made after its backup)
+// and is left as it is with its service, configuration and socket folder
+// (perSitePHPUnitOfAnotherSite): D-022, a hosted workload is never stopped;
+// D-025, an undo takes back only what its operation made.
+func removePerSitePHPService(siteID int, username, home string) ([]string, error) {
 	if siteID < 1 {
 		return nil, nil
 	}
 	unitFile := perSitePHPUnitFile(siteID)
 	config := services.PerSitePHPConfigPath(siteID)
 	there := perSitePHPServiceFiles(siteID)
+	if there.UnitFile {
+		if strings.TrimSpace(username) == "" || strings.TrimSpace(home) == "" {
+			return nil, errors.New("the site's account and home are required to remove its own PHP service; nothing was changed")
+		}
+		if perSitePHPUnitOfAnotherSite(siteID, username, home) {
+			return nil, nil
+		}
+	}
 	_, dropIns := os.Lstat(unitFile + ".d")
 	if !there.UnitFile && !there.ConfigFile && dropIns != nil {
 		forgetPerSitePHPOwnerLinks(siteID)
@@ -1112,4 +1128,38 @@ func removePerSitePHPService(siteID int) ([]string, error) {
 		log.Printf("site PHP service: the deleted site %d's %s was changed on this server; it is kept as %s (systemd does not load it)", siteID, filepath.Base(name), name)
 	}
 	return aside, errors.Join(errs...)
+}
+
+// perSitePHPUnitOfAnotherSite says whether the site number's unit file,
+// read (perSitePHPUnitUsersAndHomes), runs as none of this site's account and
+// binds none of its home: then it belongs to another site, and the removal
+// leaves it, its service, configuration, drop-ins, records and socket folder
+// as they are, with one line in the Agent's log. A unit file that cannot be
+// read, or that names this account or this home (either one), is not
+// another site's: it is removed as before (a deletion never leaves a service
+// running as this account or in this home).
+func perSitePHPUnitOfAnotherSite(siteID int, username, home string) bool {
+	users, homes, why := perSitePHPUnitUsersAndHomes(siteID)
+	if why != "" {
+		return false
+	}
+	for _, user := range users {
+		if user == username {
+			return false
+		}
+	}
+	for _, bound := range homes {
+		if filepath.Clean(bound) == filepath.Clean(home) {
+			return false
+		}
+	}
+	named := func(values []string) string {
+		if len(values) == 0 {
+			return "(none)"
+		}
+		return strings.Join(values, ", ")
+	}
+	log.Printf("site %d: the unit file %s runs as %s and binds %s, not this site's account %s and home %s: it belongs to another site and was left as it is, with its service, configuration and socket folder",
+		siteID, perSitePHPUnitFile(siteID), named(users), named(homes), username, home)
+	return true
 }

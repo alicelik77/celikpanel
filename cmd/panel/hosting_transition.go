@@ -450,7 +450,7 @@ func (p *Panel) transitionHostingWithPolicy(
 		}
 		target.PHPVersion = sql.NullString{String: version, Valid: true}
 		if own {
-			createdOwnPHP = &hostingCreatedOwnPHP{SiteID: previous.SiteID}
+			createdOwnPHP = &hostingCreatedOwnPHP{SiteID: previous.SiteID, DomainID: previous.DomainID, Domain: previous.DomainName}
 			target.PHPSocket = sql.NullString{String: services.PerSitePHPSocketPath(previous.SiteID), Valid: true}
 		} else {
 			createdPool, err = p.ensureHostingPHPPool(ctx, previous, version)

@@ -9984,7 +9984,12 @@ until the backup reports ready.
   one enabled but not running before the lock stays stopped.
   Deletion and a type changed away from PHP remove the service (owner-changed
   files moved aside); a removal that fails stops the deletion (reported
-  incomplete) or undoes the type change and starts the service again. A gone
+  incomplete) or undoes the type change and starts the service again. A
+  unit file at the site's number that runs as another account and binds
+  another home is another site's: a deletion, a creation's undo and a type
+  change leave it untouched with its service, and the Agent's log names it
+  (since 4 December 2026; D-022: a hosted workload is never stopped; D-025:
+  an undo takes back only what its operation made). A gone
   service is set up again by applying the site's PHP version again. A
   service that does not run while the record says it should (enabled, or
   disabled outside the emergency's lock) is a Problems now line (read in

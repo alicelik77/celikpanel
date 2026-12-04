@@ -2174,7 +2174,14 @@ ulaştığını kanıtlar).
   `rm -r` ile kaldırır). Durmayan hizmet dosyalarını korur ve silme orada durur, eksik olarak
   bildirilir. Başarısız bir oluşturma ya da Uygula yazdığını geri alır ve başlattığı hizmet
   durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla kaldırır; sınır aşılırsa geri alma da
-  devam eder ve klasörü aynı biçimde bırakır.
+  devam eder ve klasörü aynı biçimde bırakır. Sitenin numarasındaki bir unit dosyası başka bir
+  hesap olarak çalışıyor ve başka bir ev dizinini bağlıyorsa başka bir sitenindir (örneğin
+  yedeğinden sonra yapılan sitelerin unit'lerinin yanına geri yüklenen bir panel veritabanı):
+  silme, bir oluşturmanın geri alınması ve türü PHP'den başka bir şeye çevirme ona ve hizmetine
+  dokunmaz (hiçbir `systemctl` çağrısı yok; yapılandırması, ek dosyaları ve soket klasörü
+  olduğu gibi kalır), Agent'ın günlüğü adını verir ve işlem sitenin kendisine ait olanlarla
+  devam eder (D-022: barındırılan bir iş yükü asla durdurulmaz; D-025: geri alma yalnız kendi
+  işleminin yaptığını geri alır).
 - *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
 
 **İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını

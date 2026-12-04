@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -61,6 +62,7 @@ func TestASiteChangedToPHPGetsItsOwnPHPServiceThroughTheSameWriter(t *testing.T)
 		{Method: "apply-vhost", ProjectType: "static"},
 		{Method: "remove-own-php"},
 	})
+	assertOwnPHPRemovalNamesTheSite(t, panel, agent, domainID)
 
 	if _, err := panel.transitionHosting(context.Background(), domainID, hostingSettings{ProjectType: "php"}); err != nil {
 		t.Fatalf("static -> php again: %v", err)
@@ -101,6 +103,33 @@ func TestASwitchToPHPThatIsUndoneRemovesTheOwnPHPServiceItWrote(t *testing.T) {
 		{Method: "apply-vhost", ProjectType: "static"},
 		{Method: "remove-own-php"},
 	})
+	assertOwnPHPRemovalNamesTheSite(t, panel, agent, domainID)
+}
+
+// assertOwnPHPRemovalNamesTheSite: every removal of the site's own PHP service
+// the Panel asked for names the site's account and its immutable home, as the
+// site's deletion does (alpha.157 thirteenth fix round: the Agent leaves
+// another site's unit at the number as it is). Without the change the
+// request carried the number alone.
+func assertOwnPHPRemovalNamesTheSite(t *testing.T, panel *Panel, agent *phpHostingTestAgent, domainID int) {
+	t.Helper()
+	state := hostingTestState(t, panel, domainID)
+	subID, err := panel.domainSubscriptionID(context.Background(), domainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := hostingpath.SiteHome(subID, domainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agent.ownRemoveRequests) == 0 {
+		t.Fatal("no removal was asked for")
+	}
+	for _, request := range agent.ownRemoveRequests {
+		if request.SiteID != state.SiteID || request.Username != services.SiteUsername(state.DomainName) || request.Home != home || home == "" {
+			t.Fatalf("removal request %+v, want site %d as %s in %s", request, state.SiteID, services.SiteUsername(state.DomainName), home)
+		}
+	}
 }
 
 // The writer's failure (it took back what it wrote) refuses the switch:

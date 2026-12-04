@@ -143,6 +143,13 @@ func perSitePHPFixtureRequest() perSitePHPRequest {
 	}
 }
 
+// removeFixturePHPService is the deletion's removal of the fixture's site,
+// with its account and home (alpha.157 thirteenth fix round).
+func removeFixturePHPService() ([]string, error) {
+	req := perSitePHPFixtureRequest()
+	return removePerSitePHPService(req.SiteID, req.Username, req.Home)
+}
+
 func (h *perSitePHPHost) unitFile() string   { return filepath.Join(h.units, "celikphp-12.service") }
 func (h *perSitePHPHost) configFile() string { return filepath.Join(h.configs, "12.conf") }
 
@@ -308,7 +315,7 @@ func TestTheWriterRefusesAHostThatCannotHoldIt(t *testing.T) {
 // call); a site's own service is stopped and disabled before its files go.
 func TestADeletedSiteNeverLeavesItsPHPServiceRunning(t *testing.T) {
 	h := fakePerSitePHPHost(t)
-	if aside, err := removePerSitePHPService(12); err != nil || aside != nil || len(h.calls) != 0 {
+	if aside, err := removeFixturePHPService(); err != nil || aside != nil || len(h.calls) != 0 {
 		t.Fatalf("a site without its own service: %v %v %q", aside, err, h.calls)
 	}
 	if err := writePerSitePHPService(context.Background(), perSitePHPFixtureRequest()); err != nil {
@@ -318,7 +325,7 @@ func TestADeletedSiteNeverLeavesItsPHPServiceRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.calls = nil
-	aside, err := removePerSitePHPService(12)
+	aside, err := removeFixturePHPService()
 	if err != nil || len(aside) != 0 {
 		t.Fatalf("remove: %v %v", aside, err)
 	}
@@ -342,7 +349,7 @@ func TestADeletionKeepsTheFilesOfAServiceThatDidNotStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.active = "deactivating"
-	if _, err := removePerSitePHPService(12); err == nil || !strings.Contains(err.Error(), "still deactivating") {
+	if _, err := removeFixturePHPService(); err == nil || !strings.Contains(err.Error(), "still deactivating") {
 		t.Fatalf("error = %v", err)
 	}
 	for _, path := range []string{h.unitFile(), h.configFile()} {
@@ -366,7 +373,7 @@ func TestADeletionMovesAnOwnersChangesAsideAndNeverLoadsThem(t *testing.T) {
 	if err := os.MkdirAll(h.unitFile()+".d", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	aside, err := removePerSitePHPService(12)
+	aside, err := removeFixturePHPService()
 	if err != nil || len(aside) != 2 {
 		t.Fatalf("aside = %q, %v", aside, err)
 	}

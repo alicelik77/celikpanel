@@ -9174,7 +9174,13 @@ bağlantıyı tutar.
   hizmet durmuş kalır. Silme ve türün PHP'den başka bir
   şeye çevrilmesi hizmeti kaldırır (sahibin değiştirdiği dosyalar kenara
   alınır); başarısız bir kaldırma silmeyi durdurur (eksik olarak bildirilir)
-  ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Yok olmuş bir
+  ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Sitenin
+  numarasındaki bir unit dosyası başka bir hesap olarak çalışıyor ve başka
+  bir ev dizinini bağlıyorsa başka bir sitenindir: silme, bir oluşturmanın
+  geri alınması ve tür değişikliği ona ve hizmetine dokunmaz, Agent'ın
+  günlüğü adını verir (4 Aralık 2026'dan beri; D-022: barındırılan bir iş
+  yükü asla durdurulmaz; D-025: geri alma yalnız kendi işleminin yaptığını
+  geri alır). Yok olmuş bir
   hizmet, sitenin PHP sürümü yeniden uygulanınca yeniden kurulur. Kaydın
   çalışmasını söylediği hâlde çalışmayan hizmet (etkin, ya da acil durum
   kilidi dışında devre dışı) bir "Şu anki sorunlar" satırıdır (arka planda en

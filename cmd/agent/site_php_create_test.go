@@ -25,6 +25,10 @@ type perSitePHPLifecycle struct {
 	writeErr  error
 	removeErr error
 	written   []perSitePHPRequest
+	// removed: the account and home each removal was given (alpha.157
+	// thirteenth fix round); remove, when set, is the removal itself.
+	removed []string
+	remove  func(siteID int, username, home string) ([]string, error)
 }
 
 func newPerSitePHPLifecycle(t *testing.T) *perSitePHPLifecycle {
@@ -43,8 +47,12 @@ func newPerSitePHPLifecycle(t *testing.T) *perSitePHPLifecycle {
 		l.written = append(l.written, request)
 		return l.writeErr
 	}
-	l.agent.siteOps.removePerSitePHP = func(int) ([]string, error) {
+	l.agent.siteOps.removePerSitePHP = func(siteID int, username, home string) ([]string, error) {
 		l.fake.calls = append(l.fake.calls, "remove-php-service")
+		l.removed = append(l.removed, username+" "+home)
+		if l.remove != nil {
+			return l.remove(siteID, username, home)
+		}
 		return nil, l.removeErr
 	}
 	return l

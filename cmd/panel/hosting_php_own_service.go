@@ -7,6 +7,7 @@ import (
 	"log"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -50,7 +51,11 @@ func hostingHasOwnPHPService(state hostingRuntimeState) bool {
 
 // hostingCreatedOwnPHP is a site's own PHP service a switch to PHP wrote: the
 // switch removes it again when it is undone.
-type hostingCreatedOwnPHP struct{ SiteID int }
+type hostingCreatedOwnPHP struct {
+	SiteID   int
+	DomainID int
+	Domain   string
+}
 
 // ensureHostingOwnPHPService asks the Agent to write the site's own PHP
 // service at version. false and no error: this server cannot hold one, and
@@ -78,9 +83,21 @@ func (p *Panel) ensureHostingOwnPHPService(ctx context.Context, previous hosting
 }
 
 // removeHostingOwnPHPService asks the Agent to remove the site's own PHP
-// service (the deletion's step).
-func (p *Panel) removeHostingOwnPHPService(ctx context.Context, siteID int) error {
-	request := transport.RemoveSitePHPServiceRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID}
+// service (the deletion's step). The request names the site's account and
+// immutable home, as the site's deletion does (alpha.157 thirteenth fix
+// round): the Agent leaves another site's unit at the number as it is. A home
+// that cannot be derived is sent empty; the Agent then refuses while a unit
+// file is there, with nothing changed.
+func (p *Panel) removeHostingOwnPHPService(ctx context.Context, siteID, domainID int, domain string) error {
+	request := transport.RemoveSitePHPServiceRequest{
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID,
+		Username: services.SiteUsername(domain),
+	}
+	if subID, err := p.domainSubscriptionID(ctx, domainID); err == nil {
+		if home, err := hostingpath.SiteHome(subID, domainID); err == nil {
+			request.Home = home
+		}
+	}
 	var response transport.RemoveSitePHPServiceResponse
 	if err := p.callAgentContext(ctx, "Agent.RemoveSitePHPServiceV1", &request, &response); err != nil {
 		return fmt.Errorf("remove the site's own PHP service: %w", err)
@@ -108,7 +125,7 @@ func (p *Panel) removeCreatedHostingOwnPHP(created *hostingCreatedOwnPHP, cause 
 	}
 	ctx, cancel := hostingCompensationContext()
 	defer cancel()
-	if err := p.removeHostingOwnPHPService(ctx, created.SiteID); err != nil {
+	if err := p.removeHostingOwnPHPService(ctx, created.SiteID, created.DomainID, created.Domain); err != nil {
 		log.Printf("hosting transition site %d: %v", created.SiteID, err)
 	}
 }
@@ -119,7 +136,7 @@ func (p *Panel) removeCreatedHostingOwnPHP(created *hostingCreatedOwnPHP, cause 
 // not removed, the change is undone (record, vhost, the service started
 // again) and the answer is that activation failure.
 func (p *Panel) leaveHostingOwnPHPService(ctx context.Context, previous, target hostingRuntimeState) error {
-	if err := p.removeHostingOwnPHPService(ctx, previous.SiteID); err != nil {
+	if err := p.removeHostingOwnPHPService(ctx, previous.SiteID, previous.DomainID, previous.DomainName); err != nil {
 		undoErr := p.compensateHostingFailure(err, previous, target, true)
 		restartCtx, cancel := hostingCompensationContext()
 		defer cancel()

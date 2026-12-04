@@ -104,10 +104,12 @@ type siteLifecycleOps struct {
 	// one for the version (code "": it can); nil keeps the shared form
 	// (component tests of other stages). writePerSitePHP is the one
 	// recoverable operation; removePerSitePHP a deletion's and a rolled-back
-	// creation's removal (nil skips it).
+	// creation's removal (nil skips it), given the site's account and home
+	// (alpha.157 thirteenth fix round: another site's unit at the number is
+	// left as it is).
 	perSitePHPHost   func(version string) (code, detail string)
 	writePerSitePHP  func(perSitePHPRequest) error
-	removePerSitePHP func(siteID int) ([]string, error)
+	removePerSitePHP func(siteID int, username, home string) ([]string, error)
 	// R3a fix round (L-S3, A-M6): a deletion first closes the site for tool
 	// steps (site_tool_step.go closeSiteToolSteps); the returned function
 	// opens it again when the deletion ends. Nil skips it.
@@ -399,7 +401,7 @@ func rollbackCreateSite(
 	// R3a: the site's own PHP service goes first: it runs as the account and
 	// in the home that go next.
 	if phpServiceMayExist && ops.removePerSitePHP != nil {
-		if _, err := ops.removePerSitePHP(req.SiteID); err != nil {
+		if _, err := ops.removePerSitePHP(req.SiteID, req.Username, siteHome); err != nil {
 			failures = append(failures, siteLifecycleFailure{"PHP service rollback", err})
 			// Never under a running service: the account and the files stay,
 			// and the Panel's deletion of the half-made site removes them
@@ -881,7 +883,7 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// 2a. Sitenin kendi PHP hizmeti, sınırlarından, hesabından ve evinden önce
 	// durdurulur ve kaldırılır; kaldırılamazsa silme burada durur.
 	if ops.removePerSitePHP != nil {
-		aside, err := ops.removePerSitePHP(req.SiteID)
+		aside, err := ops.removePerSitePHP(req.SiteID, req.Username, cleanHome)
 		resp.SliceFilesAside = append(resp.SliceFilesAside, aside...)
 		if err != nil {
 			failures = append(failures, siteLifecycleFailure{"PHP service", err})

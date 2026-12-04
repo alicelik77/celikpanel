@@ -2359,7 +2359,13 @@ keeps its ACL and nginx still reaches the site's PHP).
   `rm -r`). A service that does not stop keeps its files and the deletion stops there, reported
   incomplete. A creation or an Apply that fails takes back what it wrote and, once the service
   it started has stopped, removes `/run/celikphp/<id>` the same way; past the bound the undo
-  goes on and leaves the folder the same way.
+  goes on and leaves the folder the same way. A unit file at the site's number that runs as
+  another account and binds another home is another site's (for example a panel database
+  restored beside the units of sites made after its backup): a deletion, a creation's undo and
+  a type changed away from PHP leave it untouched with its service (no `systemctl` call, its
+  configuration, drop-ins and socket folder as they are), the Agent's log names it, and they
+  go on with what is the site's (D-022: a hosted workload is never stopped; D-025: an undo
+  takes back only what its operation made).
 - *Version removal* counts these sites as users of their version and is refused while they are
   there.
 
