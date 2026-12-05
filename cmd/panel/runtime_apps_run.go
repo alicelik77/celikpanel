@@ -141,17 +141,25 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		return false
 	}
 	// D-049: the right of "compiles code while it runs", checked on the same
-	// read of the record the spec above was built from, at the steps before
-	// the render only (validate, build), for the operation's recorded actor
-	// (an administrator is not limited by plans). Nothing has been rendered or
-	// stopped there; a resumed operation past the render is not refused for
-	// it (its unit was written under a valid check).
+	// read of the record the spec above was built from, at validate (and at
+	// build for the Python kind, which never has the setting), for the
+	// operation's recorded actor (an administrator is not limited by plans).
+	// Nothing has been rendered or stopped there. A deploy resumed at render
+	// or a later step is not checked again: the record cannot have changed
+	// while the operation runs (the Settings write is conditional on no
+	// running operation), and the check passed at validate on that same
+	// record (runtimeDeployJITGate). A refusal is an unmet prerequisite; a
+	// check that could not read the Panel's records is an unknown result.
 	jitGate := func() bool {
 		reason, message := p.runtimeDeployJITGate(ctx, op, a)
 		if reason == "" {
 			return true
 		}
-		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppPrerequisite, reason, message)
+		class := transport.RuntimeAppPrerequisite
+		if reason == runtimeJITGateUnread {
+			class = transport.RuntimeAppUnknown
+		}
+		p.failRuntimeAppOperation(ctx, op, class, reason, message)
 		return false
 	}
 	if op.Step == "validate" {

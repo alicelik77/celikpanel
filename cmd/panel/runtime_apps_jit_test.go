@@ -522,9 +522,11 @@ func TestRuntimeJITStaleSaveWritesNothingAndTheOperationChecksTheRecordItRenders
 
 // A Panel restart in the middle of a deploy, after the right was closed: an
 // operation resumed at validate (nothing rendered yet) is refused by its own
-// gate; one resumed after the render (restart) is not refused for the right,
-// because its unit was written under a valid check and a refusal there
-// would leave a stopped program.
+// gate; one resumed after the render (restart) is not checked for the right
+// again, because the record cannot change while the operation runs and the
+// check passed at validate on that same record; a refusal there would leave
+// a stopped program. The resume at the render itself is in
+// TestRuntimeJITResumeAtTheRenderAfterTheRightClosedRendersWithTheSetting.
 func TestRuntimeJITResumeBeforeTheRenderIsRefusedAndAfterItIsNot(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.offerRuntime(t, "")

@@ -313,6 +313,16 @@ no effect until the owner removes theirs, and the server's administrator
 acts. A start failure in that case keeps its note, naming that cause. This
 is display only: no decision reads it, and the Agent only reads.
 
+When the setting is on and the permission is not included (it was closed
+later, or an administrator turned the setting on for a plan without it), a
+Deploy is refused (§10). The card then never says "Applies at the next
+Deploy", whatever the loaded value: it says that the permission is not
+included for this subscription, so Deploy is refused while the setting is
+on; who can include it; or that the setting can be turned off, saved and
+deployed; and that a running program keeps running. The upload help keeps
+the setting's own sentence while the program's record has it on (it does
+not say that such a program stops at start here).
+
 Clearing the box on a deployed program shows, before Save: "With this off, a
 program that needs it will not start at the next Deploy." The card says the
 same beside "Off · Applies at the next Deploy" when the setting is off but
@@ -338,7 +348,7 @@ A deploy is one durable operation (D-025). Its steps run in this order:
 
 | Step | What happens | Failure and what it means |
 |---|---|---|
-| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission for the account that pressed Deploy (an administrator at the time of the check is not limited by plans; for anyone else the subscription's rights decide), read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). A deploy resumed after the render is not refused for that permission: its unit was written under a valid check. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable` and `agent_unreachable`: unknown result. |
+| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission for the account that pressed Deploy (an administrator at the time of the check is not limited by plans; for anyone else the subscription's rights decide), read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). The permission is checked at this step and at `build` (the Python kind, which has no such setting), not at a later one. A deploy resumed at `render` or a later step is not checked again: the record cannot have changed while the operation runs (Settings writes nothing while an operation of the program runs), and the check passed here on that same record. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable`, `agent_unreachable` and `gate_unread` (CelikPanel could not read its own records for the permission check; nothing was changed; press Deploy again): unknown result. |
 | `render` | The Agent makes `data/` and `config/` as the site's account, renders the unit, checks the egress table, writes the unit under the D-031 rule and reloads systemd. It starts nothing. | `unit_edited` (prerequisite: the owner changed the unit). `site_folder` and `unit_render` (verified failures). `unit_write`, `unit_dir`, `sandbox_helper` and `sandbox_egress` (unknown). `build_mismatch` (prerequisite: the Panel and the Agent are from different builds; it clears when the update finishes). |
 | `restart` | `systemctl reset-failed`, `enable` and `restart`. | `systemctl` (verified failure), `unit_missing` (prerequisite). |
 | `proof` | For up to 2 minutes, the Panel waits until a process **of this unit** listens on `127.0.0.1:<port>`, then proves the loaded sandbox against its profile ([SITE-SANDBOX.md §5](SITE-SANDBOX.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: the program is stopped and disabled, and nothing is published. `start_failed`: the unit failed while starting. `not_listening`: it ran but did not listen in time. |
@@ -490,7 +500,7 @@ failure.
 | `port_taken` | verified failure | Another process holds the app's port. | Administrator | Find it (`ss -tlnp 'sport = :<port>'`) and stop it. | Deploy. |
 | `not_listening` | verified failure | It runs but does not listen on `127.0.0.1:<port>`. | Customer | Read `PORT` and `HOST`, or use `{port}`. | Deploy. |
 | `health_failing` | verified failure | The health path answered 500 or more, or not at all. | Customer | Fix the program, or choose another health path. | Deploy. |
-| `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription (any more). | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. A program that is running keeps running. |
+| `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription. | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. A program that is running keeps running. |
 | `jit_settings_not_granted` (refusal) | prerequisite | Settings tried to turn the setting on, and the permission is not included for this subscription. Nothing was changed. | The grantor the screen names | Ask them to include it; the other settings can be saved with the box left as it was. | Save again. |
 | `settings_changed` (refusal) | prerequisite | The program's settings were changed since this save read them (for example in another window). Nothing was saved. The screen reads them again by itself and shows the current ones in place of the unsaved input. | Customer | Make the change again and save. | Save again. |
 

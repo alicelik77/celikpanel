@@ -479,6 +479,76 @@ test('mounted (fix round 2): a deploy refused by the operation\'s own gate names
   } finally { await unmount(); }
 });
 
+test('round 4: "is not included" (never "no longer"), one claim with the server\'s; the read failure of the gate has its own words', () => {
+  // F2: an administrator may turn the setting on for a plan that never included the permission.
+  assert.equal(en['runtime.jit.notGranted'], '“Compiles code while it runs” is not included for this subscription, so Deploy is refused while this setting is on. Ask {grantor} to include it, or turn this setting off, save and deploy. A program that is running keeps running.');
+  assert.equal(tr['runtime.jit.notGranted'], '“Çalışırken kod derler” bu abonelikte yok; bu yüzden bu ayar açıkken Yayına al reddedilir. Eklemesini {grantor} isteyin ya da bu ayarı kapatıp kaydedin ve yayına alın. Çalışan bir program çalışmaya devam eder.');
+  for (const key of Object.keys(en).filter((k) => /jit/i.test(k))) assert.doesNotMatch(en[key], /no longer included|any more/, key);
+  for (const key of Object.keys(tr).filter((k) => /jit/i.test(k))) assert.doesNotMatch(tr[key], /artık/, key);
+  assert.match(read('../../cmd/panel/runtime_apps_jit.go'), /and that is not included for this subscription\. /);
+  for (const doc of ['../../docs/RUNTIME-APPS.md', '../../docs/RUNTIME-APPS.tr.md']) assert.doesNotMatch(read(doc), /\(any more\)|\(artık\)/, doc);
+  // F3: CelikPanel's own records could not be read by the operation's gate: its own reason, an unknown result,
+  // never the words of a server that did not answer.
+  const lib = read('../src/lib/runtimeApps.ts');
+  assert.match(lib, /export const RUNTIME_OPERATION_REASONS = \[[^\]]*'jit_not_granted', 'gate_unread',\s*\] as const;/);
+  assert.doesNotMatch(lib, /^\s+gate_unread: \{ class:/m, 'the reason borrowed a state\'s words');
+  assert.equal(en['runtime.reason.gate_unread'], 'CelikPanel could not read its own records (who pressed Deploy, or this subscription’s permissions), so the deploy stopped before anything was changed. Press Deploy again. If it happens again, the server’s administrator looks in CelikPanel’s log for why its database could not be read. A program that is running keeps running.');
+  assert.match(tr['runtime.reason.gate_unread'], /^CelikPanel kendi kayıtlarını .* okuyamadı; bu yüzden yayına alma hiçbir şey değişmeden durdu\. Yayına al’a yeniden basın\. .* Çalışan bir program çalışmaya devam eder\.$/);
+  for (const words of [en['runtime.reason.gate_unread'], tr['runtime.reason.gate_unread']]) assert.doesNotMatch(words, /did not answer|agent|yanıt vermedi|Ajan/i);
+  const panel = read('../../cmd/panel/runtime_apps_jit.go');
+  assert.match(panel, /const runtimeJITGateUnread = "gate_unread"/);
+  assert.doesNotMatch(panel, /return "agent_unreachable"/);
+  assert.match(read('../../cmd/panel/runtime_apps_run.go'), /if reason == runtimeJITGateUnread \{\s+class = transport\.RuntimeAppUnknown\s+\}/);
+});
+
+test('mounted (round 4): the setting on and the right not granted: the card says Deploy is refused and who acts, whatever the loaded value', async () => {
+  const closed = programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' });
+  for (const applied of ['no', 'yes', 'owner', undefined]) {
+    await mount(() => view({ kinds: [closed], app: program({ jit: true, jit_applied: applied }) }));
+    try {
+      assert.equal(byData('data-runtime-jit-pending').length, 0, `"Applies at the next Deploy" for a Deploy that is refused (applied=${applied})`);
+      assert.equal(byData('data-runtime-jit-closed').length, 1, `the card does not say the Deploy is refused (applied=${applied})`);
+      assert.ok(text().includes('runtime.jit.notGranted') && text().includes('rights.grantor.provider'), text());
+    } finally { await unmount(); }
+  }
+  // Granted: the ordinary summary, no such line.
+  await mount(() => view({ app: program({ jit: true, jit_applied: 'no' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-closed').length, 0);
+    assert.equal(byData('data-runtime-jit-pending').length, 1);
+  } finally { await unmount(); }
+  // Off and not granted: nothing to refuse, no such line.
+  await mount(() => view({ kinds: [closed], app: program({ jit: false }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-closed').length, 0);
+  } finally { await unmount(); }
+  // No sentence says that a running program stops.
+  for (const words of [en['runtime.jit.notGranted'], tr['runtime.jit.notGranted']]) assert.doesNotMatch(words, /stops|durur|durdurulur/);
+});
+
+test('mounted (round 4): the upload help keeps the setting\'s sentence while the program\'s record has it on', async () => {
+  const closed = programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' });
+  await mount(() => view({ kinds: [closed], app: program({ jit: true }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-ask').length, 0, 'the help says such a program stops at start here, yet it runs with the setting on');
+    assert.ok(text().includes('runtime.upload.jit'), text());
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [closed], app: program({ jit: false }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-ask').length, 1, 'without the right and with the setting off the help names the permission');
+  } finally { await unmount(); }
+});
+
+test('mounted (round 4): a gate that could not read CelikPanel\'s records is said with its own words', async () => {
+  const unread = { id: 'op3', kind: 'deploy', state: 'failed', step: 'validate', class: 'unknown', reason: 'gate_unread', message: 'CelikPanel could not read the subscription’s permissions from its own records: no such table' };
+  await mount(() => view({ app: program({ jit: true }), operation: unread }));
+  try {
+    assert.ok(text().includes('runtime.reason.gate_unread'), text());
+    assert.ok(text().includes('runtime.op.failed.unknown'), 'not shown as an unknown result');
+    assert.ok(!text().includes('runtime.state.agent_unreachable') && !text().includes('runtime.reason.other'), text());
+  } finally { await unmount(); }
+});
+
 test('mounted: the upload help speaks of the box only where the right is granted', async () => {
   await mount(() => view());
   try {

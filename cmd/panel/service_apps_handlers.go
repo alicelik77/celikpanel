@@ -224,8 +224,11 @@ func (p *Panel) handleDomainServiceApps(w http.ResponseWriter, r *http.Request, 
 }
 
 // serviceAppRights: the permission and the layers of a subscription; an
-// administrator acting for the account passes the permission and the
-// reseller and subscription layers, never the administrator's own offer.
+// administrator acting for the account is not limited by them (Unrestricted):
+// it passes the reseller and subscription layers and also the administrator
+// layer, the server-wide hidden list included (permissionRefusal and
+// offeringRefusal return "" for an unrestricted set). Whether an offer is open
+// at all (offered, held) is still decided by the handlers' own checks.
 func (p *Panel) serviceAppRights(ctx context.Context, r *http.Request, subID int) (*effectiveRights, error) {
 	e, err := p.effectiveSubscriptionRights(ctx, subID)
 	if err != nil {

@@ -280,6 +280,14 @@ kendi ayarıyla geri koymuştur (§13). Kart o zaman, bir yayımlamanın asla do
 bu ayarın etkisi yoktur ve işi sunucunun yöneticisi yapar. Bu durumda başlama hatası notunu
 korur ve o nedeni anar. Bu yalnız gösterimdir: hiçbir karar onu okumaz; Ajan yalnız okur.
 
+Ayar açık ve izin bu abonelikte yoksa (izin sonradan kapandıysa ya da bir yönetici ayarı izni
+olmayan bir planda açtıysa) Yayına al reddedilir (§10). Kart o zaman, yüklenen değer ne olursa
+olsun, asla "Bir sonraki Yayına al'da uygulanır" demez: iznin bu abonelikte olmadığını, bu
+yüzden ayar açıkken Yayına al'ın reddedildiğini, izni kimin ekleyebileceğini ya da ayarın
+kapatılıp kaydedilerek yayına alınabileceğini ve çalışan bir programın çalışmaya devam ettiğini
+söyler. Programın kaydında ayar açık oldukça yükleme yardımı ayarın kendi cümlesini korur (böyle
+bir programın burada daha başlarken durduğunu söylemez).
+
 Yayımlanmış bir programda kutuyu temizlemek, Kaydet'ten önce şunu gösterir: "Bu kapalıyken,
 buna ihtiyaç duyan bir program bir sonraki Yayına al'da başlamaz." Ayar kapalı ama çalışan
 birimde satır hâlâ yoksa (örneğin eski bir panel veritabanı geri yüklendikten sonra) kart
@@ -301,7 +309,7 @@ Yayımlama tek bir kalıcı işlemdir (D-025). Adımları bu sırayla çalışı
 
 | Adım | Ne olur | Hata ve anlamı |
 |---|---|---|
-| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde, Yayına al’a basan hesap için denetler (denetim anında yönetici olan hesabı planlar sınırlamaz; başka herkes için aboneliğin hakları karar verir) (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). Birim yazıldıktan sonra sürdürülen bir yayımlama bu izin yüzünden reddedilmez: birimi geçerli bir denetimle yazılmıştır. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable` ve `agent_unreachable`: bilinmeyen sonuç. |
+| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde, Yayına al’a basan hesap için denetler (denetim anında yönetici olan hesabı planlar sınırlamaz; başka herkes için aboneliğin hakları karar verir) (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). İzin bu adımda ve `build` adımında (bu ayarı olmayan Python türü) denetlenir, daha sonraki bir adımda denetlenmez. `render` ya da daha sonraki bir adımda sürdürülen yayımlama yeniden denetlenmez: işlem sürerken kayıt değişemez (programın bir işlemi sürerken Ayarlar hiçbir şey yazmaz) ve denetim burada, aynı kayıt üzerinde geçmiştir. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable`, `agent_unreachable` ve `gate_unread` (CelikPanel izin denetimi için kendi kayıtlarını okuyamadı; hiçbir şey değişmedi; Yayına al’a yeniden basın): bilinmeyen sonuç. |
 | `render` | Ajan `data/` ve `config/` klasörlerini sitenin hesabıyla açar, birimi hazırlar, çıkış tablosunu denetler, birimi D-031 kuralıyla yazar ve systemd'yi yeniden yükler. Hiçbir şey başlatmaz. | `unit_edited` (önkoşul: sahip birimi değiştirdi). `site_folder` ve `unit_render` (doğrulanmış hata). `unit_write`, `unit_dir`, `sandbox_helper` ve `sandbox_egress` (bilinmeyen). `build_mismatch` (önkoşul: Panel ve ajan farklı yapımlardan; güncelleme bitince düzelir). |
 | `restart` | `systemctl reset-failed`, `enable` ve `restart`. | `systemctl` (doğrulanmış hata), `unit_missing` (önkoşul). |
 | `proof` | Panel en çok 2 dakika, **bu birime ait** bir sürecin `127.0.0.1:<port>`'ta dinlemesini bekler; sonra yüklenen korumayı profiliyle karşılaştırır ([SITE-SANDBOX.tr.md §5](SITE-SANDBOX.tr.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: program durdurulur, açılışta başlaması kapatılır, hiçbir şey yayımlanmaz. `start_failed`: birim başlarken çöktü. `not_listening`: çalıştı ama zamanında dinlemedi. |
@@ -434,7 +442,7 @@ gösterilmez.
 | `port_taken` | doğrulanmış hata | Uygulamanın portunu başka bir süreç tutuyor. | Yönetici | Süreci bulun (`ss -tlnp 'sport = :<port>'`) ve durdurun. | Yayımlayın. |
 | `not_listening` | doğrulanmış hata | Çalışıyor ama `127.0.0.1:<port>`'ta dinlemiyor. | Müşteri | `PORT` ve `HOST`'u okuyun ya da `{port}` kullanın. | Yayımlayın. |
 | `health_failing` | doğrulanmış hata | Sağlık yolu 500 ve üstüyle yanıt verdi ya da hiç yanıt vermedi. | Müşteri | Programı düzeltin ya da başka bir sağlık yolu seçin. | Yayımlayın. |
-| `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Çalışan bir program çalışmaya devam eder. |
+| `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Çalışan bir program çalışmaya devam eder. |
 | `jit_settings_not_granted` (ret) | önkoşul | Ayarlar bu ayarı açmak istedi ve izin bu abonelikte yok. Hiçbir şey değişmedi. | Ekranın adını verdiği hak veren | Eklemesini isteyin; diğer ayarlar kutu olduğu gibi bırakılarak kaydedilebilir. | Yeniden kaydedin. |
 | `settings_changed` (ret) | önkoşul | Programın ayarları bu kayıt onları okuduktan sonra değişti (örneğin başka bir pencerede). Hiçbir şey kaydedilmedi. Ekran onları kendiliğinden yeniden okur ve kaydedilmemiş girişin yerine geçerli olanları gösterir. | Müşteri | Değişikliği yeniden yapıp kaydedin. | Yeniden kaydedin. |
 

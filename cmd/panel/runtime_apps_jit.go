@@ -156,28 +156,42 @@ func (p *Panel) runtimeOperationActorIsAdministrator(ctx context.Context, opID s
 	return ok && u.Status == "active" && identity.UserID == int(actor.Int64) && identity.Role == roleAdmin, nil
 }
 
+// runtimeJITGateUnread is the operation's reason when its own check of the
+// right could not read the Panel's records (the operation's actor or the
+// subscription's rights): an unknown result, not the server failing to
+// answer. Nothing was rendered or stopped; the person presses Deploy again,
+// and the administrator reads the Panel's log if it repeats.
+const runtimeJITGateUnread = "gate_unread"
+
 // runtimeDeployJITGate is the deploy operation's own check of the right
 // (D-049), made on the record the operation renders from: the same read of
 // the program its spec is built from. A record with the setting on that the
 // operation's recorded actor may not deploy (runtimeJITDeployRight, the
 // actor's role read now) ends the operation refused (jit_not_granted, the
 // grantor named) before anything is rendered or stopped, whatever the
-// handler decided earlier. The caller runs it only at the steps before the
-// render (validate, and build for the Python kind, which never has the
-// setting); a resumed operation past the render is not refused for it,
-// because its unit was written under a valid check and refusing there would
-// leave a stopped program.
+// handler decided earlier.
+//
+// The caller runs it at validate (every kind) and at build (the Python kind,
+// which never has the setting), not at render or a later step. A deploy
+// resumed at render, restart, proof, health or publish is not checked again,
+// and that is sound: the record it renders from cannot have changed since
+// the check passed at validate, because the Settings write is conditional on
+// no operation of the program running (runtime_apps_handlers.go, the UPDATE
+// with NOT EXISTS) and nothing else writes the setting of an existing
+// program; so the check made at validate on that same record still holds.
+// A refusal after the render would only leave a written unit without the
+// line for Start to use, or a stopped program.
 func (p *Panel) runtimeDeployJITGate(ctx context.Context, op runtimeAppOperation, a runtimeApp) (string, string) {
 	if !a.JIT || a.Kind != siteruntime.KindProgram {
 		return "", ""
 	}
 	admin, err := p.runtimeOperationActorIsAdministrator(ctx, op.ID)
 	if err != nil {
-		return "agent_unreachable", "the deploy's account could not be read: " + err.Error()
+		return runtimeJITGateUnread, "CelikPanel could not read the deploy's account from its own records: " + err.Error()
 	}
 	view, err := p.runtimeJITDeployRight(ctx, a.SubscriptionID, admin)
 	if err != nil {
-		return "agent_unreachable", "the subscription's permissions could not be read: " + err.Error()
+		return runtimeJITGateUnread, "CelikPanel could not read the subscription's permissions from its own records: " + err.Error()
 	}
 	if !view.Granted {
 		grantor := view.Grantor

@@ -471,7 +471,9 @@ function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars
             )}
             {folder && upload.isAdmin && <p className="text-xs text-fg-subtle" data-runtime-host-folder="">{t('runtime.upload.folder', { folder })}</p>}
             <Notice tone="warning"><span data-runtime-not-public="">{t('runtime.upload.notPublic')}</span></Notice>
-            {!python && (jit?.granted
+            {/* D-049: the setting's sentence where the right is granted or the program's own record has the setting on
+                (a program that runs with it keeps running: "stops at start here" would be untrue); otherwise the permission. */}
+            {!python && (jit?.granted || jit?.on
                 ? <p data-runtime-jit="">{t('runtime.upload.jit')}</p>
                 : <p data-runtime-jit="" data-runtime-jit-ask="">{t('runtime.upload.jitAsk', { grantor: grantorWords(jit?.grantor, t) })}</p>)}
             <p data-runtime-database="">{t('runtime.upload.database')}</p>
@@ -549,6 +551,9 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
     };
     const [envOpen, setEnvOpen] = useState(false);
     const [removeID, setRemoveID] = useState(newOperationID);
+    // D-049: the record has the setting on and the right is not granted (the
+    // provider narrowed the plan): a Deploy is refused, a running program runs on.
+    const jitClosed = !app.python && app.jit && !kind.jit_granted;
 
     const blocked = app.states.some((code) => BLOCKS_NEW_USE.includes(code));
     const deployBlocked = blocked || !view.certificate;
@@ -639,11 +644,14 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                         <dd className="break-all font-mono text-xs text-fg">{app.args.length ? app.args.join(' ') : t('runtime.app.noArgs')}</dd>
                         {/* D-049: the setting's state, and while the running unit differs from it, when it applies; the
                             server owner's own restriction is said as such (a deploy does not change it); and before a
-                            Deploy that would stop a running program that needs the setting, the warning and the one action. */}
+                            Deploy that would stop a running program that needs the setting, the warning and the one action.
+                            With the setting on and the right not granted, a Deploy is refused (jit_not_granted), so the card
+                            says that and who acts, never "Applies at the next Deploy", whatever the loaded value. */}
                         <dt className="text-fg-subtle">{t('runtime.jit.summary')}</dt>
                         <dd className="text-fg" data-runtime-jit-summary={app.jit ? 'on' : 'off'}>
                             {t(app.jit ? 'runtime.jit.on' : 'runtime.jit.off')}
-                            {app.jit_applied === 'no' && <span className="text-warning" data-runtime-jit-pending="">{' · ' + t('runtime.jit.pending')}</span>}
+                            {app.jit_applied === 'no' && !jitClosed && <span className="text-warning" data-runtime-jit-pending="">{' · ' + t('runtime.jit.pending')}</span>}
+                            {jitClosed && <p className="mt-1 text-xs text-warning" data-runtime-jit-closed="">{t('runtime.jit.notGranted', { grantor: grantorWords(kind.jit_grantor, t) })}</p>}
                             {app.jit && app.jit_applied === 'owner' && <p className="mt-1 text-xs text-warning" data-runtime-jit-owner="">{t('runtime.jit.owner')}</p>}
                             {!app.jit && app.jit_applied === 'no' && (
                                 <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-stops="">

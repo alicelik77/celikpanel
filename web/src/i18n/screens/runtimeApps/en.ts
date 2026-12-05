@@ -95,7 +95,7 @@ export const enRuntimeAppsScreens = {
     'runtime.jit.label': 'This program compiles code while it runs (Node.js, Java and similar)',
     'runtime.jit.hint': 'Turn this on only if your program needs it. The program may then create memory that is both writable and executable, which the protection otherwise forbids. Everything else of the protection stays. The change applies when you press Deploy.',
     'runtime.jit.clearing': 'With this off, a program that needs it will not start at the next Deploy.',
-    'runtime.jit.notGranted': '“Compiles code while it runs” is no longer included for this subscription. Ask {grantor} to include it, or clear this box, save and deploy. A program that is running keeps running.',
+    'runtime.jit.notGranted': '“Compiles code while it runs” is not included for this subscription, so Deploy is refused while this setting is on. Ask {grantor} to include it, or turn this setting off, save and deploy. A program that is running keeps running.',
     'runtime.jit.summary': 'Compiles code while it runs',
     'runtime.jit.on': 'On',
     'runtime.jit.off': 'Off',
@@ -467,6 +467,7 @@ export const enRuntimeAppsScreens = {
     'err.RUNTIME_APP.jit_settings_not_granted': 'Nothing was changed: this subscription does not include “Uploaded programs that compile code while they run”. Ask {grantor} to include it. The other settings can be saved with the box left as it was.',
     'err.RUNTIME_APP.settings_changed': 'Nothing was saved: this program’s settings were changed meanwhile (for example in another window). The current settings are shown now, in place of your unsaved changes. Make your change again and save.',
     'runtime.reason.jit_not_granted': 'This program is set to compile code while it runs, and that is not included for this subscription, so the deploy stopped before anything was changed. Ask {grantor} to include “Uploaded programs that compile code while they run”, or clear the setting in Settings, save and deploy. A program that is running keeps running.',
+    'runtime.reason.gate_unread': 'CelikPanel could not read its own records (who pressed Deploy, or this subscription’s permissions), so the deploy stopped before anything was changed. Press Deploy again. If it happens again, the server’s administrator looks in CelikPanel’s log for why its database could not be read. A program that is running keeps running.',
     // The audit log.
     'audit.resource.runtime': 'Uploaded programs',
     'dashboard.audit.action.runtime.create': 'created an uploaded program',
