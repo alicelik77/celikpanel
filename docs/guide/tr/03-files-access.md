@@ -22,7 +22,7 @@ Web sitenizin dosyaları `public_html` klasöründedir. Bir ekip üyesi (kullan�
 **Dosya yöneticisi** sitenin klasörlerini ve dosyalarını listeler. Burada:
 
 - bir klasörü açar, **Yukarı git** ile geri dönersiniz;
-- **Yükle** ile bilgisayarınızdan dosya yüklersiniz;
+- **Yükle** ile bilgisayarınızdan dosya yüklersiniz (bir seferde tek dosya, en çok 10 MB; daha büyükleri SFTP ile);
 - **Yeni klasör** ya da **Yeni dosya** oluşturursunuz;
 - **Düzenle** ile bir ayar dosyası gibi 1 MB'a kadar metin dosyalarını açıp kaydedersiniz;
 - **İndir** ile bir dosyayı indirir, **Sil** ile silersiniz.
@@ -35,14 +35,16 @@ Silinen dosya geri gelmez. Önemli bir şeyi değiştirmeden ya da silmeden önc
 
 ## FTP ve SFTP {#ftp-sftp}
 
-**FTP, SFTP ve SSH** parçasında:
+**FTP, SFTP ve SSH** parçasının en üstündeki **Bağlantı bilgileri** kutusu, bir programın ihtiyaç duyduğu her şeyi erişim henüz kapalıyken de gösterir: erişimin açık olup olmadığı, kullanıcı adı, parolanın belirlenip belirlenmediği (parolanın kendisi asla), SFTP sunucusu ve portu, FTP sunucusu ve portu, başlangıç klasörü. Her değerin kendi **Kopyala** düğmesi vardır. FTP sunucuda kurulu değilse FTP satırı bunu söyler; o zaman SFTP kullanın.
+
+Erişimi açmak için kutunun altındaki formda:
 
 1. **Dosya erişimi (FTP ve SFTP)** seçeneğini açın.
-2. **Parola belirleyin** altında 8 ile 128 karakter arasında bir parola seçin ya da bir SSH anahtarı ekleyin (bkz. [SSH anahtarları](#keys)).
-3. **Değişikliği gözden geçir** düğmesine basın. Panel sunucuda neyin değişeceğini gösterir.
-4. **Değişikliği uygula** düğmesine basın.
+2. Kullanıcı adınızla yazan **parola** alanında 8 ile 128 karakter arasında bir parola seçin ya da bir SSH anahtarı ekleyin (bkz. [SSH anahtarları](#keys)).
+3. **Değişikliği gözden geçir** düğmesine basın. Panel sunucuda neyin değişeceğini düz cümlelerle listeler.
+4. **Değişikliği uygula** düğmesine basın. Ardından parçanın en üstündeki bilgilerle bağlanın.
 
-Ardından **FileZilla ile bağlanın** kutusu sunucu adınızı, kullanıcı adınızı ve klasörünüzü adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
+Başlangıç klasörü sitenizin kendi klasörüdür: web sunucusunun gösterdiği dosyalar onun içindeki `public_html` klasöründe, bir programın dosyaları `app/bin` klasöründedir. Üstündeki klasör (`/`) kapalıdır; `/` için "Permission denied" görmeniz beklenen bir durumdur. Aşağıdaki **FileZilla ile bağlanın** kutusu aynı değerleri adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
 
 CelikPanel parolanızı saklamaz ve size bir daha gösteremez. Unutursanız aynı yerden yenisini belirleyin.
 

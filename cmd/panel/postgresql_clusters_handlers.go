@@ -370,7 +370,33 @@ func pgMoveActive(state string) bool {
 }
 
 // pgClustersViewFrom joins the Agent's clusters with the panel's records.
+// pgClustersWithLists gives every list of the Agent's answer that the page
+// reads as a list a non-nil value. The Agent builds an empty list for a
+// cluster with no user database, but the answer reaches the Panel in net/rpc's
+// gob encoding, which does not carry an empty list: it arrives as nil and
+// would be written as null, and the page refused the whole answer
+// (alpha.159). The same holds for the clusters, the offers and the ports.
+// Ajanın yanıtındaki boş listeler gob ile taşınmaz; sayfaya [] olarak yazılır.
+func pgClustersWithLists(clusters transport.PostgreSQLClustersResponse) transport.PostgreSQLClustersResponse {
+	listed := make([]transport.PostgreSQLCluster, len(clusters.Clusters))
+	copy(listed, clusters.Clusters)
+	for i := range listed {
+		if listed[i].Databases == nil {
+			listed[i].Databases = []string{}
+		}
+	}
+	clusters.Clusters = listed
+	if clusters.Offers == nil {
+		clusters.Offers = []transport.PostgreSQLMajorOffer{}
+	}
+	if clusters.UsedPorts == nil {
+		clusters.UsedPorts = []int{}
+	}
+	return clusters
+}
+
 func (p *Panel) pgClustersViewFrom(ctx context.Context, clusters transport.PostgreSQLClustersResponse) (pgClustersView, error) {
+	clusters = pgClustersWithLists(clusters)
 	view := pgClustersView{State: "read", PostgreSQLClustersResponse: clusters, Records: map[string][]pgPanelRecord{}, Unplaced: []pgPanelRecord{}, Mismatches: []pgRecordMismatch{}, Moves: []pgMoveView{}}
 	servers, err := p.pgServerRecords(ctx)
 	if err != nil {
@@ -501,6 +527,10 @@ func (p *Panel) handlePGPortPreview(w http.ResponseWriter, r *http.Request) {
 		log.Printf("postgresql port preview: %v", err)
 		json.NewEncoder(w).Encode(map[string]any{"state": "unknown"})
 		return
+	}
+	// No session on the cluster: gob carries no empty list (pgClustersWithLists).
+	if preview.Sessions == nil {
+		preview.Sessions = []transport.PostgreSQLSession{}
 	}
 	records := []pgPanelRecord{}
 	if clusters, err := readPGClustersFromAgent(p, r.Context()); err == nil {

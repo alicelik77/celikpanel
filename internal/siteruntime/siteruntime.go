@@ -103,7 +103,8 @@ func SandboxKind(k Kind) sitesandbox.Kind {
 // Layout is where a site's runtime app lives: inside the site's own home,
 // beside (not inside) public_html, so its files are the site's, they count
 // toward the subscription's disk and nginx never serves them. The customer
-// uploads into bin/ with the file manager or SFTP.
+// uploads into bin/ over SFTP or SSH (the file manager's top level is
+// public_html, so it cannot reach app/).
 //
 //	<site home>/app/
 //	  bin/    the uploaded program (the entry and anything it needs)

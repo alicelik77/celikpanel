@@ -67,7 +67,8 @@ export function needsSize(tag) {
     return true;
 }
 
-const declared = /(^|[\s"'`{])field-(xs|sm|md|lg|xl|full)(?=[\s"'`}]|$)|field-\$\{size\}/;
+// key (alpha.159): a name beside its value in a list row; the full row on a phone.
+const declared = /(^|[\s"'`{])field-(xs|sm|md|lg|xl|key|full)(?=[\s"'`}]|$)|field-\$\{size\}/;
 
 test('the six field sizes are defined once, as tokens, in index.css', () => {
     for (const size of ['xs', 'sm', 'md', 'lg', 'xl']) {
@@ -75,6 +76,9 @@ test('the six field sizes are defined once, as tokens, in index.css', () => {
         assert.ok(css.includes(`.field-${size} { --field-width: var(--field-${size}); }`), `.field-${size}`);
     }
     assert.ok(css.includes('.field-full { --field-width: 100%; }'));
+  // The name beside its value: the full row on a phone, its own size from sm.
+  assert.match(css, /--field-key:\s*[\d.]+rem;/);
+  assert.match(css, /\.field-key \{ --field-width: 100%; \}\n@media \(min-width: 640px\) \{\n\s*\.field-key \{ --field-width: var\(--field-key\); \}\n\}/);
     // A field has its size and never grows past its container, so a phone
     // narrows it; a frame around a field fills its container up to the size.
     assert.match(css, /:is\(input, select, textarea\):is\([^)]*\) \{\s*display: block;\s*width: var\(--field-width\);\s*max-width: 100%;\s*\}/);
@@ -95,7 +99,7 @@ test('every text, number and date field and every select declares its size', () 
             if (needsSize(tag) && !declared.test(tag.text)) missing.push(`${name}:${tag.line} <${tag.kind}>`);
         }
     }
-    assert.deepEqual(missing, [], 'give each field a width class: field-xs | field-sm | field-md | field-lg | field-xl | field-full (src/index.css)');
+    assert.deepEqual(missing, [], 'give each field a width class: field-xs | field-sm | field-md | field-lg | field-xl | field-key | field-full (src/index.css)');
 });
 
 test('the shared fields default to a deliberate size', () => {

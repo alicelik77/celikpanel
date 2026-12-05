@@ -227,6 +227,12 @@ type RuntimeAppStatusResponse struct {
 	EnvKeys    []string              `json:"env_keys,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	Generation int                   `json:"sandbox_generation,omitempty"`
+	// ActiveForMS (5 Dec 2026) is how long an active unit has been active
+	// without a break, in milliseconds, from systemd's
+	// ActiveEnterTimestampMonotonic of the same reading; 0 when it is not
+	// active or not known. The Panel reads a program that does not listen
+	// yet within its start wait as starting, not as a problem.
+	ActiveForMS int64 `json:"active_for_ms,omitempty"`
 }
 
 // RuntimeAppEnvRequest replaces the environment file (root's, 0600) and

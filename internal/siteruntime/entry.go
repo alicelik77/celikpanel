@@ -114,13 +114,13 @@ func CheckEntry(f FileFacts, uid int, appRoot string) (string, string) {
 	case !f.Regular:
 		return EntryNotRegular, "the entry is not a regular file"
 	case f.UID != uid:
-		return EntryNotOwned, "the entry belongs to another account; upload it again with the site's file manager or SFTP"
+		return EntryNotOwned, "the entry belongs to another account; upload it again with the site's own SFTP login"
 	case f.Mode&0o6000 != 0:
 		return EntrySetID, "the entry has the setuid or setgid bit; remove it (chmod u-s,g-s)"
 	case f.Mode&0o002 != 0:
 		return EntryWritable, "anyone on the server could change the entry; remove the others' write permission (chmod o-w)"
 	case f.Mode&0o100 == 0:
-		return EntryNotExecutable, "the entry is not executable; set it executable (chmod u+x) in the file manager or over SFTP"
+		return EntryNotExecutable, "the entry is not executable; set it executable (chmod 755) over SFTP or SSH"
 	}
 	h := f.Header
 	switch {

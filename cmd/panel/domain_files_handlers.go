@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -117,7 +118,23 @@ const (
 	// istemci hatasıdır.
 	siteFileRequestInvalidMessage = "The file manager could not use this request: the name is empty, longer than 255 bytes or has control characters, " +
 		"or the request itself was unreadable. Nothing was changed. Check the name and try again; if it keeps failing, reload the page."
+	// alpha.159: until then a file between the Agent's 10 MiB and the body cap
+	// ended in the generic internal error, a larger one in the name error.
+	// alpha.159: o zamana kadar büyük dosya genel hatayla ya da ad hatasıyla bitiyordu.
+	siteFileTooLargeMessage = "This file is larger than the Upload button takes (10 MB), so nothing was uploaded. " +
+		"Upload it over SFTP instead: the user name and server are in Connection details at the top of Files → FTP, SFTP and SSH."
 )
+
+// siteFileUploadMaxBytes is the Agent's limit on one uploaded file once
+// decoded (maxSiteFileBytes in cmd/agent/site_files_secure_linux.go); the
+// Panel says it before the Agent is asked. The body cap of 16 MiB stays above
+// it, so a file a little larger still reaches this check.
+// Agent'ın tek yüklenen dosya sınırı; Panel Agent'a sormadan önce söyler.
+const siteFileUploadMaxBytes = 10 << 20
+
+func writeSiteFileTooLarge(w http.ResponseWriter) {
+	writeCodedError(w, http.StatusRequestEntityTooLarge, errCodeFileTooLarge, siteFileTooLargeMessage, "")
+}
 
 // siteFileTargetValid reports whether a cleaned path inside the site names
 // something the file system can hold: not the web folder itself, and every
@@ -289,6 +306,12 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil {
+		// A body over the cap is an upload too large, not a bad name.
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeSiteFileTooLarge(w)
+			return
+		}
 		writeSiteFileRequestInvalid(w)
 		return
 	}
@@ -415,6 +438,11 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 	case "upload":
 		if req.FileName == "" || filepath.Base(req.FileName) != req.FileName || req.FileName == "." || req.FileName == ".." {
 			http.Error(w, "Invalid file name", http.StatusBadRequest)
+			return
+		}
+		// The Agent's own size rule, said here with its way on (alpha.159).
+		if base64.StdEncoding.DecodedLen(len(req.Content)) > siteFileUploadMaxBytes {
+			writeSiteFileTooLarge(w)
 			return
 		}
 		// alpha.118 (D-044): at or over the disk limit no upload is taken;

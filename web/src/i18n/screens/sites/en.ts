@@ -285,6 +285,8 @@ export const enSitesScreens = {
 
     'files.up': 'Go up',
     'files.backToRoot': 'Back to the web folder',
+    'files.rootNote': 'public_html is the site’s public folder. The site’s other folders (for example a program’s app) are reached over SFTP.',
+    'files.uploadLimit': 'The Upload button takes one file at a time, up to 10 MB. Larger files, many files and archives to unpack go up over SFTP (Files → FTP, SFTP and SSH).',
     'files.notFound': 'This path does not exist in the site’s web folder; it may have been renamed, moved or deleted. The file manager’s top level (/) is the site’s web folder: go back to it or to the parent folder and open the entry from the list again.',
     'files.rootMissing': 'The site’s web folder does not exist on the server, so there is nothing to show or change. The server owner restores the folder (for example from a backup) or recreates it; the file manager works again as soon as it exists.',
     'files.requestInvalid': 'The file manager could not use this request: the name is empty, longer than 255 characters or has control characters. Nothing was changed. Check the name and try again; if it keeps failing, reload the page.',
@@ -312,6 +314,7 @@ export const enSitesScreens = {
     'files.created': 'Created.',
     'files.deleted': 'Deleted.',
     'files.uploaded': 'File uploaded.',
+    'files.uploadTooLarge': 'This file is larger than the Upload button takes (10 MB), so it was not uploaded. Upload it over SFTP (Files → FTP, SFTP and SSH).',
     'files.checkFailed': 'The file could not be read from the server, so nothing was saved. Your changes are still here. Try again.',
     'files.notSaved': 'The file was not saved; it is as it was. Your changes are still here, and you can save again.',
     'files.serverChanged': '{name} was changed on the server after you opened it, so nothing was saved. Open the server’s version (your changes are dropped), or write yours over it.',

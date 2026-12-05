@@ -131,7 +131,7 @@ func runtimePythonSourceCheck(rc runtimeAppContext) transport.RuntimeAppEntryChe
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.PythonSrcMissing,
-			Detail: "app/src is not on the server; upload the code and its requirements.txt with the file manager or SFTP"}
+			Detail: "app/src is not on the server; upload the code and its requirements.txt over SFTP (or SSH) into app/src, next to public_html"}
 	case err != nil:
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryUnreadable, Detail: err.Error()}
 	case facts.FolderLink || facts.FolderUID != rc.account.UID:
@@ -139,7 +139,7 @@ func runtimePythonSourceCheck(rc runtimeAppContext) transport.RuntimeAppEntryChe
 	case facts.Link || !facts.Dir:
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.PythonSrcMissing, Detail: "app/src must be a real folder, not a link or a file"}
 	case facts.UID != rc.account.UID:
-		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryFolderNotOwned, Detail: "app/src belongs to another account; upload it again with the site's file manager or SFTP"}
+		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryFolderNotOwned, Detail: "app/src belongs to another account; upload it again with the site's own SFTP login"}
 	}
 	return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryOK, Format: "python"}
 }
