@@ -234,6 +234,15 @@ type PostgreSQLSetPortResponse struct {
 	Error      string `json:"error,omitempty"`
 }
 
+// The copy to another cluster is closed since alpha.158: the Agent answers
+// every well-formed PostgreSQLCopyRequest with PostgreSQLCopyClosedCode, and
+// the Panel refuses the request with PostgreSQLCopyClosedPanelCode before it
+// asks the Agent.
+const (
+	PostgreSQLCopyClosedCode      = "COPY_CLOSED"
+	PostgreSQLCopyClosedPanelCode = "PG_COPY_CLOSED"
+)
+
 // PostgreSQLCopyRequest copies one database from the cluster on SourcePort
 // to the cluster on TargetPort. The source is never changed.
 type PostgreSQLCopyRequest struct {

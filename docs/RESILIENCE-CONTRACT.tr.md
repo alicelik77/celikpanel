@@ -9828,3 +9828,72 @@ bağlantıyı tutar.
   `web/tests/pg-peer-names.test.mjs`; laboratuvar adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e
   bağlanılmadı. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/pg-move-closed (bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı; önceden yapılmış bir taşıma satır sayılmadan bitirilir; şema değişmez; anayasa 1; ilke 1 ve 4; D-022; D-024; D-025; 5 Aralık 2026, aday alpha.158)
+
+- **Neden burada.** Bir erişim kapısını (başka bir kümeye kopya reddedilir)
+  ve önceden yapılmış bir taşımanın kurtarma yolunu (geçişinden ve kaynağı
+  kaldırılmadan önceki denetimleri) değiştirir: anayasa 1 (ayrıcalıklı
+  Agent müşteri içeriğini root ya da motor yöneticisi yetkileriyle asla
+  çalıştırmaz) ve ilke 1 (sahip yetkisini korur: veritabanını sunucuda
+  PostgreSQL'in kendi araçlarıyla sahip taşır) ile ilke 4 (ret, hiçbir şey
+  okunmadan ya da yazılmadan önce verilir).
+- **Kusur.** Kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
+  okuyup yüklüyordu. Veritabanının kendi kullanıcısı olarak yükleyen bir
+  yeniden yapım daha çok tasarım ister; o zamana dek kopya kapalıdır.
+- **Sözleşme.** Panelin `POST /api/v1/service/postgresql/moves` uç noktası
+  (oturumlar ve API jetonları) isteğin biçimi denetlendikten sonra, bir
+  hizmet değişikliği başlamadan ve Agent'a sorulmadan 409
+  `PG_COPY_CLOSED` döndürür ve reddedilen isteği denetim kaydına yazar
+  (veritabanı ve kümelerin portları). Agent'ın `CopyPostgreSQLDatabaseV1`
+  çağrısı biçim denetiminden sonra, hiçbir hizmet değişikliği adımı, sorgu
+  ya da istemci aracı olmadan `COPY_CLOSED` döndürür. Kopyayı yapan işlev
+  ağaçta kalır, hiçbir üretim kodundan çağrılmaz (bir test kaynakları
+  okur). PostgreSQL sayfası kopya sunmaz; tek bir satır nedenini ve kimin
+  ne yapacağını söyler. Geçişten ve kaynak kaldırılmadan önceki denetimler
+  (`PostgreSQLSourceCheckV1`, beklenen kaynakla
+  `DropPostgreSQLDatabaseV1`) veritabanına yalnız yazma sayaçlarını ve
+  sıradan tablolarının yalnız katalogdan okunan listesini gönderir: tablo
+  sayısı kanıttakiyle aynı olmalı ve kanıtın tuttuğu her tablo hâlâ var
+  olmalıdır; satırlar yeniden sayılmaz. Hizmet değişikliği türü
+  `pg_database_copy` ve adım adı bilinir kalır; önceki işlerin kayıtları
+  okunur.
+- **Kurtarma davranışı.** Önceki bir sürümün yaptığı taşıma önceki gibi
+  geçirilir, geri geçirilir, kaynağı ya da kopyası kaldırılır. Kaynağının
+  değişmediği kanıtlanamazsa (kopyadan sonra yazılmış, giden ya da eklenen
+  bir tablo, sıfırlanmış istatistikler, yazma sayaçları olmayan bir kanıt)
+  hiçbir şey geçirilmez ya da kaldırılmaz ve sözler devam yolunu söyler:
+  kopyayı kaldırın (CelikPanel'in kaydı kopyayı gösteriyorsa önce geri
+  geçirin), sonra sunucunun yöneticisi veritabanını sunucuda, yükleme için
+  kendi kullanıcısı olarak oturum açarak taşır. Kopyanın kaldırılması
+  değişmedi. Bu değişiklik hiçbir veritabanını kaynaksız bırakmaz. Panel
+  olmadan hiçbir şey değişmez: kümeler, veritabanları ve önceki bir kopya
+  olduğu gibi kalır.
+- **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar yok; iki ekleyici
+  ret kodu (`transport.PostgreSQLCopyClosedCode`,
+  `PostgreSQLCopyClosedPanelCode`). Bu Agent ile eski bir panel
+  `COPY_CLOSED` yanıtını başarısız bir kopya olarak alır (hiçbir şey
+  kaydedilmez). alpha.157'ye geri dönmek kopyayı yeniden, yeniden
+  yöneticinin yetkileriyle sunar ve denetimler satırları yeniden yönetici
+  olarak sayar.
+- **Kanıt.** `cmd/agent/pg_move_closed_test.go` (çağrı reddeder ve sunucu
+  ne sorgu, ne akış, ne istemci aracı, ne adım, ne de çalışma klasörünü
+  görür; `copyPGDatabase(` yalnız kendi tanımında geçer; kaynak denetimi
+  ve kaynağın kaldırılması veritabanına tam olarak izin verilen iki ifadeyi
+  gönderir, hiçbirinde `count(` ya da `query_to_xml` yoktur ve her durum
+  bugünkü kodları korur); `service_mutation_step_policy_test.go` (kapalı
+  çağrı adım almaz); `pg_move_test.go` (kapalı kopyanın kendi testleri
+  işleve karşı çalışmaya devam eder);
+  `cmd/panel/postgresql_clusters_handlers_test.go` (bir oturum ve bir jeton
+  için değişiklikten ve Agent'tan önce ret; cümleler Agent'ınkilerle aynı;
+  yerleştirilmiş önceki bir taşıma geçirilir ve kaynağı kaldırılır); web
+  `pg-clusters-alpha108.test.mjs`, `pg-leftovers-alpha130.test.mjs`,
+  `dialog-shape-contract.test.mjs`.
+- **Açık.** Kopya yeniden açılmadan önce yeniden yapılır. Denetimler artık
+  satır saymaz: yazma sayaçlarının saymadığı bir değişiklik (örneğin bir
+  `TRUNCATE`) geçişten ya da kaldırmadan önce görülmez. Bir sistem
+  hesabıyla aynı adı taşıyan veritabanı kullanıcısı yüzünden bir taşımanın
+  reddi (yukarıdaki kayıt) artık yaşanmaz. alpha.141 kaydının bir
+  veritabanını başka bir kümeye taşımak konusunda açık bıraktığı satır açık
+  kalır. Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e bağlanılmadı.
+  **Hiçbir P0 işi kapanmadı.**

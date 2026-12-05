@@ -27,6 +27,11 @@ import (
 // the copy and dropping the source are the administrator's own later steps
 // (the Panel; DropPostgreSQLDatabaseV1 here).
 //
+// Since alpha.158 the copy is closed (CopyPostgreSQLDatabaseV1 refuses it
+// before anything is read); a move made earlier is still switched and its
+// source or copy dropped, and the source checks compare the write counters
+// and the catalogue's list of tables without counting rows.
+//
 // Bir veritabanını başka bir PostgreSQL kümesine taşımak bir kopyadır: döküm,
 // roller, geri yükleme ve her tablonun satır sayısı iki tarafta; kaynak
 // değişmez.
@@ -51,7 +56,30 @@ func pgCopyQualifier(source, target int) string {
 
 const pgTableCountsStatement = `SELECT n.nspname || chr(31) || c.relname || chr(31) || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%' ORDER BY n.nspname, c.relname;`
 
-// pgTableCounts is every ordinary table of a database and its rows.
+// pgTableListStatement names a database's ordinary tables from PostgreSQL's
+// catalogue alone (the same filter as pgTableCountsStatement): no table of the
+// database is read, so nothing of its owner's runs (alpha.158).
+const pgTableListStatement = `SELECT n.nspname || chr(31) || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%' ORDER BY n.nspname, c.relname;`
+
+// pgTableList is the set of a database's ordinary tables, "schema\x1ftable".
+func pgTableList(ctx context.Context, host pgClusterHost, owner string, port int, database string) (map[string]bool, error) {
+	out, err := host.query(ctx, owner, port, database, pgTableListStatement)
+	if err != nil {
+		return nil, err
+	}
+	tables := map[string]bool{}
+	for _, row := range pgRows(out) {
+		fields := strings.Split(row, "\x1f")
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("a table's name could not be read")
+		}
+		tables[fields[0]+"\x1f"+fields[1]] = true
+	}
+	return tables, nil
+}
+
+// pgTableCounts is every ordinary table of a database and its rows. Since
+// alpha.158 only the closed copy calls it.
 func pgTableCounts(ctx context.Context, host pgClusterHost, owner string, port int, database string) (map[string]int64, []string, error) {
 	out, err := host.query(ctx, owner, port, database, pgTableCountsStatement)
 	if err != nil {
@@ -111,9 +139,19 @@ func pgReadWrites(ctx context.Context, host pgClusterHost, owner string, port in
 	return mark, nil
 }
 
+// pgCopyClosedWords is the copy's refusal since alpha.158 (the Panel says
+// the same sentence for PG_COPY_CLOSED).
+const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres."
+
+// pgMoveWayOn is the next action when a move's source cannot be proved
+// unchanged: the copy is no longer made again by CelikPanel (alpha.158).
+const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it); then the server's administrator moves the database on the server: he makes it on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres"
+
 // pgSourceUnchanged says whether a move's source is still as it was when the
-// copy was proved: the same write counters and, for every table the proof
-// kept, the same rows (alpha.108 review). The copy proves rows at copy time
+// copy was proved: the same write counters and the same ordinary tables as
+// PostgreSQL's catalogue names them (alpha.108 review; alpha.158: the rows
+// are no longer counted again, so nothing of the database's owner runs with
+// the cluster administrator's rights). The copy proves rows at copy time
 // only; anything written to the source after it would be lost with a switch
 // or a drop. Unknown is never "unchanged".
 func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation) (code, message string) {
@@ -123,25 +161,25 @@ func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transpor
 		return "SOURCE_UNKNOWN", fmt.Sprintf("whether %s on cluster %s was written after the copy could not be read (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 	}
 	if writes.StatsReset != expect.Writes.StatsReset {
-		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; copy it again; nothing was changed", ref, database)
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; nothing was changed. %s", ref, database, pgMoveWayOn)
 	}
 	changed := writes != expect.Writes
 	if !changed {
-		counts, _, err := pgTableCounts(ctx, host, cluster.Owner, cluster.Port, database)
+		tables, err := pgTableList(ctx, host, cluster.Owner, cluster.Port, database)
 		if err != nil {
-			return "SOURCE_UNKNOWN", fmt.Sprintf("the rows of %s on cluster %s could not be counted again (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
+			return "SOURCE_UNKNOWN", fmt.Sprintf("the tables of %s on cluster %s could not be read again (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 		}
-		if expect.TablesTotal != len(counts) {
+		if expect.TablesTotal != len(tables) {
 			changed = true
 		}
 		for _, table := range expect.Tables {
-			if count, ok := counts[table.Schema+"\x1f"+table.Table]; !ok || count != table.Source {
+			if !tables[table.Schema+"\x1f"+table.Table] {
 				changed = true
 			}
 		}
 	}
 	if changed {
-		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. Copy it again, or point the application at the copy first and then copy again", database, ref)
+		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. %s", database, ref, pgMoveWayOn)
 	}
 	return "", ""
 }
@@ -324,8 +362,12 @@ func pgDatabaseExists(ctx context.Context, host pgClusterHost, cluster transport
 	return len(rows) == 1 && strings.TrimSpace(rows[0]) == "1", nil
 }
 
-// CopyPostgreSQLDatabaseV1 copies one database to another cluster with
-// proof, in its own pg_database_copy job.
+// CopyPostgreSQLDatabaseV1 is closed since alpha.158: the copy read and
+// loaded the database with the rights of PostgreSQL's administrator. After
+// the request's shape is checked it answers COPY_CLOSED at once: no service
+// mutation step is taken, no cluster is asked, no client tool runs. The
+// service-mutation kind pg_database_copy and its step name stay known, so
+// records of earlier jobs still read.
 func (a *Agent) CopyPostgreSQLDatabaseV1(req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse) error {
 	*resp = transport.PostgreSQLCopyResponse{Proof: emptyPGProof()}
 	if req == nil || !pgDatabaseNameRe.MatchString(req.Database) || pgSystemDatabases[req.Database] ||
@@ -333,16 +375,7 @@ func (a *Agent) CopyPostgreSQLDatabaseV1(req *transport.PostgreSQLCopyRequest, r
 		resp.ErrorCode, resp.Error = "INVALID_REQUEST", "a database, its cluster's port and another cluster's port are required"
 		return nil
 	}
-	ctx, finishStep, err := a.requiredServiceMutationStep(
-		req.ServiceMutationBinding,
-		newServiceMutationStepClaim(serviceMutationStepCopyPGDatabase, pgDatabaseTarget(req.Database), pgCopyQualifier(req.SourcePort, req.TargetPort), "copy"),
-	)
-	if err != nil {
-		resp.ErrorCode, resp.Error = "MUTATION_REFUSED", err.Error()
-		return nil
-	}
-	defer finishStep()
-	copyPGDatabase(ctx, pgClusterHostActive(), req, resp)
+	resp.ErrorCode, resp.Error = transport.PostgreSQLCopyClosedCode, pgCopyClosedWords
 	return nil
 }
 
@@ -350,6 +383,7 @@ func emptyPGProof() transport.PostgreSQLCopyProof {
 	return transport.PostgreSQLCopyProof{Tables: []transport.PostgreSQLTableCount{}, RolesCreated: []string{}, RolesKept: []string{}}
 }
 
+// Closed since alpha.158: not called. It is rebuilt before it is opened again.
 func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse) {
 	started := host.now()
 	ctx, cancel := context.WithTimeout(parent, pgCopyBound)

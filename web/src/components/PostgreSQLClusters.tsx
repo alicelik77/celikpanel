@@ -4,9 +4,11 @@
 // the databases are moved, then 16 is removed). This card shows every
 // cluster, CelikPanel's records on each, the majors that can be installed
 // beside them and on which port, changes a cluster's port after showing who
-// connects, copies a database to another cluster with per-table row counts
-// as proof, and switches CelikPanel's record to the copy only as its own
-// confirmed step, reversible until the source is dropped. Every operation
+// connects, and finishes a move made earlier: CelikPanel's record is switched
+// to the copy only as its own confirmed step, reversible until the source is
+// dropped. Since alpha.158 a new copy to another cluster is not offered: one
+// quiet line says why and what the server's administrator does instead (the
+// server refuses the request too). Every operation
 // says the current reason, who acts and what happens next (D-024); a running
 // step says that nothing needs to be done; nothing is sent twice.
 //
@@ -72,7 +74,6 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
     const [result, setResult] = useState<Result>(null);
     const [installing, setInstalling] = useState<PGOffer | null>(null);
     const [portFor, setPortFor] = useState<PGCluster | null>(null);
-    const [moveFrom, setMoveFrom] = useState<PGCluster | null>(null);
     const [moveAction, setMoveAction] = useState<{ move: PGMove; action: MoveAction } | null>(null);
     const [syncing, setSyncing] = useState(false);
     const [archiving, setArchiving] = useState(false);
@@ -100,6 +101,9 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
         return <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>;
     }
     const online = value.clusters.filter((cluster) => cluster.online);
+    // alpha.158: where a copy to another cluster could have been started, one
+    // line says it is not done by CelikPanel and who moves the database.
+    const copyWouldApply = online.length > 1 && online.some((cluster) => cluster.databases.length > 0);
     const activeMoves = value.moves.filter((move) => move.state === 'copied' || move.state === 'switched' || move.state === 'switched_back');
     const pastMoves = value.moves.filter((move) => !activeMoves.includes(move));
     const syncRecords = async (cluster: string) => {
@@ -237,15 +241,14 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
                         key={pgRef(cluster)}
                         cluster={cluster}
                         records={value.records[pgRef(cluster)] ?? []}
-                        canMove={online.length > 1 && cluster.online && cluster.databases.length > 0}
                         onPort={() => setPortFor(cluster)}
-                        onMove={() => setMoveFrom(cluster)}
                         onArchive={() => void archiveLeftover(cluster)}
                         onRemoveMajor={installedMajors.length > 1 && installedMajors.includes(cluster.version) ? () => void removeMajor(cluster) : undefined}
                         archiving={archiving || operation.locked}
                     />
                 ))}
             </ul>
+            {copyWouldApply && <p className="text-sm text-fg-muted" data-pg-copy-closed="">{t('pgc.move.closed')}</p>}
             {value.unplaced.length > 0 && (
                 <LifeLine tone="warn" attr="pgc-unplaced">{t('pgc.records.unplaced', { names: value.unplaced.map((record) => `${record.name} (${record.host || 'localhost'}:${record.port})`).join(', ') })}</LifeLine>
             )}
@@ -288,13 +291,12 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
                 />
             )}
             {portFor && <PortDialog cluster={portFor} onClose={(done) => { setPortFor(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
-            {moveFrom && <MoveDialog source={moveFrom} targets={online.filter((cluster) => pgRef(cluster) !== pgRef(moveFrom))} records={value.records[pgRef(moveFrom)] ?? []} onClose={(done) => { setMoveFrom(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
             {moveAction && <MoveActionDialog move={moveAction.move} action={moveAction.action} onClose={(done) => { setMoveAction(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
         </div>
     );
 }
 
-function ClusterRow({ cluster, records, canMove, onPort, onMove, onArchive, onRemoveMajor, archiving }: { cluster: PGCluster; records: PGRecord[]; canMove: boolean; onPort: () => void; onMove: () => void; onArchive: () => void; onRemoveMajor?: () => void; archiving: boolean }) {
+function ClusterRow({ cluster, records, onPort, onArchive, onRemoveMajor, archiving }: { cluster: PGCluster; records: PGRecord[]; onPort: () => void; onArchive: () => void; onRemoveMajor?: () => void; archiving: boolean }) {
     const { t } = useI18n();
     // alpha.127: a removed major whose data was kept ("down,binaries_missing")
     // cannot be started; it says what it is, where the data is, and how the
@@ -355,7 +357,6 @@ function ClusterRow({ cluster, records, canMove, onPort, onMove, onArchive, onRe
             ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
                     <Button onClick={onPort} disabled={!cluster.online} icon={Network} className="max-sm:min-h-11" data-pg-port-offer="">{t('pgc.port.offer')}</Button>
-                    <Button onClick={onMove} disabled={!canMove} icon={ArrowRightLeft} className="max-sm:min-h-11" data-pg-move-offer="">{t('pgc.move.offer')}</Button>
                     {onRemoveMajor && (
                         <Button onClick={onRemoveMajor} disabled={archiving} icon={Trash2} className="max-sm:min-h-11" data-pg-remove-major={cluster.version}>
                             {t('pgc.removeMajor.action', { version: cluster.version })}
@@ -599,88 +600,6 @@ function ProofTable({ proof }: { proof: PGProof }) {
             {proof.roles_created.length > 0 && <p className="text-xs text-fg-subtle">{t('pgc.proof.rolesCreated', { roles: proof.roles_created.join(', ') })}</p>}
             {proof.roles_kept.length > 0 && <LifeLine tone="warn" attr="pgc-proof-kept">{t('pgc.proof.rolesKept', { roles: proof.roles_kept.join(', ') })}</LifeLine>}
         </div>
-    );
-}
-
-function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; targets: PGCluster[]; records: PGRecord[]; onClose: (done: Result) => void }) {
-    const { t } = useI18n();
-    const [database, setDatabase] = useState(source.databases[0] ?? '');
-    const [target, setTarget] = useState(targets[0] ? pgRef(targets[0]) : '');
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<{ text: string; proof?: PGProof } | null>(null);
-    const chosen = targets.find((cluster) => pgRef(cluster) === target);
-    const record = records.find((item) => item.name === database && !item.legacy);
-    const copy = async () => {
-        if (!chosen || !database) return;
-        setBusy(true);
-        setFailure(null);
-        try {
-            const answer = await pgPost(PG_MOVES_URL, { database, source_port: source.port, target_port: chosen.port });
-            if (answer.ok) {
-                onClose({ tone: 'ok', text: t(answer.body.recorded ? 'pgc.move.copied' : 'pgc.move.copiedUnrecorded', { database, from: pgRef(source), to: pgRef(chosen) }) });
-                return;
-            }
-            // R4a third review S1: a database user it needs has a system
-            // account's name; said in words, with who acts and the next step.
-            const roles = Array.isArray(answer.body.roles) ? answer.body.roles.map(String).join(', ') : '';
-            setFailure({
-                text: answer.body.code === 'PG_COPY_ROLE_NAME_IS_ACCOUNT' && roles
-                    ? t('pgc.move.roleIsAccount', { database, to: pgRef(chosen), roles })
-                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }),
-                proof: answer.body.proof as PGProof | undefined,
-            });
-        } catch {
-            onClose({ tone: 'bad', text: t('pgc.lost') });
-        } finally {
-            setBusy(false);
-        }
-    };
-    return (
-        <Dialog
-            id="pg-move"
-            icon={ArrowRightLeft}
-            title={t('pgc.move.title', { cluster: pgRef(source) })}
-            width="lg"
-            busy={busy}
-            onDismiss={() => onClose(null)}
-            actions={
-                <>
-                    <Button onClick={() => onClose(null)} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="primary" onClick={() => void copy()} loading={busy} disabled={busy || !chosen || !database} data-pg-move-confirm="">
-                        {t('pgc.move.confirm')}
-                    </Button>
-                </>
-            }
-        >
-            <div className="space-y-3 text-sm leading-6 text-fg">
-                <div className="flex flex-wrap gap-3">
-                    <label className="flex flex-col gap-1 text-xs font-medium text-fg-subtle">
-                        {t('pgc.move.database')}
-                        <select className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg field-md" value={database} onChange={(event) => setDatabase(event.target.value)} disabled={busy}>
-                            {source.databases.map((name) => <option key={name} value={name}>{name}</option>)}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-medium text-fg-subtle">
-                        {t('pgc.move.target')}
-                        <select className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg field-md" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
-                            {targets.map((cluster) => <option key={pgRef(cluster)} value={pgRef(cluster)}>{t('pgc.move.targetOption', { cluster: pgRef(cluster), port: cluster.port })}</option>)}
-                        </select>
-                    </label>
-                </div>
-                <LifeLine tone="info" attr="pgc-move-steps">{t('pgc.move.steps')}</LifeLine>
-                <LifeLine tone="info" attr="pgc-move-record">
-                    {record ? t('pgc.move.recordAfter', { database, port: chosen?.port ?? '' }) : t('pgc.move.unrecorded', { database })}
-                </LifeLine>
-                <LifeLine tone="info" attr="pgc-move-writes">{t('pgc.move.writes')}</LifeLine>
-                {busy && <LifeLine tone="info" attr="pgc-move-busy">{t('pgc.move.busy', { database })}</LifeLine>}
-                {failure && (
-                    <div className="space-y-2">
-                        <LifeLine tone="bad" attr="pgc-move-failure"><KeepWords text={failure.text} /></LifeLine>
-                        {failure.proof && failure.proof.tables_total > 0 && <ProofTable proof={failure.proof} />}
-                    </div>
-                )}
-            </div>
-        </Dialog>
     );
 }
 

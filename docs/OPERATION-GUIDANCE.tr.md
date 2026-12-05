@@ -11435,3 +11435,29 @@ Kod: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, başlangıç kurtarmasıyla
 ortak), `service_mutation_agent.go`. Testler:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### Bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı (aday alpha.158, 5 Aralık 2026)
+
+- **`PG_COPY_CLOSED`** (panel, 409) ve **`COPY_CLOSED`** (Agent):
+  doğrulanmış bir ret; hiçbir şey okunmadan ya da değiştirilmeden verilir.
+  Neden: CelikPanel bir PostgreSQL veritabanını başka bir kümeye
+  kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
+  okuyup yüklerdi. Hiçbir şey değiştirilmedi. Kim yapar: sunucunun
+  yöneticisi, sunucuda. Sonraki adım: veritabanını diğer kümede kendi
+  kullanıcısı için oluşturur ve dökümünü oraya postgres olarak değil, o
+  kullanıcı olarak oturum açıp yükler. Hiçbir şey kendiliğinden sürmez ve
+  hiçbir şey yeniden gönderilmez. PostgreSQL sayfası kopyayı sunmaz; oradaki
+  tek satır aynısını söyler.
+- **Kaynağının değişmediği kanıtlanamayan, önceden yapılmış bir taşıma**
+  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`, `PG_DROP_SOURCE_CHANGED`,
+  `PG_DROP_SOURCE_UNKNOWN`): hiçbir şey geçirilmedi ya da kaldırılmadı. Kim
+  yapar: yönetici. Sonraki adım: kopyayı kaldırın (CelikPanel'in kaydı
+  kopyayı gösteriyorsa önce geri geçirin); sonra sunucunun yöneticisi
+  veritabanını yukarıdaki gibi sunucuda taşır. Yapılamayan bir okuma önce
+  "Yeniden deneyin" der. Denetimler yazma sayaçlarını ve katalogdaki tablo
+  listesini karşılaştırır; satırlar yeniden sayılmaz.
+
+Kod: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
+`cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
+Testler: `cmd/panel/postgresql_clusters_handlers_test.go`,
+`cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.

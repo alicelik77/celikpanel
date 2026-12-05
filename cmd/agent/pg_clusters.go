@@ -840,7 +840,7 @@ func pgRemovalHolds(ctx context.Context, host pgClusterHost, major string) (held
 func pgRemovalRefusal(held, unknown []string) (code, message string) {
 	switch {
 	case len(held) > 0:
-		return errCodeRemovalHoldsDatabases, fmt.Sprintf("PostgreSQL still holds databases (%s); move them to another cluster (PostgreSQL → Clusters → Move) or remove them first; nothing was changed", strings.Join(held, "; "))
+		return errCodeRemovalHoldsDatabases, fmt.Sprintf("PostgreSQL still holds databases (%s); the server's administrator moves them to another cluster on the server, or removes them, first; nothing was changed", strings.Join(held, "; "))
 	case len(unknown) > 0:
 		return errCodeRemovalDatabasesUnknown, fmt.Sprintf("cluster %s is not running or did not answer, so CelikPanel cannot see which databases it holds; start it and try again; nothing was changed", strings.Join(unknown, ", "))
 	}

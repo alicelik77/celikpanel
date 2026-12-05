@@ -1429,3 +1429,59 @@ temizlik onları silene kadar tabloda kalır. alpha.157 onları göstermez:
 görülmemiş olarak saymaz. Böyle bir satırın henüz gönderilmemiş
 e-postası genel sözlerle gider: "Bir izleme sorunu sürüyor. Ayrıntı için
 İzleme'yi açın."
+
+## Bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı (güvenlik, 5 Aralık 2026, aday alpha.158)
+
+**Neyin, neden reddedildiği.** CelikPanel bir PostgreSQL veritabanını aynı
+sunucunun başka bir kümesine artık kopyalamaz: kopya, veritabanını
+PostgreSQL yöneticisinin yetkileriyle okuyup yüklüyordu. PostgreSQL sayfası
+kopyayı artık sunmaz; başlatılabileceği yerde tek bir satır nedenini ve
+bunun yerine ne yapıldığını söyler. Yine de gelen bir istek (açık kalmış
+eski bir sayfa, bir API jetonu) panel tarafından hiçbir değişiklik
+başlamadan ve Agent'a sorulmadan `PG_COPY_CLOSED` ile, Agent tarafından da
+hiçbir şey okunmadan `COPY_CLOSED` ile reddedilir. Hiçbir veritabanından
+okunmaz, hiçbirine yazılmaz; denetim kaydı reddedilen isteği veritabanı ve
+iki kümenin portlarıyla yazar. Panelde, Agent'ta ve sayfada aynı olan
+sözler: "CelikPanel bir PostgreSQL veritabanını başka bir kümeye
+kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
+okuyup yüklerdi. Hiçbir şey değiştirilmedi. Sunucunun yöneticisi onu
+sunucuda taşır: veritabanını diğer kümede kendi kullanıcısı için oluşturur
+ve dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp
+yükler."
+
+Bu sonraki adım bir ekranın değil, sunucunun işidir: bu sürümün hiçbir
+ekranı bir yöneticinin ya da müşterinin yeni bir veritabanının hangi
+kümede oluşturulacağını seçmesine izin vermez (yeni bir PostgreSQL
+veritabanı aboneliğin çalışan bir kümedeki kaydına gider); bu yüzden
+veritabanı araçlarının Dışa aktar ve İçe aktar işlemleri bir veritabanını
+seçilen kümeye taşıyamaz.
+
+**Önceden yapılmış bir taşımanın hâlâ yapabildikleri.** Önceki bir sürümün
+yaptığı taşıma kartını ve işlemlerini korur: CelikPanel'in kaydını kopyaya
+geçirmek, geri geçirmek, geçişten sonra kaynağı kaldırmak, kopyayı
+kaldırmak. Geçişten ve kaynak kaldırılmadan önceki denetimler artık yalnız
+PostgreSQL'in katalogunun ve istatistiklerinin söylediğini karşılaştırır:
+kaynağın yazma sayaçları (tablolarına eklenen, güncellenen ve silinen
+satırlar ile istatistiklerinin en son ne zaman sıfırlandığı) ve sıradan
+tablolarının listesi (kopyadaki kadar tablo ve kopyanın kanıtında yazan her
+tablonun hâlâ orada olması). Satırlar yeniden sayılmaz; böylece
+veritabanının hiçbir tablosu yöneticinin yetkileriyle okunmaz. Kopyadan
+sonra yazılmış bir kaynak, giden ya da eklenen bir tablo, kopyadan beri
+sıfırlanmış istatistikler önceki gibi reddedilir ve sözler devam yolunu
+söyler: kopyayı kaldırın (CelikPanel'in kaydı kopyayı gösteriyorsa önce
+geri geçirin), sonra sunucunun yöneticisi veritabanını yukarıdaki gibi
+sunucuda taşır. Kopyanın kaldırılması değişmedi.
+
+**Bunun kanıtlamadığı.** Yazma sayaçları veri değil, istatistiktir: onların
+saymadığı bir değişiklik (örneğin `TRUNCATE` ile boşaltılan bir tablo)
+görülmez; önceki satır sayımı onu görürdü. Kaynağı kaldırmadan önce
+yönetici ona artık hiçbir şeyin yazmadığından emin olur.
+
+Bir sistem hesabıyla aynı adı taşıyan bir veritabanı kullanıcısı yüzünden
+bir taşımanın reddi (önceki bölüm) artık hiç yaşanmaz: kopya yapılmaz.
+
+**alpha.157'ye geri dönmek.** Kopya PostgreSQL sayfasında ve API'de yeniden
+sunulur ve veritabanını yeniden yöneticinin yetkileriyle okuyup yükler;
+geçişten ve kaynak kaldırılmadan önceki denetimler her tablonun satırlarını
+yeniden yönetici olarak sayar. Bu değişiklik hiçbir şey saklamaz: şema
+adımı yok, ayar yok.

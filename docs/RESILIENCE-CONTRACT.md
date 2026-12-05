@@ -10619,3 +10619,67 @@ until the backup reports ready.
   `web/tests/pg-peer-names.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real PostgreSQL was contacted. **No P0 item is
   closed.**
+
+### Branch security/pg-move-closed (the copy of a PostgreSQL database to another cluster is closed; a move made earlier is finished without counting rows; no schema change; constitution 1; invariants 1 and 4; D-022; D-024; D-025; 2026-12-05, candidate alpha.158)
+
+- **Why it is here.** It changes an access gate (a copy to another cluster
+  is refused) and the recovery path of a move made earlier (the checks
+  before its switch and before its source is removed): constitution 1 (the
+  privileged Agent never runs customer content with root or
+  engine-administrator rights) and invariants 1 (the owner keeps authority:
+  the owner moves the database on the server with PostgreSQL's own tools)
+  and 4 (the refusal is decided before anything is read or written).
+- **Defect.** The copy read and loaded the database with the rights of
+  PostgreSQL's administrator. A rebuild that loads as the database's own
+  user needs more design; until then the copy is closed.
+- **Contract.** The panel's `POST /api/v1/service/postgresql/moves`
+  (sessions and API tokens) answers 409 `PG_COPY_CLOSED` after the
+  request's shape is checked, before a service mutation begins and before
+  the Agent is asked, and audits the refused request (database and the
+  clusters' ports). The Agent's `CopyPostgreSQLDatabaseV1` answers
+  `COPY_CLOSED` after the shape check, before any service-mutation step,
+  query or client tool. The function that made the copy stays in the tree,
+  called from no production code (a test reads the sources). The
+  PostgreSQL page offers no copy; one line says why and who acts. The
+  checks before a switch and before a source is removed
+  (`PostgreSQLSourceCheckV1`, `DropPostgreSQLDatabaseV1` with the expected
+  source) send into the database only the write counters and a
+  catalogue-only list of its ordinary tables: the number of tables must be
+  the proof's and every table the proof kept must still exist; rows are not
+  counted again. The service-mutation kind `pg_database_copy` and its step
+  name stay known, so earlier jobs' records read.
+- **Recovery behaviour.** A move an earlier release made is switched,
+  switched back, and its source or copy removed as before. When its source
+  cannot be proved unchanged (written after the copy, a table gone or added,
+  statistics reset, a proof without write counters) nothing is switched or
+  removed and the words name the way on: remove the copy (switch back first
+  if CelikPanel's record points at it), then the server's administrator
+  moves the database on the server, signed in as its own user for the load.
+  Removing the copy is unchanged. A database is never left without its
+  source by this change. Without the panel nothing changes: the clusters,
+  the databases and an earlier copy stay as they are.
+- **Schema / version transition.** None: no table, column or setting; two
+  additive refusal codes (`transport.PostgreSQLCopyClosedCode`,
+  `PostgreSQLCopyClosedPanelCode`). An older panel with this Agent gets
+  `COPY_CLOSED` as a failed copy (nothing recorded). Going back to
+  alpha.157 offers the copy again, with the administrator's rights again,
+  and the checks count rows again as the administrator.
+- **Evidence.** `cmd/agent/pg_move_closed_test.go` (the RPC refuses and the
+  host saw no query, stream, client tool or step, nor its working
+  directory; `copyPGDatabase(` appears only in its definition; the source
+  check and the drop of the source send into the database exactly the two
+  allowed statements, none with `count(` or `query_to_xml`, and each case
+  keeps today's codes); `service_mutation_step_policy_test.go` (the closed
+  RPC takes no step); `pg_move_test.go` (the closed copy's own tests still
+  run against the function); `cmd/panel/postgresql_clusters_handlers_test.go`
+  (refusal before a mutation and before the Agent, for a session and a
+  token; the sentences equal the Agent's; a planted earlier move is
+  switched and its source removed); web `pg-clusters-alpha108.test.mjs`,
+  `pg-leftovers-alpha130.test.mjs`, `dialog-shape-contract.test.mjs`.
+- **Open.** The copy is rebuilt before it is opened again. The checks no
+  longer count rows: a change the write counters do not count (a
+  `TRUNCATE`, for example) is not seen before a switch or a removal. The
+  refusal of a move for a database user named like a system account (the
+  entry above) is no longer reached. The line alpha.141's entry left open
+  about moving a database to another cluster stays open. No lab run; no
+  real PostgreSQL was contacted. **No P0 item is closed.**

@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -146,10 +149,35 @@ func TestPGPortChangeUpdatesTheRecordsOnlyAfterProof(t *testing.T) {
 	}
 }
 
-func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing.T) {
+// alpha.158: the copy is closed, so a move exists only when an earlier
+// release made it; the test plants such a row (state copied, with its proof
+// and the target's server record) and finishes it as before.
+func pgPlantEarlierMove(t *testing.T, db *sql.DB, databaseID, sourceServer int, proof transport.PostgreSQLCopyProof) (moveID, targetServer int) {
+	t.Helper()
+	var subscription int
+	if err := db.QueryRow(`SELECT subscription_id FROM databases_v2 WHERE id = ?`, databaseID).Scan(&subscription); err != nil {
+		t.Fatal(err)
+	}
+	result, err := db.Exec(`INSERT INTO database_servers (subscription_id, type_id, name, version, host, port, is_default, status, cluster)
+		SELECT ?, id, 'PostgreSQL 18', '18', 'localhost', 5433, 0, 'active', '18/main' FROM database_server_types WHERE name = 'postgresql'`, subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := result.LastInsertId()
+	targetServer = int(id)
+	result, err = db.Exec(`INSERT INTO postgresql_database_moves (database_id, database_name, source_cluster, target_cluster, source_port, target_port, source_server_id, target_server_id, state, proof, created_by)
+		VALUES (?, 'shop', '17/main', '18/main', 5432, 5433, ?, ?, 'copied', ?, NULL)`, databaseID, sourceServer, targetServer, pgBoundedProof(proof))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ = result.LastInsertId()
+	return int(id), targetServer
+}
+
+func TestPGMoveMadeEarlierIsSwitchedAsItsOwnStepAndDroppedExplicitlyWhileTheCopyIsClosed(t *testing.T) {
 	panel, _, database, userID := newServiceStateAtomicPanel(t)
 	sourceServer, databaseID := pgTestRecords(t, database.GetDB(), userID)
-	clusters := pgTestClusters(false)
+	clusters := pgTestClusters(true)
 	pgStubAgent(t, &clusters)
 	writes := transport.PostgreSQLWriteMark{Inserted: 100, Updated: 20, Deleted: 3, StatsReset: "2026-10-01 00:00:00+00"}
 	proof := transport.PostgreSQLCopyProof{Equal: true, TablesTotal: 2, Tables: []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 10, Target: 10}}, RolesCreated: []string{"shop_user"}, RolesKept: []string{}, SourceWrites: &writes}
@@ -167,28 +195,25 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 		}
 		return transport.PostgreSQLSourceCheckResponse{Unchanged: true}, nil
 	}
-	copyPGThroughAgent = func(_ *Panel, _ context.Context, req transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
-		if req.Database != "shop" || req.SourcePort != 5432 || req.TargetPort != 5433 {
-			t.Fatalf("copy request = %+v", req)
-		}
-		clusters.Clusters[1].Databases = []string{"shop"}
-		return transport.PostgreSQLCopyResponse{Copied: true, Proof: proof}, nil
+	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
+		t.Fatal("the closed copy asked the Agent")
+		return transport.PostgreSQLCopyResponse{}, nil
 	}
+	// No copy can make a move now: the request is refused and nothing is recorded.
 	recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"recorded":true`) {
+	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), transport.PostgreSQLCopyClosedPanelCode) {
 		t.Fatalf("copy: %d %s", recorder.Code, recorder.Body.String())
 	}
-	var moveID, targetServer int
-	var state, targetCluster string
-	database.GetDB().QueryRow(`SELECT id, state, target_server_id FROM postgresql_database_moves`).Scan(&moveID, &state, &targetServer)
-	database.GetDB().QueryRow(`SELECT cluster FROM database_servers WHERE id = ?`, targetServer).Scan(&targetCluster)
-	var recordServer int
-	database.GetDB().QueryRow(`SELECT server_id FROM databases_v2 WHERE id = ?`, databaseID).Scan(&recordServer)
-	if state != "copied" || targetCluster != "18/main" || recordServer != sourceServer {
-		t.Fatalf("after the copy: state %s, target %s, record on %d", state, targetCluster, recordServer)
+	var planted int
+	database.GetDB().QueryRow(`SELECT COUNT(*) FROM postgresql_database_moves`).Scan(&planted)
+	if planted != 0 {
+		t.Fatalf("a refused copy recorded %d moves", planted)
 	}
-	// A second copy while this one is open is refused; the source cannot be dropped before the switch.
-	if recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID); !strings.Contains(recorder.Body.String(), "PG_MOVE_ACTIVE") {
+	moveID, targetServer := pgPlantEarlierMove(t, database.GetDB(), databaseID, sourceServer, proof)
+	var state string
+	var recordServer int
+	// A copy while this one is open is still refused as closed; the source cannot be dropped before the switch.
+	if recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID); !strings.Contains(recorder.Body.String(), transport.PostgreSQLCopyClosedPanelCode) {
 		t.Fatalf("second copy: %s", recorder.Body.String())
 	}
 	moves := pgServiceAPIPrefix + "moves/" + itoaTest(moveID)
@@ -248,7 +273,7 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 		actions = append(actions, strings.SplitN(action, ":", 2)[0])
 	}
 	rows.Close()
-	want := "postgresql.database.copy postgresql.database.switch.failed postgresql.database.switch postgresql.database.switch_back postgresql.database.switch postgresql.database.drop_source"
+	want := "postgresql.database.copy.refused postgresql.database.copy.refused postgresql.database.switch.failed postgresql.database.switch postgresql.database.switch_back postgresql.database.switch postgresql.database.drop_source"
 	if strings.Join(actions, " ") != want {
 		t.Fatalf("audit = %v", actions)
 	}
@@ -257,7 +282,9 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 // R4a third review S1: a copy the Agent refuses because a database user it
 // needs has a system account's name travels as the move's other coded
 // failures do (PG_COPY_ + the Agent's code), with the roles for the screen's
-// words; no move is recorded and no server record is made.
+// words; no move is recorded and no server record is made. alpha.158: that
+// code is closed and called from nowhere (it is rebuilt before it is opened
+// again); this test keeps it honest by calling it directly.
 func TestPGCopyRefusedForARoleNamedLikeAnAccountCarriesItsCodeAndRoles(t *testing.T) {
 	panel, _, database, userID := newServiceStateAtomicPanel(t)
 	pgTestRecords(t, database.GetDB(), userID)
@@ -267,7 +294,12 @@ func TestPGCopyRefusedForARoleNamedLikeAnAccountCarriesItsCodeAndRoles(t *testin
 		return transport.PostgreSQLCopyResponse{Proof: transport.PostgreSQLCopyProof{Tables: []transport.PostgreSQLTableCount{}, RolesCreated: []string{}, RolesKept: []string{}},
 			ErrorCode: "ROLE_NAME_IS_ACCOUNT", Error: "the database users celikpanel_admin that shop needs are not on cluster 18/main", RolesNamedLikeAccounts: []string{"celikpanel_admin"}}, nil
 	}
-	recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	closedCopy := func() *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		panel.pgCopyToCluster(recorder, serviceStateAtomicRequest(http.MethodPost, pgServiceAPIPrefix+"moves", "", userID), pgCopyBody{Database: "shop", SourcePort: 5432, TargetPort: 5433})
+		return recorder
+	}
+	recorder := closedCopy()
 	var body struct {
 		Code  string   `json:"code"`
 		Roles []string `json:"roles"`
@@ -285,9 +317,108 @@ func TestPGCopyRefusedForARoleNamedLikeAnAccountCarriesItsCodeAndRoles(t *testin
 	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
 		return transport.PostgreSQLCopyResponse{ErrorCode: "ROLES_FAILED", Error: "cluster 18/main refused to create the roles shop needs; nothing was copied"}, nil
 	}
-	recorder = pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	recorder = closedCopy()
 	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "PG_COPY_ROLES_FAILED") || strings.Contains(recorder.Body.String(), `"roles"`) {
 		t.Fatalf("other refusal: %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// alpha.158: the copy to another cluster is refused with PG_COPY_CLOSED
+// after the request's shape is checked, before a service mutation begins and
+// before the Agent is asked, for a session and for an API token alike; the
+// audit line names the database and the clusters' ports only.
+func TestPGCopyIsRefusedAsClosedBeforeAMutationAndBeforeTheAgent(t *testing.T) {
+	panel, _, database, userID := newServiceStateAtomicPanel(t)
+	pgTestRecords(t, database.GetDB(), userID)
+	pgStubAgent(t, nil)
+	asked := 0
+	readPGClustersFromAgent = func(*Panel, context.Context) (transport.PostgreSQLClustersResponse, error) {
+		asked++
+		return transport.PostgreSQLClustersResponse{}, errors.New("not asked")
+	}
+	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
+		asked++
+		return transport.PostgreSQLCopyResponse{}, errors.New("not asked")
+	}
+	// The service-mutation lock is held: a handler that began a mutation
+	// would answer "busy", not the refusal.
+	panel.serviceMutationMu.Lock()
+	defer panel.serviceMutationMu.Unlock()
+	session := serviceStateAtomicRequest(http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	token := serviceStateAtomicRequest(http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5433}`, userID)
+	token = token.WithContext(context.WithValue(token.Context(), callerKey, &Caller{ID: userID, Role: roleAdmin, APIToken: &apiTokenUse{ID: 1, TokenID: "pgclosed", Scope: apiTokenScopeManage}}))
+	for name, request := range map[string]*http.Request{"session": session, "token": token} {
+		recorder := httptest.NewRecorder()
+		panel.handlePostgreSQLService(recorder, request)
+		var body apiErrorBody
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.Code != transport.PostgreSQLCopyClosedPanelCode || body.Error != pgCopyClosedWords {
+			t.Fatalf("%s: %d %s", name, recorder.Code, recorder.Body.String())
+		}
+	}
+	if asked != 0 {
+		t.Fatalf("the closed copy asked the Agent %d times", asked)
+	}
+	var moves int
+	database.GetDB().QueryRow(`SELECT COUNT(*) FROM postgresql_database_moves`).Scan(&moves)
+	if moves != 0 {
+		t.Fatalf("a refused copy recorded %d moves", moves)
+	}
+	rows, err := database.GetDB().Query(`SELECT action, details FROM audit_logs WHERE action LIKE 'postgresql.%' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	lines := 0
+	for rows.Next() {
+		var action, details string
+		rows.Scan(&action, &details)
+		lines++
+		if action != "postgresql.database.copy.refused:shop — closed" || !strings.Contains(details, `"database":"shop"`) ||
+			!strings.Contains(details, `"from":"port 5432"`) || !strings.Contains(details, `"to":"port 5433"`) || !strings.Contains(details, `"code":"PG_COPY_CLOSED"`) {
+			t.Fatalf("audit = %q %s", action, details)
+		}
+	}
+	if lines != 2 {
+		t.Fatalf("audit lines = %d, want one per refusal", lines)
+	}
+	// A request of the wrong shape is still refused as such.
+	recorder := pgCall(t, panel, http.MethodPost, pgServiceAPIPrefix+"moves", `{"database":"shop","source_port":5432,"target_port":5432}`, userID)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("wrong shape: %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// alpha.158: the Panel and the Agent say the same sentences, and the code
+// that made the copy is called from no production code of the Panel.
+func TestPGCopyClosedWordsMatchTheAgentAndTheOldCopyIsNotCalled(t *testing.T) {
+	agent, err := os.ReadFile(filepath.Join("..", "agent", "pg_move.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"const pgCopyClosedWords = " + strconv.Quote(pgCopyClosedWords),
+		"const pgMoveWayOn = " + strconv.Quote(pgMoveWayOn),
+	} {
+		if !strings.Contains(string(agent), line) {
+			t.Fatalf("the Agent does not say %s", line)
+		}
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if uses, own := strings.Count(string(data), "pgCopyToCluster("), strings.Count(string(data), ") pgCopyToCluster("); uses != own {
+			t.Errorf("%s calls the closed pgCopyToCluster", name)
+		}
 	}
 }
 

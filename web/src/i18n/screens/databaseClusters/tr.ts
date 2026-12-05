@@ -5,7 +5,7 @@ import type { DatabaseClustersScreenKey } from './en';
 export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string> = {
     // ---- alpha.108 PostgreSQL majors side by side ----
     'pgc.title': 'PostgreSQL kümeleri',
-    'pgc.desc': 'Her PostgreSQL ana sürümü kendi portunda kendi kümesi olarak çalışır. Daha yeni bir ana sürüme geçmek için: onu eskisinin yanına kurun, her veritabanını kanıtla taşıyın, CelikPanel’in kaydını geçirin, sonra eski ana sürümü kaldırın. Hiçbir şey yerinde dönüştürülmez.',
+    'pgc.desc': 'Her PostgreSQL ana sürümü kendi portunda kendi kümesi olarak çalışır. Daha yeni bir ana sürüme geçmek için: onu eskisinin yanına kurun, sunucunun yöneticisi her veritabanını sunucuda ona taşısın, sonra eski ana sürümü kaldırın. Hiçbir şey yerinde dönüştürülmez.',
     'pgc.checking': 'PostgreSQL kümeleri okunuyor…',
     'pgc.unknown': 'CelikPanel PostgreSQL kümelerini okuyamadı; bu yüzden hiçbiri gösterilmiyor. Hiçbir şey değiştirilmedi. Tekrar deneyin.',
     'pgc.unsupported': 'Birden çok PostgreSQL ana sürümünü yan yana çalıştırmak, her ana sürümü kendi kümesi olarak çalıştıran Debian ya da Ubuntu postgresql-common’ını gerektirir. Bu sistemde sunulmuyor ya da PostgreSQL henüz kurulu değil.',
@@ -65,7 +65,7 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'pgc.install.noCluster': '/etc/postgresql-common/createcluster.conf dosyanız create_main_cluster = false diyor: kurulum PostgreSQL {major} için küme oluşturmaz. Ardından pg_createcluster ile kendiniz oluşturun.',
     'pgc.install.fromDistribution': '{pkg} {candidate} paketi, işletim sisteminden: güvenlik güncellemeleri işletim sisteminin kendi güncellemeleriyle gelir.',
     'pgc.install.fromPgdg': '{pkg} {candidate} paketi, PGDG deposundan: güncellemeleri işletim sisteminden değil, PGDG’den gelir.',
-    'pgc.install.after': 'Kurulumdan sonra CelikPanel kümenin kendi portunda yanıt verdiğini kanıtlar ve gerçekte aldığı portu söyler. Veritabanlarınız şimdi bulundukları kümede kalır; birini taşımak ayrı bir adımdır.',
+    'pgc.install.after': 'Kurulumdan sonra CelikPanel kümenin kendi portunda yanıt verdiğini kanıtlar ve gerçekte aldığı portu söyler. Veritabanlarınız şimdi bulundukları kümede kalır.',
     'pgc.install.confirm': 'PostgreSQL {major} kur',
     'pgc.install.asShown': 'PostgreSQL {major}, kurulumdan önce gösterildiği gibi {major}/main kümesi olarak port {port} üzerinde çalışıyor.',
     'pgc.install.otherPort': 'PostgreSQL {major}, {major}/main kümesi olarak kurulumdan önce gösterilen {shown} değil, port {port} üzerinde çalışıyor: arada port {shown}’ı başka bir şey aldı. Port {port}’u kullanın.',
@@ -94,20 +94,7 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'pgc.port.rolledBack': '{cluster} kümesi port {to} üzerinde yanıt vermedi; bu yüzden önceki yapılandırma geri yazıldı ve küme yeniden port {from} üzerinde yanıt veriyor. Başka hiçbir şey değişmedi. Neden: {reason}',
     'pgc.port.rolledBackDown': '{cluster} kümesi port {to} üzerinde yanıt vermedi; önceki yapılandırma geri yazıldı, ama küme port {from} üzerinde de yanıt vermiyor. Günlüğünü okuyun ve başlatın. Neden: {reason}',
 
-    'pgc.move.offer': 'Bir veritabanını taşı…',
-    'pgc.move.title': '{cluster} kümesinden bir veritabanını taşıyın',
-    'pgc.move.database': 'Veritabanı',
-    'pgc.move.target': 'Hedef küme',
-    'pgc.move.targetOption': '{cluster} (port {port})',
-    'pgc.move.steps': 'CelikPanel veritabanını kopyalar: bir dökümü, gerektirdiği rollerin kaynaktaki tanımlarıyla hedefte oluşturulması (parolalar dahil, asla gösterilmez), geri yükleme, ardından her tablonun satırlarının iki tarafta sayılması. Kaynak veritabanı değişmez ve olduğu yerde kalır.',
-    'pgc.move.recordAfter': 'CelikPanel’in {database} kaydı, kanıtı gördükten sonra ayrı bir adım olarak siz geçirene dek kaynağı göstermeye devam eder. Sonra port {port}’a bağlanır; kaynağı kaldırana dek geri dönebilirsiniz.',
-    'pgc.move.unrecorded': 'CelikPanel’de {database} kaydı yok: kopyadan sonra uygulamanızı yeni porta kendiniz yöneltin, sonra kaynağı kaldırın.',
-    'pgc.move.writes': 'Kopyalanırken veritabanına yazanı durdurun: kopya başladıktan sonra kaynağa yazılan satırlar sayıları farklı kılar ve kopya o zaman yeniden kaldırılır. Kanıt yalnız kopyalandığı andaki satırları kapsar: kaynağa kopyadan sonra yazılırsa CelikPanel bunu görür ve siz yeniden kopyalayana dek geçişi ve kaynağın kaldırılmasını reddeder.',
-    'pgc.move.confirm': 'Kanıtla kopyala',
-    'pgc.move.busy': '{database} kopyalanıyor ve her tablo iki tarafta sayılıyor. Büyük bir veritabanı birkaç dakika sürer; bir şey yapmanız gerekmiyor. Kaynak değişmez.',
-    'pgc.move.copied': '{database}, {from} kümesinden {to} kümesine kopyalandı ve her tablonun iki tarafta aynı satırları var. CelikPanel’in kaydı hâlâ {from} kümesini gösteriyor: hazır olduğunuzda aşağıdan geçirin.',
-    'pgc.move.copiedUnrecorded': '{database}, {from} kümesinden {to} kümesine kopyalandı ve her tablonun iki tarafta aynı satırları var. Uygulamanızı yeni kümeye yöneltin, sonra kaynağı aşağıdan kaldırın.',
-    'pgc.move.roleIsAccount': '{database} veritabanının gerektirdiği, {to} kümesinde olmayan bir ya da daha çok veritabanı kullanıcısı bu sunucudaki sistem hesaplarıyla aynı adı taşıyor: {roles}. PostgreSQL bu hesapların her birinin {to} üzerinde de o veritabanı kullanıcısı olarak parolasız girmesine izin verirdi; bu yüzden hiçbir şey oluşturulmadı ya da kopyalanmadı ve kaynak değişmedi. Sunucunun yöneticisi olarak önce bu eşleşmeyi çözün; Şu anki sorunlar onu listeliyorsa satırı nasıl yapılacağını söyler. Sonra veritabanını yeniden taşıyın.',
+    'pgc.move.closed': 'CelikPanel bir PostgreSQL veritabanını başka bir kümeye kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yüklerdi. Hiçbir şey değiştirilmedi. Sunucunun yöneticisi onu sunucuda taşır: veritabanını diğer kümede kendi kullanıcısı için oluşturur ve dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp yükler.',
 
     'pgc.proof.equal': 'Kanıt: {tables} tablonun hepsinde PostgreSQL {from} ve PostgreSQL {to} üzerinde aynı sayıda satır var.',
     'pgc.proof.differs': 'Kanıtlanmadı: {tables} tablodan {mismatches} tanesinin iki taraftaki satırları aynı değil.',
@@ -143,12 +130,12 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'pgc.moves.done.switch': 'CelikPanel’in {database} kaydı artık {to} kümesini gösteriyor (port {port}). Uygulamanızın portunu {port} yapın.',
     'pgc.moves.done.switch-back': 'CelikPanel’in {database} kaydı yeniden {from} kümesini gösteriyor (port {port}).',
     'pgc.moves.done.drop-source': '{database}, {from} kümesinden kaldırıldı; {to} üzerinde yaşıyor.',
-    'pgc.moves.sourceChanged': '{database} kopyadan sonra {from} üzerinde yazıldı; bu yüzden kopyada her şey yok. Hiçbir şey değiştirilmedi. Yeniden kopyalayın (önce bu kopyayı kaldırın) ya da önce uygulamanızı kopyaya yöneltip sonra yeniden kopyalayın.',
-    'pgc.moves.sourceUnknown': '{database} veritabanına {from} üzerinde kopyadan sonra yazılıp yazılmadığı kanıtlanamadı; bu yüzden hiçbir şey değiştirilmedi. Yeniden deneyin; böyle kalırsa yeniden kopyalayın.',
+    'pgc.moves.sourceChanged': '{database} kopyadan sonra {from} üzerinde yazıldı; bu yüzden kopyada her şey yok. Hiçbir şey değiştirilmedi. Kopyayı kaldırın (CelikPanel’in kaydı kopyayı gösteriyorsa önce geri geçirin); sonra sunucunun yöneticisi veritabanını sunucuda taşır: onu {to} üzerinde kendi kullanıcısı için oluşturur ve dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp yükler.',
+    'pgc.moves.sourceUnknown': '{database} veritabanına {from} üzerinde kopyadan sonra yazılıp yazılmadığı kanıtlanamadı; bu yüzden hiçbir şey değiştirilmedi. Yeniden deneyin; böyle kalırsa kopyayı kaldırın (CelikPanel’in kaydı kopyayı gösteriyorsa önce geri geçirin); sonra sunucunun yöneticisi veritabanını sunucuda taşır: onu {to} üzerinde kendi kullanıcısı için oluşturur ve dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp yükler.',
     'pgc.moves.done.drop-copy': '{database} için {to} üzerindeki kopya kaldırıldı.',
 
     // ---- the removal dialogue and the MariaDB page ----
-    'pgc.removal.holds': 'Bir küme hâlâ veritabanı tuttuğu için reddedilir: {list}. Önce onları başka bir kümeye taşıyın (PostgreSQL → Kümeler → Taşı) ya da kaldırın. Veri her durumda yerinde kalır.',
+    'pgc.removal.holds': 'Bir küme hâlâ veritabanı tuttuğu için reddedilir: {list}. Önce sunucunun yöneticisi onları sunucuda başka bir kümeye taşır ya da kaldırır. Veri her durumda yerinde kalır.',
     'pgc.removal.unknown': 'Reddedilir: {list} kümesi çalışmıyor; bu yüzden hangi veritabanlarını tuttuğu görülemiyor. Başlatın, sonra yeniden bakın.',
     'pgc.mariadb.noSideBySide': 'MariaDB, işletim sisteminin paketleriyle iki ana sürümü yan yana çalıştıramaz; bu yüzden CelikPanel ikinci bir MariaDB ve sürümler arası taşıma sunmaz. MariaDB ana sürüm değişikliği veriyi yerinde dönüştürür ve sunulmaz.',
 
@@ -158,6 +145,7 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'dashboard.audit.action.postgresql.records.port': 'CelikPanel kayıtlarını bir PostgreSQL kümesinin portuna ayarladı ({target})',
     'dashboard.audit.action.postgresql.database.copy': 'bir PostgreSQL veritabanını kanıtla başka bir kümeye kopyaladı ({target})',
     'dashboard.audit.action.postgresql.database.copy.failed': 'bir PostgreSQL veritabanını başka bir kümeye kopyalayamadı ({target})',
+    'dashboard.audit.action.postgresql.database.copy.refused': 'bir PostgreSQL veritabanının başka bir kümeye kopyalanmasını istedi; reddedildi, CelikPanel bu kopyayı artık yapmıyor ({target})',
     'dashboard.audit.action.postgresql.database.switch': 'bir PostgreSQL veritabanının kaydını kopyasına geçirdi ({target})',
     'dashboard.audit.action.postgresql.database.switch.failed': 'bir PostgreSQL veritabanının kaydını kopyasına geçiremedi ({target})',
     'dashboard.audit.action.postgresql.database.switch_back': 'bir PostgreSQL veritabanının kaydını geri geçirdi ({target})',

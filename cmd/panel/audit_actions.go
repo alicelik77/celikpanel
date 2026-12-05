@@ -264,6 +264,7 @@ var auditActionNames = []string{
 	"postgresql.cluster.leftover.purged",
 	"postgresql.database.copy",
 	"postgresql.database.copy.failed",
+	"postgresql.database.copy.refused",
 	"postgresql.database.drop.failed",
 	"postgresql.database.drop_copy",
 	"postgresql.database.drop_source",

@@ -197,8 +197,9 @@ test('every dialogue in the product is the shared one', () => {
     'ServerCertificatesCard.tsx': 2,
     // alpha.121: adding this server's own address record after review.
     'ServerHostnameNotice.tsx': 1,
-    // alpha.108: install a major, change a port, move a database, a move's step.
-    'PostgreSQLClusters.tsx': 4,
+    // alpha.108: install a major, change a port, a move's step (alpha.158:
+    // the dialogue that started a copy to another cluster is gone).
+    'PostgreSQLClusters.tsx': 3,
     // alpha.98: the firewall's confirmation moved with the box to FirewallPanel.tsx.
     'FirewallPanel.tsx': 1,
     'ServiceList.tsx': 7,

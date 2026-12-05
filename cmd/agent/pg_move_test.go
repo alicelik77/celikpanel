@@ -108,6 +108,12 @@ func copyHost(t *testing.T, restoreRows string) (*fakePGHost, *bool) {
 				return "public\x1forders\x1f10\npublic\x1fusers\x1f3\n", nil
 			}
 			return restoreRows, nil
+		case statement == pgTableListStatement:
+			// alpha.158: the source check reads the catalogue's list of tables.
+			if port != 5432 {
+				t.Fatalf("table list read on %d", port)
+			}
+			return "public\x1forders\npublic\x1fusers\n", nil
 		case statement == pgNeededRolesStatement:
 			return "shop_user\x1f-\n", nil
 		case strings.HasPrefix(statement, "SELECT rolname FROM pg_roles"):
@@ -283,7 +289,7 @@ func TestPGSourceWrittenDuringOrAfterTheCopyIsCaught(t *testing.T) {
 		t.Fatalf("unchanged source = %s %s", code, msg)
 	}
 	sourceWrites = "100\x1f21\x1f3\x1f2026-10-01 00:00:00+00\n" // an UPDATE after the copy
-	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "SOURCE_CHANGED" || !strings.Contains(msg, "point the application at the copy first") {
+	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "SOURCE_CHANGED" || !strings.Contains(msg, "Remove the copy") {
 		t.Fatalf("written after the copy = %s %s", code, msg)
 	}
 	sourceWrites = "0\x1f0\x1f0\x1f2026-10-25 00:00:00+00\n" // statistics reset

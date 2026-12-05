@@ -1,8 +1,9 @@
 // SCREEN catalogue part "databaseClusters": PostgreSQL majors side by side
 // (v0.1.0-alpha.108): every cluster on its own port, installing another
-// major beside the others, changing a cluster's port, moving a database to
-// another cluster with proof, and the MariaDB page's one sentence that this
-// is not possible for MariaDB. Key prefix kept here: pgc.
+// major beside the others, changing a cluster's port, finishing a move made
+// earlier (the copy itself is closed since alpha.158), and the MariaDB
+// page's one sentence that this is not possible for MariaDB. Key prefix
+// kept here: pgc.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
 //
@@ -12,7 +13,7 @@
 export const enDatabaseClustersScreens = {
     // ---- alpha.108 PostgreSQL majors side by side ----
     'pgc.title': 'PostgreSQL clusters',
-    'pgc.desc': 'Each PostgreSQL major version runs as its own cluster on its own port. To move to a newer major: install it beside the old one, move each database with proof, switch CelikPanel’s record, then remove the old major. Nothing is converted in place.',
+    'pgc.desc': 'Each PostgreSQL major version runs as its own cluster on its own port. To move to a newer major: install it beside the old one, the server’s administrator moves each database to it on the server, then remove the old major. Nothing is converted in place.',
     'pgc.checking': 'Reading the PostgreSQL clusters…',
     'pgc.unknown': 'CelikPanel could not read the PostgreSQL clusters, so none are shown. Nothing was changed. Try again.',
     'pgc.unsupported': 'Several PostgreSQL major versions side by side need Debian or Ubuntu’s postgresql-common, which runs each major as its own cluster. It is not offered on this system, or PostgreSQL is not installed yet.',
@@ -72,7 +73,7 @@ export const enDatabaseClustersScreens = {
     'pgc.install.noCluster': 'Your /etc/postgresql-common/createcluster.conf says create_main_cluster = false: the install makes no cluster for PostgreSQL {major}. Create one yourself with pg_createcluster afterwards.',
     'pgc.install.fromDistribution': 'Package {pkg} {candidate}, from the operating system: its security updates come with the operating system’s own.',
     'pgc.install.fromPgdg': 'Package {pkg} {candidate}, from the PGDG repository: its updates come from PGDG, not from the operating system.',
-    'pgc.install.after': 'After the install CelikPanel proves the cluster answers on its port and says the port it really got. Your databases stay on the cluster they are on now; moving one is a separate step.',
+    'pgc.install.after': 'After the install CelikPanel proves the cluster answers on its port and says the port it really got. Your databases stay on the cluster they are on now.',
     'pgc.install.confirm': 'Install PostgreSQL {major}',
     'pgc.install.asShown': 'PostgreSQL {major} runs as cluster {major}/main on port {port}, as shown before the install.',
     'pgc.install.otherPort': 'PostgreSQL {major} runs as cluster {major}/main on port {port}, not on {shown} as shown before the install: something took port {shown} in between. Use port {port}.',
@@ -101,20 +102,9 @@ export const enDatabaseClustersScreens = {
     'pgc.port.rolledBack': 'Cluster {cluster} did not answer on port {to}, so the previous configuration was written back and it answers on port {from} again. Nothing else changed. Reason: {reason}',
     'pgc.port.rolledBackDown': 'Cluster {cluster} did not answer on port {to}; the previous configuration was written back, but the cluster does not answer on port {from} either. Read its log and start it. Reason: {reason}',
 
-    'pgc.move.offer': 'Move a database…',
-    'pgc.move.title': 'Move a database from cluster {cluster}',
-    'pgc.move.database': 'Database',
-    'pgc.move.target': 'To cluster',
-    'pgc.move.targetOption': '{cluster} (port {port})',
-    'pgc.move.steps': 'CelikPanel copies the database: a dump of it, the roles it needs created on the target from their definitions on the source (passwords included, never shown), a restore, then every table’s rows counted on both sides. The source database is not changed and stays where it is.',
-    'pgc.move.recordAfter': 'CelikPanel’s record of {database} keeps pointing at the source until you switch it, as a separate step after you have seen the proof. Then it connects to port {port}; you can switch back until you remove the source.',
-    'pgc.move.unrecorded': 'CelikPanel has no record of {database}: after the copy, point your application at the new port yourself, then remove the source.',
-    'pgc.move.writes': 'Stop what writes to the database while it is copied: rows written to the source after the copy started make the counts differ, and the copy is then removed again. The proof covers the rows at the time of the copy only: if the source is written after it, CelikPanel sees it and refuses the switch and the removal of the source until you copy again.',
-    'pgc.move.confirm': 'Copy with proof',
-    'pgc.move.busy': 'Copying {database} and counting every table on both sides. A large database takes several minutes; you do not need to do anything. The source is not changed.',
-    'pgc.move.copied': '{database} was copied from {from} to {to} and every table has the same rows on both sides. CelikPanel’s record still points at {from}: switch it below when you are ready.',
-    'pgc.move.copiedUnrecorded': '{database} was copied from {from} to {to} and every table has the same rows on both sides. Point your application at the new cluster, then remove the source below.',
-    'pgc.move.roleIsAccount': 'One or more database users that {database} needs are not on {to} and have the names of system accounts of this server: {roles}. PostgreSQL would let each such account sign in as that database user on {to} too, without a password, so nothing was created or copied and the source is unchanged. You, the server’s administrator, resolve that pair first; where Problems now lists it, its line says how. Then move the database again.',
+    // alpha.158: the copy to another cluster is closed; the Agent and the
+    // panel refuse it with the same sentence (COPY_CLOSED, PG_COPY_CLOSED).
+    'pgc.move.closed': 'CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator. Nothing was changed. The server’s administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres.',
 
     'pgc.proof.equal': 'Proof: all {tables} tables have the same number of rows on PostgreSQL {from} and PostgreSQL {to}.',
     'pgc.proof.differs': 'Not proved: {mismatches} of {tables} tables do not have the same rows on both sides.',
@@ -150,12 +140,12 @@ export const enDatabaseClustersScreens = {
     'pgc.moves.done.switch': 'CelikPanel’s record of {database} now points at {to} (port {port}). Change your application’s port to {port}.',
     'pgc.moves.done.switch-back': 'CelikPanel’s record of {database} points at {from} again (port {port}).',
     'pgc.moves.done.drop-source': '{database} was removed from {from}; it lives on {to}.',
-    'pgc.moves.sourceChanged': '{database} was written on {from} after the copy, so the copy no longer has everything. Nothing was changed. Copy it again (remove this copy first), or point your application at the copy first and then copy again.',
-    'pgc.moves.sourceUnknown': 'Whether {database} on {from} was written after the copy could not be proved, so nothing was changed. Try again; if it stays so, copy it again.',
+    'pgc.moves.sourceChanged': '{database} was written on {from} after the copy, so the copy no longer has everything. Nothing was changed. Remove the copy (switch back first if CelikPanel’s record points at it); then the server’s administrator moves the database on the server: he makes it on {to} for its own user and loads a dump of it there signed in as that user, not as postgres.',
+    'pgc.moves.sourceUnknown': 'Whether {database} on {from} was written after the copy could not be proved, so nothing was changed. Try again; if it stays so, remove the copy (switch back first if CelikPanel’s record points at it); then the server’s administrator moves the database on the server: he makes it on {to} for its own user and loads a dump of it there signed in as that user, not as postgres.',
     'pgc.moves.done.drop-copy': 'The copy of {database} on {to} was removed.',
 
     // ---- the removal dialogue and the MariaDB page ----
-    'pgc.removal.holds': 'Refused while a cluster still holds databases: {list}. Move them to another cluster (PostgreSQL → Clusters → Move) or remove them first. The data stays either way.',
+    'pgc.removal.holds': 'Refused while a cluster still holds databases: {list}. The server’s administrator moves them to another cluster on the server, or removes them, first. The data stays either way.',
     'pgc.removal.unknown': 'Refused: cluster {list} is not running, so which databases it holds cannot be seen. Start it, then look again.',
     'pgc.mariadb.noSideBySide': 'MariaDB cannot run two major versions side by side from the operating system’s packages, so CelikPanel offers no second MariaDB and no move between versions; a MariaDB major change converts data in place and is not offered.',
 
@@ -165,6 +155,7 @@ export const enDatabaseClustersScreens = {
     'dashboard.audit.action.postgresql.records.port': 'set CelikPanel’s records to a PostgreSQL cluster’s port ({target})',
     'dashboard.audit.action.postgresql.database.copy': 'copied a PostgreSQL database to another cluster, with proof ({target})',
     'dashboard.audit.action.postgresql.database.copy.failed': 'could not copy a PostgreSQL database to another cluster ({target})',
+    'dashboard.audit.action.postgresql.database.copy.refused': 'asked to copy a PostgreSQL database to another cluster; refused, CelikPanel no longer makes that copy ({target})',
     'dashboard.audit.action.postgresql.database.switch': 'switched a PostgreSQL database’s record to its copy ({target})',
     'dashboard.audit.action.postgresql.database.switch.failed': 'could not switch a PostgreSQL database’s record to its copy ({target})',
     'dashboard.audit.action.postgresql.database.switch_back': 'switched a PostgreSQL database’s record back ({target})',

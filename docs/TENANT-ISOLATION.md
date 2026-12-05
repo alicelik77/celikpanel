@@ -1615,3 +1615,58 @@ the 30-day clean-up removes them. alpha.157 does not show them: Monitoring's
 alert list leaves out a kind it does not know and does not count it as
 unseen. A mail of such a row not sent yet goes with the general words "A
 monitored problem lasts. Open Monitoring for details."
+
+## The copy of a PostgreSQL database to another cluster is closed (security, 5 December 2026, candidate alpha.158)
+
+**What is refused and why.** CelikPanel no longer copies a PostgreSQL
+database to another cluster of the same server: the copy read and loaded the
+database with the rights of PostgreSQL's administrator. The PostgreSQL page
+no longer offers the copy; where it could be started, one line says why and
+what is done instead. A request that still arrives (an older page left open,
+an API token) is refused by the panel with `PG_COPY_CLOSED` before any change
+begins and before the Agent is asked, and the Agent refuses it with
+`COPY_CLOSED` before it reads anything. Nothing is read from or written to
+any database; the audit trail records the refused request with the database
+and the two clusters' ports. The words, the same on the panel, the Agent and
+the page: "CelikPanel does not copy a PostgreSQL database to another
+cluster: the copy would read and load the database with the rights of
+PostgreSQL's administrator. Nothing was changed. The server's administrator
+moves it on the server: he makes the database on the other cluster for its
+own user and loads a dump of it there signed in as that user, not as
+postgres."
+
+That next action is the server's, not a screen's: no screen of this release
+lets an administrator or a customer choose the cluster a new database is
+made on (a new PostgreSQL database goes to the subscription's record of a
+running cluster), so the database tools' Export and Import cannot carry a
+database to the cluster of one's choice.
+
+**What a move made earlier can still do.** A move an earlier release made
+keeps its card and its actions: switch CelikPanel's record to the copy,
+switch back, remove the source after the switch, remove the copy. The checks
+before a switch and before the source is removed now compare only what
+PostgreSQL's catalogue and statistics say: the source's write counters (the
+rows inserted, updated and deleted in its tables, and when its statistics
+were last reset) and its list of ordinary tables (as many tables as the copy
+had, and every table the copy's proof listed still there). The rows are not
+counted again, so no table of the database is read with the administrator's
+rights. A source written after the copy, a table gone or added, or statistics
+reset since the copy are refused as before, and the words name the way on:
+remove the copy (switch back first if CelikPanel's record points at it), then
+the server's administrator moves the database on the server as above. The
+removal of the copy is unchanged.
+
+**What that does not prove.** The write counters are statistics, not the
+data: a change they do not count (a table emptied with `TRUNCATE`, for
+example) is not seen, where the earlier count of rows would have seen it.
+Before removing the source, the administrator makes sure nothing writes to
+it any more.
+
+The refusal of a move for a database user named like a system account
+(previous section) is no longer reached: no copy is made.
+
+**Going back to alpha.157.** The copy is offered again on the PostgreSQL
+page and through the API, and it reads and loads the database with the
+administrator's rights again; the checks before a switch and before the
+source is removed count every table's rows again as the administrator.
+Nothing is stored by this change: no schema step, no setting.

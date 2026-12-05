@@ -158,25 +158,32 @@ test('a copied move shows its proof and switches only as its own step', async ()
   } finally { await unmount(); }
 });
 
-// R4a third review S1: a move refused because a database user it needs has a
-// system account's name is said in words (reason, who acts, the next step),
-// in Turkish; any other refusal keeps the Agent's own sentence.
-test('a move refused for a database user named like a system account says why and what to do', async () => {
-  let refusal = { error: 'the database users celikpanel_admin that shop needs are not on cluster 18/main …', code: 'PG_COPY_ROLE_NAME_IS_ACCOUNT', roles: ['celikpanel_admin'], proof: { ...proof, tables_total: 0, tables: [], roles_created: [] }, cleaned: false };
-  await mount([clusters()], { words: tr, post: (url) => (url === '/api/v1/service/postgresql/moves' ? answer(refusal, 409) : answer({}, 404)) });
+// alpha.158: the copy to another cluster is closed. Its action is not
+// rendered and no dialogue can send it; one quiet line says why and who moves
+// the database, in English and Turkish; a move made earlier keeps its card
+// and its actions.
+test('the copy to another cluster is not offered; one line says why; an earlier move keeps its actions', async () => {
+  const move = { id: 7, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'copied', proof, created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:00:00' };
+  for (const words of [en, tr]) {
+    await mount([clusters({ moves: [move] })], { words });
+    try {
+      assert.equal(attr('data-pg-move-offer').length, 0, 'no action starts a copy');
+      assert.equal(attr('data-pg-move-confirm').length, 0, 'no copy dialogue');
+      const lines = attr('data-pg-copy-closed');
+      assert.equal(lines.length, 1, 'one line, not one per cluster');
+      assert.ok(text().includes(words['pgc.move.closed']));
+      assert.equal(attr('data-pg-move', 7).length, 1, 'the earlier move keeps its card');
+      assert.deepEqual(attr('data-pg-move-action').map((node) => node.props['data-pg-move-action']), ['switch', 'drop-copy']);
+      assert.equal(requests.filter((request) => request.method === 'POST').length, 0, 'nothing is sent');
+    } finally { await unmount(); }
+  }
+  assert.match(en['pgc.move.closed'], /^CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator\. Nothing was changed\. The server’s administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres\.$/);
+  assert.match(tr['pgc.move.closed'], /Hiçbir şey değiştirilmedi\./);
+  assert.match(tr['pgc.move.closed'], /postgres olarak değil, o kullanıcı olarak/);
+  // With one running cluster there is nowhere to copy to: the line is not shown.
+  await mount([clusters({ clusters: [clusters().clusters[0]] })]);
   try {
-    await act(async () => { attr('data-pg-move-offer')[0].props.onClick(); });
-    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
-    await settle();
-    const said = fill(tr['pgc.move.roleIsAccount'], { database: 'shop', to: '18/main', roles: 'celikpanel_admin' });
-    assert.ok(text().includes(said), text());
-    assert.match(said, /Sunucunun yöneticisi/);
-    assert.match(said, /Şu anki sorunlar/);
-    assert.match(fill(en['pgc.move.roleIsAccount'], { database: 'shop', to: '18/main', roles: 'celikpanel_admin' }), /without a password, so nothing was created or copied.*server’s administrator.*Then move the database again\.$/);
-    refusal = { error: 'cluster 18/main refused to create the roles shop needs; nothing was copied', code: 'PG_COPY_ROLES_FAILED', proof: { ...proof, tables_total: 0, tables: [] } };
-    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
-    await settle();
-    assert.ok(text().includes(fill(tr['pgc.failed'], { reason: refusal.error })));
+    assert.equal(attr('data-pg-copy-closed').length, 0);
   } finally { await unmount(); }
 });
 
@@ -225,13 +232,21 @@ test('the PostgreSQL page shows the card, MariaDB says plainly why it has none, 
 
 // alpha.108 review: the copy proves rows at copy time only; writes after it
 // block the switch and the removal of the source, said with the next action.
-test('a source written after the copy is said, and the move dialog says the proof is at copy time', () => {
+// alpha.158: that next action no longer copies again: remove the copy, then
+// the server's administrator moves the database on the server.
+test('a source written after the copy is said with a way on that can be done', () => {
   const card = source('components/PostgreSQLClusters.tsx');
   assert.match(card, /SOURCE_CHANGED\$\/\.test\(code\)/);
   assert.match(card, /SOURCE_UNKNOWN\$\/\.test\(code\)/);
-  for (const words of [en, tr]) {
-    assert.ok(words['pgc.moves.sourceChanged'] && words['pgc.moves.sourceUnknown']);
+  for (const key of ['pgc.moves.sourceChanged', 'pgc.moves.sourceUnknown']) {
+    assert.match(en[key], /emove the copy \(switch back first if CelikPanel’s record points at it\); then the server’s administrator moves the database on the server/);
+    assert.doesNotMatch(en[key], /copy (it )?again/i);
+    assert.match(tr[key], /opyayı kaldırın/);
+    assert.doesNotMatch(tr[key], /yeniden kopyala/i);
   }
-  assert.match(en['pgc.move.writes'], /at the time of the copy only/);
-  assert.match(tr['pgc.move.writes'], /kopyalandığı andaki/);
+  for (const words of [en, tr]) {
+    for (const [key, value] of Object.entries(words)) {
+      if (key.startsWith('pgc.')) assert.doesNotMatch(value, /copy (it )?again|yeniden kopyala|Clusters → Move|Kümeler → Taşı/i, key);
+    }
+  }
 });

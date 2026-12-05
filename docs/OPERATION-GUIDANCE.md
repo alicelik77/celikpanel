@@ -11566,3 +11566,28 @@ Code: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, shared with startup
 recovery), `service_mutation_agent.go`. Tests:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### The copy of a PostgreSQL database to another cluster is closed (candidate alpha.158, 5 December 2026)
+
+- **`PG_COPY_CLOSED`** (panel, 409) and **`COPY_CLOSED`** (Agent): a
+  verified refusal, decided before anything is read or changed. Reason:
+  CelikPanel does not copy a PostgreSQL database to another cluster: the
+  copy would read and load the database with the rights of PostgreSQL's
+  administrator. Nothing was changed. Who acts: the server's administrator,
+  on the server. Next action: he makes the database on the other cluster
+  for its own user and loads a dump of it there signed in as that user, not
+  as postgres. Nothing resumes by itself and nothing is sent again. The
+  PostgreSQL page does not offer the copy; one line there says the same.
+- **A move made earlier whose source is not proved unchanged**
+  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`, `PG_DROP_SOURCE_CHANGED`,
+  `PG_DROP_SOURCE_UNKNOWN`): nothing was switched or removed. Who acts: the
+  administrator. Next action: remove the copy (switch back first if
+  CelikPanel's record points at it); then the server's administrator moves
+  the database on the server as above. A read that could not be made says
+  "Try again" first. The checks compare the write counters and the
+  catalogue's list of tables; rows are not counted again.
+
+Code: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
+`cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
+Tests: `cmd/panel/postgresql_clusters_handlers_test.go`,
+`cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.
