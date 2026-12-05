@@ -46,6 +46,10 @@ export interface RuntimeKindView {
     accepted_gaps: string[];
     /** The Python kind: the server's own Python. */
     python?: RuntimePython;
+    /** D-049, the program kind: "compiles code while it runs" may be turned on; otherwise the layer and who opens it. */
+    jit_granted?: boolean;
+    jit_refused_by?: string;
+    jit_grantor?: string;
 }
 
 /** The server's distribution Python as the Panel reports it. */
@@ -94,6 +98,8 @@ export interface RuntimeAppStatus {
     sandbox_proof?: { ok: boolean; code: string; detail?: string };
     env_keys?: string[];
     sandbox_generation?: number;
+    /** D-049: the loaded unit's MemoryDenyWriteExecute ("yes" or "no"; absent when not loaded). */
+    memory_deny_write_execute?: string;
 }
 
 export type RuntimeAppState = 'created' | 'deploying' | 'running' | 'stopped' | 'failed' | 'removing';
@@ -114,6 +120,10 @@ export interface RuntimeApp {
     env: RuntimeEnvEntry[];
     /** The Python app's settings (absent for an uploaded program). */
     python?: RuntimePythonSettings;
+    /** D-049: the program compiles code while it runs (its record). */
+    jit?: boolean;
+    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; absent: not known. */
+    jit_applied?: 'yes' | 'no';
     status?: RuntimeAppStatus;
     status_unknown?: boolean;
     /** D-024 state codes, most blocking first. */
@@ -308,7 +318,7 @@ export const RUNTIME_RISK_CODES: Record<keyof RuntimeRisk, readonly string[]> = 
     can_do: ['any_code', 'own_folder', 'loopback_port', 'own_outbound', 'pypi_packages'],
     blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_ports', 'system_interpreters'],
     network: ['https_only', 'outbound_open'],
-    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
+    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'jit_memory', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
 };
 
 /** The refusal reasons of code RUNTIME_APP (err.RUNTIME_APP.<reason>). */
@@ -319,6 +329,8 @@ export const RUNTIME_REFUSAL_REASONS = [
     'not_created', 'busy', 'no_certificate', 'not_deployed', 'env_values', 'logs_unavailable', 'confirm_files',
     'app_created', 'unit_missing', 'systemctl', 'env_file', 'invalid_request', 'risk_changed', 'limits', 'hold_reason',
     'runtime_missing', 'python_settings', 'python_moved',
+    // D-049: "compiles code while it runs".
+    'jit_not_granted', 'jit_kind',
 ] as const;
 
 /**

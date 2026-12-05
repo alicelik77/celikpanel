@@ -45,6 +45,10 @@ type RuntimeAppSpec struct {
 	AcceptedGaps []string `json:"accepted_gaps,omitempty"`
 	// Python is the Python kind's part (Entry is then "module:callable").
 	Python *RuntimeAppPython `json:"python,omitempty"`
+	// WriteExecute (D-049, additive): the uploaded program compiles code
+	// while it runs, so its unit is rendered and proved without
+	// MemoryDenyWriteExecute. The Agent takes it for the program kind only.
+	WriteExecute bool `json:"write_execute,omitempty"`
 }
 
 // RuntimeAppPython is a Python app's unit and build settings.
@@ -227,6 +231,10 @@ type RuntimeAppStatusResponse struct {
 	EnvKeys    []string              `json:"env_keys,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	Generation int                   `json:"sandbox_generation,omitempty"`
+	// MemoryDenyWriteExecute (D-049, additive) is the loaded unit's value as
+	// systemd shows it ("yes" or "no"; "" when the unit is not loaded), so
+	// the screen can say whether the running unit follows the record yet.
+	MemoryDenyWriteExecute string `json:"memory_deny_write_execute,omitempty"`
 }
 
 // RuntimeAppEnvRequest replaces the environment file (root's, 0600) and

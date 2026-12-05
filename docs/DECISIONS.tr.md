@@ -19,6 +19,50 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
+
+*2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** Yüklenen program (Programlar, D-042'nin `runtime:program`'ı) istisnasız
+`MemoryDenyWriteExecute=yes` ile çalışır. Node.js (V8) ve çalışırken kod derleyen başka çalışma
+ortamları bu ayarla daha başlarken durur: 5 Aralık 2026'da Node.js 22.23.4 ile geçici bir
+birimde denendi. Tek çıkış yolları `--jitless` (daha yavaş) ya da bir Node.js sitesiydi.
+
+**Sahibin sözü** (5 Aralık 2026): "Node gibi ortamlar betada olmalı."
+
+**Karar.**
+
+- **Kendine ait bir izin**, `program_jit`, "Çalışırken kod derleyen yüklenmiş programlar". 082
+  numaralı göç onu izinleri tek tek sayan her hak kümesine ekler; böylece varsayılan olarak
+  açıktır. Sınırsız kümeler onu kendiliğinden alır. Yönetici onu bir planın dışında
+  bırakabilir; bayi yalnız daraltabilir.
+- **Yüklenen programların risk özeti bir satır kazanır** (`jit_memory`); bu yüzden parmak izi
+  değişir ve yönetici güncellemeden sonra yüklenen programları bir kez yeniden sunar
+  (`offer_stale`). Hiçbir varsayılan sınır değişmez.
+- **Korumanın geri kalanı olduğu gibi kalır.** Ayar açıkken birim, ayarsız birimin tek satırı
+  `MemoryDenyWriteExecute=yes` çıkarılmış ve bir açıklama ile bir işaret satırı eklenmiş
+  hâlidir. `ProcSubset=pid`, `NoExecPaths=/`/`ExecPaths=`, sistem çağrısı süzgeci, ağ kuralları
+  ve sınırlar kalır. Koruma kuşağı 3 olarak kalır: var olan hiçbir birim yeniden yazılmaz.
+- **Ayar program başınadır**, Ayarlar'dadır, yalnız program türündedir, varsayılan olarak
+  kapalıdır, Kaydet ile kaydedilir ve kişinin bastığı bir sonraki Yayına al'da uygulanır. Kanıt
+  Panel'in kaydına uyar: ayar açıkken `no`'yu ve sahibin kendi `yes`'ini kabul eder; kapalıyken
+  `no`'yu reddeder.
+- **Sonradan kapanan bir hak** çalışanı asla durdurmaz: Başlat, Durdur, Yeniden başlat, ortam
+  değişkenleri, günlük ve kaldırma açık kalır; yalnız yayımlama reddedilir (`jit_not_granted`,
+  hak vereni adıyla anar) ve yayımlama satırı asla sessizce geri koymaz. Kendiliğinden yeniden
+  yazma yok, Başlat'ta ya da zamanlayıcıyla kanıt yok.
+
+**Neden.** Sahip böyle çalışma ortamlarını ilk betada tam hızda istiyor. Kısıtlama birçok
+derinlik katmanından yalnız biridir; yalnız o satırı, yalnız sahibi isteyen programda ve yalnız
+sağlayıcının planı içeriyorsa çıkarmak sınırın geri kalanını korur ve seçimi sağlayıcıya (hak)
+ve müşteriye (ayar) bırakır. Ayrı bir izin ve değişen risk özeti, değişikliğin güncellemeyle
+sessizce gelmesi yerine yöneticinin onu bir kez görmesini sağlar.
+
+**Bundan sonrası için ne değişir.** Bir programın korumasına sonradan gelecek bir istisna aynı
+biçimi izler: adı konmuş bir hak, risk özetinde bir satır, yalnız Yayına al ile uygulanan
+program başına bir ayar, kayda uyan bir kanıt ve daralan bir hak yüzünden durdurulmayan çalışan
+her şey.
+
 ## D-048 · Bir koruma var olan her siteye kendiliğinden ulaşır; bir işlem yalnız bir hatanın yanında sunulur
 
 *2026-11-28 · Sahibin 27 Kasım 2026 tarihli emri · alpha.150 için kaynakta var ve bileşen testleriyle denendi (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §8.4 ve §9.3); laboratuvar turu açık; kurulu hiçbir panel değiştirilmedi*

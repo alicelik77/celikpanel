@@ -19,6 +19,51 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-049 · A program that compiles code while it runs can be allowed per program
+
+*2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*
+
+**Context.** An uploaded program (Programs, D-042's `runtime:program`) runs with
+`MemoryDenyWriteExecute=yes`, without exception. Node.js (V8) and other runtimes that compile
+code while they run stop at start under it: tried on 5 December 2026 with Node.js 22.23.4 in a
+transient unit. The only ways out were `--jitless` (slower) or a Node.js site.
+
+**The owner's words** (5 December 2026): "Node gibi ortamlar betada olmalı." ("Runtimes like
+Node must be in the beta.")
+
+**Decision.**
+
+- **A permission of its own**, `program_jit`, "Uploaded programs that compile code while they
+  run". Migration 082 adds it to every rights set that lists permissions one by one, so it is
+  open by default; Unlimited sets take it by themselves. The administrator can leave it out of a
+  plan; a reseller can only narrow.
+- **The risk summary of uploaded programs gains one line** (`jit_memory`), so its digest
+  changes and the administrator offers uploaded programs again once after the update
+  (`offer_stale`). No default limit changes.
+- **Everything else of the protection stays.** With the setting on, the unit is the unit
+  without it minus the one line `MemoryDenyWriteExecute=yes`, plus a comment and a marker line.
+  `ProcSubset=pid`, `NoExecPaths=/`/`ExecPaths=`, the system-call filter, the network rules and
+  the limits stay. The sandbox generation stays 3: no existing unit is rewritten.
+- **The setting is per program**, in its Settings, program kind only, off by default, saved
+  with Save and applied at the next Deploy the person presses. The proof follows the Panel's
+  record: with the setting on it accepts `no` and an owner's own `yes`; with it off it refuses
+  `no`.
+- **A right closed later** never stops what runs: Start, Stop, Restart, the environment, the
+  log and removal stay open; only Deploy is refused (`jit_not_granted`, naming the grantor), and
+  a Deploy never quietly puts the line back. No automatic re-render, no proof on Start or on a
+  timer.
+
+**Why.** The owner wants such runtimes in the first beta at full speed. The restriction is one
+line of defence in depth among many; leaving only that line out, only for the program whose
+owner asks for it, and only where the provider's plan includes it, keeps the rest of the
+boundary and leaves the choice with the provider (the right) and the customer (the setting). A
+separate permission and a changed risk summary make the administrator see the change once,
+instead of it arriving silently with an update.
+
+**What this changes for the future.** A later exception to a program's protection follows the
+same shape: a named right, a line in the risk summary, a per-program setting applied only by a
+Deploy, a proof that follows the record, and nothing running stopped by a narrowed right.
+
 ## D-048 · A protection reaches every existing site by itself; an action is offered only next to a failure
 
 *2026-11-28 · Owner's order of 27 November 2026 · in source and component-tested for alpha.150 (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.md](SITE-SANDBOX.md) §8.4 and §9.3); its lab round is open; no installed panel changed*

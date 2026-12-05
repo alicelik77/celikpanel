@@ -296,6 +296,9 @@ func runtimeAppUnitParams(rc runtimeAppContext, target transport.RuntimeAppTarge
 		Layout: rc.layout, Entry: spec.Entry, Args: spec.Args, Port: spec.Port,
 		Limits: siteruntime.Limits{MemoryMB: spec.Limits.MemoryMB, CPUPercent: spec.Limits.CPUPercent, Tasks: spec.Limits.TasksMax},
 		Level:  level, Caps: caps, DropInDir: path + ".d", Python: runtimePythonUnit(spec),
+		// D-049: only an uploaded program may compile code while it runs; the
+		// flag is ignored for any other kind (render and proof alike).
+		WriteExecute: spec.WriteExecute && rc.kind == siteruntime.KindProgram,
 		// S4 R2a: into the site's slice when it does not run now (or already
 		// runs there); a running app moves with its site. A slice the file
 		// names is kept, also when where it runs cannot be read
@@ -566,7 +569,7 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	caps := sandboxCaps(ctx)
 	assessment := sitesandbox.Assess(caps)
 	resp.Level, resp.Gaps = string(assessment.Level), gapNames(assessment)
-	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup")...)
+	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup,MemoryDenyWriteExecute")...)
 	if err != nil {
 		resp.Error = "systemd could not be read: " + strings.TrimSpace(string(out))
 		return nil
@@ -576,6 +579,11 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 		resp.Unit = state
 	}
 	resp.ActiveState, resp.SubState = props["ActiveState"], props["SubState"]
+	// D-049: the loaded unit's value (drop-ins included), only for a unit
+	// systemd has loaded; the Panel compares it with its record.
+	if props["LoadState"] == "loaded" {
+		resp.MemoryDenyWriteExecute = props["MemoryDenyWriteExecute"]
+	}
 	if props["Result"] != "" && props["Result"] != "success" {
 		resp.Result = props["Result"]
 	}

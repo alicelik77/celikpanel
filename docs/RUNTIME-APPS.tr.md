@@ -56,13 +56,15 @@ ile çalıştırılabilir yapılır (§3). `data/` ve `config/` klasörlerini Ce
 sırasında sitenin hesabıyla kendisi açar (`mkdir` kabuksuz, doğrudan çalışır). root sitenin
 klasörüne hiçbir şey yazmaz.
 
-**Çalışırken derleyen çalışma ortamları.** Yüklenen program `MemoryDenyWriteExecute=yes` ile
+**Çalışırken derleyen çalışma ortamları.** Yüklenen program, sahibi Ayarlar'ında **Bu program
+çalışırken kod derler** ayarını açmadıkça (§7a, D-049) `MemoryDenyWriteExecute=yes` ile
 çalışır (§7). Node.js (V8) bu ayarla daha başlarken durur; bu 5 Aralık 2026'da Node.js
 22.23.4 ile geçici bir birimde denendi (V8, `SetPermissions` içinde ölümcül hata verdi) ve
 aynı deneme `--jitless` ile başladı. Çalışırken kod derleyen başka çalışma ortamları da
 (Java ve benzerleri) durabilir. Programlar sekmesi bunu program oluşturulurken ve başlama
-hatasının yanında söyler: Node.js'i `--jitless` ile başlatın (daha yavaş) ya da uygulamayı,
-korumasında bu ayar olmayan bir Node.js sitesi olarak çalıştırın.
+hatasının yanında söyler: hak varsa (§10) ayarı açıp yayına alın; yoksa Node.js'i
+`--jitless` ile başlatın (daha yavaş) ya da uygulamayı, korumasında bu ayar olmayan bir
+Node.js sitesi olarak çalıştırın.
 
 **Veritabanını kurmak.** Program için "bir kez çalıştır" işlemi yoktur. Programın kendi
 kurulum komutu bir kez zamanlanmış görev olarak çalıştırılabilir (Gelişmiş → Zamanlanmış
@@ -187,7 +189,10 @@ numarasıdır ve Programlar sekmesinde görünür. İçinde şunlar vardır:
 
 - CelikPanel'in yazma başlığı (`# celikpanel-render v2 sha256=…`, D-031), CelikPanel olmadan
   da çalışan komutları anan açıklama satırları, koruma kuşağı işareti ve
-  `# celikpanel-runtime-kind: program`.
+  `# celikpanel-runtime-kind: program`. "Çalışırken kod derler" açıksa (§7a) iki satır daha
+  gelir:
+  `# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (Programs → Settings).`
+  ve `# celikpanel-program-jit: yes`.
 - `[Unit]`: `After=`/`Wants=network-online.target`, `StartLimitIntervalSec=300`,
   `StartLimitBurst=5`.
 - `[Service]`: `Type=simple`; `User=`/`Group=` sitenin hesabı; `WorkingDirectory=<app klasörü>`
@@ -237,6 +242,28 @@ Program türü bunlara üç ayar ekler:
 
 Bunlar ek derinlik katmanlarıdır; asıl sınır değildir.
 
+### 7a. Çalışırken kod derleyen program (D-049)
+
+Her yüklenen programın Ayarlar'ında **Bu program çalışırken kod derler (Node.js, Java ve
+benzerleri)** ayarı vardır. Varsayılan olarak kapalıdır. Yalnız program türünde ve yalnız §10'daki
+izin varsa görünür (ayarı zaten açık olan program kutuyu görmeye devam eder, temizleyebilsin
+diye). Her ayar gibi Kaydet ile kaydedilir ve kendiliğinden değil, bir sonraki Yayına al'da
+geçerli olur.
+
+Ayar açıkken birim, tek satırı `MemoryDenyWriteExecute=yes` olmayan aynı birimdir; §6'daki
+açıklama ve işaret satırları eklenir. Geri kalan her şey olduğu gibi kalır: hesap, gizlenen
+yollar, `NoExecPaths=/` ve `ExecPaths=`, `ProcSubset=pid`, sistem çağrısı süzgeci, ağ
+kuralları ve sınırlar. Koruma kuşağı değişmez. Program o zaman hem yazılabilen hem
+çalıştırılabilen bellek oluşturabilir; koruma bunu normalde yasaklar.
+
+Kanıt (§8) Panel'in kaydına uyar: ayar açıkken yüklenen değer olarak `no`'yu ve `yes`'i de
+kabul eder (sahibin ek ayar dosyası satırı geri koyabilir); kapalıyken `no`'yu reddeder. Kart
+ayarı gösterir ve yüklenen birim kayda henüz uymuyorsa "Bir sonraki Yayına al'da uygulanır"
+der. Durum okuması yüklenen değeri yalnız yüklenmiş birim için `systemctl show`'dan alır.
+
+Yayımlanmış bir programda kutuyu temizlemek, Kaydet'ten önce şunu gösterir: "Bu kapalıyken,
+buna ihtiyaç duyan bir program bir sonraki Yayına al'da başlamaz."
+
 ## 8. Yayımlama
 
 Yayımlama tek bir kalıcı işlemdir (D-025). Adımları bu sırayla çalışır:
@@ -263,7 +290,7 @@ birlikte gösterir (§12).
 
 | İş | Ne yapar | Ne zaman reddedilir |
 |---|---|---|
-| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları ve sağlık yolunu değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). |
+| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları, sağlık yolunu ve yüklenen programda "çalışırken kod derler"i (§7a) değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). "Çalışırken kod derler"i izni olmadan (`jit_not_granted`) ya da bir Python uygulamasında (`jit_kind`) açmak. Kapatmak bu izin yüzünden asla reddedilmez. |
 | Başlat / Yeniden başlat | `reset-failed`, `enable`, `restart`. | Henüz yayımlanmadıysa; beklemedeyse; askıdaysa; sunucu düzeyi kabul edilmediyse; başka bir işlem sürüyorsa (`busy`). |
 | Durdur | `stop` ve `disable`; program yeniden açılışta da durmuş kalır. systemd'nin tanımadığı birimde (hiç yayımlanmamış ya da birimi silinmiş) çalışan bir şey yoktur: durdurma `systemctl` çağrılmadan başarılı olur. Hiç yayımlanmamış uygulamada yanıt `reason: not_deployed` ile “durdurulacak bir şey yok; başlatmak için yayına alın” der, durumu değişmez. | Haklar yüzünden asla. Yalnız uygulamanın yayımlaması ya da kaldırılması sürerken (`busy`). |
 | Ortam değişkenleri | §5. | Yalnız bir işlem sürerken (`busy`). |
@@ -306,6 +333,16 @@ Bir alan adında program varken sitenin türü değiştirilemez ve alan adı sil
   durdurur. Çalışan çalışmaya devam eder; yayımlanmış program yine başlatılabilir.
 - Sınırlar her birime yayımlama sırasında yazılır. Yeni sınırlar bir uygulamaya bir sonraki
   yayımlamasında geçer.
+- **Çalışırken kod derleyen yüklenmiş programlar** (`program_jit`, D-049) ayrı bir izindir. 082
+  numaralı göç onu izinleri tek tek sayan her plan, abonelik ve bayi kümesine ekler; böylece
+  önceden çalışan hiçbir şey elden alınmaz. Sınırsız kümeler onu kendiliğinden alır. Bayi ya da
+  plan dışarıda bırakabilir. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
+  sürüm parmak izini değiştirir ve yönetici özeti okuyup yeniden sunar (`offer_stale`).
+- **Ayar açıldıktan sonra bu izin kapanırsa** program çalışmaya devam eder; Başlat, Durdur,
+  Yeniden başlat, günlük, ortam değişkenleri ve kaldırma açık kalır. Yalnız yayımlama
+  `jit_not_granted` ile, hak vereni adıyla anarak reddedilir. Yayımlama birimi asla sessizce
+  satır geri konmuş olarak yazmaz. Hak verenden eklemesini isteyin ya da ayarı kapatıp yayına
+  alın.
 
 ## 11. Güvenlik beklemesi, askıya alma ve dolu disk
 
@@ -357,6 +394,12 @@ gösterilmez.
 | `port_taken` | doğrulanmış hata | Uygulamanın portunu başka bir süreç tutuyor. | Yönetici | Süreci bulun (`ss -tlnp 'sport = :<port>'`) ve durdurun. | Yayımlayın. |
 | `not_listening` | doğrulanmış hata | Çalışıyor ama `127.0.0.1:<port>`'ta dinlemiyor. | Müşteri | `PORT` ve `HOST`'u okuyun ya da `{port}` kullanın. | Yayımlayın. |
 | `health_failing` | doğrulanmış hata | Sağlık yolu 500 ve üstüyle yanıt verdi ya da hiç yanıt vermedi. | Müşteri | Programı düzeltin ya da başka bir sağlık yolu seçin. | Yayımlayın. |
+| `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Program bu arada olduğu gibi çalışır. |
+
+Ayarı kapalıyken başlarken çöken bir program, hatanın yanında nedeni (koruma aynı anda hem
+yazılabilen hem çalıştırılabilen belleğe izin vermez) ve izin varsa kutuyla birlikte Ayarlar'ı
+açan "“Çalışırken kod derler”i açıp yayına al" işlemini, yoksa kimden isteneceğini gösterir.
+Ayar açıkken bu not gösterilmez.
 
 Sağlık okuması yalnız yayımlama sırasında ve kişi taze okuma istediğinde (`?health=1`)
 yapılır; ekranın durum sorgusu onu asla çalıştırmaz.
@@ -391,6 +434,11 @@ kalır.
 
 SMTP çıkış engeli panel olmadan da çalışır ([SITE-SANDBOX.tr.md §4](SITE-SANDBOX.tr.md)).
 
+"Çalışırken kod derler" ile (§7a) yazılmış birim, `MemoryDenyWriteExecute=yes` satırı olmayan
+sıradan bir birimdir; açıklaması bunu söyler. Panel olmadan da çalışır. Böyle bir programda
+kısıtlamayı geri isteyen sahip `MemoryDenyWriteExecute=yes` satırını bir ek ayar dosyasına
+koyar; kanıt bunu kabul eder.
+
 ### Yedekler
 
 Sitenin dosya ya da tam yedeği `public_html` ile birlikte `app` klasörünü de
@@ -418,7 +466,8 @@ koyar ve programı yeniden başlatır; durdurulmuş program durmuş kalır. Bund
 İşlemler denetim kaydına şu adlarla yazılır: `runtime.create`, `runtime.settings`,
 `runtime.deploy`, `runtime.start`, `runtime.stop`, `runtime.restart`, `runtime.env` (yalnız
 anahtarlar), `runtime.remove`; yönetici için `runtime.offer`, `runtime.withdraw`,
-`runtime.hold` ve `runtime.release`.
+`runtime.hold` ve `runtime.release`. `runtime.create` ve `runtime.settings` "çalışırken kod
+derler"i (`jit`) yazar; `runtime.settings` onun değiştiğini de işaretler (`jit_changed`).
 
 ## 16. Dayanıklılık (D-025)
 
@@ -440,6 +489,16 @@ dokunur.
 - **Yerel durum sunucunundur.** Panel'in satırları birimin, ortam dosyasının ve klasörün
   kaydıdır; programın yaşam döngüsünün kaynağı değildir.
 
+- **082 numaralı göç (D-049)** yalnız ekler: `runtime_apps.jit` sütunu (`INTEGER NOT NULL
+  DEFAULT 0`, 0 ya da 1) ve `all_permissions = 0` olan her hak kümesine bir kez eklenen
+  `permission:program_jit` ögesi. Var olan hiçbir satır ya da öge değişmez. Ondan önceki sürüm
+  kaydında 82 numaralı girdi olan veritabanını reddeder; geri dönmek güncelleme öncesi anlık
+  görüntüyü geri yüklemektir. Geri döndükten sonra ayarı açık olan program olduğu gibi
+  çalışmaya devam eder, ama önceki sürümde Yayına al birimi yeniden `MemoryDenyWriteExecute=yes`
+  ile yazar ve ayara ihtiyaç duyan program o zaman başlarken durur: yeni sürüm kurulduktan sonra
+  onu yeniden yayına alın. Güncelleme, geri dönme, geri yükleme ya da daralan bir hak çalışan bir
+  programı bu ayar yüzünden asla durdurmaz; ayar yalnız kişinin bastığı Yayına al ile değişir.
+
 Bileşen testleri yukarıdaki kuralları kapsar. Bunlar laboratuvar kanıtı değildir: bu
 tablolarla gerçek bir güncelleme ve otomatik geri alma henüz denenmedi.
 
@@ -450,6 +509,14 @@ tablolarla gerçek bir güncelleme ve otomatik geri alma henüz denenmedi.
   gerçek bir program olarak çalıştırabilir (yalnız deneme sanal makinesinde).
 - `ProcSubset=pid`, `MemoryDenyWriteExecute` ve `NoExecPaths`/`ExecPaths` gerçek Go ve Rust
   programlarıyla ölçülmedi. Bir `/proc` dosyasına ya da JIT'e gerek duyan program başlayamayabilir.
+  JIT'e gerek duyan program "çalışırken kod derler" ayarını alabilir (§7a); ayar açıkken gerçek
+  bir başlatma henüz kanıtlanmadı (laboratuvar).
+- `ProcSubset=pid` ile Node.js'in `os.cpus()` sonucu program içinde boştur;
+  `os.availableParallelism()` kullanın. 5 Aralık 2026'da Node.js 22.23.4 ile `ProcSubset=pid`
+  olan geçici bir birimde denendi: 16 işlemcili bir konukta `os.cpus().length` 0,
+  `os.availableParallelism()` 16 çıktı.
+- Java denenmedi. Bir Java programı geçici klasörünün app klasörü içinde olmasını isteyebilir;
+  örneğin ortam değişkenlerinde (§5) `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<app>/data/tmp`.
 - Kaynakta kapatıldı (alpha.119): `BindPaths=` artık site klasörünü adlandırmıyor. Bağlama birimi her
   başlatmada klasörü bağlantı izlemeden açar ve tanımlayıcısıyla bağlar; klasör sonradan bir
   bağlantıyla değiştirilirse çalışan program bundan etkilenmez, sonraki başlatma reddedilir

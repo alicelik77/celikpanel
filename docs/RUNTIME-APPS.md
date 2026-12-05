@@ -63,13 +63,16 @@ itself during a deploy, as the site's account (`mkdir`, run directly, with no
 shell). Root never writes inside the site's folder.
 
 **Runtimes that compile while they run.** An uploaded program runs with
-`MemoryDenyWriteExecute=yes` (§7). Node.js (V8) stops at start under it; this
-was tried on 5 Dec 2026 with Node.js 22.23.4 in a transient unit (V8 fatal
-error in `SetPermissions`), and the same run with `--jitless` started. Other
-runtimes that compile code while they run (Java and similar) may stop too.
-The Programs tab says so where a program is created and beside a start
-failure: start Node.js with `--jitless` (slower), or run the application as a
-Node.js site, whose sandbox does not have this setting.
+`MemoryDenyWriteExecute=yes` (§7) unless its owner turned on **This program
+compiles code while it runs** in its Settings (§7a, D-049). Node.js (V8) stops
+at start under the setting; this was tried on 5 Dec 2026 with Node.js 22.23.4
+in a transient unit (V8 fatal error in `SetPermissions`), and the same run
+with `--jitless` started. Other runtimes that compile code while they run
+(Java and similar) may stop too. The Programs tab says so where a program is
+created and beside a start failure: turn the switch on and deploy, where the
+right is included (§10); otherwise start Node.js with `--jitless` (slower), or
+run the application as a Node.js site, whose sandbox does not have this
+setting.
 
 **Setting a database up.** There is no "run once" action for a program. Its
 own setup command can run once as a scheduled task (Advanced → Scheduled
@@ -205,7 +208,10 @@ the app's number, shown on the Programs tab. It contains:
 
 - CelikPanel's render header (`# celikpanel-render v2 sha256=…`, D-031),
   comment lines naming the commands that work without CelikPanel, the sandbox
-  generation marker, and `# celikpanel-runtime-kind: program`.
+  generation marker, and `# celikpanel-runtime-kind: program`. With "compiles
+  code while it runs" on (§7a), two more lines follow:
+  `# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (Programs → Settings).`
+  and `# celikpanel-program-jit: yes`.
 - `[Unit]`: `After=`/`Wants=network-online.target`,
   `StartLimitIntervalSec=300`, `StartLimitBurst=5`.
 - `[Service]`: `Type=simple`; `User=`/`Group=` the site's account;
@@ -259,6 +265,32 @@ The program kind adds three settings on top:
 
 These are defence in depth, not the boundary.
 
+### 7a. A program that compiles code while it runs (D-049)
+
+Each uploaded program has the setting **This program compiles code while it
+runs (Node.js, Java and similar)** in its Settings. It is off by default. It
+is shown only for the program kind, and only when the permission of §10 is
+included (a program whose setting is already on keeps the box, so it can be
+cleared). It is saved with Save, like every setting, and takes effect at the
+next Deploy, never by itself.
+
+With the setting on, the unit is the same unit without the one line
+`MemoryDenyWriteExecute=yes`, plus the comment and marker lines of §6.
+Everything else stays: the account, the hidden paths, `NoExecPaths=/` and
+`ExecPaths=`, `ProcSubset=pid`, the system-call filter, the network rules and
+the limits. The sandbox generation does not change. The program may then
+create memory that is both writable and executable, which the protection
+otherwise forbids.
+
+The proof (§8) follows the Panel's record: with the setting on it accepts the
+loaded value `no` and also `yes` (an owner's drop-in may put the line back);
+with it off it refuses `no`. The card shows the setting and, while the loaded
+unit does not follow the record yet, "Applies at the next Deploy". The status
+read takes the loaded value from `systemctl show`, only for a loaded unit.
+
+Clearing the box on a deployed program shows, before Save: "With this off, a
+program that needs it will not start at the next Deploy."
+
 ## 8. Deploy
 
 A deploy is one durable operation (D-025). Its steps run in this order:
@@ -287,7 +319,7 @@ screen shows them with who acts and the next step (§12).
 
 | Action | What it does | Refused when |
 |---|---|---|
-| Settings (`PUT …/settings`) | Changes entry, arguments and health path. They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). |
+| Settings (`PUT …/settings`) | Changes entry, arguments, health path and, for an uploaded program, "compiles code while it runs" (§7a). They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). Turning "compiles code while it runs" on without its permission (`jit_not_granted`), or for a Python app (`jit_kind`). Turning it off is never refused for that permission. |
 | Start / Restart | `reset-failed`, `enable`, `restart`. | Not deployed yet; held; suspended; host level not accepted; another operation is running (`busy`). |
 | Stop | `stop` and `disable`, so the program stays stopped after a reboot. A unit systemd does not know (never deployed, or its unit is gone) has nothing running: the stop succeeds without `systemctl`. For an app that was never deployed the answer is `reason: not_deployed` with “nothing to stop; deploy it to start it”, and its state stays. | Never by rights. Only while a deploy or removal of the app runs (`busy`). |
 | Environment | §5. | Only while an operation runs (`busy`). |
@@ -340,6 +372,18 @@ Team members (additional users) cannot use this feature.
   deployed program can still be started.
 - Limits are written into each unit when it is deployed. New limits reach an
   app at its next deploy.
+- **Uploaded programs that compile code while they run** (`program_jit`,
+  D-049) is a permission of its own. Migration 082 adds it to every plan,
+  subscription and reseller set that lists permissions one by one, so nothing
+  that worked before is taken away; Unlimited sets take it by themselves. A
+  reseller or a plan can leave it out. The risk summary names it (the
+  `jit_memory` line), so the release that brings it changes the digest, and
+  the administrator reads the summary and offers again (`offer_stale`).
+- **When that permission is closed after the setting was turned on**, the
+  program keeps running, and Start, Stop, Restart, the log, the environment
+  and removal stay open. Only Deploy is refused, with `jit_not_granted`, naming
+  the grantor. A deploy never quietly renders the unit with the line back.
+  Ask the grantor to include it, or clear the setting and deploy.
 
 ## 11. Security hold, suspension and a full disk
 
@@ -393,6 +437,13 @@ failure.
 | `port_taken` | verified failure | Another process holds the app's port. | Administrator | Find it (`ss -tlnp 'sport = :<port>'`) and stop it. | Deploy. |
 | `not_listening` | verified failure | It runs but does not listen on `127.0.0.1:<port>`. | Customer | Read `PORT` and `HOST`, or use `{port}`. | Deploy. |
 | `health_failing` | verified failure | The health path answered 500 or more, or not at all. | Customer | Fix the program, or choose another health path. | Deploy. |
+| `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription (any more). | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. The program keeps running as it is meanwhile. |
+
+A program that failed at start, while its setting is off, shows beside the
+failure the reason (the protection forbids memory that is writable and
+executable at once) and either the action "Turn on “compiles code while it
+runs” and deploy", which opens Settings with the box, where the permission is
+included, or the grantor to ask. With the setting on, this note is not shown.
 
 The health read runs only during a deploy and when the person asks for a
 fresh read (`?health=1`), never from the screen's polling.
@@ -430,6 +481,12 @@ someone deletes it.
 The SMTP egress block keeps working without the panel
 ([SITE-SANDBOX.md §4](SITE-SANDBOX.md)).
 
+A unit rendered with "compiles code while it runs" (§7a) is an ordinary unit
+without the line `MemoryDenyWriteExecute=yes`; its comment says so. It keeps
+running without the panel. The owner who wants the restriction back for such
+a program puts `MemoryDenyWriteExecute=yes` in a drop-in; the proof accepts
+that.
+
 ### Backups
 
 A files or full backup of the site holds the `app` folder with `public_html`
@@ -460,6 +517,8 @@ Actions are written to the audit log as `runtime.create`, `runtime.settings`,
 `runtime.deploy`, `runtime.start`, `runtime.stop`, `runtime.restart`,
 `runtime.env` (keys only), `runtime.remove`, and for the administrator
 `runtime.offer`, `runtime.withdraw`, `runtime.hold` and `runtime.release`.
+`runtime.create` and `runtime.settings` record "compiles code while it runs"
+(`jit`), and `runtime.settings` marks a change of it (`jit_changed`).
 
 ## 16. Resilience (D-025)
 
@@ -485,6 +544,18 @@ services) and 4 (every mutation carries a recovery contract) of
   the unit, the environment file and the folder. They are not the source of
   the program's lifecycle.
 
+- **Migration 082 (D-049)** is additive: the column `runtime_apps.jit`
+  (`INTEGER NOT NULL DEFAULT 0`, 0 or 1) and the item `permission:program_jit`
+  inserted once into every rights set with `all_permissions = 0`. No existing
+  row or item changes. A release before it refuses a database whose ledger has
+  entry 82; going back is the pre-update snapshot restore. After going back,
+  a program whose setting was on keeps running as it is, but a Deploy on the
+  earlier release renders the unit with `MemoryDenyWriteExecute=yes` again, and
+  a program that needs the setting then stops at start: deploy it again after
+  the newer release is installed. An update, going back, a restore or a
+  narrowed right never stops a running program for this setting; it changes
+  only through a Deploy the person presses.
+
 Component tests cover the rules above. They are not lab evidence: no real
 update and automatic rollback across these tables has been run yet.
 
@@ -495,7 +566,16 @@ update and automatic rollback across these tables has been run yet.
   can run its Go probe as a real runtime app through the panel (lab VM only).
 - `ProcSubset=pid`, `MemoryDenyWriteExecute` and `NoExecPaths`/`ExecPaths`
   have not been measured with real Go and Rust programs. Some programs may
-  need a `/proc` file or a JIT, and would fail to start.
+  need a `/proc` file or a JIT, and would fail to start. A program that needs
+  a JIT can have "compiles code while it runs" (§7a); a real start with it on
+  is not proven yet (lab).
+- With `ProcSubset=pid`, Node.js's `os.cpus()` is empty inside a program; use
+  `os.availableParallelism()`. Tried on 5 Dec 2026 with Node.js 22.23.4 in a
+  transient unit with `ProcSubset=pid`: `os.cpus().length` was 0 and
+  `os.availableParallelism()` 16 on a 16-CPU guest.
+- Java was not tried. A Java program may need its temporary folder set inside
+  the app folder, for example `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<app>/data/tmp`
+  in the environment (§5).
 - Closed in source (alpha.119): `BindPaths=` no longer names the site home.
   The bind unit opens the folder without following links at every start and
   binds it by descriptor; a folder swapped for a link later changes nothing

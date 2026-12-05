@@ -124,6 +124,13 @@ type Profile struct {
 	// systemd.resource-control(5)), docs/SITE-SANDBOX.md §8.
 	SiteID  int
 	InSlice bool
+	// WriteExecute (D-049, 5 Dec 2026): the uploaded program compiles code
+	// while it runs (Node.js, Java and similar), so its unit leaves out
+	// MemoryDenyWriteExecute=yes and the proof expects no value of it. Only
+	// the program kind may carry it; every other line stays, ProcSubset=pid
+	// and NoExecPaths/ExecPaths included. The Panel's record decides it, never
+	// a marker in the unit.
+	WriteExecute bool
 }
 
 // SliceUnit is the slice the unit is placed in.
@@ -224,6 +231,9 @@ func (p Profile) Validate() error {
 	}
 	if (p.Kind == KindPHP) != PHPUnit(p.Unit) {
 		return errors.New("only a site's PHP service is of the php kind")
+	}
+	if p.WriteExecute && p.Kind != KindProgram {
+		return errors.New("only an uploaded program may compile code while it runs")
 	}
 	if p.Kind == KindPHP {
 		return p.validatePHP()

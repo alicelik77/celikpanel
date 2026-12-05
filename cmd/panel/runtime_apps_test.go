@@ -42,6 +42,11 @@ type fakeRuntimeNative struct {
 	venvs      map[int]int
 	renderVenv []int
 	buildFail  string
+	// D-049: the specs the render and the proof read were sent, and the
+	// loaded unit's MemoryDenyWriteExecute the status read reports.
+	renderSpecs []transport.RuntimeAppSpec
+	proofSpecs  []transport.RuntimeAppSpec
+	loadedMDWX  string
 }
 
 func newFakeRuntimeNative() *fakeRuntimeNative {
@@ -82,6 +87,7 @@ func (f *fakeRuntimeNative) render(_ context.Context, req transport.RuntimeAppRe
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.note("render")
+	f.renderSpecs = append(f.renderSpecs, req.Spec)
 	if req.Spec.Python != nil {
 		f.renderVenv = append(f.renderVenv, req.Spec.Python.Venv)
 		f.venvs[req.Target.AppID] = req.Spec.Python.Venv
@@ -107,7 +113,10 @@ func (f *fakeRuntimeNative) status(_ context.Context, req transport.RuntimeAppSt
 	defer f.mu.Unlock()
 	f.note("status")
 	unit := f.units[req.Target.AppID]
-	resp := transport.RuntimeAppStatusResponse{Unit: unit, UnitFile: "managed_unchanged", Level: f.level, Gaps: f.gaps}
+	resp := transport.RuntimeAppStatusResponse{Unit: unit, UnitFile: "managed_unchanged", Level: f.level, Gaps: f.gaps, MemoryDenyWriteExecute: f.loadedMDWX}
+	if req.Proof {
+		f.proofSpecs = append(f.proofSpecs, req.Spec)
+	}
 	if req.Entry {
 		resp.Entry = &transport.RuntimeAppEntryCheck{Code: f.entryCode}
 	}

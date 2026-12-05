@@ -97,6 +97,7 @@ export const trRightsScreens: Record<RightsScreenKey, string> = {
     'rights.perm.service_apps': 'Yapay zekâ ve otomasyon uygulamaları',
     'rights.perm.program_apps': 'Yüklenen programlar',
     'rights.perm.python_apps': 'Python uygulamaları',
+    'rights.perm.program_jit': 'Çalışırken kod derleyen yüklenmiş programlar',
 
     'rights.review': 'Değişikliği gözden geçir',
     'rights.back': 'Düzenlemeye dön',

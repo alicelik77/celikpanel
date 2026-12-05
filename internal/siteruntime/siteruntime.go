@@ -200,7 +200,11 @@ func RiskOf(k Kind) Risk {
 		CanDo:   []string{"any_code", "own_folder", "loopback_port", "own_outbound"},
 		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_ports", "system_interpreters"},
 		Network: []string{"https_only", "outbound_open"},
-		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code"},
+		// jit_memory (D-049, 5 Dec 2026): a program whose owner turned on
+		// "compiles code while it runs" runs without MemoryDenyWriteExecute.
+		// The line changes the digest, so the administrator offers uploaded
+		// programs again once after the update; what runs keeps running.
+		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code", "jit_memory"},
 	}
 }
 

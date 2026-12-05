@@ -37,7 +37,20 @@ type UnitParams struct {
 	// sitesandbox.Profile).
 	SiteID  int
 	InSlice bool
+	// WriteExecute (D-049): the uploaded program compiles code while it
+	// runs; the unit leaves out MemoryDenyWriteExecute=yes and says why in a
+	// comment. The program kind only (sitesandbox.Profile.Validate).
+	WriteExecute bool
 }
+
+// WriteExecuteComment and WriteExecuteMarker are the lines a program unit
+// whose record allows code compiled while it runs carries (D-049), for the
+// owner and the documents. Nothing reads them back: the proof follows the
+// Panel's record.
+const (
+	WriteExecuteComment = "# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (Programs → Settings)."
+	WriteExecuteMarker  = "# celikpanel-program-jit: yes"
+)
 
 var domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$`)
 
@@ -46,7 +59,7 @@ func (p UnitParams) Profile() sitesandbox.Profile {
 	return sitesandbox.Profile{
 		Kind: SandboxKind(p.Kind), Unit: UnitName(p.AppID), User: p.User, Group: p.Group, AppDir: p.Layout.Root, Port: p.Port,
 		Limits: sitesandbox.Limits{MemoryMB: p.Limits.MemoryMB, CPUPercent: p.Limits.CPUPercent, Tasks: p.Limits.Tasks, NOFILE: 8192},
-		Level:  p.Level, SiteID: p.SiteID, InSlice: p.InSlice,
+		Level:  p.Level, SiteID: p.SiteID, InSlice: p.InSlice, WriteExecute: p.WriteExecute,
 	}
 }
 
@@ -147,6 +160,9 @@ func RenderUnit(p UnitParams) (string, error) {
 	fmt.Fprintf(&b, "# Kendi ayarlarınız %s/*.conf içine; CelikPanel onlara dokunmaz. Bu dosyadaki bir değişiklik korunur.\n", p.DropInDir)
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
 	fmt.Fprintf(&b, "%s%s\n", RuntimeMarker, p.Kind)
+	if p.WriteExecute {
+		b.WriteString(WriteExecuteComment + "\n" + WriteExecuteMarker + "\n")
+	}
 	b.WriteString("[Unit]\n")
 	fmt.Fprintf(&b, "Description=CelikPanel %s of %s\n", strings.ToLower(what), p.Domain)
 	b.WriteString("After=network-online.target\nWants=network-online.target\n")

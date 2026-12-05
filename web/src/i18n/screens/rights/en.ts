@@ -105,6 +105,7 @@ export const enRightsScreens = {
     'rights.perm.service_apps': 'AI and automation apps',
     'rights.perm.program_apps': 'Uploaded programs',
     'rights.perm.python_apps': 'Python apps',
+    'rights.perm.program_jit': 'Uploaded programs that compile code while they run',
 
     'rights.review': 'Review the change',
     'rights.back': 'Back to editing',

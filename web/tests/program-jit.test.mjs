@@ -1,0 +1,247 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import React from 'react';
+import Renderer, { act } from 'react-test-renderer';
+import { dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import { enRuntimeAppsScreens as en } from '../src/i18n/screens/runtimeApps/en.ts';
+import { trRuntimeAppsScreens as tr } from '../src/i18n/screens/runtimeApps/tr.ts';
+import { enRightsScreens as enRights } from '../src/i18n/screens/rights/en.ts';
+import { trRightsScreens as trRights } from '../src/i18n/screens/rights/tr.ts';
+import { enTransfersScreens as enTransfers } from '../src/i18n/screens/transfers/en.ts';
+import { trTransfersScreens as trTransfers } from '../src/i18n/screens/transfers/tr.ts';
+
+// An uploaded program that compiles code while it runs (D-049, the owner's
+// decision of 5 Dec 2026: "Node gibi ortamlar betada olmalı"). One box per
+// program in its Settings, program kind only and only where the right is
+// granted (or already on, so it can be cleared); the card says its state and,
+// while the running unit differs, that it applies at the next Deploy; the
+// start-failure note offers the one action or names who opens the right, and
+// is absent with the setting on.
+//
+// Çalışırken kod derleyen yüklenmiş program: program başına tek kutu, kartta
+// durumu, başlama hatasının yanında tek eylem.
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+const NEW_KEYS = [
+  'runtime.jit.label', 'runtime.jit.hint', 'runtime.jit.clearing', 'runtime.jit.notGranted', 'runtime.jit.summary',
+  'runtime.jit.on', 'runtime.jit.off', 'runtime.jit.pending', 'runtime.jit.cause', 'runtime.jit.turnOn', 'runtime.jit.askGrantor',
+  'runtime.risk.jit_memory', 'err.RUNTIME_APP.jit_not_granted', 'err.RUNTIME_APP.jit_kind',
+];
+
+test('every new sentence exists in English and Turkish, plain, without the directive’s name', () => {
+  for (const key of NEW_KEYS) {
+    assert.ok(en[key], `en ${key}`);
+    assert.ok(tr[key], `tr ${key}`);
+    for (const words of [en[key], tr[key]]) assert.doesNotMatch(words, /MemoryDenyWriteExecute|W\^X|mprotect/, key);
+  }
+  for (const words of [en['runtime.upload.jit'], tr['runtime.upload.jit']]) assert.doesNotMatch(words, /MemoryDenyWriteExecute/);
+  // What the setting gives up, for the customer (the planner's words).
+  assert.match(en['runtime.jit.hint'], /The program may then create memory that is both writable and executable, which the protection otherwise forbids\. Everything else of the protection stays\./);
+  assert.match(en['runtime.jit.hint'], /applies when you press Deploy/);
+  assert.match(tr['runtime.jit.hint'], /Korumanın geri kalanı olduğu gibi kalır\./);
+  assert.match(tr['runtime.jit.hint'], /Yayına al’a bastığınızda uygulanır/);
+  assert.match(en['runtime.jit.label'], /^This program compiles code while it runs \(Node\.js, Java and similar\)$/);
+  assert.match(tr['runtime.jit.label'], /^Bu program çalışırken kod derler \(Node\.js, Java ve benzerleri\)$/);
+  // The grantor is named where the right is closed, and what runs keeps running.
+  for (const key of ['runtime.jit.notGranted', 'runtime.jit.askGrantor', 'err.RUNTIME_APP.jit_not_granted']) {
+    assert.match(en[key], /\{grantor\}/, key);
+    assert.match(tr[key], /\{grantor\}/, key);
+  }
+  assert.match(en['err.RUNTIME_APP.jit_not_granted'], /What runs keeps running/);
+  assert.match(tr['err.RUNTIME_APP.jit_not_granted'], /Çalışan çalışmaya devam eder/);
+});
+
+test('the refusal reasons, the risk code and the rights list name the new permission', () => {
+  const lib = read('../src/lib/runtimeApps.ts');
+  assert.match(lib, /'jit_not_granted', 'jit_kind',/);
+  assert.match(lib, /remains: \[[^\]]*'jit_memory'/);
+  const rights = read('../src/lib/rights.ts');
+  assert.match(rights, /'database_remote',\s*(?:\/\/[^\n]*\n\s*)*'program_jit',\s*\] as const;/);
+  assert.match(rights, /program_jit: 'apps'/);
+  assert.equal(enRights['rights.perm.program_jit'], 'Uploaded programs that compile code while they run');
+  assert.equal(trRights['rights.perm.program_jit'], 'Çalışırken kod derleyen yüklenmiş programlar');
+  assert.equal(enTransfers['transfer.permission.program_jit'], enRights['rights.perm.program_jit']);
+  assert.equal(trTransfers['transfer.permission.program_jit'], trRights['rights.perm.program_jit']);
+  // The server's own: the same id and name, the risk code, and migration 082 opening it for explicit sets.
+  const panel = read('../../cmd/panel/runtime_apps_jit.go');
+  assert.match(panel, /const rightProgramJIT = "program_jit"/);
+  assert.match(panel, /rightPermissionNames\[rightProgramJIT\] = "Uploaded programs that compile code while they run"/);
+  assert.match(read('../../internal/siteruntime/siteruntime.go'), /"customer_code", "jit_memory"\}/);
+  const migration = read('../../internal/db/migrations/082_runtime_app_jit.sql');
+  assert.match(migration, /SELECT id, 'permission:program_jit' FROM rights_sets WHERE all_permissions = 0;/);
+  // The Programs tab's refusal names its grantor in the reader's language.
+  assert.match(read('../src/lib/apiError.ts'), /e\.code === 'RUNTIME_APP' && e\.reason === 'jit_not_granted'/);
+});
+
+// ---- mounted ----------------------------------------------------------------
+
+const icons = new Set();
+for (const match of read('../src/components/DomainRuntimeApps.tsx').matchAll(/import\s*\{([^}]+)\}\s*from 'lucide-react'/g)) {
+  for (const item of match[1].split(',')) if (item.trim()) icons.add(item.trim());
+}
+for (const name of ['AlertTriangle', 'Check', 'Info', 'X', 'Save', 'RotateCcw', 'Copy']) icons.add(name);
+const stub = dataModule(`
+  import React from '${reactURL}';
+  ${[...icons].map((name) => `export const ${name} = () => null;`).join('\n')}
+  const i18n = { t: (key, vars) => (vars ? key + JSON.stringify(vars) : key), locale: 'en' };
+  export const useI18n = () => i18n;
+  export const useNavigate = () => () => true;
+  export const AdminInstallLink = (props) => props.fallback ?? null;
+  export const showToast = () => {};
+  export const RuntimeAppRisk = () => null;
+  export const formatDateTime = (value) => String(value);
+  let n = 0;
+  export const newOperationID = () => 'op-test-' + String(++n).padStart(4, '0');
+`);
+const shared = sharedLayer(stub);
+const { DomainRuntimeApps } = await import(shared.compile('components/DomainRuntimeApps.tsx', { '/lib/runtimeApps': shared.compile('lib/runtimeApps.ts') }));
+
+const risk = { can_do: ['any_code'], blocked: ['mail_ports'], network: ['https_only'], remains: ['jit_memory'] };
+const limits = { memory_mb: 512, cpu_percent: 100, tasks_max: 256 };
+const programKind = (extra = {}) => ({
+  kind: 'program', implemented: true, offering_id: 'runtime:program', offered: true, permission_granted: true, held: false, risk, limits,
+  accepted_level: 'full', accepted_gaps: [], jit_granted: true, ...extra,
+});
+const view = (extra = {}) => ({
+  domain: 'example.com', suspended: false, has_site: true, project_type: 'runtime_app', certificate: true, disk_full: false,
+  sandbox: { known: true, level: 'full', gaps: [] }, kinds: [programKind()], app: null, operation: null, port_range: [30000, 34999], ...extra,
+});
+const program = (extra = {}) => ({
+  id: 7, kind: 'program', entry: 'server', args: [], health_path: '/', port: 30001, state: 'running', deployed: true,
+  url: 'https://example.com/', folder: '/var/www/celikpanel/subscriptions/3/sites/41/app', upload_dir: 'app/bin', unit: 'celikrt-7.service',
+  env: [], status: null, states: [], created_at: '2026-12-05 10:00:00', jit: false, ...extra,
+});
+
+let tree;
+const originalFetch = globalThis.fetch;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 15));
+const byData = (name) => tree.root.findAll((node) => typeof node.type === 'string' && node.props[name] !== undefined);
+const text = () => {
+  const walk = (node) => (typeof node === 'string' ? node : !node ? '' : Array.isArray(node) ? node.map(walk).join(' ') : walk(node.children));
+  return walk(tree.toJSON());
+};
+const sent = [];
+async function mount(answer) {
+  sent.length = 0;
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  globalThis.fetch = async (input, init) => {
+    if (init?.method && init.method !== 'GET') sent.push({ url: String(input), method: init.method, body: JSON.parse(init.body ?? 'null') });
+    return new Response(JSON.stringify(answer(String(input))), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' })); });
+  await act(async () => { await settle(); });
+}
+async function unmount() {
+  if (tree) await act(async () => tree.unmount());
+  tree = undefined;
+  globalThis.fetch = originalFetch;
+  delete globalThis.document;
+}
+const press = async (node) => act(async () => { node.props.onClick(); await settle(); });
+const textOf = (node) => (typeof node === 'string' ? node : (node.children ?? []).map(textOf).join(''));
+const buttonNamed = (key) => tree.root.findAll((node) => node.type === 'button' && textOf(node).includes(key))[0];
+const pressSave = async () => {
+  const save = tree.root.findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined)[0];
+  assert.ok(save && !save.props.disabled, 'Save is not offered');
+  await act(async () => { save.props.onClick({ preventDefault() {} }); await settle(); });
+};
+
+test('mounted: the box is offered only for an uploaded program and only with the right, off by default', async () => {
+  assert.match(read('../src/components/DomainRuntimeApps.tsx'), /kind: 'program', entry: form\.entry\.trim\(\), args: argsFromText\(form\.argsText\), health_path: form\.health\.trim\(\) \|\| '\/', \.\.\.\(jitShown \? \{ jit: form\.jit \} : \{\}\) \}/,
+    'the program\'s create and settings requests do not carry the box where it is shown');
+  await mount(() => view());
+  try {
+    assert.equal(byData('data-runtime-jit-setting').length, 1, 'the box is missing where the right is granted');
+    const box = tree.root.findAll((node) => node.type === 'input' && node.props.type === 'checkbox')[0];
+    assert.equal(box.props.checked, false, 'the box is on by default');
+    assert.ok(text().includes('runtime.jit.label') && text().includes('runtime.jit.hint'));
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })] }));
+  try {
+    assert.equal(byData('data-runtime-jit-setting').length, 0, 'the box was offered without the right');
+  } finally { await unmount(); }
+  const python = programKind({ kind: 'python', offering_id: 'component:python:3.13', python: { ready: true, minor: '3.13', max_workers: 4, source_builds: false } });
+  await mount(() => view({ kinds: [python] }));
+  try {
+    assert.equal(byData('data-runtime-jit-setting').length, 0, 'a Python app was offered the box');
+  } finally { await unmount(); }
+});
+
+test('mounted: the card says the state and "Applies at the next Deploy" while the running unit differs', async () => {
+  await mount(() => view({ app: program({ jit: true, jit_applied: 'no' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-summary')[0].props['data-runtime-jit-summary'], 'on');
+    assert.equal(byData('data-runtime-jit-pending').length, 1);
+    assert.ok(text().includes('runtime.jit.pending'));
+  } finally { await unmount(); }
+  await mount(() => view({ app: program({ jit: true, jit_applied: 'yes' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-pending').length, 0, 'applied, yet said to wait for a deploy');
+  } finally { await unmount(); }
+  await mount(() => view({ app: program({ jit: false }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-summary')[0].props['data-runtime-jit-summary'], 'off');
+  } finally { await unmount(); }
+});
+
+test('mounted: clearing the box on a deployed program warns before Save; a closed right keeps the box to clear it', async () => {
+  await mount(() => view({ app: program({ jit: true }) }));
+  try {
+    await press(buttonNamed('runtime.settings.edit'));
+    assert.equal(byData('data-runtime-jit-setting').length, 1, 'Settings has no box');
+    assert.equal(byData('data-runtime-jit-clearing').length, 0, 'warned before anything changed');
+    const box = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    await act(async () => { box.props.onChange({ target: { checked: false } }); await settle(); });
+    assert.equal(byData('data-runtime-jit-clearing').length, 1, 'clearing the box was not warned about');
+    assert.equal(sent.length, 0, 'clearing the box sent something before Save');
+    await pressSave();
+    assert.equal(sent.length, 1, 'Save sent nothing');
+    assert.equal(sent[0].body.jit, false, 'Save did not carry the cleared box');
+  } finally { await unmount(); }
+  // A program kind without the right and a program whose box is off: the box
+  // is not shown, and Save leaves the record as it is (no "jit" sent).
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'plan', jit_grantor: 'the administrator' })], app: program({ jit: false }) }));
+  try {
+    await press(buttonNamed('runtime.settings.edit'));
+    const health = tree.root.findAll((node) => node.type === 'input' && node.props.id === 'runtime-edit-health')[0];
+    await act(async () => { health.props.onChange({ target: { value: '/ready' } }); await settle(); });
+    await pressSave();
+    assert.equal(sent.length, 1, 'Save sent nothing');
+    assert.equal('jit' in sent[0].body, false, 'a hidden box was sent');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })], app: program({ jit: true }) }));
+  try {
+    await press(buttonNamed('runtime.settings.edit'));
+    assert.equal(byData('data-runtime-jit-setting').length, 1, 'the box to clear is gone with the right');
+    assert.equal(byData('data-runtime-jit-not-granted').length, 1, 'the grantor is not named');
+    const box = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    assert.equal(box.props.disabled, false, 'the box cannot be cleared');
+  } finally { await unmount(); }
+});
+
+test('mounted: a start failure offers the one action with the right, names the grantor without it, and says nothing with the setting on', async () => {
+  const failed = { id: 'op1', kind: 'deploy', state: 'failed', step: 'proof', class: 'verified_failure', reason: 'start_failed', message: 'the program stopped while starting' };
+  await mount(() => view({ app: program({ state: 'failed' }), operation: failed }));
+  try {
+    assert.equal(byData('data-runtime-jit-failure').length, 1);
+    const action = byData('data-runtime-jit-turn-on');
+    assert.equal(action.length, 1, 'no action beside the failure');
+    assert.equal(byData('data-runtime-jit-grantor').length, 0);
+    assert.equal(byData('data-runtime-jit-setting').length, 0, 'Settings open before the press');
+    await press(action[0]);
+    assert.equal(byData('data-runtime-jit-setting').length, 1, 'the action did not open Settings with the box');
+    assert.equal(sent.length, 0, 'the action changed something by itself');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' })], app: program({ state: 'failed', states: ['restart_loop'] }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-turn-on').length, 0, 'the action was offered without the right');
+    assert.equal(byData('data-runtime-jit-grantor').length, 1);
+    assert.ok(text().includes('rights.grantor.provider'), text());
+  } finally { await unmount(); }
+  await mount(() => view({ app: program({ state: 'failed', jit: true, states: ['restart_loop'] }), operation: failed }));
+  try {
+    assert.equal(byData('data-runtime-jit-failure').length, 0, 'the note was shown with the setting on');
+  } finally { await unmount(); }
+});

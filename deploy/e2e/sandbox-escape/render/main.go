@@ -8,6 +8,7 @@
 //	render -what caps
 //	render -what egress|guard-script|guard-service|guard-timer|bind-template
 //	render -what unit -unit celikrt-990001.service -kind program -user u -appdir D -port 30990 -exec "D/bin/probe"
+//	render -what unit ... -kind program -jit   (D-049: "compiles code while it runs")
 //	render -what node-unit -site 990004 -user u -appdir D/public_html -port 34993 -version 22.11.0 -command "..."
 //	render -what node-install -site 990004 -user u -appdir D/public_html -version 22.11.0 [-build]
 //
@@ -44,6 +45,7 @@ func main() {
 	version := flag.String("version", "", "node-unit, node-install: the Node.js version under /opt/celikpanel/runtimes/node")
 	command := flag.String("command", "", "node-unit: the start command (a shell command line)")
 	build := flag.Bool("build", false, "node-install: run npm run build --if-present afterwards")
+	jit := flag.Bool("jit", false, "unit, program kind only: the program compiles code while it runs (D-049), so MemoryDenyWriteExecute is left out")
 	flag.Parse()
 
 	caps := sitesandbox.Probe(context.Background(), sitesandbox.HostRunner{})
@@ -64,8 +66,9 @@ func main() {
 	case "unit":
 		text, err := renderUnit(caps, *unit, sitesandbox.Profile{
 			Kind: sitesandbox.Kind(*kind), Unit: *unit, User: *user, Group: *user, AppDir: *appDir, Port: *port,
-			Limits: sitesandbox.Limits{MemoryMB: *memory, CPUPercent: *cpu, Tasks: *tasks},
-			Level:  sitesandbox.Assess(caps).Level,
+			Limits:       sitesandbox.Limits{MemoryMB: *memory, CPUPercent: *cpu, Tasks: *tasks},
+			Level:        sitesandbox.Assess(caps).Level,
+			WriteExecute: *jit,
 		}, *exec, *env)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "render:", err)
@@ -102,6 +105,7 @@ func renderUnit(caps sitesandbox.Caps, unit string, p sitesandbox.Profile, exec,
 	if !sitesandbox.ValidUnitName(unit) {
 		return "", fmt.Errorf("%q is not a sandboxed unit name", unit)
 	}
+	// Directives validates the profile: -jit for another kind is refused.
 	directives, err := sitesandbox.Directives(p, caps)
 	if err != nil {
 		return "", err
@@ -123,6 +127,9 @@ func renderUnit(caps sitesandbox.Caps, unit string, p sitesandbox.Profile, exec,
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
+	if p.WriteExecute {
+		b.WriteString("# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (D-049).\n")
+	}
 	b.WriteString("# Site sandbox escape-test unit (deploy/e2e/sandbox-escape). Remove after the run.\n[Unit]\nDescription=CelikPanel sandbox escape test " + unit + "\n")
 	for _, line := range append(sitesandbox.UnitDirectives(), unitLines...) {
 		b.WriteString(line + "\n")

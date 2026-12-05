@@ -73,6 +73,7 @@ export const enTransfersScreens = {
     'transfer.permission.service_apps': 'AI and automation apps',
     'transfer.permission.program_apps': 'Uploaded programs',
     'transfer.permission.python_apps': 'Python apps',
+    'transfer.permission.program_jit': 'Uploaded programs that compile code while they run',
     'transfer.item.acme': 'Certificates from {provider}',
 
     'transfer.requests.title': 'Transfer requests',

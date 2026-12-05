@@ -166,21 +166,28 @@ type runtimeApp struct {
 	PreviousProjectType string
 	PreviousAppPort     sql.NullInt64
 	CreatedAt           string
+	// JIT (migration 082, D-049): the program compiles code while it runs;
+	// its next deploy renders and proves the unit without
+	// MemoryDenyWriteExecute. The program kind only.
+	JIT bool
 }
 
 const runtimeAppColumns = `a.id, a.subscription_id, a.domain_id, a.site_id, d.name, a.kind, a.offering_id, a.entry, a.args,
-	a.env_public, a.env_secret_keys, a.health_path, a.port, a.state, a.deployed, a.previous_project_type, a.previous_app_port, a.created_at`
+	a.env_public, a.env_secret_keys, a.health_path, a.port, a.state, a.deployed, a.previous_project_type, a.previous_app_port, a.created_at,
+	a.jit`
 
 func scanRuntimeApp(row interface{ Scan(...any) error }) (runtimeApp, error) {
 	var a runtimeApp
 	var kind, args, envPublic, secretKeys string
-	var deployed int
+	var deployed, jit int
 	err := row.Scan(&a.ID, &a.SubscriptionID, &a.DomainID, &a.SiteID, &a.Domain, &kind, &a.OfferingID, &a.Entry, &args,
-		&envPublic, &secretKeys, &a.HealthPath, &a.Port, &a.State, &deployed, &a.PreviousProjectType, &a.PreviousAppPort, &a.CreatedAt)
+		&envPublic, &secretKeys, &a.HealthPath, &a.Port, &a.State, &deployed, &a.PreviousProjectType, &a.PreviousAppPort, &a.CreatedAt,
+		&jit)
 	if err != nil {
 		return a, err
 	}
 	a.Kind, a.Deployed = siteruntime.Kind(kind), deployed == 1
+	a.JIT = jit == 1 && a.Kind == siteruntime.KindProgram
 	a.Args, a.EnvPublic, a.EnvSecretKeys = []string{}, map[string]string{}, []string{}
 	_ = json.Unmarshal([]byte(args), &a.Args)
 	_ = json.Unmarshal([]byte(envPublic), &a.EnvPublic)
@@ -217,6 +224,9 @@ func (a runtimeApp) spec(o runtimeOffering, ok bool) transport.RuntimeAppSpec {
 	}
 	spec := transport.RuntimeAppSpec{Entry: a.Entry, Args: a.Args, Port: a.Port, Level: level, AcceptedGaps: gaps,
 		Limits: transport.RuntimeAppLimits{MemoryMB: limits.MemoryMB, CPUPercent: limits.CPUPercent, TasksMax: limits.Tasks}}
+	// D-049: the same spec goes to the render and to the proof, so both
+	// follow the record.
+	spec.WriteExecute = a.JIT && a.Kind == siteruntime.KindProgram
 	if a.Kind == siteruntime.KindPython {
 		// The record keeps the callable in entry and the server and
 		// workers as two argument tokens (siteruntime.PythonSettings).
