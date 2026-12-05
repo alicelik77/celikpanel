@@ -215,6 +215,12 @@ test('mounted: a start failure of an uploaded program names the runtimes that co
     assert.equal(byData('data-runtime-jit-failure').length, 1, 'the restart loop does not name them');
     assert.ok(text().includes('runtime.state.restart_loop'));
   } finally { await unmount(); }
+  // A failed operation whose reason is also the current state says it once.
+  const loop = { id: 'op2', kind: 'deploy', state: 'failed', step: 'proof', class: 'verified_failure', reason: 'restart_loop', message: 'again and again' };
+  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), () => view({ app: program({ deployed: true, states: ['restart_loop'] }), operation: loop }));
+  try {
+    assert.equal(byData('data-runtime-jit-failure').length, 1, 'the same sentence was said twice');
+  } finally { await unmount(); }
   // Another failure does not.
   await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), () => view({ app: program({ deployed: true, states: ['oom'] }) }));
   try {

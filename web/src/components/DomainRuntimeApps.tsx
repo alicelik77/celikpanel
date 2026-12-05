@@ -332,7 +332,8 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
                 ? <AdminInstallLink to={blocker.admin.to} label={t(blocker.admin.label)} admin={blocker.admin.text} fallback={blocker.text} />
                 : <>{blocker.text}{blocker.install && <>{' '}<AdminInstallLink component={blocker.install} /></>}</>}</Notice>}
             {!app && !blocker && !view.certificate && <Notice tone="info">{t('runtime.block.noCertificate', { domain: view.domain })}</Notice>}
-            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python} />}
+            {/* The JIT sentence once: beside the state when the failure is also one. */}
+            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python && !states.includes(view.operation.reason ?? '')} />}
             {!app && kinds.length > 1 && (
                 <fieldset className="space-y-1 text-sm" data-runtime-kind-choice="">
                     <legend className="mb-1 font-medium text-fg">{t('runtime.kind.choose')}</legend>
