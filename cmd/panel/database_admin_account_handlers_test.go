@@ -36,6 +36,9 @@ type databaseAdminAccountAgent struct {
 	refuse      string
 	transport   error
 	removed     []string
+	// nameTaken answers as the Agent does while a system account has the
+	// account's name (second review B1).
+	nameTaken bool
 }
 
 func (a *databaseAdminAccountAgent) GetServices(_ *transport.Empty, reply *[]core.Service) error {
@@ -52,6 +55,10 @@ func (a *databaseAdminAccountAgent) ProvisionDatabaseAdminAccount(
 		return a.transport
 	}
 	resp.Username = transport.DatabaseAdminAccountName
+	if a.nameTaken {
+		resp.NameIsSystemAccount, resp.Error = true, "a system account of this server is named celikpanel_admin; nothing was created or changed"
+		return nil
+	}
 	if a.refuse != "" {
 		resp.Error = a.refuse
 		return nil

@@ -234,6 +234,15 @@ type PostgreSQLSetPortResponse struct {
 	Error      string `json:"error,omitempty"`
 }
 
+// The copy to another cluster is closed since alpha.158: the Agent answers
+// every well-formed PostgreSQLCopyRequest with PostgreSQLCopyClosedCode, and
+// the Panel refuses the request with PostgreSQLCopyClosedPanelCode before it
+// asks the Agent.
+const (
+	PostgreSQLCopyClosedCode      = "COPY_CLOSED"
+	PostgreSQLCopyClosedPanelCode = "PG_COPY_CLOSED"
+)
+
 // PostgreSQLCopyRequest copies one database from the cluster on SourcePort
 // to the cluster on TargetPort. The source is never changed.
 type PostgreSQLCopyRequest struct {
@@ -318,6 +327,11 @@ type PostgreSQLCopyResponse struct {
 	Cleaned   bool                `json:"cleaned,omitempty"`
 	ErrorCode string              `json:"error_code,omitempty"`
 	Error     string              `json:"error,omitempty"`
+	// RolesNamedLikeAccounts (R4a third review S1): with ErrorCode
+	// ROLE_NAME_IS_ACCOUNT, the roles the database needs that the target
+	// lacks and whose names are system accounts of the server; nothing was
+	// created or copied.
+	RolesNamedLikeAccounts []string `json:"roles_named_like_accounts,omitempty"`
 }
 
 // PostgreSQLDropRequest drops one database on the cluster on Port, only

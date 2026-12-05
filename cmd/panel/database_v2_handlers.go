@@ -14,6 +14,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // newDatabaseDriver is a narrow construction seam used by handler tests to
@@ -242,10 +243,18 @@ func (p *Panel) handleListDatabaseServers(w http.ResponseWriter, r *http.Request
 		// soylenir.
 		AdminUsername string `json:"admin_username,omitempty"`
 		IsLocal       bool   `json:"is_local,omitempty"`
+		// Second review B1: a PostgreSQL of this machine without
+		// CelikPanel's account, while a system account has that account's
+		// name (CelikPanel will not open it), and the site that account
+		// belongs to when there is one. Administrator only.
+		AdminAccountNameTaken bool   `json:"admin_account_name_taken,omitempty"`
+		AdminAccountNameSite  string `json:"admin_account_name_site,omitempty"`
 	}
 
 	caller := currentCaller(r)
 	administrator := caller != nil && caller.Role == roleAdmin
+	// Read once, only when a record needs it.
+	nameTakenRead, nameTaken, nameSite := false, false, ""
 
 	response := make([]ServerResponse, 0)
 	for _, server := range servers {
@@ -265,6 +274,16 @@ func (p *Panel) handleListDatabaseServers(w http.ResponseWriter, r *http.Request
 		if administrator {
 			entry.AdminUsername = server.AdminUsername
 			entry.IsLocal = databaseEngineIsOnThisMachine(server.Host)
+			if entry.IsLocal && strings.TrimSpace(server.AdminUsername) == "" && dbDriverTypeFor(server) == "postgresql" {
+				if !nameTakenRead {
+					var err error
+					if nameTaken, nameSite, err = p.adminAccountNameTaken(r.Context()); err != nil {
+						log.Printf("database servers: the site whose account is %s could not be read: %v", transport.DatabaseAdminAccountName, err)
+					}
+					nameTakenRead = true
+				}
+				entry.AdminAccountNameTaken, entry.AdminAccountNameSite = nameTaken, nameSite
+			}
 		}
 		response = append(response, entry)
 	}
@@ -645,8 +664,21 @@ func (p *Panel) handleCreateDatabaseV2(w http.ResponseWriter, r *http.Request) {
 	if newUserSecret != "" {
 		newUserName = selectedUser.Username
 	}
+	// Review S3 (pg_peer_names.go): a new user of this machine's PostgreSQL
+	// is in the register of names being made from before its check until
+	// CreateUser has returned, so a site of that account name cannot be
+	// checked and made in between (and the other way round).
+	releaseUserName, held := p.holdNewPGUserName(w, r, serverID, newUserName)
+	if !held {
+		return
+	}
+	defer releaseUserName()
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, dbName, newUserName, false); err != nil {
 		writeServerError(w, err)
+		return
+	} else if what == "account" {
+		// R4a (pg_peer_names.go): a system account's name.
+		writeDatabaseUserNameReserved(w, r, newUserName)
 		return
 	} else if what != "" {
 		writeDatabaseNameTaken(w, what, map[string]string{"database": dbName, "user": newUserName}[what])
@@ -712,7 +744,10 @@ func (p *Panel) handleCreateDatabaseV2(w http.ResponseWriter, r *http.Request) {
 	if newUserSecret != "" {
 		// CreateUser makes no account when it answers an error (its CREATE
 		// USER is its last statement), so its clean-up leaves the name alone.
-		if err := driver.CreateUser(selectedUser.Username, newUserSecret); err != nil {
+		err := driver.CreateUser(selectedUser.Username, newUserSecret)
+		// The user's creation has ended: the role exists, or it was not made.
+		releaseUserName()
+		if err != nil {
 			compensation := compensateCreatedDatabase(driver, dbName, selectedUser.Username, false, false)
 			if databaseNameTakenByEngine(err) && compensation == nil {
 				writeDatabaseNameTaken(w, "user", selectedUser.Username)
@@ -1039,8 +1074,19 @@ func (p *Panel) handleCreateDatabaseV2User(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Review S3 (pg_peer_names.go): in the register of names being made from
+	// before the check until CreateUser has returned.
+	releaseUserName, held := p.holdNewPGUserName(w, r, serverID, username)
+	if !held {
+		return
+	}
+	defer releaseUserName()
 	if what, err := p.databaseNameTakenOnEngine(ctx, serverID, "", username, false); err != nil {
 		writeServerError(w, err)
+		return
+	} else if what == "account" {
+		// R4a (pg_peer_names.go): a system account's name.
+		writeDatabaseUserNameReserved(w, r, username)
 		return
 	} else if what != "" {
 		writeDatabaseNameTaken(w, what, username)
@@ -1070,7 +1116,10 @@ func (p *Panel) handleCreateDatabaseV2User(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Create user on server
-	if err := driver.CreateUser(username, password); err != nil {
+	err = driver.CreateUser(username, password)
+	// The user's creation has ended: the role exists, or it was not made.
+	releaseUserName()
+	if err != nil {
 		if databaseNameTakenByEngine(err) {
 			writeDatabaseNameTaken(w, "user", username)
 			return

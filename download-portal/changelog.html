@@ -48,6 +48,26 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.158" aria-labelledby="h-v0.1.0-alpha.158">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.158">v0.1.0-alpha.158</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.158</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A new site whose system account would have the name of a PostgreSQL user of the server — another customer’s database user or CelikPanel’s own PostgreSQL account — is refused before anything is made: PostgreSQL lets a system account sign in as the database user of the same name without a password. A customer reads the ordinary answer for a name that is taken; the administrator reads why.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-53">CP-2026-53</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The name of CelikPanel’s own PostgreSQL account is kept from every site, PostgreSQL installed or not.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A new PostgreSQL user named like a site’s account or another system account of the server is refused.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Problems now shows the administrator every site that already runs as such a PostgreSQL user, says who acts and how, and raises an alert where another customer’s user or CelikPanel’s own account is concerned.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">CelikPanel no longer copies a PostgreSQL database to another cluster: the copy read and loaded the database with the rights of PostgreSQL’s administrator. The PostgreSQL page no longer offers it, a request through the API is refused and nothing is changed, and a move made earlier can still be switched, switched back or removed. Moving a database to another cluster is done on the server, by its administrator.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-54">CP-2026-54</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">A site and a database user that already share a name are not renamed or removed by the update; the server’s administrator moves one of them, as Problems now describes.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.158.md">Full release notes of v0.1.0-alpha.158</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
 <header><span class="num">2026-12-04</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
 <div>

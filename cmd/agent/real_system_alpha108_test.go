@@ -184,13 +184,15 @@ func TestRealSystemA108PostgreSQLSideBySide(t *testing.T) {
 	a107Out(t, "grep", "-n", "^port", "/etc/postgresql/18/main/postgresql.conf")
 
 	// 6. a108shop copied 17 → 18 with proof; its role carried with its password.
+	// alpha.158: the RPC is closed and refuses before anything is read; the
+	// rest of this run needs a move made earlier, so the closed function
+	// makes it here directly (this harness only).
+	var refusedCopy transport.PostgreSQLCopyResponse
+	if err := a.CopyPostgreSQLDatabaseV1(&transport.PostgreSQLCopyRequest{Database: "a108shop", SourcePort: 5432, TargetPort: 5440}, &refusedCopy); err != nil || refusedCopy.ErrorCode != transport.PostgreSQLCopyClosedCode || refusedCopy.Copied {
+		t.Fatalf("the closed copy = %+v %v", refusedCopy, err)
+	}
 	var copied transport.PostgreSQLCopyResponse
-	a108Job(t, "pg_database_copy", "pgdb-a108shop", "5432-5440", func(binding ServiceMutationBinding) bool {
-		if err := a.CopyPostgreSQLDatabaseV1(&transport.PostgreSQLCopyRequest{ServiceMutationBinding: binding, Database: "a108shop", SourcePort: 5432, TargetPort: 5440}, &copied); err != nil {
-			t.Fatal(err)
-		}
-		return copied.Copied
-	})
+	copyPGDatabase(context.Background(), pgClusterHostActive(), &transport.PostgreSQLCopyRequest{Database: "a108shop", SourcePort: 5432, TargetPort: 5440}, &copied)
 	logJSON(t, "copy", copied)
 	if !copied.Copied || !copied.Proof.Equal || copied.Proof.TablesTotal != 2 || !slices.Contains(copied.Proof.RolesCreated, "a108_user") || copied.Proof.SourceVersion != "17" || copied.Proof.TargetVersion != "18" {
 		t.Fatalf("copy = %+v", copied)

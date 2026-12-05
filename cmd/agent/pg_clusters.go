@@ -840,7 +840,7 @@ func pgRemovalHolds(ctx context.Context, host pgClusterHost, major string) (held
 func pgRemovalRefusal(held, unknown []string) (code, message string) {
 	switch {
 	case len(held) > 0:
-		return errCodeRemovalHoldsDatabases, fmt.Sprintf("PostgreSQL still holds databases (%s); move them to another cluster (PostgreSQL → Clusters → Move) or remove them first; nothing was changed", strings.Join(held, "; "))
+		return errCodeRemovalHoldsDatabases, fmt.Sprintf("PostgreSQL still holds databases (%s); nothing was changed. A database CelikPanel records is saved with Export on its card in its domain's Databases section and deleted there; the server's administrator can instead move one on the server: make its user and the database on another cluster and load a dump of it there signed in as that user, not as postgres, then remove the old one there. CelikPanel's record stays with the cluster the database was on; the one made by hand is managed on the server", strings.Join(held, "; "))
 	case len(unknown) > 0:
 		return errCodeRemovalDatabasesUnknown, fmt.Sprintf("cluster %s is not running or did not answer, so CelikPanel cannot see which databases it holds; start it and try again; nothing was changed", strings.Join(unknown, ", "))
 	}

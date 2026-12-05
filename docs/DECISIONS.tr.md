@@ -1193,8 +1193,8 @@ madde).
 yalnız kopyalandığı anda kanıtlar: kaynağın yazma sayaçları (kullanıcı tablolarına
 eklenen, güncellenen ve silinen satırlar ile istatistiklerinin sıfırlandığı an)
 kanıtla saklanır, geçişten ve kaynak kaldırılmadan önce yeniden okunur; kaynağa
-kopyadan sonra yazıldıysa (yeniden kopyalayın ya da önce uygulamayı kopyaya
-yöneltin) ya da bu kanıtlanamıyorsa ikisi de reddedilir; kopyalanırken yazılan bir
+kopyadan sonra yazıldıysa (yeniden kopyalayın ya da önce uygulamayı kopyaya yöneltin; alpha.158'den, 5 Aralık 2026'dan beri kopya kapalıdır ve yol,
+geçişten önce kopyayı kaldırmak, sonra sunucunun yöneticisinin veritabanını sunucuda, dökümü kendi kullanıcısı olarak yükleyerek taşımasıdır; kaynak kaldırılmadan önce (kopya zaten kullanımda olabilir) ikisi de kaldırılmaz ve yönetici yalnız kaynakta olanları sunucuda aktarır, bkz. [kiracı yalıtımı](TENANT-ISOLATION.tr.md); denetimler yazma sayaçlarını ve katalogdaki tablo listesini karşılaştırır, satırları yeniden saymaz) ya da bu kanıtlanamıyorsa ikisi de reddedilir; kopyalanırken yazılan bir
 kaynak kopyayı başarısız kılar. Bir üretici adresi için sahibin kendi kaynağına
 (sources.list, `*.list` ya da `*.sources`) CelikPanel ikinci kaynak eklemez: yol onu
 sahibinin olarak adlandırır ve yalnız sınırlamasını ve otomatik güncellemelerini

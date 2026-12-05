@@ -1075,6 +1075,46 @@
           "says": "Mail through an outside provider.** A site's programs, scheduled tasks,"
         }
       ]
+    },
+    {
+      "id": "CP-2026-53",
+      "opened": "2026-12-02",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.158",
+      "summary": {
+        "en": "A site’s system account could have the name of a PostgreSQL user of the same server — another customer’s database user or CelikPanel’s own PostgreSQL account — and PostgreSQL lets a system account sign in as the database user of the same name over the local socket without a password, so the site’s code could use that user’s databases.",
+        "tr": "Bir sitenin sistem hesabı aynı sunucudaki bir PostgreSQL kullanıcısının — başka bir müşterinin veritabanı kullanıcısının ya da CelikPanel’in kendi PostgreSQL hesabının — adını taşıyabiliyordu; PostgreSQL bir sistem hesabının yerel soket üzerinden aynı adlı veritabanı kullanıcısı olarak parolasız girmesine izin verdiği için sitenin kodu o kullanıcının veritabanlarını kullanabiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:5",
+          "says": "A security release: a site's account and a PostgreSQL user can no longer"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:44",
+          "says": "A new site whose account is the name of a PostgreSQL user is refused."
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-54",
+      "opened": "2026-12-04",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.158",
+      "summary": {
+        "en": "The copy of a PostgreSQL database to another cluster of the same server read and loaded the database with the rights of PostgreSQL’s administrator. CelikPanel no longer makes that copy.",
+        "tr": "Bir PostgreSQL veritabanının aynı sunucudaki başka bir kümeye kopyası, veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yüklüyordu. CelikPanel artık bu kopyayı yapmaz."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:115",
+          "says": "CelikPanel no longer copies a PostgreSQL database to another cluster"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:119",
+          "says": "The copy read and loaded the database with the rights of"
+        }
+      ]
     }
   ]
 }
