@@ -44,10 +44,32 @@ Bir alan adında en çok bir program olabilir.
 `app` klasörü `public_html`'in içinde değil, yanındadır. Dosyaları sitenin hesabınındır,
 aboneliğin diskine sayılır ve nginx onları hiçbir zaman dışarıya sunmaz.
 
-Müşteri programı panelin dosya yöneticisiyle ya da SFTP ile `app/bin` içine yükler. SFTP
-oturumu site klasöründe açılır; hedef `app/bin/` olur. `data/` ve `config/` klasörlerini
-CelikPanel yayımlama sırasında sitenin hesabıyla kendisi açar (`mkdir` kabuksuz, doğrudan
-çalışır). root sitenin klasörüne hiçbir şey yazmaz.
+Müşteri programı SFTP ile (plan izin veriyorsa SSH ile de) `app/bin` içine yükler. Panelin
+dosya yöneticisi bunu yapamaz: en üst düzeyi sitenin `public_html` klasörüdür, `app/` ise o
+klasörün yanında, onun ulaşamadığı yerdedir. SFTP oturumu aboneliğin siteler klasörüne
+kapatılır ve site klasöründe, `/<alan adı no>` konumunda açılır; SFTP programındaki hedef
+`/<alan adı no>/app/bin` olur (Programlar sekmesi onu Kopyala düğmesiyle gösterir ve giriş
+bilgilerinin olduğu Dosyalar → FTP, SFTP ve SSH bölümünü açar). Bir programın dosyaları
+asla `public_html` altına konmaz: oradakileri ziyaretçiler indirebilir. SFTP ile gelen yeni
+dosyalar en çok 0750 izni alır (`-u 0027`); başlangıç dosyası `chmod 755` ya da `chmod 750`
+ile çalıştırılabilir yapılır (§3). `data/` ve `config/` klasörlerini CelikPanel yayımlama
+sırasında sitenin hesabıyla kendisi açar (`mkdir` kabuksuz, doğrudan çalışır). root sitenin
+klasörüne hiçbir şey yazmaz.
+
+**Çalışırken derleyen çalışma ortamları.** Yüklenen program `MemoryDenyWriteExecute=yes` ile
+çalışır (§7). Node.js (V8) bu ayarla daha başlarken durur; bu 5 Aralık 2026'da Node.js
+22.23.4 ile geçici bir birimde denendi (V8, `SetPermissions` içinde ölümcül hata verdi) ve
+aynı deneme `--jitless` ile başladı. Çalışırken kod derleyen başka çalışma ortamları da
+(Java ve benzerleri) durabilir. Programlar sekmesi bunu program oluşturulurken ve başlama
+hatasının yanında söyler: Node.js'i `--jitless` ile başlatın (daha yavaş) ya da uygulamayı,
+korumasında bu ayar olmayan bir Node.js sitesi olarak çalıştırın.
+
+**Veritabanını kurmak.** Program için "bir kez çalıştır" işlemi yoktur. Programın kendi
+kurulum komutu bir kez zamanlanmış görev olarak çalıştırılabilir (Gelişmiş → Zamanlanmış
+görevler): görev sitenin hesabıyla, programın ortam değişkenleri olmadan çalışır (ortam
+dosyası root'undur, §5); bu yüzden komutun kendi veritabanı ayarları olmalıdır; görev
+çalıştıktan sonra silinir. Bir SQL dosyası alan adının Veritabanları bölümündeki İçe aktar
+ile yüklenebilir.
 
 Ortam değişkenleri dosyası bu klasörde **değildir** (§5).
 
@@ -66,15 +88,15 @@ bekletemez.
 
 | Kural | Ret kodu | Ne yapılır |
 |---|---|---|
-| `app` klasörü ve barındırma ağacından ona giden her klasör gerçek bir klasördür (bağlantı ya da bağlama noktası değildir) | `app_folder_not_real` | Bağlantıyı dosya yöneticisi veya SFTP ile gerçek klasörle değiştirin. |
+| `app` klasörü ve barındırma ağacından ona giden her klasör gerçek bir klasördür (bağlantı ya da bağlama noktası değildir) | `app_folder_not_real` | Bağlantıyı SFTP (ya da SSH) ile gerçek klasörle değiştirin. |
 | `app` klasörü ve site klasörü sitenin hesabınındır; site klasörünün üstündekiler root'undur ve başkaları yazamaz | `app_folder_not_owned` | Yönetici sahibini düzeltir. |
 | Dosya vardır | `entry_missing` | `app/bin/<dosya>` olarak yükleyin. |
 | Bağlantı değildir | `entry_link` | Programın kendisini yükleyin. |
 | Sıradan bir dosyadır | `entry_not_regular` | Klasör ya da özel dosya değil, program dosyasını yükleyin. |
-| Sitenin hesabınındır | `entry_not_owned` | Dosya yöneticisiyle ya da SFTP ile yeniden yükleyin. |
+| Sitenin hesabınındır | `entry_not_owned` | Sitenin kendi SFTP girişiyle yeniden yükleyin. |
 | setuid ya da setgid biti yoktur | `entry_setid` | `chmod u-s,g-s` |
 | Başkaları yazamaz | `entry_writable` | `chmod o-w` |
-| Sahibi çalıştırabilir | `entry_not_executable` | `chmod u+x` (dosya yöneticisi ya da SFTP programı bunu yapabilir) |
+| Sahibi çalıştırabilir | `entry_not_executable` | `chmod u+x`, örneğin `chmod 755` (SFTP programı bunu yapabilir) |
 | Bu sunucunun işlemcisi için ELF programıdır (x86-64 ya da AArch64) | `entry_wrong_arch` | Bu sunucu için yeniden derleyin; örneğin `GOARCH=amd64` ya da `GOARCH=arm64`. |
 | Ya da yorumlayıcısı `app` klasörünün içinde olan bir `#!` betiğidir | `entry_interpreter` | Derlenmiş program yükleyin ya da yorumlayıcıyı `app/` içine koyun. |
 | Başka her şey | `entry_unknown_format` | Derlenmiş programı yükleyin. |
@@ -317,11 +339,11 @@ gösterilmez.
 | `sandbox_reduced` | önkoşul | Bu sunucu tam korumayı uygulamıyor ve adı konan eksikler kabul edilmedi. | Yönetici | Sunucuyu düzeltin (systemd, BPF, cgroup v2, nft) ya da eksikleri Eklentiler sayfasında kabul edin. | Yayımlama ve başlatma yeniden çalışır. |
 | `no_certificate` | önkoşul | Alan adının sertifikası yok; program yalnız HTTPS ile sunulur. | Müşteri | SSL sayfasından ücretsiz sertifika alın. | Yayımlayın. |
 | `disk_full` | önkoşul | Aboneliğin diski dolu. | Müşteri; daha büyük sınır için sağlayıcı | Yer açın ya da sınırı büyütün. | Oluşturma ve yayımlama yeniden kabul edilir. |
-| `entry_missing` | önkoşul | `app/bin/<dosya>` sunucuda yok. | Müşteri | Dosya yöneticisiyle ya da SFTP ile yükleyin. | Yayımlayın. |
+| `entry_missing` | önkoşul | `app/bin/<dosya>` sunucuda yok. | Müşteri | SFTP (ya da SSH) ile `/<alan adı no>/app/bin` konumuna yükleyin. | Yayımlayın. |
 | `entry_not_executable` | önkoşul | Başlangıç dosyası çalıştırılamıyor. | Müşteri | `chmod u+x`. | Yayımlayın. |
 | `entry_link` | önkoşul | Dosya ya da yolundaki bir klasör bağlantı. | Müşteri | Programın kendisini yükleyin. | Yayımlayın. |
 | `entry_not_regular` | önkoşul | Dosya bir klasör ya da özel dosya. | Müşteri | Program dosyasını yükleyin. | Yayımlayın. |
-| `entry_not_owned` | önkoşul | Dosya başka bir hesabın. | Müşteri; root'unsa yönetici | Dosya yöneticisiyle ya da SFTP ile yeniden yükleyin. | Yayımlayın. |
+| `entry_not_owned` | önkoşul | Dosya başka bir hesabın. | Müşteri; root'unsa yönetici | Sitenin kendi SFTP girişiyle yeniden yükleyin. | Yayımlayın. |
 | `entry_setid` | önkoşul | setuid ya da setgid biti var. | Müşteri | `chmod u-s,g-s`. | Yayımlayın. |
 | `entry_writable` | önkoşul | Sunucudaki herkes dosyayı değiştirebilir. | Müşteri | `chmod o-w`. | Yayımlayın. |
 | `entry_unknown_format` | önkoşul | Ne ELF ne `#!`. | Müşteri | Derlenmiş programı yükleyin. | Yayımlayın. |

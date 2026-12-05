@@ -254,7 +254,10 @@ export function DomainFileManager({ domainId, readOnly = false }: DomainFileMana
                         <ChevronUp className="h-4 w-4" />
                     </button>
                     <div className="flex min-w-0 items-center overflow-x-auto text-sm text-fg-muted">
-                        <button onClick={() => navigateTo('/')} className="font-mono text-primary hover:underline">~</button>
+                        {/* The top level is the site's web folder, public_html, for every
+                            site type (cmd/panel/domain_files_handlers.go); it is named, not "~".
+                            En üst düzey sitenin web klasörü public_html'dir; adıyla gösterilir. */}
+                        <button onClick={() => navigateTo('/')} className="font-mono text-primary hover:underline" data-files-root="">public_html</button>
                         {currentPath.split('/').filter(Boolean).map((part, i, arr) => (
                             <span key={i} className="flex items-center whitespace-nowrap">
                                 <ChevronRight className="mx-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
@@ -282,6 +285,18 @@ export function DomainFileManager({ domainId, readOnly = false }: DomainFileMana
                     <ToolButton icon={RefreshCw} title={t('files.refresh')} onClick={loadFiles} spin={listing.reading} />
                 </div>
             </div>
+
+            {/* What the top level is and what an upload takes, before an upload fails:
+                one file per request, at most the Agent's 10 MiB (maxSiteFileBytes,
+                cmd/agent/site_files_secure_linux.go), below the Panel's 16 MiB body cap.
+                En üst düzeyin ne olduğu ve yüklemenin sınırı, yükleme başarısız olmadan önce. */}
+            {(currentPath === '/' || !readOnly) && (
+                <p className="mb-3 text-xs text-fg-subtle" data-files-root-note="">
+                    {currentPath === '/' && t('files.rootNote')}
+                    {currentPath === '/' && !readOnly && ' '}
+                    {!readOnly && t('files.uploadLimit')}
+                </p>
+            )}
 
             {/* Inline create panel */}
             {!readOnly && createType && (

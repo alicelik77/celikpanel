@@ -14,7 +14,7 @@ export const enServiceAppsAdminScreens = {
     'svcapps.sandbox.reduced': 'This server enforces a reduced site sandbox (systemd {systemd}). Missing:',
     'svcapps.sandbox.gap.systemd_old': 'systemd is older than 249: no port-binding rule. The administrator moves to a supported system.',
     'svcapps.sandbox.gap.systemd_unknown': 'The systemd version could not be read; the level is not known.',
-    'svcapps.sandbox.gap.bpf_missing': 'systemd lacks BPF: the port-binding rule and the cloud-metadata block do not apply. An app that opens a public port is still stopped.',
+    'svcapps.sandbox.gap.bpf_missing': 'This server’s systemd has no BPF support, so two rules are not enforced: the rule that lets a program listen only on its own inside port, and the block of the cloud provider’s metadata address. Apart from what is listed here, the sandbox is in force, and an app that listens on a public address is still stopped. Who acts: the server’s administrator. CelikPanel cannot turn BPF on; uploaded programs and Python apps can be deployed here once the administrator accepts this gap under Store → Catalog management.',
     'svcapps.sandbox.gap.cgroup_v2_missing': 'No cgroup v2: the binding rules and the mail block cannot attach.',
     'svcapps.sandbox.gap.nft_cgroup_missing': 'nftables cannot match a program’s group: no mail block, so apps can send mail through this server.',
     'svcapps.sandbox.smtp': 'Apps cannot send mail on port 25 anywhere, the local mail server included. They can send through an outside mail provider on port 465 or 587, and through this server’s own mail service only with a mailbox’s name and password, where the server offers it. {count} attempts refused.',
