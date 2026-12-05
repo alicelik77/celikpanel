@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.158.tr.md)
 
+> **Published** on 2026-12-05 (UTC): release commit `6136ab5ec`, GitHub pre-release at 12:57:22Z, download portal at about 13:02Z (public check 27/27).
+
 **A security release: a site's account and a PostgreSQL user can no longer
 share a name; CelikPanel no longer copies a PostgreSQL database to another
 cluster.** PostgreSQL, as Debian and Ubuntu set it up, lets a system

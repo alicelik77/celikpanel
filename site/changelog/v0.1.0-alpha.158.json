@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.158",
-  "published": "",
+  "published": "2026-12-05",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:7",
     "says": "A security release: a site's account and a PostgreSQL user can no longer"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-53",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:44",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:46",
         "says": "A new site whose account is the name of a PostgreSQL user is refused."
       }
     },
@@ -26,7 +26,7 @@
         "tr": "CelikPanel’in kendi PostgreSQL hesabının adı, PostgreSQL kurulu olsun olmasın, hiçbir siteye verilmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:70",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:72",
         "says": "The name `celikpanel_admin` is kept for CelikPanel's own PostgreSQL"
       }
     },
@@ -37,7 +37,7 @@
         "tr": "Bir sitenin hesabıyla ya da sunucunun başka bir sistem hesabıyla aynı adı taşıyan yeni bir PostgreSQL kullanıcısı reddedilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:86",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:88",
         "says": "A new PostgreSQL user named like a system account is refused"
       }
     },
@@ -48,7 +48,7 @@
         "tr": "Şu anki sorunlar, zaten böyle bir PostgreSQL kullanıcısı olarak çalışan her siteyi yöneticiye gösterir, kimin ne yapacağını söyler ve başka bir müşterinin kullanıcısı ya da CelikPanel’in kendi hesabı söz konusuysa bir uyarı açar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:95",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:97",
         "says": "Problems now lists the pairs that already exist"
       }
     },
@@ -60,7 +60,7 @@
       },
       "case": "CP-2026-54",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:115",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:117",
         "says": "CelikPanel no longer copies a PostgreSQL database to another cluster"
       }
     },
@@ -71,7 +71,7 @@
         "tr": "Zaten aynı adı taşıyan bir site ile bir veritabanı kullanıcısı güncellemeyle yeniden adlandırılmaz ya da kaldırılmaz; sunucunun yöneticisi, Şu anki sorunlar’ın anlattığı gibi birini taşır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:175",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:177",
         "says": "A pair that exists before the update is not renamed, removed or"
       }
     }
