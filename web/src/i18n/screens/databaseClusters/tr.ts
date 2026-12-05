@@ -50,7 +50,7 @@ export const trDatabaseClustersScreens: Record<DatabaseClustersScreenKey, string
     'pgc.records.mismatch': 'CelikPanel’in {cluster} kümesi kayıtları port {record} diyor, ama küme port {port} üzerinde çalışıyor (CelikPanel dışında değiştirilmiş). Yeni veritabanları ve veritabanı araçları yanlış portu kullanır. Kayıtları güncelleyin ya da kümenin portunu geri alın.',
     'pgc.records.sync': 'CelikPanel’in kayıtlarını kümenin portuna güncelle',
     'pgc.records.synced': 'CelikPanel’in {cluster} kümesi kayıtları artık port {port} diyor.',
-    'pgc.records.unplaced': 'CelikPanel, şu an hiçbir kümenin çalışmadığı bir portta veritabanı kaydı tutuyor: {names}. Kümeleri durmuş ya da kaldırılmış olabilir; kümeyi başlatın ya da bu kayıtları taşıyın veya kaldırın.',
+    'pgc.records.unplaced': 'CelikPanel, şu an hiçbir kümenin çalışmadığı bir portta veritabanı kaydı tutuyor: {names}. Kümeleri durmuş ya da kaldırılmış olabilir; kümeyi sunucuda başlatın. Bir kayıt, kümesi yanıt verdiğinde Veritabanları sayfasından kaldırılabilir.',
 
     'pgc.offers.title': 'Bunların yanına başka bir ana sürüm kurun',
     'pgc.offers.distribution': 'PostgreSQL {major} ({candidate}, işletim sisteminden) — kümesi port {port} alır.',

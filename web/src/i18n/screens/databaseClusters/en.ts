@@ -58,7 +58,7 @@ export const enDatabaseClustersScreens = {
     'pgc.records.mismatch': 'CelikPanel’s records of cluster {cluster} say port {record}, but the cluster runs on port {port} (changed outside CelikPanel). New databases and the database tools would use the wrong port. Update the records, or set the cluster’s port back.',
     'pgc.records.sync': 'Update CelikPanel’s records to the cluster’s port',
     'pgc.records.synced': 'CelikPanel’s records of cluster {cluster} now say port {port}.',
-    'pgc.records.unplaced': 'CelikPanel records databases on a port no cluster runs on now: {names}. Their cluster may be stopped or removed; start it, or move or remove these records.',
+    'pgc.records.unplaced': 'CelikPanel records databases on a port no cluster runs on now: {names}. Their cluster may be stopped or removed; start it on the server. A record can be removed on the Databases page once its cluster answers.',
 
     'pgc.offers.title': 'Install another major beside these',
     'pgc.offers.distribution': 'PostgreSQL {major} ({candidate}, from the operating system) — its cluster would get port {port}.',
