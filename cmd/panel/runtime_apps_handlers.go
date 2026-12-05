@@ -754,8 +754,7 @@ func (p *Panel) runtimeAppForAction(w http.ResponseWriter, r *http.Request, doma
 }
 
 // runtimeSettingsBeforeWrite and runtimeDeployAfterJITCheck let a test act
-// between a settings save's decision and its write, and between a deploy's
-// early check of the right and its operation (nil outside tests).
+// inside a settings save and a deploy request (nil outside tests).
 var runtimeSettingsBeforeWrite, runtimeDeployAfterJITCheck func()
 
 // writeRuntimeSettingsNotWritten answers a settings save whose conditional
@@ -824,10 +823,9 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 	}
 	// D-049: one conditional statement. It writes only while the program's
 	// setting still has the value the decision above was made from, and no
-	// operation of the program runs; otherwise nothing is written. So a save
-	// decided on an earlier read cannot land the setting after it was
-	// cleared or while a deploy runs, and the other fields of the same
-	// statement are no longer written in the middle of a deploy either.
+	// operation of the program runs; otherwise nothing is written. A late
+	// settings save can no longer write the setting, and the other fields of
+	// the same statement are not written while an operation runs either.
 	res, err := p.db.GetDB().ExecContext(ctx, `
 		UPDATE runtime_apps SET entry = ?, args = ?, health_path = ?, offering_id = ?, jit = ?, updated_at = datetime('now')
 		WHERE id = ? AND (kind <> 'program' OR jit = ?)

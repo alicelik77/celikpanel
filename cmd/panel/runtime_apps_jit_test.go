@@ -456,12 +456,9 @@ func wantJITOperationRefusal(t *testing.T, op runtimeAppOperation, grantor strin
 }
 
 // Fix round 2, F1: the deploy now checks the permission against the record
-// it renders, and a late settings save can no longer write the setting. A
-// keep-save decided while the record was on (accepted whatever the right)
-// waits before its write; meanwhile the box is cleared and the program is
-// deployed with the restriction. The stale write then changes nothing. Then
-// a setting that lands after a deploy's early check passed on "off" is
-// refused by the operation's own gate: nothing rendered, nothing stopped.
+// it renders, and a late settings save can no longer write the setting
+// (nothing is written, and the operation's own gate refuses with nothing
+// rendered or stopped).
 func TestRuntimeJITStaleSaveWritesNothingAndTheOperationChecksTheRecordItRenders(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.offerRuntime(t, "")
@@ -505,7 +502,6 @@ func TestRuntimeJITStaleSaveWritesNothingAndTheOperationChecksTheRecordItRenders
 	renders := len(f.rt.renderSpecs)
 	f.rt.mu.Unlock()
 
-	// A setting that landed after the deploy's early check passed on "off".
 	runtimeDeployAfterJITCheck = func() {
 		runtimeDeployAfterJITCheck = nil
 		f.exec(t, `UPDATE runtime_apps SET jit = 1 WHERE id = ?`, a.ID)
