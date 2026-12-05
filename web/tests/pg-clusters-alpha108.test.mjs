@@ -15,11 +15,13 @@ import { enDatabaseClustersScreens } from '../src/i18n/screens/databaseClusters/
 import { trDatabaseClustersScreens } from '../src/i18n/screens/databaseClusters/tr.ts';
 import { enPgLeftoversScreens } from '../src/i18n/screens/pgLeftovers/en.ts';
 import { trPgLeftoversScreens } from '../src/i18n/screens/pgLeftovers/tr.ts';
+import { enPgMoveOwnerScreens } from '../src/i18n/screens/pgMoveOwner/en.ts';
+import { trPgMoveOwnerScreens } from '../src/i18n/screens/pgMoveOwner/tr.ts';
 
 const source = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
 const common = { 'common.cancel': 'Cancel', 'common.retry': 'Try again' };
-const en = { ...enDatabaseClustersScreens, ...enPgLeftoversScreens, ...common };
-const tr = { ...trDatabaseClustersScreens, ...trPgLeftoversScreens, 'common.cancel': 'Vazgeç', 'common.retry': 'Tekrar dene' };
+const en = { ...enDatabaseClustersScreens, ...enPgLeftoversScreens, ...enPgMoveOwnerScreens, ...common };
+const tr = { ...trDatabaseClustersScreens, ...trPgLeftoversScreens, ...trPgMoveOwnerScreens, 'common.cancel': 'Vazgeç', 'common.retry': 'Tekrar dene' };
 const fill = (text, vars = {}) => Object.entries(vars).reduce((out, [name, value]) => out.split('{' + name + '}').join(String(value)), text);
 globalThis.cardWords = en;
 const stub = dataModule(`
@@ -271,10 +273,12 @@ test('the catalogue part is complete in both languages and every key the card us
     assert.ok(en[key], `no English for ${key}`);
     assert.ok(tr[key], `no Turkish for ${key}`);
   }
-  for (const key of Object.keys(enDatabaseClustersScreens)) {
-    assert.ok(trDatabaseClustersScreens[key], `no Turkish for ${key}`);
-    const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
-    assert.equal(placeholders(trDatabaseClustersScreens[key]), placeholders(enDatabaseClustersScreens[key]), `${key}: different values`);
+  for (const [enPart, trPart] of [[enDatabaseClustersScreens, trDatabaseClustersScreens], [enPgMoveOwnerScreens, trPgMoveOwnerScreens]]) {
+    for (const key of Object.keys(enPart)) {
+      assert.ok(trPart[key], `no Turkish for ${key}`);
+      const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+      assert.equal(placeholders(trPart[key]), placeholders(enPart[key]), `${key}: different values`);
+    }
   }
 });
 

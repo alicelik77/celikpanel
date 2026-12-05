@@ -504,6 +504,13 @@ const screenPartBudgets = {
   // pgPeerNames so that no part's budget is raised; set with at least 25%
   // headroom from its Turkish file.
   pgOwnAccount: kib(2, 1),
+  // Security, 5 Dec 2026 (candidate alpha.158): a PostgreSQL database moved
+  // to another cluster is copied and counted as its own user; that move's
+  // refusals (pgc.refused.*), the line of a record without a database user
+  // and what the proof says was not carried, moved out of databaseClusters so
+  // that no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file: 3.29 / 1.15 KiB.
+  pgMoveOwner: kib(4.5, 1.6),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
