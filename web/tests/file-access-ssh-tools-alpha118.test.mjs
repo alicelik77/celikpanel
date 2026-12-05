@@ -29,12 +29,18 @@ test('the command-line option gives way to the notice while tools are missing; a
     assert.doesNotMatch(enable, /sshBlocked|jailMissing/);
 });
 
-test('only the administrator gets the install button; others are told who acts', () => {
-    const notice = source.slice(source.indexOf('function SSHToolsNotice'));
-    assert.match(notice, /isAdmin && server\.jailPackages\.length > 0 \?/);
-    assert.match(notice, /fileAccess\.sshTools\.install/);
-    assert.match(notice, /!isAdmin && <p>\{t\('fileAccess\.sshTools\.customer'\)\}/);
-    assert.match(notice, /fileAccess\.sshTools\.kept/);
+test('only the administrator gets the install button; others read one quiet line', () => {
+    const notice = source.slice(source.indexOf('function SSHToolsNotice'), source.indexOf('function AccessDetails'));
+    // 5 Dec 2026 (owner): everyone else reads one muted line, no warning box.
+    const quiet = notice.slice(notice.indexOf('if (!isAdmin) {'), notice.indexOf('return (', notice.indexOf('if (!isAdmin) {') + 30));
+    assert.match(quiet, /<p className="text-sm text-fg-muted" data-ssh-later="">/);
+    assert.match(quiet, /t\(ftp \? 'conndet\.sshLater' : 'conndet\.sshLaterSFTP'\)/);
+    assert.match(quiet, /\{kept && <>\{' '\}\{t\('conndet\.sshKept'\)\}<\/>\}/);
+    assert.doesNotMatch(quiet, /warning|Button|sshTools/);
+    const admin = notice.slice(notice.indexOf('if (!isAdmin) {') + quiet.length);
+    assert.match(admin, /server\.jailPackages\.length > 0 && \(/);
+    assert.match(admin, /fileAccess\.sshTools\.install/);
+    assert.match(admin, /fileAccess\.sshTools\.kept/);
 });
 
 test('installing sends exactly the packages shown, once, through the lost-answer guard', () => {
@@ -55,14 +61,18 @@ test('every new sentence is in English and Turkish with the same placeholders', 
     const english = entries(en);
     const turkish = entries(tr);
     const keys = [...english.keys()].filter(k => k.startsWith('fileAccess.sshTools.') || k === 'err.FILE_ACCESS_REFUSED.jail_tools_missing');
-    assert.equal(keys.length, 10);
+    // 5 Dec 2026: the customer's and the unknown-package sentences gave way
+    // to one quiet line (connectionDetails part).
+    assert.equal(keys.length, 8);
     for (const key of keys) {
         assert.ok(turkish.has(key), key);
         const holes = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join();
         assert.equal(holes(turkish.get(key)), holes(english.get(key)), key);
     }
-    assert.match(english.get('fileAccess.sshTools.customer'), /server’s administrator/);
-    assert.match(turkish.get('fileAccess.sshTools.customer'), /sunucu yöneticisi/);
+    const quietEn = entries(read('../src/i18n/screens/connectionDetails/en.ts'));
+    const quietTr = entries(read('../src/i18n/screens/connectionDetails/tr.ts'));
+    assert.match(quietEn.get('conndet.sshLater'), /FTP and SFTP work\. Your provider can add it\./);
+    assert.match(quietTr.get('conndet.sshLater'), /FTP ve SFTP çalışır\. Sağlayıcınız ekleyebilir\./);
     assert.match(english.get('fileAccess.sshTools.missing'), /FTP and SFTP work/);
 });
 
@@ -84,14 +94,16 @@ test('installing the tools is confirmed in the panel window and shown step by st
 
 test('the administrator and everyone else each get their own sentence', () => {
     const notice = source.slice(source.indexOf('function SSHToolsNotice'));
-    assert.match(notice, /isAdmin \? 'adminNext\.access\.toolsUnknown' : 'fileAccess\.sshTools\.unknown'/);
+    // Only the administrator's notice names packages it does not know.
+    assert.match(notice, /\{server\.jailUnknown\.length > 0 && <p>\{t\('adminNext\.access\.toolsUnknown'/);
     const blockers = source.slice(source.indexOf('function AccessBlockers'), source.indexOf('function SSHToolsNotice'));
     assert.match(blockers, /isAdmin \? 'adminNext\.access\.noSSHD' : 'fileAccess\.block\.noSSHD'/);
-    assert.match(blockers, /isAdmin \? \{ tone: 'info', key: 'fileAccess\.block\.ftpMissingAdmin', install: 'vsftpd' \} : \{ tone: 'info', key: 'fileAccess\.block\.ftpMissing' \}/);
+    // 5 Dec 2026: a customer reads FTP's absence in the details block, once.
+    assert.match(blockers, /if \(isAdmin\) notes\.push\(\{ tone: 'info', key: 'fileAccess\.block\.ftpMissingAdmin', install: 'vsftpd' \}\);\s*else if \(!detailsShown\) notes\.push\(\{ tone: 'info', key: 'fileAccess\.block\.ftpMissing' \}\);/);
     const english = new Map([...entries(en), ...entries(read('../src/i18n/screens/adminNext/en.ts'))]);
     const turkish = new Map([...entries(tr), ...entries(read('../src/i18n/screens/adminNext/tr.ts'))]);
     // Everyone else is told who acts and what is missing; the administrator is never told to ask.
-    for (const key of ['fileAccess.sshTools.customer', 'fileAccess.block.ftpMissing', 'fileAccess.block.noSSHD']) {
+    for (const key of ['fileAccess.block.ftpMissing', 'fileAccess.block.noSSHD']) {
         assert.match(english.get(key), /Your provider \(the server’s administrator\)/, key);
         assert.match(turkish.get(key), /sağlayıcınız \(sunucu yöneticisi\)/i, key);
     }

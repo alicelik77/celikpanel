@@ -487,6 +487,12 @@ const screenPartBudgets = {
   // A part of its own, so no existing part's budget changes; set with at least 25%
   // headroom from its Turkish file.
   sitePHPOwnerSettings: kib(2, 1.1),
+  // 5 Dec 2026 (owner: "bağlantı bilgileri karmakarışık"): the one block of a
+  // site's connection details, its Copy buttons, the form's password label and
+  // the change list's plain sentences (conndet., filechg.). A part of its own,
+  // so the "fileAccess" part's budget does not change; set with at least 25%
+  // headroom from its Turkish file: 4.30 / 1.56 KiB.
+  connectionDetails: kib(6, 2.25),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

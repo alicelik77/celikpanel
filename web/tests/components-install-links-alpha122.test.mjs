@@ -34,7 +34,7 @@ test('each screen that says "install X from Components" links to X\'s own instal
     }
   }
   // The file access and malware links are the administrator's alone.
-  assert.match(source('components/DomainFileAccess.tsx'), /isAdmin \? \{ tone: 'info', key: 'fileAccess\.block\.ftpMissingAdmin', install: 'vsftpd' \}/);
+  assert.match(source('components/DomainFileAccess.tsx'), /if \(isAdmin\) notes\.push\(\{ tone: 'info', key: 'fileAccess\.block\.ftpMissingAdmin', install: 'vsftpd' \}\);/);
   assert.match(source('components/DomainFileAccess.tsx'), /if \(isAdmin && !server\.fail2banInstalled\) notes\.push\(\{ tone: 'info', key: 'fileAccess\.block\.fail2ban', install: 'fail2ban' \}\);/);
   assert.match(source('components/DomainMalwareScan.tsx'), /\{isAdmin && code === 'MALWARE_SCANNER_NOT_INSTALLED' && \(/);
   // The application catalogue's PHP version link (alpha.118) is the same address with a package.
