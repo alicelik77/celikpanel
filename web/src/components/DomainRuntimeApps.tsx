@@ -34,6 +34,8 @@ import { ChangedMark, SaveBar, changedRowClass } from './kit/save/SaveBar';
 import { confirmLeaveIfDirty, useLeaveGuard } from './kit/save/leaveGuard';
 import { useSaveWords } from './kit/save/words';
 import { answerWasLost } from '../lib/requestIdentity';
+import { CopyCommand } from './CopyCommand';
+import type { Place } from './domain/sections';
 
 // The domain's "Programs" tab (alpha.119, docs/RUNTIME-APPS.md): a program the
 // customer uploads (Go, Rust, any program for this server) or a Python web app
@@ -108,13 +110,26 @@ function Guidance({ code, vars }: { code: string; vars: Record<string, string | 
     );
 }
 
-function StateNotice({ code, vars }: { code: string; vars: Record<string, string | number> }) {
+// A start failure of an uploaded program also names the runtimes that compile
+// code while they run: the program kind's sandbox forbids writable and
+// executable memory (MemoryDenyWriteExecute, sitesandbox/directives.go), so
+// Node.js stops at start there. Python apps do not have that setting.
+// Yüklenen programın başlama hatası, çalışırken derleyen ortamları da anar.
+const START_FAILURES = new Set(['start_failed', 'restart_loop']);
+function JitNote({ code, program }: { code: string; program: boolean }) {
+    const { t } = useI18n();
+    if (!program || !START_FAILURES.has(code)) return null;
+    return <p className="mt-1" data-runtime-jit-failure="">{t('runtime.upload.jit')}</p>;
+}
+
+function StateNotice({ code, vars, program }: { code: string; vars: Record<string, string | number>; program: boolean }) {
     const { t } = useI18n();
     const cls = RUNTIME_STATE_GUIDANCE[code]?.class ?? 'unknown';
     return (
         <Notice tone={toneOf(cls)}>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide">{t(('runtime.class.' + cls) as TranslationKey)}</p>
             <Guidance code={code} vars={vars} />
+            <JitNote code={code} program={program} />
         </Notice>
     );
 }
@@ -145,8 +160,10 @@ function Refusal({ error }: { error: ApiError | null }) {
 // notServing: the domain does not serve this program (its type is another
 // kind), so the site is not opened as the program's.
 // Each comes from the domain's type and records (ProgramsSection.tsx).
-export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = false, notServing = false }: {
-    domainId: number; domainName: string; offerNew?: boolean; deployRefused?: boolean; notServing?: boolean;
+// goTo (5 Dec 2026): opens another part of the domain's page (Files → FTP,
+// SFTP and SSH, where the SFTP login is); without it the words still name it.
+export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = false, notServing = false, goTo }: {
+    domainId: number; domainName: string; offerNew?: boolean; deployRefused?: boolean; notServing?: boolean; goTo?: (place: Place) => void;
 }) {
     const { t } = useI18n();
     const base = `/api/v1/domains/${domainId}/runtime-apps`;
@@ -226,7 +243,7 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
             {lost && <Notice tone="info">{t('runtime.lost')}</Notice>}
             <Refusal error={failure} />
             <RemoteGate remote={remote} checking={t('runtime.checking')} failed={t('runtime.unknown')} onRetry={() => void load(true)} busy={reading}>
-                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} />}
+                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo }} />}
             </RemoteGate>
         </div>
     );
@@ -279,8 +296,12 @@ function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): 
     return null;
 }
 
-function Body({ view, base, after, offerNew, deployRefused, notServing }: {
-    view: RuntimeAppsView; base: string; after: After; offerNew: boolean; deployRefused: boolean; notServing: boolean;
+// Where the program's files are uploaded: the domain (for the folder as the
+// SFTP program sees it) and the way to the part with the SFTP login.
+interface UploadPlace { domainId: number; goTo?: (place: Place) => void }
+
+function Body({ view, base, after, offerNew, deployRefused, notServing, upload }: {
+    view: RuntimeAppsView; base: string; after: After; offerNew: boolean; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
 }) {
     const { t } = useI18n();
     const kinds = view.kinds.filter((k) => k.implemented);
@@ -304,14 +325,15 @@ function Body({ view, base, after, offerNew, deployRefused, notServing }: {
         <div className="space-y-4">
             {states.length > 0 && (
                 <div className="space-y-2" data-runtime-states="">
-                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} />)}
+                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} />)}
                 </div>
             )}
             {blocker && <Notice tone={blocker.tone}>{blocker.admin
                 ? <AdminInstallLink to={blocker.admin.to} label={t(blocker.admin.label)} admin={blocker.admin.text} fallback={blocker.text} />
                 : <>{blocker.text}{blocker.install && <>{' '}<AdminInstallLink component={blocker.install} /></>}</>}</Notice>}
             {!app && !blocker && !view.certificate && <Notice tone="info">{t('runtime.block.noCertificate', { domain: view.domain })}</Notice>}
-            {view.operation && <OperationLine op={view.operation} vars={vars} />}
+            {/* The JIT sentence once: beside the state when the failure is also one. */}
+            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python && !states.includes(view.operation.reason ?? '')} />}
             {!app && kinds.length > 1 && (
                 <fieldset className="space-y-1 text-sm" data-runtime-kind-choice="">
                     <legend className="mb-1 font-medium text-fg">{t('runtime.kind.choose')}</legend>
@@ -330,11 +352,11 @@ function Body({ view, base, after, offerNew, deployRefused, notServing }: {
                 </p>
             )}
             {app ? (
-                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} />
+                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} />
             ) : !blocker ? (
                 <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
                     <div className="font-semibold text-fg">{t(python ? 'runtime.python.create' : 'runtime.create.title')}</div>
-                    <UploadHelp vars={vars} folder="" python={python} />
+                    <UploadHelp vars={vars} folder="" python={python} upload={upload} />
                     <SettingsForm key={kind.kind} base={base} mode="create" kind={kind} after={after} />
                 </div>
             ) : null}
@@ -346,21 +368,47 @@ function Body({ view, base, after, offerNew, deployRefused, notServing }: {
     );
 }
 
-function UploadHelp({ vars, folder, python }: { vars: Record<string, string | number>; folder: string; python: boolean }) {
+// The folder as the site's SFTP program sees it. An SFTP session is closed
+// into the subscription's sites folder and starts in the site's own folder,
+// "/<domain id>" (fileaccess.StartDir, the start folder the Files section's
+// FTP, SFTP and SSH part shows); app/ lies there next to public_html, which
+// the File manager's top level is.
+// SFTP programının gördüğü klasör: oturum "/<alan adı no>" klasöründe açılır.
+const sftpFolderOf = (domainId: number, dir: string) => `/${domainId}/${dir}`;
+
+// How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
+// SFTP or SSH into the app folder next to public_html, never through the File
+// manager, whose top level is public_html; how a database is set up; and for
+// an uploaded program, the runtimes that compile while they run.
+// Dosyalar SFTP ya da SSH ile public_html'in yanındaki app klasörüne gider.
+function UploadHelp({ vars, folder, python, upload }: { vars: Record<string, string | number>; folder: string; python: boolean; upload: UploadPlace }) {
     const { t } = useI18n();
     const prefix = python ? 'runtime.upload.python.' : 'runtime.upload.';
+    const dir = String(vars.dir || (python ? 'app/src' : 'app/bin'));
     return (
-        <div className="space-y-1 text-sm text-fg-muted">
+        <div className="space-y-2 text-sm text-fg-muted">
             <div className="font-medium text-fg">{t(python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</div>
             <ol className="list-decimal space-y-1 pl-5">
                 {[1, 2, 3, 4, 5].map((n) => <li key={n}>{t((prefix + 'step' + n) as TranslationKey, vars)}</li>)}
             </ol>
+            <div data-runtime-sftp-folder={sftpFolderOf(upload.domainId, dir)}>
+                <CopyCommand command={sftpFolderOf(upload.domainId, dir)} label={t('runtime.upload.sftpFolder')} />
+            </div>
+            {upload.goTo && (
+                <button type="button" className="text-sm font-medium text-primary underline underline-offset-4" data-runtime-open-access=""
+                    onClick={() => upload.goTo?.({ section: 'files', part: 'access' })}>
+                    {t('runtime.upload.openAccess')}
+                </button>
+            )}
             {folder && <p className="text-xs text-fg-subtle">{t('runtime.upload.folder', { folder })}</p>}
+            <Notice tone="warning"><span data-runtime-not-public="">{t('runtime.upload.notPublic')}</span></Notice>
+            {!python && <p data-runtime-jit="">{t('runtime.upload.jit')}</p>}
+            <p data-runtime-database="">{t('runtime.upload.database')}</p>
         </div>
     );
 }
 
-function OperationLine({ op, vars }: { op: RuntimeOperation; vars: Record<string, string | number> }) {
+function OperationLine({ op, vars, program }: { op: RuntimeOperation; vars: Record<string, string | number>; program: boolean }) {
     const { t } = useI18n();
     const kind = t(('runtime.op.kind.' + op.kind) as TranslationKey);
     if (op.state === 'running') {
@@ -387,6 +435,7 @@ function OperationLine({ op, vars }: { op: RuntimeOperation; vars: Record<string
                 {RUNTIME_STATE_GUIDANCE[reason] ? <Guidance code={reason} vars={vars} />
                     : reasonText !== reasonKey ? <p>{reasonText}</p>
                     : <p>{t('runtime.reason.other')}</p>}
+                <JitNote code={reason} program={program} />
             </div>
             {refused && (
                 <p className="mt-1 font-medium" data-runtime-req-line="">
@@ -401,8 +450,8 @@ function OperationLine({ op, vars }: { op: RuntimeOperation; vars: Record<string
 // States that keep a deploy, a start or a restart from being accepted.
 const BLOCKS_NEW_USE = ['suspended', 'held', 'not_offered', 'sandbox_reduced', 'disk_full'];
 
-function AppCard({ view, app, kind, base, after, deployRefused, notServing }: {
-    view: RuntimeAppsView; app: RuntimeApp; kind: RuntimeKindView; base: string; after: After; deployRefused: boolean; notServing: boolean;
+function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload }: {
+    view: RuntimeAppsView; app: RuntimeApp; kind: RuntimeKindView; base: string; after: After; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
 }) {
     const { t } = useI18n();
     const busy = view.operation?.state === 'running';
@@ -541,7 +590,7 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing }: {
             <details className="text-sm" open={!app.deployed}>
                 <summary className="cursor-pointer text-primary">{t(app.python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</summary>
                 <div className="mt-2">
-                    <UploadHelp vars={{ dir: app.upload_dir, port: app.port, placeholder: '{port}' }} folder={app.folder} python={!!app.python} />
+                    <UploadHelp vars={{ dir: app.upload_dir, port: app.port, placeholder: '{port}' }} folder={app.folder} python={!!app.python} upload={upload} />
                 </div>
             </details>
             <p className="text-xs text-fg-subtle">{t('runtime.independent', { unit: app.unit, folder: app.folder })}</p>
