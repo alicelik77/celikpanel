@@ -13,7 +13,7 @@
 export const enDatabaseClustersScreens = {
     // ---- alpha.108 PostgreSQL majors side by side ----
     'pgc.title': 'PostgreSQL clusters',
-    'pgc.desc': 'Each PostgreSQL major version runs as its own cluster on its own port. To move to a newer major: install it beside the old one, the server’s administrator moves each database to it on the server, then remove the old major. Nothing is converted in place.',
+    'pgc.desc': 'Each PostgreSQL major version runs as its own cluster on its own port. A database stays on the cluster it is on, and CelikPanel manages it there. The server’s administrator can move one to another major on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres; the one made by hand is managed on the server. Nothing is converted in place.',
     'pgc.checking': 'Reading the PostgreSQL clusters…',
     'pgc.unknown': 'CelikPanel could not read the PostgreSQL clusters, so none are shown. Nothing was changed. Try again.',
     'pgc.unsupported': 'Several PostgreSQL major versions side by side need Debian or Ubuntu’s postgresql-common, which runs each major as its own cluster. It is not offered on this system, or PostgreSQL is not installed yet.',
@@ -103,8 +103,9 @@ export const enDatabaseClustersScreens = {
     'pgc.port.rolledBackDown': 'Cluster {cluster} did not answer on port {to}; the previous configuration was written back, but the cluster does not answer on port {from} either. Read its log and start it. Reason: {reason}',
 
     // alpha.158: the copy to another cluster is closed; the Agent and the
-    // panel refuse it with the same sentence (COPY_CLOSED, PG_COPY_CLOSED).
-    'pgc.move.closed': 'CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator. Nothing was changed. The server’s administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres.',
+    // panel refuse it (COPY_CLOSED, PG_COPY_CLOSED); this quiet line says the
+    // same without "Nothing was changed." (nothing was asked).
+    'pgc.move.closed': 'CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator. The server’s administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.',
 
     'pgc.proof.equal': 'Proof: all {tables} tables have the same number of rows on PostgreSQL {from} and PostgreSQL {to}.',
     'pgc.proof.differs': 'Not proved: {mismatches} of {tables} tables do not have the same rows on both sides.',
@@ -140,12 +141,16 @@ export const enDatabaseClustersScreens = {
     'pgc.moves.done.switch': 'CelikPanel’s record of {database} now points at {to} (port {port}). Change your application’s port to {port}.',
     'pgc.moves.done.switch-back': 'CelikPanel’s record of {database} points at {from} again (port {port}).',
     'pgc.moves.done.drop-source': '{database} was removed from {from}; it lives on {to}.',
-    'pgc.moves.sourceChanged': '{database} was written on {from} after the copy, so the copy no longer has everything. Nothing was changed. Remove the copy (switch back first if CelikPanel’s record points at it); then the server’s administrator moves the database on the server: he makes it on {to} for its own user and loads a dump of it there signed in as that user, not as postgres.',
-    'pgc.moves.sourceUnknown': 'Whether {database} on {from} was written after the copy could not be proved, so nothing was changed. Try again; if it stays so, remove the copy (switch back first if CelikPanel’s record points at it); then the server’s administrator moves the database on the server: he makes it on {to} for its own user and loads a dump of it there signed in as that user, not as postgres.',
+    'pgc.moves.sourceChanged': '{database} was written on {from} after the copy, so the copy no longer has everything. Nothing was changed. Remove the copy (switch back first if CelikPanel’s record points at it). Then the server’s administrator can move the database on the server: make its user and the database on {to} and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.',
+    'pgc.moves.sourceUnknown': 'Whether {database} on {from} was written after the copy could not be proved, so nothing was changed. Try again; if it stays so, remove the copy (switch back first if CelikPanel’s record points at it). Then the server’s administrator can move the database on the server: make its user and the database on {to} and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.',
+    // alpha.158 review: the removal of the source has its own way on;
+    // CelikPanel's record already uses the copy, so the copy stays.
+    'pgc.moves.dropSourceChanged': '{database} was written on {from} after the copy. CelikPanel’s record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it.',
+    'pgc.moves.dropSourceUnknown': 'Whether {database} on {from} was written after the copy could not be proved, so nothing was changed. Try again; if it stays so: CelikPanel’s record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it.',
     'pgc.moves.done.drop-copy': 'The copy of {database} on {to} was removed.',
 
     // ---- the removal dialogue and the MariaDB page ----
-    'pgc.removal.holds': 'Refused while a cluster still holds databases: {list}. The server’s administrator moves them to another cluster on the server, or removes them, first. The data stays either way.',
+    'pgc.removal.holds': 'Refused while a cluster still holds databases: {list}. Nothing is removed while they are there. A database CelikPanel records is backed up and deleted on the Databases page; the server’s administrator can instead move one on the server: make its user and the database on another cluster and load a dump of it there signed in as that user, not as postgres, then remove the old one there. CelikPanel’s record stays with the cluster the database was on; the one made by hand is managed on the server.',
     'pgc.removal.unknown': 'Refused: cluster {list} is not running, so which databases it holds cannot be seen. Start it, then look again.',
     'pgc.mariadb.noSideBySide': 'MariaDB cannot run two major versions side by side from the operating system’s packages, so CelikPanel offers no second MariaDB and no move between versions; a MariaDB major change converts data in place and is not offered.',
 

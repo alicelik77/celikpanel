@@ -285,20 +285,20 @@ func TestPGSourceWrittenDuringOrAfterTheCopyIsCaught(t *testing.T) {
 		Tables:      []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 10, Target: 10}, {Schema: "public", Table: "users", Source: 3, Target: 3}},
 		TablesTotal: 2,
 	}
-	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "" {
+	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect, false); code != "" {
 		t.Fatalf("unchanged source = %s %s", code, msg)
 	}
 	sourceWrites = "100\x1f21\x1f3\x1f2026-10-01 00:00:00+00\n" // an UPDATE after the copy
-	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "SOURCE_CHANGED" || !strings.Contains(msg, "Remove the copy") {
+	if code, msg := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect, false); code != "SOURCE_CHANGED" || !strings.Contains(msg, "Remove the copy") {
 		t.Fatalf("written after the copy = %s %s", code, msg)
 	}
 	sourceWrites = "0\x1f0\x1f0\x1f2026-10-25 00:00:00+00\n" // statistics reset
-	if code, _ := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "SOURCE_UNKNOWN" {
+	if code, _ := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect, false); code != "SOURCE_UNKNOWN" {
 		t.Fatalf("reset statistics = %s", code)
 	}
 	sourceWrites = "100\x1f20\x1f3\x1f2026-10-01 00:00:00+00\n"
 	expect.TablesTotal = 3 // a table the copy did not have
-	if code, _ := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect); code != "SOURCE_CHANGED" {
+	if code, _ := pgSourceUnchanged(context.Background(), f.host(), cluster, "shop", expect, false); code != "SOURCE_CHANGED" {
 		t.Fatalf("a new table = %s", code)
 	}
 

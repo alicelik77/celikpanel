@@ -9861,12 +9861,22 @@ bağlantıyı tutar.
 - **Kurtarma davranışı.** Önceki bir sürümün yaptığı taşıma önceki gibi
   geçirilir, geri geçirilir, kaynağı ya da kopyası kaldırılır. Kaynağının
   değişmediği kanıtlanamazsa (kopyadan sonra yazılmış, giden ya da eklenen
-  bir tablo, sıfırlanmış istatistikler, yazma sayaçları olmayan bir kanıt)
-  hiçbir şey geçirilmez ya da kaldırılmaz ve sözler devam yolunu söyler:
-  kopyayı kaldırın (CelikPanel'in kaydı kopyayı gösteriyorsa önce geri
-  geçirin), sonra sunucunun yöneticisi veritabanını sunucuda, yükleme için
-  kendi kullanıcısı olarak oturum açarak taşır. Kopyanın kaldırılması
-  değişmedi. Bu değişiklik hiçbir veritabanını kaynaksız bırakmaz. Panel
+  bir tablo, sıfırlanmış istatistikler, yazma sayaçları olmayan bir kanıt,
+  üç sayacı da sıfır olan saklı bir işaret: PostgreSQL temiz olmayan bir
+  duruştan sonra istatistiklerini atar) hiçbir şey geçirilmez ya da
+  kaldırılmaz ve sözler soran adımın devam yolunu söyler. Geçişten önce
+  (kayıt hâlâ kaynağı kullanır): kopyayı kaldırın, sonra sunucunun
+  yöneticisi veritabanını sunucuda, diğer kümede kullanıcısını ve
+  veritabanını oluşturup o kullanıcı olarak yükleyerek taşıyabilir. Kaynak
+  kaldırılmadan önce (kayıt zaten kopyayı kullanır ve kopya geçişten sonra
+  yazılanları içeriyor olabilir): ikisi de kaldırılmaz; yönetici ikisini
+  sunucuda karşılaştırır, yalnız kaynakta olanları aktarır ve kaynağı orada
+  kaldırır, ardından Kaynağı kaldır bunu kaydeder (Agent, kopya dururken
+  zaten gitmiş bir kaynak için herhangi bir denetimden önce Dropped yanıtı
+  verir; panel, yazma sayaçları olmayan bir kanıt için aynısını küme
+  listesinden yapar ve Agent'tan bir şey kaldırmasını istemez). CelikPanel
+  bir veritabanını kaydının gösterdiği kümede yönetir; elle oluşturulan
+  sunucuda yönetilir. Kopyanın kaldırılması değişmedi. Bu değişiklik hiçbir veritabanını kaynaksız bırakmaz. Panel
   olmadan hiçbir şey değişmez: kümeler, veritabanları ve önceki bir kopya
   olduğu gibi kalır.
 - **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar yok; iki ekleyici
@@ -9878,20 +9888,33 @@ bağlantıyı tutar.
   olarak sayar.
 - **Kanıt.** `cmd/agent/pg_move_closed_test.go` (çağrı reddeder ve sunucu
   ne sorgu, ne akış, ne istemci aracı, ne adım, ne de çalışma klasörünü
-  görür; `copyPGDatabase(` yalnız kendi tanımında geçer; kaynak denetimi
-  ve kaynağın kaldırılması veritabanına tam olarak izin verilen iki ifadeyi
-  gönderir, hiçbirinde `count(` ya da `query_to_xml` yoktur ve her durum
-  bugünkü kodları korur); `service_mutation_step_policy_test.go` (kapalı
+  görür; `copyPGDatabase` üretim kodunda, çağrı ya da değer olarak, yalnız
+  kendi tanımında geçer; `"pg_restore"` ve `"pg_dumpall"` yalnız kapalı
+  kopyanın içinde geçer; tablo listesi sayımların katalog koşulunu korur;
+  kaynak denetimi ve kaynağın kaldırılması veritabanına tam olarak izin
+  verilen iki ifadeyi gönderir, hiçbirinde `count(` ya da `query_to_xml`
+  yoktur, her durum bugünkü kodları korur ve kendi adımının devam yolunu
+  söyler; sıfırlardan oluşan saklı bir işaret iki adımda da hiçbir şey
+  okunmadan reddedilir; sunucuda zaten kaldırılmış bir kaynak kaldırma
+  tarafından kaydedilir); `service_mutation_step_policy_test.go` (kapalı
   çağrı adım almaz); `pg_move_test.go` (kapalı kopyanın kendi testleri
   işleve karşı çalışmaya devam eder);
   `cmd/panel/postgresql_clusters_handlers_test.go` (bir oturum ve bir jeton
   için değişiklikten ve Agent'tan önce ret; cümleler Agent'ınkilerle aynı;
-  yerleştirilmiş önceki bir taşıma geçirilir ve kaynağı kaldırılır); web
-  `pg-clusters-alpha108.test.mjs`, `pg-leftovers-alpha130.test.mjs`,
+  `pgCopyToCluster` yalnız kendi tanımında geçer; yerleştirilmiş önceki bir
+  taşıma geçirilir ve kaynağı kaldırılır; yazma sayaçları olmayan bir
+  kanıtın kaynağını kaldırmak kaynağın kendi devam yoluyla reddedilir ve
+  sunucuda yapılmış bir kaldırmayı kaydeder); web
+  `pg-clusters-alpha108.test.mjs` (ayrıca: geçirilmiş durumda reddedilen bir
+  kaynak kaldırma iki dilde de kendi sözlerini gösterir),
+  `pg-leftovers-alpha130.test.mjs`,
   `dialog-shape-contract.test.mjs`.
 - **Açık.** Kopya yeniden açılmadan önce yeniden yapılır. Denetimler artık
-  satır saymaz: yazma sayaçlarının saymadığı bir değişiklik (örneğin bir
-  `TRUNCATE`) geçişten ya da kaldırmadan önce görülmez. Bir sistem
+  satır saymaz. Geçişten ya da kaldırmadan önce şunları görmezler: yazma
+  sayaçlarının saymadığı bir değişiklik (bir `TRUNCATE`); PostgreSQL'in iki
+  yazma arasında temiz olmayan bir duruşu; büyük nesneler; yerinde yeniden
+  yazılan bir tablo; yalnız yapı değişiklikleri; dizi değerleri. Yönetici
+  kaynağı kaldırmadan önce ona hiçbir şeyin yazmadığından emin olur. Bir sistem
   hesabıyla aynı adı taşıyan veritabanı kullanıcısı yüzünden bir taşımanın
   reddi (yukarıdaki kayıt) artık yaşanmaz. alpha.141 kaydının bir
   veritabanını başka bir kümeye taşımak konusunda açık bıraktığı satır açık

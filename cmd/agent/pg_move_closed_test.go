@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
@@ -54,7 +57,8 @@ func TestPGCopyRPCIsClosedBeforeAnythingIsAsked(t *testing.T) {
 	for _, part := range []string{
 		"CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator.",
 		"Nothing was changed.",
-		"The server's administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres.",
+		"The server's administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres.",
+		"CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.",
 	} {
 		if !strings.Contains(resp.Error, part) {
 			t.Fatalf("the refusal lacks %q: %s", part, resp.Error)
@@ -79,31 +83,115 @@ func TestPGCopyRPCIsClosedBeforeAnythingIsAsked(t *testing.T) {
 	}
 }
 
-func TestPGCopyFunctionIsCalledFromNoProductionCode(t *testing.T) {
+// agentProductionFiles parses every non-test Go file of this package.
+func agentProductionFiles(t *testing.T) (*token.FileSet, map[string]*ast.File) {
+	t.Helper()
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	definitions := 0
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(name)
+		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := string(data)
-		uses := strings.Count(text, "copyPGDatabase(")
-		own := strings.Count(text, "func copyPGDatabase(")
-		definitions += own
-		if uses != own {
-			t.Errorf("%s calls the closed copyPGDatabase (%d uses, %d definitions): it is rebuilt before it is opened again", name, uses, own)
+		files[name] = file
+	}
+	return fset, files
+}
+
+// The closed copy is used nowhere in production code: no call and no use of
+// its name as a value (a function variable, a map of handlers). Comments are
+// not code and are not counted.
+func TestPGCopyFunctionIsCalledFromNoProductionCode(t *testing.T) {
+	fset, files := agentProductionFiles(t)
+	definitions := 0
+	for name, file := range files {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "copyPGDatabase" {
+				definitions++
+			}
 		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			if fn, ok := node.(*ast.FuncDecl); ok && fn.Name.Name == "copyPGDatabase" {
+				// Its own name is the definition; its body is inspected.
+				if fn.Body != nil {
+					ast.Inspect(fn.Body, func(inner ast.Node) bool {
+						if ident, ok := inner.(*ast.Ident); ok && ident.Name == "copyPGDatabase" {
+							t.Errorf("%s: copyPGDatabase names itself at %s", name, fset.Position(ident.Pos()))
+						}
+						return true
+					})
+				}
+				return false
+			}
+			if ident, ok := node.(*ast.Ident); ok && ident.Name == "copyPGDatabase" {
+				t.Errorf("%s uses the closed copyPGDatabase at %s: it is rebuilt before it is opened again", name, fset.Position(ident.Pos()))
+			}
+			return true
+		})
 	}
 	if definitions != 1 {
 		t.Fatalf("copyPGDatabase is defined %d times in production code, want 1", definitions)
+	}
+}
+
+// The clients that load a database and read every role's definition run only
+// inside the closed copy: the strings "pg_restore" and "pg_dumpall" appear in
+// production code only in copyPGDatabase and createPGMissingRoles (comments are
+// not code). A name assembled at run time, or one run from another package,
+// would slip past this test.
+func TestPGLoadingClientsAppearOnlyInTheClosedCopy(t *testing.T) {
+	fset, files := agentProductionFiles(t)
+	found := 0
+	for name, file := range files {
+		inside := map[token.Pos]token.Pos{}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && (fn.Name.Name == "copyPGDatabase" || fn.Name.Name == "createPGMissingRoles") && name == "pg_move.go" {
+				inside[fn.Pos()] = fn.End()
+			}
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			lit, ok := node.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING || (!strings.Contains(lit.Value, "pg_restore") && !strings.Contains(lit.Value, "pg_dumpall")) {
+				return true
+			}
+			for start, end := range inside {
+				if lit.Pos() >= start && lit.End() <= end {
+					found++
+					return true
+				}
+			}
+			t.Errorf("%s names a loading client outside the closed copy at %s: %s", name, fset.Position(lit.Pos()), lit.Value)
+			return true
+		})
+	}
+	if found == 0 {
+		t.Fatal("the closed copy names no loading client: the test reads the wrong files")
+	}
+}
+
+// The catalogue-only list names the same tables the closed copy counted: the
+// two statements keep the same FROM and WHERE clause.
+func TestPGTableListKeepsTheCountsFilter(t *testing.T) {
+	clause := func(statement string) string {
+		at := strings.Index(statement, " FROM pg_class c ")
+		if at < 0 {
+			t.Fatalf("no catalogue clause in %q", statement)
+		}
+		return statement[at:]
+	}
+	if clause(pgTableListStatement) != clause(pgTableCountsStatement) {
+		t.Fatalf("the table list and the counts read different tables:\n%s\n%s", clause(pgTableListStatement), clause(pgTableCountsStatement))
+	}
+	if strings.Contains(pgTableListStatement, "count(") || strings.Contains(pgTableListStatement, "query_to_xml") {
+		t.Fatalf("the table list reads the tables: %s", pgTableListStatement)
 	}
 }
 
@@ -195,15 +283,101 @@ func TestPGSourceCheckAndDropOfTheSourceReadOnlyTheCatalogue(t *testing.T) {
 				t.Fatalf("the drop of a source that is not proved unchanged = %+v, dropped %v", drop, *dropped)
 			}
 			if tc.code != "" {
-				for _, words := range []string{check.Error, drop.Error} {
-					if strings.Contains(words, "copy it again") || strings.Contains(words, "copy again") || !strings.Contains(words, "Remove the copy") || !strings.Contains(words, "not as postgres") {
-						t.Fatalf("the refusal does not name the way on: %s", words)
-					}
-				}
+				pgAssertWayOn(t, check.Error, drop.Error)
 			}
 			if len(f.streams) != 0 {
 				t.Fatalf("client tools ran: %v", f.streams)
 			}
 		})
+	}
+}
+
+// pgAssertWayOn: the switch's refusal names removing the copy and the move on
+// the server; the refusal of the source's removal (CelikPanel's record already
+// uses the copy) names its own way on and never "Remove the copy", which would
+// lose what was written to the copy since the switch.
+func pgAssertWayOn(t *testing.T, switchWords, dropWords string) {
+	t.Helper()
+	for _, words := range []string{switchWords, dropWords} {
+		if strings.Contains(words, "copy it again") || strings.Contains(words, "copy again") {
+			t.Fatalf("the refusal says copy again: %s", words)
+		}
+	}
+	if !strings.HasSuffix(switchWords, pgMoveWayOn) || !strings.Contains(switchWords, "Remove the copy") || !strings.Contains(switchWords, "make its user and the database on the other cluster") {
+		t.Fatalf("the switch's refusal does not name its way on: %s", switchWords)
+	}
+	if !strings.HasSuffix(dropWords, pgDropSourceWayOn) || strings.Contains(dropWords, "Remove the copy") || strings.Contains(strings.ToLower(dropWords), "remove the copy") {
+		t.Fatalf("the refusal of the source's removal does not name its own way on: %s", dropWords)
+	}
+}
+
+// A stored write mark with nothing inserted, updated or deleted cannot tell
+// "nothing written" from statistics PostgreSQL discarded after an unclean
+// stop: both steps refuse it as unprovable before anything is read from the
+// database, each with its own way on.
+func TestPGStoredWriteMarkOfZerosProvesNothing(t *testing.T) {
+	expect := transport.PostgreSQLSourceExpectation{
+		Writes:      transport.PostgreSQLWriteMark{StatsReset: "2026-10-01 00:00:00+00"},
+		Tables:      []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders"}},
+		TablesTotal: 1,
+	}
+	writes, tables := "0\x1f0\x1f0\x1f2026-10-01 00:00:00+00\n", "public\x1forders\n"
+	f, dropped := sourceCheckHost(t, &tables, &writes)
+	var inside []string
+	answers := f.answers
+	f.answers = func(owner string, port int, database, statement string) (string, error) {
+		if database == "shop" {
+			inside = append(inside, statement)
+		}
+		return answers(owner, port, database, statement)
+	}
+
+	var check transport.PostgreSQLSourceCheckResponse
+	sourceCheck(context.Background(), f.host(), &transport.PostgreSQLSourceCheckRequest{Database: "shop", Port: 5432, Expect: expect}, &check)
+	var drop transport.PostgreSQLDropResponse
+	dropPGDatabase(context.Background(), f.host(), &transport.PostgreSQLDropRequest{Database: "shop", Port: 5432, KeepPort: 5433, ExpectSource: &expect}, &drop)
+	if check.Code != "SOURCE_UNKNOWN" || check.Unchanged || drop.ErrorCode != "SOURCE_UNKNOWN" || drop.Dropped || len(*dropped) != 0 {
+		t.Fatalf("a mark of zeros was taken as proof: check %+v, drop %+v, dropped %v", check, drop, *dropped)
+	}
+	for _, words := range []string{check.Error, drop.Error} {
+		if !strings.Contains(words, "the copy's proof holds no write counts to compare, so whether shop on cluster 17/main was written after the copy cannot be proved; nothing was changed.") {
+			t.Fatalf("the refusal does not say why: %s", words)
+		}
+	}
+	pgAssertWayOn(t, check.Error, drop.Error)
+	if len(inside) != 0 {
+		t.Fatalf("an unprovable mark still read the database: %v", inside)
+	}
+}
+
+// Remove the source records a source the administrator already removed on the
+// server: dropPGDatabase answers Dropped when the source is gone and the copy
+// is there, before any check of the source, reading nothing inside it and
+// dropping nothing. The refusal's last clause relies on it.
+func TestPGSourceRemovedOnTheServerIsRecordedByRemoveTheSource(t *testing.T) {
+	f := newFakePGHost(t)
+	f.answers = func(_ string, port int, database, statement string) (string, error) {
+		if database != "postgres" || statement != "SELECT count(*) FROM pg_database WHERE datname = 'shop';" {
+			t.Fatalf("a statement other than the existence check ran: %s on %d: %q", database, port, statement)
+		}
+		if port == 5433 {
+			return "1\n", nil
+		}
+		return "0\n", nil
+	}
+	f.streamFn = func(client string, _ io.Reader, _ io.Writer, args []string) error {
+		t.Fatalf("a client tool ran: %s %v", client, args)
+		return nil
+	}
+	for _, mark := range []transport.PostgreSQLWriteMark{
+		{Inserted: 100, Updated: 20, Deleted: 3, StatsReset: "2026-10-01 00:00:00+00"},
+		{StatsReset: "2026-10-01 00:00:00+00"}, // a mark of zeros proves nothing, but there is nothing left to prove
+	} {
+		expect := transport.PostgreSQLSourceExpectation{Writes: mark, TablesTotal: 1}
+		var drop transport.PostgreSQLDropResponse
+		dropPGDatabase(context.Background(), f.host(), &transport.PostgreSQLDropRequest{Database: "shop", Port: 5432, KeepPort: 5433, ExpectSource: &expect}, &drop)
+		if !drop.Dropped || drop.ErrorCode != "" {
+			t.Fatalf("a source already removed on the server was not recorded: %+v", drop)
+		}
 	}
 }

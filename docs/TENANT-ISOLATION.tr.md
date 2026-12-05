@@ -1441,20 +1441,26 @@ eski bir sayfa, bir API jetonu) panel tarafından hiçbir değişiklik
 başlamadan ve Agent'a sorulmadan `PG_COPY_CLOSED` ile, Agent tarafından da
 hiçbir şey okunmadan `COPY_CLOSED` ile reddedilir. Hiçbir veritabanından
 okunmaz, hiçbirine yazılmaz; denetim kaydı reddedilen isteği veritabanı ve
-iki kümenin portlarıyla yazar. Panelde, Agent'ta ve sayfada aynı olan
-sözler: "CelikPanel bir PostgreSQL veritabanını başka bir kümeye
-kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
-okuyup yüklerdi. Hiçbir şey değiştirilmedi. Sunucunun yöneticisi onu
-sunucuda taşır: veritabanını diğer kümede kendi kullanıcısı için oluşturur
-ve dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp
-yükler."
+iki kümenin portlarıyla yazar. Panelde ve Agent'ta aynı olan sözler
+(Türkçesi): "CelikPanel bir
+PostgreSQL veritabanını başka bir kümeye kopyalamaz: kopya, veritabanını
+PostgreSQL yöneticisinin yetkileriyle okuyup yüklerdi. Hiçbir şey
+değiştirilmedi. Sunucunun yöneticisi bir veritabanını sunucuda taşıyabilir:
+diğer kümede kullanıcısını ve veritabanını oluşturur, dökümünü oraya
+postgres olarak değil, o kullanıcı olarak oturum açıp yükler. CelikPanel
+veritabanını bulunduğu kümede yönetmeye devam eder; elle oluşturulan
+sunucuda yönetilir." Sayfadaki satır aynı şeyi "Hiçbir şey
+değiştirilmedi." olmadan söyler (orada hiçbir şey istenmedi).
 
 Bu sonraki adım bir ekranın değil, sunucunun işidir: bu sürümün hiçbir
 ekranı bir yöneticinin ya da müşterinin yeni bir veritabanının hangi
 kümede oluşturulacağını seçmesine izin vermez (yeni bir PostgreSQL
 veritabanı aboneliğin çalışan bir kümedeki kaydına gider); bu yüzden
 veritabanı araçlarının Dışa aktar ve İçe aktar işlemleri bir veritabanını
-seçilen kümeye taşıyamaz.
+seçilen kümeye taşıyamaz. Roller bir kümeye aittir; bu yüzden veritabanının
+kullanıcısı önce diğer kümede oluşturulur. CelikPanel'in veritabanı kaydı
+bulunduğu kümede kalır: panel veritabanını orada yönetmeye devam eder, başka
+bir kümede elle oluşturulan veritabanı sunucuda yönetilir.
 
 **Önceden yapılmış bir taşımanın hâlâ yapabildikleri.** Önceki bir sürümün
 yaptığı taşıma kartını ve işlemlerini korur: CelikPanel'in kaydını kopyaya
@@ -1467,15 +1473,36 @@ tablolarının listesi (kopyadaki kadar tablo ve kopyanın kanıtında yazan her
 tablonun hâlâ orada olması). Satırlar yeniden sayılmaz; böylece
 veritabanının hiçbir tablosu yöneticinin yetkileriyle okunmaz. Kopyadan
 sonra yazılmış bir kaynak, giden ya da eklenen bir tablo, kopyadan beri
-sıfırlanmış istatistikler önceki gibi reddedilir ve sözler devam yolunu
-söyler: kopyayı kaldırın (CelikPanel'in kaydı kopyayı gösteriyorsa önce
-geri geçirin), sonra sunucunun yöneticisi veritabanını yukarıdaki gibi
-sunucuda taşır. Kopyanın kaldırılması değişmedi.
+sıfırlanmış istatistikler önceki gibi reddedilir. Saklanan yazma sayaçlarının
+üçü de sıfır olan bir kanıt hiçbir şey kanıtlamaz (PostgreSQL temiz olmayan
+bir duruştan sonra istatistiklerini atar; "hiç yazılmadı" ile "istatistik
+kayboldu" ayırt edilemez) ve hiçbir şey okunmadan kanıtlanamaz diye
+reddedilir. Her ret, soran adımın devam yolunu söyler. Geçişten önce
+(CelikPanel'in kaydı hâlâ kaynağı kullanır): kopyayı kaldırın, sonra
+sunucunun yöneticisi veritabanını yukarıdaki gibi sunucuda taşıyabilir.
+Kaynak kaldırılmadan önce (CelikPanel'in kaydı zaten kopyayı kullanır ve
+kopya geçişten sonra yazılanları içeriyor olabilir): ikisi de kaldırılmaz;
+sunucunun yöneticisi kaynağı sunucuda kopyayla karşılaştırır, yalnız kaynakta
+olanları kopyaya aktarır, kaynakta gereken bir şey kalmayınca onu orada
+kaldırır ve Kaynağı kaldır bunu kaydeder (kopya dururken zaten gitmiş bir
+kaynak hiçbir denetim yapılmadan kaydedilir). Kopyanın kaldırılması
+değişmedi.
 
-**Bunun kanıtlamadığı.** Yazma sayaçları veri değil, istatistiktir: onların
-saymadığı bir değişiklik (örneğin `TRUNCATE` ile boşaltılan bir tablo)
-görülmez; önceki satır sayımı onu görürdü. Kaynağı kaldırmadan önce
-yönetici ona artık hiçbir şeyin yazmadığından emin olur.
+**Bunun kanıtlamadığı.** Yazma sayaçları veri değil, istatistiktir.
+Karşılaştırma şunları görmez:
+
+- sayaçların saymadığı bir değişiklik, örneğin `TRUNCATE` ile boşaltılan
+  bir tablo (önceki satır sayımı onu görürdü);
+- PostgreSQL'in iki yazma arasında temiz olmayan bir duruşu: istatistikler
+  atılır, ondan önceki yazmalar artık sayılmayabilir;
+- büyük nesneler (large objects): bunlar sıradan tablo değildir;
+- aynı adla yerinde yeniden yazılan bir tablo;
+- yalnız yapı değişiklikleri (bir sütun, bir dizin, bir işlev): satır
+  yazmazlar;
+- dizi (sequence) değerleri: bir tablonun satırı değildir.
+
+Kaynağı kaldırmadan önce yönetici ona artık hiçbir şeyin yazmadığından
+emin olur.
 
 Bir sistem hesabıyla aynı adı taşıyan bir veritabanı kullanıcısı yüzünden
 bir taşımanın reddi (önceki bölüm) artık hiç yaşanmaz: kopya yapılmaz.

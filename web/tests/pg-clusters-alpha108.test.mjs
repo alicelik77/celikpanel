@@ -177,14 +177,40 @@ test('the copy to another cluster is not offered; one line says why; an earlier 
       assert.equal(requests.filter((request) => request.method === 'POST').length, 0, 'nothing is sent');
     } finally { await unmount(); }
   }
-  assert.match(en['pgc.move.closed'], /^CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator\. Nothing was changed\. The server’s administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres\.$/);
-  assert.match(tr['pgc.move.closed'], /Hiçbir şey değiştirilmedi\./);
+  // alpha.158 review: the quiet line asks nothing, so it does not say
+  // "Nothing was changed."; it says the user is made first and where
+  // CelikPanel keeps managing the database.
+  assert.equal(en['pgc.move.closed'], 'CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator. The server’s administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.');
+  assert.doesNotMatch(en['pgc.move.closed'], /Nothing was changed/);
+  assert.doesNotMatch(tr['pgc.move.closed'], /Hiçbir şey değiştirilmedi/);
+  assert.match(tr['pgc.move.closed'], /kullanıcısını ve veritabanını oluşturur/);
   assert.match(tr['pgc.move.closed'], /postgres olarak değil, o kullanıcı olarak/);
+  assert.match(tr['pgc.move.closed'], /CelikPanel veritabanını bulunduğu kümede yönetmeye devam eder; elle oluşturulan sunucuda yönetilir\./);
   // With one running cluster there is nowhere to copy to: the line is not shown.
   await mount([clusters({ clusters: [clusters().clusters[0]] })]);
   try {
     assert.equal(attr('data-pg-copy-closed').length, 0);
   } finally { await unmount(); }
+});
+
+// alpha.158 review: in the switched state CelikPanel's record already uses the
+// copy, so a refused removal of the source shows the source's own words, never
+// "remove the copy"; a refused switch keeps its words.
+test('a refused removal of the source in the switched state names its own way on, in both languages', async () => {
+  const move = { id: 7, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'switched', proof, created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:00:00' };
+  const vars = { database: 'shop', from: '17/main (5432)', to: '18/main (5433)', port: 5433 };
+  for (const [words, code, key] of [[en, 'PG_DROP_SOURCE_CHANGED', 'pgc.moves.dropSourceChanged'], [tr, 'PG_DROP_SOURCE_UNKNOWN', 'pgc.moves.dropSourceUnknown']]) {
+    await mount([clusters({ moves: [move] })], { words, post: (url) => (url === '/api/v1/service/postgresql/moves/7/drop-source' ? answer({ code, error: 'refused' }, 409) : answer({}, 404)) });
+    try {
+      await act(async () => { attr('data-pg-move-action', 'drop-source')[0].props.onClick(); });
+      await act(async () => { attr('data-pg-move-action-confirm', 'drop-source')[0].props.onClick(); });
+      await settle();
+      const shown = text();
+      assert.ok(shown.includes(fill(words[key], vars)), `${code} shows ${key}`);
+      assert.ok(!shown.includes(fill(words['pgc.moves.sourceChanged'], vars)) && !shown.includes(fill(words['pgc.moves.sourceUnknown'], vars)), 'not the switch’s words');
+      assert.doesNotMatch(shown, /remove the copy|opyayı kaldırın/i);
+    } finally { await unmount(); }
+  }
 });
 
 test('a server without postgresql-common and a failed read say so', async () => {
@@ -239,10 +265,22 @@ test('a source written after the copy is said with a way on that can be done', (
   assert.match(card, /SOURCE_CHANGED\$\/\.test\(code\)/);
   assert.match(card, /SOURCE_UNKNOWN\$\/\.test\(code\)/);
   for (const key of ['pgc.moves.sourceChanged', 'pgc.moves.sourceUnknown']) {
-    assert.match(en[key], /emove the copy \(switch back first if CelikPanel’s record points at it\); then the server’s administrator moves the database on the server/);
+    assert.match(en[key], /emove the copy \(switch back first if CelikPanel’s record points at it\)\. Then the server’s administrator can move the database on the server: make its user and the database on \{to\}/);
+    assert.match(en[key], /CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server\.$/);
     assert.doesNotMatch(en[key], /copy (it )?again/i);
     assert.match(tr[key], /opyayı kaldırın/);
     assert.doesNotMatch(tr[key], /yeniden kopyala/i);
+  }
+  // alpha.158 review: the removal of the source (CelikPanel's record already
+  // uses the copy) has its own words, which never say to remove the copy.
+  assert.match(card, /code === 'PG_DROP_SOURCE_CHANGED'\s*\?\s*t\('pgc\.moves\.dropSourceChanged', vars\)/);
+  assert.match(card, /code === 'PG_DROP_SOURCE_UNKNOWN'\s*\?\s*t\('pgc\.moves\.dropSourceUnknown', vars\)/);
+  for (const key of ['pgc.moves.dropSourceChanged', 'pgc.moves.dropSourceUnknown']) {
+    assert.match(en[key], /CelikPanel’s record already uses the copy, and the copy may hold what was written since the switch, so neither is removed\. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it\.$/);
+    assert.doesNotMatch(en[key], /remove the copy/i);
+    assert.match(tr[key], /ikisi de kaldırılmaz/);
+    assert.match(tr[key], /Kaynağı kaldır bunu kaydeder\.$/);
+    assert.doesNotMatch(tr[key], /opyayı kaldırın/);
   }
   for (const words of [en, tr]) {
     for (const [key, value] of Object.entries(words)) {

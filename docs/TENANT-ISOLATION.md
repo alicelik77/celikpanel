@@ -1627,19 +1627,25 @@ an API token) is refused by the panel with `PG_COPY_CLOSED` before any change
 begins and before the Agent is asked, and the Agent refuses it with
 `COPY_CLOSED` before it reads anything. Nothing is read from or written to
 any database; the audit trail records the refused request with the database
-and the two clusters' ports. The words, the same on the panel, the Agent and
-the page: "CelikPanel does not copy a PostgreSQL database to another
-cluster: the copy would read and load the database with the rights of
-PostgreSQL's administrator. Nothing was changed. The server's administrator
-moves it on the server: he makes the database on the other cluster for its
-own user and loads a dump of it there signed in as that user, not as
-postgres."
+and the two clusters' ports. The words, the same on the panel and the Agent:
+"CelikPanel does not copy a PostgreSQL database to another cluster: the copy
+would read and load the database with the rights of PostgreSQL's
+administrator. Nothing was changed. The server's administrator can move one
+on the server: make its user and the database on the other cluster and load
+a dump of it there signed in as that user, not as postgres. CelikPanel keeps
+managing the database on the cluster it is on; the one made by hand is
+managed on the server." The page's line says the same without "Nothing was
+changed." (nothing was asked there).
 
 That next action is the server's, not a screen's: no screen of this release
 lets an administrator or a customer choose the cluster a new database is
 made on (a new PostgreSQL database goes to the subscription's record of a
 running cluster), so the database tools' Export and Import cannot carry a
-database to the cluster of one's choice.
+database to the cluster of one's choice. Roles belong to a cluster, so the
+database's user is made on the other cluster first. CelikPanel's record of
+the database stays with the cluster it is on: the panel keeps managing the
+database there, and a database made by hand on another cluster is managed on
+the server.
 
 **What a move made earlier can still do.** A move an earlier release made
 keeps its card and its actions: switch CelikPanel's record to the copy,
@@ -1651,14 +1657,34 @@ were last reset) and its list of ordinary tables (as many tables as the copy
 had, and every table the copy's proof listed still there). The rows are not
 counted again, so no table of the database is read with the administrator's
 rights. A source written after the copy, a table gone or added, or statistics
-reset since the copy are refused as before, and the words name the way on:
-remove the copy (switch back first if CelikPanel's record points at it), then
-the server's administrator moves the database on the server as above. The
-removal of the copy is unchanged.
+reset since the copy are refused as before. A proof whose stored write
+counters are all zero proves nothing (PostgreSQL discards its statistics
+after an unclean stop, so "nothing written" cannot be told from "statistics
+lost") and is refused as unprovable before anything is read. Each refusal
+names the way on of the step that asked. Before a switch (CelikPanel's
+record still uses the source): remove the copy, then the server's
+administrator can move the database on the server as above. Before the
+source is removed (CelikPanel's record already uses the copy, which may hold
+what was written since the switch): neither is removed; the server's
+administrator compares the source with the copy on the server and carries
+over what only the source has, removes the source there when nothing on it
+is needed any more, and Remove the source then records it (a source already
+gone while the copy is there is recorded without any check). The removal of
+the copy is unchanged.
 
 **What that does not prove.** The write counters are statistics, not the
-data: a change they do not count (a table emptied with `TRUNCATE`, for
-example) is not seen, where the earlier count of rows would have seen it.
+data. The comparison does not see:
+
+- a change the counters do not count, such as a table emptied with
+  `TRUNCATE`, where the earlier count of rows would have seen it;
+- an unclean stop of PostgreSQL between writes, which discards the
+  statistics, so writes before it may no longer be counted;
+- large objects, which are not ordinary tables;
+- a table rewritten in place under the same name;
+- changes of structure only (a column, an index, a function), which write
+  no rows;
+- sequence values, which are not rows of a table.
+
 Before removing the source, the administrator makes sure nothing writes to
 it any more.
 

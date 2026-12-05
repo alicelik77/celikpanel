@@ -10651,11 +10651,22 @@ until the backup reports ready.
 - **Recovery behaviour.** A move an earlier release made is switched,
   switched back, and its source or copy removed as before. When its source
   cannot be proved unchanged (written after the copy, a table gone or added,
-  statistics reset, a proof without write counters) nothing is switched or
-  removed and the words name the way on: remove the copy (switch back first
-  if CelikPanel's record points at it), then the server's administrator
-  moves the database on the server, signed in as its own user for the load.
-  Removing the copy is unchanged. A database is never left without its
+  statistics reset, a proof without write counters, a stored mark whose
+  three counters are zero: PostgreSQL discards its statistics after an
+  unclean stop) nothing is switched or removed and the words name the way
+  on of the step that asked. Before a switch (the record still uses the
+  source): remove the copy, then the server's administrator can move the
+  database on the server, making its user and the database on the other
+  cluster and loading as that user. Before the source is removed (the
+  record already uses the copy, which may hold what was written since the
+  switch): neither is removed; the administrator compares the two on the
+  server, carries over what only the source has and removes the source
+  there, and Remove the source then records it (the Agent answers Dropped
+  for a source already gone while the copy is there, before any check; the
+  panel does the same from the cluster list for a proof without write
+  counters, without asking the Agent to drop). CelikPanel keeps managing a
+  database on the cluster its record names; one made by hand is managed on
+  the server. Removing the copy is unchanged. A database is never left without its
   source by this change. Without the panel nothing changes: the clusters,
   the databases and an earlier copy stay as they are.
 - **Schema / version transition.** None: no table, column or setting; two
@@ -10666,19 +10677,31 @@ until the backup reports ready.
   and the checks count rows again as the administrator.
 - **Evidence.** `cmd/agent/pg_move_closed_test.go` (the RPC refuses and the
   host saw no query, stream, client tool or step, nor its working
-  directory; `copyPGDatabase(` appears only in its definition; the source
-  check and the drop of the source send into the database exactly the two
-  allowed statements, none with `count(` or `query_to_xml`, and each case
-  keeps today's codes); `service_mutation_step_policy_test.go` (the closed
+  directory; `copyPGDatabase` is named in production code only by its
+  definition, as a call or a value; `"pg_restore"` and `"pg_dumpall"`
+  appear only inside the closed copy; the table list keeps the counts'
+  catalogue clause; the source check and the drop of the source send into
+  the database exactly the two allowed statements, none with `count(` or
+  `query_to_xml`, each case keeps today's codes and names its own step's
+  way on; a stored mark of zeros is refused by both steps before anything
+  is read; a source already removed on the server is recorded by the
+  drop); `service_mutation_step_policy_test.go` (the closed
   RPC takes no step); `pg_move_test.go` (the closed copy's own tests still
   run against the function); `cmd/panel/postgresql_clusters_handlers_test.go`
   (refusal before a mutation and before the Agent, for a session and a
-  token; the sentences equal the Agent's; a planted earlier move is
-  switched and its source removed); web `pg-clusters-alpha108.test.mjs`,
+  token; the sentences equal the Agent's; `pgCopyToCluster` is named only
+  by its definition; a planted earlier move is switched and its source
+  removed; removing the source of a proof without write counters is refused
+  with the source's own way on and records a removal made on the server);
+  web `pg-clusters-alpha108.test.mjs` (also: a refused removal of the source
+  in the switched state shows its own words in both languages),
   `pg-leftovers-alpha130.test.mjs`, `dialog-shape-contract.test.mjs`.
 - **Open.** The copy is rebuilt before it is opened again. The checks no
-  longer count rows: a change the write counters do not count (a
-  `TRUNCATE`, for example) is not seen before a switch or a removal. The
+  longer count rows. Before a switch or a removal they do not see: a
+  change the write counters do not count (a `TRUNCATE`); an unclean stop
+  of PostgreSQL between writes; large objects; a table rewritten in place;
+  changes of structure only; sequence values. The administrator makes sure
+  nothing writes to the source before it is removed. The
   refusal of a move for a database user named like a system account (the
   entry above) is no longer reached. The line alpha.141's entry left open
   about moving a database to another cluster stays open. No lab run; no

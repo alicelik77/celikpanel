@@ -652,13 +652,19 @@ function MoveActionDialog({ move, action, onClose }: { move: PGMove; action: Mov
                 return;
             }
             // alpha.108 review: the source written after the copy is said in
-            // words, with the next action.
+            // words, with the next action. alpha.158 review: the removal of
+            // the source has its own way on (CelikPanel's record already uses
+            // the copy, so the copy is never the one to remove).
             const code = String(answer.body.code ?? '');
-            setFailure(/SOURCE_CHANGED$/.test(code)
-                ? t('pgc.moves.sourceChanged', vars)
-                : /SOURCE_UNKNOWN$/.test(code)
-                    ? t('pgc.moves.sourceUnknown', vars)
-                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }));
+            setFailure(code === 'PG_DROP_SOURCE_CHANGED'
+                ? t('pgc.moves.dropSourceChanged', vars)
+                : code === 'PG_DROP_SOURCE_UNKNOWN'
+                    ? t('pgc.moves.dropSourceUnknown', vars)
+                    : /SOURCE_CHANGED$/.test(code)
+                        ? t('pgc.moves.sourceChanged', vars)
+                        : /SOURCE_UNKNOWN$/.test(code)
+                            ? t('pgc.moves.sourceUnknown', vars)
+                            : t('pgc.failed', { reason: String(answer.body.error ?? '') }));
         } catch {
             onClose({ tone: 'bad', text: t('pgc.lost') });
         } finally {

@@ -10536,7 +10536,7 @@ and nothing already on the server is switched off or rewritten after the update.
   read the per-table row counts → **Switch to the copy…** (the panel's record and
   the site's stored host and port change; change your own application's port
   yourself) → when everything works, **Remove the source…** → remove the old major
-  from Components (refused while it still holds a database; its data stays).
+  from Components (refused while it still holds a database; its data stays). Since alpha.158 **Move a database…** is no longer offered: see "The copy of a PostgreSQL database to another cluster is closed" below.
   **Change port…** shows who is connected and the interruption first, and puts the
   old port back if the new one does not answer.
 - **Disabling a vendor repository** removes nothing; what came from it is marked
@@ -11574,18 +11574,35 @@ recovery), `service_mutation_agent.go`. Tests:
   CelikPanel does not copy a PostgreSQL database to another cluster: the
   copy would read and load the database with the rights of PostgreSQL's
   administrator. Nothing was changed. Who acts: the server's administrator,
-  on the server. Next action: he makes the database on the other cluster
-  for its own user and loads a dump of it there signed in as that user, not
-  as postgres. Nothing resumes by itself and nothing is sent again. The
-  PostgreSQL page does not offer the copy; one line there says the same.
-- **A move made earlier whose source is not proved unchanged**
-  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`, `PG_DROP_SOURCE_CHANGED`,
-  `PG_DROP_SOURCE_UNKNOWN`): nothing was switched or removed. Who acts: the
-  administrator. Next action: remove the copy (switch back first if
-  CelikPanel's record points at it); then the server's administrator moves
-  the database on the server as above. A read that could not be made says
-  "Try again" first. The checks compare the write counters and the
-  catalogue's list of tables; rows are not counted again.
+  on the server. Next action: make the database's user and the database on
+  the other cluster (roles belong to a cluster) and load a dump of it there
+  signed in as that user, not as postgres. CelikPanel keeps managing the
+  database on the cluster it is on; the one made by hand is managed on the
+  server. Nothing resumes by itself and nothing is sent again. The
+  PostgreSQL page does not offer the copy; one line there says the same
+  without "Nothing was changed.".
+- **Before a switch, the source is not proved unchanged**
+  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`): nothing was switched;
+  CelikPanel's record still uses the source. Who acts: the administrator.
+  Next action: remove the copy; then the server's administrator can move
+  the database on the server as above.
+- **Before the source is removed, it is not proved unchanged**
+  (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): nothing was
+  removed. CelikPanel's record already uses the copy, which may hold what
+  was written since the switch, so the copy is not the one to remove. Who
+  acts: the server's administrator, on the server. Next action: compare the
+  source with the copy, carry over what only the source has, and remove the
+  source there when nothing on it is needed any more; **Remove the source…**
+  then records it (a source already gone while the copy is there is
+  recorded without any check).
+- In both, a read that could not be made says "Try again" first. A proof
+  whose stored write counters are all zero proves nothing (PostgreSQL
+  discards its statistics after an unclean stop) and is refused as
+  unknown. The checks compare the write counters and the catalogue's list
+  of tables; rows are not counted again. They do not see a `TRUNCATE`, an
+  unclean stop of PostgreSQL between writes, large objects, a table
+  rewritten in place, changes of structure only, or sequence values: make
+  sure nothing writes to the source before it is removed.
 
 Code: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
 `cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).

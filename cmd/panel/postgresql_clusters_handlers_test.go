@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -398,27 +401,105 @@ func TestPGCopyClosedWordsMatchTheAgentAndTheOldCopyIsNotCalled(t *testing.T) {
 	for _, line := range []string{
 		"const pgCopyClosedWords = " + strconv.Quote(pgCopyClosedWords),
 		"const pgMoveWayOn = " + strconv.Quote(pgMoveWayOn),
+		"const pgDropSourceWayOn = " + strconv.Quote(pgDropSourceWayOn),
 	} {
 		if !strings.Contains(string(agent), line) {
 			t.Fatalf("the Agent does not say %s", line)
 		}
 	}
+	// No call and no use as a value (p.pgCopyToCluster as a method value, a
+	// handler table): only its own definition names it. Comments are not code.
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	fset := token.NewFileSet()
+	definitions := 0
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(name)
+		file, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if uses, own := strings.Count(string(data), "pgCopyToCluster("), strings.Count(string(data), ") pgCopyToCluster("); uses != own {
-			t.Errorf("%s calls the closed pgCopyToCluster", name)
-		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.FuncDecl:
+				if node.Name.Name == "pgCopyToCluster" {
+					definitions++
+					if node.Body != nil {
+						ast.Inspect(node.Body, func(inner ast.Node) bool {
+							if ident, ok := inner.(*ast.Ident); ok && ident.Name == "pgCopyToCluster" {
+								t.Errorf("pgCopyToCluster names itself at %s", fset.Position(ident.Pos()))
+							}
+							return true
+						})
+					}
+					return false
+				}
+			case *ast.Ident:
+				if node.Name == "pgCopyToCluster" {
+					t.Errorf("%s uses the closed pgCopyToCluster at %s", name, fset.Position(node.Pos()))
+				}
+			}
+			return true
+		})
+	}
+	if definitions != 1 {
+		t.Fatalf("pgCopyToCluster is defined %d times, want 1", definitions)
+	}
+}
+
+// alpha.158 review: removing the source is offered while CelikPanel's record
+// already uses the copy (state switched), so its refusal never says "Remove the
+// copy" (that would lose what was written to the copy since the switch). A
+// proof without a record of the source's writes is refused with the source's
+// own way on, without asking the Agent to drop anything; once the
+// administrator removed the source on the server, Remove the source records it.
+func TestPGRemovingTheSourceWithoutAWriteRecordNamesItsOwnWayOnAndRecordsARemovalMadeOnTheServer(t *testing.T) {
+	panel, _, database, userID := newServiceStateAtomicPanel(t)
+	sourceServer, databaseID := pgTestRecords(t, database.GetDB(), userID)
+	clusters := pgTestClusters(true)
+	pgStubAgent(t, &clusters)
+	dropPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLDropRequest) (transport.PostgreSQLDropResponse, error) {
+		t.Fatal("the Agent was asked to drop a source whose proof cannot be checked")
+		return transport.PostgreSQLDropResponse{}, nil
+	}
+	proof := transport.PostgreSQLCopyProof{Equal: true, TablesTotal: 1, Tables: []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 1, Target: 1}}, RolesCreated: []string{}, RolesKept: []string{}}
+	moveID, targetServer := pgPlantEarlierMove(t, database.GetDB(), databaseID, sourceServer, proof)
+	if _, err := database.GetDB().Exec(`UPDATE postgresql_database_moves SET state = 'switched' WHERE id = ?`, moveID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.GetDB().Exec(`UPDATE databases_v2 SET server_id = ? WHERE id = ?`, targetServer, databaseID); err != nil {
+		t.Fatal(err)
+	}
+	moves := pgServiceAPIPrefix + "moves/" + itoaTest(moveID)
+	recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID)
+	var body struct {
+		Code  string `json:"code"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.Code != "PG_DROP_SOURCE_UNKNOWN" {
+		t.Fatalf("drop of a source without a write record: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.HasSuffix(body.Error, pgDropSourceWayOn) || strings.Contains(strings.ToLower(body.Error), "remove the copy") {
+		t.Fatalf("the refusal does not name the source's own way on: %s", body.Error)
+	}
+	var state string
+	database.GetDB().QueryRow(`SELECT state FROM postgresql_database_moves WHERE id = ?`, moveID).Scan(&state)
+	if state != "switched" {
+		t.Fatalf("a refused removal changed the move to %s", state)
+	}
+	// The administrator removed the source on the server: Remove the source records it.
+	clusters.Clusters[0].Databases = []string{}
+	if recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID); recorder.Code != http.StatusOK {
+		t.Fatalf("recording a source removed on the server: %d %s", recorder.Code, recorder.Body.String())
+	}
+	database.GetDB().QueryRow(`SELECT state FROM postgresql_database_moves WHERE id = ?`, moveID).Scan(&state)
+	if state != "source_dropped" {
+		t.Fatalf("after the removal on the server: move %s", state)
 	}
 }
 

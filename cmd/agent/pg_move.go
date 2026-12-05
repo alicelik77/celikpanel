@@ -141,11 +141,20 @@ func pgReadWrites(ctx context.Context, host pgClusterHost, owner string, port in
 
 // pgCopyClosedWords is the copy's refusal since alpha.158 (the Panel says
 // the same sentence for PG_COPY_CLOSED).
-const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres."
+const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
 
 // pgMoveWayOn is the next action when a move's source cannot be proved
-// unchanged: the copy is no longer made again by CelikPanel (alpha.158).
-const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it); then the server's administrator moves the database on the server: he makes it on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres"
+// unchanged before a switch (CelikPanel's record still uses the source): the
+// copy is no longer made again by CelikPanel (alpha.158).
+const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgDropSourceWayOn is the next action when the source of a move cannot be
+// proved unchanged before it is removed: CelikPanel's record already uses the
+// copy, so removing the copy would lose what was written to it since the
+// switch (alpha.158 review). dropPGDatabase answers Dropped for a source that
+// is already gone, before any check, so Remove the source records a removal
+// made on the server.
+const pgDropSourceWayOn = "CelikPanel's record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it."
 
 // pgSourceUnchanged says whether a move's source is still as it was when the
 // copy was proved: the same write counters and the same ordinary tables as
@@ -153,15 +162,27 @@ const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record p
 // are no longer counted again, so nothing of the database's owner runs with
 // the cluster administrator's rights). The copy proves rows at copy time
 // only; anything written to the source after it would be lost with a switch
-// or a drop. Unknown is never "unchanged".
-func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation) (code, message string) {
+// or a drop. Unknown is never "unchanged". forRemoval says which step asks:
+// the drop of the source (CelikPanel's record already uses the copy) or the
+// switch; each refusal names that step's way on.
+func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation, forRemoval bool) (code, message string) {
 	ref := pgClusterRef(cluster.Version, cluster.Name)
+	wayOn := pgMoveWayOn
+	if forRemoval {
+		wayOn = pgDropSourceWayOn
+	}
+	// PostgreSQL discards its statistics after an unclean stop: a stored mark
+	// with nothing inserted, updated or deleted cannot tell "nothing written"
+	// from "statistics lost", so it proves nothing (alpha.158 review).
+	if expect.Writes.Inserted == 0 && expect.Writes.Updated == 0 && expect.Writes.Deleted == 0 {
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the copy's proof holds no write counts to compare, so whether %s on cluster %s was written after the copy cannot be proved; nothing was changed. %s", database, ref, wayOn)
+	}
 	writes, err := pgReadWrites(ctx, host, cluster.Owner, cluster.Port, database)
 	if err != nil {
 		return "SOURCE_UNKNOWN", fmt.Sprintf("whether %s on cluster %s was written after the copy could not be read (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 	}
 	if writes.StatsReset != expect.Writes.StatsReset {
-		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; nothing was changed. %s", ref, database, pgMoveWayOn)
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; nothing was changed. %s", ref, database, wayOn)
 	}
 	changed := writes != expect.Writes
 	if !changed {
@@ -179,7 +200,7 @@ func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transpor
 		}
 	}
 	if changed {
-		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. %s", database, ref, pgMoveWayOn)
+		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. %s", database, ref, wayOn)
 	}
 	return "", ""
 }
@@ -209,7 +230,7 @@ func sourceCheck(ctx context.Context, host pgClusterHost, req *transport.Postgre
 		resp.Code, resp.Error = "SOURCE_UNKNOWN", fmt.Sprintf("no running PostgreSQL cluster on port %d, so the source cannot be checked; nothing was changed", req.Port)
 		return
 	}
-	resp.Code, resp.Error = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect)
+	resp.Code, resp.Error = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect, false)
 	resp.Unchanged = resp.Code == ""
 }
 
@@ -698,7 +719,7 @@ func dropPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	// The source of a move is dropped only while it is as it was at the copy
 	// (alpha.108 review): writes after the copy would be lost with it.
 	if req.ExpectSource != nil {
-		if code, message := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource); code != "" {
+		if code, message := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource, true); code != "" {
 			resp.ErrorCode, resp.Error = code, message
 			return
 		}

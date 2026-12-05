@@ -10507,7 +10507,9 @@ yazılmaz.
   tablo başına satır sayılarını okuyun → **Kopyaya geçir…** (panelin kaydı ve sitenin
   saklı sunucusu ve portu değişir; kendi uygulamanızın portunu kendiniz değiştirin)
   → her şey çalışınca **Kaynağı kaldır…** → eski ana sürümü Bileşenler'den kaldırın
-  (hâlâ bir veritabanı tuttuğu sürece reddedilir; verisi kalır). **Portu değiştir…**
+  (hâlâ bir veritabanı tuttuğu sürece reddedilir; verisi kalır). alpha.158'den beri
+  **Bir veritabanını taşı…** artık sunulmuyor: aşağıdaki "Bir PostgreSQL veritabanının
+  başka bir kümeye kopyalanması kapatıldı" bölümüne bakın. **Portu değiştir…**
   önce kimin bağlı olduğunu ve kesintiyi gösterir ve yenisi yanıt vermezse eski portu
   geri koyar.
 - **Bir üretici deposunu kapatmak** hiçbir şeyi kaldırmaz; ondan gelenler, kaldırılana
@@ -11443,19 +11445,36 @@ ortak), `service_mutation_agent.go`. Testler:
   Neden: CelikPanel bir PostgreSQL veritabanını başka bir kümeye
   kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
   okuyup yüklerdi. Hiçbir şey değiştirilmedi. Kim yapar: sunucunun
-  yöneticisi, sunucuda. Sonraki adım: veritabanını diğer kümede kendi
-  kullanıcısı için oluşturur ve dökümünü oraya postgres olarak değil, o
-  kullanıcı olarak oturum açıp yükler. Hiçbir şey kendiliğinden sürmez ve
+  yöneticisi, sunucuda. Sonraki adım: diğer kümede veritabanının
+  kullanıcısını (roller bir kümeye aittir) ve veritabanını oluşturmak,
+  dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp
+  yüklemek. CelikPanel veritabanını bulunduğu kümede yönetmeye devam eder;
+  elle oluşturulan sunucuda yönetilir. Hiçbir şey kendiliğinden sürmez ve
   hiçbir şey yeniden gönderilmez. PostgreSQL sayfası kopyayı sunmaz; oradaki
-  tek satır aynısını söyler.
-- **Kaynağının değişmediği kanıtlanamayan, önceden yapılmış bir taşıma**
-  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`, `PG_DROP_SOURCE_CHANGED`,
-  `PG_DROP_SOURCE_UNKNOWN`): hiçbir şey geçirilmedi ya da kaldırılmadı. Kim
-  yapar: yönetici. Sonraki adım: kopyayı kaldırın (CelikPanel'in kaydı
-  kopyayı gösteriyorsa önce geri geçirin); sonra sunucunun yöneticisi
-  veritabanını yukarıdaki gibi sunucuda taşır. Yapılamayan bir okuma önce
-  "Yeniden deneyin" der. Denetimler yazma sayaçlarını ve katalogdaki tablo
-  listesini karşılaştırır; satırlar yeniden sayılmaz.
+  tek satır aynısını "Hiçbir şey değiştirilmedi." olmadan söyler.
+- **Geçişten önce kaynağın değişmediği kanıtlanamıyor** (`PG_SOURCE_CHANGED`,
+  `PG_SOURCE_UNKNOWN`): hiçbir şey geçirilmedi; CelikPanel'in kaydı hâlâ
+  kaynağı kullanır. Kim yapar: yönetici. Sonraki adım: kopyayı kaldırmak;
+  sonra sunucunun yöneticisi veritabanını yukarıdaki gibi sunucuda
+  taşıyabilir.
+- **Kaynak kaldırılmadan önce değişmediği kanıtlanamıyor**
+  (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): hiçbir şey
+  kaldırılmadı. CelikPanel'in kaydı zaten kopyayı kullanır ve kopya
+  geçişten sonra yazılanları içeriyor olabilir; bu yüzden kaldırılacak olan
+  kopya değildir. Kim yapar: sunucunun yöneticisi, sunucuda. Sonraki adım:
+  kaynağı kopyayla karşılaştırmak, yalnız kaynakta olanları kopyaya
+  aktarmak ve kaynakta gereken bir şey kalmayınca onu orada kaldırmak;
+  ardından **Kaynağı kaldır…** bunu kaydeder (kopya dururken zaten gitmiş
+  bir kaynak hiçbir denetim yapılmadan kaydedilir).
+- İkisinde de yapılamayan bir okuma önce "Yeniden deneyin" der. Saklanan
+  yazma sayaçlarının üçü de sıfır olan bir kanıt hiçbir şey kanıtlamaz
+  (PostgreSQL temiz olmayan bir duruştan sonra istatistiklerini atar) ve
+  bilinmiyor diye reddedilir. Denetimler yazma sayaçlarını ve katalogdaki
+  tablo listesini karşılaştırır; satırlar yeniden sayılmaz. Bir `TRUNCATE`
+  işlemini, PostgreSQL'in iki yazma arasında temiz olmayan bir duruşunu,
+  büyük nesneleri, yerinde yeniden yazılan bir tabloyu, yalnız yapı
+  değişikliklerini ve dizi değerlerini görmezler: kaynak kaldırılmadan önce
+  ona hiçbir şeyin yazmadığından emin olun.
 
 Kod: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
 `cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).

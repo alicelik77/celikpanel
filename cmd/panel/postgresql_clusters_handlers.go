@@ -690,11 +690,16 @@ func (p *Panel) pgTargetServerRecord(ctx context.Context, subscriptionID int, re
 
 // pgCopyClosedWords is the refusal of a copy to another cluster since
 // alpha.158; the Agent's COPY_CLOSED says the same sentence.
-const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator moves it on the server: he makes the database on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres."
+const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
 
 // pgMoveWayOn is the next action when a move's source cannot be proved
-// unchanged (the Agent's sentence of the same name).
-const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it); then the server's administrator moves the database on the server: he makes it on the other cluster for its own user and loads a dump of it there signed in as that user, not as postgres"
+// unchanged before a switch (the Agent's sentence of the same name).
+const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgDropSourceWayOn is the next action when the source cannot be proved
+// unchanged before it is removed: CelikPanel's record already uses the copy
+// (the Agent's sentence of the same name).
+const pgDropSourceWayOn = "CelikPanel's record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it."
 
 type pgCopyBody struct {
 	Database   string `json:"database"`
@@ -1043,17 +1048,40 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 			return
 		}
 		drop := transport.PostgreSQLDropRequest{Database: move.Database, Port: port, KeepPort: keep}
+		sourceGone := false
 		if action == "drop-source" {
 			// alpha.108 review: the source goes only while it is as it was at
 			// the copy; writes after it would be lost.
 			expect, ok := pgMoveExpectation(move)
 			if !ok {
-				refuse("PG_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; nothing was removed. "+pgMoveWayOn)
-				return
+				// alpha.158 review: CelikPanel's record already uses the copy,
+				// so the way on is the source's own (never "remove the copy").
+				// A source the administrator already removed on the server is
+				// recorded, as the Agent does for a proof it can check; the
+				// Agent is not asked to drop anything here.
+				clusters, err := readPGClustersFromAgent(p, ctx)
+				if err != nil {
+					writeAgentError(w, err, "PostgreSQL clusters")
+					return
+				}
+				knownSource, sourceThere := pgDatabaseOnCluster(clusters, port, move.Database)
+				knownCopy, copyThere := pgDatabaseOnCluster(clusters, keep, move.Database)
+				if !knownSource || sourceThere || !knownCopy || !copyThere {
+					details["code"] = "SOURCE_UNKNOWN"
+					p.auditDetailed(r, "postgresql.database.drop.failed:"+move.Database+" — SOURCE_UNKNOWN", "service", id, details)
+					refuse("PG_DROP_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; nothing was changed. "+pgDropSourceWayOn)
+					return
+				}
+				sourceGone = true
+			} else {
+				drop.ExpectSource = &expect
 			}
-			drop.ExpectSource = &expect
 		}
-		response, err := dropPGThroughAgent(p, ctx, drop)
+		response := transport.PostgreSQLDropResponse{Dropped: sourceGone}
+		var err error
+		if !sourceGone {
+			response, err = dropPGThroughAgent(p, ctx, drop)
+		}
 		details["code"] = response.ErrorCode
 		if err != nil || !response.Dropped {
 			reason := response.Error
