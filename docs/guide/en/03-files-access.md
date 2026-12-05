@@ -22,7 +22,7 @@ Your website's files are in the `public_html` folder. A team member (user) sees 
 The **File manager** lists the site's folders and files. With it you can:
 
 - open a folder, and go back with **Go up**;
-- **Upload** files from your computer;
+- **Upload** files from your computer (one file at a time, up to 10 MB; larger ones over SFTP);
 - create a **New folder** or a **New file**;
 - **Edit** a text file up to 1 MB, such as a configuration file, and save it;
 - **Download** or **Delete** a file.
@@ -35,14 +35,16 @@ A deleted file is gone. Before you change or delete something important, downloa
 
 ## FTP and SFTP {#ftp-sftp}
 
-In **FTP, SFTP and SSH**:
+At the top of **FTP, SFTP and SSH**, the **Connection details** block shows everything a program needs, also while access is still closed: whether access is open, the user name, whether a password is set (never the password itself), the SFTP server and port, the FTP server and port, and the start folder. Each value has its own **Copy** button. Where FTP is not installed on the server, the FTP line says so; use SFTP then.
+
+To open access, in the form below the block:
 
 1. Turn on **File access (FTP and SFTP)**.
-2. Under **Set a password**, choose a password of 8 to 128 characters, or add an SSH key (see [SSH keys](#keys)).
-3. Press **Review the change**. The panel shows what will change on the server.
-4. Press **Apply the change**.
+2. Under **Password for** your user name, choose a password of 8 to 128 characters, or add an SSH key (see [SSH keys](#keys)).
+3. Press **Review the change**. The panel lists in plain sentences what will change on the server.
+4. Press **Apply the change**. Then connect with the details at the top of the part.
 
-The box **Connect with FileZilla** then shows your server name, user name and folder, step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
+The start folder is your site's own folder: the files the web server shows are in `public_html` inside it, and a program's files are in `app/bin`. The folder above it (`/`) is closed, so "Permission denied" for `/` is expected. The box **Connect with FileZilla** below shows the same values step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
 
 CelikPanel does not store your password and cannot show it again. If you forget it, set a new one in the same place.
 

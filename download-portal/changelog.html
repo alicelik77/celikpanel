@@ -48,6 +48,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.159" aria-labelledby="h-v0.1.0-alpha.159">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.159">v0.1.0-alpha.159</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.159</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">The Programs tab no longer sends people to the file manager, which cannot reach a program’s folder: it says to upload over SFTP into the folder it shows, next to public_html, and never into public_html. Paths on the server and service names are shown to the administrator only.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-56">CP-2026-56</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A file larger than the file manager’s Upload button takes (10 MB) is refused before it is sent, with the limit and the way on: upload it over SFTP. The file manager names its top level public_html.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-58">CP-2026-58</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A program that has just been started reads as starting, not as a problem, and the tab reads again by itself until it listens.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A database’s connections from outside say why they could not be read and who acts, keep the list read last on the screen and recover by themselves.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The PostgreSQL page lists the clusters again while a running cluster holds no database besides the system’s own.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-55">CP-2026-55</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A site’s FTP, SFTP and SSH part begins with one Connection details block: whether access is open, the user name, the password’s state (never the password), the SFTP and FTP server and port and the start folder, each with a Copy button, also while access is closed. Where FTP is not installed, the block says to use SFTP and nothing about FTP is offered.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-57">CP-2026-57</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A database’s card begins with its connection details: server, port, database, the user made with it and the password’s state, each with a Copy button.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A program’s Environment window has compact rows and takes several NAME=value lines at once, as in a .env file; nothing is saved before Save.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.159.md">Full release notes of v0.1.0-alpha.159</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.158" aria-labelledby="h-v0.1.0-alpha.158">
 <header><span class="num">2026-12-05</span><h2 id="h-v0.1.0-alpha.158">v0.1.0-alpha.158</h2></header>
 <div>

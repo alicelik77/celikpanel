@@ -1115,6 +1115,86 @@
           "says": "The copy read and loaded the database with the rights of"
         }
       ]
+    },
+    {
+      "id": "CP-2026-55",
+      "opened": "2026-12-05",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.159",
+      "summary": {
+        "en": "While a running PostgreSQL cluster held no database besides the system’s own, the PostgreSQL page said that the clusters could not be read and listed none of them.",
+        "tr": "Çalışan bir PostgreSQL kümesi sistemin kendi veritabanları dışında veritabanı tutmadığı sürece PostgreSQL sayfası kümelerin okunamadığını söylüyor ve hiçbirini listelemiyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:299",
+          "says": "While a running PostgreSQL cluster holds no database besides the"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:194",
+          "says": "and listed no cluster. It now lists every"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-56",
+      "opened": "2026-12-05",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.159",
+      "summary": {
+        "en": "The Programs tab said to upload a program from the Files section, but the file manager cannot reach a program’s folder: a folder made there by hand landed inside public_html, where visitors can download what it holds.",
+        "tr": "Programlar sekmesi bir programı Dosyalar bölümünden yüklemeyi söylüyordu, ama dosya yöneticisi bir programın klasörüne ulaşamaz: orada elle oluşturulan bir klasör public_html’in içine düşüyordu ve ziyaretçiler içindekileri indirebiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:98",
+          "says": "The Programs tab used to send people to the Files"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:102",
+          "says": "Every upload sentence says SFTP (or SSH)"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-57",
+      "opened": "2026-12-05",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.159",
+      "summary": {
+        "en": "A site’s FTP, SFTP and SSH part did not show the connection details in one clear place: the user name and the servers stood in a list at the bottom, apart from the password’s state, and FTP was described also where it was not installed.",
+        "tr": "Bir sitenin FTP, SFTP ve SSH bölümü bağlantı bilgilerini tek ve açık bir yerde göstermiyordu: kullanıcı adı ve sunucular parolanın durumundan ayrı olarak en altta bir listede duruyordu ve FTP, kurulu olmadığı yerde de anlatılıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:32",
+          "says": "A site's FTP, SFTP and SSH: the connection details in one block"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:54",
+          "says": "Where FTP is not installed"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-58",
+      "opened": "2026-12-05",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.159",
+      "summary": {
+        "en": "A file larger than the file manager’s Upload button takes (10 MB) got no clear answer: a file a little over 10 MB ended in a general server error, a larger one in an answer about the file’s name, and neither said that larger files go up over SFTP.",
+        "tr": "Dosya yöneticisinin Yükle düğmesinin aldığından (10 MB) büyük bir dosya açık bir yanıt almıyordu: 10 MB’ı biraz aşan bir dosya genel bir sunucu hatasıyla, daha büyüğü dosyanın adıyla ilgili bir yanıtla bitiyordu ve hiçbiri daha büyük dosyaların SFTP ile yüklendiğini söylemiyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:144",
+          "says": "A file larger than 10 MB"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:148",
+          "says": "Until now a file a little over 10 MB"
+        }
+      ]
     }
   ]
 }

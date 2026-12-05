@@ -13,7 +13,16 @@ export const enDbRemote = {
     'dbr.summary.one': '1 address',
     'dbr.intro': 'Connect with pgAdmin, DBeaver or HeidiSQL from your own computer. Only the addresses you list here can connect, and only with an encrypted connection.',
     'dbr.reading': 'Reading the connections from outside…',
-    'dbr.unread': 'The connections from outside could not be read just now. Nothing was changed; try again in a moment.',
+    'dbr.unread': 'The connections from outside could not be read just now. Nothing was changed.',
+    'dbr.unread.noAnswer': 'The server did not answer.',
+    'dbr.unread.noAnswer.next': 'Nobody needs to act: CelikPanel tries again by itself every 30 seconds. You can also press Try again.',
+    'dbr.unread.notFound': 'This database was not found for your account.',
+    'dbr.unread.notFound.next': 'You: reload the page. If the database is still listed and this stays, your provider acts: ask them to check which subscription the database belongs to.',
+    'dbr.unread.notFound.next.admin': 'You: reload the page. If this stays, the database’s record is incomplete; the panel log names it by its number (sudo journalctl -u celikpanel-panel | grep "database-remote").',
+    'dbr.unread.error': 'The server answered with an error: {reason}',
+    'dbr.unread.error.next': 'CelikPanel tries again by itself every 30 seconds. If this stays, your provider acts: ask them to look at it.',
+    'dbr.unread.error.next.admin': 'CelikPanel tries again by itself every 30 seconds. If this stays, you act: the panel log names this database’s number and the step that failed (sudo journalctl -u celikpanel-panel | grep "database remote view").',
+    'dbr.unread.earlier': 'The list below is the last one that was read; it may be out of date.',
     'dbr.retry': 'Try again',
 
     // Who acts, and what to do.

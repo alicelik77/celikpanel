@@ -49,11 +49,34 @@ The `app` folder sits beside `public_html`, not inside it. Its files belong to
 the site's account, count toward the subscription's disk, and nginx never
 serves them.
 
-The customer uploads the program into `app/bin` with the panel's file manager
-or over SFTP. An SFTP session starts in the site home, so the target is
-`app/bin/`. CelikPanel creates `data/` and `config/` itself during a deploy,
-as the site's account (`mkdir`, run directly, with no shell). Root never
-writes inside the site's folder.
+The customer uploads the program into `app/bin` over SFTP (or SSH, where the
+plan grants it). The panel's file manager cannot do it: its top level is the
+site's `public_html`, and `app/` lies beside that folder, outside its reach.
+An SFTP session is closed into the subscription's sites folder and starts in
+the site home, `/<domain id>`, so the target in the SFTP program is
+`/<domain id>/app/bin` (the Programs tab shows it with a Copy button and opens
+Files → FTP, SFTP and SSH, where the login is). A program's files never go
+under `public_html`: what is there can be downloaded by visitors. New files
+from SFTP get at most mode 0750 (`-u 0027`), so the entry is made executable
+with `chmod 755` or `chmod 750` (§3). CelikPanel creates `data/` and `config/`
+itself during a deploy, as the site's account (`mkdir`, run directly, with no
+shell). Root never writes inside the site's folder.
+
+**Runtimes that compile while they run.** An uploaded program runs with
+`MemoryDenyWriteExecute=yes` (§7). Node.js (V8) stops at start under it; this
+was tried on 5 Dec 2026 with Node.js 22.23.4 in a transient unit (V8 fatal
+error in `SetPermissions`), and the same run with `--jitless` started. Other
+runtimes that compile code while they run (Java and similar) may stop too.
+The Programs tab says so where a program is created and beside a start
+failure: start Node.js with `--jitless` (slower), or run the application as a
+Node.js site, whose sandbox does not have this setting.
+
+**Setting a database up.** There is no "run once" action for a program. Its
+own setup command can run once as a scheduled task (Advanced → Scheduled
+tasks): the task runs as the site's account, without the program's
+environment values (the environment file is root's, §5), so the command needs
+its own database settings; the task is removed after it has run. An SQL file
+can be loaded with Import in the domain's Databases section.
 
 The environment file is **not** in this folder (§5).
 
@@ -73,15 +96,15 @@ refused. A FIFO planted as the entry cannot stall the Agent.
 
 | Rule | Refusal code | What to do |
 |---|---|---|
-| The `app` folder, and every folder from the hosting tree down to it, is a real folder (not a link, not a mount point) | `app_folder_not_real` | Replace the link with the real folder, with the file manager or SFTP. |
+| The `app` folder, and every folder from the hosting tree down to it, is a real folder (not a link, not a mount point) | `app_folder_not_real` | Replace the link with the real folder over SFTP (or SSH). |
 | The `app` folder and the site home belong to the site's account; the folders above the site home belong to root and others cannot write to them | `app_folder_not_owned` | The administrator corrects the owner. |
 | The file exists | `entry_missing` | Upload it to `app/bin/<entry>`. |
 | It is not a link | `entry_link` | Upload the program itself. |
 | It is a regular file | `entry_not_regular` | Upload the program file, not a folder or a special file. |
-| It belongs to the site's account | `entry_not_owned` | Upload it again with the file manager or SFTP. |
+| It belongs to the site's account | `entry_not_owned` | Upload it again with the site's own SFTP login. |
 | No setuid or setgid bit | `entry_setid` | `chmod u-s,g-s` |
 | Not writable by others | `entry_writable` | `chmod o-w` |
-| Executable by its owner | `entry_not_executable` | `chmod u+x` (the file manager or an SFTP client can do this) |
+| Executable by its owner | `entry_not_executable` | `chmod u+x`, for example `chmod 755` (an SFTP client can do this) |
 | An ELF program for this server's processor (x86-64 or AArch64) | `entry_wrong_arch` | Build it again for this server, for example with `GOARCH=amd64` or `GOARCH=arm64`. |
 | Or a `#!` script whose interpreter is inside the app folder | `entry_interpreter` | Upload a compiled program, or ship the interpreter inside `app/`. |
 | Anything else | `entry_unknown_format` | Upload the compiled program. |
@@ -352,11 +375,11 @@ failure.
 | `sandbox_reduced` | prerequisite | This server enforces less than the full sandbox, and the named gaps were not accepted. | Administrator | Fix the host (systemd, BPF, cgroup v2, nft), or accept the gaps on the Add-ons page. | Deploy and start work again. |
 | `no_certificate` | prerequisite | The domain has no certificate, and a program is served only over HTTPS. | Customer | Get a free certificate on the SSL page. | Deploy. |
 | `disk_full` | prerequisite | The subscription's disk is full. | Customer, or the provider for a larger limit | Free space or raise the limit. | Create and deploy are accepted again. |
-| `entry_missing` | prerequisite | `app/bin/<entry>` is not on the server. | Customer | Upload it with the file manager or SFTP. | Deploy. |
+| `entry_missing` | prerequisite | `app/bin/<entry>` is not on the server. | Customer | Upload it over SFTP (or SSH) to `/<domain id>/app/bin`. | Deploy. |
 | `entry_not_executable` | prerequisite | The entry cannot be executed. | Customer | `chmod u+x`. | Deploy. |
 | `entry_link` | prerequisite | The entry, or a folder on its path, is a link. | Customer | Upload the program itself. | Deploy. |
 | `entry_not_regular` | prerequisite | The entry is a folder or a special file. | Customer | Upload the program file. | Deploy. |
-| `entry_not_owned` | prerequisite | Another account owns the entry. | Customer; the administrator if root owns it | Upload it again with the file manager or SFTP. | Deploy. |
+| `entry_not_owned` | prerequisite | Another account owns the entry. | Customer; the administrator if root owns it | Upload it again with the site's own SFTP login. | Deploy. |
 | `entry_setid` | prerequisite | The setuid or setgid bit is set. | Customer | `chmod u-s,g-s`. | Deploy. |
 | `entry_writable` | prerequisite | Anyone on the server could change the entry. | Customer | `chmod o-w`. | Deploy. |
 | `entry_unknown_format` | prerequisite | Neither ELF nor `#!`. | Customer | Upload the compiled program. | Deploy. |

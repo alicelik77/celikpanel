@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { dbRemoteTranslation } from '../i18n/dbRemote';
 import { useAuth } from '../auth/AuthContext';
 import { useNavigate } from '../router';
-import { readApiError, type ApiError } from '../lib/apiError';
+import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { confirmAction, followOperation, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
-import { useRemote } from '../lib/remote';
+import { lastKnown, useRefreshEvery, useRemote, type Remote } from '../lib/remote';
 import { showToast } from './Toast';
 import { Button, inputClass } from './ui';
 
@@ -102,10 +102,26 @@ export function shownUntil(iso: string, locale: string): string {
 }
 
 /** How often an open part reads itself again while something can change by
- *  itself on the server (an end, a waiting rule, a pending close). */
+ *  itself on the server (an end, a waiting rule, a pending close), and after a
+ *  read that failed. */
 const REFRESH_MS = 30_000;
 
-export function DatabaseRemoteAccess({ db, readOnly = false }: { db: DatabaseRemoteTarget; readOnly?: boolean }) {
+/**
+ * Why the part could not be read (5 Dec 2026, D-024): no answer reached the
+ * page (an unknown result), the database was not found for this account (a
+ * verified refusal), or the server answered with another error. readRemote
+ * gives no status when no answer arrived or the answer was not the contract.
+ * Bölümün neden okunamadığı: yanıt gelmedi, veritabanı bu hesapta yok ya da
+ * sunucu başka bir hatayla yanıt verdi.
+ */
+export type UnreadReason = { kind: 'noAnswer' } | { kind: 'notFound' } | { kind: 'error'; error: ApiError };
+export function unreadReason(remote: Extract<Remote<unknown>, { state: 'unknown' }>): UnreadReason {
+    if (remote.status === undefined) return { kind: 'noAnswer' };
+    if (remote.status === 404) return { kind: 'notFound' };
+    return { kind: 'error', error: remote.reason };
+}
+
+export function DatabaseRemoteAccess({ db, readOnly: viewOnly = false }: { db: DatabaseRemoteTarget; readOnly?: boolean }) {
     const t = useDbRemoteWords();
     const { locale } = useI18n();
     const { role } = useAuth();
@@ -114,7 +130,14 @@ export function DatabaseRemoteAccess({ db, readOnly = false }: { db: DatabaseRem
     const [open, setOpen] = useState(false);
     const url = `/api/v1/database-remote/databases/${db.id}`;
     const view = useRemote(open ? url : null, decodeRemoteView);
-    const shown = view.remote.state === 'known' ? view.remote.value : null;
+    // 5 Dec 2026: a failed read keeps the last good answer on screen, marked
+    // as possibly out of date, instead of blanking the part.
+    // Başarısız okuma son iyi yanıtı ekranda, eski olabilir diye işaretli tutar.
+    const shown = lastKnown(view.remote)?.value ?? null;
+    const unread = view.remote.state === 'unknown' ? unreadReason(view.remote) : null;
+    // An earlier answer is shown, not acted on: no change is built from it.
+    // Önceki yanıt gösterilir; ondan değişiklik kurulmaz.
+    const readOnly = viewOnly || unread !== null;
     const [userId, setUserId] = useState(0);
     const [address, setAddress] = useState('');
     const [duration, setDuration] = useState<Duration>('1d');
@@ -130,14 +153,12 @@ export function DatabaseRemoteAccess({ db, readOnly = false }: { db: DatabaseRem
 
     // The list reads itself again while it is open and something on the
     // server changes by itself: an end passing, a rule being applied, a
-    // closing that waits for the server (no F5).
+    // closing that waits for the server (no F5). 5 Dec 2026: also after a
+    // failed read, so the part recovers by itself; it only reads, and never
+    // while a read is on its way.
+    // Başarısız okumadan sonra da kendiliğinden yeniden okur; yalnız okur.
     const live = !!shown && (shown.rules.some((r) => r.expiresAt !== '' || r.status === 'waiting') || shown.engineState?.closePending === true);
-    const { retry } = view;
-    useEffect(() => {
-        if (!open || !live) return undefined;
-        const timer = window.setInterval(() => void retry(), REFRESH_MS);
-        return () => window.clearInterval(timer);
-    }, [open, live, retry]);
+    useRefreshEvery(view, REFRESH_MS, open && (live || unread !== null));
     const [busy, setBusy] = useState(false);
     const [refusal, setRefusal] = useState<ApiError | null>(null);
     const engineName = db.type === 'postgresql' ? 'PostgreSQL' : 'MariaDB';
@@ -303,11 +324,17 @@ export function DatabaseRemoteAccess({ db, readOnly = false }: { db: DatabaseRem
             </summary>
             <div className="mt-3 space-y-3 text-sm">
                 {view.remote.state === 'loading' && <p className="text-fg-muted">{t('dbr.reading')}</p>}
-                {view.remote.state === 'unknown' && (
-                    <p className="text-fg-muted">
-                        {t('dbr.unread')}{' '}
+                {unread && (
+                    <div className="space-y-1 text-fg-muted" role="status" data-db-remote-unread={unread.kind}>
+                        <p>{t('dbr.unread')}</p>
+                        <p>
+                            {unread.kind === 'error' ? t('dbr.unread.error', { reason: apiErrorText(unread.error, t, 'dbr.unread.noAnswer') })
+                                : t(unread.kind === 'notFound' ? 'dbr.unread.notFound' : 'dbr.unread.noAnswer')}
+                        </p>
+                        <p>{t(unread.kind === 'noAnswer' ? 'dbr.unread.noAnswer.next' : (`dbr.unread.${unread.kind}.next${admin ? '.admin' : ''}` as TranslationKey))}</p>
+                        {shown && <p data-db-remote-stale="">{t('dbr.unread.earlier')}</p>}
                         <button type="button" className="font-semibold text-primary underline" onClick={() => void view.retry()}>{t('dbr.retry')}</button>
-                    </p>
+                    </div>
                 )}
                 {shown && (
                     <>
@@ -326,7 +353,7 @@ export function DatabaseRemoteAccess({ db, readOnly = false }: { db: DatabaseRem
                         {!blocker && engineProblems.length > 0 && (
                             <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-fg" role="status">
                                 {engineProblems.map((p) => <p key={p.code}>{problemText(p)}</p>)}
-                                {admin && (
+                                {admin && unread === null && (
                                     <div className="flex flex-wrap gap-2">
                                         {engineProblems.some((p) => p.code === 'NAME_RESOLVE') && (
                                             <Button variant="primary" disabled={busy}

@@ -106,6 +106,8 @@ export const domainDeletionQuestionURL = compileSource('lib/domainDeletionQuesti
       : specifier.endsWith('/apiError') ? apiErrorURL
         : unexpected('lib/domainDeletionQuestion.ts')(specifier)
 ));
+// 5 Dec 2026: the plain sentences of a site's file-access change list.
+export const fileAccessChangesURL = compileSource('lib/fileAccessChanges.ts', unexpected('lib/fileAccessChanges.ts'));
 export const downloadURL = compileSource('lib/download.ts', (specifier) => (
   specifier.endsWith('/apiError') ? apiErrorURL : unexpected('lib/download.ts')(specifier)
 ));
@@ -277,6 +279,9 @@ export function sharedLayer(stubURL, extra = {}) {
   ));
   // alpha.127: the command copy box is the shipped one; it needs only useI18n.
   const copyCommandURL = compileSource('components/CopyCommand.tsx', () => stubURL);
+  // 5 Dec 2026: the one block of connection details is the shipped one; it
+  // needs only useI18n. The change list's sentences have no imports.
+  const connectionDetailsURL = compileSource('components/ConnectionDetails.tsx', () => stubURL);
   const table = {
     '/lib/apiError': apiErrorURL,
     '/apiError': apiErrorURL,
@@ -323,6 +328,8 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/updateOrigins': updateOriginsURL,
     '/ui': uiURL,
     '/CopyCommand': copyCommandURL,
+    '/ConnectionDetails': connectionDetailsURL,
+    '/lib/fileAccessChanges': fileAccessChangesURL,
     '/i18n/siteLimitsLane': siteLimitsLaneURL,
     // alpha.149: the database limits' words are fetched with the screens that
     // show them; a mounted screen gets them as not fetched (its own test,

@@ -133,26 +133,39 @@ function decodeLeftover(value: unknown): PGLeftover | undefined {
     return { fresh: v.fresh, data_bytes: v.data_bytes, ...(typeof v.reason === 'string' && v.reason ? { reason: v.reason } : {}) };
 }
 
+// alpha.159: an empty list may come as null or not at all. The Agent's
+// answer travels to the Panel in Go's gob encoding, which does not carry an
+// empty list, so a cluster with no database besides the system's arrived as
+// "databases":null and the whole card said the clusters could not be read.
+// The Panel now writes [] (pgClustersViewFrom); an older Panel, during an
+// update window, may still write null. Missing or null is an empty list;
+// anything else that is not a list is still refused.
+// Boş liste null ya da hiç gelmeyebilir: boş liste sayılır; başka biçim reddedilir.
+const listOrEmpty = (value: unknown): unknown[] | null => (value === undefined || value === null ? [] : isArray(value) ? value : null);
+
 function decodeCluster(raw: Record<string, unknown>): PGCluster {
     const { leftover, ...rest } = raw;
     const decoded = decodeLeftover(leftover);
-    return { ...(rest as unknown as PGCluster), ...(decoded ? { leftover: decoded } : {}) };
+    return { ...(rest as unknown as PGCluster), databases: listOrEmpty(raw.databases) as string[], ...(decoded ? { leftover: decoded } : {}) };
 }
 
 export function decodePGClusters(raw: unknown): PGClusters {
     const body = raw as Record<string, unknown> | null;
-    if (!body || body.state !== 'read' || typeof body.supported !== 'boolean' || !isArray(body.clusters) || !isArray(body.offers) || !isArray(body.moves)) {
+    const clusters = listOrEmpty(body?.clusters);
+    const offers = listOrEmpty(body?.offers);
+    const moves = listOrEmpty(body?.moves);
+    if (!body || body.state !== 'read' || typeof body.supported !== 'boolean' || !clusters || !offers || !moves) {
         throw new Error('shape');
     }
-    for (const cluster of body.clusters as Record<string, unknown>[]) {
-        if (!cluster || typeof cluster.version !== 'string' || typeof cluster.name !== 'string' || typeof cluster.port !== 'number' || !isArray(cluster.databases)) {
+    for (const cluster of clusters as Record<string, unknown>[]) {
+        if (!cluster || typeof cluster.version !== 'string' || typeof cluster.name !== 'string' || typeof cluster.port !== 'number' || !listOrEmpty(cluster.databases)) {
             throw new Error('shape');
         }
     }
     return {
         supported: body.supported,
-        clusters: (body.clusters as Record<string, unknown>[]).map(decodeCluster),
-        offers: body.offers as PGOffer[],
+        clusters: (clusters as Record<string, unknown>[]).map(decodeCluster),
+        offers: offers as PGOffer[],
         next_port: typeof body.next_port === 'number' ? body.next_port : 0,
         used_ports: isArray(body.used_ports) ? (body.used_ports as number[]) : [],
         creates_cluster: body.creates_cluster !== false,
@@ -160,7 +173,7 @@ export function decodePGClusters(raw: unknown): PGClusters {
         records: body.records && typeof body.records === 'object' ? (body.records as Record<string, PGRecord[]>) : {},
         unplaced: isArray(body.unplaced) ? (body.unplaced as PGRecord[]) : [],
         mismatches: isArray(body.mismatches) ? (body.mismatches as PGMismatch[]) : [],
-        moves: body.moves as PGMove[],
+        moves: moves as PGMove[],
     };
 }
 
@@ -194,8 +207,9 @@ export interface PGPortPreview {
 export function decodePGPortPreview(raw: unknown): PGPortPreview {
     const body = raw as Record<string, unknown> | null;
     const preview = body?.preview as Record<string, unknown> | undefined;
-    if (!body || body.state !== 'read' || !preview || typeof preview.from !== 'number' || !isArray(preview.sessions)) throw new Error('shape');
-    return { preview: preview as PGPortPreview['preview'], records: isArray(body.records) ? (body.records as PGRecord[]) : [] };
+    const sessions = listOrEmpty(preview?.sessions);
+    if (!body || body.state !== 'read' || !preview || typeof preview.from !== 'number' || !sessions) throw new Error('shape');
+    return { preview: { ...(preview as PGPortPreview['preview']), sessions: sessions as PGSession[] }, records: isArray(body.records) ? (body.records as PGRecord[]) : [] };
 }
 
 export function pgPortPreviewURL(cluster: Pick<PGCluster, 'version' | 'name'>, port: number): string {

@@ -133,9 +133,11 @@ test('the administrator gets the FTP install link to vsftpd’s own install wind
 test('a customer is told the provider acts and is offered no administrator action', async () => {
   await mount(false);
   try {
-    assert.ok(text().includes('fileAccess.sshTools.customer'));
-    assert.ok(text().includes('fileAccess.block.ftpMissing'));
-    assert.ok(!text().includes('fileAccess.block.ftpMissingAdmin'));
+    // 5 Dec 2026: one quiet line; FTP's absence is said once, in the details block.
+    assert.ok(text().includes('conndet.sshLaterSFTP'));
+    assert.ok(!text().includes('fileAccess.sshTools.missing'), 'no warning box for a customer');
+    assert.ok(text().includes('conndet.ftpMissing'));
+    assert.ok(!text().includes('fileAccess.block.ftpMissing'));
     assert.ok(!text().includes('fileAccess.sshTools.admin'));
     assert.equal(buttonWith('fileAccess.sshTools.install'), undefined);
     assert.equal(tree.root.findAll((node) => node.props?.['data-install-link']).length, 0);

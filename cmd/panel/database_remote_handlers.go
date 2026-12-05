@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -228,31 +230,50 @@ func databaseRemoteEngineViewFrom(status transport.DatabaseRemoteResponse, err e
 	return view
 }
 
+// databaseRemoteViewNotFoundLog is the one line a "not found" answer of the
+// view leaves in the Panel's log (5 Dec 2026: the part said "could not be
+// read" and the log held nothing). It names the account and the database by
+// number only: no names, no addresses. The caller still gets the same 404.
+// Görünümün "bulunamadı" yanıtı günlüğe tek satır yazar: hesap ve veritabanı
+// yalnız numarasıyla; ad ve adres yok.
+func databaseRemoteViewNotFoundLog(accountID, databaseID int) string {
+	return fmt.Sprintf("[404][database-remote] database %d: not found for account %d", databaseID, accountID)
+}
+
 func (p *Panel) handleDatabaseRemoteView(w http.ResponseWriter, r *http.Request, databaseID int) {
 	ctx := r.Context()
 	c := currentCaller(r)
+	// fail answers a server error whose log line names the view, the
+	// database's number and the step that failed (it was a bare "[500]
+	// <cause>"); the cause stays wrapped, so its classification is unchanged.
+	// Sunucu hatasının günlük satırı görünümü, veritabanının numarasını ve
+	// başarısız adımı adlandırır.
+	fail := func(step string, err error) {
+		writeServerErrorFor(w, r, fmt.Errorf("database remote view: database %d: %s: %w", databaseID, step, err))
+	}
 	d, err := p.databaseRemoteDatabaseFor(ctx, c, databaseID)
 	if errors.Is(err, errDatabaseRemoteNotFound) {
+		log.Print(databaseRemoteViewNotFoundLog(c.ID, databaseID))
 		writeCodedError(w, http.StatusNotFound, errCodeDatabaseRemoteNotFound, "database not found", "")
 		return
 	}
 	if err != nil {
-		writeServerError(w, err)
+		fail("read the database", err)
 		return
 	}
 	access, err := p.databaseRemoteAccessFor(ctx, c, d)
 	if err != nil {
-		writeServerError(w, err)
+		fail("read the account's access", err)
 		return
 	}
 	rows, err := p.databaseRemoteRows(ctx, "WHERE r.database_id = ?", d.ID)
 	if err != nil {
-		writeServerError(w, err)
+		fail("read the rules", err)
 		return
 	}
 	offered, err := p.databaseRemoteOffered(ctx)
 	if err != nil {
-		writeServerError(w, err)
+		fail("read the server's offer", err)
 		return
 	}
 	rights := map[int]*effectiveRights{}
@@ -274,13 +295,13 @@ func (p *Panel) handleDatabaseRemoteView(w http.ResponseWriter, r *http.Request,
 		}
 		return list.Err()
 	}(); err != nil {
-		writeServerError(w, err)
+		fail("read the rules' times", err)
 		return
 	}
 	for _, row := range rows {
 		reason, err := p.databaseRemoteIneligible(ctx, row, offered, rights)
 		if err != nil {
-			writeServerError(w, err)
+			fail("read a rule's rights", err)
 			return
 		}
 		status, problem := databaseRemoteRuleStatus(row, reason)
@@ -296,14 +317,14 @@ func (p *Panel) handleDatabaseRemoteView(w http.ResponseWriter, r *http.Request,
 		SELECT u.id, u.username FROM database_user_grants g JOIN database_users u ON u.id = g.user_id
 		WHERE g.database_id = ? ORDER BY u.username`, d.ID)
 	if err != nil {
-		writeServerError(w, err)
+		fail("read the users", err)
 		return
 	}
 	for list.Next() {
 		var u databaseRemoteUserView
 		if err := list.Scan(&u.ID, &u.Username); err != nil {
 			list.Close()
-			writeServerError(w, err)
+			fail("read the users", err)
 			return
 		}
 		users = append(users, u)

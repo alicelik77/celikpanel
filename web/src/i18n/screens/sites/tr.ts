@@ -278,6 +278,8 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
 
     'files.up': 'Yukarı git',
     'files.backToRoot': 'Web klasörüne dön',
+    'files.rootNote': 'public_html sitenin herkese açık klasörüdür. Sitenin diğer klasörlerine (örneğin bir programın app klasörüne) SFTP ile ulaşılır.',
+    'files.uploadLimit': 'Yükle düğmesi bir seferde tek dosya alır, en çok 10 MB. Daha büyük dosyalar, çok sayıda dosya ve açılacak arşivler SFTP ile yüklenir (Dosyalar → FTP, SFTP ve SSH).',
     'files.notFound': 'Bu yol sitenin web klasöründe yok; yeniden adlandırılmış, taşınmış ya da silinmiş olabilir. Dosya yöneticisinin en üst düzeyi (/) sitenin web klasörüdür: oraya ya da üst klasöre dönüp öğeyi listeden yeniden açın.',
     'files.rootMissing': 'Sitenin web klasörü sunucuda yok; bu yüzden gösterilecek ya da değiştirilecek bir şey yok. Sunucu sahibi klasörü geri yükler (örneğin bir yedekten) ya da yeniden oluşturur; klasör var olur olmaz dosya yöneticisi yeniden çalışır.',
     'files.requestInvalid': 'Dosya yöneticisi bu isteği kullanamadı: ad boş, 255 karakterden uzun ya da denetim karakteri içeriyor. Hiçbir şey değişmedi. Adı denetleyip yeniden deneyin; sürerse sayfayı yenileyin.',
@@ -305,6 +307,7 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'files.created': 'Oluşturuldu.',
     'files.deleted': 'Silindi.',
     'files.uploaded': 'Dosya yüklendi.',
+    'files.uploadTooLarge': 'Bu dosya Yükle düğmesinin aldığından büyük (10 MB), bu yüzden yüklenmedi. SFTP ile yükleyin (Dosyalar → FTP, SFTP ve SSH).',
     'files.checkFailed': 'Dosya sunucudan okunamadı; bu yüzden hiçbir şey kaydedilmedi. Değişiklikleriniz duruyor. Yeniden deneyin.',
     'files.notSaved': 'Dosya kaydedilmemiş, olduğu gibi duruyor. Değişiklikleriniz burada; yeniden kaydedebilirsiniz.',
     'files.serverChanged': '{name} siz açtıktan sonra sunucuda değişti; bu yüzden hiçbir şey kaydedilmedi. Sunucudaki hâlini açın (değişiklikleriniz kaybolur) ya da sizinkini onun üzerine yazın.',
