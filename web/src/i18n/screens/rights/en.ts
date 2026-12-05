@@ -106,6 +106,7 @@ export const enRightsScreens = {
     'rights.perm.program_apps': 'Uploaded programs',
     'rights.perm.python_apps': 'Python apps',
     'rights.perm.program_jit': 'Uploaded programs that compile code while they run',
+    'rights.permHint.program_jit': 'Counts only where uploaded programs are included.',
 
     'rights.review': 'Review the change',
     'rights.back': 'Back to editing',

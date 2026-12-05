@@ -140,8 +140,21 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppPrerequisite, reason, message)
 		return false
 	}
+	// D-049: the right of "compiles code while it runs", checked on the same
+	// read of the record the spec above was built from, at the steps before
+	// the render only (validate, build). Nothing has been rendered or
+	// stopped there; a resumed operation past the render is not refused for
+	// it (its unit was written under a valid check).
+	jitGate := func() bool {
+		reason, message := p.runtimeDeployJITGate(ctx, a)
+		if reason == "" {
+			return true
+		}
+		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppPrerequisite, reason, message)
+		return false
+	}
 	if op.Step == "validate" {
-		if !gate(false) {
+		if !gate(false) || !jitGate() {
 			return nil
 		}
 		resp, err := native.check(ctx, transport.RuntimeAppCheckRequest{Target: a.target(), Spec: spec})
@@ -160,7 +173,7 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		_ = p.setRuntimeAppStep(ctx, op.ID, op.Step)
 	}
 	if op.Step == "build" {
-		if !gate(false) {
+		if !gate(false) || !jitGate() {
 			return nil
 		}
 		if !p.runRuntimePythonBuild(ctx, native, op, a, spec) {

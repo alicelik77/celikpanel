@@ -11,7 +11,8 @@ import (
 // Migration 82 (D-049, 5 December 2026): an uploaded program that compiles
 // code while it runs can be allowed per program. Additive only: the column
 // runtime_apps.jit (default 0, 0 or 1) and the permission program_jit added
-// once to every explicit rights set; Unlimited sets are not touched. A
+// once to every explicit rights set that holds program_apps; Unlimited sets
+// and sets without uploaded programs are not touched. A
 // release before it refuses a ledger that carries it, and going back is the
 // pre-update snapshot restore (D-025).
 const runtimeAppJITMigrationVersion = 82
@@ -40,10 +41,11 @@ func TestOlderReleaseRefusesALedgerWithTheRuntimeAppJITEntry(t *testing.T) {
 }
 
 // A schema-81 database with explicit and Unlimited rights sets (one explicit
-// set already naming the permission) upgrades: every explicit set names
-// program_jit exactly once, Unlimited sets gain nothing, no other item
-// changes, and the new column defaults to 0 and holds only 0 or 1. Running
-// the inserts again adds nothing.
+// set already naming the permission) upgrades: every explicit set that holds
+// program_apps names program_jit exactly once, an explicit set without
+// program_apps and the Unlimited sets gain nothing, no other item changes,
+// and the new column defaults to 0 and holds only 0 or 1. Running the
+// inserts again adds nothing.
 func TestSchema81DatabaseUpgradesWithTheJITColumnAndThePermission(t *testing.T) {
 	embedded, err := loadEmbeddedMigrations()
 	if err != nil {
@@ -81,9 +83,12 @@ func TestSchema81DatabaseUpgradesWithTheJITColumnAndThePermission(t *testing.T) 
 	if _, err := raw.Exec(`
 		INSERT INTO rights_sets (id, owner_kind, owner_id, all_permissions, all_software) VALUES
 			(9001, 'plan', 9001, 0, 0), (9002, 'plan', 9002, 1, 1), (9003, 'subscription', 9003, 0, 1),
-			(9004, 'reseller', 9004, 1, 0), (9005, 'reseller_plan', 9005, 0, 0);
+			(9004, 'reseller', 9004, 1, 0), (9005, 'reseller_plan', 9005, 0, 0), (9006, 'subscription', 9006, 0, 0),
+			(9007, 'plan', 9007, 0, 0);
 		INSERT INTO rights_set_items (set_id, item) VALUES
-			(9001, 'permission:program_apps'), (9003, 'permission:program_jit'), (9005, 'offering:runtime:program')`); err != nil {
+			(9001, 'permission:program_apps'), (9003, 'permission:program_apps'), (9003, 'permission:program_jit'),
+			(9005, 'offering:runtime:program'), (9005, 'permission:python_apps'), (9006, 'permission:program_apps'),
+			(9007, 'permission:program_jit')`); err != nil {
 		t.Fatal(err)
 	}
 	items := func() map[string]int {
@@ -108,25 +113,19 @@ func TestSchema81DatabaseUpgradesWithTheJITColumnAndThePermission(t *testing.T) 
 		t.Fatalf("apply 082: %v", err)
 	}
 	after := items()
-	var explicit []int
-	rows, err := raw.Query(`SELECT id FROM rights_sets WHERE all_permissions = 0`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var id int
-		_ = rows.Scan(&id)
-		explicit = append(explicit, id)
-	}
-	rows.Close()
-	for _, id := range explicit {
+	// Every explicit set that holds program_apps names it once (9007 named
+	// it before, without program_apps, and keeps its one item).
+	for _, id := range []int{9001, 9003, 9006, 9007} {
 		if after[fmt.Sprintf("%d permission:program_jit", id)] != 1 {
 			t.Fatalf("explicit set %d does not name program_jit once: %v", id, after)
 		}
 	}
-	for _, id := range []int{9002, 9004} {
+	// Fix round 2: an explicit set that leaves uploaded programs out gets
+	// nothing (9005 holds the offering and Python apps, not program_apps),
+	// nor do the Unlimited sets.
+	for _, id := range []int{9002, 9004, 9005} {
 		if after[fmt.Sprintf("%d permission:program_jit", id)] != 0 {
-			t.Fatalf("Unlimited set %d was given an item", id)
+			t.Fatalf("set %d without program_apps, or Unlimited, was given the item: %v", id, after)
 		}
 	}
 	for key, n := range before {
@@ -151,6 +150,11 @@ func TestSchema81DatabaseUpgradesWithTheJITColumnAndThePermission(t *testing.T) 
 	again := items()
 	if len(again) != len(after) {
 		t.Fatalf("running the inserts again changed the items: %d -> %d", len(after), len(again))
+	}
+	for key, n := range after {
+		if again[key] != n {
+			t.Fatalf("running the inserts again changed %s", key)
+		}
 	}
 	// The column: NOT NULL, default 0, CHECK 0 or 1.
 	var notNull int

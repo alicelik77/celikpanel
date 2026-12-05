@@ -89,7 +89,12 @@ func TestRuntimeJITCreateAndSettingsNeedTheRight(t *testing.T) {
 		t.Fatal("a refused create stored a program")
 	}
 	f.create(t)
-	wantJITRefusal(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":true}`))
+	// Settings have their own words too (fix round 2): the record is off and
+	// stays off; the other settings can be saved with the box left as it was.
+	settings := wantJITRefusalReason(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":true}`), "jit_settings_not_granted")
+	if !strings.Contains(settings.Error, "The other settings can be saved with the box left as it was.") || strings.Contains(settings.Error, "deploy") {
+		t.Fatalf("the settings refusal gives the deploy's next action: %s", settings.Error)
+	}
 	if a, _, _ := f.panel.runtimeAppForDomain(context.Background(), 9902); a.JIT {
 		t.Fatal("a refused setting was stored")
 	}
@@ -198,6 +203,12 @@ func TestRuntimeJITGoesToTheRenderAndTheProofAndAClosedRightRefusesOnlyTheDeploy
 		t.Fatalf("the record or the program changed: %+v", a)
 	}
 
+	// Fix round 2, F3: true for every state, not only for a running program.
+	if body := wantJITRefusal(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-02b"}`)); !strings.Contains(body.Error, "A program that is running keeps running.") ||
+		strings.Contains(body.Error, "as it is meanwhile") {
+		t.Fatalf("the deploy refusal promises a running program: %s", body.Error)
+	}
+
 	// The person clears the box and deploys: the restriction comes back.
 	wantStatus(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":false}`), http.StatusOK, "")
 	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-03"}`), http.StatusAccepted, "")
@@ -281,7 +292,7 @@ func TestRuntimeJITSettingsKeepASwitchAlreadyOnAfterTheRightClosed(t *testing.T)
 	}
 	// Clearing is never refused for the right; turning it on again is.
 	wantStatus(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":false}`), http.StatusOK, "")
-	wantJITRefusal(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","args":["-x"],"jit":true}`))
+	wantJITRefusalReason(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","args":["-x"],"jit":true}`), "jit_settings_not_granted")
 	if a, _, _ := f.panel.runtimeAppForDomain(context.Background(), 9902); a.JIT || len(a.Args) != 0 {
 		t.Fatalf("a refused turn-on changed the record: %+v", a)
 	}
@@ -401,10 +412,219 @@ func TestRuntimeJITAppliedTellsTheOwnersOwnSetting(t *testing.T) {
 		{on, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "yes", UnitWriteExecute: true}, "owner"},
 		{off, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "yes"}, "yes"},
 		{off, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "no", UnitWriteExecute: true}, "no"},
+		// Fix round 2, F4: the record is off, the file CelikPanel wrote has
+		// the line, and systemd shows none: the owner's own setting turned
+		// it off; a deploy with the setting off would not apply, it would
+		// fail its proof.
+		{off, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "no", UnitDeniesWriteExecute: true}, "owner_off"},
+		{off, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "no"}, "no"},
+		{on, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "no", UnitDeniesWriteExecute: true}, "yes"},
 		{runtimeApp{Kind: siteruntime.KindPython, Deployed: true}, &transport.RuntimeAppStatusResponse{MemoryDenyWriteExecute: "no"}, ""},
 	} {
 		if got := runtimeJITApplied(c.app, c.status); got != c.want {
 			t.Fatalf("record %v, status %+v: %q, want %q", c.app.JIT, c.status, got, c.want)
 		}
 	}
+}
+
+// runtimeCallsSince lists the fake server's mutating calls made after the
+// first n calls.
+func runtimeCallsSince(f runtimeFixture, n int) []string {
+	f.rt.mu.Lock()
+	defer f.rt.mu.Unlock()
+	var out []string
+	for _, c := range f.rt.calls[n:] {
+		if c == "render" || strings.HasPrefix(c, "control:") || c == "remove" || c == "site" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func runtimeCallCount(f runtimeFixture) int {
+	f.rt.mu.Lock()
+	defer f.rt.mu.Unlock()
+	return len(f.rt.calls)
+}
+
+func wantJITOperationRefusal(t *testing.T, op runtimeAppOperation, grantor string) {
+	t.Helper()
+	if op.State != "failed" || op.Reason != "jit_not_granted" || op.Class != transport.RuntimeAppPrerequisite || op.Step != "validate" ||
+		!strings.Contains(op.Message, "Ask "+grantor+" ") || !strings.Contains(op.Message, "A program that is running keeps running.") {
+		t.Fatalf("the operation's own gate did not refuse with the grantor %q: %+v", grantor, op)
+	}
+}
+
+// Fix round 2, F1: the deploy now checks the permission against the record
+// it renders, and a late settings save can no longer write the setting. A
+// keep-save decided while the record was on (accepted whatever the right)
+// waits before its write; meanwhile the box is cleared and the program is
+// deployed with the restriction. The stale write then changes nothing. Then
+// a setting that lands after a deploy's early check passed on "off" is
+// refused by the operation's own gate: nothing rendered, nothing stopped.
+func TestRuntimeJITStaleSaveWritesNothingAndTheOperationChecksTheRecordItRenders(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	ctx := context.Background()
+	t.Cleanup(func() { runtimeSettingsBeforeWrite, runtimeDeployAfterJITCheck = nil, nil })
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/create", `{"kind":"program","entry":"server","jit":true}`), http.StatusCreated, "")
+	closeJIT(t, f)
+
+	interleaved := false
+	runtimeSettingsBeforeWrite = func() {
+		runtimeSettingsBeforeWrite = nil
+		interleaved = true
+		wantStatus(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":false}`), http.StatusOK, "")
+		wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-30"}`), http.StatusAccepted, "")
+		if op := f.waitRuntimeOperation(t, "op-jit-30"); op.State != "succeeded" {
+			t.Fatalf("deploy with the setting cleared: %+v", op)
+		}
+	}
+	stale := f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","args":["-v"],"jit":true}`)
+	if !interleaved {
+		t.Fatal("the save did not reach its write")
+	}
+	wantStatus(t, stale, http.StatusConflict, errCodeRuntimeApp)
+	if !strings.Contains(stale.Body.String(), `"reason":"settings_changed"`) || !strings.Contains(stale.Body.String(), "Nothing was changed") {
+		t.Fatalf("the stale save was not refused as changed meanwhile: %s", stale.Body.String())
+	}
+	a, _, err := f.panel.runtimeAppForDomain(ctx, 9902)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.JIT || len(a.Args) != 0 {
+		t.Fatalf("the stale save wrote the record: %+v", a)
+	}
+	f.rt.mu.Lock()
+	for _, spec := range f.rt.renderSpecs {
+		if spec.WriteExecute {
+			f.rt.mu.Unlock()
+			t.Fatal("a render left the line out although the right is closed")
+		}
+	}
+	renders := len(f.rt.renderSpecs)
+	f.rt.mu.Unlock()
+
+	// A setting that landed after the deploy's early check passed on "off".
+	runtimeDeployAfterJITCheck = func() {
+		runtimeDeployAfterJITCheck = nil
+		f.exec(t, `UPDATE runtime_apps SET jit = 1 WHERE id = ?`, a.ID)
+	}
+	before := runtimeCallCount(f)
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-31"}`), http.StatusAccepted, "")
+	wantJITOperationRefusal(t, f.waitRuntimeOperation(t, "op-jit-31"), "your provider (matrix-reseller)")
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the refused operation changed the server: %v", calls)
+	}
+	f.rt.mu.Lock()
+	defer f.rt.mu.Unlock()
+	if len(f.rt.renderSpecs) != renders || !f.rt.units[a.ID].Active {
+		t.Fatalf("the refused operation rendered (%d → %d) or stopped the program (%+v)", renders, len(f.rt.renderSpecs), f.rt.units[a.ID])
+	}
+}
+
+// A Panel restart in the middle of a deploy, after the right was closed: an
+// operation resumed at validate (nothing rendered yet) is refused by its own
+// gate; one resumed after the render (restart) is not refused for the right,
+// because its unit was written under a valid check and a refusal there
+// would leave a stopped program.
+func TestRuntimeJITResumeBeforeTheRenderIsRefusedAndAfterItIsNot(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	ctx := context.Background()
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/create", `{"kind":"program","entry":"server","jit":true}`), http.StatusCreated, "")
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-40"}`), http.StatusAccepted, "")
+	if op := f.waitRuntimeOperation(t, "op-jit-40"); op.State != "succeeded" {
+		t.Fatalf("deploy: %+v", op)
+	}
+	a, _, err := f.panel.runtimeAppForDomain(ctx, 9902)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeJIT(t, f)
+	f.rt.mu.Lock()
+	renders := len(f.rt.renderSpecs)
+	f.rt.proofSpecs = nil
+	f.rt.mu.Unlock()
+
+	before := runtimeCallCount(f)
+	f.exec(t, `INSERT INTO runtime_app_operations (id, app_id, kind, step) VALUES ('op-jit-41', ?, 'deploy', 'validate')`, a.ID)
+	if err := f.panel.runRuntimeAppOperation(ctx, "op-jit-41"); err != nil {
+		t.Fatal(err)
+	}
+	wantJITOperationRefusal(t, f.waitRuntimeOperation(t, "op-jit-41"), "your provider (matrix-reseller)")
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the refused resume changed the server: %v", calls)
+	}
+
+	f.exec(t, `INSERT INTO runtime_app_operations (id, app_id, kind, step) VALUES ('op-jit-42', ?, 'deploy', 'restart')`, a.ID)
+	if err := f.panel.runRuntimeAppOperation(ctx, "op-jit-42"); err != nil {
+		t.Fatal(err)
+	}
+	if op := f.waitRuntimeOperation(t, "op-jit-42"); op.State != "succeeded" {
+		t.Fatalf("a resume after the render was refused: %+v", op)
+	}
+	f.rt.mu.Lock()
+	defer f.rt.mu.Unlock()
+	if len(f.rt.renderSpecs) != renders || len(f.rt.proofSpecs) == 0 || !f.rt.proofSpecs[len(f.rt.proofSpecs)-1].WriteExecute {
+		t.Fatalf("renders %d → %d, proofs %+v", renders, len(f.rt.renderSpecs), f.rt.proofSpecs)
+	}
+}
+
+// Fix round 2, F2 (said, not changed): an administrator acting on a
+// customer's program is not limited by plans, as for every other
+// permission: with the permission hidden server-wide the customer cannot
+// turn the setting on, the administrator can, and the audit names the
+// administrator. The deploy operation checks the subscription's own rights
+// (F1), so the administrator's deploy of that program is refused there,
+// with nothing rendered.
+func TestRuntimeJITAdministratorActingIsNotLimitedByPlans(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	ctx := context.Background()
+	f.create(t)
+	f.exec(t, `INSERT INTO panel_settings(key, value) VALUES(?, ?)`, settingHiddenOfferings, `["permission:program_jit"]`)
+	wantJITRefusalReason(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":true}`), "jit_settings_not_granted")
+	wantStatus(t, f.as(t, 9701, http.MethodPut, runtimePath+"/settings", `{"entry":"server","jit":true}`), http.StatusOK, "")
+	if a, _, _ := f.panel.runtimeAppForDomain(ctx, 9902); !a.JIT {
+		t.Fatal("the administrator's setting was not stored")
+	}
+	var user int
+	var details string
+	if err := f.panel.db.GetDB().QueryRow(`SELECT COALESCE(user_id, 0), COALESCE(details, '') FROM audit_logs WHERE action = 'runtime.settings' ORDER BY id DESC LIMIT 1`).Scan(&user, &details); err != nil {
+		t.Fatal(err)
+	}
+	if user != 9701 || !strings.Contains(details, `"jit_changed":true`) {
+		t.Fatalf("the audit does not name the administrator's change: user %d, %s", user, details)
+	}
+	before := runtimeCallCount(f)
+	wantStatus(t, f.as(t, 9701, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-50"}`), http.StatusAccepted, "")
+	wantJITOperationRefusal(t, f.waitRuntimeOperation(t, "op-jit-50"), "the administrator")
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the refused operation changed the server: %v", calls)
+	}
+}
+
+// A body whose "jit" is a string or a number is refused with the screen's
+// ordinary "bad request" answer, and nothing changes.
+func TestRuntimeJITBodyWithAStringOrANumberIsABadRequest(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	f.create(t)
+	for _, body := range []string{`{"entry":"server","args":["-v"],"jit":"1"}`, `{"entry":"server","args":["-v"],"jit":1}`, `{"entry":"server","args":["-v"],"jit":"true"}`} {
+		rec := f.as(t, 9703, http.MethodPut, runtimePath+"/settings", body)
+		wantStatus(t, rec, http.StatusBadRequest, "")
+		if !strings.Contains(rec.Body.String(), "invalid request body") {
+			t.Fatalf("%s: not the ordinary bad request answer: %s", body, rec.Body.String())
+		}
+		a, _, err := f.panel.runtimeAppForDomain(context.Background(), 9902)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.JIT || len(a.Args) != 2 {
+			t.Fatalf("%s changed the record: %+v", body, a)
+		}
+	}
+	rec := f.as(t, 9703, http.MethodPost, runtimePath+"/create", `{"kind":"program","entry":"server","jit":1}`)
+	wantStatus(t, rec, http.StatusBadRequest, "")
 }

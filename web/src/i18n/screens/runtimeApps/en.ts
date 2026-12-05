@@ -95,7 +95,7 @@ export const enRuntimeAppsScreens = {
     'runtime.jit.label': 'This program compiles code while it runs (Node.js, Java and similar)',
     'runtime.jit.hint': 'Turn this on only if your program needs it. The program may then create memory that is both writable and executable, which the protection otherwise forbids. Everything else of the protection stays. The change applies when you press Deploy.',
     'runtime.jit.clearing': 'With this off, a program that needs it will not start at the next Deploy.',
-    'runtime.jit.notGranted': '“Compiles code while it runs” is no longer included for this subscription. Ask {grantor} to include it, or clear this box, save and deploy. The program keeps running as it is meanwhile.',
+    'runtime.jit.notGranted': '“Compiles code while it runs” is no longer included for this subscription. Ask {grantor} to include it, or clear this box, save and deploy. A program that is running keeps running.',
     'runtime.jit.summary': 'Compiles code while it runs',
     'runtime.jit.on': 'On',
     'runtime.jit.off': 'Off',
@@ -105,6 +105,7 @@ export const enRuntimeAppsScreens = {
     'runtime.jit.turnOnHint': 'This ticks the box in Settings; nothing is saved yet. Then press Save, and Deploy.',
     'runtime.jit.owner': 'This server’s owner has turned the restriction back on for this program with their own setting (memory that is both writable and executable is forbidden again). This setting has no effect until they remove theirs; ask the server’s administrator. A Deploy does not change this.',
     'runtime.jit.ownerCause': 'If this program compiles code while it runs (Node.js, Java and similar), that is the likely cause: this server’s owner has turned the restriction back on for it with their own setting. Ask the server’s administrator to remove it, then start the program again.',
+    'runtime.jit.ownerOff': 'This server’s owner has turned the restriction off for this program with their own setting (memory that is both writable and executable is allowed now). Until they remove theirs (ask the server’s administrator) or this setting is turned on, a Deploy with this setting off stops the program at its protection check and does not open it.',
     'runtime.jit.askGrantor': 'Such a program can run here only when “Uploaded programs that compile code while they run” is included for this subscription; ask {grantor} to include it. Otherwise use --jitless for Node.js, or a Node.js site.',
     'runtime.upload.database': 'Setting a database up: run the program’s own setup command once as a scheduled task (Advanced → Scheduled tasks). The task runs as this site’s account but does not get the program’s Environment values (secret ones included), so the command needs its own database settings. Remove the task once it has run. To load an SQL file, use Import in the Databases section.',
     // The form.
@@ -443,8 +444,11 @@ export const enRuntimeAppsScreens = {
     // D-049.
     'runtime.risk.jit_memory': 'A program whose owner turned on “compiles code while it runs” may create memory that is both writable and executable; the rest of the protection still limits what it reaches. A plan can leave out the permission “Uploaded programs that compile code while they run”.',
     'err.RUNTIME_APP.jit_create_not_granted': 'Nothing was made: this subscription does not include “Uploaded programs that compile code while they run”. Ask {grantor} to include it, or create the program with the setting off.',
-    'err.RUNTIME_APP.jit_not_granted': 'Nothing was changed: “compiles code while it runs” is not included for this subscription. Ask {grantor} to include it, or clear the setting in the program’s Settings and deploy. What runs keeps running.',
+    'err.RUNTIME_APP.jit_not_granted': 'Nothing was changed: “compiles code while it runs” is not included for this subscription. Ask {grantor} to include it, or clear the setting in the program’s Settings and deploy. A program that is running keeps running.',
     'err.RUNTIME_APP.jit_kind': 'Nothing was changed: only an uploaded program can be set to compile code while it runs.',
+    'err.RUNTIME_APP.jit_settings_not_granted': 'Nothing was changed: this subscription does not include “Uploaded programs that compile code while they run”. Ask {grantor} to include it. The other settings can be saved with the box left as it was.',
+    'err.RUNTIME_APP.settings_changed': 'Nothing was changed: this program’s settings were changed meanwhile (for example in another window). Press Refresh to read them, then save again.',
+    'runtime.reason.jit_not_granted': 'This program is set to compile code while it runs, and that is not included for this subscription, so the deploy stopped before anything was changed. Ask {grantor} to include “Uploaded programs that compile code while they run”, or clear the setting in Settings, save and deploy. A program that is running keeps running.',
     // The audit log.
     'audit.resource.runtime': 'Uploaded programs',
     'dashboard.audit.action.runtime.create': 'created an uploaded program',

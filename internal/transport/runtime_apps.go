@@ -241,6 +241,12 @@ type RuntimeAppStatusResponse struct {
 	// "yes" that means the server's owner put the restriction back with a
 	// setting of their own. Display only.
 	UnitWriteExecute bool `json:"unit_write_execute,omitempty"`
+	// UnitDeniesWriteExecute (D-049, additive): the unit file CelikPanel
+	// wrote has the line MemoryDenyWriteExecute=yes and systemd has nothing
+	// newer to load. With the loaded value "no" that means the server's
+	// owner turned the restriction off with a setting of their own. Display
+	// only.
+	UnitDeniesWriteExecute bool `json:"unit_denies_write_execute,omitempty"`
 }
 
 // RuntimeAppEnvRequest replaces the environment file (root's, 0600) and

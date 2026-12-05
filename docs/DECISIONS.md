@@ -34,9 +34,13 @@ Node must be in the beta.")
 **Decision.**
 
 - **A permission of its own**, `program_jit`, "Uploaded programs that compile code while they
-  run". Migration 082 adds it to every rights set that lists permissions one by one, so it is
-  open by default; Unlimited sets take it by themselves. The administrator can leave it out of a
-  plan; a reseller can only narrow.
+  run". Migration 082 adds it to every rights set that lists permissions one by one and includes
+  uploaded programs (`program_apps`), so it is open by default where uploaded programs are;
+  Unlimited sets take it by themselves. The administrator can leave it out of a plan; a reseller
+  can only narrow. An administrator acting on a customer's program is not limited by plans, as for
+  every other permission: they can turn the setting on although the plan leaves the permission out
+  or it is hidden server-wide. The deploy operation checks the subscription's own rights, so such a
+  program is deployed only once the permission is included for that subscription.
 - **The risk summary of uploaded programs gains one line** (`jit_memory`), so its digest
   changes and the administrator offers uploaded programs again once after the update
   (`offer_stale`). No default limit changes.
@@ -50,8 +54,9 @@ Node must be in the beta.")
   `no`.
 - **A right closed later** never stops what runs: Start, Stop, Restart, the environment, the
   log and removal stay open; only Deploy is refused (`jit_not_granted`, naming the grantor), and
-  a Deploy never quietly puts the line back. No automatic re-render, no proof on Start or on a
-  timer.
+  a Deploy never quietly puts the line back. The deploy checks the permission against the record
+  it renders, and a late settings save can no longer write the setting. No automatic re-render,
+  no proof on Start or on a timer.
 
 **Why.** The owner wants such runtimes in the first beta at full speed. The restriction is one
 line of defence in depth among many; leaving only that line out, only for the program whose

@@ -251,7 +251,15 @@ izin varsa görünür (ayarı zaten açık olan program kutuyu görmeye devam ed
 diye). Her ayar gibi Kaydet ile kaydedilir ve kendiliğinden değil, bir sonraki Yayına al'da
 geçerli olur. Onu açmak, oluştururken de Ayarlar'da da izin ister. Zaten açık olan ayarı açık
 tutan bir kayıt izin ne olursa olsun kabul edilir (kayıt değişmez); böylece izin kapandıktan
-sonra da diğer ayarlar kaydedilebilir; o zaman yalnız yayımlama reddedilir (§10).
+sonra da diğer ayarlar kaydedilebilir; o zaman yalnız yayımlama reddedilir (§10). İzin yokken
+Ayarlar'da açmak kendi sözleriyle reddedilir (`jit_settings_not_granted`): hiçbir şey değişmedi,
+abonelikte bu yok, kim ekleyebilir ve diğer ayarlar kutu olduğu gibi bırakılarak
+kaydedilebilir.
+
+Bir kayıt tek bir koşullu deyimle yazılır: yalnız ayar, kaydın karar verildiği değeri hâlâ
+taşıyorsa ve programın hiçbir işlemi sürmüyorsa. Yoksa hiçbir şey yazılmaz ve kayıt `busy` (bir
+işlem sürüyor) ya da `settings_changed` (ayarlar bu arada değişti; yeniden okuyup yeniden
+kaydedin) ile reddedilir. Geç kalan bir ayar kaydı artık ayarı yazamaz.
 
 Ayar açıkken birim, tek satırı `MemoryDenyWriteExecute=yes` olmayan aynı birimdir; §6'daki
 açıklama ve işaret satırları eklenir. Geri kalan her şey olduğu gibi kalır: hesap, gizlenen
@@ -277,13 +285,22 @@ birimde satır hâlâ yoksa (örneğin eski bir panel veritabanı geri yüklendi
 aynı cümleyi "Kapalı · Bir sonraki Yayına al'da uygulanır" yanında söyler; izin varsa
 "Ayarlar'da aç" eylemiyle, yoksa kimden isteneceğiyle.
 
+Tersi: ayar kapalıyken CelikPanel'in yazdığı dosyada satır varsa ve systemd `no` gösteriyorsa,
+sunucunun sahibi bu program için kısıtı kendi ayarıyla kapatmıştır. Durum okuması dosyada
+satırın olduğunu söyler (yalnız yüklenmiş ve `daemon-reload` bekleyen bir şeyi olmayan birim
+için). Kart o zaman "Bir sonraki Yayına al'da uygulanır" demez: ayar kapalıyken yapılan bir
+yayımlama satırı yazar, programı başlatır ve kanıtı kısıtı kapalı bulur; program durdurulur ve
+açılmaz. Kart bunu ve bunun sahip kendi ayarını kaldırana (sunucunun yöneticisine başvurun) ya
+da programın ayarı açılana kadar süreceğini söyler (izin varsa "Ayarlar'da aç" eylemi, yoksa
+kimden isteneceği); ayar açıkken kanıt `no`'yu kabul eder. Yalnız gösterimdir.
+
 ## 8. Yayımlama
 
 Yayımlama tek bir kalıcı işlemdir (D-025). Adımları bu sırayla çalışır:
 
 | Adım | Ne olur | Hata ve anlamı |
 |---|---|---|
-| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable` ve `agent_unreachable`: bilinmeyen sonuç. |
+| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde aboneliğin kendi haklarıyla denetler (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). Birim yazıldıktan sonra sürdürülen bir yayımlama bu izin yüzünden reddedilmez: birimi geçerli bir denetimle yazılmıştır. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable` ve `agent_unreachable`: bilinmeyen sonuç. |
 | `render` | Ajan `data/` ve `config/` klasörlerini sitenin hesabıyla açar, birimi hazırlar, çıkış tablosunu denetler, birimi D-031 kuralıyla yazar ve systemd'yi yeniden yükler. Hiçbir şey başlatmaz. | `unit_edited` (önkoşul: sahip birimi değiştirdi). `site_folder` ve `unit_render` (doğrulanmış hata). `unit_write`, `unit_dir`, `sandbox_helper` ve `sandbox_egress` (bilinmeyen). `build_mismatch` (önkoşul: Panel ve ajan farklı yapımlardan; güncelleme bitince düzelir). |
 | `restart` | `systemctl reset-failed`, `enable` ve `restart`. | `systemctl` (doğrulanmış hata), `unit_missing` (önkoşul). |
 | `proof` | Panel en çok 2 dakika, **bu birime ait** bir sürecin `127.0.0.1:<port>`'ta dinlemesini bekler; sonra yüklenen korumayı profiliyle karşılaştırır ([SITE-SANDBOX.tr.md §5](SITE-SANDBOX.tr.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: program durdurulur, açılışta başlaması kapatılır, hiçbir şey yayımlanmaz. `start_failed`: birim başlarken çöktü. `not_listening`: çalıştı ama zamanında dinlemedi. |
@@ -303,7 +320,7 @@ birlikte gösterir (§12).
 
 | İş | Ne yapar | Ne zaman reddedilir |
 |---|---|---|
-| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları, sağlık yolunu ve yüklenen programda "çalışırken kod derler"i (§7a) değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). "Çalışırken kod derler"i izni olmadan açmak (kapalıdan açığa; `jit_not_granted`, oluştururken `jit_create_not_granted`) ya da bir Python uygulamasında açmak (`jit_kind`). Açık tutmak da kapatmak da bu izin yüzünden asla reddedilmez. |
+| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları, sağlık yolunu ve yüklenen programda "çalışırken kod derler"i (§7a) değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). "Çalışırken kod derler"i izni olmadan açmak (kapalıdan açığa; `jit_settings_not_granted`, oluştururken `jit_create_not_granted`) ya da bir Python uygulamasında açmak (`jit_kind`). Açık tutmak da kapatmak da bu izin yüzünden asla reddedilmez. Okunduktan sonra ayarı değişmiş ya da bir işlem sürerken yapılan kayıt hiçbir şey yazmaz (`settings_changed`, `busy`). |
 | Başlat / Yeniden başlat | `reset-failed`, `enable`, `restart`. | Henüz yayımlanmadıysa; beklemedeyse; askıdaysa; sunucu düzeyi kabul edilmediyse; başka bir işlem sürüyorsa (`busy`). |
 | Durdur | `stop` ve `disable`; program yeniden açılışta da durmuş kalır. systemd'nin tanımadığı birimde (hiç yayımlanmamış ya da birimi silinmiş) çalışan bir şey yoktur: durdurma `systemctl` çağrılmadan başarılı olur. Hiç yayımlanmamış uygulamada yanıt `reason: not_deployed` ile “durdurulacak bir şey yok; başlatmak için yayına alın” der, durumu değişmez. | Haklar yüzünden asla. Yalnız uygulamanın yayımlaması ya da kaldırılması sürerken (`busy`). |
 | Ortam değişkenleri | §5. | Yalnız bir işlem sürerken (`busy`). |
@@ -347,14 +364,21 @@ Bir alan adında program varken sitenin türü değiştirilemez ve alan adı sil
 - Sınırlar her birime yayımlama sırasında yazılır. Yeni sınırlar bir uygulamaya bir sonraki
   yayımlamasında geçer.
 - **Çalışırken kod derleyen yüklenmiş programlar** (`program_jit`, D-049) ayrı bir izindir. 082
-  numaralı göç onu izinleri tek tek sayan her plan, abonelik ve bayi kümesine ekler; böylece
-  önceden çalışan hiçbir şey elden alınmaz. Sınırsız kümeler onu kendiliğinden alır. Bayi ya da
-  plan dışarıda bırakabilir. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
+  numaralı göç onu izinleri tek tek sayan ve yüklenen programları (`program_apps`) içeren her
+  plan, abonelik ve bayi kümesine ekler; böylece önceden çalışan hiçbir şey elden alınmaz;
+  yüklenen programları içermeyen bir küme hiçbir şey almaz ve Sınırsız kümeler onu
+  kendiliğinden alır. Yalnız yüklenen programların dahil olduğu yerde geçerlidir; yeni bir plan
+  onu, hak verenin sunduğu her izin gibi işaretli alır. Bayi ya da plan dışarıda bırakabilir.
+  Bir müşterinin programında işlem yapan yönetici, öteki her izinde olduğu gibi planlarla
+  sınırlı değildir: plan izni dışarıda bıraksa ya da izin sunucu genelinde gizli olsa da ayarı
+  açabilir. Yayına alma işlemi aboneliğin kendi haklarını denetler; bu yüzden böyle bir program
+  ancak izin o aboneliğe eklendiğinde yayına alınır. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
   sürüm parmak izini değiştirir ve yönetici özeti okuyup yeniden sunar (`offer_stale`).
 - **Ayar açıldıktan sonra bu izin kapanırsa** program çalışmaya devam eder; Başlat, Durdur,
   Yeniden başlat, günlük, ortam değişkenleri ve kaldırma açık kalır; Ayarlar da ayar açık
   kalarak diğer ayarları kaydeder. Yalnız yayımlama `jit_not_granted` ile, hak vereni adıyla
-  anarak reddedilir. Yayımlama birimi asla sessizce
+  anarak reddedilir: önce istekte, sonra yayına alma işleminin kendisince, birimi yazacağı kayıt
+  üzerinde (§8). Yayımlama birimi asla sessizce
   satır geri konmuş olarak yazmaz. Hak verenden eklemesini isteyin ya da ayarı kapatıp yayına
   alın.
 
@@ -408,7 +432,9 @@ gösterilmez.
 | `port_taken` | doğrulanmış hata | Uygulamanın portunu başka bir süreç tutuyor. | Yönetici | Süreci bulun (`ss -tlnp 'sport = :<port>'`) ve durdurun. | Yayımlayın. |
 | `not_listening` | doğrulanmış hata | Çalışıyor ama `127.0.0.1:<port>`'ta dinlemiyor. | Müşteri | `PORT` ve `HOST`'u okuyun ya da `{port}` kullanın. | Yayımlayın. |
 | `health_failing` | doğrulanmış hata | Sağlık yolu 500 ve üstüyle yanıt verdi ya da hiç yanıt vermedi. | Müşteri | Programı düzeltin ya da başka bir sağlık yolu seçin. | Yayımlayın. |
-| `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Program bu arada olduğu gibi çalışır. |
+| `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Çalışan bir program çalışmaya devam eder. |
+| `jit_settings_not_granted` (ret) | önkoşul | Ayarlar bu ayarı açmak istedi ve izin bu abonelikte yok. Hiçbir şey değişmedi. | Ekranın adını verdiği hak veren | Eklemesini isteyin; diğer ayarlar kutu olduğu gibi bırakılarak kaydedilebilir. | Yeniden kaydedin. |
+| `settings_changed` (ret) | önkoşul | Programın ayarları bu kayıt onları okuduktan sonra değişti (örneğin başka bir pencerede). Hiçbir şey değişmedi. | Müşteri | Yenileyin, sonra yeniden kaydedin. | Yeniden kaydedin. |
 
 Ayarı kapalıyken başlarken çöken bir program, hatanın yanında nedeni (koruma aynı anda hem
 yazılabilen hem çalıştırılabilen belleğe izin vermez) ve izin varsa "Ayarlar'da aç" işlemini,
@@ -511,13 +537,15 @@ dokunur.
   kaydıdır; programın yaşam döngüsünün kaynağı değildir.
 
 - **082 numaralı göç (D-049)** yalnız ekler: `runtime_apps.jit` sütunu (`INTEGER NOT NULL
-  DEFAULT 0`, 0 ya da 1) ve `all_permissions = 0` olan her hak kümesine bir kez eklenen
-  `permission:program_jit` ögesi. Var olan hiçbir satır ya da öge değişmez. Ondan önceki sürüm
-  kaydında 82 numaralı girdi olan veritabanını reddeder; geri dönmek güncelleme öncesi anlık
-  görüntüyü geri yüklemektir. Geri döndükten sonra ayarı açık olan program olduğu gibi
-  çalışmaya devam eder, ama önceki sürümde Yayına al birimi yeniden `MemoryDenyWriteExecute=yes`
-  ile yazar ve ayara ihtiyaç duyan program o zaman başlarken durur: yeni sürüm kurulduktan sonra
-  onu yeniden yayına alın. Güncelleme, geri dönme, geri yükleme ya da daralan bir hak çalışan bir
+  DEFAULT 0`, 0 ya da 1) ve `all_permissions = 0` olup `permission:program_apps` içeren her hak
+  kümesine bir kez eklenen `permission:program_jit` ögesi. Var olan hiçbir satır ya da öge
+  değişmez. Ondan önceki sürüm kaydında 82 numaralı girdi olan veritabanını reddeder; geri dönmek
+  güncelleme öncesi anlık görüntüyü geri yüklemektir. Geri döndükten sonra ayarı açık olan
+  program olduğu gibi çalışmaya devam eder, ama önceki sürümde Yayına al birimi yeniden
+  `MemoryDenyWriteExecute=yes` ile yazar ve ayara ihtiyaç duyan program o zaman başlarken durur.
+  Önceki sürüme dönüp yeni sürümü yeniden kurduktan sonra, geri yüklenen kayıtta ayar kapalıdır
+  (anlık görüntüde böyle bir sütun yoktur ve 082 numaralı göç onu kapalı olarak ekler): böyle
+  bir programı yayına almadan önce ayarı Ayarlar'da yeniden açın. Güncelleme, geri dönme, geri yükleme ya da daralan bir hak çalışan bir
   programı bu ayar yüzünden asla durdurmaz; ayar yalnız kişinin bastığı Yayına al ile değişir.
 
 Bileşen testleri yukarıdaki kuralları kapsar. Bunlar laboratuvar kanıtı değildir: bu

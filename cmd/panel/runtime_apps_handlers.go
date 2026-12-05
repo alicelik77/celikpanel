@@ -753,6 +753,29 @@ func (p *Panel) runtimeAppForAction(w http.ResponseWriter, r *http.Request, doma
 	return a, true
 }
 
+// runtimeSettingsBeforeWrite and runtimeDeployAfterJITCheck let a test act
+// between a settings save's decision and its write, and between a deploy's
+// early check of the right and its operation (nil outside tests).
+var runtimeSettingsBeforeWrite, runtimeDeployAfterJITCheck func()
+
+// writeRuntimeSettingsNotWritten answers a settings save whose conditional
+// write changed nothing: the program is gone, an operation of it runs (the
+// screen's "busy" words), or its setting was changed since the save read it.
+// Nothing was written in any case.
+func (p *Panel) writeRuntimeSettingsNotWritten(w http.ResponseWriter, r *http.Request, appID int) {
+	if _, err := p.runtimeAppByID(r.Context(), appID); err != nil {
+		writeRuntimeAppRefusal(w, http.StatusNotFound, "not_created", "This domain has no program yet.", nil)
+		return
+	}
+	if op, ok, err := p.latestRuntimeAppOperation(r.Context(), appID); err == nil && ok && op.State == "running" {
+		writeRuntimeAppRefusal(w, http.StatusConflict, "busy",
+			"Nothing was changed: the "+op.Kind+" of this program is still running. It continues by itself; wait for it to finish.", nil)
+		return
+	}
+	writeRuntimeAppRefusal(w, http.StatusConflict, "settings_changed",
+		"Nothing was changed: this program's settings were changed meanwhile (for example in another window). Press Refresh to read them, then save again.", nil)
+}
+
 func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request, domainID int) {
 	var req runtimeAppSettingsRequest
 	if !decodeServiceAppBody(w, r, &req) {
@@ -796,9 +819,29 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 	if offeringID == "" {
 		offeringID = a.OfferingID
 	}
-	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE runtime_apps SET entry = ?, args = ?, health_path = ?, offering_id = ?, jit = ?, updated_at = datetime('now') WHERE id = ?`,
-		req.Entry, string(args), req.HealthPath, offeringID, boolInt(jit), a.ID); err != nil {
+	if runtimeSettingsBeforeWrite != nil {
+		runtimeSettingsBeforeWrite()
+	}
+	// D-049: one conditional statement. It writes only while the program's
+	// setting still has the value the decision above was made from, and no
+	// operation of the program runs; otherwise nothing is written. So a save
+	// decided on an earlier read cannot land the setting after it was
+	// cleared or while a deploy runs, and the other fields of the same
+	// statement are no longer written in the middle of a deploy either.
+	res, err := p.db.GetDB().ExecContext(ctx, `
+		UPDATE runtime_apps SET entry = ?, args = ?, health_path = ?, offering_id = ?, jit = ?, updated_at = datetime('now')
+		WHERE id = ? AND (kind <> 'program' OR jit = ?)
+		  AND NOT EXISTS (SELECT 1 FROM runtime_app_operations o WHERE o.app_id = runtime_apps.id AND o.state = 'running')`,
+		req.Entry, string(args), req.HealthPath, offeringID, boolInt(jit), a.ID, boolInt(a.JIT))
+	if err != nil {
 		writeServerError(w, err)
+		return
+	}
+	if changed, err := res.RowsAffected(); err != nil {
+		writeServerError(w, err)
+		return
+	} else if changed == 0 {
+		p.writeRuntimeSettingsNotWritten(w, r, a.ID)
 		return
 	}
 	details := map[string]any{"app": a.ID, "entry": req.Entry, "args": len(req.Args), "health_path": req.HealthPath, "jit": jit}
@@ -877,6 +920,11 @@ func (p *Panel) handleRuntimeAppDeploy(w http.ResponseWriter, r *http.Request, d
 			writeRuntimeJITRefusal(w, view, runtimeJITStepDeploy)
 			return
 		}
+	}
+	// This is the early, friendly refusal; the operation checks the right
+	// again on the record it renders from (runtimeDeployJITGate).
+	if runtimeDeployAfterJITCheck != nil {
+		runtimeDeployAfterJITCheck()
 	}
 	// alpha.138: a deploy switches the domain to the program. An AI app on
 	// the domain (installed over a created program before alpha.138 refused

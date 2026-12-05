@@ -109,7 +109,7 @@ func TestRuntimeAppStatusReadsWhetherTheFileLeavesTheLineOut(t *testing.T) {
 		return resp
 	}
 	host.show = "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nResult=success\nNRestarts=0\nMemoryDenyWriteExecute=yes\nNeedDaemonReload=no\n"
-	if got := read(); !got.UnitWriteExecute || got.MemoryDenyWriteExecute != "yes" {
+	if got := read(); !got.UnitWriteExecute || got.UnitDeniesWriteExecute || got.MemoryDenyWriteExecute != "yes" {
 		t.Fatalf("the owner's own setting cannot be told: %+v", got)
 	}
 	host.show = strings.Replace(host.show, "NeedDaemonReload=no", "NeedDaemonReload=yes", 1)
@@ -127,8 +127,24 @@ func TestRuntimeAppStatusReadsWhetherTheFileLeavesTheLineOut(t *testing.T) {
 		t.Fatalf("render: %+v %v", render, err)
 	}
 	host.show = "LoadState=loaded\nActiveState=active\nMemoryDenyWriteExecute=yes\nNeedDaemonReload=no\n"
-	if read().UnitWriteExecute {
-		t.Fatal("a file with the line was read as leaving it out")
+	if got := read(); got.UnitWriteExecute || !got.UnitDeniesWriteExecute {
+		t.Fatalf("a file with the line was not read as having it: %+v", got)
+	}
+	// Fix round 2, F4: the file has the line and systemd shows none (the
+	// owner's own setting turned it off): the read says the file has it, so
+	// the card can tell that from a deploy still to come; not for a file
+	// systemd has not loaded yet, nor for a unit it has not loaded.
+	host.show = "LoadState=loaded\nActiveState=active\nMemoryDenyWriteExecute=no\nNeedDaemonReload=no\n"
+	if got := read(); !got.UnitDeniesWriteExecute || got.MemoryDenyWriteExecute != "no" {
+		t.Fatalf("the owner's own setting turning it off cannot be told: %+v", got)
+	}
+	host.show = strings.Replace(host.show, "NeedDaemonReload=no", "NeedDaemonReload=yes", 1)
+	if read().UnitDeniesWriteExecute {
+		t.Fatal("a file systemd has not loaded yet was read as the loaded one")
+	}
+	host.show = "LoadState=not-found\nActiveState=inactive\n"
+	if read().UnitDeniesWriteExecute {
+		t.Fatal("a unit systemd has not loaded reported the file")
 	}
 }
 

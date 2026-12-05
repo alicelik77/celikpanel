@@ -51,8 +51,51 @@ test('every new sentence exists in English and Turkish, plain, without the direc
     assert.match(en[key], /\{grantor\}/, key);
     assert.match(tr[key], /\{grantor\}/, key);
   }
-  assert.match(en['err.RUNTIME_APP.jit_not_granted'], /What runs keeps running/);
-  assert.match(tr['err.RUNTIME_APP.jit_not_granted'], /Çalışan çalışmaya devam eder/);
+  assert.match(en['err.RUNTIME_APP.jit_not_granted'], /A program that is running keeps running\./);
+  assert.match(tr['err.RUNTIME_APP.jit_not_granted'], /Çalışan bir program çalışmaya devam eder\./);
+});
+
+test('fix round 2: each step has its own true words, and the rights editor says where the permission counts', () => {
+  for (const key of ['err.RUNTIME_APP.jit_settings_not_granted', 'err.RUNTIME_APP.settings_changed', 'runtime.reason.jit_not_granted', 'runtime.jit.ownerOff']) {
+    assert.ok(en[key], `en ${key}`);
+    assert.ok(tr[key], `tr ${key}`);
+    for (const words of [en[key], tr[key]]) assert.doesNotMatch(words, /MemoryDenyWriteExecute|W\^X|mprotect/, key);
+  }
+  // True for every state: never "the program keeps running as it is meanwhile".
+  for (const key of ['runtime.jit.notGranted', 'err.RUNTIME_APP.jit_not_granted', 'runtime.reason.jit_not_granted']) {
+    assert.match(en[key], /A program that is running keeps running\.$/, key);
+    assert.match(tr[key], /Çalışan bir program çalışmaya devam eder\.$/, key);
+    assert.doesNotMatch(en[key], /as it is meanwhile/, key);
+    assert.doesNotMatch(tr[key], /bu arada olduğu gibi/, key);
+  }
+  // Turning the box on in Settings without the right: nothing was changed, the
+  // subscription does not include it, who includes it, the rest can be saved;
+  // not the Deploy's next action.
+  assert.equal(en['err.RUNTIME_APP.jit_settings_not_granted'], 'Nothing was changed: this subscription does not include “Uploaded programs that compile code while they run”. Ask {grantor} to include it. The other settings can be saved with the box left as it was.');
+  assert.match(tr['err.RUNTIME_APP.jit_settings_not_granted'], /^Hiçbir şey değişmedi: bu abonelikte .* \{grantor\} .* Diğer ayarlar, kutu olduğu gibi bırakılarak kaydedilebilir\.$/);
+  for (const words of [en['err.RUNTIME_APP.jit_settings_not_granted'], tr['err.RUNTIME_APP.jit_settings_not_granted']]) assert.doesNotMatch(words, /deploy|yayına al/i);
+  // The operation's own refusal names who opens the right.
+  for (const words of [en['runtime.reason.jit_not_granted'], tr['runtime.reason.jit_not_granted']]) assert.match(words, /\{grantor\}/);
+  // The owner's own setting turned the restriction off: who acts, and what a Deploy with the setting off does.
+  assert.match(en['runtime.jit.ownerOff'], /turned the restriction off for this program with their own setting/);
+  assert.match(en['runtime.jit.ownerOff'], /server’s administrator/);
+  assert.match(en['runtime.jit.ownerOff'], /a Deploy with this setting off stops the program at its protection check/);
+  assert.doesNotMatch(en['runtime.jit.ownerOff'], /Applies at the next Deploy/);
+  assert.match(tr['runtime.jit.ownerOff'], /sunucunun yöneticisine/);
+  assert.match(tr['runtime.jit.ownerOff'], /koruma denetiminde durdurur/);
+  // The rights editor's one hint line (no "depends on" in the editor).
+  assert.equal(enRights['rights.permHint.program_jit'], 'Counts only where uploaded programs are included.');
+  assert.equal(trRights['rights.permHint.program_jit'], 'Yalnız yüklenen programların dahil olduğu yerde geçerlidir.');
+  assert.match(read('../src/components/RightsSetEditor.tsx'), /id === 'program_jit' && <span [^>]*data-rights-permission-hint=\{id\}>\{t\('rights\.permHint\.program_jit'\)\}/);
+  const lib = read('../src/lib/runtimeApps.ts');
+  assert.match(lib, /'jit_settings_not_granted',/);
+  assert.match(lib, /'settings_changed',/);
+  assert.match(read('../src/lib/apiError.ts'), /e\.reason === 'jit_settings_not_granted'/);
+  // The server's own: the settings step's reason, the conditional write and the operation's gate.
+  const panel = read('../../cmd/panel/runtime_apps_jit.go');
+  assert.match(panel, /reason = "jit_settings_not_granted"/);
+  assert.match(panel, /func \(p \*Panel\) runtimeDeployJITGate\(/);
+  assert.match(read('../../cmd/panel/runtime_apps_handlers.go'), /WHERE id = \? AND \(kind <> 'program' OR jit = \?\)\s+AND NOT EXISTS \(SELECT 1 FROM runtime_app_operations o WHERE o\.app_id = runtime_apps\.id AND o\.state = 'running'\)/);
 });
 
 test('fix round 1: the words say what is true', () => {
@@ -107,7 +150,8 @@ test('the refusal reasons, the risk code and the rights list name the new permis
   assert.match(panel, /rightPermissionNames\[rightProgramJIT\] = "Uploaded programs that compile code while they run"/);
   assert.match(read('../../internal/siteruntime/siteruntime.go'), /"customer_code", "jit_memory"\}/);
   const migration = read('../../internal/db/migrations/082_runtime_app_jit.sql');
-  assert.match(migration, /SELECT id, 'permission:program_jit' FROM rights_sets WHERE all_permissions = 0;/);
+  // Fix round 2: only into explicit sets that hold uploaded programs.
+  assert.match(migration, /SELECT s\.id, 'permission:program_jit' FROM rights_sets s\s+WHERE s\.all_permissions = 0\s+AND EXISTS \(SELECT 1 FROM rights_set_items i WHERE i\.set_id = s\.id AND i\.item = 'permission:program_apps'\);/);
   // The Programs tab's refusal names its grantor in the reader's language.
   assert.match(read('../src/lib/apiError.ts'), /e\.code === 'RUNTIME_APP' && \(e\.reason === 'jit_not_granted'/);
 });
@@ -336,6 +380,39 @@ test('mounted: a Deploy that would stop a running program is warned about beside
       assert.equal(byData('data-runtime-jit-stops').length, 0, `warned with applied=${applied}`);
     } finally { await unmount(); }
   }
+});
+
+test('mounted (fix round 2): the owner\'s own setting turning the restriction off is said as such, never "Applies at the next Deploy"', async () => {
+  await mount(() => view({ app: program({ jit: false, jit_applied: 'owner_off' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-summary')[0].props['data-runtime-jit-summary'], 'off');
+    assert.equal(byData('data-runtime-jit-pending').length, 0, 'said to apply at a deploy that would stop the program');
+    assert.equal(byData('data-runtime-jit-stops').length, 0, 'the ordinary warning instead of the owner\'s setting');
+    assert.equal(byData('data-runtime-jit-owner-off').length, 1, 'the owner\'s own setting is not named');
+    assert.ok(text().includes('runtime.jit.ownerOff'));
+    assert.equal(byData('data-runtime-jit-turn-on').length, 1, 'the person\'s own way out is not offered');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })], app: program({ jit: false, jit_applied: 'owner_off' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-owner-off').length, 1);
+    assert.equal(byData('data-runtime-jit-turn-on').length, 0, 'the action was offered without the right');
+    assert.ok(byData('data-runtime-jit-grantor').length >= 1, 'the grantor is not named');
+  } finally { await unmount(); }
+  // With the record on, the case does not arise ("yes": applied).
+  await mount(() => view({ app: program({ jit: true, jit_applied: 'yes' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-owner-off').length, 0);
+  } finally { await unmount(); }
+});
+
+test('mounted (fix round 2): a deploy refused by the operation\'s own gate names who opens the right', async () => {
+  const refused = { id: 'op2', kind: 'deploy', state: 'failed', step: 'validate', class: 'prerequisite', reason: 'jit_not_granted', message: 'Nothing was changed' };
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' })], app: program({ state: 'failed', jit: true }), operation: refused }));
+  try {
+    assert.ok(text().includes('runtime.reason.jit_not_granted'), text());
+    assert.ok(!text().includes('runtime.reason.other'), 'the refusal fell back to "no further reason"');
+    assert.ok(text().includes('rights.grantor.provider'), 'the grantor is not named');
+  } finally { await unmount(); }
 });
 
 test('mounted: the upload help speaks of the box only where the right is granted', async () => {

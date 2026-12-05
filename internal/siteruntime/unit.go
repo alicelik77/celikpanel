@@ -72,6 +72,19 @@ func UnitAllowsWriteExecute(text string) bool {
 	return marker
 }
 
+// UnitDeniesWriteExecute reports whether a unit file has the line
+// MemoryDenyWriteExecute=yes. When systemd shows "no" for such a unit, the
+// server's owner turned the restriction off with a setting of their own (a
+// drop-in). Display only: no decision depends on it (D-049).
+func UnitDeniesWriteExecute(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "MemoryDenyWriteExecute=yes" {
+			return true
+		}
+	}
+	return false
+}
+
 var domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$`)
 
 // Profile is the app's sandbox profile.

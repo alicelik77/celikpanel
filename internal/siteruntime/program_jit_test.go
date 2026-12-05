@@ -124,6 +124,11 @@ func TestTheUnitFileSaysWhetherItLeavesTheLineOut(t *testing.T) {
 	if UnitAllowsWriteExecute(edited) {
 		t.Fatal("a file with the line was read as leaving it out")
 	}
+	// Fix round 2, F4: the other way round, the file has the line.
+	if !UnitDeniesWriteExecute(off) || UnitDeniesWriteExecute(on) || !UnitDeniesWriteExecute(edited) || UnitDeniesWriteExecute("") ||
+		UnitDeniesWriteExecute("MemoryDenyWriteExecute=no\n") {
+		t.Fatal("the file reading of the line is wrong")
+	}
 }
 
 func TestOnlyAnUploadedProgramUnitTakesTheSwitch(t *testing.T) {

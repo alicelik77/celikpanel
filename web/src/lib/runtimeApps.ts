@@ -124,8 +124,8 @@ export interface RuntimeApp {
     python?: RuntimePythonSettings;
     /** D-049: the program compiles code while it runs (its record). */
     jit?: boolean;
-    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; "owner": the server's owner put the restriction back with their own setting; absent: not known. */
-    jit_applied?: 'yes' | 'no' | 'owner';
+    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; "owner": the server's owner put the restriction back with their own setting; "owner_off": the record is off and the server's owner turned the restriction off with their own setting (a Deploy with the setting off stops the program at its proof); absent: not known. */
+    jit_applied?: 'yes' | 'no' | 'owner' | 'owner_off';
     status?: RuntimeAppStatus;
     status_unknown?: boolean;
     /** D-024 state codes, most blocking first. */
@@ -295,6 +295,8 @@ export const RUNTIME_OPERATION_REASONS = [
     'unit_remove', 'unit_missing', 'env_remove', 'env_file', 'sandbox_egress', 'sandbox_helper', 'sandbox_proof', 'site_folder',
     'site_account', 'build_mismatch', 'systemctl', 'start_failed', 'publish', 'unpublish', 'files', 'verify',
     'app_missing', 'invalid_request', 'build_files', 'build_record',
+    // D-049: the deploy operation's own check of "compiles code while it runs".
+    'jit_not_granted',
 ] as const;
 
 export const RUNTIME_STEPS = ['validate', 'build', 'render', 'restart', 'proof', 'health', 'publish', 'done', 'unpublish', 'remove'] as const;
@@ -332,7 +334,9 @@ export const RUNTIME_REFUSAL_REASONS = [
     'app_created', 'unit_missing', 'systemctl', 'env_file', 'invalid_request', 'risk_changed', 'limits', 'hold_reason',
     'runtime_missing', 'python_settings', 'python_moved',
     // D-049: "compiles code while it runs".
-    'jit_not_granted', 'jit_kind', 'jit_create_not_granted',
+    'jit_not_granted', 'jit_kind', 'jit_create_not_granted', 'jit_settings_not_granted',
+    // A settings save whose setting changed since it was read writes nothing.
+    'settings_changed',
 ] as const;
 
 /**

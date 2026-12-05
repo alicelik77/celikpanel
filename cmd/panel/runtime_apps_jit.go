@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/alicelik/celikpanel/internal/siteruntime"
@@ -12,9 +13,12 @@ import (
 // program's own setting runtime_apps.jit (migration 082), off by default,
 // lets the next deploy render and prove its unit without
 // MemoryDenyWriteExecute=yes; every other protection stays. The permission
-// program_jit is open by default (082 adds it to every explicit rights set;
-// Unlimited takes it), and the administrator can leave it out of a plan or
-// hide it server-wide; a reseller can only narrow.
+// program_jit is open by default (082 adds it to every explicit rights set
+// that holds program_apps; Unlimited takes it), and the administrator can
+// leave it out of a plan or hide it server-wide; a reseller can only narrow.
+// An administrator acting on a customer's program is not limited by plans,
+// as for every other permission (serviceAppRights); the deploy operation,
+// however, checks the subscription's own rights (runtimeDeployJITGate).
 //
 // The right is checked on new use only: turning the setting on (create,
 // settings) and a deploy of a program whose record has it on. A right closed
@@ -65,31 +69,73 @@ const (
 // writeRuntimeJITRefusal: the setting is on (or being turned on) and the
 // right is not granted. The reason, who acts and the next action: the
 // grantor opens the right, or the person leaves or clears the setting (and
-// deploys). What runs keeps running. A create has its own reason
-// (jit_create_not_granted): nothing was made, so there is nothing running
-// and no Settings to clear.
+// deploys). What runs keeps running. Each step has its own reason: a create
+// (jit_create_not_granted: nothing was made, so there is nothing running and
+// no Settings to clear), a settings save that turns it on
+// (jit_settings_not_granted: the record is off and stays off; the other
+// settings can be saved with the box left as it was) and a deploy of a
+// record that is on (jit_not_granted).
 func writeRuntimeJITRefusal(w http.ResponseWriter, view runtimeJITView, step string) {
 	grantor := view.Grantor
 	if grantor == "" {
 		grantor = "the administrator"
 	}
-	reason := "jit_not_granted"
-	var message string
+	var reason, message string
 	switch step {
 	case runtimeJITStepCreate:
 		reason = "jit_create_not_granted"
 		message = "Nothing was made: this subscription does not include \"" + rightPermissionNames[rightProgramJIT] + "\". " +
 			"Ask " + grantor + " to include it, or create the program with the setting off."
 	case runtimeJITStepDeploy:
-		message = "Nothing was changed: this program is set to compile code while it runs, and that is no longer included for this subscription. " +
-			"Ask " + grantor + " to include \"" + rightPermissionNames[rightProgramJIT] + "\", or clear the setting in the program's Settings and deploy. " +
-			"The program keeps running as it is meanwhile."
+		reason = "jit_not_granted"
+		message = runtimeJITDeployRefusal(grantor)
 	default:
-		message = "Nothing was changed: \"compiles code while it runs\" is not included for this subscription. Ask " + grantor +
-			" to include \"" + rightPermissionNames[rightProgramJIT] + "\", or leave the setting off."
+		reason = "jit_settings_not_granted"
+		message = "Nothing was changed: this subscription does not include \"" + rightPermissionNames[rightProgramJIT] + "\". " +
+			"Ask " + grantor + " to include it. The other settings can be saved with the box left as it was."
 	}
 	writeRuntimeAppRefusal(w, http.StatusForbidden, reason, message,
 		map[string]string{"grantor": grantor, "layer": view.RefusedBy, "right": rightProgramJIT})
+}
+
+// runtimeJITDeployRefusal is the deploy's sentence, the same from the
+// handler and from the operation's own gate.
+func runtimeJITDeployRefusal(grantor string) string {
+	return "Nothing was changed: this program is set to compile code while it runs, and that is not included for this subscription. " +
+		"Ask " + grantor + " to include \"" + rightPermissionNames[rightProgramJIT] + "\", or clear the setting in the program's Settings and deploy. " +
+		"A program that is running keeps running."
+}
+
+// runtimeDeployJITGate is the deploy operation's own check of the right
+// (D-049), made on the record the operation renders from: the same read of
+// the program its spec is built from. A record with the setting on whose
+// subscription's rights leave out program_jit ends the operation refused
+// (jit_not_granted, the grantor named) before anything is rendered or
+// stopped, whatever the handler decided earlier. The rights are the
+// subscription's, read without a request (effectiveSubscriptionRights, as
+// the other gates of an operation read the offer, the hold and the
+// suspension): the administrator layer, the reseller's set and the
+// subscription's own set. The caller runs it only at the steps before the
+// render (validate, and build for the Python kind, which never has the
+// setting); a resumed operation past the render is not refused for it,
+// because its unit was written under a valid check and refusing there would
+// leave a stopped program.
+func (p *Panel) runtimeDeployJITGate(ctx context.Context, a runtimeApp) (string, string) {
+	if !a.JIT || a.Kind != siteruntime.KindProgram {
+		return "", ""
+	}
+	e, err := p.effectiveSubscriptionRights(ctx, a.SubscriptionID)
+	if err != nil {
+		return "agent_unreachable", "the subscription's permissions could not be read: " + err.Error()
+	}
+	if view := runtimeJITRight(e); !view.Granted {
+		grantor := view.Grantor
+		if grantor == "" {
+			grantor = "the administrator"
+		}
+		return "jit_not_granted", runtimeJITDeployRefusal(grantor)
+	}
+	return "", ""
 }
 
 // runtimeJITApplied reports whether the loaded unit follows the record: ""
@@ -98,7 +144,11 @@ func writeRuntimeJITRefusal(w http.ResponseWriter, view runtimeJITView, step str
 // "owner" when the record is on and the file CelikPanel wrote leaves the
 // line out, yet systemd shows the restriction: the server's owner put it
 // back with a setting of their own (a drop-in), and a deploy does not change
-// that. Display only: no decision reads it.
+// that. "owner_off" is the other way round: the record is off and the file
+// CelikPanel wrote has the line, yet systemd shows no restriction: the
+// owner turned it off with a setting of their own, and a deploy with the
+// setting off would fail its proof (which refuses "no" for such a record)
+// and stop the program. Display only: no decision reads it.
 func runtimeJITApplied(a runtimeApp, status *transport.RuntimeAppStatusResponse) string {
 	if a.Kind != siteruntime.KindProgram || !a.Deployed || status == nil || status.MemoryDenyWriteExecute == "" {
 		return ""
@@ -109,6 +159,9 @@ func runtimeJITApplied(a runtimeApp, status *transport.RuntimeAppStatusResponse)
 	}
 	if a.JIT && status.MemoryDenyWriteExecute == "yes" && status.UnitWriteExecute {
 		return "owner"
+	}
+	if !a.JIT && loadedOn && status.UnitDeniesWriteExecute {
+		return "owner_off"
 	}
 	return "no"
 }

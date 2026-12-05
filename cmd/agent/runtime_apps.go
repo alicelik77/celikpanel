@@ -555,11 +555,12 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	name := siteruntime.UnitName(req.Target.AppID)
 	resp.UnitFile = runtimeAppUnitFileState(req.Target.AppID)
 	resp.DropIns = runtimeAppDropIns(req.Target.AppID)
-	fileLeavesLineOut := false
+	fileLeavesLineOut, fileHasLine := false, false
 	if path, err := runtimeAppUnitPath(req.Target.AppID); err == nil {
 		if raw, err := os.ReadFile(path); err == nil {
 			resp.Generation = serviceapps.UnitGeneration(string(raw))
 			fileLeavesLineOut = siteruntime.UnitAllowsWriteExecute(string(raw))
+			fileHasLine = siteruntime.UnitDeniesWriteExecute(string(raw))
 		}
 	}
 	if raw, err := os.ReadFile(runtimeAppEnvPath(req.Target.AppID)); err == nil {
@@ -589,6 +590,9 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 		// older one waiting for a reload): a "yes" then comes from the
 		// owner's own setting. Read only, for the card.
 		resp.UnitWriteExecute = fileLeavesLineOut && props["NeedDaemonReload"] != "yes"
+		// The other way round: the file has the line, so a "no" comes from
+		// the owner's own setting.
+		resp.UnitDeniesWriteExecute = fileHasLine && props["NeedDaemonReload"] != "yes"
 	}
 	if props["Result"] != "" && props["Result"] != "success" {
 		resp.Result = props["Result"]

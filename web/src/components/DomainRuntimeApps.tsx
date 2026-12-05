@@ -469,7 +469,8 @@ function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars:
     if (op.state !== 'failed') return null;
     const reason = op.reason ?? '';
     const reasonKey = ('runtime.reason.' + reason) as TranslationKey;
-    const reasonText = t(reasonKey, vars);
+    // D-049: the operation's own refusal names who opens the right.
+    const reasonText = t(reasonKey, reason === 'jit_not_granted' ? { ...vars, grantor: grantorWords(jit?.grantor, t) } : vars);
     // A refused requirements line: the file, the line and why, in the
     // person's language; the line itself as the server read it.
     const refused = reason === 'requirements_refused' ? parseRequirementsRefusal(op.message) : null;
@@ -621,6 +622,14 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                             {!app.jit && app.jit_applied === 'no' && (
                                 <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-stops="">
                                     <p>{t('runtime.jit.clearing')}</p>
+                                    <JitAction jit={jit} />
+                                </div>
+                            )}
+                            {/* The other way round: the owner's own setting turned the restriction off, so a Deploy with the
+                                setting off would stop the program at its proof, not apply. Display only. */}
+                            {!app.jit && app.jit_applied === 'owner_off' && (
+                                <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-owner-off="">
+                                    <p>{t('runtime.jit.ownerOff')}</p>
                                     <JitAction jit={jit} />
                                 </div>
                             )}

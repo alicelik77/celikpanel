@@ -277,7 +277,17 @@ next Deploy, never by itself. Turning it on needs the permission, at create
 and in Settings. A save that keeps a setting that is already on is accepted
 whatever the permission (the record does not change), so the other settings
 can still be saved after the permission was closed; only the Deploy is then
-refused (§10).
+refused (§10). Turning it on in Settings without the permission is refused
+with its own words (`jit_settings_not_granted`): nothing was changed, the
+subscription does not include it, who can include it, and the other settings
+can be saved with the box left as it was.
+
+A save is written in one conditional statement: only while the setting still
+has the value the save was decided from and no operation of the program
+runs. Otherwise nothing is written, and the save is refused as `busy` (an
+operation runs) or `settings_changed` (the settings were changed meanwhile;
+read them again and save again). A late settings save can no longer write
+the setting.
 
 With the setting on, the unit is the same unit without the one line
 `MemoryDenyWriteExecute=yes`, plus the comment and marker lines of §6.
@@ -309,13 +319,25 @@ the running unit still lacks the line (for example after an older panel
 database was restored), with the action "Turn it on in Settings" where the
 permission is included, or the grantor to ask.
 
+The other way round: when the setting is off, the file CelikPanel wrote has
+the line, and systemd shows `no`, the server's owner has turned the
+restriction off for this program with their own setting. The status read
+says the file has the line (only for a loaded unit with nothing waiting for
+a `daemon-reload`). The card then does not say "Applies at the next Deploy":
+a Deploy with the setting off renders the line, starts the program, and its
+proof finds the restriction off, so the program is stopped and not opened.
+The card says so, and that this lasts until the owner removes their setting
+(ask the server's administrator) or the program's setting is turned on (the
+action "Turn it on in Settings" where the permission is included, or the
+grantor to ask); with the setting on, the proof accepts `no`. Display only.
+
 ## 8. Deploy
 
 A deploy is one durable operation (D-025). Its steps run in this order:
 
 | Step | What happens | Failure and what it means |
 |---|---|---|
-| `validate` | The Panel checks the security hold, the offering and the suspension again. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable` and `agent_unreachable`: unknown result. |
+| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission against the subscription's own rights, read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). A deploy resumed after the render is not refused for that permission: its unit was written under a valid check. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable` and `agent_unreachable`: unknown result. |
 | `render` | The Agent makes `data/` and `config/` as the site's account, renders the unit, checks the egress table, writes the unit under the D-031 rule and reloads systemd. It starts nothing. | `unit_edited` (prerequisite: the owner changed the unit). `site_folder` and `unit_render` (verified failures). `unit_write`, `unit_dir`, `sandbox_helper` and `sandbox_egress` (unknown). `build_mismatch` (prerequisite: the Panel and the Agent are from different builds; it clears when the update finishes). |
 | `restart` | `systemctl reset-failed`, `enable` and `restart`. | `systemctl` (verified failure), `unit_missing` (prerequisite). |
 | `proof` | For up to 2 minutes, the Panel waits until a process **of this unit** listens on `127.0.0.1:<port>`, then proves the loaded sandbox against its profile ([SITE-SANDBOX.md §5](SITE-SANDBOX.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: the program is stopped and disabled, and nothing is published. `start_failed`: the unit failed while starting. `not_listening`: it ran but did not listen in time. |
@@ -337,7 +359,7 @@ screen shows them with who acts and the next step (§12).
 
 | Action | What it does | Refused when |
 |---|---|---|
-| Settings (`PUT …/settings`) | Changes entry, arguments, health path and, for an uploaded program, "compiles code while it runs" (§7a). They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). Turning "compiles code while it runs" on (off to on) without its permission (`jit_not_granted`; at create `jit_create_not_granted`), or for a Python app (`jit_kind`). Keeping it on, and turning it off, are never refused for that permission. |
+| Settings (`PUT …/settings`) | Changes entry, arguments, health path and, for an uploaded program, "compiles code while it runs" (§7a). They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). Turning "compiles code while it runs" on (off to on) without its permission (`jit_settings_not_granted`; at create `jit_create_not_granted`), or for a Python app (`jit_kind`). Keeping it on, and turning it off, are never refused for that permission. A save whose setting changed since it was read, or made while an operation runs, writes nothing (`settings_changed`, `busy`). |
 | Start / Restart | `reset-failed`, `enable`, `restart`. | Not deployed yet; held; suspended; host level not accepted; another operation is running (`busy`). |
 | Stop | `stop` and `disable`, so the program stays stopped after a reboot. A unit systemd does not know (never deployed, or its unit is gone) has nothing running: the stop succeeds without `systemctl`. For an app that was never deployed the answer is `reason: not_deployed` with “nothing to stop; deploy it to start it”, and its state stays. | Never by rights. Only while a deploy or removal of the app runs (`busy`). |
 | Environment | §5. | Only while an operation runs (`busy`). |
@@ -392,17 +414,27 @@ Team members (additional users) cannot use this feature.
   app at its next deploy.
 - **Uploaded programs that compile code while they run** (`program_jit`,
   D-049) is a permission of its own. Migration 082 adds it to every plan,
-  subscription and reseller set that lists permissions one by one, so nothing
-  that worked before is taken away; Unlimited sets take it by themselves. A
-  reseller or a plan can leave it out. The risk summary names it (the
+  subscription and reseller set that lists permissions one by one and
+  includes uploaded programs (`program_apps`), so nothing that worked before
+  is taken away; a set without uploaded programs gets nothing, and Unlimited
+  sets take it by themselves. It counts only where uploaded programs are
+  included; a new plan gets it ticked like every permission the grantor
+  offers. A reseller or a plan can leave it out. An administrator acting on a
+  customer's program is not limited by plans, as for every other permission:
+  they can turn the setting on although the plan leaves the permission out or
+  it is hidden server-wide. The deploy operation checks the subscription's
+  own rights, so such a program is deployed only once the permission is
+  included for that subscription. The risk summary names it (the
   `jit_memory` line), so the release that brings it changes the digest, and
   the administrator reads the summary and offers again (`offer_stale`).
 - **When that permission is closed after the setting was turned on**, the
   program keeps running, and Start, Stop, Restart, the log, the environment
   and removal stay open, and Settings still saves the other settings with the
   setting kept on. Only Deploy is refused, with `jit_not_granted`, naming the
-  grantor. A deploy never quietly renders the unit with the line back. Ask
-  the grantor to include it, or clear the setting and deploy.
+  grantor: early by the request, and again by the deploy operation itself on
+  the record it renders from (§8). A deploy never quietly renders the unit
+  with the line back. Ask the grantor to include it, or clear the setting and
+  deploy.
 
 ## 11. Security hold, suspension and a full disk
 
@@ -456,7 +488,9 @@ failure.
 | `port_taken` | verified failure | Another process holds the app's port. | Administrator | Find it (`ss -tlnp 'sport = :<port>'`) and stop it. | Deploy. |
 | `not_listening` | verified failure | It runs but does not listen on `127.0.0.1:<port>`. | Customer | Read `PORT` and `HOST`, or use `{port}`. | Deploy. |
 | `health_failing` | verified failure | The health path answered 500 or more, or not at all. | Customer | Fix the program, or choose another health path. | Deploy. |
-| `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription (any more). | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. The program keeps running as it is meanwhile. |
+| `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription (any more). | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. A program that is running keeps running. |
+| `jit_settings_not_granted` (refusal) | prerequisite | Settings tried to turn the setting on, and the permission is not included for this subscription. Nothing was changed. | The grantor the screen names | Ask them to include it; the other settings can be saved with the box left as it was. | Save again. |
+| `settings_changed` (refusal) | prerequisite | The program's settings were changed since this save read them (for example in another window). Nothing was changed. | Customer | Refresh, then save again. | Save again. |
 
 A program that failed at start, while its setting is off, shows beside the
 failure the reason (the protection forbids memory that is writable and
@@ -574,13 +608,16 @@ services) and 4 (every mutation carries a recovery contract) of
 
 - **Migration 082 (D-049)** is additive: the column `runtime_apps.jit`
   (`INTEGER NOT NULL DEFAULT 0`, 0 or 1) and the item `permission:program_jit`
-  inserted once into every rights set with `all_permissions = 0`. No existing
-  row or item changes. A release before it refuses a database whose ledger has
-  entry 82; going back is the pre-update snapshot restore. After going back,
-  a program whose setting was on keeps running as it is, but a Deploy on the
-  earlier release renders the unit with `MemoryDenyWriteExecute=yes` again, and
-  a program that needs the setting then stops at start: deploy it again after
-  the newer release is installed. An update, going back, a restore or a
+  inserted once into every rights set with `all_permissions = 0` that holds
+  `permission:program_apps`. No existing row or item changes. A release before
+  it refuses a database whose ledger has entry 82; going back is the
+  pre-update snapshot restore. After going back, a program whose setting was
+  on keeps running as it is, but a Deploy on the earlier release renders the
+  unit with `MemoryDenyWriteExecute=yes` again, and a program that needs the
+  setting then stops at start. After going back to the earlier release and
+  installing the newer one again, the setting is off in the restored record
+  (the snapshot has no such column, and migration 082 adds it as off): turn it
+  on again in Settings before deploying such a program. An update, going back, a restore or a
   narrowed right never stops a running program for this setting; it changes
   only through a Deploy the person presses.
 

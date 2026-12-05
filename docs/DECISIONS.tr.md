@@ -33,9 +33,13 @@ birimde denendi. Tek çıkış yolları `--jitless` (daha yavaş) ya da bir Node
 **Karar.**
 
 - **Kendine ait bir izin**, `program_jit`, "Çalışırken kod derleyen yüklenmiş programlar". 082
-  numaralı göç onu izinleri tek tek sayan her hak kümesine ekler; böylece varsayılan olarak
-  açıktır. Sınırsız kümeler onu kendiliğinden alır. Yönetici onu bir planın dışında
-  bırakabilir; bayi yalnız daraltabilir.
+  numaralı göç onu izinleri tek tek sayan ve yüklenen programları (`program_apps`) içeren her
+  hak kümesine ekler; böylece yüklenen programların olduğu yerde varsayılan olarak açıktır.
+  Sınırsız kümeler onu kendiliğinden alır. Yönetici onu bir planın dışında bırakabilir; bayi
+  yalnız daraltabilir. Bir müşterinin programında işlem yapan yönetici, öteki her izinde olduğu
+  gibi planlarla sınırlı değildir: plan izni dışarıda bıraksa ya da izin sunucu genelinde gizli
+  olsa da ayarı açabilir. Yayına alma işlemi aboneliğin kendi haklarını denetler; bu yüzden böyle
+  bir program ancak izin o aboneliğe eklendiğinde yayına alınır.
 - **Yüklenen programların risk özeti bir satır kazanır** (`jit_memory`); bu yüzden parmak izi
   değişir ve yönetici güncellemeden sonra yüklenen programları bir kez yeniden sunar
   (`offer_stale`). Hiçbir varsayılan sınır değişmez.
@@ -49,8 +53,9 @@ birimde denendi. Tek çıkış yolları `--jitless` (daha yavaş) ya da bir Node
   `no`'yu reddeder.
 - **Sonradan kapanan bir hak** çalışanı asla durdurmaz: Başlat, Durdur, Yeniden başlat, ortam
   değişkenleri, günlük ve kaldırma açık kalır; yalnız yayımlama reddedilir (`jit_not_granted`,
-  hak vereni adıyla anar) ve yayımlama satırı asla sessizce geri koymaz. Kendiliğinden yeniden
-  yazma yok, Başlat'ta ya da zamanlayıcıyla kanıt yok.
+  hak vereni adıyla anar) ve yayımlama satırı asla sessizce geri koymaz. Yayına alma izni,
+  birimi yazdığı kayıt üzerinde denetler; geç kalan bir ayar kaydı artık ayarı yazamaz. Kendiliğinden
+  yeniden yazma yok, Başlat'ta ya da zamanlayıcıyla kanıt yok.
 
 **Neden.** Sahip böyle çalışma ortamlarını ilk betada tam hızda istiyor. Kısıtlama birçok
 derinlik katmanından yalnız biridir; yalnız o satırı, yalnız sahibi isteyen programda ve yalnız
