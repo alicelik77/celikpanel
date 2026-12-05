@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +59,70 @@ func TestTheJITUnitIsTheOtherUnitMinusOneLinePlusTheComment(t *testing.T) {
 	}
 	if sitesandbox.Generation != 3 {
 		t.Fatalf("the sandbox generation is %d; the switch must not rewrite existing units", sitesandbox.Generation)
+	}
+}
+
+// With the switch off the unit is byte for byte what alpha.158 rendered
+// (testdata: RenderUnit of origin/main 6136ab5ec with these parameters, one
+// systemd version per protection level), so the Agent's ledger hash and the
+// owner-change detection of every existing unit stay as they were. With it
+// on, the same text minus the one line plus the comment and the marker.
+func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
+	for name, caps := range map[string]sitesandbox.Caps{
+		"program-unit-alpha158-full-257.service":    fullCaps(257),
+		"program-unit-alpha158-reduced-249.service": {SystemdVersion: 249, BPFFramework: false, CgroupV2: true, NFTSocketCgroup: true},
+	} {
+		golden, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := params(t)
+		p.Caps = caps
+		if !caps.BPFFramework {
+			p.Level = sitesandbox.LevelReduced
+		}
+		off, err := RenderUnit(p)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if off != string(golden) {
+			t.Fatalf("%s: the switch-off unit is not alpha.158's\n--- alpha.158\n%s\n--- now\n%s", name, golden, off)
+		}
+		p.WriteExecute = true
+		on, err := RenderUnit(p)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		marker := RuntimeMarker + string(KindProgram) + "\n"
+		want := strings.Replace(string(golden), "MemoryDenyWriteExecute=yes\n", "", 1)
+		want = strings.Replace(want, marker, marker+WriteExecuteComment+"\n"+WriteExecuteMarker+"\n", 1)
+		if on != want || strings.Count(string(golden), "MemoryDenyWriteExecute=yes\n") != 1 {
+			t.Fatalf("%s: the switch-on unit is not alpha.158's minus the one line plus the two\n%s", name, on)
+		}
+	}
+}
+
+// The status read tells the card whether the file CelikPanel wrote leaves
+// the line out (the marker, and no MemoryDenyWriteExecute line); display
+// only, the proof never reads it.
+func TestTheUnitFileSaysWhetherItLeavesTheLineOut(t *testing.T) {
+	p := params(t)
+	off, err := RenderUnit(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.WriteExecute = true
+	on, err := RenderUnit(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !UnitAllowsWriteExecute(on) || UnitAllowsWriteExecute(off) || UnitAllowsWriteExecute("") {
+		t.Fatal("the file reading of the switch is wrong")
+	}
+	// An owner who wrote the line back into the file itself: the file keeps it.
+	edited := strings.Replace(on, "NoExecPaths=/\n", "MemoryDenyWriteExecute=yes\nNoExecPaths=/\n", 1)
+	if UnitAllowsWriteExecute(edited) {
+		t.Fatal("a file with the line was read as leaving it out")
 	}
 }
 

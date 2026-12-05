@@ -53,29 +53,52 @@ func runtimeJITRight(e *effectiveRights) runtimeJITView {
 	return runtimeJITView{Granted: true}
 }
 
+// The steps a refusal of the setting comes from: a create (nothing exists
+// yet), a settings save that turns it on, and a deploy of a program whose
+// record has it on.
+const (
+	runtimeJITStepCreate   = "create"
+	runtimeJITStepSettings = "settings"
+	runtimeJITStepDeploy   = "deploy"
+)
+
 // writeRuntimeJITRefusal: the setting is on (or being turned on) and the
 // right is not granted. The reason, who acts and the next action: the
-// grantor opens the right, or the person clears the setting (and deploys).
-// What runs keeps running.
-func writeRuntimeJITRefusal(w http.ResponseWriter, view runtimeJITView, deploy bool) {
+// grantor opens the right, or the person leaves or clears the setting (and
+// deploys). What runs keeps running. A create has its own reason
+// (jit_create_not_granted): nothing was made, so there is nothing running
+// and no Settings to clear.
+func writeRuntimeJITRefusal(w http.ResponseWriter, view runtimeJITView, step string) {
 	grantor := view.Grantor
 	if grantor == "" {
 		grantor = "the administrator"
 	}
-	message := "Nothing was changed: \"compiles code while it runs\" is not included for this subscription. Ask " + grantor +
-		" to include \"" + rightPermissionNames[rightProgramJIT] + "\", or leave the setting off."
-	if deploy {
+	reason := "jit_not_granted"
+	var message string
+	switch step {
+	case runtimeJITStepCreate:
+		reason = "jit_create_not_granted"
+		message = "Nothing was made: this subscription does not include \"" + rightPermissionNames[rightProgramJIT] + "\". " +
+			"Ask " + grantor + " to include it, or create the program with the setting off."
+	case runtimeJITStepDeploy:
 		message = "Nothing was changed: this program is set to compile code while it runs, and that is no longer included for this subscription. " +
 			"Ask " + grantor + " to include \"" + rightPermissionNames[rightProgramJIT] + "\", or clear the setting in the program's Settings and deploy. " +
 			"The program keeps running as it is meanwhile."
+	default:
+		message = "Nothing was changed: \"compiles code while it runs\" is not included for this subscription. Ask " + grantor +
+			" to include \"" + rightPermissionNames[rightProgramJIT] + "\", or leave the setting off."
 	}
-	writeRuntimeAppRefusal(w, http.StatusForbidden, "jit_not_granted", message,
+	writeRuntimeAppRefusal(w, http.StatusForbidden, reason, message,
 		map[string]string{"grantor": grantor, "layer": view.RefusedBy, "right": rightProgramJIT})
 }
 
 // runtimeJITApplied reports whether the loaded unit follows the record: ""
 // when it cannot be said (no status, or the unit is not loaded), "yes" when
-// it does, "no" when the setting takes effect at the next deploy.
+// it does, "no" when the setting takes effect at the next deploy, and
+// "owner" when the record is on and the file CelikPanel wrote leaves the
+// line out, yet systemd shows the restriction: the server's owner put it
+// back with a setting of their own (a drop-in), and a deploy does not change
+// that. Display only: no decision reads it.
 func runtimeJITApplied(a runtimeApp, status *transport.RuntimeAppStatusResponse) string {
 	if a.Kind != siteruntime.KindProgram || !a.Deployed || status == nil || status.MemoryDenyWriteExecute == "" {
 		return ""
@@ -83,6 +106,9 @@ func runtimeJITApplied(a runtimeApp, status *transport.RuntimeAppStatusResponse)
 	loadedOn := status.MemoryDenyWriteExecute == "no"
 	if loadedOn == a.JIT {
 		return "yes"
+	}
+	if a.JIT && status.MemoryDenyWriteExecute == "yes" && status.UnitWriteExecute {
+		return "owner"
 	}
 	return "no"
 }

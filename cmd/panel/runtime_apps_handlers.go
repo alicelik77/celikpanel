@@ -273,7 +273,8 @@ type runtimeAppView struct {
 	Python *siteruntime.PythonSettings `json:"python,omitempty"`
 	// JIT (D-049): the program compiles code while it runs. JITApplied is
 	// "yes" when the loaded unit follows that, "no" when it applies at the
-	// next deploy, "" when it cannot be said.
+	// next deploy, "owner" when the server's owner put the restriction back
+	// with their own setting, "" when it cannot be said.
 	JIT        bool   `json:"jit"`
 	JITApplied string `json:"jit_applied,omitempty"`
 	// Status is the server's read; StatusUnknown when it did not answer.
@@ -531,9 +532,13 @@ type runtimeAppSettingsRequest struct {
 }
 
 // runtimeJITRequest checks the setting a create or settings request asks
-// for: the program kind only, and turning it on needs the right. It returns
-// the value to store and false when it wrote a refusal.
-func runtimeJITRequest(w http.ResponseWriter, e *effectiveRights, kind siteruntime.Kind, current bool, req runtimeAppSettingsRequest) (bool, bool) {
+// for: the program kind only, and turning it on needs the right. A request
+// that keeps a setting that is already on is accepted whatever the right
+// (the record does not change), so the other settings can still be saved
+// after the right was closed; the deploy is what the closed right refuses.
+// A create has no record yet (current is false), so it always needs the
+// right. It returns the value to store and false when it wrote a refusal.
+func runtimeJITRequest(w http.ResponseWriter, e *effectiveRights, kind siteruntime.Kind, current bool, req runtimeAppSettingsRequest, step string) (bool, bool) {
 	if req.JIT == nil {
 		return current && kind == siteruntime.KindProgram, true
 	}
@@ -545,8 +550,11 @@ func runtimeJITRequest(w http.ResponseWriter, e *effectiveRights, kind siterunti
 			"Nothing was changed: only an uploaded program can be set to compile code while it runs; a Python app has no such setting.", nil)
 		return false, false
 	}
+	if current {
+		return true, true
+	}
 	if view := runtimeJITRight(e); !view.Granted {
-		writeRuntimeJITRefusal(w, view, false)
+		writeRuntimeJITRefusal(w, view, step)
 		return false, false
 	}
 	return true, true
@@ -659,7 +667,7 @@ func (p *Panel) handleRuntimeAppCreate(w http.ResponseWriter, r *http.Request, d
 		writeServerError(w, err)
 		return
 	}
-	jit, valid := runtimeJITRequest(w, rights, kind, false, req)
+	jit, valid := runtimeJITRequest(w, rights, kind, false, req, runtimeJITStepCreate)
 	if !valid {
 		return
 	}
@@ -777,7 +785,7 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 		writeServerError(w, err)
 		return
 	}
-	jit, valid := runtimeJITRequest(w, rights, a.Kind, a.JIT, req)
+	jit, valid := runtimeJITRequest(w, rights, a.Kind, a.JIT, req, runtimeJITStepSettings)
 	if !valid {
 		return
 	}
@@ -866,7 +874,7 @@ func (p *Panel) handleRuntimeAppDeploy(w http.ResponseWriter, r *http.Request, d
 			return
 		}
 		if view := runtimeJITRight(rights); !view.Granted {
-			writeRuntimeJITRefusal(w, view, true)
+			writeRuntimeJITRefusal(w, view, runtimeJITStepDeploy)
 			return
 		}
 	}

@@ -65,14 +65,15 @@ shell). Root never writes inside the site's folder.
 **Runtimes that compile while they run.** An uploaded program runs with
 `MemoryDenyWriteExecute=yes` (§7) unless its owner turned on **This program
 compiles code while it runs** in its Settings (§7a, D-049). Node.js (V8) stops
-at start under the setting; this was tried on 5 Dec 2026 with Node.js 22.23.4
+at start under that restriction; this was tried on 5 Dec 2026 with Node.js 22.23.4
 in a transient unit (V8 fatal error in `SetPermissions`), and the same run
 with `--jitless` started. Other runtimes that compile code while they run
 (Java and similar) may stop too. The Programs tab says so where a program is
-created and beside a start failure: turn the switch on and deploy, where the
-right is included (§10); otherwise start Node.js with `--jitless` (slower), or
-run the application as a Node.js site, whose sandbox does not have this
-setting.
+created and beside a start failure. Where the permission is included (§10) it
+names the setting (turn it on in Settings, then Save and Deploy); where it is
+not, it names the permission and who can include it, never a box the person
+cannot see. Otherwise start Node.js with `--jitless` (slower), or run the
+application as a Node.js site, whose sandbox does not have this restriction.
 
 **Setting a database up.** There is no "run once" action for a program. Its
 own setup command can run once as a scheduled task (Advanced → Scheduled
@@ -272,7 +273,11 @@ runs (Node.js, Java and similar)** in its Settings. It is off by default. It
 is shown only for the program kind, and only when the permission of §10 is
 included (a program whose setting is already on keeps the box, so it can be
 cleared). It is saved with Save, like every setting, and takes effect at the
-next Deploy, never by itself.
+next Deploy, never by itself. Turning it on needs the permission, at create
+and in Settings. A save that keeps a setting that is already on is accepted
+whatever the permission (the record does not change), so the other settings
+can still be saved after the permission was closed; only the Deploy is then
+refused (§10).
 
 With the setting on, the unit is the same unit without the one line
 `MemoryDenyWriteExecute=yes`, plus the comment and marker lines of §6.
@@ -287,9 +292,22 @@ loaded value `no` and also `yes` (an owner's drop-in may put the line back);
 with it off it refuses `no`. The card shows the setting and, while the loaded
 unit does not follow the record yet, "Applies at the next Deploy". The status
 read takes the loaded value from `systemctl show`, only for a loaded unit.
+It also reads whether the unit file CelikPanel wrote leaves the line out (its
+marker and no `MemoryDenyWriteExecute` line, with nothing waiting for a
+`daemon-reload`). When the setting is on, the file leaves the line out and
+systemd still shows `yes`, the server's owner has put the restriction back
+with a setting of their own (§13). The card then says so instead of "Applies
+at the next Deploy", which a deploy would never make true: the setting has
+no effect until the owner removes theirs, and the server's administrator
+acts. A start failure in that case keeps its note, naming that cause. This
+is display only: no decision reads it, and the Agent only reads.
 
 Clearing the box on a deployed program shows, before Save: "With this off, a
-program that needs it will not start at the next Deploy."
+program that needs it will not start at the next Deploy." The card says the
+same beside "Off · Applies at the next Deploy" when the setting is off but
+the running unit still lacks the line (for example after an older panel
+database was restored), with the action "Turn it on in Settings" where the
+permission is included, or the grantor to ask.
 
 ## 8. Deploy
 
@@ -319,7 +337,7 @@ screen shows them with who acts and the next step (§12).
 
 | Action | What it does | Refused when |
 |---|---|---|
-| Settings (`PUT …/settings`) | Changes entry, arguments, health path and, for an uploaded program, "compiles code while it runs" (§7a). They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). Turning "compiles code while it runs" on without its permission (`jit_not_granted`), or for a Python app (`jit_kind`). Turning it off is never refused for that permission. |
+| Settings (`PUT …/settings`) | Changes entry, arguments, health path and, for an uploaded program, "compiles code while it runs" (§7a). They apply at the next deploy. | Any gate of new use: rights, hold, suspension, host level, full disk (§10, §11). Turning "compiles code while it runs" on (off to on) without its permission (`jit_not_granted`; at create `jit_create_not_granted`), or for a Python app (`jit_kind`). Keeping it on, and turning it off, are never refused for that permission. |
 | Start / Restart | `reset-failed`, `enable`, `restart`. | Not deployed yet; held; suspended; host level not accepted; another operation is running (`busy`). |
 | Stop | `stop` and `disable`, so the program stays stopped after a reboot. A unit systemd does not know (never deployed, or its unit is gone) has nothing running: the stop succeeds without `systemctl`. For an app that was never deployed the answer is `reason: not_deployed` with “nothing to stop; deploy it to start it”, and its state stays. | Never by rights. Only while a deploy or removal of the app runs (`busy`). |
 | Environment | §5. | Only while an operation runs (`busy`). |
@@ -381,9 +399,10 @@ Team members (additional users) cannot use this feature.
   the administrator reads the summary and offers again (`offer_stale`).
 - **When that permission is closed after the setting was turned on**, the
   program keeps running, and Start, Stop, Restart, the log, the environment
-  and removal stay open. Only Deploy is refused, with `jit_not_granted`, naming
-  the grantor. A deploy never quietly renders the unit with the line back.
-  Ask the grantor to include it, or clear the setting and deploy.
+  and removal stay open, and Settings still saves the other settings with the
+  setting kept on. Only Deploy is refused, with `jit_not_granted`, naming the
+  grantor. A deploy never quietly renders the unit with the line back. Ask
+  the grantor to include it, or clear the setting and deploy.
 
 ## 11. Security hold, suspension and a full disk
 
@@ -441,9 +460,17 @@ failure.
 
 A program that failed at start, while its setting is off, shows beside the
 failure the reason (the protection forbids memory that is writable and
-executable at once) and either the action "Turn on “compiles code while it
-runs” and deploy", which opens Settings with the box, where the permission is
-included, or the grantor to ask. With the setting on, this note is not shown.
+executable at once) and either the action "Turn it on in Settings", where the
+permission is included, or the grantor to ask. The action opens Settings with
+the box ticked as an unsaved change (marked as changed, Save lit); it saves
+and deploys nothing, and the hint under it says to press Save, then Deploy.
+With the setting on, this note is not shown, unless the server's owner put
+the restriction back with their own setting (§7a): then it names that cause
+and the server's administrator.
+
+A create refused for the permission has its own words (`jit_create_not_granted`):
+nothing was made, the subscription does not include the permission, and who
+can include it.
 
 The health read runs only during a deploy and when the person asks for a
 fresh read (`?health=1`), never from the screen's polling.
@@ -485,7 +512,8 @@ A unit rendered with "compiles code while it runs" (§7a) is an ordinary unit
 without the line `MemoryDenyWriteExecute=yes`; its comment says so. It keeps
 running without the panel. The owner who wants the restriction back for such
 a program puts `MemoryDenyWriteExecute=yes` in a drop-in; the proof accepts
-that.
+that, and the Programs tab tells the program's owner that the server's owner
+has put the restriction back (§7a).
 
 ### Backups
 

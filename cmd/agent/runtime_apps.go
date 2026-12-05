@@ -555,9 +555,11 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	name := siteruntime.UnitName(req.Target.AppID)
 	resp.UnitFile = runtimeAppUnitFileState(req.Target.AppID)
 	resp.DropIns = runtimeAppDropIns(req.Target.AppID)
+	fileLeavesLineOut := false
 	if path, err := runtimeAppUnitPath(req.Target.AppID); err == nil {
 		if raw, err := os.ReadFile(path); err == nil {
 			resp.Generation = serviceapps.UnitGeneration(string(raw))
+			fileLeavesLineOut = siteruntime.UnitAllowsWriteExecute(string(raw))
 		}
 	}
 	if raw, err := os.ReadFile(runtimeAppEnvPath(req.Target.AppID)); err == nil {
@@ -569,7 +571,7 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	caps := sandboxCaps(ctx)
 	assessment := sitesandbox.Assess(caps)
 	resp.Level, resp.Gaps = string(assessment.Level), gapNames(assessment)
-	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup,MemoryDenyWriteExecute")...)
+	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup,MemoryDenyWriteExecute,NeedDaemonReload")...)
 	if err != nil {
 		resp.Error = "systemd could not be read: " + strings.TrimSpace(string(out))
 		return nil
@@ -583,6 +585,10 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	// systemd has loaded; the Panel compares it with its record.
 	if props["LoadState"] == "loaded" {
 		resp.MemoryDenyWriteExecute = props["MemoryDenyWriteExecute"]
+		// The file leaves the line out and systemd loaded that file (not an
+		// older one waiting for a reload): a "yes" then comes from the
+		// owner's own setting. Read only, for the card.
+		resp.UnitWriteExecute = fileLeavesLineOut && props["NeedDaemonReload"] != "yes"
 	}
 	if props["Result"] != "" && props["Result"] != "success" {
 		resp.Result = props["Result"]

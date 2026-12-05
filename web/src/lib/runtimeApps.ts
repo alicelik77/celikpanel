@@ -100,6 +100,8 @@ export interface RuntimeAppStatus {
     sandbox_generation?: number;
     /** D-049: the loaded unit's MemoryDenyWriteExecute ("yes" or "no"; absent when not loaded). */
     memory_deny_write_execute?: string;
+    /** D-049: the unit file CelikPanel wrote leaves that line out on purpose (display only). */
+    unit_write_execute?: boolean;
 }
 
 export type RuntimeAppState = 'created' | 'deploying' | 'running' | 'stopped' | 'failed' | 'removing';
@@ -122,8 +124,8 @@ export interface RuntimeApp {
     python?: RuntimePythonSettings;
     /** D-049: the program compiles code while it runs (its record). */
     jit?: boolean;
-    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; absent: not known. */
-    jit_applied?: 'yes' | 'no';
+    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; "owner": the server's owner put the restriction back with their own setting; absent: not known. */
+    jit_applied?: 'yes' | 'no' | 'owner';
     status?: RuntimeAppStatus;
     status_unknown?: boolean;
     /** D-024 state codes, most blocking first. */
@@ -330,7 +332,7 @@ export const RUNTIME_REFUSAL_REASONS = [
     'app_created', 'unit_missing', 'systemctl', 'env_file', 'invalid_request', 'risk_changed', 'limits', 'hold_reason',
     'runtime_missing', 'python_settings', 'python_moved',
     // D-049: "compiles code while it runs".
-    'jit_not_granted', 'jit_kind',
+    'jit_not_granted', 'jit_kind', 'jit_create_not_granted',
 ] as const;
 
 /**

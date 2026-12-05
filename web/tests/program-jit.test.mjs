@@ -28,6 +28,8 @@ const NEW_KEYS = [
   'runtime.jit.label', 'runtime.jit.hint', 'runtime.jit.clearing', 'runtime.jit.notGranted', 'runtime.jit.summary',
   'runtime.jit.on', 'runtime.jit.off', 'runtime.jit.pending', 'runtime.jit.cause', 'runtime.jit.turnOn', 'runtime.jit.askGrantor',
   'runtime.risk.jit_memory', 'err.RUNTIME_APP.jit_not_granted', 'err.RUNTIME_APP.jit_kind',
+  // Fix round 1.
+  'runtime.upload.jitAsk', 'runtime.jit.turnOnHint', 'runtime.jit.owner', 'runtime.jit.ownerCause', 'err.RUNTIME_APP.jit_create_not_granted',
 ];
 
 test('every new sentence exists in English and Turkish, plain, without the directive’s name', () => {
@@ -53,6 +55,41 @@ test('every new sentence exists in English and Turkish, plain, without the direc
   assert.match(tr['err.RUNTIME_APP.jit_not_granted'], /Çalışan çalışmaya devam eder/);
 });
 
+test('fix round 1: the words say what is true', () => {
+  // The refusal at create: nothing was made, who includes it; no program to clear or keep running.
+  for (const key of ['err.RUNTIME_APP.jit_create_not_granted', 'runtime.upload.jitAsk']) {
+    assert.match(en[key], /\{grantor\}/, key);
+    assert.match(tr[key], /\{grantor\}/, key);
+  }
+  assert.match(en['err.RUNTIME_APP.jit_create_not_granted'], /^Nothing was made: this subscription does not include “Uploaded programs that compile code while they run”\./);
+  assert.match(tr['err.RUNTIME_APP.jit_create_not_granted'], /^Hiçbir şey oluşturulmadı: /);
+  for (const words of [en['err.RUNTIME_APP.jit_create_not_granted'], tr['err.RUNTIME_APP.jit_create_not_granted']]) {
+    assert.doesNotMatch(words, /keeps running|devam eder|deploy|yayına al/i);
+  }
+  // Without the right the help names the permission and who includes it, never the box.
+  assert.doesNotMatch(en['runtime.upload.jitAsk'], /Settings|box/);
+  assert.doesNotMatch(tr['runtime.upload.jitAsk'], /Ayarlar|kutu/);
+  for (const words of [en['runtime.upload.jitAsk'], tr['runtime.upload.jitAsk']]) assert.match(words, /--jitless/);
+  // The action says what it does; the hint says what follows.
+  assert.equal(en['runtime.jit.turnOn'], 'Turn it on in Settings');
+  assert.equal(tr['runtime.jit.turnOn'], 'Ayarlar’da aç');
+  assert.match(en['runtime.jit.turnOnHint'], /nothing is saved yet\. Then press Save, and Deploy\./);
+  assert.match(tr['runtime.jit.turnOnHint'], /henüz hiçbir şey kaydedilmez\. Sonra Kaydet’e, ardından Yayına al’a basın\./);
+  // The owner's own setting: who acts, and that a deploy does not change it.
+  assert.match(en['runtime.jit.owner'], /server’s administrator/);
+  assert.match(tr['runtime.jit.owner'], /sunucunun yöneticisine/);
+  // The administrator: what waits, what does not, and that a plan can leave the permission out.
+  assert.match(en['runtime.admin.offerStale'], /save a program’s settings/);
+  assert.match(en['runtime.admin.offerStale'], /Start is not affected/);
+  assert.match(tr['runtime.admin.offerStale'], /ayarlarını kaydedemez/);
+  assert.match(tr['runtime.admin.offerStale'], /Başlat da etkilenmez/);
+  assert.match(en['runtime.risk.jit_memory'], /A plan can leave out the permission/);
+  assert.match(tr['runtime.risk.jit_memory'], /Bir plan .* iznini dışarıda bırakabilir\./);
+  assert.match(read('../src/lib/runtimeApps.ts'), /'jit_not_granted', 'jit_kind', 'jit_create_not_granted',/);
+  assert.match(read('../src/lib/apiError.ts'), /e\.reason === 'jit_not_granted' \|\| e\.reason === 'jit_create_not_granted'/);
+  assert.match(read('../../cmd/panel/runtime_apps_jit.go'), /reason = "jit_create_not_granted"/);
+});
+
 test('the refusal reasons, the risk code and the rights list name the new permission', () => {
   const lib = read('../src/lib/runtimeApps.ts');
   assert.match(lib, /'jit_not_granted', 'jit_kind',/);
@@ -72,7 +109,7 @@ test('the refusal reasons, the risk code and the rights list name the new permis
   const migration = read('../../internal/db/migrations/082_runtime_app_jit.sql');
   assert.match(migration, /SELECT id, 'permission:program_jit' FROM rights_sets WHERE all_permissions = 0;/);
   // The Programs tab's refusal names its grantor in the reader's language.
-  assert.match(read('../src/lib/apiError.ts'), /e\.code === 'RUNTIME_APP' && e\.reason === 'jit_not_granted'/);
+  assert.match(read('../src/lib/apiError.ts'), /e\.code === 'RUNTIME_APP' && \(e\.reason === 'jit_not_granted'/);
 });
 
 // ---- mounted ----------------------------------------------------------------
@@ -230,9 +267,25 @@ test('mounted: a start failure offers the one action with the right, names the g
     assert.equal(action.length, 1, 'no action beside the failure');
     assert.equal(byData('data-runtime-jit-grantor').length, 0);
     assert.equal(byData('data-runtime-jit-setting').length, 0, 'Settings open before the press');
+    assert.ok(text().includes('runtime.jit.turnOn') && byData('data-runtime-jit-turn-on-hint').length === 1, 'the action or what follows it is not said');
     await press(action[0]);
     assert.equal(byData('data-runtime-jit-setting').length, 1, 'the action did not open Settings with the box');
+    // The box is ticked as an unsaved change: marked as changed, Save lit; nothing was sent.
+    const box = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    assert.equal(box.props.checked, true, 'the action did not tick the box');
+    const save = tree.root.findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined)[0];
+    assert.ok(save && !save.props.disabled, 'Save is not lit after the action');
     assert.equal(sent.length, 0, 'the action changed something by itself');
+    await pressSave();
+    assert.equal(sent.length, 1, 'Save sent nothing');
+    assert.equal(sent[0].body.jit, true, 'Save did not carry the ticked box');
+    assert.ok(!sent.some((s) => s.url.endsWith('/deploy')), 'the action deployed by itself');
+    // Save closed Settings; opened again by hand it starts from the saved
+    // values (this fake server still answers "off"), not ticked again.
+    assert.equal(byData('data-runtime-jit-setting').length, 0, 'Save did not close Settings');
+    await press(buttonNamed('runtime.settings.edit'));
+    const again = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    assert.equal(again.props.checked, false, 'Settings opened by hand ticked the box again');
   } finally { await unmount(); }
   await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' })], app: program({ state: 'failed', states: ['restart_loop'] }) }));
   try {
@@ -243,5 +296,56 @@ test('mounted: a start failure offers the one action with the right, names the g
   await mount(() => view({ app: program({ state: 'failed', jit: true, states: ['restart_loop'] }), operation: failed }));
   try {
     assert.equal(byData('data-runtime-jit-failure').length, 0, 'the note was shown with the setting on');
+  } finally { await unmount(); }
+});
+
+test('mounted: the server owner\'s own restriction is said as such, never "Applies at the next Deploy", and the failure keeps its reason', async () => {
+  const failed = { id: 'op1', kind: 'deploy', state: 'failed', step: 'proof', class: 'verified_failure', reason: 'start_failed', message: 'the program stopped while starting' };
+  await mount(() => view({ app: program({ state: 'failed', jit: true, jit_applied: 'owner', states: ['restart_loop'] }), operation: failed }));
+  try {
+    assert.equal(byData('data-runtime-jit-summary')[0].props['data-runtime-jit-summary'], 'on');
+    assert.equal(byData('data-runtime-jit-pending').length, 0, 'said to wait for a deploy that changes nothing');
+    assert.equal(byData('data-runtime-jit-owner').length, 1, 'the owner\'s own setting is not named');
+    assert.ok(byData('data-runtime-jit-owner-cause').length >= 1, 'the start failure hides its likely cause');
+    assert.equal(byData('data-runtime-jit-turn-on').length, 0, 'an action that cannot help was offered');
+  } finally { await unmount(); }
+});
+
+test('mounted: a Deploy that would stop a running program is warned about beside "Off · Applies at the next Deploy"', async () => {
+  await mount(() => view({ app: program({ jit: false, jit_applied: 'no' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-pending').length, 1);
+    assert.equal(byData('data-runtime-jit-stops').length, 1, 'no warning before the Deploy');
+    assert.ok(text().includes('runtime.jit.clearing'));
+    const action = byData('data-runtime-jit-turn-on');
+    assert.equal(action.length, 1, 'no action beside the warning');
+    await press(action[0]);
+    const box = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    assert.equal(box.props.checked, true, 'the action did not tick the box');
+    assert.equal(sent.length, 0, 'the action changed something by itself');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })], app: program({ jit: false, jit_applied: 'no' }) }));
+  try {
+    assert.equal(byData('data-runtime-jit-stops').length, 1);
+    assert.equal(byData('data-runtime-jit-turn-on').length, 0, 'the action was offered without the right');
+    assert.ok(byData('data-runtime-jit-grantor').length >= 1, 'the grantor is not named');
+  } finally { await unmount(); }
+  for (const applied of ['yes', undefined]) {
+    await mount(() => view({ app: program({ jit: false, jit_applied: applied }) }));
+    try {
+      assert.equal(byData('data-runtime-jit-stops').length, 0, `warned with applied=${applied}`);
+    } finally { await unmount(); }
+  }
+});
+
+test('mounted: the upload help speaks of the box only where the right is granted', async () => {
+  await mount(() => view());
+  try {
+    assert.ok(text().includes('runtime.upload.jit') && !text().includes('runtime.upload.jitAsk'), text());
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'reseller', jit_grantor: 'your provider (Acme)' })] }));
+  try {
+    assert.equal(byData('data-runtime-jit-ask').length, 1, 'the box was spoken of without the right');
+    assert.ok(text().includes('runtime.upload.jitAsk') && text().includes('rights.grantor.provider'), text());
   } finally { await unmount(); }
 });

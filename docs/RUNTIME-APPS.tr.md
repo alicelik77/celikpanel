@@ -58,13 +58,14 @@ klasörüne hiçbir şey yazmaz.
 
 **Çalışırken derleyen çalışma ortamları.** Yüklenen program, sahibi Ayarlar'ında **Bu program
 çalışırken kod derler** ayarını açmadıkça (§7a, D-049) `MemoryDenyWriteExecute=yes` ile
-çalışır (§7). Node.js (V8) bu ayarla daha başlarken durur; bu 5 Aralık 2026'da Node.js
+çalışır (§7). Node.js (V8) bu kısıt altında daha başlarken durur; bu 5 Aralık 2026'da Node.js
 22.23.4 ile geçici bir birimde denendi (V8, `SetPermissions` içinde ölümcül hata verdi) ve
 aynı deneme `--jitless` ile başladı. Çalışırken kod derleyen başka çalışma ortamları da
 (Java ve benzerleri) durabilir. Programlar sekmesi bunu program oluşturulurken ve başlama
-hatasının yanında söyler: hak varsa (§10) ayarı açıp yayına alın; yoksa Node.js'i
-`--jitless` ile başlatın (daha yavaş) ya da uygulamayı, korumasında bu ayar olmayan bir
-Node.js sitesi olarak çalıştırın.
+hatasının yanında söyler. İzin varsa (§10) ayarı anar (Ayarlar'da açın, sonra Kaydet ve
+Yayına al); yoksa izni ve onu kimin ekleyebileceğini anar, kişinin göremediği bir kutudan asla
+söz etmez. Bunun dışında Node.js'i `--jitless` ile başlatın (daha yavaş) ya da uygulamayı,
+korumasında bu kısıt olmayan bir Node.js sitesi olarak çalıştırın.
 
 **Veritabanını kurmak.** Program için "bir kez çalıştır" işlemi yoktur. Programın kendi
 kurulum komutu bir kez zamanlanmış görev olarak çalıştırılabilir (Gelişmiş → Zamanlanmış
@@ -248,7 +249,9 @@ Her yüklenen programın Ayarlar'ında **Bu program çalışırken kod derler (N
 benzerleri)** ayarı vardır. Varsayılan olarak kapalıdır. Yalnız program türünde ve yalnız §10'daki
 izin varsa görünür (ayarı zaten açık olan program kutuyu görmeye devam eder, temizleyebilsin
 diye). Her ayar gibi Kaydet ile kaydedilir ve kendiliğinden değil, bir sonraki Yayına al'da
-geçerli olur.
+geçerli olur. Onu açmak, oluştururken de Ayarlar'da da izin ister. Zaten açık olan ayarı açık
+tutan bir kayıt izin ne olursa olsun kabul edilir (kayıt değişmez); böylece izin kapandıktan
+sonra da diğer ayarlar kaydedilebilir; o zaman yalnız yayımlama reddedilir (§10).
 
 Ayar açıkken birim, tek satırı `MemoryDenyWriteExecute=yes` olmayan aynı birimdir; §6'daki
 açıklama ve işaret satırları eklenir. Geri kalan her şey olduğu gibi kalır: hesap, gizlenen
@@ -260,9 +263,19 @@ Kanıt (§8) Panel'in kaydına uyar: ayar açıkken yüklenen değer olarak `no`
 kabul eder (sahibin ek ayar dosyası satırı geri koyabilir); kapalıyken `no`'yu reddeder. Kart
 ayarı gösterir ve yüklenen birim kayda henüz uymuyorsa "Bir sonraki Yayına al'da uygulanır"
 der. Durum okuması yüklenen değeri yalnız yüklenmiş birim için `systemctl show`'dan alır.
+CelikPanel'in yazdığı birim dosyasının satırı dışarıda bırakıp bırakmadığını da okur (işareti
+var, `MemoryDenyWriteExecute` satırı yok ve `daemon-reload` bekleyen bir şey yok). Ayar açıkken
+dosya satırı dışarıda bırakıyor ama systemd yine `yes` gösteriyorsa, sunucunun sahibi kısıtı
+kendi ayarıyla geri koymuştur (§13). Kart o zaman, bir yayımlamanın asla doğru kılmayacağı
+"Bir sonraki Yayına al'da uygulanır" yerine bunu söyler: sahip kendi ayarını kaldırana kadar
+bu ayarın etkisi yoktur ve işi sunucunun yöneticisi yapar. Bu durumda başlama hatası notunu
+korur ve o nedeni anar. Bu yalnız gösterimdir: hiçbir karar onu okumaz; Ajan yalnız okur.
 
 Yayımlanmış bir programda kutuyu temizlemek, Kaydet'ten önce şunu gösterir: "Bu kapalıyken,
-buna ihtiyaç duyan bir program bir sonraki Yayına al'da başlamaz."
+buna ihtiyaç duyan bir program bir sonraki Yayına al'da başlamaz." Ayar kapalı ama çalışan
+birimde satır hâlâ yoksa (örneğin eski bir panel veritabanı geri yüklendikten sonra) kart
+aynı cümleyi "Kapalı · Bir sonraki Yayına al'da uygulanır" yanında söyler; izin varsa
+"Ayarlar'da aç" eylemiyle, yoksa kimden isteneceğiyle.
 
 ## 8. Yayımlama
 
@@ -290,7 +303,7 @@ birlikte gösterir (§12).
 
 | İş | Ne yapar | Ne zaman reddedilir |
 |---|---|---|
-| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları, sağlık yolunu ve yüklenen programda "çalışırken kod derler"i (§7a) değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). "Çalışırken kod derler"i izni olmadan (`jit_not_granted`) ya da bir Python uygulamasında (`jit_kind`) açmak. Kapatmak bu izin yüzünden asla reddedilmez. |
+| Ayarlar (`PUT …/settings`) | Başlangıç dosyasını, argümanları, sağlık yolunu ve yüklenen programda "çalışırken kod derler"i (§7a) değiştirir. Bir sonraki yayımlamada geçerli olur. | Yeni kullanımın her kapısında: haklar, bekleme, askıya alma, sunucu düzeyi, dolu disk (§10, §11). "Çalışırken kod derler"i izni olmadan açmak (kapalıdan açığa; `jit_not_granted`, oluştururken `jit_create_not_granted`) ya da bir Python uygulamasında açmak (`jit_kind`). Açık tutmak da kapatmak da bu izin yüzünden asla reddedilmez. |
 | Başlat / Yeniden başlat | `reset-failed`, `enable`, `restart`. | Henüz yayımlanmadıysa; beklemedeyse; askıdaysa; sunucu düzeyi kabul edilmediyse; başka bir işlem sürüyorsa (`busy`). |
 | Durdur | `stop` ve `disable`; program yeniden açılışta da durmuş kalır. systemd'nin tanımadığı birimde (hiç yayımlanmamış ya da birimi silinmiş) çalışan bir şey yoktur: durdurma `systemctl` çağrılmadan başarılı olur. Hiç yayımlanmamış uygulamada yanıt `reason: not_deployed` ile “durdurulacak bir şey yok; başlatmak için yayına alın” der, durumu değişmez. | Haklar yüzünden asla. Yalnız uygulamanın yayımlaması ya da kaldırılması sürerken (`busy`). |
 | Ortam değişkenleri | §5. | Yalnız bir işlem sürerken (`busy`). |
@@ -339,8 +352,9 @@ Bir alan adında program varken sitenin türü değiştirilemez ve alan adı sil
   plan dışarıda bırakabilir. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
   sürüm parmak izini değiştirir ve yönetici özeti okuyup yeniden sunar (`offer_stale`).
 - **Ayar açıldıktan sonra bu izin kapanırsa** program çalışmaya devam eder; Başlat, Durdur,
-  Yeniden başlat, günlük, ortam değişkenleri ve kaldırma açık kalır. Yalnız yayımlama
-  `jit_not_granted` ile, hak vereni adıyla anarak reddedilir. Yayımlama birimi asla sessizce
+  Yeniden başlat, günlük, ortam değişkenleri ve kaldırma açık kalır; Ayarlar da ayar açık
+  kalarak diğer ayarları kaydeder. Yalnız yayımlama `jit_not_granted` ile, hak vereni adıyla
+  anarak reddedilir. Yayımlama birimi asla sessizce
   satır geri konmuş olarak yazmaz. Hak verenden eklemesini isteyin ya da ayarı kapatıp yayına
   alın.
 
@@ -397,9 +411,15 @@ gösterilmez.
 | `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Program bu arada olduğu gibi çalışır. |
 
 Ayarı kapalıyken başlarken çöken bir program, hatanın yanında nedeni (koruma aynı anda hem
-yazılabilen hem çalıştırılabilen belleğe izin vermez) ve izin varsa kutuyla birlikte Ayarlar'ı
-açan "“Çalışırken kod derler”i açıp yayına al" işlemini, yoksa kimden isteneceğini gösterir.
-Ayar açıkken bu not gösterilmez.
+yazılabilen hem çalıştırılabilen belleğe izin vermez) ve izin varsa "Ayarlar'da aç" işlemini,
+yoksa kimden isteneceğini gösterir. İşlem Ayarlar'ı kutu kaydedilmemiş bir değişiklik olarak
+işaretli biçimde açar (değişti diye işaretli, Kaydet yanık); kendisi hiçbir şeyi kaydetmez ya
+da yayına almaz; altındaki ipucu önce Kaydet'e, sonra Yayına al'a basılmasını söyler. Ayar
+açıkken bu not gösterilmez; sunucunun sahibi kısıtı kendi ayarıyla geri koyduysa (§7a)
+gösterilir ve o nedeni ve sunucunun yöneticisini anar.
+
+İzin yüzünden reddedilen bir oluşturmanın kendi sözleri vardır (`jit_create_not_granted`):
+hiçbir şey oluşturulmadı, abonelikte bu izin yok ve onu kim ekleyebilir.
 
 Sağlık okuması yalnız yayımlama sırasında ve kişi taze okuma istediğinde (`?health=1`)
 yapılır; ekranın durum sorgusu onu asla çalıştırmaz.
@@ -437,7 +457,8 @@ SMTP çıkış engeli panel olmadan da çalışır ([SITE-SANDBOX.tr.md §4](SIT
 "Çalışırken kod derler" ile (§7a) yazılmış birim, `MemoryDenyWriteExecute=yes` satırı olmayan
 sıradan bir birimdir; açıklaması bunu söyler. Panel olmadan da çalışır. Böyle bir programda
 kısıtlamayı geri isteyen sahip `MemoryDenyWriteExecute=yes` satırını bir ek ayar dosyasına
-koyar; kanıt bunu kabul eder.
+koyar; kanıt bunu kabul eder ve Programlar sekmesi programın sahibine, sunucunun sahibinin
+kısıtı geri koyduğunu söyler (§7a).
 
 ### Yedekler
 

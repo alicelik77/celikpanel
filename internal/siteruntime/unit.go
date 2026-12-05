@@ -45,12 +45,32 @@ type UnitParams struct {
 
 // WriteExecuteComment and WriteExecuteMarker are the lines a program unit
 // whose record allows code compiled while it runs carries (D-049), for the
-// owner and the documents. Nothing reads them back: the proof follows the
-// Panel's record.
+// owner and the documents. The proof never reads them: it follows the
+// Panel's record. Only the status read looks at the file, for the card
+// (UnitAllowsWriteExecute).
 const (
 	WriteExecuteComment = "# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (Programs → Settings)."
 	WriteExecuteMarker  = "# celikpanel-program-jit: yes"
 )
+
+// UnitAllowsWriteExecute reports whether a unit file leaves the line out on
+// purpose: it carries the marker and no MemoryDenyWriteExecute line. When
+// systemd still shows "yes" for such a unit, the server's owner put the
+// restriction back with a setting of their own (a drop-in). Display only:
+// no decision depends on it (D-049).
+func UnitAllowsWriteExecute(text string) bool {
+	marker := false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == WriteExecuteMarker:
+			marker = true
+		case strings.HasPrefix(line, "MemoryDenyWriteExecute"):
+			return false
+		}
+	}
+	return marker
+}
 
 var domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$`)
 

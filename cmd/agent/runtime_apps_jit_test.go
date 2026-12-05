@@ -61,6 +61,77 @@ func TestRuntimeAppRenderWithJITLeavesOutTheLineAndSaysWhy(t *testing.T) {
 	}
 }
 
+// A Panel out of step that sends the flag for a Python app: the Agent's
+// render does not take it (the target's kind decides, never the flag), so
+// the ordinary Python unit is written, byte for byte the unit without the
+// flag, with no marker. Render alone, through RuntimeAppRenderV1.
+func TestRuntimeAppRenderIgnoresTheJITFlagForAPythonTarget(t *testing.T) {
+	h := usePythonHost(t)
+	h.venvs["venv-4"] = true
+	render := func(op string, flag bool) string {
+		spec := pythonSpec()
+		spec.Python.Venv = 4
+		spec.WriteExecute = flag
+		var resp transport.RuntimeAppRenderResponse
+		if err := (&Agent{}).RuntimeAppRenderV1(&transport.RuntimeAppRenderRequest{OperationID: op, Target: pythonTarget, Spec: spec}, &resp); err != nil || !resp.Done {
+			t.Fatalf("render (flag %v): %+v %v", flag, resp, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(appUnitDirOverride, "celikrt-12.service"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	plain := render("op-jit-py-1", false)
+	flagged := render("op-jit-py-2", true)
+	if flagged != plain || strings.Contains(flagged, siteruntime.WriteExecuteMarker) || strings.Contains(flagged, siteruntime.WriteExecuteComment) ||
+		siteruntime.UnitKind(flagged) != siteruntime.KindPython {
+		t.Fatalf("the flag reached a Python unit:\n%s", flagged)
+	}
+}
+
+// The status read says whether the file CelikPanel wrote leaves the line
+// out, only for a loaded unit with nothing waiting for a reload, so the
+// card can tell the owner's own setting from a deploy still to come.
+func TestRuntimeAppStatusReadsWhetherTheFileLeavesTheLineOut(t *testing.T) {
+	host := useRuntimeAppHost(t)
+	spec := runtimeSpec()
+	spec.WriteExecute = true
+	var render transport.RuntimeAppRenderResponse
+	if err := (&Agent{}).RuntimeAppRenderV1(&transport.RuntimeAppRenderRequest{OperationID: "op-jit-2", Target: runtimeTarget, Spec: spec}, &render); err != nil || !render.Done {
+		t.Fatalf("render: %+v %v", render, err)
+	}
+	read := func() transport.RuntimeAppStatusResponse {
+		var resp transport.RuntimeAppStatusResponse
+		if err := (&Agent{}).RuntimeAppStatusV1(&transport.RuntimeAppStatusRequest{Target: runtimeTarget, Spec: spec}, &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	host.show = "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nResult=success\nNRestarts=0\nMemoryDenyWriteExecute=yes\nNeedDaemonReload=no\n"
+	if got := read(); !got.UnitWriteExecute || got.MemoryDenyWriteExecute != "yes" {
+		t.Fatalf("the owner's own setting cannot be told: %+v", got)
+	}
+	host.show = strings.Replace(host.show, "NeedDaemonReload=no", "NeedDaemonReload=yes", 1)
+	if read().UnitWriteExecute {
+		t.Fatal("a file systemd has not loaded yet was read as the loaded one")
+	}
+	host.show = "LoadState=not-found\nActiveState=inactive\n"
+	if read().UnitWriteExecute {
+		t.Fatal("a unit systemd has not loaded reported the file")
+	}
+	// The switch-off file keeps the line.
+	spec.WriteExecute = false
+	render = transport.RuntimeAppRenderResponse{}
+	if err := (&Agent{}).RuntimeAppRenderV1(&transport.RuntimeAppRenderRequest{OperationID: "op-jit-3", Target: runtimeTarget, Spec: spec}, &render); err != nil || !render.Done {
+		t.Fatalf("render: %+v %v", render, err)
+	}
+	host.show = "LoadState=loaded\nActiveState=active\nMemoryDenyWriteExecute=yes\nNeedDaemonReload=no\n"
+	if read().UnitWriteExecute {
+		t.Fatal("a file with the line was read as leaving it out")
+	}
+}
+
 func TestRuntimeAppStatusReportsTheLoadedWriteExecuteValue(t *testing.T) {
 	host := useRuntimeAppHost(t)
 	read := func() transport.RuntimeAppStatusResponse {

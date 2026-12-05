@@ -235,6 +235,12 @@ type RuntimeAppStatusResponse struct {
 	// systemd shows it ("yes" or "no"; "" when the unit is not loaded), so
 	// the screen can say whether the running unit follows the record yet.
 	MemoryDenyWriteExecute string `json:"memory_deny_write_execute,omitempty"`
+	// UnitWriteExecute (D-049, additive): the unit file CelikPanel wrote
+	// leaves the line out on purpose (its marker, no MemoryDenyWriteExecute
+	// line) and systemd has nothing newer to load. With the loaded value
+	// "yes" that means the server's owner put the restriction back with a
+	// setting of their own. Display only.
+	UnitWriteExecute bool `json:"unit_write_execute,omitempty"`
 }
 
 // RuntimeAppEnvRequest replaces the environment file (root's, 0600) and

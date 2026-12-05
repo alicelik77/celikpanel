@@ -126,7 +126,7 @@ type T = (key: TranslationKey, vars?: Record<string, string | number>) => string
 // ekran bunları burada okurun diline çevirir.
 function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
     // D-049: the Programs tab's "compiles code while it runs" refusal names its grantor the same way.
-    const jit = e.code === 'RUNTIME_APP' && e.reason === 'jit_not_granted';
+    const jit = e.code === 'RUNTIME_APP' && (e.reason === 'jit_not_granted' || e.reason === 'jit_create_not_granted');
     if (e.code !== 'RIGHT_NOT_GRANTED' && e.code !== 'NOT_OFFERED' && !jit) return e.vars;
     const vars: Record<string, string> = { ...(e.vars ?? {}) };
     const say = (key: string, values?: Record<string, string>) => {
