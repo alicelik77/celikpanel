@@ -561,6 +561,15 @@ func (a *Agent) createPostgreSQLDatabase(req CreateDatabaseRequest, resp *Create
 	if refuseCreateNamesTooLong(req, resp) {
 		return nil
 	}
+	// R4a (PostgreSQL peer names, pg_role_names.go): the user's name is never
+	// a system account's name; kept apart from a new site's account until the
+	// role exists.
+	accountRoleNamesMu.Lock()
+	defer accountRoleNamesMu.Unlock()
+	if refused, reserved, text := refusePGUserNamedLikeAccount(req.User); refused {
+		resp.NameReserved, resp.Error = reserved, text
+		return nil
+	}
 	userIdent, err := services.QuotePGIdentifier(req.User)
 	if err != nil {
 		resp.Error = fmt.Sprintf("invalid username: %v", err)

@@ -48,6 +48,26 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.158" aria-labelledby="h-v0.1.0-alpha.158">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.158">v0.1.0-alpha.158</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.158</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Sistem hesabı sunucudaki bir PostgreSQL kullanıcısının — başka bir müşterinin veritabanı kullanıcısının ya da CelikPanel’in kendi PostgreSQL hesabının — adını taşıyacak yeni bir site, hiçbir şey oluşturulmadan reddedilir: PostgreSQL bir sistem hesabının aynı adlı veritabanı kullanıcısı olarak parolasız girmesine izin verir. Bir müşteri kullanılan bir ad için olağan yanıtı okur; yönetici nedenini okur.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-53">CP-2026-53</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">CelikPanel’in kendi PostgreSQL hesabının adı, PostgreSQL kurulu olsun olmasın, hiçbir siteye verilmez.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Bir sitenin hesabıyla ya da sunucunun başka bir sistem hesabıyla aynı adı taşıyan yeni bir PostgreSQL kullanıcısı reddedilir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Şu anki sorunlar, zaten böyle bir PostgreSQL kullanıcısı olarak çalışan her siteyi yöneticiye gösterir, kimin ne yapacağını söyler ve başka bir müşterinin kullanıcısı ya da CelikPanel’in kendi hesabı söz konusuysa bir uyarı açar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">CelikPanel artık bir PostgreSQL veritabanını başka bir kümeye kopyalamıyor: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yüklüyordu. PostgreSQL sayfası artık kopyayı önermez, API üzerinden gelen bir istek reddedilir ve hiçbir şey değiştirilmez; daha önce yapılmış bir taşıma yine geçirilebilir, geri geçirilebilir ya da kaldırılabilir. Bir veritabanını başka bir kümeye taşımak sunucuda, sunucunun yöneticisi tarafından yapılır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-54">CP-2026-54</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Zaten aynı adı taşıyan bir site ile bir veritabanı kullanıcısı güncellemeyle yeniden adlandırılmaz ya da kaldırılmaz; sunucunun yöneticisi, Şu anki sorunlar’ın anlattığı gibi birini taşır.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.158.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.158</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
 <header><span class="num">2026-12-04</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
 <div>

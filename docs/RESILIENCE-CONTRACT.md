@@ -10486,3 +10486,233 @@ until the backup reports ready.
   table after an update without a unit restart; `nft flush ruleset` repaired
   by the guard; a reboot. Password guessing at this server's 465 and 587 is
   still not limited by CelikPanel (R4). **No P0 item is closed.**
+
+### Branch security/pg-peer-name-collision (security slice R4a: a site's account and a PostgreSQL user never share a name; no schema change; constitution 1 and 3; invariants 1, 3 and 6; D-022; D-024; D-025; 2026-12-03)
+
+- **Why it is here.** It adds an access gate between hosted sites and the
+  server's databases (new sites and new PostgreSQL users are refused by
+  name), a read the Agent makes of every PostgreSQL cluster's roles, and a
+  Problems now line.
+- **Contract.** PostgreSQL's `peer` rule on local socket connections
+  (`pg_createcluster`'s default) lets a system account X sign in as the
+  role X without a password; CelikPanel does not change `pg_hba.conf` (the
+  owner's file, D-022). Instead, before anything is written: a new site
+  whose account is a PostgreSQL user CelikPanel records on this server, or a
+  role of any cluster here (`Agent.PostgreSQLRoleNamesV1`, read only: a
+  running cluster is asked as its owner, a stopped one is read from
+  `global/1260`), is refused by the panel (the one name rule:
+  `HOSTNAME_NOT_AVAILABLE`, reason `database_role` for the administrator,
+  the generic answer for others) and again by the Agent's `CreateSite`
+  (`site_account_database_role`); roles that cannot be read refuse the site
+  with that reason (`database_roles_unread`, "Try again"), and a server
+  without PostgreSQL has none. A new PostgreSQL user of this server whose
+  name is a system account's or a site's account is refused by the panel
+  (`DATABASE_USER_NAME_RESERVED`) and by the Agent (`name_reserved`). The
+  Agent's checks share one lock until the account or role exists; for the
+  account-level users the panel makes itself, the panel keeps a list, in its
+  own process, of the names being made: a site's account and such a user
+  each put their name in before the check and take it out when the creation
+  has ended, and a name the other side holds is refused with "try again in
+  a moment" (`HOSTNAME_NOT_AVAILABLE` reason `database_name_busy`,
+  `DATABASE_USER_NAME_BUSY`); a new site puts its name in only after the
+  caller's access check. The name of CelikPanel's own PostgreSQL account
+  (`celikpanel_admin`, from `transport.PostgreSQLRoleNameKept`, the only
+  fixed role name CelikPanel makes in PostgreSQL that a site's account can
+  equal) is refused for a site whether PostgreSQL is installed or not, by
+  the panel (`account_kept`) and by the Agent (`site_account_name_kept`),
+  before the server's accounts and PostgreSQL's roles are read and before
+  anything is made. The Agent does not make that account, nor
+  give it a new password, while a system account has its name: it looks the
+  name up under the same lock before anything is sent and answers
+  `NameIsSystemAccount`; the panel answers the administrator
+  `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` with the site's domain, and the
+  PostgreSQL account card says the same. A read only audit at the panel's start and
+  hourly shows one line per site whose account is a PostgreSQL role that
+  can sign in (`postgresql_role_account`), except where every record of the
+  name is the site's own subscription's: another subscription's user
+  (critical), CelikPanel's own database account (critical) or a role
+  CelikPanel has no record of (a warning, not given to the alert check).
+  The audit judges a name, not a role on one cluster; its link opens
+  Databases for another subscription's user and Domains otherwise.
+  The audit's result is kept in memory; it asks the Agent in parts of at
+  most 20,000 names and leaves out names that are not letters, digits and
+  underscores. The read sends one constant `SELECT` with no name put into
+  it and opens a stopped cluster's role file read only; a role file over 16
+  MiB, not whole pages, read short or grown while read makes that cluster
+  "unread", never a shorter list.
+- **What it does.** Nothing changes for existing sites, users or files;
+  adding a site asks the Agent once more (bounded at 45 seconds; a timeout
+  refuses the site with a reason and Try again).
+- **What it does not do.** No existing account or role is renamed or
+  removed and `pg_hba.conf` is not touched; no answer tells anyone to
+  remove a database user an application still signs in with. `pg_ident.conf` maps are not read. Only
+  the accounts in `/etc/passwd` are compared (LDAP, sssd and systemd's own
+  users are not). A role that exists only in the write-ahead log of a
+  cluster stopped without a clean shutdown is missed until that cluster
+  runs again. A customer can tell a guessed name is in use from a refusal,
+  as account names already answered, and a name being made at this moment
+  from one that is taken. The panel's own calls to a PostgreSQL of this
+  server have no time limit: a hung engine keeps an account-level user's
+  name in the list for as long as it hangs. A stopped cluster whose role
+  table was rewritten (`VACUUM FULL pg_authid`) reads as unread. A local PostgreSQL recorded by hand
+  under the server's own address is treated as another server by the
+  panel's account-level user check (the Agent still refuses such a site,
+  and the audit lists the pair). If the panel stops waiting for the Agent
+  while the Agent still makes a site, the panel's list has already let the
+  name go. Moving a database to another cluster recreates its existing
+  roles there (no new name), except that a missing role named like any
+  system account of this server refuses the move (`ROLE_NAME_IS_ACCOUNT`,
+  looked up under the same lock before the role definitions are read;
+  accounts that cannot be read refuse it too, `ROLE_ACCOUNTS_UNREADABLE`):
+  nothing is created or copied, the source is unchanged, and the
+  administrator resolves the pair and moves the database again.
+- **Schema / version transition.** None: no table, column or setting. The
+  existing alerts table (`monitoring_alerts`) gets rows of the new kind
+  `postgresql_role_account` when a critical line lasts past the alert
+  delay, whether alert mail is on or not.
+- **Recovery.** While a system account has the name of CelikPanel's own
+  PostgreSQL account, that account is not made or changed: hosted databases
+  and sites keep running, and only the panel's management of that
+  PostgreSQL (adding databases and users from the panel) waits. The
+  administrator reads the reason, the site and the action on the PostgreSQL
+  account card and on the press; once the site is gone (backup, remove, add
+  again under another name), pressing "Open CelikPanel's account" makes the
+  account. Nothing asks again by itself: autodiscovery opens the account
+  only on a record it has just made, once, and logs the reason; no loop
+  retries it. Going back to an earlier release: the refusals and the line
+  stop, a site whose account is `celikpanel_admin` is accepted again, and
+  the account is made again while such a system account exists. Version
+  alpha.157 does not know the alert kind (checked at the tag
+  `v0.1.0-alpha.157`, `cmd/panel/monitoring_alerts.go:243-275`): a pending
+  row is deleted at its first minute, an open row is marked resolved ten
+  minutes later, and resolved rows stay in the table until the 30-day
+  clean-up (`cmd/panel/metrics.go:362`). alpha.157 does not show them:
+  `decodeAlerts` (`web/src/components/MonitoringDetail.tsx:78-79`) drops
+  every alert whose kind it does not know, and the unseen count is taken
+  from that filtered list (`:88`). A mail of such a row not sent yet goes
+  with the general words (`monitoring_alerts.go:896-897`). Nothing else
+  changes. Removing CelikPanel leaves PostgreSQL as it is.
+- **Evidence.** `cmd/panel/pg_peer_names_test.go` (the collision built from
+  the product's own names, each refusal and its words, unread roles, the
+  Agent's refusal, a customer reads nothing that is not theirs);
+  `cmd/panel/pg_peer_register_test.go` (the list of names being made: a
+  site first, paused in the name check and in the Agent, and a user first,
+  the import, release on every return, the hold after the access check);
+  `cmd/panel/pg_peer_kept_name_test.go` (CelikPanel's own account's name
+  refused without PostgreSQL, the customer's answer byte for byte an
+  ordinary refusal, the Agent's refusal, the provisioning's refusal on the
+  press, the card and autodiscovery, asked once);
+  `cmd/agent/pg_kept_name_test.go` (CreateSite refuses that name before
+  anything is read; the provisioning sends nothing while a system account
+  has the name);
+  `cmd/agent/pg_move_names_test.go` (a move that would create a role named
+  like a system account sends nothing to the target and copies nothing;
+  unreadable accounts refuse it; a role the target has is not concerned;
+  the lock is released on every return);
+  `cmd/panel/pg_peer_audit_test.go` (the three kinds, the alert check's
+  lines, asking in parts and leaving out names that cannot be asked);
+  `cmd/agent/pg_role_names_test.go` (every cluster read, stopped clusters
+  from their files, a role file over the bound or not whole pages is
+  unread, no PostgreSQL, unread clusters, CreateSite and the two database
+  user paths refuse before any statement, and
+  `TestPGRoleNamesRunsOnlyItsOneConstantStatement` on the code's syntax);
+  `web/tests/pg-peer-names.test.mjs`; lab steps in the pull request.
+- **Open.** No lab run; no real PostgreSQL was contacted. **No P0 item is
+  closed.**
+
+### Branch security/pg-move-closed (the copy of a PostgreSQL database to another cluster is closed; a move made earlier is finished without counting rows; no schema change; constitution 1; invariants 1 and 4; D-022; D-024; D-025; 2026-12-05, candidate alpha.158)
+
+- **Why it is here.** It changes an access gate (a copy to another cluster
+  is refused) and the recovery path of a move made earlier (the checks
+  before its switch and before its source is removed): constitution 1 (the
+  privileged Agent never runs customer content with root or
+  engine-administrator rights) and invariants 1 (the owner keeps authority:
+  the owner moves the database on the server with PostgreSQL's own tools)
+  and 4 (the refusal is decided before anything is read or written).
+- **Defect.** The copy read and loaded the database with the rights of
+  PostgreSQL's administrator. A rebuild that loads as the database's own
+  user needs more design; until then the copy is closed.
+- **Contract.** The panel's `POST /api/v1/service/postgresql/moves`
+  (sessions and API tokens) answers 409 `PG_COPY_CLOSED` after the
+  request's shape is checked, before a service mutation begins and before
+  the Agent is asked, and audits the refused request (database and the
+  clusters' ports). The Agent's `CopyPostgreSQLDatabaseV1` answers
+  `COPY_CLOSED` after the shape check, before any service-mutation step,
+  query or client tool. The function that made the copy stays in the tree,
+  called from no production code (a test reads the sources). The
+  PostgreSQL page offers no copy; one line says why and who acts. The
+  checks before a switch and before a source is removed
+  (`PostgreSQLSourceCheckV1`, `DropPostgreSQLDatabaseV1` with the expected
+  source) send into the database only the write counters and a
+  catalogue-only list of its ordinary tables: the number of tables must be
+  the proof's and every table the proof kept must still exist; rows are not
+  counted again. The service-mutation kind `pg_database_copy` and its step
+  name stay known, so earlier jobs' records read.
+- **Recovery behaviour.** A move an earlier release made is switched,
+  switched back, and its source or copy removed as before. When its source
+  cannot be proved unchanged (written after the copy, a table gone or added,
+  statistics reset, a proof without write counters, a stored mark whose
+  three counters are zero: PostgreSQL discards its statistics after an
+  unclean stop) nothing is switched or removed and the words name the way
+  on of the step that asked. Before a switch (the record still uses the
+  source): remove the copy, then the server's administrator can move the
+  database on the server, making its user and the database on the other
+  cluster and loading as that user. Before the source is removed (the copy
+  may already be in use, CelikPanel's record using it after a switch, and
+  hold what was written since): neither is removed; the administrator
+  compares the two on the server, carries over what only the source has and
+  removes the database there, keeping its cluster running until Remove the
+  source has recorded it, and Remove the source then records it (the Agent
+  checks exactly that the copy exists and that the source is gone, and
+  answers Dropped for a source already gone while the copy is there, before
+  any check; for a proof without write counters the panel sends the Agent
+  an empty expectation, a write mark of zeros, which the Agent never takes
+  as proof, so it never removes a source that still exists, and the panel
+  never decides from its cluster list that a source is gone). CelikPanel keeps managing a
+  database on the cluster its record names; one made by hand is managed on
+  the server. Removing the copy is unchanged. A database is never left without its
+  source by this change. Without the panel nothing changes: the clusters,
+  the databases and an earlier copy stay as they are.
+- **Schema / version transition.** None: no table, column or setting; two
+  additive refusal codes (`transport.PostgreSQLCopyClosedCode`,
+  `PostgreSQLCopyClosedPanelCode`). An older panel with this Agent gets
+  `COPY_CLOSED` as a failed copy (nothing recorded). Going back to
+  alpha.157 offers the copy again, with the administrator's rights again,
+  and the checks count rows again as the administrator.
+- **Evidence.** `cmd/agent/pg_move_closed_test.go` (the RPC refuses and the
+  host saw no query, stream, client tool or step, nor its working
+  directory; `copyPGDatabase` is named in production code only by its
+  definition, as a call or a value, and the parts only the closed copy uses
+  (the roles it creates, the rows it counts) only by their definitions and
+  inside the closed copy; `"pg_restore"` and `"pg_dumpall"`
+  appear only inside the closed copy; the table list keeps the counts'
+  catalogue clause; the source check and the drop of the source send into
+  the database exactly the two allowed statements, none with `count(` or
+  `query_to_xml`, each case keeps today's codes and names its own step's
+  way on; a stored mark of zeros is refused by both steps before anything
+  is read; a source already removed on the server is recorded by the
+  drop; an empty expectation never drops a source that exists and answers
+  Dropped, `COPY_MISSING` or `CLUSTER_DOWN` as the clusters are);
+  `service_mutation_step_policy_test.go` (the closed
+  RPC takes no step); `pg_move_test.go` (the closed copy's own tests still
+  run against the function); `cmd/panel/postgresql_clusters_handlers_test.go`
+  (refusal before a mutation and before the Agent, for a session and a
+  token; the sentences equal the Agent's; `pgCopyToCluster` is named only
+  by its definition; a planted earlier move is switched and its source
+  removed; removing the source of a proof without write counters asks the
+  Agent with an empty expectation, passes its refusal on with the source's
+  own way on and records the removal only on the Agent's Dropped, also when
+  the cluster list would not have shown the source);
+  web `pg-clusters-alpha108.test.mjs` (also: a refused removal of the source
+  in the switched state shows its own words in both languages),
+  `pg-leftovers-alpha130.test.mjs`, `dialog-shape-contract.test.mjs`.
+- **Open.** The copy is rebuilt before it is opened again. The checks no
+  longer count rows. Before a switch or a removal they do not see: a
+  change the write counters do not count (a `TRUNCATE`); an unclean stop
+  of PostgreSQL between writes; large objects; a table rewritten in place;
+  changes of structure only; sequence values. The administrator makes sure
+  nothing writes to the source before it is removed. The
+  refusal of a move for a database user named like a system account (the
+  entry above) is no longer reached. The line alpha.141's entry left open
+  about moving a database to another cluster stays open. No lab run; no
+  real PostgreSQL was contacted. **No P0 item is closed.**

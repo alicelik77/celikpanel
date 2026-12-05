@@ -314,6 +314,14 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			// a deletion keyed by that account's name is never asked for.
 			return nil, errors.Join(ErrSiteAccountTaken, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
 		}
+		if agentReply.ErrorCode == transport.SiteAccountDatabaseRole || agentReply.ErrorCode == transport.SiteAccountDatabaseRolesUnread ||
+			agentReply.ErrorCode == transport.SiteAccountNameKept {
+			// R4a: refused before anything was made, as above; only this
+			// site's records go.
+			cause := &SiteAccountRoleError{Unread: agentReply.ErrorCode == transport.SiteAccountDatabaseRolesUnread,
+				Kept: agentReply.ErrorCode == transport.SiteAccountNameKept, Detail: agentReply.ErrorDetail}
+			return nil, errors.Join(cause, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
+		}
 		var cause error = fmt.Errorf("site creation failed: %s", agentReply.ErrorMessage)
 		if agentReply.ErrorCode == transport.HostingRootNotTraversable && agentReply.HostingRoot != nil {
 			cause = &HostingRootNotTraversableError{Block: *agentReply.HostingRoot}
@@ -501,6 +509,29 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 // ErrSiteAccountTaken: the Agent refused a new site because its system
 // account or its home already exists (transport.SiteIdentityExists).
 var ErrSiteAccountTaken = errors.New("the site's system account already exists")
+
+// SiteAccountRoleError (R4a, PostgreSQL peer names): the Agent refused a new
+// site because a PostgreSQL role of this server has the name its system
+// account would get (Unread false), or because the roles could not be read
+// to check it (Unread true; it can be tried again). Detail names the
+// cluster(s) and, when unread, why - for the administrator only. Kept (second
+// review B1): the account would be a role name CelikPanel itself makes in
+// PostgreSQL (transport.SiteAccountNameKept).
+type SiteAccountRoleError struct {
+	Unread bool
+	Kept   bool
+	Detail string
+}
+
+func (e *SiteAccountRoleError) Error() string {
+	if e.Kept {
+		return "the site's system account name is kept for CelikPanel's own PostgreSQL account"
+	}
+	if e.Unread {
+		return "the PostgreSQL roles could not be read to check the site's system account name: " + e.Detail
+	}
+	return "a PostgreSQL role has the site's system account name: " + e.Detail
+}
 
 func (so *SiteOrchestrator) generateUsername(domain string) string {
 	return SiteUsername(domain)

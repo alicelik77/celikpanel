@@ -218,6 +218,26 @@ func (a *Agent) provisionPostgreSQLAdminAccount(
 	req ProvisionDatabaseAdminAccountRequest,
 	resp *ProvisionDatabaseAdminAccountResponse,
 ) error {
+	// Second review B1 (pg_role_names.go): PostgreSQL's "peer" rule lets a
+	// system account sign in over the local socket as the role of the same
+	// name without a password. While a system account has this account's
+	// name (a site added as celikpanel.admin before that name was kept),
+	// nothing is created or changed: the role would hand that site an account
+	// that can make and change every customer's database users. Checked under
+	// the lock a new site's account takes from its role check until it
+	// exists, so neither can pass between the other's check and its write.
+	// Bu adda bir sistem hesabı varken hiçbir şey oluşturulmaz ya da
+	// değiştirilmez.
+	accountRoleNamesMu.Lock()
+	defer accountRoleNamesMu.Unlock()
+	if taken, err := databaseUserNameIsAccount(databaseAdminAccountName); err != nil {
+		resp.Error = "the server's accounts could not be read to check that no system account is named " + databaseAdminAccountName + "; nothing was created or changed"
+		return nil
+	} else if taken {
+		resp.NameIsSystemAccount = true
+		resp.Error = "a system account of this server is named " + databaseAdminAccountName + ", the name of CelikPanel's own PostgreSQL account; PostgreSQL would let it sign in as that account without a password, so nothing was created or changed"
+		return nil
+	}
 	ident, err := services.QuotePGIdentifier(databaseAdminAccountName)
 	if err != nil {
 		resp.Error = "CelikPanel could not compose the statement to open its own account"

@@ -282,7 +282,7 @@ func (p *Panel) handlePGLeftoverRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	if held[ref] {
 		writeCodedError(w, http.StatusConflict, "PG_LEFTOVER_HAS_RECORDS",
-			fmt.Sprintf("CelikPanel still records databases on cluster %s. Nothing was changed: remove those database records (Databases) or move them first, then archive and remove the cluster.", ref), "")
+			fmt.Sprintf("CelikPanel still records databases on cluster %s. Nothing was changed: remove those database records (Databases) first, then archive and remove the cluster.", ref), "")
 		return
 	}
 	reportOperationStep(ctx, "archive")

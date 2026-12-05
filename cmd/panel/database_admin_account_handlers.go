@@ -227,6 +227,12 @@ func (p *Panel) handleProvisionDatabaseAdminAccount(w http.ResponseWriter, r *ht
 	if !resp.Provisioned {
 		p.audit(r, "database.admin_account.provision.failed:"+server.TypeName,
 			"database_server", server.ID)
+		// Second review B1: a site's system account has the account's name;
+		// the administrator reads which site and what to do (pg_peer_names.go).
+		if resp.NameIsSystemAccount {
+			p.writeDatabaseAdminAccountNameTaken(w, r)
+			return
+		}
 		writeClientError(w, http.StatusConflict, resp.Error)
 		return
 	}
@@ -487,6 +493,14 @@ func (p *Panel) provisionOneDatabaseAdminAccount(ctx context.Context, engine str
 		return err
 	}
 	if !resp.Provisioned {
+		// Second review B1: the reason goes to the log line of the caller;
+		// the administrator reads it on this engine's card (the listing's
+		// admin_account_name_taken), and nothing asks again by itself:
+		// autodiscovery opens an account only on a record it has just made.
+		if resp.NameIsSystemAccount {
+			_, message, _ := p.databaseAdminAccountNameTakenText(ctx)
+			return fmt.Errorf("%s", message)
+		}
 		return fmt.Errorf("%s", resp.Error)
 	}
 	server.AdminUsername = resp.Username

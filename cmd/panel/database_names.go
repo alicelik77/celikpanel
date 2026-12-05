@@ -34,7 +34,9 @@ import (
 const errCodeDatabaseNameTaken = "DATABASE_NAME_TAKEN"
 
 // databaseNameTakenOnEngine answers which of the names is already recorded on
-// the engine of serverID, under any account: "database", "user" or "".
+// the engine of serverID, under any account: "database", "user" or "";
+// "account" when the engine is a PostgreSQL of this machine and the user's
+// name is a system account's (R4a).
 // userMayBeOwn: a user recorded on serverID itself is not "taken" (the domain
 // create reuses its own subscription's user of that name).
 func (p *Panel) databaseNameTakenOnEngine(ctx context.Context, serverID int, database, user string, userMayBeOwn bool) (string, error) {
@@ -61,6 +63,13 @@ func (p *Panel) databaseNameTakenOnEngine(ctx context.Context, serverID int, dat
 		if taken {
 			return check.what, nil
 		}
+	}
+	// R4a (pg_peer_names.go): a PostgreSQL user of this machine never has a
+	// system account's name ("account"; writeDatabaseUserNameReserved).
+	if reserved, err := p.pgUserNameIsAccount(ctx, serverID, user); err != nil {
+		return "", err
+	} else if reserved {
+		return "account", nil
 	}
 	return "", nil
 }

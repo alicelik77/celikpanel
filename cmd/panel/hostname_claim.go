@@ -17,6 +17,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // One name rule (security release, the owner's rule of 20 November 2026:
@@ -74,6 +75,19 @@ const (
 	hostnameClaimServerName   = "server_name"
 	hostnameClaimRemoteZone   = "remote_zone"
 	hostnameClaimAccountTaken = "account_taken"
+	// R4a (PostgreSQL peer names, pg_peer_names.go): the site's account
+	// would be the name of a PostgreSQL user on this server, or the users
+	// could not be read to check it (its own words for everyone, it says
+	// nothing of other accounts; the administrator's answer says why).
+	hostnameClaimDatabaseRole        = "database_role"
+	hostnameClaimDatabaseRolesUnread = "database_roles_unread"
+	// Review S3: a PostgreSQL user named like the site's account is being
+	// made at this moment (pgNamesInCreation); try again in a moment.
+	hostnameClaimDatabaseNameBusy = "database_name_busy"
+	// Second review B1: the site's account would be a role name CelikPanel
+	// itself makes in PostgreSQL (transport.PostgreSQLRoleNameKept), kept
+	// whether PostgreSQL is installed or not.
+	hostnameClaimAccountKept = "account_kept"
 )
 
 // hostnameClaimRefusal is why a name cannot be given to a subscription.
@@ -84,6 +98,9 @@ type hostnameClaimRefusal struct {
 	// system account; Holder the account that holds Other (administrator
 	// answers only).
 	Name, Other, Holder string
+	// OwnerDomain (database_role, administrator answers only): the domain
+	// a recorded PostgreSQL user of that name belongs to, when it has one.
+	OwnerDomain string
 }
 
 // Is: a refused alias is still an alias conflict for code that asks so.
@@ -461,6 +478,13 @@ func (p *Panel) checkHostnameClaim(ctx context.Context, claim hostnameClaim) (*h
 // and no account of that name exists on this machine.
 func (p *Panel) siteAccountClaim(ctx context.Context, name string) (*hostnameClaimRefusal, error) {
 	account := services.SiteUsername(name)
+	// Second review B1: a role name CelikPanel itself makes in PostgreSQL is
+	// never a site's account, PostgreSQL installed or not - the role can be
+	// made after the site, and the site's code would then sign in as it.
+	// Refused before anything else is read.
+	if transport.PostgreSQLRoleNameKept(account) {
+		return &hostnameClaimRefusal{Reason: hostnameClaimAccountKept, Name: name, Other: account}, nil
+	}
 	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT name FROM domains`)
 	if err != nil {
 		return nil, err
@@ -481,7 +505,8 @@ func (p *Panel) siteAccountClaim(ctx context.Context, name string) (*hostnameCla
 	if claimSystemAccountExists(account) {
 		return &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: name, Other: account}, nil
 	}
-	return nil, nil
+	// R4a: nor the name of a PostgreSQL user on this server (pg_peer_names.go).
+	return p.siteAccountDatabaseRoleClaim(ctx, name, account)
 }
 
 // claimForSubscription checks name for the owner of subscriptionID.
@@ -498,6 +523,29 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 	vars = map[string]string{"name": refusal.Name}
 	if refusal.Reason == hostnameClaimOwnName {
 		return hostnameClaimOwnName, fmt.Sprintf("You already have %s: it is one of your domains, its www or mail name, or an alias. Nothing was changed.", refusal.Name), vars
+	}
+	if refusal.Reason == hostnameClaimDatabaseRolesUnread {
+		// R4a: not a fact about another account, so said to everyone; only
+		// the administrator reads which PostgreSQL and why.
+		if !adminCaller {
+			return hostnameClaimDatabaseRolesUnread, fmt.Sprintf("%s cannot be added just now: CelikPanel could not check its name against this server's database users. "+
+				"Nothing was changed. Try again in a few minutes; if it keeps happening, ask the server's administrator.", refusal.Name), vars
+		}
+		vars["account"], vars["why"] = refusal.Other, refusal.Holder
+		// Review M9: a leftover cluster that cannot be started has a way out too.
+		return hostnameClaimDatabaseRolesUnread + "_admin", fmt.Sprintf("%s cannot be added just now: CelikPanel could not read this server's PostgreSQL users to check that the system account %s is not the name of one (%s). "+
+			"Nothing was changed. If that was a passing fault, try again in a few minutes. Otherwise the server's administrator acts: start that PostgreSQL (Components), or, if it is a cluster that is no longer used, remove it with Archive and remove under PostgreSQL clusters; then add the site again.", refusal.Name, refusal.Other, refusal.Holder), vars
+	}
+	if refusal.Reason == hostnameClaimDatabaseNameBusy {
+		// Review S3: not "taken" - the name may free itself in a moment. A
+		// customer reads only that it could not be checked just now.
+		if !adminCaller {
+			return hostnameClaimDatabaseNameBusy, fmt.Sprintf("%s cannot be added just now: its name could not be checked at this moment. "+
+				"Nothing was changed. Try again in a moment; if it keeps happening, ask the server's administrator.", refusal.Name), vars
+		}
+		vars["account"] = refusal.Other
+		return hostnameClaimDatabaseNameBusy + "_admin", fmt.Sprintf("%s cannot be added just now: a PostgreSQL user named %s, the system account a site of %s would get, is being made on this server at this moment. "+
+			"Nothing was changed. Try again in a moment: if that user is made, this name is refused for a site; if not, the site can be added.", refusal.Name, refusal.Other, refusal.Name), vars
 	}
 	if !adminCaller {
 		return "", fmt.Sprintf("%s cannot be added here: this name, a name above it or a name under it is already in use on this server or reserved by it. "+
@@ -521,6 +569,22 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 	case hostnameClaimAccountTaken:
 		vars["account"] = refusal.Other
 		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, which another site or the system already has. Nothing was changed. Choose another name, or remove what uses that account first.", refusal.Name, refusal.Other), vars
+	case hostnameClaimAccountKept:
+		vars["account"] = refusal.Other
+		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and that name is kept for CelikPanel's own PostgreSQL account: PostgreSQL would let the site sign in as that account over the local socket without a password. Nothing was changed. Choose another name for the site.", refusal.Name, refusal.Other), vars
+	case hostnameClaimDatabaseRole:
+		// Review S2: the reason, where the name was found, then one action:
+		// another name. The holder is a working user (another customer's, or
+		// CelikPanel's own account): nothing advises removing it.
+		vars["account"], vars["where"] = refusal.Other, refusal.Holder
+		why := "PostgreSQL lets a system account sign in over the local socket as the database user of the same name without a password, so the site could use that user's databases. " +
+			"Nothing was changed. Choose another name for the site."
+		if refusal.OwnerDomain != "" {
+			vars["owner"] = refusal.OwnerDomain
+			return hostnameClaimDatabaseRole + "_domain", fmt.Sprintf("A site of %s would run as the system account %s, and %s has a PostgreSQL user of that name, which belongs to the domain %s. %s",
+				refusal.Name, refusal.Other, refusal.Holder, refusal.OwnerDomain, why), vars
+		}
+		return refusal.Reason, fmt.Sprintf("A site of %s would run as the system account %s, and %s has a PostgreSQL user of that name. %s", refusal.Name, refusal.Other, refusal.Holder, why), vars
 	}
 	return "", fmt.Sprintf("%s cannot be added here. Nothing was changed.", refusal.Name), vars
 }

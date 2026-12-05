@@ -26,7 +26,7 @@ import (
 //	POST /api/v1/service/postgresql/clusters/port         change a cluster's port (pg_cluster_port job)
 //	POST /api/v1/service/postgresql/clusters/records      set the panel's records to a cluster's current port
 //	POST /api/v1/service/postgresql/clusters/leftover     archive and remove a removed major's cluster (alpha.130)
-//	POST /api/v1/service/postgresql/moves                 copy a database to another cluster (pg_database_copy job)
+//	POST /api/v1/service/postgresql/moves                 refused since alpha.158 (PG_COPY_CLOSED); was the copy to another cluster
 //	POST /api/v1/service/postgresql/moves/{id}/{action}   switch | switch-back | drop-source | drop-copy
 //
 // The panel's record of where a database lives is databases_v2.server_id: a
@@ -688,17 +688,48 @@ func (p *Panel) pgTargetServerRecord(ctx context.Context, subscriptionID int, re
 	return int(newID), nil
 }
 
+// pgCopyClosedWords is the refusal of a copy to another cluster since
+// alpha.158; the Agent's COPY_CLOSED says the same sentence.
+const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgMoveWayOn is the next action when a move's source cannot be proved
+// unchanged before a switch (the Agent's sentence of the same name).
+const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgDropSourceWayOn is the next action when the source cannot be proved
+// unchanged before it is removed: the copy may already be in use (the
+// Agent's sentence of the same name; the Agent says it in its refusals).
+const pgDropSourceWayOn = "The copy may already be in use (CelikPanel's record uses it after a switch) and hold what was written since, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it."
+
+type pgCopyBody struct {
+	Database   string `json:"database"`
+	SourcePort int    `json:"source_port"`
+	TargetPort int    `json:"target_port"`
+}
+
+// handlePGCopy refuses every copy of a database to another cluster since
+// alpha.158 (the copy read and loaded the database with the rights of
+// PostgreSQL's administrator): after the request's shape is checked, before
+// a service mutation begins and before the Agent is asked, with 409
+// PG_COPY_CLOSED. Sessions and API tokens reach the same refusal. Moves made
+// earlier keep their actions (handlePGMoveAction).
 func (p *Panel) handlePGCopy(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Database   string `json:"database"`
-		SourcePort int    `json:"source_port"`
-		TargetPort int    `json:"target_port"`
-	}
+	var req pgCopyBody
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !pgDatabaseText.MatchString(req.Database) ||
 		req.SourcePort < 1 || req.SourcePort > 65535 || req.TargetPort < 1 || req.TargetPort > 65535 || req.SourcePort == req.TargetPort {
 		writeClientError(w, http.StatusBadRequest, "a database, its cluster's port and another cluster's port are required")
 		return
 	}
+	p.auditDetailed(r, "postgresql.database.copy.refused:"+req.Database+" — closed", "service", 0, map[string]any{
+		"component": "postgresql", "database": req.Database,
+		"from": "port " + strconv.Itoa(req.SourcePort), "to": "port " + strconv.Itoa(req.TargetPort),
+		"code": transport.PostgreSQLCopyClosedPanelCode,
+	})
+	writeCodedError(w, http.StatusConflict, transport.PostgreSQLCopyClosedPanelCode, pgCopyClosedWords, "")
+}
+
+// Closed since alpha.158: not called. It is rebuilt before it is opened again.
+func (p *Panel) pgCopyToCluster(w http.ResponseWriter, r *http.Request, req pgCopyBody) {
 	release, busy := p.beginServiceMutation(w, r)
 	if busy {
 		return
@@ -750,8 +781,13 @@ func (p *Panel) handlePGCopy(w http.ResponseWriter, r *http.Request) {
 	}
 	if !response.Copied {
 		p.auditDetailed(r, "postgresql.database.copy.failed:"+req.Database+" — "+auditReason(response.Error), "service", 0, details)
+		body := map[string]any{"error": response.Error, "code": "PG_COPY_" + response.ErrorCode, "proof": response.Proof, "cleaned": response.Cleaned}
+		if len(response.RolesNamedLikeAccounts) > 0 {
+			// R4a third review S1: the move's screen names them in its words.
+			body["roles"] = response.RolesNamedLikeAccounts
+		}
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]any{"error": response.Error, "code": "PG_COPY_" + response.ErrorCode, "proof": response.Proof, "cleaned": response.Cleaned})
+		json.NewEncoder(w).Encode(body)
 		return
 	}
 	var databaseID, sourceServer, targetServer any
@@ -967,7 +1003,7 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 		if action == "switch" {
 			expect, ok := pgMoveExpectation(move)
 			if !ok {
-				refuse("PG_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; copy it again; nothing was switched")
+				refuse("PG_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; nothing was switched. "+pgMoveWayOn)
 				return
 			}
 			check, err := checkPGSourceThroughAgent(p, ctx, transport.PostgreSQLSourceCheckRequest{Database: move.Database, Port: move.SourcePort, Expect: expect})
@@ -1014,11 +1050,17 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 		drop := transport.PostgreSQLDropRequest{Database: move.Database, Port: port, KeepPort: keep}
 		if action == "drop-source" {
 			// alpha.108 review: the source goes only while it is as it was at
-			// the copy; writes after it would be lost.
+			// the copy; writes after it would be lost. An expectation is always
+			// sent (alpha.158 review): for a proof without write counters it is
+			// the empty one, a write mark of zeros, which the Agent never takes
+			// as proof. The Agent checks exactly that the copy exists and
+			// whether the source is gone: it answers Dropped for a source the
+			// administrator already removed on the server and otherwise
+			// refuses with SOURCE_UNKNOWN and the source's own way on. The
+			// Panel never decides from its cluster list that a source is gone.
 			expect, ok := pgMoveExpectation(move)
 			if !ok {
-				refuse("PG_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; copy it again; nothing was removed")
-				return
+				expect = transport.PostgreSQLSourceExpectation{}
 			}
 			drop.ExpectSource = &expect
 		}

@@ -27,6 +27,11 @@ import (
 // the copy and dropping the source are the administrator's own later steps
 // (the Panel; DropPostgreSQLDatabaseV1 here).
 //
+// Since alpha.158 the copy is closed (CopyPostgreSQLDatabaseV1 refuses it
+// before anything is read); a move made earlier is still switched and its
+// source or copy dropped, and the source checks compare the write counters
+// and the catalogue's list of tables without counting rows.
+//
 // Bir veritabanını başka bir PostgreSQL kümesine taşımak bir kopyadır: döküm,
 // roller, geri yükleme ve her tablonun satır sayısı iki tarafta; kaynak
 // değişmez.
@@ -51,7 +56,30 @@ func pgCopyQualifier(source, target int) string {
 
 const pgTableCountsStatement = `SELECT n.nspname || chr(31) || c.relname || chr(31) || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%' ORDER BY n.nspname, c.relname;`
 
-// pgTableCounts is every ordinary table of a database and its rows.
+// pgTableListStatement names a database's ordinary tables from PostgreSQL's
+// catalogue alone (the same filter as pgTableCountsStatement): no table of the
+// database is read, so nothing of its owner's runs (alpha.158).
+const pgTableListStatement = `SELECT n.nspname || chr(31) || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%' ORDER BY n.nspname, c.relname;`
+
+// pgTableList is the set of a database's ordinary tables, "schema\x1ftable".
+func pgTableList(ctx context.Context, host pgClusterHost, owner string, port int, database string) (map[string]bool, error) {
+	out, err := host.query(ctx, owner, port, database, pgTableListStatement)
+	if err != nil {
+		return nil, err
+	}
+	tables := map[string]bool{}
+	for _, row := range pgRows(out) {
+		fields := strings.Split(row, "\x1f")
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("a table's name could not be read")
+		}
+		tables[fields[0]+"\x1f"+fields[1]] = true
+	}
+	return tables, nil
+}
+
+// pgTableCounts is every ordinary table of a database and its rows. Since
+// alpha.158 only the closed copy calls it.
 func pgTableCounts(ctx context.Context, host pgClusterHost, owner string, port int, database string) (map[string]int64, []string, error) {
 	out, err := host.query(ctx, owner, port, database, pgTableCountsStatement)
 	if err != nil {
@@ -111,37 +139,71 @@ func pgReadWrites(ctx context.Context, host pgClusterHost, owner string, port in
 	return mark, nil
 }
 
+// pgCopyClosedWords is the copy's refusal since alpha.158 (the Panel says
+// the same sentence for PG_COPY_CLOSED).
+const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL's administrator. Nothing was changed. The server's administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgMoveWayOn is the next action when a move's source cannot be proved
+// unchanged before a switch (CelikPanel's record still uses the source): the
+// copy is no longer made again by CelikPanel (alpha.158).
+const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
+
+// pgDropSourceWayOn is the next action when the source of a move cannot be
+// proved unchanged before it is removed: the copy may already be in use
+// (after a switch, or pointed at by hand for a move CelikPanel has no record
+// of), so removing the copy could lose what was written to it (alpha.158
+// review). dropPGDatabase answers Dropped for a source that is already gone
+// while the copy is there, before any check, so Remove the source records a
+// removal made on the server; the source's cluster must still run for that.
+const pgDropSourceWayOn = "The copy may already be in use (CelikPanel's record uses it after a switch) and hold what was written since, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it."
+
 // pgSourceUnchanged says whether a move's source is still as it was when the
-// copy was proved: the same write counters and, for every table the proof
-// kept, the same rows (alpha.108 review). The copy proves rows at copy time
+// copy was proved: the same write counters and the same ordinary tables as
+// PostgreSQL's catalogue names them (alpha.108 review; alpha.158: the rows
+// are no longer counted again, so nothing of the database's owner runs with
+// the cluster administrator's rights). The copy proves rows at copy time
 // only; anything written to the source after it would be lost with a switch
-// or a drop. Unknown is never "unchanged".
-func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation) (code, message string) {
+// or a drop. Unknown is never "unchanged". forRemoval says which step asks:
+// the drop of the source (the copy may already be in use) or the switch;
+// each refusal names that step's way on. An empty expectation (a write mark
+// of zeros) is never "unchanged": the Panel sends one for a proof without
+// write counters, and the source is then never dropped (alpha.158 review).
+func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation, forRemoval bool) (code, message string) {
 	ref := pgClusterRef(cluster.Version, cluster.Name)
+	wayOn := pgMoveWayOn
+	if forRemoval {
+		wayOn = pgDropSourceWayOn
+	}
+	// PostgreSQL discards its statistics after an unclean stop: a stored mark
+	// with nothing inserted, updated or deleted cannot tell "nothing written"
+	// from "statistics lost", so it proves nothing (alpha.158 review).
+	if expect.Writes.Inserted == 0 && expect.Writes.Updated == 0 && expect.Writes.Deleted == 0 {
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the copy's proof counted no writes on the source, which cannot be told from statistics lost since, so whether %s on cluster %s was written after the copy cannot be proved; nothing was changed. %s", database, ref, wayOn)
+	}
 	writes, err := pgReadWrites(ctx, host, cluster.Owner, cluster.Port, database)
 	if err != nil {
 		return "SOURCE_UNKNOWN", fmt.Sprintf("whether %s on cluster %s was written after the copy could not be read (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 	}
 	if writes.StatsReset != expect.Writes.StatsReset {
-		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; copy it again; nothing was changed", ref, database)
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the statistics of cluster %s were reset since the copy, so whether %s was written after it cannot be proved; nothing was changed. %s", ref, database, wayOn)
 	}
 	changed := writes != expect.Writes
 	if !changed {
-		counts, _, err := pgTableCounts(ctx, host, cluster.Owner, cluster.Port, database)
+		tables, err := pgTableList(ctx, host, cluster.Owner, cluster.Port, database)
 		if err != nil {
-			return "SOURCE_UNKNOWN", fmt.Sprintf("the rows of %s on cluster %s could not be counted again (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
+			return "SOURCE_UNKNOWN", fmt.Sprintf("the tables of %s on cluster %s could not be read again (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 		}
-		if expect.TablesTotal != len(counts) {
+		if expect.TablesTotal != len(tables) {
 			changed = true
 		}
 		for _, table := range expect.Tables {
-			if count, ok := counts[table.Schema+"\x1f"+table.Table]; !ok || count != table.Source {
+			if !tables[table.Schema+"\x1f"+table.Table] {
 				changed = true
 			}
 		}
 	}
 	if changed {
-		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. Copy it again, or point the application at the copy first and then copy again", database, ref)
+		return "SOURCE_CHANGED", fmt.Sprintf("%s on cluster %s was written after the copy, so the copy no longer has everything; nothing was changed. %s", database, ref, wayOn)
 	}
 	return "", ""
 }
@@ -171,7 +233,7 @@ func sourceCheck(ctx context.Context, host pgClusterHost, req *transport.Postgre
 		resp.Code, resp.Error = "SOURCE_UNKNOWN", fmt.Sprintf("no running PostgreSQL cluster on port %d, so the source cannot be checked; nothing was changed", req.Port)
 		return
 	}
-	resp.Code, resp.Error = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect)
+	resp.Code, resp.Error = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect, false)
 	resp.Unchanged = resp.Code == ""
 }
 
@@ -324,8 +386,12 @@ func pgDatabaseExists(ctx context.Context, host pgClusterHost, cluster transport
 	return len(rows) == 1 && strings.TrimSpace(rows[0]) == "1", nil
 }
 
-// CopyPostgreSQLDatabaseV1 copies one database to another cluster with
-// proof, in its own pg_database_copy job.
+// CopyPostgreSQLDatabaseV1 is closed since alpha.158: the copy read and
+// loaded the database with the rights of PostgreSQL's administrator. After
+// the request's shape is checked it answers COPY_CLOSED at once: no service
+// mutation step is taken, no cluster is asked, no client tool runs. The
+// service-mutation kind pg_database_copy and its step name stay known, so
+// records of earlier jobs still read.
 func (a *Agent) CopyPostgreSQLDatabaseV1(req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse) error {
 	*resp = transport.PostgreSQLCopyResponse{Proof: emptyPGProof()}
 	if req == nil || !pgDatabaseNameRe.MatchString(req.Database) || pgSystemDatabases[req.Database] ||
@@ -333,16 +399,7 @@ func (a *Agent) CopyPostgreSQLDatabaseV1(req *transport.PostgreSQLCopyRequest, r
 		resp.ErrorCode, resp.Error = "INVALID_REQUEST", "a database, its cluster's port and another cluster's port are required"
 		return nil
 	}
-	ctx, finishStep, err := a.requiredServiceMutationStep(
-		req.ServiceMutationBinding,
-		newServiceMutationStepClaim(serviceMutationStepCopyPGDatabase, pgDatabaseTarget(req.Database), pgCopyQualifier(req.SourcePort, req.TargetPort), "copy"),
-	)
-	if err != nil {
-		resp.ErrorCode, resp.Error = "MUTATION_REFUSED", err.Error()
-		return nil
-	}
-	defer finishStep()
-	copyPGDatabase(ctx, pgClusterHostActive(), req, resp)
+	resp.ErrorCode, resp.Error = transport.PostgreSQLCopyClosedCode, pgCopyClosedWords
 	return nil
 }
 
@@ -350,6 +407,7 @@ func emptyPGProof() transport.PostgreSQLCopyProof {
 	return transport.PostgreSQLCopyProof{Tables: []transport.PostgreSQLTableCount{}, RolesCreated: []string{}, RolesKept: []string{}}
 }
 
+// Closed since alpha.158: not called. It is rebuilt before it is opened again.
 func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse) {
 	started := host.now()
 	ctx, cancel := context.WithTimeout(parent, pgCopyBound)
@@ -482,23 +540,13 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		}
 		resp.Cleaned = ok
 	}
-	if len(missing) > 0 {
-		dump := &pgBuffer{limit: pgRolesDumpLimit}
-		if err := host.stream(ctx, source.Owner, "pg_dumpall", nil, dump, "--port", strconv.Itoa(source.Port), "--roles-only", "--no-password"); err != nil {
-			fail("ROLES_UNREADABLE", "the role definitions could not be read from the source; nothing was changed")
-			return
-		}
-		// The script carries password hashes: PostgreSQL's own answer is not
-		// returned, only that it refused.
-		if _, err := host.query(ctx, target.Owner, target.Port, "postgres", pgRoleScript(dump.String(), missing)); err != nil {
-			fail("ROLES_FAILED", "cluster %s refused to create the roles %s needs; nothing was copied", pgClusterRef(target.Version, target.Name), req.Database)
-			return
-		}
-		for name := range missing {
-			created = append(created, name)
-		}
-		sort.Strings(created)
+	if len(missing) > 0 && !createPGMissingRoles(ctx, host, source, target, req, resp, missing, fail) {
+		return
 	}
+	for name := range missing {
+		created = append(created, name)
+	}
+	sort.Strings(created)
 
 	file, err := os.CreateTemp(pgDumpDir, "copy-*.dump")
 	if err != nil {
@@ -570,6 +618,60 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	resp.Copied = true
 }
 
+// createPGMissingRoles creates on the target the roles the database needs
+// that it lacks, from the source's own definitions (third review S1, 3
+// December 2026). PostgreSQL's "peer" rule (pg_role_names.go) lets a system
+// account sign in over the local socket as the role of the same name without
+// a password, on every cluster of this server: a role carried to another
+// cluster while a system account has its name would hand that account the
+// role there too (an existing pair spread to the cluster). So, under the lock
+// a new site's account and every other role-making path take from their
+// check until the role exists, a missing role that is a system account's
+// name refuses the whole move before anything is read for the roles or sent
+// to the target; accounts that cannot be read refuse it too. Roles the
+// target already has are not this check's matter: nothing is created for
+// them. false: refused or failed, with resp's code and words set.
+//
+// Hedefte eksik olan ve bir sistem hesabının adını taşıyan rol varsa taşıma
+// reddedilir; hedefte hiçbir şey oluşturulmaz, hiçbir şey kopyalanmaz.
+func createPGMissingRoles(ctx context.Context, host pgClusterHost, source, target transport.PostgreSQLCluster, req *transport.PostgreSQLCopyRequest, resp *transport.PostgreSQLCopyResponse, missing map[string]bool, fail func(code, format string, args ...any)) bool {
+	accountRoleNamesMu.Lock()
+	defer accountRoleNamesMu.Unlock()
+	names := make([]string, 0, len(missing))
+	for name := range missing {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var accounts []string
+	for _, name := range names {
+		is, err := databaseUserNameIsAccount(name)
+		if err != nil {
+			fail("ROLE_ACCOUNTS_UNREADABLE", "the server's accounts could not be read to check the names of the database users %s needs on cluster %s; nothing was created or copied, the source is unchanged. Try again", req.Database, pgClusterRef(target.Version, target.Name))
+			return false
+		}
+		if is {
+			accounts = append(accounts, name)
+		}
+	}
+	if len(accounts) > 0 {
+		resp.RolesNamedLikeAccounts = accounts
+		fail("ROLE_NAME_IS_ACCOUNT", "the database users %s that %s needs are not on cluster %s and have the names of system accounts of this server; PostgreSQL would let those accounts sign in as them there too without a password, so nothing was created or copied and the source is unchanged. The server's administrator resolves that first; then move the database again", strings.Join(accounts, ", "), req.Database, pgClusterRef(target.Version, target.Name))
+		return false
+	}
+	dump := &pgBuffer{limit: pgRolesDumpLimit}
+	if err := host.stream(ctx, source.Owner, "pg_dumpall", nil, dump, "--port", strconv.Itoa(source.Port), "--roles-only", "--no-password"); err != nil {
+		fail("ROLES_UNREADABLE", "the role definitions could not be read from the source; nothing was changed")
+		return false
+	}
+	// The script carries password hashes: PostgreSQL's own answer is not
+	// returned, only that it refused.
+	if _, err := host.query(ctx, target.Owner, target.Port, "postgres", pgRoleScript(dump.String(), missing)); err != nil {
+		fail("ROLES_FAILED", "cluster %s refused to create the roles %s needs; nothing was copied", pgClusterRef(target.Version, target.Name), req.Database)
+		return false
+	}
+	return true
+}
+
 // DropPostgreSQLDatabaseV1 drops one database on one cluster, only while a
 // copy of it exists on another (the administrator's explicit last step of a
 // move), in its own pg_database_drop job. Roles stay; open sessions are not
@@ -620,7 +722,7 @@ func dropPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	// The source of a move is dropped only while it is as it was at the copy
 	// (alpha.108 review): writes after the copy would be lost with it.
 	if req.ExpectSource != nil {
-		if code, message := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource); code != "" {
+		if code, message := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource, true); code != "" {
 			resp.ErrorCode, resp.Error = code, message
 			return
 		}

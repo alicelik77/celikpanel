@@ -74,6 +74,9 @@ func TestMain(m *testing.M) {
 	// No test starts the panel's real site auto-move worker; a test that
 	// wants its run installs its own seam (site_auto_move_stray_test.go).
 	holdSiteAutoMoveRuns()
+	// No test asks a real Agent for PostgreSQL roles; one that wants an
+	// answer installs its own (pg_peer_names_test.go).
+	holdDatabaseRoleReads()
 	code := m.Run()
 	if panelDatabaseTemplate.dir != "" {
 		_ = os.RemoveAll(panelDatabaseTemplate.dir)

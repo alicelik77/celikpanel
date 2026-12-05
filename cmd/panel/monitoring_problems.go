@@ -245,6 +245,10 @@ var problemKindOrder = map[string]int{
 	// R3a second fix round (N-B1): such a service's configuration listens
 	// where an earlier build put the socket; Apply writes it anew.
 	"site_php_socket_earlier": 76,
+	// R4a: a site whose system account is another subscription's PostgreSQL
+	// user, which PostgreSQL lets in without a password (pg_peer_audit.go).
+	// Joined after alpha.157's kinds.
+	"postgresql_role_account": 77,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -341,6 +345,10 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// (site_php_service_problems.go).
 	add(p.sitePHPServiceProblems(ctx, now), nil)
 	markSiteDownByOwnPHP(report.Problems)
+	// R4a: site accounts that are a PostgreSQL role crossing a boundary,
+	// from the last hourly read (pg_peer_audit.go); the alert check is not
+	// given the warning-level unrecorded lines (no alert mail by themselves).
+	add(p.pgPeerProblems(background))
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {
