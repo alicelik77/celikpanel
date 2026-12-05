@@ -28,6 +28,10 @@ interface FileItem {
 
 const decodeFiles = (raw: unknown) => decodeListIn<FileItem>(raw, 'files');
 
+// One uploaded file's limit, the Agent's maxSiteFileBytes (10 MiB).
+// Tek yüklenen dosyanın sınırı (10 MiB).
+const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+
 interface DomainFileManagerProps {
     domainId: number;
     domainName: string;
@@ -111,6 +115,7 @@ export function DomainFileManager({ domainId, readOnly = false }: DomainFileMana
         case 'FILE_ROOT_MISSING': return t('files.rootMissing');
         case 'FILE_EXISTS': return t('files.nameTaken');
         case 'FILE_REQUEST_INVALID': return t('files.requestInvalid');
+        case 'FILE_TOO_LARGE': return t('files.uploadTooLarge');
         default: return fallback ?? apiErrorText(err, t);
         }
     };
@@ -203,6 +208,16 @@ export function DomainFileManager({ domainId, readOnly = false }: DomainFileMana
         if (readOnly || !folderKnown) return;
         const file = e.target.files?.[0];
         if (!file) return;
+        // The Agent takes one file of at most 10 MiB (maxSiteFileBytes,
+        // measured as base64's decoded length, so in whole groups of three
+        // bytes); a larger one is said here, before it is read and sent
+        // (alpha.159).
+        // 10 MiB'den büyük dosya okunup gönderilmeden önce burada söylenir.
+        if (Math.ceil(file.size / 3) * 3 > UPLOAD_MAX_BYTES) {
+            e.target.value = '';
+            showToast('error', t('files.uploadTooLarge'));
+            return;
+        }
         setUploading(true);
         const folder = currentPath;
         const reader = new FileReader();

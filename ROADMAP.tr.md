@@ -76,54 +76,26 @@ bu bölümde öyle yazılır.
 
 ### Neredeyiz
 
-- **Son sürüm:** v0.1.0-alpha.157 (satır 80), 4 Aralık 2026'da yayımlandı:
-  bir güvenlik sürümü
-  (`release/v0.1.0-alpha.157` dalından açılan sürüm PR'ı #404, PR #397'yi ve
-  onun içinde PR #398'i taşır). Güncellemeden sonra oluşturulan her PHP
-  sitesi PHP'sini kendine ait bir hizmette (`celikphp-<id>.service`,
-  ayarları `/etc/celikpanel-php/<id>.conf` içinde), sitenin hesabıyla,
-  sitenin diliminin (bellek, işlemci ve süreç sınırları) ve korumalı
-  alanının içinde çalıştırır; web sunucusu ona yalnız root'un yayımladığı
-  ve o hizmetin kendisine ait olduğu denetlenen bir soketten ulaşır. Böyle
-  bir site için katalog kurucuları ve WordPress araçları aynı sınırların
-  içinde çalışır (`celiktool-<id>`). Güncellemeden önce var olan PHP
-  siteleri taşınmaz. Posta kuralı: bir sitenin programları, görevleri ve
-  yeni PHP hizmetleri başka sunucuların 465 ve 587 numaralı portlarına
-  ulaşabilir; 25 numaralı port her yerde kapalı kalır, bu sunucunun kendi
-  465 ve 587 numaralı portları da CelikPanel'in değiştirilmemiş kendi
-  gönderme hizmeti olmadıkça kapalı kalır. Şema değişikliği yok (81 kalır;
-  yeni ayar satırı yok). Üç laboratuvar turu (4 Aralık 2026, yaklaşık
-  05.10–06.55, 07.10–09.05 ve 09.35–10.10 UTC, bir Debian 13 ve bir Ubuntu
-  24.04 deneme sunucusu; sonuncusu ikisini de son derlemeye güncelledi):
-  her güncelleme paneli 62 ile 83 saniyede geri getirdi, kimsenin girişini
-  kapatmadı ve hiçbir sitenin PHP'sini yeniden başlatmadı; bir müşterinin
-  açtığı yeni PHP sitesi sitenin sınırları içinde kendine ait bir PHP
-  hizmeti aldı ve yüklenen bir resimle WordPress'i sundu; güvenlik acil
-  durumu sitelerin kendi hizmetlerini sunucunun yeniden başlatılması
-  boyunca durmuş tuttu ve bitince yalnız ondan önce çalışanları yeniden
-  başlattı; kusurlu bir güncelleme kendiliğinden alpha.156'ya döndü;
-  karşılaştıkları notların bilinen sınırlarındadır
-  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md)).
-- **Aday:** v0.1.0-alpha.158 (satır 81), iki maddeli bir güvenlik sürümü
-  (`release/v0.1.0-alpha.158` dalından açılan sürüm PR'ı #409, PR #403'ü
-  ve PR #411'i taşır). 1) PostgreSQL'in yerel `peer` kuralı bir sistem
-  hesabının aynı adlı rol olarak parolasız girmesine izin verir; bir
-  sitenin hesabı (`.` ve `-` işaretleri `_` olan alan adı) başka bir
-  müşterinin veritabanı kullanıcısı ya da `celikpanel_admin` olabiliyordu.
-  Hesabı buradaki herhangi bir kümenin bir rolü ya da kayıtlı bir kullanıcı
-  olan yeni bir site reddedilir (müşteriler tek ad kuralının olağan
-  yanıtını okur); `celikpanel_admin` adı PostgreSQL kurulu olsun olmasın
-  ayrılmıştır; bir sistem hesabıyla aynı adı taşıyan yeni bir veritabanı
-  kullanıcısı reddedilir; var olan eşleşmeler Şu anki sorunlar'da
-  listelenir (`postgresql_role_account`, üç tür) ve yeniden adlandırılmaz.
-  2) CelikPanel artık bir PostgreSQL veritabanını başka bir kümeye
-  kopyalamıyor (kopya onu PostgreSQL yöneticisinin yetkileriyle okuyup
-  yüklüyordu): sayfa bunun yerine tek bir satır gösterir, API
-  `PG_COPY_CLOSED` yanıtını verir, daha önce yapılmış bir taşıma satır
-  sayımı yerine yazma istatistikleri ve tablo listesi denetlendikten sonra
-  geçirilir ya da kaldırılır. Şema değişikliği yok (81 kalır; yeni ayar
-  satırı yok). Laboratuvar denetimi: açık
-  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.158.tr.md)).
+- **Son sürüm:** v0.1.0-alpha.159 (satır 82), 5 Aralık 2026'da yayımlandı:
+  bir açıklık sürümü
+  (`release/v0.1.0-alpha.159` dalından açılan sürüm PR'ı #417, PR #412'yi,
+  PR #413'ü ve PR #416'yı taşır; dalda dört düzeltme de vardır). Bir
+  sitenin FTP, SFTP ve SSH bölümü ile bir veritabanının kartı tek bir
+  bağlantı bilgileri kutusuyla başlar (parolanın durumu, asla değeri; FTP
+  kurulu değilse dışarıda bırakılır); Programlar sekmesi, dosya yöneticisi
+  ve Ajanın sözleri bir programın dosyalarının SFTP ile `public_html`'in
+  yanındaki `app/bin` klasörüne yüklendiğini söyler; Ortam değişkenleri
+  penceresi yapıştırılan `AD=değer` satırlarını alır; iki dakikalık
+  başlangıç beklemesi içinde okunan bir program başlıyor olarak görünür;
+  dışarıdan bağlantılar bölümü neden okunamadığını söyler; PostgreSQL
+  kümeleri kartı kullanıcı veritabanı olmayan bir kümeyi okur (Panel boş
+  listeleri `[]` olarak yazar); 10 MB'tan büyük bir dosya devam yoluyla
+  `FILE_TOO_LARGE` alır; Programlar sekmesindeki sunucu yolları
+  yöneticinindir. Hiçbir koruma ya da yetki değişmez. Şema değişikliği yok
+  (81 kalır; yeni ayar satırı yok). Laboratuvar denetimi: 5 Aralık 2026'da
+  bitti (bir tur ve son düzeltmelerden sonra ikinci bir bakış; sürüm
+  notlarının "Laboratuvarda denenenler" bölümü)
+  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.159.tr.md)).
 - **Sahibin 23 Kasım 2026'da ürünle ilgili kararları:** herkese açık site ve
   sürüm notları ürünün ne olduğunu ve ne yaptığını söyler, iç soruları ya da
   süreci asla söylemez, ürünün sınırlarını sade sözlerle yazar; lisans
@@ -881,10 +853,14 @@ Hâlâ açık (bu sürümde yok): güncellemeden önce var olan PHP siteleri PHP
 hizmetinde, sınırlarının dışında tutar; yeni bir PHP sitesinin PHP'si sunucunun geri döngü
 hizmetlerine ve dış adreslere hâlâ ulaşır; başka bir sürümün kendi klasöründeki bir bağlantı
 kaldırılır; yarıda kalan bir sürüm değişikliği sayfanın sürümünü çalışandan farklı bırakabilir.
-Sürüm sırası 156 → 157; şema 81 kalır (geçiş yok). Laboratuvar denetimi: açık. Hiçbir P0 işi
-kapanmadı.
+Sürüm sırası 156 → 157; şema 81 kalır (geçiş yok). Laboratuvar denetimi: 4 Aralık 2026'da bitti
+(bir Debian 13 ve bir Ubuntu 24.04 deneme sunucusunda üç tur, sonuncusu son derlemeyle): her
+güncelleme paneli düğmeye basıldıktan 62 ile 83 saniye sonra geri getirdi, kimsenin girişi
+kapanmadı ve hiçbir sitenin kendi PHP hizmeti yeniden başlatılmadı; kusurlu bir derleme
+kendiliğinden alpha.156'ya döndü; laboratuvarın karşılaştıkları notların bilinen sınırlarındadır.
+Hiçbir P0 işi kapanmadı.
 
-**alpha.158 — Bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz; CelikPanel artık bir PostgreSQL veritabanını başka bir kümeye kopyalamıyor (Aday)**
+**alpha.158 — Bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz; CelikPanel artık bir PostgreSQL veritabanını başka bir kümeye kopyalamıyor (5 Aralık 2026'da yayımlandı)**
 Yayımlanmış alpha.157 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.158` dalından açılan
 sürüm PR'ı #409, PR #403'ü (`security/pg-peer-name-collision`) bir birleştirme commit'iyle (orada
 `main` ile birleştirildi; Şu anki sorunlar türü 77. sıraya geçer) ve PR #411'i
@@ -930,7 +906,51 @@ sayaçlarının saymadığı bir değişikliği görmez (`TRUNCATE`, iki yazma a
 duruş, büyük nesneler, yerinde yeniden yazılan bir tablo, yalnız yapı değişiklikleri, dizi
 değerleri); bir veritabanını sahiplerinin haklarıyla başka bir kümeye taşımak yapılmadı (güvenlik
 dizisi 6. madde açık kalır; sunucunun yöneticisi bir veritabanını sunucuda taşır). Sürüm sırası
-157 → 158; şema 81 kalır (geçiş yok). Laboratuvar denetimi: açık. Hiçbir P0 işi kapanmadı.
+157 → 158; şema 81 kalır (geçiş yok). Laboratuvar denetimi: 5 Aralık 2026'da bitti (PostgreSQL
+17'li bir Debian 13 ve PostgreSQL 16'lı bir Ubuntu 24.04 sunucusunda tek tur): güncellemeler paneli
+düğmeye basıldıktan 79 ve 84 saniye sonra geri getirdi ve kimsenin girişi kapanmadı; bu tür adlar
+yeni siteler için reddedildi, Şu anki sorunlar var olan eşleşmeleri yalnız yöneticiye listeledi ve
+kopya `PG_COPY_CLOSED` ile reddedildi; kusurlu bir derleme kendiliğinden alpha.157'ye döndü;
+laboratuvarın karşılaştıkları notların bilinen sınırlarındadır. Hiçbir P0 işi kapanmadı.
+
+**alpha.159 — Bağlantı bilgileri tek kutuda; Programlar bir programın dosyalarının nereye gittiğini söyler (5 Aralık 2026'da yayımlandı)**
+Yayımlanmış alpha.158 üzerinde bir açıklık sürümü; `release/v0.1.0-alpha.159` dalından açılan
+sürüm PR'ı #417, PR #412'yi (`ui/clear-connection-details`), PR #413'ü (`ui/programs-plain-words`)
+ve PR #416'yı (`ui/a159-corrections`, PR #413'ü içerir) birleştirme commit'leriyle taşır; dalda dört
+düzeltme de vardır. Yayımlandıktan sonra kapatılır. Satır 82'ye bakın.
+1. Bağlantı bilgileri (PR #412, yalnız web): bir sitenin FTP, SFTP ve SSH bölümünün en üstünde tek
+   bir kutu (`ConnectionDetails`, `connectionDetails` ekran parçası), erişim kapalıyken de ve onu
+   değiştiremeyen okuyan için de: durum, kullanıcı adı, parolanın durumu (asla değeri; erişim
+   kapalıyken kilitli tutulan parola belirlenmiş sayılır), SFTP'nin ve FTP'nin sunucusu ve portu,
+   başlangıç klasörü ve üstündeki kapalı `/`, her biri Kopyala ile. `server.ftp_installed` yanlışsa
+   hiçbir FTP yolu sunulmaz. Değişiklik listesi, Ajanın türünden ve eyleminden kurulan düz
+   cümlelerdir; yönetici hedefi de okur. Aynı kutu bir veritabanının kartını açar.
+2. Programlar ve dosya yöneticisi (PR #413, web ve belgeler): SFTP (ya da SSH) ile `app/bin`
+   (`app/src`) klasörüne, Kopyala ve bir bağlantıyla SFTP klasörü `/<alan adı numarası>/app/bin`,
+   asla `public_html` değil; 755 ya da 750 izni; çalışırken derleyen ortamlar (`--jitless` ya da
+   bir Node.js sitesi); veritabanını zamanlanmış görevle ya da İçe aktar ile kurmak; dosya
+   yöneticisi `public_html` adını ve 10 MB sınırını söyler; BPF eksiği satırı iki kuralını ve kimin
+   ne yapacağını anar.
+3. PR #416: Ortam değişkenleri penceresi (sıkışık satırlar, "Birkaç tane yapıştır"); henüz
+   dinlemeyen, etkin olduktan sonra `runtimeAppStartTimeout` (2 dakika) içinde okunan etkin bir
+   program `not_listening` değil `starting` olur (Ajanın `ActiveEnterTimestampMonotonic` değerinden
+   `active_for_ms`; okuma hiçbir şey başlatmaz); dışarıdan bağlantılar bölümü neden okunamadığını
+   söyler, son yanıtı salt okunur tutar ve kendiliğinden düzelir; Panel veritabanının numarasını ve
+   başarısız adımı günlüğe yazar.
+4. Düzeltmeler: Panel, kümeler görünümünün boş listelerini (ve port önizlemesinin oturumlarını)
+   `[]` olarak yazar, çünkü net/rpc'nin gob kodlaması boş liste taşımaz; web de eksik ya da null bir
+   listeyi boş okur; Ajanın giriş denetimi sözleri SFTP der; 10 MiB'tan büyük bir dosyayı web
+   göndermeden, Panel de Ajana sormadan 413 `FILE_TOO_LARGE` ile reddeder (16 MiB gövde sınırı
+   aşıldığında da); Programlar sekmesindeki sunucu yolları ve birim adları yöneticinindir (diğer
+   herkes için `runtime.independent.customer`); `app_folder_not_owned` durumunun sonraki adımı
+   hiçbir okuyanı göremediği bir satıra göndermez.
+
+Hâlâ açık (bu sürümde yok): çalışırken kod derleyen bir program, program türünün koruması içinde
+`--jitless` ister; dosya yöneticisi en çok 10 MB'lık tek dosya alır ve hiçbir arşivi açmaz;
+"başlıyor" en çok iki dakikalık başlangıç beklemesi kadar sürer; alpha.153 ile alpha.158 arasının
+kalan riskleri sürer. Sürüm sırası 158 → 159; şema 81 kalır (geçiş yok). Laboratuvar denetimi:
+5 Aralık 2026'da bitti (bir tur ve son düzeltmelerden sonra ikinci bir bakış; sürüm notlarının
+"Laboratuvarda denenenler" bölümü). Hiçbir P0 işi kapanmadı.
 
 **alpha.145'ten sonraki plan (sahip, 22 ve 23 Kasım 2026)**
 Sahip 22 Kasım'da sunucularına riskli hiçbir değişikliğin gönderilmemesini, 23 Kasım'da üründe
@@ -960,12 +980,12 @@ verilen bir sürüm numarası ya da tarih yoktur.
   - sunucudaki bir PostgreSQL kullanıcısıyla (başka bir müşterininki ya da CelikPanel'in kendi
     hesabı) aynı adı taşıyan ve PostgreSQL'in yerel `peer` kuralının parolasız içeri aldığı bir site
     hesabı — yeni siteler, yeni veritabanı kullanıcıları ve veritabanı taşıma işlemleri için
-    reddedilir, var olan eşleşmeler Şu anki sorunlar'da listelenir, aday alpha.158'de (PR #403,
-    sürüm PR'ı #409 ile taşınır); var olan eşleşmeler yeniden adlandırılmaz ve `/etc/passwd` dışındaki
+    reddedilir, var olan eşleşmeler Şu anki sorunlar'da listelenir, alpha.158'de yayımlandı (PR #403,
+    sürüm PR'ı #409 ile taşındı); var olan eşleşmeler yeniden adlandırılmaz ve `/etc/passwd` dışındaki
     hesaplar karşılaştırılmaz — açık;
   - veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yükleyen, bir PostgreSQL
-    veritabanının başka bir kümeye kopyası — kopya kapatılarak kapandı, aday alpha.158'de (PR #411,
-    sürüm PR'ı #409 ile taşınır): panel ve Ajan onu hiçbir şey okunmadan reddeder, daha önce yapılmış
+    veritabanının başka bir kümeye kopyası — kopya kapatılarak kapandı, alpha.158'de yayımlandı (PR #411,
+    sürüm PR'ı #409 ile taşındı): panel ve Ajan onu hiçbir şey okunmadan reddeder, daha önce yapılmış
     bir taşıma satır sayılmadan tamamlanır. Bu, aşağıdaki satırı kapatmaz: bir veritabanını
     sahiplerinin haklarıyla taşımak yapılmadı;
   - var olan sitelerin ancak yöneticinin basmasıyla sınırlarının içine girmesi (kimsenin basmadığı bir
@@ -999,8 +1019,8 @@ verilen bir sürüm numarası ya da tarih yoktur.
     yan kapılar adımı bir açılıştan sonra çalıştığında yalnız panelin anahtarını yanıtlar,
     alpha.156'da yayımlandı (PR #393, sürüm PR'ı #400 ile taşındı); web sunucusunun hesabına ait bir süreç araçların PHP'siyle hâlâ FastCGI
     üzerinden doğrudan konuşabilir (alpha.156 notlarındaki kalan riskler) — açık;
-  - sahiplerinin haklarıyla PostgreSQL sunucu taşıması — şerit açık, planlanmadı (aday
-    alpha.158'den beri panel başka bir kümeye kopya yapmaz; sunucunun yöneticisi bir veritabanını
+  - sahiplerinin haklarıyla PostgreSQL sunucu taşıması — şerit açık, planlanmadı
+    (alpha.158'den beri panel başka bir kümeye kopya yapmaz; sunucunun yöneticisi bir veritabanını
     sunucuda taşır);
   - diğer hesapların okuyabildiği posta arama dosyaları — planlanmadı;
   - yedek hedefi denemesi (birinin adına bir hedefe ulaşmak) — planlanmadı;
@@ -1193,7 +1213,7 @@ verilen bir sürüm numarası ya da tarih yoktur.
    (açık; `security/s1b-pg-leftovers` şeridi, bağımsız incelemeden sonra 21 Kasım 2026'da alpha.143
    adayından çıkarıldı; değişikliği onu ele alacak şerit için yama olarak saklanır). alpha.157'ye
    kadar taşıma müşterilerin veritabanı kodunu yöneticinin haklarıyla çalıştırıyordu; taşımayı yalnız
-   yönetici başlatabiliyordu (alpha.141'in bilinen sınırı). Aday alpha.158'de kopya kapatıldı
+   yönetici başlatabiliyordu (alpha.141'in bilinen sınırı). Yayımlanan alpha.158'de kopya kapatıldı
    (PR #411): panel başka bir kümeye kopya yapmaz, sunucunun yöneticisi bir veritabanını sunucuda
    taşır. Madde açık kalır; kabulü, panel bir veritabanını yeniden başka bir kümeye kopyalamadan önce
    geçerlidir. Kabul, incelemenin bulgularından, hepsi açık: (1) hiçbir tablo ya da alan kısıtı, satırlardan sonra geri yüklenen başka hiçbir şey de,
@@ -3370,7 +3390,8 @@ kabul işi açık kalır.
 | 78 | `v0.1.0-alpha.155` sürüm incelemesi. **Yayımlandı, 2 Aralık 2026 (sürüm commit'i `1eddcbeeb`; ön sürüm 16:29:34Z; portal yaklaşık 16:33Z, dış denetim 27/27).** Yayımlanmış alpha.154 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.155` dalından açılan sürüm PR'ı #396'da PR #392 (veritabanı araçlarının kapısı: kullanım sayılan ve sözleri) ve PR #395 (PHP'si kendine ait bir PHP hizmetinde çalışan bir sitenin okuyucuları) birleştirme commit'leriyle katıldı. 1924 numaralı portta bir aracın gönderdiği hiçbir istek panel oturumunun kullanımı sayılmaz: kullanım, kişinin başlattığı bir gezinme (`Sec-Fetch-User: ?1`) ya da kapının etkinlik bildirimidir (`POST /.celikpanel/activity`, bir araç isteğiyle aynı kabul, `Sec-Fetch-Site: same-origin`, araç oturumu başına dakikada 10); bunu, kapının bir aracın HTML belgelerine eklediği sabit bir betik (ilk 256 KiB içinde `</head>` önüne, baytları HTML ayrıştırıcısının okuduğu gibi bularak; aynı anda en çok 32 belge, istemci adresi başına 4) kişinin kendi olayından sonra dakikada en çok bir kez gönderir; kullanım yalnız her denetim geçtikten sonra kaydedilir. Açık bir phpMyAdmin penceresi panel oturumunu artık boşta kalma ayarından uzun süre açık tutmaz. Kapanan bir araç penceresi tek nedenini söyler (24 saat, en çok 2000 kayıt, yalnız bağlı istemci adresine; araç çerezi kendi panel sürecini adlandırır, böylece yeniden başlama söylenir); kapı istemci adresini ana makine adından hemen sonra denetler. Bir aracın kaldırılması, Ajan çağrısından hemen önceden itibaren (üç çağıranın hepsi) pencerelerini kapının sayfasıyla kapatır; araçların web sunucusunun sınırını aşan bir gövde, bir belge için kapının sayfasını alır, kapının kendi sınırı yoktur; araç durumu her rol için `opening` / `not_let_in` der. Panel ve Ajan, PHP'si `celikphp-<id>.service` içinde çalışan (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`) bir siteyi okur ve kabul eder: sunulur, gösterilir, o hizmet oradayken her yazım ve silme reddedilir (`SITE_PHP_OWN_SERVICE`), hizmet gidince silme ve bu sürümün ortak havuzu yapılır; güvenlik acil durumu böyle birimleri durdurur ve maskelemez; daha yeni bir sürümün taşıma kaydı bayt bayt korunur; bu sürümde hiçbir şey o biçimi yazmaz. Sürüm sırası 154 → 155; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu değişmez (357.78 KiB ham). Hâlâ açık: bir aracın sayfasındaki bir betik ya da iki çerezi de kişinin kendi ağ adresinden kullanan, panelin ana makine adındaki bir hizmet, bir araç açıkken o panel oturumunu açık tutabilir; kapının etiketlemediği bir sayfa daha az sayılır; getirme üst verisi göndermeyen bir tarayıcının girişi bir araçta çalışırken kapanır; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: 2 Aralık 2026'da bitti (tek tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.155.tr.md). | Yayımlandı |
 | 79 | `v0.1.0-alpha.156` sürüm incelemesi. **Yayımlandı, 3 Aralık 2026 (sürüm commit'i `f8cd228ce`; ön sürüm 00:26:43Z; portal yaklaşık 00:30Z, dış denetim 27/27).** Yayımlanmış alpha.155 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.156` dalından açılan sürüm PR'ı #400, PR #393'ü (`security/c2-dbtools-upstream-key`, güvenlik şeridi A2) bir birleştirme commit'iyle taşır. Veritabanı araçlarının yerel nginx sunucusu (`127.0.0.1:8306`, `/etc/nginx/conf.d/celikpanel-dbtools.conf`) yalnız panelin anahtarını taşıyan istekleri yanıtlar (`X-CelikPanel-Tools`; `/etc/celikpanel/dbtools-upstream.key` içinde 32 rastgele bayt, 0640 root:celikpanel; onu denetlemeyen bir biçim anahtarlı biçime her dönüştüğünde yeni bir anahtar): sunucu düzeyindeki bir `if` geri kalan her şeyi herhangi bir konumdan önce 403 ile geri çevirir; böylece bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev ya da başka herhangi bir yerel hesap araçların hiçbir PHP'sine ulaşmaz. Anahtarlı biçim 0600 root'tur, başlığın FastCGI parametresini boş bırakır, yanıtlarını işaretler (`X-CelikPanel-Tools-Keyed`) ve `client_max_body_size 8m` ile `fastcgi_read_timeout 300s` satırlarını yalnız `nginx -T` miras alınan bir değer göstermediğinde ekler. CelikPanel'in kendi eski biçimlerini ona yalnız yan kapılar işi (bir açılıştan üç dakika sonra, sunucu sakinken, bir güncellemenin içinde asla) ve yöneticinin Tekrar dene düğmesi getirir (`nginx -T`, yazma, geri okuma, `nginx -t`, bir kesintisiz yeniden yükleme, araçlar yanıt vermelidir; her ret önceki dosyayı geri koyar); güncel bir dosya yalnız nginx anahtarsız bir isteği reddettiğinde güncel sayılır. CelikPanel'in kendi biçimlerinden tam olarak biri olmayan bir araç dosyası sahibindir (`owner_config`): asla yazılmaz, asla anahtarlanmaz. Panelin kapısı anahtarı yalnız ret metninden sonra ve yanıtlar işareti taşıdıkça gönderir, yalnız root'a ait bir dinleyiciye bağlanır (her yeni bağlantıdan önce bağlanma adımında denetlenir, `internal/loopbackowner`) ve her `X-CelikPanel-*` başlığını iki yönde de kaldırır. Beş Şu anki sorunlar satırı (`dbtools_server_*`) kimin işlem yapacağını söyler, her biri Tekrar dene ile. Sürüm sırası 155 → 156; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu değişmez (357.78 KiB ham, 111.03 KiB gzip). Hâlâ açık: web sunucusunun hesabına ait bir süreç araçların PHP soketleriyle doğrudan FastCGI konuşabilir; nginx durmuşken başka bir hesap 8306 numaralı portu alabilir (panelden hiçbir şey almaz); adım bir açılıştan sonra çalışana kadar yerel sunucu her hesabı eskisi gibi yanıtlar; alpha.153–alpha.155'in panelin ana makine adıyla ilgili kalan riskleri sürer; o ana makine adı yalnız panel için kullanılmalıdır. Laboratuvar denetimi: 2 Aralık 2026'da bitti (iki tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.156.tr.md). | Yayımlandı |
 | 80 | `v0.1.0-alpha.157` sürüm incelemesi. **Yayımlandı, 4 Aralık 2026 (sürüm commit'i `0c491324d`; ön sürüm 12:02:09Z; portal yaklaşık 12:06Z, dış denetim 27/27).** Yayımlanmış alpha.156 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.157` dalından açılan sürüm PR'ı #404, PR #397'yi ve onun içinde PR #398'i bir birleştirme commit'iyle taşır (birleşik ağaç PR #397'nin başına eşittir). Güncellemeden sonra oluşturulan her PHP sitesi (PHP türüyle eklenen bir alan adı, bir içe aktarma, barındırma türünün PHP'ye çevrilmesi) PHP'sini `celikphp-<id>.service` içinde sitenin hesabıyla `celiksite_<id>.slice` ve sitenin korumalı alanı içinde çalıştırır (öbür sitelerin dosyaları, PHP soketleri ve sistem ileti yolu gizli, dinleme yok, 25 numaralı port yok); ayarları `/etc/celikpanel-php/<id>.conf` içindedir (root ve sitenin grubu, 0640); bir root adımı ana sürecin kendi soketini `/run/celikphp/<id>/php.sock` olarak yayımlar ve başka her şeyi reddeder; böyle bir sitenin her değişikliği yalnız kendi hizmetini yeniden yükler; Uygula onu etkinleştirir, başlatır ve denetler; sahibin değiştirdiği bir dosya korunur, sahibin ek dosyalarına asla dokunulmaz ve sınırlar onlarla doğrulanamazsa adlarıyla söylenir; güvenlik acil durumu bu hizmetleri ortak olanı maskelemeden önce devre dışı bırakır ve durdurur, yeniden açılışta durmuş tutar ve tuttuğu bir sürüme geçişi reddeder; sahibin bağlantıları kaydedilir ve geri konur, başka bir sürümün kendi `.wants` klasöründeki bağlantı hariç. Dört Şu anki sorunlar satırı (`site_php_stopped`, `site_php_socket_unsafe`, `site_php_owner_file`, `site_php_socket_earlier`) ve `site_down` nedeni `own_php_stopped` kimin işlem yapacağını söyler. Böyle bir site için katalog kurucuları ve WordPress araçları aynı sınırların içinde `celiktool-<id>` adımları olarak çalışır; her site için kurucunun e-posta adresi ve veritabanı kullanıcısı standart girişten gider ve döküm yükleyici `--local-infile=0` ile başlar. Güncellemeden önce var olan PHP siteleri taşınmaz. Posta kuralı (`inet celikpanel_egress`): bir sitenin programları, görevleri, uygulamaları ve yeni PHP hizmetleri başka sunucuların 465 ve 587 numaralı portlarına ulaşabilir; 25 numaralı port her adreste reddedilir; bu sunucunun kendi 465 ve 587 numaralı portları CelikPanel'in değiştirilmemiş kendi gönderme hizmeti olmadıkça kapalı kalır. Güncellemeden sonraki ilk açılış var olan korumalı alan yardımcı kopyalarını yeniler, posta tablosunu bir kez yazar (bir `daemon-reload`, bir `nft -f`) ve hiçbir şeyi yeniden başlatmaz. Sürüm sırası 156 → 157; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357.82 KiB ham, 111.04 KiB gzip. Hâlâ açık: güncellemeden önce var olan PHP siteleri PHP'lerini sınırlarının dışında tutar; yeni bir PHP sitesinin PHP'si sunucunun geri döngü hizmetlerine ve dış adreslere hâlâ ulaşır; yarıda kalan bir sürüm değişikliği sayfanın sürümünü çalışandan farklı bırakabilir; alpha.153–alpha.156'nın kalan riskleri sürer. Laboratuvar denetimi: 4 Aralık 2026'da bitti (üç tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md). | Yayımlandı |
-| 81 | `v0.1.0-alpha.158` sürüm incelemesi. **Aday.** Yayımlanmış alpha.157 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.158` dalından açılan sürüm PR'ı #409, PR #403'ü (`security/pg-peer-name-collision`) onu `main` ile birleştiren bir birleştirme commit'iyle (`postgresql_role_account` Şu anki sorunlar sırasında 77'ye geçer) ve PR #411'i (`security/pg-move-closed`) bir birleştirme commit'iyle taşır. PostgreSQL'in yerel `peer` kuralı bir sistem hesabının aynı adlı rol olarak parolasız girmesine izin verir; bir sitenin hesabı (`.` ve `-` işaretleri `_` olan, 32 karakterde kesilen alan adı) başka bir müşterinin veritabanı kullanıcısı ya da `celikpanel_admin` olabiliyordu. Hesabı bu sunucunun kayıtlı bir PostgreSQL kullanıcısı ya da buradaki herhangi bir kümenin bir rolü (`Agent.PostgreSQLRoleNamesV1`, salt okur) olan yeni bir site, hiçbir şey oluşturulmadan önce panel tarafından ve Ajan tarafından `accountRoleNamesMu` altında yeniden reddedilir; okunamayan roller onu "yeniden deneyin" ile reddettirir; müşteriler ve bayiler tek ad kuralının olağan yanıtını, yönetici nedeni ve tek eylemi okur. `celikpanel_admin` PostgreSQL kurulu olsun olmasın hiçbir siteye verilmez; böyle bir sistem hesabı varken CelikPanel'in PostgreSQL hesabı ne oluşturulur ne değiştirilir. Herhangi bir sistem hesabıyla aynı adı taşıyan yeni bir veritabanı kullanıcısı reddedilir. Veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yükleyen, bir PostgreSQL veritabanının başka bir kümeye kopyası kapatıldı: PostgreSQL kartı bunun yerine tek bir satır gösterir (`pgc.move.closed`), panel bir hizmet değişikliğinden ve Ajana sorulmadan önce 409 `PG_COPY_CLOSED` yanıtını verir (denetim kaydına yazılır), Ajan herhangi bir adımdan önce `COPY_CLOSED`; daha önce yapılmış bir taşıma işlemlerini korur, bir geçişten ve kaynağı kaldırılmadan önceki denetimler yalnız yazma sayaçlarını ve tabloların katalogdan okunan listesini okur (satır sayımı yok; sıfırlardan oluşan bir yazma işareti hiçbir şey kanıtlamaz). Şu anki sorunlar (panelin açılışında ve saatte bir, salt okur) var olan eşleşmeleri üç türde listeler; iki kritik tür uyarı açar. Var olan eşleşmeler yeniden adlandırılmaz. Sürüm sırası 157 → 158; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357.82 KiB ham, 111.05 KiB gzip. Hâlâ açık: bir veritabanını sahiplerinin haklarıyla başka bir kümeye taşımak yapılmadı (güvenlik dizisi 6. madde; sunucunun yöneticisi bir veritabanını sunucuda taşır); bir geçişten ya da bir kaynağın kaldırılmasından önceki karşılaştırma, yazma sayaçlarının saymadığı bir değişikliği görmez; yalnız `/etc/passwd` hesapları karşılaştırılır; temiz kapanmadan duran bir kümenin yalnız önyazma günlüğündeki bir rol gözden kaçar; `pg_ident.conf` okunmaz; alpha.153–alpha.157'nin kalan riskleri sürer. Laboratuvar denetimi: açık. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.158.tr.md). | Aday |
+| 81 | `v0.1.0-alpha.158` sürüm incelemesi. **Yayımlandı, 5 Aralık 2026 (sürüm commit'i `6136ab5ec`; ön sürüm 12:57:22Z; portal yaklaşık 13:02Z, dış denetim 27/27).** Yayımlanmış alpha.157 üzerinde bir güvenlik sürümü; `release/v0.1.0-alpha.158` dalından açılan sürüm PR'ı #409, PR #403'ü (`security/pg-peer-name-collision`) onu `main` ile birleştiren bir birleştirme commit'iyle (`postgresql_role_account` Şu anki sorunlar sırasında 77'ye geçer) ve PR #411'i (`security/pg-move-closed`) bir birleştirme commit'iyle taşır. PostgreSQL'in yerel `peer` kuralı bir sistem hesabının aynı adlı rol olarak parolasız girmesine izin verir; bir sitenin hesabı (`.` ve `-` işaretleri `_` olan, 32 karakterde kesilen alan adı) başka bir müşterinin veritabanı kullanıcısı ya da `celikpanel_admin` olabiliyordu. Hesabı bu sunucunun kayıtlı bir PostgreSQL kullanıcısı ya da buradaki herhangi bir kümenin bir rolü (`Agent.PostgreSQLRoleNamesV1`, salt okur) olan yeni bir site, hiçbir şey oluşturulmadan önce panel tarafından ve Ajan tarafından `accountRoleNamesMu` altında yeniden reddedilir; okunamayan roller onu "yeniden deneyin" ile reddettirir; müşteriler ve bayiler tek ad kuralının olağan yanıtını, yönetici nedeni ve tek eylemi okur. `celikpanel_admin` PostgreSQL kurulu olsun olmasın hiçbir siteye verilmez; böyle bir sistem hesabı varken CelikPanel'in PostgreSQL hesabı ne oluşturulur ne değiştirilir. Herhangi bir sistem hesabıyla aynı adı taşıyan yeni bir veritabanı kullanıcısı reddedilir. Veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yükleyen, bir PostgreSQL veritabanının başka bir kümeye kopyası kapatıldı: PostgreSQL kartı bunun yerine tek bir satır gösterir (`pgc.move.closed`), panel bir hizmet değişikliğinden ve Ajana sorulmadan önce 409 `PG_COPY_CLOSED` yanıtını verir (denetim kaydına yazılır), Ajan herhangi bir adımdan önce `COPY_CLOSED`; daha önce yapılmış bir taşıma işlemlerini korur, bir geçişten ve kaynağı kaldırılmadan önceki denetimler yalnız yazma sayaçlarını ve tabloların katalogdan okunan listesini okur (satır sayımı yok; sıfırlardan oluşan bir yazma işareti hiçbir şey kanıtlamaz). Şu anki sorunlar (panelin açılışında ve saatte bir, salt okur) var olan eşleşmeleri üç türde listeler; iki kritik tür uyarı açar. Var olan eşleşmeler yeniden adlandırılmaz. Sürüm sırası 157 → 158; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357.82 KiB ham, 111.05 KiB gzip. Hâlâ açık: bir veritabanını sahiplerinin haklarıyla başka bir kümeye taşımak yapılmadı (güvenlik dizisi 6. madde; sunucunun yöneticisi bir veritabanını sunucuda taşır); bir geçişten ya da bir kaynağın kaldırılmasından önceki karşılaştırma, yazma sayaçlarının saymadığı bir değişikliği görmez; yalnız `/etc/passwd` hesapları karşılaştırılır; temiz kapanmadan duran bir kümenin yalnız önyazma günlüğündeki bir rol gözden kaçar; `pg_ident.conf` okunmaz; alpha.153–alpha.157'nin kalan riskleri sürer. Laboratuvar denetimi: 5 Aralık 2026'da bitti (bir tur; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaştıkları notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.158.tr.md). | Yayımlandı |
+| 82 | `v0.1.0-alpha.159` sürüm incelemesi. **Yayımlandı, 5 Aralık 2026 (sürüm commit'i `dfa9bd5da`; ön sürüm 22:27:51Z; portal yaklaşık 22:32Z, dış denetim 27/27).** Yayımlanmış alpha.158 üzerinde bir açıklık sürümü; `release/v0.1.0-alpha.159` dalından açılan sürüm PR'ı #417, PR #412'yi (`ui/clear-connection-details`), PR #413'ü (`ui/programs-plain-words`) ve PR #416'yı (`ui/a159-corrections`) birleştirme commit'leriyle taşır; dalda dört düzeltme de vardır. Bir sitenin FTP, SFTP ve SSH bölümü tek bir Bağlantı bilgileri kutusuyla (`ConnectionDetails`) başlar, erişim kapalıyken de ve onu değiştiremeyen okuyan için de: durum, kullanıcı adı, parolanın durumu (asla değeri), SFTP'nin ve FTP'nin sunucusu ve portu, başlangıç klasörü ve üstündeki kapalı `/`, her biri Kopyala ile; FTP kurulu değilse hiçbir FTP yolu sunulmaz; değişiklik listesi Ajanın türünden ve eyleminden düz cümlelerdir (hedef yalnız yöneticiye); aynı kutu bir veritabanının kartını açar. Programlar sekmesi, dosya yöneticisi, `docs/RUNTIME-APPS` ve Ajanın giriş denetimi sözleri `public_html`'in yanındaki `app/bin` (`app/src`) klasörüne SFTP (ya da SSH) ile yüklemeyi söyler, SFTP klasörünü `/<alan adı numarası>/app/bin` Kopyala ile gösterir, 755 ya da 750 iznini, çalışırken derleyen ortamları (`--jitless` ya da bir Node.js sitesi) ve veritabanını kurmayı anar; sunucu yolları ve birim adları yöneticinindir. Dosya yöneticisi `public_html` adını ve 10 MB sınırını söyler; daha büyük bir dosyayı web göndermeden, Panel de Ajana sormadan 413 `FILE_TOO_LARGE` ile reddeder. Ortam değişkenleri penceresinin satırları sıkışıktır ve "Birkaç tane yapıştır" vardır; henüz dinlemeyen etkin bir program `runtimeAppStartTimeout` (2 dakika) içinde `starting` olur (Ajanın `active_for_ms` değeri; okuma hiçbir şey başlatmaz); dışarıdan bağlantılar bölümü neden okunamadığını söyler ve kendiliğinden düzelir; PostgreSQL kümeleri görünümü boş listeleri `[]` olarak yazar (gob boş liste taşımaz) ve web eksik ya da null listeleri boş okur. Hiçbir koruma ya da yetki değişmez. Sürüm sırası 158 → 159; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357,83 KiB ham, 111,06 KiB gzip. Hâlâ açık: çalışırken kod derleyen bir program, program türünün koruması içinde `--jitless` ister; dosya yöneticisi en çok 10 MB'lık tek dosya alır ve hiçbir arşivi açmaz; alpha.153 ile alpha.158 arasının kalan riskleri sürer. Laboratuvar denetimi: 5 Aralık 2026'da bitti (bir tur ve son düzeltmelerden sonra ikinci bir bakış; sürüm notlarının "Laboratuvarda denenenler" bölümü). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.159.tr.md). | Yayımlandı |
 
 **Açık iş (alpha.95, 17 Ekim 2026): her bileşen için kurulu paket sürümünü okumak.** Bileşen taraması bir sürümü yalnız PHP-FPM ve Node.js için doldurur (çalışma ortamı örneklerinden). Agent'ın birim başına ikili yoklaması bir paket sürümü değildir, birkaç birim için güvenilmezdir ve birimi olmayan araçları kapsamaz; bu yüzden Bileşenler satırları sürümü yalnız bilindiği yerde söyler. Gerçek yanıt yeni bir Agent RPC'si ya da genişletilmiş `dpkg`/`pacman` sorguları ister; henüz hiçbir sürümün parçası değildir ([D-034 değişikliği](docs/DECISIONS.tr.md)). **Güncelleme 2026-10-21: v0.1.0-alpha.97 adayı için kaynakta uygulandı** ([D-036](docs/DECISIONS.tr.md)): bileşen taraması başına paket veritabanının salt-okur bir Agent sorgusu, Bileşenler satırlarında ve her bileşen sayfasında gösterilir; bilinmeyen, bilinmeyen olarak kalır. **Hâlâ açık:** hiçbir kurulu sunucuda ölçülmedi; açık iş ancak sahip Boston ve Frankfurt'ta gerçek sürümleri gördüğünde kapanır. **Güncelleme 2026-10-22: Boston ölçüldü.** Sahibin ekran görüntüsü, Boston'un alpha.97'de olduğunu ve Bileşenler'de gerçek sürümlerin göründüğünü gösterir (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): D-036'nın kurulu bir sunucudaki ilk ölçümü. **Bundan sonra hâlâ açık:** Frankfurt'un alpha.97 durumu bildirilmedi, bu yüzden açık iş kapanmaz; tek bir sunucunun tek bir ekran görüntüsü de her bileşenin, meşgul bir paket yöneticisinin ya da korunan bir okumanın denetimi değildir. **Güncelleme 22 Ekim 2026 (alpha.98):** sahip Frankfurt'un alpha.98'de olduğunu bildirdi, ama Bileşenler'deki sürümlerini bildirmedi; bu yüzden açık iş açık kalır. **Güncelleme 22 Ekim 2026 (alpha.100; alpha.101 adayıyla kaydedildi):** sahibin Frankfurt ekranı Bileşenler'de paket sürümlerini gösterdi; phpMyAdmin'in kısa biçimi "5.2.2-really…" okunuyordu, çünkü Debian'daki bir "really" sürümü gerçekte dağıtılan sürüme kısaltılmıyordu. Bu, v0.1.0-alpha.101 adayı için kaynakta düzeltildi ([D-036 notu](docs/DECISIONS.tr.md)). Açık iş açık kalır: düzeltilmiş kısa biçim henüz hiçbir kurulu sunucuda görülmedi.
 

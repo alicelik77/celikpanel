@@ -1,25 +1,31 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Download, KeyRound, Plug, ShieldCheck, Trash2 } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { useNavigate } from '../router';
 import type { TranslationKey } from '../i18n/en';
-import { Button, RemoteGate, ResultUnknown, inputClass } from './ui';
+import { Button, RemoteGate, ResultUnknown, StatusDot, inputClass } from './ui';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import { decodeList, useRemote } from '../lib/remote';
 import { useLostAnswer } from '../lib/lostAnswer';
 import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
 import { confirmAction, type OperationEnd, type OperationStep } from '../lib/confirmAction';
+import { ConnectionDetails, type ConnectionRow } from './ConnectionDetails';
+import { fileChangeSentence, withNewPassword, type FileAccessChange } from '../lib/fileAccessChanges';
 
 // The site's file access (alpha.117): FTP over TLS, SFTP and, when the plan
 // gives the command line, a jailed SSH. The account is the site's own system
 // account, so uploaded files keep the owner the site runs as. The server's
 // own OpenSSH and vsftpd do the work, so access keeps working without
-// CelikPanel. Problems come first, then the switch, then the recipe.
+// CelikPanel. Since 5 Dec 2026 (owner: "bağlantı bilgileri karmakarışık")
+// the connection details come first, in one block, also while access is
+// closed; then the problems, then the form that only changes things, then
+// the program's steps.
 //
 // Sitenin dosya erişimi: TLS'li FTP, SFTP ve plan izin verirse hapsedilmiş
-// SSH. Önce sorunlar, sonra ayar, en sonda bağlantı tarifi.
+// SSH. Önce tek kutuda bağlantı bilgileri, sonra sorunlar, sonra ayar, en
+// sonda programın adımları.
 
 interface AccessKey {
     type: string;
@@ -130,17 +136,10 @@ function decodeAccess(raw: unknown): AccessView {
     };
 }
 
-interface Change {
-    kind: string;
-    target: string;
-    action: string;
-    detail: string;
-}
-
 interface Preview {
     refusal: string;
     detail: string;
-    changes: Change[];
+    changes: FileAccessChange[];
     warnings: string[];
 }
 
@@ -185,6 +184,21 @@ function Notice({ tone, children }: { tone: 'warning' | 'danger' | 'info'; child
     return <p className={`rounded-lg border px-3 py-2 text-sm text-fg ${colors}`}>{children}</p>;
 }
 
+// Whether FTP is a way to connect here: one answer, from the server's own
+// read (the same field the FTP-missing notice is decided from), for the
+// details block, the steps and the passive-ports note. Unknown while the
+// server's state is not read.
+// FTP burada bağlanma yolu mu: tek kaynak, sunucunun okunan durumu.
+function ftpState(view: AccessView): 'usable' | 'missing' | 'unknown' {
+    if (!view.server) return 'unknown';
+    return view.server.ftpInstalled ? 'usable' : 'missing';
+}
+
+// A locked password is the account's own password while access is closed;
+// opening access again unlocks it, so it counts as set.
+// Kilitli parola, erişim kapalıyken hesabın parolasıdır; erişim açılınca çözülür.
+const hasPassword = (account: NonNullable<AccessView['account']>) => account.password === 'set' || account.password === 'locked';
+
 export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: number; domainName: string; isAdmin?: boolean }) {
     const { t } = useI18n();
     const navigate = useNavigate();
@@ -203,6 +217,9 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
     // What the last saved change reported and the page does not already
     // show: kept beside the form, not as pop-ups over the page.
     const [lastWarnings, setLastWarnings] = useState<Array<{ key: TranslationKey; vars?: Record<string, string> }>>([]);
+    // The details block at the top: after access is opened from the form
+    // below, the page brings it back into view when it was scrolled past.
+    const detailsRef = useRef<HTMLDivElement | null>(null);
 
     const reset = () => {
         setEnabled(null);
@@ -226,6 +243,10 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                 const view = shown.value;
                 const settled = access.remote.state === 'known' && !access.reading && !answer.holding && !shown.stale;
                 const current = view.account;
+                // The details are shown whenever the site has files and its
+                // connection was read: while access is closed, and to a
+                // reader who cannot change it.
+                const showDetails = view.available && view.connection.username !== '';
                 const wantEnabled = enabled ?? current?.enabled ?? false;
                 const wantSSH = wantEnabled && (ssh ?? current?.ssh ?? false);
                 const body = {
@@ -297,6 +318,10 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                         showToast('success', t(wantEnabled ? 'fileAccess.saved' : 'fileAccess.closed'));
                         reset();
                         await access.retry();
+                        const details = detailsRef.current;
+                        if (wantEnabled && details && typeof details.getBoundingClientRect === 'function' && details.getBoundingClientRect().top < 0) {
+                            details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
                     } finally {
                         setBusy(false);
                     }
@@ -367,8 +392,9 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                             </div>
                             <p className="mt-1 text-sm text-fg-muted">{t('fileAccess.desc')}</p>
                         </div>
+                        {showDetails && <div ref={detailsRef}><AccessDetails view={view} /></div>}
                         <ResultUnknown answer={answer} />
-                        <AccessBlockers view={view} isAdmin={isAdmin} />
+                        <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} />
                         {lastWarnings.length > 0 && (
                             <div className="space-y-2">
                                 {lastWarnings.map((w) => <Notice key={w.key} tone="warning">{t(w.key, w.vars)}</Notice>)}
@@ -413,6 +439,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                                 server={view.server}
                                                 isAdmin={isAdmin}
                                                 kept={current.ssh}
+                                                ftp={ftpState(view) !== 'missing'}
                                                 busy={busy}
                                                 disabled={busy || !settled}
                                                 problem={toolsProblem}
@@ -420,7 +447,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                             />
                                         )}
                                         <label className="block space-y-1 text-sm font-medium text-fg">
-                                            <span>{t(current.password === 'set' ? 'fileAccess.passwordReset' : 'fileAccess.passwordSet')}</span>
+                                            <span>{t(hasPassword(current) ? 'conndet.newPasswordFor' : 'conndet.passwordFor', { username: view.connection.username })}</span>
                                             <PasswordInput
                                                 field="file_access"
                                                 value={password}
@@ -428,9 +455,13 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                                 disabled={!canChange}
                                                 onChange={(value) => { setPassword(value); setPreview(null); }}
                                             />
-                                            <span className="block text-xs font-normal text-fg-muted">
-                                                {t(current.password === 'set' ? 'fileAccess.passwordIsSet' : 'fileAccess.passwordNone')}
-                                            </span>
+                                            {/* One sentence about the password at a time: while
+                                                the field holds one, the field's own words speak. */}
+                                            {password === '' && (
+                                                <span className="block text-xs font-normal text-fg-muted" data-password-state="">
+                                                    {t(hasPassword(current) ? 'fileAccess.passwordIsSet' : 'fileAccess.passwordNone')}
+                                                </span>
+                                            )}
                                         </label>
                                         <div className="space-y-2">
                                             <div className="flex items-center gap-2 text-sm font-medium text-fg">
@@ -476,22 +507,35 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                     </>
                                 )}
                                 {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-                                {preview && (
+                                {preview && (() => {
+                                    // The preview was read without the password: the
+                                    // new one the request carries is named here.
+                                    const changes = withNewPassword(preview.changes, view.connection.username, body.password !== '');
+                                    return (
                                     <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
                                         <p className="font-medium text-fg">{t('fileAccess.previewTitle')}</p>
                                         {preview.refusal ? (
                                             <p className="mt-1 text-danger">{preview.detail}</p>
-                                        ) : preview.changes.length === 0 ? (
+                                        ) : changes.length === 0 ? (
                                             <p className="mt-1 text-fg-muted">{t('fileAccess.previewNothing')}</p>
                                         ) : (
-                                            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-fg-muted">
-                                                {preview.changes.map((change, index) => (
-                                                    <li key={index}><span className="font-mono text-xs">{change.target}</span>: {change.action}{change.detail ? ` (${change.detail})` : ''}</li>
-                                                ))}
+                                            // Plain sentences; the administrator also reads
+                                            // the target (a path, a unit) after each one.
+                                            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-fg-muted" data-change-list="">
+                                                {changes.map((change, index) => {
+                                                    const sentence = fileChangeSentence(change, view.connection.username, wantEnabled);
+                                                    return (
+                                                        <li key={index} data-change={`${change.kind}/${change.action}`}>
+                                                            {t(sentence.key, sentence.vars)}
+                                                            {isAdmin && change.target && <>{' '}<span className="break-all font-mono text-xs text-fg-subtle">{change.target}</span></>}
+                                                        </li>
+                                                    );
+                                                })}
                                             </ul>
                                         )}
                                     </div>
-                                )}
+                                    );
+                                })()}
                                 <div className="flex flex-wrap gap-2">
                                     {!preview ? (
                                         <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak} onClick={() => void send('POST')}>
@@ -516,7 +560,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
 }
 
 // What stops access, or limits it, comes first: who acts and what they do.
-function AccessBlockers({ view, isAdmin }: { view: AccessView; isAdmin: boolean }) {
+function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isAdmin: boolean; detailsShown: boolean }) {
     const { t } = useI18n();
     const navigate = useNavigate();
     // install (alpha.122): the administrator's link to that component's own
@@ -547,8 +591,13 @@ function AccessBlockers({ view, isAdmin }: { view: AccessView; isAdmin: boolean 
         if (server.sshDropIn === 'owner') notes.push({ tone: 'danger', key: 'fileAccess.block.sshOwner' });
         if (account?.keysFile === 'owner') notes.push({ tone: 'warning', key: 'fileAccess.block.keysOwner' });
         if (server.passwordAuthentication === 'no') notes.push({ tone: 'warning', key: 'fileAccess.block.passwordAuthOff' });
-        if (!server.ftpInstalled) notes.push(isAdmin ? { tone: 'info', key: 'fileAccess.block.ftpMissingAdmin', install: 'vsftpd' } : { tone: 'info', key: 'fileAccess.block.ftpMissing' });
-        else if (server.ftpConfig === 'owner') notes.push({ tone: 'info', key: 'fileAccess.block.ftpOwner' });
+        // A customer reads "FTP: not installed; use SFTP" in the details
+        // block, so the notice is not said a second time; the administrator
+        // keeps it with its install link.
+        if (!server.ftpInstalled) {
+            if (isAdmin) notes.push({ tone: 'info', key: 'fileAccess.block.ftpMissingAdmin', install: 'vsftpd' });
+            else if (!detailsShown) notes.push({ tone: 'info', key: 'fileAccess.block.ftpMissing' });
+        } else if (server.ftpConfig === 'owner') notes.push({ tone: 'info', key: 'fileAccess.block.ftpOwner' });
         if (server.ftpCertificate === 'self_signed') notes.push({ tone: 'info', key: 'fileAccess.block.selfSigned', vars: { sha: server.ftpCertificateSHA256 } });
         if (isAdmin && !server.fail2banInstalled) notes.push({ tone: 'info', key: 'fileAccess.block.fail2ban', install: 'fail2ban' });
         if (isAdmin && server.siteUsersWithShell > 0) notes.push({ tone: 'warning', key: 'fileAccess.block.shells', vars: { count: server.siteUsersWithShell } });
@@ -577,13 +626,18 @@ function AccessBlockers({ view, isAdmin }: { view: AccessView; isAdmin: boolean 
 
 // alpha.118: in place of the command-line option while the server lacks its
 // tools. Says what is missing and who acts; the administrator installs the
-// official packages with one press, everyone else is told to ask. An account
-// that already has the command line keeps it.
-// Komut satırı seçeneğinin yerinde: eksik araçlar, kimin kuracağı, tek tık.
-function SSHToolsNotice({ server, isAdmin, kept, busy, disabled, problem, onInstall }: {
+// official packages with one press. Everyone else reads one quiet line
+// (5 Dec 2026): the command line is not offered yet, file access works, the
+// provider can add it; no warning box about what only the administrator can
+// do. An account that already has the command line keeps it.
+// Komut satırı seçeneğinin yerinde: yöneticiye eksik araçlar ve tek tık;
+// diğerlerine tek sakin satır.
+function SSHToolsNotice({ server, isAdmin, kept, ftp, busy, disabled, problem, onInstall }: {
     server: NonNullable<AccessView['server']>;
     isAdmin: boolean;
     kept: boolean;
+    /** FTP is a way to connect here (not known missing). */
+    ftp: boolean;
     busy: boolean;
     disabled: boolean;
     problem: string;
@@ -591,55 +645,133 @@ function SSHToolsNotice({ server, isAdmin, kept, busy, disabled, problem, onInst
 }) {
     const { t } = useI18n();
     const names = server.jailMissing.join(', ');
+    if (!isAdmin) {
+        return (
+            <p className="text-sm text-fg-muted" data-ssh-later="">
+                {t(ftp ? 'conndet.sshLater' : 'conndet.sshLaterSFTP')}
+                {kept && <>{' '}{t('conndet.sshKept')}</>}
+            </p>
+        );
+    }
     return (
         <div role="status" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-fg">
             <p>{t('fileAccess.sshTools.missing', { names })}</p>
             {kept && <p>{t('fileAccess.sshTools.kept')}</p>}
-            {server.jailUnknown.length > 0 && <p>{t(isAdmin ? 'adminNext.access.toolsUnknown' : 'fileAccess.sshTools.unknown', { names: server.jailUnknown.join(', ') })}</p>}
-            {isAdmin && server.jailPackages.length > 0 ? (
+            {server.jailUnknown.length > 0 && <p>{t('adminNext.access.toolsUnknown', { names: server.jailUnknown.join(', ') })}</p>}
+            {server.jailPackages.length > 0 && (
                 <>
                     <p>{t('fileAccess.sshTools.admin', { packages: server.jailPackages.join(', ') })}</p>
                     <Button variant="primary" icon={Download} loading={busy} disabled={disabled} onClick={onInstall}>
                         {t('fileAccess.sshTools.install')}
                     </Button>
                 </>
-            ) : !isAdmin && <p>{t('fileAccess.sshTools.customer')}</p>}
+            )}
             {problem && <p role="alert" className="text-danger">{problem}</p>}
         </div>
     );
 }
 
-// The connection recipe: what goes into FileZilla's Site Manager.
+// The one block of connection details (5 Dec 2026, owner's firm order): the
+// user name, the password's state (never a value), SFTP's and FTP's server
+// and port, and the start folder, each ready to copy, with the state of the
+// access as its first line. Where FTP is not installed, its row says so in
+// place of a server and port. The row values are typed into a program, so
+// they are monospace.
+// Tek bağlantı bilgileri kutusu: kullanıcı adı, parolanın durumu (asla değeri
+// değil), SFTP ve FTP sunucusu ve portu, başlangıç klasörü.
+function AccessDetails({ view }: { view: AccessView }) {
+    const { t } = useI18n();
+    const c = view.connection;
+    const account = view.account;
+    const ftp = ftpState(view);
+    const server = t('conndet.server');
+    const port = t('conndet.port');
+    const rows: ConnectionRow[] = [
+        { id: 'username', label: t('fileAccess.recipe.username'), values: [{ text: c.username, copyName: t('fileAccess.recipe.username') }] },
+    ];
+    if (account) {
+        rows.push({
+            id: 'password',
+            label: t('conndet.password'),
+            words: <>{t(hasPassword(account) ? 'conndet.passwordSet' : 'conndet.passwordNone')}{view.server?.passwordAuthentication === 'no' && <>{' '}{t('conndet.keysOnly')}</>}</>,
+        });
+    }
+    rows.push({
+        id: 'sftp',
+        label: 'SFTP',
+        values: [
+            { caption: server, text: c.sftpHost, copyName: `SFTP ${server}` },
+            { caption: port, text: String(c.sftpPort), copyName: `SFTP ${port}` },
+        ],
+    });
+    if (ftp === 'usable') {
+        rows.push({
+            id: 'ftp',
+            label: t('conndet.ftp'),
+            values: [
+                { caption: server, text: c.ftpHost, copyName: `FTP ${server}` },
+                { caption: port, text: String(c.ftpPort), copyName: `FTP ${port}` },
+            ],
+        });
+    } else if (ftp === 'missing') {
+        rows.push({ id: 'ftp', label: t('conndet.ftp'), words: t('conndet.ftpMissing') });
+    }
+    rows.push({
+        id: 'folder',
+        label: t('conndet.folder'),
+        values: [{ text: c.startDir, copyName: t('conndet.folder') }],
+        hint: <>{t('conndet.folderHint')} {t('conndet.folderRoot', { folder: c.startDir })}</>,
+    });
+    return (
+        <ConnectionDetails
+            title={t('conndet.title')}
+            data-access-details=""
+            lead={account && (
+                <p className="flex items-center gap-1.5 text-fg" data-access-state={account.enabled ? 'open' : 'closed'}>
+                    <StatusDot tone={account.enabled ? 'success' : 'idle'} />
+                    <span>{t(account.enabled ? 'conndet.open' : 'conndet.closed')}</span>
+                </p>
+            )}
+            rows={rows}
+            footer={c.serverIP ? t('conndet.ipHint', { ip: c.serverIP }) : undefined}
+        />
+    );
+}
+
+// The program's steps (FileZilla's Site Manager). The values themselves are
+// in the details block at the top. Where FTP is not a way to connect here,
+// the steps are SFTP's only and nothing about FTP is said.
+// Programın adımları; değerler en üstteki kutuda. FTP yoksa yalnız SFTP.
 function AccessRecipe({ view }: { view: AccessView }) {
     const { t } = useI18n();
     const c = view.connection;
-    const rows: Array<[TranslationKey, string]> = [
-        ['fileAccess.recipe.ftpHost', `${c.ftpHost}:${c.ftpPort}`],
-        ['fileAccess.recipe.sftpHost', `${c.sftpHost}:${c.sftpPort}`],
-        ['fileAccess.recipe.username', c.username],
-        ['fileAccess.recipe.folder', c.startDir],
-    ];
+    const ftp = ftpState(view) === 'usable';
+    const folderStep = <>{t('fileAccess.recipe.step4', { folder: c.startDir })} {t('conndet.folderRoot', { folder: c.startDir })}</>;
     return (
-        <div className="rounded-xl border border-border bg-surface p-4 text-sm">
+        <div className="rounded-xl border border-border bg-surface p-4 text-sm" data-access-recipe={ftp ? 'ftp' : 'sftp'}>
             <h4 className="font-semibold text-fg">{t('fileAccess.recipe.title')}</h4>
-            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr]">
-                {rows.map(([key, value]) => (
-                    <div key={key} className="contents">
-                        <dt className="text-fg-muted">{t(key)}</dt>
-                        <dd className="font-mono text-fg break-all">{value}</dd>
-                    </div>
-                ))}
-            </dl>
-            <ol className="mt-3 list-decimal space-y-1 pl-5 text-fg-muted">
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-fg-muted">
                 <li>{t('fileAccess.recipe.step1')}</li>
-                <li>{t('fileAccess.recipe.step2', { host: c.ftpHost })}</li>
-                <li>{t('fileAccess.recipe.step3', { username: c.username })}</li>
-                <li>{t('fileAccess.recipe.step4', { folder: c.startDir })}</li>
-                <li>{t('fileAccess.recipe.step5', { host: c.sftpHost, port: c.sftpPort })}</li>
+                {ftp ? (
+                    <>
+                        <li>{t('fileAccess.recipe.step2', { host: c.ftpHost })}</li>
+                        <li>{t('fileAccess.recipe.step3', { username: c.username })}</li>
+                        <li>{folderStep}</li>
+                        <li>{t('fileAccess.recipe.step5', { host: c.sftpHost, port: c.sftpPort })}</li>
+                    </>
+                ) : (
+                    <>
+                        <li>{t('conndet.stepSFTP', { host: c.sftpHost, port: c.sftpPort })}</li>
+                        <li>{t('conndet.stepSFTPLogon', { username: c.username })}</li>
+                        <li>{folderStep}</li>
+                    </>
+                )}
             </ol>
-            <p className="mt-2 text-xs text-fg-subtle">
-                {t('fileAccess.recipe.note', { min: c.passiveMin, max: c.passiveMax, ip: c.serverIP || '—' })}
-            </p>
+            {ftp && (
+                <p className="mt-2 text-xs text-fg-subtle">
+                    {t('fileAccess.recipe.note', { min: c.passiveMin, max: c.passiveMax })}
+                </p>
+            )}
         </div>
     );
 }

@@ -28,7 +28,7 @@ import { SectionParts, type DomainSectionProps } from '../SectionParts';
 const DomainRuntimeApps = lazy(() => import('../../DomainRuntimeApps').then((module) => ({ default: module.DomainRuntimeApps })));
 const DomainServiceApps = lazy(() => import('../../DomainServiceApps').then((module) => ({ default: module.DomainServiceApps })));
 
-export function ProgramsSection({ domain, parts, part, go, open }: DomainSectionProps) {
+export function ProgramsSection({ domain, parts, part, role, go, open }: DomainSectionProps) {
     const type = domain.project_type || 'php';
     const holds: Holds = { program: domain.holds_program === true, app: domain.holds_app === true };
     return (
@@ -43,6 +43,7 @@ export function ProgramsSection({ domain, parts, part, go, open }: DomainSection
                             deployRefused={holds.app || type === 'service_app'}
                             notServing={type !== 'runtime_app'}
                             goTo={(place) => void go(place)}
+                            isAdmin={role === 'admin'}
                         />
                     );
                 case 'ai':

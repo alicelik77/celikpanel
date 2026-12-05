@@ -131,6 +131,12 @@ export interface RuntimeApp {
     /** D-024 state codes, most blocking first. */
     states: string[];
     created_at: string;
+    /**
+     * 5 Dec 2026: the program became active less than its start wait ago and
+     * does not listen yet. Not a problem: the tab says it is starting and
+     * reads again by itself.
+     */
+    starting?: boolean;
 }
 
 export type RuntimeClass = 'verified_failure' | 'prerequisite' | 'unknown';
@@ -378,3 +384,88 @@ const CALLABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,
 export const callableValid = (callable: string): boolean => CALLABLE.test(callable.trim());
 /** The workers a memory limit allows: one per 128 MB, 1 to 8 (siteruntime.MaxWorkers). */
 export const maxWorkers = (memoryMB: number): number => Math.min(8, Math.max(1, Math.floor(memoryMB / 128)));
+
+// ---- "Paste several" in the Environment window (5 Dec 2026) -----------------
+//
+// The owner, entering thirteen values one by one: "giriş şekli çok kötü".
+// Lines of NAME=value as a .env file holds them, read into rows the window
+// adds or replaces. Nothing is sent from here: the window saves only on Save,
+// under the same rules as a typed row, and the server decides.
+// Ortam penceresinde "Birkaç tane yapıştır": .env biçimindeki AD=değer
+// satırları; hiçbir şey buradan gönderilmez, pencere yalnız Kaydet ile kaydeder.
+
+/** A pasted line that can be used: its 1-based line number, name and value. */
+export interface EnvPasteEntry {
+    line: number;
+    key: string;
+    value: string;
+}
+
+/**
+ * A pasted line that is not added, and why: no "=", a name the rules refuse
+ * (format, reserved), a value that is not one line of 1 to 4096 characters,
+ * or a name given again on a later line (the later line is used); the window
+ * adds 'limit' for a line past the list's size. The key is '' when the line
+ * has no "=". A value is never kept here.
+ */
+export interface EnvPasteProblem {
+    line: number;
+    why: 'no_equals' | 'format' | 'reserved' | 'value' | 'twice' | 'limit';
+    key: string;
+}
+
+/** The value rule of a typed row: one line of 1 to 4096 characters. */
+export const envValueUsable = (value: string): boolean => value !== '' && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
+
+/**
+ * Reads pasted text the way a .env file is written: CRLF, LF or CR line ends;
+ * blank lines and lines starting with # are skipped; "export " at a line's
+ * start is dropped; the name is what stands before the FIRST "=", the value
+ * everything after it (spaces around it trimmed), with one pair of
+ * surrounding quotes (" or ') removed.
+ */
+export function parseEnvPaste(text: string): { entries: EnvPasteEntry[]; problems: EnvPasteProblem[] } {
+    const read: EnvPasteEntry[] = [];
+    const problems: EnvPasteProblem[] = [];
+    text.split(/\r\n|\n|\r/).forEach((raw, index) => {
+        const line = index + 1;
+        let body = raw.trim();
+        if (body === '' || body.startsWith('#')) return;
+        body = body.replace(/^export\s+/, '');
+        const equals = body.indexOf('=');
+        if (equals < 0) {
+            problems.push({ line, why: 'no_equals', key: '' });
+            return;
+        }
+        const key = body.slice(0, equals).trim();
+        let value = body.slice(equals + 1).trim();
+        if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value[value.length - 1] === value[0]) value = value.slice(1, -1);
+        const why = envKeyProblem(key);
+        if (why) {
+            problems.push({ line, why, key });
+            return;
+        }
+        if (!envValueUsable(value)) {
+            problems.push({ line, why: 'value', key });
+            return;
+        }
+        read.push({ line, key, value });
+    });
+    // A name given twice: the later line is used, the earlier one is named.
+    const entries = read.filter((entry, i) => {
+        const later = read.slice(i + 1).some((other) => other.key === entry.key);
+        if (later) problems.push({ line: entry.line, why: 'twice', key: entry.key });
+        return !later;
+    });
+    problems.sort((a, b) => a.line - b.line);
+    return { entries, problems };
+}
+
+/**
+ * Whether a pasted value is ticked "Secret" by itself: its name contains
+ * PASSWORD, SECRET, TOKEN or KEY, or the value is an address with a password
+ * in it (scheme://user:password@…). The person can untick it before Save.
+ */
+export function envLooksSecret(key: string, value: string): boolean {
+    return /PASSWORD|SECRET|TOKEN|KEY/.test(key) || /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#@\s:]*:[^@\s]+@/.test(value);
+}

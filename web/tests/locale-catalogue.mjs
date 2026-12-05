@@ -22,7 +22,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 export const screenParts = [
   'setup', 'sites', 'siteConfig', 'dnsCertificates', 'components', 'componentPages',
   'mailDatabases', 'security', 'dashboard', 'settings', 'errors', 'lifecycle', 'databaseClusters', 'vendorLanes', 'webmailAddress', 'setupWizard', 'setupRegistrar', 'setupJoin', 'setupLink', 'setupInspection', 'dnsOverview', 'nginxDefaultHttps', 'dnsPublication', 'problems', 'refusals', 'accountAccess', 'siteFeatures', 'osUpdates', 'panelPort', 'setupOwner', 'setupPublishing', 'fileAccess', 'suspension', 'transfers', 'transferRotation', 'rights', 'emergency', 'planUsage', 'appCatalog', 'siteTools', 'remoteBackup', 'serviceApps', 'guide', 'runtimeApps', 'hostName', 'removalRule', 'componentInstall', 'monitoring', 'passwords', 'adminNext', 'nodeSandbox', 'opsteps', 'limits', 'mailWork', 'ftpLogins', 'dbConfig', 'pgLeftovers', 'domainSections', 'deletionGuide', 'deletionGuidePeer', 'certCoverage', 'siteBackup', 'domainDelete', 'deletionHolding', 'dnsAdd', 'serviceAppsAdmin', 'dbEncoding', 'problemsNow', 'nameRule', 'pgPublic', 'sideDoors', 'siteJobs', 'sideDoorsUndo', 'siteLimits', 'siteLimitsApply', 'dbLimits', 'siteTasks', 'siteTasksProblems', 'updateRefusals', 'sitePHPOwn', 'dbtoolsServer', 'sitePHPService', 'siteToolSteps', 'sitePHPChange', 'sitePHPOwnerSettings',
-  'pgPeerNames', 'pgPeerProblems', 'pgOwnAccount',
+  'pgPeerNames', 'pgPeerProblems', 'pgOwnAccount', 'connectionDetails',
 ];
 
 const capitalised = (part) => part[0].toUpperCase() + part.slice(1);

@@ -124,7 +124,7 @@ func runtimeAppEntryCheck(rc runtimeAppContext, entry string) transport.RuntimeA
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryMissing,
-			Detail: "app/bin/" + entry + " is not on the server; upload it with the file manager or SFTP"}
+			Detail: "app/bin/" + entry + " is not on the server; upload it over SFTP (or SSH) into app/bin, next to public_html"}
 	case err != nil:
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryUnreadable, Detail: err.Error()}
 	}
@@ -572,7 +572,7 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	caps := sandboxCaps(ctx)
 	assessment := sitesandbox.Assess(caps)
 	resp.Level, resp.Gaps = string(assessment.Level), gapNames(assessment)
-	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup,MemoryDenyWriteExecute,NeedDaemonReload")...)
+	out, err := appUnitSystemctl(systemctlArgs("show", name, "--property=LoadState,ActiveState,SubState,UnitFileState,MemoryCurrent,Result,NRestarts,ControlGroup,ActiveEnterTimestampMonotonic,MemoryDenyWriteExecute,NeedDaemonReload")...)
 	if err != nil {
 		resp.Error = "systemd could not be read: " + strings.TrimSpace(string(out))
 		return nil
@@ -580,6 +580,13 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 	props := parseShow(string(out))
 	if state, err := appUnitStateFromShow(string(out)); err == nil {
 		resp.Unit = state
+	}
+	// How long it has been up (5 Dec 2026): a program read in the second
+	// after its start is "starting" on the screen, not "does not listen".
+	// Ne kadar süredir çalıştığı: başladıktan hemen sonra okunan program
+	// ekranda "başlıyor" olur, sorun değil.
+	if up, known := siteUnitUptime(props); known && resp.Unit.Active {
+		resp.ActiveForMS = max(up.Milliseconds(), 1)
 	}
 	resp.ActiveState, resp.SubState = props["ActiveState"], props["SubState"]
 	// D-049: the loaded unit's value (drop-ins included), only for a unit

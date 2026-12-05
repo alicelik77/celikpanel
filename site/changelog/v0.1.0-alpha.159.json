@@ -1,0 +1,103 @@
+{
+  "version": "v0.1.0-alpha.159",
+  "published": "2026-12-05",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:7",
+    "says": "A clarity release: connection details stand in one block, and the"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "A site’s FTP, SFTP and SSH part begins with one Connection details block: whether access is open, the user name, the password’s state (never the password), the SFTP and FTP server and port and the start folder, each with a Copy button, also while access is closed. Where FTP is not installed, the block says to use SFTP and nothing about FTP is offered.",
+        "tr": "Bir sitenin FTP, SFTP ve SSH bölümü tek bir Bağlantı bilgileri kutusuyla başlar: erişimin açık olup olmadığı, kullanıcı adı, parolanın durumu (parolanın kendisi asla), SFTP ve FTP sunucusu ve portu ve başlangıç klasörü, her biri bir Kopyala düğmesiyle, erişim kapalıyken de. FTP kurulu değilse kutu SFTP kullanmayı söyler ve FTP ile ilgili hiçbir şey sunulmaz."
+      },
+      "case": "CP-2026-57",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:34",
+        "says": "A site's FTP, SFTP and SSH: the connection details in one block"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A database’s card begins with its connection details: server, port, database, the user made with it and the password’s state, each with a Copy button.",
+        "tr": "Bir veritabanının kartı onun bağlantı bilgileriyle başlar: sunucu, port, veritabanı, onunla oluşturulan kullanıcı ve parolanın durumu, her biri bir Kopyala düğmesiyle."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:85",
+        "says": "The same block on a database's card"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The Programs tab no longer sends people to the file manager, which cannot reach a program’s folder: it says to upload over SFTP into the folder it shows, next to public_html, and never into public_html. Paths on the server and service names are shown to the administrator only.",
+        "tr": "Programlar sekmesi artık insanları bir programın klasörüne ulaşamayan dosya yöneticisine göndermez: SFTP ile, gösterdiği klasöre, public_html’in yanına yüklemeyi ve asla public_html içine yüklememeyi söyler. Sunucudaki yollar ve hizmet adları yalnız yöneticiye gösterilir."
+      },
+      "case": "CP-2026-56",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:96",
+        "says": "The Programs tab says where a program's files go"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A file larger than the file manager’s Upload button takes (10 MB) is refused before it is sent, with the limit and the way on: upload it over SFTP. The file manager names its top level public_html.",
+        "tr": "Dosya yöneticisinin Yükle düğmesinin aldığından (10 MB) büyük bir dosya, gönderilmeden önce sınır ve devam yoluyla reddedilir: SFTP ile yükleyin. Dosya yöneticisi en üst düzeyini public_html adıyla gösterir."
+      },
+      "case": "CP-2026-58",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:146",
+        "says": "A file larger than 10 MB"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A program’s Environment window has compact rows and takes several NAME=value lines at once, as in a .env file; nothing is saved before Save.",
+        "tr": "Bir programın Ortam değişkenleri penceresinin satırları sıkışıktır ve bir .env dosyasındaki gibi birkaç AD=değer satırını birden alır; Kaydet’ten önce hiçbir şey kaydedilmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:159",
+        "says": "takes `NAME=value` lines as in a `.env` file"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A program that has just been started reads as starting, not as a problem, and the tab reads again by itself until it listens.",
+        "tr": "Az önce başlatılmış bir program sorun olarak değil, başlıyor olarak görünür ve sekme, program dinleyene kadar kendiliğinden yeniden okur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:173",
+        "says": "A program that has just been started reads as starting"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A database’s connections from outside say why they could not be read and who acts, keep the list read last on the screen and recover by themselves.",
+        "tr": "Bir veritabanının dışarıdan bağlantıları neden okunamadıklarını ve kimin ne yapacağını söyler, en son okunan listeyi ekranda tutar ve kendiliğinden düzelir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:181",
+        "says": "A database's connections from outside say why they could not be read"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The PostgreSQL page lists the clusters again while a running cluster holds no database besides the system’s own.",
+        "tr": "Çalışan bir küme sistemin kendi veritabanları dışında veritabanı tutmadığında da PostgreSQL sayfası kümeleri listeler."
+      },
+      "case": "CP-2026-55",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:196",
+        "says": "and listed no cluster. It now lists every"
+      }
+    }
+  ]
+}

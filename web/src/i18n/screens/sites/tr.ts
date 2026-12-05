@@ -307,6 +307,7 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'files.created': 'Oluşturuldu.',
     'files.deleted': 'Silindi.',
     'files.uploaded': 'Dosya yüklendi.',
+    'files.uploadTooLarge': 'Bu dosya Yükle düğmesinin aldığından büyük (10 MB), bu yüzden yüklenmedi. SFTP ile yükleyin (Dosyalar → FTP, SFTP ve SSH).',
     'files.checkFailed': 'Dosya sunucudan okunamadı; bu yüzden hiçbir şey kaydedilmedi. Değişiklikleriniz duruyor. Yeniden deneyin.',
     'files.notSaved': 'Dosya kaydedilmemiş, olduğu gibi duruyor. Değişiklikleriniz burada; yeniden kaydedebilirsiniz.',
     'files.serverChanged': '{name} siz açtıktan sonra sunucuda değişti; bu yüzden hiçbir şey kaydedilmedi. Sunucudaki hâlini açın (değişiklikleriniz kaybolur) ya da sizinkini onun üzerine yazın.',

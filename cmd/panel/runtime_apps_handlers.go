@@ -284,6 +284,10 @@ type runtimeAppView struct {
 	// (runtime.state.<code> on screen).
 	States    []string `json:"states"`
 	CreatedAt string   `json:"created_at"`
+	// Starting (5 Dec 2026): the program became active less than its start
+	// wait ago and does not listen yet; the screen says it is starting and
+	// reads again by itself. Not a state: nobody has to act.
+	Starting bool `json:"starting,omitempty"`
 }
 
 type runtimeAppsDomainView struct {
@@ -367,9 +371,27 @@ func runtimeAppStates(in runtimeGuidanceInput) []string {
 	add(s.OOMKills > 0 || s.Result == "oom-kill", "oom")
 	add(len(s.Exposed) > 0, "listens_elsewhere")
 	add(s.Squatted, "port_taken")
-	add(s.Unit.Active && !s.Serving && !s.Squatted && len(s.Exposed) == 0, "not_listening")
+	add(s.Unit.Active && !s.Serving && !s.Squatted && len(s.Exposed) == 0 && !runtimeAppStarting(s), "not_listening")
 	add(s.Health.Checked && !s.Health.OK && s.Serving, "health_failing")
 	return out
+}
+
+// runtimeAppStarting (5 Dec 2026): an active program that does not listen
+// yet, read less than its start wait after systemd made it active, is
+// starting, not a verified failure (D-024). The owner pressed Restart on a
+// healthy program and saw "does not listen" for the one second before it
+// listened. The wait is the one a deploy gives a program to listen
+// (runtimeAppStartTimeout, 2 minutes): what a deploy accepts as still
+// starting, the status read does not call a problem. After it, or when the
+// Agent did not say how long the program has been up, not_listening stands
+// as before. It is decided from the reading only; nothing is started.
+// Başlangıç beklemesi içinde henüz dinlemeyen program "başlıyor"dur, sorun
+// değil; bekleme dağıtımın verdiği süredir. Okuma hiçbir şey başlatmaz.
+func runtimeAppStarting(s *transport.RuntimeAppStatusResponse) bool {
+	if s == nil || !s.Unit.Active || s.Serving || s.Squatted || len(s.Exposed) > 0 || s.ActiveForMS <= 0 {
+		return false
+	}
+	return time.Duration(s.ActiveForMS)*time.Millisecond < runtimeAppStartTimeout
 }
 
 // runtimePythonEntryState: a Python check code that is a state of its own.
@@ -509,6 +531,7 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 			NotOffered: !offeredByKind[a.Kind], SandboxReduced: reducedByKind[a.Kind], NoCertificate: !site.Certificate,
 			DiskFull: view.DiskFull, Status: av.Status,
 		})
+		av.Starting = !av.StatusUnknown && runtimeAppStarting(av.Status)
 		view.App = av
 		if op, ok, err := p.latestRuntimeAppOperation(ctx, a.ID); err == nil && ok {
 			view.Operation = &op

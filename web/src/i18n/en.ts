@@ -118,6 +118,7 @@ import type { SitePHPOwnerSettingsScreenKey } from './screens/sitePHPOwnerSettin
 import type { PgPeerNamesScreenKey } from './screens/pgPeerNames/en';
 import type { PgPeerProblemsScreenKey } from './screens/pgPeerProblems/en';
 import type { PgOwnAccountScreenKey } from './screens/pgOwnAccount/en';
+import type { ConnectionDetailsScreenKey } from './screens/connectionDetails/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -663,5 +664,6 @@ export type ScreenKey =
     | SitePHPOwnerSettingsScreenKey
     | PgPeerNamesScreenKey
     | PgPeerProblemsScreenKey
-    | PgOwnAccountScreenKey;
+    | PgOwnAccountScreenKey
+    | ConnectionDetailsScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

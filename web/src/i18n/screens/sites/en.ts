@@ -314,6 +314,7 @@ export const enSitesScreens = {
     'files.created': 'Created.',
     'files.deleted': 'Deleted.',
     'files.uploaded': 'File uploaded.',
+    'files.uploadTooLarge': 'This file is larger than the Upload button takes (10 MB), so it was not uploaded. Upload it over SFTP (Files → FTP, SFTP and SSH).',
     'files.checkFailed': 'The file could not be read from the server, so nothing was saved. Your changes are still here. Try again.',
     'files.notSaved': 'The file was not saved; it is as it was. Your changes are still here, and you can save again.',
     'files.serverChanged': '{name} was changed on the server after you opened it, so nothing was saved. Open the server’s version (your changes are dropped), or write yours over it.',
