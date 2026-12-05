@@ -1,0 +1,108 @@
+{
+ "count": 1,
+ "data": [
+  {
+   "amount": 9900,
+   "balance_transaction": "txn_2Xbk46M60DAw30SDEZZK893l",
+   "balance_transactions": [
+    {
+     "amount": -36360,
+     "available_on": 1795908538,
+     "balance_type": "payments",
+     "created": 1795908538,
+     "currency": "aed",
+     "description": "Chargeback withdrawal for ch_2Hat68S13IFx22IF7f5zeyyY",
+     "exchange_rate": null,
+     "fee": 6300,
+     "fee_details": [
+      {
+       "amount": 300,
+       "application": null,
+       "currency": "aed",
+       "description": "VAT",
+       "type": "tax"
+      },
+      {
+       "amount": 6000,
+       "application": null,
+       "currency": "aed",
+       "description": "Dispute fee",
+       "type": "stripe_fee"
+      }
+     ],
+     "id": "txn_2Xbk46M60DAw30SDEZZK893l",
+     "net": -42660,
+     "object": "balance_transaction",
+     "reporting_category": "dispute",
+     "source": "du_8Sor38U16UNf93PHy78USzhC",
+     "status": "available",
+     "type": "adjustment"
+    }
+   ],
+   "charge": "ch_2Hat68S13IFx22IF7f5zeyyY",
+   "created": 1795908538,
+   "currency": "usd",
+   "enhanced_eligibility_types": [],
+   "evidence": {
+    "access_activity_log": null,
+    "appeal": null,
+    "billing_address": "TR",
+    "cancellation_policy": null,
+    "cancellation_policy_disclosure": null,
+    "cancellation_rebuttal": null,
+    "customer_communication": null,
+    "customer_email_address": "payer@example.com",
+    "customer_name": "Afqp Pawxz",
+    "customer_purchase_ip": "192.0.2.10",
+    "customer_signature": null,
+    "duplicate_charge_documentation": null,
+    "duplicate_charge_explanation": null,
+    "duplicate_charge_id": null,
+    "enhanced_evidence": {},
+    "product_description": null,
+    "receipt": null,
+    "refund_policy": null,
+    "refund_policy_disclosure": null,
+    "refund_refusal_explanation": null,
+    "service_date": null,
+    "service_documentation": null,
+    "shipping_address": null,
+    "shipping_carrier": null,
+    "shipping_date": null,
+    "shipping_documentation": null,
+    "shipping_tracking_number": null,
+    "uncategorized_file": null,
+    "uncategorized_text": null
+   },
+   "evidence_details": {
+    "due_by": 1796601599,
+    "enhanced_eligibility": {},
+    "has_evidence": false,
+    "past_due": false,
+    "submission_count": 0,
+    "submission_method": "not_submitted"
+   },
+   "id": "du_8Sor38U16UNf93PHy78USzhC",
+   "intended_submission_method": "prefer_manual",
+   "is_charge_refundable": false,
+   "livemode": false,
+   "metadata": {},
+   "object": "dispute",
+   "payment_intent": "pi_2Sfs76X73JYy71MJ7oakHQMg",
+   "payment_method_details": {
+    "card": {
+     "brand": "visa",
+     "case_type": "chargeback",
+     "network": "visa",
+     "network_reason_code": "10.4"
+    },
+    "type": "card"
+   },
+   "reason": "fraudulent",
+   "status": "needs_response"
+  }
+ ],
+ "has_more": false,
+ "object": "list",
+ "url": "/v1/disputes"
+}

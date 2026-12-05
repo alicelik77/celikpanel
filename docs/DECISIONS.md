@@ -117,12 +117,6 @@ payment, invoice or reminder exists anywhere.
 CelikPanel's own service keeps issuing and signing licences; a payment provider only
 reports "paid", "refunded" or "cancelled".
 
-**Not decided (open).** The payment provider: abroad a merchant of record (Polar and Creem
-document payouts to Turkey; Paddle is to be asked), in Turkey later iyzico or PayTR. This
-waits for the owner's accountant: VAT on exported software licences, e-arşiv invoices,
-selling through a foreign merchant of record. The founder price. Any multi-server discount.
-Currencies other than USD. The design's own questions for the owner are in its section k.
-
 **What it supersedes or amends.**
 
 - **D-039.** The title's "up to seven days offline" and the decision bullets
@@ -218,6 +212,145 @@ the points above were his approval of 14 November 2026.
 Wherever this record speaks of grace, the protection state, a refund or security actions
 that are never refused for a licence reason, this amendment prevails. It changes no code, no
 installed panel and no live service.
+
+**The rest of 23 November 2026, each line with its source.** The amendment above is the
+owner's decision. What follows records what else that day settled or proposed, and says
+whose each line is; nothing here softens the amendment above.
+
+- **Confirmed by the owner: one answer of the Go service differs from the PHP one.**
+  Proposed by the coordinator; asked "Yeni hizmet, veritabanı lisanstan eskiyse 'geçersiz'
+  yerine 'şu an kullanılamıyor' desin mi?" ("Should the new service say 'unavailable right
+  now' instead of 'invalid' when the database is older than the licence?"), he answered
+  "evet" ("yes"). When a panel's refresh presents an activation token made by our signing
+  key for a state the database does not know (the licence row is missing, the token's
+  generation is above the row's, or the row is unbound at that generation), the Go service
+  answers 503 and logs one line, so the panel keeps its receipt; the PHP service answers 400
+  `invalid_activation` and the panel locks its management screens. It protects installed
+  panels from a database copy that is behind (a move, a late copy). It rests on an invariant
+  every later change must keep: a licence row is never deleted, its generation never falls,
+  and every revocation (release, remove, rotate, a reinstall elsewhere, a refund or lost
+  dispute applied, account closing) raises the generation in the same statement; a row
+  marked removed or revoked is never "behind". The operator can switch the answer off with
+  `database_is_authority` in the private configuration after a deliberate restore.
+- **The owner's statement (a statement, not recorded here as done):** "Stripe deneme hesabı
+  açarız" ("we will open a Stripe test account").
+- **New member-service code is Go, no new PHP:** the owner's direction of 15 November 2026
+  (PHP is used as little as possible; new services in Go). The Go service replaces
+  `portal-membership/` (PHP) step by step: first at exact parity (same pages, same panel
+  API, same database file, same signing key), then orders and payments.
+- **Requirements for the next design step, his words.** "celikpanel.net frankfurta
+  taşınacak" ("celikpanel.net will move to Frankfurt"); "frankfurt sadece bizde duracak"
+  ("Frankfurt will stay only with us"); "lisans sunucusunu her zaman değiştirebilirim.
+  celikpanel.net bile olmayabilir … esnek ve profesyonel yapalım" ("I can change the licence
+  server at any time. It may not even be celikpanel.net … let us make it flexible and
+  professional"). His requirements: celikpanel.net moves to Frankfurt; the licence server
+  must be changeable at any time and need not be celikpanel.net; the result must be
+  flexible and professional. *A reading, not his words:* the member and licence service
+  moves together with celikpanel.net, and "only with us" means the Frankfurt server hosts
+  only the owner's own things.
+- **Accepted by the owner in principle, format not designed:** a signed operator licence
+  that needs no online check. His words: "bazen güvenlik için sabit kullanımlı key
+  üretebiliriz. o keyleri bir yerden valide etmez" ("sometimes, for security, we can produce
+  fixed-use keys; those keys are not validated from anywhere"), and on the proposal:
+  "önerin mantıklı. devam" ("your proposal makes sense; go on").
+
+*Readings of his answers, not his words (how the service is built):*
+
+- Every purchase is a one-time payment by card; a Stripe subscription only when the member
+  turns automatic renewal on (point 6, unchanged). Stripe only reports what was paid,
+  refunded or disputed; the service still issues and signs.
+- The trial asks for no card or payment details (point 6 of 14 November says "without a
+  card"; his words of 23 November do not repeat it).
+- A renewal paid before the end date is uninterrupted: the year continues from the old end
+  and the price does not rise (point 2). A purchase after the end date is a new purchase at
+  the current list price, its year starting at the payment. "yeni lisans alması gerekir" is
+  built as such a new year on the same licence (it keeps its key and its server). This
+  closes the design's open questions 5 and 6.
+- No page offers a refund. A refund the operator makes as an exceptional act (`membership
+  refund`, or in the provider's dashboard) arrives as a confirmed fact and is applied: only
+  the unused part of that payment's own term is taken back, later paid terms stay (the
+  owner's approved rule for our own refunds, amendment of 29 November 2026 below), and the
+  operator's log records it. A chargeback the member's bank decides follows that amendment.
+
+*Proposals of the coordinating session and the reviews, not decided by the owner (the code
+does what each says until he decides otherwise):*
+
+- Trials: one per account and per mode, and one per server while a licence is still in its
+  trial; an account that held a free beta licence has had its free period.
+- *Replaced by the owner's rule of 29 November 2026 (amendment below):* "a chargeback ends
+  the time it bought when the dispute is lost; while it is open the licence runs and the
+  operator sees it" no longer holds; an open dispute freezes the member.
+- The PHP release stays selectable as the way back during the switch, but never once the
+  store has been used (`check-db -for-php` refuses such a database file).
+- The operator's `reinstate`, for a revocation applied by mistake, gives no time back; a
+  gift is `extend` with its own reason.
+- For the licence API: a separate, stable name with the old path still answered; more than
+  one address known to panels; a root key kept offline that signs a short-lived service key.
+  The last would change how panels trust the service's key (today a pinned key) and needs
+  its own decision.
+
+**Not decided (open).** The legal entity and country of the Stripe account, and whether
+charging goes live through it or through a merchant of record abroad (Polar and Creem
+document payouts to Turkey; Paddle is to be asked) or, for a Turkish entity, iyzico or
+PayTR. Tax and invoices: this waits for the owner's accountant (VAT on exported software
+licences, e-arşiv invoices, selling through a foreign merchant of record). The founder
+price. Any multi-server discount. Currencies other than USD. The legal wording of "no
+refunds" in the terms (for the owner's lawyer). The design's own questions for the owner
+are in its section k.
+
+**Amendment, 29 November 2026 (the owner): money that goes back.** His words, translated:
+"When the money comes the system works; when the money goes back it stops. But we can step
+in when we want." -- "The account that disputes last year's payment is frozen, so this
+year's and next year's services freeze too: what belongs to that person must freeze." --
+"We do not touch the server." On the switch: "otomatik / bana sor anahtarı iyi fikir" ("a
+switch automatic / ask me is a good idea"). Only yearly licences are sold today. The
+details below are the coordinator's decisions within his rule (PR #361, fifth round); where
+an earlier line of this record disagrees, this amendment prevails.
+
+1. **A bank dispute freezes the member, by itself.** When a confirmed fact says a dispute
+   is open on any payment of a member, the member is frozen in the transaction that records
+   it: every licence of the member is refused to its panel (the panel's screens close until
+   a licence is entered again; hosted services keep running; entering a licence and the
+   panel's own updates stay possible), no checkout or renewal starts, and the licences'
+   dates and records do not change, so a freeze is reversible. An audit row and one
+   operator matter per freeze. Nothing unverified or unread freezes anybody (a thin or
+   unreadable notification, an unconfirmed order, a dispute whose amount cannot be read).
+   An inquiry (the bank asking about a payment before any dispute; no money has left us)
+   freezes nobody, keeps no freeze and is not held by an unfreeze: it stays the operator's
+   matter, and once it becomes a real dispute, that dispute freezes. While frozen, the member
+   also cannot create a licence (nor start a trial), release one from its server or replace
+   its key (a key replaced during a freeze would keep the panel from opening by itself after
+   the lift); a checkout already open at the provider is ended there after the freezing
+   transaction has committed (and again by every daily run); a payment that still arrives is
+   recorded and granted as any payment and shown to the operator, who decides whether to lift
+   the freeze or refund it (PR #361, sixth round).
+2. **The end of the dispute.** When no dispute of the member is open any more: none lost
+   (won, withdrawn, closed in our favour) -- the freeze the system made is lifted by itself;
+   lost in full or in part -- the member stays frozen, and the lost payment's reversal is
+   applied as before, so the records are true if the operator lifts the freeze later. The
+   operator may leave it frozen, lift the freeze, or refund another paid, unused term. A
+   dispute first seen already lost (the money has gone) freezes the member in the same way.
+3. **The operator can always step in.** `membership freeze` and `membership unfreeze`, each
+   with a reason in the log. An operator's unfreeze holds: the disputes open at that moment
+   never freeze that member again; a new dispute does. An operator's freeze is lifted only
+   by the operator.
+4. **Our own refunds do not freeze.** The owner's approved rule for our own refunds (the
+   operator's `refund`, or one made in the provider's dashboard): only the unused part of a
+   refunded payment's own term is taken back; later paid terms stay.
+5. **The switch "by itself / ask me"** (`membership dispute-mode auto|ask`, with a reason in
+   the log; shown by `orders -attention` and `check-db`). `auto`, the default, is points 1
+   and 2. In `ask` a bank's dispute changes no member and no licence by itself -- not at its
+   opening, not when it is won, not when it is lost (the lost payment's reversal is not
+   applied either): the fact is recorded and the operator's matter carries the proposed
+   action, which `membership apply` carries out after checking the provider again (nothing
+   is applied if the dispute has moved on); `attend` closes it without applying. The switch
+   does not cover our own refunds (point 4 in both modes). Changing it changes nothing that
+   already happened.
+
+What a panel is told: the explicit rejection it already knows (point 1); no panel change
+and no change of the licence file. A freeze is not a revocation: the generation is not
+raised, so the panel's next check after a lift opens it again by itself. No installed
+panel and no live service is changed by this amendment.
 
 ## D-046 · No mail without a password: sites send only through authenticated submission
 

@@ -1,0 +1,197 @@
+{
+ "account_country": "AE",
+ "account_name": "Enixzkl khuthuu",
+ "account_tax_ids": null,
+ "amount_due": 9900,
+ "amount_overpaid": 0,
+ "amount_paid": 9900,
+ "amount_remaining": 0,
+ "amount_shipping": 0,
+ "application": null,
+ "attempt_count": 1,
+ "attempted": true,
+ "auto_advance": false,
+ "automatic_tax": {
+  "disabled_reason": null,
+  "enabled": false,
+  "liability": null,
+  "provider": null,
+  "status": null
+ },
+ "automatically_finalizes_at": null,
+ "billing_reason": "subscription_cycle",
+ "collection_method": "charge_automatically",
+ "created": 1821828356,
+ "currency": "usd",
+ "custom_fields": null,
+ "customer": "cus_WgVxo8I9HzvIbb",
+ "customer_account": null,
+ "customer_address": null,
+ "customer_email": "payer@example.com",
+ "customer_name": "Afqp Pawxz",
+ "customer_phone": null,
+ "customer_shipping": null,
+ "customer_tax_exempt": "none",
+ "customer_tax_ids": [],
+ "default_payment_method": null,
+ "default_source": null,
+ "default_tax_rates": [],
+ "description": null,
+ "discounts": [],
+ "due_date": null,
+ "effective_at": 1821831956,
+ "ending_balance": 0,
+ "footer": null,
+ "from_invoice": null,
+ "hosted_invoice_url": "<link removed>",
+ "id": "in_8Zbc0ZC06QTp37YKsE6AZ0SX",
+ "invoice_pdf": "<link removed>",
+ "issuer": {
+  "type": "self"
+ },
+ "last_finalization_error": null,
+ "latest_revision": null,
+ "lines": {
+  "data": [
+   {
+    "amount": 9900,
+    "currency": "usd",
+    "description": "1 × celikpanel trial1 licence (test) (at $99.00 / year)",
+    "discount_amounts": [],
+    "discountable": true,
+    "discounts": [],
+    "id": "il_4DMoobR48ZAu67QXCPMPIvip",
+    "invoice": "in_8Zbc0ZC06QTp37YKsE6AZ0SX",
+    "livemode": false,
+    "metadata": {
+     "trial": "celikpanel-trial1"
+    },
+    "object": "line_item",
+    "parent": {
+     "invoice_item_details": null,
+     "license_fee_subscription_details": null,
+     "subscription_item_details": {
+      "invoice_item": null,
+      "proration": false,
+      "proration_details": {
+       "credited_items": null
+      },
+      "subscription": "sub_6Auv5AI46TKc13KAwrEgNAuP",
+      "subscription_item": "si_GtHqaZeKaocAgj"
+     },
+     "type": "subscription_item_details"
+    },
+    "period": {
+     "end": 1853450756,
+     "start": 1821828356
+    },
+    "pretax_credit_amounts": [],
+    "pricing": {
+     "price_details": {
+      "price": "price_7IqrlxL11YKg85JIoePa2A9t",
+      "product": "prod_GtGz7T7JcLqVZk"
+     },
+     "type": "price_details",
+     "unit_amount_decimal": "9900"
+    },
+    "quantity": 1,
+    "quantity_decimal": "1",
+    "subtotal": 9900,
+    "taxes": []
+   }
+  ],
+  "has_more": false,
+  "object": "list",
+  "total_count": 1,
+  "url": "/v1/invoices/in_8Zbc0ZC06QTp37YKsE6AZ0SX/lines"
+ },
+ "livemode": false,
+ "metadata": {},
+ "next_payment_attempt": null,
+ "number": "YA5PCGAM-5719",
+ "object": "invoice",
+ "on_behalf_of": null,
+ "parent": {
+  "quote_details": null,
+  "subscription_details": {
+   "metadata": {
+    "trial": "celikpanel-trial1"
+   },
+   "subscription": "sub_6Auv5AI46TKc13KAwrEgNAuP"
+  },
+  "type": "subscription_details"
+ },
+ "payment_settings": {
+  "default_mandate": null,
+  "payment_method_options": {
+   "acss_debit": null,
+   "bancontact": null,
+   "billie": null,
+   "blik": null,
+   "card": {
+    "request_three_d_secure": "automatic"
+   },
+   "customer_balance": null,
+   "konbini": null,
+   "payto": null,
+   "pix": null,
+   "sepa_debit": null,
+   "upi": null,
+   "us_bank_account": null
+  },
+  "payment_method_types": null
+ },
+ "payments": {
+  "data": [
+   {
+    "amount_paid": 9900,
+    "amount_requested": 9900,
+    "created": 1821831956,
+    "currency": "usd",
+    "id": "inpay_7Dhp4PI02EGf41KOqNo0Okpc",
+    "invoice": "in_8Zbc0ZC06QTp37YKsE6AZ0SX",
+    "is_default": true,
+    "livemode": false,
+    "object": "invoice_payment",
+    "payment": {
+     "payment_intent": "pi_4Enq6JY44JSz83MJ3jsU16yw",
+     "type": "payment_intent"
+    },
+    "status": "paid",
+    "status_transitions": {
+     "canceled_at": null,
+     "paid_at": 1821831956
+    }
+   }
+  ],
+  "has_more": false,
+  "object": "list",
+  "url": "/v1/invoices/payments"
+ },
+ "period_end": 1821828356,
+ "period_start": 1795908319,
+ "post_payment_credit_notes_amount": 0,
+ "pre_payment_credit_notes_amount": 0,
+ "receipt_number": null,
+ "rendering": null,
+ "shipping_cost": null,
+ "shipping_details": null,
+ "starting_balance": 0,
+ "statement_descriptor": null,
+ "status": "paid",
+ "status_transitions": {
+  "finalized_at": 1821831956,
+  "marked_uncollectible_at": null,
+  "paid_at": 1821831956,
+  "voided_at": null
+ },
+ "subtotal": 9900,
+ "subtotal_excluding_tax": 9900,
+ "test_clock": "clock_6RqexsT38EUr81SFrIz9Ir9H",
+ "total": 9900,
+ "total_discount_amounts": [],
+ "total_excluding_tax": 9900,
+ "total_pretax_credit_amounts": [],
+ "total_taxes": [],
+ "webhooks_delivered_at": 1821828356
+}

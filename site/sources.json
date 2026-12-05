@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:3374",
+        "cite": "docs/DECISIONS.md:3507",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -278,11 +278,11 @@
     ],
     "licence.ends.from": [
       {
-        "cite": "docs/DECISIONS.md:201",
+        "cite": "docs/DECISIONS.md:195",
         "says": "before the end date: 30, 7 and 1 day before"
       },
       {
-        "cite": "docs/DECISIONS.md:208",
+        "cite": "docs/DECISIONS.md:202",
         "says": "without a licence the panel's management screens"
       }
     ],
@@ -304,19 +304,19 @@
         "says": "4. If CelikPanel's own licence service"
       },
       {
-        "cite": "docs/DECISIONS.md:206",
+        "cite": "docs/DECISIONS.md:200",
         "says": "does not carry it past that date"
       }
     ],
     "licence.offline.today": [
       {
-        "cite": "docs/DECISIONS.md:894",
+        "cite": "docs/DECISIONS.md:1027",
         "says": "D-039 · One successful license check"
       }
     ],
     "licence.payment.from": [
       {
-        "cite": "docs/DECISIONS.md:196",
+        "cite": "docs/DECISIONS.md:190",
         "says": "Payment by card through Stripe is the first"
       }
     ],
@@ -326,7 +326,7 @@
         "says": "2. Price lock: the price a"
       },
       {
-        "cite": "docs/DECISIONS.md:205",
+        "cite": "docs/DECISIONS.md:199",
         "says": "A licence ends on its end date"
       }
     ],
@@ -348,7 +348,7 @@
         "says": "6. A 30-day trial"
       },
       {
-        "cite": "docs/DECISIONS.md:216",
+        "cite": "docs/DECISIONS.md:210",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
@@ -482,25 +482,25 @@
         "says": "List price 99 USD per year"
       },
       {
-        "cite": "docs/DECISIONS.md:196",
+        "cite": "docs/DECISIONS.md:190",
         "says": "Payment by card through Stripe is the first"
       },
       {
-        "cite": "docs/DECISIONS.md:216",
+        "cite": "docs/DECISIONS.md:210",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
     "pricing.ends.panel": [
       {
-        "cite": "docs/DECISIONS.md:208",
+        "cite": "docs/DECISIONS.md:202",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:211",
+        "cite": "docs/DECISIONS.md:205",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "docs/DECISIONS.md:212",
+        "cite": "docs/DECISIONS.md:206",
         "says": "The server keeps working"
       },
       {
@@ -510,11 +510,11 @@
     ],
     "pricing.ends.text": [
       {
-        "cite": "docs/DECISIONS.md:205",
+        "cite": "docs/DECISIONS.md:199",
         "says": "A licence ends on its end date"
       },
       {
-        "cite": "docs/DECISIONS.md:201",
+        "cite": "docs/DECISIONS.md:195",
         "says": "before the end date: 30, 7 and 1 day before"
       },
       {
@@ -558,7 +558,7 @@
         "says": "2. Price lock: the price a"
       },
       {
-        "cite": "docs/DECISIONS.md:205",
+        "cite": "docs/DECISIONS.md:199",
         "says": "A licence ends on its end date"
       }
     ],
@@ -574,13 +574,13 @@
         "says": "4. If CelikPanel's own licence service"
       },
       {
-        "cite": "docs/DECISIONS.md:206",
+        "cite": "docs/DECISIONS.md:200",
         "says": "does not carry it past that date"
       }
     ],
     "pricing.from.payment.text": [
       {
-        "cite": "docs/DECISIONS.md:196",
+        "cite": "docs/DECISIONS.md:190",
         "says": "Payment by card through Stripe is the first"
       }
     ],
@@ -592,7 +592,7 @@
     ],
     "pricing.from.refund.text": [
       {
-        "cite": "docs/DECISIONS.md:216",
+        "cite": "docs/DECISIONS.md:210",
         "says": "Point 6's 30-day refund is withdrawn"
       }
     ],
@@ -620,17 +620,17 @@
         "says": "6. A 30-day trial"
       },
       {
-        "cite": "docs/DECISIONS.md:216",
+        "cite": "docs/DECISIONS.md:210",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
     "pricing.never.text": [
       {
-        "cite": "docs/DECISIONS.md:158",
+        "cite": "docs/DECISIONS.md:152",
         "says": "What stays unchanged.** D-022: hosted services"
       },
       {
-        "cite": "docs/DECISIONS.md:162",
+        "cite": "docs/DECISIONS.md:156",
         "says": "updates stay available in every licence state"
       },
       {
@@ -644,13 +644,13 @@
     ],
     "pricing.today.check.text": [
       {
-        "cite": "docs/DECISIONS.md:894",
+        "cite": "docs/DECISIONS.md:1027",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.today.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:894",
+        "cite": "docs/DECISIONS.md:1027",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -1178,7 +1178,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:3593",
+        "cite": "docs/DECISIONS.md:3726",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
