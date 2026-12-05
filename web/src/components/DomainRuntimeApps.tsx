@@ -373,7 +373,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
 // FTP, SFTP and SSH part shows); app/ lies there next to public_html, which
 // the File manager's top level is.
 // SFTP programının gördüğü klasör: oturum "/<alan adı no>" klasöründe açılır.
-const sftpFolderOf =(domainId: number, dir: string) => `/${domainId}/${dir}`;
+const sftpFolderOf = (domainId: number, dir: string) => `/${domainId}/${dir}`;
 
 // How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
 // SFTP or SSH into the app folder next to public_html, never through the File
