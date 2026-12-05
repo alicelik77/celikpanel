@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Cpu, ExternalLink, KeyRound, Loader2, Play, Plus, RefreshCw, Rocket, RotateCw, ScrollText, Settings2, Square, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ClipboardPaste, Cpu, ExternalLink, KeyRound, Loader2, Play, Plus, RefreshCw, Rocket, RotateCw, ScrollText, Settings2, Square, Trash2, X } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
@@ -10,6 +10,8 @@ import { newOperationID } from '../lib/serviceApps';
 import { confirmAction } from '../lib/confirmAction';
 import {
     RUNTIME_DETAIL_REASONS,
+    RUNTIME_REFUSED_ENV_KEYS,
+    RUNTIME_REFUSED_ENV_PREFIXES,
     RUNTIME_STATE_GUIDANCE,
     argsFromText,
     argsValid,
@@ -18,9 +20,12 @@ import {
     decodeRuntimeApps,
     entryValid,
     envKeyProblem,
+    envLooksSecret,
     healthPathValid,
     maxWorkers,
+    parseEnvPaste,
     parseRequirementsRefusal,
+    type EnvPasteProblem,
     type RuntimeApp,
     type RuntimeAppsView,
     type RuntimeKindView,
@@ -198,10 +203,14 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
 
     const shown = lastKnown(remote)?.value;
     const running = shown?.operation?.state === 'running';
+    // 5 Dec 2026: a program that has just been started (Start, Restart, a
+    // saved environment) and does not listen yet is read again until it
+    // listens or its start wait has passed; the server then names what stands.
+    const starting = shown?.app?.starting === true;
     // Polling only reads, never with the health check, and only while an
-    // operation runs on the server.
+    // operation runs on the server or the program is starting.
     const poll: RemoteHandle<unknown> = { remote, reading, retry: () => load(false) };
-    useRefreshEvery(poll, 4000, running);
+    useRefreshEvery(poll, 4000, running || starting);
 
     // An operation that finished changed the site's type: the domain list and
     // its tabs read again.
@@ -323,6 +332,16 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     const states = app ? app.states : [];
     return (
         <div className="space-y-4">
+            {/* 5 Dec 2026: just started and not listening yet is not a problem:
+                a calm line, no "who acts"; the tab reads again by itself. */}
+            {app?.starting && (
+                <Notice tone="info">
+                    <span className="flex items-start gap-2" role="status" data-runtime-starting="">
+                        <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+                        {t('runtime.starting')}
+                    </span>
+                </Notice>
+            )}
             {states.length > 0 && (
                 <div className="space-y-2" data-runtime-states="">
                     {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} />)}
@@ -749,9 +768,13 @@ interface EnvRow {
     storedSecret: string;
 }
 
+/** The most values a program's environment holds (the server's limit). */
+const ENV_MAX_ROWS = 64;
+
 // The environment, as one list: saving sends the full list and the server
 // removes what is not in it. A secret already set shows only that it is set;
-// leaving its field empty keeps the value on the server.
+// leaving its field empty keeps the value on the server. The same window
+// serves uploaded programs and Python apps (AppCard).
 function EnvDialog({ app, base, after, onClose }: { app: RuntimeApp; base: string; after: After; onClose: () => void }) {
     const { t } = useI18n();
     const nextID = useRef(app.env.length);
@@ -768,7 +791,40 @@ function EnvDialog({ app, base, after, onClose }: { app: RuntimeApp; base: strin
         if (!keeps(row) && (row.value === '' || row.value.length > 4096 || /[\u0000-\u001f\u007f]/.test(row.value))) return t('runtime.env.problem.value', { key });
         return '';
     });
-    const ready = rows.length <= 64 && problems.every((p) => p === '');
+    const ready = rows.length <= ENV_MAX_ROWS && problems.every((p) => p === '');
+    // 5 Dec 2026: "Paste several" adds or replaces rows from NAME=value lines;
+    // nothing is sent before Save. A row not named in the text (a secret
+    // included) stays as it is.
+    // "Birkaç tane yapıştır": AD=değer satırlarından satır ekler ya da değiştirir.
+    const pasteID = useId();
+    const [pasting, setPasting] = useState(false);
+    const [pasteText, setPasteText] = useState('');
+    const [pasteResult, setPasteResult] = useState<{ added: number; replaced: number; problems: EnvPasteProblem[] } | null>(null);
+    const refusedNames = { names: RUNTIME_REFUSED_ENV_KEYS.join(', '), prefixes: RUNTIME_REFUSED_ENV_PREFIXES.join(', ') };
+    const applyPaste = () => {
+        const { entries, problems: refused } = parseEnvPaste(pasteText);
+        const next = [...rows];
+        let added = 0;
+        let replaced = 0;
+        const problemsNow = [...refused];
+        for (const entry of entries) {
+            const at = next.findIndex((row) => row.key.trim() === entry.key);
+            if (at >= 0) {
+                next[at] = { ...next[at], key: entry.key, value: entry.value, secret: next[at].secret || envLooksSecret(entry.key, entry.value) };
+                replaced++;
+            } else if (next.length >= ENV_MAX_ROWS) {
+                problemsNow.push({ line: entry.line, why: 'limit', key: entry.key });
+            } else {
+                next.push({ id: nextID.current++, key: entry.key, value: entry.value, secret: envLooksSecret(entry.key, entry.value), storedSecret: '' });
+                added++;
+            }
+        }
+        problemsNow.sort((a, b) => a.line - b.line);
+        setRows(next);
+        setPasteResult({ added, replaced, problems: problemsNow });
+        // The text stays only while a line of it needs the person's eye.
+        if (problemsNow.length === 0) setPasteText('');
+    };
     // alpha.132: what differs from the list the dialog opened with. Save is
     // offered only for a change; closing or leaving with one asks first.
     // Pencerenin açıldığı listeden farklı olan; Kaydet yalnız bir değişiklik için sunulur.
@@ -810,37 +866,81 @@ function EnvDialog({ app, base, after, onClose }: { app: RuntimeApp; base: strin
             <div className="space-y-3 text-sm">
                 <p className="text-fg-muted">{t('runtime.env.hint')}</p>
                 {rows.length === 0 && <p className="text-fg-subtle">{t('runtime.env.empty')}</p>}
-                {rows.map((row, i) => (
-                    <div key={row.id} className={`space-y-1 rounded-lg border border-border p-2 ${rowChanged(row) ? changedRowClass : ''}`} data-runtime-env-row={row.key}>
-                        <div className="flex flex-wrap items-start gap-2">
-                            <input aria-label={t('runtime.env.key')} placeholder={t('runtime.env.key')} className={`${inputClass} font-mono field-md`} autoComplete="off" spellCheck={false}
-                                value={row.key} onChange={(e) => update(row.id, { key: e.target.value.toUpperCase() })} />
-                            {row.secret ? (
-                                <PasswordInput aria-label={t('runtime.env.value')} autoComplete="new-password"
-                                    placeholder={keeps(row) || (row.storedSecret !== '' && row.storedSecret === row.key) ? t('runtime.env.secretReplace') : t('runtime.env.value')}
-                                    value={row.value} onChange={(value) => update(row.id, { value })} />
-                            ) : (
-                                <input aria-label={t('runtime.env.value')} placeholder={t('runtime.env.value')} className={`${inputClass} field-lg`} autoComplete="off" spellCheck={false}
-                                    value={row.value} onChange={(e) => update(row.id, { value: e.target.value })} />
-                            )}
-                            <Button type="button" icon={X} aria-label={t('runtime.env.removeRow', { key: row.key || '—' })} onClick={() => setRows((list) => list.filter((other) => other.id !== row.id))} />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-fg-muted">
-                            <label className="flex items-center gap-1.5">
-                                <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={row.secret}
-                                    onChange={(e) => update(row.id, { secret: e.target.checked, value: e.target.checked ? row.value : (keeps(row) ? '' : row.value) })} />
-                                {t('runtime.env.secret')}
-                            </label>
-                            {keeps(row) && <span>{t('runtime.env.secretSet')}</span>}
-                            {rowChanged(row) && <ChangedMark />}
-                            {problems[i] && <span className="text-warning">{problems[i]}</span>}
-                        </div>
+                {rows.length > 0 && (
+                    <div className="space-y-1.5" data-runtime-env-list="">
+                        {rows.map((row, i) => (
+                            // One compact line per value on a wide screen (name, value,
+                            // Secret, remove); stacked only on a narrow one.
+                            // Geniş ekranda her değer tek satır; dar ekranda alt alta.
+                            <div key={row.id} className={`rounded-lg border border-border px-2 py-1.5 ${rowChanged(row) ? changedRowClass : ''}`} data-runtime-env-row={row.key}>
+                                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2" data-runtime-env-line="">
+                                    <input aria-label={t('runtime.env.key')} placeholder={t('runtime.env.key')} className={`${inputClass} font-mono field-md shrink-0`} autoComplete="off" spellCheck={false}
+                                        aria-invalid={problems[i] ? true : undefined}
+                                        value={row.key} onChange={(e) => update(row.id, { key: e.target.value.toUpperCase() })} />
+                                    <div className="min-w-0 flex-1">
+                                        {row.secret ? (
+                                            <PasswordInput aria-label={t('runtime.env.value')} autoComplete="new-password" size="full" className="font-mono"
+                                                title={keeps(row) ? t('runtime.env.secretSet') : undefined}
+                                                placeholder={keeps(row) || (row.storedSecret !== '' && row.storedSecret === row.key) ? t('runtime.env.secretReplace') : t('runtime.env.value')}
+                                                value={row.value} onChange={(value) => update(row.id, { value })} />
+                                        ) : (
+                                            <input aria-label={t('runtime.env.value')} placeholder={t('runtime.env.value')} className={`${inputClass} font-mono field-full`} autoComplete="off" spellCheck={false}
+                                                value={row.value} onChange={(e) => update(row.id, { value: e.target.value })} />
+                                        )}
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2">
+                                        <label className="flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-muted">
+                                            <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={row.secret}
+                                                onChange={(e) => update(row.id, { secret: e.target.checked, value: e.target.checked ? row.value : (keeps(row) ? '' : row.value) })} />
+                                            {t('runtime.env.secret')}
+                                        </label>
+                                        {rowChanged(row) && <ChangedMark />}
+                                        <Button type="button" icon={X} aria-label={t('runtime.env.removeRow', { key: row.key || '—' })} onClick={() => setRows((list) => list.filter((other) => other.id !== row.id))} />
+                                    </div>
+                                </div>
+                                {problems[i] && (
+                                    <p className="mt-1 text-xs text-warning" data-runtime-env-problem="">
+                                        {problems[i]}
+                                        {envKeyProblem(row.key.trim()) === 'reserved' && <> {t('runtime.env.refusedNames', refusedNames)}</>}
+                                    </p>
+                                )}
+                            </div>
+                        ))}
                     </div>
-                ))}
-                <Button type="button" icon={Plus} disabled={rows.length >= 64}
-                    onClick={() => setRows((list) => [...list, { id: nextID.current++, key: '', value: '', secret: false, storedSecret: '' }])}>
-                    {t('runtime.env.add')}
-                </Button>
+                )}
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" icon={Plus} disabled={rows.length >= ENV_MAX_ROWS}
+                        onClick={() => setRows((list) => [...list, { id: nextID.current++, key: '', value: '', secret: false, storedSecret: '' }])}>
+                        {t('runtime.env.add')}
+                    </Button>
+                    <Button type="button" icon={ClipboardPaste} aria-expanded={pasting} onClick={() => setPasting((open) => !open)} data-runtime-env-paste-toggle="">
+                        {t('runtime.env.paste')}
+                    </Button>
+                </div>
+                {pasting && (
+                    <div className="space-y-2 rounded-lg border border-border bg-surface-2 p-3" data-runtime-env-paste="">
+                        <Field label={t('runtime.env.pasteLabel')} hint={t('runtime.env.pasteHint')} htmlFor={pasteID}>
+                            <textarea id={pasteID} className={`${inputClass} field-full min-h-[7rem] font-mono text-xs`} autoComplete="off" spellCheck={false}
+                                placeholder={'DATABASE_URL=postgres://…\nAPI_TOKEN=…'} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+                        </Field>
+                        <Button type="button" variant="primary" disabled={pasteText.trim() === ''} onClick={applyPaste} data-runtime-env-paste-add="">
+                            {t('runtime.env.pasteAdd')}
+                        </Button>
+                        {pasteResult && (
+                            <div className="space-y-1 text-xs" role="status" data-runtime-env-paste-result="">
+                                <p className="text-fg-muted">{t('runtime.env.pasteDone', { added: pasteResult.added, replaced: pasteResult.replaced })}</p>
+                                {pasteResult.problems.length > 0 && (
+                                    <ul className="space-y-0.5 text-warning" data-runtime-env-paste-problems="">
+                                        {pasteResult.problems.map((p) => (
+                                            <li key={p.line + p.why} data-runtime-env-paste-line={p.line}>{t(('runtime.env.pasteLine.' + p.why) as TranslationKey, { line: p.line, key: p.key, max: ENV_MAX_ROWS })}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {pasteResult.problems.some((p) => p.why === 'reserved') && <p className="text-fg-muted">{t('runtime.env.refusedNames', refusedNames)}</p>}
+                            </div>
+                        )}
+                    </div>
+                )}
                 {app.deployed && <p className="text-xs text-fg-subtle">{t('runtime.env.restart')}</p>}
             </div>
         </Dialog>
