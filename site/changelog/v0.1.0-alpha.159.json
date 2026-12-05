@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.159",
-  "published": "",
+  "published": "2026-12-05",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:7",
     "says": "A clarity release: connection details stand in one block, and the"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-57",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:32",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:34",
         "says": "A site's FTP, SFTP and SSH: the connection details in one block"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Bir veritabanının kartı onun bağlantı bilgileriyle başlar: sunucu, port, veritabanı, onunla oluşturulan kullanıcı ve parolanın durumu, her biri bir Kopyala düğmesiyle."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:83",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:85",
         "says": "The same block on a database's card"
       }
     },
@@ -38,7 +38,7 @@
       },
       "case": "CP-2026-56",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:94",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:96",
         "says": "The Programs tab says where a program's files go"
       }
     },
@@ -50,7 +50,7 @@
       },
       "case": "CP-2026-58",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:144",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:146",
         "says": "A file larger than 10 MB"
       }
     },
@@ -61,7 +61,7 @@
         "tr": "Bir programın Ortam değişkenleri penceresinin satırları sıkışıktır ve bir .env dosyasındaki gibi birkaç AD=değer satırını birden alır; Kaydet’ten önce hiçbir şey kaydedilmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:157",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:159",
         "says": "takes `NAME=value` lines as in a `.env` file"
       }
     },
@@ -72,7 +72,7 @@
         "tr": "Az önce başlatılmış bir program sorun olarak değil, başlıyor olarak görünür ve sekme, program dinleyene kadar kendiliğinden yeniden okur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:171",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:173",
         "says": "A program that has just been started reads as starting"
       }
     },
@@ -83,7 +83,7 @@
         "tr": "Bir veritabanının dışarıdan bağlantıları neden okunamadıklarını ve kimin ne yapacağını söyler, en son okunan listeyi ekranda tutar ve kendiliğinden düzelir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:179",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:181",
         "says": "A database's connections from outside say why they could not be read"
       }
     },
@@ -95,7 +95,7 @@
       },
       "case": "CP-2026-55",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:194",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:196",
         "says": "and listed no cluster. It now lists every"
       }
     }
