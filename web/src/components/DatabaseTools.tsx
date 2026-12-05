@@ -11,6 +11,7 @@ import { passwordAcceptable } from '../lib/passwordPolicy';
 import { showToast } from './Toast';
 import { Button, inputClass } from './ui';
 import { PasswordInput } from './PasswordInput';
+import { ConnectionDetails } from './ConnectionDetails';
 
 // The tools of one database (alpha.128, G7): size and tables, connection
 // details, export (a .sql.gz download), import (upload a dump; a safety copy
@@ -61,10 +62,12 @@ function decodeInfo(raw: unknown): ToolsInfo {
 const UPLOAD_CHUNK = 4 * 1024 * 1024;
 const UPLOAD_MAX = 4 * 1024 * 1024 * 1024;
 
-export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAdmin = false, webTool, afterStats }: {
+export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAdmin = false, webTool, afterStats, userCount = 1 }: {
     domainId: number;
     db: DatabaseToolsTarget;
     readOnly: boolean;
+    /** How many users the database has (the card lists them under its numbers). */
+    userCount?: number;
     /** The administrator is shown the SSH tunnel route (alpha.129). */
     isAdmin?: boolean;
     /** Whether this engine's web tool is installed, when known. */
@@ -256,6 +259,25 @@ export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAd
 
     return (
         <div className="mt-3 space-y-3 border-t border-border pt-3 text-sm">
+            {/* 5 Dec 2026 (owner: "bağlantı bilgileri karmakarışık"): how the
+                site connects, open, first in the card: server, port, the
+                database, the user made with it and the password's state
+                (never a value), each ready to copy. The way from the
+                person's own computer stays folded further down. */}
+            {info && (
+                <ConnectionDetails
+                    title={t('dbt.connection')}
+                    lead={<p className="text-xs text-fg-muted">{t('dbt.fromSite')}</p>}
+                    data-database-connection={db.id}
+                    rows={[
+                        { id: 'host', label: t('dbt.host'), values: [{ text: info.host, copyName: t('dbt.host') }] },
+                        { id: 'port', label: t('dbt.port'), values: [{ text: String(info.port), copyName: t('dbt.port') }] },
+                        { id: 'database', label: t('dbt.database'), values: [{ text: db.name, copyName: t('dbt.database') }] },
+                        ...(info.user ? [{ id: 'user', label: t('dbt.user'), values: [{ text: info.user, copyName: t('dbt.user') }], hint: t(userCount > 1 ? 'dbt.otherUsers' : 'dbt.userMade') }] : []),
+                        { id: 'password', label: t('dbt.password'), words: t('dbt.passwordMade') },
+                    ]}
+                />
+            )}
             {/* alpha.129: size, tables and open connections as three small
                 boxes; while they are read or could not be read, one line
                 says so. */}
@@ -278,23 +300,14 @@ export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAd
             {afterStats}
             {info && (
                 <details className="text-xs text-fg-muted" data-database-connection-guide={db.id}>
-                    <summary className="cursor-pointer">{t('dbt.connection')}</summary>
-                    {/* alpha.129: the site's connection, then the way from
-                        the person's own computer. Databases listen on this
-                        server only; the administrator's route is an SSH
-                        tunnel, anyone else uses the web tool in the panel. */}
-                    <p className="mt-2 font-semibold text-fg">{t('dbt.fromSite')}</p>
-                    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                        <dt>{t('dbt.host')}</dt><dd className="font-mono text-fg">{info.host}</dd>
-                        <dt>{t('dbt.port')}</dt><dd className="font-mono text-fg">{info.port}</dd>
-                        <dt>{t('dbt.database')}</dt><dd className="break-all font-mono text-fg">{db.name}</dd>
-                        <dt>{t('dbt.user')}</dt><dd className="break-all font-mono text-fg">{info.user}</dd>
-                    </dl>
-                    <p className="mt-1">{t('dbt.passwordNote')}</p>
-                    <p className="mt-3 font-semibold text-fg">{t('dbt.fromComputer')}</p>
+                    {/* alpha.129: the way from the person's own computer.
+                        Databases listen on this server only; the
+                        administrator's route is an SSH tunnel, anyone else
+                        uses the web tool in the panel. */}
+                    <summary className="cursor-pointer">{t('dbt.fromComputer')}</summary>
                     {isAdmin ? (
                         <>
-                            <p className="mt-1">{t('dbt.tunnelIntro')}</p>
+                            <p className="mt-2">{t('dbt.tunnelIntro')}</p>
                             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                                 <dt>{t('dbt.sshHost')}</dt><dd className="break-all font-mono text-fg">{sshHost}</dd>
                                 <dt>{t('dbt.sshPort')}</dt><dd className="font-mono text-fg">22</dd>
