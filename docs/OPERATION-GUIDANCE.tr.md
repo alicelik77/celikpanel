@@ -11459,13 +11459,18 @@ ortak), `service_mutation_agent.go`. Testler:
   taşıyabilir.
 - **Kaynak kaldırılmadan önce değişmediği kanıtlanamıyor**
   (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): hiçbir şey
-  kaldırılmadı. CelikPanel'in kaydı zaten kopyayı kullanır ve kopya
-  geçişten sonra yazılanları içeriyor olabilir; bu yüzden kaldırılacak olan
-  kopya değildir. Kim yapar: sunucunun yöneticisi, sunucuda. Sonraki adım:
-  kaynağı kopyayla karşılaştırmak, yalnız kaynakta olanları kopyaya
-  aktarmak ve kaynakta gereken bir şey kalmayınca onu orada kaldırmak;
-  ardından **Kaynağı kaldır…** bunu kaydeder (kopya dururken zaten gitmiş
-  bir kaynak hiçbir denetim yapılmadan kaydedilir).
+  kaldırılmadı. Kopya zaten kullanımda olabilir (geçişten sonra
+  CelikPanel'in kaydı onu kullanır) ve o andan beri yazılanları içerebilir;
+  bu yüzden kaldırılacak olan kopya değildir. Kim yapar: sunucunun
+  yöneticisi, sunucuda. Sonraki adım: kaynağı kopyayla karşılaştırmak,
+  yalnız kaynakta olanları kopyaya aktarmak ve kaynakta gereken bir şey
+  kalmayınca veritabanını orada kaldırmak; kümesi, **Kaynağı kaldır…** bunu
+  kaydedene kadar çalışmaya devam eder; ardından **Kaynağı kaldır…** bunu
+  kaydeder. Bunun için Agent kopyanın var olduğunu ve kaynağın gittiğini
+  tam olarak denetler; yazma sayaçları olmayan bir kanıt Agent'a boş bir
+  beklenti olarak gönderilir ve bu, hâlâ var olan bir kaynağı asla
+  kaldırmaz. Panelin ret kodları Agent'ınkilerdir (`PG_DROP_` + kodu: kopya
+  gittiyse `COPY_MISSING`, bir küme çalışmıyorsa `CLUSTER_DOWN`).
 - İkisinde de yapılamayan bir okuma önce "Yeniden deneyin" der. Saklanan
   yazma sayaçlarının üçü de sıfır olan bir kanıt hiçbir şey kanıtlamaz
   (PostgreSQL temiz olmayan bir duruştan sonra istatistiklerini atar) ve

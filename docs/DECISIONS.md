@@ -1360,7 +1360,7 @@ rows at copy time only: the source's write counters (its user tables' rows
 inserted, updated and deleted, and when its statistics were reset) are kept with the
 proof, read again before a switch and before the source is dropped, and either is
 refused when the source was written after the copy (copy again, or point the application at the copy first; since alpha.158, 5 December 2026,
-the copy is closed; before a switch the way on is to remove the copy, then the server's administrator can move the database on the server, loading a dump as its own user; before the source is removed (the record already uses the copy) neither is removed and the administrator carries over on the server what only the source has, see [tenant isolation](TENANT-ISOLATION.md); the checks compare the write counters and the catalogue's list of tables, without counting rows again) or when that cannot be proved; a source written while
+the copy is closed; before a switch the way on is to remove the copy, then the server's administrator can move the database on the server, loading a dump as its own user; before the source is removed (the copy may already be in use) neither is removed and the administrator carries over on the server what only the source has, see [tenant isolation](TENANT-ISOLATION.md); the checks compare the write counters and the catalogue's list of tables, without counting rows again) or when that cannot be proved; a source written while
 it is copied makes the copy fail. An owner's own source for a vendor address
 (sources.list, `*.list` or `*.sources`) gets no second source from CelikPanel: the
 lane names it as the owner's and offers only its confinement and automatic updates;

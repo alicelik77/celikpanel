@@ -11588,13 +11588,18 @@ recovery), `service_mutation_agent.go`. Tests:
   the database on the server as above.
 - **Before the source is removed, it is not proved unchanged**
   (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): nothing was
-  removed. CelikPanel's record already uses the copy, which may hold what
-  was written since the switch, so the copy is not the one to remove. Who
-  acts: the server's administrator, on the server. Next action: compare the
-  source with the copy, carry over what only the source has, and remove the
-  source there when nothing on it is needed any more; **Remove the source…**
-  then records it (a source already gone while the copy is there is
-  recorded without any check).
+  removed. The copy may already be in use (CelikPanel's record uses it
+  after a switch) and hold what was written since, so the copy is not the
+  one to remove. Who acts: the server's administrator, on the server. Next
+  action: compare the source with the copy, carry over what only the source
+  has, and remove the database there when nothing on the source is needed
+  any more, keeping its cluster running until **Remove the source…** has
+  recorded it; **Remove the source…** then records it. For that the Agent
+  checks exactly that the copy exists and that the source is gone; a proof
+  without write counters is sent to the Agent as an empty expectation,
+  which never removes a source that still exists. The panel's refusal codes
+  are the Agent's (`PG_DROP_` + its code: `COPY_MISSING` when the copy is
+  gone, `CLUSTER_DOWN` when a cluster does not run).
 - In both, a read that could not be made says "Try again" first. A proof
   whose stored write counters are all zero proves nothing (PostgreSQL
   discards its statistics after an unclean stop) and is refused as

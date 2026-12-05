@@ -452,54 +452,110 @@ func TestPGCopyClosedWordsMatchTheAgentAndTheOldCopyIsNotCalled(t *testing.T) {
 	}
 }
 
-// alpha.158 review: removing the source is offered while CelikPanel's record
-// already uses the copy (state switched), so its refusal never says "Remove the
-// copy" (that would lose what was written to the copy since the switch). A
-// proof without a record of the source's writes is refused with the source's
-// own way on, without asking the Agent to drop anything; once the
-// administrator removed the source on the server, Remove the source records it.
+// alpha.158 review: removing the source is offered while the copy may already
+// be in use (state switched, or a copied move CelikPanel has no record of), so
+// its refusal never says "Remove the copy". For a proof without a record of the
+// source's writes the Panel never decides by itself that the source is gone
+// (its cluster list is capped, sorted and leaves templates out, so a source
+// can look absent while it exists): the Agent IS asked, with an EMPTY
+// expectation (a write mark of zeros, which the Agent never takes as proof),
+// its refusal travels as PG_DROP_ + its code, and the move is recorded
+// source_dropped only on the Agent's Dropped — also when the list would not
+// have shown the source.
 func TestPGRemovingTheSourceWithoutAWriteRecordNamesItsOwnWayOnAndRecordsARemovalMadeOnTheServer(t *testing.T) {
-	panel, _, database, userID := newServiceStateAtomicPanel(t)
-	sourceServer, databaseID := pgTestRecords(t, database.GetDB(), userID)
-	clusters := pgTestClusters(true)
-	pgStubAgent(t, &clusters)
-	dropPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLDropRequest) (transport.PostgreSQLDropResponse, error) {
-		t.Fatal("the Agent was asked to drop a source whose proof cannot be checked")
-		return transport.PostgreSQLDropResponse{}, nil
-	}
-	proof := transport.PostgreSQLCopyProof{Equal: true, TablesTotal: 1, Tables: []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 1, Target: 1}}, RolesCreated: []string{}, RolesKept: []string{}}
-	moveID, targetServer := pgPlantEarlierMove(t, database.GetDB(), databaseID, sourceServer, proof)
-	if _, err := database.GetDB().Exec(`UPDATE postgresql_database_moves SET state = 'switched' WHERE id = ?`, moveID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := database.GetDB().Exec(`UPDATE databases_v2 SET server_id = ? WHERE id = ?`, targetServer, databaseID); err != nil {
-		t.Fatal(err)
-	}
-	moves := pgServiceAPIPrefix + "moves/" + itoaTest(moveID)
-	recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID)
-	var body struct {
-		Code  string `json:"code"`
-		Error string `json:"error"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.Code != "PG_DROP_SOURCE_UNKNOWN" {
-		t.Fatalf("drop of a source without a write record: %d %s", recorder.Code, recorder.Body.String())
-	}
-	if !strings.HasSuffix(body.Error, pgDropSourceWayOn) || strings.Contains(strings.ToLower(body.Error), "remove the copy") {
-		t.Fatalf("the refusal does not name the source's own way on: %s", body.Error)
-	}
-	var state string
-	database.GetDB().QueryRow(`SELECT state FROM postgresql_database_moves WHERE id = ?`, moveID).Scan(&state)
-	if state != "switched" {
-		t.Fatalf("a refused removal changed the move to %s", state)
-	}
-	// The administrator removed the source on the server: Remove the source records it.
-	clusters.Clusters[0].Databases = []string{}
-	if recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID); recorder.Code != http.StatusOK {
-		t.Fatalf("recording a source removed on the server: %d %s", recorder.Code, recorder.Body.String())
-	}
-	database.GetDB().QueryRow(`SELECT state FROM postgresql_database_moves WHERE id = ?`, moveID).Scan(&state)
-	if state != "source_dropped" {
-		t.Fatalf("after the removal on the server: move %s", state)
+	const unknownWords = "the copy's proof counted no writes on the source, which cannot be told from statistics lost since, so whether shop on cluster 17/main was written after the copy cannot be proved; nothing was changed. " + pgDropSourceWayOn
+	for _, setup := range []string{"switched", "unrecorded copied"} {
+		t.Run(setup, func(t *testing.T) {
+			panel, _, database, userID := newServiceStateAtomicPanel(t)
+			sourceServer, databaseID := pgTestRecords(t, database.GetDB(), userID)
+			clusters := pgTestClusters(true)
+			pgStubAgent(t, &clusters)
+			var answer transport.PostgreSQLDropResponse
+			asked := 0
+			dropPGThroughAgent = func(_ *Panel, _ context.Context, req transport.PostgreSQLDropRequest) (transport.PostgreSQLDropResponse, error) {
+				asked++
+				if req.Database != "shop" || req.Port != 5432 || req.KeepPort != 5433 || req.ExpectSource == nil {
+					t.Fatalf("drop request = %+v", req)
+				}
+				if expect := *req.ExpectSource; expect.Writes != (transport.PostgreSQLWriteMark{}) || len(expect.Tables) != 0 || expect.TablesTotal != 0 {
+					t.Fatalf("the expectation for a proof without write counters is not the empty one: %+v", expect)
+				}
+				return answer, nil
+			}
+			proof := transport.PostgreSQLCopyProof{Equal: true, TablesTotal: 1, Tables: []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 1, Target: 1}}, RolesCreated: []string{}, RolesKept: []string{}}
+			moveID, targetServer := pgPlantEarlierMove(t, database.GetDB(), databaseID, sourceServer, proof)
+			if setup == "switched" {
+				if _, err := database.GetDB().Exec(`UPDATE postgresql_database_moves SET state = 'switched' WHERE id = ?`, moveID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := database.GetDB().Exec(`UPDATE databases_v2 SET server_id = ? WHERE id = ?`, targetServer, databaseID); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := database.GetDB().Exec(`UPDATE postgresql_database_moves SET database_id = NULL WHERE id = ?`, moveID); err != nil {
+				t.Fatal(err)
+			}
+			wantState := "switched"
+			if setup != "switched" {
+				wantState = "copied"
+			}
+			moves := pgServiceAPIPrefix + "moves/" + itoaTest(moveID)
+			state := func() string {
+				var state string
+				database.GetDB().QueryRow(`SELECT state FROM postgresql_database_moves WHERE id = ?`, moveID).Scan(&state)
+				return state
+			}
+			for i, step := range []struct {
+				name        string
+				listsSource bool
+				answer      transport.PostgreSQLDropResponse
+				code        string
+			}{
+				{"the source is there", true, transport.PostgreSQLDropResponse{ErrorCode: "SOURCE_UNKNOWN", Error: unknownWords}, "PG_DROP_SOURCE_UNKNOWN"},
+				// The list is capped, sorted and leaves templates out: a source
+				// it does not show may still exist, and only the Agent's exact
+				// check decides.
+				{"the list would not have shown the source", false, transport.PostgreSQLDropResponse{ErrorCode: "SOURCE_UNKNOWN", Error: unknownWords}, "PG_DROP_SOURCE_UNKNOWN"},
+				{"the copy is gone", true, transport.PostgreSQLDropResponse{ErrorCode: "COPY_MISSING", Error: "cluster 18/main has no database shop, so the one on cluster 17/main is not dropped; nothing was changed"}, "PG_DROP_COPY_MISSING"},
+				{"a cluster does not answer", true, transport.PostgreSQLDropResponse{ErrorCode: "CLUSTER_DOWN", Error: "both clusters must be running so the copy can be seen before the drop; nothing was changed"}, "PG_DROP_CLUSTER_DOWN"},
+			} {
+				if step.listsSource {
+					clusters.Clusters[0].Databases = []string{"shop"}
+				} else {
+					clusters.Clusters[0].Databases = []string{}
+				}
+				answer = step.answer
+				recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID)
+				var body struct {
+					Code  string `json:"code"`
+					Error string `json:"error"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.Code != step.code || body.Error != step.answer.Error {
+					t.Fatalf("%s: %d %s", step.name, recorder.Code, recorder.Body.String())
+				}
+				if asked != i+1 {
+					t.Fatalf("%s: the Agent was asked %d times, want %d", step.name, asked, i+1)
+				}
+				if step.code == "PG_DROP_SOURCE_UNKNOWN" && (!strings.HasSuffix(body.Error, pgDropSourceWayOn) || strings.Contains(strings.ToLower(body.Error), "remove the copy")) {
+					t.Fatalf("%s: the refusal does not name the source's own way on: %s", step.name, body.Error)
+				}
+				if got := state(); got != wantState {
+					t.Fatalf("%s: a refused removal changed the move to %s", step.name, got)
+				}
+			}
+			// The administrator removed the source on the server and the Agent
+			// sees it gone, with the copy there: Remove the source records it.
+			clusters.Clusters[0].Databases = []string{}
+			answer = transport.PostgreSQLDropResponse{Dropped: true}
+			if recorder := pgCall(t, panel, http.MethodPost, moves+"/drop-source", "", userID); recorder.Code != http.StatusOK {
+				t.Fatalf("recording a source removed on the server: %d %s", recorder.Code, recorder.Body.String())
+			}
+			if asked != 5 {
+				t.Fatalf("the Agent was asked %d times, want 5", asked)
+			}
+			if got := state(); got != "source_dropped" {
+				t.Fatalf("after the removal on the server: move %s", got)
+			}
+		})
 	}
 }
 

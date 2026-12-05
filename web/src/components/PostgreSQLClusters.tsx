@@ -653,13 +653,14 @@ function MoveActionDialog({ move, action, onClose }: { move: PGMove; action: Mov
             }
             // alpha.108 review: the source written after the copy is said in
             // words, with the next action. alpha.158 review: the removal of
-            // the source has its own way on (CelikPanel's record already uses
-            // the copy, so the copy is never the one to remove).
+            // the source has its own way on (the copy may already be in use,
+            // so the copy is never the one to remove).
             const code = String(answer.body.code ?? '');
+            const dropVars = { ...vars, wayOn: t('pgc.moves.dropSourceWayOn') };
             setFailure(code === 'PG_DROP_SOURCE_CHANGED'
-                ? t('pgc.moves.dropSourceChanged', vars)
+                ? t('pgc.moves.dropSourceChanged', dropVars)
                 : code === 'PG_DROP_SOURCE_UNKNOWN'
-                    ? t('pgc.moves.dropSourceUnknown', vars)
+                    ? t('pgc.moves.dropSourceUnknown', dropVars)
                     : /SOURCE_CHANGED$/.test(code)
                         ? t('pgc.moves.sourceChanged', vars)
                         : /SOURCE_UNKNOWN$/.test(code)

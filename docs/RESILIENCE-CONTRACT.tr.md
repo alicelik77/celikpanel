@@ -9868,13 +9868,18 @@ bağlantıyı tutar.
   (kayıt hâlâ kaynağı kullanır): kopyayı kaldırın, sonra sunucunun
   yöneticisi veritabanını sunucuda, diğer kümede kullanıcısını ve
   veritabanını oluşturup o kullanıcı olarak yükleyerek taşıyabilir. Kaynak
-  kaldırılmadan önce (kayıt zaten kopyayı kullanır ve kopya geçişten sonra
-  yazılanları içeriyor olabilir): ikisi de kaldırılmaz; yönetici ikisini
-  sunucuda karşılaştırır, yalnız kaynakta olanları aktarır ve kaynağı orada
-  kaldırır, ardından Kaynağı kaldır bunu kaydeder (Agent, kopya dururken
-  zaten gitmiş bir kaynak için herhangi bir denetimden önce Dropped yanıtı
-  verir; panel, yazma sayaçları olmayan bir kanıt için aynısını küme
-  listesinden yapar ve Agent'tan bir şey kaldırmasını istemez). CelikPanel
+  kaldırılmadan önce (kopya zaten kullanımda olabilir, geçişten sonra
+  CelikPanel'in kaydı onu kullanır, ve o andan beri yazılanları içerebilir):
+  ikisi de kaldırılmaz; yönetici ikisini sunucuda karşılaştırır, yalnız
+  kaynakta olanları aktarır ve veritabanını orada kaldırır, kümesini Kaynağı
+  kaldır bunu kaydedene kadar çalışır tutar, ardından Kaynağı kaldır bunu
+  kaydeder (Agent kopyanın var olduğunu ve kaynağın gittiğini tam olarak
+  denetler ve kopya dururken zaten gitmiş bir kaynak için herhangi bir
+  denetimden önce Dropped yanıtı verir; yazma sayaçları olmayan bir kanıt
+  için panel Agent'a boş bir beklenti, sıfırlardan oluşan bir yazma işareti
+  gönderir, Agent bunu asla kanıt saymaz, bu yüzden hâlâ var olan bir
+  kaynak asla kaldırılmaz ve panel bir kaynağın gittiğine küme listesinden
+  asla kendisi karar vermez). CelikPanel
   bir veritabanını kaydının gösterdiği kümede yönetir; elle oluşturulan
   sunucuda yönetilir. Kopyanın kaldırılması değişmedi. Bu değişiklik hiçbir veritabanını kaynaksız bırakmaz. Panel
   olmadan hiçbir şey değişmez: kümeler, veritabanları ve önceki bir kopya
@@ -9889,22 +9894,27 @@ bağlantıyı tutar.
 - **Kanıt.** `cmd/agent/pg_move_closed_test.go` (çağrı reddeder ve sunucu
   ne sorgu, ne akış, ne istemci aracı, ne adım, ne de çalışma klasörünü
   görür; `copyPGDatabase` üretim kodunda, çağrı ya da değer olarak, yalnız
-  kendi tanımında geçer; `"pg_restore"` ve `"pg_dumpall"` yalnız kapalı
+  kendi tanımında geçer, yalnız kapalı kopyanın kullandığı parçalar
+  (oluşturduğu roller, saydığı satırlar) yalnız kendi tanımlarında ve
+  kapalı kopyanın içinde geçer; `"pg_restore"` ve `"pg_dumpall"` yalnız kapalı
   kopyanın içinde geçer; tablo listesi sayımların katalog koşulunu korur;
   kaynak denetimi ve kaynağın kaldırılması veritabanına tam olarak izin
   verilen iki ifadeyi gönderir, hiçbirinde `count(` ya da `query_to_xml`
   yoktur, her durum bugünkü kodları korur ve kendi adımının devam yolunu
   söyler; sıfırlardan oluşan saklı bir işaret iki adımda da hiçbir şey
   okunmadan reddedilir; sunucuda zaten kaldırılmış bir kaynak kaldırma
-  tarafından kaydedilir); `service_mutation_step_policy_test.go` (kapalı
+  tarafından kaydedilir; boş bir beklenti var olan bir kaynağı asla
+  kaldırmaz ve kümelerin durumuna göre Dropped, `COPY_MISSING` ya da
+  `CLUSTER_DOWN` yanıtı verir); `service_mutation_step_policy_test.go` (kapalı
   çağrı adım almaz); `pg_move_test.go` (kapalı kopyanın kendi testleri
   işleve karşı çalışmaya devam eder);
   `cmd/panel/postgresql_clusters_handlers_test.go` (bir oturum ve bir jeton
   için değişiklikten ve Agent'tan önce ret; cümleler Agent'ınkilerle aynı;
   `pgCopyToCluster` yalnız kendi tanımında geçer; yerleştirilmiş önceki bir
   taşıma geçirilir ve kaynağı kaldırılır; yazma sayaçları olmayan bir
-  kanıtın kaynağını kaldırmak kaynağın kendi devam yoluyla reddedilir ve
-  sunucuda yapılmış bir kaldırmayı kaydeder); web
+  kanıtın kaynağını kaldırmak Agent'a boş bir beklentiyle sorar, retini
+  kaynağın kendi devam yoluyla iletir ve kaldırmayı yalnız Agent'ın Dropped
+  yanıtında kaydeder, küme listesi kaynağı göstermeyecek olsa da); web
   `pg-clusters-alpha108.test.mjs` (ayrıca: geçirilmiş durumda reddedilen bir
   kaynak kaldırma iki dilde de kendi sözlerini gösterir),
   `pg-leftovers-alpha130.test.mjs`,

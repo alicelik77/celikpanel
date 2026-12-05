@@ -193,9 +193,9 @@ test('the copy to another cluster is not offered; one line says why; an earlier 
   } finally { await unmount(); }
 });
 
-// alpha.158 review: in the switched state CelikPanel's record already uses the
-// copy, so a refused removal of the source shows the source's own words, never
-// "remove the copy"; a refused switch keeps its words.
+// alpha.158 review: in the switched state the copy is in use, so a refused
+// removal of the source shows the source's own words, never "remove the
+// copy"; a refused switch keeps its words.
 test('a refused removal of the source in the switched state names its own way on, in both languages', async () => {
   const move = { id: 7, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'switched', proof, created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:00:00' };
   const vars = { database: 'shop', from: '17/main (5432)', to: '18/main (5433)', port: 5433 };
@@ -206,7 +206,8 @@ test('a refused removal of the source in the switched state names its own way on
       await act(async () => { attr('data-pg-move-action-confirm', 'drop-source')[0].props.onClick(); });
       await settle();
       const shown = text();
-      assert.ok(shown.includes(fill(words[key], vars)), `${code} shows ${key}`);
+      assert.ok(shown.includes(fill(words[key], { ...vars, wayOn: words['pgc.moves.dropSourceWayOn'] })), `${code} shows ${key}`);
+      assert.ok(shown.includes(words['pgc.moves.dropSourceWayOn']) && !shown.includes('{wayOn}'), `${code} shows the way on`);
       assert.ok(!shown.includes(fill(words['pgc.moves.sourceChanged'], vars)) && !shown.includes(fill(words['pgc.moves.sourceUnknown'], vars)), 'not the switch’s words');
       assert.doesNotMatch(shown, /remove the copy|opyayı kaldırın/i);
     } finally { await unmount(); }
@@ -271,16 +272,38 @@ test('a source written after the copy is said with a way on that can be done', (
     assert.match(tr[key], /opyayı kaldırın/);
     assert.doesNotMatch(tr[key], /yeniden kopyala/i);
   }
-  // alpha.158 review: the removal of the source (CelikPanel's record already
-  // uses the copy) has its own words, which never say to remove the copy.
-  assert.match(card, /code === 'PG_DROP_SOURCE_CHANGED'\s*\?\s*t\('pgc\.moves\.dropSourceChanged', vars\)/);
-  assert.match(card, /code === 'PG_DROP_SOURCE_UNKNOWN'\s*\?\s*t\('pgc\.moves\.dropSourceUnknown', vars\)/);
+  // alpha.158 review: the removal of the source (the copy may already be in
+  // use) has its own words, which never say to remove the copy, are true for
+  // a move CelikPanel has no record of, and keep the source's cluster running
+  // until the removal is recorded.
+  assert.match(card, /code === 'PG_DROP_SOURCE_CHANGED'\s*\?\s*t\('pgc\.moves\.dropSourceChanged', dropVars\)/);
+  assert.match(card, /code === 'PG_DROP_SOURCE_UNKNOWN'\s*\?\s*t\('pgc\.moves\.dropSourceUnknown', dropVars\)/);
+  assert.match(card, /const dropVars = \{ \.\.\.vars, wayOn: t\('pgc\.moves\.dropSourceWayOn'\) \};/);
   for (const key of ['pgc.moves.dropSourceChanged', 'pgc.moves.dropSourceUnknown']) {
-    assert.match(en[key], /CelikPanel’s record already uses the copy, and the copy may hold what was written since the switch, so neither is removed\. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it\.$/);
-    assert.doesNotMatch(en[key], /remove the copy/i);
-    assert.match(tr[key], /ikisi de kaldırılmaz/);
-    assert.match(tr[key], /Kaynağı kaldır bunu kaydeder\.$/);
-    assert.doesNotMatch(tr[key], /opyayı kaldırın/);
+    for (const words of [en, tr]) assert.match(words[key], /\{wayOn\}$/, key);
+  }
+  const wayOn = { en: en['pgc.moves.dropSourceWayOn'], tr: tr['pgc.moves.dropSourceWayOn'] };
+  assert.equal(wayOn.en, 'The copy may already be in use (CelikPanel’s record uses it after a switch) and hold what was written since, so neither is removed. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it.');
+  // The screen says the Agent's and the Panel's sentence (apostrophes aside).
+  const agent = readFileSync(new URL('../../cmd/agent/pg_move.go', import.meta.url), 'utf8');
+  assert.ok(agent.includes(`const pgDropSourceWayOn = "${wayOn.en.replace(/’/g, "'")}"`), 'the Agent says the same sentence');
+  assert.doesNotMatch(wayOn.en, /remove the copy|record already uses the copy| he /i);
+  assert.match(wayOn.tr, /ikisi de kaldırılmaz/);
+  assert.match(wayOn.tr, /kümesi, Kaynağı kaldır bunu kaydedene kadar çalışmaya devam eder/);
+  assert.match(wayOn.tr, /Kaynağı kaldır bunu kaydeder\.$/);
+  assert.doesNotMatch(wayOn.tr, /opyayı kaldırın|zaten kopyayı kullanıyor/);
+  // A cluster that holds databases: the action that gives a dump of a
+  // database is named as the database tools name it (dbt.export), not "back up".
+  const tools = { en: source('i18n/dataTools/en.ts'), tr: source('i18n/dataTools/tr.ts') };
+  const exportName = { en: /'dbt\.export': 'Export'/, tr: /'dbt\.export': 'Dışa aktar'/ };
+  for (const lang of ['en', 'tr']) assert.match(tools[lang], exportName[lang]);
+  assert.match(en['pgc.removal.holds'], /saved with Export on its card in its domain’s Databases section and deleted there;/);
+  assert.match(tr['pgc.removal.holds'], /alan adının Veritabanları bölümündeki kartında Dışa aktar ile indirilip orada silinir;/);
+  const removalRule = { en: source('i18n/screens/removalRule/en.ts'), tr: source('i18n/screens/removalRule/tr.ts') };
+  assert.match(removalRule.en, /'rmrule\.kind\.databases': '\{count\} database\(s\) are stored in it\. First save each with Export on its card in its domain’s Databases section, then delete it there\.'/);
+  assert.match(removalRule.tr, /'rmrule\.kind\.databases': '\{count\} veritabanı bunun içinde duruyor\. Önce her birini alan adının Veritabanları bölümündeki kartında Dışa aktar ile indirin, sonra orada silin\.'/);
+  for (const words of [en['pgc.removal.holds'], tr['pgc.removal.holds'], removalRule.en, removalRule.tr]) {
+    assert.doesNotMatch(words, /backed up|back them up|yedeklenip|yedekleyip/i);
   }
   for (const words of [en, tr]) {
     for (const [key, value] of Object.entries(words)) {

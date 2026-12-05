@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/gob"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -107,38 +110,69 @@ func agentProductionFiles(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 }
 
 // The closed copy is used nowhere in production code: no call and no use of
-// its name as a value (a function variable, a map of handlers). Comments are
-// not code and are not counted.
+// its name as a value (a function variable, a map of handlers). The parts
+// only the closed copy may use — the roles it creates on the other cluster
+// (createPGMissingRoles, pgRoleScript, pgNeededRolesStatement) and the rows it
+// counts (pgTableCounts, pgTableCountsStatement) — are named in production
+// code only by their own definition and inside the closed copy's own
+// functions (alpha.158 review). copyPGDatabase is named only by its own
+// definition. Comments are not code and are not counted; test files are not
+// read (a test may still call the parts directly).
 func TestPGCopyFunctionIsCalledFromNoProductionCode(t *testing.T) {
+	closedFuncs := map[string]bool{"copyPGDatabase": true, "createPGMissingRoles": true, "pgTableCounts": true, "pgRoleScript": true}
+	closedNames := map[string]bool{"pgTableCountsStatement": true, "pgNeededRolesStatement": true}
+	for name := range closedFuncs {
+		closedNames[name] = true
+	}
 	fset, files := agentProductionFiles(t)
-	definitions := 0
+	definitions := map[string]int{}
 	for name, file := range files {
+		declared := map[token.Pos]bool{}
+		type span struct{ start, end token.Pos }
+		var closedBodies []span
 		for _, decl := range file.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "copyPGDatabase" {
-				definitions++
+			switch decl := decl.(type) {
+			case *ast.FuncDecl:
+				if decl.Recv == nil && closedNames[decl.Name.Name] {
+					definitions[decl.Name.Name]++
+					declared[decl.Name.Pos()] = true
+				}
+				if decl.Recv == nil && closedFuncs[decl.Name.Name] && decl.Body != nil {
+					closedBodies = append(closedBodies, span{decl.Body.Pos(), decl.Body.End()})
+				}
+			case *ast.GenDecl:
+				for _, spec := range decl.Specs {
+					if value, ok := spec.(*ast.ValueSpec); ok {
+						for _, ident := range value.Names {
+							if closedNames[ident.Name] {
+								definitions[ident.Name]++
+								declared[ident.Pos()] = true
+							}
+						}
+					}
+				}
 			}
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
-			if fn, ok := node.(*ast.FuncDecl); ok && fn.Name.Name == "copyPGDatabase" {
-				// Its own name is the definition; its body is inspected.
-				if fn.Body != nil {
-					ast.Inspect(fn.Body, func(inner ast.Node) bool {
-						if ident, ok := inner.(*ast.Ident); ok && ident.Name == "copyPGDatabase" {
-							t.Errorf("%s: copyPGDatabase names itself at %s", name, fset.Position(ident.Pos()))
-						}
+			ident, ok := node.(*ast.Ident)
+			if !ok || !closedNames[ident.Name] || declared[ident.Pos()] {
+				return true
+			}
+			if ident.Name != "copyPGDatabase" {
+				for _, body := range closedBodies {
+					if ident.Pos() >= body.start && ident.End() <= body.end {
 						return true
-					})
+					}
 				}
-				return false
 			}
-			if ident, ok := node.(*ast.Ident); ok && ident.Name == "copyPGDatabase" {
-				t.Errorf("%s uses the closed copyPGDatabase at %s: it is rebuilt before it is opened again", name, fset.Position(ident.Pos()))
-			}
+			t.Errorf("%s uses %s outside the closed copy at %s: it is rebuilt before it is opened again", name, ident.Name, fset.Position(ident.Pos()))
 			return true
 		})
 	}
-	if definitions != 1 {
-		t.Fatalf("copyPGDatabase is defined %d times in production code, want 1", definitions)
+	for name := range closedNames {
+		if definitions[name] != 1 {
+			t.Fatalf("%s is defined %d times in production code, want 1", name, definitions[name])
+		}
 	}
 }
 
@@ -340,7 +374,7 @@ func TestPGStoredWriteMarkOfZerosProvesNothing(t *testing.T) {
 		t.Fatalf("a mark of zeros was taken as proof: check %+v, drop %+v, dropped %v", check, drop, *dropped)
 	}
 	for _, words := range []string{check.Error, drop.Error} {
-		if !strings.Contains(words, "the copy's proof holds no write counts to compare, so whether shop on cluster 17/main was written after the copy cannot be proved; nothing was changed.") {
+		if !strings.Contains(words, "the copy's proof counted no writes on the source, which cannot be told from statistics lost since, so whether shop on cluster 17/main was written after the copy cannot be proved; nothing was changed.") {
 			t.Fatalf("the refusal does not say why: %s", words)
 		}
 	}
@@ -378,6 +412,120 @@ func TestPGSourceRemovedOnTheServerIsRecordedByRemoveTheSource(t *testing.T) {
 		dropPGDatabase(context.Background(), f.host(), &transport.PostgreSQLDropRequest{Database: "shop", Port: 5432, KeepPort: 5433, ExpectSource: &expect}, &drop)
 		if !drop.Dropped || drop.ErrorCode != "" {
 			t.Fatalf("a source already removed on the server was not recorded: %+v", drop)
+		}
+	}
+}
+
+// alpha.158 review: for a proof without write counters the Panel sends the
+// drop of the source with an EMPTY expectation (a write mark of zeros) and
+// lets the Agent decide exactly; it never decides from its cluster list.
+// The empty expectation never drops a source that exists: the fake host sees
+// no DROP DATABASE and nothing is read inside the database. The Agent answers
+// Dropped only when the source is gone and the copy is there, COPY_MISSING
+// when the copy is gone, CLUSTER_DOWN when a cluster does not run.
+func TestPGEmptyExpectationNeverDropsAnExistingSource(t *testing.T) {
+	// The empty expectation reaches the Agent as one: the RPC's encoding keeps
+	// a pointer to a struct of zeros (it is not taken as "no expectation").
+	var wire bytes.Buffer
+	if err := gob.NewEncoder(&wire).Encode(&transport.PostgreSQLDropRequest{Database: "shop", Port: 5432, KeepPort: 5433, ExpectSource: &transport.PostgreSQLSourceExpectation{}}); err != nil {
+		t.Fatal(err)
+	}
+	var received transport.PostgreSQLDropRequest
+	if err := gob.NewDecoder(&wire).Decode(&received); err != nil || received.ExpectSource == nil {
+		t.Fatalf("the empty expectation did not survive the RPC's encoding: %+v %v", received, err)
+	}
+
+	errUnreadable := errors.New("connection refused")
+	cases := []struct {
+		name                 string
+		sourceUp, copyUp     bool
+		sourceAnswer, copyIs string // the existence check's answer: "1", "0" or "error"
+		code                 string
+		dropped              bool
+	}{
+		{"source and copy there", true, true, "1", "1", "SOURCE_UNKNOWN", false},
+		{"the source's existence cannot be read", true, true, "error", "1", "SOURCE_UNKNOWN", false},
+		{"source gone, copy there", true, true, "0", "1", "", true},
+		{"copy gone", true, true, "1", "0", "COPY_MISSING", false},
+		{"copy unreadable", true, true, "1", "error", "COPY_MISSING", false},
+		{"both gone", true, true, "0", "0", "COPY_MISSING", false},
+		{"the copy's cluster down", true, false, "1", "1", "CLUSTER_DOWN", false},
+		{"the source's cluster down", false, true, "0", "1", "CLUSTER_DOWN", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakePGHost(t)
+			if !tc.sourceUp {
+				f.ls = strings.Replace(f.ls, "5432 online", "5432 down  ", 1)
+			}
+			if !tc.copyUp {
+				f.ls = strings.Replace(f.ls, "5433 online", "5433 down  ", 1)
+			}
+			var drops, inside []string
+			f.answers = func(_ string, port int, database, statement string) (string, error) {
+				if database != "postgres" {
+					inside = append(inside, statement)
+					return "", nil
+				}
+				switch statement {
+				case "SELECT count(*) FROM pg_database WHERE datname = 'shop';":
+					answer := tc.sourceAnswer
+					if port == 5433 {
+						answer = tc.copyIs
+					}
+					if answer == "error" {
+						return "", errUnreadable
+					}
+					return answer + "\n", nil
+				case `DROP DATABASE "shop";`:
+					drops = append(drops, statement)
+					return "", nil
+				}
+				t.Fatalf("a statement outside the allow-list went into postgres on %d: %q", port, statement)
+				return "", nil
+			}
+			f.streamFn = func(client string, _ io.Reader, _ io.Writer, args []string) error {
+				t.Fatalf("a client tool ran: %s %v", client, args)
+				return nil
+			}
+			var drop transport.PostgreSQLDropResponse
+			dropPGDatabase(context.Background(), f.host(), &transport.PostgreSQLDropRequest{Database: "shop", Port: 5432, KeepPort: 5433, ExpectSource: &transport.PostgreSQLSourceExpectation{}}, &drop)
+			if drop.ErrorCode != tc.code || drop.Dropped != tc.dropped {
+				t.Fatalf("drop with an empty expectation = %+v, want code %q dropped %v", drop, tc.code, tc.dropped)
+			}
+			if len(drops) != 0 {
+				t.Fatalf("an empty expectation dropped the source: %v", drops)
+			}
+			if len(inside) != 0 {
+				t.Fatalf("an empty expectation read inside the database: %v", inside)
+			}
+			if tc.code == "SOURCE_UNKNOWN" {
+				if !strings.Contains(drop.Error, "the copy's proof counted no writes on the source, which cannot be told from statistics lost since, so whether shop on cluster 17/main was written after the copy cannot be proved; nothing was changed.") ||
+					!strings.HasSuffix(drop.Error, pgDropSourceWayOn) || strings.Contains(strings.ToLower(drop.Error), "remove the copy") {
+					t.Fatalf("the refusal does not say why and the source's own way on: %s", drop.Error)
+				}
+			}
+		})
+	}
+}
+
+// The source's way on is true for a move CelikPanel has no record of (no
+// record, so it never says the record uses the copy as a fact), names no
+// person, and keeps the source's cluster running until the removal is
+// recorded (alpha.158 review).
+func TestPGDropSourceWayOnHoldsWithoutARecord(t *testing.T) {
+	for _, part := range []string{
+		"The copy may already be in use (CelikPanel's record uses it after a switch) and hold what was written since, so neither is removed.",
+		"The server's administrator compares the source with the copy on the server and carries over what only the source has;",
+		"when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it.",
+	} {
+		if !strings.Contains(pgDropSourceWayOn, part) {
+			t.Fatalf("the source's way on lacks %q: %s", part, pgDropSourceWayOn)
+		}
+	}
+	for _, word := range []string{"CelikPanel's record already uses the copy", " he ", "since the switch"} {
+		if strings.Contains(pgDropSourceWayOn, word) {
+			t.Fatalf("the source's way on still says %q: %s", word, pgDropSourceWayOn)
 		}
 	}
 }

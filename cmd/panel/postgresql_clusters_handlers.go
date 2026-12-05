@@ -697,9 +697,9 @@ const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to ano
 const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
 
 // pgDropSourceWayOn is the next action when the source cannot be proved
-// unchanged before it is removed: CelikPanel's record already uses the copy
-// (the Agent's sentence of the same name).
-const pgDropSourceWayOn = "CelikPanel's record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it."
+// unchanged before it is removed: the copy may already be in use (the
+// Agent's sentence of the same name; the Agent says it in its refusals).
+const pgDropSourceWayOn = "The copy may already be in use (CelikPanel's record uses it after a switch) and hold what was written since, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it."
 
 type pgCopyBody struct {
 	Database   string `json:"database"`
@@ -1048,40 +1048,23 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 			return
 		}
 		drop := transport.PostgreSQLDropRequest{Database: move.Database, Port: port, KeepPort: keep}
-		sourceGone := false
 		if action == "drop-source" {
 			// alpha.108 review: the source goes only while it is as it was at
-			// the copy; writes after it would be lost.
+			// the copy; writes after it would be lost. An expectation is always
+			// sent (alpha.158 review): for a proof without write counters it is
+			// the empty one, a write mark of zeros, which the Agent never takes
+			// as proof. The Agent checks exactly that the copy exists and
+			// whether the source is gone: it answers Dropped for a source the
+			// administrator already removed on the server and otherwise
+			// refuses with SOURCE_UNKNOWN and the source's own way on. The
+			// Panel never decides from its cluster list that a source is gone.
 			expect, ok := pgMoveExpectation(move)
 			if !ok {
-				// alpha.158 review: CelikPanel's record already uses the copy,
-				// so the way on is the source's own (never "remove the copy").
-				// A source the administrator already removed on the server is
-				// recorded, as the Agent does for a proof it can check; the
-				// Agent is not asked to drop anything here.
-				clusters, err := readPGClustersFromAgent(p, ctx)
-				if err != nil {
-					writeAgentError(w, err, "PostgreSQL clusters")
-					return
-				}
-				knownSource, sourceThere := pgDatabaseOnCluster(clusters, port, move.Database)
-				knownCopy, copyThere := pgDatabaseOnCluster(clusters, keep, move.Database)
-				if !knownSource || sourceThere || !knownCopy || !copyThere {
-					details["code"] = "SOURCE_UNKNOWN"
-					p.auditDetailed(r, "postgresql.database.drop.failed:"+move.Database+" — SOURCE_UNKNOWN", "service", id, details)
-					refuse("PG_DROP_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; nothing was changed. "+pgDropSourceWayOn)
-					return
-				}
-				sourceGone = true
-			} else {
-				drop.ExpectSource = &expect
+				expect = transport.PostgreSQLSourceExpectation{}
 			}
+			drop.ExpectSource = &expect
 		}
-		response := transport.PostgreSQLDropResponse{Dropped: sourceGone}
-		var err error
-		if !sourceGone {
-			response, err = dropPGThroughAgent(p, ctx, drop)
-		}
+		response, err := dropPGThroughAgent(p, ctx, drop)
 		details["code"] = response.ErrorCode
 		if err != nil || !response.Dropped {
 			reason := response.Error

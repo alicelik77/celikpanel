@@ -1664,13 +1664,16 @@ lost") and is refused as unprovable before anything is read. Each refusal
 names the way on of the step that asked. Before a switch (CelikPanel's
 record still uses the source): remove the copy, then the server's
 administrator can move the database on the server as above. Before the
-source is removed (CelikPanel's record already uses the copy, which may hold
-what was written since the switch): neither is removed; the server's
-administrator compares the source with the copy on the server and carries
-over what only the source has, removes the source there when nothing on it
-is needed any more, and Remove the source then records it (a source already
-gone while the copy is there is recorded without any check). The removal of
-the copy is unchanged.
+source is removed (the copy may already be in use, CelikPanel's record using
+it after a switch, and hold what was written since): neither is removed; the
+server's administrator compares the source with the copy on the server and
+carries over what only the source has, removes the database there when
+nothing on the source is needed any more, keeping its cluster running until
+Remove the source has recorded it, and Remove the source then records it
+(the Agent checks exactly that the copy exists and that the source is gone;
+a proof without write counters is sent to it as an empty expectation, which
+never removes a source that still exists). The removal of the copy is
+unchanged.
 
 **What that does not prove.** The write counters are statistics, not the
 data. The comparison does not see:

@@ -10657,14 +10657,18 @@ until the backup reports ready.
   on of the step that asked. Before a switch (the record still uses the
   source): remove the copy, then the server's administrator can move the
   database on the server, making its user and the database on the other
-  cluster and loading as that user. Before the source is removed (the
-  record already uses the copy, which may hold what was written since the
-  switch): neither is removed; the administrator compares the two on the
-  server, carries over what only the source has and removes the source
-  there, and Remove the source then records it (the Agent answers Dropped
-  for a source already gone while the copy is there, before any check; the
-  panel does the same from the cluster list for a proof without write
-  counters, without asking the Agent to drop). CelikPanel keeps managing a
+  cluster and loading as that user. Before the source is removed (the copy
+  may already be in use, CelikPanel's record using it after a switch, and
+  hold what was written since): neither is removed; the administrator
+  compares the two on the server, carries over what only the source has and
+  removes the database there, keeping its cluster running until Remove the
+  source has recorded it, and Remove the source then records it (the Agent
+  checks exactly that the copy exists and that the source is gone, and
+  answers Dropped for a source already gone while the copy is there, before
+  any check; for a proof without write counters the panel sends the Agent
+  an empty expectation, a write mark of zeros, which the Agent never takes
+  as proof, so it never removes a source that still exists, and the panel
+  never decides from its cluster list that a source is gone). CelikPanel keeps managing a
   database on the cluster its record names; one made by hand is managed on
   the server. Removing the copy is unchanged. A database is never left without its
   source by this change. Without the panel nothing changes: the clusters,
@@ -10678,21 +10682,27 @@ until the backup reports ready.
 - **Evidence.** `cmd/agent/pg_move_closed_test.go` (the RPC refuses and the
   host saw no query, stream, client tool or step, nor its working
   directory; `copyPGDatabase` is named in production code only by its
-  definition, as a call or a value; `"pg_restore"` and `"pg_dumpall"`
+  definition, as a call or a value, and the parts only the closed copy uses
+  (the roles it creates, the rows it counts) only by their definitions and
+  inside the closed copy; `"pg_restore"` and `"pg_dumpall"`
   appear only inside the closed copy; the table list keeps the counts'
   catalogue clause; the source check and the drop of the source send into
   the database exactly the two allowed statements, none with `count(` or
   `query_to_xml`, each case keeps today's codes and names its own step's
   way on; a stored mark of zeros is refused by both steps before anything
   is read; a source already removed on the server is recorded by the
-  drop); `service_mutation_step_policy_test.go` (the closed
+  drop; an empty expectation never drops a source that exists and answers
+  Dropped, `COPY_MISSING` or `CLUSTER_DOWN` as the clusters are);
+  `service_mutation_step_policy_test.go` (the closed
   RPC takes no step); `pg_move_test.go` (the closed copy's own tests still
   run against the function); `cmd/panel/postgresql_clusters_handlers_test.go`
   (refusal before a mutation and before the Agent, for a session and a
   token; the sentences equal the Agent's; `pgCopyToCluster` is named only
   by its definition; a planted earlier move is switched and its source
-  removed; removing the source of a proof without write counters is refused
-  with the source's own way on and records a removal made on the server);
+  removed; removing the source of a proof without write counters asks the
+  Agent with an empty expectation, passes its refusal on with the source's
+  own way on and records the removal only on the Agent's Dropped, also when
+  the cluster list would not have shown the source);
   web `pg-clusters-alpha108.test.mjs` (also: a refused removal of the source
   in the switched state shows its own words in both languages),
   `pg-leftovers-alpha130.test.mjs`, `dialog-shape-contract.test.mjs`.

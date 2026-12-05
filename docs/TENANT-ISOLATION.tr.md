@@ -1480,13 +1480,15 @@ kayboldu" ayırt edilemez) ve hiçbir şey okunmadan kanıtlanamaz diye
 reddedilir. Her ret, soran adımın devam yolunu söyler. Geçişten önce
 (CelikPanel'in kaydı hâlâ kaynağı kullanır): kopyayı kaldırın, sonra
 sunucunun yöneticisi veritabanını yukarıdaki gibi sunucuda taşıyabilir.
-Kaynak kaldırılmadan önce (CelikPanel'in kaydı zaten kopyayı kullanır ve
-kopya geçişten sonra yazılanları içeriyor olabilir): ikisi de kaldırılmaz;
-sunucunun yöneticisi kaynağı sunucuda kopyayla karşılaştırır, yalnız kaynakta
-olanları kopyaya aktarır, kaynakta gereken bir şey kalmayınca onu orada
-kaldırır ve Kaynağı kaldır bunu kaydeder (kopya dururken zaten gitmiş bir
-kaynak hiçbir denetim yapılmadan kaydedilir). Kopyanın kaldırılması
-değişmedi.
+Kaynak kaldırılmadan önce (kopya zaten kullanımda olabilir, geçişten sonra
+CelikPanel'in kaydı onu kullanır, ve o andan beri yazılanları içerebilir):
+ikisi de kaldırılmaz; sunucunun yöneticisi kaynağı sunucuda kopyayla
+karşılaştırır, yalnız kaynakta olanları kopyaya aktarır, kaynakta gereken
+bir şey kalmayınca veritabanını orada kaldırır, kümesini Kaynağı kaldır bunu
+kaydedene kadar çalışır tutar ve Kaynağı kaldır bunu kaydeder (Agent
+kopyanın var olduğunu ve kaynağın gittiğini tam olarak denetler; yazma
+sayaçları olmayan bir kanıt ona boş bir beklenti olarak gönderilir ve bu,
+hâlâ var olan bir kaynağı asla kaldırmaz). Kopyanın kaldırılması değişmedi.
 
 **Bunun kanıtlamadığı.** Yazma sayaçları veri değil, istatistiktir.
 Karşılaştırma şunları görmez:

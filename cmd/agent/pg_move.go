@@ -149,12 +149,13 @@ const pgCopyClosedWords = "CelikPanel does not copy a PostgreSQL database to ano
 const pgMoveWayOn = "Remove the copy (switch back first if CelikPanel's record points at it). Then the server's administrator can move the database on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server."
 
 // pgDropSourceWayOn is the next action when the source of a move cannot be
-// proved unchanged before it is removed: CelikPanel's record already uses the
-// copy, so removing the copy would lose what was written to it since the
-// switch (alpha.158 review). dropPGDatabase answers Dropped for a source that
-// is already gone, before any check, so Remove the source records a removal
-// made on the server.
-const pgDropSourceWayOn = "CelikPanel's record already uses the copy, and the copy may hold what was written since the switch, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, he removes it there, and Remove the source then records it."
+// proved unchanged before it is removed: the copy may already be in use
+// (after a switch, or pointed at by hand for a move CelikPanel has no record
+// of), so removing the copy could lose what was written to it (alpha.158
+// review). dropPGDatabase answers Dropped for a source that is already gone
+// while the copy is there, before any check, so Remove the source records a
+// removal made on the server; the source's cluster must still run for that.
+const pgDropSourceWayOn = "The copy may already be in use (CelikPanel's record uses it after a switch) and hold what was written since, so neither is removed. The server's administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it."
 
 // pgSourceUnchanged says whether a move's source is still as it was when the
 // copy was proved: the same write counters and the same ordinary tables as
@@ -163,8 +164,10 @@ const pgDropSourceWayOn = "CelikPanel's record already uses the copy, and the co
 // the cluster administrator's rights). The copy proves rows at copy time
 // only; anything written to the source after it would be lost with a switch
 // or a drop. Unknown is never "unchanged". forRemoval says which step asks:
-// the drop of the source (CelikPanel's record already uses the copy) or the
-// switch; each refusal names that step's way on.
+// the drop of the source (the copy may already be in use) or the switch;
+// each refusal names that step's way on. An empty expectation (a write mark
+// of zeros) is never "unchanged": the Panel sends one for a proof without
+// write counters, and the source is then never dropped (alpha.158 review).
 func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation, forRemoval bool) (code, message string) {
 	ref := pgClusterRef(cluster.Version, cluster.Name)
 	wayOn := pgMoveWayOn
@@ -175,7 +178,7 @@ func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transpor
 	// with nothing inserted, updated or deleted cannot tell "nothing written"
 	// from "statistics lost", so it proves nothing (alpha.158 review).
 	if expect.Writes.Inserted == 0 && expect.Writes.Updated == 0 && expect.Writes.Deleted == 0 {
-		return "SOURCE_UNKNOWN", fmt.Sprintf("the copy's proof holds no write counts to compare, so whether %s on cluster %s was written after the copy cannot be proved; nothing was changed. %s", database, ref, wayOn)
+		return "SOURCE_UNKNOWN", fmt.Sprintf("the copy's proof counted no writes on the source, which cannot be told from statistics lost since, so whether %s on cluster %s was written after the copy cannot be proved; nothing was changed. %s", database, ref, wayOn)
 	}
 	writes, err := pgReadWrites(ctx, host, cluster.Owner, cluster.Port, database)
 	if err != nil {

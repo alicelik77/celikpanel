@@ -23,7 +23,7 @@ export const enRemovalRuleScreens = {
     'rmrule.kind.node_sites': '{count} site(s) run on it. Open each site and change its Node.js version.',
     'rmrule.kind.node_service_apps': '{count} app(s) run on it (n8n, for example). Remove the app on its site’s page first.',
     'rmrule.kind.python_apps': '{count} Python app(s) run on it. Remove them on their site’s page first.',
-    'rmrule.kind.databases': '{count} database(s) are stored in it. Back them up and delete them on the Databases page first.',
+    'rmrule.kind.databases': '{count} database(s) are stored in it. First save each with Export on its card in its domain’s Databases section, then delete it there.',
     'rmrule.kind.mail_addresses': '{count} mailbox(es) or forwarding(s) use it. Remove them in the domain’s Mail section first.',
     'rmrule.kind.dns_zones': '{count} DNS zone(s) are served by it.',
     'rmrule.kind.certificates': '{count} certificate(s) are renewed with it. Without it they expire within 90 days and HTTPS stops working.',
