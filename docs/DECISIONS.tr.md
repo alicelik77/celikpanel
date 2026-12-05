@@ -38,8 +38,9 @@ birimde denendi. Tek çıkış yolları `--jitless` (daha yavaş) ya da bir Node
   Sınırsız kümeler onu kendiliğinden alır. Yönetici onu bir planın dışında bırakabilir; bayi
   yalnız daraltabilir. Bir müşterinin programında işlem yapan yönetici, öteki her izinde olduğu
   gibi planlarla sınırlı değildir: plan izni dışarıda bıraksa ya da izin sunucu genelinde gizli
-  olsa da ayarı açabilir. Yayına alma işlemi aboneliğin kendi haklarını denetler; bu yüzden böyle
-  bir program ancak izin o aboneliğe eklendiğinde yayına alınır.
+  olsa da ayarı açabilir ve böyle bir programı yayına alabilir. Yayına alma ile yayına alma
+  işleminin kendi denetimi aynı kararı verir: Yayına al’a basan hesap denetim anında yöneticiyse
+  planlar onu sınırlamaz; başka herkes için aboneliğin hakları karar verir.
 - **Yüklenen programların risk özeti bir satır kazanır** (`jit_memory`); bu yüzden parmak izi
   değişir ve yönetici güncellemeden sonra yüklenen programları bir kez yeniden sunar
   (`offer_stale`). Hiçbir varsayılan sınır değişmez.

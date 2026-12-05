@@ -142,11 +142,12 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 	}
 	// D-049: the right of "compiles code while it runs", checked on the same
 	// read of the record the spec above was built from, at the steps before
-	// the render only (validate, build). Nothing has been rendered or
+	// the render only (validate, build), for the operation's recorded actor
+	// (an administrator is not limited by plans). Nothing has been rendered or
 	// stopped there; a resumed operation past the render is not refused for
 	// it (its unit was written under a valid check).
 	jitGate := func() bool {
-		reason, message := p.runtimeDeployJITGate(ctx, a)
+		reason, message := p.runtimeDeployJITGate(ctx, op, a)
 		if reason == "" {
 			return true
 		}

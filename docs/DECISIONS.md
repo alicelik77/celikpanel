@@ -38,9 +38,9 @@ Node must be in the beta.")
   uploaded programs (`program_apps`), so it is open by default where uploaded programs are;
   Unlimited sets take it by themselves. The administrator can leave it out of a plan; a reseller
   can only narrow. An administrator acting on a customer's program is not limited by plans, as for
-  every other permission: they can turn the setting on although the plan leaves the permission out
-  or it is hidden server-wide. The deploy operation checks the subscription's own rights, so such a
-  program is deployed only once the permission is included for that subscription.
+  every other permission: they can turn the setting on and deploy such a program although the plan
+  leaves the permission out or it is hidden server-wide. The deploy and its operation decide alike:
+  an administrator at the time of the check is not limited; for anyone else the subscription's rights decide.
 - **The risk summary of uploaded programs gains one line** (`jit_memory`), so its digest
   changes and the administrator offers uploaded programs again once after the update
   (`offer_stale`). No default limit changes.

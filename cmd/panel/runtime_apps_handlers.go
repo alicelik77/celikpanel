@@ -772,7 +772,7 @@ func (p *Panel) writeRuntimeSettingsNotWritten(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeRuntimeAppRefusal(w, http.StatusConflict, "settings_changed",
-		"Nothing was changed: this program's settings were changed meanwhile (for example in another window). Press Refresh to read them, then save again.", nil)
+		"Nothing was saved: this program's settings were changed meanwhile (for example in another window). The current settings are shown now, in place of your unsaved changes. Make your change again and save.", nil)
 }
 
 func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -907,14 +907,15 @@ func (p *Panel) handleRuntimeAppDeploy(w http.ResponseWriter, r *http.Request, d
 	// while the right is granted. A deploy never renders the restriction back
 	// onto it quietly (that would break what runs); the refusal names who
 	// opens the right, or the person clears the setting and deploys. Start,
-	// Stop and the rest stay open.
+	// Stop and the rest stay open. The decision is the operation gate's own
+	// (runtimeJITDeployRight): an administrator is not limited by plans.
 	if a.JIT {
-		rights, err := p.serviceAppRights(ctx, r, site.SubscriptionID)
+		view, err := p.runtimeJITDeployRight(ctx, site.SubscriptionID, callerIsAdministrator(r))
 		if err != nil {
 			writeServerError(w, err)
 			return
 		}
-		if view := runtimeJITRight(rights); !view.Granted {
+		if !view.Granted {
 			writeRuntimeJITRefusal(w, view, runtimeJITStepDeploy)
 			return
 		}

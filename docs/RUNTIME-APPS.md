@@ -285,9 +285,10 @@ can be saved with the box left as it was.
 A save is written in one conditional statement: only while the setting still
 has the value the save was decided from and no operation of the program
 runs. Otherwise nothing is written, and the save is refused as `busy` (an
-operation runs) or `settings_changed` (the settings were changed meanwhile;
-read them again and save again). A late settings save can no longer write
-the setting.
+operation runs) or `settings_changed` (the settings were changed meanwhile:
+the screen reads them again by itself and shows the current ones in place of
+the unsaved input; the person makes the change again and saves). A late
+settings save can no longer write the setting.
 
 With the setting on, the unit is the same unit without the one line
 `MemoryDenyWriteExecute=yes`, plus the comment and marker lines of §6.
@@ -337,7 +338,7 @@ A deploy is one durable operation (D-025). Its steps run in this order:
 
 | Step | What happens | Failure and what it means |
 |---|---|---|
-| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission against the subscription's own rights, read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). A deploy resumed after the render is not refused for that permission: its unit was written under a valid check. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable` and `agent_unreachable`: unknown result. |
+| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission for the account that pressed Deploy (an administrator at the time of the check is not limited by plans; for anyone else the subscription's rights decide), read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). A deploy resumed after the render is not refused for that permission: its unit was written under a valid check. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable` and `agent_unreachable`: unknown result. |
 | `render` | The Agent makes `data/` and `config/` as the site's account, renders the unit, checks the egress table, writes the unit under the D-031 rule and reloads systemd. It starts nothing. | `unit_edited` (prerequisite: the owner changed the unit). `site_folder` and `unit_render` (verified failures). `unit_write`, `unit_dir`, `sandbox_helper` and `sandbox_egress` (unknown). `build_mismatch` (prerequisite: the Panel and the Agent are from different builds; it clears when the update finishes). |
 | `restart` | `systemctl reset-failed`, `enable` and `restart`. | `systemctl` (verified failure), `unit_missing` (prerequisite). |
 | `proof` | For up to 2 minutes, the Panel waits until a process **of this unit** listens on `127.0.0.1:<port>`, then proves the loaded sandbox against its profile ([SITE-SANDBOX.md §5](SITE-SANDBOX.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: the program is stopped and disabled, and nothing is published. `start_failed`: the unit failed while starting. `not_listening`: it ran but did not listen in time. |
@@ -421,10 +422,11 @@ Team members (additional users) cannot use this feature.
   included; a new plan gets it ticked like every permission the grantor
   offers. A reseller or a plan can leave it out. An administrator acting on a
   customer's program is not limited by plans, as for every other permission:
-  they can turn the setting on although the plan leaves the permission out or
-  it is hidden server-wide. The deploy operation checks the subscription's
-  own rights, so such a program is deployed only once the permission is
-  included for that subscription. The risk summary names it (the
+  they can turn the setting on and deploy such a program although the plan
+  leaves the permission out or it is hidden server-wide. The request and the
+  deploy operation decide alike: when the account that pressed Deploy is an
+  administrator at the time of the check, plans do not limit it; for anyone
+  else the subscription's rights decide. The risk summary names it (the
   `jit_memory` line), so the release that brings it changes the digest, and
   the administrator reads the summary and offers again (`offer_stale`).
 - **When that permission is closed after the setting was turned on**, the
@@ -490,7 +492,7 @@ failure.
 | `health_failing` | verified failure | The health path answered 500 or more, or not at all. | Customer | Fix the program, or choose another health path. | Deploy. |
 | `jit_not_granted` (refusal) | prerequisite | The program is set to compile code while it runs, and "Uploaded programs that compile code while they run" is not included for this subscription (any more). | The grantor the screen names | Ask them to include it, or clear the setting in Settings. | Deploy. A program that is running keeps running. |
 | `jit_settings_not_granted` (refusal) | prerequisite | Settings tried to turn the setting on, and the permission is not included for this subscription. Nothing was changed. | The grantor the screen names | Ask them to include it; the other settings can be saved with the box left as it was. | Save again. |
-| `settings_changed` (refusal) | prerequisite | The program's settings were changed since this save read them (for example in another window). Nothing was changed. | Customer | Refresh, then save again. | Save again. |
+| `settings_changed` (refusal) | prerequisite | The program's settings were changed since this save read them (for example in another window). Nothing was saved. The screen reads them again by itself and shows the current ones in place of the unsaved input. | Customer | Make the change again and save. | Save again. |
 
 A program that failed at start, while its setting is off, shows beside the
 failure the reason (the protection forbids memory that is writable and

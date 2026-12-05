@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 
+	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/siteruntime"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -17,8 +20,8 @@ import (
 // that holds program_apps; Unlimited takes it), and the administrator can
 // leave it out of a plan or hide it server-wide; a reseller can only narrow.
 // An administrator acting on a customer's program is not limited by plans,
-// as for every other permission (serviceAppRights); the deploy operation,
-// however, checks the subscription's own rights (runtimeDeployJITGate).
+// as for every other permission (serviceAppRights), and the deploy handler
+// and the deploy operation's own gate decide alike (runtimeJITDeployRight).
 //
 // The right is checked on new use only: turning the setting on (create,
 // settings) and a deploy of a program whose record has it on. A right closed
@@ -106,29 +109,77 @@ func runtimeJITDeployRefusal(grantor string) string {
 		"A program that is running keeps running."
 }
 
+// runtimeJITDeployRight is the one decision "may this actor deploy a
+// program whose record has the setting on" (D-049), used by the deploy
+// handler with the request's actor and by the operation's own gate with the
+// operation's recorded actor. An administrator is not limited by plans, as
+// for the setting itself and every other permission; anyone else (a
+// customer, a team member, a reseller acting for a customer, an API token's
+// account that is not an administrator, an actor that is gone or is no
+// longer an administrator, no actor at all) is decided by the
+// subscription's effective rights: the administrator layer, the reseller's
+// set and the subscription's own set, read without a request
+// (effectiveSubscriptionRights, as the other gates of an operation read the
+// offer, the hold and the suspension).
+func (p *Panel) runtimeJITDeployRight(ctx context.Context, subID int, actorIsAdministrator bool) (runtimeJITView, error) {
+	if actorIsAdministrator {
+		return runtimeJITView{Granted: true}, nil
+	}
+	e, err := p.effectiveSubscriptionRights(ctx, subID)
+	if err != nil {
+		return runtimeJITView{}, err
+	}
+	return runtimeJITRight(e), nil
+}
+
+// runtimeOperationActorIsAdministrator reads the operation's recorded actor
+// (runtime_app_operations.actor_id, written only by the deploy handler from
+// the authenticated caller) and that account's role in the accounts table
+// now: true only for an active administrator account. A missing actor, an
+// account that is gone, suspended or no longer an administrator is not one.
+func (p *Panel) runtimeOperationActorIsAdministrator(ctx context.Context, opID string) (bool, error) {
+	var actor sql.NullInt64
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT actor_id FROM runtime_app_operations WHERE id = ?`, opID).Scan(&actor); err != nil {
+		return false, err
+	}
+	if !actor.Valid || actor.Int64 <= 0 || p.users == nil {
+		return false, nil
+	}
+	u, err := p.users.GetByID(ctx, int(actor.Int64))
+	if errors.Is(err, repositories.ErrUserNotFound) || (err == nil && u == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	identity, ok := u.EffectiveIdentity()
+	return ok && u.Status == "active" && identity.UserID == int(actor.Int64) && identity.Role == roleAdmin, nil
+}
+
 // runtimeDeployJITGate is the deploy operation's own check of the right
 // (D-049), made on the record the operation renders from: the same read of
-// the program its spec is built from. A record with the setting on whose
-// subscription's rights leave out program_jit ends the operation refused
-// (jit_not_granted, the grantor named) before anything is rendered or
-// stopped, whatever the handler decided earlier. The rights are the
-// subscription's, read without a request (effectiveSubscriptionRights, as
-// the other gates of an operation read the offer, the hold and the
-// suspension): the administrator layer, the reseller's set and the
-// subscription's own set. The caller runs it only at the steps before the
+// the program its spec is built from. A record with the setting on that the
+// operation's recorded actor may not deploy (runtimeJITDeployRight, the
+// actor's role read now) ends the operation refused (jit_not_granted, the
+// grantor named) before anything is rendered or stopped, whatever the
+// handler decided earlier. The caller runs it only at the steps before the
 // render (validate, and build for the Python kind, which never has the
 // setting); a resumed operation past the render is not refused for it,
 // because its unit was written under a valid check and refusing there would
 // leave a stopped program.
-func (p *Panel) runtimeDeployJITGate(ctx context.Context, a runtimeApp) (string, string) {
+func (p *Panel) runtimeDeployJITGate(ctx context.Context, op runtimeAppOperation, a runtimeApp) (string, string) {
 	if !a.JIT || a.Kind != siteruntime.KindProgram {
 		return "", ""
 	}
-	e, err := p.effectiveSubscriptionRights(ctx, a.SubscriptionID)
+	admin, err := p.runtimeOperationActorIsAdministrator(ctx, op.ID)
+	if err != nil {
+		return "agent_unreachable", "the deploy's account could not be read: " + err.Error()
+	}
+	view, err := p.runtimeJITDeployRight(ctx, a.SubscriptionID, admin)
 	if err != nil {
 		return "agent_unreachable", "the subscription's permissions could not be read: " + err.Error()
 	}
-	if view := runtimeJITRight(e); !view.Granted {
+	if !view.Granted {
 		grantor := view.Grantor
 		if grantor == "" {
 			grantor = "the administrator"

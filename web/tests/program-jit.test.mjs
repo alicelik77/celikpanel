@@ -78,10 +78,8 @@ test('fix round 2: each step has its own true words, and the rights editor says 
   for (const words of [en['runtime.reason.jit_not_granted'], tr['runtime.reason.jit_not_granted']]) assert.match(words, /\{grantor\}/);
   // The owner's own setting turned the restriction off: who acts, and what a Deploy with the setting off does.
   assert.match(en['runtime.jit.ownerOff'], /turned the restriction off for this program with their own setting/);
-  assert.match(en['runtime.jit.ownerOff'], /server’s administrator/);
-  assert.match(en['runtime.jit.ownerOff'], /a Deploy with this setting off stops the program at its protection check/);
+  assert.match(en['runtime.jit.ownerOff'], /While this setting is off, Deploy stops the program at its protection check/);
   assert.doesNotMatch(en['runtime.jit.ownerOff'], /Applies at the next Deploy/);
-  assert.match(tr['runtime.jit.ownerOff'], /sunucunun yöneticisine/);
   assert.match(tr['runtime.jit.ownerOff'], /koruma denetiminde durdurur/);
   // The rights editor's one hint line (no "depends on" in the editor).
   assert.equal(enRights['rights.permHint.program_jit'], 'Counts only where uploaded programs are included.');
@@ -96,6 +94,32 @@ test('fix round 2: each step has its own true words, and the rights editor says 
   assert.match(panel, /reason = "jit_settings_not_granted"/);
   assert.match(panel, /func \(p \*Panel\) runtimeDeployJITGate\(/);
   assert.match(read('../../cmd/panel/runtime_apps_handlers.go'), /WHERE id = \? AND \(kind <> 'program' OR jit = \?\)\s+AND NOT EXISTS \(SELECT 1 FROM runtime_app_operations o WHERE o\.app_id = runtime_apps\.id AND o\.state = 'running'\)/);
+});
+
+test('fix round 3: no "press Refresh", and the owner\'s own setting in three plain sentences', () => {
+  // settings_changed: nothing was saved, the settings changed meanwhile, the
+  // current ones are shown now in place of the unsaved input; make the change
+  // again and save. Never "Refresh".
+  assert.equal(en['err.RUNTIME_APP.settings_changed'], 'Nothing was saved: this program’s settings were changed meanwhile (for example in another window). The current settings are shown now, in place of your unsaved changes. Make your change again and save.');
+  assert.equal(tr['err.RUNTIME_APP.settings_changed'], 'Hiçbir şey kaydedilmedi: bu programın ayarları bu arada değişti (örneğin başka bir pencerede). Kaydedilmemiş değişikliklerinizin yerine şimdi geçerli ayarlar gösteriliyor. Değişikliğinizi yeniden yapıp kaydedin.');
+  assert.doesNotMatch(en['err.RUNTIME_APP.settings_changed'], /Refresh/);
+  assert.doesNotMatch(tr['err.RUNTIME_APP.settings_changed'], /Yenile/);
+  const handlers = read('../../cmd/panel/runtime_apps_handlers.go');
+  assert.match(handlers, /"settings_changed",\s+"Nothing was saved: this program's settings were changed meanwhile \(for example in another window\)\. The current settings are shown now, in place of your unsaved changes\. Make your change again and save\."/);
+  // The owner's own setting turned the restriction off: what is so, what
+  // follows, what to do; no parenthesis about memory. Turning this setting on
+  // is offered only where the right is granted; otherwise the grantor is named.
+  for (const key of ['runtime.jit.ownerOff', 'runtime.jit.ownerOffTurnOn', 'runtime.jit.ownerOffAsk']) {
+    assert.ok(en[key] && tr[key], key);
+    for (const words of [en[key], tr[key]]) assert.doesNotMatch(words, /\(|MemoryDenyWriteExecute|memory|bellek/, key);
+  }
+  assert.equal(en['runtime.jit.ownerOff'], 'This server’s owner has turned the restriction off for this program with their own setting. While this setting is off, Deploy stops the program at its protection check and does not open it.');
+  assert.equal(tr['runtime.jit.ownerOff'], 'Bu sunucunun sahibi kendi ayarıyla bu program için kısıtı kapattı. Bu ayar kapalıyken Yayına al programı koruma denetiminde durdurur ve açmaz.');
+  assert.equal(en['runtime.jit.ownerOffTurnOn'], 'Turn this setting on, or ask the server’s administrator to remove theirs.');
+  assert.equal(tr['runtime.jit.ownerOffTurnOn'], 'Bu ayarı açın ya da sunucunun yöneticisinden kendi ayarını kaldırmasını isteyin.');
+  assert.match(en['runtime.jit.ownerOffAsk'], /^Ask the server’s administrator to remove theirs, or ask \{grantor\} to include /);
+  assert.match(tr['runtime.jit.ownerOffAsk'], /^Sunucunun yöneticisinden kendi ayarını kaldırmasını isteyin ya da .* \{grantor\} isteyin\.$/);
+  for (const words of [en['runtime.jit.ownerOffAsk'], tr['runtime.jit.ownerOffAsk']]) assert.doesNotMatch(words, /Turn this setting on|ayarı açın/);
 });
 
 test('fix round 1: the words say what is true', () => {
@@ -209,7 +233,10 @@ async function mount(answer) {
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   globalThis.fetch = async (input, init) => {
     if (init?.method && init.method !== 'GET') sent.push({ url: String(input), method: init.method, body: JSON.parse(init.body ?? 'null') });
-    return new Response(JSON.stringify(answer(String(input))), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    // An answer may carry its own status ({ status, body }); otherwise it is a 200 body.
+    const reply = answer(String(input), init?.method ?? 'GET');
+    const wrapped = !!reply && typeof reply.status === 'number' && 'body' in reply;
+    return new Response(JSON.stringify(wrapped ? reply.body : reply), { status: wrapped ? reply.status : 200, headers: { 'Content-Type': 'application/json' } });
   };
   await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' })); });
   await act(async () => { await settle(); });
@@ -391,17 +418,54 @@ test('mounted (fix round 2): the owner\'s own setting turning the restriction of
     assert.equal(byData('data-runtime-jit-owner-off').length, 1, 'the owner\'s own setting is not named');
     assert.ok(text().includes('runtime.jit.ownerOff'));
     assert.equal(byData('data-runtime-jit-turn-on').length, 1, 'the person\'s own way out is not offered');
+    // Fix round 3: with the right, "turn this setting on" is said; the grantor is not asked.
+    assert.ok(text().includes('runtime.jit.ownerOffTurnOn') && !text().includes('runtime.jit.ownerOffAsk'), text());
   } finally { await unmount(); }
   await mount(() => view({ kinds: [programKind({ jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })], app: program({ jit: false, jit_applied: 'owner_off' }) }));
   try {
     assert.equal(byData('data-runtime-jit-owner-off').length, 1);
     assert.equal(byData('data-runtime-jit-turn-on').length, 0, 'the action was offered without the right');
     assert.ok(byData('data-runtime-jit-grantor').length >= 1, 'the grantor is not named');
+    // Fix round 3: without the right, "turn this setting on" is not offered; the grantor is named in the owner's sentence.
+    assert.ok(!text().includes('runtime.jit.ownerOffTurnOn'), 'turning the setting on was offered without the right');
+    assert.ok(text().includes('runtime.jit.ownerOffAsk') && text().includes('rights.grantor.administrator'), text());
+    assert.ok(!text().includes('runtime.jit.askGrantor'), 'the start failure\'s sentence stood in for the owner\'s');
   } finally { await unmount(); }
   // With the record on, the case does not arise ("yes": applied).
   await mount(() => view({ app: program({ jit: true, jit_applied: 'yes' }) }));
   try {
     assert.equal(byData('data-runtime-jit-owner-off').length, 0);
+  } finally { await unmount(); }
+});
+
+test('mounted (fix round 3): a save refused because the settings changed meanwhile shows the current settings by itself', async () => {
+  // The server's record changes under the open form (another window); the
+  // save is refused settings_changed. The page reads the program again without
+  // a press of Refresh, the form shows the current settings in place of the
+  // unsaved input, and Save is not lit until the person changes something.
+  let current = program({ args: ['--first'] });
+  let reads = 0;
+  await mount((url, method) => {
+    if (method === 'PUT') {
+      current = program({ args: ['--from-elsewhere'] });
+      return { status: 409, body: { error: 'Nothing was saved', code: 'RUNTIME_APP', reason: 'settings_changed' } };
+    }
+    reads++;
+    return view({ app: current });
+  });
+  try {
+    await press(buttonNamed('runtime.settings.edit'));
+    const args = () => tree.root.findAll((node) => node.type === 'textarea' && node.props.id === 'runtime-edit-args')[0];
+    assert.equal(args().props.value, '--first');
+    await act(async () => { args().props.onChange({ target: { value: '--mine' } }); await settle(); });
+    const readsBefore = reads;
+    await pressSave();
+    assert.equal(sent.length, 1, 'Save sent nothing');
+    assert.ok(reads > readsBefore, 'the page did not read the program again by itself');
+    assert.equal(args().props.value, '--from-elsewhere', 'the form kept the unsaved input instead of the current settings');
+    const save = tree.root.findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined)[0];
+    assert.ok(!save || save.props.disabled, 'Save is lit with nothing changed');
+    assert.equal(byData('data-runtime-jit-setting').length, 1, 'Settings closed');
   } finally { await unmount(); }
 });
 

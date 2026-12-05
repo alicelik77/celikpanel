@@ -258,8 +258,9 @@ kaydedilebilir.
 
 Bir kayıt tek bir koşullu deyimle yazılır: yalnız ayar, kaydın karar verildiği değeri hâlâ
 taşıyorsa ve programın hiçbir işlemi sürmüyorsa. Yoksa hiçbir şey yazılmaz ve kayıt `busy` (bir
-işlem sürüyor) ya da `settings_changed` (ayarlar bu arada değişti; yeniden okuyup yeniden
-kaydedin) ile reddedilir. Geç kalan bir ayar kaydı artık ayarı yazamaz.
+işlem sürüyor) ya da `settings_changed` (ayarlar bu arada değişti: ekran onları kendiliğinden
+yeniden okur ve kaydedilmemiş girişin yerine geçerli olanları gösterir; kişi değişikliği yeniden
+yapıp kaydeder) ile reddedilir. Geç kalan bir ayar kaydı artık ayarı yazamaz.
 
 Ayar açıkken birim, tek satırı `MemoryDenyWriteExecute=yes` olmayan aynı birimdir; §6'daki
 açıklama ve işaret satırları eklenir. Geri kalan her şey olduğu gibi kalır: hesap, gizlenen
@@ -300,7 +301,7 @@ Yayımlama tek bir kalıcı işlemdir (D-025). Adımları bu sırayla çalışı
 
 | Adım | Ne olur | Hata ve anlamı |
 |---|---|---|
-| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde aboneliğin kendi haklarıyla denetler (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). Birim yazıldıktan sonra sürdürülen bir yayımlama bu izin yüzünden reddedilmez: birimi geçerli bir denetimle yazılmıştır. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable` ve `agent_unreachable`: bilinmeyen sonuç. |
+| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde, Yayına al’a basan hesap için denetler (denetim anında yönetici olan hesabı planlar sınırlamaz; başka herkes için aboneliğin hakları karar verir) (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). Birim yazıldıktan sonra sürdürülen bir yayımlama bu izin yüzünden reddedilmez: birimi geçerli bir denetimle yazılmıştır. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable` ve `agent_unreachable`: bilinmeyen sonuç. |
 | `render` | Ajan `data/` ve `config/` klasörlerini sitenin hesabıyla açar, birimi hazırlar, çıkış tablosunu denetler, birimi D-031 kuralıyla yazar ve systemd'yi yeniden yükler. Hiçbir şey başlatmaz. | `unit_edited` (önkoşul: sahip birimi değiştirdi). `site_folder` ve `unit_render` (doğrulanmış hata). `unit_write`, `unit_dir`, `sandbox_helper` ve `sandbox_egress` (bilinmeyen). `build_mismatch` (önkoşul: Panel ve ajan farklı yapımlardan; güncelleme bitince düzelir). |
 | `restart` | `systemctl reset-failed`, `enable` ve `restart`. | `systemctl` (doğrulanmış hata), `unit_missing` (önkoşul). |
 | `proof` | Panel en çok 2 dakika, **bu birime ait** bir sürecin `127.0.0.1:<port>`'ta dinlemesini bekler; sonra yüklenen korumayı profiliyle karşılaştırır ([SITE-SANDBOX.tr.md §5](SITE-SANDBOX.tr.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: program durdurulur, açılışta başlaması kapatılır, hiçbir şey yayımlanmaz. `start_failed`: birim başlarken çöktü. `not_listening`: çalıştı ama zamanında dinlemedi. |
@@ -371,8 +372,9 @@ Bir alan adında program varken sitenin türü değiştirilemez ve alan adı sil
   onu, hak verenin sunduğu her izin gibi işaretli alır. Bayi ya da plan dışarıda bırakabilir.
   Bir müşterinin programında işlem yapan yönetici, öteki her izinde olduğu gibi planlarla
   sınırlı değildir: plan izni dışarıda bıraksa ya da izin sunucu genelinde gizli olsa da ayarı
-  açabilir. Yayına alma işlemi aboneliğin kendi haklarını denetler; bu yüzden böyle bir program
-  ancak izin o aboneliğe eklendiğinde yayına alınır. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
+  açabilir ve böyle bir programı yayına alabilir. İstek ile yayına alma işlemi aynı kararı
+  verir: Yayına al’a basan hesap denetim anında yöneticiyse planlar onu sınırlamaz; başka herkes
+  için aboneliğin hakları karar verir. Risk özeti onu anar (`jit_memory` satırı); bu yüzden onu getiren
   sürüm parmak izini değiştirir ve yönetici özeti okuyup yeniden sunar (`offer_stale`).
 - **Ayar açıldıktan sonra bu izin kapanırsa** program çalışmaya devam eder; Başlat, Durdur,
   Yeniden başlat, günlük, ortam değişkenleri ve kaldırma açık kalır; Ayarlar da ayar açık
@@ -434,7 +436,7 @@ gösterilmez.
 | `health_failing` | doğrulanmış hata | Sağlık yolu 500 ve üstüyle yanıt verdi ya da hiç yanıt vermedi. | Müşteri | Programı düzeltin ya da başka bir sağlık yolu seçin. | Yayımlayın. |
 | `jit_not_granted` (ret) | önkoşul | Program çalışırken kod derleyecek biçimde ayarlı ve "Çalışırken kod derleyen yüklenmiş programlar" bu abonelikte (artık) yok. | Ekranın adını verdiği hak veren | Eklemesini isteyin ya da ayarı Ayarlar'da kapatın. | Yayımlayın. Çalışan bir program çalışmaya devam eder. |
 | `jit_settings_not_granted` (ret) | önkoşul | Ayarlar bu ayarı açmak istedi ve izin bu abonelikte yok. Hiçbir şey değişmedi. | Ekranın adını verdiği hak veren | Eklemesini isteyin; diğer ayarlar kutu olduğu gibi bırakılarak kaydedilebilir. | Yeniden kaydedin. |
-| `settings_changed` (ret) | önkoşul | Programın ayarları bu kayıt onları okuduktan sonra değişti (örneğin başka bir pencerede). Hiçbir şey değişmedi. | Müşteri | Yenileyin, sonra yeniden kaydedin. | Yeniden kaydedin. |
+| `settings_changed` (ret) | önkoşul | Programın ayarları bu kayıt onları okuduktan sonra değişti (örneğin başka bir pencerede). Hiçbir şey kaydedilmedi. Ekran onları kendiliğinden yeniden okur ve kaydedilmemiş girişin yerine geçerli olanları gösterir. | Müşteri | Değişikliği yeniden yapıp kaydedin. | Yeniden kaydedin. |
 
 Ayarı kapalıyken başlarken çöken bir program, hatanın yanında nedeni (koruma aynı anda hem
 yazılabilen hem çalıştırılabilen belleğe izin vermez) ve izin varsa "Ayarlar'da aç" işlemini,

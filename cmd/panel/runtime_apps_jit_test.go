@@ -482,7 +482,8 @@ func TestRuntimeJITStaleSaveWritesNothingAndTheOperationChecksTheRecordItRenders
 		t.Fatal("the save did not reach its write")
 	}
 	wantStatus(t, stale, http.StatusConflict, errCodeRuntimeApp)
-	if !strings.Contains(stale.Body.String(), `"reason":"settings_changed"`) || !strings.Contains(stale.Body.String(), "Nothing was changed") {
+	if !strings.Contains(stale.Body.String(), `"reason":"settings_changed"`) || !strings.Contains(stale.Body.String(), "Nothing was saved") ||
+		strings.Contains(stale.Body.String(), "Refresh") {
 		t.Fatalf("the stale save was not refused as changed meanwhile: %s", stale.Body.String())
 	}
 	a, _, err := f.panel.runtimeAppForDomain(ctx, 9902)
@@ -567,13 +568,14 @@ func TestRuntimeJITResumeBeforeTheRenderIsRefusedAndAfterItIsNot(t *testing.T) {
 	}
 }
 
-// Fix round 2, F2 (said, not changed): an administrator acting on a
-// customer's program is not limited by plans, as for every other
-// permission: with the permission hidden server-wide the customer cannot
-// turn the setting on, the administrator can, and the audit names the
-// administrator. The deploy operation checks the subscription's own rights
-// (F1), so the administrator's deploy of that program is refused there,
-// with nothing rendered.
+// Fix round 2, F2, and fix round 3: an administrator acting on a customer's
+// program is not limited by plans, as for every other permission: with the
+// permission hidden server-wide the customer cannot turn the setting on, the
+// administrator can, and the audit names the administrator. The deploy
+// handler and the operation's own gate decide alike (runtimeJITDeployRight),
+// so the administrator's deploy of that program passes the gate and
+// renders the unit without the line, while the customer's deploy of the
+// same program is refused by the handler.
 func TestRuntimeJITAdministratorActingIsNotLimitedByPlans(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.offerRuntime(t, "")
@@ -593,12 +595,66 @@ func TestRuntimeJITAdministratorActingIsNotLimitedByPlans(t *testing.T) {
 	if user != 9701 || !strings.Contains(details, `"jit_changed":true`) {
 		t.Fatalf("the audit does not name the administrator's change: user %d, %s", user, details)
 	}
+	// The customer's plan leaves the permission out as well.
+	closeJIT(t, f)
 	before := runtimeCallCount(f)
-	wantStatus(t, f.as(t, 9701, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-50"}`), http.StatusAccepted, "")
-	wantJITOperationRefusal(t, f.waitRuntimeOperation(t, "op-jit-50"), "the administrator")
+	wantJITRefusal(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-49"}`))
 	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
-		t.Fatalf("the refused operation changed the server: %v", calls)
+		t.Fatalf("the customer's refused deploy changed the server: %v", calls)
 	}
+	if _, err := f.panel.runtimeAppOperationByID(ctx, "op-jit-49"); err == nil {
+		t.Fatal("the customer's refused deploy recorded an operation")
+	}
+	wantStatus(t, f.as(t, 9701, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-50"}`), http.StatusAccepted, "")
+	if op := f.waitRuntimeOperation(t, "op-jit-50"); op.State != "succeeded" {
+		t.Fatalf("the administrator's deploy was refused: %+v", op)
+	}
+	f.rt.mu.Lock()
+	defer f.rt.mu.Unlock()
+	if n := len(f.rt.renderSpecs); n == 0 || !f.rt.renderSpecs[n-1].WriteExecute {
+		t.Fatalf("the administrator's deploy did not render the unit without the line: %+v", f.rt.renderSpecs)
+	}
+}
+
+// Fix round 3: the operation's gate reads the operation's recorded actor and
+// that account's role at gate time. An operation recorded for the customer,
+// or for an account that is no longer an administrator, is limited by the
+// subscription's rights; one recorded for an administrator is not.
+func TestRuntimeJITOperationGateReadsTheRecordedActorsRoleNow(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	ctx := context.Background()
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/create", `{"kind":"program","entry":"server","jit":true}`), http.StatusCreated, "")
+	a, _, err := f.panel.runtimeAppForDomain(ctx, 9902)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeJIT(t, f)
+	f.exec(t, `INSERT INTO users (id, username, password_hash, email, role, parent_id, status) VALUES
+		(9761, 'matrix-admin-two', 'x', 'matrix-admin-two@example.test', 'admin', NULL, 'active')`)
+	resume := func(id string, actor any) runtimeAppOperation {
+		t.Helper()
+		f.exec(t, `INSERT INTO runtime_app_operations (id, app_id, kind, step, actor_id) VALUES (?, ?, 'deploy', 'validate', ?)`, id, a.ID, actor)
+		if err := f.panel.runRuntimeAppOperation(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		return f.waitRuntimeOperation(t, id)
+	}
+	before := runtimeCallCount(f)
+	wantJITOperationRefusal(t, resume("op-jit-60", 9703), "your provider (matrix-reseller)")
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the customer's refused operation changed the server: %v", calls)
+	}
+	if op := resume("op-jit-61", 9761); op.State != "succeeded" {
+		t.Fatalf("an operation recorded for an administrator was refused: %+v", op)
+	}
+	f.exec(t, `UPDATE users SET role = 'customer' WHERE id = 9761`)
+	before = runtimeCallCount(f)
+	wantJITOperationRefusal(t, resume("op-jit-62", 9761), "your provider (matrix-reseller)")
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the refused operation of a former administrator changed the server: %v", calls)
+	}
+	wantJITOperationRefusal(t, resume("op-jit-63", 9799), "your provider (matrix-reseller)")
 }
 
 // A body whose "jit" is a string or a number is refused with the screen's

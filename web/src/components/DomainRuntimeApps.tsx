@@ -630,7 +630,13 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                             {!app.jit && app.jit_applied === 'owner_off' && (
                                 <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-owner-off="">
                                     <p>{t('runtime.jit.ownerOff')}</p>
-                                    <JitAction jit={jit} />
+                                    {/* Turning this setting on is offered only where the right is granted; otherwise the grantor is named. */}
+                                    {jit?.granted && jit.turnOn ? (
+                                        <>
+                                            <p>{t('runtime.jit.ownerOffTurnOn')}</p>
+                                            <JitAction jit={jit} />
+                                        </>
+                                    ) : <p data-runtime-jit-grantor="">{t('runtime.jit.ownerOffAsk', { grantor: grantorWords(jit?.grantor, t) })}</p>}
                                 </div>
                             )}
                         </dd>
@@ -734,6 +740,7 @@ function SettingsForm({ base, mode, kind, app, after, onDone, focusJit = 0 }: {
     // then Deploy. Nothing is saved here.
     // Each press is handled once (a later refresh does not tick it again).
     const setDraft = draft.set;
+    const resetDraft = draft.reset;
     const jitHandled = useRef(0);
     useEffect(() => {
         if (focusJit <= jitHandled.current) return;
@@ -781,7 +788,15 @@ function SettingsForm({ base, mode, kind, app, after, onDone, focusJit = 0 }: {
             await after(null);
             return 'unknown';
         }
-        if (!(await after(res))) return 'refused';
+        // settings_changed: the settings were changed meanwhile and nothing was
+        // saved. after() reads the program again by itself; the form then shows
+        // the current settings in place of the unsaved input (the refusal says
+        // so), and the person makes the change again. Never "press Refresh".
+        const changedMeanwhile = res.status === 409 && (await readApiError(res.clone())).reason === 'settings_changed';
+        if (!(await after(res))) {
+            if (changedMeanwhile) resetDraft();
+            return 'refused';
+        }
         showToast('success', t('runtime.settings.saved'));
         onDone?.();
         return 'saved';
