@@ -149,8 +149,14 @@ func TestPGPortChangeUpdatesTheRecordsOnlyAfterProof(t *testing.T) {
 func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing.T) {
 	panel, _, database, userID := newServiceStateAtomicPanel(t)
 	sourceServer, databaseID := pgTestRecords(t, database.GetDB(), userID)
+	pgSealOwnerPassword(t, panel, database.GetDB())
 	clusters := pgTestClusters(false)
 	pgStubAgent(t, &clusters)
+	// A switch hands its users' database limits to a background run; here
+	// it runs within the step, so it cannot write beside the next request.
+	previousRun := startDBLimitsRun
+	startDBLimitsRun = func(run func()) { run() }
+	t.Cleanup(func() { startDBLimitsRun = previousRun })
 	writes := transport.PostgreSQLWriteMark{Inserted: 100, Updated: 20, Deleted: 3, StatsReset: "2026-10-01 00:00:00+00"}
 	proof := transport.PostgreSQLCopyProof{Equal: true, TablesTotal: 2, Tables: []transport.PostgreSQLTableCount{{Schema: "public", Table: "orders", Source: 10, Target: 10}}, RolesCreated: []string{"shop_user"}, RolesKept: []string{}, SourceWrites: &writes}
 	// alpha.108 review: a switch and the drop of the source ask whether the
@@ -159,7 +165,8 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 	t.Cleanup(func() { checkPGSourceThroughAgent = restoreCheck })
 	sourceChanged := true
 	checkPGSourceThroughAgent = func(_ *Panel, _ context.Context, req transport.PostgreSQLSourceCheckRequest) (transport.PostgreSQLSourceCheckResponse, error) {
-		if req.Database != "shop" || req.Port != 5432 || req.Expect.Writes != writes || req.Expect.TablesTotal != 2 {
+		if req.Database != "shop" || req.Port != 5432 || req.Expect.Writes != writes || req.Expect.TablesTotal != 2 ||
+			req.OwnerUser != "shop_user" || req.OwnerPassword != pgTestOwnerPassword {
 			t.Fatalf("source check = %+v", req)
 		}
 		if sourceChanged {
@@ -168,7 +175,7 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 		return transport.PostgreSQLSourceCheckResponse{Unchanged: true}, nil
 	}
 	copyPGThroughAgent = func(_ *Panel, _ context.Context, req transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {
-		if req.Database != "shop" || req.SourcePort != 5432 || req.TargetPort != 5433 {
+		if req.Database != "shop" || req.SourcePort != 5432 || req.TargetPort != 5433 || req.OwnerUser != "shop_user" || req.OwnerPassword != pgTestOwnerPassword {
 			t.Fatalf("copy request = %+v", req)
 		}
 		clusters.Clusters[1].Databases = []string{"shop"}
@@ -223,7 +230,8 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 		t.Fatalf("switch again: %d %s", recorder.Code, recorder.Body.String())
 	}
 	dropPGThroughAgent = func(_ *Panel, _ context.Context, req transport.PostgreSQLDropRequest) (transport.PostgreSQLDropResponse, error) {
-		if req.Database != "shop" || req.Port != 5432 || req.KeepPort != 5433 || req.ExpectSource == nil || req.ExpectSource.Writes != writes {
+		if req.Database != "shop" || req.Port != 5432 || req.KeepPort != 5433 || req.ExpectSource == nil || req.ExpectSource.Writes != writes ||
+			req.OwnerUser != "shop_user" || req.OwnerPassword != pgTestOwnerPassword {
 			t.Fatalf("drop request = %+v", req)
 		}
 		return transport.PostgreSQLDropResponse{Dropped: true}, nil
@@ -261,6 +269,7 @@ func TestPGMoveIsCopiedProvedSwitchedAsItsOwnStepAndDroppedExplicitly(t *testing
 func TestPGCopyRefusedForARoleNamedLikeAnAccountCarriesItsCodeAndRoles(t *testing.T) {
 	panel, _, database, userID := newServiceStateAtomicPanel(t)
 	pgTestRecords(t, database.GetDB(), userID)
+	pgSealOwnerPassword(t, panel, database.GetDB())
 	clusters := pgTestClusters(false)
 	pgStubAgent(t, &clusters)
 	copyPGThroughAgent = func(*Panel, context.Context, transport.PostgreSQLCopyRequest) (transport.PostgreSQLCopyResponse, error) {

@@ -241,6 +241,36 @@ type PostgreSQLCopyRequest struct {
 	Database   string `json:"database"`
 	SourcePort int    `json:"source_port"`
 	TargetPort int    `json:"target_port"`
+	// OwnerUser and OwnerPassword (alpha.158) are the database's own account
+	// from the panel's record, as a restore's credentials are sent: the copy
+	// counts and loads the database signed in as that user, never as the
+	// cluster's administrator. Never logged, never in an answer. Additive.
+	OwnerUser     string `json:"owner_user,omitempty"`
+	OwnerPassword string `json:"owner_password,omitempty"`
+}
+
+// PostgreSQLMoveRefusal (alpha.158) names what a refusal of a copy, a source
+// check or a drop is about, for the screen's own words: the database, the
+// user the panel holds for it, the database's owner and up to ten objects,
+// tables or extensions. It never carries a password.
+type PostgreSQLMoveRefusal struct {
+	Database string   `json:"database"`
+	User     string   `json:"user,omitempty"`
+	Owner    string   `json:"owner,omitempty"`
+	Names    []string `json:"names,omitempty"`
+	Cluster  string   `json:"cluster,omitempty"`
+}
+
+// PostgreSQLCopyLeftOut (alpha.158) is what the copy did not carry because it
+// is the database's own setting, not its content: the lines the
+// administrator may run on the target himself (ALTER DATABASE … SET, ALTER
+// ROLE … IN DATABASE … SET, the comment, the connection limit, the
+// tablespace), and how many of the database's objects had rights other than
+// PostgreSQL's defaults, with the users those rights named.
+type PostgreSQLCopyLeftOut struct {
+	Lines         []string `json:"lines,omitempty"`
+	RightsObjects int      `json:"rights_objects,omitempty"`
+	RightsUsers   []string `json:"rights_users,omitempty"`
 }
 
 // PostgreSQLTableCount is one table's rows on both sides.
@@ -272,6 +302,9 @@ type PostgreSQLCopyProof struct {
 	// only; a switch and the drop of the source read them again and refuse
 	// when the source was written after the copy.
 	SourceWrites *PostgreSQLWriteMark `json:"source_writes,omitempty"`
+	// LeftOut (alpha.158) is what the copy did not carry; nil when nothing
+	// was left out.
+	LeftOut *PostgreSQLCopyLeftOut `json:"left_out,omitempty"`
 }
 
 // PostgreSQLWriteMark is one database's cumulative write counters from
@@ -299,14 +332,21 @@ type PostgreSQLSourceCheckRequest struct {
 	Database string                      `json:"database"`
 	Port     int                         `json:"port"`
 	Expect   PostgreSQLSourceExpectation `json:"expect"`
+	// OwnerUser and OwnerPassword (alpha.158): the rows are counted signed in
+	// as the database's own user (as PostgreSQLCopyRequest's).
+	OwnerUser     string `json:"owner_user,omitempty"`
+	OwnerPassword string `json:"owner_password,omitempty"`
 }
 
 // PostgreSQLSourceCheckResponse: Unchanged, or Code SOURCE_CHANGED (written
-// after the copy) / SOURCE_UNKNOWN (it could not be read) with Error.
+// after the copy) / SOURCE_UNKNOWN (it could not be read) with Error, or
+// (alpha.158) a refusal of the database's own account or content (Refusal
+// names it).
 type PostgreSQLSourceCheckResponse struct {
-	Unchanged bool   `json:"unchanged"`
-	Code      string `json:"code,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Unchanged bool                   `json:"unchanged"`
+	Code      string                 `json:"code,omitempty"`
+	Error     string                 `json:"error,omitempty"`
+	Refusal   *PostgreSQLMoveRefusal `json:"refusal,omitempty"`
 }
 
 // PostgreSQLCopyResponse: Copied and Proof.Equal when the copy is complete
@@ -323,6 +363,9 @@ type PostgreSQLCopyResponse struct {
 	// lacks and whose names are system accounts of the server; nothing was
 	// created or copied.
 	RolesNamedLikeAccounts []string `json:"roles_named_like_accounts,omitempty"`
+	// Refusal (alpha.158) names what a refusal of the database's own account
+	// or content is about.
+	Refusal *PostgreSQLMoveRefusal `json:"refusal,omitempty"`
 }
 
 // PostgreSQLDropRequest drops one database on the cluster on Port, only
@@ -335,11 +378,16 @@ type PostgreSQLDropRequest struct {
 	// ExpectSource (alpha.108 review): dropping the source of a move is
 	// refused unless it is still as it was at the copy.
 	ExpectSource *PostgreSQLSourceExpectation `json:"expect_source,omitempty"`
+	// OwnerUser and OwnerPassword (alpha.158): with ExpectSource, the rows
+	// are counted signed in as the database's own user.
+	OwnerUser     string `json:"owner_user,omitempty"`
+	OwnerPassword string `json:"owner_password,omitempty"`
 }
 
 // PostgreSQLDropResponse says whether the database is gone.
 type PostgreSQLDropResponse struct {
-	Dropped   bool   `json:"dropped"`
-	ErrorCode string `json:"error_code,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Dropped   bool                   `json:"dropped"`
+	ErrorCode string                 `json:"error_code,omitempty"`
+	Error     string                 `json:"error,omitempty"`
+	Refusal   *PostgreSQLMoveRefusal `json:"refusal,omitempty"`
 }

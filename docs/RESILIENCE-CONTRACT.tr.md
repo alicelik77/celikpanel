@@ -9828,3 +9828,90 @@ bağlantıyı tutar.
   `web/tests/pg-peer-names.test.mjs`; laboratuvar adımları çekme isteğinde.
 - **Açık.** Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e
   bağlanılmadı. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/pg-move-as-owner (başka bir PostgreSQL kümesine taşınan veritabanı kendi kullanıcısıyla okunur, sayılır ve yüklenir; şema değişmez; anayasa 1; ilke 2, 3 ve 4; D-022; D-024; D-025; 5 Aralık 2026, aday alpha.158)
+
+- **Neden burada.** Bir veritabanının başka bir PostgreSQL kümesine
+  taşınması kalıcı kanıtı olan bir yaşam döngüsü yoludur (kopyanın kanıtı
+  geçişe ve kaynağın kaldırılmasına karar verir) ve bir kurtarma yoludur
+  (yarım bir taşıma geri geçirilir ya da kopyası kaldırılır). Anayasa 1:
+  ayrıcalıklı Ajan müşteri içeriğini asla motor yöneticisinin haklarıyla
+  çalıştırmaz. alpha.141 kaydının açık bıraktığı satırı kapatır ("Bir
+  veritabanını başka bir PostgreSQL kümesine taşımak onu hâlâ kümenin
+  sahibinin haklarıyla geri yükler"). P0.1-P0.5'ten hiçbiri bunu kapsamaz.
+- **Kusur (4 Aralık 2026 incelemesi, özel PostgreSQL 18.6 üzerinde).**
+  Kopya, geçişten önce kaynağın denetimi ve kaynağın kaldırılması her
+  tablonun satırlarını kümenin yöneticisi olarak sayıyordu; kopya da o
+  yönetici olarak `pg_restore --create` ile yükleniyordu. İkisi de
+  veritabanının sahibinin tablolarına eklediği ifadeleri yöneticinin
+  haklarıyla değerlendirir; o oturum içinde rol değiştirmek bir sınır
+  değildir.
+- **Sözleşme.** Bir müşterinin nesnelerini tutan bir veritabanında
+  yöneticinin oturumu yalnız kataloğu okur ve yalnız CelikPanel'in sabit
+  ifadelerini çalıştırır; satırlar veritabanının kendi kullanıcısıyla
+  okunur, sayılır ve yüklenir. Panel veritabanının kayıtlı kullanıcısını ve
+  saklı parolasını `PostgreSQLCopyV1`, `PostgreSQLSourceCheckV1` ve
+  `PostgreSQLDropV1` ile gönderir (ek alanlar `owner_user`,
+  `owner_password`); hiçbirini tutmadığı bir veritabanı Ajana sorulmadan
+  reddedilir (`PG_COPY_OWNER_ACCOUNT`, `PG_OWNER_ACCOUNT`,
+  `PG_DROP_OWNER_ACCOUNT`). Ajan (`cmd/agent/pg_move_owner.go`) o
+  kullanıcıyla kümenin yerel portundan girer (`pgOpenLoadSession`; yönetici
+  rolü PostgreSQL'in kendi bildirimiyle reddedilir:
+  `OWNER_IS_ADMINISTRATOR`), kullanıcının veritabanının sahibi olduğunu
+  kanıtlar (`pgCheckLoadOwner`: `OWNER_NOT_OWNER`; hesap yoksa ya da giriş
+  başarısızsa: `OWNER_ACCOUNT`) ve her sıradan tabloyu o oturumda, her adı
+  `pg_catalog` ile nitelenmiş bir ifadeyle sayar. Bir şey kopyalanmadan önce
+  katalogdan şunları reddeder: başka bir role ait nesneler
+  (`FOREIGN_OWNED_OBJECTS`), sahibe zorlanan satır düzeyi güvenlik
+  (`FORCED_ROW_SECURITY`), hedef için kurulu olmayan bir eklenti
+  (`EXTENSION_MISSING`) ya da yalnız yöneticinin oluşturabileceği bir eklenti
+  (`EXTENSION_UNTRUSTED`) ve yazamadığı bir yerel ayar
+  (`LOCALE_UNSUPPORTED`). Kopya: kaynaktan yedeklerin seçenekleriyle
+  `pg_dump` (düz SQL, `--no-owner --no-privileges`); hedefte tek bir sabit
+  `CREATE DATABASE` (sahip, `template0`, kaynağın kodlaması, yerel ayar
+  sağlayıcısı, sıralaması ve karakter türü, her biri kapalı bir kalıptan);
+  kaynağın veritabanı haklarının sabit `GRANT`/`REVOKE` ifadeleriyle yeniden
+  verilip geri okunması (`DATABASE_RIGHTS_FAILED`; bu olmadan yeni bir
+  veritabanı her role açık olur ve alpha.141'in kapatmasını geri alırdı);
+  sahip olarak tek işlemde `loadDatabaseSQL` ile yükleme
+  (`OWNER_SIGNIN_TARGET`, `RESTORE_FAILED`); iki tarafta sahip olarak sayım.
+  Roller adımı ve adla retleri (#403) değişmez ve önce, `accountRoleNamesMu`
+  altında gelir; sahibin oturumları, sayımlar, yükleme ve katalog
+  denetimleri bu kilidin dışında çalışır (bir test bunu sabitler).
+- **Taşımadıkları.** Veritabanının ayarları (`ALTER DATABASE … SET`, bir
+  rolün içindeki ayarları), açıklaması, bağlantı sınırı ve tablo alanı:
+  kanıtta (`left_out.lines`) yöneticinin çalıştırabileceği satırlar olarak
+  listelenir. Nesnelerdeki PostgreSQL varsayılanlarından farklı haklar,
+  CelikPanel'in ek kullanıcılara verdikleri de: kanıtta sayılır
+  (`left_out.rights_objects`, `rights_users`), yeniden verilmez.
+- **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar yok. Ek istek ve
+  yanıt alanları, ret kodları ve kanıtın ek `left_out` alanı. Yeni bir Ajan
+  eski bir panelle üç adımı hesap olmadığı için, bir şey yazılmadan önce
+  reddeder. alpha.157'ye dönmek önceki yolu geri getirir; yeni alanları
+  görmezden gelir ve burada saklanan bir kanıt `left_out` alanını korur,
+  alpha.157 onu göstermez.
+- **Kurtarma.** Reddedilen bir adım hiçbir şeyi değiştirmez. Başarısız bir
+  yükleme yarım hedefi sabit bir ifadeyle siler ve kaynağı değiştirmez.
+  alpha.157'de başlamış bir taşıma kopyasını ve durumunu korur; geçişi ve
+  kaynağının kaldırılması artık sahibin hesabını ister: saklı bir parolayla
+  önceki gibi çalışır, parola yoksa yolu söyleyen sözlerle reddedilir
+  (kullanıcının parolasını Veritabanları'nda belirleyin ya da yönetici adımı
+  sunucuda yapar); CelikPanel'in kaydı olmayan bir veritabanının taşıması
+  kaynağının kaldırılmasında reddedilir ve yönetici o kaynağı sunucuda
+  kaldırır. Panel olmadan kümeler, veritabanları ve roller sıradan
+  PostgreSQL'dir.
+- **Kanıt.** `cmd/agent/pg_move_owner_test.go` (hiçbir yönetici ifadesi bir
+  müşterinin ilişkisini anmaz ya da `count(` içermez, `pg_restore` yok,
+  sahibin oturumu sayar ve yükler, her ret ve sözleri, başarısız yükleme
+  yarım hedefi kaldırır, parola yalnız girişte görünür, hedef kaynağın
+  kataloğundan oluşturulur, ifade yalnız denetlenmiş değerler yazar, hesapsız
+  kaynak denetimi ve silme reddedilir); `cmd/agent/pg_move_test.go`,
+  `pg_move_names_test.go` (önceki davranış ve #403'ün retleri);
+  `cmd/panel/postgresql_move_owner_test.go` ve
+  `postgresql_clusters_handlers_test.go` (üç istek kaydın hesabını taşır;
+  hesabı olmayan bir veritabanı Ajandan önce reddedilir);
+  `web/tests/pg-clusters-alpha108.test.mjs`. Özel bir PostgreSQL 18.6
+  ikilisindeki kanıtlar çekme isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı; PostgreSQL 16 ve 17 bu yolları
+  çalıştırmadı. Ek kullanıcıların nesne hakları, bir geri yüklemede olduğu
+  gibi taşımada da taşınmaz. **Hiçbir P0 işi kapanmadı.**

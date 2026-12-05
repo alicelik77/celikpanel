@@ -740,7 +740,25 @@ func (p *Panel) handlePGCopy(w http.ResponseWriter, r *http.Request) {
 			record = &view.Records[sourceRef][i]
 		}
 	}
-	response, err := copyPGThroughAgent(p, r.Context(), transport.PostgreSQLCopyRequest{Database: req.Database, SourcePort: req.SourcePort, TargetPort: req.TargetPort})
+	// alpha.158: the copy is counted and loaded as the database's own user,
+	// so a database the panel holds no user and stored password for is
+	// refused here, before the Agent is asked.
+	var recordID *int
+	if record != nil {
+		recordID = &record.DatabaseID
+	}
+	ownerUser, ownerPassword, err := p.pgMoveOwnerAccount(r.Context(), recordID)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if ownerUser == "" {
+		p.auditDetailed(r, "postgresql.database.copy.failed:"+req.Database+" — PG_COPY_OWNER_ACCOUNT", "service", 0,
+			map[string]any{"component": "postgresql", "database": req.Database, "from": sourceRef, "to": targetRef, "code": "OWNER_ACCOUNT"})
+		writePGOwnerAccountRefusal(w, "PG_COPY_OWNER_ACCOUNT", req.Database, record != nil, "copied")
+		return
+	}
+	response, err := copyPGThroughAgent(p, r.Context(), transport.PostgreSQLCopyRequest{Database: req.Database, SourcePort: req.SourcePort, TargetPort: req.TargetPort, OwnerUser: ownerUser, OwnerPassword: ownerPassword})
 	details := map[string]any{"component": "postgresql", "database": req.Database, "from": sourceRef, "to": targetRef,
 		"tables": response.Proof.TablesTotal, "proved": response.Proof.Equal, "code": response.ErrorCode}
 	if err != nil {
@@ -754,6 +772,10 @@ func (p *Panel) handlePGCopy(w http.ResponseWriter, r *http.Request) {
 		if len(response.RolesNamedLikeAccounts) > 0 {
 			// R4a third review S1: the move's screen names them in its words.
 			body["roles"] = response.RolesNamedLikeAccounts
+		}
+		if response.Refusal != nil {
+			// alpha.158: what the database's own user could not do, named.
+			body["refusal"] = response.Refusal
 		}
 		w.WriteHeader(http.StatusConflict)
 		json.NewEncoder(w).Encode(body)
@@ -975,7 +997,19 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 				refuse("PG_SOURCE_UNKNOWN", "this copy's proof has no record of the source's writes, so whether the source changed since cannot be proved; copy it again; nothing was switched")
 				return
 			}
-			check, err := checkPGSourceThroughAgent(p, ctx, transport.PostgreSQLSourceCheckRequest{Database: move.Database, Port: move.SourcePort, Expect: expect})
+			// alpha.158: counted as the database's own user.
+			ownerUser, ownerPassword, err := p.pgMoveOwnerAccount(ctx, move.DatabaseID)
+			if err != nil {
+				writeServerError(w, err)
+				return
+			}
+			if ownerUser == "" {
+				details["code"] = "OWNER_ACCOUNT"
+				p.auditDetailed(r, "postgresql.database.switch.failed:"+move.Database+" — OWNER_ACCOUNT", "service", id, details)
+				writePGOwnerAccountRefusal(w, "PG_OWNER_ACCOUNT", move.Database, true, "switched")
+				return
+			}
+			check, err := checkPGSourceThroughAgent(p, ctx, transport.PostgreSQLSourceCheckRequest{Database: move.Database, Port: move.SourcePort, Expect: expect, OwnerUser: ownerUser, OwnerPassword: ownerPassword})
 			if err != nil {
 				writeAgentError(w, err, "PostgreSQL source check")
 				return
@@ -983,7 +1017,7 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 			if !check.Unchanged {
 				details["code"] = check.Code
 				p.auditDetailed(r, "postgresql.database.switch.failed:"+move.Database+" — "+check.Code, "service", id, details)
-				refuse("PG_"+check.Code, check.Error)
+				writePGMoveRefusal(w, "PG_"+check.Code, check.Error, check.Refusal)
 				return
 			}
 		}
@@ -1026,6 +1060,21 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 				return
 			}
 			drop.ExpectSource = &expect
+			// alpha.158: the source's rows are counted as the database's own
+			// user; a move of a database the panel does not record (or holds
+			// no stored password for) is refused before anything is asked.
+			ownerUser, ownerPassword, err := p.pgMoveOwnerAccount(ctx, move.DatabaseID)
+			if err != nil {
+				writeServerError(w, err)
+				return
+			}
+			if ownerUser == "" {
+				details["code"] = "OWNER_ACCOUNT"
+				p.auditDetailed(r, "postgresql.database.drop.failed:"+move.Database+" — OWNER_ACCOUNT", "service", id, details)
+				writePGOwnerAccountRefusal(w, "PG_DROP_OWNER_ACCOUNT", move.Database, move.DatabaseID != nil, "removed")
+				return
+			}
+			drop.OwnerUser, drop.OwnerPassword = ownerUser, ownerPassword
 		}
 		response, err := dropPGThroughAgent(p, ctx, drop)
 		details["code"] = response.ErrorCode
@@ -1039,7 +1088,7 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 				writeAgentError(w, err, "PostgreSQL database drop")
 				return
 			}
-			writeCodedError(w, http.StatusConflict, "PG_DROP_"+response.ErrorCode, response.Error, "")
+			writePGMoveRefusal(w, "PG_DROP_"+response.ErrorCode, response.Error, response.Refusal)
 			return
 		}
 		if err := p.pgSetMoveState(ctx, id, move.State, next); err != nil {

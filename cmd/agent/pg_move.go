@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,20 +17,23 @@ import (
 )
 
 // Moving a database to another PostgreSQL cluster (alpha.108). A move is a
-// copy with proof, never a conversion: pg_dump (custom format) from the
-// source cluster's port into a file only root can read, the roles the
-// database needs created on the target from the source's own definitions
-// (pg_dumpall --roles-only: their attributes and password hashes, carried
-// on standard input and never printed), pg_restore --create into the target,
-// then every ordinary table's rows counted on both sides. The source is not
-// changed. A copy that fails or whose counts differ is removed from the
-// target again, with the roles it created. Switching the panel's record to
-// the copy and dropping the source are the administrator's own later steps
-// (the Panel; DropPostgreSQLDatabaseV1 here).
+// copy with proof, never a conversion: a dump of the source made as a backup
+// makes it (pg_dump, plain SQL without owners and rights) into a file only
+// root can read, the roles the database needs created on the target from
+// the source's own definitions (pg_dumpall --roles-only: their attributes and
+// password hashes, carried on standard input and never printed), the empty
+// target database made by one fixed statement with the source's owner,
+// encoding and locale and the source's own database rights, the dump loaded
+// into it as the database's own user (alpha.158, pg_move_owner.go), then
+// every ordinary table's rows counted on both sides as that user. The source
+// is not changed. A copy that fails or whose counts differ is removed from
+// the target again, with the roles it created. Switching the panel's record
+// to the copy and dropping the source are the administrator's own later
+// steps (the Panel; DropPostgreSQLDatabaseV1 here).
 //
 // Bir veritabanını başka bir PostgreSQL kümesine taşımak bir kopyadır: döküm,
-// roller, geri yükleme ve her tablonun satır sayısı iki tarafta; kaynak
-// değişmez.
+// roller, veritabanının kendi kullanıcısıyla yükleme ve her tablonun satır
+// sayısı iki tarafta yine o kullanıcıyla; kaynak değişmez.
 
 const (
 	pgCopyBound      = 18 * time.Minute
@@ -47,32 +51,6 @@ func pgDatabaseTarget(name string) string { return "pgdb-" + strings.ToLower(nam
 
 func pgCopyQualifier(source, target int) string {
 	return strconv.Itoa(source) + "-" + strconv.Itoa(target)
-}
-
-const pgTableCountsStatement = `SELECT n.nspname || chr(31) || c.relname || chr(31) || (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%' ORDER BY n.nspname, c.relname;`
-
-// pgTableCounts is every ordinary table of a database and its rows.
-func pgTableCounts(ctx context.Context, host pgClusterHost, owner string, port int, database string) (map[string]int64, []string, error) {
-	out, err := host.query(ctx, owner, port, database, pgTableCountsStatement)
-	if err != nil {
-		return nil, nil, err
-	}
-	counts := map[string]int64{}
-	var order []string
-	for _, row := range pgRows(out) {
-		fields := strings.Split(row, "\x1f")
-		if len(fields) != 3 {
-			return nil, nil, fmt.Errorf("a table's row count could not be read")
-		}
-		count, err := strconv.ParseInt(strings.TrimSpace(fields[2]), 10, 64)
-		if err != nil {
-			return nil, nil, fmt.Errorf("a table's row count could not be read")
-		}
-		key := fields[0] + "\x1f" + fields[1]
-		counts[key] = count
-		order = append(order, key)
-	}
-	return counts, order, nil
 }
 
 // pgWritesStatement reads, inside the database, its user tables' write
@@ -115,8 +93,41 @@ func pgReadWrites(ctx context.Context, host pgClusterHost, owner string, port in
 // copy was proved: the same write counters and, for every table the proof
 // kept, the same rows (alpha.108 review). The copy proves rows at copy time
 // only; anything written to the source after it would be lost with a switch
-// or a drop. Unknown is never "unchanged".
-func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation) (code, message string) {
+// or a drop. Unknown is never "unchanged". The rows are counted signed in as
+// the database's own user (alpha.158); what keeps that user from counting
+// every row refuses the check first, with refusal set.
+func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation, account databaseLoadAccount) (code, message string, refusal *transport.PostgreSQLMoveRefusal) {
+	ref := pgClusterRef(cluster.Version, cluster.Name)
+	if err := pgSourceOwnerChecks(ctx, host, cluster, database, account); err != nil {
+		var refused *pgMoveRefusal
+		if errors.As(err, &refused) {
+			return refused.code, refused.message, refused.refusal
+		}
+		return "SOURCE_UNKNOWN", fmt.Sprintf("whether %s on cluster %s was written after the copy could not be read (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160)), nil
+	}
+	code, message = pgSourceCompare(ctx, host, cluster, database, expect, account)
+	return code, message, nil
+}
+
+// pgSourceOwnerChecks reads the database's owner from the catalogue and
+// refuses what keeps the account from counting every row (pgOwnerChecks).
+func pgSourceOwnerChecks(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, account databaseLoadAccount) error {
+	ref := pgClusterRef(cluster.Version, cluster.Name)
+	if services.ValidateSQLIdentifier(account.User) != nil || account.Password == "" {
+		return pgOwnerAccountMissing(database, ref)
+	}
+	out, err := host.query(ctx, cluster.Owner, cluster.Port, "postgres", "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = "+pgDatabaseLiteral(database)+";")
+	if err != nil {
+		return err
+	}
+	rows := pgRows(out)
+	if len(rows) != 1 {
+		return fmt.Errorf("the owner of %s could not be read", database)
+	}
+	return pgOwnerChecks(ctx, host, cluster, database, strings.TrimSpace(rows[0]), account)
+}
+
+func pgSourceCompare(ctx context.Context, host pgClusterHost, cluster transport.PostgreSQLCluster, database string, expect transport.PostgreSQLSourceExpectation, account databaseLoadAccount) (code, message string) {
 	ref := pgClusterRef(cluster.Version, cluster.Name)
 	writes, err := pgReadWrites(ctx, host, cluster.Owner, cluster.Port, database)
 	if err != nil {
@@ -127,7 +138,7 @@ func pgSourceUnchanged(ctx context.Context, host pgClusterHost, cluster transpor
 	}
 	changed := writes != expect.Writes
 	if !changed {
-		counts, _, err := pgTableCounts(ctx, host, cluster.Owner, cluster.Port, database)
+		counts, _, err := pgOwnerTableCounts(ctx, cluster, database, account)
 		if err != nil {
 			return "SOURCE_UNKNOWN", fmt.Sprintf("the rows of %s on cluster %s could not be counted again (%s); nothing was changed. Try again", database, ref, boundedText(err.Error(), 160))
 		}
@@ -171,7 +182,7 @@ func sourceCheck(ctx context.Context, host pgClusterHost, req *transport.Postgre
 		resp.Code, resp.Error = "SOURCE_UNKNOWN", fmt.Sprintf("no running PostgreSQL cluster on port %d, so the source cannot be checked; nothing was changed", req.Port)
 		return
 	}
-	resp.Code, resp.Error = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect)
+	resp.Code, resp.Error, resp.Refusal = pgSourceUnchanged(ctx, host, cluster, req.Database, req.Expect, pgMoveAccountFrom(req.OwnerUser, req.OwnerPassword))
 	resp.Unchanged = resp.Code == ""
 }
 
@@ -316,12 +327,12 @@ func pgDatabaseExists(ctx context.Context, host pgClusterHost, cluster transport
 	if err != nil {
 		return false, err
 	}
-	out, err := host.query(ctx, cluster.Owner, cluster.Port, "postgres", "SELECT count(*) FROM pg_database WHERE datname = "+literal+";")
+	out, err := host.query(ctx, cluster.Owner, cluster.Port, "postgres", "SELECT datname FROM pg_database WHERE datname = "+literal+";")
 	if err != nil {
 		return false, err
 	}
 	rows := pgRows(out)
-	return len(rows) == 1 && strings.TrimSpace(rows[0]) == "1", nil
+	return len(rows) == 1 && strings.TrimSpace(rows[0]) == name, nil
 }
 
 // CopyPostgreSQLDatabaseV1 copies one database to another cluster with
@@ -397,13 +408,62 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		fail("TARGET_EXISTS", "cluster %s already has a database named %s; CelikPanel never copies over a database. Remove or rename that one first, or choose another cluster; nothing was changed", pgClusterRef(target.Version, target.Name), req.Database)
 		return
 	}
-	literal, _ := services.QuotePGStringLiteral(req.Database)
-	if out, err := host.query(ctx, source.Owner, source.Port, "postgres", "SELECT pg_get_userbyid(datdba) || chr(31) || pg_database_size(datname) FROM pg_database WHERE datname = "+literal+";"); err == nil {
-		if rows := pgRows(out); len(rows) == 1 {
-			ownerName, size, _ := strings.Cut(rows[0], "\x1f")
-			resp.Proof.Owner = ownerName
-			resp.Proof.SizeBytes, _ = strconv.ParseInt(strings.TrimSpace(size), 10, 64)
+	// alpha.158: the database's name is one the loader takes (the panel
+	// makes no other), so the copy can be loaded as the database's own user.
+	if services.ValidateSQLIdentifier(req.Database) != nil {
+		fail("DATABASE_NAME", "the name %s has characters CelikPanel does not load a database under as its own user; nothing was changed. The server's administrator moves this database on the server himself", req.Database)
+		return
+	}
+	facts, err := pgReadDatabaseFacts(ctx, host, source, req.Database)
+	if err != nil {
+		fail("SOURCE_UNREADABLE", "what cluster %s records of %s could not be read (%s); nothing was changed. Try again", pgClusterRef(source.Version, source.Name), req.Database, boundedText(err.Error(), 160))
+		return
+	}
+	resp.Proof.Owner, resp.Proof.SizeBytes = facts.Owner, facts.Size
+	// alpha.158: everything the database's own user could not do is refused
+	// before anything is copied, read from the catalogue, and the user's own
+	// sign-in is proved (pg_move_owner.go).
+	account := pgMoveAccountFrom(req.OwnerUser, req.OwnerPassword)
+	refused := func(err error, code, format string) bool {
+		if err == nil {
+			return false
 		}
+		var refusal *pgMoveRefusal
+		if errors.As(err, &refusal) {
+			resp.ErrorCode, resp.Error, resp.Refusal = refusal.code, refusal.message, refusal.refusal
+			return true
+		}
+		fail(code, format, req.Database, boundedText(err.Error(), 200))
+		return true
+	}
+	if refused(pgOwnerChecks(ctx, host, source, req.Database, facts.Owner, account), "COUNT_FAILED", "%s could not be checked on the source as its own user (%s); nothing was changed. Try again") {
+		return
+	}
+	createStatement, err := pgCreateTargetStatement(req.Database, facts, target.Version)
+	if err != nil {
+		resp.Refusal = &transport.PostgreSQLMoveRefusal{Database: req.Database, User: account.User, Cluster: pgClusterRef(target.Version, target.Name)}
+		fail("LOCALE_UNSUPPORTED", "database %s cannot be made on cluster %s as it is on the source: %s; nothing was changed. The server's administrator moves this database on the server himself", req.Database, pgClusterRef(target.Version, target.Name), err.Error())
+		return
+	}
+	if refused(pgCheckExtensions(ctx, host, source, target, req.Database, account.User), "SOURCE_UNREADABLE", "the extensions of %s could not be checked (%s); nothing was changed. Try again") {
+		return
+	}
+	sourceRights, err := pgReadDatabaseRights(ctx, host, source, req.Database)
+	if err != nil {
+		fail("SOURCE_UNREADABLE", "the rights of database %s could not be read (%s); nothing was changed. Try again", req.Database, boundedText(err.Error(), 160))
+		return
+	}
+	rightsScript := ""
+	if !facts.ACLNull {
+		if rightsScript, err = pgDatabaseRightsScript(req.Database, facts.Owner, sourceRights); err != nil {
+			fail("SOURCE_UNREADABLE", "the rights of database %s cannot be written again (%s); nothing was changed. The server's administrator moves this database on the server himself", req.Database, boundedText(err.Error(), 160))
+			return
+		}
+	}
+	leftOut, err := pgLeftOut(ctx, host, source, req.Database, facts)
+	if err != nil {
+		fail("SOURCE_UNREADABLE", "the settings and rights of %s could not be read (%s); nothing was changed. Try again", req.Database, boundedText(err.Error(), 160))
+		return
 	}
 	if err := os.MkdirAll(pgDumpDir, 0o700); err != nil {
 		fail("DUMP_DIRECTORY", "the copy's working directory %s could not be made (%s); nothing was changed", pgDumpDir, boundedText(err.Error(), 120))
@@ -413,12 +473,10 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		fail("NO_SPACE", "the copy needs about %d MiB on the disk of %s and %d MiB are free; free space first; nothing was changed", (resp.Proof.SizeBytes+pgSpaceMargin)>>20, pgDumpDir, free>>20)
 		return
 	}
-	sourceBefore, _, err := pgTableCounts(ctx, host, source.Owner, source.Port, req.Database)
-	if err != nil {
-		fail("COUNT_FAILED", "the rows of %s could not be counted on the source (%s); nothing was changed", req.Database, boundedText(err.Error(), 160))
+	sourceBefore, _, err := pgOwnerTableCounts(ctx, source, req.Database, account)
+	if refused(err, "COUNT_FAILED", "the rows of %s could not be counted on the source (%s); nothing was changed") {
 		return
 	}
-	_ = sourceBefore
 	// The write counters before the dump; read again after the proof, they
 	// must be the same (alpha.108 review).
 	writesBefore, err := pgReadWrites(ctx, host, source.Owner, source.Port, req.Database)
@@ -490,7 +548,7 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	}
 	sort.Strings(created)
 
-	file, err := os.CreateTemp(pgDumpDir, "copy-*.dump")
+	file, err := os.CreateTemp(pgDumpDir, "copy-*.sql")
 	if err != nil {
 		cleanup(false)
 		fail("DUMP_FAILED", "the copy's file could not be made (%s); nothing was copied", boundedText(err.Error(), 120))
@@ -500,7 +558,9 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		file.Close()
 		os.Remove(file.Name())
 	}()
-	if err := host.stream(ctx, source.Owner, "pg_dump", nil, file, "--port", strconv.Itoa(source.Port), "--format", "custom", "--no-password", "--dbname", req.Database); err != nil {
+	// The dump is made as a backup makes it (it reads the catalogue and the
+	// rows; it evaluates nothing the database's owner wrote).
+	if err := host.stream(ctx, source.Owner, "pg_dump", nil, file, pgMoveDumpArgs(source.Port, req.Database)...); err != nil {
 		cleanup(false)
 		fail("DUMP_FAILED", "pg_dump of %s on cluster %s failed (%s); nothing was copied, the source is unchanged", req.Database, pgClusterRef(source.Version, source.Name), boundedText(err.Error(), 240))
 		return
@@ -510,18 +570,51 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 		fail("DUMP_FAILED", "the copy's file could not be read back; nothing was copied")
 		return
 	}
-	if err := host.stream(ctx, target.Owner, "pg_restore", file, io.Discard, "--port", strconv.Itoa(target.Port), "--create", "--exit-on-error", "--no-password", "--dbname", "postgres"); err != nil {
+	// The empty target database: one fixed statement in the database
+	// postgres, then the source's own database rights, read back.
+	if _, err := host.query(ctx, target.Owner, target.Port, "postgres", createStatement); err != nil {
 		cleanup(true)
-		fail("RESTORE_FAILED", "pg_restore into cluster %s stopped (%s); the partial copy was removed from the target and the source is unchanged", pgClusterRef(target.Version, target.Name), boundedText(err.Error(), 240))
+		fail("TARGET_CREATE_FAILED", "cluster %s did not make the empty database %s (%s); the roles this copy made were removed again and the source is unchanged", pgClusterRef(target.Version, target.Name), req.Database, boundedText(err.Error(), 240))
 		return
 	}
-	targetCounts, _, err := pgTableCounts(ctx, host, target.Owner, target.Port, req.Database)
+	if rightsScript != "" {
+		_, err := host.query(ctx, target.Owner, target.Port, "postgres", rightsScript)
+		var targetRights []pgDatabaseRight
+		if err == nil {
+			targetRights, err = pgReadDatabaseRights(ctx, host, target, req.Database)
+		}
+		if err == nil && !pgSameRights(sourceRights, targetRights) {
+			err = errors.New("the rights read back differ from the source's")
+		}
+		if err != nil {
+			cleanup(true)
+			fail("DATABASE_RIGHTS_FAILED", "the copy on cluster %s could not be given the source's database rights (who may connect to it) (%s); it was removed from the target and the source is unchanged", pgClusterRef(target.Version, target.Name), boundedText(err.Error(), 200))
+			return
+		}
+	}
+	// The dump is loaded as the database's own user, signed in to the copy
+	// on the target with the same password (the role was carried with its
+	// password, or the target already had it).
+	load := databaseLoadTarget{DatabaseIdentity: pgMoveIdentity(req.Database, target.Port), Account: account}
+	if err := prepareDatabaseLoadFor(load); err != nil {
+		cleanup(true)
+		resp.Refusal = &transport.PostgreSQLMoveRefusal{Database: req.Database, User: account.User, Cluster: pgClusterRef(target.Version, target.Name)}
+		fail("OWNER_SIGNIN_TARGET", "the user %s could not sign in to the copy on cluster %s as its owner (%s); the copy was removed from the target with the roles this copy made, and the source is unchanged. If %s already existed on cluster %s, it keeps that cluster's own password: give it the same password as on the source there, then copy again; or the server's administrator moves the database on the server himself",
+			account.User, pgClusterRef(target.Version, target.Name), boundedText(err.Error(), 200), account.User, pgClusterRef(target.Version, target.Name))
+		return
+	}
+	if err := loadDatabaseSQL(ctx, load, file, false); err != nil {
+		cleanup(true)
+		fail("RESTORE_FAILED", "loading the copy into cluster %s as the database's user %s stopped (%s); the partial copy was removed from the target and the source is unchanged", pgClusterRef(target.Version, target.Name), account.User, boundedText(err.Error(), 240))
+		return
+	}
+	targetCounts, _, err := pgOwnerTableCounts(ctx, target, req.Database, account)
 	if err != nil {
 		cleanup(true)
 		fail("COUNT_FAILED", "the rows of the copy could not be counted (%s); the copy was removed from the target", boundedText(err.Error(), 160))
 		return
 	}
-	sourceAfter, _, err := pgTableCounts(ctx, host, source.Owner, source.Port, req.Database)
+	sourceAfter, _, err := pgOwnerTableCounts(ctx, source, req.Database, account)
 	if err != nil {
 		cleanup(true)
 		fail("COUNT_FAILED", "the rows of the source could not be counted again (%s); the copy was removed from the target", boundedText(err.Error(), 160))
@@ -533,6 +626,7 @@ func copyPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	proof.RolesKept = resp.Proof.RolesKept
 	proof.RolesCreated = append([]string{}, created...)
 	proof.Seconds = int(host.now().Sub(started).Seconds())
+	proof.LeftOut = leftOut
 	resp.Proof = proof
 	if proof.Equal {
 		writesAfter, err := pgReadWrites(ctx, host, source.Owner, source.Port, req.Database)
@@ -663,9 +757,10 @@ func dropPGDatabase(parent context.Context, host pgClusterHost, req *transport.P
 	}
 	// The source of a move is dropped only while it is as it was at the copy
 	// (alpha.108 review): writes after the copy would be lost with it.
+	// alpha.158: counted as the database's own user.
 	if req.ExpectSource != nil {
-		if code, message := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource); code != "" {
-			resp.ErrorCode, resp.Error = code, message
+		if code, message, refusal := pgSourceUnchanged(ctx, host, cluster, req.Database, *req.ExpectSource, pgMoveAccountFrom(req.OwnerUser, req.OwnerPassword)); code != "" {
+			resp.ErrorCode, resp.Error, resp.Refusal = code, message, refusal
 			return
 		}
 	}

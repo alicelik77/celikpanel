@@ -11566,3 +11566,66 @@ Code: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, shared with startup
 recovery), `service_mutation_agent.go`. Tests:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### Moving a PostgreSQL database to another cluster: what its own user cannot do (alpha.158, 5 December 2026)
+
+The copy, the check before a switch and the removal of the source now read,
+count and load the database as its own user, with the password stored for
+that user (docs/TENANT-ISOLATION.md). Each refusal below is decided before
+anything is copied or removed; nothing is changed, the source stays as it
+was, and a step refused can be pressed again once its cause is gone. Codes
+are the Agent's; the panel answers them as `PG_COPY_<code>` (copy),
+`PG_<code>` (switch) and `PG_DROP_<code>` (removal of the source), with the
+names in `refusal`. The screen says each in English and Turkish.
+
+- **No working account** (`OWNER_ACCOUNT`; the panel's own
+  `PG_COPY_OWNER_ACCOUNT`, `PG_OWNER_ACCOUNT`, `PG_DROP_OWNER_ACCOUNT`):
+  CelikPanel holds no user with a stored password for the database, or
+  PostgreSQL did not let that user sign in. Who acts: the administrator.
+  Next: set the password of the database's user in the panel (Databases),
+  then press the step again; or move the database on the server himself. A
+  database CelikPanel has no record of is not offered on the screen and is
+  refused by the panel ("The server's administrator moves or removes this
+  database on the server himself").
+- **The user is an administrator role** (`OWNER_IS_ADMINISTRATOR`): the
+  database's user is a superuser of PostgreSQL. Next: the administrator
+  moves the database on the server himself, or makes an ordinary user its
+  owner first.
+- **The user is not the owner** (`OWNER_NOT_OWNER`): the user CelikPanel
+  holds is not the database's owner (both named). Next: the administrator
+  moves the database on the server himself.
+- **Objects of another user** (`FOREIGN_OWNED_OBJECTS`): up to ten objects
+  owned by another user than the owner are named. Next: the administrator
+  gives them to the owner (`ALTER … OWNER TO`) or moves the database on the
+  server himself.
+- **Row level security forced on the owner** (`FORCED_ROW_SECURITY`): the
+  tables are named. Next: the database's owner turns it off for the move
+  (`ALTER TABLE … NO FORCE ROW LEVEL SECURITY`) and on again afterwards, or
+  the administrator moves the database himself.
+- **An extension missing on the target** (`EXTENSION_MISSING`): named with
+  the target's PostgreSQL version. Next: the administrator installs the
+  package that provides it for that version (`apt search
+  postgresql-<version>-` lists them), then copies again.
+- **An extension only the administrator may create**
+  (`EXTENSION_UNTRUSTED`): named. Next: the administrator moves that
+  database on the server himself.
+- **A locale the copy cannot write** (`LOCALE_UNSUPPORTED`): the source's
+  locale provider, collation or ctype is not one CelikPanel writes, or the
+  target's version lacks that provider. Next: the administrator moves the
+  database on the server himself.
+- **During the copy**: the target refuses the new database
+  (`TARGET_CREATE_FAILED`) or its rights (`DATABASE_RIGHTS_FAILED`), the
+  owner cannot sign in on the target (`OWNER_SIGNIN_TARGET`), or the load
+  stops (`RESTORE_FAILED`): the partial copy is removed from the target and
+  the source is unchanged; the words carry PostgreSQL's reason. Next: the
+  administrator acts on that reason and copies again.
+- **What the proof adds.** Settings of the database that were not copied
+  are listed as lines the administrator may run on the copy; objects whose
+  rights differed from PostgreSQL's defaults are counted with the users
+  they named. Who acts: the administrator, before the switch.
+
+Code: `cmd/agent/pg_move.go`, `cmd/agent/pg_move_owner.go`,
+`cmd/panel/postgresql_move_owner.go`, `postgresql_clusters_handlers.go`,
+`web/src/components/PostgreSQLClusters.tsx`. Tests:
+`cmd/agent/pg_move_owner_test.go`, `cmd/panel/postgresql_move_owner_test.go`,
+`web/tests/pg-clusters-alpha108.test.mjs`.

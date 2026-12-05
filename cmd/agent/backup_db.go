@@ -93,7 +93,9 @@ func databaseDumpCommand(database backupspec.DatabaseIdentity) (backupCommand, e
 		return backupCommand{}, err
 	}
 	if database.Type == "postgresql" {
-		args := []string{"--no-owner", "--no-privileges", "--dbname", database.Name}
+		// The same options a database's copy to another cluster dumps with
+		// (pg_move_owner.go).
+		args := append(append([]string{}, pgPlainDumpOptions...), "--dbname", database.Name)
 		port, err := pgBackupPortFor(database)
 		if err != nil {
 			return backupCommand{}, err

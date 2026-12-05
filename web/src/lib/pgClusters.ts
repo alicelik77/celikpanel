@@ -80,6 +80,27 @@ export interface PGProof {
     owner?: string;
     size_bytes?: number;
     seconds?: number;
+    // alpha.158: what the copy did not carry, being the database's own
+    // settings rather than its content (lines the administrator may run on
+    // the target himself), and the objects whose rights differed from
+    // PostgreSQL's defaults.
+    left_out?: PGLeftOut;
+}
+
+export interface PGLeftOut {
+    lines?: string[];
+    rights_objects?: number;
+    rights_users?: string[];
+}
+
+// alpha.158: what a refused move step names (the database, its user and
+// owner, the objects or extensions, the cluster).
+export interface PGMoveRefusal {
+    database: string;
+    user?: string;
+    owner?: string;
+    names?: string[];
+    cluster?: string;
 }
 
 export type PGMoveState = 'copied' | 'switched' | 'switched_back' | 'source_dropped' | 'copy_dropped';

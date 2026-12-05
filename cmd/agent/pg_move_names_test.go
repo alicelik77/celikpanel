@@ -78,7 +78,7 @@ func TestPGMoveRefusesToCreateARoleNamedLikeASystemAccount(t *testing.T) {
 	}
 	f, _ := moveNamesHost(t, transport.DatabaseAdminAccountName+"\x1f-\nshop_user\x1f-\n", "postgres\n")
 	var resp transport.PostgreSQLCopyResponse
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if resp.Copied || resp.ErrorCode != "ROLE_NAME_IS_ACCOUNT" || !reflect.DeepEqual(resp.RolesNamedLikeAccounts, []string{transport.DatabaseAdminAccountName}) {
 		t.Fatalf("refusal = %+v", resp)
 	}
@@ -97,7 +97,7 @@ func TestPGMoveRefusesToCreateARoleNamedLikeASystemAccount(t *testing.T) {
 	pgRoleNameAccountLookup = func(string) (*user.User, error) { return nil, errors.New("nsswitch failed") }
 	f, _ = moveNamesHost(t, "shop_user\x1f-\n", "postgres\n")
 	resp = transport.PostgreSQLCopyResponse{}
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if resp.Copied || resp.ErrorCode != "ROLE_ACCOUNTS_UNREADABLE" || len(resp.RolesNamedLikeAccounts) != 0 || moveCreatedOrCopied(f) {
 		t.Fatalf("unreadable accounts = %+v statements %q streams %v", resp, f.statement, f.streams)
 	}
@@ -112,7 +112,7 @@ func TestPGMoveWithoutSuchAnAccountOrWithTheRoleOnTheTargetGoesThrough(t *testin
 	pgRoleNameAccountLookup = func(name string) (*user.User, error) { return nil, user.UnknownUserError(name) }
 	f, held := moveNamesHost(t, "shop_user\x1f-\n", "postgres\n")
 	var resp transport.PostgreSQLCopyResponse
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if !resp.Copied || resp.Error != "" || !reflect.DeepEqual(resp.Proof.RolesCreated, []string{"shop_user"}) || !*held {
 		t.Fatalf("free name = %+v held %v", resp, *held)
 	}
@@ -125,7 +125,7 @@ func TestPGMoveWithoutSuchAnAccountOrWithTheRoleOnTheTargetGoesThrough(t *testin
 	}
 	f, _ = moveNamesHost(t, "shop_user\x1f-\n", "postgres\nshop_user\n")
 	resp = transport.PostgreSQLCopyResponse{}
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if !resp.Copied || resp.ErrorCode != "" || !reflect.DeepEqual(resp.Proof.RolesKept, []string{"shop_user"}) || len(resp.Proof.RolesCreated) != 0 || len(asked) != 0 {
 		t.Fatalf("role on the target = %+v asked %v", resp, asked)
 	}
@@ -147,7 +147,7 @@ func TestPGMoveReleasesTheAccountNamesLockWhenTheRolesFail(t *testing.T) {
 		return errors.New("pg_dumpall failed")
 	}
 	var resp transport.PostgreSQLCopyResponse
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if resp.ErrorCode != "ROLES_UNREADABLE" {
 		t.Fatalf("dump failed = %+v", resp)
 	}
@@ -162,7 +162,7 @@ func TestPGMoveReleasesTheAccountNamesLockWhenTheRolesFail(t *testing.T) {
 		return named(owner, port, database, statement)
 	}
 	resp = transport.PostgreSQLCopyResponse{}
-	copyPGDatabase(context.Background(), f.host(), &transport.PostgreSQLCopyRequest{Database: "shop", SourcePort: 5432, TargetPort: 5433}, &resp)
+	copyPGDatabase(context.Background(), f.host(), pgMoveRequest(), &resp)
 	if resp.ErrorCode != "ROLES_FAILED" {
 		t.Fatalf("script refused = %+v", resp)
 	}

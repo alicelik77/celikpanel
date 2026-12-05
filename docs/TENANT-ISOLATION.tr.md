@@ -1429,3 +1429,94 @@ temizlik onları silene kadar tabloda kalır. alpha.157 onları göstermez:
 görülmemiş olarak saymaz. Böyle bir satırın henüz gönderilmemiş
 e-postası genel sözlerle gider: "Bir izleme sorunu sürüyor. Ayrıntı için
 İzleme'yi açın."
+
+## Başka bir PostgreSQL kümesine taşınan veritabanı kendi kullanıcısıyla okunur ve yüklenir (güvenlik, 5 Aralık 2026, aday alpha.158)
+
+**Açık.** Bu sürüme kadar sunucunun yöneticisi bir PostgreSQL veritabanını
+sunucunun başka bir kümesine kopyaladığında, geçişten önce kaynağı
+denetlediğinde ya da kaynağı kaldırdığında Ajan her tablonun satırlarını
+sayıyor ve kopyayı kümenin yöneticisi (`postgres`) olarak yüklüyordu. Bir
+tabloyu okumak ya da yüklemek, tablonun sahibinin ona eklediği ifadeleri
+çalıştırır; bu yüzden bir veritabanının sahibi olan müşteri, veritabanının
+taşındığı gün kendi kodunu PostgreSQL yöneticisinin haklarıyla
+çalıştırtabilirdi. Yöneticinin oturumu içinde başka bir role geçmek buna
+karşı bir sınır değildir. Yedeklerin dökümleri, katalog okumaları ve geri
+yüklemeler bundan etkilenmiyordu (geri yüklemeler alpha.141'den beri
+veritabanının kendi kullanıcısıyla yükler).
+
+**Kural.** Bir müşterinin nesnelerini tutan bir veritabanında yöneticinin
+oturumu yalnız PostgreSQL'in kataloğunu okur ve yalnız CelikPanel'in sabit
+ifadelerini çalıştırır. Satırlar veritabanının kendi kullanıcısıyla, o
+kullanıcının parolasıyla girilerek okunur, sayılır ve yüklenir; bu,
+alpha.141'in geri yükleme, içe aktarma ve veritabanı araçlarının Kopyala
+işlemi için kurduğu yoldur (`cmd/agent/pg_move.go`,
+`cmd/agent/pg_move_owner.go`, `cmd/agent/database_owner_load.go`).
+
+- Panel kopyalamayla, geçişten önceki denetimle ve kaynağın kaldırılmasıyla
+  birlikte veritabanının kendi kullanıcısını ve saklı parolasını gönderir
+  (bir geri yüklemenin gönderdiği gibi, veritabanı için ilk kaydedilen
+  kullanıcı). Parola yalnız Ajan isteğine girer: hiçbir günlük satırında,
+  sonuçta, denetim kaydında, argüman listesinde ya da ortam değişkeninde
+  yoktur.
+- Ajan o kullanıcıyla kümenin yerel portundan girer, PostgreSQL'in kendi
+  bildirimiyle bir yönetici rolünü reddeder ve bir şey saymadan ya da
+  yüklemeden önce kullanıcının veritabanının sahibi olduğunu kanıtlar.
+- Kopya: kaynak yedeklerin döktüğü gibi dökülür (sahipler ve haklar
+  olmadan düz SQL); hedef veritabanı tek bir sabit ifadeyle kaynağın
+  sahibi, kodlaması, yerel ayar sağlayıcısı, sıralaması ve karakter türüyle
+  oluşturulur (her değer kapalı bir kalıba karşı denetlenir, uymazsa kopya
+  reddedilir) ve kaynağın veritabanı haklarının aynısı verilip geri okunur
+  (kim bağlanabilir, şema oluşturabilir, geçici tablo yapabilir); döküm
+  sahip olarak tek bir işlemde yüklenir; her tablo iki tarafta sahip olarak
+  sayılır. Başarısız bir yükleme yarım hedefi kaldırır ve kaynağı
+  değiştirmez.
+- Roller adımı ve sistem hesabı adını taşıyan bir rolün reddi (yukarıda)
+  değişmez ve önce gelir.
+
+**Bir şey kopyalanmadan önce reddedilenler** (her biri kendi koduyla ve
+veritabanını, kullanıcıyı ve kimin işlem yapacağını söyleyen sözlerle;
+hiçbir şey değişmez):
+
+- veritabanı için saklı parolası çalışan bir kullanıcı yok, giriş başarısız,
+  kullanıcı PostgreSQL'in bir yönetici rolü ya da veritabanının sahibi
+  değil; bu, kopyayı, geçişten önceki denetimi ve kaynağın kaldırılmasını
+  kapsar; CelikPanel'in kaydı olmayan bir veritabanını panel Ajana
+  sorulmadan önce reddeder;
+- veritabanının sahibi dışında başka bir kullanıcıya ait nesneleri
+  (ilişkiler, işlevler, türler, şemalar), en çok on tanesi adıyla; sahip
+  olarak kopya onları ne okuyabilir ne yeniden oluşturabilirdi;
+- satır düzeyi güvenliği sahibine de uygulanan tablolar; sahibin sayımı her
+  satırı görmezdi;
+- sahibin hedefte oluşturamayacağı eklentiler: hedefin PostgreSQL'i için
+  kurulu değil (sözler onu sağlayan paketi kurmayı söyler) ya da
+  PostgreSQL'in yalnız yöneticisinin oluşturmasına izin verdiği bir eklenti
+  (yönetici o veritabanını sunucuda kendisi taşır).
+
+**Kopyanın taşımadıkları.** Veritabanının kendi ayarları (`ALTER DATABASE …
+SET`, bir kullanıcının veritabanındaki ayarları), açıklaması, bağlantı
+sınırı ve tablo alanı kopyada ayarlanmaz; kanıt bunları yöneticinin kopyada
+kendisinin çalıştırabileceği satırlar olarak listeler. Veritabanının
+nesnelerindeki PostgreSQL varsayılanlarından farklı haklar (başka bir
+kullanıcıya verilmiş ya da varsayılan haklar; CelikPanel'in veritabanının
+ek kullanıcılarına verdiği haklar da bunlardan) bir yedeğin taşımadığı gibi
+taşınmaz: kopya PostgreSQL'in varsayılan haklarıyla sahibine aittir ve kanıt
+kaç nesnenin başka hakları olduğunu ve hangi kullanıcılar için olduğunu
+söyler. Geçişten önce yönetici uygulamanın kullanıcılarının ihtiyaç
+duyduklarını kopyada yeniden verir.
+
+**Önceki bir sürümde başlamış taşıma.** alpha.157'nin yaptığı bir kopya
+olduğu gibi kalır. Geçişi ve kaynağının kaldırılması artık kaynağı da
+veritabanının kendi kullanıcısıyla denetler: saklı bir parolayla önceki gibi
+çalışır; parola yoksa yukarıdaki sözlerle reddedilir (kullanıcının
+parolasını panelde belirleyin ya da yönetici o adımı sunucuda yapar).
+CelikPanel'in kaydı olmayan bir veritabanının taşıması kaynağının
+kaldırılmasında reddedilir; yönetici o kaynağı sunucuda kendisi kaldırır.
+
+**Kapsanmayanlar.** Bu yollar şimdiye dek yalnız PostgreSQL 18.6'da
+çalıştı; PostgreSQL 16 ve 17 laboratuvarı bekliyor. Sahibinin CelikPanel'de
+saklı parolası olmayan bir veritabanı artık panelden taşınamaz.
+
+**Geri dönüş.** alpha.157 yeni istek alanlarını görmezden gelir ve
+veritabanlarını yeniden kümenin yöneticisi olarak taşır. Bu sürümün sakladığı
+bir kanıt, taşınmayanların ek listesini korur; alpha.157 onu göstermez.
+Hiçbir tablo, sütun ya da ayar değişmez.

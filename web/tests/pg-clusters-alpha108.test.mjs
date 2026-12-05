@@ -180,6 +180,73 @@ test('a move refused for a database user named like a system account says why an
   } finally { await unmount(); }
 });
 
+// alpha.158 (security): the copy is made and counted as the database's own
+// user. A database without a record or without a user is not sent; a step
+// that user cannot do is said in words with what it names; what the copy
+// did not carry is shown with the proof.
+test('a move is made as the database’s own user: unrecorded is not sent, refusals and what was left out are said', async () => {
+  const unrecorded = clusters({ records: { '17/main': [], '18/main': [] } });
+  await mount([unrecorded], { words: tr });
+  try {
+    await act(async () => { attr('data-pg-move-offer')[0].props.onClick(); });
+    assert.equal(attr('data-pg-move-confirm')[0].props.disabled, true, 'a database CelikPanel holds no user for is not offered');
+    assert.ok(text().includes(fill(tr['pgc.move.unrecorded'], { database: 'shop' })));
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    assert.equal(requests.filter((request) => request.method === 'POST').length, 0, 'nothing is sent for it');
+  } finally { await unmount(); }
+
+  const noUser = clusters({ records: { '17/main': [{ database_id: 3, name: 'shop', subscription_id: 1, server_id: 1, host: 'localhost', port: 5432, users: [] }], '18/main': [] } });
+  await mount([noUser]);
+  try {
+    await act(async () => { attr('data-pg-move-offer')[0].props.onClick(); });
+    assert.equal(attr('data-pg-move-confirm')[0].props.disabled, true);
+    assert.ok(text().includes(fill(en['pgc.move.noUser'], { database: 'shop' })));
+  } finally { await unmount(); }
+
+  let refusal = { error: 'database shop holds objects …', code: 'PG_COPY_FOREIGN_OWNED_OBJECTS', refusal: { database: 'shop', user: 'shop_user', owner: 'shop_user', names: ['table public.audit (other_user)'], cluster: '17/main' } };
+  await mount([clusters()], { words: tr, post: () => answer(refusal, 409) });
+  try {
+    await act(async () => { attr('data-pg-move-offer')[0].props.onClick(); });
+    assert.ok(text().includes(tr['pgc.move.steps']));
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    assert.deepEqual(JSON.parse(requests.find((request) => request.method === 'POST').body), { database: 'shop', source_port: 5432, target_port: 5433 }, 'the panel adds the account itself; the screen never holds a password');
+    assert.ok(text().includes(fill(tr['pgc.refused.FOREIGN_OWNED_OBJECTS'], { database: 'shop', owner: 'shop_user', names: 'table public.audit (other_user)' })), text());
+    refusal = { error: 'database shop uses extensions …', code: 'PG_COPY_EXTENSION_MISSING', refusal: { database: 'shop', user: 'shop_user', names: ['postgis'], cluster: '18/main' } };
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    assert.ok(text().includes(fill(tr['pgc.refused.EXTENSION_MISSING'], { database: 'shop', to: '18/main', names: 'postgis' })), text());
+    // A code the screen has no words for keeps the Agent's own sentence.
+    refusal = { error: 'cluster 18/main refused the new database; nothing was copied', code: 'PG_COPY_TARGET_CREATE_FAILED' };
+    await act(async () => { attr('data-pg-move-confirm')[0].props.onClick(); });
+    await settle();
+    assert.ok(text().includes(fill(tr['pgc.failed'], { reason: refusal.error })));
+  } finally { await unmount(); }
+
+  const move = { id: 8, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'copied', created_at: '2026-12-05 10:00:00', updated_at: '2026-12-05 10:00:00',
+    proof: { ...proof, left_out: { lines: ["ALTER DATABASE shop SET search_path TO 'app, public';"], rights_objects: 2, rights_users: ['report_reader'] } } };
+  await mount([clusters({ moves: [move] })], { post: () => answer({ error: 'the user shop_user of database shop is an administrator role …', code: 'PG_OWNER_IS_ADMINISTRATOR', refusal: { database: 'shop', user: 'shop_user', cluster: '17/main' } }, 409) });
+  try {
+    assert.ok(text().includes(fill(en['pgc.proof.rightsLeft'], { objects: 2, users: 'report_reader' })));
+    assert.ok(text().includes(en['pgc.proof.settingsLeft']));
+    assert.ok(text().includes("ALTER DATABASE shop SET search_path TO 'app, public';"));
+    await act(async () => { attr('data-pg-move-action', 'switch')[0].props.onClick(); });
+    await act(async () => { attr('data-pg-move-action-confirm', 'switch')[0].props.onClick(); });
+    await settle();
+    assert.ok(text().includes(fill(en['pgc.refused.OWNER_IS_ADMINISTRATOR'], { database: 'shop', user: 'shop_user' })), text());
+  } finally { await unmount(); }
+
+  const card = source('components/PostgreSQLClusters.tsx');
+  const refusals = [...card.match(/const MOVE_REFUSALS = \[([^\]]+)\]/)[1].matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
+  assert.equal(refusals.length, 7);
+  for (const code of refusals) {
+    assert.ok(en[`pgc.refused.${code}`] && tr[`pgc.refused.${code}`], `no words for ${code}`);
+    assert.match(en[`pgc.refused.${code}`], /nothing was changed|Nothing was changed/);
+    assert.match(en[`pgc.refused.${code}`], /server’s administrator/);
+  }
+});
+
 test('a server without postgresql-common and a failed read say so', async () => {
   await mount([{ ...clusters(), supported: false, clusters: [], offers: [] }]);
   try {

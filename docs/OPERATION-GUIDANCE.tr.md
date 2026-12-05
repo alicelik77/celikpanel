@@ -11435,3 +11435,67 @@ Kod: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, başlangıç kurtarmasıyla
 ortak), `service_mutation_agent.go`. Testler:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### Bir PostgreSQL veritabanını başka bir kümeye taşımak: kendi kullanıcısının yapamadıkları (alpha.158, 5 Aralık 2026)
+
+Kopya, geçişten önceki denetim ve kaynağın kaldırılması veritabanını artık
+kendi kullanıcısıyla, o kullanıcı için saklanan parolayla okur, sayar ve
+yükler (docs/TENANT-ISOLATION.tr.md). Aşağıdaki her ret bir şey
+kopyalanmadan ya da kaldırılmadan önce verilir; hiçbir şey değişmez, kaynak
+olduğu gibi kalır ve reddedilen adım nedeni ortadan kalkınca yeniden
+basılabilir. Kodlar Ajanındır; panel onları `PG_COPY_<kod>` (kopya),
+`PG_<kod>` (geçiş) ve `PG_DROP_<kod>` (kaynağın kaldırılması) olarak, adları
+`refusal` içinde vererek yanıtlar. Ekran her birini İngilizce ve Türkçe
+söyler.
+
+- **Çalışan bir hesap yok** (`OWNER_ACCOUNT`; panelin kendi
+  `PG_COPY_OWNER_ACCOUNT`, `PG_OWNER_ACCOUNT`, `PG_DROP_OWNER_ACCOUNT`
+  kodları): CelikPanel veritabanı için saklı parolası olan bir kullanıcı
+  tutmuyor ya da PostgreSQL o kullanıcının girmesine izin vermedi. Kim
+  yapar: yönetici. Sonraki adım: panelde (Veritabanları) veritabanının
+  kullanıcısının parolasını belirleyin, sonra adıma yeniden basın; ya da
+  veritabanını sunucuda kendiniz taşıyın. CelikPanel'in kaydı olmayan bir
+  veritabanı ekranda sunulmaz ve panel onu reddeder ("Sunucunun yöneticisi
+  bu veritabanını sunucuda kendisi taşır ya da kaldırır").
+- **Kullanıcı bir yönetici rolü** (`OWNER_IS_ADMINISTRATOR`): veritabanının
+  kullanıcısı PostgreSQL'in bir süper kullanıcısı. Sonraki adım: yönetici
+  veritabanını sunucuda kendisi taşır ya da önce sıradan bir kullanıcıyı
+  sahibi yapar.
+- **Kullanıcı sahip değil** (`OWNER_NOT_OWNER`): CelikPanel'in tuttuğu
+  kullanıcı veritabanının sahibi değil (ikisinin de adı verilir). Sonraki
+  adım: yönetici veritabanını sunucuda kendisi taşır.
+- **Başka bir kullanıcının nesneleri** (`FOREIGN_OWNED_OBJECTS`): sahip
+  dışında başka bir kullanıcıya ait en çok on nesnenin adı verilir. Sonraki
+  adım: yönetici onları sahibe verir (`ALTER … OWNER TO`) ya da veritabanını
+  sunucuda kendisi taşır.
+- **Sahibe zorlanan satır düzeyi güvenlik** (`FORCED_ROW_SECURITY`):
+  tabloların adı verilir. Sonraki adım: veritabanının sahibi bunu taşıma
+  için kapatır (`ALTER TABLE … NO FORCE ROW LEVEL SECURITY`) ve sonra
+  yeniden açar ya da yönetici veritabanını kendisi taşır.
+- **Hedefte olmayan bir eklenti** (`EXTENSION_MISSING`): hedefin PostgreSQL
+  sürümüyle birlikte adı verilir. Sonraki adım: yönetici onu o sürüm için
+  sağlayan paketi kurar (`apt search postgresql-<sürüm>-` bunları
+  listeler), sonra yeniden kopyalar.
+- **Yalnız yöneticinin oluşturabileceği bir eklenti**
+  (`EXTENSION_UNTRUSTED`): adı verilir. Sonraki adım: yönetici o veritabanını
+  sunucuda kendisi taşır.
+- **Kopyanın yazamadığı bir yerel ayar** (`LOCALE_UNSUPPORTED`): kaynağın
+  yerel ayar sağlayıcısı, sıralaması ya da karakter türü CelikPanel'in
+  yazdıklarından değil ya da hedefin sürümünde o sağlayıcı yok. Sonraki
+  adım: yönetici veritabanını sunucuda kendisi taşır.
+- **Kopya sırasında**: hedef yeni veritabanını (`TARGET_CREATE_FAILED`) ya
+  da haklarını (`DATABASE_RIGHTS_FAILED`) reddeder, sahip hedefte giremez
+  (`OWNER_SIGNIN_TARGET`) ya da yükleme durur (`RESTORE_FAILED`): yarım
+  kopya hedeften kaldırılır ve kaynak değişmez; sözler PostgreSQL'in
+  nedenini taşır. Sonraki adım: yönetici o nedeni giderir ve yeniden
+  kopyalar.
+- **Kanıtın ekledikleri.** Veritabanının kopyalanmayan ayarları yöneticinin
+  kopyada çalıştırabileceği satırlar olarak listelenir; hakları PostgreSQL
+  varsayılanlarından farklı olan nesneler, andıkları kullanıcılarla
+  birlikte sayılır. Kim yapar: yönetici, geçişten önce.
+
+Kod: `cmd/agent/pg_move.go`, `cmd/agent/pg_move_owner.go`,
+`cmd/panel/postgresql_move_owner.go`, `postgresql_clusters_handlers.go`,
+`web/src/components/PostgreSQLClusters.tsx`. Testler:
+`cmd/agent/pg_move_owner_test.go`, `cmd/panel/postgresql_move_owner_test.go`,
+`web/tests/pg-clusters-alpha108.test.mjs`.

@@ -1615,3 +1615,90 @@ the 30-day clean-up removes them. alpha.157 does not show them: Monitoring's
 alert list leaves out a kind it does not know and does not count it as
 unseen. A mail of such a row not sent yet goes with the general words "A
 monitored problem lasts. Open Monitoring for details."
+
+## A database moved to another PostgreSQL cluster is read and loaded as its own user (security, 5 December 2026, candidate alpha.158)
+
+**The gap.** Until this release, when the server's administrator copied a
+PostgreSQL database to another cluster of the server, checked the source
+before a switch, or removed the source, the Agent counted every table's rows
+and loaded the copy as the cluster's administrator (`postgres`). Reading or
+loading a table runs expressions the table's owner attached to it, so a
+customer who owns a database could have his own code run with PostgreSQL's
+administrator rights on the day his database was moved. Switching to another
+role inside the administrator's session is no boundary against that. The
+dumps of the backups, the catalogue reads and the restores were not concerned
+(the restores have loaded as the database's own user since alpha.141).
+
+**The rule.** In a database that holds a customer's objects, the
+administrator's session reads only PostgreSQL's catalogue and runs only
+CelikPanel's fixed statements. Rows are read, counted and loaded as the
+database's own user, signed in with that user's password - the path alpha.141
+built for a restore, an import and the database tools' Copy
+(`cmd/agent/pg_move.go`, `cmd/agent/pg_move_owner.go`,
+`cmd/agent/database_owner_load.go`).
+
+- The panel sends the database's own user and its stored password with the
+  copy, the check before a switch and the removal of the source (the user
+  recorded first for the database, as a restore sends it). The password goes
+  only into the Agent request: it is in no log line, result, audit entry,
+  argument list or environment.
+- The Agent signs in as that user over the cluster's local port, refuses an
+  administrator role by PostgreSQL's own report, and proves that the user is
+  the database's owner before it counts or loads anything.
+- The copy: the source is dumped as the backups dump it (plain SQL, without
+  owners and rights); the target database is made by one fixed statement with
+  the source's owner, encoding, locale provider, collation and ctype (every
+  value checked against a closed pattern, else the copy is refused), and given
+  exactly the source's database rights (who may connect, create schemas, make
+  temporary tables), read back; the dump is loaded in one transaction as the
+  owner; every table is counted on both sides as the owner. A failed load
+  removes the partial target and leaves the source unchanged.
+- The roles step and the refusal of a role named like a system account
+  (above) are unchanged and come first.
+
+**What is refused before anything is copied** (each with its own code and
+words naming the database, the user and who acts; nothing is changed):
+
+- no user with a working stored password for the database, a failed sign-in,
+  a user that is an administrator role of PostgreSQL, or a user that is not
+  the database's owner - the copy, the check before a switch and the removal
+  of the source; a database CelikPanel has no record of is refused by the
+  panel before the Agent is asked;
+- objects of the database (relations, functions, types, schemas) that belong
+  to another user than its owner, up to ten named - as the owner the copy
+  could neither read nor make them again;
+- tables whose row level security applies to their owner too - the owner's
+  count would not see every row;
+- extensions the owner may not create on the target: not installed for the
+  target's PostgreSQL (the words say to install the package that provides it),
+  or one PostgreSQL lets only its administrator create (the administrator
+  moves that database on the server himself).
+
+**What the copy does not carry.** The database's own settings (`ALTER
+DATABASE … SET`, a user's settings in the database), its comment, its
+connection limit and its tablespace are not set on the copy; the proof lists
+them as the lines the administrator may run on the copy himself. Rights on
+the database's objects other than PostgreSQL's defaults (granted to another
+user, or default rights; among them the rights CelikPanel gave the
+database's added users) are not carried, as a backup does not carry them:
+the copy belongs to the owner with PostgreSQL's default rights, and the proof
+says how many objects had other rights and for which users. Before the
+switch, the administrator grants again on the copy what the application's
+users need.
+
+**A move begun under an earlier release.** A copy made by alpha.157 stays as
+it is. Its switch and the removal of its source now check the source as the
+database's own user too: with a stored password they work as before; without
+one they are refused with the words above (set the user's password in the
+panel, or the administrator does that step on the server). A move of a
+database CelikPanel has no record of is refused at the removal of its source;
+the administrator removes that source on the server himself.
+
+**What is not covered.** Only PostgreSQL 18.6 ran these paths so far;
+PostgreSQL 16 and 17 wait for the lab. A database whose owner has no stored
+password in CelikPanel can no longer be moved from the panel.
+
+**Going back.** alpha.157 ignores the new request fields and moves databases
+as the cluster's administrator again. A proof stored by this release keeps
+its extra list of what was not carried; alpha.157 does not show it. No table,
+column or setting changes.

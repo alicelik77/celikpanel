@@ -38,6 +38,7 @@ import {
     type PGCluster,
     type PGClusters,
     type PGMove,
+    type PGMoveRefusal,
     type PGOffer,
     type PGProof,
     type PGRecord,
@@ -598,8 +599,40 @@ function ProofTable({ proof }: { proof: PGProof }) {
             {proof.tables.length < proof.tables_total && <p className="text-xs text-fg-subtle">{t('pgc.proof.capped', { shown: proof.tables.length, tables: proof.tables_total })}</p>}
             {proof.roles_created.length > 0 && <p className="text-xs text-fg-subtle">{t('pgc.proof.rolesCreated', { roles: proof.roles_created.join(', ') })}</p>}
             {proof.roles_kept.length > 0 && <LifeLine tone="warn" attr="pgc-proof-kept">{t('pgc.proof.rolesKept', { roles: proof.roles_kept.join(', ') })}</LifeLine>}
+            {(proof.left_out?.rights_objects ?? 0) > 0 && (
+                <LifeLine tone="warn" attr="pgc-proof-rights">
+                    {t('pgc.proof.rightsLeft', { objects: proof.left_out?.rights_objects ?? 0, users: (proof.left_out?.rights_users ?? []).join(', ') || '—' })}
+                </LifeLine>
+            )}
+            {(proof.left_out?.lines?.length ?? 0) > 0 && (
+                <div className="space-y-1" data-pg-proof-left-out="">
+                    <p className="text-xs text-fg-subtle">{t('pgc.proof.settingsLeft')}</p>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-surface-2 px-2 py-1 font-mono text-xs text-fg">{proof.left_out?.lines?.join('\n')}</pre>
+                </div>
+            )}
         </div>
     );
+}
+
+// alpha.158: a move step the database's own user cannot do is refused with a
+// code and what it names; said in words, with who acts and the next step.
+// The server's own sentence is kept for every other code.
+const MOVE_REFUSALS = ['OWNER_ACCOUNT', 'OWNER_IS_ADMINISTRATOR', 'OWNER_NOT_OWNER', 'FOREIGN_OWNED_OBJECTS', 'FORCED_ROW_SECURITY', 'EXTENSION_MISSING', 'EXTENSION_UNTRUSTED'] as const;
+
+function moveRefusalText(t: ReturnType<typeof useI18n>['t'], body: Record<string, unknown>, fallback: { database: string; to: string }): string | null {
+    const code = String(body.code ?? '');
+    const known = MOVE_REFUSALS.find((name) => code === name || code.endsWith(`_${name}`));
+    if (!known) return null;
+    const refusal = (body.refusal && typeof body.refusal === 'object' ? body.refusal : {}) as Partial<PGMoveRefusal>;
+    const names = Array.isArray(refusal.names) ? refusal.names.map(String).join('; ') : '';
+    if ((known === 'FOREIGN_OWNED_OBJECTS' || known === 'FORCED_ROW_SECURITY' || known.startsWith('EXTENSION_')) && !names) return null;
+    return t(`pgc.refused.${known}` as TranslationKey, {
+        database: refusal.database || fallback.database,
+        user: refusal.user || '—',
+        owner: refusal.owner || refusal.user || '—',
+        names,
+        to: refusal.cluster || fallback.to,
+    });
 }
 
 function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; targets: PGCluster[]; records: PGRecord[]; onClose: (done: Result) => void }) {
@@ -610,14 +643,17 @@ function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; 
     const [failure, setFailure] = useState<{ text: string; proof?: PGProof } | null>(null);
     const chosen = targets.find((cluster) => pgRef(cluster) === target);
     const record = records.find((item) => item.name === database && !item.legacy);
+    // alpha.158: the copy is made and counted as the database's own user, so
+    // a database without a record, or a record without a user, is not sent.
+    const ownUser = Boolean(record && record.users.length > 0);
     const copy = async () => {
-        if (!chosen || !database) return;
+        if (!chosen || !database || !ownUser) return;
         setBusy(true);
         setFailure(null);
         try {
             const answer = await pgPost(PG_MOVES_URL, { database, source_port: source.port, target_port: chosen.port });
             if (answer.ok) {
-                onClose({ tone: 'ok', text: t(answer.body.recorded ? 'pgc.move.copied' : 'pgc.move.copiedUnrecorded', { database, from: pgRef(source), to: pgRef(chosen) }) });
+                onClose({ tone: 'ok', text: t('pgc.move.copied', { database, from: pgRef(source), to: pgRef(chosen) }) });
                 return;
             }
             // R4a third review S1: a database user it needs has a system
@@ -626,7 +662,7 @@ function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; 
             setFailure({
                 text: answer.body.code === 'PG_COPY_ROLE_NAME_IS_ACCOUNT' && roles
                     ? t('pgc.move.roleIsAccount', { database, to: pgRef(chosen), roles })
-                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }),
+                    : moveRefusalText(t, answer.body, { database, to: pgRef(chosen) }) ?? t('pgc.failed', { reason: String(answer.body.error ?? '') }),
                 proof: answer.body.proof as PGProof | undefined,
             });
         } catch {
@@ -646,7 +682,7 @@ function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; 
             actions={
                 <>
                     <Button onClick={() => onClose(null)} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="primary" onClick={() => void copy()} loading={busy} disabled={busy || !chosen || !database} data-pg-move-confirm="">
+                    <Button variant="primary" onClick={() => void copy()} loading={busy} disabled={busy || !chosen || !database || !ownUser} data-pg-move-confirm="">
                         {t('pgc.move.confirm')}
                     </Button>
                 </>
@@ -668,8 +704,8 @@ function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; 
                     </label>
                 </div>
                 <LifeLine tone="info" attr="pgc-move-steps">{t('pgc.move.steps')}</LifeLine>
-                <LifeLine tone="info" attr="pgc-move-record">
-                    {record ? t('pgc.move.recordAfter', { database, port: chosen?.port ?? '' }) : t('pgc.move.unrecorded', { database })}
+                <LifeLine tone={ownUser ? 'info' : 'warn'} attr="pgc-move-record">
+                    {!record ? t('pgc.move.unrecorded', { database }) : ownUser ? t('pgc.move.recordAfter', { database, port: chosen?.port ?? '' }) : t('pgc.move.noUser', { database })}
                 </LifeLine>
                 <LifeLine tone="info" attr="pgc-move-writes">{t('pgc.move.writes')}</LifeLine>
                 {busy && <LifeLine tone="info" attr="pgc-move-busy">{t('pgc.move.busy', { database })}</LifeLine>}
@@ -739,7 +775,7 @@ function MoveActionDialog({ move, action, onClose }: { move: PGMove; action: Mov
                 ? t('pgc.moves.sourceChanged', vars)
                 : /SOURCE_UNKNOWN$/.test(code)
                     ? t('pgc.moves.sourceUnknown', vars)
-                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }));
+                    : moveRefusalText(t, answer.body, { database: move.database, to: move.target_cluster }) ?? t('pgc.failed', { reason: String(answer.body.error ?? '') }));
         } catch {
             onClose({ tone: 'bad', text: t('pgc.lost') });
         } finally {

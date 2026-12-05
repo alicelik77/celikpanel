@@ -10619,3 +10619,89 @@ until the backup reports ready.
   `web/tests/pg-peer-names.test.mjs`; lab steps in the pull request.
 - **Open.** No lab run; no real PostgreSQL was contacted. **No P0 item is
   closed.**
+
+### Branch security/pg-move-as-owner (a database moved to another PostgreSQL cluster is read, counted and loaded as its own user; no schema change; constitution 1; invariants 2, 3 and 4; D-022; D-024; D-025; 2026-12-05, candidate alpha.158)
+
+- **Why it is here.** The move of a database to another PostgreSQL cluster
+  is a lifecycle path with persisted evidence (the copy's proof decides the
+  switch and the removal of the source) and a recovery path (a half-done
+  move is switched back or its copy removed). Constitution 1: the privileged
+  Agent never runs customer content with the engine administrator's rights.
+  It closes the line left open by alpha.141's entry ("Moving a database to
+  another PostgreSQL cluster still restores it with the cluster owner's
+  rights"). None of P0.1-P0.5 covers it.
+- **Defect (investigation of 4 December 2026 on private PostgreSQL 18.6).**
+  The copy, the check of the source before a switch and the removal of the
+  source counted every table's rows as the cluster's administrator, and the
+  copy was loaded by `pg_restore --create` as that administrator. Both
+  evaluate expressions the database's owner attached to his tables with the
+  administrator's rights; a role switch inside that session is no boundary.
+- **Contract.** In a database that holds a customer's objects the
+  administrator's session reads only the catalogue and runs only
+  CelikPanel's fixed statements; rows are read, counted and loaded as the
+  database's own user. The panel sends the database's recorded user and its
+  stored password with `PostgreSQLCopyV1`, `PostgreSQLSourceCheckV1` and
+  `PostgreSQLDropV1` (additive `owner_user`, `owner_password`); a database it
+  holds none for is refused before the Agent is asked
+  (`PG_COPY_OWNER_ACCOUNT`, `PG_OWNER_ACCOUNT`, `PG_DROP_OWNER_ACCOUNT`).
+  The Agent (`cmd/agent/pg_move_owner.go`) signs in as that user over the
+  cluster's local port (`pgOpenLoadSession`; an administrator role refused
+  by PostgreSQL's own report: `OWNER_IS_ADMINISTRATOR`), proves the user is
+  the database's owner (`pgCheckLoadOwner`: `OWNER_NOT_OWNER`; a missing
+  account or a failed sign-in: `OWNER_ACCOUNT`), and counts every ordinary
+  table in that session with a statement whose every name is
+  `pg_catalog`-qualified. Before anything is copied it refuses, from the
+  catalogue: objects owned by another role (`FOREIGN_OWNED_OBJECTS`), row
+  level security forced on the owner (`FORCED_ROW_SECURITY`), an extension
+  not installed for the target (`EXTENSION_MISSING`) or one only the
+  administrator may create (`EXTENSION_UNTRUSTED`), and a locale it cannot
+  write (`LOCALE_UNSUPPORTED`). The copy: `pg_dump` with the backups'
+  options (plain SQL, `--no-owner --no-privileges`) from the source; one
+  fixed `CREATE DATABASE` on the target (owner, `template0`, the source's
+  encoding, locale provider, collation and ctype, each from a closed
+  pattern); the source's database rights replayed by fixed `GRANT`/`REVOKE`
+  statements and read back (`DATABASE_RIGHTS_FAILED`; without this a new
+  database would be open to every role, undoing alpha.141's closing); the
+  load by `loadDatabaseSQL` as the owner in one transaction
+  (`OWNER_SIGNIN_TARGET`, `RESTORE_FAILED`); the counts on both sides as the
+  owner. The roles step and its refusals by name (#403) are unchanged and
+  come first, under `accountRoleNamesMu`; the owner's sessions, the counts,
+  the load and the catalogue checks run outside that lock (a test pins it).
+- **What it does not carry.** The database's settings (`ALTER DATABASE …
+  SET`, a role's settings in it), its comment, connection limit and
+  tablespace: listed in the proof (`left_out.lines`) as lines the
+  administrator may run. Rights on objects other than PostgreSQL's defaults,
+  among them those CelikPanel gave added users: counted in the proof
+  (`left_out.rights_objects`, `rights_users`), not replayed.
+- **Schema / version transition.** None: no table, column or setting.
+  Additive request and response fields, refusal codes and the proof's
+  additive `left_out`. A new Agent with an older panel refuses the three
+  steps for lack of an account, before anything is written. Going back to
+  alpha.157 restores the earlier path; it ignores the new fields, and a
+  proof stored here keeps `left_out`, which alpha.157 does not show.
+- **Recovery.** A refused step changes nothing. A failed load drops the
+  partial target by a fixed statement and leaves the source unchanged. A
+  move begun under alpha.157 keeps its copy and state; its switch and the
+  removal of its source now need the owner's account: with a stored
+  password they work as before, without one they are refused with words
+  naming the way on (set the user's password in Databases, or the
+  administrator does the step on the server); a move of a database
+  CelikPanel has no record of is refused at the removal of its source, and
+  the administrator removes that source on the server. Without the panel,
+  the clusters, databases and roles are ordinary PostgreSQL.
+- **Evidence.** `cmd/agent/pg_move_owner_test.go` (no administrator
+  statement names a customer's relation or holds `count(`, no
+  `pg_restore`, the owner's session counts and loads, every refusal and its
+  words, a failed load removes the partial target, the password appears
+  only in the sign-in, the target is made from the source's catalogue, the
+  statement writes only checked values, the source check and the drop
+  without an account are refused); `cmd/agent/pg_move_test.go`,
+  `pg_move_names_test.go` (the earlier behaviour and #403's refusals);
+  `cmd/panel/postgresql_move_owner_test.go` and
+  `postgresql_clusters_handlers_test.go` (the three requests carry the
+  record's account; a database without one is refused before the Agent);
+  `web/tests/pg-clusters-alpha108.test.mjs`. Proofs on a private PostgreSQL
+  18.6 pair are in the pull request.
+- **Open.** No lab run; PostgreSQL 16 and 17 did not run these paths.
+  Object rights of added users are not carried by the move, as by a
+  restore. **No P0 item is closed.**
