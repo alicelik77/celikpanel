@@ -1131,7 +1131,7 @@
           "says": "While a running PostgreSQL cluster holds no database besides the"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:194",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:196",
           "says": "and listed no cluster. It now lists every"
         }
       ]
@@ -1147,11 +1147,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:98",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:100",
           "says": "The Programs tab used to send people to the Files"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:102",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:104",
           "says": "Every upload sentence says SFTP (or SSH)"
         }
       ]
@@ -1167,11 +1167,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:32",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:34",
           "says": "A site's FTP, SFTP and SSH: the connection details in one block"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:54",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:56",
           "says": "Where FTP is not installed"
         }
       ]
@@ -1187,11 +1187,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:144",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:146",
           "says": "A file larger than 10 MB"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:148",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:150",
           "says": "Until now a file a little over 10 MB"
         }
       ]

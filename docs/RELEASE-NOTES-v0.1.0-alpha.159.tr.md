@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.159.md)
 
+> **Yayımlandı**, 5 Aralık 2026 (UTC): sürüm commit'i `dfa9bd5da`, GitHub ön sürümü 22:27:51Z, indirme portalı yaklaşık 22:32Z (dış denetim 27/27).
+
 **Bir açıklık sürümü: bağlantı bilgileri tek kutuda durur, Programlar
 sekmesi de bir programın dosyalarının nereye gittiğini söyler.** Bir sitenin
 FTP, SFTP ve SSH bölümü ile bir veritabanının kartı artık bir programın

@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.159.tr.md)
 
+> **Published** on 2026-12-05 (UTC): release commit `dfa9bd5da`, GitHub pre-release at 22:27:51Z, download portal at about 22:32Z (public check 27/27).
+
 **A clarity release: connection details stand in one block, and the
 Programs tab says where a program's files go.** A site's FTP, SFTP and SSH
 part and a database's card now begin with the details a program needs,
