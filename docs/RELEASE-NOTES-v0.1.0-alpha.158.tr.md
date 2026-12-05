@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.158.md)
 
+> **Yayımlandı**, 5 Aralık 2026 (UTC): sürüm commit'i `6136ab5ec`, GitHub ön sürümü 12:57:22Z, indirme portalı yaklaşık 13:02Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: bir sitenin hesabı ile bir PostgreSQL kullanıcısı
 artık aynı adı taşıyamaz; CelikPanel artık bir PostgreSQL veritabanını
 başka bir kümeye kopyalamıyor.** PostgreSQL, Debian ve Ubuntu'nun kurduğu

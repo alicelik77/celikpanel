@@ -1087,11 +1087,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:5",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:7",
           "says": "A security release: a site's account and a PostgreSQL user can no longer"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:44",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:46",
           "says": "A new site whose account is the name of a PostgreSQL user is refused."
         }
       ]
@@ -1107,11 +1107,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:115",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:117",
           "says": "CelikPanel no longer copies a PostgreSQL database to another cluster"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:119",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.158.md:121",
           "says": "The copy read and loaded the database with the rights of"
         }
       ]
