@@ -42,6 +42,7 @@ export function ProgramsSection({ domain, parts, part, go, open }: DomainSection
                             offerNew={(open('program_apps') || open('python_apps')) && !newRefused('programs', type, holds)}
                             deployRefused={holds.app || type === 'service_app'}
                             notServing={type !== 'runtime_app'}
+                            goTo={(place) => void go(place)}
                         />
                     );
                 case 'ai':
