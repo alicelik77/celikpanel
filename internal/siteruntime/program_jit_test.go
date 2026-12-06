@@ -173,9 +173,9 @@ func alpha159Digest(k Kind, sourceBuilds bool) string {
 }
 
 // The lab of 6 Dec 2026 (its D3): a program reached services on the server's
-// inside address (other programs' ports, the panel, the databases, SSH),
-// while the summary said the sandbox blocks "reaching other inside services"
-// and that its port is "reached only through the site's HTTPS address". The
+// inside address, while the summary said the sandbox blocks "reaching other
+// inside services" and that its port is "reached only through the site's
+// HTTPS address". The
 // summary now says only what this release enforces, with new codes where the
 // meaning changed, for both kinds; every offer of alpha.159 becomes stale.
 func TestTheRiskSummarySaysOnlyWhatThisReleaseEnforces(t *testing.T) {

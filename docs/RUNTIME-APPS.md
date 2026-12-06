@@ -8,9 +8,9 @@ Turkish: [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) · Sandbox:
 [PLANS-AND-RIGHTS.md §4.8–4.9](PLANS-AND-RIGHTS.md)
 
 A customer can run their own compiled program (Go, Rust, or any other program
-built for this server's processor) as their site. The program runs as the
-site's own account, inside the site sandbox, on one port that only the server
-itself can reach. Visitors reach it only over HTTPS, through the site's nginx.
+built for this server's processor) as their site. It runs as the site's own account, inside the
+site sandbox, on one port on 127.0.0.1; CelikPanel publishes it over HTTPS through the site's
+nginx, and a program found listening on another address is refused at Deploy (§18.9).
 
 A customer can also run a Python web app (Django, Flask, FastAPI) on the same
 engine, built into its own environment from PyPI with the distribution's
@@ -350,8 +350,8 @@ A deploy is one durable operation (D-025). Its steps run in this order:
 
 | Step | What happens | Failure and what it means |
 |---|---|---|
-| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission for the account that pressed Deploy (an administrator at the time of the check is not limited by plans; for anyone else the subscription's rights decide), read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). The permission is checked at this step and at `build` (the Python kind, which has no such setting), not at a later one. A deploy resumed at `render` or a later step is not checked again: the record cannot have changed while the operation runs (Settings writes nothing while an operation of the program runs), and the check passed here on that same record. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable`, `agent_unreachable` and `gate_unread` (CelikPanel could not read its own records for the permission check; nothing was changed; press Deploy again): unknown result. |
-| `render` | The Agent makes `data/` and `config/` as the site's account, renders the unit, checks the egress table, writes the unit under the D-031 rule and reloads systemd. It starts nothing. | `unit_edited` (prerequisite: the owner changed the unit). `site_folder` and `unit_render` (verified failures). `unit_write`, `unit_dir`, `sandbox_helper` and `sandbox_egress` (unknown). `build_mismatch` (prerequisite: the Panel and the Agent are from different builds; it clears when the update finishes). |
+| `validate` | The Panel checks the security hold, the offering and the suspension again and, for a program whose setting of §7a is on, the permission for the account that pressed Deploy (an administrator at the time of the check is not limited by plans; for anyone else the subscription's rights decide), read on the same record the unit is rendered from (`jit_not_granted`; nothing is rendered or stopped). The permission is checked at this step, at `build` (the Python kind, which has no such setting) and again immediately before the render, also for a deploy resumed at `render`: the record cannot change while the operation runs (Settings writes nothing while an operation of the program runs), but the permission can close in between. It is not checked after the render. The Agent checks the site's account, the host's sandbox level against the accepted level, and the entry (§3). Nothing changes. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, an entry code, `site_account`: unmet prerequisites. `entry_unreadable`, `agent_unreachable` and `gate_unread` (CelikPanel could not read its own records for the permission check; nothing was changed; press Deploy again): unknown result. |
+| `render` | For a program whose setting of §7a is on, the Panel first reads the permission again (as at `validate`); refused, the deploy ends here with nothing rendered. The Agent makes `data/` and `config/` as the site's account, renders the unit, checks the egress table, writes the unit under the D-031 rule and reloads systemd. It starts nothing. | `jit_not_granted` (prerequisite) and `gate_unread` (unknown), with nothing rendered. `unit_edited` (prerequisite: the owner changed the unit). `site_folder` and `unit_render` (verified failures). `unit_write`, `unit_dir`, `sandbox_helper` and `sandbox_egress` (unknown). `build_mismatch` (prerequisite: the Panel and the Agent are from different builds; it clears when the update finishes). |
 | `restart` | `systemctl reset-failed`, `enable` and `restart`. | `systemctl` (verified failure), `unit_missing` (prerequisite). |
 | `proof` | For up to 2 minutes, the Panel waits until a process **of this unit** listens on `127.0.0.1:<port>`, then proves the loaded sandbox against its profile ([SITE-SANDBOX.md §5](SITE-SANDBOX.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: the program is stopped and disabled, and nothing is published. `start_failed`: the unit failed while starting. `not_listening`: it ran but did not listen in time. |
 | `health` | For up to 90 seconds, one GET to `http://127.0.0.1:<port><health path>` every 3 seconds, with the site's name as `Host`, `X-Forwarded-Proto: https`, redirects not followed. Any answer below 500 counts as healthy. | `health_failing`: the program keeps running so its log and answers can be read, but the site is not switched to it. |
@@ -480,7 +480,7 @@ failure.
 | `agent_unreachable` | unknown | The server's Agent did not answer the status read. The program's real state is not known. | Nobody at first; the administrator if it lasts | Refresh in a minute. The administrator checks `systemctl status celikpanel-agent`. | The next read shows the real state. The program itself keeps running under systemd. |
 | `suspended` | prerequisite | The subscription is suspended, and the program is stopped. | Administrator or reseller | Resume the subscription. | The resume starts it again if it ran before. |
 | `held` | prerequisite | The administrator put uploaded programs on a security hold. | Administrator | Lift the hold when the advisory is handled. | The customer presses Start or deploys. Lifting starts nothing. |
-| `not_offered` | prerequisite | The offering or the permission is not open for this account (not offered, withdrawn, its summary changed, or left out by a plan). The program keeps running and can be started, stopped and restarted; only create, settings and deploy are refused. | The administrator when the server-wide offer is closed (withdrawn, or its summary changed); when a plan leaves it out, that plan's grantor, named on the screen | Ask the administrator to offer it again, or the grantor to include it. | Create, settings and deploy work again. |
+| `not_offered` | prerequisite | The offering or the permission is not open for this account (not offered, withdrawn, its summary changed, or left out by a plan). What runs keeps running, and a deployed program can be started, stopped and restarted; the log, the environment and removal keep working; only create, settings and deploy are refused. The screen names the kind (uploaded programs or Python apps). | The administrator when the server-wide offer is closed (withdrawn, or its summary changed); when a plan leaves it out, that plan's grantor, named on the screen | Ask the administrator to offer it again, or the grantor to include it. | Create, settings and deploy work again. |
 | `sandbox_reduced` | prerequisite | This server enforces less than the full sandbox, and the named gaps were not accepted. | Administrator | Fix the host (systemd, BPF, cgroup v2, nft), or accept the gaps on the Add-ons page. | Deploy and start work again. |
 | `no_certificate` | prerequisite | The domain has no certificate, and a program is served only over HTTPS. | Customer | Get a free certificate on the SSL page. | Deploy. |
 | `disk_full` | prerequisite | The subscription's disk is full. | Customer, or the provider for a larger limit | Free space or raise the limit. | Create and deploy are accepted again. |
@@ -931,27 +931,35 @@ What the administrator reads before offering, and the customer before
 deploying:
 
 - **It can:** run any code, read and write its own folder, listen on its own
-  inside port (visitors reach it only through the site's HTTPS address), open
-  connections to services that listen on this server's inside address
-  (127.0.0.1; each such service's own sign-in still applies), open outbound
-  connections, install packages from PyPI into its own environment.
+  port, which CelikPanel publishes through the site's HTTPS address (a
+  program found listening on an address other than 127.0.0.1 is refused at
+  Deploy and reported on its card afterwards), open connections to anything
+  that listens on this server itself (127.0.0.1 and local sockets), including
+  databases, other sites' programs and CelikPanel's own port, each asking for
+  its own sign-in where it has one, open outbound connections, install
+  packages from PyPI into its own environment.
 - **The sandbox blocks:** other sites, CelikPanel's files, privileges, mail
   on port 25 and on this server's own 465 and 587 (outside mail providers on
   465 and 587 stay reachable), the metadata address, listening on any port but
   its own.
-
-The uploaded program's summary says the same about ports (`own_port`,
-`inside_services`, `other_listen`; 6 December 2026). These codes replaced
-`loopback_port` and `other_ports`, whose words claimed more than the sandbox
-enforces, so the release that brings them changes the digest of both kinds,
-with and without source builds, and the administrator offers each again
-(`offer_stale`).
 - **Remains a risk:** outbound abuse; mail APIs; sharing CPU and memory; the
   reduced level where accepted; the customer's own code; **PyPI packages are
   third-party code — CelikPanel checks only that a file matches PyPI's
   published hash, not what it does;** an interpreter can start other
   programs and generate code; and, when allowed, **source builds** run each
   package's own build code during the deploy, in the same sandbox.
+
+The uploaded program's summary says the same about ports (`own_port`,
+`inside_services`, `other_listen`; 6 December 2026). These codes replaced
+`loopback_port` and `other_ports`, whose words claimed more than the sandbox
+enforces, so the release that brings them changes the digest of both kinds,
+with and without source builds, and the administrator offers each again
+(`offer_stale`). A Python offer made with source builds under the earlier
+summary stays stale, but its catalog entry shows source builds as chosen and
+the box starts ticked when it is offered again; the earlier digest never
+opens an offer. The listening check of the deploy reads the server's
+listeners, so it holds on the reduced level too; only the blocking of other
+ports needs the full level (`reduced_level`).
 
 ### 18.10 States (D-024)
 

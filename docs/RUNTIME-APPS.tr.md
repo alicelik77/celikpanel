@@ -8,8 +8,9 @@ Haklar: [PLANS-AND-RIGHTS.tr.md §4.8–4.9](PLANS-AND-RIGHTS.tr.md)
 
 Müşteri kendi derlenmiş programını (Go, Rust ya da bu sunucunun işlemcisi için derlenmiş başka
 bir program) sitesi olarak çalıştırabilir. Program sitenin kendi hesabıyla, site koruması
-(sandbox) içinde, yalnız sunucunun kendisinin erişebildiği tek bir portta çalışır. Ziyaretçiler
-ona yalnız HTTPS ile, sitenin nginx'i üzerinden ulaşır.
+(sandbox) içinde, 127.0.0.1 üzerindeki tek bir portta çalışır. CelikPanel onu ziyaretçilere
+HTTPS ile, sitenin nginx'i üzerinden yayımlar; başka bir adreste dinlediği görülen program
+Yayına al'da reddedilir ve sonra bildirilir (§18.9).
 
 Müşteri aynı altyapı üzerinde bir Python web uygulaması (Django, Flask, FastAPI) da
 çalıştırabilir; uygulama dağıtımın Python'uyla, PyPI'dan kendi ortamına kurulur (§18).
@@ -311,8 +312,8 @@ Yayımlama tek bir kalıcı işlemdir (D-025). Adımları bu sırayla çalışı
 
 | Adım | Ne olur | Hata ve anlamı |
 |---|---|---|
-| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde, Yayına al’a basan hesap için denetler (denetim anında yönetici olan hesabı planlar sınırlamaz; başka herkes için aboneliğin hakları karar verir) (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). İzin bu adımda ve `build` adımında (bu ayarı olmayan Python türü) denetlenir, daha sonraki bir adımda denetlenmez. `render` ya da daha sonraki bir adımda sürdürülen yayımlama yeniden denetlenmez: işlem sürerken kayıt değişemez (programın bir işlemi sürerken Ayarlar hiçbir şey yazmaz) ve denetim burada, aynı kayıt üzerinde geçmiştir. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable`, `agent_unreachable` ve `gate_unread` (CelikPanel izin denetimi için kendi kayıtlarını okuyamadı; hiçbir şey değişmedi; Yayına al’a yeniden basın): bilinmeyen sonuç. |
-| `render` | Ajan `data/` ve `config/` klasörlerini sitenin hesabıyla açar, birimi hazırlar, çıkış tablosunu denetler, birimi D-031 kuralıyla yazar ve systemd'yi yeniden yükler. Hiçbir şey başlatmaz. | `unit_edited` (önkoşul: sahip birimi değiştirdi). `site_folder` ve `unit_render` (doğrulanmış hata). `unit_write`, `unit_dir`, `sandbox_helper` ve `sandbox_egress` (bilinmeyen). `build_mismatch` (önkoşul: Panel ve ajan farklı yapımlardan; güncelleme bitince düzelir). |
+| `validate` | Panel güvenlik beklemesine, sunuma ve askıya almaya yeniden bakar; §7a'daki ayarı açık bir programda izni de, birimin yazılacağı aynı kayıt üzerinde, Yayına al’a basan hesap için denetler (denetim anında yönetici olan hesabı planlar sınırlamaz; başka herkes için aboneliğin hakları karar verir) (`jit_not_granted`; hiçbir şey yazılmaz ya da durdurulmaz). İzin bu adımda, `build` adımında (bu ayarı olmayan Python türü) ve birim yazılmadan hemen önce yeniden denetlenir; `render` adımında sürdürülen yayımlama da buna dahildir: işlem sürerken kayıt değişemez (programın bir işlemi sürerken Ayarlar hiçbir şey yazmaz), ama izin arada kapanabilir. Birim yazıldıktan sonra denetlenmez. Ajan sitenin hesabını, sunucunun koruma düzeyini kabul edilen düzeyle ve başlangıç dosyasını (§3) denetler. Hiçbir şey değişmez. | `held`, `not_offered`, `suspended`, `jit_not_granted`, `sandbox_reduced`, bir başlangıç dosyası kodu, `site_account`: eksik önkoşul. `entry_unreadable`, `agent_unreachable` ve `gate_unread` (CelikPanel izin denetimi için kendi kayıtlarını okuyamadı; hiçbir şey değişmedi; Yayına al’a yeniden basın): bilinmeyen sonuç. |
+| `render` | §7a'daki ayarı açık bir programda Panel önce izni yeniden okur (`validate` adımındaki gibi); izin yoksa yayımlama burada, hiçbir şey yazılmadan biter. Ajan `data/` ve `config/` klasörlerini sitenin hesabıyla açar, birimi hazırlar, çıkış tablosunu denetler, birimi D-031 kuralıyla yazar ve systemd'yi yeniden yükler. Hiçbir şey başlatmaz. | `jit_not_granted` (önkoşul) ve `gate_unread` (bilinmeyen), hiçbir şey yazılmadan. `unit_edited` (önkoşul: sahip birimi değiştirdi). `site_folder` ve `unit_render` (doğrulanmış hata). `unit_write`, `unit_dir`, `sandbox_helper` ve `sandbox_egress` (bilinmeyen). `build_mismatch` (önkoşul: Panel ve ajan farklı yapımlardan; güncelleme bitince düzelir). |
 | `restart` | `systemctl reset-failed`, `enable` ve `restart`. | `systemctl` (doğrulanmış hata), `unit_missing` (önkoşul). |
 | `proof` | Panel en çok 2 dakika, **bu birime ait** bir sürecin `127.0.0.1:<port>`'ta dinlemesini bekler; sonra yüklenen korumayı profiliyle karşılaştırır ([SITE-SANDBOX.tr.md §5](SITE-SANDBOX.tr.md)). | `listens_elsewhere`, `port_taken`, `oom`, `restart_loop`, `sandbox_proof`: program durdurulur, açılışta başlaması kapatılır, hiçbir şey yayımlanmaz. `start_failed`: birim başlarken çöktü. `not_listening`: çalıştı ama zamanında dinlemedi. |
 | `health` | En çok 90 saniye, 3 saniyede bir `http://127.0.0.1:<port><sağlık yolu>` adresine bir GET; `Host` sitenin adı, `X-Forwarded-Proto: https`, yönlendirmeler izlenmez. 500'ün altındaki her yanıt sağlıklı sayılır. | `health_failing`: günlüğü ve yanıtları okunabilsin diye program çalışmaya devam eder, ama site ona geçirilmez. |
@@ -422,7 +423,7 @@ gösterilmez.
 | `agent_unreachable` | bilinmeyen | Sunucunun ajanı durum okumasına yanıt vermedi; programın gerçek durumu bilinmiyor. | Önce kimse; sürerse yönetici | Bir dakika sonra yenileyin. Yönetici `systemctl status celikpanel-agent` ile bakar. | Sonraki okuma gerçek durumu gösterir. Program systemd altında çalışmayı sürdürür. |
 | `suspended` | önkoşul | Abonelik askıda; program durduruldu. | Yönetici ya da bayi | Aboneliği geri açın. | Geri açma, önceden çalışıyorsa onu yeniden başlatır. |
 | `held` | önkoşul | Yönetici yüklenen programları güvenlik beklemesine aldı. | Yönetici | Uyarı çözülünce beklemeyi kaldırın. | Müşteri Başlat'a basar ya da yayımlar. Beklemeyi kaldırmak hiçbir şeyi başlatmaz. |
-| `not_offered` | önkoşul | Sunum ya da izin bu hesaba açık değil (sunulmadı, geri çekildi, özeti değişti ya da plan dışarıda bıraktı). Program çalışmaya devam eder; başlatılabilir, durdurulabilir ve yeniden başlatılabilir; yalnız oluşturma, ayarlar ve yayımlama reddedilir. | Sunucu genelindeki sunum kapalıysa (geri çekildi ya da özeti değişti) yönetici; plan dışarıda bıraktıysa ekranın adını verdiği, o planı veren | Yöneticiden yeniden sunmasını ya da planı verenden eklemesini isteyin. | Oluşturma, ayarlar ve yayımlama yeniden açılır. |
+| `not_offered` | önkoşul | Sunum ya da izin bu hesaba açık değil (sunulmadı, geri çekildi, özeti değişti ya da plan dışarıda bıraktı). Çalışan çalışmaya devam eder ve yayına alınmış bir program başlatılabilir, durdurulabilir ve yeniden başlatılabilir; günlük, ortam değişkenleri ve kaldırma çalışır; yalnız oluşturma, ayarlar ve yayımlama reddedilir. Ekran türün adını verir (yüklenen programlar ya da Python uygulamaları). | Sunucu genelindeki sunum kapalıysa (geri çekildi ya da özeti değişti) yönetici; plan dışarıda bıraktıysa ekranın adını verdiği, o planı veren | Yöneticiden yeniden sunmasını ya da planı verenden eklemesini isteyin. | Oluşturma, ayarlar ve yayımlama yeniden açılır. |
 | `sandbox_reduced` | önkoşul | Bu sunucu tam korumayı uygulamıyor ve adı konan eksikler kabul edilmedi. | Yönetici | Sunucuyu düzeltin (systemd, BPF, cgroup v2, nft) ya da eksikleri Eklentiler sayfasında kabul edin. | Yayımlama ve başlatma yeniden çalışır. |
 | `no_certificate` | önkoşul | Alan adının sertifikası yok; program yalnız HTTPS ile sunulur. | Müşteri | SSL sayfasından ücretsiz sertifika alın. | Yayımlayın. |
 | `disk_full` | önkoşul | Aboneliğin diski dolu. | Müşteri; daha büyük sınır için sağlayıcı | Yer açın ya da sınırı büyütün. | Oluşturma ve yayımlama yeniden kabul edilir. |
@@ -828,22 +829,18 @@ başlatabilir; neye ulaşabilecekleri yalnız korumanın izin verdiğidir.
 
 Yöneticinin sunmadan önce, müşterinin yayımlamadan önce okuduğu:
 
-- **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar, kendi iç
-  portunda dinler (ziyaretçiler ona yalnız sitenin HTTPS adresinden ulaşır),
-  bu sunucunun iç adresinde (127.0.0.1) dinleyen hizmetlere bağlantı açar (her
-  hizmetin kendi girişi yine geçerlidir), dışa bağlantı açar, PyPI'dan kendi
+- **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar,
+  CelikPanel'in sitenin HTTPS adresinden yayımladığı kendi portunda dinler
+  (127.0.0.1 dışında bir adreste dinlediği görülen program Yayına al'da
+  reddedilir, sonra kartında bildirilir), bu sunucunun kendisinde dinleyen her
+  şeye (127.0.0.1 ve yerel soketler) bağlantı açar; veritabanları, başka
+  sitelerin programları ve CelikPanel'in kendi portu buna dahildir, girişi
+  olan her biri kendi girişini ister; dışa bağlantı açar, PyPI'dan kendi
   ortamına paket kurar.
 - **Koruma engeller:** diğer siteler, CelikPanel dosyaları, yetki yükseltme,
   25 numaralı porttan ve bu sunucunun kendi 465 ve 587 numaralı portlarından
   posta (dışarıdaki posta sağlayıcılarının 465 ve 587'si açık kalır), bulut
   bilgi adresi, kendi portu dışında dinlemek.
-
-Yüklenen programın özeti portlar için aynısını söyler (`own_port`,
-`inside_services`, `other_listen`; 6 Aralık 2026). Bu kodlar, sözleri
-korumanın uyguladığından fazlasını söyleyen `loopback_port` ve `other_ports`
-kodlarının yerini aldı; bu yüzden onları getiren sürüm iki türün özetini de,
-kaynaktan derlemeli ve derlemesiz, değiştirir ve yönetici her birini yeniden
-sunar (`offer_stale`).
 - **Risk olarak kalır:** dışa dönük kötüye kullanım; posta arayüzleri; işlemci
   ve belleğin paylaşılması; kabul edilmişse eksik koruma düzeyi; müşterinin
   kendi kodu; **PyPI paketleri başkalarının kodudur — CelikPanel yalnız
@@ -851,6 +848,18 @@ sunar (`offer_stale`).
   denetlemez;** yorumlayıcı başka programlar başlatıp kod üretebilir; izin
   verilmişse **kaynaktan derleme**, yayımlama sırasında her paketin kendi
   derleme kodunu aynı korumada çalıştırır.
+
+Yüklenen programın özeti portlar için aynısını söyler (`own_port`,
+`inside_services`, `other_listen`; 6 Aralık 2026). Bu kodlar, sözleri
+korumanın uyguladığından fazlasını söyleyen `loopback_port` ve `other_ports`
+kodlarının yerini aldı; bu yüzden onları getiren sürüm iki türün özetini de,
+kaynaktan derlemeli ve derlemesiz, değiştirir ve yönetici her birini yeniden
+sunar (`offer_stale`). Önceki özetle kaynaktan derlemeli yapılmış bir Python
+sunumu eski kalır, ama katalog kaydı kaynaktan derlemeyi seçili gösterir ve
+yeniden sunarken kutu işaretli başlar; önceki özet hiçbir sunumu açmaz.
+Yayımlamanın dinleme denetimi sunucunun dinleyen soketlerini okur, bu yüzden
+eksik koruma düzeyinde de geçerlidir; yalnız başka portların engellenmesi tam
+düzeyi ister (`reduced_level`).
 
 ### 18.10 Durumlar (D-024)
 

@@ -571,14 +571,9 @@ test('round 5 (D3): the risk summary says only what this release enforces, with 
     assert.ok(!(`runtime.risk.${gone}` in en) && !(`runtime.risk.${gone}` in tr), `a code whose words claimed more is kept: ${gone}`);
     assert.doesNotMatch(lib, new RegExp(`'${gone}'`), gone);
   }
-  // "The sandbox blocks" keeps only what is enforced; "It can" says the inside services in one line;
-  // the listening line says that visitors reach the program only through the site's HTTPS address.
+  // "The sandbox blocks" keeps only what is enforced; the words of own_port and inside_services are round 6's (below).
   assert.equal(en['runtime.risk.other_listen'], 'Listening on any port but its own');
   assert.equal(tr['runtime.risk.other_listen'], 'Kendi portu dışında dinlemek');
-  assert.equal(en['runtime.risk.inside_services'], 'Open connections to services that listen on this server’s inside address (127.0.0.1); each such service’s own sign-in still applies');
-  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun iç adresinde (127.0.0.1) dinleyen hizmetlere bağlantı açmak; her hizmetin kendi girişi yine geçerlidir');
-  assert.match(en['runtime.risk.own_port'], /^Listen on its own inside port \(127\.0\.0\.1\); visitors reach it only through the site’s HTTPS address$/);
-  assert.match(tr['runtime.risk.own_port'], /ziyaretçiler ona yalnız sitenin HTTPS adresinden ulaşır$/);
   for (const words of Object.entries(en).filter(([k]) => k.startsWith('runtime.risk.')).map(([, v]) => v)) assert.doesNotMatch(words, /reaching other inside services|reached only through/);
   // The server's lists, for both kinds.
   const go = read('../../internal/siteruntime/siteruntime.go');
@@ -593,18 +588,16 @@ test('round 5 (D1): a closed offer closes new use only; the words say who acts a
   const lib = read('../src/lib/runtimeApps.ts');
   assert.match(lib, /not_offered: \{ class: 'prerequisite', who: 'administrator' \}/);
   const source = read('../src/components/DomainRuntimeApps.tsx');
-  // The card disables a button exactly where the server refuses it: the start gate refuses a hold, a suspension and a
-  // sandbox level not accepted (runtimeStartRefusal); the deploy gate also a closed offer and a full disk.
+  // The card disables Start and Restart exactly where the server refuses them: the start gate refuses a hold, a
+  // suspension and a sandbox level not accepted (runtimeStartRefusal); the deploy gate also a closed offer and a full disk.
   assert.match(source, /const BLOCKS_START = \['suspended', 'held', 'sandbox_reduced'\];/);
   const panel = read('../../cmd/panel/runtime_apps_handlers.go');
   const startGate = panel.slice(panel.indexOf('func (p *Panel) runtimeStartRefusal('), panel.indexOf('func (p *Panel) handleRuntimeAppEnv('));
   assert.deepEqual([...startGate.matchAll(/return "([a-z_]+)"/g)].map((m) => m[1]).sort(), ['held', 'sandbox_reduced', 'suspended']);
   for (const words of [en['runtime.state.not_offered'], en['runtime.state.not_included'], en['runtime.state.keeps']]) assert.doesNotMatch(words, /cannot be deployed or started|any more/);
-  assert.equal(en['runtime.state.keeps'], 'The program keeps running and can be started, stopped and restarted; its log, environment and removal keep working. It cannot be deployed again, and its settings cannot be saved.');
-  assert.match(tr['runtime.state.keeps'], /^Program çalışmaya devam eder ve başlatılabilir, durdurulabilir, yeniden başlatılabilir; .* Yeniden yayına alınamaz ve ayarları kaydedilemez\.$/);
-  assert.match(en['runtime.state.not_offered.next'], /^Ask the administrator to offer uploaded programs again\.$/);
-  assert.match(en['runtime.state.not_included.next'], /^Ask \{grantor\} to include uploaded programs\.$/);
-  assert.match(tr['runtime.state.not_included.next'], /\{grantor\} isteyin\.$/);
+  // The words of keeps and of the kind are round 6's (below).
+  assert.match(en['runtime.state.not_included.next'], /\{grantor\}/);
+  assert.match(tr['runtime.state.not_included.next'], /\{grantor\} isteyin: /);
   for (const key of ['runtime.state.not_offered.resume', 'runtime.state.not_included.resume']) {
     assert.doesNotMatch(en[key], /Start/, key);
     assert.doesNotMatch(tr[key], /Başlat/, key);
@@ -617,14 +610,24 @@ test('round 5 (D1): a closed offer closes new use only; the words say who acts a
 
 test('mounted (round 5, D1): with the offer closed, Start, Stop and Restart stay; Deploy waits; the administrator is named', async () => {
   const stale = programKind({ offered: false, refused_by: 'administrator', grantor: 'the administrator' });
+  // Round 6 (finding 1): the sentence added to the notice is the same for a stopped program and for one never
+  // deployed, and its words claim nothing that either is not (see the round 6 words test).
   await mount(() => view({ kinds: [stale], app: program({ state: 'stopped', states: ['not_offered'] }) }));
   try {
     for (const key of ['runtime.start', 'runtime.stop', 'runtime.restart']) assert.equal(buttonNamed(key)?.props.disabled, false, `${key} is disabled for a closed offer`);
     assert.equal(buttonNamed('runtime.redeploy')?.props.disabled, true, 'Deploy is offered while the server refuses it');
     const said = text();
-    assert.ok(said.includes('runtime.state.not_offered') && said.includes('runtime.state.keeps'), said);
+    assert.ok(said.includes('runtime.state.not_offered{') && said.includes('"kind":"runtime.admin.kind.program"') && said.includes('runtime.state.keeps'), said);
     assert.ok(said.includes('runtime.who.administrator') && !said.includes('runtime.who.grantor'), 'the provider is sent for what only the administrator can do');
     assert.equal(textOf(byData('data-runtime-deploy-blocked')[0]), 'runtime.deployBlocked.deploy', 'the line under the buttons says Start waits');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [stale], app: program({ state: 'created', deployed: false, states: ['not_offered'] }) }));
+  try {
+    for (const key of ['runtime.start', 'runtime.stop', 'runtime.restart']) assert.equal(buttonNamed(key), undefined, `${key} is offered for a program never deployed`);
+    assert.equal(buttonNamed('runtime.deploy')?.props.disabled, true, 'Deploy is offered while the server refuses it');
+    const said = text();
+    assert.ok(said.includes('runtime.state.not_offered{') && said.includes('runtime.state.keeps'), said);
+    assert.doesNotMatch(en['runtime.state.keeps'], /^The program keeps running|and can be started/, 'the sentence tells a never-deployed program it runs or can be started');
   } finally { await unmount(); }
   // The plan leaves uploaded programs out (a reseller's customer): the provider is named.
   const plan = programKind({ offered: true, permission_granted: false, permission_refused_by: 'subscription', refused_by: 'subscription', grantor: 'your provider (Acme)' });
@@ -666,7 +669,8 @@ test('mounted (round 5, D5): a save refused because the right closed counts no c
     assert.equal(byData('data-runtime-jit-setting').length, 0, 'the box is still shown without the right');
     const save = tree.root.findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined)[0];
     assert.ok(!save, 'a change of a box no longer shown is still counted');
-    assert.ok(text().includes('jit_settings_not_granted') || text().includes('Nothing was changed'), `the refusal is gone: ${text()}`);
+    // Round 6 (finding 8): the notice of this refusal itself, not any refusal.
+    assert.ok(text().includes('err.RUNTIME_APP.jit_settings_not_granted'), `the refusal is gone: ${text()}`);
   } finally { await unmount(); }
 });
 
@@ -674,4 +678,74 @@ test('round 5 (D6): the server owner\'s own restriction is said from the program
   assert.match(en['runtime.jit.owner'], /From the program’s next start, memory that is both writable and executable is forbidden again/);
   assert.match(tr['runtime.jit.owner'], /Programın bir sonraki başlangıcından itibaren hem yazılabilen hem çalıştırılabilen bellek yine yasaktır/);
   for (const words of [en['runtime.jit.owner'], tr['runtime.jit.owner']]) assert.doesNotMatch(words, /\(/);
+});
+
+// ---- round 6: after the fourth review -------------------------------------
+
+test('round 6 (1): the sentence of every closed-offer notice is true whatever the program\'s state', () => {
+  assert.equal(en['runtime.state.keeps'], 'What runs keeps running, and a deployed program can still be started, stopped and restarted; the log, environment and removal keep working. Deploy and saving the settings wait.');
+  assert.equal(tr['runtime.state.keeps'], 'Çalışan çalışmaya devam eder ve yayına alınmış bir program yine başlatılabilir, durdurulabilir, yeniden başlatılabilir; günlük, ortam değişkenleri ve kaldırma çalışır. Yayına al ve ayarları kaydetmek bekler.');
+  const source = read('../src/components/DomainRuntimeApps.tsx');
+  assert.match(source, /\{code === 'not_offered' && ' ' \+ t\('runtime\.state\.keeps'\)\}/, 'the sentence is not the one shown with every closed offer');
+});
+
+test('round 6 (2): the risk summary\'s words claim no more than the code enforces; the codes stay', () => {
+  assert.equal(en['runtime.risk.own_port'], 'Listen on its own port, which CelikPanel publishes through the site’s HTTPS address; a program found listening on an address other than 127.0.0.1 is refused at Deploy and reported on its card afterwards');
+  assert.equal(tr['runtime.risk.own_port'], 'CelikPanel’in sitenin HTTPS adresinden yayımladığı kendi portunda dinlemek; 127.0.0.1 dışında bir adreste dinlediği görülen program Yayına al’da reddedilir, sonra kartında bildirilir');
+  assert.equal(en['runtime.risk.https_only'], 'CelikPanel publishes it to visitors over HTTPS at the domain’s address, through the web server');
+  assert.equal(tr['runtime.risk.https_only'], 'CelikPanel onu ziyaretçilere alan adının adresinden, web sunucusu üzerinden HTTPS ile yayımlar');
+  assert.equal(en['runtime.risk.inside_services'], 'Open connections to anything that listens on this server itself (127.0.0.1 and local sockets), including databases, other sites’ programs and CelikPanel’s own port; each asks for its own sign-in where it has one');
+  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun kendisinde dinleyen her şeye (127.0.0.1 ve yerel soketler) bağlantı açmak; veritabanları, başka sitelerin programları ve CelikPanel’in kendi portu buna dahildir; girişi olan her biri kendi girişini ister');
+  for (const key of ['runtime.risk.own_port', 'runtime.risk.https_only']) {
+    assert.doesNotMatch(en[key], /\bonly\b/, key);
+    assert.doesNotMatch(tr[key], /\byalnız\b/, key);
+  }
+  // The codes, and so the digest, are round 5's.
+  assert.match(read('../src/lib/runtimeApps.ts'), /network: \['https_only', 'outbound_open'\]/);
+  for (const doc of ['../../docs/RUNTIME-APPS.md', '../../docs/RUNTIME-APPS.tr.md']) {
+    assert.doesNotMatch(read(doc), /visitors reach it only through|yalnız sitenin HTTPS adresinden ulaşır|Visitors reach it only over HTTPS|ona yalnız HTTPS ile/, doc);
+  }
+  assert.match(read('../../docs/RUNTIME-APPS.md'), /other sites' programs and CelikPanel's own port/);
+  assert.match(read('../../docs/RUNTIME-APPS.tr.md'), /başka\s+sitelerin programları ve CelikPanel'in kendi portu/);
+});
+
+test('round 6 (6): a closed kind is named, uploaded programs or Python apps, for the server-wide and the plan case', async () => {
+  for (const key of ['runtime.state.not_offered', 'runtime.state.not_offered.next', 'runtime.state.not_included', 'runtime.state.not_included.next']) {
+    assert.match(en[key], /\{kind\}/, key);
+    assert.match(tr[key], /\{kind\}/, key);
+    for (const words of [en[key], tr[key]]) assert.doesNotMatch(words, /[Uu]ploaded programs|[Yy]üklenen program/, key);
+  }
+  const enNext = read('../src/i18n/screens/adminNext/en.ts');
+  const trNext = read('../src/i18n/screens/adminNext/tr.ts');
+  assert.match(enNext, /'adminNext\.runtime\.next\.not_offered': 'Read the risk summary in Catalog management and offer this kind again: \{kind\}\.'/);
+  assert.match(enNext, /'adminNext\.runtime\.next\.not_included': 'Include this kind in this subscription’s plan under Users: \{kind\}\.'/);
+  assert.match(trNext, /'adminNext\.runtime\.next\.not_offered': 'Katalog yönetiminde risk özetini okuyun ve bu türü yeniden sunun: \{kind\}\.'/);
+  assert.match(trNext, /'adminNext\.runtime\.next\.not_included': 'Bu türü Kullanıcılar altında bu aboneliğin planına ekleyin: \{kind\}\.'/);
+  const python = (extra) => programKind({ kind: 'python', offering_id: 'component:python:3.13', jit_granted: false, python: { ready: true, minor: '3.13', max_workers: 4, source_builds: false }, ...extra });
+  const app = program({ id: 3, kind: 'python', entry: 'main:app', upload_dir: 'app/src', state: 'running', python: { server: 'asgi', callable: 'main:app', workers: 2 }, states: ['not_offered'] });
+  await mount(() => view({ kinds: [python({ offered: false, refused_by: 'administrator', grantor: 'the administrator' })], app }));
+  try {
+    const said = text();
+    assert.ok(said.includes('runtime.state.not_offered{') && said.includes('"kind":"runtime.admin.kind.python"'), said);
+    assert.ok(!said.includes('runtime.admin.kind.program'), 'a Python app is told that uploaded programs are closed');
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [python({ permission_granted: false, permission_refused_by: 'subscription', refused_by: 'subscription', grantor: 'your provider (Acme)' })], app }));
+  try {
+    const said = text();
+    assert.ok(said.includes('runtime.state.not_included{') && said.includes('"kind":"runtime.admin.kind.python"') && said.includes('runtime.who.provider{"name":"Acme"}'), said);
+  } finally { await unmount(); }
+});
+
+test('round 6 (5, 7): the comments and the documents say what is so', () => {
+  const source = read('../src/components/DomainRuntimeApps.tsx');
+  assert.doesNotMatch(source, /A button is disabled exactly where the server would refuse it/);
+  assert.match(source, /Start and Restart are disabled exactly where\n\/\/ the server refuses them\./);
+  // §18.9: the paragraph about the codes comes after the list, which is whole.
+  for (const [doc, last, para] of [['../../docs/RUNTIME-APPS.md', '- **Remains a risk:**', 'The uploaded program\'s summary says the same about ports'],
+    ['../../docs/RUNTIME-APPS.tr.md', '- **Risk olarak kalır:**', 'Yüklenen programın özeti portlar için aynısını söyler']]) {
+    const text = read(doc);
+    assert.ok(text.indexOf(last) > 0 && text.indexOf(para) > text.indexOf(last), `${doc}: the paragraph splits the list`);
+  }
+  // The public test names no service a program reached.
+  assert.doesNotMatch(read('../../internal/siteruntime/program_jit_test.go'), /the panel, the databases, SSH/);
 });

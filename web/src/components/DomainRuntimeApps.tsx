@@ -93,22 +93,24 @@ const ADMIN_NEXT: Record<string, { to: string; label: TranslationKey }> = {
     oom: { to: CATALOG, label: 'adminNext.openCatalog' },
     wheel_unavailable: { to: CATALOG, label: 'adminNext.openCatalog' },
 };
-// The plan leaves uploaded programs out: the administrator includes them under Users.
+// The plan leaves the kind out: the administrator includes it under Users.
 const ADMIN_PLAN: { to: string; label: TranslationKey } = { to: '/users', label: 'adminNext.openUsers' };
 // States whose "who acts" names the administrator: said as "you" to them.
 const ADMIN_WHO = new Set(['administrator', 'grantor', 'youThenAdministrator']);
 
 // not_offered (6 Dec 2026, the lab's D1): new use is closed, what runs is not.
 // The server's Start and Restart gate (runtimeStartRefusal) does not look at
-// the offer, so the words say the program can be started, stopped and
-// restarted, and only Deploy and Settings wait. Two cases, told apart by the
-// kind's refused_by: the server-wide offer is closed (stale after a release
-// changed the risk summary, or withdrawn), and only the administrator acts;
-// or the plan leaves uploaded programs out (grantor given), and its grantor
-// acts, named as the top block names them.
-// Sunulmayan programlar: çalışan çalışır, başlatılır; yalnız Yayına al ve
-// Ayarlar bekler. Sunucu genelindeki teklif kapalıysa yönetici, plan dışarıda
-// bıraktıysa onu veren kişi işlem yapar.
+// the offer, so the words say that what runs keeps running and a deployed
+// program can be started, stopped and restarted, and only Deploy and saving
+// the settings wait: true whether it runs, is stopped or was never deployed
+// (round 6). The words name the kind (vars.kind: uploaded programs or Python
+// apps). Two cases, told apart by the kind's refused_by: the server-wide
+// offer is closed (stale after a release changed the risk summary, or
+// withdrawn), and only the administrator acts; or the plan leaves the kind
+// out (grantor given), and its grantor acts, named as the top block names them.
+// Sunulmayan tür: çalışan çalışır, yayına alınmış program başlatılır; yalnız
+// Yayına al ve ayarları kaydetmek bekler. Sunucu genelindeki teklif kapalıysa
+// yönetici, plan dışarıda bıraktıysa onu veren kişi işlem yapar.
 function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, string | number>; grantor?: string }) {
     const { t } = useI18n();
     const guide = RUNTIME_STATE_GUIDANCE[code];
@@ -390,12 +392,14 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
         domain: view.domain, entry: app?.entry ?? '', port: app?.port ?? '', path: app?.health_path ?? '/', dir: python ? 'app/src' : 'app/bin',
         gaps: view.sandbox.gaps.join(', '), detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
         placeholder: '{port}', minor: kind.python?.minor ?? '',
+        // The kind's name, for the words of a kind that is not offered.
+        kind: t(python ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program'),
     };
     const states = app ? app.states : [];
     const jit: JitContext = { on: !!app?.jit, applied: app?.jit_applied, granted: !!kind.jit_granted, grantor: kind.jit_grantor, turnOn: () => setJitAsk((n) => n + 1) };
     // not_offered: the server-wide offer (refused at the administrator's layer
     // while the kind is not offered: stale or withdrawn) or the plan leaving
-    // uploaded programs out, whose grantor is named (see Guidance).
+    // the kind out, whose grantor is named (see Guidance).
     const planGrantor = !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '';
     return (
         <div className="space-y-4">
@@ -546,8 +550,14 @@ function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars:
 // refuseRuntimeNewUse), and the fewer that keep a start or a restart from
 // being accepted (its runtimeStartRefusal: a hold, a suspension, a sandbox
 // level not accepted). A closed offer and a full disk close new use only:
-// what runs keeps running and can be started (D-042, D-049; the lab of
-// 6 Dec 2026). A button is disabled exactly where the server would refuse it.
+// what runs keeps running and a deployed program can be started (D-042,
+// D-049; the lab of 6 Dec 2026). Start and Restart are disabled exactly where
+// the server refuses them. Deploy is disabled for these states and a missing
+// certificate; where the card leaves it open (the setting "compiles code
+// while it runs" with its right closed, a Python app moved to a new Python,
+// an app installed on the domain) the server answers the press with its
+// reason. Settings' Save is not disabled by any of these states (a closed
+// offer and a full disk among them); the server answers it the same way.
 const BLOCKS_NEW_USE = ['suspended', 'held', 'not_offered', 'sandbox_reduced', 'disk_full'];
 const BLOCKS_START = ['suspended', 'held', 'sandbox_reduced'];
 

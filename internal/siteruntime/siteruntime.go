@@ -195,15 +195,17 @@ type Risk struct {
 // RiskOf is the risk summary of a kind.
 //
 // The summary says only what this release enforces (6 Dec 2026, the lab of
-// the per-program setting): the sandbox lets a program bind only its own
-// port (own_port; other_listen), and visitors reach it only through the
-// site's HTTPS address; it does not stop the program from connecting to
-// services that listen on the server's inside address (inside_services),
-// whose own sign-in still applies. These codes replace loopback_port and
-// other_ports, whose words claimed more; the digest changes, so the
-// administrator reads the summary and offers again (offer_stale).
+// the per-program setting): on the full level the sandbox lets a program
+// bind only its own port (own_port; other_listen) and limits the port, not
+// the address; CelikPanel publishes it through the site's HTTPS address, and
+// the deploy's listening check refuses a program found listening on another
+// address than 127.0.0.1 (afterwards the card reports it). Nothing stops it
+// from connecting to what listens on the server itself (inside_services).
+// These codes replace loopback_port and other_ports, whose words claimed
+// more; the digest changes, so the administrator offers again (offer_stale).
+// The words (round 6) say no more than this; the codes stay.
 // Özet yalnız bu sürümün uyguladığını söyler: program yalnız kendi portunda
-// dinler; sunucunun iç adresindeki hizmetlere bağlanabilir.
+// dinler; sunucunun kendisinde dinleyen her şeye bağlanabilir.
 func RiskOf(k Kind) Risk {
 	if k == KindPython {
 		return RiskOfOffer(k, false)
