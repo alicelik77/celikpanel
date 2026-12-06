@@ -301,6 +301,10 @@ type runtimeAppView struct {
 	// wait ago and does not listen yet; the screen says it is starting and
 	// reads again by itself. Not a state: nobody has to act.
 	Starting bool `json:"starting,omitempty"`
+	// Published (6 Dec 2026): the site's address goes to this program now, so
+	// a failed deploy again or a program that stopped changes what the site's
+	// visitors get; the screen says what they get (runtimeSitePointsTo).
+	Published bool `json:"published"`
 }
 
 type runtimeAppsDomainView struct {
@@ -545,8 +549,12 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 			DiskFull: view.DiskFull, Status: av.Status,
 		})
 		av.Starting = !av.StatusUnknown && runtimeAppStarting(av.Status)
+		av.Published = runtimeSitePointsTo(site.ProjectType, site.AppPort, a.Port)
 		view.App = av
 		if op, ok, err := p.latestRuntimeAppOperation(ctx, a.ID); err == nil && ok {
+			if op.State == "failed" {
+				op.Vars, op.Output, op.OutputFrom = runtimeOperationParts(op.Reason, op.Message)
+			}
 			view.Operation = &op
 		}
 	}

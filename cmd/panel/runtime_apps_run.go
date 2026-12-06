@@ -310,9 +310,11 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 					detail = fmt.Sprintf("HTTP %d", status.Health.Status)
 				}
 				// The program keeps running so its log and its answers can be
-				// read; the site is not switched to it.
-				failStarted(false, "health_failing",
-					"the program did not answer "+a.HealthPath+" with a success or client status ("+detail+"), so the site was not switched to it")
+				// read; the site is not switched to it. Where the site already
+				// points to it (a deploy again), its visitors get this answer
+				// now, and the sentence says so (6 Dec 2026): what the server
+				// does is unchanged.
+				failStarted(false, "health_failing", runtimeHealthFailingMessage(a.HealthPath, detail, p.runtimeAppPublished(ctx, a)))
 				return nil
 			}
 			if !sleepContext(ctx, runtimeAppPollInterval) {
