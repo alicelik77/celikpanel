@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.160",
-  "published": "",
+  "published": "2026-12-06",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:7",
     "says": "Programs that compile code while they run, such as Node.js and Java, can"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-59",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:38",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:40",
         "says": "The setting for Node.js and Java programs"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Ayarı kimin açabileceğine “Çalışırken kod derleyen yüklenmiş programlar” izni karar verir. Yüklenen programların dahil olduğu her yerde açıktır; yönetici onu bir planın dışında bırakabilir, bayi de yalnız daraltabilir. Sonradan kapatılırsa çalışan çalışmaya devam eder ve yalnız Yayına al, nedeniyle reddedilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:80",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:82",
         "says": "The permission \"Uploaded programs that compile code while they run\""
       }
     },
@@ -37,7 +37,7 @@
         "tr": "Yüklenen programların ve Python uygulamalarının risk özetinde ayar için yeni bir satır vardır; portlarla ilgili satırları da neyin uygulandığını tam olarak söyler. Özet değiştiği için yönetici, güncellemeden sonra yüklenen programları ve Python uygulamalarını her sunucuda bir kez yeniden sunar; o zamana kadar çalışan çalışmaya devam eder, oluşturmak, ayarları kaydetmek ve Yayına al bekler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:211",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:213",
         "says": "After the update, the administrator offers uploaded programs and Python"
       }
     },
@@ -49,7 +49,7 @@
       },
       "case": "CP-2026-60",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:157",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:159",
         "says": "Start, Stop and Restart stay open."
       }
     },
@@ -60,7 +60,7 @@
         "tr": "Kaynaktan derlemeyle yapılmış bir Python teklifi, yönetici onu yeniden sunarken bu seçimi işaretli tutar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:173",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:175",
         "says": "A Python offer made with source builds"
       }
     }

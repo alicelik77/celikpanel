@@ -1211,7 +1211,7 @@
           "says": "that Node.js stops at start inside a program's protection"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:38",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:40",
           "says": "The setting for Node.js and Java programs"
         }
       ]
@@ -1227,11 +1227,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:157",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:159",
           "says": "Start, Stop and Restart stay open."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:334",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:336",
           "says": "the card's Start and Restart while an offer is"
         }
       ]
