@@ -47,8 +47,8 @@ ilk betanın içinde mi hemen ardından mı diye sorulunca "betanın içine koy"
 - Bir güncelleme, bir port açacaksa aracı asla kendiliğinden açmaz; yönetici aracı tek bir işlemle
   açar.
 - Tasarım, dilimleri ve sahibin açık seçimleri (ekrandaki ad, yeni kurulumlarda varsayılan olarak
-  açık olması, taşınan programın lisansı, PHP araçlarının kapısının ve kodunun ne zaman çıkacağı)
-  [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasındadır.
+  açık olması, taşınan kopyanın lisansı (ekranlar gömülmeden önce), PHP araçlarının kapısının ve
+  kodunun ne zaman çıkacağı) [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasındadır.
 
 **Neyin yerini alır.** D-034'ün `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) ve
 `db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) paketleri, her biri veritabanı aracıyla

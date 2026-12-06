@@ -47,8 +47,8 @@ first beta or right after it, "betanın içine koy" ("put it inside the beta").
 - An update never turns the tool on by itself where that would open a port; the administrator
   turns it on with one action.
 - The design, its slices and the owner's open choices (the name on screens, on by default for new
-  installs, the carried program's licence, when the PHP tools' door and code leave) are in
-  [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
+  installs, the carried copy's licence (before the screens are built in), when the PHP tools'
+  door and code leave) are in [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
 
 **What it replaces.** D-034's bundles `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) and
 `db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) become MariaDB and PostgreSQL each with
