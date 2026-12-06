@@ -26,7 +26,9 @@ type SideDoorsRequest struct {
 	// file back before a timer runs (no task runs without the site's limits).
 	Slices []SiteSlice `json:"slices,omitempty"`
 	// PGAccounts (6 Dec 2026): CelikPanel's own account on the machine's
-	// PostgreSQL, opened by the Panel before the step (Arch only).
+	// PostgreSQL and the local records' credentials, sent by the Panel only
+	// in its second call of the same job, after the step answered that the
+	// change is about to run (PostgreSQLLocalAuth.NeedsAccounts; Arch only).
 	PGAccounts *PGLocalAccounts `json:"pg_accounts,omitempty"`
 }
 
@@ -42,6 +44,10 @@ const (
 	// The Panel's own hourly try of the same, without anyone pressing: a
 	// failure that does not pass by itself is not tried again by it.
 	SideDoorsReClosePGLocalAuthAuto = "pg_local_auth_auto"
+	// The Panel's own hourly try of the MariaDB first-run step on Arch when
+	// the read says it is due (MariaDB did not answer, or a flush or a
+	// removal is still owed); only that.
+	SideDoorsReCloseMariaDBFirstRunAuto = "mariadb_first_run_auto"
 )
 
 // SideDoorsResponse is Agent.CloseSideDoorsV1's answer.
@@ -59,6 +65,10 @@ type SideDoorsResponse struct {
 	// MariaDBFirstRun (6 Dec 2026, Arch only): what the step removed of
 	// MariaDB's first-run defaults.
 	MariaDBFirstRun *MariaDBFirstRunDefaults `json:"mariadb_first_run,omitempty"`
+	// MariaDBFirstRunDue (a read, Arch only): the MariaDB first-run step has
+	// not finished (MariaDB did not answer, a removal failed, a flush is
+	// owed), so the Panel's hourly round runs it again.
+	MariaDBFirstRunDue bool `json:"mariadb_first_run_due,omitempty"`
 }
 
 // SideDoorsReadRequest is Agent.ReadSideDoorsV1's request (S4 R1, second

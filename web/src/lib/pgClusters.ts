@@ -112,10 +112,13 @@ export interface PGMismatch {
  * why (names: at most three role names, more: how many others); owner: the
  * file holds other rules and line still lets local sign-ins in unchecked;
  * owner_restored: CelikPanel changed it once and the server's owner put
- * initdb's rules back; unknown: could not be checked, code says why.
+ * initdb's rules back; unknown: could not be checked, code says why;
+ * changed (fourth review): CelikPanel's file as it wrote it, since at, with
+ * admin the administrator role (no button). at on a failure: when it was
+ * first seen (programs over the socket: the day they were first seen).
  * Arch'ta CelikPanel'in kümesinin yerel girişleri nasıl karşıladığı.
  */
-export type PGLocalAuthState = 'pending' | 'failed' | 'owner' | 'owner_restored' | 'unknown';
+export type PGLocalAuthState = 'pending' | 'failed' | 'owner' | 'owner_restored' | 'unknown' | 'changed';
 export interface PGLocalAuth {
     state: PGLocalAuthState;
     path: string;
@@ -123,13 +126,17 @@ export interface PGLocalAuth {
     code?: string;
     names?: string[];
     more?: number;
+    at?: string;
+    admin?: string;
 }
 
 // The codes the page has words for; failures CelikPanel tries again by
-// itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING.
-export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'accounts_unreadable', 'panel_account', 'write_failed'];
-export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded'];
-const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record'];
+// itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING. Programs seen
+// signed in over the socket are not (third fix round): only the button makes
+// the change then.
+export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed'];
+export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'not_loaded'];
+const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record', 'refused_line'];
 
 export interface PGClusters {
     supported: boolean;
@@ -209,8 +216,10 @@ export function decodePGClusters(raw: unknown): PGClusters {
 // whose code has no words is "could not be checked" (never silence).
 function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefined {
     const v = value as Record<string, unknown> | null | undefined;
-    const states: unknown[] = ['pending', 'failed', 'owner', 'owner_restored', 'unknown'];
+    const states: unknown[] = ['pending', 'failed', 'owner', 'owner_restored', 'unknown', 'changed'];
     if (!v || typeof v.path !== 'string' || !states.includes(v.state)) return undefined;
+    // The change is said only with its time and its administrator.
+    if (v.state === 'changed' && (typeof v.at !== 'string' || typeof v.admin !== 'string' || !v.at || !v.admin)) return undefined;
     let state = v.state as PGLocalAuthState;
     let code = typeof v.code === 'string' ? v.code : undefined;
     if ((state === 'failed' && !PG_LOCAL_AUTH_FAILED.includes(code ?? '')) || (state === 'unknown' && !PG_LOCAL_AUTH_UNKNOWN.includes(code ?? ''))) {
@@ -225,6 +234,8 @@ function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefine
             ...(code && (state === 'failed' || state === 'unknown') ? { code } : {}),
             ...(names.length ? { names } : {}),
             ...(typeof v.more === 'number' && v.more > 0 ? { more: v.more } : {}),
+            ...(typeof v.at === 'string' && v.at && (state === 'failed' || state === 'changed') ? { at: v.at } : {}),
+            ...(state === 'changed' ? { admin: (v.admin as string).slice(0, 63) } : {}),
         },
     };
 }

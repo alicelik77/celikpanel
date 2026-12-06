@@ -2,9 +2,11 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The db table's columns as MariaDB 10.11 makes them (mysql_system_tables.sql)
@@ -31,6 +33,9 @@ type firstRunMariaDB struct {
 	flushed int
 	dropped []string
 	deletes []string
+	// testdbs are the databases called test or test_… that hold tables.
+	testdbs    []string
+	recordPath string
 }
 
 func newFakeMariaDB(columns []string) *firstRunMariaDB {
@@ -47,8 +52,10 @@ func newFakeMariaDB(columns []string) *firstRunMariaDB {
 
 func (f *firstRunMariaDB) ops() archMariaDBFirstRunOps {
 	return archMariaDBFirstRunOps{
-		family:    func() string { return f.family },
-		installed: func() bool { return f.installed },
+		family:     func() string { return f.family },
+		installed:  func() bool { return f.installed },
+		recordPath: f.recordPath,
+		now:        func() time.Time { return time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC) },
 		exec: func(statement string) (string, error) {
 			if f.down {
 				return "", errors.New("ERROR 2002: Can't connect")
@@ -78,6 +85,12 @@ func (f *firstRunMariaDB) ops() archMariaDBFirstRunOps {
 			case statement == "FLUSH PRIVILEGES;":
 				f.flushed++
 				return "", nil
+			case statement == mariaDBTestDatabases:
+				var out []string
+				for _, name := range f.testdbs {
+					out = append(out, "testdb="+name)
+				}
+				return strings.Join(out, "\n") + "\n", nil
 			case strings.HasPrefix(statement, "SHOW GRANTS FOR ''@'"):
 				host := strings.TrimSuffix(strings.TrimPrefix(statement, "SHOW GRANTS FOR ''@'"), "';")
 				return f.grants[host] + "\n", nil
@@ -209,5 +222,90 @@ func TestRemoveArchMariaDBFirstRunDefaultsSaysARefusalAndRunsOnlyOnArch(t *testi
 		if got := removeArchMariaDBFirstRunDefaults(fake.ops()); got != nil || len(fake.deletes) != 0 || len(fake.dropped) != 0 {
 			t.Fatalf("%s: step = %+v", name, got)
 		}
+	}
+}
+
+// Third fix round (review 3, L4): MariaDB's data script stores the host's
+// name lowercased; the account is matched that way and dropped as stored.
+// Accounts without a name on other hosts are named and left.
+func TestRemoveArchMariaDBFirstRunDefaultsMatchesTheHostAsMariaDBStoresIt(t *testing.T) {
+	fake := newFakeMariaDB(mariaDBColumns11)
+	fake.host = "Arch1.Example.NET"
+	fake.anonymous = []string{"localhost", "arch1.example.net", "elsewhere"}
+	fake.grants["arch1.example.net"] = "GRANT USAGE ON *.* TO ``@`arch1.example.net`"
+	got := removeArchMariaDBFirstRunDefaults(fake.ops())
+	if got == nil || !reflect.DeepEqual(fake.dropped, []string{"localhost", "arch1.example.net"}) || !reflect.DeepEqual(got.Left, []string{"elsewhere"}) {
+		t.Fatalf("step = %+v, dropped %q", got, fake.dropped)
+	}
+	if mariaDBStoredHost("My_Host%1") != `my\_host\%1` {
+		t.Fatalf("stored = %q", mariaDBStoredHost("My_Host%1"))
+	}
+}
+
+// Third fix round (review 3, L5): a flush that failed is done by the next
+// run; a lasting failure keeps the time it was first seen; MariaDB down, a
+// failure or a flush owed keeps the step due for the hourly round.
+func TestRemoveArchMariaDBFirstRunDefaultsFinishesLater(t *testing.T) {
+	fake := newFakeMariaDB(mariaDBColumns11)
+	fake.recordPath = filepath.Join(t.TempDir(), "state", "mariadb-first-run.json")
+	if !archMariaDBFirstRunDue(fake.ops()) {
+		t.Fatal("a step that never ran is not due")
+	}
+	fake.down = true
+	if got := removeArchMariaDBFirstRunDefaults(fake.ops()); got != nil || !archMariaDBFirstRunDue(fake.ops()) {
+		t.Fatalf("MariaDB down: step = %+v, due %v", got, archMariaDBFirstRunDue(fake.ops()))
+	}
+	fake.down = false
+	fake.refuse = "FLUSH PRIVILEGES"
+	got := removeArchMariaDBFirstRunDefaults(fake.ops())
+	if got == nil || len(got.Removed) != 4 || !strings.Contains(got.Detail, "FLUSH PRIVILEGES") || got.At != "2026-12-06T03:00:00Z" || !archMariaDBFirstRunDue(fake.ops()) {
+		t.Fatalf("flush refused: step = %+v", got)
+	}
+	// Still refused: the same failure, the same first time (one activity
+	// line), and the rows are not looked for again.
+	ops := fake.ops()
+	ops.now = func() time.Time { return time.Date(2026, 12, 6, 4, 0, 0, 0, time.UTC) }
+	again := removeArchMariaDBFirstRunDefaults(ops)
+	if again == nil || again.Detail != got.Detail || again.At != got.At || len(again.Removed) != 0 {
+		t.Fatalf("still refused: step = %+v", again)
+	}
+	// The flush succeeds: nothing to say, nothing due.
+	fake.refuse = ""
+	flushed := fake.flushed
+	if done := removeArchMariaDBFirstRunDefaults(fake.ops()); done != nil || fake.flushed != flushed+1 || archMariaDBFirstRunDue(fake.ops()) {
+		t.Fatalf("flushed: step = %+v, flushes %d, due %v", done, fake.flushed-flushed, archMariaDBFirstRunDue(fake.ops()))
+	}
+	if again := removeArchMariaDBFirstRunDefaults(fake.ops()); again != nil || fake.flushed != flushed+1 {
+		t.Fatalf("a run after the flush flushed again or said %+v", again)
+	}
+	// Another family never reads the record or says it is due.
+	fake.family = "apt"
+	if archMariaDBFirstRunDue(fake.ops()) {
+		t.Fatal("due on another family")
+	}
+}
+
+// Third fix round (review 2 M6(b), review 3 L5): the databases the removed
+// grants covered that hold tables are named, at most three and a count.
+func TestRemoveArchMariaDBFirstRunDefaultsNamesTestDatabasesInUse(t *testing.T) {
+	fake := newFakeMariaDB(mariaDBColumns11)
+	fake.testdbs = []string{"test", "test_blog", "test_shop", "test_x", "test_y"}
+	got := removeArchMariaDBFirstRunDefaults(fake.ops())
+	if got == nil || !reflect.DeepEqual(got.TestDatabases, []string{"test", "test_blog", "test_shop"}) || got.TestMore != 2 {
+		t.Fatalf("step = %+v", got)
+	}
+	// None in use, or no grant removed: none named.
+	fake = newFakeMariaDB(mariaDBColumns11)
+	if got := removeArchMariaDBFirstRunDefaults(fake.ops()); got == nil || len(got.TestDatabases) != 0 {
+		t.Fatalf("none in use: step = %+v", got)
+	}
+	fake = newFakeMariaDB(mariaDBColumns11)
+	fake.rows = map[string]bool{}
+	fake.testdbs = []string{"test"}
+	if got := removeArchMariaDBFirstRunDefaults(fake.ops()); got == nil || len(got.TestDatabases) != 0 {
+		t.Fatalf("no grant removed: step = %+v", got)
+	}
+	if !strings.Contains(mariaDBTestDatabases, "TABLE_SCHEMA = 'test' OR LEFT(TABLE_SCHEMA, 5) = 'test_'") {
+		t.Fatalf("statement = %s", mariaDBTestDatabases)
 	}
 }

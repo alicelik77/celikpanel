@@ -6,7 +6,9 @@
 // Try again. Other rules, or initdb's rules put back: the line pointing to
 // Access rules, no button. Could not be checked: said, never silence. Try
 // again is followed in the progress window, asks nothing, sends only its own
-// target and reads the page again.
+// target and reads the page again. Third fix round: programs seen over the
+// socket wait for the button, which says it makes the change now; a replaced
+// file is never said to be as it was.
 // Arch'ta CelikPanel'in PostgreSQL kümesine yerel girişler, bağlanmış olarak.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -85,6 +87,32 @@ test('not changed yet: the line says CelikPanel does it by itself, with no butto
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'nothing for the administrator to do');
     } finally { await unmount(); }
   }
+  // Fourth review, M1: it promises no more than is true — what the change
+  // will ask of local sign-ins, not that nothing needs to be done.
+  assert.ok(!/nothing needs to be done/i.test(en['dbconf.localAuth.pending']) && !/gerekmiyor/.test(tr['dbconf.localAuth.pending']));
+  assert.match(en['dbconf.localAuth.pending'], /only as its own system account, and every other database user gives its password, on the local socket too/);
+  assert.match(tr['dbconf.localAuth.pending'], /yerel sokette de parolasını verir/);
+});
+
+test('fourth review: after the change the line says since when, who the administrator is and what a job that signed in without a password needs; no button', async () => {
+  const at = '2026-12-06T03:00:00Z';
+  const since = new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  for (const words of [en, tr]) {
+    await mount([arch({ state: 'changed', path: PATH, at, admin: 'postgres', host_method: 'scram-sha-256' })], { words });
+    try {
+      assert.equal(attr('data-pg-local-auth', 'changed').length, 1);
+      assert.ok(text().includes(fill(words['dbconf.localAuth.changed'], { since, admin: 'postgres' })), text());
+      assert.equal(attr('data-pg-local-auth-retry').length, 0, 'nothing to press');
+    } finally { await unmount(); }
+  }
+  assert.match(en['dbconf.localAuth.changed'], /^Since \{since\}.*\{admin\}, its administrator, signs in here only as the \{admin\} system account/);
+  assert.match(en['dbconf.localAuth.changed'], /on the local socket too\. The server’s administrator gives a job that signed in without one its user’s password, or runs it as \{admin\}/);
+  assert.match(tr['dbconf.localAuth.changed'], /^\{since\} tarihinden beri.*yalnız \{admin\} sistem hesabıyla girer/);
+  assert.match(en['dashboard.audit.action.postgresql.local_auth.changed'], /\{target\}, its administrator, signs in here only as the \{target\} system account.*a job that signed in without one needs its user’s password, or to run as \{target\}/);
+  assert.deepEqual(decodePGClusters(arch({ state: 'changed', path: PATH, at, admin: 'postgres', backup: 'x' })).local_auth, { state: 'changed', path: PATH, at, admin: 'postgres' });
+  for (const value of [{ state: 'changed', path: PATH, at }, { state: 'changed', path: PATH, admin: 'postgres' }]) {
+    assert.equal(decodePGClusters(arch(value)).local_auth, undefined, JSON.stringify(value));
+  }
 });
 
 test('a failure the administrator can act on: the reason with the role names, the action and Try again', async () => {
@@ -98,27 +126,58 @@ test('a failure the administrator can act on: the reason with the role names, th
       assert.equal(attr('data-pg-local-auth-retry').length, 1);
     } finally { await unmount(); }
   }
-  for (const code of ['panel_account', 'accounts_unreadable', 'write_failed']) {
-    await mount([arch({ state: 'failed', path: PATH, code })]);
+  for (const code of ['panel_account', 'record_password', 'record_socket', 'write_failed']) {
+    const named = code === 'record_password' || code === 'record_socket';
+    await mount([arch({ state: 'failed', path: PATH, code, names: named ? ['postgres (5432)'] : undefined })]);
     try {
-      assert.ok(text().includes(en[`dbconf.localAuth.reason.${code}`]), code);
+      assert.ok(text().includes(fill(en[`dbconf.localAuth.reason.${code}`], { names: 'postgres (5432)' })), code);
       assert.ok(!text().includes(en['dbconf.localAuth.auto']), code);
       assert.equal(attr('data-pg-local-auth-retry').length, 1, code);
+      assert.ok(text().includes(en['dbconf.localAuth.retry']), code);
     } finally { await unmount(); }
   }
 });
 
+test('third fix round: programs seen over the socket are not tried again by themselves; the button says it makes the change now', async () => {
+  for (const words of [en, tr]) {
+    const at = '2026-12-05T10:00:00Z';
+    await mount([arch({ state: 'failed', path: PATH, code: 'socket_sessions', names: ['shopuser'], retry: false, at })], { words });
+    try {
+      // Fourth review, L4: programs that were seen, with the day.
+      const day = new Date(at).toLocaleDateString('en-US', { dateStyle: 'medium' });
+      const reason = fill(words['dbconf.localAuth.reason.socket_sessions'], { names: 'shopuser', day });
+      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH }) + ' ' + reason), text());
+      assert.ok(!text().includes(words['dbconf.localAuth.auto']), 'never tried again by itself');
+      assert.equal(attr('data-pg-local-auth-retry').length, 1);
+      assert.ok(text().includes(words['dbconf.localAuth.changeNow']));
+      assert.ok(!text().includes(words['dbconf.localAuth.retry']));
+    } finally { await unmount(); }
+  }
+  // What is true after the change: the password on the local socket too, and
+  // open connections are not cut.
+  assert.match(en['dbconf.localAuth.reason.socket_sessions'], /^Programs were seen signed in over the local socket as \{names\} \(first on \{day\}\)\. After the change these users must give their password there too/);
+  assert.match(en['dbconf.localAuth.reason.socket_sessions'], /Open connections stay connected/);
+  assert.match(tr['dbconf.localAuth.reason.socket_sessions'], /bağlandığı görüldü \(ilk kez \{day\}\).*parolalarıyla girmeleri gerekir/);
+  assert.match(tr['dbconf.localAuth.reason.socket_sessions'], /Açık bağlantılar kesilmez/);
+});
+
 test('a failure CelikPanel tries again by itself: the reason and that it does, with no button', async () => {
   for (const words of [en, tr]) {
-    for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded']) {
-      await mount([arch({ state: 'failed', path: PATH, code, names: code === 'socket_sessions' ? ['app'] : undefined, retry: true })], { words });
+    for (const code of ['pg_down', 'pg_answer', 'not_loaded']) {
+      await mount([arch({ state: 'failed', path: PATH, code, retry: true })], { words });
       try {
-        const reason = fill(words[`dbconf.localAuth.reason.${code}`], { names: 'app' });
+        const reason = words[`dbconf.localAuth.reason.${code}`];
         assert.ok(text().includes(reason + ' ' + words['dbconf.localAuth.auto']), `${code}: ${text()}`);
         assert.equal(attr('data-pg-local-auth-retry').length, 0, code);
+        // not_loaded: CelikPanel's file is in place; the lead never says the
+        // file is as it was.
+        const lead = code === 'not_loaded' ? 'dbconf.localAuth.replaced' : 'dbconf.localAuth.failed';
+        assert.ok(text().includes(fill(words[lead], { path: PATH }) + ' ' + reason), `${code}: ${text()}`);
+        if (code === 'not_loaded') assert.ok(!text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH })), text());
       } finally { await unmount(); }
     }
   }
+  assert.ok(!/as it was|olduğu gibi/.test(en['dbconf.localAuth.replaced'] + tr['dbconf.localAuth.replaced']));
 });
 
 test('other rules, or initdb’s rules put back: the line points to Access rules and has no button', async () => {
@@ -145,11 +204,11 @@ test('other rules, or initdb’s rules put back: the line points to Access rules
 
 test('could not be checked: said, with who acts, never silence; an unknown code says it too', async () => {
   for (const words of [en, tr]) {
-    for (const code of ['pg_down', 'unreadable', 'record']) {
-      await mount([arch({ state: 'unknown', path: PATH, code })], { words });
+    for (const code of ['pg_down', 'unreadable', 'record', 'refused_line']) {
+      await mount([arch({ state: 'unknown', path: PATH, code, line: 7 })], { words });
       try {
         assert.equal(attr('data-pg-local-auth', 'unknown').length, 1, code);
-        assert.ok(text().includes(fill(words[`dbconf.localAuth.unknown.${code}`], { path: PATH })), code);
+        assert.ok(text().includes(fill(words[`dbconf.localAuth.unknown.${code}`], { path: PATH, line: 7 })), code);
         assert.equal(attr('data-pg-local-auth-retry').length, 0, code);
       } finally { await unmount(); }
     }
@@ -212,10 +271,26 @@ test('the words are complete in both languages, with the same values, and no Eng
     assert.equal(placeholders(tr[key]), placeholders(en[key]), key);
     assert.ok(!/\b(the|and|is|not|could|with|Try again)\b/.test(tr[key]), `English in ${key}: ${tr[key]}`);
   }
-  for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'accounts_unreadable', 'panel_account', 'write_failed']) {
+  for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed']) {
     assert.ok(en[`dbconf.localAuth.reason.${code}`] && tr[`dbconf.localAuth.reason.${code}`], code);
   }
-  assert.match(en['dbconf.localAuth.reason.nopassword_roles'], /Give each a password in Databases or remove it/);
+  assert.equal(en['dbconf.localAuth.reason.accounts_unreadable'], undefined);
+  // Third fix round: expired passwords, users CelikPanel does not manage, how
+  // a moved-aside record resumes, a refused line, a record's password.
+  assert.match(en['dbconf.localAuth.reason.nopassword_roles'], /or with one that has expired/);
+  assert.match(en['dbconf.localAuth.reason.nopassword_roles'], /as the postgres system account, ALTER ROLE name PASSWORD '…' VALID UNTIL 'infinity'/);
+  assert.match(en['dbconf.localAuth.unknown.record'], /\{path\}.*moves it aside; CelikPanel then judges the file afresh/);
+  assert.match(en['dbconf.localAuth.unknown.refused_line'], /refuses line \{line\} of \{path\}, so it still uses the rules it read before/);
+  // Fourth review, L4 and L2: the rows as the account block labels them, the
+  // menu as it is, what "New password…" does to an administrator's own row;
+  // moving the record aside forgets the programs seen.
+  assert.match(en['dbconf.localAuth.reason.record_password'], /these accounts .*choose More → “New password…” on each such row \(one whose account is not CelikPanel’s, such as postgres, then uses CelikPanel’s own\), then press Try again/);
+  assert.match(tr['dbconf.localAuth.reason.record_password'], /Diğer → “Yeni parola ver…” seçin.*CelikPanel’in kendi hesabını kullanır/);
+  assert.match(en['dbconf.localAuth.reason.record_socket'], /as PostgreSQL’s administrator over the local socket, which after the change only its system account may: \{names\}/);
+  assert.match(en['dbconf.localAuth.unknown.record'], /having forgotten the programs it saw on the socket, may make the change by itself/);
+  assert.match(tr['dbconf.localAuth.unknown.record'], /programları unuttuğu için değişikliği kendiliğinden yapabilir/);
+  assert.ok(!/Check that PostgreSQL is running/.test(en['dbconf.localAuth.reason.panel_account']), 'a passing cause never reaches the press-only line');
+  assert.ok(!/Nothing was changed/.test(en['dbconf.localAuth.notDone']), 'a press that ends with the file replaced is not "nothing changed"');
   // A customer or a reseller never sees it: the line is on the
   // administrator's PostgreSQL page only.
   const page = readFileSync(new URL('../src/components/PostgreSQLManagement.tsx', import.meta.url), 'utf8');

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,7 +19,8 @@ import (
 // 2026): the change made on the server leaves one activity line, at the time
 // the Agent made it, whoever brings it; the administrator's Try again leaves
 // one line per press; the hourly round tries only what is due; CelikPanel's
-// own account is opened first.
+// own account is opened only when the change is about to run (third fix
+// round).
 
 func pgLocalAuthAuditRows(t *testing.T, panel *Panel) []string {
 	t.Helper()
@@ -72,7 +74,7 @@ func TestPGLocalAuthChangeLeavesOneActivityLineAtTheTimeItWasMade(t *testing.T) 
 	forgetPGLocalAuthAudited(t)
 	panel, _, _, _ := newServiceStateAtomicPanel(t)
 	change := &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthChanged, Path: "/var/lib/postgres/data/pg_hba.conf",
-		HostMethod: "scram-sha-256", Backup: "pg_hba.conf.celikpanel-backup-20261206T030000Z", At: "2026-12-06T03:00:00Z"}
+		HostMethod: "scram-sha-256", Backup: "pg_hba.conf.celikpanel-backup-20261206T030000Z", At: "2026-12-06T03:00:00Z", Admin: "postgres"}
 	panel.auditPGLocalAuth(auditRecord{}, change, true)
 	// The step's answer and the hourly read bring the same change: once.
 	panel.auditPGLocalAuth(auditRecord{}, change, true)
@@ -80,9 +82,11 @@ func TestPGLocalAuthChangeLeavesOneActivityLineAtTheTimeItWasMade(t *testing.T) 
 	panel.auditPGLocalAuth(auditRecord{}, &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthPending, Path: change.Path}, true)
 	panel.auditPGLocalAuth(auditRecord{}, nil, true)
 	rows := pgLocalAuthAuditRows(t, panel)
-	if len(rows) != 1 || !strings.HasPrefix(rows[0], "postgresql.local_auth.changed|0|2026-12-06 03:00:00|") ||
+	// Fourth review, M1: the line names the administrator role as its target
+	// and says what jobs that signed in without a password need.
+	if len(rows) != 1 || !strings.HasPrefix(rows[0], "postgresql.local_auth.changed:postgres|0|2026-12-06 03:00:00|") ||
 		!strings.Contains(rows[0], "scram-sha-256") || !strings.Contains(rows[0], change.Path) || !strings.Contains(rows[0], change.Backup) ||
-		!strings.Contains(rows[0], "sudo -u postgres psql") {
+		!strings.Contains(rows[0], "sudo -u postgres psql") || !strings.Contains(rows[0], "on the local socket too") || !strings.Contains(rows[0], "signed in without one") {
 		t.Fatalf("rows = %q", rows)
 	}
 	// A new Panel process (or a database put back by a return to the previous
@@ -94,7 +98,7 @@ func TestPGLocalAuthChangeLeavesOneActivityLineAtTheTimeItWasMade(t *testing.T) 
 		t.Fatalf("after a restart: rows = %q", rows)
 	}
 	forgetPGLocalAuthAudited(t)
-	if _, err := panel.db.GetDB().Exec(`DELETE FROM audit_logs WHERE action = 'postgresql.local_auth.changed'`); err != nil {
+	if _, err := panel.db.GetDB().Exec(`DELETE FROM audit_logs WHERE action LIKE 'postgresql.local_auth.changed%'`); err != nil {
 		t.Fatal(err)
 	}
 	panel.auditPGLocalAuth(auditRecord{}, change, true)
@@ -168,35 +172,218 @@ func TestPGLocalAuthHourlyRoundTriesOnlyWhatIsDue(t *testing.T) {
 	}
 }
 
-// CelikPanel's own account: only this machine's PostgreSQL records in use
-// without it are opened; other families send no word.
-func TestPGLocalAccountsListsThisMachinesRecordsWithoutTheAccount(t *testing.T) {
-	f := newAccountsFixture(t)
+// Third fix round (decisions 3 and 5): asked, CelikPanel opens its own
+// account on this machine's PostgreSQL records in use that have none, with an
+// activity line for each, and sends every such record's credential (the
+// administrator's own included) for the Agent's check; remote and retired
+// records are not sent, and a second call opens nothing.
+func TestPGLocalAccountsOpensTheAccountWhereNoneAndSendsEveryLocalRecord(t *testing.T) {
+	agent := &databaseAdminAccountAgent{services: adminAccountServices()}
+	panel, database := newDatabaseAdminAccountFixture(t, agent)
+	db := database.GetDB()
 	var pgType int
-	if err := f.panel.db.GetDB().QueryRow(`SELECT id FROM database_server_types WHERE name = 'postgresql'`).Scan(&pgType); err != nil {
+	if err := db.QueryRow(`SELECT id FROM database_server_types WHERE name = 'postgresql'`).Scan(&pgType); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(t, `INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, admin_username) VALUES (9931, 9802, ?, 'local-with', '127.0.0.1', 5432, 'celikpanel')`, pgType)
-	f.exec(t, `INSERT INTO database_servers (id, subscription_id, type_id, name, host, port) VALUES (9932, 9802, ?, 'remote', '198.51.100.9', 5432)`, pgType)
+	typed, err := panel.secrets.Encrypt("typed-by-the-administrator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, version, status) VALUES (9941, ?, ?, 'PostgreSQL', '127.0.0.1', 5432, '18', 'active')`, []any{adminAccountSubscriptionID, pgType}},
+		{`INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, version, status, admin_username, root_password_encrypted) VALUES (9942, ?, ?, 'Reports', 'localhost', 5432, '18', 'active', 'postgres', ?)`, []any{adminAccountSubscriptionID, pgType, typed}},
+		{`INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, version, status, admin_username, root_password_encrypted) VALUES (9943, ?, ?, 'Elsewhere', '198.51.100.9', 5432, '18', 'active', 'app', ?)`, []any{adminAccountSubscriptionID, pgType, typed}},
+		{`INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, version, status) VALUES (9944, ?, ?, 'Old', '127.0.0.1', 5433, '18', 'retired')`, []any{adminAccountSubscriptionID, pgType}},
+		// Fourth review, L2: a record that names no host reaches PostgreSQL
+		// over the local socket.
+		{`INSERT INTO database_servers (id, subscription_id, type_id, name, host, port, version, status, admin_username, root_password_encrypted) VALUES (9945, ?, ?, 'Socket', '', 5432, '18', 'active', 'postgres', ?)`, []any{adminAccountSubscriptionID, pgType, typed}},
+	} {
+		if _, err := db.Exec(statement.sql, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx := context.Background()
-	if got, err := f.panel.localPGRecordsWithoutAccount(ctx); err != nil || len(got) != 0 {
-		t.Fatalf("records = %v (%v), want none", got, err)
+	got := pgLocalAccounts(panel, ctx)
+	if got == nil || !got.Ready || len(agent.provisioned) != 1 || agent.provisioned[0].Engine != "postgresql" {
+		t.Fatalf("accounts = %+v, provisioned %d", got, len(agent.provisioned))
 	}
-	f.panel.pkgFamilyMu.Lock()
-	f.panel.pkgFamilyVal = "pacman"
-	f.panel.pkgFamilyMu.Unlock()
-	if got := pgLocalAccounts(f.panel, ctx); got == nil || !got.Ready {
-		t.Fatalf("nothing to open: %+v, want ready", got)
+	opened := agent.provisioned[0].Password
+	want := []transport.PGLocalRecord{
+		{Name: "PostgreSQL", Role: transport.DatabaseAdminAccountName, Password: opened, Port: 5432},
+		{Name: "Reports", Role: "postgres", Password: "typed-by-the-administrator", Port: 5432},
+		{Name: "Socket", Role: "postgres", Password: "typed-by-the-administrator", Port: 5432, Socket: true},
 	}
-	f.exec(t, `INSERT INTO database_servers (id, subscription_id, type_id, name, host, port) VALUES (9933, 9802, ?, 'local-without', 'localhost', 5432)`, pgType)
-	if got, err := f.panel.localPGRecordsWithoutAccount(ctx); err != nil || !reflect.DeepEqual(got, []int{9802}) {
-		t.Fatalf("records = %v (%v), want [9802]", got, err)
+	if !reflect.DeepEqual(got.Records, want) {
+		t.Fatalf("records = %+v, want %+v", got.Records, want)
 	}
-	f.panel.pkgFamilyMu.Lock()
-	f.panel.pkgFamilyVal = "apt"
-	f.panel.pkgFamilyMu.Unlock()
-	if got := pgLocalAccounts(f.panel, ctx); got != nil {
-		t.Fatalf("another family: %+v, want no word", got)
+	countOpened := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM audit_logs WHERE action = 'database.admin_account.provision:PostgreSQL' AND resource_type = 'database_server' AND resource_id = 9941 AND details LIKE '%"automatic":true%'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := countOpened(); n != 1 {
+		t.Fatalf("activity lines of the opening = %d, want 1", n)
+	}
+	// Asked again: nothing to open, no new line, the same records.
+	again := pgLocalAccounts(panel, ctx)
+	if again == nil || !again.Ready || len(agent.provisioned) != 1 || countOpened() != 1 || !reflect.DeepEqual(again.Records, want) {
+		t.Fatalf("second call = %+v, provisioned %d, lines %d", again, len(agent.provisioned), countOpened())
+	}
+	// The opening refused: not ready, with the reason.
+	agent.refuse = "role \"celikpanel\" could not be created"
+	if _, err := db.Exec(`UPDATE database_servers SET admin_username = NULL, root_password_encrypted = NULL WHERE id = 9941`); err != nil {
+		t.Fatal(err)
+	}
+	// Fourth review, L5: the record without an account is sent as such, with
+	// its port, so the Agent judges it only on its own cluster's port.
+	refused := pgLocalAccounts(panel, ctx)
+	if refused == nil || refused.Ready || !strings.Contains(refused.Detail, "could not open its own account") || len(refused.Records) != 3 ||
+		!reflect.DeepEqual(refused.Records[0], transport.PGLocalRecord{Name: "PostgreSQL", Port: 5432, Unopened: true}) {
+		t.Fatalf("refused = %+v", refused)
+	}
+	// The records cannot be read: no word, so the step changes nothing and
+	// the hourly round tries again (never a failure only a press clears).
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if unread := pgLocalAccounts(panel, gone); unread != nil {
+		t.Fatalf("records not read: %+v, want no word", unread)
+	}
+}
+
+// sideDoorsTwoCallAgent answers the side doors step: NeedsAccounts (first)
+// until the Panel sends its accounts.
+type sideDoorsTwoCallAgent struct {
+	*standaloneRenewalAgent
+	mu       sync.Mutex
+	requests []transport.SideDoorsRequest
+	first    *transport.PostgreSQLLocalAuth
+}
+
+func (a *sideDoorsTwoCallAgent) HostPlatform(_ *transport.Empty, out *transport.HostPlatformResponse) error {
+	*out = debianPolicyTestIdentity()
+	return nil
+}
+
+func (a *sideDoorsTwoCallAgent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transport.SideDoorsResponse) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.requests = append(a.requests, *req)
+	if req.PGAccounts == nil {
+		*resp = transport.SideDoorsResponse{State: &transport.SideDoorsState{}, PGLocalAuth: a.first}
+		return nil
+	}
+	change := &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthChanged, Path: "/var/lib/postgres/data/pg_hba.conf", At: "2026-12-06T03:00:00Z"}
+	*resp = transport.SideDoorsResponse{PGLocalAuth: change, PGLocalAuthChange: change}
+	return nil
+}
+
+// Third fix round, decision 3 (review 3, M1): the Panel opens its own account
+// only when the Agent answers, inside the same job, that the change is about
+// to run; then it asks again with the accounts, in the same binding (the
+// press stays a press, the start and the hourly round an automatic try).
+func TestSideDoorsStepAsksForTheAccountsOnlyWhenTheChangeIsAboutToRun(t *testing.T) {
+	saved := pgLocalAccounts
+	t.Cleanup(func() { pgLocalAccounts = saved })
+	needs := &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthPending, Path: "/var/lib/postgres/data/pg_hba.conf", Retry: true, NeedsAccounts: true}
+	for _, tc := range []struct {
+		name      string
+		reclose   string
+		first     *transport.PostgreSQLLocalAuth
+		accounts  *transport.PGLocalAccounts
+		second    string
+		wantState string
+	}{
+		{"the start step", "", needs, &transport.PGLocalAccounts{Ready: true}, transport.SideDoorsReClosePGLocalAuthAuto, transport.PostgreSQLLocalAuthChanged},
+		{"the hourly round", transport.SideDoorsReClosePGLocalAuthAuto, needs, &transport.PGLocalAccounts{Ready: true}, transport.SideDoorsReClosePGLocalAuthAuto, transport.PostgreSQLLocalAuthChanged},
+		{"the press", transport.SideDoorsReClosePGLocalAuth, needs, &transport.PGLocalAccounts{Ready: true}, transport.SideDoorsReClosePGLocalAuth, transport.PostgreSQLLocalAuthChanged},
+		{"nothing to change", "", nil, &transport.PGLocalAccounts{Ready: true}, "", ""},
+		{"the owner's file", "", &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthOwner, Line: 3}, &transport.PGLocalAccounts{Ready: true}, "", transport.PostgreSQLLocalAuthOwner},
+		{"a failure", transport.SideDoorsReClosePGLocalAuth, &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthFailed, Code: transport.PostgreSQLLocalAuthCodeSockets}, &transport.PGLocalAccounts{Ready: true}, "", transport.PostgreSQLLocalAuthFailed},
+		{"another door", transport.SideDoorsReCloseAt, needs, &transport.PGLocalAccounts{Ready: true}, "", transport.PostgreSQLLocalAuthPending},
+		{"no word on the accounts", "", needs, nil, "", transport.PostgreSQLLocalAuthPending},
+	} {
+		agent := &sideDoorsTwoCallAgent{standaloneRenewalAgent: &standaloneRenewalAgent{standaloneFailureFinishAgent: &standaloneFailureFinishAgent{}}, first: tc.first}
+		panel := newPolicyDispatchTestPanel(t, agent)
+		asked := 0
+		pgLocalAccounts = func(*Panel, context.Context) *transport.PGLocalAccounts {
+			asked++
+			return tc.accounts
+		}
+		response, err := closeSideDoorsThroughAgent(panel, context.Background(), tc.reclose, "")
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		wantCalls, wantAsked := 1, 0
+		if tc.second != "" {
+			wantCalls, wantAsked = 2, 1
+		} else if tc.first != nil && tc.first.NeedsAccounts && tc.reclose != transport.SideDoorsReCloseAt {
+			wantAsked = 1
+		}
+		if len(agent.requests) != wantCalls || asked != wantAsked {
+			t.Fatalf("%s: %d calls, accounts asked %d times; want %d and %d", tc.name, len(agent.requests), asked, wantCalls, wantAsked)
+		}
+		if agent.requests[0].PGAccounts != nil || agent.requests[0].ReClose != tc.reclose {
+			t.Fatalf("%s: first call = %+v", tc.name, agent.requests[0])
+		}
+		if tc.second != "" {
+			second := agent.requests[1]
+			if second.ReClose != tc.second || second.PGAccounts == nil || second.MutationRequestID != agent.requests[0].MutationRequestID || second.MutationRequestID == "" {
+				t.Fatalf("%s: second call = %+v", tc.name, second)
+			}
+		}
+		state := ""
+		if response.PGLocalAuth != nil {
+			state = response.PGLocalAuth.State
+		}
+		if state != tc.wantState {
+			t.Fatalf("%s: answer = %+v, want %q", tc.name, response.PGLocalAuth, tc.wantState)
+		}
+	}
+}
+
+// Third fix round (review 3, L5): MariaDB's first-run step that has not
+// finished is run again by the hourly round, as its own automatic try; a
+// lasting failure is one activity line; databases called test or test_…
+// that hold tables are named in the line of the removal.
+func TestMariaDBFirstRunHourlyRoundAndOneLinePerFailure(t *testing.T) {
+	forgetPGLocalAuthAudited(t)
+	panel, _, _, _ := newServiceStateAtomicPanel(t)
+	saved, savedQuiet := closeSideDoorsThroughAgent, backgroundHostQuiet
+	t.Cleanup(func() { closeSideDoorsThroughAgent, backgroundHostQuiet = saved, savedQuiet })
+	backgroundHostQuiet = func(*Panel, context.Context) bool { return true }
+	var asked []string
+	closeSideDoorsThroughAgent = func(_ *Panel, _ context.Context, reclose, version string) (transport.SideDoorsResponse, error) {
+		asked = append(asked, reclose+":"+version)
+		return transport.SideDoorsResponse{MariaDBFirstRun: &transport.MariaDBFirstRunDefaults{Detail: "MariaDB refused: FLUSH PRIVILEGES: ERROR 1227", At: "2026-12-06T03:00:00Z"}}, nil
+	}
+	panel.retryMariaDBFirstRunIfDue(false)
+	if len(asked) != 0 {
+		t.Fatalf("asked = %q, want nothing", asked)
+	}
+	panel.retryMariaDBFirstRunIfDue(true)
+	panel.retryMariaDBFirstRunIfDue(true)
+	if !reflect.DeepEqual(asked, []string{"mariadb_first_run_auto:", "mariadb_first_run_auto:"}) {
+		t.Fatalf("asked = %q", asked)
+	}
+	// A new Panel process brings the same failure again (a start).
+	forgetPGLocalAuthAudited(t)
+	panel.auditMariaDBFirstRun(&transport.MariaDBFirstRunDefaults{Detail: "MariaDB refused: FLUSH PRIVILEGES: ERROR 1227", At: "2026-12-06T03:00:00Z"})
+	rows := pgLocalAuthAuditRows(t, panel)
+	if len(rows) != 1 || !strings.HasPrefix(rows[0], "mariadb.first_run_defaults.failed|0|2026-12-06 03:00:00|") {
+		t.Fatalf("rows = %q, want one line at the first time", rows)
+	}
+	panel.auditMariaDBFirstRun(&transport.MariaDBFirstRunDefaults{Removed: []string{"PUBLIC on test"}, Left: []string{"elsewhere"},
+		TestDatabases: []string{"test", "test_blog", "test_shop"}, TestMore: 2})
+	rows = pgLocalAuthAuditRows(t, panel)
+	if len(rows) != 2 || !strings.HasPrefix(rows[1], "mariadb.first_run_defaults.removed_test_used:test,test_blog,test_shop,+2|0|") ||
+		!strings.Contains(rows[1], `"test_databases":["test","test_blog","test_shop"]`) || !strings.Contains(rows[1], `"left_hosts":["elsewhere"]`) {
+		t.Fatalf("rows = %q", rows)
 	}
 }
 

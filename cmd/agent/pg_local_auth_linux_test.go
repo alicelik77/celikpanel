@@ -38,7 +38,7 @@ func archPGLocalAuthOnDisk(t *testing.T, content string) (*dbConfigFakes, string
 		case strings.Contains(statement, "pg_conf_load_time"):
 			return fmt.Sprintf("loaded=%d\n", loaded), nil
 		case strings.Contains(statement, "pg_authid"):
-			return "file=" + path + "\nenc=scram-sha-256\nmd5=0\n", nil
+			return "file=" + path + "\nenc=scram-sha-256\nadmin=postgres\nmd5=0\n", nil
 		case strings.Contains(statement, "auth_method"):
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -66,8 +66,10 @@ func TestArchPGLocalAuthWritesTheFileTheWayTheEditorDoes(t *testing.T) {
 	if got == nil || got.State != transport.PostgreSQLLocalAuthChanged || got.HostMethod != "scram-sha-256" {
 		t.Fatalf("step = %+v, want changed", got)
 	}
-	want, _ := pgHBAInitdbRewrite(before, "scram-sha-256")
-	if now := readFileForTest(t, path); now != want {
+	// Third fix round: the editor's own checks accept the administrator's
+	// line and the password method on the local socket.
+	want, _ := pgHBAInitdbRewrite(before, "scram-sha-256", "postgres")
+	if now := readFileForTest(t, path); now != want || want != convertedPGHBA(t, "pg_hba.conf.sample-18", "scram-sha-256", true) {
 		t.Fatalf("file =\n%s\nwant\n%s", now, want)
 	}
 	infoAfter, err := os.Stat(path)

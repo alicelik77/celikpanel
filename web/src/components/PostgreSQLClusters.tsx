@@ -26,6 +26,7 @@ import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import { confirmAction, followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
+import { formatDate, formatDateTime } from '../lib/dateFormat';
 import {
     decodePGClusters,
     decodePGPortPreview,
@@ -300,8 +301,10 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
 
 // 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, at
 // the top of the PostgreSQL page (the problem first), from the same read as
-// the clusters card. Nothing is shown when they are checked or when the read
-// has not answered (the card below says that). Not changed yet: CelikPanel
+// the clusters card. Nothing is shown when the read has not answered (the
+// card below says that). CelikPanel's own change, while its file is as it
+// wrote it: since when, and what local sign-ins need now (fourth review; no
+// button). Not changed yet: CelikPanel
 // does it by itself, no button. A failure CelikPanel tries again by itself
 // (the Panel's hourly round): no button. Try again stands only next to a
 // failure the administrator can act on; it runs the panel's own step (only
@@ -318,20 +321,23 @@ export function PostgreSQLLocalAuthTop() {
 const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
 type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
 
-function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string, locale: string): string {
     const vars = { path: auth.path, line: auth.line ?? 0 };
+    // Fourth review: since when the change holds and who the administrator is.
+    if (auth.state === 'changed') return t('dbconf.localAuth.changed', { since: formatDateTime(auth.at, locale), admin: auth.admin ?? '' });
     if (auth.state === 'failed') {
         const names = (auth.names ?? []).join(', ') + (auth.more ? t('dbconf.localAuth.more', { count: auth.more }) : '');
-        const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names });
+        const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names, day: formatDate(auth.at, locale) });
         const next = PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
-        return t('dbconf.localAuth.failed', vars) + ' ' + reason + next;
+        // not_loaded: CelikPanel's file is in place, so the lead never says it is as it was.
+        return t(auth.code === 'not_loaded' ? 'dbconf.localAuth.replaced' : 'dbconf.localAuth.failed', vars) + ' ' + reason + next;
     }
     if (auth.state === 'unknown') return t(`dbconf.localAuth.unknown.${auth.code}` as TranslationKey, vars);
     return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars);
 }
 
 function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const [busy, setBusy] = useState(false);
     const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '');
     const retry = async () => {
@@ -371,10 +377,10 @@ function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void
     };
     return (
         <div className="mb-4 space-y-2" data-pg-local-auth={auth.state}>
-            <LifeLine tone={auth.state === 'pending' ? 'info' : 'warn'} attr="pgc-local-auth"><KeepWords text={localAuthText(auth, t)} /></LifeLine>
+            <LifeLine tone={auth.state === 'pending' || auth.state === 'changed' ? 'info' : 'warn'} attr="pgc-local-auth"><KeepWords text={localAuthText(auth, t, locale)} /></LifeLine>
             {actionable && (
                 <div className="pl-6">
-                    <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t('dbconf.localAuth.retry')}</Button>
+                    <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t(auth.code === 'socket_sessions' ? 'dbconf.localAuth.changeNow' : 'dbconf.localAuth.retry')}</Button>
                 </div>
             )}
         </div>

@@ -195,22 +195,35 @@ type PostgreSQLLocalAuth struct {
 	// editor's copy of the earlier file, beside it.
 	At     string `json:"at,omitempty"`
 	Backup string `json:"backup,omitempty"`
+	// Admin ("changed"): the name of the cluster's administrator role, as
+	// PostgreSQL gave it when the change was made; after the change it signs
+	// in over the local socket only as the system account of that name.
+	Admin string `json:"admin,omitempty"`
 	// Retry: CelikPanel runs the step again by itself (the Panel's hourly
 	// round): the change has not run yet, or its failure passes by itself.
 	Retry bool `json:"retry,omitempty"`
+	// NeedsAccounts (third fix round): the step's answer when the change is
+	// about to run and the Panel sent no word on its accounts; the Panel
+	// opens CelikPanel's own account then, and only then, and asks again in
+	// the same job with PGLocalAccounts. Nothing was recorded.
+	NeedsAccounts bool `json:"needs_accounts,omitempty"`
 }
 
 // PostgreSQLLocalAuth states. "changed" is the Agent's record of the change
 // it made (the step's answer and the side doors read carry it for the
-// activity record); the page shows the others.
+// activity record; the page says it, with At and Admin, while the file is
+// still the one CelikPanel wrote).
 const (
-	// Changed: local lines peer, host lines HostMethod, read by PostgreSQL.
+	// Changed: the administrator role peer on the local socket, every other
+	// local and host line HostMethod, read by PostgreSQL.
 	PostgreSQLLocalAuthChanged = "changed"
 	// The file is still exactly what initdb wrote with every rule "trust"
 	// (or CelikPanel's replaced file is not yet confirmed read by
 	// PostgreSQL); CelikPanel changes it by itself.
 	PostgreSQLLocalAuthPending = "pending"
-	// The step did not change it (Code): the file was left as it was.
+	// The step did not finish (Code): the file was left as it was, or (Code
+	// not_loaded) CelikPanel's replaced file is there and PostgreSQL has not
+	// confirmed reading it.
 	PostgreSQLLocalAuthFailed = "failed"
 	// The file is not initdb's and PostgreSQL reads a "trust" rule that the
 	// local socket or this server's own addresses reach (Path, Line): the
@@ -220,51 +233,94 @@ const (
 	// owner put the earlier rules back. Never rewritten.
 	PostgreSQLLocalAuthOwnerRestored = "owner_restored"
 	// It could not be checked (Code): PostgreSQL did not answer and the file
-	// holds rules only PostgreSQL can judge, the file cannot be read the safe
-	// way, or CelikPanel's record cannot be read.
+	// holds rules only PostgreSQL can judge, PostgreSQL refuses a line of the
+	// file it reads (Path, Line) and keeps the rules it read before, the file
+	// cannot be read the safe way, or CelikPanel's record (Path) cannot be
+	// read.
 	PostgreSQLLocalAuthUnknown = "unknown"
 )
 
 // PostgreSQLLocalAuth codes.
 const (
-	PostgreSQLLocalAuthCodePGDown       = "pg_down"
-	PostgreSQLLocalAuthCodePGAnswer     = "pg_answer"
-	PostgreSQLLocalAuthCodeSockets      = "socket_sessions"
-	PostgreSQLLocalAuthCodeNoPassword   = "nopassword_roles"
-	PostgreSQLLocalAuthCodeAccounts     = "accounts_unreadable"
+	PostgreSQLLocalAuthCodePGDown     = "pg_down"
+	PostgreSQLLocalAuthCodePGAnswer   = "pg_answer"
+	PostgreSQLLocalAuthCodeSockets    = "socket_sessions"
+	PostgreSQLLocalAuthCodeNoPassword = "nopassword_roles"
+	// RecordPassword (third fix round): Names are database server records
+	// whose password PostgreSQL would refuse, as the account block labels
+	// them: "account (port)".
+	PostgreSQLLocalAuthCodeRecordPassword = "record_password"
+	// RecordSocket (fourth review): Names are records ("account (port)")
+	// that sign in as the administrator role over the local socket, which
+	// after the change only the system account of that name may.
+	PostgreSQLLocalAuthCodeRecordSocket = "record_socket"
 	PostgreSQLLocalAuthCodePanelAccount = "panel_account"
 	PostgreSQLLocalAuthCodeWrite        = "write_failed"
 	PostgreSQLLocalAuthCodeNotLoaded    = "not_loaded"
 	PostgreSQLLocalAuthCodeUnreadable   = "unreadable"
 	PostgreSQLLocalAuthCodeRecord       = "record"
+	PostgreSQLLocalAuthCodeRefused      = "refused_line"
 )
 
 // PostgreSQLLocalAuthPassing: a failure that passes by itself, so the step is
-// tried again without anyone pressing anything.
+// tried again without anyone pressing anything. Programs seen signed in over
+// the socket are not such a failure (third fix round): only the
+// administrator's press makes the change then.
 func PostgreSQLLocalAuthPassing(code string) bool {
 	switch code {
-	case PostgreSQLLocalAuthCodePGDown, PostgreSQLLocalAuthCodePGAnswer, PostgreSQLLocalAuthCodeSockets, PostgreSQLLocalAuthCodeNotLoaded:
+	case PostgreSQLLocalAuthCodePGDown, PostgreSQLLocalAuthCodePGAnswer, PostgreSQLLocalAuthCodeNotLoaded:
 		return true
 	}
 	return false
 }
 
-// PGLocalAccounts is the Panel's word, sent with the side doors step, on
-// CelikPanel's own account on the machine's PostgreSQL: Ready when every
-// local PostgreSQL server record holds it (or none needs it). The Agent
-// changes the local sign-in rule only when it is Ready. Detail says, in
-// English, why not.
+// PGLocalAccounts is the Panel's word, sent with the side doors step when the
+// change is about to run, on CelikPanel's own account on the machine's
+// PostgreSQL: Ready when every local PostgreSQL server record holds a
+// credential (CelikPanel's own account was opened where there was none).
+// Detail says, in English, why one could not be opened. Records are every
+// such record in use with the credential the Panel holds (Unopened: none
+// could be opened for it), so the Agent can check each record on its own
+// cluster's port against PostgreSQL's stored verifier before the change;
+// a record of another cluster never stops this one.
 type PGLocalAccounts struct {
-	Ready  bool   `json:"ready"`
-	Detail string `json:"detail,omitempty"`
+	Ready   bool            `json:"ready"`
+	Detail  string          `json:"detail,omitempty"`
+	Records []PGLocalRecord `json:"records,omitempty"`
+}
+
+// PGLocalRecord is one local PostgreSQL server record: its name as Databases
+// shows it, the role it signs in as, the password the Panel holds for it and
+// its port. The password is used only for the Agent's comparison with the
+// stored verifier and is never written anywhere. Socket: the record names no
+// host, so the Panel's driver reaches PostgreSQL over the local socket.
+// Unopened: the record holds no account and CelikPanel's own could not be
+// opened for it.
+type PGLocalRecord struct {
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Password string `json:"password"`
+	Port     int    `json:"port,omitempty"`
+	Socket   bool   `json:"socket,omitempty"`
+	Unopened bool   `json:"unopened,omitempty"`
 }
 
 // MariaDBFirstRunDefaults is what the side doors step removed on Arch of what
 // MariaDB's first-run step wrote when it was not told to leave it out:
-// Removed names each account or grant; Detail is a failure, in English.
+// Removed names each account or grant; Detail is a failure, in English, first
+// seen At (RFC 3339 UTC; the same failure keeps its first time, so it is one
+// activity line). TestDatabases (at most three) and TestMore name the
+// databases called test or test_… that hold tables, when the PUBLIC grants
+// on them were removed: their users need a grant of their own. Left names,
+// beside a removal, the hosts of accounts without a name that are not the
+// first-run step's (left as they are).
 type MariaDBFirstRunDefaults struct {
-	Removed []string `json:"removed,omitempty"`
-	Detail  string   `json:"detail,omitempty"`
+	Removed       []string `json:"removed,omitempty"`
+	Left          []string `json:"left,omitempty"`
+	Detail        string   `json:"detail,omitempty"`
+	At            string   `json:"at,omitempty"`
+	TestDatabases []string `json:"test_databases,omitempty"`
+	TestMore      int      `json:"test_more,omitempty"`
 }
 
 // PostgreSQLClusterRef names one cluster: its major version and name
