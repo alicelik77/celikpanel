@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.161.tr.md)
 
+> **Published** on 2026-12-06 (UTC): release commit `1f10dea94`, GitHub pre-release at 19:28:13Z, download portal at about 19:32Z (public check 27/27).
+
 **A security release for Arch Linux: the PostgreSQL that CelikPanel
 installed there now checks local sign-ins.** On Arch Linux, PostgreSQL's
 own first-run step wrote rules that let local sign-ins in without a check,

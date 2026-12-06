@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.161",
-  "published": "",
+  "published": "2026-12-06",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:7",
     "says": "A security release for Arch Linux: the PostgreSQL that CelikPanel"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-61",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:37",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:39",
         "says": "On Arch Linux, PostgreSQL checks local sign-ins"
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-62",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:97",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:99",
         "says": "An existing MariaDB** on Arch Linux loses the first-run sample accounts"
       }
     },
@@ -39,7 +39,7 @@
       },
       "case": "CP-2026-63",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:111",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:113",
         "says": "The Store right after an update."
       }
     },
@@ -51,7 +51,7 @@
       },
       "case": "CP-2026-65",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:133",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:135",
         "says": "Every Programs action in the progress window."
       }
     },
@@ -62,7 +62,7 @@
         "tr": "Arch Linux deneyseldir: CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürüm adayları Debian ve Ubuntu’da denenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:145",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:147",
         "says": "Arch Linux is experimental"
       }
     },
@@ -73,7 +73,7 @@
         "tr": "Arch Linux’ta PostgreSQL’e parolasız giren yerel işler ve programlar değişiklikten sonra kendi kullanıcılarının parolasını ister; postgres olarak giren bir iş postgres sistem hesabıyla çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:163",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:165",
         "says": "Arch Linux with PostgreSQL: after the update, local jobs and programs"
       }
     },
@@ -84,7 +84,7 @@
         "tr": "Şu anki sorunlar PostgreSQL giriş durumlarını listelemez; bunlar PostgreSQL sayfasında ve etkinlik kaydında durur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:267",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:269",
         "says": "Problems now does not list the PostgreSQL sign-in states."
       }
     },
@@ -95,7 +95,7 @@
         "tr": "Başarısız olan bir yeniden dağıtımdan sonra yeni program, çalışan bir sürüm dağıtılana kadar sitenin ziyaretçilerine kendi yanıtını vermeyi sürdürür; hata bunu söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:305",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:307",
         "says": "After a deploy again that fails,"
       }
     }

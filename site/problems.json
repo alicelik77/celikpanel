@@ -1247,11 +1247,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:5",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:7",
           "says": "A security release for Arch Linux: the PostgreSQL that CelikPanel"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:37",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:39",
           "says": "On Arch Linux, PostgreSQL checks local sign-ins"
         }
       ]
@@ -1267,7 +1267,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:97",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:99",
           "says": "An existing MariaDB** on Arch Linux loses the first-run sample accounts"
         }
       ]
@@ -1283,7 +1283,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:111",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:113",
           "says": "The Store right after an update."
         }
       ]
@@ -1299,7 +1299,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:119",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:121",
           "says": "The reduced-protection warning stands once, at"
         }
       ]
@@ -1315,11 +1315,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:133",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:135",
           "says": "Every Programs action in the progress window."
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:138",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:140",
           "says": "A failure is said once,"
         }
       ]
@@ -1335,7 +1335,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:125",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:127",
           "says": "The notice for a kind the administrator has to"
         }
       ]
