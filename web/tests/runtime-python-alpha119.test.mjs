@@ -153,10 +153,13 @@ test('the offered Python kind is chosen first and its form sends module:callable
 
 test('a server without its own Python sends the person to the administrator before anything else', async () => {
   await mount(React.createElement(DomainRuntimeApps, { domainId: 1, domainName: 'example.com' }),
-    () => domainView({ minor: '3.11', ready: false, detail: 'Python’s venv module is not installed', max_workers: 4, source_builds: false }));
+    () => domainView({ minor: '3.11', ready: false, code: 'venv_module', detail: 'Python’s venv module is not installed', max_workers: 4, source_builds: false }));
   try {
     const shown = text();
-    assert.ok(shown.includes('runtime.python.missing') && shown.includes('venv module'), shown);
+    // 6 Dec 2026: why is said by the server's code, whole in the interface's
+    // language; the server's English detail is not put inside it.
+    assert.ok(shown.includes('runtime.python.missing{"why":"runtime.python.why.venv_module"}'), shown);
+    assert.ok(!shown.includes('venv module is not installed'), shown);
     assert.ok(!tree.root.findAll((n) => n.type === 'form').length, 'no form while Python is missing');
   } finally { await unmount(); }
 });
@@ -210,10 +213,18 @@ test('the administrator’s source-build choice changes the summary and the dige
     assert.equal(post.body.source_builds, true);
   } finally { await unmount(); }
   // Not installed: nothing can be offered, and the page says what to install.
-  admin.kinds[0].python = { minor: '3.11', ready: false, detail: 'the venv module is not installed', packages: ['python3', 'python3-venv'], max_workers: 4, source_builds: false };
+  admin.kinds[0].python = { minor: '3.11', ready: false, code: 'venv_module', detail: 'the venv module is not installed', packages: ['python3', 'python3-venv'], max_workers: 4, source_builds: false };
   await mount(React.createElement(AdminRuntimeApps), () => admin);
   try {
-    assert.ok(text().includes('runtime.admin.python.missing') && text().includes('python3 python3-venv'), text());
+    // 6 Dec 2026: the reason by its code, and the install action where installing cures it.
+    assert.ok(text().includes('runtime.admin.python.missing{"why":"runtime.python.why.venv_module"}') && text().includes('runtime.admin.python.install'), text());
+    assert.ok(!text().includes('venv module is not installed'), text());
     assert.equal(button('runtime.admin.offer'), undefined);
+  } finally { await unmount(); }
+  // A release without pins for this Python: installing does not cure it, so no install action.
+  admin.kinds[0].python = { minor: '3.15', ready: false, code: 'no_pins', max_workers: 4, source_builds: false };
+  await mount(React.createElement(AdminRuntimeApps), () => admin);
+  try {
+    assert.ok(text().includes('runtime.python.why.no_pins') && !text().includes('runtime.admin.python.install'), text());
   } finally { await unmount(); }
 });

@@ -200,6 +200,7 @@ export const trRightsScreens: Record<RightsScreenKey, string> = {
     'err.NOT_OFFERED.administrator': 'Hiçbir şey değişmedi: {name} bu sunucuda sunulmuyor. Sunulanlardan birini seçin ya da sunmasını {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.reseller': 'Hiçbir şey değişmedi: {name} hizmet sağlayıcınızın haklarında yok. Sunulanlardan birini seçin ya da eklemesini {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.subscription': 'Hiçbir şey değişmedi: {name} bu aboneliğin haklarında yok. Sunulanlardan birini seçin ya da eklemesini {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
+    'err.NOT_OFFERED.server': 'Hiçbir şey değişmedi: “{name}” şu anda bu sunucuda sunulmuyor. Bunları yalnız sunucunun yöneticisi sunabilir. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.action': 'Planıma bak',
     'err.RIGHTS_OUTSIDE_GRANTOR': 'Hiçbir şey değişmedi: bu öğeler verilemez, çünkü kendi haklarınızda yoklar ya da bu sunucuda sunulmuyorlar. İşaretlerini kaldırın ya da önce eklenmelerini sağlayın:',
     'err.RIGHTS_CHANGE_CONFIRM': 'Neyin değiştiğine bakın, sonra onaylayın. Henüz hiçbir şey değişmedi.',

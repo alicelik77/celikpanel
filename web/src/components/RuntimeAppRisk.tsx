@@ -2,7 +2,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import type { RuntimeLimits, RuntimeRisk, RuntimeSandboxLevel } from '../lib/runtimeApps';
-import { riskCodes, riskKey, riskMailState } from '../lib/mailBlock';
+import { riskCodes, riskKey, riskMailState, sandboxGapText } from '../lib/mailBlock';
 
 // The risk summary of uploaded programs, the same for the administrator who
 // offers them and the customer who deploys one: what a program can do, what
@@ -21,10 +21,20 @@ const sections: { field: keyof RuntimeRisk; title: TranslationKey; tone: string 
     { field: 'remains', title: 'runtime.risk.remains', tone: 'text-warning' },
 ];
 
-export function RuntimeSandboxLine({ sandbox }: { sandbox: RuntimeSandboxLevel }) {
+// above (Catalog management, 6 Dec 2026): the page names the reduced sandbox
+// once, in full, above the kinds; each kind says in one line that it applies.
+// above: Katalog yönetimi eksik korumayı bir kez, yukarıda tam anlatır.
+export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: RuntimeSandboxLevel; above?: boolean }) {
     const { t } = useI18n();
     if (!sandbox.known) return <p className="text-sm text-fg-muted">{t('runtime.sandbox.unknown')}</p>;
     const reduced = sandbox.level === 'reduced';
+    if (reduced && above) {
+        return (
+            <p className="flex items-center gap-2 text-sm font-medium text-fg" data-runtime-sandbox-above="">
+                <ShieldAlert className="h-4 w-4 text-warning" />{t('runtime.sandbox.reducedAbove')}
+            </p>
+        );
+    }
     return (
         <div className="space-y-1 text-sm">
             <p className="flex items-center gap-2 font-medium text-fg">
@@ -33,14 +43,14 @@ export function RuntimeSandboxLine({ sandbox }: { sandbox: RuntimeSandboxLevel }
             </p>
             {reduced && (
                 <ul className="list-disc space-y-0.5 pl-5 text-warning">
-                    {sandbox.gaps.map((gap) => <li key={gap}>{t(('svcapps.sandbox.gap.' + gap) as TranslationKey)}</li>)}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
                 </ul>
             )}
         </div>
     );
 }
 
-export function RuntimeAppRisk({ risk, limits, sandbox }: { risk: RuntimeRisk; limits: RuntimeLimits; sandbox: RuntimeSandboxLevel }) {
+export function RuntimeAppRisk({ risk, limits, sandbox, sandboxAbove = false }: { risk: RuntimeRisk; limits: RuntimeLimits; sandbox: RuntimeSandboxLevel; sandboxAbove?: boolean }) {
     const { t } = useI18n();
     // The mail sentences follow this server's state (lib/mailBlock.ts).
     const mail = riskMailState(sandbox);
@@ -61,7 +71,7 @@ export function RuntimeAppRisk({ risk, limits, sandbox }: { risk: RuntimeRisk; l
                 })}
             </div>
             <p className="text-xs text-fg-subtle">{t('runtime.limits', { memory: limits.memory_mb, cpu: limits.cpu_percent, tasks: limits.tasks_max })}</p>
-            <RuntimeSandboxLine sandbox={sandbox} />
+            <RuntimeSandboxLine sandbox={sandbox} above={sandboxAbove} />
             <p className="text-xs text-warning">{t('runtime.notCovered')}</p>
         </div>
     );

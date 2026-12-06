@@ -255,7 +255,11 @@ const screenPartBudgets = {
   // headroom from its Turkish file: 33.06 / 8.70 KiB. alpha.119 W5 adds the
   // Python apps (their states, the requirements refusals, the build step and
   // the source-build offer): 43.57 / 11.31 KiB, again with 25% headroom.
-  runtimeApps: kib(55, 14.25),
+  // 6 Dec 2026 (the Store and Catalog clarity round): the not-offered notice
+  // names its place and button, and the Python line its reason, in Turkish;
+  // after shortening, the Turkish file was 55.12 KiB raw: raw raised by the
+  // smallest step (55 -> 55.25 KiB); gzip unchanged.
+  runtimeApps: kib(55.25, 14.25),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
   // 25% headroom from its Turkish file: 2.24 / 0.90 KiB.

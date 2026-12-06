@@ -6,6 +6,7 @@ import type { TranslationKey } from '../i18n/en';
 import { Button, Dialog, ErrorBanner, Field, RemoteGate, inputClass } from './ui';
 import { readApiError, type ApiError } from '../lib/apiError';
 import { LOADING, invalidate, lastKnown, readRemote, useRefreshEvery, useRereadWhileRechecking, type Remote, type RemoteHandle } from '../lib/remote';
+import { startVisibleReads } from '../lib/visibleReads';
 import { newOperationID } from '../lib/serviceApps';
 import { confirmAction } from '../lib/confirmAction';
 import {
@@ -25,6 +26,8 @@ import {
     maxWorkers,
     parseEnvPaste,
     parseRequirementsRefusal,
+    pythonInstallCures,
+    pythonWhy,
     type EnvPasteProblem,
     type RuntimeApp,
     type RuntimeAppsView,
@@ -32,6 +35,7 @@ import {
     type RuntimeOperation,
 } from '../lib/runtimeApps';
 import { RuntimeAppRisk } from './RuntimeAppRisk';
+import { sandboxGapText } from '../lib/mailBlock';
 import { PasswordInput } from './PasswordInput';
 import { AdminInstallLink } from './AdminInstallLink';
 import { useDraft } from './kit/save/draft';
@@ -111,7 +115,10 @@ const ADMIN_WHO = new Set(['administrator', 'grantor', 'youThenAdministrator']);
 // Sunulmayan tür: çalışan çalışır, yayına alınmış program başlatılır; yalnız
 // Yayına al ve ayarları kaydetmek bekler. Sunucu genelindeki teklif kapalıysa
 // yönetici, plan dışarıda bıraktıysa onu veren kişi işlem yapar.
-function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, string | number>; grantor?: string }) {
+// startClosed (6 Dec 2026, review N1): where the same card says the program is
+// held, suspended or waits for an accepted sandbox, "can still be started" is
+// not said.
+function Guidance({ code, vars, grantor, startClosed = false, gaps }: { code: string; vars: Record<string, string | number>; grantor?: string; startClosed?: boolean; gaps?: string }) {
     const { t } = useI18n();
     const guide = RUNTIME_STATE_GUIDANCE[code];
     if (!guide) return <p>{t('runtime.state.other', { code })}</p>;
@@ -124,7 +131,7 @@ function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, 
     const step = plan ? ADMIN_PLAN : ADMIN_NEXT[code];
     return (
         <div className="space-y-1">
-            <p>{t(('runtime.state.' + words) as TranslationKey, vars)}{code === 'not_offered' && ' ' + t('runtime.state.keeps')}</p>
+            <p>{t(('runtime.state.' + words) as TranslationKey, vars)}{code === 'not_offered' && !startClosed && ' ' + t('runtime.state.keeps')}{gaps && <span data-runtime-gaps="">{' ' + gaps}</span>}</p>
             <p><span className="font-medium">{t('runtime.label.who')}</span> {ADMIN_WHO.has(guide.who) ? <AdminInstallLink admin={t('adminNext.you')} fallback={who} /> : who}</p>
             <p><span className="font-medium">{t('runtime.label.next')}</span> {step
                 ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + words) as TranslationKey, vars)} fallback={next} />
@@ -182,13 +189,16 @@ function JitNote({ code, program, jit }: { code: string; program: boolean; jit?:
     );
 }
 
-function StateNotice({ code, vars, program, jit, grantor }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string }) {
+// gaps (6 Dec 2026): the sandbox_reduced state names what is missing in plain
+// words (the gaps' own sentences), never as codes; the risk summary below is
+// folded while a program exists.
+function StateNotice({ code, vars, program, jit, grantor, startClosed, gaps }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string; startClosed?: boolean; gaps?: string }) {
     const { t } = useI18n();
     const cls = RUNTIME_STATE_GUIDANCE[code]?.class ?? 'unknown';
     return (
         <Notice tone={toneOf(cls)}>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide">{t(('runtime.class.' + cls) as TranslationKey)}</p>
-            <Guidance code={code} vars={vars} grantor={grantor} />
+            <Guidance code={code} vars={vars} grantor={grantor} startClosed={startClosed} gaps={code === 'sandbox_reduced' ? gaps : undefined} />
             <JitNote code={code} program={program} jit={jit} />
         </Notice>
     );
@@ -270,6 +280,8 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
     // operation runs on the server or the program is starting.
     const poll: RemoteHandle<unknown> = { remote, reading, retry: () => load(false) };
     useRefreshEvery(poll, 4000, running || starting);
+    // The slow read while someone else clears a notice (see waitsOnOthers).
+    const reread = useCallback(() => load(false), [load]);
 
     // An operation that finished changed the site's type: the domain list and
     // its tabs read again.
@@ -311,7 +323,7 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
             {lost && <Notice tone="info">{t('runtime.lost')}</Notice>}
             <Refusal error={failure} />
             <RemoteGate remote={remote} checking={t('runtime.checking')} failed={t('runtime.unknown')} onRetry={() => void load(true)} busy={reading}>
-                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} />}
+                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} reread={reread} />}
             </RemoteGate>
         </div>
     );
@@ -330,34 +342,41 @@ interface Blocker {
     install?: string;
     /** alpha.127: the administrator's own sentence and the page that holds the action. */
     admin?: { text: string; to: string; label: TranslationKey };
+    /** Someone else clears it (the administrator, a grantor, the server): the tab reads again by itself (6 Dec 2026). */
+    others?: boolean;
 }
 
 function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): Blocker | null {
+    // The kind's name (6 Dec 2026): the Python path no longer says "uploaded programs".
+    const name = { kind: t(kind.kind === 'python' ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program') };
     if (!view.has_site) return { tone: 'warning', text: t('runtime.block.noSite') };
-    if (view.suspended) return { tone: 'warning', text: t('runtime.block.suspended') };
+    if (view.suspended) return { tone: 'warning', text: t('runtime.block.suspended'), others: true };
     // Installed before offered: the server's own Python with its venv module.
+    // Why is said by the server's code, whole in the interface's language.
     if (kind.kind === 'python' && !kind.python?.ready) {
-        return { tone: 'warning', text: t('runtime.python.missing', { detail: kind.python?.detail || '—' }), install: 'python' };
+        // The install action only where installing is the cure.
+        return { tone: 'warning', text: t('runtime.python.missing', { why: pythonWhy(kind.python?.code, t) }), others: true, ...(pythonInstallCures(kind.python?.code) ? { install: 'python' } : {}) };
     }
-    if (kind.held) return { tone: 'warning', text: t('runtime.block.held'), admin: { text: t('adminNext.runtime.held'), to: CATALOG, label: 'adminNext.openCatalog' } };
+    if (kind.held) return { tone: 'warning', text: t('runtime.block.held', name), admin: { text: t('adminNext.runtime.held', name), to: CATALOG, label: 'adminNext.openCatalog' }, others: true };
     if (!kind.permission_granted) {
-        return { tone: 'warning', text: t('runtime.block.notGranted', { grantor: grantorWords(kind.grantor, t) }), admin: { text: t('adminNext.runtime.notGranted'), to: '/users', label: 'adminNext.openUsers' } };
+        return { tone: 'warning', text: t('runtime.block.notGranted', { ...name, grantor: grantorWords(kind.grantor, t) }), admin: { text: t('adminNext.runtime.notGranted', name), to: '/users', label: 'adminNext.openUsers' }, others: true };
     }
     if (!kind.offered) {
         const layer = kind.refused_by ?? 'administrator';
         const key = ('runtime.closed.' + layer) as TranslationKey;
-        const said = t(key, { grantor: grantorWords(kind.grantor, t) });
+        const said = t(key, { ...name, grantor: grantorWords(kind.grantor, t) });
         const administrator = layer === 'administrator' || said === key;
         return {
-            tone: 'warning', text: said === key ? t('runtime.closed.administrator') : said,
-            ...(administrator ? { admin: { text: t('adminNext.runtime.notOffered'), to: CATALOG, label: 'adminNext.openCatalog' as TranslationKey } } : {}),
+            tone: 'warning', text: said === key ? t('runtime.closed.administrator', name) : said, others: true,
+            ...(administrator ? { admin: { text: t('adminNext.runtime.notOffered', name), to: CATALOG, label: 'adminNext.openCatalog' as TranslationKey } } : {}),
         };
     }
-    if (!view.sandbox.known) return { tone: 'info', text: t('runtime.block.levelUnknown') };
+    if (!view.sandbox.known) return { tone: 'info', text: t('runtime.block.levelUnknown'), others: true };
+    // The gaps are named in the risk summary below in words; never as codes here.
     if (view.sandbox.level === 'reduced' && (kind.accepted_level !== 'reduced' || view.sandbox.gaps.some((gap) => !kind.accepted_gaps.includes(gap)))) {
         return {
-            tone: 'warning', text: t('runtime.block.sandboxReduced', { gaps: view.sandbox.gaps.join(', ') }),
-            admin: { text: t('adminNext.runtime.sandboxReduced', { gaps: view.sandbox.gaps.join(', ') }), to: CATALOG, label: 'adminNext.openCatalog' },
+            tone: 'warning', text: t('runtime.block.sandboxReduced', name), others: true,
+            admin: { text: t('adminNext.runtime.sandboxReduced', name), to: CATALOG, label: 'adminNext.openCatalog' },
         };
     }
     if (view.disk_full) return { tone: 'warning', text: t('runtime.block.diskFull') };
@@ -369,8 +388,29 @@ function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): 
 // the reader is the administrator (who alone reads paths on the server).
 interface UploadPlace { domainId: number; goTo?: (place: Place) => void; isAdmin?: boolean }
 
-function Body({ view, base, after, offerNew, deployRefused, notServing, upload }: {
+// While a notice someone else clears is shown (the administrator offers the
+// kind again, lifts a hold, installs Python; a grantor includes it), the tab
+// reads again by itself at a slow fixed pace (6 Dec 2026, the lab's D1): reads
+// only (never the health check), every 20 seconds, only while the tab is
+// visible, and not while the 4-second read of a running operation or a
+// starting program runs.
+// Başkasının kaldıracağı bir uyarı görünürken sekme 20 saniyede bir yalnız
+// okur; sekme gizliyken durur.
+const SLOW_REREAD_MS = 20000;
+const SLOW_REREAD_TIMERS = {
+    setInterval: (callback: () => void, ms: number) => setInterval(callback, ms) as unknown as number,
+    clearInterval: (id: number) => clearInterval(id),
+};
+
+function waitsOnOthers(view: RuntimeAppsView, kind: RuntimeKindView | undefined, offerNew: boolean, t: Translate): boolean {
+    if (!kind || view.operation?.state === 'running' || view.app?.starting) return false;
+    if (view.app) return view.app.states.some((code) => (RUNTIME_STATE_GUIDANCE[code]?.who ?? 'you') !== 'you');
+    return offerNew && !!blockerOf(view, kind, t)?.others;
+}
+
+function Body({ view, base, after, offerNew, deployRefused, notServing, upload, reread }: {
     view: RuntimeAppsView; base: string; after: After; offerNew: boolean; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
+    reread?: () => unknown;
 }) {
     const { t } = useI18n();
     const kinds = view.kinds.filter((k) => k.implemented);
@@ -382,6 +422,11 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     // program's Settings with the "compiles code while it runs" box ticked as
     // an unsaved change; nothing is saved or deployed by the press.
     const [jitAsk, setJitAsk] = useState(0);
+    const waits = !!reread && waitsOnOthers(view, kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0], offerNew, t);
+    useEffect(() => {
+        if (!waits || !reread) return;
+        return startVisibleReads(reread, SLOW_REREAD_MS, SLOW_REREAD_TIMERS);
+    }, [waits, reread]);
     // Nothing to manage here and nothing may be created: no form whose press would fail.
     if (!app && !offerNew) return null;
     const kind = kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0];
@@ -390,7 +435,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     const python = kind.kind === 'python';
     const vars = {
         domain: view.domain, entry: app?.entry ?? '', port: app?.port ?? '', path: app?.health_path ?? '/', dir: python ? 'app/src' : 'app/bin',
-        gaps: view.sandbox.gaps.join(', '), detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
+        detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
         placeholder: '{port}', minor: kind.python?.minor ?? '',
         // The kind's name, for the words of a kind that is not offered.
         kind: t(python ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program'),
@@ -401,6 +446,8 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     // while the kind is not offered: stale or withdrawn) or the plan leaving
     // the kind out, whose grantor is named (see Guidance).
     const planGrantor = !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '';
+    // What the reduced sandbox lacks, in words (the gaps' own sentences).
+    const gapWords = view.sandbox.gaps.map((gap) => sandboxGapText(gap, t, false)).join(' ');
     return (
         <div className="space-y-4">
             {/* 5 Dec 2026: just started and not listening yet is not a problem:
@@ -415,7 +462,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
             )}
             {states.length > 0 && (
                 <div className="space-y-2" data-runtime-states="">
-                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} />)}
+                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} startClosed={states.some((other) => BLOCKS_START.includes(other))} gaps={gapWords} />)}
                 </div>
             )}
             {blocker && <Notice tone={blocker.tone}>{blocker.admin

@@ -146,7 +146,7 @@ test('fix round 1: the words say what is true', () => {
   assert.match(en['runtime.jit.owner'], /server’s administrator/);
   assert.match(tr['runtime.jit.owner'], /sunucunun yöneticisine/);
   // The administrator: what waits, what does not, and that a plan can leave the permission out.
-  assert.match(en['runtime.admin.offerStale'], /save a program’s settings/);
+  assert.match(en['runtime.admin.offerStale'], /save its settings/);
   assert.match(en['runtime.admin.offerStale'], /Start is not affected/);
   assert.match(tr['runtime.admin.offerStale'], /ayarlarını kaydedemez/);
   assert.match(tr['runtime.admin.offerStale'], /Başlat da etkilenmez/);
@@ -686,7 +686,8 @@ test('round 6 (1): the sentence of every closed-offer notice is true whatever th
   assert.equal(en['runtime.state.keeps'], 'What runs keeps running, and a deployed program can still be started, stopped and restarted; the log, environment and removal keep working. Deploy and saving the settings wait.');
   assert.equal(tr['runtime.state.keeps'], 'Çalışan çalışmaya devam eder ve yayına alınmış bir program yine başlatılabilir, durdurulabilir, yeniden başlatılabilir; günlük, ortam değişkenleri ve kaldırma çalışır. Yayına al ve ayarları kaydetmek bekler.');
   const source = read('../src/components/DomainRuntimeApps.tsx');
-  assert.match(source, /\{code === 'not_offered' && ' ' \+ t\('runtime\.state\.keeps'\)\}/, 'the sentence is not the one shown with every closed offer');
+  // 6 Dec 2026 (review N1): not where the same card says Start is closed.
+  assert.match(source, /\{code === 'not_offered' && !startClosed && ' ' \+ t\('runtime\.state\.keeps'\)\}/, 'the sentence is not the one shown with every closed offer');
 });
 
 test('round 6 (2): the risk summary\'s words claim no more than the code enforces; the codes stay', () => {
@@ -717,9 +718,10 @@ test('round 6 (6): a closed kind is named, uploaded programs or Python apps, for
   }
   const enNext = read('../src/i18n/screens/adminNext/en.ts');
   const trNext = read('../src/i18n/screens/adminNext/tr.ts');
-  assert.match(enNext, /'adminNext\.runtime\.next\.not_offered': 'Read the risk summary in Catalog management and offer this kind again: \{kind\}\.'/);
+  // 6 Dec 2026: the place and the button's own words (store-clarity-programs-mounted, point 12).
+  assert.match(enNext, /'adminNext\.runtime\.next\.not_offered': 'In Store → Catalog management → \{kind\}, read the risk summary, tick the boxes and press “Offer to customers”\.'/);
   assert.match(enNext, /'adminNext\.runtime\.next\.not_included': 'Include this kind in this subscription’s plan under Users: \{kind\}\.'/);
-  assert.match(trNext, /'adminNext\.runtime\.next\.not_offered': 'Katalog yönetiminde risk özetini okuyun ve bu türü yeniden sunun: \{kind\}\.'/);
+  assert.match(trNext, /'adminNext\.runtime\.next\.not_offered': 'Mağaza → Katalog yönetimi → \{kind\} bölümünde risk özetini okuyun, kutuları işaretleyin ve “Müşterilere sun” düğmesine basın\.'/);
   assert.match(trNext, /'adminNext\.runtime\.next\.not_included': 'Bu türü Kullanıcılar altında bu aboneliğin planına ekleyin: \{kind\}\.'/);
   const python = (extra) => programKind({ kind: 'python', offering_id: 'component:python:3.13', jit_granted: false, python: { ready: true, minor: '3.13', max_workers: 4, source_builds: false }, ...extra });
   const app = program({ id: 3, kind: 'python', entry: 'main:app', upload_dir: 'app/src', state: 'running', python: { server: 'asgi', callable: 'main:app', workers: 2 }, states: ['not_offered'] });

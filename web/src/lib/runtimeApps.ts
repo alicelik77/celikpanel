@@ -57,9 +57,29 @@ export interface RuntimePython {
     minor?: string;
     ready: boolean;
     detail?: string;
+    /** Why it is not ready (siteruntime.PythonWhyCodes), worded by the screens (6 Dec 2026). */
+    code?: string;
     packages?: string[];
     max_workers: number;
     source_builds: boolean;
+}
+
+/**
+ * Why the server's Python is not ready, whole in the interface's language,
+ * by the server's code (6 Dec 2026): the server's English detail is never
+ * put inside another language's sentence. No code or an unknown one reads as
+ * "could not be asked".
+ */
+export const PYTHON_WHY_CODES = ['os_unsupported', 'not_installed', 'other_python', 'binary_missing', 'venv_module', 'no_pins', 'unread'];
+
+export function pythonWhy(code: string | undefined, t: (key: never) => string): string {
+    const say = t as unknown as (key: string) => string;
+    return say('runtime.python.why.' + (code && PYTHON_WHY_CODES.includes(code) ? code : 'unread'));
+}
+
+/** Installing "Python" under Components cures only these reasons; elsewhere no install action is offered. */
+export function pythonInstallCures(code: string | undefined): boolean {
+    return code === 'not_installed' || code === 'binary_missing' || code === 'venv_module';
 }
 
 /** A Python app's settings: wsgi (gunicorn) or asgi (uvicorn), module:callable, workers. */
@@ -352,11 +372,12 @@ export const RUNTIME_REFUSAL_REASONS = [
 /**
  * Refusals whose server sentence carries the one detail that matters (which
  * argument, which key, what systemd said): the screen shows it beside its
- * own words.
+ * own words. runtime_missing is not one (6 Dec 2026): its English reason
+ * stood inside the Turkish screen; the tab says why by the server's code.
  */
 export const RUNTIME_DETAIL_REASONS: ReadonlySet<string> = new Set([
     'entry_invalid', 'args_invalid', 'env_values', 'site_features', 'unit_missing', 'systemctl', 'env_file', 'invalid_request',
-    'runtime_missing', 'python_settings', 'python_moved',
+    'python_settings', 'python_moved',
 ]);
 
 /** Environment keys CelikPanel or the sandbox sets; the server refuses them. */
