@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.160.tr.md)
 
+> **Published** on 2026-12-06 (UTC): release commit `db4fc5ea6`, GitHub pre-release at 08:58:45Z, download portal at about 09:05Z (public check 27/27).
+
 **Programs that compile code while they run, such as Node.js and Java, can
 now be allowed one program at a time.** An uploaded program (Programs) has a
 new setting in its Settings, "This program compiles code while it runs".
