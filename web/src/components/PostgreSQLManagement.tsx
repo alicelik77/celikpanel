@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Database, Settings, ShieldCheck, FileCode, type LucideIcon } from 'lucide-react';
 import { ServiceShell } from './ServiceShell';
 import { RepoCard } from './RepoCard';
-import { PostgreSQLClustersCard } from './PostgreSQLClusters';
+import { PostgreSQLClustersCard, PostgreSQLLocalAuthTop } from './PostgreSQLClusters';
 import { ComponentPanels } from './ComponentDetail';
 import { ConfigEditor } from './ConfigEditor';
 import { PostgreSQLSettings } from './PostgreSQLSettings';
@@ -88,6 +88,8 @@ export function PostgreSQLManagement({ onBack }: PostgreSQLManagementProps) {
 
     return (
         <ServiceShell serviceId="postgresql" name="PostgreSQL" icon={Database} onBack={onBack}>
+            {/* 6 Dec 2026 (Arch): the local sign-ins line, the problem first. */}
+            <PostgreSQLLocalAuthTop />
             {several && chosen && (
                 <div className="mb-3 flex flex-wrap items-center gap-2" data-pg-cluster-pick="">
                     <span className="text-xs font-medium text-fg-subtle" id="pg-cluster-pick-label">{t('pgc.pick.label')}</span>

@@ -68,7 +68,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		return nil
 	}
 	switch req.ReClose {
-	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth:
+	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth, transport.SideDoorsReClosePGLocalAuthAuto:
 	case transport.SideDoorsReCloseStockPool:
 		if !phpVersionText.MatchString(req.Version) {
 			resp.Error = fmt.Sprintf("invalid PHP version %q", req.Version)
@@ -113,11 +113,14 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// local server, decided and changed as at a start (only that).
 		state.Scope = transport.SideDoorsScopeReClose
 		state.DBToolsServer = closeDBToolsServer(ctx)
-	case transport.SideDoorsReClosePGLocalAuth:
-		// 6 Dec 2026: the administrator's Try again of the local sign-in
-		// rule of CelikPanel's PostgreSQL cluster on Arch (only that).
+	case transport.SideDoorsReClosePGLocalAuth, transport.SideDoorsReClosePGLocalAuthAuto:
+		// 6 Dec 2026: the administrator's Try again, or the Panel's hourly
+		// try, of the local sign-in rule of CelikPanel's PostgreSQL cluster
+		// on Arch (only that).
 		state.Scope = transport.SideDoorsScopeReClose
-		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked()
+		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked(archPGLocalAuthPass{
+			auto: req.ReClose == transport.SideDoorsReClosePGLocalAuthAuto, accounts: req.PGAccounts})
+		resp.PGLocalAuthChange = readPGLocalAuthChange()
 	default:
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
 		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
@@ -155,9 +158,14 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		state.TasksHeld = held
 		// The SMTP block's submission exception follows the mail services.
 		refreshSandboxEgressIfPresent(ctx)
-		// 6 Dec 2026 (pg_local_auth.go): on Arch, the PostgreSQL cluster an
-		// earlier release made checks every local sign-in, once.
-		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked()
+		// 6 Dec 2026 (pg_local_auth.go): on Arch, a PostgreSQL cluster whose
+		// access rules are still initdb's unconfigured ones checks every
+		// local sign-in, once; MariaDB's first-run sample accounts and grants
+		// are removed where they are exactly as written
+		// (mariadb_first_run.go).
+		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked(archPGLocalAuthPass{auto: true, accounts: req.PGAccounts})
+		resp.PGLocalAuthChange = readPGLocalAuthChange()
+		resp.MariaDBFirstRun = removeArchMariaDBFirstRunDefaults(hostArchMariaDBFirstRunOps())
 	}
 	resp.State = &state
 	return nil
@@ -195,15 +203,21 @@ func (a *Agent) ReadSideDoorsV1(_ *transport.SideDoorsReadRequest, resp *transpo
 	// Slice C2: the tools' local server, read only.
 	state.DBToolsServer = readDBToolsServerWith(hostDBToolsServerOps())
 	resp.State = &state
+	// 6 Dec 2026 (pg_local_auth.go): on Arch, the local sign-in rule now (its
+	// Retry makes the Panel's hourly round try the step again) and the
+	// Agent's record of the change it made (an activity line the Panel missed
+	// is written once).
+	resp.PGLocalAuth = readArchPGLocalAuth(hostArchPGLocalAuthOps(nil))
+	resp.PGLocalAuthChange = readPGLocalAuthChange()
 	return nil
 }
 
 // closeArchPGLocalAuthLocked runs the PostgreSQL local sign-in step under the
 // configuration editor's lock, with the editor's reload.
-func (a *Agent) closeArchPGLocalAuthLocked() *transport.PostgreSQLLocalAuth {
+func (a *Agent) closeArchPGLocalAuthLocked(pass archPGLocalAuthPass) *transport.PostgreSQLLocalAuth {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
-	return closeArchPGLocalAuth(hostArchPGLocalAuthOps(a.databaseRemoteReload()))
+	return closeArchPGLocalAuth(hostArchPGLocalAuthOps(a.databaseRemoteReload()), pass)
 }
 
 // sideDoorsMu is held by the side doors step, a Manage-window move and the

@@ -1,9 +1,12 @@
 // 6 Dec 2026: the local sign-ins of the PostgreSQL cluster CelikPanel made on
-// Arch, mounted, in English and Turkish. Not changed yet: the line with Try
-// again; could not be changed: the line with the reason and Try again; edited
-// by hand and still unchecked: the line pointing to Access rules, with no
-// button. Try again is followed in the progress window, asks nothing, sends
-// only its own target and reads the card again.
+// Arch, mounted, in English and Turkish, at the top of the PostgreSQL page.
+// Not changed yet: the line, no button (CelikPanel does it by itself). A
+// failure CelikPanel tries again by itself: the reason and that it does, no
+// button. A failure the administrator can act on: the reason, the action and
+// Try again. Other rules, or initdb's rules put back: the line pointing to
+// Access rules, no button. Could not be checked: said, never silence. Try
+// again is followed in the progress window, asks nothing, sends only its own
+// target and reads the page again.
 // Arch'ta CelikPanel'in PostgreSQL kümesine yerel girişler, bağlanmış olarak.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,7 +36,7 @@ const stub = dataModule(`
 `);
 const shared = sharedLayer(stub);
 const pgClustersLib = shared.compile('lib/pgClusters.ts');
-const { PostgreSQLClustersCard } = await import(shared.compile('components/PostgreSQLClusters.tsx', { '/lib/pgClusters': pgClustersLib }));
+const { PostgreSQLClustersCard, PostgreSQLLocalAuthTop } = await import(shared.compile('components/PostgreSQLClusters.tsx', { '/lib/pgClusters': pgClustersLib }));
 const { decodePGClusters } = await import(pgClustersLib);
 
 const PATH = '/var/lib/postgres/data/pg_hba.conf';
@@ -45,7 +48,7 @@ async function settle() { await act(async () => { await new Promise((resolve) =>
 // What the Agent answers on Arch: no side-by-side clusters, and the line.
 const arch = (localAuth) => ({ state: 'read', supported: false, clusters: [], offers: [], records: {}, unplaced: [], mismatches: [], moves: [], ...(localAuth ? { local_auth: localAuth } : {}) });
 
-async function mount(reads, { words = en, post = () => answer({ target: 'pg_local_auth', running: false, closed: true }) } = {}) {
+async function mount(reads, { words = en, post = () => answer({ target: 'pg_local_auth', running: false, closed: true }), component = PostgreSQLLocalAuthTop } = {}) {
   globalThis.cardWords = words;
   globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null, body: { style: {} } };
   globalThis.operationEnds = [];
@@ -60,7 +63,7 @@ async function mount(reads, { words = en, post = () => answer({ target: 'pg_loca
     if (url === '/api/v1/service/postgresql/clusters') return answer(reads[Math.min(n++, reads.length - 1)]);
     return answer({ error: 'no route' }, 404);
   };
-  await act(async () => { tree = Renderer.create(React.createElement(PostgreSQLClustersCard)); });
+  await act(async () => { tree = Renderer.create(React.createElement(component)); });
   await settle();
 }
 async function unmount() {
@@ -73,32 +76,52 @@ async function unmount() {
 const text = () => { const walk = (n) => (typeof n === 'string' ? n : Array.isArray(n) ? n.map(walk).join('') : (n?.children || []).map(walk).join('')); return walk(tree.toJSON()); };
 const attr = (name, value) => tree.root.findAll((node) => typeof node.type === 'string' && node.props && node.props[name] !== undefined && (value === undefined || node.props[name] === value));
 
-test('not changed yet: the line and Try again, in English and Turkish', async () => {
+test('not changed yet: the line says CelikPanel does it by itself, with no button, in English and Turkish', async () => {
   for (const words of [en, tr]) {
-    await mount([arch({ state: 'pending', path: PATH })], { words });
+    await mount([arch({ state: 'pending', path: PATH, retry: true })], { words });
     try {
       assert.equal(attr('data-pg-local-auth', 'pending').length, 1);
       assert.ok(text().includes(fill(words['dbconf.localAuth.pending'], { path: PATH })));
-      assert.ok(text().includes(words['pgc.unsupported']), 'the note that Arch has no side-by-side clusters stays');
-      assert.equal(attr('data-pg-local-auth-retry').length, 1);
-      assert.ok(text().includes(words['dbconf.localAuth.retry']));
+      assert.equal(attr('data-pg-local-auth-retry').length, 0, 'nothing for the administrator to do');
     } finally { await unmount(); }
   }
 });
 
-test('could not be changed: the reason and Try again, in English and Turkish', async () => {
-  const detail = 'PostgreSQL did not answer, so CelikPanel could not check who signs in before changing the file; nothing was changed. Start PostgreSQL, then Try again';
+test('a failure the administrator can act on: the reason with the role names, the action and Try again', async () => {
   for (const words of [en, tr]) {
-    await mount([arch({ state: 'failed', path: PATH, detail })], { words });
+    await mount([arch({ state: 'failed', path: PATH, code: 'nopassword_roles', names: ['app', 'reports', 'shop'], more: 2, detail: 'English detail' })], { words });
     try {
       assert.equal(attr('data-pg-local-auth', 'failed').length, 1);
-      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH, reason: detail })));
+      const names = 'app, reports, shop' + fill(words['dbconf.localAuth.more'], { count: 2 });
+      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH }) + ' ' + fill(words['dbconf.localAuth.reason.nopassword_roles'], { names })), text());
+      assert.ok(!text().includes('English detail'), 'the Agent’s English detail never stands in the line');
       assert.equal(attr('data-pg-local-auth-retry').length, 1);
+    } finally { await unmount(); }
+  }
+  for (const code of ['panel_account', 'accounts_unreadable', 'write_failed']) {
+    await mount([arch({ state: 'failed', path: PATH, code })]);
+    try {
+      assert.ok(text().includes(en[`dbconf.localAuth.reason.${code}`]), code);
+      assert.ok(!text().includes(en['dbconf.localAuth.auto']), code);
+      assert.equal(attr('data-pg-local-auth-retry').length, 1, code);
     } finally { await unmount(); }
   }
 });
 
-test('edited by hand: the line points to Access rules and has no button, in English and Turkish', async () => {
+test('a failure CelikPanel tries again by itself: the reason and that it does, with no button', async () => {
+  for (const words of [en, tr]) {
+    for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded']) {
+      await mount([arch({ state: 'failed', path: PATH, code, names: code === 'socket_sessions' ? ['app'] : undefined, retry: true })], { words });
+      try {
+        const reason = fill(words[`dbconf.localAuth.reason.${code}`], { names: 'app' });
+        assert.ok(text().includes(reason + ' ' + words['dbconf.localAuth.auto']), `${code}: ${text()}`);
+        assert.equal(attr('data-pg-local-auth-retry').length, 0, code);
+      } finally { await unmount(); }
+    }
+  }
+});
+
+test('other rules, or initdb’s rules put back: the line points to Access rules and has no button', async () => {
   for (const words of [en, tr]) {
     await mount([arch({ state: 'owner', path: PATH, line: 91 })], { words });
     try {
@@ -106,26 +129,60 @@ test('edited by hand: the line points to Access rules and has no button, in Engl
       assert.ok(text().includes(fill(words['dbconf.localAuth.owner'], { path: PATH, line: 91 })));
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'CelikPanel never rewrites the owner’s file');
     } finally { await unmount(); }
+    await mount([arch({ state: 'owner_restored', path: PATH })], { words });
+    try {
+      assert.ok(text().includes(fill(words['dbconf.localAuth.owner_restored'], { path: PATH })));
+      assert.equal(attr('data-pg-local-auth-retry').length, 0, 'the owner’s undo is never changed again');
+    } finally { await unmount(); }
   }
-  assert.match(en['dbconf.localAuth.owner'], /In Access rules above, /);
-  assert.match(tr['dbconf.localAuth.owner'], /Yukarıdaki Erişim kuralları’nda /);
+  // What is true, and the advice for servers with older passwords.
+  assert.match(en['dbconf.localAuth.owner'], /holds other rules than the ones CelikPanel sets, and line \{line\} still lets/);
+  assert.match(en['dbconf.localAuth.owner'], /“md5” while database users still have older passwords/);
+  assert.match(tr['dbconf.localAuth.owner'], /satır \{line\} yerel girişleri hâlâ denetimsiz/);
+  assert.match(tr['dbconf.localAuth.owner'], /eski parolalar varken “md5”/);
+  for (const words of [en, tr]) assert.ok(!/elle|by hand/.test(words['dbconf.localAuth.owner']));
 });
 
-test('no line where there is nothing to say; the decoder reads only what it knows', async () => {
+test('could not be checked: said, with who acts, never silence; an unknown code says it too', async () => {
+  for (const words of [en, tr]) {
+    for (const code of ['pg_down', 'unreadable', 'record']) {
+      await mount([arch({ state: 'unknown', path: PATH, code })], { words });
+      try {
+        assert.equal(attr('data-pg-local-auth', 'unknown').length, 1, code);
+        assert.ok(text().includes(fill(words[`dbconf.localAuth.unknown.${code}`], { path: PATH })), code);
+        assert.equal(attr('data-pg-local-auth-retry').length, 0, code);
+      } finally { await unmount(); }
+    }
+  }
+  await mount([arch({ state: 'failed', path: PATH, code: 'something_new' })]);
+  try {
+    assert.ok(text().includes(en['dbconf.localAuth.unknown.other']));
+  } finally { await unmount(); }
+});
+
+test('the line stands at the top of the page, not in the clusters card; the decoder reads only what it knows', async () => {
   await mount([arch(null)]);
   try {
     assert.equal(attr('data-pg-local-auth').length, 0);
   } finally { await unmount(); }
-  // The decoder reads only a state it knows and a path.
+  await mount([arch({ state: 'pending', path: PATH })], { component: PostgreSQLClustersCard });
+  try {
+    assert.equal(attr('data-pg-local-auth').length, 0, 'the card below does not repeat it');
+    assert.ok(text().includes(en['pgc.unsupported']), 'the note that Arch has no side-by-side clusters stays');
+  } finally { await unmount(); }
   for (const value of [{ state: 'changed', path: PATH }, { state: 'pending' }, { state: 'owner', path: 7 }, 'pending', null]) {
     assert.equal(decodePGClusters(arch(value)).local_auth, undefined, JSON.stringify(value));
   }
-  assert.deepEqual(decodePGClusters(arch({ state: 'owner', path: PATH, line: 3, extra: 'x' })).local_auth, { state: 'owner', path: PATH, line: 3, detail: undefined });
+  assert.deepEqual(decodePGClusters(arch({ state: 'owner', path: PATH, line: 3, extra: 'x' })).local_auth, { state: 'owner', path: PATH, line: 3 });
+  assert.deepEqual(decodePGClusters(arch({ state: 'failed', path: PATH, code: 'nopassword_roles', names: ['a', 7, 'b', 'c', 'd'], more: 1, detail: 'x' })).local_auth,
+    { state: 'failed', path: PATH, code: 'nopassword_roles', names: ['a', 'b', 'c'], more: 1 });
+  const page = readFileSync(new URL('../src/components/PostgreSQLManagement.tsx', import.meta.url), 'utf8');
+  assert.ok(page.indexOf('<PostgreSQLLocalAuthTop />') > 0 && page.indexOf('<PostgreSQLLocalAuthTop />') < page.indexOf("t('db.tab.visual')"), 'above the tabs, the problem first');
 });
 
-test('Try again is followed without a question, sends only its own target and reads the card again', async () => {
+test('Try again is followed without a question, sends only its own target and reads the page again', async () => {
   const words = tr;
-  await mount([arch({ state: 'failed', path: PATH, detail: 'x' }), arch(null)], { words });
+  await mount([arch({ state: 'failed', path: PATH, code: 'write_failed' }), arch(null)], { words });
   try {
     await act(async () => { attr('data-pg-local-auth-retry')[0].props.onClick(); });
     await settle();
@@ -134,11 +191,11 @@ test('Try again is followed without a question, sends only its own target and re
     assert.equal(posts[0].url, '/api/v1/metrics/side-doors/reclose');
     assert.deepEqual(JSON.parse(posts[0].body), { target: 'pg_local_auth' });
     assert.deepEqual(globalThis.operationEnds.at(-1), { state: 'done', message: words['dbconf.localAuth.done'] });
-    assert.equal(attr('data-pg-local-auth').length, 0, 'the card was read again');
+    assert.equal(attr('data-pg-local-auth').length, 0, 'the page was read again');
   } finally { await unmount(); }
 
   // Refused: nothing changed, and the line says why.
-  await mount([arch({ state: 'pending', path: PATH })], { post: () => answer({ target: 'pg_local_auth', running: false, closed: false, state: 'failed' }) });
+  await mount([arch({ state: 'failed', path: PATH, code: 'panel_account' })], { post: () => answer({ target: 'pg_local_auth', running: false, closed: false, state: 'failed' }) });
   try {
     await act(async () => { attr('data-pg-local-auth-retry')[0].props.onClick(); });
     await settle();
@@ -146,19 +203,21 @@ test('Try again is followed without a question, sends only its own target and re
   } finally { await unmount(); }
 });
 
-test('the words are complete in both languages, with the same values', () => {
-  for (const key of ['pending', 'failed', 'owner', 'retry', 'progress', 'done', 'notDone'].map((name) => `dbconf.localAuth.${name}`)) {
-    assert.ok(en[key], `no English for ${key}`);
-    assert.ok(tr[key], `no Turkish for ${key}`);
-    const placeholders = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+test('the words are complete in both languages, with the same values, and no English in a Turkish line', () => {
+  const keys = Object.keys(en).filter((key) => key.startsWith('dbconf.localAuth.') || key.startsWith('dashboard.audit.action.postgresql.local_auth.') || key.startsWith('dashboard.audit.action.mariadb.first_run_defaults.'));
+  assert.ok(keys.length >= 24, String(keys.length));
+  assert.deepEqual(Object.keys(tr).filter((key) => keys.includes(key)).sort(), [...keys].sort());
+  const placeholders = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  for (const key of keys) {
     assert.equal(placeholders(tr[key]), placeholders(en[key]), key);
+    assert.ok(!/\b(the|and|is|not|could|with|Try again)\b/.test(tr[key]), `English in ${key}: ${tr[key]}`);
   }
-  for (const name of ['changed', 'failed']) {
-    const key = `dashboard.audit.action.postgresql.local_auth.${name}`;
-    assert.ok(en[key] && tr[key], key);
+  for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'accounts_unreadable', 'panel_account', 'write_failed']) {
+    assert.ok(en[`dbconf.localAuth.reason.${code}`] && tr[`dbconf.localAuth.reason.${code}`], code);
   }
-  // A customer or a reseller never sees it: the card is on the
+  assert.match(en['dbconf.localAuth.reason.nopassword_roles'], /Give each a password in Databases or remove it/);
+  // A customer or a reseller never sees it: the line is on the
   // administrator's PostgreSQL page only.
   const page = readFileSync(new URL('../src/components/PostgreSQLManagement.tsx', import.meta.url), 'utf8');
-  assert.match(page, /<PostgreSQLClustersCard \/>/);
+  assert.match(page, /<PostgreSQLLocalAuthTop \/>/);
 });

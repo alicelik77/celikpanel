@@ -74,7 +74,7 @@ const stub = dataModule(`
   // alpha.128: bulk mailbox actions run only after a confirmation; not under test here.
   export const runBulk = async () => ({ done: [], refused: [], unknown: null, notStarted: [] });
   // alpha.108: the PostgreSQL clusters card has its own mounted tests.
-  export const PostgreSQLClustersCard = () => null;
+  export const PostgreSQLClustersCard = () => null, PostgreSQLLocalAuthTop = () => null;
   // What components/ComponentOperation.tsx imports and never calls here: only
   // its decoder is used, and that is the real one.
   export const createPortal = () => null;

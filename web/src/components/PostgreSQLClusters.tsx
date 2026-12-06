@@ -36,6 +36,7 @@ import {
     pgRef,
     PG_CLUSTERS_URL,
     PG_LEFTOVER_URL,
+    PG_LOCAL_AUTH_PASSING,
     PG_MOVES_URL,
     type PGCluster,
     type PGClusters,
@@ -98,16 +99,8 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
             : { tone: 'warn', text: t('pgc.install.otherPort', { major: want.major, port: made.port, shown: want.port }) });
     }, [value, operation.locked, t]);
 
-    // 6 Dec 2026: Arch has one cluster and no side-by-side majors, so the
-    // line of its local sign-ins stands above the unsupported note too.
-    const localAuth = value.local_auth ? <LocalAuthLine auth={value.local_auth} onRead={() => void handle.retry()} /> : null;
     if (!value.supported) {
-        return (
-            <div className="space-y-4">
-                {localAuth}
-                <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>
-            </div>
-        );
+        return <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>;
     }
     const online = value.clusters.filter((cluster) => cluster.online);
     // alpha.158: where a copy to another cluster could have been started, one
@@ -234,7 +227,6 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
     };
     return (
         <div className="space-y-4">
-            {localAuth}
             {value.mismatches.map((mismatch) => (
                 <div key={mismatch.cluster} className="space-y-2" data-pg-mismatch={mismatch.cluster}>
                     <LifeLine tone="warn" attr="pgc-mismatch">{t('pgc.records.mismatch', { cluster: mismatch.cluster, record: mismatch.record_port, port: mismatch.cluster_port })}</LifeLine>
@@ -306,18 +298,42 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
     );
 }
 
-// 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, in
-// the pattern of a cluster's problem line (the warning, its one action under
-// it). Try again runs the panel's own step again (only that), apart from this
-// page, followed in the progress window; then the card is read again. A file
-// changed by hand gets no button: its editor is Access rules on this page.
-// Arch'ta CelikPanel'in kümesine yerel girişler: uyarı satırı ve tek eylemi.
+// 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, at
+// the top of the PostgreSQL page (the problem first), from the same read as
+// the clusters card. Nothing is shown when they are checked or when the read
+// has not answered (the card below says that). Not changed yet: CelikPanel
+// does it by itself, no button. A failure CelikPanel tries again by itself
+// (the Panel's hourly round): no button. Try again stands only next to a
+// failure the administrator can act on; it runs the panel's own step (only
+// that), followed in the progress window; then the page is read again. A file
+// with other rules gets no button: its editor is Access rules on this page.
+// Arch'ta yerel girişler sayfanın en üstünde; düğme yalnız yöneticinin
+// giderebileceği bir hatanın yanında.
+export function PostgreSQLLocalAuthTop() {
+    const handle = useRemote(PG_CLUSTERS_URL, decodePGClusters);
+    const auth = handle.remote.state === 'known' ? handle.remote.value.local_auth : undefined;
+    return auth ? <LocalAuthLine auth={auth} onRead={() => void handle.retry()} /> : null;
+}
+
 const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
 type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
+
+function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    const vars = { path: auth.path, line: auth.line ?? 0 };
+    if (auth.state === 'failed') {
+        const names = (auth.names ?? []).join(', ') + (auth.more ? t('dbconf.localAuth.more', { count: auth.more }) : '');
+        const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names });
+        const next = PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
+        return t('dbconf.localAuth.failed', vars) + ' ' + reason + next;
+    }
+    if (auth.state === 'unknown') return t(`dbconf.localAuth.unknown.${auth.code}` as TranslationKey, vars);
+    return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars);
+}
 
 function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
     const { t } = useI18n();
     const [busy, setBusy] = useState(false);
+    const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '');
     const retry = async () => {
         if (busy) return;
         setBusy(true);
@@ -353,11 +369,10 @@ function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void
             setBusy(false);
         }
     };
-    const vars = { path: auth.path, line: auth.line ?? 0, reason: auth.detail ?? '—' };
     return (
-        <div className="space-y-2" data-pg-local-auth={auth.state}>
-            <LifeLine tone="warn" attr="pgc-local-auth"><KeepWords text={t(`dbconf.localAuth.${auth.state}`, vars)} /></LifeLine>
-            {auth.state !== 'owner' && (
+        <div className="mb-4 space-y-2" data-pg-local-auth={auth.state}>
+            <LifeLine tone={auth.state === 'pending' ? 'info' : 'warn'} attr="pgc-local-auth"><KeepWords text={localAuthText(auth, t)} /></LifeLine>
+            {actionable && (
                 <div className="pl-6">
                     <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t('dbconf.localAuth.retry')}</Button>
                 </div>

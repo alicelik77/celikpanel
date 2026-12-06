@@ -4,9 +4,11 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -19,17 +21,36 @@ func archPGLocalAuthOnDisk(t *testing.T, content string) (*dbConfigFakes, string
 	fake := installDBConfigFakes(t)
 	path := writeOwnerFile(t, "pg_hba.conf", content, 0o600)
 	oldPath := archPGHBAPath
-	t.Cleanup(func() { archPGHBAPath = oldPath; archPGLocalAuthRemember(nil, "") })
+	t.Cleanup(func() { archPGHBAPath = oldPath })
 	archPGHBAPath = path
-	archPGLocalAuthRemember(nil, "")
+	useTempPGLocalAuthRecord(t)
+	// PostgreSQL reads its configuration again on every reload that succeeds.
+	var loaded int64
+	reload := func(unit string) error {
+		err := fake.reload(unit)
+		if err == nil {
+			loaded = time.Now().Unix()
+		}
+		return err
+	}
 	fake.queryAnswer = func(statement string) (string, error) {
-		if strings.Contains(statement, "pg_authid") {
-			return "file=" + path + "\nmd5=0\n", nil
+		switch {
+		case strings.Contains(statement, "pg_conf_load_time"):
+			return fmt.Sprintf("loaded=%d\n", loaded), nil
+		case strings.Contains(statement, "pg_authid"):
+			return "file=" + path + "\nenc=scram-sha-256\nmd5=0\n", nil
+		case strings.Contains(statement, "auth_method"):
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return "", err
+			}
+			return "file=" + path + "\n" + strings.Join(fakeHBARules(string(data), path), "\n") + "\n", nil
 		}
 		return "file=" + path + "\n", nil
 	}
-	ops := hostArchPGLocalAuthOps(fake.reload)
+	ops := hostArchPGLocalAuthOps(reload)
 	ops.family = func() string { return "pacman" }
+	ops.settle = 0
 	return fake, path, ops
 }
 
@@ -41,7 +62,7 @@ func TestArchPGLocalAuthWritesTheFileTheWayTheEditorDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := closeArchPGLocalAuth(ops)
+	got := closeArchPGLocalAuth(ops, pgAccountsReady)
 	if got == nil || got.State != transport.PostgreSQLLocalAuthChanged || got.HostMethod != "scram-sha-256" {
 		t.Fatalf("step = %+v, want changed", got)
 	}
@@ -75,7 +96,7 @@ func TestArchPGLocalAuthWritesTheFileTheWayTheEditorDoes(t *testing.T) {
 	}
 
 	// Once.
-	if again := closeArchPGLocalAuth(ops); again != nil {
+	if again := closeArchPGLocalAuth(ops, pgAccountsReady); again != nil {
 		t.Fatalf("second run = %+v", again)
 	}
 	if len(fake.reloads) != 1 || readFileForTest(t, path) != want {
@@ -88,7 +109,7 @@ func TestArchPGLocalAuthAFailingReloadLeavesTheFile(t *testing.T) {
 	fake, path, ops := archPGLocalAuthOnDisk(t, before)
 	fake.reloadErrors = []error{errors.New("reload failed"), errors.New("reload failed")}
 
-	got := closeArchPGLocalAuth(ops)
+	got := closeArchPGLocalAuth(ops, pgAccountsReady)
 	if got == nil || got.State != transport.PostgreSQLLocalAuthFailed || got.Detail == "" {
 		t.Fatalf("step = %+v, want failed with a reason", got)
 	}
@@ -98,7 +119,7 @@ func TestArchPGLocalAuthAFailingReloadLeavesTheFile(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode after the failure: %v %v", info, err)
 	}
-	if page := readArchPGLocalAuth(ops); page == nil || page.State != transport.PostgreSQLLocalAuthFailed || page.Detail != got.Detail {
+	if page := readArchPGLocalAuth(ops); page == nil || page.State != transport.PostgreSQLLocalAuthFailed || page.Code != got.Code {
 		t.Fatalf("page = %+v, want the failure", page)
 	}
 }
@@ -120,7 +141,7 @@ func TestArchPGLocalAuthAFailingWriteLeavesTheFile(t *testing.T) {
 		}
 		return data, metadata, err
 	}
-	got := closeArchPGLocalAuth(ops)
+	got := closeArchPGLocalAuth(ops, pgAccountsReady)
 	if got == nil || got.State != transport.PostgreSQLLocalAuthFailed {
 		t.Fatalf("step = %+v, want failed", got)
 	}
@@ -139,7 +160,7 @@ func TestArchPGLocalAuthAFailingWriteLeavesTheFile(t *testing.T) {
 		metadata.OwnerKnown = false
 		return data, metadata, err
 	}
-	if got := closeArchPGLocalAuth(ops); got == nil || got.State != transport.PostgreSQLLocalAuthFailed || !strings.Contains(got.Detail, "owner") {
+	if got := closeArchPGLocalAuth(ops, pgAccountsReady); got == nil || got.State != transport.PostgreSQLLocalAuthFailed || !strings.Contains(got.Detail, "owner") {
 		t.Fatalf("unknown owner: step = %+v", got)
 	}
 	if now := readFileForTest(t, path); now != before || len(fake.reloads) != 0 {

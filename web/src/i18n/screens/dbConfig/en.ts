@@ -6,7 +6,8 @@
 // Key prefixes kept here: dbconf.; and, moved from "refusals" (alpha.133,
 // which left that part 1.5 % under its ceiling), the database engine and
 // database deletion refusals err.DATABASE_ENGINE_* and err.DATABASE_DELETE_*;
-// and (6 Dec 2026) dbconf.localAuth. with its two activity record words.
+// and (6 Dec 2026) dbconf.localAuth. with its activity record words and
+// those of MariaDB's first-run sample accounts on Arch.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
 //
@@ -146,15 +147,32 @@ export const enDbConfigScreens = {
     // 6 Dec 2026: the access rules (pg_hba.conf) of the PostgreSQL cluster
     // CelikPanel made on Arch, said above the PostgreSQL page's clusters, and
     // the activity record's words. Here because "databaseClusters" is full.
-    'dbconf.localAuth.pending': 'Local sign-ins to this PostgreSQL are not checked yet ({path}). CelikPanel changes that by itself after the panel starts, so that they need the system account or a password; Try again does it now.',
-    'dbconf.localAuth.failed': 'Local sign-ins to this PostgreSQL are not checked: CelikPanel could not change {path}, which is as it was. Why: {reason}. The server’s administrator sees to that, then presses Try again.',
-    'dbconf.localAuth.owner': 'Local sign-ins to this PostgreSQL are still let in without a check: {path} was changed by hand (line {line}), so CelikPanel leaves it to you. In Access rules above, set the local lines to “peer” and the host lines to “scram-sha-256”, then save.',
+    'dbconf.localAuth.pending': 'Local sign-ins to this PostgreSQL are not checked yet ({path}). CelikPanel changes that by itself, so that they need the system account or a password; nothing needs to be done.',
+    'dbconf.localAuth.failed': 'Local sign-ins to this PostgreSQL are not checked yet: CelikPanel did not change {path}, which is as it was.',
+    'dbconf.localAuth.reason.pg_down': 'PostgreSQL is not running.',
+    'dbconf.localAuth.reason.pg_answer': 'PostgreSQL did not say how its passwords are kept.',
+    'dbconf.localAuth.reason.socket_sessions': 'A program is signed in over the local socket as a database user with no system account ({names}); after the change it would be refused. Connect it to localhost with a password.',
+    'dbconf.localAuth.reason.not_loaded': 'The file is changed, but PostgreSQL has not confirmed that it read it.',
+    'dbconf.localAuth.reason.nopassword_roles': 'These database users can sign in without a password: {names}. Give each a password in Databases or remove it, then press Try again.',
+    'dbconf.localAuth.reason.accounts_unreadable': 'The server’s system accounts could not be read. Press Try again; if it stays, the administrator checks /etc/passwd.',
+    'dbconf.localAuth.reason.panel_account': 'CelikPanel could not first open its own account on this PostgreSQL, which it needs afterwards. Check that PostgreSQL is running, then press Try again.',
+    'dbconf.localAuth.reason.write_failed': 'The file could not be written. The server’s administrator checks the disk and the file, then presses Try again.',
+    'dbconf.localAuth.more': ' and {count} more',
+    'dbconf.localAuth.auto': 'CelikPanel tries again by itself within the hour.',
+    'dbconf.localAuth.owner': '{path} holds other rules than the ones CelikPanel sets, and line {line} still lets local sign-ins in without a check, so CelikPanel leaves the file to you. In Access rules on this page, give that line “peer” (local) or a password method (“scram-sha-256”, or “md5” while database users still have older passwords), then save.',
+    'dbconf.localAuth.owner_restored': 'Local sign-ins to this PostgreSQL are unchecked again: {path} holds the rules PostgreSQL first wrote; CelikPanel had changed it once and leaves it as you put it back. In Access rules on this page give local lines “peer” and host lines “scram-sha-256” (“md5” while there are older passwords), then save.',
+    'dbconf.localAuth.unknown.pg_down': 'Local sign-ins could not be checked: PostgreSQL is not running, and {path} holds rules only it can judge. Start PostgreSQL above; this page reads it again when opened.',
+    'dbconf.localAuth.unknown.unreadable': 'Local sign-ins could not be checked: {path} could not be read. The server’s administrator checks that it is a plain file, then opens this page again.',
+    'dbconf.localAuth.unknown.record': 'Local sign-ins could not be checked: CelikPanel’s record of the change could not be read. The server’s administrator checks the disk, then opens this page again.',
+    'dbconf.localAuth.unknown.other': 'Local sign-ins could not be checked. Open this page again; the activity record holds the details.',
     'dbconf.localAuth.retry': 'Try again',
     'dbconf.localAuth.progress': 'Local sign-ins to PostgreSQL',
     'dbconf.localAuth.done': 'Local sign-ins to PostgreSQL now need the system account or a password.',
-    'dbconf.localAuth.notDone': 'Nothing was changed; the line above PostgreSQL’s clusters says why.',
-    'dashboard.audit.action.postgresql.local_auth.changed': 'made local sign-ins to PostgreSQL need the system account or a password',
+    'dbconf.localAuth.notDone': 'Nothing was changed; the line at the top of this page says why.',
+    'dashboard.audit.action.postgresql.local_auth.changed': 'made local sign-ins to PostgreSQL need the system account or a password: scripts sign in as postgres with “sudo -u postgres psql”, every other database user with its password over localhost',
     'dashboard.audit.action.postgresql.local_auth.failed': 'could not make local sign-ins to PostgreSQL need the system account or a password',
+    'dashboard.audit.action.mariadb.first_run_defaults.removed': 'removed the sample accounts without a name and the sample database grants MariaDB’s first start had made',
+    'dashboard.audit.action.mariadb.first_run_defaults.failed': 'could not remove all of the sample accounts and sample database grants MariaDB’s first start had made',
 } as const;
 
 export type DbConfigScreenKey = keyof typeof enDbConfigScreens;

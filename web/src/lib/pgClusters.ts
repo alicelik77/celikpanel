@@ -107,17 +107,29 @@ export interface PGMismatch {
 
 /**
  * 6 Dec 2026 (Arch only): how the cluster CelikPanel made treats local
- * sign-ins, read when the page asks. pending: not changed yet; failed: the
- * change could not be made (detail, English); owner: the file was edited by
- * hand and still lets local sign-ins in unchecked (line).
+ * sign-ins, as the running PostgreSQL says when the page asks. pending: not
+ * changed yet, CelikPanel does it by itself; failed: not changed, code says
+ * why (names: at most three role names, more: how many others); owner: the
+ * file holds other rules and line still lets local sign-ins in unchecked;
+ * owner_restored: CelikPanel changed it once and the server's owner put
+ * initdb's rules back; unknown: could not be checked, code says why.
  * Arch'ta CelikPanel'in kümesinin yerel girişleri nasıl karşıladığı.
  */
+export type PGLocalAuthState = 'pending' | 'failed' | 'owner' | 'owner_restored' | 'unknown';
 export interface PGLocalAuth {
-    state: 'pending' | 'failed' | 'owner';
+    state: PGLocalAuthState;
     path: string;
     line?: number;
-    detail?: string;
+    code?: string;
+    names?: string[];
+    more?: number;
 }
+
+// The codes the page has words for; failures CelikPanel tries again by
+// itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING.
+export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'accounts_unreadable', 'panel_account', 'write_failed'];
+export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded'];
+const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record'];
 
 export interface PGClusters {
     supported: boolean;
@@ -193,11 +205,28 @@ export function decodePGClusters(raw: unknown): PGClusters {
     };
 }
 
-// Read strictly: a state this page knows and a path; anything else shows no line.
+// Read strictly: a state this page knows and a path; a failure or an unknown
+// whose code has no words is "could not be checked" (never silence).
 function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefined {
     const v = value as Record<string, unknown> | null | undefined;
-    if (!v || typeof v.path !== 'string' || (v.state !== 'pending' && v.state !== 'failed' && v.state !== 'owner')) return undefined;
-    return { local_auth: { state: v.state, path: v.path, line: typeof v.line === 'number' ? v.line : undefined, detail: typeof v.detail === 'string' ? v.detail : undefined } };
+    const states: unknown[] = ['pending', 'failed', 'owner', 'owner_restored', 'unknown'];
+    if (!v || typeof v.path !== 'string' || !states.includes(v.state)) return undefined;
+    let state = v.state as PGLocalAuthState;
+    let code = typeof v.code === 'string' ? v.code : undefined;
+    if ((state === 'failed' && !PG_LOCAL_AUTH_FAILED.includes(code ?? '')) || (state === 'unknown' && !PG_LOCAL_AUTH_UNKNOWN.includes(code ?? ''))) {
+        state = 'unknown';
+        code = 'other';
+    }
+    const names = isArray(v.names) ? v.names.filter((name): name is string => typeof name === 'string').slice(0, 3) : [];
+    return {
+        local_auth: {
+            state, path: v.path,
+            ...(typeof v.line === 'number' ? { line: v.line } : {}),
+            ...(code && (state === 'failed' || state === 'unknown') ? { code } : {}),
+            ...(names.length ? { names } : {}),
+            ...(typeof v.more === 'number' && v.more > 0 ? { more: v.more } : {}),
+        },
+    };
 }
 
 export const pgRef = (cluster: Pick<PGCluster, 'version' | 'name'>) => `${cluster.version}/${cluster.name}`;

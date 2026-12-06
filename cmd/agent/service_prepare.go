@@ -101,8 +101,7 @@ func prepareArchPostgreSQLContext(ctx context.Context) error {
 	); err != nil {
 		return commandFailure("postgresql data directory setup", out, err)
 	}
-	// 6 Dec 2026 (security): initdb is told the methods (pg_local_auth.go);
-	// without them it leaves local sign-ins unchecked.
+	// 6 Dec 2026: initdb is told the methods (pg_local_auth.go).
 	initdb := archPGInitdbCommand(dataDir)
 	out, err := runServiceMutationCombinedOutput(ctx, initdb[0], initdb[1:]...)
 	if err != nil {
@@ -164,11 +163,11 @@ func prepareArchMariaDBBindAddress() error {
 }
 
 // archMariaDBInstallDBCommand makes MariaDB's data directory on Arch. 6 Dec
-// 2026 (security): --skip-test-db leaves out the test databases every account
-// could use and the accounts without a name (MariaDB's mariadb_test_db.sql,
-// 10.11 to 11.8); root and mysql keep signing in only as those system users.
-// Arch'ta MariaDB veri dizini; adsız hesaplar ve herkese açık test
-// veritabanları oluşturulmaz.
+// 2026: --skip-test-db sets it up without the sample database and sample
+// accounts (mariadb_first_run.go); root and mysql keep signing in only as
+// those system users.
+// Arch'ta MariaDB veri dizini örnek veritabanı ve örnek hesaplar olmadan
+// kurulur.
 func archMariaDBInstallDBCommand(dataDir string) []string {
 	return []string{"mariadb-install-db", "--user=mysql", "--basedir=/usr", "--datadir=" + dataDir, "--skip-test-db"}
 }

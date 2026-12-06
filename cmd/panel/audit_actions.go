@@ -241,6 +241,8 @@ var auditActionNames = []string{
 	"malware.scan.finished",
 	"malware.scan.queued",
 	"malware.schedule",
+	"mariadb.first_run_defaults.failed",
+	"mariadb.first_run_defaults.removed",
 	"monitoring.alerts.settings",
 	"nginx.directives.offer",
 	"notifications.preferences",

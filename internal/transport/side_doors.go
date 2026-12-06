@@ -25,6 +25,9 @@ type SideDoorsRequest struct {
 	// re-render of moved sites' timers at the start can put a missing limits
 	// file back before a timer runs (no task runs without the site's limits).
 	Slices []SiteSlice `json:"slices,omitempty"`
+	// PGAccounts (6 Dec 2026): CelikPanel's own account on the machine's
+	// PostgreSQL, opened by the Panel before the step (Arch only).
+	PGAccounts *PGLocalAccounts `json:"pg_accounts,omitempty"`
 }
 
 // ReClose targets.
@@ -36,6 +39,9 @@ const (
 	// 6 Dec 2026: the local sign-in rule of the PostgreSQL cluster CelikPanel
 	// made on Arch, changed again (only that).
 	SideDoorsReClosePGLocalAuth = "pg_local_auth"
+	// The Panel's own hourly try of the same, without anyone pressing: a
+	// failure that does not pass by itself is not tried again by it.
+	SideDoorsReClosePGLocalAuthAuto = "pg_local_auth_auto"
 )
 
 // SideDoorsResponse is Agent.CloseSideDoorsV1's answer.
@@ -43,9 +49,16 @@ type SideDoorsResponse struct {
 	State *SideDoorsState `json:"state,omitempty"`
 	Error string          `json:"error,omitempty"`
 	// PGLocalAuth (6 Dec 2026, Arch only): what the step did with the local
-	// sign-in rule of CelikPanel's PostgreSQL cluster. Not kept by the Panel
-	// (the page reads the file's state when it asks); it is audited.
+	// sign-in rule of CelikPanel's PostgreSQL cluster, or (a read) its state
+	// now. Not kept by the Panel (the page reads the state when it asks); it
+	// is audited, and a read's Retry makes the hourly round try it again.
 	PGLocalAuth *PostgreSQLLocalAuth `json:"pg_local_auth,omitempty"`
+	// PGLocalAuthChange: the Agent's record of the change it made, so an
+	// activity line the Panel missed is written once, later.
+	PGLocalAuthChange *PostgreSQLLocalAuth `json:"pg_local_auth_change,omitempty"`
+	// MariaDBFirstRun (6 Dec 2026, Arch only): what the step removed of
+	// MariaDB's first-run defaults.
+	MariaDBFirstRun *MariaDBFirstRunDefaults `json:"mariadb_first_run,omitempty"`
 }
 
 // SideDoorsReadRequest is Agent.ReadSideDoorsV1's request (S4 R1, second
