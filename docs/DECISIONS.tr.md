@@ -19,6 +19,38 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-051 · İlk betada Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir
+
+*2026-12-06 · Sahibin 6 Aralık 2026 tarihli kararı · yalnız sözler (sitenin sistemler tablosu, kurulum aracının Arch Linux'taki satırı, panelin sistem açıklaması); hiçbir kod yolu değişmez; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** CelikPanel Debian, Ubuntu ve Arch Linux üzerine kurulur. Her sürümün
+laboratuvarı Debian ve Ubuntu ikilisinde çalıştı; yalnız Arch Linux'u ilgilendiren işler kendi
+laboratuvarını gerektirdi. Kurulu bir Arch Linux sunucusu bilinmiyor ve bu işler ilk betayı
+geciktiriyordu.
+
+**Sahibin sözleri** (6 Aralık 2026), denemeleri zaman alıyorsa Arch Linux'a gerek olup olmadığı
+sorulunca: "arch deneysel".
+
+**Karar.**
+
+- İlk betada tam desteklenen sistemler Debian ve Ubuntu'dur; Arch Linux **deneyseldir**:
+  CelikPanel bugünkü hâliyle orada kurulur ve çalışır.
+- Sürüm adayları yalnız Debian ve Ubuntu'da denenir. Yalnız Arch Linux'ta olan bir sorun bir
+  sürümü durdurmaz. Arch Linux'taki bir güvenlik açığı yine kapatılır.
+- Kurulum aracı Arch Linux'a kurmayı sürdürür; hiçbir kod yolu değişmez, hiçbir şey reddedilmez.
+- Daha geniş yön, ileride başka Linux sistemleri, değişmez.
+
+**Neyin yerini alır.** Hiçbir şeyin. D-004 (ekleri: geliştirme hedefi olarak Arch, ajanın pacman
+katmanı), D-020 (kanıtlanmış bir paket ailesi olarak pacman), D-028'in 30 Ekim 2026 tarihli eki
+(Arch'ta PowerDNS), D-038 §17 (sürekli güncellenen Arch, desteklenen sürüm listesinde
+"development"), D-040'ın 30 Ekim 2026 tarihli eki (Arch'ta ölçülen sertifikalar) ve D-044 (Arch'taki
+laboratuvar denemesi) Arch Linux'u bir sistem olarak anar; teknik içerikleri geçerlidir. Değişen
+yalnız bir sürümün nerede denendiği ve bir kişinin Arch Linux'un durumu için okuduğu sözdür.
+
+**Neden.** Sahip ilk betanın bir an önce çıkmasını istiyor; kullanılan sunucular Debian ve Ubuntu
+çalıştırıyor. Arch Linux'u deneysel diye anmak, neyin denendiğini ve neyin denenmediğini onu
+kaldırmadan açıkça söyler.
+
 ## D-050 · CelikDBManager, ilk betanın içinde phpMyAdmin ve phpPgAdmin'in yerini alır
 
 *2026-12-06 · Sahibin 5 Aralık 2026 tarihli kararı · yalnız tasarım ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md), İngilizce); kaynakta yok, hiçbir sürüm taşımıyor; kurulu hiçbir panel değiştirilmedi*

@@ -279,6 +279,12 @@ type runtimeAppOperation struct {
 	RemoveFiles bool   `json:"remove_files,omitempty"`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
+	// Read from Message on every read of a failed operation, never stored
+	// (runtime_apps_words.go): our sentence's parameters, and the part that
+	// is not our sentence with what it is (system, tool or server).
+	Vars       map[string]string `json:"vars,omitempty"`
+	Output     string            `json:"output,omitempty"`
+	OutputFrom string            `json:"output_from,omitempty"`
 }
 
 const runtimeAppOperationColumns = `id, app_id, kind, state, step, class, reason, message, remove_files, created_at, updated_at`

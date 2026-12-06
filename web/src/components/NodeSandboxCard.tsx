@@ -17,7 +17,7 @@ import { Button } from './ui';
 import { useRemote } from '../lib/remote';
 import { readApiError, apiErrorText } from '../lib/apiError';
 import { confirmAction, type OperationEnd } from '../lib/confirmAction';
-import { mailBlockState } from '../lib/mailBlock';
+import { mailBlockState, sandboxGapText } from '../lib/mailBlock';
 
 interface Site {
     domain_id: number;
@@ -143,7 +143,7 @@ export function NodeSandboxCard() {
             </div>
             <p className="text-fg-muted">
                 {t(reduced ? 'nodesandbox.reduced' : 'nodesandbox.full', { systemd: v.systemd_version ?? '?' })}
-                {reduced && ' ' + v.gaps.map((gap) => t(`svcapps.sandbox.gap.${gap}` as TranslationKey)).join(' ')}
+                {reduced && ' ' + v.gaps.map((gap) => sandboxGapText(gap, t, true)).join(' ')}
             </p>
             {v.sandboxed > 0 && (
                 <p className="text-fg-muted">

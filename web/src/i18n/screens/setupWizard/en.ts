@@ -116,7 +116,7 @@ export const enSetupWizardScreens = {
     "setup.v2.dns.detected": "Detected on this server.",
     "setup.v2.dns.software": "DNS software",
     "setup.v2.dns.bind.help": "The widely used, long-established DNS software; works as main or backup server.",
-    "setup.v2.dns.pdns.helpMain": "Offered as the main DNS server only on a first install on Debian 13 or Arch Linux (tested there).",
+    "setup.v2.dns.pdns.helpMain": "Offered as the main DNS server only on a first install on Debian 13 or Arch Linux.",
     "setup.v2.dns.pdns.helpBackup": "Can run on the backup DNS server; the main server may run BIND or PowerDNS.",
     "setup.v2.dns.oneSoftware": "A server runs one DNS software at a time (both use port 53).",
     "setup.v2.engine.untested": "Not yet tested as the main DNS server on this system; use BIND, or choose PowerDNS on the backup server.",

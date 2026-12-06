@@ -68,7 +68,9 @@ type RuntimeAppPython struct {
 // the minor /usr/bin/python3 is, whether the interpreter and its venv module
 // are installed and whether this release pins an app server for it. Ready
 // means a Python app can be built here; otherwise Reason (runtime_missing)
-// and Detail say what is missing.
+// and Detail say what is missing. Code (6 Dec 2026) says why it is not ready
+// (siteruntime.PythonWhy*): the screens word it; Detail stays the Agent's
+// English line for logs.
 type RuntimePythonResponse struct {
 	Minor    string   `json:"minor,omitempty"`
 	Expected string   `json:"expected,omitempty"`
@@ -77,6 +79,7 @@ type RuntimePythonResponse struct {
 	Ready    bool     `json:"ready"`
 	Reason   string   `json:"reason,omitempty"`
 	Detail   string   `json:"detail,omitempty"`
+	Code     string   `json:"code,omitempty"`
 	Error    string   `json:"error,omitempty"`
 }
 

@@ -1,0 +1,103 @@
+{
+  "version": "v0.1.0-alpha.161",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:5",
+    "says": "A security release for Arch Linux: the PostgreSQL that CelikPanel"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "On Arch Linux, the PostgreSQL that CelikPanel installed checks local sign-ins: over the local socket its administrator signs in only as its own system account, every other database user with its password. CelikPanel makes the change once, by itself, keeps the earlier file beside it and reloads PostgreSQL without a restart; where programs were seen signing in over the local socket without a password, the PostgreSQL page names them and waits for the administrator’s “Make the change now”. Debian and Ubuntu servers were never in this state.",
+        "tr": "Arch Linux’ta CelikPanel’in kurduğu PostgreSQL yerel girişleri denetler: yerel soketten yöneticisi yalnız kendi sistem hesabıyla, diğer her veritabanı kullanıcısı parolasıyla girer. CelikPanel değişikliği bir kez, kendiliğinden yapar, önceki dosyayı yanında saklar ve PostgreSQL’i yeniden başlatmadan yeniden yükler; programların yerel soketten parolasız girdiği görüldüyse PostgreSQL sayfası onları adlandırır ve yöneticinin “Değişikliği şimdi yap” düğmesini bekler. Debian ve Ubuntu sunucuları hiçbir zaman bu durumda olmadı."
+      },
+      "case": "CP-2026-61",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:37",
+        "says": "On Arch Linux, PostgreSQL checks local sign-ins"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "On Arch Linux, MariaDB keeps no first-run sample accounts without a name and no open grants on the test databases. No database is removed.",
+        "tr": "Arch Linux’ta MariaDB adı olmayan ilk kurulum örnek hesaplarını ve test veritabanları üzerindeki açık yetkileri tutmaz. Hiçbir veritabanı silinmez."
+      },
+      "case": "CP-2026-62",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:97",
+        "says": "An existing MariaDB** on Arch Linux loses the first-run sample accounts"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "Right after an update the administrator’s Store checks this server’s components itself, with one line above the cards, which fill in by themselves; a card whose state is not known no longer reads “Not supported on this server”. Catalog management shows the reduced-protection warning once, in plain words instead of a code, and the line about Python whole in the interface’s language.",
+        "tr": "Bir güncellemeden hemen sonra yöneticinin Mağazası bu sunucunun bileşenlerini kendisi denetler; kartların üstünde tek bir satır durur, kartlar kendiliğinden dolar; durumu bilinmeyen bir kart artık “Bu sunucuda desteklenmiyor” demez. Katalog yönetimi eksik koruma uyarısını bir kez, kod yerine düz sözlerle, Python satırını da bütünüyle arayüzün dilinde gösterir."
+      },
+      "case": "CP-2026-63",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:111",
+        "says": "The Store right after an update."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On the Programs tab, Deploy, Deploy again, Start, Stop, Restart and Remove run in the panel’s progress window and end with “Completed” or the reason; a failure is said once, in the interface’s language, with what the site’s visitors get now. The notice for a kind the administrator has to allow again says why, where and which button, and goes away by itself.",
+        "tr": "Programlar sekmesinde Dağıt, Yeniden dağıt, Başlat, Durdur, Yeniden başlat ve Kaldır panelin ilerleme penceresinde çalışır ve “Tamamlandı” ya da nedenle biter; bir hata bir kez, arayüzün dilinde, sitenin ziyaretçilerinin şimdi ne aldığıyla söylenir. Yöneticinin yeniden izin vermesi gereken bir türün uyarısı nedenini, yerini ve düğmeyi söyler ve kendiliğinden kalkar."
+      },
+      "case": "CP-2026-65",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:133",
+        "says": "Every Programs action in the progress window."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Arch Linux is experimental: CelikPanel installs and runs on it as it is today, and release candidates are tried on Debian and Ubuntu.",
+        "tr": "Arch Linux deneyseldir: CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürüm adayları Debian ve Ubuntu’da denenir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:145",
+        "says": "Arch Linux is experimental"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "On Arch Linux, local jobs and programs that signed in to PostgreSQL without a password need their user’s password after the change, and a job that signed in as postgres runs as the postgres system account.",
+        "tr": "Arch Linux’ta PostgreSQL’e parolasız giren yerel işler ve programlar değişiklikten sonra kendi kullanıcılarının parolasını ister; postgres olarak giren bir iş postgres sistem hesabıyla çalışır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:163",
+        "says": "Arch Linux with PostgreSQL: after the update, local jobs and programs"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Problems now does not list the PostgreSQL sign-in states; they stand on the PostgreSQL page and in the activity record.",
+        "tr": "Şu anki sorunlar PostgreSQL giriş durumlarını listelemez; bunlar PostgreSQL sayfasında ve etkinlik kaydında durur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:267",
+        "says": "Problems now does not list the PostgreSQL sign-in states."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "After a deploy again that fails, the new program keeps answering the site’s visitors with its own answer until a working version is deployed; the failure says so.",
+        "tr": "Başarısız olan bir yeniden dağıtımdan sonra yeni program, çalışan bir sürüm dağıtılana kadar sitenin ziyaretçilerine kendi yanıtını vermeyi sürdürür; hata bunu söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:305",
+        "says": "After a deploy again that fails,"
+      }
+    }
+  ]
+}

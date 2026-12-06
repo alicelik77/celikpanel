@@ -105,8 +105,43 @@ export interface PGMismatch {
     records: number;
 }
 
+/**
+ * 6 Dec 2026 (Arch only): how the cluster CelikPanel made treats local
+ * sign-ins, as the running PostgreSQL says when the page asks. pending: not
+ * changed yet, CelikPanel does it by itself; failed: not changed, code says
+ * why (names: at most three role names, more: how many others); owner: the
+ * file holds other rules and line still lets local sign-ins in unchecked;
+ * owner_restored: CelikPanel changed it once and the server's owner put
+ * initdb's rules back; unknown: could not be checked, code says why;
+ * changed (fourth review): CelikPanel's file as it wrote it, since at, with
+ * admin the administrator role (no button). at on a failure: when it was
+ * first seen (programs over the socket: the day they were first seen).
+ * Arch'ta CelikPanel'in kümesinin yerel girişleri nasıl karşıladığı.
+ */
+export type PGLocalAuthState = 'pending' | 'failed' | 'owner' | 'owner_restored' | 'unknown' | 'changed';
+export interface PGLocalAuth {
+    state: PGLocalAuthState;
+    path: string;
+    line?: number;
+    code?: string;
+    names?: string[];
+    more?: number;
+    at?: string;
+    admin?: string;
+}
+
+// The codes the page has words for; failures CelikPanel tries again by
+// itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING. Programs seen
+// signed in over the socket are not (third fix round): only the button makes
+// the change then. admin_role (fifth review): the cluster's local rules are
+// the server's administrator's; no button.
+export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed', 'admin_role'];
+export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'not_loaded'];
+const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record', 'refused_line'];
+
 export interface PGClusters {
     supported: boolean;
+    local_auth?: PGLocalAuth;
     clusters: PGCluster[];
     offers: PGOffer[];
     next_port: number;
@@ -174,6 +209,35 @@ export function decodePGClusters(raw: unknown): PGClusters {
         unplaced: isArray(body.unplaced) ? (body.unplaced as PGRecord[]) : [],
         mismatches: isArray(body.mismatches) ? (body.mismatches as PGMismatch[]) : [],
         moves: moves as PGMove[],
+        ...(decodeLocalAuth(body.local_auth) ?? {}),
+    };
+}
+
+// Read strictly: a state this page knows and a path; a failure or an unknown
+// whose code has no words is "could not be checked" (never silence).
+function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefined {
+    const v = value as Record<string, unknown> | null | undefined;
+    const states: unknown[] = ['pending', 'failed', 'owner', 'owner_restored', 'unknown', 'changed'];
+    if (!v || typeof v.path !== 'string' || !states.includes(v.state)) return undefined;
+    // The change is said only with its time and its administrator.
+    if (v.state === 'changed' && (typeof v.at !== 'string' || typeof v.admin !== 'string' || !v.at || !v.admin)) return undefined;
+    let state = v.state as PGLocalAuthState;
+    let code = typeof v.code === 'string' ? v.code : undefined;
+    if ((state === 'failed' && !PG_LOCAL_AUTH_FAILED.includes(code ?? '')) || (state === 'unknown' && !PG_LOCAL_AUTH_UNKNOWN.includes(code ?? ''))) {
+        state = 'unknown';
+        code = 'other';
+    }
+    const names = isArray(v.names) ? v.names.filter((name): name is string => typeof name === 'string').slice(0, 3) : [];
+    return {
+        local_auth: {
+            state, path: v.path,
+            ...(typeof v.line === 'number' ? { line: v.line } : {}),
+            ...(code && (state === 'failed' || state === 'unknown') ? { code } : {}),
+            ...(names.length ? { names } : {}),
+            ...(typeof v.more === 'number' && v.more > 0 ? { more: v.more } : {}),
+            ...(typeof v.at === 'string' && v.at && (state === 'failed' || state === 'changed') ? { at: v.at } : {}),
+            ...(state === 'changed' ? { admin: (v.admin as string).slice(0, 63) } : {}),
+        },
     };
 }
 

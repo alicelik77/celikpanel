@@ -18,14 +18,15 @@ import { ArrowRightLeft, Database, DownloadCloud, Layers, Network, Trash2 } from
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { Button, Dialog, KeepWords, RemoteGate } from './ui';
-import { invalidate, useRemote, type RemoteHandle } from '../lib/remote';
+import { invalidate, readRemote, useRemote, type RemoteHandle } from '../lib/remote';
 import { LifeLine, type Tone } from './LifeLine';
 import { useComponentOperation } from './ComponentOperation';
 import { InstallPreviewNotes, installPreviewAckKey, installPreviewGate } from './InstallPreviewNotes';
 import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { apiErrorText, readApiError } from '../lib/apiError';
-import { confirmAction, type OperationEnd, type OperationReport } from '../lib/confirmAction';
+import { confirmAction, followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
+import { formatDate, formatDateTime } from '../lib/dateFormat';
 import {
     decodePGClusters,
     decodePGPortPreview,
@@ -36,9 +37,11 @@ import {
     pgRef,
     PG_CLUSTERS_URL,
     PG_LEFTOVER_URL,
+    PG_LOCAL_AUTH_PASSING,
     PG_MOVES_URL,
     type PGCluster,
     type PGClusters,
+    type PGLocalAuth,
     type PGMove,
     type PGOffer,
     type PGProof,
@@ -292,6 +295,105 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
             )}
             {portFor && <PortDialog cluster={portFor} onClose={(done) => { setPortFor(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
             {moveAction && <MoveActionDialog move={moveAction.move} action={moveAction.action} onClose={(done) => { setMoveAction(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
+        </div>
+    );
+}
+
+// 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, at
+// the top of the PostgreSQL page (the problem first), from the same read as
+// the clusters card. Nothing is shown when the read has not answered (the
+// card below says that). CelikPanel's own change, while its file is as it
+// wrote it: since when, and what local sign-ins need now (fourth review; no
+// button). Not changed yet: CelikPanel
+// does it by itself, no button. A failure CelikPanel tries again by itself
+// (the Panel's hourly round), or a cluster whose administrator role is not
+// postgres: no button. Try again stands only next to a
+// failure the administrator can act on; it runs the panel's own step (only
+// that), followed in the progress window; then the page is read again. A file
+// with other rules gets no button: its editor is Access rules on this page.
+// Arch'ta yerel girişler sayfanın en üstünde; düğme yalnız yöneticinin
+// giderebileceği bir hatanın yanında.
+export function PostgreSQLLocalAuthTop() {
+    const handle = useRemote(PG_CLUSTERS_URL, decodePGClusters);
+    const auth = handle.remote.state === 'known' ? handle.remote.value.local_auth : undefined;
+    return auth ? <LocalAuthLine auth={auth} onRead={() => void handle.retry()} /> : null;
+}
+
+const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
+type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
+
+// A role name as an Access rules line holds it.
+const hbaUser = (name: string) => (/^[A-Za-z0-9_][A-Za-z0-9_$.-]*$/.test(name) ? name : `"${name}"`);
+
+function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string, locale: string): string {
+    const vars = { path: auth.path, line: auth.line ?? 0 };
+    // Sixth review and lab: one remedy for the file left to the server's
+    // administrator, the rules CelikPanel itself writes, which the Access
+    // rules editor's check of the local postgres way in accepts as worded.
+    const fix = (admins: string) => ' ' + t('dbconf.localAuth.fix', { admins });
+    // Fourth review: since when the change holds and who the administrator is.
+    if (auth.state === 'changed') return t('dbconf.localAuth.changed', { since: formatDateTime(auth.at, locale), admin: auth.admin ?? '' });
+    if (auth.state === 'failed') {
+        const names = (auth.names ?? []).join(', ') + (auth.more ? t('dbconf.localAuth.more', { count: auth.more }) : '');
+        const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names, day: formatDate(auth.at, locale) });
+        const next = auth.code === 'admin_role' ? fix(hbaUser(auth.names?.[0] ?? '') + ',postgres')
+            : PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
+        // not_loaded: CelikPanel's file is in place, so the lead never says it is as it was.
+        return t(auth.code === 'not_loaded' ? 'dbconf.localAuth.replaced' : 'dbconf.localAuth.failed', vars) + ' ' + reason + next;
+    }
+    if (auth.state === 'unknown') return t(`dbconf.localAuth.unknown.${auth.code}` as TranslationKey, vars);
+    return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars) + (auth.state === 'owner' || auth.state === 'owner_restored' ? fix('postgres') : '');
+}
+
+function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
+    const { t, locale } = useI18n();
+    const [busy, setBusy] = useState(false);
+    // admin_role (fifth review): the rules are the server's administrator's,
+    // set in Access rules; a press would only repeat the answer.
+    const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') && auth.code !== 'admin_role';
+    const retry = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            await followOperation({
+                progressTitle: t('dbconf.localAuth.progress'),
+                action: async (): Promise<OperationEnd> => {
+                    const lost = { state: 'unknown' as const, reason: t('pgc.lost') };
+                    try {
+                        const res = await fetch(RECLOSE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'pg_local_auth' }) });
+                        if (!res.ok) return { state: 'failed', reason: t('pgc.failed', { reason: apiErrorText(await readApiError(res), t, 'dbconf.localAuth.notDone') }) };
+                        let status = await res.json() as RecloseStatus;
+                        // Reads only, until the run ends; it stays on the panel if this page is left.
+                        const until = Date.now() + 10 * 60 * 1000;
+                        let read: 'known' | 'unknown' = 'known';
+                        while (status?.running && Date.now() < until) {
+                            await new Promise((resolve) => setTimeout(resolve, 2000));
+                            const again = await readRemote(RECLOSE_URL, (raw) => raw as RecloseStatus);
+                            read = again.state;
+                            if (again.state === 'known') status = again.value;
+                        }
+                        if (read === 'unknown' || status?.running || status?.unknown || status?.target !== 'pg_local_auth') return lost;
+                        if (status.error) return { state: 'failed', reason: t('pgc.failed', { reason: status.error }) };
+                        return status.closed ? { state: 'done', message: t('dbconf.localAuth.done') } : { state: 'failed', reason: t('dbconf.localAuth.notDone') };
+                    } catch {
+                        return lost;
+                    } finally {
+                        onRead();
+                    }
+                },
+            });
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="mb-4 space-y-2" data-pg-local-auth={auth.state}>
+            <LifeLine tone={auth.state === 'pending' || auth.state === 'changed' ? 'info' : 'warn'} attr="pgc-local-auth"><KeepWords text={localAuthText(auth, t, locale)} /></LifeLine>
+            {actionable && (
+                <div className="pl-6">
+                    <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t(auth.code === 'socket_sessions' ? 'dbconf.localAuth.changeNow' : 'dbconf.localAuth.retry')}</Button>
+                </div>
+            )}
         </div>
     );
 }

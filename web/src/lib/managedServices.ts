@@ -136,7 +136,8 @@ const HELD_POLL_MS = 5000;
 const rereaders = new Set<() => Promise<unknown>>();
 let stopHeldPoll: (() => void) | null = null;
 
-async function hostBusyNow(): Promise<boolean | null> {
+// Also read by the Store's held component check (6 Dec 2026).
+export async function hostBusyNow(): Promise<boolean | null> {
     try {
         const response = await fetch('/api/v1/host-mutation-readiness', { method: 'GET', cache: 'no-store' });
         // An unreadable answer is no information: neither busy nor ready.

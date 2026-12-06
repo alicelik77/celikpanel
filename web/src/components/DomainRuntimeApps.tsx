@@ -4,10 +4,11 @@ import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { Button, Dialog, ErrorBanner, Field, RemoteGate, inputClass } from './ui';
-import { readApiError, type ApiError } from '../lib/apiError';
+import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { LOADING, invalidate, lastKnown, readRemote, useRefreshEvery, useRereadWhileRechecking, type Remote, type RemoteHandle } from '../lib/remote';
+import { startVisibleReads } from '../lib/visibleReads';
 import { newOperationID } from '../lib/serviceApps';
-import { confirmAction } from '../lib/confirmAction';
+import { confirmAction, followOperation, type OperationEnd, type OperationReport, type OperationStep } from '../lib/confirmAction';
 import {
     RUNTIME_DETAIL_REASONS,
     RUNTIME_REFUSED_ENV_KEYS,
@@ -25,6 +26,9 @@ import {
     maxWorkers,
     parseEnvPaste,
     parseRequirementsRefusal,
+    pythonInstallCures,
+    pythonWhy,
+    runtimeVisitors,
     type EnvPasteProblem,
     type RuntimeApp,
     type RuntimeAppsView,
@@ -32,6 +36,7 @@ import {
     type RuntimeOperation,
 } from '../lib/runtimeApps';
 import { RuntimeAppRisk } from './RuntimeAppRisk';
+import { sandboxGapText } from '../lib/mailBlock';
 import { PasswordInput } from './PasswordInput';
 import { AdminInstallLink } from './AdminInstallLink';
 import { useDraft } from './kit/save/draft';
@@ -111,27 +116,71 @@ const ADMIN_WHO = new Set(['administrator', 'grantor', 'youThenAdministrator']);
 // Sunulmayan tür: çalışan çalışır, yayına alınmış program başlatılır; yalnız
 // Yayına al ve ayarları kaydetmek bekler. Sunucu genelindeki teklif kapalıysa
 // yönetici, plan dışarıda bıraktıysa onu veren kişi işlem yapar.
-function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, string | number>; grantor?: string }) {
-    const { t } = useI18n();
+// startClosed (6 Dec 2026, review N1): where the same card says the program is
+// held, suspended or waits for an accepted sandbox, "can still be started" is
+// not said.
+// The words of a state, one source (6 Dec 2026): the tab's box draws them,
+// and the progress window's ending says the same sentences as text.
+// Bir durumun sözleri tek kaynaktan: sekmenin kutusu ve ilerleme penceresi
+// aynı cümleleri söyler.
+interface GuideWords {
+    reason: string; gaps?: string; who: string; adminWho: boolean; next: string; resume: string;
+    step?: { to: string; label: TranslationKey }; adminNext?: string; install: boolean;
+}
+interface GuideFacts { grantor?: string; startClosed?: boolean; gaps?: string }
+
+function guideWords(code: string, vars: Record<string, string | number>, t: Translate, { grantor, startClosed = false, gaps }: GuideFacts): GuideWords | null {
     const guide = RUNTIME_STATE_GUIDANCE[code];
-    if (!guide) return <p>{t('runtime.state.other', { code })}</p>;
+    if (!guide) return null;
     const plan = code === 'not_offered' && grantor !== undefined;
     const words = plan ? 'not_included' : code;
     const provider = plan ? /^your provider \((.+)\)$/.exec(grantor ?? '') : null;
-    const who = provider ? t('runtime.who.provider', { name: provider[1] }) : t(('runtime.who.' + guide.who) as TranslationKey);
     const said = plan ? { ...vars, grantor: grantorWords(grantor, t) } : vars;
-    const next = t(('runtime.state.' + words + '.next') as TranslationKey, said);
     const step = plan ? ADMIN_PLAN : ADMIN_NEXT[code];
+    return {
+        reason: t(('runtime.state.' + words) as TranslationKey, vars) + (code === 'not_offered' && !startClosed ? ' ' + t('runtime.state.keeps') : ''),
+        gaps: code === 'sandbox_reduced' ? gaps : undefined,
+        who: provider ? t('runtime.who.provider', { name: provider[1] }) : t(('runtime.who.' + guide.who) as TranslationKey),
+        adminWho: ADMIN_WHO.has(guide.who),
+        next: t(('runtime.state.' + words + '.next') as TranslationKey, said),
+        resume: t(('runtime.state.' + words + '.resume') as TranslationKey, vars),
+        step, adminNext: step ? t(('adminNext.runtime.next.' + words) as TranslationKey, vars) : undefined,
+        install: code === 'runtime_missing',
+    };
+}
+
+/** The same words as lines of text, as the reader's role reads them in the box. */
+function guideLines(words: GuideWords, t: Translate, admin: boolean, visitors: string): string[] {
+    return [
+        [words.reason, words.gaps, visitors].filter(Boolean).join(' '),
+        `${t('runtime.label.who')} ${admin && words.adminWho ? t('adminNext.you') : words.who}`,
+        `${t('runtime.label.next')} ${admin && words.adminNext ? words.adminNext : words.next}`,
+        `${t('runtime.label.resume')} ${words.resume}`,
+    ];
+}
+
+function Guidance({ code, vars, grantor, startClosed = false, gaps, visitors }: { code: string; vars: Record<string, string | number>; grantor?: string; startClosed?: boolean; gaps?: string; visitors?: string }) {
+    const { t } = useI18n();
+    const words = guideWords(code, vars, t, { grantor, startClosed, gaps });
+    if (!words) return <p>{t('runtime.state.other', { code })}</p>;
     return (
         <div className="space-y-1">
-            <p>{t(('runtime.state.' + words) as TranslationKey, vars)}{code === 'not_offered' && ' ' + t('runtime.state.keeps')}</p>
-            <p><span className="font-medium">{t('runtime.label.who')}</span> {ADMIN_WHO.has(guide.who) ? <AdminInstallLink admin={t('adminNext.you')} fallback={who} /> : who}</p>
-            <p><span className="font-medium">{t('runtime.label.next')}</span> {step
-                ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + words) as TranslationKey, vars)} fallback={next} />
-                : code === 'runtime_missing' ? <>{next} <AdminInstallLink component="python" /></> : next}</p>
-            <p><span className="font-medium">{t('runtime.label.resume')}</span> {t(('runtime.state.' + words + '.resume') as TranslationKey, vars)}</p>
+            <p>{words.reason}{words.gaps && <span data-runtime-gaps="">{' ' + words.gaps}</span>}{visitors && <span data-runtime-visitors="">{' ' + visitors}</span>}</p>
+            <p><span className="font-medium">{t('runtime.label.who')}</span> {words.adminWho ? <AdminInstallLink admin={t('adminNext.you')} fallback={words.who} /> : words.who}</p>
+            <p><span className="font-medium">{t('runtime.label.next')}</span> {words.step
+                ? <AdminInstallLink to={words.step.to} label={t(words.step.label)} admin={words.adminNext} fallback={words.next} />
+                : words.install ? <>{words.next} <AdminInstallLink component="python" /></> : words.next}</p>
+            <p><span className="font-medium">{t('runtime.label.resume')}</span> {words.resume}</p>
         </div>
     );
+}
+
+// What the site's visitors get now, where this problem changes it (lib's
+// runtimeVisitors); '' where nothing true can be said.
+// Sitenin ziyaretçilerinin şu anda ne aldığı.
+function visitorsText(code: string, view: RuntimeAppsView, t: Translate): string {
+    const said = view.app ? runtimeVisitors(code, view.app, view.operation) : null;
+    return said ? t(('runtime.visitors.' + said.key) as TranslationKey, { domain: view.domain, status: said.status ?? '' }) : '';
 }
 
 // A start failure of an uploaded program also names the runtimes that compile
@@ -182,16 +231,28 @@ function JitNote({ code, program, jit }: { code: string; program: boolean; jit?:
     );
 }
 
-function StateNotice({ code, vars, program, jit, grantor }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string }) {
+// gaps (6 Dec 2026): the sandbox_reduced state names what is missing in plain
+// words (the gaps' own sentences), never as codes; the risk summary below is
+// folded while a program exists.
+function StateNotice({ code, vars, program, jit, grantor, startClosed, gaps, visitors }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string; startClosed?: boolean; gaps?: string; visitors?: string }) {
     const { t } = useI18n();
     const cls = RUNTIME_STATE_GUIDANCE[code]?.class ?? 'unknown';
     return (
         <Notice tone={toneOf(cls)}>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide">{t(('runtime.class.' + cls) as TranslationKey)}</p>
-            <Guidance code={code} vars={vars} grantor={grantor} />
+            <Guidance code={code} vars={vars} grantor={grantor} startClosed={startClosed} gaps={gaps} visitors={visitors} />
             <JitNote code={code} program={program} jit={jit} />
         </Notice>
     );
+}
+
+// The start-failure note as text, for the progress window's ending (the box
+// draws JitNote): the same sentences; the window's own button "Turn it on in
+// Settings" stands where the right is granted.
+function jitNoteText(code: string, program: boolean, jit: JitContext | undefined, t: Translate): string {
+    if (!program || !START_FAILURES.has(code)) return '';
+    if (jit?.on) return jit.applied === 'owner' ? t('runtime.jit.ownerCause') : '';
+    return t('runtime.jit.cause') + (jit?.granted && jit.turnOn ? '' : ' ' + t('runtime.jit.askGrantor', { grantor: grantorWords(jit?.grantor, t) }));
 }
 
 // A refused change: the screen's words, and the server's own sentence beside
@@ -267,9 +328,15 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
     // listens or its start wait has passed; the server then names what stands.
     const starting = shown?.app?.starting === true;
     // Polling only reads, never with the health check, and only while an
-    // operation runs on the server or the program is starting.
+    // operation runs on the server or the program is starting. While this
+    // person's own progress window follows the action (6 Dec 2026), its reads
+    // are the tab's reads, so the tab does not read a second time.
+    const [following, setFollowing] = useState(false);
     const poll: RemoteHandle<unknown> = { remote, reading, retry: () => load(false) };
-    useRefreshEvery(poll, 4000, running || starting);
+    useRefreshEvery(poll, 4000, (running || starting) && !following);
+    // The slow read while someone else clears a notice (see waitsOnOthers),
+    // and the progress window's reads.
+    const reread = useCallback(() => load(false), [load]);
 
     // An operation that finished changed the site's type: the domain list and
     // its tabs read again.
@@ -311,7 +378,8 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
             {lost && <Notice tone="info">{t('runtime.lost')}</Notice>}
             <Refusal error={failure} />
             <RemoteGate remote={remote} checking={t('runtime.checking')} failed={t('runtime.unknown')} onRetry={() => void load(true)} busy={reading}>
-                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} />}
+                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} reread={reread}
+                    following={following} setFollowing={setFollowing} />}
             </RemoteGate>
         </div>
     );
@@ -330,34 +398,41 @@ interface Blocker {
     install?: string;
     /** alpha.127: the administrator's own sentence and the page that holds the action. */
     admin?: { text: string; to: string; label: TranslationKey };
+    /** Someone else clears it (the administrator, a grantor, the server): the tab reads again by itself (6 Dec 2026). */
+    others?: boolean;
 }
 
 function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): Blocker | null {
+    // The kind's name (6 Dec 2026): the Python path no longer says "uploaded programs".
+    const name = { kind: t(kind.kind === 'python' ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program') };
     if (!view.has_site) return { tone: 'warning', text: t('runtime.block.noSite') };
-    if (view.suspended) return { tone: 'warning', text: t('runtime.block.suspended') };
+    if (view.suspended) return { tone: 'warning', text: t('runtime.block.suspended'), others: true };
     // Installed before offered: the server's own Python with its venv module.
+    // Why is said by the server's code, whole in the interface's language.
     if (kind.kind === 'python' && !kind.python?.ready) {
-        return { tone: 'warning', text: t('runtime.python.missing', { detail: kind.python?.detail || '—' }), install: 'python' };
+        // The install action only where installing is the cure.
+        return { tone: 'warning', text: t('runtime.python.missing', { why: pythonWhy(kind.python?.code, t) }), others: true, ...(pythonInstallCures(kind.python?.code) ? { install: 'python' } : {}) };
     }
-    if (kind.held) return { tone: 'warning', text: t('runtime.block.held'), admin: { text: t('adminNext.runtime.held'), to: CATALOG, label: 'adminNext.openCatalog' } };
+    if (kind.held) return { tone: 'warning', text: t('runtime.block.held', name), admin: { text: t('adminNext.runtime.held', name), to: CATALOG, label: 'adminNext.openCatalog' }, others: true };
     if (!kind.permission_granted) {
-        return { tone: 'warning', text: t('runtime.block.notGranted', { grantor: grantorWords(kind.grantor, t) }), admin: { text: t('adminNext.runtime.notGranted'), to: '/users', label: 'adminNext.openUsers' } };
+        return { tone: 'warning', text: t('runtime.block.notGranted', { ...name, grantor: grantorWords(kind.grantor, t) }), admin: { text: t('adminNext.runtime.notGranted', name), to: '/users', label: 'adminNext.openUsers' }, others: true };
     }
     if (!kind.offered) {
         const layer = kind.refused_by ?? 'administrator';
         const key = ('runtime.closed.' + layer) as TranslationKey;
-        const said = t(key, { grantor: grantorWords(kind.grantor, t) });
+        const said = t(key, { ...name, grantor: grantorWords(kind.grantor, t) });
         const administrator = layer === 'administrator' || said === key;
         return {
-            tone: 'warning', text: said === key ? t('runtime.closed.administrator') : said,
-            ...(administrator ? { admin: { text: t('adminNext.runtime.notOffered'), to: CATALOG, label: 'adminNext.openCatalog' as TranslationKey } } : {}),
+            tone: 'warning', text: said === key ? t('runtime.closed.administrator', name) : said, others: true,
+            ...(administrator ? { admin: { text: t('adminNext.runtime.notOffered', name), to: CATALOG, label: 'adminNext.openCatalog' as TranslationKey } } : {}),
         };
     }
-    if (!view.sandbox.known) return { tone: 'info', text: t('runtime.block.levelUnknown') };
+    if (!view.sandbox.known) return { tone: 'info', text: t('runtime.block.levelUnknown'), others: true };
+    // The gaps are named in the risk summary below in words; never as codes here.
     if (view.sandbox.level === 'reduced' && (kind.accepted_level !== 'reduced' || view.sandbox.gaps.some((gap) => !kind.accepted_gaps.includes(gap)))) {
         return {
-            tone: 'warning', text: t('runtime.block.sandboxReduced', { gaps: view.sandbox.gaps.join(', ') }),
-            admin: { text: t('adminNext.runtime.sandboxReduced', { gaps: view.sandbox.gaps.join(', ') }), to: CATALOG, label: 'adminNext.openCatalog' },
+            tone: 'warning', text: t('runtime.block.sandboxReduced', name), others: true,
+            admin: { text: t('adminNext.runtime.sandboxReduced', name), to: CATALOG, label: 'adminNext.openCatalog' },
         };
     }
     if (view.disk_full) return { tone: 'warning', text: t('runtime.block.diskFull') };
@@ -369,8 +444,97 @@ function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): 
 // the reader is the administrator (who alone reads paths on the server).
 interface UploadPlace { domainId: number; goTo?: (place: Place) => void; isAdmin?: boolean }
 
-function Body({ view, base, after, offerNew, deployRefused, notServing, upload }: {
+// While a notice someone else clears is shown (the administrator offers the
+// kind again, lifts a hold, installs Python; a grantor includes it), the tab
+// reads again by itself at a slow fixed pace (6 Dec 2026, the lab's D1): reads
+// only (never the health check), every 20 seconds, only while the tab is
+// visible, and not while the 4-second read of a running operation or a
+// starting program runs.
+// Başkasının kaldıracağı bir uyarı görünürken sekme 20 saniyede bir yalnız
+// okur; sekme gizliyken durur.
+const SLOW_REREAD_MS = 20000;
+const SLOW_REREAD_TIMERS = {
+    setInterval: (callback: () => void, ms: number) => setInterval(callback, ms) as unknown as number,
+    clearInterval: (id: number) => clearInterval(id),
+};
+
+function waitsOnOthers(view: RuntimeAppsView, kind: RuntimeKindView | undefined, offerNew: boolean, t: Translate): boolean {
+    if (!kind || view.operation?.state === 'running' || view.app?.starting) return false;
+    if (view.app) return view.app.states.some((code) => (RUNTIME_STATE_GUIDANCE[code]?.who ?? 'you') !== 'you');
+    return offerNew && !!blockerOf(view, kind, t)?.others;
+}
+
+// What the words of a card are said with, read from one view: the tab's
+// boxes from the view on screen, the progress window's ending from its last
+// read (the same function, so both say the same).
+// Bir kartın sözlerinin dayandığı bilgiler, tek görünümden.
+function cardFacts(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate) {
+    const app = view.app;
+    const python = kind.kind === 'python';
+    const vars = {
+        domain: view.domain, entry: app?.entry ?? '', port: app?.port ?? '', path: app?.health_path ?? '/', dir: python ? 'app/src' : 'app/bin',
+        detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
+        placeholder: '{port}', minor: kind.python?.minor ?? '',
+        // The kind's name, for the words of a kind that is not offered.
+        kind: t(python ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program'),
+    };
+    const states = app ? app.states : [];
+    return {
+        python, vars, states,
+        startClosed: states.some((other) => BLOCKS_START.includes(other)),
+        // not_offered: the server-wide offer (refused at the administrator's layer
+        // while the kind is not offered: stale or withdrawn) or the plan leaving
+        // the kind out, whose grantor is named (see Guidance).
+        grantor: !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '',
+        // What the reduced sandbox lacks, in words (the gaps' own sentences).
+        gaps: view.sandbox.gaps.map((gap) => sandboxGapText(gap, t, false)).join(' '),
+    };
+}
+
+// A failed operation's sentence that is not a state's: the reason's own words
+// (by its code), or "no further reason".
+function reasonSentence(reason: string, vars: Record<string, string | number>, jit: JitContext | undefined, t: Translate): string {
+    const key = ('runtime.reason.' + reason) as TranslationKey;
+    // D-049: the operation's own refusal names who opens the right.
+    const said = t(key, reason === 'jit_not_granted' ? { ...vars, grantor: grantorWords(jit?.grantor, t) } : vars);
+    return said !== key ? said : t('runtime.reason.other');
+}
+
+const opWords = (op: RuntimeOperation, t: Translate) => ({
+    kind: t(('runtime.op.kind.' + op.kind) as TranslationKey), step: t(('runtime.op.step.' + op.step) as TranslationKey),
+});
+
+const END_OF: Record<string, 'failed' | 'blocked' | 'unknown'> = { verified_failure: 'failed', prerequisite: 'blocked' };
+
+// How the progress window ends for a failed operation or for a problem the
+// program shows after a Start: the box's words as lines (one source), and the
+// window's "Turn it on in Settings" where the box offers it.
+// İlerleme penceresinin sonu: kutunun sözleri, satır satır.
+function windowEnd(code: string, head: string, cls: string | undefined, view: RuntimeAppsView, kind: RuntimeKindView, t: Translate, admin: boolean, jit: JitContext): OperationEnd {
+    const facts = cardFacts(view, kind, t);
+    const visitors = visitorsText(code, view, t);
+    const words = guideWords(code, facts.vars, t, { grantor: facts.grantor, startClosed: facts.startClosed, gaps: facts.gaps });
+    const lines = words ? guideLines(words, t, admin, visitors) : [[reasonSentence(code, facts.vars, jit, t), visitors].filter(Boolean).join(' ')];
+    const note = jitNoteText(code, !facts.python, jit, t);
+    const fix = note && !jit.on && jit.granted && jit.turnOn ? { label: t('runtime.jit.turnOn'), run: jit.turnOn } : undefined;
+    return { state: END_OF[cls ?? ''] ?? 'unknown', reason: [head, ...lines, note].filter(Boolean).join('\n'), fix };
+}
+
+/** What the program card asks of the tab while the progress window follows an action. */
+interface CardOps {
+    /** One read of the tab (no health check): the tab and its lists show it too. */
+    read: () => Promise<Remote<RuntimeAppsView>>;
+    /** The window follows: the tab's own polling pauses (one reader). */
+    following: (on: boolean) => void;
+    /** The ending of a failed operation, as the tab's box says it. */
+    end: (op: RuntimeOperation, view: RuntimeAppsView) => OperationEnd;
+    /** The ending of a problem the program shows after a Start or Restart. */
+    stateEnd: (code: string, view: RuntimeAppsView) => OperationEnd;
+}
+
+function Body({ view, base, after, offerNew, deployRefused, notServing, upload, reread, following = false, setFollowing }: {
     view: RuntimeAppsView; base: string; after: After; offerNew: boolean; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
+    reread?: () => Promise<Remote<RuntimeAppsView>>; following?: boolean; setFollowing?: (on: boolean) => void;
 }) {
     const { t } = useI18n();
     const kinds = view.kinds.filter((k) => k.implemented);
@@ -382,25 +546,30 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     // program's Settings with the "compiles code while it runs" box ticked as
     // an unsaved change; nothing is saved or deployed by the press.
     const [jitAsk, setJitAsk] = useState(0);
+    const waits = !!reread && !following && waitsOnOthers(view, kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0], offerNew, t);
+    useEffect(() => {
+        if (!waits || !reread) return;
+        return startVisibleReads(reread, SLOW_REREAD_MS, SLOW_REREAD_TIMERS);
+    }, [waits, reread]);
     // Nothing to manage here and nothing may be created: no form whose press would fail.
     if (!app && !offerNew) return null;
     const kind = kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0];
     if (!kind) return <Notice tone="info">{t('runtime.kindUnavailable')}</Notice>;
     const blocker = app ? null : blockerOf(view, kind, t);
-    const python = kind.kind === 'python';
-    const vars = {
-        domain: view.domain, entry: app?.entry ?? '', port: app?.port ?? '', path: app?.health_path ?? '/', dir: python ? 'app/src' : 'app/bin',
-        gaps: view.sandbox.gaps.join(', '), detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
-        placeholder: '{port}', minor: kind.python?.minor ?? '',
-        // The kind's name, for the words of a kind that is not offered.
-        kind: t(python ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program'),
-    };
-    const states = app ? app.states : [];
+    const { python, vars, states, startClosed, grantor: planGrantor, gaps: gapWords } = cardFacts(view, kind, t);
     const jit: JitContext = { on: !!app?.jit, applied: app?.jit_applied, granted: !!kind.jit_granted, grantor: kind.jit_grantor, turnOn: () => setJitAsk((n) => n + 1) };
-    // not_offered: the server-wide offer (refused at the administrator's layer
-    // while the kind is not offered: stale or withdrawn) or the plan leaving
-    // the kind out, whose grantor is named (see Guidance).
-    const planGrantor = !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '';
+    // B (6 Dec 2026): when the last operation failed for a reason the program's
+    // state also names, ONE box says it: the operation's (what stopped, at
+    // which step) with the state's words; the state's own box is not repeated.
+    const op = view.operation;
+    const merged = op?.state === 'failed' && op.reason && states.includes(op.reason) ? op.reason : '';
+    const ops: CardOps | undefined = reread && setFollowing ? {
+        read: reread,
+        following: setFollowing,
+        end: (failed, read) => windowEnd(failed.reason ?? '', t(('runtime.op.failed.' + (failed.class || 'unknown')) as TranslationKey, opWords(failed, t)),
+            failed.class, read, kind, t, !!upload.isAdmin, jit),
+        stateEnd: (code, read) => windowEnd(code, '', RUNTIME_STATE_GUIDANCE[code]?.class ?? 'verified_failure', read, kind, t, !!upload.isAdmin, jit),
+    } : undefined;
     return (
         <div className="space-y-4">
             {/* 5 Dec 2026: just started and not listening yet is not a problem:
@@ -413,17 +582,20 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
                     </span>
                 </Notice>
             )}
-            {states.length > 0 && (
+            {states.some((code) => code !== merged) && (
                 <div className="space-y-2" data-runtime-states="">
-                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} />)}
+                    {states.filter((code) => code !== merged).map((code) => (
+                        <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} startClosed={startClosed} gaps={gapWords} visitors={visitorsText(code, view, t)} />
+                    ))}
                 </div>
             )}
             {blocker && <Notice tone={blocker.tone}>{blocker.admin
                 ? <AdminInstallLink to={blocker.admin.to} label={t(blocker.admin.label)} admin={blocker.admin.text} fallback={blocker.text} />
                 : <>{blocker.text}{blocker.install && <>{' '}<AdminInstallLink component={blocker.install} /></>}</>}</Notice>}
             {!app && !blocker && !view.certificate && <Notice tone="info">{t('runtime.block.noCertificate', { domain: view.domain })}</Notice>}
-            {/* The JIT sentence once: beside the state when the failure is also one. */}
-            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python && !states.includes(view.operation.reason ?? '')} jit={jit} />}
+            {/* The JIT sentence once: in the one box of the failure (the state's own box is not drawn for it). */}
+            {op && <OperationLine op={op} vars={vars} program={!python} jit={jit} facts={{ grantor: planGrantor, startClosed, gaps: gapWords }}
+                visitors={visitorsText(op.reason ?? '', view, t)} admin={!!upload.isAdmin} />}
             {!app && kinds.length > 1 && (
                 <fieldset className="space-y-1 text-sm" data-runtime-kind-choice="">
                     <legend className="mb-1 font-medium text-fg">{t('runtime.kind.choose')}</legend>
@@ -442,7 +614,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
                 </p>
             )}
             {app ? (
-                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} jitAsk={jitAsk} jit={jit} />
+                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} jitAsk={jitAsk} jit={jit} ops={ops} />
             ) : !blocker ? (
                 <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
                     <div className="font-semibold text-fg">{t(python ? 'runtime.python.create' : 'runtime.create.title')}</div>
@@ -506,42 +678,54 @@ function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars
     );
 }
 
-function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars: Record<string, string | number>; program: boolean; jit?: JitContext }) {
+// The labels of what is not our sentence (C, 6 Dec 2026): the system's own
+// message (the administrator's only: it names paths and units), pip's own
+// lines, or a reason this screen does not know, said as the server's.
+const OUTPUT_LABEL: Record<string, TranslationKey> = { system: 'runtime.out.system', tool: 'runtime.out.tool', server: 'runtime.serverSaid' };
+
+// The running operation (one line that moves), or the failed one: ONE box
+// with what stopped and at which step, the reason, who acts, the next step,
+// how work resumes and what the site's visitors get now; our sentence is
+// worded by its code, never shown in English (the server's message is not
+// drawn), and what is not ours is labelled as what it is.
+function OperationLine({ op, vars, program, jit, facts = {}, visitors = '', admin = false }: {
+    op: RuntimeOperation; vars: Record<string, string | number>; program: boolean; jit?: JitContext; facts?: GuideFacts; visitors?: string; admin?: boolean;
+}) {
     const { t } = useI18n();
-    const kind = t(('runtime.op.kind.' + op.kind) as TranslationKey);
+    const said = opWords(op, t);
     if (op.state === 'running') {
         return (
             <Notice tone="info">
                 <span className="flex items-start gap-2">
                     <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
-                    {t('runtime.op.running', { kind, step: t(('runtime.op.step.' + op.step) as TranslationKey) })}
+                    {t('runtime.op.running', said)}
                 </span>
             </Notice>
         );
     }
     if (op.state !== 'failed') return null;
     const reason = op.reason ?? '';
-    const reasonKey = ('runtime.reason.' + reason) as TranslationKey;
-    // D-049: the operation's own refusal names who opens the right.
-    const reasonText = t(reasonKey, reason === 'jit_not_granted' ? { ...vars, grantor: grantorWords(jit?.grantor, t) } : vars);
     // A refused requirements line: the file, the line and why, in the
     // person's language; the line itself as the server read it.
     const refused = reason === 'requirements_refused' ? parseRequirementsRefusal(op.message) : null;
+    const output = !refused && op.output && op.output_from && (op.output_from !== 'system' || admin) ? op.output : '';
     return (
         <Notice tone={toneOf(op.class)}>
-            <p className="font-medium">{t(('runtime.op.failed.' + (op.class || 'unknown')) as TranslationKey, { kind, step: t(('runtime.op.step.' + op.step) as TranslationKey) })}</p>
+            <p className="font-medium" data-runtime-op-failed="">{t(('runtime.op.failed.' + (op.class || 'unknown')) as TranslationKey, said)}</p>
             <div className="mt-1">
-                {RUNTIME_STATE_GUIDANCE[reason] ? <Guidance code={reason} vars={vars} />
-                    : reasonText !== reasonKey ? <p>{reasonText}</p>
-                    : <p>{t('runtime.reason.other')}</p>}
+                {RUNTIME_STATE_GUIDANCE[reason] ? <Guidance code={reason} vars={vars} {...facts} visitors={visitors} />
+                    : <p>{reasonSentence(reason, vars, jit, t)}{visitors && <span data-runtime-visitors="">{' ' + visitors}</span>}</p>}
                 <JitNote code={reason} program={program} jit={jit} />
             </div>
             {refused && (
-                <p className="mt-1 font-medium" data-runtime-req-line="">
-                    {t('runtime.req.line', { file: refused.file, line: refused.line, why: t(('runtime.req.' + refused.code) as TranslationKey) })}
-                </p>
+                <>
+                    <p className="mt-1 font-medium" data-runtime-req-line="">
+                        {t('runtime.req.line', { file: refused.file, line: refused.line, why: t(('runtime.req.' + refused.code) as TranslationKey) })}
+                    </p>
+                    <p className="mt-1 text-xs opacity-80">{t('runtime.req.text', { message: refused.text })}</p>
+                </>
             )}
-            {op.message && <p className="mt-1 text-xs opacity-80">{t(refused ? 'runtime.req.text' : 'runtime.serverSaid', { message: refused ? refused.text : op.message })}</p>}
+            {output && <p className="mt-1 text-xs opacity-80" data-runtime-output={op.output_from}>{t(OUTPUT_LABEL[op.output_from ?? ''] ?? 'runtime.serverSaid', { message: output })}</p>}
         </Notice>
     );
 }
@@ -561,11 +745,24 @@ function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars:
 const BLOCKS_NEW_USE = ['suspended', 'held', 'not_offered', 'sandbox_reduced', 'disk_full'];
 const BLOCKS_START = ['suspended', 'held', 'sandbox_reduced'];
 
-function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload, jitAsk = 0, jit }: {
+// The steps of each action, as the server names them (runtime_apps_run.go;
+// runtime.op.step.<id>). A Start or Restart is one request, then the wait
+// until the program answers on its port.
+const DEPLOY_STEPS = ['validate', 'render', 'restart', 'proof', 'health', 'publish'] as const;
+const PYTHON_DEPLOY_STEPS = ['validate', 'build', 'render', 'restart', 'proof', 'health', 'publish'] as const;
+const REMOVE_STEPS = ['unpublish', 'remove'] as const;
+const START_STEPS = ['restart', 'listen'] as const;
+const STOP_STEPS = ['stop'] as const;
+// What a program shows after a Start when it did not come up.
+const STARTED_PROBLEMS = ['restart_loop', 'oom', 'listens_elsewhere', 'port_taken', 'not_listening'];
+/** The window's pace of reads, its patience with a server that does not answer, and the longest wait for a start (the server's own is 2 minutes). Exported for the mounted tests. */
+export const RUNTIME_FOLLOW = { everyMs: 2500, unreadMs: 60000, startMs: 150000 };
+
+function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload, jitAsk = 0, jit, ops }: {
     view: RuntimeAppsView; app: RuntimeApp; kind: RuntimeKindView; base: string; after: After; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
-    jitAsk?: number; jit?: JitContext;
+    jitAsk?: number; jit?: JitContext; ops?: CardOps;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const busy = view.operation?.state === 'running';
     const [acting, setActing] = useState('');
     const [deployID, setDeployID] = useState(newOperationID);
@@ -598,25 +795,143 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
     const status = app.status;
     const active = status?.unit.active;
 
-    const control = async (action: 'start' | 'stop' | 'restart') => {
-        setActing(action);
-        const res = await sendJSON(base + '/control', 'POST', { action });
-        setActing('');
-        if (!(await after(res))) return;
-        // Stopping an app that was never deployed changes nothing: say why
-        // and what starts it, instead of a bare "Done".
-        if (action === 'stop' && !app.deployed) showToast('info', t('runtime.stopNotDeployed'));
-        else showToast('success', t('runtime.actionDone'));
+    // A (6 Dec 2026, the owner's firm order of 6 Nov): Deploy, Deploy again,
+    // Start, Stop, Restart and Remove run inside the product's own locked
+    // progress window with the operation's real steps as the server reports
+    // them, and end with "Completed" or the failure's words (the tab's box,
+    // one source). Nothing is asked first where nothing needs asking
+    // (followOperation). The window only reads; the action is sent once: a
+    // press while one runs does nothing (`pressed`, the disabled buttons, and
+    // the host, which refuses a second window). An operation someone else
+    // started, or one found after a reload, is the tab's moving line as
+    // before, never a window on this screen.
+    // Eylemler ürünün kilitli ilerleme penceresinde çalışır; pencere yalnız
+    // okur, eylem bir kez gönderilir.
+    const pressed = useRef(false);
+    const stepLabel = (id: string) => {
+        const said = t(('runtime.op.step.' + id) as TranslationKey);
+        return said.charAt(0).toLocaleUpperCase(locale) + said.slice(1);
     };
-    const deploy = async () => {
-        setActing('deploy');
+    const stepsOf = (ids: readonly string[], at: string, ended: 'done' | 'failed' | null, since: number): OperationStep[] => {
+        const index = ids.indexOf(at);
+        return ids.map((id, n) => ({
+            id, label: stepLabel(id),
+            state: ended === 'done' || n < index ? 'done' : n === index ? (ended ?? 'running') : 'pending',
+            since: n === index ? since : undefined,
+        }));
+    };
+    // The answer of a press that was refused, or lost: the tab says it (its
+    // refusal banner, or "the answer was lost"), and so does the window.
+    const unanswered = async (res: Response | null): Promise<OperationEnd> => {
+        const copy = res?.clone();
+        await after(res);
+        if (!res || !copy) return { state: 'unknown', reason: t('common.resultUnknown') };
+        return { state: res.status >= 500 ? 'failed' : 'blocked', reason: apiErrorText(await readApiError(copy), t) };
+    };
+    // Follows a deploy or a removal on the server by reading the tab (every
+    // few seconds) until it ends.
+    const follow = async (reader: CardOps, opID: string, ids: readonly string[], report: OperationReport): Promise<OperationEnd> => {
+        let at = ids[0];
+        let since = Date.now();
+        let unread: number | null = null;
+        report.steps(stepsOf(ids, at, null, since));
+        for (;;) {
+            await new Promise((resolve) => setTimeout(resolve, RUNTIME_FOLLOW.everyMs));
+            const read = await reader.read();
+            if (read.state !== 'known') {
+                unread ??= Date.now();
+                if (Date.now() - unread > RUNTIME_FOLLOW.unreadMs) return { state: 'unknown', reason: t('common.resultUnknown') };
+                continue;
+            }
+            unread = null;
+            const now = read.value.operation;
+            // A removal that finished took the program and its record away.
+            if (!read.value.app && ids === REMOVE_STEPS) {
+                report.steps(stepsOf(ids, at, 'done', since));
+                return { state: 'done' };
+            }
+            if (!now || now.id !== opID) return { state: 'unknown', reason: t('common.resultUnknown') };
+            if (now.step !== at && ids.includes(now.step)) {
+                at = now.step;
+                since = Date.now();
+            }
+            if (now.state === 'running') {
+                report.steps(stepsOf(ids, at, null, since));
+                continue;
+            }
+            report.steps(stepsOf(ids, at, now.state === 'succeeded' ? 'done' : 'failed', since));
+            return now.state === 'succeeded' ? { state: 'done' } : reader.end(now, read.value);
+        }
+    };
+    // After a Start or Restart: the program is read until it is no longer
+    // starting; then a problem it shows ends the window with its words.
+    const settle = async (reader: CardOps, report: OperationReport): Promise<OperationEnd> => {
+        const since = Date.now();
+        report.steps(stepsOf(START_STEPS, 'listen', null, since));
+        for (;;) {
+            const read = await reader.read();
+            const shownApp = read.state === 'known' ? read.value.app : null;
+            if (read.state === 'known' && shownApp && !shownApp.starting) {
+                const problem = shownApp.states.find((code) => STARTED_PROBLEMS.includes(code))
+                    ?? (shownApp.status && !shownApp.status.unit.active ? 'start_failed' : '');
+                report.steps(stepsOf(START_STEPS, 'listen', problem ? 'failed' : shownApp.status_unknown ? null : 'done', since));
+                if (problem) return reader.stateEnd(problem, read.value);
+                return shownApp.status_unknown ? { state: 'unknown', reason: t('runtime.state.agent_unreachable') } : { state: 'done' };
+            }
+            if (Date.now() - since > RUNTIME_FOLLOW.startMs) return { state: 'unknown', reason: t('common.resultUnknown') };
+            await new Promise((resolve) => setTimeout(resolve, RUNTIME_FOLLOW.everyMs));
+        }
+    };
+    // One press, one window: the action runs inside it.
+    const inWindow = (name: string, title: string, run: (report: OperationReport, reader: CardOps) => Promise<OperationEnd>) => {
+        if (pressed.current || !ops) return;
+        pressed.current = true;
+        const reader = ops;
+        void followOperation({
+            progressTitle: `${title} · ${view.domain}`,
+            action: async (report) => {
+                setActing(name);
+                reader.following(true);
+                try {
+                    return await run(report, reader);
+                } finally {
+                    reader.following(false);
+                    setActing('');
+                    pressed.current = false;
+                }
+            },
+        }).then((shown) => { if (!shown) pressed.current = false; });
+    };
+    const control = (action: 'start' | 'stop' | 'restart') => inWindow(action, t(('runtime.' + action) as TranslationKey), async (report, reader) => {
+        const ids = action === 'stop' ? STOP_STEPS : START_STEPS;
+        report.steps(stepsOf(ids, ids[0], null, Date.now()));
+        const res = await sendJSON(base + '/control', 'POST', { action });
+        if (!res || !res.ok) {
+            report.steps(stepsOf(ids, ids[0], 'failed', Date.now()));
+            return unanswered(res);
+        }
+        await after(res);
+        if (action !== 'stop') return settle(reader, report);
+        report.steps(stepsOf(ids, ids[0], 'done', Date.now()));
+        // Stopping an app that was never deployed changes nothing: say why
+        // and what starts it, instead of a bare "Completed".
+        return { state: 'done', message: app.deployed ? undefined : t('runtime.stopNotDeployed') };
+    });
+    const deploy = () => inWindow('deploy', t(app.deployed ? 'runtime.redeploy' : 'runtime.deploy'), async (report, reader) => {
+        const ids = app.python ? PYTHON_DEPLOY_STEPS : DEPLOY_STEPS;
+        const id = deployID;
+        report.steps(stepsOf(ids, ids[0], null, Date.now()));
         const res = await sendJSON(base + '/deploy', 'POST', { operation_id: deployID });
-        setActing('');
         // A lost answer keeps the identity: pressing again is answered with
         // the same operation. Any answer that arrived ends this identity.
         if (res) setDeployID(newOperationID());
-        await after(res);
-    };
+        if (res?.ok) return follow(reader, id, ids, report);
+        const end = await unanswered(res);
+        // The answer was lost, but the server may have started it: the
+        // window follows that same operation (read, never sent again).
+        const read = res ? null : await reader.read();
+        return read?.state === 'known' && read.value.operation?.id === id ? follow(reader, id, ids, report) : end;
+    });
     // Removing the program asks in the product's own confirmation (alpha.132;
     // it was a dialogue of its own): what stays, the heavier choice of
     // deleting the app folder too, and for that choice the domain typed out.
@@ -633,10 +948,29 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
             label: t('runtime.remove.files'),
             typedName: { value: view.domain, label: t('runtime.remove.confirm', { domain: view.domain }), ignoreCase: true },
         },
-        action: async (_report, answer) => {
-            const res = await sendJSON(base + '/remove', 'POST', { operation_id: removeID, remove_files: answer.option, confirm_domain: answer.option ? answer.typed.trim() : '' });
-            if (res) setRemoveID(newOperationID());
-            await after(res);
+        // Since 6 Dec 2026 the window follows the removal's steps on the server
+        // until it ends, as for a deploy.
+        action: async (report, answer): Promise<OperationEnd | void> => {
+            const id = removeID;
+            const reader = ops;
+            if (reader) {
+                reader.following(true);
+                report.steps(stepsOf(REMOVE_STEPS, REMOVE_STEPS[0], null, Date.now()));
+            }
+            try {
+                const res = await sendJSON(base + '/remove', 'POST', { operation_id: removeID, remove_files: answer.option, confirm_domain: answer.option ? answer.typed.trim() : '' });
+                if (res) setRemoveID(newOperationID());
+                if (!reader) {
+                    await after(res);
+                    return;
+                }
+                if (res?.ok) return await follow(reader, id, REMOVE_STEPS, report);
+                const end = await unanswered(res);
+                const read = res ? null : await reader.read();
+                return read?.state === 'known' && read.value.operation?.id === id ? await follow(reader, id, REMOVE_STEPS, report) : end;
+            } finally {
+                reader?.following(false);
+            }
         },
     });
     const readLogs = async () => {

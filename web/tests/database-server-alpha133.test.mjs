@@ -313,6 +313,28 @@ test('the three actions keep today’s requests; the password is shown once and 
   }
 });
 
+// Fifth review (L2): "New password…" on a row whose account is not
+// CelikPanel's (such as postgres) moves the record to CelikPanel's own
+// account; the confirmation says that the row's account keeps its password.
+test('the new password confirmation says what happens to a row whose account is not CelikPanel’s', async () => {
+  globalThis.currentRole = 'admin';
+  for (const [account, message] of [['celikpanel_admin', 'dbacc.rotateMessage'], ['postgres', 'dbacc.rotateMessageOther']]) {
+    serve({ 'GET /api/v1/database-servers': json(servers(account)) });
+    try {
+      await mount(React.createElement(EngineAccountBlock, { engine: 'mariadb' }));
+      answering(false);
+      await openMenu(account);
+      await press(menuItem('rotate'));
+      assert.equal(asked[0].message, message, account);
+      assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
+    } finally {
+      await unmount();
+    }
+  }
+  assert.match(enDbServer['dbacc.rotateMessageOther'], /^This record then uses CelikPanel’s own account, .*the password of \{account\} on the database server is not changed\.$/);
+  assert.match(trDbServer['dbacc.rotateMessageOther'], /^Bu kayıt bundan sonra CelikPanel’in kendi hesabını kullanır, .*\{account\} hesabının veritabanı sunucusundaki parolası değişmez\.$/);
+});
+
 test('while the server list is being read again the account actions are off', async () => {
   globalThis.currentRole = 'admin';
   let release = null;

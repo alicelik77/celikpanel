@@ -66,6 +66,21 @@ export function riskCodes(field: string, codes: string[], mail: RiskMailState): 
     return field === 'blocked' && mail !== 'ours' ? codes.filter((code) => code !== 'mail_ports') : codes;
 }
 
+/**
+ * The words of one sandbox gap (6 Dec 2026). The gap's own sentence names what is missing in
+ * plain words, and is what an acceptance box says; a long gap (bpf_missing) keeps the rest of its
+ * text, what still holds and who acts, under svcapps.sandbox.gapMore.<gap>, shown where the whole
+ * warning stands once.
+ */
+export function sandboxGapText(gap: string, t: (key: never) => string, whole: boolean): string {
+    const say = t as unknown as (key: string) => string;
+    const first = say('svcapps.sandbox.gap.' + gap);
+    if (!whole) return first;
+    const moreKey = 'svcapps.sandbox.gapMore.' + gap;
+    const more = say(moreKey);
+    return more === moreKey ? first : first + ' ' + more;
+}
+
 /** The words of one code: the outgoing connections' sentence by the server's state. */
 export function riskKey(code: string, mail: RiskMailState): string {
     if (code !== 'outbound_open' || mail === 'ours') return 'runtime.risk.' + code;

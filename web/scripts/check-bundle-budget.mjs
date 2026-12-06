@@ -255,7 +255,16 @@ const screenPartBudgets = {
   // headroom from its Turkish file: 33.06 / 8.70 KiB. alpha.119 W5 adds the
   // Python apps (their states, the requirements refusals, the build step and
   // the source-build offer): 43.57 / 11.31 KiB, again with 25% headroom.
-  runtimeApps: kib(55, 14.25),
+  // 6 Dec 2026 (the Store and Catalog clarity round): the not-offered notice
+  // names its place and button, and the Python line its reason, in Turkish;
+  // after shortening, the Turkish file was 55.12 KiB raw: raw raised by the
+  // smallest step (55 -> 55.25 KiB); gzip unchanged.
+  // 6 Dec 2026 (the Programs progress round): every action ends in the
+  // progress window with its steps, and a failure says once what visitors
+  // get now, in Turkish too; after shortening, the Turkish file went from
+  // 55.12 / 14.15 to 55.75 / 14.32 KiB: raw raised by +0.5 KiB
+  // (55.25 -> 55.75) and gzip by the smallest step (14.25 -> 14.375).
+  runtimeApps: kib(55.75, 14.375),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
   // 25% headroom from its Turkish file: 2.24 / 0.90 KiB.
@@ -319,8 +328,12 @@ const screenPartBudgets = {
   // part, set with at least 25% headroom from its Turkish file: 11.81 / 3.70
   // KiB. Raised with alpha.150 (who acts when a database deletion's users
   // were refused, err.DATABASE_DELETE_USERS_LEFT.refused*) to keep 25%
-  // headroom over 19.79 / 5.27 KiB.
-  dbConfig: kib(25, 6.75),
+  // headroom over 19.79 / 5.27 KiB. Raised by the smallest step that holds
+  // them for the words of the Arch PostgreSQL local sign-ins (Turkish 27.35 /
+  // 7.05 KiB; it was 25 / 6.75), and again for their fifth review's words (a
+  // cluster whose administrator role is not postgres; Turkish 27.72 / 7.14
+  // KiB; it was 27.5 / 7.25).
+  dbConfig: kib(27.75, 7.25),
   // v0.1.0-alpha.130: a removed PostgreSQL version's leftover cluster and its
   // "Archive and remove", and the PostgreSQL page's cluster choice
   // (pgc.leftover., pgc.pick., opstep.pgLeftover.), split out of

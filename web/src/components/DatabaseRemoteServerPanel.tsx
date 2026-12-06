@@ -483,9 +483,12 @@ export interface DatabaseAccountServer {
     admin_account_name_site?: string;
 }
 
+/** CelikPanel's own account on an engine (transport.DatabaseAdminAccountName). */
+const PANEL_ACCOUNT = 'celikpanel_admin';
+
 /** The reason and the action while a system account holds the name of CelikPanel's PostgreSQL account (pgPeerNames). */
 function nameTakenWords(t: ReturnType<typeof useDbServerWords>, site: string | undefined): { why: string; next: string; then: string } {
-    const vars = { account: 'celikpanel_admin', domain: site ?? '' };
+    const vars = { account: PANEL_ACCOUNT, domain: site ?? '' };
     const then = t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.then');
     return site
         ? { why: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.site', vars), next: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.next_site', vars), then }
@@ -633,7 +636,10 @@ export function DatabaseAccountStrip({
     const rotate = async () => {
         await confirmAction({
             title: t('dbacc.rotateTitle'),
-            message: t('dbacc.rotateMessage'),
+            // Fifth review, L2: a row whose account is not CelikPanel's (such
+            // as postgres) moves to CelikPanel's own account; that account's
+            // own password is not changed.
+            message: account === PANEL_ACCOUNT ? t('dbacc.rotateMessage') : t('dbacc.rotateMessageOther', { account }),
             confirmLabel: t('dbacc.rotateConfirm'),
             progressTitle: t('dbacc.rotateProgress'),
             // The page says the result (a notice, or the lost-answer note).

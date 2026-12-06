@@ -123,8 +123,9 @@ test('the tab, the screen part and its budget are wired', () => {
 test('polling only reads, without the health check, and only while an operation runs or the program is starting', () => {
   const source = read('../src/components/DomainRuntimeApps.tsx');
   assert.match(source, /const poll: RemoteHandle<unknown> = \{ remote, reading, retry: \(\) => load\(false\) \};/);
-  // 5 Dec 2026: also while a just-started program does not listen yet.
-  assert.match(source, /useRefreshEvery\(poll, 4000, running \|\| starting\);/);
+  // 5 Dec 2026: also while a just-started program does not listen yet; 6 Dec
+  // 2026: not while this person's progress window reads (one reader).
+  assert.match(source, /useRefreshEvery\(poll, 4000, \(running \|\| starting\) && !following\);/);
   assert.equal((source.match(/load\(true\)/g) ?? []).length, 3, 'first read, Refresh and the retry of a failed read');
   assert.match(source, /operation_id: deployID/);
   assert.match(source, /if \(res\) setDeployID\(newOperationID\(\)\);/);

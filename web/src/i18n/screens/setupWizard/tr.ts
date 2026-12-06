@@ -115,7 +115,7 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.v2.dns.detected": "Bu sunucuda algılandı.",
     "setup.v2.dns.software": "DNS yazılımı",
     "setup.v2.dns.bind.help": "Yaygın, uzun süredir kullanılan DNS yazılımı; ana ya da yedek sunucuda çalışır.",
-    "setup.v2.dns.pdns.helpMain": "Ana DNS sunucusu olarak yalnız ilk kurulumda, Debian 13 ya da Arch Linux üzerinde sunulur (orada denendi).",
+    "setup.v2.dns.pdns.helpMain": "Ana DNS sunucusu olarak yalnız ilk kurulumda, Debian 13 ya da Arch Linux üzerinde sunulur.",
     "setup.v2.dns.pdns.helpBackup": "Yedek DNS sunucusunda kullanılabilir; ana sunucu BIND ya da PowerDNS olabilir.",
     "setup.v2.dns.oneSoftware": "Bir sunucuda aynı anda tek DNS yazılımı çalışır (ikisi de 53 numaralı portu kullanır).",
     "setup.v2.engine.untested": "Bu sistemde ana DNS sunucusu olarak henüz denenmedi; BIND kullanın ya da PowerDNS’i yedek sunucuda seçin.",

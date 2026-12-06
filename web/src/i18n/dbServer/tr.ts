@@ -147,6 +147,7 @@ export const trDbServer: Record<DbServerKey, string> = {
     'dbacc.busy': 'Hesap yeniden okunana dek bekleyin.',
     'dbacc.rotateTitle': 'CelikPanel’in hesabına yeni parola verilsin mi?',
     'dbacc.rotateMessage': 'CelikPanel yeni parolayı kendisi saklar ve kullanır; eski parola hemen çalışmaz olur. Bu parolayı başka bir programda kullandıysanız orada da değiştirin.',
+    'dbacc.rotateMessageOther': 'Bu kayıt bundan sonra CelikPanel’in kendi hesabını kullanır, yeni parolasını CelikPanel saklar; {account} hesabının veritabanı sunucusundaki parolası değişmez.',
     'dbacc.rotateConfirm': 'Yeni parola ver',
     'dbacc.rotateProgress': 'CelikPanel’in hesabına yeni parola veriliyor',
     'dbacc.rotated': 'Hesabın parolası değişti.',

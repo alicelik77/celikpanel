@@ -134,6 +134,10 @@ function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
         return text === key ? null : text;
     };
     if (vars.right) vars.name = say('rights.perm.' + vars.right) ?? vars.name ?? vars.right;
+    // 6 Dec 2026 (the lab's D2): a kind of program is named by the screen's
+    // words for it, never by the server's English name.
+    const kind = vars.item === 'runtime:program' ? 'program' : vars.item?.startsWith('component:python:') ? 'python' : '';
+    if (kind) vars.name = say('runtime.admin.kind.' + kind) ?? vars.name;
     const provider = /^your provider \((.+)\)$/.exec(vars.grantor ?? '');
     const grantor = provider ? say('rights.grantor.provider', { name: provider[1] }) : say('rights.grantor.administrator');
     if (grantor) vars.grantor = grantor;

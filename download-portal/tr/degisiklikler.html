@@ -48,6 +48,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.161</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Arch Linux’ta CelikPanel’in kurduğu PostgreSQL yerel girişleri denetler: yerel soketten yöneticisi yalnız kendi sistem hesabıyla, diğer her veritabanı kullanıcısı parolasıyla girer. CelikPanel değişikliği bir kez, kendiliğinden yapar, önceki dosyayı yanında saklar ve PostgreSQL’i yeniden başlatmadan yeniden yükler; programların yerel soketten parolasız girdiği görüldüyse PostgreSQL sayfası onları adlandırır ve yöneticinin “Değişikliği şimdi yap” düğmesini bekler. Debian ve Ubuntu sunucuları hiçbir zaman bu durumda olmadı.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-61">CP-2026-61</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Arch Linux’ta MariaDB adı olmayan ilk kurulum örnek hesaplarını ve test veritabanları üzerindeki açık yetkileri tutmaz. Hiçbir veritabanı silinmez.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-62">CP-2026-62</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir güncellemeden hemen sonra yöneticinin Mağazası bu sunucunun bileşenlerini kendisi denetler; kartların üstünde tek bir satır durur, kartlar kendiliğinden dolar; durumu bilinmeyen bir kart artık “Bu sunucuda desteklenmiyor” demez. Katalog yönetimi eksik koruma uyarısını bir kez, kod yerine düz sözlerle, Python satırını da bütünüyle arayüzün dilinde gösterir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-63">CP-2026-63</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Programlar sekmesinde Dağıt, Yeniden dağıt, Başlat, Durdur, Yeniden başlat ve Kaldır panelin ilerleme penceresinde çalışır ve “Tamamlandı” ya da nedenle biter; bir hata bir kez, arayüzün dilinde, sitenin ziyaretçilerinin şimdi ne aldığıyla söylenir. Yöneticinin yeniden izin vermesi gereken bir türün uyarısı nedenini, yerini ve düğmeyi söyler ve kendiliğinden kalkar.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-65">CP-2026-65</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Arch Linux deneyseldir: CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürüm adayları Debian ve Ubuntu’da denenir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Arch Linux’ta PostgreSQL’e parolasız giren yerel işler ve programlar değişiklikten sonra kendi kullanıcılarının parolasını ister; postgres olarak giren bir iş postgres sistem hesabıyla çalışır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Şu anki sorunlar PostgreSQL giriş durumlarını listelemez; bunlar PostgreSQL sayfasında ve etkinlik kaydında durur.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Başarısız olan bir yeniden dağıtımdan sonra yeni program, çalışan bir sürüm dağıtılana kadar sitenin ziyaretçilerine kendi yanıtını vermeyi sürdürür; hata bunu söyler.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.161.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.161</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.160" aria-labelledby="h-v0.1.0-alpha.160">
 <header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.160">v0.1.0-alpha.160</h2></header>
 <div>
