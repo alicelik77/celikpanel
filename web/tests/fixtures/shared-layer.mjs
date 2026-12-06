@@ -222,7 +222,10 @@ confirmActionModule.registerConfirmHost(async (request) => {
     if (!answer(request.message ?? request.title ?? '', request)) return false;
   }
   if (request.action) {
-    const end = await request.action({ steps: (steps) => { (globalThis.operationSteps ??= []).push(steps); } });
+    // The question's answer as the real dialogue gives it (nothing ticked,
+    // nothing typed) unless the test sets globalThis.confirmAnswer.
+    const end = await request.action({ steps: (steps) => { (globalThis.operationSteps ??= []).push(steps); } },
+      globalThis.confirmAnswer ?? { option: false, typed: '' });
     (globalThis.operationEnds ??= []).push(end);
   }
   return true;

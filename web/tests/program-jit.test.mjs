@@ -687,7 +687,7 @@ test('round 6 (1): the sentence of every closed-offer notice is true whatever th
   assert.equal(tr['runtime.state.keeps'], 'Çalışan çalışmaya devam eder ve yayına alınmış bir program yine başlatılabilir, durdurulabilir, yeniden başlatılabilir; günlük, ortam değişkenleri ve kaldırma çalışır. Yayına al ve ayarları kaydetmek bekler.');
   const source = read('../src/components/DomainRuntimeApps.tsx');
   // 6 Dec 2026 (review N1): not where the same card says Start is closed.
-  assert.match(source, /\{code === 'not_offered' && !startClosed && ' ' \+ t\('runtime\.state\.keeps'\)\}/, 'the sentence is not the one shown with every closed offer');
+  assert.match(source, /\(code === 'not_offered' && !startClosed \? ' ' \+ t\('runtime\.state\.keeps'\) : ''\)/, 'the sentence is not the one shown with every closed offer');
 });
 
 test('round 6 (2): the risk summary\'s words claim no more than the code enforces; the codes stay', () => {

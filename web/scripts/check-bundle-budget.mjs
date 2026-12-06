@@ -259,7 +259,12 @@ const screenPartBudgets = {
   // names its place and button, and the Python line its reason, in Turkish;
   // after shortening, the Turkish file was 55.12 KiB raw: raw raised by the
   // smallest step (55 -> 55.25 KiB); gzip unchanged.
-  runtimeApps: kib(55.25, 14.25),
+  // 6 Dec 2026 (the Programs progress round): every action ends in the
+  // progress window with its steps, and a failure says once what visitors
+  // get now, in Turkish too; after shortening, the Turkish file went from
+  // 55.12 / 14.15 to 55.75 / 14.32 KiB: raw raised by +0.5 KiB
+  // (55.25 -> 55.75) and gzip by the smallest step (14.25 -> 14.375).
+  runtimeApps: kib(55.75, 14.375),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
   // 25% headroom from its Turkish file: 2.24 / 0.90 KiB.

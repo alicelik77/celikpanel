@@ -81,7 +81,8 @@ test('uploaded programs: hold, offer, plan, sandbox and limits send the administ
   }
   assert.match(source, /suspended: \{ to: '\/users', label: 'adminNext\.openUsers' \}/);
   assert.match(source, /const CATALOG = '\/addons\?view=catalog';/);
-  assert.match(source, /ADMIN_WHO\.has\(guide\.who\) \? <AdminInstallLink admin=\{t\('adminNext\.you'\)\} fallback=\{who\} \/>/);
+  assert.match(source, /adminWho: ADMIN_WHO\.has\(guide\.who\)/);
+  assert.match(source, /words\.adminWho \? <AdminInstallLink admin=\{t\('adminNext\.you'\)\} fallback=\{words\.who\} \/>/);
   for (const [key, label] of [['adminNext.runtime.held', 'openCatalog'], ['adminNext.runtime.notGranted', 'openUsers'], ['adminNext.runtime.notOffered', 'openCatalog'], ['adminNext.runtime.sandboxReduced', 'openCatalog']]) {
     assert.match(source, new RegExp(`text: t\\('${key.replace(/\./g, '\\.')}'[^}]*\\}?\\)?, to: [^,]+, label: 'adminNext\\.${label}'`), key);
   }
