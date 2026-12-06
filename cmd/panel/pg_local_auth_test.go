@@ -6,9 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/rpc"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -83,10 +85,13 @@ func TestPGLocalAuthChangeLeavesOneActivityLineAtTheTimeItWasMade(t *testing.T) 
 	panel.auditPGLocalAuth(auditRecord{}, nil, true)
 	rows := pgLocalAuthAuditRows(t, panel)
 	// Fourth review, M1: the line names the administrator role as its target
-	// and says what jobs that signed in without a password need.
+	// and says what jobs that signed in without a password need. Fifth
+	// review, M1: over the local socket, and the remedy split by job.
 	if len(rows) != 1 || !strings.HasPrefix(rows[0], "postgresql.local_auth.changed:postgres|0|2026-12-06 03:00:00|") ||
 		!strings.Contains(rows[0], "scram-sha-256") || !strings.Contains(rows[0], change.Path) || !strings.Contains(rows[0], change.Backup) ||
-		!strings.Contains(rows[0], "sudo -u postgres psql") || !strings.Contains(rows[0], "on the local socket too") || !strings.Contains(rows[0], "signed in without one") {
+		!strings.Contains(rows[0], "sudo -u postgres psql") || !strings.Contains(rows[0], "over the local socket PostgreSQL's administrator postgres signs in only as the postgres system account") ||
+		!strings.Contains(rows[0], "runs a job that signed in as postgres as that system account and gives any other job or program that signed in without a password its user's password") ||
+		strings.Contains(rows[0], "on this server only") || strings.Contains(rows[0], "or runs it as") {
 		t.Fatalf("rows = %q", rows)
 	}
 	// A new Panel process (or a database put back by a return to the previous
@@ -152,6 +157,7 @@ func TestPGLocalAuthHourlyRoundTriesOnlyWhatIsDue(t *testing.T) {
 	for _, state := range []*transport.PostgreSQLLocalAuth{
 		nil,
 		{State: transport.PostgreSQLLocalAuthFailed, Code: transport.PostgreSQLLocalAuthCodeNoPassword},
+		{State: transport.PostgreSQLLocalAuthFailed, Code: transport.PostgreSQLLocalAuthCodeAdminRole, Names: []string{"pgadmin"}},
 		{State: transport.PostgreSQLLocalAuthOwner, Line: 3},
 		{State: transport.PostgreSQLLocalAuthOwnerRestored},
 		{State: transport.PostgreSQLLocalAuthUnknown, Code: transport.PostgreSQLLocalAuthCodePGDown},
@@ -253,6 +259,18 @@ func TestPGLocalAccountsOpensTheAccountWhereNoneAndSendsEveryLocalRecord(t *test
 	cancel()
 	if unread := pgLocalAccounts(panel, gone); unread != nil {
 		t.Fatalf("records not read: %+v, want no word", unread)
+	}
+	// Fifth review, N7: the Agent does not answer the opening (its socket
+	// refuses the dial): no word either, so the answer stays pending with no
+	// failure line and the hourly round tries again.
+	panel.agentClient = transport.NewReconnectingClientWithContextConnector(nil, func(context.Context) (*rpc.Client, error) {
+		return nil, refusedAgentDial(syscall.ENOENT)
+	})
+	if unanswered := pgLocalAccounts(panel, ctx); unanswered != nil {
+		t.Fatalf("the Agent did not answer the opening: %+v, want no word", unanswered)
+	}
+	if rows := pgLocalAuthAuditRows(t, panel); len(rows) != 0 || countOpened() != 1 {
+		t.Fatalf("the Agent did not answer the opening: rows %q, opening lines %d", rows, countOpened())
 	}
 }
 

@@ -197,7 +197,8 @@ type PostgreSQLLocalAuth struct {
 	Backup string `json:"backup,omitempty"`
 	// Admin ("changed"): the name of the cluster's administrator role, as
 	// PostgreSQL gave it when the change was made; after the change it signs
-	// in over the local socket only as the system account of that name.
+	// in over the local socket only as the system account of that name (over
+	// the loopback address with its password, if it has one).
 	Admin string `json:"admin,omitempty"`
 	// Retry: CelikPanel runs the step again by itself (the Panel's hourly
 	// round): the change has not run yet, or its failure passes by itself.
@@ -254,6 +255,12 @@ const (
 	// that sign in as the administrator role over the local socket, which
 	// after the change only the system account of that name may.
 	PostgreSQLLocalAuthCodeRecordSocket = "record_socket"
+	// AdminRole (fifth review, L1): Names holds the administrator role (oid
+	// 10), which is not named postgres (or cannot be written into the file).
+	// CelikPanel does not change this cluster's local sign-in rules by itself;
+	// the server's administrator sets them in Access rules. No button, never
+	// tried again as a failure; a start reads it again.
+	PostgreSQLLocalAuthCodeAdminRole    = "admin_role"
 	PostgreSQLLocalAuthCodePanelAccount = "panel_account"
 	PostgreSQLLocalAuthCodeWrite        = "write_failed"
 	PostgreSQLLocalAuthCodeNotLoaded    = "not_loaded"

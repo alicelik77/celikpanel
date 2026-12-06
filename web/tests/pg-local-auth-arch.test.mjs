@@ -90,8 +90,10 @@ test('not changed yet: the line says CelikPanel does it by itself, with no butto
   // Fourth review, M1: it promises no more than is true — what the change
   // will ask of local sign-ins, not that nothing needs to be done.
   assert.ok(!/nothing needs to be done/i.test(en['dbconf.localAuth.pending']) && !/gerekmiyor/.test(tr['dbconf.localAuth.pending']));
-  assert.match(en['dbconf.localAuth.pending'], /only as its own system account, and every other database user gives its password, on the local socket too/);
-  assert.match(tr['dbconf.localAuth.pending'], /yerel sokette de parolasını verir/);
+  // Fifth review, M1: the administrator is limited over the local socket only.
+  assert.match(en['dbconf.localAuth.pending'], /then, over the local socket, its administrator signs in only as its own system account and every other database user with its password\./);
+  assert.match(tr['dbconf.localAuth.pending'], /sonra yerel soketten yöneticisi yalnız kendi sistem hesabıyla, diğer her veritabanı kullanıcısı parolasıyla girer\./);
+  for (const words of [en, tr]) assert.ok(!/on this server only|here only|bu sunucuda yalnız/.test(words['dbconf.localAuth.pending']));
 });
 
 test('fourth review: after the change the line says since when, who the administrator is and what a job that signed in without a password needs; no button', async () => {
@@ -105,10 +107,19 @@ test('fourth review: after the change the line says since when, who the administ
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'nothing to press');
     } finally { await unmount(); }
   }
-  assert.match(en['dbconf.localAuth.changed'], /^Since \{since\}.*\{admin\}, its administrator, signs in here only as the \{admin\} system account/);
-  assert.match(en['dbconf.localAuth.changed'], /on the local socket too\. The server’s administrator gives a job that signed in without one its user’s password, or runs it as \{admin\}/);
-  assert.match(tr['dbconf.localAuth.changed'], /^\{since\} tarihinden beri.*yalnız \{admin\} sistem hesabıyla girer/);
-  assert.match(en['dashboard.audit.action.postgresql.local_auth.changed'], /\{target\}, its administrator, signs in here only as the \{target\} system account.*a job that signed in without one needs its user’s password, or to run as \{target\}/);
+  // Fifth review, M1: over the local socket only, and the remedy split by
+  // job: a job that signed in as the administrator runs as its system
+  // account; any other is given its own user's password (never run as the
+  // administrator's account).
+  assert.match(en['dbconf.localAuth.changed'], /^Since \{since\}.*over the local socket \{admin\}, its administrator, signs in only as the \{admin\} system account \(sudo -u \{admin\} psql\), every other database user with its password\./);
+  assert.match(en['dbconf.localAuth.changed'], /The server’s administrator runs a job that signed in as \{admin\} as that system account and gives any other job or program that signed in without a password its user’s password\.$/);
+  assert.match(tr['dbconf.localAuth.changed'], /^\{since\} tarihinden beri.*yerel soketten yöneticisi \{admin\} yalnız \{admin\} sistem hesabıyla \(sudo -u \{admin\} psql\), diğer her veritabanı kullanıcısı parolasıyla girer\./);
+  assert.match(tr['dbconf.localAuth.changed'], /Sunucunun yöneticisi \{admin\} olarak giren işi o sistem hesabıyla çalıştırır, parolasız giren başka iş ya da programa kullanıcısının parolasını verir\.$/);
+  assert.match(en['dashboard.audit.action.postgresql.local_auth.changed'], /over the local socket \{target\}, its administrator, signs in only as the \{target\} system account.*a job that signed in as \{target\} runs as that system account, any other without a password needs its user’s password$/);
+  assert.match(tr['dashboard.audit.action.postgresql.local_auth.changed'], /yerel soketten yöneticisi \{target\} yalnız.*\{target\} olarak giren iş o sistem hesabıyla çalıştırılmalı, parolasız giren başka işe kullanıcısının parolası verilmeli$/);
+  for (const key of ['dbconf.localAuth.changed', 'dashboard.audit.action.postgresql.local_auth.changed']) {
+    for (const words of [en, tr]) assert.ok(!/here only|on this server only|or runs it as|or to run as|burada yalnız|ya da onu|ya da o \{target\}/.test(words[key]), key);
+  }
   assert.deepEqual(decodePGClusters(arch({ state: 'changed', path: PATH, at, admin: 'postgres', backup: 'x' })).local_auth, { state: 'changed', path: PATH, at, admin: 'postgres' });
   for (const value of [{ state: 'changed', path: PATH, at }, { state: 'changed', path: PATH, admin: 'postgres' }]) {
     assert.equal(decodePGClusters(arch(value)).local_auth, undefined, JSON.stringify(value));
@@ -159,6 +170,23 @@ test('third fix round: programs seen over the socket are not tried again by them
   assert.match(en['dbconf.localAuth.reason.socket_sessions'], /Open connections stay connected/);
   assert.match(tr['dbconf.localAuth.reason.socket_sessions'], /bağlandığı görüldü \(ilk kez \{day\}\).*parolalarıyla girmeleri gerekir/);
   assert.match(tr['dbconf.localAuth.reason.socket_sessions'], /Açık bağlantılar kesilmez/);
+});
+
+test('fifth review: a cluster whose administrator role is not postgres is left to the server’s administrator, named, with no button and no retry', async () => {
+  for (const words of [en, tr]) {
+    await mount([arch({ state: 'failed', path: PATH, code: 'admin_role', names: ['pgadmin'], retry: false, at: '2026-12-06T03:00:00Z' })], { words });
+    try {
+      const reason = fill(words['dbconf.localAuth.reason.admin_role'], { names: 'pgadmin' });
+      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH }) + ' ' + reason), text());
+      assert.equal(attr('data-pg-local-auth-retry').length, 0, 'a press would only repeat the answer');
+      assert.ok(!text().includes(words['dbconf.localAuth.auto']), 'not tried again as a failure');
+    } finally { await unmount(); }
+  }
+  assert.match(en['dbconf.localAuth.reason.admin_role'], /^Its administrator role is \{names\}, not postgres, so CelikPanel does not change this cluster’s local sign-in rules by itself: the server’s administrator sets them in Access rules on this page/);
+  assert.match(en['dbconf.localAuth.reason.admin_role'], /This line goes away once the file no longer lets local sign-ins in unchecked\.$/);
+  assert.match(tr['dbconf.localAuth.reason.admin_role'], /^Yönetici rolü postgres değil, \{names\}; bu yüzden CelikPanel bu kümenin yerel giriş kurallarını kendisi değiştirmez/);
+  assert.match(tr['dbconf.localAuth.reason.admin_role'], /bu satır kalkar\.$/);
+  for (const words of [en, tr]) assert.ok(!/disk/i.test(words['dbconf.localAuth.reason.admin_role']));
 });
 
 test('a failure CelikPanel tries again by itself: the reason and that it does, with no button', async () => {
@@ -271,7 +299,7 @@ test('the words are complete in both languages, with the same values, and no Eng
     assert.equal(placeholders(tr[key]), placeholders(en[key]), key);
     assert.ok(!/\b(the|and|is|not|could|with|Try again)\b/.test(tr[key]), `English in ${key}: ${tr[key]}`);
   }
-  for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed']) {
+  for (const code of ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed', 'admin_role']) {
     assert.ok(en[`dbconf.localAuth.reason.${code}`] && tr[`dbconf.localAuth.reason.${code}`], code);
   }
   assert.equal(en['dbconf.localAuth.reason.accounts_unreadable'], undefined);

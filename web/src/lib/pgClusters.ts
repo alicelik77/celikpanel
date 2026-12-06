@@ -133,8 +133,9 @@ export interface PGLocalAuth {
 // The codes the page has words for; failures CelikPanel tries again by
 // itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING. Programs seen
 // signed in over the socket are not (third fix round): only the button makes
-// the change then.
-export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed'];
+// the change then. admin_role (fifth review): the cluster's local rules are
+// the server's administrator's; no button.
+export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed', 'admin_role'];
 export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'not_loaded'];
 const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record', 'refused_line'];
 

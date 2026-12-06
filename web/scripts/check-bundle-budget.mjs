@@ -321,8 +321,10 @@ const screenPartBudgets = {
   // were refused, err.DATABASE_DELETE_USERS_LEFT.refused*) to keep 25%
   // headroom over 19.79 / 5.27 KiB. Raised by the smallest step that holds
   // them for the words of the Arch PostgreSQL local sign-ins (Turkish 27.35 /
-  // 7.05 KiB; it was 25 / 6.75).
-  dbConfig: kib(27.5, 7.25),
+  // 7.05 KiB; it was 25 / 6.75), and again for their fifth review's words (a
+  // cluster whose administrator role is not postgres; Turkish 27.72 / 7.14
+  // KiB; it was 27.5 / 7.25).
+  dbConfig: kib(27.75, 7.25),
   // v0.1.0-alpha.130: a removed PostgreSQL version's leftover cluster and its
   // "Archive and remove", and the PostgreSQL page's cluster choice
   // (pgc.leftover., pgc.pick., opstep.pgLeftover.), split out of

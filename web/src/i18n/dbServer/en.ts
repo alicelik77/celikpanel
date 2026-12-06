@@ -163,6 +163,7 @@ export const enDbServer = {
     'dbacc.busy': 'Wait until the account has been read again.',
     'dbacc.rotateTitle': 'Give CelikPanel’s account a new password?',
     'dbacc.rotateMessage': 'CelikPanel keeps the new password and uses it itself; the old one stops working at once. If you used it in another program, change it there too.',
+    'dbacc.rotateMessageOther': 'This record then uses CelikPanel’s own account, whose new password CelikPanel keeps; the password of {account} on the database server is not changed.',
     'dbacc.rotateConfirm': 'Give a new password',
     'dbacc.rotateProgress': 'Giving CelikPanel’s account a new password',
     'dbacc.rotated': 'The account has a new password.',

@@ -306,7 +306,8 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
 // wrote it: since when, and what local sign-ins need now (fourth review; no
 // button). Not changed yet: CelikPanel
 // does it by itself, no button. A failure CelikPanel tries again by itself
-// (the Panel's hourly round): no button. Try again stands only next to a
+// (the Panel's hourly round), or a cluster whose administrator role is not
+// postgres: no button. Try again stands only next to a
 // failure the administrator can act on; it runs the panel's own step (only
 // that), followed in the progress window; then the page is read again. A file
 // with other rules gets no button: its editor is Access rules on this page.
@@ -339,7 +340,9 @@ function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record
 function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
     const { t, locale } = useI18n();
     const [busy, setBusy] = useState(false);
-    const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '');
+    // admin_role (fifth review): the rules are the server's administrator's,
+    // set in Access rules; a press would only repeat the answer.
+    const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') && auth.code !== 'admin_role';
     const retry = async () => {
         if (busy) return;
         setBusy(true);

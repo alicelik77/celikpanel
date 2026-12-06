@@ -419,11 +419,13 @@ func (p *Panel) closeSideDoorsOnce(ctx context.Context) bool {
 
 // pgLocalAuthNeeds is what programs need once local sign-ins to PostgreSQL
 // are checked, said in the activity line of the change.
-const pgLocalAuthNeeds = "PostgreSQL's administrator account signs in through the postgres system account (sudo -u postgres psql); every other database user signs in with its password, over the local socket or localhost"
+const pgLocalAuthNeeds = "over the local socket PostgreSQL's administrator account signs in only as the postgres system account (sudo -u postgres psql), every other database user with its password; the server's administrator runs a job that signed in as postgres as that system account and gives any other job or program that signed in without a password its user's password"
 
 // pgLocalAuthNeedsFor is the same with the administrator role's name (four
-// times).
-const pgLocalAuthNeedsFor = "PostgreSQL's administrator %s signs in on this server only as the %s system account (sudo -u %s psql); every other database user gives its password, on the local socket too; the server's administrator gives a job or program that signed in without one its user's password, or runs it as the %s system account"
+// times). Fifth review, M1: the socket only (over 127.0.0.1 the
+// administrator role signs in with its password, if it has one), and the
+// remedy split: never an ordinary job run as the administrator's account.
+const pgLocalAuthNeedsFor = "over the local socket PostgreSQL's administrator %s signs in only as the %s system account (sudo -u %s psql), every other database user with its password; the server's administrator runs a job that signed in as %s as that system account and gives any other job or program that signed in without a password its user's password"
 
 // auditTargetWord makes a name an activity line's target: no ':' or ','
 // (they separate targets), no space or control character (a PostgreSQL role

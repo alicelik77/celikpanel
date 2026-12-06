@@ -841,14 +841,42 @@ func TestReadArchPGLocalAuthSaysALineIsRefused(t *testing.T) {
 	}
 }
 
-// Third fix round (review 3, L6): the rewrite's own refusal stops the step;
-// nothing empty is ever handed to the editor.
-func TestCloseArchPGLocalAuthStopsWhenTheRewriteRefuses(t *testing.T) {
-	fake := newFakePGLocalAuth(t, initdbPGHBA(t, "pg_hba.conf.sample-18", "trust", "trust", true))
-	fake.admin = "pg\"admin"
-	got := closeArchPGLocalAuth(fake.ops(), pgAccountsReady)
-	if got == nil || got.State != transport.PostgreSQLLocalAuthFailed || got.Code != transport.PostgreSQLLocalAuthCodeWrite || fake.writes != 0 || !strings.Contains(got.Detail, "nothing was changed") {
-		t.Fatalf("step = %+v, writes %d", got, fake.writes)
+// Fifth review, L1: a cluster whose administrator role is not named postgres
+// (or has a name the file cannot hold) is left to the server's administrator
+// with a reason of its own, decided before anything is written or an account
+// is opened: no button, no retry, the same first time at every start (one
+// activity line); a start after the role is named postgres again goes on.
+func TestCloseArchPGLocalAuthLeavesAClusterWhoseAdministratorIsNotPostgres(t *testing.T) {
+	for _, admin := range []string{"pgadmin", "pg\"admin"} {
+		fake := newFakePGLocalAuth(t, initdbPGHBA(t, "pg_hba.conf.sample-18", "trust", "trust", true))
+		fake.admin = admin
+		for _, pass := range []archPGLocalAuthPass{{auto: true}, pgAccountsReady} {
+			got := closeArchPGLocalAuth(fake.ops(), pass)
+			if got == nil || got.State != transport.PostgreSQLLocalAuthFailed || got.Code != transport.PostgreSQLLocalAuthCodeAdminRole || got.Retry || got.NeedsAccounts ||
+				!reflect.DeepEqual(got.Names, []string{admin}) || got.At != "2026-12-06T03:00:00Z" || fake.writes != 0 || fake.asked("'rec='") != 0 {
+				t.Fatalf("%q %+v: step = %+v, writes %d", admin, pass, got, fake.writes)
+			}
+		}
+		if record := readPGLocalAuthRecordForTest(t); record.Phase != "" || record.Failure == nil || record.Failure.Code != transport.PostgreSQLLocalAuthCodeAdminRole {
+			t.Fatalf("%q: record = %+v", admin, record)
+		}
+		if page := readArchPGLocalAuth(fake.ops()); page == nil || page.Code != transport.PostgreSQLLocalAuthCodeAdminRole || page.Retry {
+			t.Fatalf("%q: page = %+v, want admin_role without a retry", admin, page)
+		}
+		// A later start, PostgreSQL stopped: the same answer, its first time.
+		fake.now, fake.down = fake.now.Add(time.Hour), true
+		if got := closeArchPGLocalAuth(fake.ops(), archPGLocalAuthPass{auto: true}); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeAdminRole || got.At != "2026-12-06T03:00:00Z" {
+			t.Fatalf("%q: a later start = %+v", admin, got)
+		}
+		fake.down = false
+		if got := closeArchPGLocalAuth(fake.ops(), archPGLocalAuthPass{auto: true}); got == nil || got.At != "2026-12-06T03:00:00Z" {
+			t.Fatalf("%q: a later start = %+v", admin, got)
+		}
+		// The role is named postgres again: the next start goes on.
+		fake.admin = "postgres"
+		if got := closeArchPGLocalAuth(fake.ops(), pgAutoReady); got == nil || got.State != transport.PostgreSQLLocalAuthChanged || fake.writes != 1 {
+			t.Fatalf("%q: after the rename = %+v", admin, got)
+		}
 	}
 }
 
@@ -1069,10 +1097,13 @@ func TestCloseArchPGLocalAuthChangesNothingWhenSomeoneWouldBeRefused(t *testing.
 	if got := closeArchPGLocalAuth(fake.ops(), pgAccountsReady); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeSockets || !reflect.DeepEqual(got.Names, []string{"http", "root"}) {
 		t.Fatalf("roles named like system accounts: step = %+v, want them named", got)
 	}
+	// Another administrator role: the cluster is left to the server's
+	// administrator (fifth review, L1); the role seen is still remembered.
 	fake = newFakePGLocalAuth(t, initdbPGHBA(t, "pg_hba.conf.sample-18", "trust", "trust", true))
 	fake.admin, fake.socket = "pgadmin", []string{"pgadmin", "postgres"}
-	if got := closeArchPGLocalAuth(fake.ops(), pgAccountsReady); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeSockets || !reflect.DeepEqual(got.Names, []string{"postgres"}) {
-		t.Fatalf("another administrator role: step = %+v, want postgres named", got)
+	if got := closeArchPGLocalAuth(fake.ops(), pgAccountsReady); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeAdminRole ||
+		!reflect.DeepEqual(readPGLocalAuthRecordForTest(t).Sockets, []string{"postgres"}) {
+		t.Fatalf("another administrator role: step = %+v, want admin_role with postgres remembered", got)
 	}
 	fake = newFakePGLocalAuth(t, initdbPGHBA(t, "pg_hba.conf.sample-18", "trust", "trust", true))
 	fake.socket = []string{"postgres"}
@@ -1146,6 +1177,20 @@ func TestCloseArchPGLocalAuthNeverConvertsBehindASeenProgram(t *testing.T) {
 	}
 	if got := closeArchPGLocalAuth(fake.ops(), pgAccountsReady); got == nil || got.State != transport.PostgreSQLLocalAuthChanged {
 		t.Fatalf("second press: step = %+v", got)
+	}
+
+	// Fifth review, N1: the record of the roles is not on disk (its save
+	// failed); a later automatic try in the same process still does not
+	// convert behind them.
+	fake = newFakePGLocalAuth(t, before)
+	fake.socket = []string{"shopuser"}
+	closeArchPGLocalAuth(fake.ops(), archPGLocalAuthPass{auto: true})
+	if err := os.Remove(pgLocalAuthRecordPath); err != nil {
+		t.Fatal(err)
+	}
+	fake.socket = nil
+	if got := closeArchPGLocalAuth(fake.ops(), pgAutoReady); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeSockets || fake.writes != 0 {
+		t.Fatalf("record not saved: step = %+v, writes %d", got, fake.writes)
 	}
 
 	// The passing code list no longer holds socket_sessions.

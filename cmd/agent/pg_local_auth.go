@@ -53,7 +53,9 @@ import (
 // administrator's press converts then); the Panel opens CelikPanel's own
 // account on its PostgreSQL records and sends the credentials of the others,
 // which are checked against PostgreSQL's stored verifiers. Each stops the
-// change, with its reason.
+// change, with its reason. A cluster whose administrator role is not named
+// postgres is not changed by CelikPanel at all: its local rules are the
+// server's administrator's (fifth review).
 //
 // The Agent keeps a small record of the change (pg-local-auth.json in its
 // private state): the file's digest before and after, the backup's name, the
@@ -701,6 +703,26 @@ func pgLocalAuthRemember(record *pgLocalAuthRecord, roles []string, at string) {
 	record.Sockets = names
 }
 
+// pgLocalAuthSeen keeps, for the life of the Agent's process and by record
+// path, the roles seen over the socket (fifth review, N1): a record that
+// could not be saved does not make a later try forget them.
+var pgLocalAuthSeen = map[string]pgLocalAuthRecord{}
+
+// pgLocalAuthKeepSeen stores record's roles (nil: only reads) and returns
+// what is kept.
+func pgLocalAuthKeepSeen(record *pgLocalAuthRecord) pgLocalAuthRecord {
+	pgLocalAuthRecordMu.Lock()
+	defer pgLocalAuthRecordMu.Unlock()
+	if record != nil {
+		pgLocalAuthSeen[pgLocalAuthRecordPath] = pgLocalAuthRecord{Sockets: record.Sockets, SocketsAt: record.SocketsAt}
+	}
+	return pgLocalAuthSeen[pgLocalAuthRecordPath]
+}
+
+// pgLocalAuthAdminRoleDetail is the activity record's words for a cluster
+// whose administrator role is not named postgres.
+const pgLocalAuthAdminRoleDetail = "PostgreSQL's administrator role is not named postgres, so CelikPanel does not change this cluster's local sign-in rules by itself; the server's administrator sets them in Access rules on the PostgreSQL page; nothing was changed"
+
 // --- what the running PostgreSQL says ----------------------------------------
 
 // archPGRulesStatement asks which file the server reads, every rule of it it
@@ -935,8 +957,13 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 		// back. It stays his.
 		return &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthOwnerRestored, Path: ops.path}
 	}
+	// Roles this process saw over the socket, also when their record could
+	// not be saved (fifth review, N1).
+	seen := pgLocalAuthKeepSeen(nil)
+	pgLocalAuthRemember(&record, seen.Sockets, seen.SocketsAt)
 	shown := pgLocalAuthShown(record, digest)
-	if pass.auto && shown != nil && !transport.PostgreSQLLocalAuthPassing(shown.Code) {
+	adminRole := shown != nil && shown.Code == transport.PostgreSQLLocalAuthCodeAdminRole
+	if pass.auto && shown != nil && !transport.PostgreSQLLocalAuthPassing(shown.Code) && !adminRole {
 		// A failure that does not pass by itself is not tried again without a
 		// press: the button stands next to it. Programs seen signed in over
 		// the socket are such a failure for good (third fix round): a later
@@ -949,12 +976,27 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 		// the page judges the file it reads.
 		return nil
 	}
+	if adminRole && check.admin == "" {
+		// PostgreSQL did not name its administrator role now: what it said
+		// before stands.
+		return pgLocalAuthFailed(shown, ops.path)
+	}
 	// Roles seen over the socket are remembered whatever else stops the
 	// change, so no later automatic try forgets them.
 	known := strings.Join(record.Sockets, "\x00")
 	pgLocalAuthRemember(&record, check.sockets, pgLocalAuthTime(ops))
 	grew := strings.Join(record.Sockets, "\x00") != known
+	pgLocalAuthKeepSeen(&record)
 	switch {
+	case check.admin != "" && check.admin != "postgres":
+		// Fifth review, L1: decided before anything is written or an account
+		// opened. The configuration editor keeps the local postgres role's
+		// way in, and the administrator line would name another role, so
+		// CelikPanel leaves this cluster's local rules to the server's
+		// administrator (Access rules). Not a passing failure; a start reads
+		// it again, and the same answer keeps its first time (one activity
+		// line).
+		return fail(digest, transport.PostgreSQLLocalAuthCodeAdminRole, []string{check.admin}, pgLocalAuthAdminRoleDetail)
 	case check.code != "":
 		return fail(digest, check.code, check.names, check.detail)
 	case len(record.Sockets) > 0 && (pass.auto || grew || shown == nil || shown.Code != transport.PostgreSQLLocalAuthCodeSockets):
@@ -992,7 +1034,7 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 	}
 	next, ok := pgHBAInitdbRewrite(content, check.method, check.admin)
 	if !ok {
-		return fail(digest, transport.PostgreSQLLocalAuthCodeWrite, nil, "the access rules could not be rewritten (PostgreSQL's administrator role has a name pg_hba.conf cannot hold); nothing was changed")
+		return fail(digest, transport.PostgreSQLLocalAuthCodeWrite, nil, "the access rules could not be rewritten; nothing was changed")
 	}
 	record = pgLocalAuthRecord{Path: ops.path, Phase: pgLocalAuthConverting, Before: digest, After: digestDNSBytes([]byte(next)),
 		HostMethod: check.method, Admin: check.admin, At: pgLocalAuthTime(ops), Sockets: record.Sockets, SocketsAt: record.SocketsAt}
@@ -1059,6 +1101,7 @@ func finishArchPGLocalAuth(ops archPGLocalAuthOps, record *pgLocalAuthRecord, fa
 func archPGLocalAuthDone(ops archPGLocalAuthOps, record *pgLocalAuthRecord) *transport.PostgreSQLLocalAuth {
 	record.Phase, record.At, record.Failure = pgLocalAuthDone, pgLocalAuthTime(ops), nil
 	record.Sockets, record.SocketsAt = nil, ""
+	pgLocalAuthKeepSeen(record)
 	if err := savePGLocalAuthRecord(*record); err != nil {
 		log.Printf("postgresql local sign-ins: the change is made but its record could not be written: %v", err)
 	}
