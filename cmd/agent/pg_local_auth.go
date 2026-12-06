@@ -13,7 +13,8 @@ import (
 )
 
 // The PostgreSQL cluster CelikPanel makes on Arch checks every local sign-in
-// (security, 6 Dec 2026; D-022, D-024, D-025 invariants 1, 3 and 4).
+// (security, 6 Dec 2026; the constitution's sections 1, 2 and 3; D-022,
+// D-024, D-025).
 //
 // On the pacman family CelikPanel runs initdb itself (service_prepare.go).
 // initdb is now told the methods: peer on the local socket and scram-sha-256
