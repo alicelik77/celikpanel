@@ -19,6 +19,102 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-050 · CelikDBManager replaces phpMyAdmin and phpPgAdmin, inside the first beta
+
+*2026-12-06 · Owner's decision of 5 December 2026 · design only ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)); nothing in source, no release carries it; no installed panel changed*
+
+**Context.** CelikPanel offers two PHP programs for working with databases in the browser,
+phpMyAdmin for MariaDB and phpPgAdmin for PostgreSQL, behind its own door on port 1924. The
+owner's separate Go program CelikDBManager handles both engines in one static program and has a
+way built for running behind a panel.
+
+**The owner's words** (5 December 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı
+koy" ("put CelikDBManager in place of the two PHP database tools") and, asked whether inside the
+first beta or right after it, "betanın içine koy" ("put it inside the beta").
+
+**Decision.**
+
+- The first beta carries CelikDBManager as the panel's database tool for MariaDB and PostgreSQL,
+  delivered inside CelikPanel's own signed release archive (one pinned, signature-checked version
+  per release), opened through the panel's own door on a port of its own, which serves the tool's
+  screens itself and passes only its API to one instance per subscription under systemd's sandbox.
+- A database is opened from its own card as its user; when the panel stores that user's password,
+  nobody types it. The engine administrator's credentials are never used.
+- phpMyAdmin and phpPgAdmin are no longer offered for a new install from the slice that ends their
+  offer; on a server that has them nothing is removed silently: their removal is offered on the
+  screen, and their door keeps working until they are removed. When their door and code leave
+  the repository is the owner's own decision, not fixed here.
+- An update never turns the tool on by itself where that would open a port; the administrator
+  turns it on with one action.
+- The design, its slices and the owner's open choices (the name on screens, on by default for new
+  installs, the carried copy's licence (before the screens are built in), when the PHP tools'
+  door and code leave) are in [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
+
+**What it replaces.** D-034's bundles `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) and
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) become MariaDB and PostgreSQL each with
+the database tool; Nginx and PHP-FPM were there only for the PHP tools and leave them. ROADMAP's
+"For MariaDB, phpMyAdmin … is enough" (the PostgreSQL management tool section) no longer holds;
+its "every change is logged" stays the tool's own goal, while the panel records each Open.
+
+**Why.** One tool for both engines, written by the owner in Go, with a strict page policy and no
+PHP runtime to keep patched for the panel's own use; it opens as the database's user, so the
+person no longer copies a password from one screen into another.
+
+**What it does not authorize.** No change to the live portal or the live licence service; no
+update of an installed panel by the assistant (the owner updates from the panel's own update
+screen); nothing removed from an installed server without the owner's or the administrator's own
+action; no build or release before its slices are reviewed and tested.
+
+## D-049 · A program that compiles code while it runs can be allowed per program
+
+*2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*
+
+**Context.** An uploaded program (Programs, D-042's `runtime:program`) runs with
+`MemoryDenyWriteExecute=yes`, without exception. Node.js (V8) and other runtimes that compile
+code while they run stop at start under it: tried on 5 December 2026 with Node.js 22.23.4 in a
+transient unit. The only ways out were `--jitless` (slower) or a Node.js site.
+
+**The owner's words** (5 December 2026): "Node gibi ortamlar betada olmalı." ("Runtimes like
+Node must be in the beta.")
+
+**Decision.**
+
+- **A permission of its own**, `program_jit`, "Uploaded programs that compile code while they
+  run". Migration 082 adds it to every rights set that lists permissions one by one and includes
+  uploaded programs (`program_apps`), so it is open by default where uploaded programs are;
+  Unlimited sets take it by themselves. The administrator can leave it out of a plan; a reseller
+  can only narrow. An administrator acting on a customer's program is not limited by plans, as for
+  every other permission: they can turn the setting on and deploy such a program although the plan
+  leaves the permission out or it is hidden server-wide. The deploy and its operation decide alike:
+  an administrator at the time of the check is not limited; for anyone else the subscription's rights decide.
+- **The risk summary of uploaded programs gains one line** (`jit_memory`), so its digest
+  changes and the administrator offers uploaded programs again once after the update
+  (`offer_stale`). No default limit changes.
+- **Everything else of the protection stays.** With the setting on, the unit is the unit
+  without it minus the one line `MemoryDenyWriteExecute=yes`, plus a comment and a marker line.
+  `ProcSubset=pid`, `NoExecPaths=/`/`ExecPaths=`, the system-call filter, the network rules and
+  the limits stay. The sandbox generation stays 3: no existing unit is rewritten.
+- **The setting is per program**, in its Settings, program kind only, off by default, saved
+  with Save and applied at the next Deploy the person presses. The proof follows the Panel's
+  record: with the setting on it accepts `no` and an owner's own `yes`; with it off it refuses
+  `no`.
+- **A right closed later** never stops what runs: Start, Stop, Restart, the environment, the
+  log and removal stay open; only Deploy is refused (`jit_not_granted`, naming the grantor), and
+  a Deploy never quietly puts the line back. The deploy checks the permission against the record
+  it renders, and a late settings save can no longer write the setting. No automatic re-render,
+  no proof on Start or on a timer.
+
+**Why.** The owner wants such runtimes in the first beta at full speed. The restriction is one
+line of defence in depth among many; leaving only that line out, only for the program whose
+owner asks for it, and only where the provider's plan includes it, keeps the rest of the
+boundary and leaves the choice with the provider (the right) and the customer (the setting). A
+separate permission and a changed risk summary make the administrator see the change once,
+instead of it arriving silently with an update.
+
+**What this changes for the future.** A later exception to a program's protection follows the
+same shape: a named right, a line in the risk summary, a per-program setting applied only by a
+Deploy, a proof that follows the record, and nothing running stopped by a narrowed right.
+
 ## D-048 · A protection reaches every existing site by itself; an action is offered only next to a failure
 
 *2026-11-28 · Owner's order of 27 November 2026 · in source and component-tested for alpha.150 (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.md](SITE-SANDBOX.md) §8.4 and §9.3); its lab round is open; no installed panel changed*

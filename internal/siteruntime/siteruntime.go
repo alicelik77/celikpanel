@@ -193,15 +193,32 @@ type Risk struct {
 }
 
 // RiskOf is the risk summary of a kind.
+//
+// The summary says only what this release enforces (6 Dec 2026, the lab of
+// the per-program setting): on the full level the sandbox lets a program
+// bind only its own port (own_port; other_listen) and limits the port, not
+// the address; CelikPanel publishes it through the site's HTTPS address, and
+// the deploy's listening check refuses a program found listening on another
+// address than 127.0.0.1 (afterwards the card reports it). Nothing stops it
+// from connecting to what listens on the server itself (inside_services).
+// These codes replace loopback_port and other_ports, whose words claimed
+// more; the digest changes, so the administrator offers again (offer_stale).
+// The words (round 6) say no more than this; the codes stay.
+// Özet yalnız bu sürümün uyguladığını söyler: program yalnız kendi portunda
+// dinler; sunucunun kendisinde dinleyen her şeye bağlanabilir.
 func RiskOf(k Kind) Risk {
 	if k == KindPython {
 		return RiskOfOffer(k, false)
 	}
 	return Risk{
-		CanDo:   []string{"any_code", "own_folder", "loopback_port", "own_outbound"},
-		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_ports", "system_interpreters"},
+		CanDo:   []string{"any_code", "own_folder", "own_port", "inside_services", "own_outbound"},
+		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_listen", "system_interpreters"},
 		Network: []string{"https_only", "outbound_open"},
-		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code"},
+		// jit_memory (D-049, 5 Dec 2026): a program whose owner turned on
+		// "compiles code while it runs" runs without MemoryDenyWriteExecute.
+		// The line changes the digest, so the administrator offers uploaded
+		// programs again once after the update; what runs keeps running.
+		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code", "jit_memory"},
 	}
 }
 
@@ -216,8 +233,8 @@ func RiskOfOffer(k Kind, sourceBuilds bool) Risk {
 		return RiskOf(k)
 	}
 	r := Risk{
-		CanDo:   []string{"any_code", "own_folder", "loopback_port", "own_outbound", "pypi_packages"},
-		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_ports"},
+		CanDo:   []string{"any_code", "own_folder", "own_port", "inside_services", "own_outbound", "pypi_packages"},
+		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_listen"},
 		Network: []string{"https_only", "outbound_open"},
 		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code", "pypi_third_party", "interpreter_exec"},
 	}

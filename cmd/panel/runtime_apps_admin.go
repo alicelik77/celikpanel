@@ -137,7 +137,9 @@ func (p *Panel) writeRuntimeAppsAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		entry.OfferStale = o.Offered && o.RiskDigest != entry.RiskDigest
 		if kind == siteruntime.KindPython {
-			entry.SourceBuilds = has && runtimeOfferSourceBuilds(o)
+			// A stale offer made with source builds under an earlier summary
+			// shows the choice and pre-ticks the box (display only).
+			entry.SourceBuilds = has && runtimeOfferChoseSourceBuilds(o)
 			entry.OfferStale = o.Offered && !runtimeOfferOpen(runtimeOffering{Kind: kind, Offered: true, RiskDigest: o.RiskDigest})
 			withSource := siteruntime.RiskOfOffer(kind, true)
 			entry.RiskSourceBuilds, entry.RiskDigestSourceBuilds = &withSource, siteruntime.RiskDigestFor(kind, true)

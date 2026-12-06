@@ -140,8 +140,29 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppPrerequisite, reason, message)
 		return false
 	}
+	// D-049: the right of "compiles code while it runs", checked on the same
+	// read of the record the spec above was built from, at validate (and at
+	// build for the Python kind, which never has the setting), for the
+	// operation's recorded actor (an administrator is not limited by plans),
+	// and read again immediately before the render call, also of a deploy
+	// resumed at render: a right closed after validate ends the deploy there,
+	// with nothing rendered (round 6). Nothing has been rendered or stopped at
+	// any of these points. A refusal is an unmet prerequisite; a check that
+	// could not read the Panel's records is an unknown result.
+	jitGate := func() bool {
+		reason, message := p.runtimeDeployJITGate(ctx, op, a)
+		if reason == "" {
+			return true
+		}
+		class := transport.RuntimeAppPrerequisite
+		if reason == runtimeJITGateUnread {
+			class = transport.RuntimeAppUnknown
+		}
+		p.failRuntimeAppOperation(ctx, op, class, reason, message)
+		return false
+	}
 	if op.Step == "validate" {
-		if !gate(false) {
+		if !gate(false) || !jitGate() {
 			return nil
 		}
 		resp, err := native.check(ctx, transport.RuntimeAppCheckRequest{Target: a.target(), Spec: spec})
@@ -160,7 +181,7 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		_ = p.setRuntimeAppStep(ctx, op.ID, op.Step)
 	}
 	if op.Step == "build" {
-		if !gate(false) {
+		if !gate(false) || !jitGate() {
 			return nil
 		}
 		if !p.runRuntimePythonBuild(ctx, native, op, a, spec) {
@@ -197,6 +218,9 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppVerifiedFailure, reason, message)
 	}
 	if op.Step == "render" {
+		if !jitGate() {
+			return nil
+		}
 		resp, err := native.render(ctx, transport.RuntimeAppRenderRequest{OperationID: op.ID, Target: a.target(), Spec: spec})
 		if err != nil {
 			p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppUnknown, "agent_unreachable", "the server did not answer: "+err.Error())

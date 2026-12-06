@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -111,6 +112,19 @@ func runtimeOfferSourceBuilds(o runtimeOffering) bool {
 	return o.Kind == siteruntime.KindPython && o.RiskDigest == siteruntime.RiskDigestFor(siteruntime.KindPython, true)
 }
 
+// runtimeEarlierSourceBuildDigests are the digests of Python offers made with
+// source builds under an earlier risk summary: alpha.159's (round 6).
+var runtimeEarlierSourceBuildDigests = []string{"8f1fd3e580b2f84e"}
+
+// runtimeOfferChoseSourceBuilds: the administrator chose source builds,
+// under this release's summary or an earlier one. Display only: it shows
+// the choice on a stale entry and pre-ticks the box for the offer made again.
+// It never opens an offer (runtimeOfferOpen) and never reaches a build
+// (runtimeApp.spec reads runtimeOfferSourceBuilds).
+func runtimeOfferChoseSourceBuilds(o runtimeOffering) bool {
+	return runtimeOfferSourceBuilds(o) || (o.Kind == siteruntime.KindPython && slices.Contains(runtimeEarlierSourceBuildDigests, o.RiskDigest))
+}
+
 // loadOfferedRuntimes is the admin layer for the rights model.
 func (p *Panel) loadOfferedRuntimes(ctx context.Context) (map[string]bool, error) {
 	offerings, err := p.loadRuntimeOfferings(ctx)
@@ -166,21 +180,28 @@ type runtimeApp struct {
 	PreviousProjectType string
 	PreviousAppPort     sql.NullInt64
 	CreatedAt           string
+	// JIT (migration 082, D-049): the program compiles code while it runs;
+	// its next deploy renders and proves the unit without
+	// MemoryDenyWriteExecute. The program kind only.
+	JIT bool
 }
 
 const runtimeAppColumns = `a.id, a.subscription_id, a.domain_id, a.site_id, d.name, a.kind, a.offering_id, a.entry, a.args,
-	a.env_public, a.env_secret_keys, a.health_path, a.port, a.state, a.deployed, a.previous_project_type, a.previous_app_port, a.created_at`
+	a.env_public, a.env_secret_keys, a.health_path, a.port, a.state, a.deployed, a.previous_project_type, a.previous_app_port, a.created_at,
+	a.jit`
 
 func scanRuntimeApp(row interface{ Scan(...any) error }) (runtimeApp, error) {
 	var a runtimeApp
 	var kind, args, envPublic, secretKeys string
-	var deployed int
+	var deployed, jit int
 	err := row.Scan(&a.ID, &a.SubscriptionID, &a.DomainID, &a.SiteID, &a.Domain, &kind, &a.OfferingID, &a.Entry, &args,
-		&envPublic, &secretKeys, &a.HealthPath, &a.Port, &a.State, &deployed, &a.PreviousProjectType, &a.PreviousAppPort, &a.CreatedAt)
+		&envPublic, &secretKeys, &a.HealthPath, &a.Port, &a.State, &deployed, &a.PreviousProjectType, &a.PreviousAppPort, &a.CreatedAt,
+		&jit)
 	if err != nil {
 		return a, err
 	}
 	a.Kind, a.Deployed = siteruntime.Kind(kind), deployed == 1
+	a.JIT = jit == 1 && a.Kind == siteruntime.KindProgram
 	a.Args, a.EnvPublic, a.EnvSecretKeys = []string{}, map[string]string{}, []string{}
 	_ = json.Unmarshal([]byte(args), &a.Args)
 	_ = json.Unmarshal([]byte(envPublic), &a.EnvPublic)
@@ -217,6 +238,9 @@ func (a runtimeApp) spec(o runtimeOffering, ok bool) transport.RuntimeAppSpec {
 	}
 	spec := transport.RuntimeAppSpec{Entry: a.Entry, Args: a.Args, Port: a.Port, Level: level, AcceptedGaps: gaps,
 		Limits: transport.RuntimeAppLimits{MemoryMB: limits.MemoryMB, CPUPercent: limits.CPUPercent, TasksMax: limits.Tasks}}
+	// D-049: the same spec goes to the render and to the proof, so both
+	// follow the record.
+	spec.WriteExecute = a.JIT && a.Kind == siteruntime.KindProgram
 	if a.Kind == siteruntime.KindPython {
 		// The record keeps the callable in entry and the server and
 		// workers as two argument tokens (siteruntime.PythonSettings).

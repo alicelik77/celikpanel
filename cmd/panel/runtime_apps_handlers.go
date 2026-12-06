@@ -222,6 +222,10 @@ type runtimeKindView struct {
 	AcceptedGaps      []string           `json:"accepted_gaps"`
 	// Python is the server's Python for the Python kind.
 	Python *runtimePythonView `json:"python,omitempty"`
+	// D-049, the program kind: whether "compiles code while it runs" may be
+	// turned on, and when not, who opens it (jit_granted, jit_refused_by,
+	// jit_grantor).
+	runtimeJITView
 }
 
 // runtimePythonView is the distribution Python as the screens show it.
@@ -267,6 +271,12 @@ type runtimeAppView struct {
 	Env        []runtimeEnvView `json:"env"`
 	// Python: the Python app's settings (nil for a program).
 	Python *siteruntime.PythonSettings `json:"python,omitempty"`
+	// JIT (D-049): the program compiles code while it runs. JITApplied is
+	// "yes" when the loaded unit follows that, "no" when it applies at the
+	// next deploy, "owner" when the server's owner put the restriction back
+	// with their own setting, "" when it cannot be said.
+	JIT        bool   `json:"jit"`
+	JITApplied string `json:"jit_applied,omitempty"`
 	// Status is the server's read; StatusUnknown when it did not answer.
 	Status        *transport.RuntimeAppStatusResponse `json:"status,omitempty"`
 	StatusUnknown bool                                `json:"status_unknown,omitempty"`
@@ -448,6 +458,8 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 			Risk: siteruntime.RiskOfOffer(kind, sourceBuilds), Limits: limits, AcceptedLevel: "full", AcceptedGaps: []string{}}
 		if kind == siteruntime.KindPython {
 			kv.Python = pythonView(py, limits, sourceBuilds)
+		} else {
+			kv.runtimeJITView = runtimeJITRight(e)
 		}
 		if has && o.AcceptedLevel != "" {
 			kv.AcceptedLevel, kv.AcceptedGaps = o.AcceptedLevel, o.AcceptedGaps
@@ -483,7 +495,7 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 	if has {
 		av := &runtimeAppView{ID: a.ID, Kind: string(a.Kind), Entry: a.Entry, Args: a.Args, HealthPath: a.HealthPath, Port: a.Port,
 			State: a.State, Deployed: a.Deployed, URL: "https://" + a.Domain + "/", UploadDir: "app/bin",
-			Unit: siteruntime.UnitName(a.ID), Env: []runtimeEnvView{}, CreatedAt: a.CreatedAt}
+			Unit: siteruntime.UnitName(a.ID), Env: []runtimeEnvView{}, CreatedAt: a.CreatedAt, JIT: a.JIT}
 		if a.Kind == siteruntime.KindPython {
 			settings, _ := siteruntime.PythonSettingsFrom(a.Entry, a.Args)
 			av.Python, av.UploadDir, av.Args = &settings, "app/src", []string{}
@@ -513,6 +525,7 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 		} else {
 			av.Status = &status
 		}
+		av.JITApplied = runtimeJITApplied(a, av.Status)
 		av.States = runtimeAppStates(runtimeGuidanceInput{
 			AgentUnreachable: av.StatusUnknown, Suspended: site.Suspended, Held: heldByKind[a.Kind],
 			NotOffered: !offeredByKind[a.Kind], SandboxReduced: reducedByKind[a.Kind], NoCertificate: !site.Certificate,
@@ -536,6 +549,38 @@ type runtimeAppSettingsRequest struct {
 	// The Python kind: Entry is "module:callable"; Server is wsgi or asgi.
 	Server  string `json:"server"`
 	Workers int    `json:"workers"`
+	// JIT (D-049): the uploaded program compiles code while it runs. nil (a
+	// screen from before it) keeps the program's setting as it is.
+	JIT *bool `json:"jit,omitempty"`
+}
+
+// runtimeJITRequest checks the setting a create or settings request asks
+// for: the program kind only, and turning it on needs the right. A request
+// that keeps a setting that is already on is accepted whatever the right
+// (the record does not change), so the other settings can still be saved
+// after the right was closed; the deploy is what the closed right refuses.
+// A create has no record yet (current is false), so it always needs the
+// right. It returns the value to store and false when it wrote a refusal.
+func runtimeJITRequest(w http.ResponseWriter, e *effectiveRights, kind siteruntime.Kind, current bool, req runtimeAppSettingsRequest, step string) (bool, bool) {
+	if req.JIT == nil {
+		return current && kind == siteruntime.KindProgram, true
+	}
+	if !*req.JIT {
+		return false, true
+	}
+	if kind != siteruntime.KindProgram {
+		writeRuntimeAppRefusal(w, http.StatusBadRequest, "jit_kind",
+			"Nothing was changed: only an uploaded program can be set to compile code while it runs; a Python app has no such setting.", nil)
+		return false, false
+	}
+	if current {
+		return true, true
+	}
+	if view := runtimeJITRight(e); !view.Granted {
+		writeRuntimeJITRefusal(w, view, step)
+		return false, false
+	}
+	return true, true
 }
 
 // validatePythonSettings checks a Python app's settings against the
@@ -640,6 +685,15 @@ func (p *Panel) handleRuntimeAppCreate(w http.ResponseWriter, r *http.Request, d
 	if !valid {
 		return
 	}
+	rights, err := p.serviceAppRights(ctx, r, site.SubscriptionID)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	jit, valid := runtimeJITRequest(w, rights, kind, false, req, runtimeJITStepCreate)
+	if !valid {
+		return
+	}
 	if _, has, err := p.serviceAppInstallForDomain(ctx, domainID); err != nil {
 		writeServerError(w, err)
 		return
@@ -683,10 +737,10 @@ func (p *Panel) handleRuntimeAppCreate(w http.ResponseWriter, r *http.Request, d
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO runtime_apps (subscription_id, domain_id, site_id, kind, offering_id, entry, args, health_path, port,
-		       previous_project_type, previous_app_port, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		       previous_project_type, previous_app_port, created_by, jit)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		site.SubscriptionID, domainID, site.SiteID, string(kind), offeringID, req.Entry, string(args), req.HealthPath, port,
-		previous, site.AppPort, nullablePositiveInt(callerID(currentCaller(r))))
+		previous, site.AppPort, nullablePositiveInt(callerID(currentCaller(r))), boolInt(jit))
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -696,7 +750,7 @@ func (p *Panel) handleRuntimeAppCreate(w http.ResponseWriter, r *http.Request, d
 		writeServerError(w, err)
 		return
 	}
-	p.auditDetailed(r, "runtime.create", "domain", domainID, map[string]any{"app": id, "kind": string(kind), "entry": req.Entry, "port": port})
+	p.auditDetailed(r, "runtime.create", "domain", domainID, map[string]any{"app": id, "kind": string(kind), "entry": req.Entry, "port": port, "jit": jit})
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "port": port})
@@ -720,6 +774,28 @@ func (p *Panel) runtimeAppForAction(w http.ResponseWriter, r *http.Request, doma
 		return a, false
 	}
 	return a, true
+}
+
+// runtimeSettingsBeforeWrite and runtimeDeployAfterJITCheck let a test act
+// inside a settings save and a deploy request (nil outside tests).
+var runtimeSettingsBeforeWrite, runtimeDeployAfterJITCheck func()
+
+// writeRuntimeSettingsNotWritten answers a settings save whose conditional
+// write changed nothing: the program is gone, an operation of it runs (the
+// screen's "busy" words), or its setting was changed since the save read it.
+// Nothing was written in any case.
+func (p *Panel) writeRuntimeSettingsNotWritten(w http.ResponseWriter, r *http.Request, appID int) {
+	if _, err := p.runtimeAppByID(r.Context(), appID); err != nil {
+		writeRuntimeAppRefusal(w, http.StatusNotFound, "not_created", "This domain has no program yet.", nil)
+		return
+	}
+	if op, ok, err := p.latestRuntimeAppOperation(r.Context(), appID); err == nil && ok && op.State == "running" {
+		writeRuntimeAppRefusal(w, http.StatusConflict, "busy",
+			"Nothing was changed: the "+op.Kind+" of this program is still running. It continues by itself; wait for it to finish.", nil)
+		return
+	}
+	writeRuntimeAppRefusal(w, http.StatusConflict, "settings_changed",
+		"Nothing was saved: this program's settings were changed meanwhile (for example in another window). The current settings are shown now, in place of your unsaved changes. Make your change again and save.", nil)
 }
 
 func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -749,6 +825,15 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 	if !valid {
 		return
 	}
+	rights, err := p.serviceAppRights(ctx, r, site.SubscriptionID)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	jit, valid := runtimeJITRequest(w, rights, a.Kind, a.JIT, req, runtimeJITStepSettings)
+	if !valid {
+		return
+	}
 	args, _ := json.Marshal(req.Args)
 	// A Python app follows the server's Python: after a system upgrade
 	// (Debian 12 to 13) saving the settings moves it to the offering of
@@ -756,12 +841,36 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 	if offeringID == "" {
 		offeringID = a.OfferingID
 	}
-	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE runtime_apps SET entry = ?, args = ?, health_path = ?, offering_id = ?, updated_at = datetime('now') WHERE id = ?`,
-		req.Entry, string(args), req.HealthPath, offeringID, a.ID); err != nil {
+	if runtimeSettingsBeforeWrite != nil {
+		runtimeSettingsBeforeWrite()
+	}
+	// D-049: one conditional statement. It writes only while the program's
+	// setting still has the value the decision above was made from, and no
+	// operation of the program runs; otherwise nothing is written. A late
+	// settings save can no longer write the setting, and the other fields of
+	// the same statement are not written while an operation runs either.
+	res, err := p.db.GetDB().ExecContext(ctx, `
+		UPDATE runtime_apps SET entry = ?, args = ?, health_path = ?, offering_id = ?, jit = ?, updated_at = datetime('now')
+		WHERE id = ? AND (kind <> 'program' OR jit = ?)
+		  AND NOT EXISTS (SELECT 1 FROM runtime_app_operations o WHERE o.app_id = runtime_apps.id AND o.state = 'running')`,
+		req.Entry, string(args), req.HealthPath, offeringID, boolInt(jit), a.ID, boolInt(a.JIT))
+	if err != nil {
 		writeServerError(w, err)
 		return
 	}
-	p.auditDetailed(r, "runtime.settings", "domain", domainID, map[string]any{"app": a.ID, "entry": req.Entry, "args": len(req.Args), "health_path": req.HealthPath})
+	if changed, err := res.RowsAffected(); err != nil {
+		writeServerError(w, err)
+		return
+	} else if changed == 0 {
+		p.writeRuntimeSettingsNotWritten(w, r, a.ID)
+		return
+	}
+	details := map[string]any{"app": a.ID, "entry": req.Entry, "args": len(req.Args), "health_path": req.HealthPath, "jit": jit}
+	if jit != a.JIT {
+		// D-049: the audit names the change of "compiles code while it runs".
+		details["jit_changed"] = true
+	}
+	p.auditDetailed(r, "runtime.settings", "domain", domainID, details)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"id": a.ID, "applies": "next_deploy"})
 }
@@ -816,6 +925,28 @@ func (p *Panel) handleRuntimeAppDeploy(w http.ResponseWriter, r *http.Request, d
 	}
 	if p.refuseRuntimeNewUse(w, r, a.Kind, site) {
 		return
+	}
+	// D-049: a program set to compile code while it runs is deployed only
+	// while the right is granted. A deploy never renders the restriction back
+	// onto it quietly (that would break what runs); the refusal names who
+	// opens the right, or the person clears the setting and deploys. Start,
+	// Stop and the rest stay open. The decision is the operation gate's own
+	// (runtimeJITDeployRight): an administrator is not limited by plans.
+	if a.JIT {
+		view, err := p.runtimeJITDeployRight(ctx, site.SubscriptionID, callerIsAdministrator(r))
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		if !view.Granted {
+			writeRuntimeJITRefusal(w, view, runtimeJITStepDeploy)
+			return
+		}
+	}
+	// This is the early, friendly refusal; the operation checks the right
+	// again on the record it renders from (runtimeDeployJITGate).
+	if runtimeDeployAfterJITCheck != nil {
+		runtimeDeployAfterJITCheck()
 	}
 	// alpha.138: a deploy switches the domain to the program. An AI app on
 	// the domain (installed over a created program before alpha.138 refused

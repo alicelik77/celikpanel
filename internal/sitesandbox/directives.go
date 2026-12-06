@@ -246,9 +246,13 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		// Defence in depth, not the boundary: an uploaded program cannot
 		// map writable memory executable, and executes only from its own
 		// folder and the shared libraries (so /bin/sh, python3 and
-		// "ld.so /usr/bin/python3" fail).
+		// "ld.so /usr/bin/python3" fail). A program whose record says it
+		// compiles code while it runs (D-049) keeps everything but the first
+		// line: its runtime needs memory that is writable and executable.
+		if !p.WriteExecute {
+			list = append(list, directive{line: "MemoryDenyWriteExecute=yes"})
+		}
 		list = append(list,
-			directive{line: "MemoryDenyWriteExecute=yes"},
 			directive{line: "NoExecPaths=/", min: 248},
 			directive{line: "ExecPaths=" + p.AppDir + " " + withOptional([]string{"/usr/lib", "/usr/lib64", "/lib", "/lib64"}), min: 248},
 		)

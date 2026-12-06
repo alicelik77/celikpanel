@@ -1,0 +1,77 @@
+# Uploaded program of shop.example.com, written by CelikPanel (docs/RUNTIME-APPS.md).
+# It runs without CelikPanel: systemctl status|stop|start celikrt-12.service ; journalctl -u celikrt-12.service
+# Your own settings go in /etc/systemd/system/celikrt-12.service.d/*.conf; CelikPanel never writes or removes them,
+# but the Panel lists them, and its proof stops a deploy when the protections it reads differ.
+# Kendi ayarlarınız /etc/systemd/system/celikrt-12.service.d/*.conf içine; CelikPanel onlara dokunmaz. Bu dosyadaki bir değişiklik korunur.
+# celikpanel-sandbox-generation: 3
+# celikpanel-runtime-kind: program
+[Unit]
+Description=CelikPanel uploaded program of shop.example.com
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+Requires=celikpanel-sandbox@celikrt-12.service
+After=celikpanel-sandbox@celikrt-12.service
+
+[Service]
+Type=simple
+User=shop_example_com
+Group=shop_example_com
+WorkingDirectory=/var/www/celikpanel/subscriptions/3/sites/7/app
+EnvironmentFile=-/etc/celikpanel-runtime/celikrt-12.service.env
+Environment=HOME=/var/www/celikpanel/subscriptions/3/sites/7/app/data
+Environment=PATH=/var/www/celikpanel/subscriptions/3/sites/7/app/bin
+Environment=PORT=30010
+Environment=HOST=127.0.0.1
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikrt-12.service
+ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/bin/server --listen 127.0.0.1:30010
+ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikrt-12.service
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+Slice=system.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+PrivateIPC=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+TemporaryFileSystem=/var/www/celikpanel:ro
+BindPaths=/run/celikpanel-sandbox/celikrt-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7/app
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
+MemoryMax=512M
+MemorySwapMax=0
+CPUQuota=100%
+TasksMax=256
+LimitNOFILE=8192
+LimitCORE=0
+ProcSubset=pid
+MemoryDenyWriteExecute=yes
+NoExecPaths=/
+ExecPaths=/var/www/celikpanel/subscriptions/3/sites/7/app -/usr/lib -/usr/lib64 -/lib -/lib64
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

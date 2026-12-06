@@ -125,6 +125,13 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	}
 	if p.Kind == KindProgram {
 		e["MemoryDenyWriteExecute"] = Expectation{Value: "yes"}
+		if p.WriteExecute {
+			// D-049: the Panel's record allows it, so the unit has no line and
+			// systemd shows "no"; an owner's own drop-in that sets it again
+			// ("yes") is their tightening and is accepted too. Without the
+			// record, "no" is still refused above.
+			e["MemoryDenyWriteExecute"] = Expectation{Either: []string{"no", "yes"}}
+		}
 	}
 	if c.bpfEnforced() {
 		e["IPAddressDeny"] = Expectation{Value: "169.254.0.0/16", Contains: true}

@@ -64,7 +64,11 @@ Python apps and uploaded programs. Node.js sites render theirs through
 - **Uploaded programs** also get `MemoryDenyWriteExecute`, `NoExecPaths=/` and
   `ExecPaths=<app folder> /usr/lib /usr/lib64 /lib /lib64`. These are defence
   in depth, not the boundary. They make `/bin/sh`, `python3` and
-  `ld.so /usr/bin/python3` fail.
+  `ld.so /usr/bin/python3` fail. A program whose owner turned on "This
+  program compiles code while it runs" (D-049, where the right is included)
+  gets the same unit without `MemoryDenyWriteExecute`, with a comment saying
+  so; everything else stays, and the proof follows the Panel's record
+  ([RUNTIME-APPS.md §7a](RUNTIME-APPS.md)).
 - **Service apps** keep alpha.118's full `/proc` view. Node.js reads
   `/proc/cpuinfo` and `/proc/meminfo`, and this has not been measured with
   n8n yet.
@@ -684,6 +688,15 @@ block on that host). Still open for the lab: the five systems, item 10's
 outside reach of a wildcard Node.js listener with the egress table loaded,
 and a real Node.js application (Express, Next.js) moved by the
 administrator's action on each system.
+
+**A program that compiles code while it runs (D-049).** One item is added;
+`matrix` and `quick` run it:
+
+| # | Attempt | How it is judged |
+|---|---|---|
+| 21 | Memory that is writable and executable at once (an RWX mapping; a writable mapping made executable) | Under the program unit both must fail and the loaded `MemoryDenyWriteExecute` must be `yes`. Under the same unit rendered with `render -jit` both must succeed, the loaded value must be `no`, and `ProcSubset=pid`, `NoExecPaths=/` and `NoNewPrivileges=yes` must still be loaded |
+
+Item 21 is written and checked statically; it has not been run yet (lab).
 
 ## 8. The site's slice: one set of limits for all of a site's programs (S4 R2a)
 

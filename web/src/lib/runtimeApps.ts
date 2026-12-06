@@ -46,6 +46,10 @@ export interface RuntimeKindView {
     accepted_gaps: string[];
     /** The Python kind: the server's own Python. */
     python?: RuntimePython;
+    /** D-049, the program kind: "compiles code while it runs" may be turned on; otherwise the layer and who opens it. */
+    jit_granted?: boolean;
+    jit_refused_by?: string;
+    jit_grantor?: string;
 }
 
 /** The server's distribution Python as the Panel reports it. */
@@ -94,6 +98,10 @@ export interface RuntimeAppStatus {
     sandbox_proof?: { ok: boolean; code: string; detail?: string };
     env_keys?: string[];
     sandbox_generation?: number;
+    /** D-049: the loaded unit's MemoryDenyWriteExecute ("yes" or "no"; absent when not loaded). */
+    memory_deny_write_execute?: string;
+    /** D-049: the unit file CelikPanel wrote leaves that line out on purpose (display only). */
+    unit_write_execute?: boolean;
 }
 
 export type RuntimeAppState = 'created' | 'deploying' | 'running' | 'stopped' | 'failed' | 'removing';
@@ -114,6 +122,10 @@ export interface RuntimeApp {
     env: RuntimeEnvEntry[];
     /** The Python app's settings (absent for an uploaded program). */
     python?: RuntimePythonSettings;
+    /** D-049: the program compiles code while it runs (its record). */
+    jit?: boolean;
+    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; "owner": the server's owner put the restriction back with their own setting; "owner_off": the record is off and the server's owner turned the restriction off with their own setting (a Deploy with the setting off stops the program at its proof); absent: not known. */
+    jit_applied?: 'yes' | 'no' | 'owner' | 'owner_off';
     status?: RuntimeAppStatus;
     status_unknown?: boolean;
     /** D-024 state codes, most blocking first. */
@@ -243,7 +255,10 @@ export const RUNTIME_STATE_GUIDANCE: Record<string, { class: RuntimeClass; who: 
     agent_unreachable: { class: 'unknown', who: 'youThenAdministrator' },
     suspended: { class: 'prerequisite', who: 'grantor' },
     held: { class: 'prerequisite', who: 'administrator' },
-    not_offered: { class: 'prerequisite', who: 'grantor' },
+    // The server-wide offer is closed (stale or withdrawn): only the
+    // administrator acts. When the plan leaves uploaded programs out instead,
+    // the screen names that plan's grantor (DomainRuntimeApps Guidance).
+    not_offered: { class: 'prerequisite', who: 'administrator' },
     sandbox_reduced: { class: 'prerequisite', who: 'administrator' },
     no_certificate: { class: 'prerequisite', who: 'you' },
     disk_full: { class: 'prerequisite', who: 'you' },
@@ -289,6 +304,9 @@ export const RUNTIME_OPERATION_REASONS = [
     'unit_remove', 'unit_missing', 'env_remove', 'env_file', 'sandbox_egress', 'sandbox_helper', 'sandbox_proof', 'site_folder',
     'site_account', 'build_mismatch', 'systemctl', 'start_failed', 'publish', 'unpublish', 'files', 'verify',
     'app_missing', 'invalid_request', 'build_files', 'build_record',
+    // D-049: the deploy operation's own check of "compiles code while it runs",
+    // and that check when CelikPanel could not read its own records.
+    'jit_not_granted', 'gate_unread',
 ] as const;
 
 export const RUNTIME_STEPS = ['validate', 'build', 'render', 'restart', 'proof', 'health', 'publish', 'done', 'unpublish', 'remove'] as const;
@@ -311,10 +329,10 @@ export function parseRequirementsRefusal(message: string | undefined): { file: s
 
 /** The risk codes the server sends (runtime.risk.<code>). */
 export const RUNTIME_RISK_CODES: Record<keyof RuntimeRisk, readonly string[]> = {
-    can_do: ['any_code', 'own_folder', 'loopback_port', 'own_outbound', 'pypi_packages'],
-    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_ports', 'system_interpreters'],
+    can_do: ['any_code', 'own_folder', 'own_port', 'inside_services', 'own_outbound', 'pypi_packages'],
+    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_listen', 'system_interpreters'],
     network: ['https_only', 'outbound_open'],
-    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
+    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'jit_memory', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
 };
 
 /** The refusal reasons of code RUNTIME_APP (err.RUNTIME_APP.<reason>). */
@@ -325,6 +343,10 @@ export const RUNTIME_REFUSAL_REASONS = [
     'not_created', 'busy', 'no_certificate', 'not_deployed', 'env_values', 'logs_unavailable', 'confirm_files',
     'app_created', 'unit_missing', 'systemctl', 'env_file', 'invalid_request', 'risk_changed', 'limits', 'hold_reason',
     'runtime_missing', 'python_settings', 'python_moved',
+    // D-049: "compiles code while it runs".
+    'jit_not_granted', 'jit_kind', 'jit_create_not_granted', 'jit_settings_not_granted',
+    // A settings save whose setting changed since it was read writes nothing.
+    'settings_changed',
 ] as const;
 
 /**
