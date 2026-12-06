@@ -19,6 +19,36 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-051 · Arch Linux is experimental in the first beta; release candidates are tried on Debian and Ubuntu
+
+*2026-12-06 · Owner's decision of 6 December 2026 · words only (the site's systems table, the installer's line on Arch Linux, the panel's system description); no code path changes; no installed panel changed*
+
+**Context.** CelikPanel installs on Debian, Ubuntu and Arch Linux. Each release's lab ran on the
+Debian and Ubuntu pair, and work that concerned Arch Linux alone took a lab of its own. No installed
+Arch Linux server is known, and that work was delaying the first beta.
+
+**The owner's words** (6 December 2026), asked whether Arch Linux is needed when its trials take
+time: "arch deneysel" ("Arch is experimental").
+
+**Decision.**
+
+- In the first beta Debian and Ubuntu are the fully supported systems; Arch Linux is
+  **experimental** ("deneysel"): CelikPanel installs and runs on it as it is today.
+- Release candidates are tried on Debian and Ubuntu only. A problem that exists only on Arch
+  Linux does not hold a release back. A security hole on Arch Linux is still closed.
+- The installer still installs on Arch Linux; no code path changes, nothing is refused.
+- The wider direction, more Linux systems later, is unchanged.
+
+**What it supersedes.** Nothing. D-004 (its amendments: Arch as a development target, the agent's
+pacman layer), D-020 (pacman as a proven package family), D-028's amendment of 30 October 2026
+(PowerDNS on Arch), D-038 §17 (Arch rolling, "development" in the supported-release list), D-040's
+amendment of 30 October 2026 (certificates measured on Arch) and D-044 (its lab trial on Arch)
+name Arch Linux as a system; their technical content stands. Only what a release is tried on
+changes, and the word a person reads for Arch Linux's status.
+
+**Why.** The owner wants the first beta out soon; the servers in use run Debian and Ubuntu. Calling
+Arch Linux experimental says plainly what is tried and what is not, without removing it.
+
 ## D-050 · CelikDBManager replaces phpMyAdmin and phpPgAdmin, inside the first beta
 
 *2026-12-06 · Owner's decision of 5 December 2026 · design only ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)); nothing in source, no release carries it; no installed panel changed*

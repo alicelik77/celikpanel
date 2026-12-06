@@ -65,11 +65,26 @@ export interface StoreSubscriptionView {
     owner: string;
 }
 
+// The one line above the cards while this server's component record is not
+// known (6 Dec 2026): the check running, held by a change, done by the
+// administrator (for everyone else), or failed with its reason and a retry.
+// Bileşen kaydı bilinmezken kartların üstündeki tek satır.
+export type StoreComponentCheck =
+    | { kind: 'running' | 'held' | 'others' }
+    | { kind: 'failed'; reason: string; onRetry: () => void };
+
+const CHECK_KEYS = {
+    running: 'addons.check.running',
+    held: 'addons.check.held',
+    others: 'addons.check.others',
+} as const;
+
 interface StoreCatalogProps {
     items: StoreItemView[];
     subscription: StoreSubscriptionView;
     busyItemIDs: ReadonlySet<string>;
     onAction: (item: StoreItemView) => void;
+    componentCheck?: StoreComponentCheck | null;
 }
 
 // "not_known" is the filter for offerings whose component state is not known
@@ -114,7 +129,7 @@ const STORE_CATEGORY_KEYS: Readonly<Partial<Record<string, TranslationKey>>> = {
     security: 'addons.category.security',
 };
 
-export function StoreCatalog({ items, subscription, busyItemIDs, onAction }: StoreCatalogProps) {
+export function StoreCatalog({ items, subscription, busyItemIDs, onAction, componentCheck }: StoreCatalogProps) {
     const { t, locale } = useI18n();
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState('all');
@@ -166,6 +181,22 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction }: Sto
                     <p className="max-w-2xl text-sm text-fg-muted">{t('addons.boundaryHint')}</p>
                 </div>
             </Card>
+
+            {componentCheck && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-fg-muted" role="status" aria-live="polite" data-store-check={componentCheck.kind}>
+                    {componentCheck.kind === 'failed'
+                        ? <ShieldAlert className="h-4 w-4 shrink-0 text-warning" />
+                        : <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />}
+                    <span className="min-w-0 flex-1">
+                        {componentCheck.kind === 'failed'
+                            ? t('addons.check.failed', { reason: componentCheck.reason })
+                            : t(CHECK_KEYS[componentCheck.kind])}
+                    </span>
+                    {componentCheck.kind === 'failed' && (
+                        <Button icon={RefreshCw} onClick={componentCheck.onRetry}>{t('addons.check.retry')}</Button>
+                    )}
+                </div>
+            )}
 
             <Card>
                 <div className="border-b border-border p-4 sm:p-5">
@@ -244,7 +275,10 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction }: Sto
 
 function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: boolean; onAction: () => void }) {
     const { t } = useI18n();
-    const visual = stateVisual(componentStateNotKnown(item) ? 'not_known' : item.state);
+    const notKnown = componentStateNotKnown(item);
+    const visual = stateVisual(notKnown ? 'not_known' : item.state);
+    // The record-level sentence stands once above the cards (6 Dec 2026).
+    const reason = componentRecordNotKnown(item) ? undefined : item.stateReason;
     const StateIcon = visual.icon;
     const ProductIcon = storeProductIcon(item.icon);
     const entitlement = entitlementVisual(item.entitlementState);
@@ -279,13 +313,15 @@ function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: bo
                     </span>
                 )}
                 <p className="mt-1.5 line-clamp-3 text-sm leading-5 text-fg-muted">{item.description}</p>
-                {item.stateReason && (
+                {reason && (
                     <p className="mt-3 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs leading-5 text-fg-muted">
-                        {item.stateReason}
+                        {reason}
                     </p>
                 )}
             </div>
-            <div className="mt-4 border-t border-border pt-3">
+            {/* A state not known yet has no button: the badge says it, and
+                "Not supported on this server" would be a claim (6 Dec 2026). */}
+            {notKnown && !(linkAction && item.actionPath) && item.action !== 'acquire' && item.action !== 'remove' ? null : <div className="mt-4 border-t border-border pt-3">
                 {linkAction && item.actionPath ? (
                     <Link
                         to={item.actionPath}
@@ -309,7 +345,7 @@ function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: bo
                 ) : (
                     <Button disabled>{t(disabledActionLabelKey(item.state))}</Button>
                 )}
-            </div>
+            </div>}
         </article>
     );
 }
@@ -323,6 +359,16 @@ function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: bo
 // "desteklenmiyor" demez.
 export function componentStateNotKnown(item: Pick<StoreItemView, 'state' | 'blockerReason'>): boolean {
     return item.state === 'unsupported' && /^component_state_[a-z_]+$/.test(item.blockerReason ?? '');
+}
+
+// The whole record is missing, older than 15 minutes or unreadable: the page
+// asks for the check and says so once above the cards (6 Dec 2026). A fresh
+// record that does not name one component (component_state_unknown) keeps its
+// card's own sentence.
+// Kaydın tamamı yok, eski ya da okunamıyor: sayfa denetimi ister ve bunu
+// kartların üstünde bir kez söyler.
+export function componentRecordNotKnown(item: Pick<StoreItemView, 'state' | 'blockerReason'>): boolean {
+    return item.state === 'unsupported' && /^component_state_(unavailable|stale|invalid)$/.test(item.blockerReason ?? '');
 }
 
 function matchesStateFilter(item: StoreItemView, filter: StateFilter): boolean {

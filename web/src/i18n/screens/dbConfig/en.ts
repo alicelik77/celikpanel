@@ -5,7 +5,9 @@
 // ceiling.
 // Key prefixes kept here: dbconf.; and, moved from "refusals" (alpha.133,
 // which left that part 1.5 % under its ceiling), the database engine and
-// database deletion refusals err.DATABASE_ENGINE_* and err.DATABASE_DELETE_*.
+// database deletion refusals err.DATABASE_ENGINE_* and err.DATABASE_DELETE_*;
+// and (6 Dec 2026) dbconf.localAuth. with its activity record words and
+// those of MariaDB's first-run sample accounts on Arch.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
 //
@@ -142,6 +144,43 @@ export const enDbConfigScreens = {
     "err.DATABASE_DELETE_UNVERIFIED.administrator": "No answer came back when {name} was deleted earlier, and a database of that name is on the database server now. CelikPanel cannot tell whether it is the same database or one made after the deletion, so it deleted nothing. Check it on the database server: if it is not wanted, delete it there, then press Delete here to finish. If it must stay, leave it; until it is gone, Delete changes nothing.",
     "err.DATABASE_ENGINE_BUSY": "Another database change on this database server is running, so nothing was changed. Try again in a moment.",
     "err.DATABASE_DELETE_RECORDS_LEFT": "{name} was deleted on the database server, but CelikPanel’s records of it were not removed, so it is still listed. Press Delete again to finish; nothing else is needed.",
+    // 6 Dec 2026: the access rules (pg_hba.conf) of the PostgreSQL cluster
+    // CelikPanel made on Arch, said above the PostgreSQL page's clusters, and
+    // the activity record's words. Here because "databaseClusters" is full.
+    'dbconf.localAuth.pending': 'Local sign-ins to this PostgreSQL are not checked yet ({path}). CelikPanel makes the change by itself; then, over the local socket, its administrator signs in only as its own system account and every other database user with its password.',
+    'dbconf.localAuth.changed': 'Since {since}, local sign-ins to this PostgreSQL need a password: over the local socket {admin}, its administrator, signs in only as the {admin} system account (sudo -u {admin} psql), every other database user with its password. The server’s administrator runs a job that signed in as {admin} as that system account and gives any other job or program that signed in without a password its user’s password.',
+    'dbconf.localAuth.failed': 'Local sign-ins to this PostgreSQL are not checked yet: CelikPanel did not change {path}, which is as it was.',
+    'dbconf.localAuth.reason.pg_down': 'PostgreSQL is not running.',
+    'dbconf.localAuth.replaced': 'Local sign-ins to this PostgreSQL may not be checked yet: CelikPanel replaced {path} and keeps the earlier file beside it.',
+    'dbconf.localAuth.reason.pg_answer': 'PostgreSQL did not say how its passwords are kept or which user is its administrator.',
+    'dbconf.localAuth.reason.socket_sessions': 'Programs were seen signed in over the local socket as {names} (first on {day}). After the change these users must give their password there too: check that each program has its user’s password in its settings (or connect it to localhost with it), then press the button. Open connections stay connected.',
+    'dbconf.localAuth.reason.not_loaded': 'PostgreSQL has not confirmed that it read the new file. If it is stopped, start it above.',
+    'dbconf.localAuth.reason.nopassword_roles': "These database users can sign in without a password, or with one that has expired: {names}. Give each a password in Databases (a user Databases does not list: as the postgres system account, ALTER ROLE name PASSWORD '…' VALID UNTIL 'infinity') or remove it, then press Try again.",
+    'dbconf.localAuth.reason.record_password': 'The password CelikPanel holds for these accounts is not the one PostgreSQL holds: {names}. On this page, in “The account CelikPanel connects to this service with”, choose More → “New password…” on each such row (one whose account is not CelikPanel’s, such as postgres, then uses CelikPanel’s own), then press Try again.',
+    'dbconf.localAuth.reason.record_socket': 'These accounts sign in as PostgreSQL’s administrator over the local socket, which after the change only its system account may: {names}. On this page, in “The account CelikPanel connects to this service with”, choose More → “New password…” on each such row (it then uses CelikPanel’s own account), then press Try again.',
+    'dbconf.localAuth.reason.admin_role': 'PostgreSQL’s administrator role is {names}, not postgres, so CelikPanel does not change this cluster’s local sign-in rules by itself; the server’s administrator sets them.',
+    'dbconf.localAuth.reason.panel_account': 'CelikPanel could not first open its own account on this PostgreSQL, which it needs afterwards. Open it on this page in “The account CelikPanel connects to this service with” (it says what stands in the way), then press Try again.',
+    'dbconf.localAuth.reason.write_failed': 'The file could not be written. The server’s administrator checks the disk and the file, then presses Try again.',
+    'dbconf.localAuth.more': ' and {count} more',
+    'dbconf.localAuth.auto': 'CelikPanel tries again by itself within the hour.',
+    'dbconf.localAuth.owner': '{path} holds other rules than the ones CelikPanel sets, and line {line} still lets local sign-ins in without a check, so CelikPanel leaves the file to you.',
+    'dbconf.localAuth.owner_restored': 'Local sign-ins to this PostgreSQL are unchecked again: {path} holds the rules PostgreSQL first wrote; CelikPanel had changed it once and leaves it as you put it back.',
+    'dbconf.localAuth.fix': 'In Access rules on this page, put the line “local all {admins} peer” first, give every “trust” line a password method (“scram-sha-256”, or “md5” while database users still have older passwords) and save; this notice then goes away.',
+    'dbconf.localAuth.unknown.pg_down': 'Local sign-ins could not be checked: PostgreSQL is not running, and {path} holds rules only it can judge. Start PostgreSQL above; this page reads it again when opened.',
+    'dbconf.localAuth.unknown.unreadable': 'Local sign-ins could not be checked: {path} could not be read. The server’s administrator checks that it is a plain file, then opens this page again.',
+    'dbconf.localAuth.unknown.record': 'Local sign-ins could not be checked: CelikPanel’s record of the change, {path}, could not be read. The server’s administrator moves it aside; CelikPanel then judges the file afresh within the hour.',
+    'dbconf.localAuth.unknown.refused_line': 'Local sign-ins could not be checked: PostgreSQL refuses line {line} of {path}, so it still uses the rules it read before. Correct that line in Access rules on this page and save.',
+    'dbconf.localAuth.unknown.other': 'Local sign-ins could not be checked. Open this page again; the activity record holds the details.',
+    'dbconf.localAuth.retry': 'Try again',
+    'dbconf.localAuth.changeNow': 'Make the change now',
+    'dbconf.localAuth.progress': 'Local sign-ins to PostgreSQL',
+    'dbconf.localAuth.done': 'Local sign-ins to PostgreSQL now need the system account or a password.',
+    'dbconf.localAuth.notDone': 'The change is not finished; the line at the top of this page says why.',
+    'dashboard.audit.action.postgresql.local_auth.changed': 'made local sign-ins to PostgreSQL need a password: over the local socket {target}, its administrator, signs in only as the {target} system account, every other user with its password; a job that signed in as {target} runs as that system account, any other without a password needs its user’s password',
+    'dashboard.audit.action.postgresql.local_auth.failed': 'could not make local sign-ins to PostgreSQL need the system account or a password',
+    'dashboard.audit.action.mariadb.first_run_defaults.removed': 'removed the sample accounts without a name and the sample database grants MariaDB’s first start had made',
+    'dashboard.audit.action.mariadb.first_run_defaults.removed_test_used': 'removed MariaDB’s sample accounts and sample grants; the databases {target} hold tables, and their users now need a grant of their own',
+    'dashboard.audit.action.mariadb.first_run_defaults.failed': 'could not remove all of the sample accounts and sample database grants MariaDB’s first start had made',
 } as const;
 
 export type DbConfigScreenKey = keyof typeof enDbConfigScreens;

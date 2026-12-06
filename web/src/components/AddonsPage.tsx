@@ -7,6 +7,8 @@ import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { Button, Card, EmptyState, ErrorBanner, inputClass } from './ui';
 import { PageHeader } from './PageHeader';
 import { invalidate } from '../lib/remote';
+import { hostBusyNow, STORED_RECORD_CHECK_URL } from '../lib/managedServices';
+import { startVisibleReads } from '../lib/visibleReads';
 import { useAuth } from '../auth/AuthContext';
 import { StoreCatalogAdmin } from './StoreCatalogAdmin';
 import { confirmAction } from '../lib/confirmAction';
@@ -16,6 +18,8 @@ const AdminServiceApps = lazy(() => import('./AdminServiceApps').then((module) =
 const AdminRuntimeApps = lazy(() => import('./AdminRuntimeApps').then((module) => ({ default: module.AdminRuntimeApps })));
 import {
     StoreCatalog,
+    componentRecordNotKnown,
+    type StoreComponentCheck,
     type StoreEntitlementState,
     type StoreItemAction,
     type StoreItemState,
@@ -74,6 +78,61 @@ const STORE_ACTIONS = new Set<StoreItemAction>([
     'none',
 ]);
 
+// The Store asks for the component check itself (6 Dec 2026). The owner opened
+// the Store after an update and every card said "not known yet" and "Not
+// supported on this server"; the Store only reads the stored record, and
+// nothing freshened it until the Dashboard or the Components page was opened.
+// - Only the administrator asks (the check path is administrator-only); it
+//   is the existing conditional check, so a record younger than five minutes
+//   is answered from storage and every tab that asks shares one scan.
+// - One check at a time in this tab, at most once per five minutes by itself
+//   for the page, and only while the page is visible. After it the list is
+//   read again quietly (the cards stay, no toast).
+// - Held by a change (409): the list is read again every 20 seconds (reads
+//   only); when the host is ready again and the state is still not known, the
+//   check is asked once more. Held again after that, the line shows the
+//   refusal and "Check again": at most one follow-up check per held check.
+// - Failed: the line says why, who acts and offers "Check again"; nothing
+//   repeats by itself.
+// - Everyone else cannot ask: the list is read again every 20 seconds while
+//   the page is visible, until the state is known.
+// Mağaza bileşen denetimini kendisi ister: yalnız yönetici, koşullu denetim,
+// sekmede tek denetim, sayfa başına kendiliğinden beş dakikada en çok bir kez,
+// yalnız sayfa görünürken. Bir değişiklik tutuyorsa 20 saniyede bir yalnız
+// okunur; başarısızsa neden, kim ve "Yeniden denetle" bir kez yazar.
+const CHECK_WINDOW_MS = 5 * 60 * 1000;
+const STORE_REREAD_MS = 20000;
+const CHECK_HELD_CODES = new Set(['server_setup_busy', 'service_operation_busy']);
+const STORE_READ_TIMERS = {
+    setInterval: (callback: () => void, ms: number) => setInterval(callback, ms) as unknown as number,
+    clearInterval: (id: number) => clearInterval(id),
+};
+
+type ComponentCheckOutcome = { kind: 'done' } | { kind: 'held' | 'failed'; error: ApiError };
+
+let componentCheckInFlight: Promise<ComponentCheckOutcome> | null = null;
+
+function askComponentCheck(): Promise<ComponentCheckOutcome> {
+    if (componentCheckInFlight) return componentCheckInFlight;
+    const pending = (async (): Promise<ComponentCheckOutcome> => {
+        try {
+            const response = await fetch(STORED_RECORD_CHECK_URL, { method: 'POST', cache: 'no-store' });
+            if (response.ok) return { kind: 'done' };
+            const refusal = await readApiError(response);
+            const held = response.status === 409 && CHECK_HELD_CODES.has(refusal.code ?? '');
+            return { kind: held ? 'held' : 'failed', error: refusal };
+        } catch (cause) {
+            return { kind: 'failed', error: cause instanceof TypeError ? { message: '' } : normalizeError(cause, '') };
+        }
+    })().finally(() => { componentCheckInFlight = null; });
+    componentCheckInFlight = pending;
+    return pending;
+}
+
+function pageHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
 export function AddonsPage() {
     const { t, locale } = useI18n();
     const { role } = useAuth();
@@ -120,15 +179,22 @@ export function AddonsPage() {
         }
     }, [t]);
 
+    // quiet: a read again by itself (the component check, its waits). The
+    // cards stay while it reads, and a failed quiet read changes nothing on
+    // screen: the next one tries again.
+    // quiet: kendiliğinden yeniden okuma; kartlar kalır, başarısızsa ekran değişmez.
     const loadStore = useCallback(async (
         subscriptionID: number,
         signal?: AbortSignal,
-    ) => {
+        quiet = false,
+    ): Promise<StoreItemView[] | null> => {
         const requestSequence = ++storeRequestSequence.current;
-        setLoadingStore(true);
-        setStoreError(null);
-        setItems([]);
-        setLoadedSubscriptionID(null);
+        if (!quiet) {
+            setLoadingStore(true);
+            setStoreError(null);
+            setItems([]);
+            setLoadedSubscriptionID(null);
+        }
         try {
             const query = new URLSearchParams({
                 subscription_id: String(subscriptionID),
@@ -137,22 +203,113 @@ export function AddonsPage() {
             const response = await fetch(`/api/v1/store?${query.toString()}`, { cache: 'no-store', signal });
             if (!response.ok) throw await readApiError(response);
             const payload = (await response.json()) as { items?: StoreAPIItem[] };
-            if (signal?.aborted || requestSequence !== storeRequestSequence.current) return;
-            setItems(normalizeStoreItems(payload.items, t('addons.uncategorized')));
+            if (signal?.aborted || requestSequence !== storeRequestSequence.current) return null;
+            const next = normalizeStoreItems(payload.items, t('addons.uncategorized'));
+            setItems(next);
+            setStoreError(null);
             setLoadedSubscriptionID(subscriptionID);
+            return next;
         } catch (cause) {
-            if (signal?.aborted || requestSequence !== storeRequestSequence.current) return;
+            if (signal?.aborted || requestSequence !== storeRequestSequence.current) return null;
+            if (quiet) return null;
             const error = normalizeError(cause, t('addons.loadFailed'));
             setItems([]);
             setLoadedSubscriptionID(null);
             setStoreError(error);
             showToast('error', apiErrorText(error, t, 'addons.loadFailed'));
+            return null;
         } finally {
             if (!signal?.aborted && requestSequence === storeRequestSequence.current) {
                 setLoadingStore(false);
             }
         }
     }, [locale, t]);
+
+    // --- The component check (see askComponentCheck) ---------------------------
+    const [componentCheck, setComponentCheck] = useState<'running' | 'held' | 'others' | { reason: string } | null>(null);
+    const checkRunning = useRef(false);
+    const lastCheckAt = useRef(0);
+    const loadingStoreRef = useRef(loadingStore);
+    loadingStoreRef.current = loadingStore;
+    const recordUnknown = !loadingStore && loadedSubscriptionID != null && items.some(componentRecordNotKnown);
+
+    const rereadQuietly = useCallback(() => {
+        const subscriptionID = selectedRef.current;
+        if (subscriptionID == null || loadingStoreRef.current) return Promise.resolve(null);
+        return loadStore(subscriptionID, undefined, true);
+    }, [loadStore]);
+
+    // resumed: the one follow-up of a held check; held again, it says so with
+    // "Check again" instead of waiting by itself once more.
+    const runComponentCheck = useCallback(async (resumed = false) => {
+        if (checkRunning.current) return;
+        checkRunning.current = true;
+        lastCheckAt.current = Date.now();
+        setComponentCheck('running');
+        try {
+            const outcome = await askComponentCheck();
+            if (outcome.kind === 'held' && !resumed) {
+                setComponentCheck('held');
+                return;
+            }
+            if (outcome.kind !== 'done') {
+                const error = outcome.error.code ? outcome.error : { message: '' };
+                setComponentCheck({ reason: apiErrorText(error, t, 'addons.check.noAnswer') });
+                return;
+            }
+            const next = await rereadQuietly();
+            setComponentCheck(next && !next.some(componentRecordNotKnown) ? null : { reason: t('addons.check.stillUnknown') });
+        } finally {
+            checkRunning.current = false;
+        }
+    }, [rereadQuietly, t]);
+
+    // Decide once the list is read: nothing to say, the others' wait, or the
+    // check (by itself at most once per five minutes, only while visible).
+    useEffect(() => {
+        if (loadingStore || loadedSubscriptionID == null) return;
+        if (!recordUnknown) {
+            if (!checkRunning.current) setComponentCheck(null);
+            return;
+        }
+        if (!isAdmin) {
+            setComponentCheck('others');
+            return;
+        }
+        if (checkRunning.current || componentCheck) return;
+        if (Date.now() - lastCheckAt.current < CHECK_WINDOW_MS) {
+            setComponentCheck({ reason: t('addons.check.stillUnknown') });
+            return;
+        }
+        if (!pageHidden()) {
+            void runComponentCheck();
+            return;
+        }
+        const onVisible = () => { if (!pageHidden()) void runComponentCheck(); };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => document.removeEventListener('visibilitychange', onVisible);
+    }, [componentCheck, isAdmin, loadedSubscriptionID, loadingStore, recordUnknown, runComponentCheck, t]);
+
+    // The waits read the list again by themselves, reads only, every 20 s while
+    // the page is visible. A held check is asked once more when the host is
+    // ready again and the state is still not known.
+    // Beklemeler listeyi 20 saniyede bir yalnız okur; sayfa gizliyken durur.
+    const waiting = componentCheck === 'held' || componentCheck === 'others';
+    useEffect(() => {
+        if (!waiting) return;
+        const held = componentCheck === 'held';
+        return startVisibleReads(async () => {
+            const next = await rereadQuietly();
+            if (!held || !next || !next.some(componentRecordNotKnown)) return;
+            if ((await hostBusyNow()) === false) void runComponentCheck(true);
+        }, STORE_REREAD_MS, STORE_READ_TIMERS);
+    }, [componentCheck, rereadQuietly, runComponentCheck, waiting]);
+
+    const storeCheck: StoreComponentCheck | null = componentCheck == null
+        ? null
+        : typeof componentCheck === 'string'
+            ? { kind: componentCheck }
+            : { kind: 'failed', reason: componentCheck.reason, onRetry: () => void runComponentCheck() };
 
     useEffect(() => { void loadSubscriptions(); }, [loadSubscriptions]);
 
@@ -364,6 +521,7 @@ export function AddonsPage() {
                             subscription={selectedSubscription}
                             busyItemIDs={busyItemIDs}
                             onAction={(item) => void runStoreAction(item)}
+                            componentCheck={storeCheck}
                         />
                     )}
                 </div>
@@ -439,7 +597,8 @@ function normalizeStoreItems(values: StoreAPIItem[] | undefined, uncategorized: 
             tags,
             entitlementState,
             state,
-            stateReason: value.state_reason?.trim() || value.blocker_reason?.trim() || undefined,
+            // The server's sentence only: its typed code is never shown as words (6 Dec 2026).
+            stateReason: value.state_reason?.trim() || undefined,
             blockerReason: value.blocker_reason?.trim() || undefined,
             action: actionEnabled ? action : 'none',
             actionPath,

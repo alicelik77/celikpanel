@@ -206,8 +206,11 @@ export const enRightsScreens = {
     'err.RIGHT_NOT_GRANTED.action': 'See my plan',
     'err.NOT_OFFERED': 'Nothing was changed: {name} is not offered here. Choose one that is offered, or ask {grantor} to offer it. What already runs keeps running.',
     'err.NOT_OFFERED.administrator': 'Nothing was changed: {name} is not offered on this server. Choose one that is offered, or ask {grantor} to offer it. What already runs keeps running.',
-    'err.NOT_OFFERED.reseller': 'Nothing was changed: {name} is not in your provider’s rights. Choose one that is offered, or ask {grantor} to include it. What already runs keeps running.',
-    'err.NOT_OFFERED.subscription': 'Nothing was changed: {name} is not in this subscription’s rights. Choose one that is offered, or ask {grantor} to include it. What already runs keeps running.',
+    'err.NOT_OFFERED.reseller': 'Nothing was changed: your provider’s rights do not include {name}. Choose one that is offered, or ask {grantor} to include it. What already runs keeps running.',
+    'err.NOT_OFFERED.subscription': 'Nothing was changed: this subscription’s rights do not include {name}. Choose one that is offered, or ask {grantor} to include it. What already runs keeps running.',
+    // 6 Dec 2026: uploaded programs or Python apps are not offered on this
+    // server; only the administrator acts (no plan page, nothing to choose).
+    'err.NOT_OFFERED.server': 'Nothing was changed: “{name}” are not allowed on this server just now. Only its administrator can allow them. What already runs keeps running.',
     'err.NOT_OFFERED.action': 'See my plan',
     'err.RIGHTS_OUTSIDE_GRANTOR': 'Nothing was changed: these items cannot be given, because they are not in your own rights or not offered on this server. Untick them, or have them included first:',
     'err.RIGHTS_CHANGE_CONFIRM': 'Review what changes, then confirm. Nothing was changed yet.',

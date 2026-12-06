@@ -71,3 +71,25 @@ func TestStoreComponentRecordStatesSayWhatThePanelDoes(t *testing.T) {
 		}
 	}
 }
+
+// 6 Dec 2026 (the owner's server after alpha.160): the Store's page asks for
+// the check itself and reads again by itself, so no sentence sends anyone to
+// open the Store again, and the Store is named among the pages that check.
+// Mağaza denetimi kendisi ister; hiçbir cümle Mağaza'yı yeniden açtırmaz.
+func TestStoreComponentRecordStatesDoNotSendAnyoneBack(t *testing.T) {
+	sendBack := regexp.MustCompile(`(?i)open the Store again|Mağaza'yı yeniden açın|after that check|o denetimden sonra`)
+	for _, code := range []string{"component_state_unavailable", "component_state_stale", "component_state_invalid"} {
+		en, tr := localizedStoreReason(code, "en"), localizedStoreReason(code, "tr")
+		for _, text := range []string{en, tr} {
+			if sendBack.MatchString(text) {
+				t.Fatalf("%s sends the reader back: %q", code, text)
+			}
+		}
+		if !strings.Contains(en, "the Store, the Dashboard") || !strings.Contains(tr, "Mağaza, Panel") {
+			t.Fatalf("%s does not name the Store among the pages that check: %q / %q", code, en, tr)
+		}
+		if !strings.Contains(en, "updates by itself") || !strings.Contains(tr, "kendiliğinden güncellenir") {
+			t.Fatalf("%s does not say the list updates by itself: %q / %q", code, en, tr)
+		}
+	}
+}

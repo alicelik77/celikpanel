@@ -459,6 +459,9 @@ func (a *Agent) PostgreSQLClustersV1(_ *transport.Empty, resp *transport.Postgre
 	ctx, cancel := context.WithTimeout(context.Background(), 2*pgReadBound+10*time.Second)
 	defer cancel()
 	*resp = pgClustersRead(ctx, pgClusterHostActive())
+	// 6 Dec 2026: on Arch, how CelikPanel's cluster treats local sign-ins
+	// (pg_local_auth.go), read now.
+	resp.LocalAuth = readArchPGLocalAuth(hostArchPGLocalAuthOps(nil))
 	return nil
 }
 

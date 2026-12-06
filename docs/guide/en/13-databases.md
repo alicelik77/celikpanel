@@ -40,7 +40,7 @@ If the button says to install the tool from **Components**, the administrator in
 
 ## Passwords {#passwords}
 
-CelikPanel does not keep database passwords and cannot show them again. If you lost one, give the user a new password and put it into your application's configuration file. When your plan's database count or the disk is full, new databases are refused; see [Limits and suspension](guide:limits#disk).
+CelikPanel keeps database passwords sealed and never shows them again. If you lost one, give the user a new password and put it into your application's configuration file. When your plan's database count or the disk is full, new databases are refused; see [Limits and suspension](guide:limits#disk).
 
 :::warning
 Deleting a database deletes all its data. Take a backup first in the domain's **Backups** section.

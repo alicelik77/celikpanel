@@ -40,7 +40,7 @@ Düğme aracın **Bileşenler** sayfasından kurulmasını söylüyorsa onu yön
 
 ## Parolalar {#passwords}
 
-CelikPanel veritabanı parolalarını saklamaz ve yeniden gösteremez. Birini kaybettiyseniz kullanıcıya yeni parola verin ve onu uygulamanızın yapılandırma dosyasına yazın. Planınızdaki veritabanı sayısı ya da disk dolunca yeni veritabanı reddedilir; bkz. [Sınırlar ve askıya alma](guide:limits#disk).
+CelikPanel veritabanı parolalarını mühürlü saklar ve bir daha göstermez. Birini kaybettiyseniz kullanıcıya yeni parola verin ve onu uygulamanızın yapılandırma dosyasına yazın. Planınızdaki veritabanı sayısı ya da disk dolunca yeni veritabanı reddedilir; bkz. [Sınırlar ve askıya alma](guide:limits#disk).
 
 :::warning
 Veritabanını silmek bütün verisini siler. Önce alan adının **Yedekler** bölümünden yedek alın.

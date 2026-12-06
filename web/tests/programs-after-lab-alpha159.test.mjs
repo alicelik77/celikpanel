@@ -176,7 +176,12 @@ test('mounted, real words: no sentence in the "Then:" line starts with the label
   assert.equal(en['runtime.state.not_listening.resume'], 'Deploy again.');
   assert.equal(tr['runtime.state.not_listening.resume'], 'Yeniden yayına alın.');
   // Only the screen's own words fill that line: no server sentence lands there.
-  assert.equal((read('../src/components/DomainRuntimeApps.tsx').match(/runtime\.label\.resume/g) ?? []).length, 1);
+  // 6 Dec 2026: the box and the progress window's ending say it, both from
+  // the state's own words (guideWords).
+  const source = read('../src/components/DomainRuntimeApps.tsx');
+  assert.equal((source.match(/runtime\.label\.resume/g) ?? []).length, 2);
+  assert.match(source, /\{t\('runtime\.label\.resume'\)\}<\/span> \{words\.resume\}/);
+  assert.match(source, /`\$\{t\('runtime\.label\.resume'\)\} \$\{words\.resume\}`/);
 });
 
 // ---- B2: the upload steps' title once -------------------------------------

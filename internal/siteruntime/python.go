@@ -59,6 +59,26 @@ var PythonStateCodes = []string{
 	PythonRuntimeMissing, PythonSrcMissing, PythonVenvMissing, RequirementsRefused, WheelUnavailable, BuildFailed, PyPIUnreachable,
 }
 
+// Why the distribution Python is not ready (RuntimePythonResponse.Code, 6 Dec
+// 2026): one code per case the Agent tells apart, so the screens say it in the
+// reader's language (runtime.python.why.<code>) and never put the Agent's
+// English detail inside a Turkish sentence. PythonWhyUnread: the Agent could
+// not read the system, or the Panel could not ask it.
+// Dağıtım Python'unun neden hazır olmadığı: Agent'ın ayırdığı her durum için
+// bir kod; ekranlar okurun dilinde söyler.
+const (
+	PythonWhyOS     = "os_unsupported"
+	PythonWhyAbsent = "not_installed"
+	PythonWhyOther  = "other_python"
+	PythonWhyBinary = "binary_missing"
+	PythonWhyVenv   = "venv_module"
+	PythonWhyNoPins = "no_pins"
+	PythonWhyUnread = "unread"
+)
+
+// PythonWhyCodes are the codes the web words (its test reads this list).
+var PythonWhyCodes = []string{PythonWhyOS, PythonWhyAbsent, PythonWhyOther, PythonWhyBinary, PythonWhyVenv, PythonWhyNoPins, PythonWhyUnread}
+
 // App servers.
 const (
 	PythonWSGI = "wsgi"

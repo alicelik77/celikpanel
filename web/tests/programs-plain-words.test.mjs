@@ -92,8 +92,14 @@ test('the BPF warning names what is not enforced, that the rest holds, who acts 
   const directives = read('../../internal/sitesandbox/directives.go');
   const gated = [...directives.matchAll(/\{line: "([A-Za-z]+)=[^}]*bpf: true\}/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(gated)].sort(), ['IPAddressDeny', 'SocketBindAllow', 'SocketBindDeny']);
-  const words = enAdmin['svcapps.sandbox.gap.bpf_missing'];
-  const wordsTR = trAdmin['svcapps.sandbox.gap.bpf_missing'];
+  // 6 Dec 2026: the first sentence (what an acceptance box says) names the
+  // two rules; the rest stands where the whole warning is shown once.
+  const first = enAdmin['svcapps.sandbox.gap.bpf_missing'];
+  const firstTR = trAdmin['svcapps.sandbox.gap.bpf_missing'];
+  assert.match(first, /listen only on its own inside port, and the block of the cloud provider’s metadata address\.$/);
+  assert.match(firstTR, /yalnız kendi iç portunda dinlemesini sağlayan kural ve bulut sağlayıcısının üst veri adresinin engeli\.$/);
+  const words = first + ' ' + enAdmin['svcapps.sandbox.gapMore.bpf_missing'];
+  const wordsTR = firstTR + ' ' + trAdmin['svcapps.sandbox.gapMore.bpf_missing'];
   assert.match(words, /listen only on its own inside port/);
   assert.match(words, /metadata address/);
   assert.match(words, /Apart from what is listed here, the sandbox is in force/);

@@ -7,7 +7,7 @@ import type { TranslationKey } from '../i18n/en';
 import { Button, ErrorBanner, Field, RemoteGate, inputClass } from './ui';
 import { readApiError, type ApiError } from '../lib/apiError';
 import { useRemote } from '../lib/remote';
-import { decodeRuntimeAdmin, type RuntimeAdminKind, type RuntimeSandboxLevel } from '../lib/runtimeApps';
+import { decodeRuntimeAdmin, pythonInstallCures, pythonWhy, type RuntimeAdminKind, type RuntimeSandboxLevel } from '../lib/runtimeApps';
 import { RuntimeAppRisk } from './RuntimeAppRisk';
 
 // The administrator's offering of uploaded programs and Python apps (alpha.119, D-042:
@@ -71,8 +71,13 @@ function AdminKindCard({ kind, sandbox, portRange, onDone, onFailure }: {
     const [busy, setBusy] = useState('');
     const [sourceBuilds, setSourceBuilds] = useState(!!kind.source_builds);
     const python = kind.kind === 'python';
+    const name = t(('runtime.admin.kind.' + kind.kind) as TranslationKey);
     // Installed before offered: without the server's Python nothing is offered.
     const missing = python && !kind.python?.ready;
+    // Why, in the interface's language by the server's code (6 Dec 2026); the
+    // install action only where installing is the cure.
+    const why = pythonWhy(kind.python?.code, t);
+    const installCures = pythonInstallCures(kind.python?.code);
     const risk = python && sourceBuilds && kind.risk_source_builds ? kind.risk_source_builds : kind.risk;
     const digest = python && sourceBuilds && kind.risk_digest_source_builds ? kind.risk_digest_source_builds : kind.risk_digest;
 
@@ -112,28 +117,29 @@ function AdminKindCard({ kind, sandbox, portRange, onDone, onFailure }: {
     return (
         <div className="space-y-3 rounded-xl border border-border bg-surface p-4" data-runtime-kind={kind.kind}>
             <div>
-                <div className="font-semibold text-fg">{t(('runtime.admin.kind.' + kind.kind) as TranslationKey)}</div>
+                <div className="font-semibold text-fg">{name}</div>
                 <div className="text-sm text-fg-muted">
                     {kind.offered && !kind.offer_stale ? t('runtime.admin.offered') : t('runtime.admin.notOffered')}
                     {' · '}{t('runtime.admin.counts', { total: kind.apps, running: kind.running })}
-                    {kind.offered && kind.accepted_level === 'reduced' ? ' · ' + t('runtime.admin.acceptedReduced', { gaps: kind.accepted_gaps.join(', ') }) : ''}
+                    {/* Plain words, not the gap codes (6 Dec 2026); the gaps are named once on the page. */}
+                    {kind.offered && !kind.offer_stale && kind.accepted_level === 'reduced' ? ' · ' + t('runtime.admin.acceptedReduced') : ''}
                 </div>
             </div>
             {kind.held && <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{t('runtime.admin.held', { reason: kind.held_reason ?? '' })}</div>}
-            {kind.offer_stale && <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">{t('runtime.admin.offerStale')}</div>}
+            {kind.offer_stale && <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">{t('runtime.admin.offerStale', { kind: name })}</div>}
             {kind.level_gap && <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">{t('runtime.admin.levelGap')}</div>}
             {python && (missing ? (
                 <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning" data-runtime-python-missing="">
-                    {t('runtime.admin.python.missing', { detail: kind.python?.detail || '—', packages: (kind.python?.packages ?? []).join(' ') || '—' })}
+                    {t('runtime.admin.python.missing', { why })}
                     {/* alpha.122: Python's own install in Components. / Python'un Bileşenler'deki kurulumu. */}
-                    {' '}<button type="button" onClick={() => navigate('/components?component=python&install=')} className="font-semibold text-primary underline underline-offset-2 max-sm:min-h-11" data-install-link="python">
+                    {installCures && <>{' '}{t('runtime.admin.python.install')}{' '}<button type="button" onClick={() => navigate('/components?component=python&install=')} className="font-semibold text-primary underline underline-offset-2 max-sm:min-h-11" data-install-link="python">
                         {t('services.installTitle', { name: t('services.component.name.python') })}
-                    </button>
+                    </button></>}
                 </div>
             ) : (
                 <p className="text-sm text-fg-muted">{t('runtime.admin.python.version', { minor: kind.python?.minor ?? '' })}</p>
             ))}
-            <RuntimeAppRisk risk={risk} limits={kind.limits} sandbox={sandbox} />
+            <RuntimeAppRisk risk={risk} limits={kind.limits} sandbox={sandbox} sandboxAbove />
             <p className="text-xs text-fg-subtle">{t('runtime.admin.portRange', { from: portRange[0], to: portRange[1] })}</p>
             {needsOffer && (
                 <div className="space-y-3 rounded-lg border border-border bg-surface-2 p-3">

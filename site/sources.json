@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:3470",
+        "cite": "docs/DECISIONS.md:3500",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -174,13 +174,13 @@
     ],
     "home.licence.caption": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "home.licence.text": [
       {
-        "cite": "docs/DECISIONS.md:191",
+        "cite": "docs/DECISIONS.md:221",
         "says": "1. One flat price per server"
       }
     ],
@@ -278,77 +278,77 @@
     ],
     "licence.ends.from": [
       {
-        "cite": "docs/DECISIONS.md:297",
+        "cite": "docs/DECISIONS.md:327",
         "says": "before the end date: 30, 7 and 1 day before"
       },
       {
-        "cite": "docs/DECISIONS.md:304",
+        "cite": "docs/DECISIONS.md:334",
         "says": "without a licence the panel's management screens"
       }
     ],
     "licence.ends.today": [
       {
-        "cite": "docs/DECISIONS.md:183",
+        "cite": "docs/DECISIONS.md:213",
         "says": "verified for seven days (D-039), the"
       }
     ],
     "licence.from": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "licence.offline.from": [
       {
-        "cite": "docs/DECISIONS.md:201",
+        "cite": "docs/DECISIONS.md:231",
         "says": "4. If CelikPanel's own licence service"
       },
       {
-        "cite": "docs/DECISIONS.md:302",
+        "cite": "docs/DECISIONS.md:332",
         "says": "does not carry it past that date"
       }
     ],
     "licence.offline.today": [
       {
-        "cite": "docs/DECISIONS.md:990",
+        "cite": "docs/DECISIONS.md:1020",
         "says": "D-039 · One successful license check"
       }
     ],
     "licence.payment.from": [
       {
-        "cite": "docs/DECISIONS.md:292",
+        "cite": "docs/DECISIONS.md:322",
         "says": "Payment by card through Stripe is the first"
       }
     ],
     "licence.period.from": [
       {
-        "cite": "docs/DECISIONS.md:193",
+        "cite": "docs/DECISIONS.md:223",
         "says": "2. Price lock: the price a"
       },
       {
-        "cite": "docs/DECISIONS.md:301",
+        "cite": "docs/DECISIONS.md:331",
         "says": "A licence ends on its end date"
       }
     ],
     "licence.period.today": [
       {
-        "cite": "docs/DECISIONS.md:181",
+        "cite": "docs/DECISIONS.md:211",
         "says": "`expires_at` is one calendar year after"
       }
     ],
     "licence.price.from": [
       {
-        "cite": "docs/DECISIONS.md:192",
+        "cite": "docs/DECISIONS.md:222",
         "says": "List price 99 USD per year"
       }
     ],
     "licence.trial.from": [
       {
-        "cite": "docs/DECISIONS.md:206",
+        "cite": "docs/DECISIONS.md:236",
         "says": "6. A 30-day trial"
       },
       {
-        "cite": "docs/DECISIONS.md:312",
+        "cite": "docs/DECISIONS.md:342",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
@@ -464,43 +464,43 @@
     ],
     "pricing.def": [
       {
-        "cite": "docs/DECISIONS.md:191",
+        "cite": "docs/DECISIONS.md:221",
         "says": "1. One flat price per server"
       },
       {
-        "cite": "docs/DECISIONS.md:192",
+        "cite": "docs/DECISIONS.md:222",
         "says": "List price 99 USD per year"
       },
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.description": [
       {
-        "cite": "docs/DECISIONS.md:192",
+        "cite": "docs/DECISIONS.md:222",
         "says": "List price 99 USD per year"
       },
       {
-        "cite": "docs/DECISIONS.md:292",
+        "cite": "docs/DECISIONS.md:322",
         "says": "Payment by card through Stripe is the first"
       },
       {
-        "cite": "docs/DECISIONS.md:312",
+        "cite": "docs/DECISIONS.md:342",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
     "pricing.ends.panel": [
       {
-        "cite": "docs/DECISIONS.md:304",
+        "cite": "docs/DECISIONS.md:334",
         "says": "without a licence the panel's management screens"
       },
       {
-        "cite": "docs/DECISIONS.md:307",
+        "cite": "docs/DECISIONS.md:337",
         "says": "entering or renewing a licence, and installing the panel's own"
       },
       {
-        "cite": "docs/DECISIONS.md:308",
+        "cite": "docs/DECISIONS.md:338",
         "says": "The server keeps working"
       },
       {
@@ -510,127 +510,127 @@
     ],
     "pricing.ends.text": [
       {
-        "cite": "docs/DECISIONS.md:301",
+        "cite": "docs/DECISIONS.md:331",
         "says": "A licence ends on its end date"
       },
       {
-        "cite": "docs/DECISIONS.md:297",
+        "cite": "docs/DECISIONS.md:327",
         "says": "before the end date: 30, 7 and 1 day before"
       },
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.beta.text": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.caption": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.counted.text": [
       {
-        "cite": "docs/DECISIONS.md:191",
+        "cite": "docs/DECISIONS.md:221",
         "says": "1. One flat price per server"
       }
     ],
     "pricing.from.id": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.lifetime.text": [
       {
-        "cite": "docs/DECISIONS.md:208",
+        "cite": "docs/DECISIONS.md:238",
         "says": "7. No lifetime licences."
       }
     ],
     "pricing.from.lock.text": [
       {
-        "cite": "docs/DECISIONS.md:193",
+        "cite": "docs/DECISIONS.md:223",
         "says": "2. Price lock: the price a"
       },
       {
-        "cite": "docs/DECISIONS.md:301",
+        "cite": "docs/DECISIONS.md:331",
         "says": "A licence ends on its end date"
       }
     ],
     "pricing.from.move.text": [
       {
-        "cite": "docs/DECISIONS.md:204",
+        "cite": "docs/DECISIONS.md:234",
         "says": "5. Moving a licence to another"
       }
     ],
     "pricing.from.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:201",
+        "cite": "docs/DECISIONS.md:231",
         "says": "4. If CelikPanel's own licence service"
       },
       {
-        "cite": "docs/DECISIONS.md:302",
+        "cite": "docs/DECISIONS.md:332",
         "says": "does not carry it past that date"
       }
     ],
     "pricing.from.payment.text": [
       {
-        "cite": "docs/DECISIONS.md:292",
+        "cite": "docs/DECISIONS.md:322",
         "says": "Payment by card through Stripe is the first"
       }
     ],
     "pricing.from.price.text": [
       {
-        "cite": "docs/DECISIONS.md:192",
+        "cite": "docs/DECISIONS.md:222",
         "says": "List price 99 USD per year"
       }
     ],
     "pricing.from.refund.text": [
       {
-        "cite": "docs/DECISIONS.md:312",
+        "cite": "docs/DECISIONS.md:342",
         "says": "Point 6's 30-day refund is withdrawn"
       }
     ],
     "pricing.from.renewal.text": [
       {
-        "cite": "docs/DECISIONS.md:207",
+        "cite": "docs/DECISIONS.md:237",
         "says": "a reminder 7 days before."
       }
     ],
     "pricing.from.text": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.title": [
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
     "pricing.from.trial.text": [
       {
-        "cite": "docs/DECISIONS.md:206",
+        "cite": "docs/DECISIONS.md:236",
         "says": "6. A 30-day trial"
       },
       {
-        "cite": "docs/DECISIONS.md:312",
+        "cite": "docs/DECISIONS.md:342",
         "says": "the 30-day trial, the first time, stays"
       }
     ],
     "pricing.never.text": [
       {
-        "cite": "docs/DECISIONS.md:254",
+        "cite": "docs/DECISIONS.md:284",
         "says": "What stays unchanged.** D-022: hosted services"
       },
       {
-        "cite": "docs/DECISIONS.md:258",
+        "cite": "docs/DECISIONS.md:288",
         "says": "updates stay available in every licence state"
       },
       {
@@ -644,19 +644,19 @@
     ],
     "pricing.today.check.text": [
       {
-        "cite": "docs/DECISIONS.md:990",
+        "cite": "docs/DECISIONS.md:1020",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.today.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:990",
+        "cite": "docs/DECISIONS.md:1020",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.today.period.text": [
       {
-        "cite": "docs/DECISIONS.md:181",
+        "cite": "docs/DECISIONS.md:211",
         "says": "`expires_at` is one calendar year after"
       }
     ],
@@ -1052,19 +1052,19 @@
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:179",
+        "cite": "docs/DECISIONS.md:209",
         "says": "Context.** Every licence is free today"
       },
       {
-        "cite": "docs/DECISIONS.md:192",
+        "cite": "docs/DECISIONS.md:222",
         "says": "List price 99 USD per year"
       },
       {
-        "cite": "docs/DECISIONS.md:209",
+        "cite": "docs/DECISIONS.md:239",
         "says": "Free during the beta"
       },
       {
-        "cite": "docs/DECISIONS.md:210",
+        "cite": "docs/DECISIONS.md:240",
         "says": "starts with 1.0"
       }
     ],
@@ -1110,6 +1110,10 @@
       {
         "cite": "internal/supportdata/os-releases.json:10",
         "says": "\"level\": \"development\""
+      },
+      {
+        "cite": "docs/DECISIONS.md:36",
+        "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
       },
       {
         "cite": "README.md:117",
@@ -1178,7 +1182,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:3689",
+        "cite": "docs/DECISIONS.md:3719",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1320,6 +1324,14 @@
       {
         "cite": "internal/supportdata/os-releases.json:10",
         "says": "\"level\": \"development\""
+      },
+      {
+        "cite": "docs/DECISIONS.md:36",
+        "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
+      },
+      {
+        "cite": "docs/DECISIONS.md:37",
+        "says": "Release candidates are tried on Debian and Ubuntu only."
       },
       {
         "cite": "internal/supportdata/support-table.json:16",

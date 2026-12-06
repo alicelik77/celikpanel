@@ -1235,6 +1235,110 @@
           "says": "the card's Start and Restart while an offer is"
         }
       ]
+    },
+    {
+      "id": "CP-2026-61",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "On Arch Linux, the PostgreSQL that CelikPanel installed kept the rules of PostgreSQL’s own first-run step, which let local sign-ins in without a password. Debian and Ubuntu servers were not affected.",
+        "tr": "Arch Linux’ta CelikPanel’in kurduğu PostgreSQL, PostgreSQL’in kendi ilk kurulum adımının yerel girişleri parolasız kabul eden kurallarını koruyordu. Debian ve Ubuntu sunucuları etkilenmedi."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:5",
+          "says": "A security release for Arch Linux: the PostgreSQL that CelikPanel"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:37",
+          "says": "On Arch Linux, PostgreSQL checks local sign-ins"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-62",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "On Arch Linux, MariaDB kept the sample accounts without a name and the open grants on the test databases that its first-run step writes.",
+        "tr": "Arch Linux’ta MariaDB, ilk kurulum adımının yazdığı adı olmayan örnek hesapları ve test veritabanları üzerindeki açık yetkileri koruyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:97",
+          "says": "An existing MariaDB** on Arch Linux loses the first-run sample accounts"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-63",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "Right after an update, every card in the Store said that its state was not known, each with the same note sending the reader to other pages, and each with a button reading “Not supported on this server”.",
+        "tr": "Bir güncellemeden hemen sonra Mağaza’daki her kart durumunun bilinmediğini söylüyordu; her birinde okuyanı başka sayfalara gönderen aynı not ve “Bu sunucuda desteklenmiyor” yazan bir düğme vardı."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:111",
+          "says": "The Store right after an update."
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-64",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "Catalog management showed a code instead of words, and the same reduced-protection warning in every kind’s block, four times on one page.",
+        "tr": "Katalog yönetimi sözler yerine bir kod gösteriyordu ve aynı eksik koruma uyarısını her türün bölümünde, bir sayfada dört kez gösteriyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:119",
+          "says": "The reduced-protection warning stands once, at"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-65",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "A deploy again that failed was shown in two boxes, with an English line in the Turkish screen; the page stayed open during the deploy; and the words said the site had not been switched to the program while the site was already giving its visitors the program’s answer.",
+        "tr": "Başarısız olan bir yeniden dağıtım iki kutuda, Türkçe ekranda İngilizce bir satırla gösteriliyordu; dağıtım sırasında sayfa açık kalıyordu; ve site ziyaretçilerine zaten programın yanıtını verirken sözler sitenin programa geçirilmediğini söylüyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:133",
+          "says": "Every Programs action in the progress window."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:138",
+          "says": "A failure is said once,"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-66",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.161",
+      "summary": {
+        "en": "On the Programs tab, the notice that a kind had to be offered again did not say what to do or where.",
+        "tr": "Programlar sekmesinde bir türün yeniden sunulması gerektiğini söyleyen uyarı ne yapılacağını ya da nerede yapılacağını söylemiyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.161.md:125",
+          "says": "The notice for a kind the administrator has to"
+        }
+      ]
     }
   ]
 }

@@ -73,10 +73,12 @@ jobs:
       # internal/db alone took 6m55s with -race on alpha.117 and 7m20s on
       # alpha.118 (five more migrations); 8m timed out once. It grows with
       # every migration: 13m28s on alpha.129's first run, 15m timed out on the
-      # second (still running, not stuck). Keep every test.
+      # second (still running, not stuck). With 82 migrations it took 16m to
+      # 24m on alpha.161's runs, and 25m timed out on the release head (still
+      # applying migrations, no assertion failed). Keep every test.
       - name: Race-test security and persistence boundaries
         run: >-
-          go test -race -count=1 -timeout=25m
+          go test -race -count=1 -timeout=40m
           ./internal/auth
           ./internal/db
           ./internal/repositories

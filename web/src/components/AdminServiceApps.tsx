@@ -10,7 +10,7 @@ import { useRemote } from '../lib/remote';
 import { decodeAdminServiceApps, newOperationID, type AdminSandboxView, type AdminServiceAppEntry, type SandboxRefreshResult } from '../lib/serviceApps';
 import { ServiceAppRisk } from './ServiceAppRisk';
 import { runtimeLine } from '../lib/serviceAppRuntime';
-import { mailBlockState } from '../lib/mailBlock';
+import { mailBlockState, sandboxGapText } from '../lib/mailBlock';
 
 // The administrator's offering of AI and automation apps (alpha.118, D-042:
 // third-party software is gated at the "offer" step). Installed is not
@@ -239,7 +239,8 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
             </div>
             {reduced && (
                 <ul className="list-disc space-y-1 pl-5 text-warning">
-                    {sandbox.gaps.map((gap) => <li key={gap}>{t(('svcapps.sandbox.gap.' + gap) as TranslationKey)}</li>)}
+                    {/* The one place on Catalog management with the whole warning (6 Dec 2026). */}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
                 </ul>
             )}
             {mail !== 'missing' && (

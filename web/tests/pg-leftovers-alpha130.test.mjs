@@ -34,7 +34,7 @@ const stub = dataModule(`
   export const useComponentOperation = () => globalThis.pgOperation;
   // The PostgreSQL page's neighbours: only the editors matter here.
   export const ServiceShell = ({ children }) => React.createElement('div', null, children);
-  export const RepoCard = () => null, PostgreSQLClustersCard = () => null, ComponentPanels = () => null, ConfigEditor = () => null;
+  export const RepoCard = () => null, PostgreSQLClustersCard = () => null, PostgreSQLLocalAuthTop = () => null, ComponentPanels = () => null, ConfigEditor = () => null;
   export const editorCardHeight = '';
   export const useComponentConfigFiles = () => ({ files: { state: 'known', value: globalThis.pgFiles }, retry() {}, reading: false });
   const editor = (kind) => ({ configPath }) => {

@@ -149,6 +149,9 @@ func writeRuntimeRefusal(w http.ResponseWriter, refusal *runtimeRefusal, kind si
 	switch {
 	case refusal.e != nil && refusal.permission:
 		writeRightNotGranted(w, refusal.e, siteruntime.Permission(kind), refusal.layer)
+	case refusal.e != nil && refusal.layer == rightsLayerAdministrator:
+		// Not offered on this server: only the administrator acts (the lab's D2).
+		writeKindNotOfferedOnServer(w, refusal.offeringID, runtimeKindName(kind))
 	case refusal.e != nil:
 		name := "Uploaded programs"
 		if kind == siteruntime.KindPython {
@@ -228,10 +231,15 @@ type runtimeKindView struct {
 	runtimeJITView
 }
 
-// runtimePythonView is the distribution Python as the screens show it.
+// runtimePythonView is the distribution Python as the screens show it. Code
+// (6 Dec 2026) says why it is not ready (siteruntime.PythonWhy*), and Expected
+// is the system's own minor for "another python3"; the screens word them in
+// the reader's language. Detail stays the Agent's English line.
 type runtimePythonView struct {
 	Minor        string   `json:"minor,omitempty"`
+	Expected     string   `json:"expected,omitempty"`
 	Ready        bool     `json:"ready"`
+	Code         string   `json:"code,omitempty"`
 	Detail       string   `json:"detail,omitempty"`
 	Packages     []string `json:"packages,omitempty"`
 	MaxWorkers   int      `json:"max_workers"`
@@ -241,10 +249,15 @@ type runtimePythonView struct {
 func pythonView(py *transport.RuntimePythonResponse, limits siteruntime.Limits, sourceBuilds bool) *runtimePythonView {
 	v := &runtimePythonView{MaxWorkers: siteruntime.MaxWorkers(limits.MemoryMB), SourceBuilds: sourceBuilds}
 	if py != nil {
-		v.Minor, v.Ready, v.Detail, v.Packages = py.Minor, py.Ready, py.Detail, py.Packages
+		v.Minor, v.Expected, v.Ready, v.Code, v.Detail, v.Packages = py.Minor, py.Expected, py.Ready, py.Code, py.Detail, py.Packages
 		if v.Detail == "" && py.Error != "" {
 			v.Detail = py.Error
 		}
+	}
+	// Not ready and no reason given (the Agent could not be asked, or an
+	// Agent of an earlier release): said as not known, never as a guess.
+	if !v.Ready && v.Code == "" {
+		v.Code = siteruntime.PythonWhyUnread
 	}
 	return v
 }
@@ -288,6 +301,10 @@ type runtimeAppView struct {
 	// wait ago and does not listen yet; the screen says it is starting and
 	// reads again by itself. Not a state: nobody has to act.
 	Starting bool `json:"starting,omitempty"`
+	// Published (6 Dec 2026): the site's address goes to this program now, so
+	// a failed deploy again or a program that stopped changes what the site's
+	// visitors get; the screen says what they get (runtimeSitePointsTo).
+	Published bool `json:"published"`
 }
 
 type runtimeAppsDomainView struct {
@@ -532,8 +549,12 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 			DiskFull: view.DiskFull, Status: av.Status,
 		})
 		av.Starting = !av.StatusUnknown && runtimeAppStarting(av.Status)
+		av.Published = runtimeSitePointsTo(site.ProjectType, site.AppPort, a.Port)
 		view.App = av
 		if op, ok, err := p.latestRuntimeAppOperation(ctx, a.ID); err == nil && ok {
+			if op.State == "failed" {
+				op.Vars, op.Output, op.OutputFrom = runtimeOperationParts(op.Reason, op.Message)
+			}
 			view.Operation = &op
 		}
 	}

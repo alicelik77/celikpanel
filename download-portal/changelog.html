@@ -48,6 +48,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.161</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">On Arch Linux, the PostgreSQL that CelikPanel installed checks local sign-ins: over the local socket its administrator signs in only as its own system account, every other database user with its password. CelikPanel makes the change once, by itself, keeps the earlier file beside it and reloads PostgreSQL without a restart; where programs were seen signing in over the local socket without a password, the PostgreSQL page names them and waits for the administrator’s “Make the change now”. Debian and Ubuntu servers were never in this state.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-61">CP-2026-61</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">On Arch Linux, MariaDB keeps no first-run sample accounts without a name and no open grants on the test databases. No database is removed.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-62">CP-2026-62</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Right after an update the administrator’s Store checks this server’s components itself, with one line above the cards, which fill in by themselves; a card whose state is not known no longer reads “Not supported on this server”. Catalog management shows the reduced-protection warning once, in plain words instead of a code, and the line about Python whole in the interface’s language.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-63">CP-2026-63</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On the Programs tab, Deploy, Deploy again, Start, Stop, Restart and Remove run in the panel’s progress window and end with “Completed” or the reason; a failure is said once, in the interface’s language, with what the site’s visitors get now. The notice for a kind the administrator has to allow again says why, where and which button, and goes away by itself.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-65">CP-2026-65</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Arch Linux is experimental: CelikPanel installs and runs on it as it is today, and release candidates are tried on Debian and Ubuntu.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On Arch Linux, local jobs and programs that signed in to PostgreSQL without a password need their user’s password after the change, and a job that signed in as postgres runs as the postgres system account.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Problems now does not list the PostgreSQL sign-in states; they stand on the PostgreSQL page and in the activity record.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After a deploy again that fails, the new program keeps answering the site’s visitors with its own answer until a working version is deployed; the failure says so.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.161.md">Full release notes of v0.1.0-alpha.161</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.160" aria-labelledby="h-v0.1.0-alpha.160">
 <header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.160">v0.1.0-alpha.160</h2></header>
 <div>
