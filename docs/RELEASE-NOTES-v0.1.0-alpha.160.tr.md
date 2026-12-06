@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.160.md)
 
+> **Yayımlandı**, 6 Aralık 2026 (UTC): sürüm commit'i `db4fc5ea6`, GitHub ön sürümü 08:58:45Z, indirme portalı yaklaşık 09:05Z (dış denetim 27/27).
+
 **Node.js ve Java gibi çalışırken kod derleyen programlara artık program
 program izin verilebilir.** Yüklenen bir programın (Programlar) Ayarlar'ında
 yeni bir ayar var: "Bu program çalışırken kod derler". Bu ayar açıkken
