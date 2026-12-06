@@ -237,6 +237,65 @@ func alpha158ProgramDigest() string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// alpha159PythonDigest is the digest Python apps were offered with in
+// alpha.159, with or without source builds, its lists written out.
+func alpha159PythonDigest(sourceBuilds bool) string {
+	l := siteruntime.DefaultLimits(siteruntime.KindPython)
+	remains := "outbound_abuse,mail_apis,cpu_memory_share,reduced_level,customer_code,pypi_third_party,interpreter_exec"
+	if sourceBuilds {
+		remains += ",source_builds"
+	}
+	parts := []string{"python", fmt.Sprint(sitesandbox.Generation), fmt.Sprint(l.MemoryMB, l.CPUPercent, l.Tasks),
+		"any_code,own_folder,loopback_port,own_outbound,pypi_packages",
+		"other_sites,panel_files,privileges,mail_ports,metadata,other_ports",
+		"https_only,outbound_open", remains}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Round 5 (the risk summary says only what is enforced): every offer made
+// on alpha.159 is stale after the update, uploaded programs and Python apps
+// with and without source builds, so the administrator's notice
+// (runtime.admin.offerStale, shown for each kind with offer_stale) asks for
+// each again; offering again opens it.
+func TestRuntimeEveryAlpha159OfferIsAskedAgain(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.rt.mu.Lock()
+	f.rt.pyReady = true
+	f.rt.mu.Unlock()
+	f.offerRuntime(t, "")
+	stale := func(sourceBuilds bool) []runtimeAdminEntry {
+		t.Helper()
+		if f.offerPython(t, sourceBuilds).StatusCode != http.StatusOK {
+			t.Fatal("the Python offer")
+		}
+		f.exec(t, `UPDATE runtime_offerings SET risk_digest = ? WHERE offering_id = ?`, alpha158ProgramDigest(), siteruntime.OfferingProgram)
+		f.exec(t, `UPDATE runtime_offerings SET risk_digest = ? WHERE offering_id LIKE 'component:python:%'`, alpha159PythonDigest(sourceBuilds))
+		var admin struct {
+			Kinds []runtimeAdminEntry `json:"kinds"`
+		}
+		rec := f.as(t, 9701, http.MethodGet, runtimeAppsAdminPath, "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &admin); err != nil {
+			t.Fatal(err)
+		}
+		return admin.Kinds
+	}
+	for _, sourceBuilds := range []bool{false, true} {
+		kinds := stale(sourceBuilds)
+		if len(kinds) != 2 || kinds[0].Kind != "program" || kinds[1].Kind != "python" {
+			t.Fatalf("kinds: %+v", kinds)
+		}
+		for _, k := range kinds {
+			if !k.Offered || !k.OfferStale {
+				t.Errorf("source builds %v: the %s offer of alpha.159 is not asked again: offered %v, stale %v", sourceBuilds, k.Kind, k.Offered, k.OfferStale)
+			}
+		}
+		if f.offerRuntime(t, "").StatusCode != http.StatusOK {
+			t.Fatal("the program's re-offer")
+		}
+	}
+}
+
 func TestRuntimeJITRiskLineAsksTheAdministratorAgainAndStartStaysOpen(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.offerRuntime(t, "")
