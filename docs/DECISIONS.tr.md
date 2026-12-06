@@ -25,7 +25,7 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 
 **Bugünkü durum.** CelikPanel veritabanlarıyla tarayıcıda çalışmak için iki PHP programı sunar:
 MariaDB için phpMyAdmin, PostgreSQL için phpPgAdmin; ikisi de 1924 portundaki kendi kapısının
-arkasındadır. Sahibin ayrı Go programı CelikDBManager iki motoru tek bir durağan programda işler
+arkasındadır. Sahibin ayrı Go programı CelikDBManager iki motoru tek dosyalık bir programda işler
 ve bir panelin arkasında çalışmak için yapılmış bir yolu vardır.
 
 **Sahibin sözleri** (5 Aralık 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı koy" ve
@@ -38,8 +38,8 @@ ilk betanın içinde mi hemen ardından mı diye sorulunca "betanın içine koy"
   denetlenmiş tek bir sürüm), panelin kendi kapısından kendine ait bir portta açılır; kapı aracın
   ekranlarını kendisi sunar ve yalnız API'sini, her abonelik için systemd'nin kum havuzunda çalışan
   bir örneğe geçirir.
-- Bir veritabanı kendi kartından, o veritabanının kullanıcısıyla ve panelin sakladığı parolayla
-  açılır; kimse parola yazmaz, veritabanı motorunun yönetici bilgileri asla kullanılmaz.
+- Bir veritabanı kendi kartından kendi kullanıcısıyla açılır; panel o kullanıcının parolasını
+  saklıyorsa kimse parola yazmaz. Veritabanı motorunun yönetici bilgileri asla kullanılmaz.
 - phpMyAdmin ve phpPgAdmin, sunumlarını bitiren dilimden başlayarak yeni kurulumda sunulmaz;
   onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırılmaları ekranda
   önerilir ve kaldırılana kadar kapıları çalışmaya devam eder. Kapılarının ve kodlarının depodan

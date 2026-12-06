@@ -38,8 +38,8 @@ first beta or right after it, "betanın içine koy" ("put it inside the beta").
   delivered inside CelikPanel's own signed release archive (one pinned, signature-checked version
   per release), opened through the panel's own door on a port of its own, which serves the tool's
   screens itself and passes only its API to one instance per subscription under systemd's sandbox.
-- A database is opened from its own card as that database's user with the password the panel
-  stores; nobody types a password, and the engine administrator's credentials are never used.
+- A database is opened from its own card as its user; when the panel stores that user's password,
+  nobody types it. The engine administrator's credentials are never used.
 - phpMyAdmin and phpPgAdmin are no longer offered for a new install from the slice that ends their
   offer; on a server that has them nothing is removed silently: their removal is offered on the
   screen, and their door keeps working until they are removed. When their door and code leave
