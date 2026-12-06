@@ -246,7 +246,7 @@ var pgLocalAccounts = func(p *Panel, ctx context.Context) *transport.PGLocalAcco
 			// then names the record, and nothing is changed.
 			password, _ = p.secrets.Decrypt(record.sealed)
 		}
-		result.Records = append(result.Records, transport.PGLocalRecord{Name: record.name, Role: record.username, Password: password, Port: record.port, Socket: record.socket})
+		result.Records = append(result.Records, transport.PGLocalRecord{Name: record.name, Role: record.username, Password: password, Host: record.host, Port: record.port, Socket: record.socket})
 	}
 	if !result.Ready {
 		result.Detail = "CelikPanel could not open its own account on this server's PostgreSQL"
@@ -260,9 +260,9 @@ var pgLocalAccounts = func(p *Panel, ctx context.Context) *transport.PGLocalAcco
 // localPGRecord is one PostgreSQL server record of this machine, in use;
 // socket: it names no host.
 type localPGRecord struct {
-	id, subscription, port int
-	name, username, sealed string
-	socket                 bool
+	id, subscription, port       int
+	name, username, sealed, host string
+	socket                       bool
 }
 
 // localPGRecords lists the PostgreSQL server records of this machine in use;
@@ -292,7 +292,8 @@ func (p *Panel) localPGRecords(ctx context.Context) ([]localPGRecord, error) {
 			record.username = strings.TrimSpace(record.username)
 			// The driver (internal/services/postgresql_driver.go) puts no
 			// host in its address then, and pgx connects to its socket folder.
-			record.socket = strings.TrimSpace(host) == ""
+			record.host = strings.TrimSpace(host)
+			record.socket = record.host == ""
 			out = append(out, record)
 		}
 	}

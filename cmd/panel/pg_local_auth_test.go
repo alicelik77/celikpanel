@@ -218,8 +218,8 @@ func TestPGLocalAccountsOpensTheAccountWhereNoneAndSendsEveryLocalRecord(t *test
 	}
 	opened := agent.provisioned[0].Password
 	want := []transport.PGLocalRecord{
-		{Name: "PostgreSQL", Role: transport.DatabaseAdminAccountName, Password: opened, Port: 5432},
-		{Name: "Reports", Role: "postgres", Password: "typed-by-the-administrator", Port: 5432},
+		{Name: "PostgreSQL", Role: transport.DatabaseAdminAccountName, Password: opened, Host: "127.0.0.1", Port: 5432},
+		{Name: "Reports", Role: "postgres", Password: "typed-by-the-administrator", Host: "localhost", Port: 5432},
 		{Name: "Socket", Role: "postgres", Password: "typed-by-the-administrator", Port: 5432, Socket: true},
 	}
 	if !reflect.DeepEqual(got.Records, want) {

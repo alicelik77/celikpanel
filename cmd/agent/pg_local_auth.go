@@ -217,6 +217,17 @@ func pgHBAIsInitdbTrust(content string) bool {
 	return pgHBARulesEqual(rules, archPGInitdbRules) || pgHBARulesEqual(rules, withoutIPv6)
 }
 
+// pgHBADigestWithoutBlock is the digest of content with CelikPanel's
+// remote-access block taken out as that block's own writer takes it out; ""
+// when the block does not verify.
+func pgHBADigestWithoutBlock(content string) string {
+	without, err := dbremote.SpliceHBA(content, nil)
+	if err != nil {
+		return ""
+	}
+	return digestDNSBytes([]byte(without))
+}
+
 func pgHBARulesEqual(a, b [][]string) bool {
 	if len(a) != len(b) {
 		return false
@@ -565,13 +576,16 @@ func hostArchPGLocalAuthOps(reload func(string) error) archPGLocalAuthOps {
 // the local socket (names only, sorted, at most pgLocalAuthSocketsKept), from
 // SocketsAt on: while there are any, no automatic try converts the file
 // (third fix round); the change that is made forgets them. Admin is the
-// administrator role's name the change gave the peer line.
+// administrator role's name the change gave the peer line. AfterRules is the
+// digest of the written file without CelikPanel's remote-access block, so the
+// page still says the change while that block comes, changes or goes.
 type pgLocalAuthRecord struct {
 	Version    int                 `json:"version"`
 	Path       string              `json:"path,omitempty"`
 	Phase      string              `json:"phase,omitempty"`
 	Before     string              `json:"before,omitempty"`
 	After      string              `json:"after,omitempty"`
+	AfterRules string              `json:"after_rules,omitempty"`
 	HostMethod string              `json:"host_method,omitempty"`
 	Admin      string              `json:"admin,omitempty"`
 	Backup     string              `json:"backup,omitempty"`
@@ -847,6 +861,10 @@ func readArchPGLocalAuth(ops archPGLocalAuthOps) *transport.PostgreSQLLocalAuth 
 		return &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthUnknown, Path: pgLocalAuthRecordPath, Code: transport.PostgreSQLLocalAuthCodeRecord}
 	}
 	ours := record.Path == ops.path
+	// Sixth review, L1: the roles this process saw over the socket are named
+	// too while their record is not on disk, so the page shows the button.
+	seen := pgLocalAuthKeepSeen(nil)
+	pgLocalAuthRemember(&record, seen.Sockets, seen.SocketsAt)
 	failure := pgLocalAuthShown(record, digest)
 	if pgHBAIsInitdbTrust(content) {
 		switch {
@@ -879,10 +897,12 @@ func readArchPGLocalAuth(ops archPGLocalAuthOps) *transport.PostgreSQLLocalAuth 
 	} else if pgHBAMayLetLocalIn(content) {
 		return &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthUnknown, Path: ops.path, Code: transport.PostgreSQLLocalAuthCodePGDown}
 	}
-	if ours && record.Phase == pgLocalAuthDone && digest == record.After && record.Admin != "" {
-		// Fourth review, M1: CelikPanel's file, as it wrote it. The page says
-		// since when and what local sign-ins need now (the side doors read
-		// leaves this to the activity record).
+	if ours && record.Phase == pgLocalAuthDone && record.Admin != "" &&
+		(digest == record.After || (record.AfterRules != "" && pgHBADigestWithoutBlock(content) == record.AfterRules)) {
+		// Fourth review, M1: CelikPanel's file, as it wrote it, CelikPanel's
+		// own remote-access block apart (lab, D2). The page says since when
+		// and what local sign-ins need now (the side doors read leaves this to
+		// the activity record).
 		return pgLocalAuthChange(record)
 	}
 	return nil
@@ -960,6 +980,7 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 	// Roles this process saw over the socket, also when their record could
 	// not be saved (fifth review, N1).
 	seen := pgLocalAuthKeepSeen(nil)
+	onDisk := strings.Join(record.Sockets, "\x00")
 	pgLocalAuthRemember(&record, seen.Sockets, seen.SocketsAt)
 	shown := pgLocalAuthShown(record, digest)
 	adminRole := shown != nil && shown.Code == transport.PostgreSQLLocalAuthCodeAdminRole
@@ -967,7 +988,11 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 		// A failure that does not pass by itself is not tried again without a
 		// press: the button stands next to it. Programs seen signed in over
 		// the socket are such a failure for good (third fix round): a later
-		// moment in which they are not connected proves nothing.
+		// moment in which they are not connected proves nothing. Roles known
+		// only to this process are saved again (sixth review, L1).
+		if shown.Code == transport.PostgreSQLLocalAuthCodeSockets && strings.Join(record.Sockets, "\x00") != onDisk {
+			return fail(digest, shown.Code, record.Sockets, pgLocalAuthSocketsDetail)
+		}
 		return pgLocalAuthFailed(shown, ops.path)
 	}
 	check := archPGLocalAuthPreflight(ops)
@@ -1037,7 +1062,7 @@ func closeArchPGLocalAuth(ops archPGLocalAuthOps, pass archPGLocalAuthPass) *tra
 		return fail(digest, transport.PostgreSQLLocalAuthCodeWrite, nil, "the access rules could not be rewritten; nothing was changed")
 	}
 	record = pgLocalAuthRecord{Path: ops.path, Phase: pgLocalAuthConverting, Before: digest, After: digestDNSBytes([]byte(next)),
-		HostMethod: check.method, Admin: check.admin, At: pgLocalAuthTime(ops), Sockets: record.Sockets, SocketsAt: record.SocketsAt}
+		AfterRules: pgHBADigestWithoutBlock(next), HostMethod: check.method, Admin: check.admin, At: pgLocalAuthTime(ops), Sockets: record.Sockets, SocketsAt: record.SocketsAt}
 	if err := savePGLocalAuthRecord(record); err != nil {
 		return fail(digest, transport.PostgreSQLLocalAuthCodeWrite, nil, "CelikPanel's record of the change could not be written, so nothing was changed: "+err.Error())
 	}
@@ -1307,7 +1332,14 @@ func archPGRecordsJudge(ops archPGLocalAuthOps, records []transport.PGLocalRecor
 			verdict.unopened = true
 			continue
 		}
-		name := boundedText(record.Role, 64) + " (" + strconv.Itoa(recordPort) + ")"
+		// The record's host tells records of the same role and port apart
+		// (lab, D3), so each is judged and named; one over the socket names
+		// none.
+		where := strconv.Itoa(recordPort)
+		if host := boundedText(record.Host, 64); host != "" && !record.Socket {
+			where = net.JoinHostPort(host, where)
+		}
+		name := boundedText(record.Role, 64) + " (" + where + ")"
 		if seen[name] {
 			continue
 		}

@@ -536,6 +536,19 @@ func TestPGHBAManagedRemoteAccessBlock(t *testing.T) {
 	if change := closeArchPGLocalAuth(fake.ops(), pgAccountsReady); change == nil || change.State != transport.PostgreSQLLocalAuthChanged || fake.written != want {
 		t.Fatalf("step = %+v, written =\n%s", change, fake.written)
 	}
+	// Lab, D2: the page keeps saying the change while CelikPanel's block
+	// changes or goes (and comes back); an owner's line ends it.
+	for _, lines := range [][]string{nil, {blockLine, `hostssl "app" "app" 192.0.2.1/32 scram-sha-256`}, {blockLine}} {
+		if fake.content, err = dbremote.SpliceHBA(fake.content, lines); err != nil {
+			t.Fatal(err)
+		}
+		if page := readArchPGLocalAuth(fake.ops()); page == nil || page.State != transport.PostgreSQLLocalAuthChanged {
+			t.Fatalf("block %q: page = %+v, want the change", lines, page)
+		}
+	}
+	if fake.content += "host all all 10.0.0.0/8 md5\n"; readArchPGLocalAuth(fake.ops()) != nil {
+		t.Fatal("an owner's line beside the block: the change is still said")
+	}
 
 	// Edited by hand: the checksum no longer verifies, the file is the owner's.
 	edited := strings.Replace(withBlock, "198.51.100.0/24", "0.0.0.0/0", 1)
@@ -841,6 +854,50 @@ func TestReadArchPGLocalAuthSaysALineIsRefused(t *testing.T) {
 	}
 }
 
+// Lab (6 Dec 2026) and sixth review, M1: the one remedy the page gives for a
+// file left to the server's administrator (dbconf.localAuth.fix, read from the
+// page's English words), followed as worded, is a file the Access rules
+// editor's check of the local postgres way in accepts and that lets nothing
+// in unchecked: initdb's rules put back, the same with a renamed
+// administrator role, an owner's file. The earlier words, a password method
+// on initdb's local line alone or the renamed role alone by peer, are refused.
+func TestPGLocalAuthRemedyIsAcceptedByTheEditor(t *testing.T) {
+	words, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n", "screens", "dbConfig", "en.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`'dbconf\.localAuth\.fix': '[^']*“(local all \{admins\} peer)” first, give every “trust” line a password method`).FindSubmatch(words)
+	if match == nil {
+		t.Fatal("the remedy is not in the page's words as this test follows it")
+	}
+	trust := regexp.MustCompile(`\btrust\b`)
+	initdb := initdbPGHBA(t, "pg_hba.conf.sample-18", "trust", "trust", true)
+	noResolve := func(string) ([]net.IP, error) { return nil, errors.New("no such host") }
+	for name, tc := range map[string]struct{ file, admins string }{
+		"initdb's rules put back":    {initdb, "postgres"},
+		"a renamed administrator":    {initdb, "pgadmin,postgres"},
+		"an owner's file with trust": {initdb + "host    shop            shop            10.0.0.0/8              scram-sha-256\n", "postgres"},
+	} {
+		for _, method := range []string{"scram-sha-256", "md5"} {
+			followed := strings.ReplaceAll(string(match[1]), "{admins}", tc.admins) + "\n" + trust.ReplaceAllString(tc.file, method)
+			if refusal := hbaLockoutRefusal(tc.file, followed); refusal != nil {
+				t.Errorf("%s, %s: the editor refuses the remedy: %+v", name, method, refusal)
+			}
+			if rule, found := pgHBALocalTrust(parsedFakeHBARules(t, followed), nil, noResolve); found {
+				t.Errorf("%s, %s: line %d still lets sign-ins in unchecked", name, method, rule.line)
+			}
+		}
+	}
+	for name, followed := range map[string]string{
+		"a password method on the local line": regexp.MustCompile(`(?m)^(local\s+all\s+all\s+)trust`).ReplaceAllString(initdb, "${1}scram-sha-256"),
+		"the renamed role alone by peer":      "local all pgadmin peer\n" + trust.ReplaceAllString(initdb, "scram-sha-256"),
+	} {
+		if followed == initdb || hbaLockoutRefusal(initdb, followed) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 // Fifth review, L1: a cluster whose administrator role is not named postgres
 // (or has a name the file cannot hold) is left to the server's administrator
 // with a reason of its own, decided before anything is written or an account
@@ -958,8 +1015,13 @@ func TestCloseArchPGLocalAuthChangesTheUnconfiguredFileOnce(t *testing.T) {
 		page.Admin != "postgres" || got.Admin != "postgres" || record.Admin != "postgres" || page.Retry {
 		t.Fatalf("after the step the page reads %+v (step %+v), want the change with its time and administrator", page, got)
 	}
+	// Lab, D2: CelikPanel's own remote-access block added later does not end it.
+	plain := fake.content
+	if fake.content, _ = dbremote.SpliceHBA(plain, []string{`hostssl "shop" "shop" 192.0.2.1/32 scram-sha-256`}); readArchPGLocalAuth(fake.ops()) == nil {
+		t.Fatal("with CelikPanel's remote-access block the page says nothing")
+	}
 	// An edit of the file (the owner's) ends that line: nothing to say.
-	fake.content += "# the owner's comment\n"
+	fake.content = plain + "# the owner's comment\n"
 	if page := readArchPGLocalAuth(fake.ops()); page != nil {
 		t.Fatalf("after the owner's edit the page reads %+v, want nothing", page)
 	}
@@ -1189,8 +1251,17 @@ func TestCloseArchPGLocalAuthNeverConvertsBehindASeenProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.socket = nil
+	// Sixth review, L1: the page names them too, with the button.
+	if page := readArchPGLocalAuth(fake.ops()); page == nil || page.Code != transport.PostgreSQLLocalAuthCodeSockets || page.Retry ||
+		!reflect.DeepEqual(page.Names, []string{"shopuser"}) || page.At != "2026-12-06T03:00:00Z" {
+		t.Fatalf("record not saved: page = %+v, want the roles named", page)
+	}
 	if got := closeArchPGLocalAuth(fake.ops(), pgAutoReady); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeSockets || fake.writes != 0 {
 		t.Fatalf("record not saved: step = %+v, writes %d", got, fake.writes)
+	}
+	// The automatic try saves them again.
+	if record := readPGLocalAuthRecordForTest(t); !reflect.DeepEqual(record.Sockets, []string{"shopuser"}) || record.Failure == nil {
+		t.Fatalf("record not saved: record after the automatic try = %+v", record)
 	}
 
 	// The passing code list no longer holds socket_sessions.
@@ -1681,6 +1752,22 @@ func TestCloseArchPGLocalAuthChecksEveryLocalRecordsPassword(t *testing.T) {
 	if got := closeArchPGLocalAuth(fake.ops(), pass(list)); got == nil || got.State != transport.PostgreSQLLocalAuthFailed ||
 		got.Code != transport.PostgreSQLLocalAuthCodeRecordSocket || got.Retry || !reflect.DeepEqual(got.Names, []string{"postgres (5432)"}) || fake.writes != 0 {
 		t.Fatalf("administrator over the socket: step = %+v", got)
+	}
+	// Lab, D3: two records of the same role and port, one naming a host with
+	// a password PostgreSQL does not hold, one over the socket: each is
+	// judged, named apart by its host, the socket's reason first.
+	fake = newFake()
+	two := []transport.PGLocalRecord{{Name: "By address", Role: "postgres", Password: "wrong-one", Host: "127.0.0.1", Port: 5432},
+		{Name: "Over the socket", Role: "postgres", Password: "postgres", Port: 5432, Socket: true}}
+	if got := closeArchPGLocalAuth(fake.ops(), pass(two)); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeRecordSocket || !reflect.DeepEqual(got.Names, []string{"postgres (5432)"}) {
+		t.Fatalf("two records of one role: step = %+v, want the socket's reason", got)
+	}
+	if got := closeArchPGLocalAuth(fake.ops(), pass(two[:1])); got == nil || got.Code != transport.PostgreSQLLocalAuthCodeRecordPassword ||
+		!reflect.DeepEqual(got.Names, []string{"postgres (127.0.0.1:5432)"}) || fake.writes != 0 {
+		t.Fatalf("the record by address: step = %+v", got)
+	}
+	if verdict, _ := archPGRecordsJudge(fake.ops(), append(two, transport.PGLocalRecord{Role: "postgres", Password: "x", Host: "::1"}), "postgres"); !reflect.DeepEqual(verdict.refused, []string{"postgres (127.0.0.1:5432)", "postgres ([::1]:5432)"}) {
+		t.Fatalf("refused = %v", verdict.refused)
 	}
 	fake = newFake()
 	list = append(records("s3cret"), transport.PGLocalRecord{Name: "Shop over the socket", Role: "shopuser", Password: "s3cret", Socket: true})

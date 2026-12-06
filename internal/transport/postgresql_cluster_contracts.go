@@ -300,13 +300,15 @@ type PGLocalAccounts struct {
 // shows it, the role it signs in as, the password the Panel holds for it and
 // its port. The password is used only for the Agent's comparison with the
 // stored verifier and is never written anywhere. Socket: the record names no
-// host, so the Panel's driver reaches PostgreSQL over the local socket.
+// host, so the Panel's driver reaches PostgreSQL over the local socket; Host
+// is the host it names, which tells records of the same role and port apart.
 // Unopened: the record holds no account and CelikPanel's own could not be
 // opened for it.
 type PGLocalRecord struct {
 	Name     string `json:"name"`
 	Role     string `json:"role"`
 	Password string `json:"password"`
+	Host     string `json:"host,omitempty"`
 	Port     int    `json:"port,omitempty"`
 	Socket   bool   `json:"socket,omitempty"`
 	Unopened bool   `json:"unopened,omitempty"`

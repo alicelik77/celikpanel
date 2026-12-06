@@ -322,19 +322,27 @@ export function PostgreSQLLocalAuthTop() {
 const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
 type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
 
+// A role name as an Access rules line holds it.
+const hbaUser = (name: string) => (/^[A-Za-z0-9_][A-Za-z0-9_$.-]*$/.test(name) ? name : `"${name}"`);
+
 function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string, locale: string): string {
     const vars = { path: auth.path, line: auth.line ?? 0 };
+    // Sixth review and lab: one remedy for the file left to the server's
+    // administrator, the rules CelikPanel itself writes, which the Access
+    // rules editor's check of the local postgres way in accepts as worded.
+    const fix = (admins: string) => ' ' + t('dbconf.localAuth.fix', { admins });
     // Fourth review: since when the change holds and who the administrator is.
     if (auth.state === 'changed') return t('dbconf.localAuth.changed', { since: formatDateTime(auth.at, locale), admin: auth.admin ?? '' });
     if (auth.state === 'failed') {
         const names = (auth.names ?? []).join(', ') + (auth.more ? t('dbconf.localAuth.more', { count: auth.more }) : '');
         const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names, day: formatDate(auth.at, locale) });
-        const next = PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
+        const next = auth.code === 'admin_role' ? fix(hbaUser(auth.names?.[0] ?? '') + ',postgres')
+            : PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
         // not_loaded: CelikPanel's file is in place, so the lead never says it is as it was.
         return t(auth.code === 'not_loaded' ? 'dbconf.localAuth.replaced' : 'dbconf.localAuth.failed', vars) + ' ' + reason + next;
     }
     if (auth.state === 'unknown') return t(`dbconf.localAuth.unknown.${auth.code}` as TranslationKey, vars);
-    return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars);
+    return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars) + (auth.state === 'owner' || auth.state === 'owner_restored' ? fix('postgres') : '');
 }
 
 function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {

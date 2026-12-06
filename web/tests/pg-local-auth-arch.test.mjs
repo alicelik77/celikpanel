@@ -177,16 +177,24 @@ test('fifth review: a cluster whose administrator role is not postgres is left t
     await mount([arch({ state: 'failed', path: PATH, code: 'admin_role', names: ['pgadmin'], retry: false, at: '2026-12-06T03:00:00Z' })], { words });
     try {
       const reason = fill(words['dbconf.localAuth.reason.admin_role'], { names: 'pgadmin' });
-      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH }) + ' ' + reason), text());
+      // Sixth review, M1: the remedy names postgres too, which keeps the
+      // Agent's own way in and which the Access rules editor requires.
+      const fix = fill(words['dbconf.localAuth.fix'], { admins: 'pgadmin,postgres' });
+      assert.ok(text().includes(fill(words['dbconf.localAuth.failed'], { path: PATH }) + ' ' + reason + ' ' + fix), text());
+      assert.ok(text().includes('“local all pgadmin,postgres peer”'), text());
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'a press would only repeat the answer');
       assert.ok(!text().includes(words['dbconf.localAuth.auto']), 'not tried again as a failure');
     } finally { await unmount(); }
   }
-  assert.match(en['dbconf.localAuth.reason.admin_role'], /^Its administrator role is \{names\}, not postgres, so CelikPanel does not change this cluster’s local sign-in rules by itself: the server’s administrator sets them in Access rules on this page/);
-  assert.match(en['dbconf.localAuth.reason.admin_role'], /This line goes away once the file no longer lets local sign-ins in unchecked\.$/);
-  assert.match(tr['dbconf.localAuth.reason.admin_role'], /^Yönetici rolü postgres değil, \{names\}; bu yüzden CelikPanel bu kümenin yerel giriş kurallarını kendisi değiştirmez/);
-  assert.match(tr['dbconf.localAuth.reason.admin_role'], /bu satır kalkar\.$/);
-  for (const words of [en, tr]) assert.ok(!/disk/i.test(words['dbconf.localAuth.reason.admin_role']));
+  // A name a rules line holds only in quotes is quoted.
+  await mount([arch({ state: 'failed', path: PATH, code: 'admin_role', names: ['pg admin'], retry: false, at: '2026-12-06T03:00:00Z' })]);
+  try {
+    assert.ok(text().includes('“local all "pg admin",postgres peer”'), text());
+  } finally { await unmount(); }
+  // Sixth review, N1: the role is PostgreSQL's, not the file's.
+  assert.match(en['dbconf.localAuth.reason.admin_role'], /^PostgreSQL’s administrator role is \{names\}, not postgres, so CelikPanel does not change this cluster’s local sign-in rules by itself; the server’s administrator sets them\.$/);
+  assert.match(tr['dbconf.localAuth.reason.admin_role'], /^PostgreSQL’in yönetici rolü postgres değil, \{names\}; bu yüzden CelikPanel bu kümenin yerel giriş kurallarını kendisi değiştirmez/);
+  for (const words of [en, tr]) assert.ok(!/disk|“peer” on the local socket|soketten “peer”/i.test(words['dbconf.localAuth.reason.admin_role']));
 });
 
 test('a failure CelikPanel tries again by itself: the reason and that it does, with no button', async () => {
@@ -213,21 +221,29 @@ test('other rules, or initdb’s rules put back: the line points to Access rules
     await mount([arch({ state: 'owner', path: PATH, line: 91 })], { words });
     try {
       assert.equal(attr('data-pg-local-auth', 'owner').length, 1);
-      assert.ok(text().includes(fill(words['dbconf.localAuth.owner'], { path: PATH, line: 91 })));
+      const fix = ' ' + fill(words['dbconf.localAuth.fix'], { admins: 'postgres' });
+      assert.ok(text().includes(fill(words['dbconf.localAuth.owner'], { path: PATH, line: 91 }) + fix), text());
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'CelikPanel never rewrites the owner’s file');
     } finally { await unmount(); }
     await mount([arch({ state: 'owner_restored', path: PATH })], { words });
     try {
-      assert.ok(text().includes(fill(words['dbconf.localAuth.owner_restored'], { path: PATH })));
+      assert.ok(text().includes(fill(words['dbconf.localAuth.owner_restored'], { path: PATH }) + ' ' + fill(words['dbconf.localAuth.fix'], { admins: 'postgres' })), text());
       assert.equal(attr('data-pg-local-auth-retry').length, 0, 'the owner’s undo is never changed again');
     } finally { await unmount(); }
   }
   // What is true, and the advice for servers with older passwords.
   assert.match(en['dbconf.localAuth.owner'], /holds other rules than the ones CelikPanel sets, and line \{line\} still lets/);
-  assert.match(en['dbconf.localAuth.owner'], /“md5” while database users still have older passwords/);
   assert.match(tr['dbconf.localAuth.owner'], /satır \{line\} yerel girişleri hâlâ denetimsiz/);
-  assert.match(tr['dbconf.localAuth.owner'], /eski parolalar varken “md5”/);
   for (const words of [en, tr]) assert.ok(!/elle|by hand/.test(words['dbconf.localAuth.owner']));
+  // Lab: one remedy, the rules CelikPanel writes, which the Access rules
+  // editor accepts as worded (the Agent's TestPGLocalAuthRemedyIsAcceptedByTheEditor):
+  // never a password method on a local line without the postgres peer line
+  // above it, never "peer" for every local line.
+  assert.match(en['dbconf.localAuth.fix'], /^In Access rules on this page, put the line “local all \{admins\} peer” first, give every “trust” line a password method \(“scram-sha-256”, or “md5” while database users still have older passwords\) and save; this line then goes away\.$/);
+  assert.match(tr['dbconf.localAuth.fix'], /en üste “local all \{admins\} peer” satırını koyun, her “trust” satırına bir parola yöntemi .*eski parolalar varken “md5”.* kaydedin; bu satır o zaman kalkar\.$/);
+  for (const key of ['dbconf.localAuth.owner', 'dbconf.localAuth.owner_restored', 'dbconf.localAuth.reason.admin_role']) {
+    for (const words of [en, tr]) assert.ok(!/“peer” \(|local lines “peer”|yerel satırlara “peer”|Access rules|Erişim kuralları/.test(words[key]), key);
+  }
 });
 
 test('could not be checked: said, with who acts, never silence; an unknown code says it too', async () => {
@@ -315,8 +331,11 @@ test('the words are complete in both languages, with the same values, and no Eng
   assert.match(en['dbconf.localAuth.reason.record_password'], /these accounts .*choose More → “New password…” on each such row \(one whose account is not CelikPanel’s, such as postgres, then uses CelikPanel’s own\), then press Try again/);
   assert.match(tr['dbconf.localAuth.reason.record_password'], /Diğer → “Yeni parola ver…” seçin.*CelikPanel’in kendi hesabını kullanır/);
   assert.match(en['dbconf.localAuth.reason.record_socket'], /as PostgreSQL’s administrator over the local socket, which after the change only its system account may: \{names\}/);
-  assert.match(en['dbconf.localAuth.unknown.record'], /having forgotten the programs it saw on the socket, may make the change by itself/);
-  assert.match(tr['dbconf.localAuth.unknown.record'], /programları unuttuğu için değişikliği kendiliğinden yapabilir/);
+  // Sixth review, L1: the record moved aside forgets nothing while the Agent
+  // runs, so the line says only what the person does and how work resumes.
+  assert.match(en['dbconf.localAuth.unknown.record'], /moves it aside; CelikPanel then judges the file afresh within the hour\.$/);
+  assert.match(tr['dbconf.localAuth.unknown.record'], /başka bir yere taşır; CelikPanel dosyayı bir saat içinde yeniden değerlendirir\.$/);
+  for (const words of [en, tr]) assert.ok(!/forgotten|unuttuğu/.test(words['dbconf.localAuth.unknown.record']));
   assert.ok(!/Check that PostgreSQL is running/.test(en['dbconf.localAuth.reason.panel_account']), 'a passing cause never reaches the press-only line');
   assert.ok(!/Nothing was changed/.test(en['dbconf.localAuth.notDone']), 'a press that ends with the file replaced is not "nothing changed"');
   // A customer or a reseller never sees it: the line is on the
