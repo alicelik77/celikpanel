@@ -271,6 +271,8 @@ var auditActionNames = []string{
 	"postgresql.database.switch",
 	"postgresql.database.switch.failed",
 	"postgresql.database.switch_back",
+	"postgresql.local_auth.changed",
+	"postgresql.local_auth.failed",
 	"postgresql.records.port",
 	"remote_api.disable",
 	"remote_api.enable",

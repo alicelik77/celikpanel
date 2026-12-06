@@ -33,12 +33,19 @@ const (
 	SideDoorsReCloseStockPool = "stock_pool"
 	// Slice C2: the database tools' local server keyed again (only that).
 	SideDoorsReCloseDBToolsServer = "dbtools_server"
+	// 6 Dec 2026: the local sign-in rule of the PostgreSQL cluster CelikPanel
+	// made on Arch, changed again (only that).
+	SideDoorsReClosePGLocalAuth = "pg_local_auth"
 )
 
 // SideDoorsResponse is Agent.CloseSideDoorsV1's answer.
 type SideDoorsResponse struct {
 	State *SideDoorsState `json:"state,omitempty"`
 	Error string          `json:"error,omitempty"`
+	// PGLocalAuth (6 Dec 2026, Arch only): what the step did with the local
+	// sign-in rule of CelikPanel's PostgreSQL cluster. Not kept by the Panel
+	// (the page reads the file's state when it asks); it is audited.
+	PGLocalAuth *PostgreSQLLocalAuth `json:"pg_local_auth,omitempty"`
 }
 
 // SideDoorsReadRequest is Agent.ReadSideDoorsV1's request (S4 R1, second

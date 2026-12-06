@@ -128,4 +128,13 @@ export const trDbConfigScreens: Record<DbConfigScreenKey, string> = {
     "err.DATABASE_DELETE_UNVERIFIED.administrator": "{name} silinirken yanıt gelmemişti; sunucuda şimdi bu adla bir veritabanı var. Aynı veritabanı mı, sonradan açılmış başkası mı ayırt edilemediği için hiçbir şey silinmedi. Veritabanı sunucusunda kontrol edin: istenmiyorsa orada silin, sonra burada Sil’e basın. O durdukça Sil hiçbir şeyi değiştirmez.",
     "err.DATABASE_ENGINE_BUSY": "Bu veritabanı sunucusunda başka bir veritabanı değişikliği sürüyor; bu yüzden hiçbir şey değişmedi. Biraz sonra yeniden deneyin.",
     "err.DATABASE_DELETE_RECORDS_LEFT": "{name} veritabanı sunucusunda silindi, ama CelikPanel’deki kayıtları kaldırılamadı; bu yüzden hâlâ listede. Bitirmek için Sil’e yeniden basın; başka bir şey gerekmez.",
+    'dbconf.localAuth.pending': 'Bu PostgreSQL’e yerel girişler henüz denetlenmiyor ({path}). CelikPanel bunu panel başladıktan sonra kendiliğinden değiştirir; girişler o zaman sistem hesabını ya da bir parolayı ister. Tekrar dene bunu şimdi yapar.',
+    'dbconf.localAuth.failed': 'Bu PostgreSQL’e yerel girişler denetlenmiyor: CelikPanel {path} dosyasını değiştiremedi, dosya olduğu gibi duruyor. Neden: {reason}. Sunucunun yöneticisi bunu giderir, sonra Tekrar dene’ye basar.',
+    'dbconf.localAuth.owner': 'Bu PostgreSQL’e yerel girişler hâlâ denetimsiz kabul ediliyor: {path} elle değiştirilmiş (satır {line}), bu yüzden CelikPanel onu size bırakır. Yukarıdaki Erişim kuralları’nda yerel satırları “peer”, host satırlarını “scram-sha-256” yapın ve kaydedin.',
+    'dbconf.localAuth.retry': 'Tekrar dene',
+    'dbconf.localAuth.progress': 'PostgreSQL’e yerel girişler',
+    'dbconf.localAuth.done': 'PostgreSQL’e yerel girişler artık sistem hesabını ya da bir parolayı istiyor.',
+    'dbconf.localAuth.notDone': 'Hiçbir şey değiştirilmedi; nedeni PostgreSQL kümelerinin üstündeki satırda yazıyor.',
+    'dashboard.audit.action.postgresql.local_auth.changed': 'PostgreSQL’e yerel girişleri sistem hesabı ya da parola isteyecek biçime getirdi',
+    'dashboard.audit.action.postgresql.local_auth.failed': 'PostgreSQL’e yerel girişleri sistem hesabı ya da parola isteyecek biçime getiremedi',
 };

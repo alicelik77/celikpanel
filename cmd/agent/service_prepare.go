@@ -90,7 +90,7 @@ func prepareArchPostgreSQL() error {
 }
 
 func prepareArchPostgreSQLContext(ctx context.Context) error {
-	const dataDir = "/var/lib/postgres/data"
+	const dataDir = archPGDataDir
 	if _, err := os.Stat(filepath.Join(dataDir, "PG_VERSION")); err == nil {
 		return nil
 	} else if !os.IsNotExist(err) {
@@ -101,10 +101,10 @@ func prepareArchPostgreSQLContext(ctx context.Context) error {
 	); err != nil {
 		return commandFailure("postgresql data directory setup", out, err)
 	}
-	out, err := runServiceMutationCombinedOutput(ctx,
-		"runuser", "-u", "postgres", "--",
-		"initdb", "--locale=C.UTF-8", "--encoding=UTF8", "-D", dataDir,
-	)
+	// 6 Dec 2026 (security): initdb is told the methods (pg_local_auth.go);
+	// without them it leaves local sign-ins unchecked.
+	initdb := archPGInitdbCommand(dataDir)
+	out, err := runServiceMutationCombinedOutput(ctx, initdb[0], initdb[1:]...)
 	if err != nil {
 		return commandFailure("postgresql cluster initialization", out, err)
 	}
@@ -163,6 +163,16 @@ func prepareArchMariaDBBindAddress() error {
 	return nil
 }
 
+// archMariaDBInstallDBCommand makes MariaDB's data directory on Arch. 6 Dec
+// 2026 (security): --skip-test-db leaves out the test databases every account
+// could use and the accounts without a name (MariaDB's mariadb_test_db.sql,
+// 10.11 to 11.8); root and mysql keep signing in only as those system users.
+// Arch'ta MariaDB veri dizini; adsız hesaplar ve herkese açık test
+// veritabanları oluşturulmaz.
+func archMariaDBInstallDBCommand(dataDir string) []string {
+	return []string{"mariadb-install-db", "--user=mysql", "--basedir=/usr", "--datadir=" + dataDir, "--skip-test-db"}
+}
+
 func prepareArchMariaDBContext(ctx context.Context) error {
 	if err := prepareArchMariaDBBindAddress(); err != nil {
 		return err
@@ -173,10 +183,8 @@ func prepareArchMariaDBContext(ctx context.Context) error {
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("mariadb data directory cannot be inspected: %w", err)
 	}
-	out, err := runServiceMutationCombinedOutput(ctx,
-		"mariadb-install-db",
-		"--user=mysql", "--basedir=/usr", "--datadir="+dataDir,
-	)
+	install := archMariaDBInstallDBCommand(dataDir)
+	out, err := runServiceMutationCombinedOutput(ctx, install[0], install[1:]...)
 	if err != nil {
 		return commandFailure("mariadb data directory initialization", out, err)
 	}

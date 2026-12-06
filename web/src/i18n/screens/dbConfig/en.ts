@@ -5,7 +5,8 @@
 // ceiling.
 // Key prefixes kept here: dbconf.; and, moved from "refusals" (alpha.133,
 // which left that part 1.5 % under its ceiling), the database engine and
-// database deletion refusals err.DATABASE_ENGINE_* and err.DATABASE_DELETE_*.
+// database deletion refusals err.DATABASE_ENGINE_* and err.DATABASE_DELETE_*;
+// and (6 Dec 2026) dbconf.localAuth. with its two activity record words.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
 //
@@ -142,6 +143,18 @@ export const enDbConfigScreens = {
     "err.DATABASE_DELETE_UNVERIFIED.administrator": "No answer came back when {name} was deleted earlier, and a database of that name is on the database server now. CelikPanel cannot tell whether it is the same database or one made after the deletion, so it deleted nothing. Check it on the database server: if it is not wanted, delete it there, then press Delete here to finish. If it must stay, leave it; until it is gone, Delete changes nothing.",
     "err.DATABASE_ENGINE_BUSY": "Another database change on this database server is running, so nothing was changed. Try again in a moment.",
     "err.DATABASE_DELETE_RECORDS_LEFT": "{name} was deleted on the database server, but CelikPanel’s records of it were not removed, so it is still listed. Press Delete again to finish; nothing else is needed.",
+    // 6 Dec 2026: the access rules (pg_hba.conf) of the PostgreSQL cluster
+    // CelikPanel made on Arch, said above the PostgreSQL page's clusters, and
+    // the activity record's words. Here because "databaseClusters" is full.
+    'dbconf.localAuth.pending': 'Local sign-ins to this PostgreSQL are not checked yet ({path}). CelikPanel changes that by itself after the panel starts, so that they need the system account or a password; Try again does it now.',
+    'dbconf.localAuth.failed': 'Local sign-ins to this PostgreSQL are not checked: CelikPanel could not change {path}, which is as it was. Why: {reason}. The server’s administrator sees to that, then presses Try again.',
+    'dbconf.localAuth.owner': 'Local sign-ins to this PostgreSQL are still let in without a check: {path} was changed by hand (line {line}), so CelikPanel leaves it to you. In Access rules above, set the local lines to “peer” and the host lines to “scram-sha-256”, then save.',
+    'dbconf.localAuth.retry': 'Try again',
+    'dbconf.localAuth.progress': 'Local sign-ins to PostgreSQL',
+    'dbconf.localAuth.done': 'Local sign-ins to PostgreSQL now need the system account or a password.',
+    'dbconf.localAuth.notDone': 'Nothing was changed; the line above PostgreSQL’s clusters says why.',
+    'dashboard.audit.action.postgresql.local_auth.changed': 'made local sign-ins to PostgreSQL need the system account or a password',
+    'dashboard.audit.action.postgresql.local_auth.failed': 'could not make local sign-ins to PostgreSQL need the system account or a password',
 } as const;
 
 export type DbConfigScreenKey = keyof typeof enDbConfigScreens;

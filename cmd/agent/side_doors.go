@@ -68,7 +68,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		return nil
 	}
 	switch req.ReClose {
-	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer:
+	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth:
 	case transport.SideDoorsReCloseStockPool:
 		if !phpVersionText.MatchString(req.Version) {
 			resp.Error = fmt.Sprintf("invalid PHP version %q", req.Version)
@@ -113,6 +113,11 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// local server, decided and changed as at a start (only that).
 		state.Scope = transport.SideDoorsScopeReClose
 		state.DBToolsServer = closeDBToolsServer(ctx)
+	case transport.SideDoorsReClosePGLocalAuth:
+		// 6 Dec 2026: the administrator's Try again of the local sign-in
+		// rule of CelikPanel's PostgreSQL cluster on Arch (only that).
+		state.Scope = transport.SideDoorsScopeReClose
+		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked()
 	default:
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
 		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
@@ -150,6 +155,9 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		state.TasksHeld = held
 		// The SMTP block's submission exception follows the mail services.
 		refreshSandboxEgressIfPresent(ctx)
+		// 6 Dec 2026 (pg_local_auth.go): on Arch, the PostgreSQL cluster an
+		// earlier release made checks every local sign-in, once.
+		resp.PGLocalAuth = a.closeArchPGLocalAuthLocked()
 	}
 	resp.State = &state
 	return nil
@@ -188,6 +196,14 @@ func (a *Agent) ReadSideDoorsV1(_ *transport.SideDoorsReadRequest, resp *transpo
 	state.DBToolsServer = readDBToolsServerWith(hostDBToolsServerOps())
 	resp.State = &state
 	return nil
+}
+
+// closeArchPGLocalAuthLocked runs the PostgreSQL local sign-in step under the
+// configuration editor's lock, with the editor's reload.
+func (a *Agent) closeArchPGLocalAuthLocked() *transport.PostgreSQLLocalAuth {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
+	return closeArchPGLocalAuth(hostArchPGLocalAuthOps(a.databaseRemoteReload()))
 }
 
 // sideDoorsMu is held by the side doors step, a Manage-window move and the

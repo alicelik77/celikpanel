@@ -184,7 +184,37 @@ func (p *Panel) closeSideDoorsOnce(ctx context.Context) bool {
 		return false
 	}
 	p.applySideDoorsAnswer(ctx, response.State)
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuth, true)
 	return true
+}
+
+// auditPGLocalAuth records what the step did with the local sign-in rule of
+// CelikPanel's PostgreSQL cluster on Arch (6 Dec 2026): the activity line of
+// a change made on the server, or of one that could not be made. Nothing else
+// of it is kept; the PostgreSQL page reads the file's state when it asks.
+// who is the administrator who pressed Try again (empty for the step after a
+// start).
+func (p *Panel) auditPGLocalAuth(who auditRecord, answer *transport.PostgreSQLLocalAuth, automatic bool) {
+	if answer == nil {
+		return
+	}
+	details := auditDetailsText(map[string]any{"path": answer.Path, "host_method": answer.HostMethod, "detail": answer.Detail, "automatic": automatic})
+	switch answer.State {
+	case transport.PostgreSQLLocalAuthChanged:
+		p.recordAudit(auditRecord{UserID: who.UserID, ActingAs: who.ActingAs, Action: "postgresql.local_auth.changed", ResourceType: "service", IP: who.IP, UserAgent: who.UserAgent, Details: details})
+	case transport.PostgreSQLLocalAuthFailed:
+		p.recordAudit(auditRecord{UserID: who.UserID, ActingAs: who.ActingAs, Action: "postgresql.local_auth.failed", ResourceType: "service", IP: who.IP, UserAgent: who.UserAgent, Details: details})
+	}
+}
+
+// pgLocalAuthDoor is the Try again's result for that rule: closed when it was
+// changed now or there is nothing CelikPanel changes (another system, or no
+// such rule left).
+func pgLocalAuthDoor(answer *transport.PostgreSQLLocalAuth) (closed bool, state string) {
+	if answer == nil {
+		return true, ""
+	}
+	return answer.State == transport.PostgreSQLLocalAuthChanged, answer.State
 }
 
 // applySideDoorsAnswer keeps the step's answer and audits what it did.
@@ -541,7 +571,7 @@ func (p *Panel) handleSideDoorsReClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch request.Target {
-	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer:
+	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth:
 		request.Version = ""
 	case transport.SideDoorsReCloseStockPool:
 		if !sideDoorsPHPVersion.MatchString(request.Version) {
@@ -578,12 +608,25 @@ func (p *Panel) handleSideDoorsReClose(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+time.Minute)
 		defer cancel()
 		response, err := closeSideDoorsThroughAgent(p, ctx, request.Target, request.Version)
+		if err != nil && request.Target == transport.SideDoorsReClosePGLocalAuth {
+			// Nothing of the server's owner was undone here: the row says
+			// what it is about.
+			p.auditPGLocalAuth(auditDone, &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthFailed, Detail: auditReason(err.Error())}, false)
+			p.endSideDoorsReclose(context.Background(), false, "", sideDoorsRecloseNotRun, auditReason(err.Error()))
+			return
+		}
 		if err != nil {
 			p.recordAudit(auditRecord{UserID: auditDone.UserID, ActingAs: auditDone.ActingAs, Action: "side_doors.reclose.failed:" + request.Target, ResourceType: auditDone.ResourceType, IP: auditDone.IP, UserAgent: auditDone.UserAgent, Details: auditDone.Details})
 			p.endSideDoorsReclose(context.Background(), false, "", sideDoorsRecloseNotRun, auditReason(err.Error()))
 			return
 		}
 		p.applySideDoorsAnswer(ctx, response.State)
+		if request.Target == transport.SideDoorsReClosePGLocalAuth {
+			p.auditPGLocalAuth(auditDone, response.PGLocalAuth, false)
+			closed, doorState := pgLocalAuthDoor(response.PGLocalAuth)
+			p.endSideDoorsReclose(context.Background(), closed, doorState, "", "")
+			return
+		}
 		closed := sideDoorClosed(response.State, request.Target, request.Version)
 		if closed {
 			p.recordAudit(auditRecord{UserID: auditDone.UserID, ActingAs: auditDone.ActingAs, Action: "side_doors.reclose:" + request.Target, ResourceType: auditDone.ResourceType, IP: auditDone.IP, UserAgent: auditDone.UserAgent, Details: auditDone.Details})

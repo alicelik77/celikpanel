@@ -18,13 +18,13 @@ import { ArrowRightLeft, Database, DownloadCloud, Layers, Network, Trash2 } from
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { Button, Dialog, KeepWords, RemoteGate } from './ui';
-import { invalidate, useRemote, type RemoteHandle } from '../lib/remote';
+import { invalidate, readRemote, useRemote, type RemoteHandle } from '../lib/remote';
 import { LifeLine, type Tone } from './LifeLine';
 import { useComponentOperation } from './ComponentOperation';
 import { InstallPreviewNotes, installPreviewAckKey, installPreviewGate } from './InstallPreviewNotes';
 import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { apiErrorText, readApiError } from '../lib/apiError';
-import { confirmAction, type OperationEnd, type OperationReport } from '../lib/confirmAction';
+import { confirmAction, followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import {
     decodePGClusters,
@@ -39,6 +39,7 @@ import {
     PG_MOVES_URL,
     type PGCluster,
     type PGClusters,
+    type PGLocalAuth,
     type PGMove,
     type PGOffer,
     type PGProof,
@@ -97,8 +98,16 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
             : { tone: 'warn', text: t('pgc.install.otherPort', { major: want.major, port: made.port, shown: want.port }) });
     }, [value, operation.locked, t]);
 
+    // 6 Dec 2026: Arch has one cluster and no side-by-side majors, so the
+    // line of its local sign-ins stands above the unsupported note too.
+    const localAuth = value.local_auth ? <LocalAuthLine auth={value.local_auth} onRead={() => void handle.retry()} /> : null;
     if (!value.supported) {
-        return <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>;
+        return (
+            <div className="space-y-4">
+                {localAuth}
+                <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>
+            </div>
+        );
     }
     const online = value.clusters.filter((cluster) => cluster.online);
     // alpha.158: where a copy to another cluster could have been started, one
@@ -225,6 +234,7 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
     };
     return (
         <div className="space-y-4">
+            {localAuth}
             {value.mismatches.map((mismatch) => (
                 <div key={mismatch.cluster} className="space-y-2" data-pg-mismatch={mismatch.cluster}>
                     <LifeLine tone="warn" attr="pgc-mismatch">{t('pgc.records.mismatch', { cluster: mismatch.cluster, record: mismatch.record_port, port: mismatch.cluster_port })}</LifeLine>
@@ -292,6 +302,66 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
             )}
             {portFor && <PortDialog cluster={portFor} onClose={(done) => { setPortFor(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
             {moveAction && <MoveActionDialog move={moveAction.move} action={moveAction.action} onClose={(done) => { setMoveAction(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
+        </div>
+    );
+}
+
+// 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, in
+// the pattern of a cluster's problem line (the warning, its one action under
+// it). Try again runs the panel's own step again (only that), apart from this
+// page, followed in the progress window; then the card is read again. A file
+// changed by hand gets no button: its editor is Access rules on this page.
+// Arch'ta CelikPanel'in kümesine yerel girişler: uyarı satırı ve tek eylemi.
+const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
+type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
+
+function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
+    const { t } = useI18n();
+    const [busy, setBusy] = useState(false);
+    const retry = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            await followOperation({
+                progressTitle: t('dbconf.localAuth.progress'),
+                action: async (): Promise<OperationEnd> => {
+                    const lost = { state: 'unknown' as const, reason: t('pgc.lost') };
+                    try {
+                        const res = await fetch(RECLOSE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'pg_local_auth' }) });
+                        if (!res.ok) return { state: 'failed', reason: t('pgc.failed', { reason: apiErrorText(await readApiError(res), t, 'dbconf.localAuth.notDone') }) };
+                        let status = await res.json() as RecloseStatus;
+                        // Reads only, until the run ends; it stays on the panel if this page is left.
+                        const until = Date.now() + 10 * 60 * 1000;
+                        let read: 'known' | 'unknown' = 'known';
+                        while (status?.running && Date.now() < until) {
+                            await new Promise((resolve) => setTimeout(resolve, 2000));
+                            const again = await readRemote(RECLOSE_URL, (raw) => raw as RecloseStatus);
+                            read = again.state;
+                            if (again.state === 'known') status = again.value;
+                        }
+                        if (read === 'unknown' || status?.running || status?.unknown || status?.target !== 'pg_local_auth') return lost;
+                        if (status.error) return { state: 'failed', reason: t('pgc.failed', { reason: status.error }) };
+                        return status.closed ? { state: 'done', message: t('dbconf.localAuth.done') } : { state: 'failed', reason: t('dbconf.localAuth.notDone') };
+                    } catch {
+                        return lost;
+                    } finally {
+                        onRead();
+                    }
+                },
+            });
+        } finally {
+            setBusy(false);
+        }
+    };
+    const vars = { path: auth.path, line: auth.line ?? 0, reason: auth.detail ?? '—' };
+    return (
+        <div className="space-y-2" data-pg-local-auth={auth.state}>
+            <LifeLine tone="warn" attr="pgc-local-auth"><KeepWords text={t(`dbconf.localAuth.${auth.state}`, vars)} /></LifeLine>
+            {auth.state !== 'owner' && (
+                <div className="pl-6">
+                    <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t('dbconf.localAuth.retry')}</Button>
+                </div>
+            )}
         </div>
     );
 }

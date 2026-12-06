@@ -105,8 +105,23 @@ export interface PGMismatch {
     records: number;
 }
 
+/**
+ * 6 Dec 2026 (Arch only): how the cluster CelikPanel made treats local
+ * sign-ins, read when the page asks. pending: not changed yet; failed: the
+ * change could not be made (detail, English); owner: the file was edited by
+ * hand and still lets local sign-ins in unchecked (line).
+ * Arch'ta CelikPanel'in kümesinin yerel girişleri nasıl karşıladığı.
+ */
+export interface PGLocalAuth {
+    state: 'pending' | 'failed' | 'owner';
+    path: string;
+    line?: number;
+    detail?: string;
+}
+
 export interface PGClusters {
     supported: boolean;
+    local_auth?: PGLocalAuth;
     clusters: PGCluster[];
     offers: PGOffer[];
     next_port: number;
@@ -174,7 +189,15 @@ export function decodePGClusters(raw: unknown): PGClusters {
         unplaced: isArray(body.unplaced) ? (body.unplaced as PGRecord[]) : [],
         mismatches: isArray(body.mismatches) ? (body.mismatches as PGMismatch[]) : [],
         moves: moves as PGMove[],
+        ...(decodeLocalAuth(body.local_auth) ?? {}),
     };
+}
+
+// Read strictly: a state this page knows and a path; anything else shows no line.
+function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefined {
+    const v = value as Record<string, unknown> | null | undefined;
+    if (!v || typeof v.path !== 'string' || (v.state !== 'pending' && v.state !== 'failed' && v.state !== 'owner')) return undefined;
+    return { local_auth: { state: v.state, path: v.path, line: typeof v.line === 'number' ? v.line : undefined, detail: typeof v.detail === 'string' ? v.detail : undefined } };
 }
 
 export const pgRef = (cluster: Pick<PGCluster, 'version' | 'name'>) => `${cluster.version}/${cluster.name}`;

@@ -164,7 +164,40 @@ type PostgreSQLClustersResponse struct {
 	// dpkg (its server package in state rc, its client still installed)
 	// while no cluster of it is left; the cleanup job purges them.
 	LeftoverPackages []string `json:"leftover_packages,omitempty"`
+	// LocalAuth (6 Dec 2026) is set on Arch only, where CelikPanel made the
+	// cluster itself: how its pg_hba.conf treats local sign-ins, read when
+	// the page asks. Absent: nothing to say (or an older Agent).
+	LocalAuth *PostgreSQLLocalAuth `json:"local_auth,omitempty"`
 }
+
+// PostgreSQLLocalAuth is the local sign-in rule of the cluster CelikPanel
+// made on Arch (/var/lib/postgres/data). Detail is in English and never
+// carries a password or a stored verifier.
+type PostgreSQLLocalAuth struct {
+	State  string `json:"state"`
+	Path   string `json:"path"`
+	Line   int    `json:"line,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// HostMethod: the method the host lines got when they were changed
+	// ("scram-sha-256", or "md5" where a role keeps an older password form).
+	HostMethod string `json:"host_method,omitempty"`
+}
+
+// PostgreSQLLocalAuth states. Only the step's answer says "changed"; a read
+// says one of the others or nothing.
+const (
+	// Changed now: local lines peer, host lines HostMethod, reloaded.
+	PostgreSQLLocalAuthChanged = "changed"
+	// The file is still exactly what initdb wrote with every rule "trust",
+	// and this Agent remembers no failed change of it.
+	PostgreSQLLocalAuthPending = "pending"
+	// The same file, and the step could not change it (Detail): the file was
+	// left as it was. Try again runs the step once more.
+	PostgreSQLLocalAuthFailed = "failed"
+	// The file is not initdb's and still has a "trust" rule for the local
+	// socket or the loopback address (Line): the owner's, never rewritten.
+	PostgreSQLLocalAuthOwner = "owner"
+)
 
 // PostgreSQLClusterRef names one cluster: its major version and name
 // ("17", "main").
