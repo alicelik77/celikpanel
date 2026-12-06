@@ -35,22 +35,27 @@ ilk betanın içinde mi hemen ardından mı diye sorulunca "betanın içine koy"
 
 - İlk beta, MariaDB ve PostgreSQL için panelin veritabanı aracı olarak CelikDBManager'ı taşır:
   CelikPanel'in kendi imzalı sürüm arşivinin içinde gelir (her sürümde sabitlenmiş, imzası
-  denetlenmiş tek bir sürüm), panelin kendi kapısından kendine ait bir portta açılır, her abonelik
-  için systemd'nin kum havuzunda bir örnek çalışır.
+  denetlenmiş tek bir sürüm), panelin kendi kapısından kendine ait bir portta açılır; kapı aracın
+  ekranlarını kendisi sunar ve yalnız API'sini, her abonelik için systemd'nin kum havuzunda çalışan
+  bir örneğe geçirir.
 - Bir veritabanı kendi kartından, o veritabanının kullanıcısıyla ve panelin sakladığı parolayla
   açılır; kimse parola yazmaz, veritabanı motorunun yönetici bilgileri asla kullanılmaz.
 - phpMyAdmin ve phpPgAdmin, sunumlarını bitiren dilimden başlayarak yeni kurulumda sunulmaz;
   onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırılmaları ekranda
-  önerilir ve kaldırılana kadar kapıları çalışmaya devam eder. Kodları ancak desteklenen hiçbir
-  sunucu onları taşıyamaz olduğunda depodan çıkar.
-- Tasarım, dilimleri ve sahibin açık seçimleri (ekrandaki ad, varsayılan olarak açık olması,
-  taşınan programın lisansı, 1924 portunun ne zaman kapanacağı)
+  önerilir ve kaldırılana kadar kapıları çalışmaya devam eder. Kapılarının ve kodlarının depodan
+  ne zaman çıkacağı burada belirlenmez; sahibin kendi kararıdır.
+- Bir güncelleme, bir port açacaksa aracı asla kendiliğinden açmaz; yönetici aracı tek bir işlemle
+  açar.
+- Tasarım, dilimleri ve sahibin açık seçimleri (ekrandaki ad, yeni kurulumlarda varsayılan olarak
+  açık olması, taşınan programın lisansı, PHP araçlarının kapısının ve kodunun ne zaman çıkacağı)
   [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasındadır.
 
-**Neyin yerini alır.** D-034'ün `db.mariadb` (MariaDB + phpMyAdmin) ve `db.postgresql`
-(PostgreSQL + phpPgAdmin) paketleri, her biri veritabanı aracıyla MariaDB ve PostgreSQL olur. Yol
-haritasındaki "MariaDB için phpMyAdmin … yeterlidir" ifadesi (PostgreSQL yönetim aracı bölümü)
-artık geçerli değildir.
+**Neyin yerini alır.** D-034'ün `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) ve
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) paketleri, her biri veritabanı aracıyla
+MariaDB ve PostgreSQL olur; Nginx ve PHP-FPM yalnız PHP araçları için oradaydı ve paketlerden çıkar.
+Yol haritasındaki "MariaDB için phpMyAdmin … yeterlidir" ifadesi (PostgreSQL yönetim aracı bölümü)
+artık geçerli değildir; oradaki "her değişiklik kaydedilir" aracın kendi hedefi olarak kalır, panel
+ise her açılışı kaydeder.
 
 **Neden.** İki motor için tek araç; sahibin Go ile yazdığı, sıkı bir sayfa politikası olan ve
 panelin kendi kullanımı için yamalı tutulacak bir PHP çalışma ortamı gerektirmeyen bir araç;

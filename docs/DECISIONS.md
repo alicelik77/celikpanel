@@ -36,21 +36,25 @@ first beta or right after it, "betanın içine koy" ("put it inside the beta").
 
 - The first beta carries CelikDBManager as the panel's database tool for MariaDB and PostgreSQL,
   delivered inside CelikPanel's own signed release archive (one pinned, signature-checked version
-  per release), opened through the panel's own door on a port of its own, one instance per
-  subscription under systemd's sandbox.
+  per release), opened through the panel's own door on a port of its own, which serves the tool's
+  screens itself and passes only its API to one instance per subscription under systemd's sandbox.
 - A database is opened from its own card as that database's user with the password the panel
   stores; nobody types a password, and the engine administrator's credentials are never used.
 - phpMyAdmin and phpPgAdmin are no longer offered for a new install from the slice that ends their
   offer; on a server that has them nothing is removed silently: their removal is offered on the
-  screen, and their door keeps working until they are removed. Their code leaves the repository
-  only when no supported server can still carry them.
-- The design, its slices and the owner's open choices (the name on screens, on by default, the
-  carried program's licence, when port 1924 closes) are in
+  screen, and their door keeps working until they are removed. When their door and code leave
+  the repository is the owner's own decision, not fixed here.
+- An update never turns the tool on by itself where that would open a port; the administrator
+  turns it on with one action.
+- The design, its slices and the owner's open choices (the name on screens, on by default for new
+  installs, the carried program's licence, when the PHP tools' door and code leave) are in
   [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
 
-**What it replaces.** D-034's bundles `db.mariadb` (MariaDB + phpMyAdmin) and `db.postgresql`
-(PostgreSQL + phpPgAdmin) become MariaDB and PostgreSQL each with the database tool. ROADMAP's
-"For MariaDB, phpMyAdmin … is enough" (the PostgreSQL management tool section) no longer holds.
+**What it replaces.** D-034's bundles `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) and
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) become MariaDB and PostgreSQL each with
+the database tool; Nginx and PHP-FPM were there only for the PHP tools and leave them. ROADMAP's
+"For MariaDB, phpMyAdmin … is enough" (the PostgreSQL management tool section) no longer holds;
+its "every change is logged" stays the tool's own goal, while the panel records each Open.
 
 **Why.** One tool for both engines, written by the owner in Go, with a strict page policy and no
 PHP runtime to keep patched for the panel's own use; it opens as the database's user, so the
