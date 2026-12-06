@@ -19,6 +19,53 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-050 · CelikDBManager, ilk betanın içinde phpMyAdmin ve phpPgAdmin'in yerini alır
+
+*2026-12-06 · Sahibin 5 Aralık 2026 tarihli kararı · yalnız tasarım ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md), İngilizce); kaynakta yok, hiçbir sürüm taşımıyor; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** CelikPanel veritabanlarıyla tarayıcıda çalışmak için iki PHP programı sunar:
+MariaDB için phpMyAdmin, PostgreSQL için phpPgAdmin; ikisi de 1924 portundaki kendi kapısının
+arkasındadır. Sahibin ayrı Go programı CelikDBManager iki motoru tek dosyalık bir programda işler
+ve bir panelin arkasında çalışmak için yapılmış bir yolu vardır.
+
+**Sahibin sözleri** (5 Aralık 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı koy" ve
+ilk betanın içinde mi hemen ardından mı diye sorulunca "betanın içine koy".
+
+**Karar.**
+
+- İlk beta, MariaDB ve PostgreSQL için panelin veritabanı aracı olarak CelikDBManager'ı taşır:
+  CelikPanel'in kendi imzalı sürüm arşivinin içinde gelir (her sürümde sabitlenmiş, imzası
+  denetlenmiş tek bir sürüm), panelin kendi kapısından kendine ait bir portta açılır; kapı aracın
+  ekranlarını kendisi sunar ve yalnız API'sini, her abonelik için systemd'nin kum havuzunda çalışan
+  bir örneğe geçirir.
+- Bir veritabanı kendi kartından kendi kullanıcısıyla açılır; panel o kullanıcının parolasını
+  saklıyorsa kimse parola yazmaz. Veritabanı motorunun yönetici bilgileri asla kullanılmaz.
+- phpMyAdmin ve phpPgAdmin, sunumlarını bitiren dilimden başlayarak yeni kurulumda sunulmaz;
+  onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırılmaları ekranda
+  önerilir ve kaldırılana kadar kapıları çalışmaya devam eder. Kapılarının ve kodlarının depodan
+  ne zaman çıkacağı burada belirlenmez; sahibin kendi kararıdır.
+- Bir güncelleme, bir port açacaksa aracı asla kendiliğinden açmaz; yönetici aracı tek bir işlemle
+  açar.
+- Tasarım, dilimleri ve sahibin açık seçimleri (ekrandaki ad, yeni kurulumlarda varsayılan olarak
+  açık olması, taşınan kopyanın lisansı (ekranlar gömülmeden önce), PHP araçlarının kapısının ve
+  kodunun ne zaman çıkacağı) [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasındadır.
+
+**Neyin yerini alır.** D-034'ün `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) ve
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) paketleri, her biri veritabanı aracıyla
+MariaDB ve PostgreSQL olur; Nginx ve PHP-FPM yalnız PHP araçları için oradaydı ve paketlerden çıkar.
+Yol haritasındaki "MariaDB için phpMyAdmin … yeterlidir" ifadesi (PostgreSQL yönetim aracı bölümü)
+artık geçerli değildir; oradaki "her değişiklik kaydedilir" aracın kendi hedefi olarak kalır, panel
+ise her açılışı kaydeder.
+
+**Neden.** İki motor için tek araç; sahibin Go ile yazdığı, sıkı bir sayfa politikası olan ve
+panelin kendi kullanımı için yamalı tutulacak bir PHP çalışma ortamı gerektirmeyen bir araç;
+veritabanının kullanıcısıyla açıldığı için kişi artık bir ekrandan ötekine parola kopyalamaz.
+
+**Neye izin vermez.** Canlı portalda ya da canlı lisans hizmetinde değişiklik yok; kurulu bir
+panelin asistan tarafından güncellenmesi yok (sahip, panelin kendi güncelleme ekranından
+günceller); kurulu bir sunucudan sahibin ya da yöneticinin kendi işlemi olmadan hiçbir şey
+kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
+
 ## D-048 · Bir koruma var olan her siteye kendiliğinden ulaşır; bir işlem yalnız bir hatanın yanında sunulur
 
 *2026-11-28 · Sahibin 27 Kasım 2026 tarihli emri · alpha.150 için kaynakta var ve bileşen testleriyle denendi (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §8.4 ve §9.3); laboratuvar turu açık; kurulu hiçbir panel değiştirilmedi*
