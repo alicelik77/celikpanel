@@ -785,6 +785,29 @@ func writeNotOffered(w http.ResponseWriter, e *effectiveRights, item, name, laye
 	})
 }
 
+// notOfferedOnServer is the reason of a kind the administrator does not offer
+// on this server at all.
+const notOfferedOnServer = "server"
+
+// writeKindNotOfferedOnServer (6 Dec 2026, the lab's D2): uploaded programs
+// or Python apps are not offered on this server (never offered, withdrawn, or
+// stale after a release changed their risk summary). Only the administrator
+// can act, so the answer carries no plan page and does not ask the customer to
+// choose another item; the screen names the kind from vars.item in the
+// reader's language (err.NOT_OFFERED.server).
+// Tür bu sunucuda hiç sunulmuyor: yalnız yönetici işlem yapar; yanıt plan
+// sayfası taşımaz, başka bir şey seçmeyi istemez.
+func writeKindNotOfferedOnServer(w http.ResponseWriter, item, kindName string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{
+		Error: "Nothing was changed: this server does not offer " + kindName + " just now. " +
+			"Only the server's administrator can offer them. What already runs keeps running.",
+		Code: errCodeNotOffered, Reason: notOfferedOnServer,
+		Vars: map[string]string{"item": item, "name": kindName, "grantor": "the administrator"},
+	})
+}
+
 // loadEffectiveForRequest loads the layers or writes the failure.
 func (p *Panel) loadEffectiveForRequest(w http.ResponseWriter, r *http.Request, subID int) *effectiveRights {
 	e, err := p.effectiveSubscriptionRights(r.Context(), subID)

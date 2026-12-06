@@ -138,6 +138,54 @@ func TestDistributionPythonIsTheSystemsOwn(t *testing.T) {
 	}
 }
 
+// 6 Dec 2026: each reason the distribution Python is not ready carries its
+// code, so the screens say it in the reader's language (Catalog management
+// showed the Agent's English line inside the Turkish sentence). A ready
+// Python carries none.
+// Hazır olmayan Python'un her nedeni kendi kodunu taşır.
+func TestDistributionPythonNamesItsReasonByCode(t *testing.T) {
+	oldLink, oldExists := runtimePythonReadlink, runtimePythonFileExists
+	t.Cleanup(func() { runtimePythonReadlink, runtimePythonFileExists = oldLink, oldExists })
+	present := map[string]bool{}
+	link := ""
+	runtimePythonReadlink = func(string) (string, error) {
+		if link == "" {
+			return "", os.ErrNotExist
+		}
+		return link, nil
+	}
+	runtimePythonFileExists = func(p string) bool { return present[p] }
+	check := func(name, osID, version, family, want string) {
+		t.Helper()
+		py := pythonFromHost(osID, version, family)
+		if py.Ready != (want == "") || py.Code != want {
+			t.Fatalf("%s: code %q ready %v, want code %q: %+v", name, py.Code, py.Ready, want, py)
+		}
+	}
+	check("unsupported system", "fedora", "40", "dnf", siteruntime.PythonWhyOS)
+	check("no python3", "debian", "12", "apt", siteruntime.PythonWhyAbsent)
+	link = "python3.12"
+	check("another python3", "debian", "12", "apt", siteruntime.PythonWhyOther)
+	link = "python3.11"
+	check("its program missing", "debian", "12", "apt", siteruntime.PythonWhyBinary)
+	present["/usr/bin/python3.11"] = true
+	check("no venv module", "debian", "12", "apt", siteruntime.PythonWhyVenv)
+	present["/usr/lib/python3.11/ensurepip/__init__.py"] = true
+	check("ready", "debian", "12", "apt", "")
+	link = "python3.15"
+	present["/usr/bin/python3.15"], present["/usr/lib/python3.15/ensurepip/__init__.py"] = true, true
+	check("no pins", "arch", "", "pacman", siteruntime.PythonWhyNoPins)
+	for _, code := range []string{siteruntime.PythonWhyOS, siteruntime.PythonWhyAbsent, siteruntime.PythonWhyOther, siteruntime.PythonWhyBinary, siteruntime.PythonWhyVenv, siteruntime.PythonWhyNoPins} {
+		found := false
+		for _, listed := range siteruntime.PythonWhyCodes {
+			found = found || listed == code
+		}
+		if !found {
+			t.Fatalf("%s is not in PythonWhyCodes", code)
+		}
+	}
+}
+
 func TestPythonCheckRefusesTheRequirementsLine(t *testing.T) {
 	h := usePythonHost(t)
 	var resp transport.RuntimeAppCheckResponse
