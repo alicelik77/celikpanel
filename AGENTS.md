@@ -159,3 +159,33 @@ güncellemelerini kurmak açık kalır. Sahip 23 Kasım 2026'da ilk ödeme yönt
 Stripe'ı seçti (D-047'nin o tarihli değişikliği). Bu onay canlı lisans hizmetine
 bağlanmaya, canlı portalı değiştirmeye ya da kurulu panelleri asistan tarafından
 güncellemeye izin vermez.
+
+## CelikDBManager in place of the PHP database tools — owner decision, 5 December 2026
+
+The owner decided on 5 December 2026 ("iki PHP veritabanı aracının yerine CelikDBManager'ı
+koy"; "betanın içine koy") that the first beta carries CelikDBManager in place of
+phpMyAdmin and phpPgAdmin. D-050 (docs/DECISIONS.md) records it and
+docs/DBMANAGER-JOIN-DESIGN.md holds the design. Read both before touching the database
+tools' door, the pass that opens a tool, the tool's units and sandbox, its delivery inside
+the release archive, or the PHP tools' offer and removal. The design is not a statement of
+shipped capability; its slices ship one at a time, each as a security lane with two
+independent reviews and a check on real systems. On a server that has the PHP tools
+nothing is removed silently: removal is offered on the screen and is the server owner's
+action. CelikDBManager is a separate project with its own repository: its files are
+read-only from here, and what the join needs from it is the list in the design. This
+decision does not authorize live configuration, changes to the other project, or
+assistant-side updates of installed panels.
+
+Sahip 5 Aralık 2026'da ("iki PHP veritabanı aracının yerine CelikDBManager'ı koy";
+"betanın içine koy") ilk betanın phpMyAdmin ve phpPgAdmin yerine CelikDBManager'ı
+taşımasına karar verdi. Karar D-050'dedir (docs/DECISIONS.tr.md), tasarım
+docs/DBMANAGER-JOIN-DESIGN.md dosyasındadır. Veritabanı araçlarının kapısına, aracı açan
+geçiş iznine, aracın birimlerine ve kum havuzuna, sürüm arşivi içindeki teslimine ya da
+PHP araçlarının sunulmasına ve kaldırılmasına dokunmadan önce ikisi de okunur. Tasarım,
+yayımlanmış bir yetenek beyanı değildir; dilimleri birer birer, her biri iki bağımsız
+inceleme ve gerçek sistem denemesiyle bir güvenlik işi olarak çıkar. PHP araçları kurulu
+bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırma ekranda önerilir ve sunucu
+sahibinin işlemidir. CelikDBManager kendi deposu olan ayrı bir projedir: dosyaları buradan
+salt-okurdur; birleşimin ondan beklediği, tasarımdaki listedir. Bu karar canlı
+yapılandırmaya, öteki projeyi değiştirmeye ya da kurulu panelleri asistan tarafından
+güncellemeye izin vermez.

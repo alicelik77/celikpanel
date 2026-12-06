@@ -19,6 +19,52 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-050 · CelikDBManager replaces phpMyAdmin and phpPgAdmin, inside the first beta
+
+*2026-12-06 · Owner's decision of 5 December 2026 · design only ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)); nothing in source, no release carries it; no installed panel changed*
+
+**Context.** CelikPanel offers two PHP programs for working with databases in the browser,
+phpMyAdmin for MariaDB and phpPgAdmin for PostgreSQL, behind its own door on port 1924. The
+owner's separate Go program CelikDBManager handles both engines in one static program and has a
+way built for running behind a panel.
+
+**The owner's words** (5 December 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı
+koy" ("put CelikDBManager in place of the two PHP database tools") and, asked whether inside the
+first beta or right after it, "betanın içine koy" ("put it inside the beta").
+
+**Decision.**
+
+- The first beta carries CelikDBManager as the panel's database tool for MariaDB and PostgreSQL,
+  delivered inside CelikPanel's own signed release archive (one pinned, signature-checked version
+  per release), opened through the panel's own door on a port of its own, which serves the tool's
+  screens itself and passes only its API to one instance per subscription under systemd's sandbox.
+- A database is opened from its own card as its user; when the panel stores that user's password,
+  nobody types it. The engine administrator's credentials are never used.
+- phpMyAdmin and phpPgAdmin are no longer offered for a new install from the slice that ends their
+  offer; on a server that has them nothing is removed silently: their removal is offered on the
+  screen, and their door keeps working until they are removed. When their door and code leave
+  the repository is the owner's own decision, not fixed here.
+- An update never turns the tool on by itself where that would open a port; the administrator
+  turns it on with one action.
+- The design, its slices and the owner's open choices (the name on screens, on by default for new
+  installs, the carried copy's licence (before the screens are built in), when the PHP tools'
+  door and code leave) are in [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
+
+**What it replaces.** D-034's bundles `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) and
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) become MariaDB and PostgreSQL each with
+the database tool; Nginx and PHP-FPM were there only for the PHP tools and leave them. ROADMAP's
+"For MariaDB, phpMyAdmin … is enough" (the PostgreSQL management tool section) no longer holds;
+its "every change is logged" stays the tool's own goal, while the panel records each Open.
+
+**Why.** One tool for both engines, written by the owner in Go, with a strict page policy and no
+PHP runtime to keep patched for the panel's own use; it opens as the database's user, so the
+person no longer copies a password from one screen into another.
+
+**What it does not authorize.** No change to the live portal or the live licence service; no
+update of an installed panel by the assistant (the owner updates from the panel's own update
+screen); nothing removed from an installed server without the owner's or the administrator's own
+action; no build or release before its slices are reviewed and tested.
+
 ## D-049 · A program that compiles code while it runs can be allowed per program
 
 *2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*
