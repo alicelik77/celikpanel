@@ -115,6 +115,8 @@ export function RightsSetEditor({ grantor, selection, onSelection, numbers, onNu
                                                 <span className="min-w-0 text-sm">
                                                     <span className={open ? 'text-fg' : 'text-fg-muted'}>{permissionLabel(id, t)}</span>
                                                     {itemChanged('permissions', id) && <ChangedMark switched={checked} />}
+                                                    {/* D-049: counts only beside uploaded programs (no "depends on" in the editor). */}
+                                                    {id === 'program_jit' && <span className="block text-xs text-fg-subtle" data-rights-permission-hint={id}>{t('rights.permHint.program_jit')}</span>}
                                                     {!open && <span className="block text-xs text-fg-subtle">{fixedReason('permissions', id)}</span>}
                                                     {lacks && <span className="block text-xs text-warning" data-rights-reseller-lacks={id}>{lacks}</span>}
                                                 </span>

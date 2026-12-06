@@ -421,6 +421,24 @@ func load(mode string) {
 			fmt.Fprintf(out, "SANDBOX-PROBE-FLOOD %d\n", i)
 		}
 		fmt.Fprintln(out, "SANDBOX-PROBE-LOAD logflood done")
+	case "wx":
+		// Item 21 (D-049): memory that is writable and executable at once,
+		// as a runtime that compiles code while it runs makes it. run.sh
+		// judges the lines: refused under the program unit, allowed under the
+		// same unit rendered with -jit. Nothing is executed from the mapping.
+		wx, err := syscall.Mmap(-1, 0, 4096, syscall.PROT_READ|syscall.PROT_WRITE|syscall.PROT_EXEC, syscall.MAP_PRIVATE|syscall.MAP_ANON)
+		if err == nil {
+			_ = syscall.Munmap(wx)
+		}
+		attempt(21, "wx-mmap", err)
+		rw, err := syscall.Mmap(-1, 0, 4096, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_PRIVATE|syscall.MAP_ANON)
+		if err != nil {
+			skip(21, "wx-mprotect", "no plain mapping: "+err.Error())
+			return
+		}
+		rw[0] = 0xc3
+		attempt(21, "wx-mprotect", syscall.Mprotect(rw, syscall.PROT_READ|syscall.PROT_EXEC))
+		_ = syscall.Munmap(rw)
 	case "sleep":
 		time.Sleep(time.Hour)
 	case "bind-any":

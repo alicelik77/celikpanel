@@ -45,6 +45,10 @@ type RuntimeAppSpec struct {
 	AcceptedGaps []string `json:"accepted_gaps,omitempty"`
 	// Python is the Python kind's part (Entry is then "module:callable").
 	Python *RuntimeAppPython `json:"python,omitempty"`
+	// WriteExecute (D-049, additive): the uploaded program compiles code
+	// while it runs, so its unit is rendered and proved without
+	// MemoryDenyWriteExecute. The Agent takes it for the program kind only.
+	WriteExecute bool `json:"write_execute,omitempty"`
 }
 
 // RuntimeAppPython is a Python app's unit and build settings.
@@ -227,6 +231,22 @@ type RuntimeAppStatusResponse struct {
 	EnvKeys    []string              `json:"env_keys,omitempty"`
 	Error      string                `json:"error,omitempty"`
 	Generation int                   `json:"sandbox_generation,omitempty"`
+	// MemoryDenyWriteExecute (D-049, additive) is the loaded unit's value as
+	// systemd shows it ("yes" or "no"; "" when the unit is not loaded), so
+	// the screen can say whether the running unit follows the record yet.
+	MemoryDenyWriteExecute string `json:"memory_deny_write_execute,omitempty"`
+	// UnitWriteExecute (D-049, additive): the unit file CelikPanel wrote
+	// leaves the line out on purpose (its marker, no MemoryDenyWriteExecute
+	// line) and systemd has nothing newer to load. With the loaded value
+	// "yes" that means the server's owner put the restriction back with a
+	// setting of their own. Display only.
+	UnitWriteExecute bool `json:"unit_write_execute,omitempty"`
+	// UnitDeniesWriteExecute (D-049, additive): the unit file CelikPanel
+	// wrote has the line MemoryDenyWriteExecute=yes and systemd has nothing
+	// newer to load. With the loaded value "no" that means the server's
+	// owner turned the restriction off with a setting of their own. Display
+	// only.
+	UnitDeniesWriteExecute bool `json:"unit_denies_write_execute,omitempty"`
 	// ActiveForMS (5 Dec 2026) is how long an active unit has been active
 	// without a break, in milliseconds, from systemd's
 	// ActiveEnterTimestampMonotonic of the same reading; 0 when it is not

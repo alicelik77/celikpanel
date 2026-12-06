@@ -70,12 +70,14 @@ test('the document says the same: SFTP into /<domain id>/app/bin, never the File
 test('the runtimes that compile while they run, and setting a database up, are said in both languages', () => {
   // Only the uploaded program kind has the setting (sitesandbox/directives.go).
   const directives = read('../../internal/sitesandbox/directives.go');
-  assert.match(directives, /if p\.Kind == KindProgram \{[\s\S]{0,400}"MemoryDenyWriteExecute=yes"/);
+  assert.match(directives, /if p\.Kind == KindProgram \{[\s\S]{0,700}"MemoryDenyWriteExecute=yes"/);
   assert.equal((directives.match(/MemoryDenyWriteExecute=yes/g) ?? []).length, 1, 'another kind got the setting: the Node.js site sentence would be wrong');
-  assert.match(en['runtime.upload.jit'], /Node\.js stops at start/);
-  assert.match(en['runtime.upload.jit'], /--jitless/);
+  // D-049: the program's own setting first, --jitless and a Node.js site second.
+  const setting = en['runtime.upload.jit'].indexOf('“This program compiles code while it runs”');
+  assert.ok(setting >= 0 && setting < en['runtime.upload.jit'].indexOf('--jitless'), en['runtime.upload.jit']);
   assert.match(en['runtime.upload.jit'], /Node\.js site \(Site → Site type\)/);
-  assert.match(tr['runtime.upload.jit'], /--jitless/);
+  const ayar = tr['runtime.upload.jit'].indexOf('“Bu program çalışırken kod derler”');
+  assert.ok(ayar >= 0 && ayar < tr['runtime.upload.jit'].indexOf('--jitless'), tr['runtime.upload.jit']);
   assert.match(tr['runtime.upload.jit'], /Node\.js sitesi olarak çalıştırın \(Site → Site türü\)/);
   assert.match(en['runtime.upload.database'], /scheduled task \(Advanced → Scheduled tasks\)/);
   assert.match(en['runtime.upload.database'], /does not get the program’s Environment values/);

@@ -1195,6 +1195,46 @@
           "says": "Until now a file a little over 10 MB"
         }
       ]
+    },
+    {
+      "id": "CP-2026-59",
+      "opened": "2026-12-05",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.160",
+      "summary": {
+        "en": "A Node.js or Java program uploaded under Programs stopped at start, because a program’s protection forbade memory that is both writable and executable, which such runtimes need; the only ways on were --jitless for Node.js or a Node.js site.",
+        "tr": "Programlar altında yüklenen bir Node.js ya da Java programı daha başlarken duruyordu, çünkü bir programın koruması bu tür çalışma ortamlarının ihtiyaç duyduğu, hem yazılabilen hem çalıştırılabilen belleği yasaklıyordu; tek yol Node.js için --jitless ya da bir Node.js sitesiydi."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.159.md:116",
+          "says": "that Node.js stops at start inside a program's protection"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:38",
+          "says": "The setting for Node.js and Java programs"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-60",
+      "opened": "2026-12-06",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.160",
+      "summary": {
+        "en": "While uploaded programs were not offered, for example after an update that changed their risk summary, or while a subscription’s disk was full, a program’s card closed Start and Restart, although the server allows both.",
+        "tr": "Yüklenen programlar sunulmuyorken, örneğin risk özetlerini değiştiren bir güncellemeden sonra, ya da bir aboneliğin diski doluyken bir programın kartı Başlat ve Yeniden başlat düğmelerini kapatıyordu; oysa sunucu ikisine de izin verir."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:157",
+          "says": "Start, Stop and Restart stay open."
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:334",
+          "says": "the card's Start and Restart while an offer is"
+        }
+      ]
     }
   ]
 }

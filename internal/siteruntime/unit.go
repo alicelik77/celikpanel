@@ -37,6 +37,52 @@ type UnitParams struct {
 	// sitesandbox.Profile).
 	SiteID  int
 	InSlice bool
+	// WriteExecute (D-049): the uploaded program compiles code while it
+	// runs; the unit leaves out MemoryDenyWriteExecute=yes and says why in a
+	// comment. The program kind only (sitesandbox.Profile.Validate).
+	WriteExecute bool
+}
+
+// WriteExecuteComment and WriteExecuteMarker are the lines a program unit
+// whose record allows code compiled while it runs carries (D-049), for the
+// owner and the documents. The proof never reads them: it follows the
+// Panel's record. Only the status read looks at the file, for the card
+// (UnitAllowsWriteExecute).
+const (
+	WriteExecuteComment = "# This program compiles code while it runs: MemoryDenyWriteExecute is left out on purpose (Programs → Settings)."
+	WriteExecuteMarker  = "# celikpanel-program-jit: yes"
+)
+
+// UnitAllowsWriteExecute reports whether a unit file leaves the line out on
+// purpose: it carries the marker and no MemoryDenyWriteExecute line. When
+// systemd still shows "yes" for such a unit, the server's owner put the
+// restriction back with a setting of their own (a drop-in). Display only:
+// no decision depends on it (D-049).
+func UnitAllowsWriteExecute(text string) bool {
+	marker := false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == WriteExecuteMarker:
+			marker = true
+		case strings.HasPrefix(line, "MemoryDenyWriteExecute"):
+			return false
+		}
+	}
+	return marker
+}
+
+// UnitDeniesWriteExecute reports whether a unit file has the line
+// MemoryDenyWriteExecute=yes. When systemd shows "no" for such a unit, the
+// server's owner turned the restriction off with a setting of their own (a
+// drop-in). Display only: no decision depends on it (D-049).
+func UnitDeniesWriteExecute(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "MemoryDenyWriteExecute=yes" {
+			return true
+		}
+	}
+	return false
 }
 
 var domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$`)
@@ -46,7 +92,7 @@ func (p UnitParams) Profile() sitesandbox.Profile {
 	return sitesandbox.Profile{
 		Kind: SandboxKind(p.Kind), Unit: UnitName(p.AppID), User: p.User, Group: p.Group, AppDir: p.Layout.Root, Port: p.Port,
 		Limits: sitesandbox.Limits{MemoryMB: p.Limits.MemoryMB, CPUPercent: p.Limits.CPUPercent, Tasks: p.Limits.Tasks, NOFILE: 8192},
-		Level:  p.Level, SiteID: p.SiteID, InSlice: p.InSlice,
+		Level:  p.Level, SiteID: p.SiteID, InSlice: p.InSlice, WriteExecute: p.WriteExecute,
 	}
 }
 
@@ -147,6 +193,9 @@ func RenderUnit(p UnitParams) (string, error) {
 	fmt.Fprintf(&b, "# Kendi ayarlarınız %s/*.conf içine; CelikPanel onlara dokunmaz. Bu dosyadaki bir değişiklik korunur.\n", p.DropInDir)
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
 	fmt.Fprintf(&b, "%s%s\n", RuntimeMarker, p.Kind)
+	if p.WriteExecute {
+		b.WriteString(WriteExecuteComment + "\n" + WriteExecuteMarker + "\n")
+	}
 	b.WriteString("[Unit]\n")
 	fmt.Fprintf(&b, "Description=CelikPanel %s of %s\n", strings.ToLower(what), p.Domain)
 	b.WriteString("After=network-online.target\nWants=network-online.target\n")
