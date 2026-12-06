@@ -39,7 +39,7 @@ ortamı işi de Python uygulamaları ve yüklenen programlar için bunu kullanı
 
 - **Python uygulamaları ve yüklenen programlar:** `/proc` içinde yalnız süreçleri görür (`ProcSubset=pid`).
 - **Python uygulamaları bundan fazlasını almaz:** temel küme ve `ProcSubset=pid`; `MemoryDenyWriteExecute` ve `NoExecPaths`/`ExecPaths` yok. Yorumlayıcı ortamındaki kendi eklenti modüllerini çalıştırır, bazı paketler çalışırken kod üretir; bu ayarlar sıradan uygulamaları bozardı. Bu yüzden bir Python uygulaması sunucunun başka programlarını (`/bin/sh` dahil) başlatabilir; neye ulaşacakları bu korumanın izin verdiğidir. Ortamının kurulumu geçici `celikrtbuild-<no>` biriminde çalışır: aynı hesap ve koruma, dinlenen port yok, PyPI için dışa bağlantı açık, posta portu engeli yerinde ([RUNTIME-APPS.tr.md §18](RUNTIME-APPS.tr.md)).
-- **Yüklenen programlar:** yazılabilir belleği çalıştıramaz. Yalnız kendi klasöründen ve paylaşılan kitaplıklardan program çalıştırabilir: `/bin/sh`, `python3` ve `ld.so /usr/bin/python3` başarısız olur. Bu ek bir derinlik katmanıdır; asıl sınır değildir.
+- **Yüklenen programlar:** yazılabilir belleği çalıştıramaz. Yalnız kendi klasöründen ve paylaşılan kitaplıklardan program çalıştırabilir: `/bin/sh`, `python3` ve `ld.so /usr/bin/python3` başarısız olur. Bu ek bir derinlik katmanıdır; asıl sınır değildir. Sahibi "Bu program çalışırken kod derler" ayarını açan program (D-049, hak varsa) `MemoryDenyWriteExecute` olmayan aynı birimi, bunu söyleyen bir açıklamayla alır; geri kalan her şey kalır ve kanıt Panel'in kaydına uyar ([RUNTIME-APPS.tr.md §7a](RUNTIME-APPS.tr.md)).
 - **Hizmet uygulamaları:** alpha.118'deki tam `/proc` görünümünü korur. Node.js `/proc/cpuinfo` dosyasını okur ve bu görünüm n8n üzerinde henüz ölçülmedi.
 - **Node.js siteleri** (alpha.127, kod `internal/nodesite`): temel küme ve tam `/proc` görünümü
   (hizmet uygulamaları gibi: `os.cpus()` işlemci göremese, işçi sayısını ondan hesaplayan kod hiç
@@ -536,6 +536,14 @@ eksiğin söylediği gibi başarısız oldu (o sunucuda posta engeli yok). Labor
 kalanlar: beş sistem, çıkış tablosu yüklüyken joker Node.js dinleyicisine dışarıdan ulaşılamadığı
 (10. madde) ve her sistemde yöneticinin işlemiyle taşınan gerçek bir Node.js uygulaması (Express,
 Next.js).
+
+**Çalışırken kod derleyen program (D-049).** Bir madde eklenir; `matrix` ve `quick` onu çalıştırır:
+
+| # | Deneme | Nasıl değerlendirilir |
+|---|---|---|
+| 21 | Aynı anda hem yazılabilen hem çalıştırılabilen bellek (RWX eşleme; çalıştırılabilir yapılan yazılabilir eşleme) | Program biriminde ikisi de başarısız olmalı ve yüklenen `MemoryDenyWriteExecute` `yes` olmalı. `render -jit` ile yazılan aynı birimde ikisi de başarılı olmalı, yüklenen değer `no` olmalı ve `ProcSubset=pid`, `NoExecPaths=/` ve `NoNewPrivileges=yes` yine yüklü olmalı |
+
+21. madde yazıldı ve durağan olarak denetlendi; henüz çalıştırılmadı (laboratuvar).
 
 ## 8. Sitenin dilimi: bir sitenin bütün programları için tek sınır takımı
 

@@ -93,24 +93,43 @@ const ADMIN_NEXT: Record<string, { to: string; label: TranslationKey }> = {
     oom: { to: CATALOG, label: 'adminNext.openCatalog' },
     wheel_unavailable: { to: CATALOG, label: 'adminNext.openCatalog' },
 };
+// The plan leaves the kind out: the administrator includes it under Users.
+const ADMIN_PLAN: { to: string; label: TranslationKey } = { to: '/users', label: 'adminNext.openUsers' };
 // States whose "who acts" names the administrator: said as "you" to them.
 const ADMIN_WHO = new Set(['administrator', 'grantor', 'youThenAdministrator']);
 
-function Guidance({ code, vars }: { code: string; vars: Record<string, string | number> }) {
+// not_offered (6 Dec 2026, the lab's D1): new use is closed, what runs is not.
+// The server's Start and Restart gate (runtimeStartRefusal) does not look at
+// the offer, so the words say that what runs keeps running and a deployed
+// program can be started, stopped and restarted, and only Deploy and saving
+// the settings wait: true whether it runs, is stopped or was never deployed
+// (round 6). The words name the kind (vars.kind: uploaded programs or Python
+// apps). Two cases, told apart by the kind's refused_by: the server-wide
+// offer is closed (stale after a release changed the risk summary, or
+// withdrawn), and only the administrator acts; or the plan leaves the kind
+// out (grantor given), and its grantor acts, named as the top block names them.
+// Sunulmayan tür: çalışan çalışır, yayına alınmış program başlatılır; yalnız
+// Yayına al ve ayarları kaydetmek bekler. Sunucu genelindeki teklif kapalıysa
+// yönetici, plan dışarıda bıraktıysa onu veren kişi işlem yapar.
+function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, string | number>; grantor?: string }) {
     const { t } = useI18n();
     const guide = RUNTIME_STATE_GUIDANCE[code];
     if (!guide) return <p>{t('runtime.state.other', { code })}</p>;
-    const who = t(('runtime.who.' + guide.who) as TranslationKey);
-    const next = t(('runtime.state.' + code + '.next') as TranslationKey, vars);
-    const step = ADMIN_NEXT[code];
+    const plan = code === 'not_offered' && grantor !== undefined;
+    const words = plan ? 'not_included' : code;
+    const provider = plan ? /^your provider \((.+)\)$/.exec(grantor ?? '') : null;
+    const who = provider ? t('runtime.who.provider', { name: provider[1] }) : t(('runtime.who.' + guide.who) as TranslationKey);
+    const said = plan ? { ...vars, grantor: grantorWords(grantor, t) } : vars;
+    const next = t(('runtime.state.' + words + '.next') as TranslationKey, said);
+    const step = plan ? ADMIN_PLAN : ADMIN_NEXT[code];
     return (
         <div className="space-y-1">
-            <p>{t(('runtime.state.' + code) as TranslationKey, vars)}</p>
+            <p>{t(('runtime.state.' + words) as TranslationKey, vars)}{code === 'not_offered' && ' ' + t('runtime.state.keeps')}</p>
             <p><span className="font-medium">{t('runtime.label.who')}</span> {ADMIN_WHO.has(guide.who) ? <AdminInstallLink admin={t('adminNext.you')} fallback={who} /> : who}</p>
             <p><span className="font-medium">{t('runtime.label.next')}</span> {step
-                ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + code) as TranslationKey, vars)} fallback={next} />
+                ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + words) as TranslationKey, vars)} fallback={next} />
                 : code === 'runtime_missing' ? <>{next} <AdminInstallLink component="python" /></> : next}</p>
-            <p><span className="font-medium">{t('runtime.label.resume')}</span> {t(('runtime.state.' + code + '.resume') as TranslationKey, vars)}</p>
+            <p><span className="font-medium">{t('runtime.label.resume')}</span> {t(('runtime.state.' + words + '.resume') as TranslationKey, vars)}</p>
         </div>
     );
 }
@@ -118,23 +137,59 @@ function Guidance({ code, vars }: { code: string; vars: Record<string, string | 
 // A start failure of an uploaded program also names the runtimes that compile
 // code while they run: the program kind's sandbox forbids writable and
 // executable memory (MemoryDenyWriteExecute, sitesandbox/directives.go), so
-// Node.js stops at start there. Python apps do not have that setting.
-// Yüklenen programın başlama hatası, çalışırken derleyen ortamları da anar.
+// Node.js stops at start there unless the program's setting "compiles code
+// while it runs" is on (D-049). With the setting off the note names the likely
+// cause and the one action: "Turn it on in Settings" (it opens Settings with
+// the box ticked as an unsaved change; the person presses Save, then Deploy)
+// where the right is granted, or who opens the right. With the setting on the
+// note is not shown, unless the server's owner put the restriction back with
+// their own setting: then it names that cause and who acts. Python apps do
+// not have that setting.
+// Yüklenen programın başlama hatası, çalışırken derleyen ortamları anar ve tek
+// eylemi sunar; ayar açıkken not gösterilmez (sunucu sahibi kısıtı geri
+// koyduysa o neden söylenir).
 const START_FAILURES = new Set(['start_failed', 'restart_loop']);
-function JitNote({ code, program }: { code: string; program: boolean }) {
+
+/** What the start-failure note needs: the program's setting, whether the running unit follows it, the right and the way to its box. */
+interface JitContext { on: boolean; applied?: string; granted: boolean; grantor?: string; turnOn?: () => void }
+
+/** The one action ("Turn it on in Settings", with what follows it) where the right is granted, or who opens the right. */
+function JitAction({ jit }: { jit?: JitContext }) {
     const { t } = useI18n();
-    if (!program || !START_FAILURES.has(code)) return null;
-    return <p className="mt-1" data-runtime-jit-failure="">{t('runtime.upload.jit')}</p>;
+    if (jit?.granted && jit.turnOn) {
+        return (
+            <div className="space-y-0.5">
+                <button type="button" className="text-sm font-medium text-primary underline underline-offset-4" data-runtime-jit-turn-on="" onClick={jit.turnOn}>{t('runtime.jit.turnOn')}</button>
+                <p className="text-xs" data-runtime-jit-turn-on-hint="">{t('runtime.jit.turnOnHint')}</p>
+            </div>
+        );
+    }
+    return <p data-runtime-jit-grantor="">{t('runtime.jit.askGrantor', { grantor: grantorWords(jit?.grantor, t) })}</p>;
 }
 
-function StateNotice({ code, vars, program }: { code: string; vars: Record<string, string | number>; program: boolean }) {
+function JitNote({ code, program, jit }: { code: string; program: boolean; jit?: JitContext }) {
+    const { t } = useI18n();
+    if (!program || !START_FAILURES.has(code)) return null;
+    if (jit?.on) {
+        if (jit.applied !== 'owner') return null;
+        return <p className="mt-1" data-runtime-jit-failure="" data-runtime-jit-owner-cause="">{t('runtime.jit.ownerCause')}</p>;
+    }
+    return (
+        <div className="mt-1 space-y-1" data-runtime-jit-failure="">
+            <p>{t('runtime.jit.cause')}</p>
+            <JitAction jit={jit} />
+        </div>
+    );
+}
+
+function StateNotice({ code, vars, program, jit, grantor }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string }) {
     const { t } = useI18n();
     const cls = RUNTIME_STATE_GUIDANCE[code]?.class ?? 'unknown';
     return (
         <Notice tone={toneOf(cls)}>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide">{t(('runtime.class.' + cls) as TranslationKey)}</p>
-            <Guidance code={code} vars={vars} />
-            <JitNote code={code} program={program} />
+            <Guidance code={code} vars={vars} grantor={grantor} />
+            <JitNote code={code} program={program} jit={jit} />
         </Notice>
     );
 }
@@ -323,6 +378,10 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     // Before an app exists the person chooses what runs here; an offered
     // kind is chosen first.
     const [choice, setChoice] = useState(() => (kinds.find((k) => k.offered) ?? kinds[0])?.kind ?? 'program');
+    // D-049: each press of the "Turn it on in Settings" action opens the
+    // program's Settings with the "compiles code while it runs" box ticked as
+    // an unsaved change; nothing is saved or deployed by the press.
+    const [jitAsk, setJitAsk] = useState(0);
     // Nothing to manage here and nothing may be created: no form whose press would fail.
     if (!app && !offerNew) return null;
     const kind = kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0];
@@ -333,8 +392,15 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
         domain: view.domain, entry: app?.entry ?? '', port: app?.port ?? '', path: app?.health_path ?? '/', dir: python ? 'app/src' : 'app/bin',
         gaps: view.sandbox.gaps.join(', '), detail: app?.status?.entry_check?.detail ?? '', format: app?.status?.entry_check?.format ?? '',
         placeholder: '{port}', minor: kind.python?.minor ?? '',
+        // The kind's name, for the words of a kind that is not offered.
+        kind: t(python ? 'runtime.admin.kind.python' : 'runtime.admin.kind.program'),
     };
     const states = app ? app.states : [];
+    const jit: JitContext = { on: !!app?.jit, applied: app?.jit_applied, granted: !!kind.jit_granted, grantor: kind.jit_grantor, turnOn: () => setJitAsk((n) => n + 1) };
+    // not_offered: the server-wide offer (refused at the administrator's layer
+    // while the kind is not offered: stale or withdrawn) or the plan leaving
+    // the kind out, whose grantor is named (see Guidance).
+    const planGrantor = !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '';
     return (
         <div className="space-y-4">
             {/* 5 Dec 2026: just started and not listening yet is not a problem:
@@ -349,7 +415,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
             )}
             {states.length > 0 && (
                 <div className="space-y-2" data-runtime-states="">
-                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} />)}
+                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} />)}
                 </div>
             )}
             {blocker && <Notice tone={blocker.tone}>{blocker.admin
@@ -357,7 +423,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
                 : <>{blocker.text}{blocker.install && <>{' '}<AdminInstallLink component={blocker.install} /></>}</>}</Notice>}
             {!app && !blocker && !view.certificate && <Notice tone="info">{t('runtime.block.noCertificate', { domain: view.domain })}</Notice>}
             {/* The JIT sentence once: beside the state when the failure is also one. */}
-            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python && !states.includes(view.operation.reason ?? '')} />}
+            {view.operation && <OperationLine op={view.operation} vars={vars} program={!python && !states.includes(view.operation.reason ?? '')} jit={jit} />}
             {!app && kinds.length > 1 && (
                 <fieldset className="space-y-1 text-sm" data-runtime-kind-choice="">
                     <legend className="mb-1 font-medium text-fg">{t('runtime.kind.choose')}</legend>
@@ -376,11 +442,11 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
                 </p>
             )}
             {app ? (
-                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} />
+                <AppCard view={view} app={app} kind={kind} base={base} after={after} deployRefused={deployRefused} notServing={notServing} upload={upload} jitAsk={jitAsk} jit={jit} />
             ) : !blocker ? (
                 <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
                     <div className="font-semibold text-fg">{t(python ? 'runtime.python.create' : 'runtime.create.title')}</div>
-                    <UploadHelp vars={vars} folder="" python={python} upload={upload} />
+                    <UploadHelp vars={vars} folder="" python={python} upload={upload} jit={jit} />
                     <SettingsForm key={kind.kind} base={base} mode="create" kind={kind} after={after} />
                 </div>
             ) : null}
@@ -403,11 +469,13 @@ const sftpFolderOf = (domainId: number, dir: string) => `/${domainId}/${dir}`;
 // How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
 // SFTP or SSH into the app folder next to public_html, never through the File
 // manager, whose top level is public_html; how a database is set up; and for
-// an uploaded program, the runtimes that compile while they run.
+// an uploaded program, the runtimes that compile while they run: the setting
+// where the right is granted, otherwise the permission and who includes it
+// (never a box the person cannot see), then --jitless and a Node.js site.
 // Dosyalar SFTP ya da SSH ile public_html'in yanındaki app klasörüne gider.
 // titled: false where the part that opens it already carries the title (the
 // card's "How to upload" part), so the title is not said twice.
-function UploadHelp({ vars, folder, python, upload, titled = true }: { vars: Record<string, string | number>; folder: string; python: boolean; upload: UploadPlace; titled?: boolean }) {
+function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars: Record<string, string | number>; folder: string; python: boolean; upload: UploadPlace; jit?: JitContext; titled?: boolean }) {
     const { t } = useI18n();
     const prefix = python ? 'runtime.upload.python.' : 'runtime.upload.';
     const dir = String(vars.dir || (python ? 'app/src' : 'app/bin'));
@@ -428,13 +496,17 @@ function UploadHelp({ vars, folder, python, upload, titled = true }: { vars: Rec
             )}
             {folder && upload.isAdmin && <p className="text-xs text-fg-subtle" data-runtime-host-folder="">{t('runtime.upload.folder', { folder })}</p>}
             <Notice tone="warning"><span data-runtime-not-public="">{t('runtime.upload.notPublic')}</span></Notice>
-            {!python && <p data-runtime-jit="">{t('runtime.upload.jit')}</p>}
+            {/* D-049: the setting's sentence where the right is granted or the program's own record has the setting on
+                (a program that runs with it keeps running: "stops at start here" would be untrue); otherwise the permission. */}
+            {!python && (jit?.granted || jit?.on
+                ? <p data-runtime-jit="">{t('runtime.upload.jit')}</p>
+                : <p data-runtime-jit="" data-runtime-jit-ask="">{t('runtime.upload.jitAsk', { grantor: grantorWords(jit?.grantor, t) })}</p>)}
             <p data-runtime-database="">{t('runtime.upload.database')}</p>
         </div>
     );
 }
 
-function OperationLine({ op, vars, program }: { op: RuntimeOperation; vars: Record<string, string | number>; program: boolean }) {
+function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars: Record<string, string | number>; program: boolean; jit?: JitContext }) {
     const { t } = useI18n();
     const kind = t(('runtime.op.kind.' + op.kind) as TranslationKey);
     if (op.state === 'running') {
@@ -450,7 +522,8 @@ function OperationLine({ op, vars, program }: { op: RuntimeOperation; vars: Reco
     if (op.state !== 'failed') return null;
     const reason = op.reason ?? '';
     const reasonKey = ('runtime.reason.' + reason) as TranslationKey;
-    const reasonText = t(reasonKey, vars);
+    // D-049: the operation's own refusal names who opens the right.
+    const reasonText = t(reasonKey, reason === 'jit_not_granted' ? { ...vars, grantor: grantorWords(jit?.grantor, t) } : vars);
     // A refused requirements line: the file, the line and why, in the
     // person's language; the line itself as the server read it.
     const refused = reason === 'requirements_refused' ? parseRequirementsRefusal(op.message) : null;
@@ -461,7 +534,7 @@ function OperationLine({ op, vars, program }: { op: RuntimeOperation; vars: Reco
                 {RUNTIME_STATE_GUIDANCE[reason] ? <Guidance code={reason} vars={vars} />
                     : reasonText !== reasonKey ? <p>{reasonText}</p>
                     : <p>{t('runtime.reason.other')}</p>}
-                <JitNote code={reason} program={program} />
+                <JitNote code={reason} program={program} jit={jit} />
             </div>
             {refused && (
                 <p className="mt-1 font-medium" data-runtime-req-line="">
@@ -473,11 +546,24 @@ function OperationLine({ op, vars, program }: { op: RuntimeOperation; vars: Reco
     );
 }
 
-// States that keep a deploy, a start or a restart from being accepted.
+// States that keep a deploy from being accepted (the server's gate of new use,
+// refuseRuntimeNewUse), and the fewer that keep a start or a restart from
+// being accepted (its runtimeStartRefusal: a hold, a suspension, a sandbox
+// level not accepted). A closed offer and a full disk close new use only:
+// what runs keeps running and a deployed program can be started (D-042,
+// D-049; the lab of 6 Dec 2026). Start and Restart are disabled exactly where
+// the server refuses them. Deploy is disabled for these states and a missing
+// certificate; where the card leaves it open (the setting "compiles code
+// while it runs" with its right closed, a Python app moved to a new Python,
+// an app installed on the domain) the server answers the press with its
+// reason. Settings' Save is not disabled by any of these states (a closed
+// offer and a full disk among them); the server answers it the same way.
 const BLOCKS_NEW_USE = ['suspended', 'held', 'not_offered', 'sandbox_reduced', 'disk_full'];
+const BLOCKS_START = ['suspended', 'held', 'sandbox_reduced'];
 
-function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload }: {
+function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload, jitAsk = 0, jit }: {
     view: RuntimeAppsView; app: RuntimeApp; kind: RuntimeKindView; base: string; after: After; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
+    jitAsk?: number; jit?: JitContext;
 }) {
     const { t } = useI18n();
     const busy = view.operation?.state === 'running';
@@ -486,12 +572,29 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
     const [logs, setLogs] = useState<string[] | null>(null);
     const [logsFailure, setLogsFailure] = useState<ApiError | null>(null);
     const [editing, setEditing] = useState(false);
+    // D-049: "Turn it on in Settings" opens Settings, where the form ticks the
+    // box as an unsaved change. Only that press does: Settings opened again
+    // later starts from the saved values.
+    const [jitTick, setJitTick] = useState(0);
+    useEffect(() => {
+        if (jitAsk > 0) {
+            setEditing(true);
+            setJitTick(jitAsk);
+        }
+    }, [jitAsk]);
+    const closeEditing = () => {
+        setEditing(false);
+        setJitTick(0);
+    };
     const [envOpen, setEnvOpen] = useState(false);
     const [removeID, setRemoveID] = useState(newOperationID);
+    // D-049: the record has the setting on and the right is not granted (the
+    // provider narrowed the plan): a Deploy is refused, a running program runs on.
+    const jitClosed = !app.python && app.jit && !kind.jit_granted;
 
-    const blocked = app.states.some((code) => BLOCKS_NEW_USE.includes(code));
-    const deployBlocked = blocked || !view.certificate;
-    const startBlocked = blocked || !app.deployed;
+    const deployBlocked = app.states.some((code) => BLOCKS_NEW_USE.includes(code)) || !view.certificate;
+    const startClosed = app.states.some((code) => BLOCKS_START.includes(code));
+    const startBlocked = startClosed || !app.deployed;
     const status = app.status;
     const active = status?.unit.active;
 
@@ -576,6 +679,38 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                     <>
                         <dt className="text-fg-subtle">{t('runtime.args')}</dt>
                         <dd className="break-all font-mono text-xs text-fg">{app.args.length ? app.args.join(' ') : t('runtime.app.noArgs')}</dd>
+                        {/* D-049: the setting's state, and while the running unit differs from it, when it applies; the
+                            server owner's own restriction is said as such (a deploy does not change it); and before a
+                            Deploy that would stop a running program that needs the setting, the warning and the one action.
+                            With the setting on and the right not granted, a Deploy is refused (jit_not_granted), so the card
+                            says that and who acts, never "Applies at the next Deploy", whatever the loaded value. */}
+                        <dt className="text-fg-subtle">{t('runtime.jit.summary')}</dt>
+                        <dd className="text-fg" data-runtime-jit-summary={app.jit ? 'on' : 'off'}>
+                            {t(app.jit ? 'runtime.jit.on' : 'runtime.jit.off')}
+                            {app.jit_applied === 'no' && !jitClosed && <span className="text-warning" data-runtime-jit-pending="">{' · ' + t('runtime.jit.pending')}</span>}
+                            {jitClosed && <p className="mt-1 text-xs text-warning" data-runtime-jit-closed="">{t('runtime.jit.notGranted', { grantor: grantorWords(kind.jit_grantor, t) })}</p>}
+                            {app.jit && app.jit_applied === 'owner' && <p className="mt-1 text-xs text-warning" data-runtime-jit-owner="">{t('runtime.jit.owner')}</p>}
+                            {!app.jit && app.jit_applied === 'no' && (
+                                <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-stops="">
+                                    <p>{t('runtime.jit.clearing')}</p>
+                                    <JitAction jit={jit} />
+                                </div>
+                            )}
+                            {/* The other way round: the owner's own setting turned the restriction off, so a Deploy with the
+                                setting off would stop the program at its proof, not apply. Display only. */}
+                            {!app.jit && app.jit_applied === 'owner_off' && (
+                                <div className="mt-1 space-y-1 text-xs text-warning" data-runtime-jit-owner-off="">
+                                    <p>{t('runtime.jit.ownerOff')}</p>
+                                    {/* Turning this setting on is offered only where the right is granted; otherwise the grantor is named. */}
+                                    {jit?.granted && jit.turnOn ? (
+                                        <>
+                                            <p>{t('runtime.jit.ownerOffTurnOn')}</p>
+                                            <JitAction jit={jit} />
+                                        </>
+                                    ) : <p data-runtime-jit-grantor="">{t('runtime.jit.ownerOffAsk', { grantor: grantorWords(jit?.grantor, t) })}</p>}
+                                </div>
+                            )}
+                        </dd>
                     </>
                 )}
                 <dt className="text-fg-subtle">{t('runtime.health')}</dt>
@@ -604,19 +739,19 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                 )}
                 <Button icon={ScrollText} loading={acting === 'logs'} disabled={!!acting} onClick={() => void readLogs()}>{t('runtime.logs')}</Button>
                 <Button icon={KeyRound} disabled={busy || !!acting} onClick={() => setEnvOpen(true)}>{t('runtime.env')}</Button>
-                <Button icon={Settings2} disabled={busy || !!acting} onClick={() => (editing ? void confirmLeaveIfDirty().then((close) => close && setEditing(false)) : setEditing(true))}>{t('runtime.settings.edit')}</Button>
+                <Button icon={Settings2} disabled={busy || !!acting} onClick={() => (editing ? void confirmLeaveIfDirty().then((close) => close && closeEditing()) : setEditing(true))}>{t('runtime.settings.edit')}</Button>
                 <Button variant="danger" icon={Trash2} disabled={busy || !!acting} onClick={remove}>{t('runtime.remove')}</Button>
             </div>
-            {deployBlocked && !busy && !deployRefused && <p className="text-xs text-fg-subtle">{t('runtime.deployBlocked')}</p>}
+            {deployBlocked && !busy && !deployRefused && <p className="text-xs text-fg-subtle" data-runtime-deploy-blocked="">{t(startClosed ? 'runtime.deployBlocked' : 'runtime.deployBlocked.deploy')}</p>}
             {editing && (
                 <div className="rounded-lg border border-border bg-surface-2 p-3">
-                    <SettingsForm base={base} mode="edit" kind={kind} app={app} after={after} onDone={() => setEditing(false)} />
+                    <SettingsForm base={base} mode="edit" kind={kind} app={app} after={after} onDone={closeEditing} focusJit={jitTick} />
                 </div>
             )}
             <details className="text-sm" open={!app.deployed}>
                 <summary className="cursor-pointer text-primary">{t(app.python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</summary>
                 <div className="mt-2">
-                    <UploadHelp vars={{ dir: app.upload_dir, port: app.port, placeholder: '{port}' }} folder={app.folder} python={!!app.python} upload={upload} titled={false} />
+                    <UploadHelp vars={{ dir: app.upload_dir, port: app.port, placeholder: '{port}' }} folder={app.folder} python={!!app.python} upload={upload} jit={jit} titled={false} />
                 </div>
             </details>
             <p className="text-xs text-fg-subtle" data-runtime-independent="">{upload.isAdmin
@@ -635,7 +770,7 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
 }
 
 // The program's settings as the form holds them, every value as typed.
-interface SettingsValues { entry: string; argsText: string; health: string; server: 'wsgi' | 'asgi'; workers: string }
+interface SettingsValues { entry: string; argsText: string; health: string; server: 'wsgi' | 'asgi'; workers: string; jit: boolean }
 
 const settingsOf = (app: RuntimeApp | undefined, most: number): SettingsValues => ({
     entry: app?.python?.callable ?? app?.entry ?? '',
@@ -643,13 +778,16 @@ const settingsOf = (app: RuntimeApp | undefined, most: number): SettingsValues =
     health: app?.health_path ?? '/',
     server: app?.python?.server ?? 'wsgi',
     workers: String(app?.python?.workers ?? Math.min(2, most)),
+    jit: !!app?.jit,
 });
 
 // Creating a program is an action (its button names it). Editing one is a
 // settings form (alpha.132): a draft over the program last read, saved only
 // with the save bar's Save; Discard puts the saved settings back.
 // Program oluşturmak bir eylemdir; düzenlemek Kaydet ile kaydedilen bir ayar formudur.
-function SettingsForm({ base, mode, kind, app, after, onDone }: { base: string; mode: 'create' | 'edit'; kind: RuntimeKindView; app?: RuntimeApp; after: After; onDone?: () => void }) {
+function SettingsForm({ base, mode, kind, app, after, onDone, focusJit = 0 }: {
+    base: string; mode: 'create' | 'edit'; kind: RuntimeKindView; app?: RuntimeApp; after: After; onDone?: () => void; focusJit?: number;
+}) {
     const { t } = useI18n();
     const say = useSaveWords();
     const python = kind.kind === 'python';
@@ -662,8 +800,40 @@ function SettingsForm({ base, mode, kind, app, after, onDone }: { base: string; 
         if (mode === 'edit') draft.set(field, value);
         else setCreated((current) => ({ ...current, [field]: value }));
     };
-    const { entry, argsText, health, server, workers } = values;
+    const { entry, argsText, health, server, workers, jit } = values;
     const [busy, setBusy] = useState(false);
+    // D-049: the program kind's "compiles code while it runs" box, shown where
+    // the right is granted, and also where the program already has it on so
+    // the person can clear it (turning it on then waits for the right).
+    const jitGranted = !!kind.jit_granted;
+    const jitShown = !python && (jitGranted || !!app?.jit);
+    const jitBox = useRef<HTMLInputElement | null>(null);
+    // A box no longer shown holds no change (6 Dec 2026, the lab's D5): after
+    // a save refused because the right closed meanwhile, the program is read
+    // again and the box is gone, so a change the person can neither see nor
+    // undo is not counted; the draft goes back to what is stored for it. The
+    // refusal's words stay at the top of the tab.
+    const takeDraft = draft.take;
+    const jitHidden = mode === 'edit' && !jitShown && draft.isChanged('jit');
+    useEffect(() => {
+        if (jitHidden) takeDraft('jit');
+    }, [jitHidden, takeDraft]);
+    // "Turn it on in Settings": the box is ticked as an unsaved change (marked
+    // as changed, Save lit) and brought into view; the person presses Save,
+    // then Deploy. Nothing is saved here.
+    // Each press is handled once (a later refresh does not tick it again).
+    const setDraft = draft.set;
+    const resetDraft = draft.reset;
+    const jitHandled = useRef(0);
+    useEffect(() => {
+        if (focusJit <= jitHandled.current) return;
+        jitHandled.current = focusJit;
+        if (mode === 'edit' && jitGranted) setDraft('jit', true);
+        if (jitBox.current) {
+            jitBox.current.scrollIntoView?.({ block: 'center' });
+            jitBox.current.focus();
+        }
+    }, [focusJit, mode, jitGranted, setDraft]);
     const args = argsFromText(argsText);
     const entryOK = python ? callableValid(entry) : entryValid(entry);
     const argsOK = python || argsValid(args);
@@ -673,7 +843,9 @@ function SettingsForm({ base, mode, kind, app, after, onDone }: { base: string; 
     const prefix = 'runtime-' + mode;
     const bodyOf = (form: SettingsValues) => (python
         ? { kind: 'python', entry: form.entry.trim(), server: form.server, workers: Number(form.workers), health_path: form.health.trim() || '/' }
-        : { kind: 'program', entry: form.entry.trim(), args: argsFromText(form.argsText), health_path: form.health.trim() || '/' });
+        // "jit" only when the box is shown: without it the server keeps the
+        // record as it is (D-049).
+        : { kind: 'program', entry: form.entry.trim(), args: argsFromText(form.argsText), health_path: form.health.trim() || '/', ...(jitShown ? { jit: form.jit } : {}) });
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -699,7 +871,15 @@ function SettingsForm({ base, mode, kind, app, after, onDone }: { base: string; 
             await after(null);
             return 'unknown';
         }
-        if (!(await after(res))) return 'refused';
+        // settings_changed: the settings were changed meanwhile and nothing was
+        // saved. after() reads the program again by itself; the form then shows
+        // the current settings in place of the unsaved input (the refusal says
+        // so), and the person makes the change again. Never "press Refresh".
+        const changedMeanwhile = res.status === 409 && (await readApiError(res.clone())).reason === 'settings_changed';
+        if (!(await after(res))) {
+            if (changedMeanwhile) resetDraft();
+            return 'refused';
+        }
         showToast('success', t('runtime.settings.saved'));
         onDone?.();
         return 'saved';
@@ -737,6 +917,18 @@ function SettingsForm({ base, mode, kind, app, after, onDone }: { base: string; 
                 </Field>
             ))}
             {!argsOK && <p className="text-xs text-warning">{t('err.RUNTIME_APP.args_invalid')}</p>}
+            {jitShown && field('jit', (
+                <div className="space-y-1 text-sm" data-runtime-jit-setting="">
+                    <label className="flex items-start gap-2 text-fg">
+                        <input ref={jitBox} type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={jit}
+                            disabled={locked || (!jitGranted && !jit)} onChange={(e) => set('jit', e.target.checked)} />
+                        {t('runtime.jit.label')}
+                    </label>
+                    <p className="text-xs text-fg-muted">{t('runtime.jit.hint')}</p>
+                    {!jitGranted && <p className="text-xs text-warning" data-runtime-jit-not-granted="">{t('runtime.jit.notGranted', { grantor: grantorWords(kind.jit_grantor, t) })}</p>}
+                    {mode === 'edit' && app?.deployed && app.jit && !jit && <p className="text-xs text-warning" data-runtime-jit-clearing="">{t('runtime.jit.clearing')}</p>}
+                </div>
+            ))}
             {!workersOK && <p className="text-xs text-warning">{t('runtime.python.workers.hint', { max: most })}</p>}
             {field('health', (
                 <Field label={t('runtime.health')} htmlFor={prefix + '-health'} hint={t('runtime.health.hint')}>
