@@ -143,13 +143,12 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 	// D-049: the right of "compiles code while it runs", checked on the same
 	// read of the record the spec above was built from, at validate (and at
 	// build for the Python kind, which never has the setting), for the
-	// operation's recorded actor (an administrator is not limited by plans).
-	// Nothing has been rendered or stopped there. A deploy resumed at render
-	// or a later step is not checked again: the record cannot have changed
-	// while the operation runs (the Settings write is conditional on no
-	// running operation), and the check passed at validate on that same
-	// record (runtimeDeployJITGate). A refusal is an unmet prerequisite; a
-	// check that could not read the Panel's records is an unknown result.
+	// operation's recorded actor (an administrator is not limited by plans),
+	// and read again immediately before the render call, also of a deploy
+	// resumed at render: a right closed after validate ends the deploy there,
+	// with nothing rendered (round 6). Nothing has been rendered or stopped at
+	// any of these points. A refusal is an unmet prerequisite; a check that
+	// could not read the Panel's records is an unknown result.
 	jitGate := func() bool {
 		reason, message := p.runtimeDeployJITGate(ctx, op, a)
 		if reason == "" {
@@ -219,6 +218,9 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppVerifiedFailure, reason, message)
 	}
 	if op.Step == "render" {
+		if !jitGate() {
+			return nil
+		}
 		resp, err := native.render(ctx, transport.RuntimeAppRenderRequest{OperationID: op.ID, Target: a.target(), Spec: spec})
 		if err != nil {
 			p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppUnknown, "agent_unreachable", "the server did not answer: "+err.Error())

@@ -171,16 +171,15 @@ const runtimeJITGateUnread = "gate_unread"
 // grantor named) before anything is rendered or stopped, whatever the
 // handler decided earlier.
 //
-// The caller runs it at validate (every kind) and at build (the Python kind,
-// which never has the setting), not at render or a later step. A deploy
-// resumed at render, restart, proof, health or publish is not checked again,
-// and that is sound: the record it renders from cannot have changed since
-// the check passed at validate, because the Settings write is conditional on
-// no operation of the program running (runtime_apps_handlers.go, the UPDATE
-// with NOT EXISTS) and nothing else writes the setting of an existing
-// program; so the check made at validate on that same record still holds.
-// A refusal after the render would only leave a written unit without the
-// line for Start to use, or a stopped program.
+// The caller runs it at validate (every kind), at build (the Python kind,
+// which never has the setting) and immediately before the render call, also
+// of a deploy resumed at render (round 6): the record cannot change while the
+// operation runs (the Settings write is conditional on no operation of the
+// program running), but the right can close between validate and render, and
+// that window lasts across a Panel restart. Read again there, a closed right
+// ends the deploy before anything is rendered. It is not read after the
+// render (restart, proof, health, publish): a refusal there would only leave
+// a written unit without the line for Start to use, or a stopped program.
 func (p *Panel) runtimeDeployJITGate(ctx context.Context, op runtimeAppOperation, a runtimeApp) (string, string) {
 	if !a.JIT || a.Kind != siteruntime.KindProgram {
 		return "", ""

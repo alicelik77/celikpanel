@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -292,6 +293,79 @@ func TestRuntimeEveryAlpha159OfferIsAskedAgain(t *testing.T) {
 		}
 		if f.offerRuntime(t, "").StatusCode != http.StatusOK {
 			t.Fatal("the program's re-offer")
+		}
+	}
+}
+
+// Round 6 (the review's finding 3): a Python offer made on alpha.159 with
+// source builds stays stale (never open), but its entry shows source builds
+// as chosen, so the catalog's box starts ticked; offering again as shown
+// keeps source builds. An offer made without them shows them not chosen.
+func TestRuntimeAlpha159SourceBuildOfferIsStaleAndKeepsTheChoice(t *testing.T) {
+	if !slices.Contains(runtimeEarlierSourceBuildDigests, alpha159PythonDigest(true)) || slices.Contains(runtimeEarlierSourceBuildDigests, alpha159PythonDigest(false)) {
+		t.Fatalf("the earlier source-build digests are not alpha.159's: %v", runtimeEarlierSourceBuildDigests)
+	}
+	f := newRuntimeFixture(t)
+	f.rt.mu.Lock()
+	f.rt.pyReady = true
+	f.rt.mu.Unlock()
+	python := func() runtimeAdminEntry {
+		t.Helper()
+		var admin struct {
+			Kinds []runtimeAdminEntry `json:"kinds"`
+		}
+		rec := f.as(t, 9701, http.MethodGet, runtimeAppsAdminPath, "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &admin); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range admin.Kinds {
+			if k.Kind == "python" {
+				return k
+			}
+		}
+		t.Fatalf("no Python entry: %s", rec.Body.String())
+		return runtimeAdminEntry{}
+	}
+	offering := func() runtimeOffering {
+		t.Helper()
+		offerings, err := f.panel.loadRuntimeOfferings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, o := range offerings {
+			if strings.HasPrefix(id, "component:python:") {
+				return o
+			}
+		}
+		t.Fatal("no Python offering")
+		return runtimeOffering{}
+	}
+	for _, sourceBuilds := range []bool{false, true} {
+		if f.offerPython(t, sourceBuilds).StatusCode != http.StatusOK {
+			t.Fatal("the Python offer")
+		}
+		f.exec(t, `UPDATE runtime_offerings SET risk_digest = ? WHERE offering_id LIKE 'component:python:%'`, alpha159PythonDigest(sourceBuilds))
+		e := python()
+		if !e.Offered || !e.OfferStale || e.SourceBuilds != sourceBuilds || e.Python == nil || e.Python.SourceBuilds != sourceBuilds {
+			t.Fatalf("source builds %v: the stale entry does not show the choice: %+v", sourceBuilds, e)
+		}
+		if o := offering(); runtimeOfferOpen(o) || runtimeOfferSourceBuilds(o) || (runtimeApp{Kind: siteruntime.KindPython, Entry: "main:app"}).spec(o, true).Python.SourceBuilds {
+			t.Fatalf("source builds %v: the alpha.159 offer was read as open or as allowing source builds: %+v", sourceBuilds, o)
+		}
+		wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/create", pythonCreate), http.StatusConflict, errCodeNotOffered)
+		// Offered again as the screen shows it: the box as it starts, the
+		// digest of the summary that box selects.
+		digest := e.RiskDigest
+		if e.SourceBuilds {
+			digest = e.RiskDigestSourceBuilds
+		}
+		body := fmt.Sprintf(`{"risk_digest":%q,"source_builds":%v}`, digest, e.SourceBuilds)
+		wantStatus(t, f.as(t, 9701, http.MethodPost, runtimeAppsAdminPath+"/python/offer", body), http.StatusOK, "")
+		if o := offering(); !runtimeOfferOpen(o) || runtimeOfferSourceBuilds(o) != sourceBuilds {
+			t.Fatalf("source builds %v: offering again as shown did not keep the choice: %+v", sourceBuilds, o)
+		}
+		if e := python(); e.OfferStale || e.SourceBuilds != sourceBuilds {
+			t.Fatalf("source builds %v: the entry after offering again: %+v", sourceBuilds, e)
 		}
 	}
 }

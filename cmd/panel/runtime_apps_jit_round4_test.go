@@ -13,12 +13,13 @@ import (
 // the operation gate's own read failure, and the actors the third review
 // named as untested.
 
-// A deploy resumed at "render" after the right was closed renders the unit
-// with the setting on and is not refused: the right is checked at validate
-// (and build), the record cannot change while the operation runs, and the
-// check passed at validate on that same record. A refusal at the render could
-// only leave a written unit without the line for Start, or a stopped program.
-func TestRuntimeJITResumeAtTheRenderAfterTheRightClosedRendersWithTheSetting(t *testing.T) {
+// Round 6 (changed from round 4, which rendered here): a deploy resumed at
+// "render" after the right was closed is refused there, with the existing
+// reason, before the render call: nothing is rendered, restarted or
+// switched, and the program deployed earlier keeps running. A gate that
+// cannot read the records there ends as gate_unread, also with nothing
+// rendered. With the right open again, the same resume renders.
+func TestRuntimeJITResumeAtTheRenderAfterTheRightClosedIsRefusedBeforeTheRender(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.offerRuntime(t, "")
 	ctx := context.Background()
@@ -32,25 +33,47 @@ func TestRuntimeJITResumeAtTheRenderAfterTheRightClosedRendersWithTheSetting(t *
 		t.Fatal(err)
 	}
 	closeJIT(t, f)
+	resume := func(id string) runtimeAppOperation {
+		t.Helper()
+		f.exec(t, `INSERT INTO runtime_app_operations (id, app_id, kind, step, actor_id) VALUES (?, ?, 'deploy', 'render', 9703)`, id, a.ID)
+		if err := f.panel.runRuntimeAppOperation(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		return f.waitRuntimeOperation(t, id)
+	}
+
+	before := runtimeCallCount(f)
+	op := resume("op-jit-81")
+	if op.State != "failed" || op.Reason != "jit_not_granted" || op.Class != transport.RuntimeAppPrerequisite || op.Step != "render" ||
+		!strings.Contains(op.Message, "Ask your provider (matrix-reseller) ") {
+		t.Fatalf("a deploy resumed at the render after the right closed was not refused there: %+v", op)
+	}
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the refused resume changed the server: %v", calls)
+	}
+
+	f.exec(t, `ALTER TABLE rights_sets RENAME TO rights_sets_away`)
+	before = runtimeCallCount(f)
+	op = resume("op-jit-82")
+	if op.State != "failed" || op.Reason != runtimeJITGateUnread || op.Class != transport.RuntimeAppUnknown || op.Step != "render" {
+		t.Fatalf("the render's gate that could not read is not gate_unread: %+v", op)
+	}
+	if calls := runtimeCallsSince(f, before); len(calls) != 0 {
+		t.Fatalf("the resume whose gate could not read changed the server: %v", calls)
+	}
+	f.exec(t, `ALTER TABLE rights_sets_away RENAME TO rights_sets`)
+
+	openJIT(t, f)
 	f.rt.mu.Lock()
 	renders := len(f.rt.renderSpecs)
-	f.rt.proofSpecs = nil
 	f.rt.mu.Unlock()
-
-	f.exec(t, `INSERT INTO runtime_app_operations (id, app_id, kind, step, actor_id) VALUES ('op-jit-81', ?, 'deploy', 'render', 9703)`, a.ID)
-	if err := f.panel.runRuntimeAppOperation(ctx, "op-jit-81"); err != nil {
-		t.Fatal(err)
-	}
-	if op := f.waitRuntimeOperation(t, "op-jit-81"); op.State != "succeeded" {
-		t.Fatalf("a deploy resumed at the render was refused after the right closed: %+v", op)
+	if op := resume("op-jit-83"); op.State != "succeeded" {
+		t.Fatalf("the resume at the render with the right open: %+v", op)
 	}
 	f.rt.mu.Lock()
 	defer f.rt.mu.Unlock()
 	if len(f.rt.renderSpecs) != renders+1 || !f.rt.renderSpecs[len(f.rt.renderSpecs)-1].WriteExecute {
-		t.Fatalf("the resumed render did not render the unit with the setting on: renders %d → %d, %+v", renders, len(f.rt.renderSpecs), f.rt.renderSpecs)
-	}
-	if len(f.rt.proofSpecs) == 0 || !f.rt.proofSpecs[len(f.rt.proofSpecs)-1].WriteExecute {
-		t.Fatalf("the resumed proof lost the setting: %+v", f.rt.proofSpecs)
+		t.Fatalf("the resumed render did not render the unit with the setting on: renders %d → %d", renders, len(f.rt.renderSpecs))
 	}
 }
 

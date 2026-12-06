@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -109,6 +110,19 @@ func runtimeOfferOpen(o runtimeOffering) bool {
 // administrator agreed to names source builds), so 063 needs no column.
 func runtimeOfferSourceBuilds(o runtimeOffering) bool {
 	return o.Kind == siteruntime.KindPython && o.RiskDigest == siteruntime.RiskDigestFor(siteruntime.KindPython, true)
+}
+
+// runtimeEarlierSourceBuildDigests are the digests of Python offers made with
+// source builds under an earlier risk summary: alpha.159's (round 6).
+var runtimeEarlierSourceBuildDigests = []string{"8f1fd3e580b2f84e"}
+
+// runtimeOfferChoseSourceBuilds: the administrator chose source builds,
+// under this release's summary or an earlier one. Display only: it shows
+// the choice on a stale entry and pre-ticks the box for the offer made again.
+// It never opens an offer (runtimeOfferOpen) and never reaches a build
+// (runtimeApp.spec reads runtimeOfferSourceBuilds).
+func runtimeOfferChoseSourceBuilds(o runtimeOffering) bool {
+	return runtimeOfferSourceBuilds(o) || (o.Kind == siteruntime.KindPython && slices.Contains(runtimeEarlierSourceBuildDigests, o.RiskDigest))
 }
 
 // loadOfferedRuntimes is the admin layer for the rights model.
