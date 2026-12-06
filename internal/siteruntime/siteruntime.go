@@ -193,13 +193,24 @@ type Risk struct {
 }
 
 // RiskOf is the risk summary of a kind.
+//
+// The summary says only what this release enforces (6 Dec 2026, the lab of
+// the per-program setting): the sandbox lets a program bind only its own
+// port (own_port; other_listen), and visitors reach it only through the
+// site's HTTPS address; it does not stop the program from connecting to
+// services that listen on the server's inside address (inside_services),
+// whose own sign-in still applies. These codes replace loopback_port and
+// other_ports, whose words claimed more; the digest changes, so the
+// administrator reads the summary and offers again (offer_stale).
+// Özet yalnız bu sürümün uyguladığını söyler: program yalnız kendi portunda
+// dinler; sunucunun iç adresindeki hizmetlere bağlanabilir.
 func RiskOf(k Kind) Risk {
 	if k == KindPython {
 		return RiskOfOffer(k, false)
 	}
 	return Risk{
-		CanDo:   []string{"any_code", "own_folder", "loopback_port", "own_outbound"},
-		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_ports", "system_interpreters"},
+		CanDo:   []string{"any_code", "own_folder", "own_port", "inside_services", "own_outbound"},
+		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_listen", "system_interpreters"},
 		Network: []string{"https_only", "outbound_open"},
 		// jit_memory (D-049, 5 Dec 2026): a program whose owner turned on
 		// "compiles code while it runs" runs without MemoryDenyWriteExecute.
@@ -220,8 +231,8 @@ func RiskOfOffer(k Kind, sourceBuilds bool) Risk {
 		return RiskOf(k)
 	}
 	r := Risk{
-		CanDo:   []string{"any_code", "own_folder", "loopback_port", "own_outbound", "pypi_packages"},
-		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_ports"},
+		CanDo:   []string{"any_code", "own_folder", "own_port", "inside_services", "own_outbound", "pypi_packages"},
+		Blocked: []string{"other_sites", "panel_files", "privileges", "mail_ports", "metadata", "other_listen"},
 		Network: []string{"https_only", "outbound_open"},
 		Remains: []string{"outbound_abuse", "mail_apis", "cpu_memory_share", "reduced_level", "customer_code", "pypi_third_party", "interpreter_exec"},
 	}

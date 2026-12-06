@@ -255,7 +255,10 @@ export const RUNTIME_STATE_GUIDANCE: Record<string, { class: RuntimeClass; who: 
     agent_unreachable: { class: 'unknown', who: 'youThenAdministrator' },
     suspended: { class: 'prerequisite', who: 'grantor' },
     held: { class: 'prerequisite', who: 'administrator' },
-    not_offered: { class: 'prerequisite', who: 'grantor' },
+    // The server-wide offer is closed (stale or withdrawn): only the
+    // administrator acts. When the plan leaves uploaded programs out instead,
+    // the screen names that plan's grantor (DomainRuntimeApps Guidance).
+    not_offered: { class: 'prerequisite', who: 'administrator' },
     sandbox_reduced: { class: 'prerequisite', who: 'administrator' },
     no_certificate: { class: 'prerequisite', who: 'you' },
     disk_full: { class: 'prerequisite', who: 'you' },
@@ -326,8 +329,8 @@ export function parseRequirementsRefusal(message: string | undefined): { file: s
 
 /** The risk codes the server sends (runtime.risk.<code>). */
 export const RUNTIME_RISK_CODES: Record<keyof RuntimeRisk, readonly string[]> = {
-    can_do: ['any_code', 'own_folder', 'loopback_port', 'own_outbound', 'pypi_packages'],
-    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_ports', 'system_interpreters'],
+    can_do: ['any_code', 'own_folder', 'own_port', 'inside_services', 'own_outbound', 'pypi_packages'],
+    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_listen', 'system_interpreters'],
     network: ['https_only', 'outbound_open'],
     remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'jit_memory', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
 };

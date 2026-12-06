@@ -308,9 +308,11 @@ marker and no `MemoryDenyWriteExecute` line, with nothing waiting for a
 `daemon-reload`). When the setting is on, the file leaves the line out and
 systemd still shows `yes`, the server's owner has put the restriction back
 with a setting of their own (§13). The card then says so instead of "Applies
-at the next Deploy", which a deploy would never make true: the setting has
-no effect until the owner removes theirs, and the server's administrator
-acts. A start failure in that case keeps its note, naming that cause. This
+at the next Deploy", which a deploy would never make true: from the
+program's next start the setting has no effect until the owner removes
+theirs, and the server's administrator acts. (The status read cannot tell
+whether the running process started before the owner's setting was loaded,
+so the card says "from the program's next start".) A start failure in that case keeps its note, naming that cause. This
 is display only: no decision reads it, and the Agent only reads.
 
 When the setting is on and the permission is not included (it was closed
@@ -478,7 +480,7 @@ failure.
 | `agent_unreachable` | unknown | The server's Agent did not answer the status read. The program's real state is not known. | Nobody at first; the administrator if it lasts | Refresh in a minute. The administrator checks `systemctl status celikpanel-agent`. | The next read shows the real state. The program itself keeps running under systemd. |
 | `suspended` | prerequisite | The subscription is suspended, and the program is stopped. | Administrator or reseller | Resume the subscription. | The resume starts it again if it ran before. |
 | `held` | prerequisite | The administrator put uploaded programs on a security hold. | Administrator | Lift the hold when the advisory is handled. | The customer presses Start or deploys. Lifting starts nothing. |
-| `not_offered` | prerequisite | The offering or the permission is not open for this account (not offered, withdrawn, its summary changed, or left out by a plan). | The grantor the screen names | Ask them to offer it. | Create, settings and deploy work again. A running program keeps running meanwhile. |
+| `not_offered` | prerequisite | The offering or the permission is not open for this account (not offered, withdrawn, its summary changed, or left out by a plan). The program keeps running and can be started, stopped and restarted; only create, settings and deploy are refused. | The administrator when the server-wide offer is closed (withdrawn, or its summary changed); when a plan leaves it out, that plan's grantor, named on the screen | Ask the administrator to offer it again, or the grantor to include it. | Create, settings and deploy work again. |
 | `sandbox_reduced` | prerequisite | This server enforces less than the full sandbox, and the named gaps were not accepted. | Administrator | Fix the host (systemd, BPF, cgroup v2, nft), or accept the gaps on the Add-ons page. | Deploy and start work again. |
 | `no_certificate` | prerequisite | The domain has no certificate, and a program is served only over HTTPS. | Customer | Get a free certificate on the SSL page. | Deploy. |
 | `disk_full` | prerequisite | The subscription's disk is full. | Customer, or the provider for a larger limit | Free space or raise the limit. | Create and deploy are accepted again. |
@@ -928,12 +930,22 @@ can reach is what the sandbox allows, nothing more.
 What the administrator reads before offering, and the customer before
 deploying:
 
-- **It can:** run any code, read and write its own folder, listen on one
-  loopback port, open outbound connections, install packages from PyPI into
-  its own environment.
+- **It can:** run any code, read and write its own folder, listen on its own
+  inside port (visitors reach it only through the site's HTTPS address), open
+  connections to services that listen on this server's inside address
+  (127.0.0.1; each such service's own sign-in still applies), open outbound
+  connections, install packages from PyPI into its own environment.
 - **The sandbox blocks:** other sites, CelikPanel's files, privileges, mail
   on port 25 and on this server's own 465 and 587 (outside mail providers on
-  465 and 587 stay reachable), the metadata address, other ports.
+  465 and 587 stay reachable), the metadata address, listening on any port but
+  its own.
+
+The uploaded program's summary says the same about ports (`own_port`,
+`inside_services`, `other_listen`; 6 December 2026). These codes replaced
+`loopback_port` and `other_ports`, whose words claimed more than the sandbox
+enforces, so the release that brings them changes the digest of both kinds,
+with and without source builds, and the administrator offers each again
+(`offer_stale`).
 - **Remains a risk:** outbound abuse; mail APIs; sharing CPU and memory; the
   reduced level where accepted; the customer's own code; **PyPI packages are
   third-party code — CelikPanel checks only that a file matches PyPI's

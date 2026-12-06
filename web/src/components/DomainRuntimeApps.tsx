@@ -93,24 +93,41 @@ const ADMIN_NEXT: Record<string, { to: string; label: TranslationKey }> = {
     oom: { to: CATALOG, label: 'adminNext.openCatalog' },
     wheel_unavailable: { to: CATALOG, label: 'adminNext.openCatalog' },
 };
+// The plan leaves uploaded programs out: the administrator includes them under Users.
+const ADMIN_PLAN: { to: string; label: TranslationKey } = { to: '/users', label: 'adminNext.openUsers' };
 // States whose "who acts" names the administrator: said as "you" to them.
 const ADMIN_WHO = new Set(['administrator', 'grantor', 'youThenAdministrator']);
 
-function Guidance({ code, vars }: { code: string; vars: Record<string, string | number> }) {
+// not_offered (6 Dec 2026, the lab's D1): new use is closed, what runs is not.
+// The server's Start and Restart gate (runtimeStartRefusal) does not look at
+// the offer, so the words say the program can be started, stopped and
+// restarted, and only Deploy and Settings wait. Two cases, told apart by the
+// kind's refused_by: the server-wide offer is closed (stale after a release
+// changed the risk summary, or withdrawn), and only the administrator acts;
+// or the plan leaves uploaded programs out (grantor given), and its grantor
+// acts, named as the top block names them.
+// Sunulmayan programlar: çalışan çalışır, başlatılır; yalnız Yayına al ve
+// Ayarlar bekler. Sunucu genelindeki teklif kapalıysa yönetici, plan dışarıda
+// bıraktıysa onu veren kişi işlem yapar.
+function Guidance({ code, vars, grantor }: { code: string; vars: Record<string, string | number>; grantor?: string }) {
     const { t } = useI18n();
     const guide = RUNTIME_STATE_GUIDANCE[code];
     if (!guide) return <p>{t('runtime.state.other', { code })}</p>;
-    const who = t(('runtime.who.' + guide.who) as TranslationKey);
-    const next = t(('runtime.state.' + code + '.next') as TranslationKey, vars);
-    const step = ADMIN_NEXT[code];
+    const plan = code === 'not_offered' && grantor !== undefined;
+    const words = plan ? 'not_included' : code;
+    const provider = plan ? /^your provider \((.+)\)$/.exec(grantor ?? '') : null;
+    const who = provider ? t('runtime.who.provider', { name: provider[1] }) : t(('runtime.who.' + guide.who) as TranslationKey);
+    const said = plan ? { ...vars, grantor: grantorWords(grantor, t) } : vars;
+    const next = t(('runtime.state.' + words + '.next') as TranslationKey, said);
+    const step = plan ? ADMIN_PLAN : ADMIN_NEXT[code];
     return (
         <div className="space-y-1">
-            <p>{t(('runtime.state.' + code) as TranslationKey, vars)}</p>
+            <p>{t(('runtime.state.' + words) as TranslationKey, vars)}{code === 'not_offered' && ' ' + t('runtime.state.keeps')}</p>
             <p><span className="font-medium">{t('runtime.label.who')}</span> {ADMIN_WHO.has(guide.who) ? <AdminInstallLink admin={t('adminNext.you')} fallback={who} /> : who}</p>
             <p><span className="font-medium">{t('runtime.label.next')}</span> {step
-                ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + code) as TranslationKey, vars)} fallback={next} />
+                ? <AdminInstallLink to={step.to} label={t(step.label)} admin={t(('adminNext.runtime.next.' + words) as TranslationKey, vars)} fallback={next} />
                 : code === 'runtime_missing' ? <>{next} <AdminInstallLink component="python" /></> : next}</p>
-            <p><span className="font-medium">{t('runtime.label.resume')}</span> {t(('runtime.state.' + code + '.resume') as TranslationKey, vars)}</p>
+            <p><span className="font-medium">{t('runtime.label.resume')}</span> {t(('runtime.state.' + words + '.resume') as TranslationKey, vars)}</p>
         </div>
     );
 }
@@ -163,13 +180,13 @@ function JitNote({ code, program, jit }: { code: string; program: boolean; jit?:
     );
 }
 
-function StateNotice({ code, vars, program, jit }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext }) {
+function StateNotice({ code, vars, program, jit, grantor }: { code: string; vars: Record<string, string | number>; program: boolean; jit?: JitContext; grantor?: string }) {
     const { t } = useI18n();
     const cls = RUNTIME_STATE_GUIDANCE[code]?.class ?? 'unknown';
     return (
         <Notice tone={toneOf(cls)}>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide">{t(('runtime.class.' + cls) as TranslationKey)}</p>
-            <Guidance code={code} vars={vars} />
+            <Guidance code={code} vars={vars} grantor={grantor} />
             <JitNote code={code} program={program} jit={jit} />
         </Notice>
     );
@@ -376,6 +393,10 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
     };
     const states = app ? app.states : [];
     const jit: JitContext = { on: !!app?.jit, applied: app?.jit_applied, granted: !!kind.jit_granted, grantor: kind.jit_grantor, turnOn: () => setJitAsk((n) => n + 1) };
+    // not_offered: the server-wide offer (refused at the administrator's layer
+    // while the kind is not offered: stale or withdrawn) or the plan leaving
+    // uploaded programs out, whose grantor is named (see Guidance).
+    const planGrantor = !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '';
     return (
         <div className="space-y-4">
             {/* 5 Dec 2026: just started and not listening yet is not a problem:
@@ -390,7 +411,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload }
             )}
             {states.length > 0 && (
                 <div className="space-y-2" data-runtime-states="">
-                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} />)}
+                    {states.map((code) => <StateNotice key={code} code={code} vars={vars} program={!python} jit={jit} grantor={planGrantor} />)}
                 </div>
             )}
             {blocker && <Notice tone={blocker.tone}>{blocker.admin
@@ -521,8 +542,14 @@ function OperationLine({ op, vars, program, jit }: { op: RuntimeOperation; vars:
     );
 }
 
-// States that keep a deploy, a start or a restart from being accepted.
+// States that keep a deploy from being accepted (the server's gate of new use,
+// refuseRuntimeNewUse), and the fewer that keep a start or a restart from
+// being accepted (its runtimeStartRefusal: a hold, a suspension, a sandbox
+// level not accepted). A closed offer and a full disk close new use only:
+// what runs keeps running and can be started (D-042, D-049; the lab of
+// 6 Dec 2026). A button is disabled exactly where the server would refuse it.
 const BLOCKS_NEW_USE = ['suspended', 'held', 'not_offered', 'sandbox_reduced', 'disk_full'];
+const BLOCKS_START = ['suspended', 'held', 'sandbox_reduced'];
 
 function AppCard({ view, app, kind, base, after, deployRefused, notServing, upload, jitAsk = 0, jit }: {
     view: RuntimeAppsView; app: RuntimeApp; kind: RuntimeKindView; base: string; after: After; deployRefused: boolean; notServing: boolean; upload: UploadPlace;
@@ -555,9 +582,9 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
     // provider narrowed the plan): a Deploy is refused, a running program runs on.
     const jitClosed = !app.python && app.jit && !kind.jit_granted;
 
-    const blocked = app.states.some((code) => BLOCKS_NEW_USE.includes(code));
-    const deployBlocked = blocked || !view.certificate;
-    const startBlocked = blocked || !app.deployed;
+    const deployBlocked = app.states.some((code) => BLOCKS_NEW_USE.includes(code)) || !view.certificate;
+    const startClosed = app.states.some((code) => BLOCKS_START.includes(code));
+    const startBlocked = startClosed || !app.deployed;
     const status = app.status;
     const active = status?.unit.active;
 
@@ -705,7 +732,7 @@ function AppCard({ view, app, kind, base, after, deployRefused, notServing, uplo
                 <Button icon={Settings2} disabled={busy || !!acting} onClick={() => (editing ? void confirmLeaveIfDirty().then((close) => close && closeEditing()) : setEditing(true))}>{t('runtime.settings.edit')}</Button>
                 <Button variant="danger" icon={Trash2} disabled={busy || !!acting} onClick={remove}>{t('runtime.remove')}</Button>
             </div>
-            {deployBlocked && !busy && !deployRefused && <p className="text-xs text-fg-subtle">{t('runtime.deployBlocked')}</p>}
+            {deployBlocked && !busy && !deployRefused && <p className="text-xs text-fg-subtle" data-runtime-deploy-blocked="">{t(startClosed ? 'runtime.deployBlocked' : 'runtime.deployBlocked.deploy')}</p>}
             {editing && (
                 <div className="rounded-lg border border-border bg-surface-2 p-3">
                     <SettingsForm base={base} mode="edit" kind={kind} app={app} after={after} onDone={closeEditing} focusJit={jitTick} />
@@ -771,6 +798,16 @@ function SettingsForm({ base, mode, kind, app, after, onDone, focusJit = 0 }: {
     const jitGranted = !!kind.jit_granted;
     const jitShown = !python && (jitGranted || !!app?.jit);
     const jitBox = useRef<HTMLInputElement | null>(null);
+    // A box no longer shown holds no change (6 Dec 2026, the lab's D5): after
+    // a save refused because the right closed meanwhile, the program is read
+    // again and the box is gone, so a change the person can neither see nor
+    // undo is not counted; the draft goes back to what is stored for it. The
+    // refusal's words stay at the top of the tab.
+    const takeDraft = draft.take;
+    const jitHidden = mode === 'edit' && !jitShown && draft.isChanged('jit');
+    useEffect(() => {
+        if (jitHidden) takeDraft('jit');
+    }, [jitHidden, takeDraft]);
     // "Turn it on in Settings": the box is ticked as an unsaved change (marked
     // as changed, Save lit) and brought into view; the person presses Save,
     // then Deploy. Nothing is saved here.

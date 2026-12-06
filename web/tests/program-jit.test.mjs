@@ -560,3 +560,118 @@ test('mounted: the upload help speaks of the box only where the right is granted
     assert.ok(text().includes('runtime.upload.jitAsk') && text().includes('rights.grantor.provider'), text());
   } finally { await unmount(); }
 });
+
+// ---- round 5: after the lab of 6 Dec 2026 ----------------------------------
+
+test('round 5 (D3): the risk summary says only what this release enforces, with new codes where the meaning changed', () => {
+  const lib = read('../src/lib/runtimeApps.ts');
+  assert.match(lib, /can_do: \['any_code', 'own_folder', 'own_port', 'inside_services', 'own_outbound', 'pypi_packages'\]/);
+  assert.match(lib, /blocked: \['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_listen', 'system_interpreters'\]/);
+  for (const gone of ['loopback_port', 'other_ports']) {
+    assert.ok(!(`runtime.risk.${gone}` in en) && !(`runtime.risk.${gone}` in tr), `a code whose words claimed more is kept: ${gone}`);
+    assert.doesNotMatch(lib, new RegExp(`'${gone}'`), gone);
+  }
+  // "The sandbox blocks" keeps only what is enforced; "It can" says the inside services in one line;
+  // the listening line says that visitors reach the program only through the site's HTTPS address.
+  assert.equal(en['runtime.risk.other_listen'], 'Listening on any port but its own');
+  assert.equal(tr['runtime.risk.other_listen'], 'Kendi portu dışında dinlemek');
+  assert.equal(en['runtime.risk.inside_services'], 'Open connections to services that listen on this server’s inside address (127.0.0.1); each such service’s own sign-in still applies');
+  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun iç adresinde (127.0.0.1) dinleyen hizmetlere bağlantı açmak; her hizmetin kendi girişi yine geçerlidir');
+  assert.match(en['runtime.risk.own_port'], /^Listen on its own inside port \(127\.0\.0\.1\); visitors reach it only through the site’s HTTPS address$/);
+  assert.match(tr['runtime.risk.own_port'], /ziyaretçiler ona yalnız sitenin HTTPS adresinden ulaşır$/);
+  for (const words of Object.entries(en).filter(([k]) => k.startsWith('runtime.risk.')).map(([, v]) => v)) assert.doesNotMatch(words, /reaching other inside services|reached only through/);
+  // The server's lists, for both kinds.
+  const go = read('../../internal/siteruntime/siteruntime.go');
+  assert.match(go, /CanDo: {3}\[\]string\{"any_code", "own_folder", "own_port", "inside_services", "own_outbound"\}/);
+  assert.match(go, /CanDo: {3}\[\]string\{"any_code", "own_folder", "own_port", "inside_services", "own_outbound", "pypi_packages"\}/);
+  assert.equal((go.match(/"other_listen"/g) ?? []).length, 2);
+  // The documents say the same.
+  for (const doc of ['../../docs/RUNTIME-APPS.md', '../../docs/RUNTIME-APPS.tr.md']) assert.doesNotMatch(read(doc), /, other ports\.|diğer portlar\./, doc);
+});
+
+test('round 5 (D1): a closed offer closes new use only; the words say who acts and that the program can be started', () => {
+  const lib = read('../src/lib/runtimeApps.ts');
+  assert.match(lib, /not_offered: \{ class: 'prerequisite', who: 'administrator' \}/);
+  const source = read('../src/components/DomainRuntimeApps.tsx');
+  // The card disables a button exactly where the server refuses it: the start gate refuses a hold, a suspension and a
+  // sandbox level not accepted (runtimeStartRefusal); the deploy gate also a closed offer and a full disk.
+  assert.match(source, /const BLOCKS_START = \['suspended', 'held', 'sandbox_reduced'\];/);
+  const panel = read('../../cmd/panel/runtime_apps_handlers.go');
+  const startGate = panel.slice(panel.indexOf('func (p *Panel) runtimeStartRefusal('), panel.indexOf('func (p *Panel) handleRuntimeAppEnv('));
+  assert.deepEqual([...startGate.matchAll(/return "([a-z_]+)"/g)].map((m) => m[1]).sort(), ['held', 'sandbox_reduced', 'suspended']);
+  for (const words of [en['runtime.state.not_offered'], en['runtime.state.not_included'], en['runtime.state.keeps']]) assert.doesNotMatch(words, /cannot be deployed or started|any more/);
+  assert.equal(en['runtime.state.keeps'], 'The program keeps running and can be started, stopped and restarted; its log, environment and removal keep working. It cannot be deployed again, and its settings cannot be saved.');
+  assert.match(tr['runtime.state.keeps'], /^Program çalışmaya devam eder ve başlatılabilir, durdurulabilir, yeniden başlatılabilir; .* Yeniden yayına alınamaz ve ayarları kaydedilemez\.$/);
+  assert.match(en['runtime.state.not_offered.next'], /^Ask the administrator to offer uploaded programs again\.$/);
+  assert.match(en['runtime.state.not_included.next'], /^Ask \{grantor\} to include uploaded programs\.$/);
+  assert.match(tr['runtime.state.not_included.next'], /\{grantor\} isteyin\.$/);
+  for (const key of ['runtime.state.not_offered.resume', 'runtime.state.not_included.resume']) {
+    assert.doesNotMatch(en[key], /Start/, key);
+    assert.doesNotMatch(tr[key], /Başlat/, key);
+  }
+  assert.equal(en['runtime.who.provider'], 'your provider ({name})');
+  assert.equal(tr['runtime.who.provider'], 'hizmet sağlayıcınız ({name})');
+  // The administrator's notice says the same: Start is not affected.
+  assert.match(en['runtime.admin.offerStale'], /Start is not affected/);
+});
+
+test('mounted (round 5, D1): with the offer closed, Start, Stop and Restart stay; Deploy waits; the administrator is named', async () => {
+  const stale = programKind({ offered: false, refused_by: 'administrator', grantor: 'the administrator' });
+  await mount(() => view({ kinds: [stale], app: program({ state: 'stopped', states: ['not_offered'] }) }));
+  try {
+    for (const key of ['runtime.start', 'runtime.stop', 'runtime.restart']) assert.equal(buttonNamed(key)?.props.disabled, false, `${key} is disabled for a closed offer`);
+    assert.equal(buttonNamed('runtime.redeploy')?.props.disabled, true, 'Deploy is offered while the server refuses it');
+    const said = text();
+    assert.ok(said.includes('runtime.state.not_offered') && said.includes('runtime.state.keeps'), said);
+    assert.ok(said.includes('runtime.who.administrator') && !said.includes('runtime.who.grantor'), 'the provider is sent for what only the administrator can do');
+    assert.equal(textOf(byData('data-runtime-deploy-blocked')[0]), 'runtime.deployBlocked.deploy', 'the line under the buttons says Start waits');
+  } finally { await unmount(); }
+  // The plan leaves uploaded programs out (a reseller's customer): the provider is named.
+  const plan = programKind({ offered: true, permission_granted: false, permission_refused_by: 'subscription', refused_by: 'subscription', grantor: 'your provider (Acme)' });
+  await mount(() => view({ kinds: [plan], app: program({ state: 'running', states: ['not_offered'] }) }));
+  try {
+    for (const key of ['runtime.start', 'runtime.stop', 'runtime.restart']) assert.equal(buttonNamed(key)?.props.disabled, false, key);
+    const said = text();
+    assert.ok(said.includes('runtime.state.not_included') && said.includes('runtime.who.provider{"name":"Acme"}'), said);
+    assert.ok(said.includes('rights.grantor.provider'), 'the next step does not name the provider');
+  } finally { await unmount(); }
+  // A full disk refuses Deploy only; a hold refuses Start too, as the server does.
+  await mount(() => view({ disk_full: true, app: program({ state: 'stopped', states: ['disk_full'] }) }));
+  try {
+    assert.equal(buttonNamed('runtime.start')?.props.disabled, false, 'Start is disabled for a full disk');
+    assert.equal(buttonNamed('runtime.redeploy')?.props.disabled, true);
+  } finally { await unmount(); }
+  await mount(() => view({ kinds: [programKind({ held: true })], app: program({ state: 'stopped', states: ['held'] }) }));
+  try {
+    assert.equal(buttonNamed('runtime.start')?.props.disabled, true, 'Start is offered while held');
+    assert.equal(textOf(byData('data-runtime-deploy-blocked')[0]), 'runtime.deployBlocked');
+  } finally { await unmount(); }
+});
+
+test('mounted (round 5, D5): a save refused because the right closed counts no change the person can no longer see', async () => {
+  let granted = true;
+  await mount((url, method) => {
+    if (method === 'PUT') {
+      granted = false;
+      return { status: 403, body: { error: 'Nothing was changed: this subscription does not include it.', code: 'RUNTIME_APP', reason: 'jit_settings_not_granted', vars: { grantor: 'the administrator' } } };
+    }
+    return view({ kinds: [programKind(granted ? {} : { jit_granted: false, jit_refused_by: 'subscription', jit_grantor: 'the administrator' })], app: program({ jit: false }) });
+  });
+  try {
+    await press(buttonNamed('runtime.settings.edit'));
+    const box = byData('data-runtime-jit-setting')[0].findAll((node) => node.type === 'input')[0];
+    await act(async () => { box.props.onChange({ target: { checked: true } }); await settle(); });
+    await pressSave();
+    assert.equal(sent.length, 1, 'Save sent nothing');
+    assert.equal(byData('data-runtime-jit-setting').length, 0, 'the box is still shown without the right');
+    const save = tree.root.findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined)[0];
+    assert.ok(!save, 'a change of a box no longer shown is still counted');
+    assert.ok(text().includes('jit_settings_not_granted') || text().includes('Nothing was changed'), `the refusal is gone: ${text()}`);
+  } finally { await unmount(); }
+});
+
+test('round 5 (D6): the server owner\'s own restriction is said from the program\'s next start', () => {
+  assert.match(en['runtime.jit.owner'], /From the program’s next start, memory that is both writable and executable is forbidden again/);
+  assert.match(tr['runtime.jit.owner'], /Programın bir sonraki başlangıcından itibaren hem yazılabilen hem çalıştırılabilen bellek yine yasaktır/);
+  for (const words of [en['runtime.jit.owner'], tr['runtime.jit.owner']]) assert.doesNotMatch(words, /\(/);
+});

@@ -276,8 +276,10 @@ CelikPanel'in yazdığı birim dosyasının satırı dışarıda bırakıp bıra
 var, `MemoryDenyWriteExecute` satırı yok ve `daemon-reload` bekleyen bir şey yok). Ayar açıkken
 dosya satırı dışarıda bırakıyor ama systemd yine `yes` gösteriyorsa, sunucunun sahibi kısıtı
 kendi ayarıyla geri koymuştur (§13). Kart o zaman, bir yayımlamanın asla doğru kılmayacağı
-"Bir sonraki Yayına al'da uygulanır" yerine bunu söyler: sahip kendi ayarını kaldırana kadar
-bu ayarın etkisi yoktur ve işi sunucunun yöneticisi yapar. Bu durumda başlama hatası notunu
+"Bir sonraki Yayına al'da uygulanır" yerine bunu söyler: programın bir sonraki başlangıcından
+itibaren, sahip kendi ayarını kaldırana kadar bu ayarın etkisi yoktur ve işi sunucunun
+yöneticisi yapar. (Durum okuması, çalışan sürecin sahibin ayarı yüklenmeden önce mi başladığını
+bilemez; bu yüzden kart "programın bir sonraki başlangıcından itibaren" der.) Bu durumda başlama hatası notunu
 korur ve o nedeni anar. Bu yalnız gösterimdir: hiçbir karar onu okumaz; Ajan yalnız okur.
 
 Ayar açık ve izin bu abonelikte yoksa (izin sonradan kapandıysa ya da bir yönetici ayarı izni
@@ -420,7 +422,7 @@ gösterilmez.
 | `agent_unreachable` | bilinmeyen | Sunucunun ajanı durum okumasına yanıt vermedi; programın gerçek durumu bilinmiyor. | Önce kimse; sürerse yönetici | Bir dakika sonra yenileyin. Yönetici `systemctl status celikpanel-agent` ile bakar. | Sonraki okuma gerçek durumu gösterir. Program systemd altında çalışmayı sürdürür. |
 | `suspended` | önkoşul | Abonelik askıda; program durduruldu. | Yönetici ya da bayi | Aboneliği geri açın. | Geri açma, önceden çalışıyorsa onu yeniden başlatır. |
 | `held` | önkoşul | Yönetici yüklenen programları güvenlik beklemesine aldı. | Yönetici | Uyarı çözülünce beklemeyi kaldırın. | Müşteri Başlat'a basar ya da yayımlar. Beklemeyi kaldırmak hiçbir şeyi başlatmaz. |
-| `not_offered` | önkoşul | Sunum ya da izin bu hesaba açık değil (sunulmadı, geri çekildi, özeti değişti ya da plan dışarıda bıraktı). | Ekranın adını verdiği hak veren | Sunmasını isteyin. | Oluşturma, ayarlar ve yayımlama yeniden açılır. Çalışan program bu arada çalışır. |
+| `not_offered` | önkoşul | Sunum ya da izin bu hesaba açık değil (sunulmadı, geri çekildi, özeti değişti ya da plan dışarıda bıraktı). Program çalışmaya devam eder; başlatılabilir, durdurulabilir ve yeniden başlatılabilir; yalnız oluşturma, ayarlar ve yayımlama reddedilir. | Sunucu genelindeki sunum kapalıysa (geri çekildi ya da özeti değişti) yönetici; plan dışarıda bıraktıysa ekranın adını verdiği, o planı veren | Yöneticiden yeniden sunmasını ya da planı verenden eklemesini isteyin. | Oluşturma, ayarlar ve yayımlama yeniden açılır. |
 | `sandbox_reduced` | önkoşul | Bu sunucu tam korumayı uygulamıyor ve adı konan eksikler kabul edilmedi. | Yönetici | Sunucuyu düzeltin (systemd, BPF, cgroup v2, nft) ya da eksikleri Eklentiler sayfasında kabul edin. | Yayımlama ve başlatma yeniden çalışır. |
 | `no_certificate` | önkoşul | Alan adının sertifikası yok; program yalnız HTTPS ile sunulur. | Müşteri | SSL sayfasından ücretsiz sertifika alın. | Yayımlayın. |
 | `disk_full` | önkoşul | Aboneliğin diski dolu. | Müşteri; daha büyük sınır için sağlayıcı | Yer açın ya da sınırı büyütün. | Oluşturma ve yayımlama yeniden kabul edilir. |
@@ -826,12 +828,22 @@ başlatabilir; neye ulaşabilecekleri yalnız korumanın izin verdiğidir.
 
 Yöneticinin sunmadan önce, müşterinin yayımlamadan önce okuduğu:
 
-- **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar, tek yerel
-  portta dinler, dışa bağlantı açar, PyPI'dan kendi ortamına paket kurar.
+- **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar, kendi iç
+  portunda dinler (ziyaretçiler ona yalnız sitenin HTTPS adresinden ulaşır),
+  bu sunucunun iç adresinde (127.0.0.1) dinleyen hizmetlere bağlantı açar (her
+  hizmetin kendi girişi yine geçerlidir), dışa bağlantı açar, PyPI'dan kendi
+  ortamına paket kurar.
 - **Koruma engeller:** diğer siteler, CelikPanel dosyaları, yetki yükseltme,
   25 numaralı porttan ve bu sunucunun kendi 465 ve 587 numaralı portlarından
   posta (dışarıdaki posta sağlayıcılarının 465 ve 587'si açık kalır), bulut
-  bilgi adresi, diğer portlar.
+  bilgi adresi, kendi portu dışında dinlemek.
+
+Yüklenen programın özeti portlar için aynısını söyler (`own_port`,
+`inside_services`, `other_listen`; 6 Aralık 2026). Bu kodlar, sözleri
+korumanın uyguladığından fazlasını söyleyen `loopback_port` ve `other_ports`
+kodlarının yerini aldı; bu yüzden onları getiren sürüm iki türün özetini de,
+kaynaktan derlemeli ve derlemesiz, değiştirir ve yönetici her birini yeniden
+sunar (`offer_stale`).
 - **Risk olarak kalır:** dışa dönük kötüye kullanım; posta arayüzleri; işlemci
   ve belleğin paylaşılması; kabul edilmişse eksik koruma düzeyi; müşterinin
   kendi kodu; **PyPI paketleri başkalarının kodudur — CelikPanel yalnız

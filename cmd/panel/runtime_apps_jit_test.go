@@ -224,12 +224,14 @@ func TestRuntimeJITGoesToTheRenderAndTheProofAndAClosedRightRefusesOnlyTheDeploy
 }
 
 // alpha158ProgramDigest is the digest uploaded programs were offered with
-// before the summary named the setting.
+// before the summary named the setting (alpha.158 and alpha.159), its lists
+// written out as they were.
 func alpha158ProgramDigest() string {
-	r := siteruntime.RiskOf(siteruntime.KindProgram)
 	l := siteruntime.DefaultLimits(siteruntime.KindProgram)
 	parts := []string{"program", fmt.Sprint(sitesandbox.Generation), fmt.Sprint(l.MemoryMB, l.CPUPercent, l.Tasks),
-		strings.Join(r.CanDo, ","), strings.Join(r.Blocked, ","), strings.Join(r.Network, ","),
+		"any_code,own_folder,loopback_port,own_outbound",
+		"other_sites,panel_files,privileges,mail_ports,metadata,other_ports,system_interpreters",
+		"https_only,outbound_open",
 		"outbound_abuse,mail_apis,cpu_memory_share,reduced_level,customer_code"}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
 	return hex.EncodeToString(sum[:8])
@@ -265,6 +267,56 @@ func TestRuntimeJITRiskLineAsksTheAdministratorAgainAndStartStaysOpen(t *testing
 	}
 	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-jit-12"}`), http.StatusAccepted, "")
 	f.waitRuntimeOperation(t, "op-jit-12")
+}
+
+// The lab of 6 Dec 2026 (its D1): after the update the administrator's offer
+// is stale until he offers again. The server keeps what runs: Start, Stop and
+// Restart of a deployed program go on, while Deploy and Settings are refused
+// with the existing reason. The view lets the card name who acts: the
+// server-wide offer is refused at the administrator's layer (the
+// administrator, also for a reseller's customer), and a plan that leaves
+// uploaded programs out is refused at its own layer, naming its grantor.
+func TestRuntimeStaleOfferKeepsStartAndTheViewTellsWhoActs(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.offerRuntime(t, "")
+	f.create(t)
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-stale-1"}`), http.StatusAccepted, "")
+	if op := f.waitRuntimeOperation(t, "op-stale-1"); op.State != "succeeded" {
+		t.Fatalf("deploy: %+v", op)
+	}
+	f.exec(t, `UPDATE runtime_offerings SET risk_digest = ? WHERE offering_id = ?`, alpha158ProgramDigest(), siteruntime.OfferingProgram)
+	v := f.view(t, 9703)
+	if v.App == nil || !containsString(v.App.States, "not_offered") {
+		t.Fatalf("a stale offer is not the not_offered state: %+v", v.App)
+	}
+	if k := v.Kinds[0]; k.Kind != "program" || k.Offered || k.RefusedBy != rightsLayerAdministrator || k.Grantor != "the administrator" {
+		t.Fatalf("the stale offer is not told as the administrator's (a reseller's customer): %+v", k)
+	}
+	for _, action := range []string{"stop", "start", "restart"} {
+		wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/control", `{"action":"`+action+`"}`), http.StatusOK, "")
+	}
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-stale-2"}`), http.StatusConflict, errCodeNotOffered)
+	wantStatus(t, f.as(t, 9703, http.MethodPut, runtimePath+"/settings", `{"entry":"server","health_path":"/up"}`), http.StatusConflict, errCodeNotOffered)
+
+	// Offered again; then the reseller's plan for this subscription leaves
+	// uploaded programs out: its grantor acts, and Start still goes on.
+	if f.offerRuntime(t, "").StatusCode != http.StatusOK {
+		t.Fatal("the re-offer")
+	}
+	if err := saveRightsSet(context.Background(), f.panel.db.GetDB(), rightsOwnerSubscription, 9802, newRightsSet(false, true)); err != nil {
+		t.Fatal(err)
+	}
+	v = f.view(t, 9703)
+	if v.App == nil || !containsString(v.App.States, "not_offered") {
+		t.Fatalf("a plan without uploaded programs is not the not_offered state: %+v", v.App)
+	}
+	if k := v.Kinds[0]; k.RefusedBy != rightsLayerSubscription || k.Grantor != "your provider (matrix-reseller)" {
+		t.Fatalf("the plan's grantor is not named: %+v", k)
+	}
+	for _, action := range []string{"stop", "start", "restart"} {
+		wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/control", `{"action":"`+action+`"}`), http.StatusOK, "")
+	}
+	wantStatus(t, f.as(t, 9703, http.MethodPost, runtimePath+"/deploy", `{"operation_id":"op-stale-3"}`), http.StatusForbidden, errCodeRightNotGranted)
 }
 
 // Fix round 1, finding 1: after the right was closed, the screen still sends

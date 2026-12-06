@@ -144,16 +144,71 @@ func TestOnlyAnUploadedProgramUnitTakesTheSwitch(t *testing.T) {
 	}
 }
 
-// oldProgramDigest is the digest alpha.158 offered uploaded programs with
-// (the risk summary before the jit_memory line).
+// oldProgramDigest is the digest alpha.158 and alpha.159 offered uploaded
+// programs with (the risk summary before the jit_memory line and before the
+// summary was made to say only what is enforced).
 func oldProgramDigest() string {
-	r := RiskOf(KindProgram)
-	l := DefaultLimits(KindProgram)
-	parts := []string{string(KindProgram), fmt.Sprint(sitesandbox.Generation), fmt.Sprint(l.MemoryMB, l.CPUPercent, l.Tasks),
-		strings.Join(r.CanDo, ","), strings.Join(r.Blocked, ","), strings.Join(r.Network, ","),
-		"outbound_abuse,mail_apis,cpu_memory_share,reduced_level,customer_code"}
+	return alpha159Digest(KindProgram, false)
+}
+
+// alpha159Digest is the digest of an offer as alpha.159 computed it: its
+// lists written out, so a later change of the lists is seen as a change.
+func alpha159Digest(k Kind, sourceBuilds bool) string {
+	canDo := "any_code,own_folder,loopback_port,own_outbound"
+	blocked := "other_sites,panel_files,privileges,mail_ports,metadata,other_ports,system_interpreters"
+	remains := "outbound_abuse,mail_apis,cpu_memory_share,reduced_level,customer_code"
+	if k == KindPython {
+		canDo += ",pypi_packages"
+		blocked = "other_sites,panel_files,privileges,mail_ports,metadata,other_ports"
+		remains += ",pypi_third_party,interpreter_exec"
+		if sourceBuilds {
+			remains += ",source_builds"
+		}
+	}
+	l := DefaultLimits(k)
+	parts := []string{string(k), fmt.Sprint(sitesandbox.Generation), fmt.Sprint(l.MemoryMB, l.CPUPercent, l.Tasks),
+		canDo, blocked, "https_only,outbound_open", remains}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
 	return hex.EncodeToString(sum[:8])
+}
+
+// The lab of 6 Dec 2026 (its D3): a program reached services on the server's
+// inside address (other programs' ports, the panel, the databases, SSH),
+// while the summary said the sandbox blocks "reaching other inside services"
+// and that its port is "reached only through the site's HTTPS address". The
+// summary now says only what this release enforces, with new codes where the
+// meaning changed, for both kinds; every offer of alpha.159 becomes stale.
+func TestTheRiskSummarySaysOnlyWhatThisReleaseEnforces(t *testing.T) {
+	summaries := map[string]Risk{
+		"program":                   RiskOf(KindProgram),
+		"python":                    RiskOfOffer(KindPython, false),
+		"python with source builds": RiskOfOffer(KindPython, true),
+	}
+	for name, r := range summaries {
+		for _, gone := range []string{"loopback_port", "other_ports"} {
+			if slices.Contains(r.CanDo, gone) || slices.Contains(r.Blocked, gone) {
+				t.Errorf("%s: the summary still carries %s, whose words claim more than is enforced", name, gone)
+			}
+		}
+		if !slices.Contains(r.CanDo, "own_port") || !slices.Contains(r.CanDo, "inside_services") {
+			t.Errorf("%s: \"It can\" does not say the own port and the inside services: %v", name, r.CanDo)
+		}
+		if !slices.Contains(r.Blocked, "other_listen") || slices.Contains(r.CanDo, "other_listen") {
+			t.Errorf("%s: \"The sandbox blocks\" does not keep listening on another port: %v", name, r.Blocked)
+		}
+	}
+	for _, c := range []struct {
+		k      Kind
+		source bool
+	}{{KindProgram, false}, {KindPython, false}, {KindPython, true}} {
+		if RiskDigestFor(c.k, c.source) == alpha159Digest(c.k, c.source) {
+			t.Errorf("%s (source builds %v): the digest is alpha.159's, so its offer would not be asked again", c.k, c.source)
+		}
+	}
+	// alpha.159's two Python summaries differ (source builds named or not).
+	if alpha159Digest(KindPython, true) == alpha159Digest(KindPython, false) {
+		t.Fatal("the helper does not tell the two Python summaries apart")
+	}
 }
 
 func TestTheRiskSummaryNamesTheSwitchAndAsksTheAdministratorAgain(t *testing.T) {
