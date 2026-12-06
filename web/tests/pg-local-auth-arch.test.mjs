@@ -239,8 +239,8 @@ test('other rules, or initdb’s rules put back: the line points to Access rules
   // editor accepts as worded (the Agent's TestPGLocalAuthRemedyIsAcceptedByTheEditor):
   // never a password method on a local line without the postgres peer line
   // above it, never "peer" for every local line.
-  assert.match(en['dbconf.localAuth.fix'], /^In Access rules on this page, put the line “local all \{admins\} peer” first, give every “trust” line a password method \(“scram-sha-256”, or “md5” while database users still have older passwords\) and save; this line then goes away\.$/);
-  assert.match(tr['dbconf.localAuth.fix'], /en üste “local all \{admins\} peer” satırını koyun, her “trust” satırına bir parola yöntemi .*eski parolalar varken “md5”.* kaydedin; bu satır o zaman kalkar\.$/);
+  assert.match(en['dbconf.localAuth.fix'], /^In Access rules on this page, put the line “local all \{admins\} peer” first, give every “trust” line a password method \(“scram-sha-256”, or “md5” while database users still have older passwords\) and save; this notice then goes away\.$/);
+  assert.match(tr['dbconf.localAuth.fix'], /en üste “local all \{admins\} peer” satırını koyun, her “trust” satırına bir parola yöntemi .*eski parolalar varken “md5”.* kaydedin; bu uyarı o zaman kalkar\.$/);
   for (const key of ['dbconf.localAuth.owner', 'dbconf.localAuth.owner_restored', 'dbconf.localAuth.reason.admin_role']) {
     for (const words of [en, tr]) assert.ok(!/“peer” \(|local lines “peer”|yerel satırlara “peer”|Access rules|Erişim kuralları/.test(words[key]), key);
   }

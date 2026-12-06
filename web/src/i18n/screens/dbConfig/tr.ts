@@ -146,7 +146,7 @@ export const trDbConfigScreens: Record<DbConfigScreenKey, string> = {
     'dbconf.localAuth.auto': 'CelikPanel bir saat içinde kendiliğinden yeniden dener.',
     'dbconf.localAuth.owner': '{path} CelikPanel’in koyduğundan başka kurallar taşıyor ve satır {line} yerel girişleri hâlâ denetimsiz kabul ediyor; bu yüzden CelikPanel dosyayı size bırakır.',
     'dbconf.localAuth.owner_restored': 'Bu PostgreSQL’e yerel girişler yeniden denetimsiz: {path} PostgreSQL’in ilk yazdığı kuralları taşıyor; CelikPanel onu bir kez değiştirmişti ve geri koyduğunuz gibi bırakır.',
-    'dbconf.localAuth.fix': 'Bu sayfadaki Erişim kuralları’nda en üste “local all {admins} peer” satırını koyun, her “trust” satırına bir parola yöntemi (“scram-sha-256”, veritabanı kullanıcılarında hâlâ eski parolalar varken “md5”) verin ve kaydedin; bu satır o zaman kalkar.',
+    'dbconf.localAuth.fix': 'Bu sayfadaki Erişim kuralları’nda en üste “local all {admins} peer” satırını koyun, her “trust” satırına bir parola yöntemi (“scram-sha-256”, veritabanı kullanıcılarında hâlâ eski parolalar varken “md5”) verin ve kaydedin; bu uyarı o zaman kalkar.',
     'dbconf.localAuth.unknown.pg_down': 'Yerel girişler denetlenemedi: PostgreSQL çalışmıyor ve {path} yalnız onun değerlendirebileceği kurallar taşıyor. PostgreSQL’i yukarıdan başlatın; bu sayfa açılınca yeniden okur.',
     'dbconf.localAuth.unknown.unreadable': 'Yerel girişler denetlenemedi: {path} okunamadı. Sunucunun yöneticisi onun düz bir dosya olduğunu kontrol eder, sonra bu sayfayı yeniden açar.',
     'dbconf.localAuth.unknown.record': 'Yerel girişler denetlenemedi: CelikPanel’in değişiklik kaydı {path} okunamadı. Sunucunun yöneticisi onu başka bir yere taşır; CelikPanel dosyayı bir saat içinde yeniden değerlendirir.',

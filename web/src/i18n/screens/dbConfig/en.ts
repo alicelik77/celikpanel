@@ -165,7 +165,7 @@ export const enDbConfigScreens = {
     'dbconf.localAuth.auto': 'CelikPanel tries again by itself within the hour.',
     'dbconf.localAuth.owner': '{path} holds other rules than the ones CelikPanel sets, and line {line} still lets local sign-ins in without a check, so CelikPanel leaves the file to you.',
     'dbconf.localAuth.owner_restored': 'Local sign-ins to this PostgreSQL are unchecked again: {path} holds the rules PostgreSQL first wrote; CelikPanel had changed it once and leaves it as you put it back.',
-    'dbconf.localAuth.fix': 'In Access rules on this page, put the line “local all {admins} peer” first, give every “trust” line a password method (“scram-sha-256”, or “md5” while database users still have older passwords) and save; this line then goes away.',
+    'dbconf.localAuth.fix': 'In Access rules on this page, put the line “local all {admins} peer” first, give every “trust” line a password method (“scram-sha-256”, or “md5” while database users still have older passwords) and save; this notice then goes away.',
     'dbconf.localAuth.unknown.pg_down': 'Local sign-ins could not be checked: PostgreSQL is not running, and {path} holds rules only it can judge. Start PostgreSQL above; this page reads it again when opened.',
     'dbconf.localAuth.unknown.unreadable': 'Local sign-ins could not be checked: {path} could not be read. The server’s administrator checks that it is a plain file, then opens this page again.',
     'dbconf.localAuth.unknown.record': 'Local sign-ins could not be checked: CelikPanel’s record of the change, {path}, could not be read. The server’s administrator moves it aside; CelikPanel then judges the file afresh within the hour.',
