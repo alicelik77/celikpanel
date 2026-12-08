@@ -1587,7 +1587,7 @@ func renderMatrixSiteTasks(t *testing.T, h *matrixHost, dir, sliceTarget string,
 		Validator: "nftables", Source: "internal/sitesandbox/egress.go EgressRulesetWith(true)", Target: "/run/celikpanel-matrix/egress.nft"}
 	c.File(c.Target, []byte(sitesandbox.EgressRulesetWith(true)), 0o600)
 	h.write(t, c)
-	c = &configmatrix.Case{ID: "nftables.sandbox-egress-closed", Program: "nftables", Variant: "the site sandbox's SMTP block (no mail port open)",
+	c = &configmatrix.Case{ID: "nftables.sandbox-egress-closed", Program: "nftables", Variant: "the site sandbox's SMTP block (this server's own mail ports closed)",
 		Validator: "nftables", Source: "internal/sitesandbox/egress.go EgressRulesetWith(false)", Target: "/run/celikpanel-matrix/egress-closed.nft"}
 	c.File(c.Target, []byte(sitesandbox.EgressRulesetWith(false)), 0o600)
 	h.write(t, c)

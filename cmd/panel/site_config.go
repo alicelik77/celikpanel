@@ -332,6 +332,9 @@ type siteConfigView struct {
 	// server's (set11 cell A6, additive).
 	ValidationAddress       string `json:"validation_address,omitempty"`
 	ValidationUnknownReason string `json:"validation_unknown_reason,omitempty"`
+	// ownPHP: the file is a site's own PHP service's configuration (R3a
+	// part 6); only the offered actions are taken for it. Not sent.
+	ownPHP bool
 	// set10 scenario g, additive. SystemError: the system's error name a
 	// replacement of the file gets now ("EPERM"), measured read-only by the
 	// Agent; Protection: what refuses it (transport.SiteFileProtection*).

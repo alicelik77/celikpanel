@@ -13,8 +13,8 @@ import (
 
 // The build of a Python app (deploy step "build"): a transient unit
 // celikrtbuild-<app id>, the site's own account, the same site sandbox as the
-// app (no listening port; outbound network open for PyPI, the mail ports
-// still blocked), Type=oneshot. Its steps are separate command lines, never
+// app (no listening port; outbound network open for PyPI, still under the
+// SMTP block), Type=oneshot. Its steps are separate command lines, never
 // a shell:
 //
 //	ExecStart     /usr/bin/python3.<m> -m venv <app>/venv-<n>.partial

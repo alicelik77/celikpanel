@@ -34,7 +34,7 @@ const stub = dataModule(`
   export const useComponentOperation = () => globalThis.pgOperation;
   // The PostgreSQL page's neighbours: only the editors matter here.
   export const ServiceShell = ({ children }) => React.createElement('div', null, children);
-  export const RepoCard = () => null, PostgreSQLClustersCard = () => null, ComponentPanels = () => null, ConfigEditor = () => null;
+  export const RepoCard = () => null, PostgreSQLClustersCard = () => null, PostgreSQLLocalAuthTop = () => null, ComponentPanels = () => null, ConfigEditor = () => null;
   export const editorCardHeight = '';
   export const useComponentConfigFiles = () => ({ files: { state: 'known', value: globalThis.pgFiles }, retry() {}, reading: false });
   const editor = (kind) => ({ configPath }) => {
@@ -110,7 +110,7 @@ test('a fresh leftover says it goes by itself and offers nothing', async () => {
     assert.ok(shown.includes(fill(en['pgc.leftover.fresh'], { version: '16', port: 5432 })));
     assert.equal(attr('data-pg-leftover-archive').length, 0, 'no button: there is nothing to do');
     assert.equal(attr('data-pg-port-offer').length, 1, 'Port is offered for the running cluster only');
-    assert.equal(attr('data-pg-move-offer').length, 1, 'Move is offered for the running cluster only');
+    assert.equal(attr('data-pg-move-offer').length, 0, 'alpha.158: no copy to another cluster is offered');
     assert.equal(attr('data-pg-removed').length, 0, 'the alpha.127 hint is not repeated');
   } finally { await unmount(); }
 });

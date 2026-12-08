@@ -120,10 +120,12 @@ test('the tab, the screen part and its budget are wired', () => {
   assert.match(read('../src/lib/rights.ts'), /'service_apps', 'program_apps'/);
 });
 
-test('polling only reads, without the health check, and only while an operation runs', () => {
+test('polling only reads, without the health check, and only while an operation runs or the program is starting', () => {
   const source = read('../src/components/DomainRuntimeApps.tsx');
   assert.match(source, /const poll: RemoteHandle<unknown> = \{ remote, reading, retry: \(\) => load\(false\) \};/);
-  assert.match(source, /useRefreshEvery\(poll, 4000, running\);/);
+  // 5 Dec 2026: also while a just-started program does not listen yet; 6 Dec
+  // 2026: not while this person's progress window reads (one reader).
+  assert.match(source, /useRefreshEvery\(poll, 4000, \(running \|\| starting\) && !following\);/);
   assert.equal((source.match(/load\(true\)/g) ?? []).length, 3, 'first read, Refresh and the retry of a failed read');
   assert.match(source, /operation_id: deployID/);
   assert.match(source, /if \(res\) setDeployID\(newOperationID\(\)\);/);
@@ -219,7 +221,8 @@ test('a secret value is never on screen and a kept secret is sent without a valu
   await mount(React.createElement(DomainRuntimeApps, { domainId: 1, domainName: 'example.com' }), (url, init) => (init.method === 'PUT' ? { keys: ['API_TOKEN', 'MODE'] } : view));
   try {
     await act(async () => { button('runtime.env').props.onClick(); await settle(); });
-    assert.ok(text().includes('runtime.env.secretSet'), text());
+    // 5 Dec 2026: the compact row says it on the kept secret's own field.
+    assert.equal(tree.root.findAll((n) => n.type === 'input' && n.props.title === 'runtime.env.secretSet').length, 1, text());
     assert.ok(!JSON.stringify(tree.toJSON()).includes(SECRET), 'the secret value reached the screen');
     const secretInput = tree.root.findAll((n) => n.type === 'input' && n.props.type === 'password');
     assert.equal(secretInput.length, 1);

@@ -14,12 +14,16 @@ export const enServiceAppsAdminScreens = {
     'svcapps.sandbox.reduced': 'This server enforces a reduced site sandbox (systemd {systemd}). Missing:',
     'svcapps.sandbox.gap.systemd_old': 'systemd is older than 249: no port-binding rule. The administrator moves to a supported system.',
     'svcapps.sandbox.gap.systemd_unknown': 'The systemd version could not be read; the level is not known.',
-    'svcapps.sandbox.gap.bpf_missing': 'systemd lacks BPF: the port-binding rule and the cloud-metadata block do not apply. An app that opens a public port is still stopped.',
+    // The first sentence is what an acceptance box says; the rest stands once, where the whole
+    // warning is shown (6 Dec 2026).
+    'svcapps.sandbox.gap.bpf_missing': 'This server’s systemd has no BPF support, so two rules are not enforced: the rule that lets a program listen only on its own inside port, and the block of the cloud provider’s metadata address.',
+    'svcapps.sandbox.gapMore.bpf_missing': 'Apart from what is listed here, the sandbox is in force, and an app that listens on a public address is still stopped. Who acts: the server’s administrator. CelikPanel cannot turn BPF on; uploaded programs and Python apps can be deployed here once the administrator accepts this gap under Store → Catalog management.',
     'svcapps.sandbox.gap.cgroup_v2_missing': 'No cgroup v2: the binding rules and the mail block cannot attach.',
     'svcapps.sandbox.gap.nft_cgroup_missing': 'nftables cannot match a program’s group: no mail block, so apps can send mail through this server.',
-    'svcapps.sandbox.smtp': 'Mail ports 25, 465 and 587 are closed to apps (the local mail server too); {count} attempts refused.',
+    'svcapps.sandbox.smtp': 'Apps cannot send mail on port 25 anywhere, the local mail server included. They can send through an outside mail provider on port 465 or 587, and through this server’s own mail service only with a mailbox’s name and password, where the server offers it. {count} attempts refused.',
     'svcapps.sandbox.smtpIdle': 'The mail block loads when the first app starts.',
     'svcapps.sandbox.smtpNotCovered': 'Not covered: port 2525 and mail APIs.',
+    'svcapps.sandbox.smtpOwnerFile': 'The server’s owner keeps their own file for the mail block; that file decides which mail ports apps can reach.',
     'svcapps.sandbox.egressKept': 'egress.nft was changed on the server; CelikPanel keeps it and puts its own text beside it (.celikpanel-pending). If your file does not load, apps do not start.',
     'svcapps.sandbox.edited': '{count} apps have a service file changed on the server; they are not changed. Move the changes to the drop-in folder, then apply again.',
     'svcapps.sandbox.needs': '{count} apps run in an earlier protection ({running} running). Applying restarts each running app once and proves its protection; stopped apps stay stopped. Who acts: you.',

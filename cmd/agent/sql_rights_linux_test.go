@@ -50,7 +50,7 @@ func TestARestoreNeverLoadsAFileThroughTheAdministratorsClient(t *testing.T) {
 	if err := restoreDatabaseFromFile(target, payload); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/usr/bin/mariadb", "--no-defaults", "--sandbox", "--batch", "--protocol=socket",
+	want := []string{"/usr/bin/mariadb", "--no-defaults", "--sandbox", "--local-infile=0", "--batch", "--protocol=socket",
 		"--user=shop_user", "--database=shop", "--default-character-set=utf8mb4", "--max-allowed-packet=1073741824",
 		// S4 R2a: the user's statement time does not cut the restore.
 		mariadbLoadInitCommand}

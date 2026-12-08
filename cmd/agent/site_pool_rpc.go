@@ -62,7 +62,19 @@ func (a *Agent) ApplySitePool(req *transport.SitePoolRequest, resp *transport.Ap
 		resp.Error = err.Error()
 		return nil
 	}
-	file, err := a.sitePoolManager().ApplySitePool(*req)
+	var file transport.SiteFileResult
+	var err error
+	if req.PHPForm == transport.SitePHPFormPerSite {
+		// R3a part 4: the site's own PHP service, its configuration and
+		// (a version choice) its unit; only that service is reloaded or
+		// restarted (site_php_service_change.go).
+		mutationMu := siteMutationMutex(req.SiteID)
+		mutationMu.Lock()
+		file, err = applyPerSitePHPPool(*req)
+		mutationMu.Unlock()
+	} else {
+		file, err = a.sitePoolManager().ApplySitePool(*req)
+	}
 	if file.Path != "" {
 		resp.File = &file
 		log.Printf("ApplySitePool site %d (%s): %s %s %s", req.SiteID, req.Operation, file.Outcome, file.State, file.Path)

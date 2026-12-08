@@ -61,9 +61,10 @@ func (pm *PHPPoolManager) GetPoolConfig(phpVersion, poolName string) (*core.PHPP
 
 // GetPerSitePoolConfig (R3-0) reads the pool section of site `siteID`'s own
 // PHP service configuration (services.PerSitePHPConfigPath) for the pool
-// page. It writes nothing. The section must listen on that site's own socket;
-// the master runs as the site's account, so the section names no user or
-// group of its own (one it names is still checked).
+// page. It writes nothing. The section must listen on that site's own socket
+// (N-B1: PerSitePHPListenPath; an earlier build's published path is read too,
+// perSitePoolExpectedListen); the master runs as the site's account, so the
+// section names no user or group of its own (one it names is still checked).
 func (pm *PHPPoolManager) GetPerSitePoolConfig(siteID int) (*core.PHPPoolConfig, error) {
 	if siteID < 1 {
 		return nil, fmt.Errorf("a positive site identity is required")
@@ -72,7 +73,7 @@ func (pm *PHPPoolManager) GetPerSitePoolConfig(siteID int) (*core.PHPPoolConfig,
 	if err != nil {
 		return nil, fmt.Errorf("read the PHP service configuration: %w", err)
 	}
-	return parsePoolConfig(section, sitePoolName(siteID), PerSitePHPSocketPath(siteID), false)
+	return parsePoolConfig(section, sitePoolName(siteID), perSitePoolExpectedListen(section, siteID), false)
 }
 
 // parsePoolConfig reads one pool section. identityRequired: the shared

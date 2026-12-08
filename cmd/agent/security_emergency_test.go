@@ -19,7 +19,13 @@ type fakeEmergencySystemd struct {
 
 func (f *fakeEmergencySystemd) run(args ...string) ([]byte, error) {
 	f.calls = append(f.calls, strings.Join(args, " "))
+	// R3a fix round (L-M4): `mask --now` and `disable --now` name the unit
+	// last and stop it after masking or disabling it.
+	now := len(args) > 2 && args[1] == "--now"
 	name := strings.TrimSuffix(args[1], ".service")
+	if now {
+		name = strings.TrimSuffix(args[2], ".service")
+	}
 	if real, ok := f.alias[name]; ok {
 		name = real
 	}
@@ -45,6 +51,9 @@ func (f *fakeEmergencySystemd) run(args ...string) ([]byte, error) {
 		unit.Active = false
 	case "mask":
 		unit.Masked = true
+		if now {
+			unit.Active = false
+		}
 	case "unmask":
 		unit.Masked = false
 	case "start":

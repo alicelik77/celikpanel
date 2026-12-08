@@ -97,6 +97,8 @@ export const trRightsScreens: Record<RightsScreenKey, string> = {
     'rights.perm.service_apps': 'Yapay zekâ ve otomasyon uygulamaları',
     'rights.perm.program_apps': 'Yüklenen programlar',
     'rights.perm.python_apps': 'Python uygulamaları',
+    'rights.perm.program_jit': 'Çalışırken kod derleyen yüklenmiş programlar',
+    'rights.permHint.program_jit': 'Yalnız yüklenen programların dahil olduğu yerde geçerlidir.',
 
     'rights.review': 'Değişikliği gözden geçir',
     'rights.back': 'Düzenlemeye dön',
@@ -198,6 +200,7 @@ export const trRightsScreens: Record<RightsScreenKey, string> = {
     'err.NOT_OFFERED.administrator': 'Hiçbir şey değişmedi: {name} bu sunucuda sunulmuyor. Sunulanlardan birini seçin ya da sunmasını {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.reseller': 'Hiçbir şey değişmedi: {name} hizmet sağlayıcınızın haklarında yok. Sunulanlardan birini seçin ya da eklemesini {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.subscription': 'Hiçbir şey değişmedi: {name} bu aboneliğin haklarında yok. Sunulanlardan birini seçin ya da eklemesini {grantor} isteyin. Çalışan her şey çalışmaya devam eder.',
+    'err.NOT_OFFERED.server': 'Hiçbir şey değişmedi: “{name}” için şu anda bu sunucuda izin yok. Yalnız sunucunun yöneticisi izin verebilir. Çalışan her şey çalışmaya devam eder.',
     'err.NOT_OFFERED.action': 'Planıma bak',
     'err.RIGHTS_OUTSIDE_GRANTOR': 'Hiçbir şey değişmedi: bu öğeler verilemez, çünkü kendi haklarınızda yoklar ya da bu sunucuda sunulmuyorlar. İşaretlerini kaldırın ya da önce eklenmelerini sağlayın:',
     'err.RIGHTS_CHANGE_CONFIRM': 'Neyin değiştiğine bakın, sonra onaylayın. Henüz hiçbir şey değişmedi.',

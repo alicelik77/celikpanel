@@ -126,6 +126,7 @@ func TestSetupHelperIsReadableByTheSiteUser(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX modes")
 	}
+	useOwnFolderOwner(t)
 	previous := setupPrependPath
 	dir := filepath.Join(t.TempDir(), "celikpanel-app-setup")
 	setupPrependPath = filepath.Join(dir, "prepend.php")

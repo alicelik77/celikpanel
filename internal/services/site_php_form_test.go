@@ -47,7 +47,7 @@ func perSiteFixtureText(siteID int, own transport.SitePHPSettings, values poolVa
 			strings.HasPrefix(line, "listen.owner ="), strings.HasPrefix(line, "listen.group ="):
 			continue
 		case strings.HasPrefix(line, "listen ="):
-			lines = append(lines, "listen = "+PerSitePHPSocketPath(siteID), "listen.acl_users = www-data")
+			lines = append(lines, "listen = "+PerSitePHPListenPath(siteID), "listen.acl_users = www-data")
 			continue
 		}
 		lines = append(lines, line)
@@ -131,9 +131,29 @@ func TestPerSitePoolConfigIsReadForThePoolPageAndOnlyForItsOwnSocket(t *testing.
 		t.Fatalf("read: %v", err)
 	}
 	if config.Name != "site12" || config.PM != "ondemand" || config.PMMaxChildren != 7 ||
-		config.Listen != "/run/celikphp/12/php.sock" || config.User != "" || config.ListenOwner != "" {
+		config.Listen != "/run/celikphp/12/fpm/php.sock" || config.User != "" || config.ListenOwner != "" {
 		t.Fatalf("config = %+v", config)
 	}
+	// N-B1: an earlier build's text, listening at the published path, is
+	// read too (never an error page); its state read says Apply.
+	earlier := strings.Replace(perSiteFixtureText(12, transport.SitePHPSettings{MemoryMB: 256}, values),
+		"listen = "+PerSitePHPListenPath(12), "listen = "+PerSitePHPSocketPath(12), 1)
+	writePerSiteFixture(t, dir, 12, earlier)
+	if config, err := NewPHPPoolManager().GetPerSitePoolConfig(12); err != nil || config.Listen != PerSitePHPSocketPath(12) {
+		t.Fatalf("earlier build's text: %+v %v", config, err)
+	}
+	if state := NewPHPPoolManager().ReadSitePHPSettings(transport.SitePHPSettingsSite{SiteID: 12, Username: "example",
+		PHPVersion: "8.4", PHPForm: transport.SitePHPFormPerSite}); strings.Contains(state.Error, "does not match") || state.Own.MemoryMB != 256 {
+		t.Fatalf("earlier build's text on the settings read: %+v", state)
+	}
+	if !PerSitePHPConfigListensEarlier(12) {
+		t.Fatal("the earlier text is not recognised")
+	}
+	writePerSiteFixture(t, dir, 12, perSiteFixtureText(12, transport.SitePHPSettings{}, values))
+	if PerSitePHPConfigListensEarlier(12) {
+		t.Fatal("this release's text is taken for an earlier build's")
+	}
+	before, _ = os.ReadFile(path)
 	// The shared form's read of the same site finds no pool file.
 	if _, err := NewPHPPoolManager().GetPoolConfig("8.4", "site12"); err == nil {
 		t.Fatal("the shared read found a pool for a per-site site")
@@ -240,7 +260,7 @@ func TestSitePHPSettingsOfAPerSiteSiteAreReadFromItsOwnConfiguration(t *testing.
 	// Fix round (5c): a pool section that listens on another socket is not
 	// read as the site's, as on the pool page.
 	other := strings.Replace(perSiteFixtureText(12, transport.SitePHPSettings{MemoryMB: 256}, values),
-		"listen = "+PerSitePHPSocketPath(12), "listen = "+PerSitePHPSocketPath(13), 1)
+		"listen = "+PerSitePHPListenPath(12), "listen = "+PerSitePHPListenPath(13), 1)
 	writePerSiteFixture(t, dir, 12, other)
 	if state := NewPHPPoolManager().ReadSitePHPSettings(transport.SitePHPSettingsSite{SiteID: 12, Username: "example",
 		PHPVersion: "8.4", PHPForm: transport.SitePHPFormPerSite}); !strings.Contains(state.Error, "does not match managed socket") || state.Own.MemoryMB != 0 {

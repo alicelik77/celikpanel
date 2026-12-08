@@ -100,7 +100,7 @@ func TestReachRulesetLabCorrections(t *testing.T) {
 // refused list is ONE Go list the rules, the documents and the panel's
 // lines share. The rendered rules never allow one of its ports (not even
 // when a record names it as a database port: server_tcp leaves it out),
-// over TCP or UDP, at loopback or the public address; §10.1 of both
+// over TCP or UDP, at loopback or the public address; §11.1 of both
 // documents names every one of them.
 func TestReachClosedPortsOneSource(t *testing.T) {
 	in := reachFixture()
@@ -124,14 +124,14 @@ func TestReachClosedPortsOneSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.ReplaceAll(string(raw), "\r\n", "\n")
-		start, end := strings.Index(text, "\n### 10.1 "), strings.Index(text, "\n### 10.2 ")
+		start, end := strings.Index(text, "\n### 11.1 "), strings.Index(text, "\n### 11.2 ")
 		if start < 0 || end < start {
-			t.Fatalf("%s: §10.1 not found", doc)
+			t.Fatalf("%s: §11.1 not found", doc)
 		}
 		section := text[start:end]
 		for _, port := range ReachClosedPorts {
 			if !regexp.MustCompile(`[^0-9.]` + strconv.Itoa(port) + `[^0-9]`).MatchString(section) {
-				t.Errorf("%s §10.1 does not name the closed port %d", doc, port)
+				t.Errorf("%s §11.1 does not name the closed port %d", doc, port)
 			}
 		}
 	}
@@ -1738,7 +1738,7 @@ func reachFlowCells() []reachFlow {
 		// opened from its own port while the table was gone, picked up from
 		// the other side or not validly tracked, is cut whatever its state.
 		// What stays open toward a destination INSIDE that range is SAID
-		// (§10.6).
+		// (§11.6).
 		{name: "own-source-port flow to another site's program port", uid: reachSite, proto: "tcp", sport: 3001, dport: 21000, daddr: lo,
 			want: [5]string{"reject seen", "reject seen", "reject guard", "reject seen", "reject seen"}},
 		{name: "own-source-port flow to another site's program port over UDP", uid: reachSite, proto: "udp", sport: 3001, dport: 21000, daddr: lo,

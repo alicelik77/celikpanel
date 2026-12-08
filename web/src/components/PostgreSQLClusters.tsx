@@ -4,9 +4,11 @@
 // the databases are moved, then 16 is removed). This card shows every
 // cluster, CelikPanel's records on each, the majors that can be installed
 // beside them and on which port, changes a cluster's port after showing who
-// connects, copies a database to another cluster with per-table row counts
-// as proof, and switches CelikPanel's record to the copy only as its own
-// confirmed step, reversible until the source is dropped. Every operation
+// connects, and finishes a move made earlier: CelikPanel's record is switched
+// to the copy only as its own confirmed step, reversible until the source is
+// dropped. Since alpha.158 a new copy to another cluster is not offered: one
+// quiet line says why and what the server's administrator does instead (the
+// server refuses the request too). Every operation
 // says the current reason, who acts and what happens next (D-024); a running
 // step says that nothing needs to be done; nothing is sent twice.
 //
@@ -16,14 +18,15 @@ import { ArrowRightLeft, Database, DownloadCloud, Layers, Network, Trash2 } from
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { Button, Dialog, KeepWords, RemoteGate } from './ui';
-import { invalidate, useRemote, type RemoteHandle } from '../lib/remote';
+import { invalidate, readRemote, useRemote, type RemoteHandle } from '../lib/remote';
 import { LifeLine, type Tone } from './LifeLine';
 import { useComponentOperation } from './ComponentOperation';
 import { InstallPreviewNotes, installPreviewAckKey, installPreviewGate } from './InstallPreviewNotes';
 import { decodeInstallPreview, installPreviewURL } from '../lib/installPreview';
 import { apiErrorText, readApiError } from '../lib/apiError';
-import { confirmAction, type OperationEnd, type OperationReport } from '../lib/confirmAction';
+import { confirmAction, followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
+import { formatDate, formatDateTime } from '../lib/dateFormat';
 import {
     decodePGClusters,
     decodePGPortPreview,
@@ -34,9 +37,11 @@ import {
     pgRef,
     PG_CLUSTERS_URL,
     PG_LEFTOVER_URL,
+    PG_LOCAL_AUTH_PASSING,
     PG_MOVES_URL,
     type PGCluster,
     type PGClusters,
+    type PGLocalAuth,
     type PGMove,
     type PGOffer,
     type PGProof,
@@ -72,7 +77,6 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
     const [result, setResult] = useState<Result>(null);
     const [installing, setInstalling] = useState<PGOffer | null>(null);
     const [portFor, setPortFor] = useState<PGCluster | null>(null);
-    const [moveFrom, setMoveFrom] = useState<PGCluster | null>(null);
     const [moveAction, setMoveAction] = useState<{ move: PGMove; action: MoveAction } | null>(null);
     const [syncing, setSyncing] = useState(false);
     const [archiving, setArchiving] = useState(false);
@@ -100,6 +104,9 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
         return <LifeLine tone="info" attr="pgc-unsupported">{t('pgc.unsupported')}</LifeLine>;
     }
     const online = value.clusters.filter((cluster) => cluster.online);
+    // alpha.158: where a copy to another cluster could have been started, one
+    // line says it is not done by CelikPanel and who moves the database.
+    const copyWouldApply = online.length > 1 && online.some((cluster) => cluster.databases.length > 0);
     const activeMoves = value.moves.filter((move) => move.state === 'copied' || move.state === 'switched' || move.state === 'switched_back');
     const pastMoves = value.moves.filter((move) => !activeMoves.includes(move));
     const syncRecords = async (cluster: string) => {
@@ -237,15 +244,14 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
                         key={pgRef(cluster)}
                         cluster={cluster}
                         records={value.records[pgRef(cluster)] ?? []}
-                        canMove={online.length > 1 && cluster.online && cluster.databases.length > 0}
                         onPort={() => setPortFor(cluster)}
-                        onMove={() => setMoveFrom(cluster)}
                         onArchive={() => void archiveLeftover(cluster)}
                         onRemoveMajor={installedMajors.length > 1 && installedMajors.includes(cluster.version) ? () => void removeMajor(cluster) : undefined}
                         archiving={archiving || operation.locked}
                     />
                 ))}
             </ul>
+            {copyWouldApply && <p className="text-sm text-fg-muted" data-pg-copy-closed="">{t('pgc.move.closed')}</p>}
             {value.unplaced.length > 0 && (
                 <LifeLine tone="warn" attr="pgc-unplaced">{t('pgc.records.unplaced', { names: value.unplaced.map((record) => `${record.name} (${record.host || 'localhost'}:${record.port})`).join(', ') })}</LifeLine>
             )}
@@ -288,13 +294,111 @@ function ClustersBody({ value, handle }: { value: PGClusters; handle: RemoteHand
                 />
             )}
             {portFor && <PortDialog cluster={portFor} onClose={(done) => { setPortFor(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
-            {moveFrom && <MoveDialog source={moveFrom} targets={online.filter((cluster) => pgRef(cluster) !== pgRef(moveFrom))} records={value.records[pgRef(moveFrom)] ?? []} onClose={(done) => { setMoveFrom(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
             {moveAction && <MoveActionDialog move={moveAction.move} action={moveAction.action} onClose={(done) => { setMoveAction(null); if (done) { setResult(done); void handle.retry(); invalidate('databases'); } }} />}
         </div>
     );
 }
 
-function ClusterRow({ cluster, records, canMove, onPort, onMove, onArchive, onRemoveMajor, archiving }: { cluster: PGCluster; records: PGRecord[]; canMove: boolean; onPort: () => void; onMove: () => void; onArchive: () => void; onRemoveMajor?: () => void; archiving: boolean }) {
+// 6 Dec 2026: the local sign-ins of the cluster CelikPanel made on Arch, at
+// the top of the PostgreSQL page (the problem first), from the same read as
+// the clusters card. Nothing is shown when the read has not answered (the
+// card below says that). CelikPanel's own change, while its file is as it
+// wrote it: since when, and what local sign-ins need now (fourth review; no
+// button). Not changed yet: CelikPanel
+// does it by itself, no button. A failure CelikPanel tries again by itself
+// (the Panel's hourly round), or a cluster whose administrator role is not
+// postgres: no button. Try again stands only next to a
+// failure the administrator can act on; it runs the panel's own step (only
+// that), followed in the progress window; then the page is read again. A file
+// with other rules gets no button: its editor is Access rules on this page.
+// Arch'ta yerel girişler sayfanın en üstünde; düğme yalnız yöneticinin
+// giderebileceği bir hatanın yanında.
+export function PostgreSQLLocalAuthTop() {
+    const handle = useRemote(PG_CLUSTERS_URL, decodePGClusters);
+    const auth = handle.remote.state === 'known' ? handle.remote.value.local_auth : undefined;
+    return auth ? <LocalAuthLine auth={auth} onRead={() => void handle.retry()} /> : null;
+}
+
+const RECLOSE_URL = '/api/v1/metrics/side-doors/reclose';
+type RecloseStatus = { target?: string; running?: boolean; closed?: boolean; unknown?: boolean; error?: string };
+
+// A role name as an Access rules line holds it.
+const hbaUser = (name: string) => (/^[A-Za-z0-9_][A-Za-z0-9_$.-]*$/.test(name) ? name : `"${name}"`);
+
+function localAuthText(auth: PGLocalAuth, t: (key: TranslationKey, vars?: Record<string, string | number>) => string, locale: string): string {
+    const vars = { path: auth.path, line: auth.line ?? 0 };
+    // Sixth review and lab: one remedy for the file left to the server's
+    // administrator, the rules CelikPanel itself writes, which the Access
+    // rules editor's check of the local postgres way in accepts as worded.
+    const fix = (admins: string) => ' ' + t('dbconf.localAuth.fix', { admins });
+    // Fourth review: since when the change holds and who the administrator is.
+    if (auth.state === 'changed') return t('dbconf.localAuth.changed', { since: formatDateTime(auth.at, locale), admin: auth.admin ?? '' });
+    if (auth.state === 'failed') {
+        const names = (auth.names ?? []).join(', ') + (auth.more ? t('dbconf.localAuth.more', { count: auth.more }) : '');
+        const reason = t(`dbconf.localAuth.reason.${auth.code}` as TranslationKey, { names, day: formatDate(auth.at, locale) });
+        const next = auth.code === 'admin_role' ? fix(hbaUser(auth.names?.[0] ?? '') + ',postgres')
+            : PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') ? ' ' + t('dbconf.localAuth.auto') : '';
+        // not_loaded: CelikPanel's file is in place, so the lead never says it is as it was.
+        return t(auth.code === 'not_loaded' ? 'dbconf.localAuth.replaced' : 'dbconf.localAuth.failed', vars) + ' ' + reason + next;
+    }
+    if (auth.state === 'unknown') return t(`dbconf.localAuth.unknown.${auth.code}` as TranslationKey, vars);
+    return t(`dbconf.localAuth.${auth.state}` as TranslationKey, vars) + (auth.state === 'owner' || auth.state === 'owner_restored' ? fix('postgres') : '');
+}
+
+function LocalAuthLine({ auth, onRead }: { auth: PGLocalAuth; onRead: () => void }) {
+    const { t, locale } = useI18n();
+    const [busy, setBusy] = useState(false);
+    // admin_role (fifth review): the rules are the server's administrator's,
+    // set in Access rules; a press would only repeat the answer.
+    const actionable = auth.state === 'failed' && !PG_LOCAL_AUTH_PASSING.includes(auth.code ?? '') && auth.code !== 'admin_role';
+    const retry = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            await followOperation({
+                progressTitle: t('dbconf.localAuth.progress'),
+                action: async (): Promise<OperationEnd> => {
+                    const lost = { state: 'unknown' as const, reason: t('pgc.lost') };
+                    try {
+                        const res = await fetch(RECLOSE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'pg_local_auth' }) });
+                        if (!res.ok) return { state: 'failed', reason: t('pgc.failed', { reason: apiErrorText(await readApiError(res), t, 'dbconf.localAuth.notDone') }) };
+                        let status = await res.json() as RecloseStatus;
+                        // Reads only, until the run ends; it stays on the panel if this page is left.
+                        const until = Date.now() + 10 * 60 * 1000;
+                        let read: 'known' | 'unknown' = 'known';
+                        while (status?.running && Date.now() < until) {
+                            await new Promise((resolve) => setTimeout(resolve, 2000));
+                            const again = await readRemote(RECLOSE_URL, (raw) => raw as RecloseStatus);
+                            read = again.state;
+                            if (again.state === 'known') status = again.value;
+                        }
+                        if (read === 'unknown' || status?.running || status?.unknown || status?.target !== 'pg_local_auth') return lost;
+                        if (status.error) return { state: 'failed', reason: t('pgc.failed', { reason: status.error }) };
+                        return status.closed ? { state: 'done', message: t('dbconf.localAuth.done') } : { state: 'failed', reason: t('dbconf.localAuth.notDone') };
+                    } catch {
+                        return lost;
+                    } finally {
+                        onRead();
+                    }
+                },
+            });
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="mb-4 space-y-2" data-pg-local-auth={auth.state}>
+            <LifeLine tone={auth.state === 'pending' || auth.state === 'changed' ? 'info' : 'warn'} attr="pgc-local-auth"><KeepWords text={localAuthText(auth, t, locale)} /></LifeLine>
+            {actionable && (
+                <div className="pl-6">
+                    <Button onClick={() => void retry()} loading={busy} disabled={busy} className="max-sm:min-h-11" data-pg-local-auth-retry="">{t(auth.code === 'socket_sessions' ? 'dbconf.localAuth.changeNow' : 'dbconf.localAuth.retry')}</Button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function ClusterRow({ cluster, records, onPort, onArchive, onRemoveMajor, archiving }: { cluster: PGCluster; records: PGRecord[]; onPort: () => void; onArchive: () => void; onRemoveMajor?: () => void; archiving: boolean }) {
     const { t } = useI18n();
     // alpha.127: a removed major whose data was kept ("down,binaries_missing")
     // cannot be started; it says what it is, where the data is, and how the
@@ -355,7 +459,6 @@ function ClusterRow({ cluster, records, canMove, onPort, onMove, onArchive, onRe
             ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
                     <Button onClick={onPort} disabled={!cluster.online} icon={Network} className="max-sm:min-h-11" data-pg-port-offer="">{t('pgc.port.offer')}</Button>
-                    <Button onClick={onMove} disabled={!canMove} icon={ArrowRightLeft} className="max-sm:min-h-11" data-pg-move-offer="">{t('pgc.move.offer')}</Button>
                     {onRemoveMajor && (
                         <Button onClick={onRemoveMajor} disabled={archiving} icon={Trash2} className="max-sm:min-h-11" data-pg-remove-major={cluster.version}>
                             {t('pgc.removeMajor.action', { version: cluster.version })}
@@ -602,80 +705,6 @@ function ProofTable({ proof }: { proof: PGProof }) {
     );
 }
 
-function MoveDialog({ source, targets, records, onClose }: { source: PGCluster; targets: PGCluster[]; records: PGRecord[]; onClose: (done: Result) => void }) {
-    const { t } = useI18n();
-    const [database, setDatabase] = useState(source.databases[0] ?? '');
-    const [target, setTarget] = useState(targets[0] ? pgRef(targets[0]) : '');
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<{ text: string; proof?: PGProof } | null>(null);
-    const chosen = targets.find((cluster) => pgRef(cluster) === target);
-    const record = records.find((item) => item.name === database && !item.legacy);
-    const copy = async () => {
-        if (!chosen || !database) return;
-        setBusy(true);
-        setFailure(null);
-        try {
-            const answer = await pgPost(PG_MOVES_URL, { database, source_port: source.port, target_port: chosen.port });
-            if (answer.ok) {
-                onClose({ tone: 'ok', text: t(answer.body.recorded ? 'pgc.move.copied' : 'pgc.move.copiedUnrecorded', { database, from: pgRef(source), to: pgRef(chosen) }) });
-                return;
-            }
-            setFailure({ text: t('pgc.failed', { reason: String(answer.body.error ?? '') }), proof: answer.body.proof as PGProof | undefined });
-        } catch {
-            onClose({ tone: 'bad', text: t('pgc.lost') });
-        } finally {
-            setBusy(false);
-        }
-    };
-    return (
-        <Dialog
-            id="pg-move"
-            icon={ArrowRightLeft}
-            title={t('pgc.move.title', { cluster: pgRef(source) })}
-            width="lg"
-            busy={busy}
-            onDismiss={() => onClose(null)}
-            actions={
-                <>
-                    <Button onClick={() => onClose(null)} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="primary" onClick={() => void copy()} loading={busy} disabled={busy || !chosen || !database} data-pg-move-confirm="">
-                        {t('pgc.move.confirm')}
-                    </Button>
-                </>
-            }
-        >
-            <div className="space-y-3 text-sm leading-6 text-fg">
-                <div className="flex flex-wrap gap-3">
-                    <label className="flex flex-col gap-1 text-xs font-medium text-fg-subtle">
-                        {t('pgc.move.database')}
-                        <select className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg field-md" value={database} onChange={(event) => setDatabase(event.target.value)} disabled={busy}>
-                            {source.databases.map((name) => <option key={name} value={name}>{name}</option>)}
-                        </select>
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-medium text-fg-subtle">
-                        {t('pgc.move.target')}
-                        <select className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg field-md" value={target} onChange={(event) => setTarget(event.target.value)} disabled={busy}>
-                            {targets.map((cluster) => <option key={pgRef(cluster)} value={pgRef(cluster)}>{t('pgc.move.targetOption', { cluster: pgRef(cluster), port: cluster.port })}</option>)}
-                        </select>
-                    </label>
-                </div>
-                <LifeLine tone="info" attr="pgc-move-steps">{t('pgc.move.steps')}</LifeLine>
-                <LifeLine tone="info" attr="pgc-move-record">
-                    {record ? t('pgc.move.recordAfter', { database, port: chosen?.port ?? '' }) : t('pgc.move.unrecorded', { database })}
-                </LifeLine>
-                <LifeLine tone="info" attr="pgc-move-writes">{t('pgc.move.writes')}</LifeLine>
-                {busy && <LifeLine tone="info" attr="pgc-move-busy">{t('pgc.move.busy', { database })}</LifeLine>}
-                {failure && (
-                    <div className="space-y-2">
-                        <LifeLine tone="bad" attr="pgc-move-failure"><KeepWords text={failure.text} /></LifeLine>
-                        {failure.proof && failure.proof.tables_total > 0 && <ProofTable proof={failure.proof} />}
-                    </div>
-                )}
-            </div>
-        </Dialog>
-    );
-}
-
 type MoveAction = 'switch' | 'switch-back' | 'drop-source' | 'drop-copy';
 
 function moveActions(move: PGMove): MoveAction[] {
@@ -725,13 +754,20 @@ function MoveActionDialog({ move, action, onClose }: { move: PGMove; action: Mov
                 return;
             }
             // alpha.108 review: the source written after the copy is said in
-            // words, with the next action.
+            // words, with the next action. alpha.158 review: the removal of
+            // the source has its own way on (the copy may already be in use,
+            // so the copy is never the one to remove).
             const code = String(answer.body.code ?? '');
-            setFailure(/SOURCE_CHANGED$/.test(code)
-                ? t('pgc.moves.sourceChanged', vars)
-                : /SOURCE_UNKNOWN$/.test(code)
-                    ? t('pgc.moves.sourceUnknown', vars)
-                    : t('pgc.failed', { reason: String(answer.body.error ?? '') }));
+            const dropVars = { ...vars, wayOn: t('pgc.moves.dropSourceWayOn') };
+            setFailure(code === 'PG_DROP_SOURCE_CHANGED'
+                ? t('pgc.moves.dropSourceChanged', dropVars)
+                : code === 'PG_DROP_SOURCE_UNKNOWN'
+                    ? t('pgc.moves.dropSourceUnknown', dropVars)
+                    : /SOURCE_CHANGED$/.test(code)
+                        ? t('pgc.moves.sourceChanged', vars)
+                        : /SOURCE_UNKNOWN$/.test(code)
+                            ? t('pgc.moves.sourceUnknown', vars)
+                            : t('pgc.failed', { reason: String(answer.body.error ?? '') }));
         } catch {
             onClose({ tone: 'bad', text: t('pgc.lost') });
         } finally {

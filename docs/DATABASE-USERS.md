@@ -305,8 +305,10 @@ sandbox mode or through `psql` as the postgres account, so a line of the file
 could reach a shell or the database server's administrator rights.
 
 - One mechanism (`cmd/agent/database_owner_load.go`) loads every such file.
-  - MariaDB: the client with `--no-defaults --sandbox` (no shell, no local
-    files), signed in as the database's own user, under the site's own system
+  - MariaDB: the client with `--no-defaults --sandbox --local-infile=0` (no
+    shell, no local files: the sandbox refuses the client's own commands, and
+    `LOAD DATA LOCAL INFILE` is off because the client leaves it allowed
+    unless told), signed in as the database's own user, under the site's own system
     account (`nobody` for a domain without hosting), never root. DEFINER
     clauses of views, triggers and routines are written as `CURRENT_USER`: the
     object belongs to the database's own user (a view an added user made comes

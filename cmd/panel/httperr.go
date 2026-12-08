@@ -170,6 +170,10 @@ const (
 	// 400 with a next step, never a 500 (alpha.119).
 	// Kullanılabilir bir öğe adlandırmayan ya da okunamayan istek: 400.
 	errCodeFileRequestInvalid = "FILE_REQUEST_INVALID"
+	// A file larger than the file manager's Upload takes (alpha.159): 413
+	// with the limit and the way on (SFTP), never a 500 or a name error.
+	// Yükle düğmesinin aldığından büyük dosya: 413, sınır ve SFTP yolu.
+	errCodeFileTooLarge = "FILE_TOO_LARGE"
 	// Native cron runs every scheduled job on the server, including the
 	// owner's own, so the panel never removes it (D-022).
 	// Yerel cron, sahibinkiler dahil sunucudaki her görevi çalıştırır; panel

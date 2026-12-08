@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,35 +75,229 @@ func (p *Panel) startSideDoorsClose() {
 		}
 		for {
 			time.Sleep(sideDoorsReadEvery)
-			if err := p.readSideDoorsOnce(); err != nil {
+			response, err := p.readSideDoorsAnswer()
+			if err != nil {
 				log.Printf("side doors: the hourly read did not answer: %v", err)
+				continue
 			}
+			// 6 Dec 2026: the PostgreSQL local sign-in rule on Arch, not
+			// changed yet or held back by something that passes by itself, is
+			// tried again here, once an hour, without anyone pressing.
+			p.retryPGLocalAuthIfDue(response.PGLocalAuth)
+			// Third fix round: MariaDB's first-run step on Arch that has not
+			// finished (MariaDB did not answer at the start, a removal
+			// failed, a flush is owed) runs again here.
+			p.retryMariaDBFirstRunIfDue(response.MariaDBFirstRunDue)
 		}
 	}()
+}
+
+// retryMariaDBFirstRunIfDue runs the MariaDB first-run step again, in its
+// own job, only when the server is quiet (otherwise the next hour).
+func (p *Panel) retryMariaDBFirstRunIfDue(due bool) {
+	if !due {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+2*time.Minute)
+	defer cancel()
+	release, ok := p.tryBackgroundServiceMutation(ctx)
+	if !ok {
+		return
+	}
+	defer release()
+	response, err := closeSideDoorsThroughAgent(p, ctx, transport.SideDoorsReCloseMariaDBFirstRunAuto, "")
+	if err != nil {
+		log.Printf("side doors: the hourly try of MariaDB's first-run defaults did not run: %v", err)
+		return
+	}
+	p.auditMariaDBFirstRun(response.MariaDBFirstRun)
 }
 
 // readSideDoorsOnce reads the states again through the Agent (nothing is
 // changed) and keeps them; an Agent older than this Panel is not an error.
 func (p *Panel) readSideDoorsOnce() error {
+	_, err := p.readSideDoorsAnswer()
+	return err
+}
+
+func (p *Panel) readSideDoorsAnswer() (transport.SideDoorsResponse, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentRPCNetworkReadTimeout+30*time.Second)
 	defer cancel()
 	var response transport.SideDoorsResponse
 	if err := p.callAgentContext(ctx, "Agent.ReadSideDoorsV1", &transport.SideDoorsReadRequest{}, &response); err != nil {
 		if strings.Contains(err.Error(), "can't find method") {
-			return nil
+			return transport.SideDoorsResponse{}, nil
 		}
-		return err
+		return transport.SideDoorsResponse{}, err
 	}
 	if response.Error != "" {
-		return errors.New(response.Error)
+		return transport.SideDoorsResponse{}, errors.New(response.Error)
 	}
+	// 6 Dec 2026: a change of the PostgreSQL local sign-in rule whose
+	// activity line the Panel missed (its call ended before the Agent's
+	// answer, or a return to the previous release restored the panel's
+	// database) is written now, once.
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuthChange, true)
 	if response.State == nil {
-		return nil
+		return response, nil
 	}
 	if p.recordSideDoorsState(ctx, response.State) {
 		p.recordSiteCrontabsOutside(ctx, siteJobsCheckedAt(response.State), response.State.SiteCrontabs)
 	}
-	return nil
+	return response, nil
+}
+
+// retryPGLocalAuthIfDue runs the Panel's own try of the PostgreSQL local
+// sign-in step when the read says it is due (Retry): in its own job, only
+// when the server is quiet (otherwise the next hour), as a background change
+// like the step after a start. A failure that does not pass by itself is not
+// tried by it: the Agent answers it from its record and Try again stands
+// next to it.
+func (p *Panel) retryPGLocalAuthIfDue(state *transport.PostgreSQLLocalAuth) {
+	if state == nil || !state.Retry {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+2*time.Minute)
+	defer cancel()
+	release, ok := p.tryBackgroundServiceMutation(ctx)
+	if !ok {
+		return
+	}
+	defer release()
+	response, err := closeSideDoorsThroughAgent(p, ctx, transport.SideDoorsReClosePGLocalAuthAuto, "")
+	if err != nil {
+		log.Printf("side doors: the hourly try of PostgreSQL's local sign-ins did not run: %v", err)
+		return
+	}
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuth, true)
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuthChange, true)
+}
+
+// pgLocalAccounts runs only when the Agent answered, inside the side doors
+// job, that the change of PostgreSQL's local sign-in rule is about to run
+// (third fix round, NeedsAccounts): never at a start that changes nothing,
+// never for a file that is the owner's or already converted, so an account
+// an administrator removed is not opened again by a restart. It opens
+// CelikPanel's own account on every PostgreSQL server record of this machine
+// that has none (those records are reached over the loopback address, and
+// once local sign-ins are checked only an account with a password gets in),
+// with an activity line for each record that receives it; the opening goes
+// through the Agent's own door (the postgres system account over the
+// socket), which the change keeps. Not Ready (the step changes nothing and
+// says why) when one on its own cluster's port is left without it. Records
+// are every local PostgreSQL record in use with the credential the Panel
+// holds (or Unopened), for the Agent's check, on its own cluster's port,
+// against PostgreSQL's stored verifiers; Socket marks a record that names no
+// host (the driver then reaches PostgreSQL over the local socket). nil when
+// the records cannot be read or the Agent did not answer the opening (fourth
+// review, L5): the step then changes nothing and the hourly round tries
+// again.
+var pgLocalAccounts = func(p *Panel, ctx context.Context) *transport.PGLocalAccounts {
+	if p == nil || p.db == nil {
+		return nil
+	}
+	before, err := p.localPGRecords(ctx)
+	if err != nil {
+		log.Printf("postgresql local sign-ins: the server records could not be read: %v", err)
+		return nil
+	}
+	var subscriptions []int
+	for _, record := range before {
+		if record.username == "" && !slices.Contains(subscriptions, record.subscription) {
+			subscriptions = append(subscriptions, record.subscription)
+		}
+	}
+	var first error
+	for _, subscription := range subscriptions {
+		if err := p.provisionDatabaseAdminAccountsFor(ctx, subscription, []string{"postgresql"}); err != nil && first == nil {
+			first = err
+		}
+	}
+	if first != nil && agentUnreachableAlone(first) {
+		log.Printf("postgresql local sign-ins: the Agent did not answer the opening of CelikPanel's account: %v", first)
+		return nil
+	}
+	after := before
+	if len(subscriptions) > 0 {
+		if after, err = p.localPGRecords(ctx); err != nil {
+			log.Printf("postgresql local sign-ins: the server records could not be read: %v", err)
+			return nil
+		}
+	}
+	empty := map[int]bool{}
+	for _, record := range before {
+		empty[record.id] = record.username == ""
+	}
+	result := &transport.PGLocalAccounts{Ready: true}
+	for _, record := range after {
+		if record.username == "" {
+			// The Agent judges whether it is on its own cluster's port.
+			result.Ready = false
+			result.Records = append(result.Records, transport.PGLocalRecord{Name: record.name, Port: record.port, Socket: record.socket, Unopened: true})
+			continue
+		}
+		if empty[record.id] {
+			p.recordAudit(auditRecord{Action: "database.admin_account.provision:PostgreSQL", ResourceType: "database_server", ResourceID: record.id,
+				Details: auditDetailsText(map[string]any{"automatic": true, "reason": "local sign-ins to PostgreSQL are about to need a password"})})
+		}
+		password := ""
+		if record.sealed != "" && p.secrets != nil {
+			// A credential that cannot be opened is sent empty: the Agent
+			// then names the record, and nothing is changed.
+			password, _ = p.secrets.Decrypt(record.sealed)
+		}
+		result.Records = append(result.Records, transport.PGLocalRecord{Name: record.name, Role: record.username, Password: password, Host: record.host, Port: record.port, Socket: record.socket})
+	}
+	if !result.Ready {
+		result.Detail = "CelikPanel could not open its own account on this server's PostgreSQL"
+		if first != nil {
+			result.Detail += ": " + auditReason(first.Error())
+		}
+	}
+	return result
+}
+
+// localPGRecord is one PostgreSQL server record of this machine, in use;
+// socket: it names no host.
+type localPGRecord struct {
+	id, subscription, port       int
+	name, username, sealed, host string
+	socket                       bool
+}
+
+// localPGRecords lists the PostgreSQL server records of this machine in use;
+// an empty account name is PostgreSQL's own "postgres" (the driver's
+// default), said so here.
+func (p *Panel) localPGRecords(ctx context.Context) ([]localPGRecord, error) {
+	rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT ds.id, ds.subscription_id, COALESCE(ds.name, ''), COALESCE(ds.host, ''), COALESCE(ds.port, 0),
+		       COALESCE(ds.admin_username, ''), COALESCE(ds.root_password_encrypted, '')
+		FROM database_servers ds
+		JOIN database_server_types dst ON dst.id = ds.type_id
+		WHERE dst.name = 'postgresql'
+		  AND COALESCE(ds.status, 'active') <> 'retired'
+		ORDER BY ds.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []localPGRecord
+	for rows.Next() {
+		var record localPGRecord
+		var host string
+		if err := rows.Scan(&record.id, &record.subscription, &record.name, &host, &record.port, &record.username, &record.sealed); err != nil {
+			return nil, err
+		}
+		if databaseEngineIsOnThisMachine(host) {
+			record.username = strings.TrimSpace(record.username)
+			// The driver (internal/services/postgresql_driver.go) puts no
+			// host in its address then, and pgx connects to its socket folder.
+			record.host = strings.TrimSpace(host)
+			record.socket = record.host == ""
+			out = append(out, record)
+		}
+	}
+	return out, rows.Err()
 }
 
 // readSideDoorsAfterMove reads the states again after a move in a tool's
@@ -121,15 +318,46 @@ var readSideDoorsAfterMove = func(p *Panel) {
 // administrator's explicit "close it again" (empty at each start).
 var closeSideDoorsThroughAgent = func(p *Panel, ctx context.Context, reclose, version string) (transport.SideDoorsResponse, error) {
 	var response transport.SideDoorsResponse
-	slices := p.allSiteSlices(ctx)
+	siteSlices := p.allSiteSlices(ctx)
 	err := p.withStandaloneAgentMutation(ctx, sideDoorsJobKind, sideDoorsJobTarget, "", func(callCtx context.Context, binding agentMutationBinding) error {
-		request := transport.SideDoorsRequest{ServiceMutationBinding: binding, ReClose: reclose, Version: version, Slices: slices}
+		request := transport.SideDoorsRequest{ServiceMutationBinding: binding, ReClose: reclose, Version: version, Slices: siteSlices}
 		if err := p.callAgentContext(callCtx, "Agent.CloseSideDoorsV1", &request, &response); err != nil {
 			return err
 		}
 		if response.Error != "" {
 			return errors.New(response.Error)
 		}
+		// Third fix round: the Agent answers NeedsAccounts only when the
+		// change of PostgreSQL's local sign-in rule on Arch is about to run.
+		// Then, and only then, CelikPanel opens its own account where a
+		// record has none and asks again in the same job with the records'
+		// credentials (only that rule: the press stays a press, the rest is
+		// an automatic try). No word on the accounts: the first answer
+		// stands (pending, tried again by the hourly round).
+		if response.PGLocalAuth == nil || !response.PGLocalAuth.NeedsAccounts {
+			return nil
+		}
+		second := transport.SideDoorsReClosePGLocalAuthAuto
+		switch reclose {
+		case transport.SideDoorsReClosePGLocalAuth:
+			second = transport.SideDoorsReClosePGLocalAuth
+		case "", transport.SideDoorsReClosePGLocalAuthAuto:
+		default:
+			return nil
+		}
+		accounts := pgLocalAccounts(p, callCtx)
+		if accounts == nil {
+			return nil
+		}
+		var again transport.SideDoorsResponse
+		request = transport.SideDoorsRequest{ServiceMutationBinding: binding, ReClose: second, PGAccounts: accounts}
+		if err := p.callAgentContext(callCtx, "Agent.CloseSideDoorsV1", &request, &again); err != nil {
+			return err
+		}
+		if again.Error != "" {
+			return errors.New(again.Error)
+		}
+		response.PGLocalAuth, response.PGLocalAuthChange = again.PGLocalAuth, again.PGLocalAuthChange
 		return nil
 	})
 	return response, err
@@ -184,7 +412,156 @@ func (p *Panel) closeSideDoorsOnce(ctx context.Context) bool {
 		return false
 	}
 	p.applySideDoorsAnswer(ctx, response.State)
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuth, true)
+	p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuthChange, true)
+	p.auditMariaDBFirstRun(response.MariaDBFirstRun)
 	return true
+}
+
+// pgLocalAuthNeeds is what programs need once local sign-ins to PostgreSQL
+// are checked, said in the activity line of the change.
+const pgLocalAuthNeeds = "over the local socket PostgreSQL's administrator account signs in only as the postgres system account (sudo -u postgres psql), every other database user with its password; the server's administrator runs a job that signed in as postgres as that system account and gives any other job or program that signed in without a password its user's password"
+
+// pgLocalAuthNeedsFor is the same with the administrator role's name (four
+// times). Fifth review, M1: the socket only (over 127.0.0.1 the
+// administrator role signs in with its password, if it has one), and the
+// remedy split: never an ordinary job run as the administrator's account.
+const pgLocalAuthNeedsFor = "over the local socket PostgreSQL's administrator %s signs in only as the %s system account (sudo -u %s psql), every other database user with its password; the server's administrator runs a job that signed in as %s as that system account and gives any other job or program that signed in without a password its user's password"
+
+// auditTargetWord makes a name an activity line's target: no ':' or ','
+// (they separate targets), no space or control character (a PostgreSQL role
+// name is at most 63 bytes).
+func auditTargetWord(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == ':' || r == ',' || r <= ' ' || r == 0x7f {
+			return '_'
+		}
+		return r
+	}, strings.TrimSpace(name))
+}
+
+// pgLocalAuthAudited: the automatic lines written in this process (a row
+// waiting to be saved is not yet in the table).
+var pgLocalAuthAudited sync.Map
+
+// auditPGLocalAuth records what the step did with the local sign-in rule of
+// CelikPanel's PostgreSQL cluster on Arch (6 Dec 2026): the activity line of
+// a change made on the server, with the time the Agent made it, written once
+// whoever brings it (the step's answer, the hourly read); or of a change
+// that could not be made. A failure the automatic step meets again is not
+// written again (the same time of first sight). who is the administrator who
+// pressed Try again (empty when nobody pressed). The PostgreSQL page reads
+// the state when it asks; nothing else is kept.
+func (p *Panel) auditPGLocalAuth(who auditRecord, answer *transport.PostgreSQLLocalAuth, automatic bool) {
+	if answer == nil {
+		return
+	}
+	var action string
+	details := map[string]any{"path": answer.Path, "automatic": automatic}
+	switch answer.State {
+	case transport.PostgreSQLLocalAuthChanged:
+		// Fourth review, M1: the line names the administrator role (its
+		// target), so a person whose job stopped finds the reason at once.
+		action = "postgresql.local_auth.changed"
+		needs := pgLocalAuthNeeds
+		if admin := auditTargetWord(answer.Admin); admin != "" {
+			action = "postgresql.local_auth.changed:" + admin
+			needs = fmt.Sprintf(pgLocalAuthNeedsFor, admin, admin, admin, admin)
+		}
+		details["host_method"], details["backup"], details["at"], details["needs"] = answer.HostMethod, answer.Backup, answer.At, needs
+	case transport.PostgreSQLLocalAuthFailed:
+		action = "postgresql.local_auth.failed"
+		details["code"], details["detail"], details["at"] = answer.Code, answer.Detail, answer.At
+		if len(answer.Names) > 0 {
+			details["names"], details["more"] = answer.Names, answer.More
+		}
+	default:
+		return
+	}
+	createdAt := ""
+	if answer.State == transport.PostgreSQLLocalAuthChanged || who.UserID == 0 {
+		at, err := time.Parse(time.RFC3339, answer.At)
+		if err != nil {
+			return
+		}
+		createdAt = at.UTC().Format(auditCreatedAtLayout)
+		if _, done := pgLocalAuthAudited.LoadOrStore(action+"|"+createdAt, true); done || p.pgLocalAuthAuditExists(action, createdAt) {
+			return
+		}
+	}
+	p.recordAudit(auditRecord{UserID: who.UserID, ActingAs: who.ActingAs, Action: action, ResourceType: "service", IP: who.IP,
+		UserAgent: who.UserAgent, Details: auditDetailsText(details), CreatedAt: createdAt})
+}
+
+// pgLocalAuthAuditExists: an activity line of action at that time is in the
+// table (a database that cannot be read answers yes: nothing is doubled).
+func (p *Panel) pgLocalAuthAuditExists(action, createdAt string) bool {
+	if p == nil || p.db == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var exists bool
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit_logs WHERE action = ? AND created_at = ?)`, action, createdAt).Scan(&exists); err != nil {
+		pgLocalAuthAudited.Delete(action + "|" + createdAt)
+		return true
+	}
+	return exists
+}
+
+// auditMariaDBFirstRun records what the side doors step removed of MariaDB's
+// first-run defaults on Arch, or why it could not (6 Dec 2026). Third fix
+// round: databases called test or test_… that hold tables are named in the
+// line of the removal (their users need a grant of their own now, its own
+// action); a failure carries the time the Agent first saw it and is written
+// once, whoever brings it again (a start, the hourly round).
+func (p *Panel) auditMariaDBFirstRun(answer *transport.MariaDBFirstRunDefaults) {
+	if answer == nil {
+		return
+	}
+	if len(answer.Removed) > 0 {
+		action := "mariadb.first_run_defaults.removed"
+		details := map[string]any{"removed": answer.Removed, "automatic": true}
+		if len(answer.Left) > 0 {
+			details["left_hosts"] = answer.Left
+		}
+		if len(answer.TestDatabases) > 0 {
+			// The names are the line's target (Recent activity shows it):
+			// at most three, then "+N" for the rest.
+			names := make([]string, 0, len(answer.TestDatabases)+1)
+			for _, name := range answer.TestDatabases {
+				names = append(names, auditTargetWord(name))
+			}
+			if answer.TestMore > 0 {
+				names = append(names, "+"+strconv.Itoa(answer.TestMore))
+			}
+			action = "mariadb.first_run_defaults.removed_test_used:" + strings.Join(names, ",")
+			details["test_databases"], details["more"] = answer.TestDatabases, answer.TestMore
+		}
+		p.recordAudit(auditRecord{Action: action, ResourceType: "service", Details: auditDetailsText(details)})
+	}
+	if answer.Detail != "" {
+		const action = "mariadb.first_run_defaults.failed"
+		createdAt := ""
+		if at, err := time.Parse(time.RFC3339, answer.At); err == nil {
+			createdAt = at.UTC().Format(auditCreatedAtLayout)
+			if _, done := pgLocalAuthAudited.LoadOrStore(action+"|"+createdAt, true); done || p.pgLocalAuthAuditExists(action, createdAt) {
+				return
+			}
+		}
+		p.recordAudit(auditRecord{Action: action, ResourceType: "service", CreatedAt: createdAt,
+			Details: auditDetailsText(map[string]any{"detail": answer.Detail, "automatic": true})})
+	}
+}
+
+// pgLocalAuthDoor is the Try again's result for that rule: closed when it was
+// changed now, or when CelikPanel's change is already made and nothing is
+// left for the step.
+func pgLocalAuthDoor(answer, change *transport.PostgreSQLLocalAuth) (closed bool, state string) {
+	if answer == nil {
+		return change != nil, ""
+	}
+	return answer.State == transport.PostgreSQLLocalAuthChanged, answer.State
 }
 
 // applySideDoorsAnswer keeps the step's answer and audits what it did.
@@ -208,6 +585,17 @@ func (p *Panel) applySideDoorsAnswer(ctx context.Context, state *transport.SideD
 				p.recordAudit(auditRecord{Action: "php_fpm.stock_pool.turned_off:" + pool.Version, ResourceType: "service", Details: details})
 			case transport.SideDoorsStockFailed, transport.SideDoorsStockNotPutBack:
 				p.recordAudit(auditRecord{Action: "php_fpm.stock_pool.failed:" + pool.Version, ResourceType: "service", Details: details})
+			}
+		}
+		// Slice C2: the tools' local server keyed, or why not (the answer
+		// never carries the key).
+		if server := response.State.DBToolsServer; server != nil {
+			details := auditDetailsText(map[string]any{"path": server.Path, "detail": server.Detail, "automatic": true})
+			switch server.State {
+			case transport.SideDoorsDBToolsWritten:
+				p.recordAudit(auditRecord{Action: "dbtools.server.keyed", ResourceType: "service", Details: details})
+			case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsKeyBad, transport.SideDoorsDBToolsKeyUnwritten, transport.SideDoorsDBToolsNginxOwner:
+				p.recordAudit(auditRecord{Action: "dbtools.server.failed:" + server.State, ResourceType: "service", Details: details})
 			}
 		}
 		// 21 Nov 2026 (side_doors_jobs.go): at and the site crontabs.
@@ -265,6 +653,10 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 		}
 		if fresh.Linger != nil {
 			out.Linger = fresh.Linger
+		}
+		// Slice C2: the database tools' local server keyed again.
+		if fresh.DBToolsServer != nil {
+			out.DBToolsServer = fresh.DBToolsServer
 		}
 		for _, row := range fresh.StockPools {
 			replaced := false
@@ -328,6 +720,11 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 			out.At = &at
 		}
 		out.SiteCrontabs = fresh.SiteCrontabs
+		// Slice C2: what the read can say of the tools' local server; an
+		// earlier form is the step's to decide (State "").
+		if fresh.DBToolsServer != nil && fresh.DBToolsServer.State != "" {
+			out.DBToolsServer = fresh.DBToolsServer
+		}
 		return out
 	}
 	return previous
@@ -441,7 +838,40 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 			})
 		}
 	}
+	if line, ok := dbToolsServerProblem(state.DBToolsServer, state.CheckedAt); ok {
+		problems = append(problems, line)
+	}
 	return problems
+}
+
+// dbToolsServerProblem is the Problems now line of the database tools' local
+// server (slice C2): who acts and the one action (Try again runs only that
+// sub-step, as at a start). Nothing in it can carry the key: the Agent's
+// answer never does. Nobody acts while the step has not run yet: the tools
+// work as before (no line).
+func dbToolsServerProblem(server *transport.SideDoorsDBToolsServer, checkedAt string) (monitoringProblem, bool) {
+	if server == nil {
+		return monitoringProblem{}, false
+	}
+	action := monitoringProblemAction{Kind: "reclose", To: transport.SideDoorsReCloseDBToolsServer}
+	line := monitoringProblem{Severity: "warning", Subject: server.Path, Name: server.Detail, ObservedAt: checkedAt, Action: action}
+	switch server.State {
+	case transport.SideDoorsDBToolsOwnerConfig:
+		line.Kind, line.Actor = "dbtools_server_owner_config", "server_owner"
+	case transport.SideDoorsDBToolsKeyBad:
+		line.Kind, line.Actor, line.Severity = "dbtools_server_key", "server_owner", "critical"
+	case transport.SideDoorsDBToolsKeyUnwritten:
+		// Third fix round, point 5(a): the key file could not be written.
+		line.Kind, line.Actor = "dbtools_server_key_write", "server_owner"
+	case transport.SideDoorsDBToolsNginxOwner:
+		line.Kind, line.Actor = "dbtools_server_nginx_owner", "server_owner"
+	case transport.SideDoorsDBToolsFailed, transport.SideDoorsDBToolsOutOfStep:
+		line.Kind, line.Actor = "dbtools_server_failed", "administrator"
+	default:
+		return monitoringProblem{}, false
+	}
+	line.Key = line.Kind
+	return line, true
 }
 
 // sideDoorsToolConfPath is the web server configuration CelikPanel writes
@@ -488,7 +918,7 @@ func (p *Panel) handleSideDoorsReClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch request.Target {
-	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger:
+	case transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth:
 		request.Version = ""
 	case transport.SideDoorsReCloseStockPool:
 		if !sideDoorsPHPVersion.MatchString(request.Version) {
@@ -525,12 +955,27 @@ func (p *Panel) handleSideDoorsReClose(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+time.Minute)
 		defer cancel()
 		response, err := closeSideDoorsThroughAgent(p, ctx, request.Target, request.Version)
+		if err != nil && request.Target == transport.SideDoorsReClosePGLocalAuth {
+			// Nothing of the server's owner was undone here: the row says
+			// what it is about.
+			p.auditPGLocalAuth(auditDone, &transport.PostgreSQLLocalAuth{State: transport.PostgreSQLLocalAuthFailed, Detail: auditReason(err.Error()),
+				At: time.Now().UTC().Format(time.RFC3339)}, false)
+			p.endSideDoorsReclose(context.Background(), false, "", sideDoorsRecloseNotRun, auditReason(err.Error()))
+			return
+		}
 		if err != nil {
 			p.recordAudit(auditRecord{UserID: auditDone.UserID, ActingAs: auditDone.ActingAs, Action: "side_doors.reclose.failed:" + request.Target, ResourceType: auditDone.ResourceType, IP: auditDone.IP, UserAgent: auditDone.UserAgent, Details: auditDone.Details})
 			p.endSideDoorsReclose(context.Background(), false, "", sideDoorsRecloseNotRun, auditReason(err.Error()))
 			return
 		}
 		p.applySideDoorsAnswer(ctx, response.State)
+		if request.Target == transport.SideDoorsReClosePGLocalAuth {
+			p.auditPGLocalAuth(auditDone, response.PGLocalAuth, false)
+			p.auditPGLocalAuth(auditRecord{}, response.PGLocalAuthChange, true)
+			closed, doorState := pgLocalAuthDoor(response.PGLocalAuth, response.PGLocalAuthChange)
+			p.endSideDoorsReclose(context.Background(), closed, doorState, "", "")
+			return
+		}
 		closed := sideDoorClosed(response.State, request.Target, request.Version)
 		if closed {
 			p.recordAudit(auditRecord{UserID: auditDone.UserID, ActingAs: auditDone.ActingAs, Action: "side_doors.reclose:" + request.Target, ResourceType: auditDone.ResourceType, IP: auditDone.IP, UserAgent: auditDone.UserAgent, Details: auditDone.Details})
@@ -669,6 +1114,11 @@ func sideDoorState(state *transport.SideDoorsState, target, version string) stri
 			return ""
 		}
 		return state.Linger.State
+	case transport.SideDoorsReCloseDBToolsServer:
+		if state.DBToolsServer == nil {
+			return ""
+		}
+		return state.DBToolsServer.State
 	}
 	for _, pool := range state.StockPools {
 		if pool.Version == version {
@@ -680,6 +1130,15 @@ func sideDoorState(state *transport.SideDoorsState, target, version string) stri
 
 // sideDoorClosed: the target is closed after the step.
 func sideDoorClosed(state *transport.SideDoorsState, target, version string) bool {
+	// Slice C2: keyed now or already, or nothing to close (an owner's own
+	// file is never closed by CelikPanel: third fix round, point 1).
+	if target == transport.SideDoorsReCloseDBToolsServer {
+		switch sideDoorState(state, target, version) {
+		case transport.SideDoorsDBToolsWritten, transport.SideDoorsDBToolsKeyed, transport.SideDoorsDBToolsNoConfig:
+			return true
+		}
+		return false
+	}
 	switch sideDoorState(state, target, version) {
 	case transport.SideDoorsAtWritten, transport.SideDoorsAtCurrent:
 		return target == transport.SideDoorsReCloseAt || target == transport.SideDoorsReCloseCron || target == transport.SideDoorsReCloseLinger

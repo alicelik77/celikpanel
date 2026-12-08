@@ -114,8 +114,9 @@ yapmaz.
 
 Güvenlik duvarı restore yolu açılış açısından kritiktir. Kurulum, systemd,
 güvenlik duvarı kalıcılığı, update, bootstrap veya rollback davranışını
-değiştiren sürüm; disposable gerçek sanal makinelerde **Debian 13**, **Ubuntu
-24.04** ve güncel **Arch Linux** üzerinde de geçmelidir. Bunlar dağıtım adıyla
+değiştiren sürüm; disposable gerçek sanal makinelerde **Debian 13** ve **Ubuntu 24.04** üzerinde de
+geçmelidir. Arch Linux deneyseldir ([D-051](DECISIONS.tr.md)): sürüm adayları
+orada denenmez ve yalnız Arch Linux'ta olan bir sorun bir sürümü durdurmaz. Bunlar dağıtım adıyla
 yetkilendirme listesi değil, uygulanan paket ekosistemlerinin kabul
 fixture'larıdır. Her işletim sisteminde temiz kurulum, ilgili update modu,
 rollback ve gerçek reboot için en az şu durumların kanıtını saklayın:

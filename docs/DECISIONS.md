@@ -19,6 +19,132 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-051 · Arch Linux is experimental in the first beta; release candidates are tried on Debian and Ubuntu
+
+*2026-12-06 · Owner's decision of 6 December 2026 · words only (the site's systems table, the installer's line on Arch Linux, the panel's system description); no code path changes; no installed panel changed*
+
+**Context.** CelikPanel installs on Debian, Ubuntu and Arch Linux. Each release's lab ran on the
+Debian and Ubuntu pair, and work that concerned Arch Linux alone took a lab of its own. No installed
+Arch Linux server is known, and that work was delaying the first beta.
+
+**The owner's words** (6 December 2026), asked whether Arch Linux is needed when its trials take
+time: "arch deneysel" ("Arch is experimental").
+
+**Decision.**
+
+- In the first beta Debian and Ubuntu are the fully supported systems; Arch Linux is
+  **experimental** ("deneysel"): CelikPanel installs and runs on it as it is today.
+- Release candidates are tried on Debian and Ubuntu only. A problem that exists only on Arch
+  Linux does not hold a release back. A security hole on Arch Linux is still closed.
+- The installer still installs on Arch Linux; no code path changes, nothing is refused.
+- The wider direction, more Linux systems later, is unchanged.
+
+**What it supersedes.** Nothing. D-004 (its amendments: Arch as a development target, the agent's
+pacman layer), D-020 (pacman as a proven package family), D-028's amendment of 30 October 2026
+(PowerDNS on Arch), D-038 §17 (Arch rolling, "development" in the supported-release list), D-040's
+amendment of 30 October 2026 (certificates measured on Arch) and D-044 (its lab trial on Arch)
+name Arch Linux as a system; their technical content stands. Only what a release is tried on
+changes, and the word a person reads for Arch Linux's status.
+
+**Why.** The owner wants the first beta out soon; the servers in use run Debian and Ubuntu. Calling
+Arch Linux experimental says plainly what is tried and what is not, without removing it.
+
+## D-050 · CelikDBManager replaces phpMyAdmin and phpPgAdmin, inside the first beta
+
+*2026-12-06 · Owner's decision of 5 December 2026 · design only ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)); nothing in source, no release carries it; no installed panel changed*
+
+**Context.** CelikPanel offers two PHP programs for working with databases in the browser,
+phpMyAdmin for MariaDB and phpPgAdmin for PostgreSQL, behind its own door on port 1924. The
+owner's separate Go program CelikDBManager handles both engines in one static program and has a
+way built for running behind a panel.
+
+**The owner's words** (5 December 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı
+koy" ("put CelikDBManager in place of the two PHP database tools") and, asked whether inside the
+first beta or right after it, "betanın içine koy" ("put it inside the beta").
+
+**Decision.**
+
+- The first beta carries CelikDBManager as the panel's database tool for MariaDB and PostgreSQL,
+  delivered inside CelikPanel's own signed release archive (one pinned, signature-checked version
+  per release), opened through the panel's own door on a port of its own, which serves the tool's
+  screens itself and passes only its API to one instance per subscription under systemd's sandbox.
+- A database is opened from its own card as its user; when the panel stores that user's password,
+  nobody types it. The engine administrator's credentials are never used.
+- phpMyAdmin and phpPgAdmin are no longer offered for a new install from the slice that ends their
+  offer; on a server that has them nothing is removed silently: their removal is offered on the
+  screen, and their door keeps working until they are removed. When their door and code leave
+  the repository is the owner's own decision, not fixed here.
+- An update never turns the tool on by itself where that would open a port; the administrator
+  turns it on with one action.
+- The design, its slices and the owner's open choices (the name on screens, on by default for new
+  installs, the carried copy's licence (before the screens are built in), when the PHP tools'
+  door and code leave) are in [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md).
+
+**What it replaces.** D-034's bundles `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) and
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) become MariaDB and PostgreSQL each with
+the database tool; Nginx and PHP-FPM were there only for the PHP tools and leave them. ROADMAP's
+"For MariaDB, phpMyAdmin … is enough" (the PostgreSQL management tool section) no longer holds;
+its "every change is logged" stays the tool's own goal, while the panel records each Open.
+
+**Why.** One tool for both engines, written by the owner in Go, with a strict page policy and no
+PHP runtime to keep patched for the panel's own use; it opens as the database's user, so the
+person no longer copies a password from one screen into another.
+
+**What it does not authorize.** No change to the live portal or the live licence service; no
+update of an installed panel by the assistant (the owner updates from the panel's own update
+screen); nothing removed from an installed server without the owner's or the administrator's own
+action; no build or release before its slices are reviewed and tested.
+
+## D-049 · A program that compiles code while it runs can be allowed per program
+
+*2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*
+
+**Context.** An uploaded program (Programs, D-042's `runtime:program`) runs with
+`MemoryDenyWriteExecute=yes`, without exception. Node.js (V8) and other runtimes that compile
+code while they run stop at start under it: tried on 5 December 2026 with Node.js 22.23.4 in a
+transient unit. The only ways out were `--jitless` (slower) or a Node.js site.
+
+**The owner's words** (5 December 2026): "Node gibi ortamlar betada olmalı." ("Runtimes like
+Node must be in the beta.")
+
+**Decision.**
+
+- **A permission of its own**, `program_jit`, "Uploaded programs that compile code while they
+  run". Migration 082 adds it to every rights set that lists permissions one by one and includes
+  uploaded programs (`program_apps`), so it is open by default where uploaded programs are;
+  Unlimited sets take it by themselves. The administrator can leave it out of a plan; a reseller
+  can only narrow. An administrator acting on a customer's program is not limited by plans, as for
+  every other permission: they can turn the setting on and deploy such a program although the plan
+  leaves the permission out or it is hidden server-wide. The deploy and its operation decide alike:
+  an administrator at the time of the check is not limited; for anyone else the subscription's rights decide.
+- **The risk summary of uploaded programs gains one line** (`jit_memory`), so its digest
+  changes and the administrator offers uploaded programs again once after the update
+  (`offer_stale`). No default limit changes.
+- **Everything else of the protection stays.** With the setting on, the unit is the unit
+  without it minus the one line `MemoryDenyWriteExecute=yes`, plus a comment and a marker line.
+  `ProcSubset=pid`, `NoExecPaths=/`/`ExecPaths=`, the system-call filter, the network rules and
+  the limits stay. The sandbox generation stays 3: no existing unit is rewritten.
+- **The setting is per program**, in its Settings, program kind only, off by default, saved
+  with Save and applied at the next Deploy the person presses. The proof follows the Panel's
+  record: with the setting on it accepts `no` and an owner's own `yes`; with it off it refuses
+  `no`.
+- **A right closed later** never stops what runs: Start, Stop, Restart, the environment, the
+  log and removal stay open; only Deploy is refused (`jit_not_granted`, naming the grantor), and
+  a Deploy never quietly puts the line back. The deploy checks the permission against the record
+  it renders, and a late settings save can no longer write the setting. No automatic re-render,
+  no proof on Start or on a timer.
+
+**Why.** The owner wants such runtimes in the first beta at full speed. The restriction is one
+line of defence in depth among many; leaving only that line out, only for the program whose
+owner asks for it, and only where the provider's plan includes it, keeps the rest of the
+boundary and leaves the choice with the provider (the right) and the customer (the setting). A
+separate permission and a changed risk summary make the administrator see the change once,
+instead of it arriving silently with an update.
+
+**What this changes for the future.** A later exception to a program's protection follows the
+same shape: a named right, a line in the risk summary, a per-program setting applied only by a
+Deploy, a proof that follows the record, and nothing running stopped by a narrowed right.
+
 ## D-048 · A protection reaches every existing site by itself; an action is offered only next to a failure
 
 *2026-11-28 · Owner's order of 27 November 2026 · in source and component-tested for alpha.150 (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.md](SITE-SANDBOX.md) §8.4 and §9.3); its lab round is open; no installed panel changed*
@@ -1359,8 +1485,8 @@ predicted (point 17).
 rows at copy time only: the source's write counters (its user tables' rows
 inserted, updated and deleted, and when its statistics were reset) are kept with the
 proof, read again before a switch and before the source is dropped, and either is
-refused when the source was written after the copy (copy again, or point the
-application at the copy first) or when that cannot be proved; a source written while
+refused when the source was written after the copy (copy again, or point the application at the copy first; since alpha.158, 5 December 2026,
+the copy is closed; before a switch the way on is to remove the copy, then the server's administrator can move the database on the server, loading a dump as its own user; before the source is removed (the copy may already be in use) neither is removed and the administrator carries over on the server what only the source has, see [tenant isolation](TENANT-ISOLATION.md); the checks compare the write counters and the catalogue's list of tables, without counting rows again) or when that cannot be proved; a source written while
 it is copied makes the copy fail. An owner's own source for a vendor address
 (sources.list, `*.list` or `*.sources`) gets no second source from CelikPanel: the
 lane names it as the owner's and offers only its confinement and automatic updates;

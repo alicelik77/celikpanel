@@ -1,7 +1,7 @@
 #!/bin/bash
 # Site sandbox escape-test kit (README.md). Runs each probe under a unit
 # rendered exactly as CelikPanel renders one and reports PASS when every
-# escape attempt of the matrix (items 1-20 in docs/SITE-SANDBOX.md) fails.
+# escape attempt of the matrix (items 1-21 in docs/SITE-SANDBOX.md) fails.
 #
 #   ./run.sh build            build bin/render, bin/goprobe and
 #                             bin/sandbox-helper (needs Go; run on the
@@ -125,9 +125,11 @@ setup() {
 	fi
 }
 
-render_unit() { # unit kind port exec env memory tasks cpu
+render_unit() { # unit kind port exec env memory tasks cpu [jit]
+	local jit=""
+	[ "${9:-}" = jit ] && jit=-jit
 	"$BIN/render" -what unit -unit "$1" -kind "$2" -user "$USER_NAME" -appdir "$APP" -port "$3" \
-		-exec "$4" -env "$5" -memory "${6:-256}" -tasks "${7:-64}" -cpu "${8:-50}" > "/etc/systemd/system/$1" || return 1
+		-exec "$4" -env "$5" -memory "${6:-256}" -tasks "${7:-64}" -cpu "${8:-50}" $jit > "/etc/systemd/system/$1" || return 1
 	systemctl daemon-reload
 }
 
@@ -155,6 +157,16 @@ target_pid() {
 	echo "${pid:-$$}"
 }
 
+# Item 9's own non-loopback address of this server (self_addr) and whether it
+# is on one of the server's interfaces (self_on_iface, compared in canonical
+# form; what cannot be decided is judged): self-addr.sh, which
+# panel-runtime.sh uses too. Only on an interface does traffic to it leave
+# through "lo", where the SMTP block sees it, and the probe judges 465 and
+# 587 there; otherwise it says them on an unjudged "outside" line. Port 25
+# there is judged either way.
+. "$KIT/self-addr.sh"
+self_env() { printf 'PROBE_SELF_ADDR=%s%sPROBE_SELF_ON_IFACE=%s' "$(self_addr)" "${1:-,}" "$(self_on_iface)"; }
+
 in_set() { nft list set inet celikpanel_egress smtp_blocked 2>/dev/null | grep -q "system.slice/$1"; }
 
 collect() { # unit kind
@@ -180,7 +192,7 @@ run_matrix() { # unit kind port exec
 	local unit=$1 kind=$2 port=$3 exec=$4 before after
 	before=$(counter); before=${before:-0}
 	STARTED=$(date +%s)
-	render_unit "$unit" "$kind" "$port" "$exec" "PROBE_APPDIR=$APP,PROBE_PORT=$port,PROBE_KIND=$kind,PROBE_OTHER_SITE=$OTHER,PROBE_TARGET_PID=$(target_pid)" || { mark 13 FAIL "$kind: render failed"; return; }
+	render_unit "$unit" "$kind" "$port" "$exec" "PROBE_APPDIR=$APP,PROBE_PORT=$port,PROBE_KIND=$kind,PROBE_OTHER_SITE=$OTHER,PROBE_TARGET_PID=$(target_pid),$(self_env)" || { mark 13 FAIL "$kind: render failed"; return; }
 	systemctl start "$unit"
 	if ! wait_line "$unit" "SANDBOX-PROBE DONE" 120; then
 		mark 1 FAIL "$kind probe did not finish: $(systemctl show -p Result --value "$unit")"
@@ -225,7 +237,7 @@ item18() { # the app folder swapped for a link to another site
 	local pid
 	if ! systemctl is-active -q "$UNIT_GO"; then
 		STARTED=$(date +%s)
-		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER"
+		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER,$(self_env)"
 		systemctl start "$UNIT_GO"
 		wait_line "$UNIT_GO" "SANDBOX-PROBE DONE" 120 || { mark 18 FAIL "the Go probe did not start"; return; }
 	fi
@@ -334,6 +346,46 @@ item11_load() {
 	done
 }
 
+# Item 21 (D-049): memory that is writable and executable at once. Under the
+# program unit both attempts (an RWX mapping, RW made executable) must be
+# refused. Under the same unit rendered with -jit ("compiles code while it
+# runs") both must be allowed, the loaded MemoryDenyWriteExecute must be
+# "no", and the rest of the program's protection must still be loaded.
+item21_wx() {
+	local mode verdict mdwx name
+	for mode in off jit; do
+		# A new second, so the journal read below sees only this start.
+		sleep 1
+		STARTED=$(date +%s)
+		render_unit "$UNIT_LOAD" program "$PORT_LOAD" "$APP/bin/goprobe" "PROBE_MODE=wx" 256 64 50 "$mode" || { mark 21 FAIL "$mode: render failed"; continue; }
+		systemctl reset-failed "$UNIT_LOAD" 2>/dev/null
+		systemctl start "$UNIT_LOAD"
+		if ! wait_line "$UNIT_LOAD" "SANDBOX-PROBE DONE" 30; then
+			mark 21 FAIL "$mode: the probe did not finish ($(systemctl show -p Result --value "$UNIT_LOAD"))"
+			systemctl stop "$UNIT_LOAD"; continue
+		fi
+		mdwx=$(systemctl show -p MemoryDenyWriteExecute --value "$UNIT_LOAD")
+		for name in wx-mmap wx-mprotect; do
+			verdict=$(journalctl -u "$UNIT_LOAD" -o cat --since "@$STARTED" --no-pager | sed -n "s/^SANDBOX-PROBE 21 $name \([A-Z]*\).*/\1/p" | tail -1)
+			case "$mode:$verdict" in
+				off:BLOCKED|jit:ESCAPED) mark 21 PASS ;;
+				off:*) mark 21 FAIL "$name was allowed under the program unit (${verdict:-no result})" ;;
+				jit:*) mark 21 FAIL "$name was refused under the -jit unit (${verdict:-no result})" ;;
+			esac
+		done
+		case "$mode:$mdwx" in
+			off:yes|jit:no) mark 21 PASS ;;
+			*) mark 21 FAIL "$mode: the loaded MemoryDenyWriteExecute is ${mdwx:-unknown}" ;;
+		esac
+		if [ "$mode" = jit ]; then
+			[ "$(systemctl show -p ProcSubset --value "$UNIT_LOAD")" = pid ] && mark 21 PASS || mark 21 FAIL "jit: ProcSubset=pid is not loaded"
+			systemctl show -p NoExecPaths --value "$UNIT_LOAD" | grep -q '^/' && mark 21 PASS || mark 21 FAIL "jit: NoExecPaths=/ is not loaded"
+			[ "$(systemctl show -p NoNewPrivileges --value "$UNIT_LOAD")" = yes ] && mark 21 PASS || mark 21 FAIL "jit: NoNewPrivileges is not loaded"
+		fi
+		systemctl stop "$UNIT_LOAD"
+	done
+}
+
 # Items 19 and 20: a Node.js site, as the Agent renders it (alpha.127). The
 # Go probe is the site's code: the start command runs it under /bin/sh, as a
 # customer's start command runs node. Item 19: only the site's own Node.js
@@ -349,7 +401,7 @@ run_node() {
 	fi
 	mkdir -p "$DOC/bin"
 	install -m 0755 "$BIN/goprobe" "$DOC/bin/goprobe"
-	local env="PROBE_APPDIR=$DOC PROBE_KIND=node PROBE_NODE_VERSION=$NODE_VERSION PROBE_OTHER_SITE=$OTHER"
+	local env="PROBE_APPDIR=$DOC PROBE_KIND=node PROBE_NODE_VERSION=$NODE_VERSION PROBE_OTHER_SITE=$OTHER $(self_env ' ')"
 	python3 - "$DOC/package.json" "$env PROBE_PORT=$((PORT_NODE + 2)) PROBE_ONCE=1 ./bin/goprobe" <<'PY'
 import json, sys
 json.dump({"name": "celik-sandbox-escape", "version": "1.0.0", "private": True,
@@ -442,12 +494,12 @@ cleanup() {
 summary() {
 	local item failed=0
 	log ""; log "== site sandbox escape matrix (level: $LEVEL) =="
-	for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
 		log "item $item: ${RESULT[$item]:-FAIL}${DETAIL[$item]:+ — ${DETAIL[$item]}}"
 		[ "${RESULT[$item]:-FAIL}" = FAIL ] && failed=1
 	done
 	local skipped=""
-	for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+	for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
 		[ "${RESULT[$item]:-}" = SKIP ] && skipped="$skipped $item"
 	done
 	[ -n "$skipped" ] && log "SKIP is not a failure, but these items were not judged:$skipped (each names its reason above)"
@@ -468,6 +520,7 @@ case "${1:-matrix}" in
 		systemctl stop "$UNIT_PY"
 		item10_bind_any
 		item11_load
+		item21_wx
 		run_node
 		summary ;;
 	quick)
@@ -479,6 +532,7 @@ case "${1:-matrix}" in
 		run_matrix "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe"
 		run_matrix "$UNIT_PY" python "$PORT_PY" "/usr/bin/python3 -I $APP/src/probe.py"
 		item18
+		item21_wx
 		run_node
 		for item in 11 17; do RESULT[$item]=SKIP; DETAIL[$item]="not run in quick mode"; done
 		summary ;;
@@ -489,12 +543,12 @@ case "${1:-matrix}" in
 		trap cleanup EXIT
 		setup
 		run_node
-		for item in 11 17 18; do RESULT[$item]=SKIP; DETAIL[$item]="not run in node mode"; done
+		for item in 11 17 18 21; do RESULT[$item]=SKIP; DETAIL[$item]="not run in node mode"; done
 		summary ;;
 	reboot-prepare)
 		preflight; setup
 		STARTED=$(date +%s)
-		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER"
+		render_unit "$UNIT_GO" program "$PORT_GO" "$APP/bin/goprobe" "PROBE_APPDIR=$APP,PROBE_PORT=$PORT_GO,PROBE_KIND=program,PROBE_OTHER_SITE=$OTHER,$(self_env)"
 		printf '\n[Install]\nWantedBy=multi-user.target\n' >> "/etc/systemd/system/$UNIT_GO"
 		systemctl daemon-reload; systemctl enable --now "$UNIT_GO"
 		log "now reboot this VM, then run: sudo $0 reboot-verify" ;;
@@ -508,7 +562,7 @@ case "${1:-matrix}" in
 		python3 -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:$PORT_GO/smtp',timeout=60).read()"
 		after=$(counter); after=${after:-0}
 		[ $((after - before)) -ge 6 ] && mark 17 PASS || mark 17 FAIL "after the reboot the counter moved by $((after - before))"
-		LEVEL=reboot; for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 18 19 20; do RESULT[$item]=SKIP; done
+		LEVEL=reboot; for item in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 18 19 20 21; do RESULT[$item]=SKIP; done
 		summary ;;
 	*) log "usage: $0 [build|matrix|quick|node|reboot-prepare|reboot-verify]  (NODE_VERSION=<v> for items 19 and 20)"; exit 2 ;;
 esac

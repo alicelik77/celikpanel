@@ -8298,7 +8298,7 @@ bağlantıyı tutar.
   olarak `psql` ile yüklüyordu; yöneticinin bir müşteri veritabanındaki
   PostgreSQL oturumları o veritabanının arama yolunu kullanıyordu.
 - **Sözleşme.** Tek bir yükleyici (`cmd/agent/database_owner_load.go`):
-  MariaDB'de `--no-defaults --sandbox` istemcisi, veritabanının kendi
+  MariaDB'de `--no-defaults --sandbox --local-infile=0` istemcisi, veritabanının kendi
   kullanıcısı olarak, sitenin hesabı altında (korumalı kipi olmayan istemci
   reddedilir, yerine başkası konmaz; DEFINER yükleyen kullanıcı olarak
   yazılır; hiçbir şey yüklenmeden ikili günlük kapısı okunur); PostgreSQL'de
@@ -9133,7 +9133,7 @@ bağlantıyı tutar.
   `internal/services/site_php_form_writers_test.go`
   (`TestNothingInThisReleaseWritesThePerSitePHPForm`),
   `cmd/agent/site_php_form_test.go`, `cmd/panel/site_php_form_test.go`; her
-  test kendi parçası çıkarılınca başarısız olur (çekme isteğinde listelenir).
+  test kendi parçası çıkarılınca başarısız olur.
 - **Açık.** Laboratuvar çalışması yok (okunacak siteye ait hizmet henüz
   yok). **Hiçbir P0 maddesi kapanmaz.**
 
@@ -9195,7 +9195,7 @@ bağlantıyı tutar.
   tek bir hesaba verilir; bir kayıt yalnız kayıtlar onu artık tutmuyorsa,
   o hesabın hiçbir süreci onu dinlemiyorsa ve 15 dakikadan eskiyse
   silinir. Her durumun kimin yapacağını söyleyen Şu anki sorunlar satırı
-  vardır (`docs/SITE-SANDBOX.tr.md` §10.2).
+  vardır (`docs/SITE-SANDBOX.tr.md` §11.2).
 - **Yapmadıkları.** Site olmayan hiçbir hesaba, başka sunuculara
   bağlantılara (üst veri adresleri ve yayın/çoklu yayın dışında), posta
   tablosunun kurallarına ya da koruyucusuna (`egress.go` main'dekiyle bayt
@@ -9252,7 +9252,7 @@ bağlantıyı tutar.
   `sudo systemctl disable --now celikpanel-reach-guard.timer`,
   `sudo systemctl disable celikpanel-reach.service` ve
   `sudo nft delete table inet celikpanel_reach` (`docs/SITE-SANDBOX.tr.md`
-  §10.5). Panel kaldırıldıktan sonra tablo kalır; aynı üç satır onu
+  §11.5). Panel kaldırıldıktan sonra tablo kalır; aynı üç satır onu
   kaldırır. Birim dosyası yerindeyken elle yeniden açma yolu
   `sudo systemctl enable celikpanel-reach.service`,
   `sudo systemctl restart celikpanel-reach.service` ve
@@ -9286,3 +9286,797 @@ bağlantıyı tutar.
   bir kayıt, bozuk bir sahip dosyasıyla yeniden başlatma ve adımdan önce
   kendiliğinden geri dönen bir güncelleme. **Hiçbir P0 maddesi
   kapanmadı.**
+
+### Dal sandbox/r3a-php-service (yeni bir PHP sitesinin PHP'si kendine ait bir hizmette çalışır; hizmeti CelikPanel yazar, değiştirir, kilitler ve kaldırır; var olan sitelere dokunulmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; D-031; 2 Aralık 2026)
+
+- **Neden burada.** Barındırılan PHP'nin yerel hizmet sahipliğini değiştirir:
+  bu sürümden itibaren oluşturulan bir PHP sitesi (PHP türüyle bir alan adı,
+  bir içe aktarma, türü PHP'ye çevrilen site) dağıtımın ortak
+  `php<sürüm>-fpm` hizmetindeki bir havuz yerine sitenin dilimi ve
+  korumasında `celikphp-<kimlik>.service`, yapılandırması
+  `/etc/celikpanel-php/<kimlik>.conf` ve soketi
+  `/run/celikphp/<kimlik>/php.sock` alır. Var olan siteler, ortak hizmetler
+  ve araçların ve web postasının havuzları bu yüzden değiştirilmez, yeniden
+  yüklenmez ya da yeniden başlatılmaz. Tam anlatım: SITE-SANDBOX.tr.md §10;
+  böyle bir PHP'nin ulaşabildikleri: TENANT-ISOLATION.tr.md §3a.
+- **Sözleşme.** Sitenin biçimini tek kaynak olarak kaydı söylemeye devam
+  eder. Ajan'ın yazıcısı tek bir kurtarılabilir işlemdir (önce önkoşullar;
+  yapılandırma sitenin hesabıyla `php-fpm<sürüm> -t` ile denetlenir; birim;
+  `daemon-reload`; `enable --now`; koruma kanıtı; FPM yoklaması) ve vhost
+  soketi ancak hizmet yanıt verdikten sonra adlandırır; bir yazımdan sonraki
+  başarısızlık yalnız o çağrının yaptığını geri alır (3 Aralık 2026'dan
+  beri, aşağıdaki blok). Her değişiklik yalnız o sitenin hizmetini yeniden yükler ya da
+  yeniden başlatır; sürüm değişikliği önce yeni programı denetler ve herhangi
+  bir başarısızlıkta önceki sürümün dosyalarını geri koyup onlarla yeniden
+  başlatır. Bir sunucu olayı (eklenti, sunucu php.ini) ortak hizmet onu
+  aldıktan sonra sürümün çalışan site hizmetlerine, aynı anda en çok sekizine,
+  ulaşır; birinin başarısızlığı diğerlerini asla durdurmaz.
+  `PartOf=php<sürüm>-fpm.service` ortak hizmetin durdurulmasını ya da yeniden
+  başlatılmasını onlara taşır; kurulum bölümünün ikinci bağlantısı
+  (`WantedBy=php<sürüm>-fpm.service`, 3 Aralık 2026'dan beri) onun başlatılmasının
+  onları da başlatmasını sağlar. Güvenlik acil durumu onları tek adımda
+  başlamaktan alıkoyar ve durdurur (`disable --now`; maskelemez); geri açış tam olarak
+  önceden etkin olup çalışanları yeniden etkinleştirir ve başlatır; önceki
+  durum kaydı `Disabled` alanını kazanır. Geri açış önce ortak hizmeti
+  başlatır, site hizmetlerini ancak sonra etkinleştirir ve çalışmış olanları
+  başlatır (4 Aralık 2026'dan beri): onun başlatılması o anda etkin olan her
+  site hizmetini başlatır; böylece kilitten önce etkin olup çalışmayan bir
+  hizmet durmuş kalır. Silme ve türün PHP'den başka bir
+  şeye çevrilmesi hizmeti kaldırır (sahibin değiştirdiği dosyalar kenara
+  alınır); başarısız bir kaldırma silmeyi durdurur (eksik olarak bildirilir)
+  ya da tür değişikliğini geri alıp hizmeti yeniden başlatır. Sitenin
+  numarasındaki bir unit dosyası başka bir hesap olarak çalışıyor ve bu
+  sitenin ev dizinini bağlamıyorsa başka bir sitenindir: silme, bir oluşturmanın
+  geri alınması ve tür değişikliği ona ve hizmetine dokunmaz, Agent'ın
+  günlüğü adını verir (4 Aralık 2026'dan beri; D-022: barındırılan bir iş
+  yükü asla durdurulmaz; D-025: geri alma yalnız kendi işleminin yaptığını
+  geri alır). Yok olmuş bir
+  hizmet, sitenin PHP sürümü yeniden uygulanınca yeniden kurulur. Kaydın
+  çalışmasını söylediği hâlde çalışmayan hizmet (etkin, ya da acil durum
+  kilidi dışında devre dışı) bir "Şu anki sorunlar" satırıdır (arka planda en
+  çok dakikada bir, tek çağrıyla okunur; okumak hiçbir şeyi başlatmaz).
+- **Yapmadığı.** Var olan hiçbir siteyi taşımaz, yeni sürüm yanıt verene kadar
+  eski hizmeti çalışır tutmaz (site başına tek birim ve tek soket iki programı
+  çalıştıramaz), bir okumada hiçbir şey başlatmaz ve güvenlik acil durumuna
+  sahibin bir hizmeti elle başlatmasını engelleyecek bir yol vermez. Panelin
+  bir site için rakamları PHP hizmetini (dilimini) içerir; site kartı onun için
+  bir birim listelemez.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Taşıma alanları eklemelidir
+  (`OwnServiceStart`, `OwnServiceEnable`, `Disabled`, iki yeni Ajan çağrısı
+  `Agent.SitePHPServicesV1` (okuma) ve `Agent.RemoveSitePHPServiceV1`); okuma
+  çağrısını bilmeyen Ajan, böyle hizmeti olmayan Ajan sayılır ve
+  alpha.156'nın (ve daha önceki sürümlerin) önceki durum kayıtları
+  (`Disabled` yok) eskisi gibi okunur.
+- **Kurtarma.** Kesilen oluşturma en fazla yapılandırmayı, birimi ve hiçbir
+  vhost'un adlandırmadığı etkin bir hizmeti bırakır; oluşturmanın geri
+  alınması (sitenin silinmesi) onu durdurur, devre dışı bırakır ve
+  CelikPanel'in değişmemiş dosyalarını kaldırır. Kesilen bir değişiklik önceki
+  ya da yeni yapılandırmayı bütün olarak bırakır (her biri bölünmeden
+  yazılır); yenisi hizmetin bir sonraki yeniden yüklenmesinde ya da
+  başlamasında yüklenir. Kesilen bir sürüm değişikliği birimi kayıttakinden
+  başka bir sürümde bırakabilir (SITE-SANDBOX.tr.md §10: sayfanın gösterdiği
+  sürümü yeniden seçin). Kesilen bir kaldırma eksik bildirilir ve yinelenir.
+  alpha.156'ya dönüş: hizmetler yalnız yerel
+  dosyalarla başlamayı sürdürür (kalanları aşağıdaki 3 Aralık 2026 bloğunun
+  Kurtarma maddesi sayar). alpha.156 böyle bir siteyi kendi okuyucuları ve
+  sözleriyle sunar, gösterir, değiştirilmesini ve silinmesini
+  reddeder ve hizmetini kaldıran komutları adlandırır; alpha.156'nın kilidi
+  bu hizmetleri durdurur ama devre dışı bırakmaz (maskelemez de), bu yüzden
+  kilit sürerken bir yeniden açılış onları yeniden başlatır (yöneticinin
+  komutlarını SITE-SANDBOX.tr.md §10 verir); kilidin açılması kilitten
+  önce çalışanları başlatır. Bilinen açık: bu sürümün bir
+  kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet başlar
+  ama devre dışı kalır; bir yeniden açılıştan sonra `sudo systemctl enable
+  --now celikphp-<kimlik>` ya da bu sürümde sitenin PHP sürümünün yanındaki
+  Uygula'ya kadar başlamaz. Geri dönmek var olan hiçbir siteyi değiştirmez;
+  giden posta korumasının metni alpha.156'nınkine döner.
+- **Kanıt.** `cmd/agent` (`site_php_service_test.go`,
+  `site_php_create_test.go`, `site_php_change_test.go`,
+  `site_php_events_test.go`, `site_php_service_transition_test.go`,
+  `site_php_form_test.go`), `cmd/panel` (`site_php_form_test.go`,
+  `site_php_service_create_test.go`, `site_php_service_events_test.go`,
+  `hosting_php_own_service_test.go`, `hosting_php_transition_test.go`),
+  `internal/services` (`site_php_service_test.go`,
+  `site_php_form_writers_test.go`: biçimi yalnız listelenen işlevler yazar),
+  `internal/sitesandbox`, `internal/sandboxbind`,
+  `web/tests/site-php-own-r30.test.mjs`,
+  `web/tests/site-php-service-r3a.test.mjs` içindeki bileşen testleri; her
+  biri kendi parçası çıkarılınca başarısız olur. Gerçek bir PHP-FPM, nginx
+  ya da birim başlatılmadı.
+- **Açık.** Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz
+  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (gerçek bir
+  sunucuda böyle bir sitenin hizmetini oluşturmak, değiştirmek, sürümünü
+  değiştirmek, kilitlemek ve silmek) henüz yapılmadı. Var olan siteler taşınmaz. **Hiçbir P0
+  maddesi kapanmaz.**
+
+### Dal sandbox/r3a-php-service (PHP'si kendine ait bir hizmette çalışan sitenin katalog kurucuları ve WordPress araçları o sitenin sınırları ve koruması içinde çalışır; önceki biçimdeki sitelere dokunulmaz; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
+
+- **Neden burada.** Panelin bir site hesabıyla komut çalıştırdığı yeri
+  değiştirir (yaşam döngüsü ve yerel hizmet sahipliği): PHP'si kendine ait
+  bir hizmette çalışan bir site için (yukarıdaki blok) her uygulama kataloğu adımı (kurucu, ondan
+  sonraki adımlar, dosya yazmaları, kaldırma) ve her WordPress aracı adımı
+  (envanter, doğrulanmış kopyalar, WordPress'in veritabanı adımı, bakım,
+  bir kopyanın kaynağını okuması), Ajan'ın hiçbir koruması olmayan doğrudan
+  alt süreci yerine, sitenin diliminde ve sitenin kendi PHP hizmetinin
+  korumasıyla geçici `celiktool-<site kimliği>.service` birimi
+  (`systemd-run --wait --pipe --collect --quiet`) olarak çalışır. Tam
+  açıklama: SITE-SANDBOX.tr.md §10.1; erişim: TENANT-ISOLATION.tr.md §3a.
+- **Sözleşme.** Adımın özellikleri, php türünün site hizmeti için kendi
+  yönergeleriyle üretilir; tam olarak iki satır değiştirilir (adımın kendi
+  ev bağlama kaynağı, çalıştırıcının `UMask=0027`'si) ve panelin araç
+  klasörleri boş ve salt-okur gösterilir, yalnız adı verilen dosyalar geri
+  bağlanır. Birimin komutunda ya da ortamında hiçbir gizli bilgi taşınmaz
+  (yalnız standart giriş); `$` içeren sözcük reddedilir, bu yüzden
+  `sh -c`/`php -r` metinleri `/var/lib/celikpanel-app-setup/steps` altında
+  içerikle adlandırılmış, root'a ait sabit betiklere dönüşür. Bir sitede
+  aynı anda bir adım; bu adla kalmış birim adımdan önce temizlenir.
+  Çağıranın süresi bitince birim öldürülür ve temizlenir, çalıştırıcının
+  kendi süre aşımı cevabı döner; bir dakika üstündeki `RuntimeMaxSec=`
+  systemd'nin son güvencesidir. Başlayan Ajan, hizmet vermeden önce her
+  `celiktool-*` birimini öldürür ve temizler. Programın kendi çıkış kodu
+  dışındaki sonuçlar (başlamadı, sitenin bellek sınırı, görev sınırı)
+  systemd'nin kendi günlük satırlarından (`_PID=1`) ve dilimin
+  sayaçlarından ayrılır; kendi kodları ve sözleri vardır (birimi ve günlük
+  komutunu yalnız yöneticiler okur). Ziyaretçilere hizmet eden hiçbir şey
+  yeniden yüklenmez, yeniden başlatılmaz, durdurulmaz.
+- **Yapmadıkları.** Önceki biçimdeki bir site için hiçbir şeyi değiştirmez
+  (çalıştırıcıları, ortamı ve grupları önceki gibidir; testler iki biçimi de
+  sabitler), var olan hiçbir siteyi taşımaz; veritabanı araçlarının
+  istemcilerini, çalışma ortamı ve hizmet uygulamalarının sabit komutlarını,
+  PHP yapılandırma denetimini ve SQLite sahip işçisini (müşteri kodu değil,
+  sabit programlar) değiştirmez. Bir adım, sitenin kendi PHP hizmeti gibi
+  hesabının ek gruplarıyla çalışır; önceki çalıştırıcılar hiç ek grup
+  vermezdi. Site kartı değişmez.
+- **Şema / sürüm geçişi.** Yok. Taşıma eklemeli: kataloğun kurulum ve
+  kaldırma cevaplarında `StepLimit`, WordPress kodları
+  `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT`,
+  `WORDPRESS_SITE_TASK_LIMIT`; bunları bilmeyen bir panel çalıştırıcının
+  metnini önceki gibi gösterir. Giden posta korumasının listeleri ve
+  bağlama yardımcısının bütün ev kuralı `celiktool` adını tanır.
+- **Kurtarma.** Kesilen bir adım, Ajan'ı önceden durduğundaki gibi
+  öldürülmüş bir adımdır: katalog ve WordPress işlemlerinin kendi kurtarması
+  (yeniden başlatın; kaldığı yerden sürer) değişmez. alpha.156'ya dönüş: bu
+  adımları yeniden kendi çalıştırıcılarıyla çalıştırır; `steps/` betikleri
+  ve koruma metnindeki `celiktool` adları kalır, zararsızdır; sürüm
+  düşürüldüğü anda çalışan bir adımı alpha.156'nın Ajan'ı durdurmaz, adım
+  kendi `RuntimeMaxSec=` süresinde biter.
+- **Kanıt.** Bileşen testleri: `internal/sitesandbox/tool_test.go`
+  (systemd 249, 252, 255, 256, 257, 258 ve 262'de özellikler, retler),
+  `egress_r2b_test.go` ve `php_kind_test.go` (koruma),
+  `internal/sandboxbind/php_home_test.go`, `cmd/agent/site_tool_step_test.go`
+  (iki çalıştırıcının iki biçimi, betikler, süre aşımında öldürme, sonuçlar,
+  sitede aynı anda bir adım, Ajan başlangıcı),
+  `cmd/panel/site_tool_step_words_test.go`,
+  `internal/services/site_php_form_writers_test.go`,
+  `web/tests/site-tool-steps-r3a2.test.mjs`. `systemd-run` çalıştırılmadı;
+  hiçbir birim başlatılmadı.
+- **Açık.** Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz
+  kanıtlanmadı (Debian 13 ve Ubuntu 24.04 üzerindeki denetim henüz
+  yapılmadı); var olan siteler taşınmaz. **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal sandbox/r3a-php-service (iki bağımsız incelemeden sonraki düzeltmeler: bir site hizmetinin başladığı yerel dosyalar, soket klasörü, yazıcısı ve işlemleri, araç adımları; şema değişmez; anayasa 1 ve 3; ilke 1, 2 ve 4; D-022; D-024; D-025; D-031; 3 Aralık 2026)
+
+- **Neden burada.** Yukarıdaki iki bloğun iki bağımsız incelemesi şunları
+  buldu: sitenin kodu kendi soket klasörü üzerinden nginx'i başka bir hesabın
+  PHP havuzuna yöneltebiliyordu; alpha.155'e dönmek yeni biçimdeki her siteyi
+  bir sonraki başlangıcında durduruyordu; Ajan'ın umask ayarı altında her yeni
+  PHP sitesi reddediliyordu; ayrıca bir dizi yaşam döngüsü açığı. Düzeltmeler
+  yerel hizmet sahipliğini (birimin başladığı dosyalar, soket klasörünün
+  sahibi), yaşam döngüsünü (Uygula, sürüm değişikliği, kilit, silme) ve erişim
+  kapılarını (değişiklik isteğinin kimliği) değiştirir. Tam anlatım:
+  SITE-SANDBOX.tr.md §10 ve §10.1; erişim: TENANT-ISOLATION.tr.md §3a.
+- **Sözleşme.** `celikphp-*` ve `celiktool-*` birimlerinin başlangıçta
+  çağırdığı her şey `/usr/lib/celikpanel-sandbox/sandbox-site-helper` ve
+  `celikpanel-sitebind@.service` içindedir; bu adları hiçbir önceki sürüm
+  yazmaz, değiştirmez, silmez. Ana süreç hesabın dinleme klasöründe
+  `/run/celikphp/<kimlik>/fpm` dinler; birim systemd'den çalışma klasörü
+  istemez, tek yazılabilir yol olarak `/run/celikphp/<kimlik>`'i adlandırır
+  (`ReadWritePaths=-/run/celikphp/<kimlik>`) ve başlangıçtan önceki root adımı
+  (`php-socket-prepare`) klasörleri bağlantı izlemeden root'un yapar, kalmış
+  bir `fpm`'i sabit bir sınır içinde boşaltır ve hesaba verir; nginx, kayıt ve her root okuyucu yalnız root'un klasöründeki
+  `/run/celikphp/<kimlik>/php.sock` yolunu kullanır. Birimin başlangıçtan sonraki root adımı (`php-socket-lock`)
+  klasörleri bağlantı izlemeden açar, yalnız root'un olmayan bir `<kimlik>`
+  klasörünü reddeder, kalmış yayımlanmış adı kaldırır, önce `fpm`'i
+  `root:root 0711` yapar, sonra yalnız tek bir girdiyi kabul eder: `php.sock`,
+  birimin hesabına ait, dinleyeni (çekirdekten okunur) birimin ana süreci olan
+  bir soket; ancak ondan sonra onu, geri okunup aynı düğüm olduğu doğrulanan
+  bir sert bağlantı olarak yayımlar; başka her durum başlatmayı sabit bir
+  satırla düşürür ve hiçbir şey yayımlanmaz. `ExecStopPost=+…
+  php-socket-unpublish` yayımlanmış adı her durdurmada kaldırır, sonra
+  `fpm/php.sock`'u ve boş bir `fpm`'i; silme ve başarısız bir oluşturma ya da
+  Uygula `/run/celikphp/<kimlik>`'i tanımlayıcılarla, hiçbir bağlantı
+  izlemeden, `fpm`'i önce root'a verip hesaba kapatarak ve sınırlı olarak
+  (toplam 1024 girdi ve 4 düzey klasör) kaldırır; sınır aşılırsa ya da sitenin
+  hesabının bir programı klasörü bu sırada değiştirirse silme ya da geri alma devam
+  eder, klasör root'un ve hesaba kapalı olarak bırakılır, Agent'ın günlüğü
+  adını verir ve sunucunun yeniden başlatılması onu temizler; her root okuyucu bağlanmadan önce yayımlanmış yolu denetler. `/etc/celikpanel-php` açıkça
+  `root:root 0711` yapılır ve öyle tutulur. Kurulum bölümü `multi-user.target`
+  ve `php<sürüm>-fpm.service` adlarını taşır; sürüm değişikliği etkin bir
+  birimi yeniden etkinleştirir, böylece bağlantısı taşınır. php türü ve araç
+  adımı `/run/dbus` yolunu gizler. Değişiklik isteği sitenin aboneliğini ve
+  alan adını taşır, Ajan hesabı bunlardan kanıtlar, asla yalnız adla değil.
+  Uygula önce birimin durumlarını okur, başarısız durumu temizler, sahibin
+  dosyasını korur ve bunu söyler, kanıtlayamadığı hizmeti asla durdurmaz,
+  yalnız değişiklik olunca yeniden yükler; başarısız bir Uygula yalnız kendi
+  yaptığını geri alır ve bıraktığı durumu adlandırır. Acil durum kilidi her
+  birim için tek adımdır (`disable --now`, `mask --now`) ve kilit altında
+  Uygula reddedilir. Altıncı düzeltme turundan beri (3 Aralık 2026) böyle bir
+  birimi etkinleştirebilecek ya da başlatabilecek hiçbir şey bir kilit ya da
+  geri açışla aynı anda çalışmaz: Uygula, bir geçiş, yeni bir sitenin
+  oluşturulması ve sürümün hizmetlerini yeniden başlatan bir sunucu PHP
+  ayarı değişikliği, Ajan'ın acil durum kilidi muteksini baştan sona tutar
+  (yönetilen yapılandırmaların kilidinden önce alınır; her yerde tek sıra);
+  sürümün ortak hizmeti maskeliyken Uygula, o sürüme geçiş ve o sürümde yeni
+  bir site bu muteks altında, hiçbir şey yazılmadan reddedilir; geçişin süre
+  sınırı bu beklemeden sonra başlar. Ret, yalnız Panel o sürümün bir kilidini
+  tutarken güvenlik için geri çekilmiş bir sürüm diye adlandırılır; sunucu
+  sahibinin kendisinin maskelediği ortak hizmet bu sunucuda kapalı bir sürüm
+  diye adlandırılır (yöneticiler için Ajan'ın satırıyla). Kilidin yanıtı
+  değiştirdiği her birimi hemen önceki durumuyla adlandırır; Panel, saklı
+  önceki durum kaydında olmayan her birini (Panel birimleri okuduktan sonra
+  bir geçişin sürüme taşıdığı bir hizmet) adım bitmeden ekler, böylece geri
+  açış onu da geri koyar; kaydın hâlâ içermediği bir hizmet durmuş bırakılır
+  ve satırı onu, sitenin PHP sürümünün yanındaki Uygula'yı çıkış yolu olarak
+  göstererek ayrıca adlandırır; asla başlatıldı demez. Böyle bir birimin her
+  devre dışı bırakılmasından önce (kilit, başarısız bir Uygula'nın geri
+  alınması, başarısız bir taşımanın geri konması) sunucu sahibinin ona elle
+  kurduğu bağlantılar (`add-wants`/`add-requires`: `/etc/systemd/system`
+  içinde, birimin kurulum klasörlerinden biri olmayan gerçek bir `.wants` ya
+  da `.requires` klasöründe birimin dosyasına giden bağlantı) kaydedilir
+  (systemd'nin kendi `\xNN` kaçış dizilerini taşıyan bir klasör adı sayılır;
+  adı bir birim adı olarak okunmayan ama böyle bir bağlantı tutan klasör
+  kaydedilmez, cevapta ve günlükte adlandırılır); her etkinleştirmeden
+  sonra (geri açış, Uygula, bir geçiş ya da taşıma) kayıtlı her eksik
+  bağlantı yeniden kurulur; `systemctl disable` boşalttığı klasörü
+  kaldırdıysa klasörüyle birlikte (doğrudan `/etc/systemd/system` içinde
+  tek bir `0755` klasör; orada gerçek klasör olmayan bir yol asla
+  kullanılmaz); kayıt her bağlantı geri gelince silinir; geri kurulamayan
+  bağlantı komutuyla adlandırılır ve kaydı bir sonraki etkinleştirme için
+  korunur (4 Aralık 2026'dan beri). Sunucu olayları aynı anda sekiz hizmeti yeniden yükler.
+  Silme önce siteyi araç adımlarına kapatır (çalışan adım öldürülür ve
+  temizlenir); bir işlemin çalıştırıcısı bir kez seçilir ve hizmet dosyaları
+  gitmiş bir adım reddedilir. Bir araç adımı yalnız systemd'nin kendi başlatma
+  işi satırıyla "başlamadı" sayılır (`Type=exec`), bellek sonu birimin kendi
+  sonucuyla; adım dosyalarının klasörleri kullanılmadan önce denetlenir
+  (root'un, başkası yazamaz, bağlantı değil); veritabanı kullanıcısı ve
+  yöneticinin e-postası standart girişten geçer. Bir dosyayı yükleyen MariaDB
+  istemcisi `--sandbox` yanında `--local-infile=0` ile çalışır.
+- **Yapmadığı.** Çöken bir sürüm değişikliğinde birimin programını kayıtla ve
+  çalışan ana süreçle karşılaştırmaz (yalnız aralıklar ve geri dönüş yolu
+  yazılıdır); bir araç adımının ek gruplarını bırakmaz (systemd yapamaz;
+  sahibin elle eklediği grup geçer); Node.js/Python türleri sistem veri yolunu
+  korur; WordPress işleminin silmeye karşı Panel kapısı yoktur (Ajan'ın silmesi
+  adımını durdurur); görev sınırı hâlâ dilimin sayacından okunur.
+- **Şema / sürüm geçişi.** Yok; ayar satırı yok. Taşıma alanları eklemelidir:
+  `SitePoolRequest.SubscriptionID`, `.DomainID` (yeni biçimdeki bir site için
+  bunları göndermeyen Ajan isteği `per_site_php_identity` ve sözleriyle
+  reddedilir, asla adla alınmaz), `SitePHPServiceState.SocketUnsafe`,
+  `.OwnerFiles`, `.ListensEarlier` (bu dalın daha önceki bir derlemesinin
+  yazdığı yapılandırma; Uygula onu yeniden yazar ve bir kez yeniden
+  başlatır), `per_site_php_kept`, `per_site_php_limits_unconfirmed`,
+  `per_site_php_version_locked` nedenleri, başarı cevabının `own_service`
+  alanı, `SitePHPServiceState.LimitsUnconfirmed` ve `SiteFileResult.LimitsWhy`
+  (koruma kanıtının doğrulayamadığı; yalnız yöneticiler okur),
+  `SetEmergencyUnitLockResponse.OwnerLinks` (`owner_links`: kilidin
+  kaydedemediği ya da geri açışın geri kuramadığı bir sahip bağlantısı,
+  sahibin komutuyla; daha önceki bir Panel onu yok sayar),
+  `SetEmergencyUnitLockResponse.ChangedFrom` (`changed_from`, altıncı
+  düzeltme turu: kilidin değiştirdiği her birim, kilidin muteksi altında
+  hemen önce okunan durumuyla; daha önceki bir Ajan göndermez, daha önceki
+  bir Panel yok sayar) ve `SITE_PHP_OWN_SERVICE` retinin `version_off`
+  nedeni. Panelin bir birim adımı için saklı önceki durum kaydı
+  (`security_emergency_before_images`, şema değişikliği yok) yine asla
+  değiştirilmez; altıncı düzeltme turundan beri bir kilitten sonra
+  `changed_from` içinde olup kendisinde olmayan birimlerle tamamlanır
+  (saklı metne karşı karşılaştır-ve-yaz; saklı bir birim durumunu korur).
+  Sabitlenmiş giden posta bekçisi özeti değişti
+  (`internal/sitesandbox/egress_r2b_test.go` bekçinin yeni metnini sabitler;
+  o metin `celikphp-*` ve `celiktool-*` adlarını ve site yardımcısının
+  `egress-add` adımını anar). Yeni kalıcı kanıt,
+  yalnız root'un: sahibin bağlantılarının kaydı,
+  `/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`
+  (`0600`, JSON `{"unit": "celikphp-<kimlik>.service", "folders":
+  ["<ad>.wants", …]}`, bütün olarak bölünmez bir yeniden adlandırmayla
+  yazılır). Yazan: Ajan, yukarıda sayılan her devre dışı bırakmadan önce,
+  önceki bir kayıtla birleştirerek (hiç bağlantı bulamayan bir tarama onu
+  asla boşaltmaz). Okuyan: Ajan, yukarıda sayılan her etkinleştirmeden
+  sonra; adını verdiği her bağlantı geri gelince onu siler (geri kurulamayan
+  bir bağlantı onu korur, bir sonraki etkinleştirme yeniden dener); sitenin
+  silinmesi de onu siler. Okunamayan kayıt
+  korunur ve cevapta ve günlükte adlandırılır, asla "yok" sayılmaz. Daha
+  önceki bir derleme (alpha.156 ve öncesi) onu ne okur, ne yazar, ne siler.
+- **Kurtarma.** alpha.156'ya dönüşte önce kalanlar: alpha.156 bu hizmetleri
+  göstermez, yönetmez (okur, sunar, değiştirilmelerini ve silinmelerini onları
+  kaldıran komutlarla reddeder); yalnız yerel dosyalarla başlamaya, yeniden
+  başlamaya ve yeniden açılıştan sonra gelmeye devam ederler (alpha.156 iki
+  yeni addan hiçbirini yönetmez); alpha.156 kendi posta tablosunu ve bekçisini
+  yükledikten sonra yeni biçimdeki çalışan bir sitenin PHP'si bir sonraki
+  başlangıcına kadar posta sınırının dışındadır (kendi `ExecStartPre` adımı
+  onu geri koyar; `sudo systemctl restart celikphp-<kimlik>` bunu hemen
+  yapar); korunan bir dosyanın yanındaki `.celikpanel-pending` ne okunur ne
+  silinir; alpha.156'nın böyle bir sitenin PHP ekranları değerlerini okuyamaz
+  (`listen =` değeri `fpm` klasörünü adlandırır) ve bunu söyler ya da hiçbirini
+  okumaz; başlatabilecekleri her yazma ise, daha önce olduğu gibi, hiçbir şey
+  gönderilmeden reddedilir. Sahibin bağlantılarının kaydı kalır ve
+  zararsızdır: alpha.156'nın geri açışı bu birimleri ne etkinleştirir ne de
+  kaydı okur (yalnız kilidinin durdurduğunun maskesini kaldırır ve onu
+  başlatır: `v0.1.0-alpha.156` etiketinde
+  `cmd/agent/security_emergency.go:234-239`); bu yüzden bu sürümün aldığı
+  bir kilitte kaydedilen bağlantılar alpha.156'nın geri açışından sonra
+  eksik kalır; yeniden bu sürüme gelindikten sonra bir sonraki
+  etkinleştirme (sitenin PHP sürümünün yanındaki Uygula) onları geri kurar,
+  ya da sunucu sahibi `sudo systemctl add-wants|add-requires <hedef>
+  celikphp-<kimlik>.service` komutunu çalıştırır. Yeniden bu sürüme gelmek
+  korunan hiçbir şeyi değiştirmez.
+  Reddedilen soket adımı başarısız bir başlatmadır: neden giderildikten sonra
+  `sudo systemctl restart celikphp-<kimlik>`. Başarısız bir Uygula adlandırdığı
+  durumu bırakır. Bir kilitten sonra tamamlanan önceki durum kaydı (altıncı
+  düzeltme turu), daha önceki bir Panelin okuduğu aynı JSON'dur. Panel onu
+  tamamlayamazsa (veritabanı yazmayı reddederse) adım bitmez ve yeniden
+  denenir, ama kilidin bir sonraki yanıtı zaten kilitlediği bir birimi artık
+  adlandırmaz: geri açış o hizmeti durmuş bırakır ve bunu söyler; sitenin
+  PHP sürümünün yanındaki Uygula onu başlatır.
+- **Kanıt.** Her biri kendi değişikliği olmadan düştüğü gösterilen bileşen
+  testleri: `internal/sandboxbind/php_socket_linux_test.go`, `internal/sitesandbox`
+  (`site_helper_test.go`, `php_kind_test.go`, `tool_test.go`,
+  `egress_r2b_test.go`), `internal/services` (`site_php_service_test.go`,
+  `site_php_config_owner_linux_test.go`), `cmd/agent`
+  (`site_php_fix_round_test.go`, `site_php_fix_round2_test.go`,
+  `site_tool_close_test.go`, `site_tool_step_test.go`,
+  `site_php_events_test.go`, `security_emergency_test.go`,
+  `database_owner_load_test.go`), `cmd/panel` (`site_php_fix_round_test.go`,
+  `site_php_fix_round2_test.go`). Yayımlanmış soket:
+  `internal/sitesandbox/php_publish_proof_test.go`,
+  `cmd/agent/site_php_socket_publish_test.go`,
+  `cmd/panel/site_php_socket_earlier_test.go` ve `php_socket_linux_test.go`
+  içindeki, önceki adımda düştüğü gösterilen incelemecinin dizisi. Sahibin
+  bağlantıları, kilit altında geçiş, ek dosyaların yanında neyin başarısız
+  olduğu ve soket adımının retleri: `cmd/agent/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fifth_round_test.go`,
+  `cmd/panel/site_php_fourth_round_test.go`,
+  `internal/sandboxbind/php_socket_fifth_round_linux_test.go`,
+  `web/tests/site-php-fifth-round-r3a.test.mjs`. Bir kilit sürümünü
+  tutarken böyle bir hizmeti neyin başlatabileceği, kilidin kaydı ve geri
+  açışın sözleri, sahibinin maskelediği bir sürüm ve sahibin kaçış dizili
+  bir birime bağlantısı (altıncı düzeltme turu):
+  `cmd/agent/site_php_sixth_round_test.go`,
+  `cmd/panel/site_php_sixth_round_test.go`,
+  `web/tests/site-php-service-r3a.test.mjs`,
+  `web/tests/site-php-third-round-r3a.test.mjs`. Hiçbir PHP-FPM, nginx,
+  birim ya da `systemd-run` başlatılmadı.
+- **Açık.** Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz
+  kanıtlanmadı: Debian 13 ve Ubuntu 24.04 üzerindeki denetim (böyle bir
+  sitenin hizmetini oluşturmak, değiştirmek, sürümünü değiştirmek,
+  kilitlemek, geri açmak ve silmek; soket adımı; sahibin yanına koyduğu
+  bağlantılar ve ayarlar; bir kilit alınırken basılan Uygula ya da geçiş;
+  böyle bir sitenin araç adımları) henüz yapılmadı; var olan siteler
+  taşınmaz. **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal security/c2-dbtools-upstream-key (güvenlik kulvarı A2, dilim C2: veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar; şema değişmez; anayasa 1, 2 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 1 Aralık 2026)
+
+- **Neden burada.** Ajanın sunucudaki nginx'te sahip olduğu bir dosyayı
+  (`/etc/nginx/conf.d/celikpanel-dbtools.conf`) değiştirir, bir Ajan dosyası
+  (`/etc/celikpanel/dbtools-upstream.key`), yan kapılar işinin bir alt adımını
+  ve panelin kapısının içeri gönderdiğini ekler: barındırılan sitelerle
+  sunucunun kendisi arasında bir erişim kapısıdır.
+- **Sözleşme.** Ajan anahtarı üretir (32 rastgele bayt, onaltılık; 0640
+  root:celikpanel; `cmd/agent/dbtools_upstream_key.go`); bir anahtar yalnız
+  kendisi için yazıldığı anahtarlı biçim kadar yaşar: onu denetlemeyen bir
+  biçim (önceki bir biçim ya da hiç dosya olmaması) anahtarlı biçime her
+  geçtiğinde ve adım nginx anahtarlı biçimi yükledikten sonra önceki bir
+  biçimi geri koyduğunda (ve nginx önceki biçimi yeniden yüklediğinde) yeni
+  bir anahtar üretilir; yalnız yeniden yazılan anahtarlı bir biçim
+  anahtarını korur (ikinci düzeltme turu, 1. madde). Orada olup tam böyle
+  olmayan bir anahtar dosyası asla kullanılmaz ve kendiliğinden
+  değiştirilmez. Araçların dosyasının anahtarlı biçimi (0600 root) anahtarı
+  taşımayan her isteği sunucu düzeyinde, hiçbir konumdan önce (nginx'in
+  rewrite aşaması) 403 ile geri çevirir; isteği PHP'ye veren her konum
+  `fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""` (nginx o zaman başlığı
+  göndermez) ve `HTTPS on` yazar; `client_max_body_size 8m` ve
+  `fastcgi_read_timeout 300s` yalnız `nginx -T` sunucu sahibinin araçların
+  sunucusunun devraldığı böyle bir değer koymadığını gösterdiğinde yazılır
+  (`dbtools_upstream_limits.go`; belirsiz olan her şey konmuş sayılır).
+  CelikPanel'in önceki biçimlerini anahtarlı biçime yalnız yan kapılar işi
+  (başlangıçtan üç dakika sonra, sunucu sakinken, güncelleme içinde asla) ve
+  yöneticinin Tekrar dene düğmesi geçirir (`dbtools_upstream_step.go`): önce
+  `nginx -T` (sahibin nedenleriyle bir ret hiçbir şeyi değiştirmez), güncel
+  dosya yazılmaz, değilse yazma, `nginx -t`, kesintisiz yeniden yükleme;
+  önce yanıt veren araçlar anahtarla yanıt vermelidir; her ret önceki dosyayı
+  geri koyar. "Güncel", "yüklenmiş" demektir (üçüncü düzeltme turu, 3.
+  madde): araçların sunucusuna Ajanın denetlenen bağlantısıyla bir kez
+  anahtarsız sorulur; dosyayı yalnız onun reddi güncel yapar; değilse
+  `nginx -t` ve bir kesintisiz yeniden yükleme, soru yeniden sorulur, yine
+  geri çevirmeyen bir sunucu "başarısız"dır. Anahtarlı biçim önceki 0644 bir dosyanın üzerine de tam 0600
+  ve root'un olarak yayımlanır (yazıcının `ForceMode` seçeneği; geçici
+  dosyası ilk baytından itibaren bu kiptedir) ve geri okunur; öyle olmayan
+  bir dosya nginx onu okumadan geri konur, geri konan anahtarlı biçim de
+  0600 olur (ilk düzeltme turu, 1. madde). CelikPanel'in kendi
+  biçimlerinden biri olmayan bir araç dosyası, içinde ne olursa olsun,
+  sunucu sahibinindir (üçüncü düzeltme turu, 1. madde): asla yazılmaz, onun
+  için anahtar üretilmez ya da ona anahtar konmaz, Ajanın kendi denetimi
+  ona yalnız anahtarsız sorar ve tek bir durumu (`owner_config`) ile sunucu
+  sahibine tek bir uyarı satırı vardır (bulunan, anlamı, iki yol: onu
+  silmek ve CelikPanel kendi biçimini yazsın diye her aracın PHP sürümünü
+  yeniden seçmek ya da olduğu gibi bırakmak). CelikPanel yalnız kendi
+  yazdığı dosyayı anahtarlar. Kurma, kaldırma ve taşıma dosyanın biçimini korur; eksik bir
+  dosya anahtarlı yazılır, anahtar o zaman üretilir (5. madde); iki isteğe
+  bağlı satır olmadan, çünkü onları yalnız adım yazar: adımın bir sonraki
+  çalışmasıyla gelirler (bir sonraki başlangıç ya da Şu anki sorunlar'da bir
+  satırı gösteriliyorsa onun Tekrar dene düğmesi). Bunlar ve
+  alt adım aynı anda çalışamaz: hepsi sunucunun tek değişiklik kirası
+  altındaki bir hizmet değişikliğinin adımlarıdır. Kapı
+  (`cmd/panel/dbtool_upstream_key.go`) `127.0.0.1:8306` adresine yalnız
+  oradaki dinleyici root'un olduğunda bağlanır: çekirdeğin soket tablosu
+  (`internal/loopbackowner`) her yeni bağlantıdan hemen önce aktarıcının
+  bağlantı kurma adımında okunur, hiçbir yanıt saklanmaz (ikinci düzeltme
+  turu, 2. madde; havuzdaki bir bağlantı yapıldığında denetlenmiştir ve bir
+  TCP bağlantısı öbür ucunu değiştiremez); başka bir hesabın dinleyicisi ya
+  da okunamayan bir tablo kapının kendi sayfasını alır. Anahtarı yalnız
+  araçların sunucusu bir isteği ret metniyle geri çevirdikten sonra gönderir
+  (anahtarı o zaman okur, bellekte tutar, bir sonraki retten sonra yeniden
+  okur ve gövdesiz bir isteği bir kez daha gönderir) ve yalnız anahtarlı
+  her isteğin yanıtı anahtarlı biçimin işaretini (`X-CelikPanel-Tools-Keyed`)
+  taşıdıkça (3. madde); başka her ret kapının kendi sayfasını alır; her
+  `X-CelikPanel-*` başlığı iki yönde de kaldırılır. Ajanın kendi denetimi
+  önce anahtarsız sorar ve anahtarı yalnız ret metninden sonra gönderir;
+  her isteği aynı biçimde denetlenen yeni bir bağlantıyla gider ve hiçbir
+  yönlendirmeyi izlemez. Sınırları okuyan kodun kesinlikle okuyamadığı bir
+  yapılandırma dökümü (iki kez yazılmış bir ad, okunamayan metin) ya da
+  herhangi bir dosyasının metni o dosyanın diskteki içeriği olmayan bir
+  döküm değer konmuş sayılır (4. madde; ikinci düzeltme turu, 4. madde).
+- **Ne yapar.** Bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev
+  ya da başka herhangi bir yerel hesap `127.0.0.1:8306` adresine sorduğunda,
+  araçların hiçbir PHP'si çalışmadan 403 alır. Araçlar kapıdan eskisi gibi
+  açılır. Tek kesinti, dosyanın her yazılışında bir kesintisiz nginx yeniden
+  yüklemesidir (alt adım onu sunucu başına bir kez ve yalnız değişmesi
+  gerektiğinde yeniden yazar, güncel bir dosyayı da yalnız nginx onu
+  yüklememişse bir kez yeniden yükler; kurma, kaldırma ya da taşıma eskisi gibi bir
+  kez yükler); müşterinin ya da sahibin hiçbir şeyi yeniden başlatılmaz;
+  PHP-FPM'e dokunulmaz.
+- **Ne yapmaz.** root anahtarı okuyabilir; çekirdek bir işçinin belleğini
+  okumasına izin verdiğinde nginx'in işçi hesabının bir süreci de (her işçinin
+  tuttuğu TLS anahtarlarını okuyabileceği gibi); yan kapılar adımı dağıtımın o
+  hesapla çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Daha
+  eski bir açık kalır: araçların PHP-FPM soketleri web sunucusunun hesabınındır
+  (kip 0660, `cmd/agent/php_tool_pool.go`); bu yüzden o hesabın bir süreci
+  nginx'i aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. nginx
+  durmuşken başka bir hesap 8306'yı dinleyebilir; kapıdan ya da Ajandan
+  hiçbir şey almaz (ona hiçbir bağlantı yapılmaz; nginx durduğunda açık
+  olan bir bağlantı nginx'indir ve onunla birlikte kapanır; geriye kalan,
+  çekirdeğin tablosunun okunduğu an ile bağlanılan an arasıdır). İlk
+  düzeltme turundan önce kapı isteklerini oraya iletirdi; ikinciden önce
+  nginx durduktan sonraki bir saniyeye kadar. Daha eski bir kalıntı
+  kalır: nginx durmuşken sunucudaki başka bir hesap araçların yerel
+  portunu alabilir ve nginx o program durdurulana kadar başlayamaz
+  (panelin dinleyici sayfası ve Ajanın denetimi portu adlandırır).
+  Anahtarlı biçim geri alındığında, kapının önceki biçimin ilk yanıtı
+  gelmeden gönderdiği istekler (çoğunlukla bir tane) anahtarı o biçimin
+  PHP'sine götürür: adımın geri koymasından sonra o anahtar değiştirilmiştir;
+  sahibin kendi değiştirmesinden sonra ise artık hiçbir şeyin denetlemediği
+  anahtar dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini
+  üretene kadar. Sunucu sahibinin kendi eliyle doğan bir kalıntı: kapı ret
+  metnine anahtarla karşılık verir, bu yüzden CelikPanel'in ret metnini
+  kendi araç dosyasına yazan bir sahibe kapı anahtarı gönderir; CelikPanel o
+  dosyanın anahtarla ne yaptığını denetlemez. Aracın kendi penceresindeki bir istek, C1'de olduğu gibi,
+  kişinin geçerli oturumlarıyla kapıdan geçer. Web postasının yerel soketi
+  değişmez.
+- **Şema / sürüm geçişi.** Panelin veritabanında yok. Sunucuda: anahtar
+  dosyası (yeni) ve araçların dosyasının anahtarlı biçimi; ikisini de bir
+  güncelleme yazmaz.
+- **Kurtarma.** Alt adımdan önce geri dönen bir güncelleme ondan hiçbir şey
+  bırakmaz. Ondan sonra önceki sürüm anahtarlı dosyayı CelikPanel dışında
+  değiştirilmiş okur: kapısı anahtar göndermez (araçlar 403 verir), Ajanı
+  araçların kurulmasını, kaldırılmasını ve taşınmasını kendi sözleriyle
+  reddeder ve her başlangıçta, kendisine yanıt vermeyen araçları denerken
+  kendi hesabında çalışan her araç için nginx'i bir kez kesintisiz yeniden
+  yükler. Tek eylem: `/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir,
+  sonra aracın PHP sürümü Yönet penceresinde yeniden seçilir (önceki sürüm
+  kendi biçimini yazar). Geride kalan anahtar dosyası zararsızdır; bu sürüm
+  bir sonraki başlangıcında o biçimi yeni bir anahtarla yeniden anahtarlar. CelikPanel'i
+  kaldırmak CelikPanel'den hiçbir şeye ihtiyaç duymayan bir dosya bırakır:
+  nginx başlar ve yerel adreste 403 verir.
+- **Kanıt.** `cmd/agent/dbtools_upstream_key_test.go`,
+  `dbtools_upstream_limits_test.go`, `dbtools_upstream_step_test.go`,
+  `dbtools_upstream_orders_test.go`, `dbtools_upstream_mode_linux_test.go`
+  (geçici bir klasörde gerçek yazıcı);
+  `internal/secureconfigwriter/writer_linux_test.go`,
+  `internal/loopbackowner/loopbackowner_test.go`;
+  `cmd/panel/dbtool_upstream_key_test.go`,
+  `dbtool_upstream_listener_test.go`, `dbtool_server_side_doors_test.go`;
+  `web/tests/side-doors-problems.test.mjs`; laboratuvar adımları çekme
+  isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı; gerçek bir nginx başlatılmadı ya da
+  yeniden yüklenmedi. **Hiçbir P0 işi kapanmadı.**
+
+### Dal sandbox/mail-rule-outside-submission (sitelerin giden posta kuralı: 25 numaralı port her yerde reddedilir, bu sunucunun kendi 465 ve 587'si önceki gibi, başka sunuculardaki 465 ve 587'ye izin verilir; şema değişmez; anayasa 1 ve 2; ilke 1, 3 ve 4; D-022; D-024; D-025; 2 Aralık 2026)
+
+- **İlke.** SMTP engelinin kümesindeki her üye için (bir sitenin programları
+  ve görevleri), IPv4 ve IPv6'da: 25 numaralı port her adrese reddedilir; bu
+  sunucunun kendi 465 ve 587'si (`lo` üzerinden çıkan trafik), dosyada
+  gönderim ayrığı yoksa reddedilir; Ajan bu ayrığı yalnız o portlar
+  CelikPanel'in kendi, değişmemiş gönderim hizmetleriyken yazar (koşul ve
+  denetim değişmedi); başka her sunucudaki 465 ve 587'ye izin verilir (sahibin
+  2 Aralık 2026 kararı). Kural dışarıdaki hiçbir adresi anmaz. Tablonun adı,
+  kümesi, sayacı (her reddi sayar), giriş zinciri, küme üyelerini koruyan
+  tek seferlik yeniden yükleme ve bir birimin başlarken kapalı kalması
+  değişmedi; güvenlik duvarının kendi tablosuna dokunulmaz.
+- **Şema / sürüm geçişi.** Veritabanında yok, ayar satırı yok: geçiş
+  sunucudaki `/usr/lib/celikpanel-sandbox/egress.nft` dosyasının metnidir.
+  Ajan, CelikPanel'in değişmemiş önceki metnini engeli bir sonraki yazışında
+  (panelin açılıştaki yan kapılar adımı, posta gönderim adımı ya da yazdığı
+  ilk program, görev ya da site taşıma) değiştirir ve bir kez yükler;
+  güncellemenin kendisi bundan hiçbir şey yazmaz ve hiçbir sitenin birimi
+  yeniden başlatılmaz (yalnız `daemon-reload` ve koruyucu zamanlayıcının
+  `enable --now` adımı). Sunucu sahibinin değiştirdiği dosya korunur ve
+  kararı o verir; CelikPanel'in metni yanında bekler (kural değişmedi,
+  D-022).
+- **Kurtarma.** Koruyucu (tabloyu okuması alpha.150'den beri değişmedi; aynı
+  sürüme katılan sitenin kendi PHP hizmeti yalnız birim listesini
+  değiştirir) yeni ve önceki
+  metinleri var sayar, bu yüzden 30 saniyede bir boşuna yüklemez ve
+  `nft flush ruleset` sonrasında diskteki dosyayı yükler. Başarısız bir
+  güncelleme bu sürümün Ajanı başlamadan geri döner ve önceki dosyayı bulur.
+  Önceki sürüm tamamlanmış bir güncellemeden sonra yine de geri getirilirse
+  ilk böyle adımında kendi dosyasını yazar; o zamana kadar yeni kural yüklü
+  kalır, koruyucusu onu var sayar ve yardımcısı her birim başlarken diskteki
+  dosyayı yükler. Kimsenin bir şey yapması gerekmez ve her birim başlar.
+- **Kanıt.** `internal/sitesandbox/egress_outside_submission_test.go` (iki
+  metin birebir sabitlenir; port, hedef ve ayrık üzerinden karar tablosu
+  işlenmiş kuralların sırasından çıkarılır);
+  `internal/sitesandbox/egress_going_back_test.go` (bu sürümün ve
+  alpha.155'in, alpha.156'nınkiyle bayt bayt aynı olan koruyucusu iki yeni
+  metni ve iki önceki metni tanır,
+  boşaltılmış zinciri yeniden yükler); `cmd/agent/sandbox_egress_update_test.go` (güncellenmiş
+  sunucunun açılış adımı önceki dosyayı değiştirir, bir kez yükler, hiçbir
+  birimi yeniden başlatmaz, ikinci kez hiçbir şey yüklemez, sahibin dosyasını
+  korur). Her test kendi parçası çıkarılınca başarısız olur (çekme isteğinde
+  listelenir). İki metnin `nft -c` denetimi nft 1.1.3 üzerinde atılacak bir
+  ad alanında, cgroup eşleşmesi değiştirilerek (o konuk onu çözemiyor;
+  önceki sürümün kanıtlanmış metni de orada aynı biçimde başarısız olur);
+  CI'daki yapılandırma matrisi iki metni desteklenen sistemlerde denetler.
+- **Açık.** Henüz laboratuvar çalışması yok: bir görevin ve bir programın
+  dışarıdaki 587'ye ulaşması, 25'te her yerde ve ayrık yokken yerel
+  465/587'de reddedilmesi; güncellemeden sonra birim yeniden başlatılmadan
+  tablo; koruyucunun onardığı `nft flush ruleset`; yeniden başlatma. Bu
+  sunucunun 465 ve 587'sinde parola tahminini CelikPanel hâlâ sınırlamıyor
+  (R4). **Hiçbir P0 maddesi kapanmaz.**
+
+### Dal security/pg-peer-name-collision (güvenlik dilimi R4a: bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz; şema değişmez; anayasa 1 ve 3; ilke 1, 3 ve 6; D-022; D-024; D-025; 3 Aralık 2026)
+
+- **Neden burada.** Barındırılan sitelerle sunucunun veritabanları arasına
+  bir erişim kapısı (yeni siteler ve yeni PostgreSQL kullanıcıları adlarına
+  göre reddedilir), Ajanın her PostgreSQL kümesinin rollerini okuması ve bir
+  Şu anki sorunlar satırı ekler.
+- **Sözleşme.** PostgreSQL'in yerel soket bağlantılarındaki `peer` kuralı
+  (`pg_createcluster`'ın varsayılanı) X adlı bir sistem hesabının X rolü
+  olarak parolasız girmesine izin verir; CelikPanel `pg_hba.conf` dosyasını
+  değiştirmez (sahibin dosyası, D-022). Onun yerine, hiçbir şey yazılmadan:
+  hesabı CelikPanel'in bu sunucuda kaydettiği bir PostgreSQL kullanıcısının
+  ya da buradaki herhangi bir kümenin bir rolünün adı olan yeni site
+  (`Agent.PostgreSQLRoleNamesV1`, salt okunur: çalışan küme sahibi olarak
+  sorulur, durmuş küme `global/1260` dosyasından okunur) panel tarafından
+  (tek ad kuralı: `HOSTNAME_NOT_AVAILABLE`, yönetici için `database_role`
+  nedeni, diğerleri için genel yanıt) ve yeniden Ajanın `CreateSite`
+  işlemince (`site_account_database_role`) reddedilir; okunamayan roller
+  siteyi bu nedenle reddeder (`database_roles_unread`, "Yeniden deneyin"),
+  PostgreSQL olmayan bir sunucuda rol yoktur. Adı bir sistem hesabının ya da
+  bir site hesabının adı olan, bu sunucudaki yeni bir PostgreSQL kullanıcısı
+  panel (`DATABASE_USER_NAME_RESERVED`) ve Ajan (`name_reserved`) tarafından
+  reddedilir. Ajanın denetimleri hesap ya da rol oluşana kadar tek bir
+  kilidi paylaşır; panelin kendisinin yaptığı hesap düzeyi kullanıcılar için
+  panel kendi sürecinde o anda oluşturulan adların bir listesini tutar: bir
+  site hesabı ve böyle bir kullanıcı adını denetimden önce listeye koyar ve
+  oluşturma bitince çıkarır; öbür tarafın tuttuğu bir ad "biraz sonra
+  yeniden deneyin" ile reddedilir (`HOSTNAME_NOT_AVAILABLE`,
+  `database_name_busy` nedeni; `DATABASE_USER_NAME_BUSY`); yeni bir site
+  adını listeye ancak çağıranın erişim denetiminden sonra koyar.
+  CelikPanel'in kendi PostgreSQL hesabının adı (`celikpanel_admin`,
+  `transport.PostgreSQLRoleNameKept` listesinden; CelikPanel'in
+  PostgreSQL'de yaptığı, bir site hesabının eşit olabileceği tek sabit rol
+  adı) PostgreSQL kurulu olsun ya da olmasın, sunucunun hesapları ve
+  PostgreSQL'in rolleri okunmadan ve hiçbir şey oluşturulmadan önce bir
+  site için panel (`account_kept`) ve Ajan (`site_account_name_kept`)
+  tarafından reddedilir. Bir sistem hesabı bu adı taşırken Ajan o hesabı oluşturmaz ve
+  ona yeni parola vermez: hiçbir şey göndermeden önce adı aynı kilit altında
+  arar ve `NameIsSystemAccount` yanıtını verir; panel yöneticiye sitenin alan
+  adıyla `DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` yanıtını verir ve PostgreSQL
+  hesap kartı da aynısını söyler. Panelin
+  başlangıcında ve her saat çalışan salt okunur bir denetim, hesabı giriş
+  yapabilen bir PostgreSQL rolünün adı olan her site için bir satır gösterir
+  (`postgresql_role_account`); o adın her kaydı sitenin kendi aboneliğine
+  aitse göstermez: başka bir aboneliğin kullanıcısı (kritik), CelikPanel'in
+  kendi veritabanı hesabı (kritik) ya da CelikPanel'in kaydı olmayan bir rol
+  (uyarı; uyarı denetimine verilmez). Denetim bir kümedeki rolü değil adı
+  yargılar; bağlantısı başka bir aboneliğin kullanıcısı için Veritabanları'nı,
+  diğerlerinde Alan adları'nı açar. Denetimin sonucu bellekte tutulur;
+  Ajana en çok 20.000 adlık parçalarla sorar ve harf, rakam ve alt çizgiden
+  oluşmayan adları dışarıda bırakır. Okuma, içine hiçbir ad konmayan tek bir
+  sabit `SELECT` gönderir ve durmuş bir kümenin rol dosyasını salt okunur
+  açar; 16 MiB'tan büyük, tam sayfa olmayan, eksik okunan ya da okunurken
+  büyüyen bir rol dosyası o kümeyi "okunamadı" yapar, asla daha kısa bir
+  liste vermez.
+- **Ne yapar.** Var olan siteler, kullanıcılar ve dosyalar için hiçbir şey
+  değişmez; site eklemek Ajana bir kez daha sorar (45 saniyeyle sınırlı;
+  süre dolarsa site bir nedenle ve "Yeniden deneyin" ile reddedilir).
+- **Ne yapmaz.** Var olan hiçbir hesap ya da rol yeniden adlandırılmaz ya da
+  kaldırılmaz, `pg_hba.conf` dosyasına dokunulmaz; hiçbir yanıt kimseye
+  bir uygulamanın hâlâ girdiği bir veritabanı kullanıcısını kaldırmasını
+  söylemez.
+  `pg_ident.conf` eşlemeleri okunmaz. Yalnız `/etc/passwd` içindeki
+  hesaplar karşılaştırılır (LDAP, sssd ve systemd'nin kendi kullanıcıları
+  karşılaştırılmaz). Temiz kapanmadan durmuş bir kümenin yalnız önceden
+  yazma günlüğünde bulunan bir rolü, o küme yeniden çalışana kadar görülmez.
+  Bir müşteri, tahmin ettiği bir adın kullanımda olduğunu bir retten
+  anlayabilir; hesap adları da zaten böyle yanıt veriyordu; o anda
+  oluşturulan bir adı alınmış bir addan da ayırabilir. Panelin bu sunucunun
+  bir PostgreSQL'ine yaptığı kendi çağrılarının süre sınırı yoktur: takılan
+  bir motor, hesap düzeyi bir kullanıcının adını takıldığı sürece listede
+  tutar. Rol tablosu yeniden yazılmış (`VACUUM FULL pg_authid`) durmuş bir
+  küme okunamadı sayılır. Elle sunucunun
+  kendi adresiyle kaydedilmiş yerel bir PostgreSQL, panelin hesap düzeyi
+  kullanıcı denetiminde başka bir sunucu sayılır (Ajan böyle bir siteyi yine
+  reddeder, denetim çifti listeler). Ajan bir siteyi hâlâ oluştururken panel
+  Ajanı beklemeyi bırakırsa panelin listesi adı çoktan bırakmıştır. Bir
+  veritabanını başka bir kümeye taşımak var olan rollerini orada yeniden
+  yapar (yeni ad yoktur); yalnız, eksik rollerden biri bu sunucudaki
+  herhangi bir sistem hesabıyla aynı adı taşıyorsa taşıma reddedilir
+  (`ROLE_NAME_IS_ACCOUNT`; aynı kilit altında, rol tanımları okunmadan
+  önce aranır; hesaplar okunamazsa da reddedilir,
+  `ROLE_ACCOUNTS_UNREADABLE`): hiçbir şey oluşturulmaz ya da kopyalanmaz,
+  kaynak değişmez ve yönetici çifti çözüp veritabanını yeniden taşır.
+- **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar eklenmez. Var olan
+  uyarılar tablosu (`monitoring_alerts`), kritik bir satır uyarı
+  gecikmesinden uzun sürünce yeni `postgresql_role_account` türünde satırlar
+  alır; uyarı e-postası açık olsun ya da olmasın.
+- **Kurtarma.** Bir sistem hesabı CelikPanel'in kendi PostgreSQL hesabının
+  adını taşırken o hesap oluşturulmaz ya da değiştirilmez: barındırılan
+  veritabanları ve siteler çalışmayı sürdürür, yalnız panelin o PostgreSQL'i
+  yönetmesi (panelden veritabanı ve kullanıcı eklemek) bekler. Yönetici
+  nedeni, siteyi ve yapılacak işi PostgreSQL hesap kartında ve düğmeye
+  basınca okur; site gidince (yedek, kaldırma, başka bir adla yeniden
+  ekleme) "CelikPanel'in hesabını aç"a basmak hesabı oluşturur. Hiçbir şey
+  kendiliğinden yeniden sormaz: otomatik bulma hesabı yalnız yeni yaptığı
+  bir kayıtta bir kez açar ve nedeni günlüğe yazar; onu yeniden deneyen bir
+  döngü yoktur. Önceki bir sürüme dönüş: retler ve satır durur, hesabı
+  `celikpanel_admin` olan bir site yeniden kabul edilir ve böyle bir sistem
+  hesabı varken hesap yeniden oluşturulur. alpha.157 sürümü bu uyarı türünü
+  tanımaz (`v0.1.0-alpha.157` etiketinde denetlendi,
+  `cmd/panel/monitoring_alerts.go:243-275`): bekleyen bir satır ilk
+  dakikasında silinir, açık bir satır on dakika sonra bitti olarak
+  işaretlenir ve biten satırlar 30 günlük temizlik
+  (`cmd/panel/metrics.go:362`) onları silene kadar tabloda kalır. alpha.157
+  onları göstermez: `decodeAlerts`
+  (`web/src/components/MonitoringDetail.tsx:78-79`) türünü tanımadığı her
+  uyarıyı dışarıda bırakır ve görülmemiş sayısı bu süzülmüş listeden alınır
+  (`:88`). Böyle bir satırın henüz gönderilmemiş e-postası genel sözlerle
+  gider (`monitoring_alerts.go:896-897`). Başka hiçbir şey değişmez.
+  CelikPanel'i kaldırmak PostgreSQL'i olduğu gibi bırakır.
+- **Kanıt.** `cmd/panel/pg_peer_names_test.go` (ürünün kendi adlarından
+  kurulan çakışma, her ret ve sözleri, okunamayan roller, Ajanın reddi,
+  müşteri kendisine ait olmayan hiçbir şey okumaz);
+  `cmd/panel/pg_peer_register_test.go` (oluşturulan adlar listesi: önce
+  site (ad denetiminde ve Ajanda bekletilerek) ve önce kullanıcı, içe
+  aktarma, her dönüşte bırakma, erişim denetiminden sonra tutma);
+  `cmd/panel/pg_peer_kept_name_test.go` (CelikPanel'in kendi hesabının adı
+  PostgreSQL olmadan reddedilir, müşterinin yanıtı sıradan bir retle bayt
+  bayt aynıdır, Ajanın reddi, hesap açmanın düğmede, kartta ve otomatik
+  bulmada reddi, bir kez sorulur);
+  `cmd/agent/pg_kept_name_test.go` (CreateSite bu adı hiçbir şey okunmadan
+  reddeder; bir sistem hesabı bu adı taşırken hesap açma hiçbir şey
+  göndermez);
+  `cmd/agent/pg_move_names_test.go` (sistem hesabı adında bir rol
+  oluşturacak taşıma hedefe hiçbir şey göndermez ve hiçbir şey kopyalamaz;
+  okunamayan hesaplar onu reddeder; hedefte olan bir rol ilgilendirmez;
+  kilit her dönüşte bırakılır);
+  `cmd/panel/pg_peer_audit_test.go` (üç tür, uyarı denetiminin satırları,
+  parçalarla sorma ve sorulamayan adları dışarıda bırakma);
+  `cmd/agent/pg_role_names_test.go` (her küme okunur, durmuş kümeler
+  dosyalarından, sınırı aşan ya da tam sayfa olmayan rol dosyası okunamadı
+  sayılır, PostgreSQL yok, okunamayan kümeler, CreateSite ve iki veritabanı
+  kullanıcısı yolu hiçbir komuttan önce reddeder ve kodun söz dizimi
+  üzerinde `TestPGRoleNamesRunsOnlyItsOneConstantStatement`);
+  `web/tests/pg-peer-names.test.mjs`; laboratuvar adımları çekme isteğinde.
+- **Açık.** Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e
+  bağlanılmadı. **Hiçbir P0 işi kapanmadı.**
+
+### Dal security/pg-move-closed (bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı; önceden yapılmış bir taşıma satır sayılmadan bitirilir; şema değişmez; anayasa 1; ilke 1 ve 4; D-022; D-024; D-025; 5 Aralık 2026, aday alpha.158)
+
+- **Neden burada.** Bir erişim kapısını (başka bir kümeye kopya reddedilir)
+  ve önceden yapılmış bir taşımanın kurtarma yolunu (geçişinden ve kaynağı
+  kaldırılmadan önceki denetimleri) değiştirir: anayasa 1 (ayrıcalıklı
+  Agent müşteri içeriğini root ya da motor yöneticisi yetkileriyle asla
+  çalıştırmaz) ve ilke 1 (sahip yetkisini korur: veritabanını sunucuda
+  PostgreSQL'in kendi araçlarıyla sahip taşır) ile ilke 4 (ret, hiçbir şey
+  okunmadan ya da yazılmadan önce verilir).
+- **Kusur.** Kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
+  okuyup yüklüyordu. Veritabanının kendi kullanıcısı olarak yükleyen bir
+  yeniden yapım daha çok tasarım ister; o zamana dek kopya kapalıdır.
+- **Sözleşme.** Panelin `POST /api/v1/service/postgresql/moves` uç noktası
+  (oturumlar ve API jetonları) isteğin biçimi denetlendikten sonra, bir
+  hizmet değişikliği başlamadan ve Agent'a sorulmadan 409
+  `PG_COPY_CLOSED` döndürür ve reddedilen isteği denetim kaydına yazar
+  (veritabanı ve kümelerin portları). Agent'ın `CopyPostgreSQLDatabaseV1`
+  çağrısı biçim denetiminden sonra, hiçbir hizmet değişikliği adımı, sorgu
+  ya da istemci aracı olmadan `COPY_CLOSED` döndürür. Kopyayı yapan işlev
+  ağaçta kalır, hiçbir üretim kodundan çağrılmaz (bir test kaynakları
+  okur). PostgreSQL sayfası kopya sunmaz; tek bir satır nedenini ve kimin
+  ne yapacağını söyler. Geçişten ve kaynak kaldırılmadan önceki denetimler
+  (`PostgreSQLSourceCheckV1`, beklenen kaynakla
+  `DropPostgreSQLDatabaseV1`) veritabanına yalnız yazma sayaçlarını ve
+  sıradan tablolarının yalnız katalogdan okunan listesini gönderir: tablo
+  sayısı kanıttakiyle aynı olmalı ve kanıtın tuttuğu her tablo hâlâ var
+  olmalıdır; satırlar yeniden sayılmaz. Hizmet değişikliği türü
+  `pg_database_copy` ve adım adı bilinir kalır; önceki işlerin kayıtları
+  okunur.
+- **Kurtarma davranışı.** Önceki bir sürümün yaptığı taşıma önceki gibi
+  geçirilir, geri geçirilir, kaynağı ya da kopyası kaldırılır. Kaynağının
+  değişmediği kanıtlanamazsa (kopyadan sonra yazılmış, giden ya da eklenen
+  bir tablo, sıfırlanmış istatistikler, yazma sayaçları olmayan bir kanıt,
+  üç sayacı da sıfır olan saklı bir işaret: PostgreSQL temiz olmayan bir
+  duruştan sonra istatistiklerini atar) hiçbir şey geçirilmez ya da
+  kaldırılmaz ve sözler soran adımın devam yolunu söyler. Geçişten önce
+  (kayıt hâlâ kaynağı kullanır): kopyayı kaldırın, sonra sunucunun
+  yöneticisi veritabanını sunucuda, diğer kümede kullanıcısını ve
+  veritabanını oluşturup o kullanıcı olarak yükleyerek taşıyabilir. Kaynak
+  kaldırılmadan önce (kopya zaten kullanımda olabilir, geçişten sonra
+  CelikPanel'in kaydı onu kullanır, ve o andan beri yazılanları içerebilir):
+  ikisi de kaldırılmaz; yönetici ikisini sunucuda karşılaştırır, yalnız
+  kaynakta olanları aktarır ve veritabanını orada kaldırır, kümesini Kaynağı
+  kaldır bunu kaydedene kadar çalışır tutar, ardından Kaynağı kaldır bunu
+  kaydeder (Agent kopyanın var olduğunu ve kaynağın gittiğini tam olarak
+  denetler ve kopya dururken zaten gitmiş bir kaynak için herhangi bir
+  denetimden önce Dropped yanıtı verir; yazma sayaçları olmayan bir kanıt
+  için panel Agent'a boş bir beklenti, sıfırlardan oluşan bir yazma işareti
+  gönderir, Agent bunu asla kanıt saymaz, bu yüzden hâlâ var olan bir
+  kaynak asla kaldırılmaz ve panel bir kaynağın gittiğine küme listesinden
+  asla kendisi karar vermez). CelikPanel
+  bir veritabanını kaydının gösterdiği kümede yönetir; elle oluşturulan
+  sunucuda yönetilir. Kopyanın kaldırılması değişmedi. Bu değişiklik hiçbir veritabanını kaynaksız bırakmaz. Panel
+  olmadan hiçbir şey değişmez: kümeler, veritabanları ve önceki bir kopya
+  olduğu gibi kalır.
+- **Şema / sürüm geçişi.** Yok: tablo, sütun ya da ayar yok; iki ekleyici
+  ret kodu (`transport.PostgreSQLCopyClosedCode`,
+  `PostgreSQLCopyClosedPanelCode`). Bu Agent ile eski bir panel
+  `COPY_CLOSED` yanıtını başarısız bir kopya olarak alır (hiçbir şey
+  kaydedilmez). alpha.157'ye geri dönmek kopyayı yeniden, yeniden
+  yöneticinin yetkileriyle sunar ve denetimler satırları yeniden yönetici
+  olarak sayar.
+- **Kanıt.** `cmd/agent/pg_move_closed_test.go` (çağrı reddeder ve sunucu
+  ne sorgu, ne akış, ne istemci aracı, ne adım, ne de çalışma klasörünü
+  görür; `copyPGDatabase` üretim kodunda, çağrı ya da değer olarak, yalnız
+  kendi tanımında geçer, yalnız kapalı kopyanın kullandığı parçalar
+  (oluşturduğu roller, saydığı satırlar) yalnız kendi tanımlarında ve
+  kapalı kopyanın içinde geçer; `"pg_restore"` ve `"pg_dumpall"` yalnız kapalı
+  kopyanın içinde geçer; tablo listesi sayımların katalog koşulunu korur;
+  kaynak denetimi ve kaynağın kaldırılması veritabanına tam olarak izin
+  verilen iki ifadeyi gönderir, hiçbirinde `count(` ya da `query_to_xml`
+  yoktur, her durum bugünkü kodları korur ve kendi adımının devam yolunu
+  söyler; sıfırlardan oluşan saklı bir işaret iki adımda da hiçbir şey
+  okunmadan reddedilir; sunucuda zaten kaldırılmış bir kaynak kaldırma
+  tarafından kaydedilir; boş bir beklenti var olan bir kaynağı asla
+  kaldırmaz ve kümelerin durumuna göre Dropped, `COPY_MISSING` ya da
+  `CLUSTER_DOWN` yanıtı verir); `service_mutation_step_policy_test.go` (kapalı
+  çağrı adım almaz); `pg_move_test.go` (kapalı kopyanın kendi testleri
+  işleve karşı çalışmaya devam eder);
+  `cmd/panel/postgresql_clusters_handlers_test.go` (bir oturum ve bir jeton
+  için değişiklikten ve Agent'tan önce ret; cümleler Agent'ınkilerle aynı;
+  `pgCopyToCluster` yalnız kendi tanımında geçer; yerleştirilmiş önceki bir
+  taşıma geçirilir ve kaynağı kaldırılır; yazma sayaçları olmayan bir
+  kanıtın kaynağını kaldırmak Agent'a boş bir beklentiyle sorar, retini
+  kaynağın kendi devam yoluyla iletir ve kaldırmayı yalnız Agent'ın Dropped
+  yanıtında kaydeder, küme listesi kaynağı göstermeyecek olsa da); web
+  `pg-clusters-alpha108.test.mjs` (ayrıca: geçirilmiş durumda reddedilen bir
+  kaynak kaldırma iki dilde de kendi sözlerini gösterir),
+  `pg-leftovers-alpha130.test.mjs`,
+  `dialog-shape-contract.test.mjs`.
+- **Açık.** Kopya yeniden açılmadan önce yeniden yapılır. Denetimler artık
+  satır saymaz. Geçişten ya da kaldırmadan önce şunları görmezler: yazma
+  sayaçlarının saymadığı bir değişiklik (bir `TRUNCATE`); PostgreSQL'in iki
+  yazma arasında temiz olmayan bir duruşu; büyük nesneler; yerinde yeniden
+  yazılan bir tablo; yalnız yapı değişiklikleri; dizi değerleri. Yönetici
+  kaynağı kaldırmadan önce ona hiçbir şeyin yazmadığından emin olur. Bir sistem
+  hesabıyla aynı adı taşıyan veritabanı kullanıcısı yüzünden bir taşımanın
+  reddi (yukarıdaki kayıt) artık yaşanmaz. alpha.141 kaydının bir
+  veritabanını başka bir kümeye taşımak konusunda açık bıraktığı satır açık
+  kalır. Laboratuvar çalıştırılmadı; gerçek bir PostgreSQL'e bağlanılmadı.
+  **Hiçbir P0 işi kapanmadı.**

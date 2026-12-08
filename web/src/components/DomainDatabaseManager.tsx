@@ -458,7 +458,7 @@ export function DomainDatabaseManager({
                                         alpha.129: its users, each with a new
                                         password, right under its numbers. */}
                                     <DatabaseTools domainId={domainId} db={db} readOnly={readOnly || shown.stale} isAdmin={isAdmin}
-                                        webTool={webToolOf(db.type)}
+                                        webTool={webToolOf(db.type)} userCount={(db.users ?? []).length}
                                         onRefusal={(problem, sentence) => refuse(problem, sentence)} onClear={clearRefusal}
                                         afterStats={<DatabaseUsers domainId={domainId} databaseId={db.id} databaseName={db.name} users={db.users ?? []} readOnly={readOnly || shown.stale} />} />
                                     {!isAdditionalUser && <DatabaseRemoteAccess db={db} readOnly={readOnly || shown.stale} />}

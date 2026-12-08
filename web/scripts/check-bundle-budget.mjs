@@ -255,7 +255,16 @@ const screenPartBudgets = {
   // headroom from its Turkish file: 33.06 / 8.70 KiB. alpha.119 W5 adds the
   // Python apps (their states, the requirements refusals, the build step and
   // the source-build offer): 43.57 / 11.31 KiB, again with 25% headroom.
-  runtimeApps: kib(55, 14.25),
+  // 6 Dec 2026 (the Store and Catalog clarity round): the not-offered notice
+  // names its place and button, and the Python line its reason, in Turkish;
+  // after shortening, the Turkish file was 55.12 KiB raw: raw raised by the
+  // smallest step (55 -> 55.25 KiB); gzip unchanged.
+  // 6 Dec 2026 (the Programs progress round): every action ends in the
+  // progress window with its steps, and a failure says once what visitors
+  // get now, in Turkish too; after shortening, the Turkish file went from
+  // 55.12 / 14.15 to 55.75 / 14.32 KiB: raw raised by +0.5 KiB
+  // (55.25 -> 55.75) and gzip by the smallest step (14.25 -> 14.375).
+  runtimeApps: kib(55.75, 14.375),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
   // 25% headroom from its Turkish file: 2.24 / 0.90 KiB.
@@ -319,8 +328,12 @@ const screenPartBudgets = {
   // part, set with at least 25% headroom from its Turkish file: 11.81 / 3.70
   // KiB. Raised with alpha.150 (who acts when a database deletion's users
   // were refused, err.DATABASE_DELETE_USERS_LEFT.refused*) to keep 25%
-  // headroom over 19.79 / 5.27 KiB.
-  dbConfig: kib(25, 6.75),
+  // headroom over 19.79 / 5.27 KiB. Raised by the smallest step that holds
+  // them for the words of the Arch PostgreSQL local sign-ins (Turkish 27.35 /
+  // 7.05 KiB; it was 25 / 6.75), and again for their fifth review's words (a
+  // cluster whose administrator role is not postgres; Turkish 27.72 / 7.14
+  // KiB; it was 27.5 / 7.25).
+  dbConfig: kib(27.75, 7.25),
   // v0.1.0-alpha.130: a removed PostgreSQL version's leftover cluster and its
   // "Archive and remove", and the PostgreSQL page's cluster choice
   // (pgc.leftover., pgc.pick., opstep.pgLeftover.), split out of
@@ -458,6 +471,58 @@ const screenPartBudgets = {
   // set with at least 25% headroom from its Turkish file (its strings measure about 3.1 KiB
   // raw and 0.95 KiB gzipped when it was made).
   sitePHPOwn: kib(5, 1.75),
+  // Slice C2 (1 Dec 2026): the Problems now lines of the database tools'
+  // local server (pnow.dbtools_server_*). A new part, so no existing part's
+  // budget is raised; set with at least 25% headroom from its Turkish file.
+  dbtoolsServer: kib(8, 3),
+  // R3a parts 5 and 6 (2 Dec 2026): what a site's own PHP service shows once this release
+  // writes them - the site's PHP page, the Problems now line of such a service that does not
+  // run and the security emergency's note that its lock keeps them from starting at boot. A
+  // new part beside sitePHPOwn, which has no room, so no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file (its strings measure about 2.4 KiB
+  // raw when it was made).
+  sitePHPService: kib(3.5, 1.4),
+  // R3a second part (2 Dec 2026): what the application catalogue and the WordPress tools
+  // say when a site's tool step could not be started inside the site's protection or the
+  // site's memory or process limit ended it. A part of its own, so the two screens' words
+  // for a tool step stay together and no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file (1.91 / 0.62 KiB when it was made).
+  siteToolSteps: kib(3.5, 1.4),
+  // R3a fix round (3 Dec 2026): what a change of a site's own PHP service says after the
+  // two independent reviews (the account not proved, Apply during the security emergency,
+  // a kept file, a version chosen for a stopped service, a deletion while an application
+  // step runs). A part of its own, so no existing part's budget changes; set with at least
+  // 25% headroom from its Turkish file.
+  sitePHPChange: kib(3.5, 1.4),
+  // R3a third fix round (3 Dec 2026): what a site's own PHP service says when the server's
+  // owner added settings beside it on the server (its drop-in folder): Apply's answer and
+  // the Problems now line; and (M6) Apply's answer when the service's socket step refused.
+  // A part of its own, so no existing part's budget changes; set with at least 25%
+  // headroom from its Turkish file.
+  sitePHPOwnerSettings: kib(2, 1.1),
+  // R4a (3 Dec 2026): a site's account and a PostgreSQL user of the same name
+  // - the two refusals (err.HOSTNAME_NOT_AVAILABLE.database_role*,
+  // err.DATABASE_USER_NAME_RESERVED) and the Problems now line of such a pair
+  // (pnow.postgresql_role_account). A new part, as nameRule and problemsNow
+  // have no room; set with at least 25% headroom from its Turkish file.
+  pgPeerNames: kib(4.5, 2),
+  // R4a fix round (3 Dec 2026): that pair's Problems now line in its three
+  // kinds (pnow.postgresql_role_account.*), moved out of pgPeerNames so that
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  pgPeerProblems: kib(4.5, 2),
+  // R4a second fix round (3 Dec 2026): the PostgreSQL account card's line
+  // while a system account has the name of CelikPanel's own PostgreSQL
+  // account (err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.*), moved out of
+  // pgPeerNames so that no part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  pgOwnAccount: kib(2, 1),
+  // 5 Dec 2026 (owner: "bağlantı bilgileri karmakarışık"): the one block of a
+  // site's connection details, its Copy buttons, the form's password label and
+  // the change list's plain sentences (conndet., filechg.). A part of its own,
+  // so the "fileAccess" part's budget does not change; set with at least 25%
+  // headroom from its Turkish file: 4.30 / 1.56 KiB.
+  connectionDetails: kib(6, 2.25),
   // R4a (2 Dec 2026): what websites may reach on their own server - the reach table's lines in
   // Problems now and their Try again (pnow.reach*, err.REACH_*), the server owner's own entries
   // on the administrator's site card (slim.reach.*), the sentences on programs' port screens and

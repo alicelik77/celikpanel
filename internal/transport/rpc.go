@@ -87,6 +87,10 @@ type CreateDatabaseResponse struct {
 	// administrator account, or what it holds could not be read
 	// (DatabaseAccountRefused*); nothing was changed. Additive.
 	AccountRefused string `json:"account_refused,omitempty"`
+	// NameReserved (R4a, PostgreSQL peer names): the user's name is a system
+	// account's name on this server; PostgreSQL would let that account sign in
+	// as the user without a password. Nothing was changed. Additive.
+	NameReserved bool `json:"name_reserved,omitempty"`
 }
 
 // DatabaseClusterRefusal says why a PostgreSQL cluster cannot take a
@@ -239,6 +243,38 @@ const SiteReachRefused = "site_reach_refused"
 // SiteIdentityExists: hesap ya da ev dizini zaten var; Agent hicbir sey
 // olusturmadan reddetti. Panel yalniz kendi kayitlarini kaldirir.
 const SiteIdentityExists = "site_identity_exists"
+
+// SitePHPServiceFailed (R3a, 2 Dec 2026): a new PHP site's own PHP service
+// could not be written, started or proven, so the site was not created; the
+// Agent took back what it made. ErrorDetail is "<reason>: <detail>": the
+// reason is one of the Agent's php_service_* codes (the screens word it), the
+// detail a bounded line that can name this server's paths (an
+// administrator's). Additive: an older Agent never sends it.
+// SitePHPServiceFailed: yeni PHP sitesinin kendi PHP hizmeti kurulamadı; site
+// oluşturulmadı ve Agent yaptığını geri aldı.
+const SitePHPServiceFailed = "site_php_service_failed"
+
+// SiteAccountDatabaseRole (R4a, PostgreSQL peer names): a PostgreSQL role
+// of a cluster on this server already has the name the site's system account
+// would get. PostgreSQL's own access file lets a system account sign in over
+// the local socket as the role of the same name without a password, so the
+// site could use that role's databases; the Agent refused the site before it
+// created anything. ErrorDetail names the cluster (for the administrator).
+// SiteAccountDatabaseRolesUnread: PostgreSQL is installed and the roles of a
+// cluster could not be read (not running and its files unreadable, or not
+// answering), so the name could not be checked; nothing was created and the
+// site can be tried again. ErrorDetail names the cluster and why.
+// Sitenin sistem hesabı adında bir PostgreSQL rolü var ya da roller
+// okunamadı; Agent hiçbir şey oluşturmadan reddetti.
+// SiteAccountNameKept (second review B1): the site's system account would
+// be a role name CelikPanel itself makes in PostgreSQL
+// (PostgreSQLRoleNameKept); refused before anything was read or created,
+// PostgreSQL installed or not.
+const (
+	SiteAccountDatabaseRole        = "site_account_database_role"
+	SiteAccountDatabaseRolesUnread = "site_account_database_roles_unread"
+	SiteAccountNameKept            = "site_account_name_kept"
+)
 
 // HostingRootBlock is the observed blocking directory: its path, octal mode
 // ("0750") and "owner:group".

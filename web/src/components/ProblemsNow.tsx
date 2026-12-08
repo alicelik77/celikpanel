@@ -104,6 +104,16 @@ export type ProblemKind =
     | 'dbtools_port_other'
     | 'dbtools_port_unchecked'
     | 'dbtools_firewall'
+    | 'dbtools_server_key'
+    | 'dbtools_server_owner_config'
+    | 'dbtools_server_nginx_owner'
+    | 'dbtools_server_failed'
+    | 'dbtools_server_key_write'
+    | 'site_php_stopped'
+    | 'site_php_socket_unsafe'
+    | 'site_php_socket_earlier'
+    | 'site_php_owner_file'
+    | 'postgresql_role_account'
     | 'reach_not_installed'
     | 'reach_missing'
     | 'reach_not_loadable'
@@ -202,6 +212,24 @@ const KINDS: readonly ProblemKind[] = [
     // Slice B1: the database tools' port 1924, held by the panel itself, a
     // Node.js site or another program, and CelikPanel's firewall for it.
     'dbtools_port_panel', 'dbtools_port_site', 'dbtools_port_other', 'dbtools_port_unchecked', 'dbtools_firewall',
+    // Slice C2: the database tools' local server that still answers every
+    // local account, or whose key the panel cannot use; Try again.
+    'dbtools_server_key', 'dbtools_server_owner_config', 'dbtools_server_nginx_owner', 'dbtools_server_failed',
+    // C2 third fix round: the key file could not be written (a full or read-only disk).
+    'dbtools_server_key_write',
+    // R3a part 5: a site's own PHP service that does not run (its words: the
+    // screen part sitePHPService).
+    'site_php_stopped',
+    // R3a fix round: such a service's socket folder is not as it made it.
+    'site_php_socket_unsafe',
+    // R3a second fix round: its configuration from an earlier test build.
+    'site_php_socket_earlier',
+    // R3a fix round: such a service runs from a file the owner changed (its
+    // words: the screen part sitePHPChange).
+    'site_php_owner_file',
+    // R4a: a site whose system account is another subscription's PostgreSQL
+    // user, which PostgreSQL lets in without a password.
+    'postgresql_role_account',
     // R4a: the reach table (what websites may reach on this server), with Try again.
     'reach_not_installed', 'reach_missing', 'reach_not_loadable', 'reach_turned_off', 'reach_file_changed',
     'reach_owner_file_broken', 'reach_entry_failed',
@@ -264,8 +292,8 @@ export function dbLimitsLine(problem: { name?: string; reason?: string; value: n
 // The doors the administrator may close again after the server owner undid them.
 // The action of a site's default memory limit fixed for the server's earlier memory (S4 R2a).
 const SITE_MEMORY_DEFAULT_URL = '/api/v1/rights/site-memory-default';
-const RECLOSE = ['at', 'stock_pool', 'cron', 'linger'];
-const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names'] as const;
+const RECLOSE = ['at', 'stock_pool', 'cron', 'linger', 'dbtools_server'];
+const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'security_updates', 'sites', 'names', 'database_roles'] as const;
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
@@ -288,6 +316,12 @@ export function problemVars(
     // (an earlier release's text) is the general sentence pointing to the journal.
     // Fix round (F9): each site by its own reason.
     if (problem.kind === 'site_limits_unapplied') Object.assign(vars, unappliedVars(problem, t as (key: string, values?: Record<string, string | number>) => string));
+    // R3a fifth fix round (SF-b): the drop-in line's name is what failed, a line break, then the files.
+    if (problem.kind === 'site_php_owner_file') {
+        const [reason, files] = (problem.name ?? '').includes('\n') ? (problem.name ?? '').split('\n', 2) : ['', problem.name ?? ''];
+        vars.other = files;
+        vars.why = reason ? ` ${t('php.limitsWhy', { reason })}` : '';
+    }
     return vars;
 }
 
@@ -338,6 +372,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // Second review (N3): the panel's own record of the moves cannot be read.
     if (problem.kind === 'site_auto_move_unread' && problem.reason === 'record') return 'pnow.site_auto_move_unread.body_record' as TranslationKey;
     // Slice B1 fix round (point 4): 1924 not let in, and the panel did not open it by itself.
+    // R3a part 6: the site is down because its own PHP service is not running (its own line names the service).
+    if (problem.kind === 'site_down' && problem.reason === 'own_php_stopped') return 'pnow.site_down.body_own_php' as TranslationKey;
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
@@ -349,13 +385,31 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // Third fix round (N-M6): a masked unit or timer (subject names them).
     if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'masked') return `pnow.${problem.kind}.body_masked` as TranslationKey;
     if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;
+    // R3a third fix round (S4): the line names the owner's drop-ins of a site's own PHP service
+    // (fourth fix round: the drop-in files, .conf; an earlier build's Agent named the folder, .service.d).
+    if (problem.kind === 'site_php_owner_file' && /\.(service\.d|conf)$/.test(problem.name ?? '')) return 'pnow.site_php_owner_file.body_drop_in' as TranslationKey;
+    // R4a review S1: a site whose account is a PostgreSQL role is one of three kinds (the line's
+    // reason): CelikPanel's own database account and a role CelikPanel has no record of have words
+    // of their own; another customer's user keeps the first words. (Each key function stays
+    // self-contained: tests evaluate them alone.)
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
     return `pnow.${problem.kind}.body` as TranslationKey;
+}
+
+/** The catalogue key of a problem's link: a site whose account is CelikPanel's own or an unrecorded role opens the site (R4a review S1). */
+export function problemActionKey(problem: { kind: string; name?: string; reason?: string }): TranslationKey {
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return 'pnow.postgresql_role_account.action_domains' as TranslationKey;
+    return `pnow.${problem.kind}.action` as TranslationKey;
 }
 
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
 export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string; way?: string }): TranslationKey {
     if (problem.kind === 'reach_seen' && problem.way === 'dropped') return 'pnow.reach_seen.title_dropped' as TranslationKey;
     if (problem.kind === 'reach_seen' && problem.reason === 'unlisted') return 'pnow.reach_seen.title_unlisted' as TranslationKey;
+    // R4a review S1: the kind is the line's reason; an alert carries none, and CelikPanel's own
+    // database account is known there by its name (only the critical kinds become alerts).
+    if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.title_${problem.reason}` as TranslationKey;
+    if (problem.kind === 'postgresql_role_account' && !problem.reason && problem.name === 'celikpanel_admin') return 'pnow.postgresql_role_account.title_engine' as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
@@ -939,7 +993,7 @@ export function ProblemsNow({
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">
                                             {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction')
-                                                : problem.kind === 'reach_start_refused' ? t('pnow.reach_start_refused.open') : t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                                : problem.kind === 'reach_start_refused' ? t('pnow.reach_start_refused.open') : t(problemActionKey(problem))}
                                         </Link>
                                     ) : null}
                                 </li>

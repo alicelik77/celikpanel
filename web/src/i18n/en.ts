@@ -110,6 +110,15 @@ import type { SiteTasksScreenKey } from './screens/siteTasks/en';
 import type { SiteTasksProblemsScreenKey } from './screens/siteTasksProblems/en';
 import type { UpdateRefusalsScreenKey } from './screens/updateRefusals/en';
 import type { SitePHPOwnScreenKey } from './screens/sitePHPOwn/en';
+import type { DbtoolsServerScreenKey } from './screens/dbtoolsServer/en';
+import type { SitePHPServiceScreenKey } from './screens/sitePHPService/en';
+import type { SiteToolStepsScreenKey } from './screens/siteToolSteps/en';
+import type { SitePHPChangeScreenKey } from './screens/sitePHPChange/en';
+import type { SitePHPOwnerSettingsScreenKey } from './screens/sitePHPOwnerSettings/en';
+import type { PgPeerNamesScreenKey } from './screens/pgPeerNames/en';
+import type { PgPeerProblemsScreenKey } from './screens/pgPeerProblems/en';
+import type { PgOwnAccountScreenKey } from './screens/pgOwnAccount/en';
+import type { ConnectionDetailsScreenKey } from './screens/connectionDetails/en';
 import type { ReachScreenKey } from './screens/reach/en';
 import type { ReachLinesScreenKey } from './screens/reachLines/en';
 import type { ReachAdminScreenKey } from './screens/reachAdmin/en';
@@ -652,6 +661,15 @@ export type ScreenKey =
     | SiteTasksProblemsScreenKey
     | UpdateRefusalsScreenKey
     | SitePHPOwnScreenKey
+    | DbtoolsServerScreenKey
+    | SitePHPServiceScreenKey
+    | SiteToolStepsScreenKey
+    | SitePHPChangeScreenKey
+    | SitePHPOwnerSettingsScreenKey
+    | PgPeerNamesScreenKey
+    | PgPeerProblemsScreenKey
+    | PgOwnAccountScreenKey
+    | ConnectionDetailsScreenKey
     | ReachScreenKey
     | ReachLinesScreenKey
     | ReachAdminScreenKey

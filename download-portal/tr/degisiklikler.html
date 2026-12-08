@@ -48,6 +48,129 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
+<header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.161</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Arch Linux’ta CelikPanel’in kurduğu PostgreSQL yerel girişleri denetler: yerel soketten yöneticisi yalnız kendi sistem hesabıyla, diğer her veritabanı kullanıcısı parolasıyla girer. CelikPanel değişikliği bir kez, kendiliğinden yapar, önceki dosyayı yanında saklar ve PostgreSQL’i yeniden başlatmadan yeniden yükler; programların yerel soketten parolasız girdiği görüldüyse PostgreSQL sayfası onları adlandırır ve yöneticinin “Değişikliği şimdi yap” düğmesini bekler. Debian ve Ubuntu sunucuları hiçbir zaman bu durumda olmadı.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-61">CP-2026-61</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Arch Linux’ta MariaDB adı olmayan ilk kurulum örnek hesaplarını ve test veritabanları üzerindeki açık yetkileri tutmaz. Hiçbir veritabanı silinmez.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-62">CP-2026-62</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir güncellemeden hemen sonra yöneticinin Mağazası bu sunucunun bileşenlerini kendisi denetler; kartların üstünde tek bir satır durur, kartlar kendiliğinden dolar; durumu bilinmeyen bir kart artık “Bu sunucuda desteklenmiyor” demez. Katalog yönetimi eksik koruma uyarısını bir kez, kod yerine düz sözlerle, Python satırını da bütünüyle arayüzün dilinde gösterir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-63">CP-2026-63</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Programlar sekmesinde Dağıt, Yeniden dağıt, Başlat, Durdur, Yeniden başlat ve Kaldır panelin ilerleme penceresinde çalışır ve “Tamamlandı” ya da nedenle biter; bir hata bir kez, arayüzün dilinde, sitenin ziyaretçilerinin şimdi ne aldığıyla söylenir. Yöneticinin yeniden izin vermesi gereken bir türün uyarısı nedenini, yerini ve düğmeyi söyler ve kendiliğinden kalkar.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-65">CP-2026-65</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Arch Linux deneyseldir: CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürüm adayları Debian ve Ubuntu’da denenir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Arch Linux’ta PostgreSQL’e parolasız giren yerel işler ve programlar değişiklikten sonra kendi kullanıcılarının parolasını ister; postgres olarak giren bir iş postgres sistem hesabıyla çalışır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Şu anki sorunlar PostgreSQL giriş durumlarını listelemez; bunlar PostgreSQL sayfasında ve etkinlik kaydında durur.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Başarısız olan bir yeniden dağıtımdan sonra yeni program, çalışan bir sürüm dağıtılana kadar sitenin ziyaretçilerine kendi yanıtını vermeyi sürdürür; hata bunu söyler.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.161.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.161</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.160" aria-labelledby="h-v0.1.0-alpha.160">
+<header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.160">v0.1.0-alpha.160</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.160</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir teklif kapalıyken ya da bir aboneliğin diski doluyken bir programın kartı, sunucunun izin verdiği gibi Başlat, Durdur ve Yeniden başlat düğmelerini açık tutar; neyin beklediğini ve kimin işlem yapacağını, bir Python uygulamasının kartında türün kendi adıyla söyler.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-60">CP-2026-60</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Kaynaktan derlemeyle yapılmış bir Python teklifi, yönetici onu yeniden sunarken bu seçimi işaretli tutar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Yüklenen bir programın Ayarlar’ında “Bu program çalışırken kod derler (Node.js, Java ve benzerleri)” ayarı vardır. Ayar açıkken yalnız o program hem yazılabilen hem çalıştırılabilen bellek kullanabilir; programın öteki bütün sınırları kalır. Varsayılan olarak kapalıdır ve bir sonraki Yayına al’da uygulanır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-59">CP-2026-59</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Ayarı kimin açabileceğine “Çalışırken kod derleyen yüklenmiş programlar” izni karar verir. Yüklenen programların dahil olduğu her yerde açıktır; yönetici onu bir planın dışında bırakabilir, bayi de yalnız daraltabilir. Sonradan kapatılırsa çalışan çalışmaya devam eder ve yalnız Yayına al, nedeniyle reddedilir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Yüklenen programların ve Python uygulamalarının risk özetinde ayar için yeni bir satır vardır; portlarla ilgili satırları da neyin uygulandığını tam olarak söyler. Özet değiştiği için yönetici, güncellemeden sonra yüklenen programları ve Python uygulamalarını her sunucuda bir kez yeniden sunar; o zamana kadar çalışan çalışmaya devam eder, oluşturmak, ayarları kaydetmek ve Yayına al bekler.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.160.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.160</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.159" aria-labelledby="h-v0.1.0-alpha.159">
+<header><span class="num">2026-12-05</span><h2 id="h-v0.1.0-alpha.159">v0.1.0-alpha.159</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.159</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Programlar sekmesi artık insanları bir programın klasörüne ulaşamayan dosya yöneticisine göndermez: SFTP ile, gösterdiği klasöre, public_html’in yanına yüklemeyi ve asla public_html içine yüklememeyi söyler. Sunucudaki yollar ve hizmet adları yalnız yöneticiye gösterilir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-56">CP-2026-56</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Dosya yöneticisinin Yükle düğmesinin aldığından (10 MB) büyük bir dosya, gönderilmeden önce sınır ve devam yoluyla reddedilir: SFTP ile yükleyin. Dosya yöneticisi en üst düzeyini public_html adıyla gösterir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-58">CP-2026-58</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Az önce başlatılmış bir program sorun olarak değil, başlıyor olarak görünür ve sekme, program dinleyene kadar kendiliğinden yeniden okur.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir veritabanının dışarıdan bağlantıları neden okunamadıklarını ve kimin ne yapacağını söyler, en son okunan listeyi ekranda tutar ve kendiliğinden düzelir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Çalışan bir küme sistemin kendi veritabanları dışında veritabanı tutmadığında da PostgreSQL sayfası kümeleri listeler.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-55">CP-2026-55</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir sitenin FTP, SFTP ve SSH bölümü tek bir Bağlantı bilgileri kutusuyla başlar: erişimin açık olup olmadığı, kullanıcı adı, parolanın durumu (parolanın kendisi asla), SFTP ve FTP sunucusu ve portu ve başlangıç klasörü, her biri bir Kopyala düğmesiyle, erişim kapalıyken de. FTP kurulu değilse kutu SFTP kullanmayı söyler ve FTP ile ilgili hiçbir şey sunulmaz.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-57">CP-2026-57</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir veritabanının kartı onun bağlantı bilgileriyle başlar: sunucu, port, veritabanı, onunla oluşturulan kullanıcı ve parolanın durumu, her biri bir Kopyala düğmesiyle.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir programın Ortam değişkenleri penceresinin satırları sıkışıktır ve bir .env dosyasındaki gibi birkaç AD=değer satırını birden alır; Kaydet’ten önce hiçbir şey kaydedilmez.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.159.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.159</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.158" aria-labelledby="h-v0.1.0-alpha.158">
+<header><span class="num">2026-12-05</span><h2 id="h-v0.1.0-alpha.158">v0.1.0-alpha.158</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.158</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Sistem hesabı sunucudaki bir PostgreSQL kullanıcısının — başka bir müşterinin veritabanı kullanıcısının ya da CelikPanel’in kendi PostgreSQL hesabının — adını taşıyacak yeni bir site, hiçbir şey oluşturulmadan reddedilir: PostgreSQL bir sistem hesabının aynı adlı veritabanı kullanıcısı olarak parolasız girmesine izin verir. Bir müşteri kullanılan bir ad için olağan yanıtı okur; yönetici nedenini okur.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-53">CP-2026-53</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">CelikPanel’in kendi PostgreSQL hesabının adı, PostgreSQL kurulu olsun olmasın, hiçbir siteye verilmez.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Bir sitenin hesabıyla ya da sunucunun başka bir sistem hesabıyla aynı adı taşıyan yeni bir PostgreSQL kullanıcısı reddedilir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Şu anki sorunlar, zaten böyle bir PostgreSQL kullanıcısı olarak çalışan her siteyi yöneticiye gösterir, kimin ne yapacağını söyler ve başka bir müşterinin kullanıcısı ya da CelikPanel’in kendi hesabı söz konusuysa bir uyarı açar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">CelikPanel artık bir PostgreSQL veritabanını başka bir kümeye kopyalamıyor: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle okuyup yüklüyordu. PostgreSQL sayfası artık kopyayı önermez, API üzerinden gelen bir istek reddedilir ve hiçbir şey değiştirilmez; daha önce yapılmış bir taşıma yine geçirilebilir, geri geçirilebilir ya da kaldırılabilir. Bir veritabanını başka bir kümeye taşımak sunucuda, sunucunun yöneticisi tarafından yapılır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-54">CP-2026-54</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Zaten aynı adı taşıyan bir site ile bir veritabanı kullanıcısı güncellemeyle yeniden adlandırılmaz ya da kaldırılmaz; sunucunun yöneticisi, Şu anki sorunlar’ın anlattığı gibi birini taşır.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.158.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.158</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.157" aria-labelledby="h-v0.1.0-alpha.157">
+<header><span class="num">2026-12-04</span><h2 id="h-v0.1.0-alpha.157">v0.1.0-alpha.157</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.157</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Güncellemeden sonra oluşturulan her PHP sitesi PHP’sini kendine ait bir hizmette, sitenin kendi hesabıyla, sitenin bellek, işlemci ve süreç sınırları ve koruması içinde çalıştırır: başka hiçbir sitenin dosyalarını görmez ve başka bir sitenin PHP’sine ulaşamaz. Böyle bir sitenin her değişikliği yalnız o siteye ulaşır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Böyle bir site için uygulama kataloğunun kurucuları ve WordPress araçları sitenin hesabıyla, sitenin sınırları içinde çalışır; sitenin belleğine ulaşan bir adım bunu söyler ve ne yapılacağını bildirir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Her site için bir kurucunun veritabanı kullanıcısı ve yönetici e-posta adresi bir komut satırında değil, standart girişten gider; bir dökümü yükleyen MariaDB istemcisi de yerel dosya yükleme kapalı başlar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Bir sitenin programları, zamanlanmış görevleri, Node.js ve Python uygulamaları ve yeni bir PHP sitesinin PHP’si, dışarıdaki bir posta hizmeti üzerinden 465 ve 587 numaralı portlarla posta gönderebilir. 25 numaralı port onlara her yerde kapalı kalır; bu sunucunun kendi 465 ve 587 numaralı portları da CelikPanel’in değiştirilmemiş kendi posta gönderme hizmeti olmadıkça kapalı kalır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-52">CP-2026-52</a></td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Güncellemeden önce var olan PHP siteleri taşınmaz: PHP’leri, kurucuları ve WordPress araçlarıyla birlikte eskisi gibi PHP sürümünün ortak hizmetinde, sitenin sınırlarının dışında kalır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">PHP’nin kendi mail() işlevi ve 25 numaralı port yeni bir PHP sitesinden göndermez; böyle bir site oturum açarak SMTP ile gönderir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Sunucunun sahibinin yeni bir sitenin PHP hizmetine başka bir PHP sürümünün kendi klasöründe eklediği bir bağlantıyı Uygula, bir sürüm değişikliği ve güvenlik acil durumunun kilidi kaldırır; başka her yerde yapılan bağlantılar korunur.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.157.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.157</a></p>
+</div>
+</section>
+<section class="part" id="v0.1.0-alpha.156" aria-labelledby="h-v0.1.0-alpha.156">
+<header><span class="num">2026-12-03</span><h2 id="h-v0.1.0-alpha.156">v0.1.0-alpha.156</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.156</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Veritabanı araçlarının sunucudaki kendi yerel web sunucusu yalnız paneli yanıtlar: barındırılan bir sitenin programı, bir PHP sitesi, zamanlanmış bir görev ya da sunucudaki başka herhangi bir hesap, araçların hiçbir programı çalışmadan geri çevrilir. Araçlar panelden eskisi gibi açılır.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-50">CP-2026-50</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Veritabanları sayfası artık veritabanı araçlarının 1 MB’a kadar dosya aldığını söylemez; sunucunun sahibi daha büyük bir sınır ayarladıysa bu doğru değildi. Sayfa phpMyAdmin’in İçe aktar sayfasını ve panelin kendi İçe aktar düğmesini gösterir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-51">CP-2026-51</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Sunucunun sahibinin böyle bir değer ayarlamadığı yerde veritabanı araçlarının web sunucusu 8 MB’a kadar dosya alır (şimdiye kadar 1 MB) ve araçların işi için 300 saniyeye kadar bekler; PHP’nin yüklenen dosyalar için kendi sınırı geçerli kalır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Panelin adımı bir açılıştan birkaç dakika sonra çalışana kadar araçların yerel web sunucusu sunucudaki her hesabı eskisi gibi yanıtlar.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Web sunucusunun hesabıyla çalışan bir program, veritabanı araçlarının PHP’siyle soketleri üzerinden, web sunucusunu ve anahtar denetimini atlayarak hâlâ doğrudan konuşabilir.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.156.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.156</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.155" aria-labelledby="h-v0.1.0-alpha.155">
 <header><span class="num">2026-12-02</span><h2 id="h-v0.1.0-alpha.155">v0.1.0-alpha.155</h2></header>
 <div>

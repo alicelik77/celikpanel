@@ -83,13 +83,16 @@ export function SaveBar({ count, saving, onSave, onDiscard, blockedBy, unknown, 
  * The mark beside a changed setting's name: "Changed"; "Changed: off → on"
  * for a switch (`switched` is its new state); or "Changed: {from} → {to}"
  * when the screen gives both values in words.
+ * `placeOnly` (alpha.159): only the mark's place, the same size, invisible
+ * and not read aloud, for a row that must not move when it becomes changed.
  */
-export function ChangedMark({ from, to, switched }: { from?: string; to?: string; switched?: boolean }) {
+export function ChangedMark({ from, to, switched, placeOnly = false }: { from?: string; to?: string; switched?: boolean; placeOnly?: boolean }) {
     const say = useSaveWords();
     const pair = switched === undefined ? (from !== undefined && to !== undefined ? { from, to } : null)
         : { from: say(switched ? 'off' : 'on'), to: say(switched ? 'on' : 'off') };
     return (
-        <span data-changed-mark="" className="ml-2 inline-block rounded bg-primary/10 px-1.5 py-0.5 align-middle text-xs font-medium text-primary">
+        <span data-changed-mark={placeOnly ? undefined : ''} data-changed-place={placeOnly ? '' : undefined} aria-hidden={placeOnly || undefined}
+            className={`ml-2 inline-block rounded bg-primary/10 px-1.5 py-0.5 align-middle text-xs font-medium text-primary${placeOnly ? ' invisible' : ''}`}>
             {pair ? say('changedFrom', pair) : say('changed')}
         </span>
     );

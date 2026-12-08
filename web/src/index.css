@@ -527,7 +527,10 @@ html {
    md ~28 (an IPv4 address, a user or database name, a short label),
    lg ~48 (an IPv6 address, a host or domain name, an e-mail address, a
    password), xl ~80 (a URL, a path, a command, a one-line description),
-   full only for free text. A select takes the size of its longest option.
+   full only for free text. key ~22 is a name beside its value in a list row
+   (an environment value's name): its size from the sm breakpoint, the full
+   row on a phone, where the value stands under it at the same width.
+   A select takes the size of its longest option.
    The field keeps its size and never grows past its container, so on a phone
    it narrows to the screen; it stays at the start of its row, and the control
    that belongs to it (a unit, a button) follows it directly.
@@ -540,25 +543,30 @@ html {
     --field-md: 16rem;
     --field-lg: 26rem;
     --field-xl: 42rem;
+    --field-key: 14rem;
 }
 .field-xs { --field-width: var(--field-xs); }
 .field-sm { --field-width: var(--field-sm); }
 .field-md { --field-width: var(--field-md); }
 .field-lg { --field-width: var(--field-lg); }
 .field-xl { --field-width: var(--field-xl); }
+.field-key { --field-width: 100%; }
+@media (min-width: 640px) {
+    .field-key { --field-width: var(--field-key); }
+}
 .field-full { --field-width: 100%; }
 /* A frame around a field (the password field with its buttons, an address
    with its domain) fills its container up to the size, and never makes a
    grid column wider than the screen. / Alanı saran çerçeve kabını boyuna
    kadar doldurur, ızgara sütununu ekrandan genişletmez. */
-.field-xs, .field-sm, .field-md, .field-lg, .field-xl, .field-full {
+.field-xs, .field-sm, .field-md, .field-lg, .field-xl, .field-key, .field-full {
     width: 100%;
     max-width: var(--field-width);
 }
 /* The field itself has its size and keeps its own line, as a full-width one
    did: a label's text never runs into it. / Alanın kendisi boyundadır ve
    kendi satırında kalır. */
-:is(input, select, textarea):is(.field-xs, .field-sm, .field-md, .field-lg, .field-xl, .field-full) {
+:is(input, select, textarea):is(.field-xs, .field-sm, .field-md, .field-lg, .field-xl, .field-key, .field-full) {
     display: block;
     width: var(--field-width);
     max-width: 100%;

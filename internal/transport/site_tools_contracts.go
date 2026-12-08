@@ -17,6 +17,9 @@ type WordPressSite struct {
 	Domain         string `json:"domain"`
 	Username       string `json:"username"`
 	PHPVersion     string `json:"php_version"`
+	// PHPForm (R3a second fix round, M-3; additive): the Panel's record of
+	// the site's PHP form, as AppSiteIdentity.PHPForm.
+	PHPForm string `json:"php_form,omitempty"`
 }
 
 // WordPress tools answer codes (the Panel maps them to guidance).
@@ -30,6 +33,12 @@ const (
 	WordPressCodeHealthFailed     = "WORDPRESS_HEALTH_FAILED"
 	WordPressCodeTargetNotEmpty   = "WORDPRESS_CLONE_TARGET_NOT_EMPTY"
 	WordPressCodeDatabaseMismatch = "WORDPRESS_DATABASE_MISMATCH"
+	// R3a second part: a step of a site whose PHP runs in a service of its
+	// own could not be started inside the site's protection, or the site's
+	// memory or process limit ended it.
+	WordPressCodeToolNotStarted = "WORDPRESS_TOOL_NOT_STARTED"
+	WordPressCodeSiteMemory     = "WORDPRESS_SITE_MEMORY_LIMIT"
+	WordPressCodeSiteTasks      = "WORDPRESS_SITE_TASK_LIMIT"
 )
 
 type WordPressStatusRequest struct {

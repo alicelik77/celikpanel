@@ -26,6 +26,8 @@ export interface RuntimeSandboxLevel {
     known: boolean;
     level?: 'full' | 'reduced';
     gaps: string[];
+    /** The mail block file's D-031 state (lib/mailBlock.ts): the risk sheet's mail sentence follows it. */
+    egress_file?: string;
 }
 
 export interface RuntimeKindView {
@@ -44,6 +46,10 @@ export interface RuntimeKindView {
     accepted_gaps: string[];
     /** The Python kind: the server's own Python. */
     python?: RuntimePython;
+    /** D-049, the program kind: "compiles code while it runs" may be turned on; otherwise the layer and who opens it. */
+    jit_granted?: boolean;
+    jit_refused_by?: string;
+    jit_grantor?: string;
 }
 
 /** The server's distribution Python as the Panel reports it. */
@@ -51,9 +57,29 @@ export interface RuntimePython {
     minor?: string;
     ready: boolean;
     detail?: string;
+    /** Why it is not ready (siteruntime.PythonWhyCodes), worded by the screens (6 Dec 2026). */
+    code?: string;
     packages?: string[];
     max_workers: number;
     source_builds: boolean;
+}
+
+/**
+ * Why the server's Python is not ready, whole in the interface's language,
+ * by the server's code (6 Dec 2026): the server's English detail is never
+ * put inside another language's sentence. No code or an unknown one reads as
+ * "could not be asked".
+ */
+export const PYTHON_WHY_CODES = ['os_unsupported', 'not_installed', 'other_python', 'binary_missing', 'venv_module', 'no_pins', 'unread'];
+
+export function pythonWhy(code: string | undefined, t: (key: never) => string): string {
+    const say = t as unknown as (key: string) => string;
+    return say('runtime.python.why.' + (code && PYTHON_WHY_CODES.includes(code) ? code : 'unread'));
+}
+
+/** Installing "Python" under Components cures only these reasons; elsewhere no install action is offered. */
+export function pythonInstallCures(code: string | undefined): boolean {
+    return code === 'not_installed' || code === 'binary_missing' || code === 'venv_module';
 }
 
 /** A Python app's settings: wsgi (gunicorn) or asgi (uvicorn), module:callable, workers. */
@@ -92,6 +118,10 @@ export interface RuntimeAppStatus {
     sandbox_proof?: { ok: boolean; code: string; detail?: string };
     env_keys?: string[];
     sandbox_generation?: number;
+    /** D-049: the loaded unit's MemoryDenyWriteExecute ("yes" or "no"; absent when not loaded). */
+    memory_deny_write_execute?: string;
+    /** D-049: the unit file CelikPanel wrote leaves that line out on purpose (display only). */
+    unit_write_execute?: boolean;
 }
 
 export type RuntimeAppState = 'created' | 'deploying' | 'running' | 'stopped' | 'failed' | 'removing';
@@ -112,11 +142,23 @@ export interface RuntimeApp {
     env: RuntimeEnvEntry[];
     /** The Python app's settings (absent for an uploaded program). */
     python?: RuntimePythonSettings;
+    /** D-049: the program compiles code while it runs (its record). */
+    jit?: boolean;
+    /** "yes": the running unit follows the record; "no": it applies at the next Deploy; "owner": the server's owner put the restriction back with their own setting; "owner_off": the record is off and the server's owner turned the restriction off with their own setting (a Deploy with the setting off stops the program at its proof); absent: not known. */
+    jit_applied?: 'yes' | 'no' | 'owner' | 'owner_off';
     status?: RuntimeAppStatus;
     status_unknown?: boolean;
     /** D-024 state codes, most blocking first. */
     states: string[];
     created_at: string;
+    /**
+     * 5 Dec 2026: the program became active less than its start wait ago and
+     * does not listen yet. Not a problem: the tab says it is starting and
+     * reads again by itself.
+     */
+    starting?: boolean;
+    /** 6 Dec 2026: the site's address goes to this program now (its visitors get what it answers). */
+    published?: boolean;
 }
 
 export type RuntimeClass = 'verified_failure' | 'prerequisite' | 'unknown';
@@ -133,6 +175,15 @@ export interface RuntimeOperation {
     remove_files?: boolean;
     created_at: string;
     updated_at: string;
+    /**
+     * 6 Dec 2026, read by the server from a failed operation's message
+     * (runtime_apps_words.go): our sentence's parameters (path, status,
+     * package, rollback), and the part that is not our sentence with what it
+     * is. The screen words the reason itself and never shows `message`.
+     */
+    vars?: Record<string, string>;
+    output?: string;
+    output_from?: 'system' | 'tool' | 'server';
 }
 
 export interface RuntimeAppsView {
@@ -235,7 +286,10 @@ export const RUNTIME_STATE_GUIDANCE: Record<string, { class: RuntimeClass; who: 
     agent_unreachable: { class: 'unknown', who: 'youThenAdministrator' },
     suspended: { class: 'prerequisite', who: 'grantor' },
     held: { class: 'prerequisite', who: 'administrator' },
-    not_offered: { class: 'prerequisite', who: 'grantor' },
+    // The server-wide offer is closed (stale or withdrawn): only the
+    // administrator acts. When the plan leaves uploaded programs out instead,
+    // the screen names that plan's grantor (DomainRuntimeApps Guidance).
+    not_offered: { class: 'prerequisite', who: 'administrator' },
     sandbox_reduced: { class: 'prerequisite', who: 'administrator' },
     no_certificate: { class: 'prerequisite', who: 'you' },
     disk_full: { class: 'prerequisite', who: 'you' },
@@ -281,11 +335,54 @@ export const RUNTIME_OPERATION_REASONS = [
     'unit_remove', 'unit_missing', 'env_remove', 'env_file', 'sandbox_egress', 'sandbox_helper', 'sandbox_proof', 'site_folder',
     'site_account', 'build_mismatch', 'systemctl', 'start_failed', 'publish', 'unpublish', 'files', 'verify',
     'app_missing', 'invalid_request', 'build_files', 'build_record',
+    // D-049: the deploy operation's own check of "compiles code while it runs",
+    // and that check when CelikPanel could not read its own records.
+    'jit_not_granted', 'gate_unread',
     // R4a: the app's own port could not be put in the reach table.
     'reach_entry',
 ] as const;
 
 export const RUNTIME_STEPS = ['validate', 'build', 'render', 'restart', 'proof', 'health', 'publish', 'done', 'unpublish', 'remove'] as const;
+
+/** What a site's visitors get now (runtime.visitors.<key>). */
+export type RuntimeVisitorsKey = 'before' | 'answer' | 'down' | 'rollback';
+
+// The program does not answer at its port (stopped, failed, or not
+// listening): the web server answers the site's visitors with its own error
+// page (the site's proxy, nginx_generator.go; no custom pages for programs).
+const NOT_ANSWERING = new Set(['restart_loop', 'listens_elsewhere', 'not_listening', 'start_failed', 'sandbox_proof']);
+// A deploy that stopped here changed nothing that runs (runtime_apps_run.go:
+// the unit is restarted only at "restart").
+const BEFORE_RESTART = new Set(['validate', 'build', 'render']);
+
+/**
+ * What the visitors of the site get now, where a problem (a state, or the
+ * last deploy's failure with the same code) changes it (6 Dec 2026, the owner:
+ * a deploy again whose site already answered with the program's HTTP 503 said
+ * "the site was not switched to it"). Told from the server's facts only: the
+ * site points to the program (`published`), the failed step, the health
+ * status read, whether the program runs. null where nothing true can be said.
+ */
+export function runtimeVisitors(code: string, app: RuntimeApp, op?: RuntimeOperation | null): { key: RuntimeVisitorsKey; status?: string } | null {
+    const failed = op && op.kind === 'deploy' && op.state === 'failed' && op.reason === code ? op : null;
+    // A deploy that did not reach "publish" (the site was never switched to
+    // the program), or that stopped before the program was restarted:
+    // visitors get what they got before.
+    if (failed && (!app.published || BEFORE_RESTART.has(failed.step) || (failed.step === 'restart' && failed.class === 'prerequisite'))) return { key: 'before' };
+    if (!app.published || app.starting) return null;
+    if (failed?.vars?.rollback === 'restarted') return { key: 'rollback' };
+    const health = app.status?.health;
+    if (code === 'health_failing') {
+        // The state read with the health check, or, where this read did not
+        // ask (the reads while a deploy runs), the failed deploy's own status.
+        const now = app.states.includes(code) ? String(health?.status || '') : failed && !health?.checked ? failed.vars?.status ?? '' : null;
+        if (now === null) return null;
+        return now ? { key: 'answer', status: now } : { key: 'down' };
+    }
+    if (!NOT_ANSWERING.has(code)) return null;
+    const stopped = app.status?.unit.active === false;
+    return app.states.includes(code) || ((failed || code === 'start_failed') && stopped) ? { key: 'down' } : null;
+}
 
 /** Why a requirements.txt line was refused (siteruntime.ReqRefusalCodes; runtime.req.<code>). */
 export const RUNTIME_REQ_CODES = [
@@ -305,10 +402,10 @@ export function parseRequirementsRefusal(message: string | undefined): { file: s
 
 /** The risk codes the server sends (runtime.risk.<code>). */
 export const RUNTIME_RISK_CODES: Record<keyof RuntimeRisk, readonly string[]> = {
-    can_do: ['any_code', 'own_folder', 'loopback_port', 'own_outbound', 'pypi_packages'],
-    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_ports', 'system_interpreters'],
+    can_do: ['any_code', 'own_folder', 'own_port', 'inside_services', 'own_outbound', 'pypi_packages'],
+    blocked: ['other_sites', 'panel_files', 'privileges', 'mail_ports', 'metadata', 'other_listen', 'system_interpreters'],
     network: ['https_only', 'outbound_open'],
-    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
+    remains: ['outbound_abuse', 'mail_apis', 'cpu_memory_share', 'reduced_level', 'customer_code', 'jit_memory', 'pypi_third_party', 'interpreter_exec', 'source_builds'],
 };
 
 /** The refusal reasons of code RUNTIME_APP (err.RUNTIME_APP.<reason>). */
@@ -319,16 +416,21 @@ export const RUNTIME_REFUSAL_REASONS = [
     'not_created', 'busy', 'no_certificate', 'not_deployed', 'env_values', 'logs_unavailable', 'confirm_files',
     'app_created', 'unit_missing', 'systemctl', 'env_file', 'invalid_request', 'risk_changed', 'limits', 'hold_reason',
     'runtime_missing', 'python_settings', 'python_moved',
+    // D-049: "compiles code while it runs".
+    'jit_not_granted', 'jit_kind', 'jit_create_not_granted', 'jit_settings_not_granted',
+    // A settings save whose setting changed since it was read writes nothing.
+    'settings_changed',
 ] as const;
 
 /**
  * Refusals whose server sentence carries the one detail that matters (which
  * argument, which key, what systemd said): the screen shows it beside its
- * own words.
+ * own words. runtime_missing is not one (6 Dec 2026): its English reason
+ * stood inside the Turkish screen; the tab says why by the server's code.
  */
 export const RUNTIME_DETAIL_REASONS: ReadonlySet<string> = new Set([
     'entry_invalid', 'args_invalid', 'env_values', 'site_features', 'unit_missing', 'systemctl', 'env_file', 'invalid_request',
-    'runtime_missing', 'python_settings', 'python_moved',
+    'python_settings', 'python_moved',
 ]);
 
 /** Environment keys CelikPanel or the sandbox sets; the server refuses them. */
@@ -360,3 +462,88 @@ const CALLABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,
 export const callableValid = (callable: string): boolean => CALLABLE.test(callable.trim());
 /** The workers a memory limit allows: one per 128 MB, 1 to 8 (siteruntime.MaxWorkers). */
 export const maxWorkers = (memoryMB: number): number => Math.min(8, Math.max(1, Math.floor(memoryMB / 128)));
+
+// ---- "Paste several" in the Environment window (5 Dec 2026) -----------------
+//
+// The owner, entering thirteen values one by one: "giriş şekli çok kötü".
+// Lines of NAME=value as a .env file holds them, read into rows the window
+// adds or replaces. Nothing is sent from here: the window saves only on Save,
+// under the same rules as a typed row, and the server decides.
+// Ortam penceresinde "Birkaç tane yapıştır": .env biçimindeki AD=değer
+// satırları; hiçbir şey buradan gönderilmez, pencere yalnız Kaydet ile kaydeder.
+
+/** A pasted line that can be used: its 1-based line number, name and value. */
+export interface EnvPasteEntry {
+    line: number;
+    key: string;
+    value: string;
+}
+
+/**
+ * A pasted line that is not added, and why: no "=", a name the rules refuse
+ * (format, reserved), a value that is not one line of 1 to 4096 characters,
+ * or a name given again on a later line (the later line is used); the window
+ * adds 'limit' for a line past the list's size. The key is '' when the line
+ * has no "=". A value is never kept here.
+ */
+export interface EnvPasteProblem {
+    line: number;
+    why: 'no_equals' | 'format' | 'reserved' | 'value' | 'twice' | 'limit';
+    key: string;
+}
+
+/** The value rule of a typed row: one line of 1 to 4096 characters. */
+export const envValueUsable = (value: string): boolean => value !== '' && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
+
+/**
+ * Reads pasted text the way a .env file is written: CRLF, LF or CR line ends;
+ * blank lines and lines starting with # are skipped; "export " at a line's
+ * start is dropped; the name is what stands before the FIRST "=", the value
+ * everything after it (spaces around it trimmed), with one pair of
+ * surrounding quotes (" or ') removed.
+ */
+export function parseEnvPaste(text: string): { entries: EnvPasteEntry[]; problems: EnvPasteProblem[] } {
+    const read: EnvPasteEntry[] = [];
+    const problems: EnvPasteProblem[] = [];
+    text.split(/\r\n|\n|\r/).forEach((raw, index) => {
+        const line = index + 1;
+        let body = raw.trim();
+        if (body === '' || body.startsWith('#')) return;
+        body = body.replace(/^export\s+/, '');
+        const equals = body.indexOf('=');
+        if (equals < 0) {
+            problems.push({ line, why: 'no_equals', key: '' });
+            return;
+        }
+        const key = body.slice(0, equals).trim();
+        let value = body.slice(equals + 1).trim();
+        if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value[value.length - 1] === value[0]) value = value.slice(1, -1);
+        const why = envKeyProblem(key);
+        if (why) {
+            problems.push({ line, why, key });
+            return;
+        }
+        if (!envValueUsable(value)) {
+            problems.push({ line, why: 'value', key });
+            return;
+        }
+        read.push({ line, key, value });
+    });
+    // A name given twice: the later line is used, the earlier one is named.
+    const entries = read.filter((entry, i) => {
+        const later = read.slice(i + 1).some((other) => other.key === entry.key);
+        if (later) problems.push({ line: entry.line, why: 'twice', key: entry.key });
+        return !later;
+    });
+    problems.sort((a, b) => a.line - b.line);
+    return { entries, problems };
+}
+
+/**
+ * Whether a pasted value is ticked "Secret" by itself: its name contains
+ * PASSWORD, SECRET, TOKEN or KEY, or the value is an address with a password
+ * in it (scheme://user:password@…). The person can untick it before Save.
+ */
+export function envLooksSecret(key: string, value: string): boolean {
+    return /PASSWORD|SECRET|TOKEN|KEY/.test(key) || /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#@\s:]*:[^@\s]+@/.test(value);
+}

@@ -188,7 +188,13 @@ func TestDBToolsEndedRecordIsTheHoldersOnlyAndBounded(t *testing.T) {
 	if _, ok := f.panel.dbTools.session(random); ok {
 		t.Fatal("the random part alone found the session")
 	}
-	if _, ok := f.panel.dbTools.session("x" + tools.Value[1:]); ok {
+	// Another process name: the first character changed to one it is not (the
+	// name is random, so a fixed replacement would equal it once in 64 runs).
+	other := "x"
+	if tools.Value[0] == 'x' {
+		other = "y"
+	}
+	if _, ok := f.panel.dbTools.session(other + tools.Value[1:]); ok {
 		t.Fatal("another process name with the same random part found the session")
 	}
 	f.panel.endDBToolsForSession(f.tokens[doorCustomerID], dbToolsReasonEndedSignOut)

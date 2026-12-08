@@ -180,11 +180,11 @@ const (
 var ReachServerTCP = []int{80, 110, 143, 443, 465, 587, 993, 995}
 
 // ReachClosedPorts are this server's own services' ports that the table
-// refuses to every site on purpose (docs/SITE-SANDBOX.md §10.1 lists them;
+// refuses to every site on purpose (docs/SITE-SANDBOX.md §11.1 lists them;
 // second boundary review, B-1). It is the ONE source three places share:
 // the rules (the chain's first part refuses them whatever the state or
 // direction, and server_tcp never holds one, whatever the records say), the
-// documents' list (a test reads §10.1) and the panel's lines about what a
+// documents' list (a test reads §11.1) and the panel's lines about what a
 // site was refused (their kind "closed"). The panel's configured port joins
 // them at render (ReachInput.PanelPorts). Fifth fix round (M-9): every port
 // internal/panellisten names is closed here, reachable (server_tcp), or on

@@ -19,6 +19,135 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-051 · İlk betada Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir
+
+*2026-12-06 · Sahibin 6 Aralık 2026 tarihli kararı · yalnız sözler (sitenin sistemler tablosu, kurulum aracının Arch Linux'taki satırı, panelin sistem açıklaması); hiçbir kod yolu değişmez; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** CelikPanel Debian, Ubuntu ve Arch Linux üzerine kurulur. Her sürümün
+laboratuvarı Debian ve Ubuntu ikilisinde çalıştı; yalnız Arch Linux'u ilgilendiren işler kendi
+laboratuvarını gerektirdi. Kurulu bir Arch Linux sunucusu bilinmiyor ve bu işler ilk betayı
+geciktiriyordu.
+
+**Sahibin sözleri** (6 Aralık 2026), denemeleri zaman alıyorsa Arch Linux'a gerek olup olmadığı
+sorulunca: "arch deneysel".
+
+**Karar.**
+
+- İlk betada tam desteklenen sistemler Debian ve Ubuntu'dur; Arch Linux **deneyseldir**:
+  CelikPanel bugünkü hâliyle orada kurulur ve çalışır.
+- Sürüm adayları yalnız Debian ve Ubuntu'da denenir. Yalnız Arch Linux'ta olan bir sorun bir
+  sürümü durdurmaz. Arch Linux'taki bir güvenlik açığı yine kapatılır.
+- Kurulum aracı Arch Linux'a kurmayı sürdürür; hiçbir kod yolu değişmez, hiçbir şey reddedilmez.
+- Daha geniş yön, ileride başka Linux sistemleri, değişmez.
+
+**Neyin yerini alır.** Hiçbir şeyin. D-004 (ekleri: geliştirme hedefi olarak Arch, ajanın pacman
+katmanı), D-020 (kanıtlanmış bir paket ailesi olarak pacman), D-028'in 30 Ekim 2026 tarihli eki
+(Arch'ta PowerDNS), D-038 §17 (sürekli güncellenen Arch, desteklenen sürüm listesinde
+"development"), D-040'ın 30 Ekim 2026 tarihli eki (Arch'ta ölçülen sertifikalar) ve D-044 (Arch'taki
+laboratuvar denemesi) Arch Linux'u bir sistem olarak anar; teknik içerikleri geçerlidir. Değişen
+yalnız bir sürümün nerede denendiği ve bir kişinin Arch Linux'un durumu için okuduğu sözdür.
+
+**Neden.** Sahip ilk betanın bir an önce çıkmasını istiyor; kullanılan sunucular Debian ve Ubuntu
+çalıştırıyor. Arch Linux'u deneysel diye anmak, neyin denendiğini ve neyin denenmediğini onu
+kaldırmadan açıkça söyler.
+
+## D-050 · CelikDBManager, ilk betanın içinde phpMyAdmin ve phpPgAdmin'in yerini alır
+
+*2026-12-06 · Sahibin 5 Aralık 2026 tarihli kararı · yalnız tasarım ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md), İngilizce); kaynakta yok, hiçbir sürüm taşımıyor; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** CelikPanel veritabanlarıyla tarayıcıda çalışmak için iki PHP programı sunar:
+MariaDB için phpMyAdmin, PostgreSQL için phpPgAdmin; ikisi de 1924 portundaki kendi kapısının
+arkasındadır. Sahibin ayrı Go programı CelikDBManager iki motoru tek dosyalık bir programda işler
+ve bir panelin arkasında çalışmak için yapılmış bir yolu vardır.
+
+**Sahibin sözleri** (5 Aralık 2026): "iki PHP veritabanı aracının yerine CelikDBManager'ı koy" ve
+ilk betanın içinde mi hemen ardından mı diye sorulunca "betanın içine koy".
+
+**Karar.**
+
+- İlk beta, MariaDB ve PostgreSQL için panelin veritabanı aracı olarak CelikDBManager'ı taşır:
+  CelikPanel'in kendi imzalı sürüm arşivinin içinde gelir (her sürümde sabitlenmiş, imzası
+  denetlenmiş tek bir sürüm), panelin kendi kapısından kendine ait bir portta açılır; kapı aracın
+  ekranlarını kendisi sunar ve yalnız API'sini, her abonelik için systemd'nin kum havuzunda çalışan
+  bir örneğe geçirir.
+- Bir veritabanı kendi kartından kendi kullanıcısıyla açılır; panel o kullanıcının parolasını
+  saklıyorsa kimse parola yazmaz. Veritabanı motorunun yönetici bilgileri asla kullanılmaz.
+- phpMyAdmin ve phpPgAdmin, sunumlarını bitiren dilimden başlayarak yeni kurulumda sunulmaz;
+  onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırılmaları ekranda
+  önerilir ve kaldırılana kadar kapıları çalışmaya devam eder. Kapılarının ve kodlarının depodan
+  ne zaman çıkacağı burada belirlenmez; sahibin kendi kararıdır.
+- Bir güncelleme, bir port açacaksa aracı asla kendiliğinden açmaz; yönetici aracı tek bir işlemle
+  açar.
+- Tasarım, dilimleri ve sahibin açık seçimleri (ekrandaki ad, yeni kurulumlarda varsayılan olarak
+  açık olması, taşınan kopyanın lisansı (ekranlar gömülmeden önce), PHP araçlarının kapısının ve
+  kodunun ne zaman çıkacağı) [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasındadır.
+
+**Neyin yerini alır.** D-034'ün `db.mariadb` (MariaDB, Nginx, PHP-FPM, phpMyAdmin) ve
+`db.postgresql` (PostgreSQL, Nginx, PHP-FPM, phpPgAdmin) paketleri, her biri veritabanı aracıyla
+MariaDB ve PostgreSQL olur; Nginx ve PHP-FPM yalnız PHP araçları için oradaydı ve paketlerden çıkar.
+Yol haritasındaki "MariaDB için phpMyAdmin … yeterlidir" ifadesi (PostgreSQL yönetim aracı bölümü)
+artık geçerli değildir; oradaki "her değişiklik kaydedilir" aracın kendi hedefi olarak kalır, panel
+ise her açılışı kaydeder.
+
+**Neden.** İki motor için tek araç; sahibin Go ile yazdığı, sıkı bir sayfa politikası olan ve
+panelin kendi kullanımı için yamalı tutulacak bir PHP çalışma ortamı gerektirmeyen bir araç;
+veritabanının kullanıcısıyla açıldığı için kişi artık bir ekrandan ötekine parola kopyalamaz.
+
+**Neye izin vermez.** Canlı portalda ya da canlı lisans hizmetinde değişiklik yok; kurulu bir
+panelin asistan tarafından güncellenmesi yok (sahip, panelin kendi güncelleme ekranından
+günceller); kurulu bir sunucudan sahibin ya da yöneticinin kendi işlemi olmadan hiçbir şey
+kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
+
+## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
+
+*2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*
+
+**Bugünkü durum.** Yüklenen program (Programlar, D-042'nin `runtime:program`'ı) istisnasız
+`MemoryDenyWriteExecute=yes` ile çalışır. Node.js (V8) ve çalışırken kod derleyen başka çalışma
+ortamları bu ayarla daha başlarken durur: 5 Aralık 2026'da Node.js 22.23.4 ile geçici bir
+birimde denendi. Tek çıkış yolları `--jitless` (daha yavaş) ya da bir Node.js sitesiydi.
+
+**Sahibin sözü** (5 Aralık 2026): "Node gibi ortamlar betada olmalı."
+
+**Karar.**
+
+- **Kendine ait bir izin**, `program_jit`, "Çalışırken kod derleyen yüklenmiş programlar". 082
+  numaralı göç onu izinleri tek tek sayan ve yüklenen programları (`program_apps`) içeren her
+  hak kümesine ekler; böylece yüklenen programların olduğu yerde varsayılan olarak açıktır.
+  Sınırsız kümeler onu kendiliğinden alır. Yönetici onu bir planın dışında bırakabilir; bayi
+  yalnız daraltabilir. Bir müşterinin programında işlem yapan yönetici, öteki her izinde olduğu
+  gibi planlarla sınırlı değildir: plan izni dışarıda bıraksa ya da izin sunucu genelinde gizli
+  olsa da ayarı açabilir ve böyle bir programı yayına alabilir. Yayına alma ile yayına alma
+  işleminin kendi denetimi aynı kararı verir: Yayına al’a basan hesap denetim anında yöneticiyse
+  planlar onu sınırlamaz; başka herkes için aboneliğin hakları karar verir.
+- **Yüklenen programların risk özeti bir satır kazanır** (`jit_memory`); bu yüzden parmak izi
+  değişir ve yönetici güncellemeden sonra yüklenen programları bir kez yeniden sunar
+  (`offer_stale`). Hiçbir varsayılan sınır değişmez.
+- **Korumanın geri kalanı olduğu gibi kalır.** Ayar açıkken birim, ayarsız birimin tek satırı
+  `MemoryDenyWriteExecute=yes` çıkarılmış ve bir açıklama ile bir işaret satırı eklenmiş
+  hâlidir. `ProcSubset=pid`, `NoExecPaths=/`/`ExecPaths=`, sistem çağrısı süzgeci, ağ kuralları
+  ve sınırlar kalır. Koruma kuşağı 3 olarak kalır: var olan hiçbir birim yeniden yazılmaz.
+- **Ayar program başınadır**, Ayarlar'dadır, yalnız program türündedir, varsayılan olarak
+  kapalıdır, Kaydet ile kaydedilir ve kişinin bastığı bir sonraki Yayına al'da uygulanır. Kanıt
+  Panel'in kaydına uyar: ayar açıkken `no`'yu ve sahibin kendi `yes`'ini kabul eder; kapalıyken
+  `no`'yu reddeder.
+- **Sonradan kapanan bir hak** çalışanı asla durdurmaz: Başlat, Durdur, Yeniden başlat, ortam
+  değişkenleri, günlük ve kaldırma açık kalır; yalnız yayımlama reddedilir (`jit_not_granted`,
+  hak vereni adıyla anar) ve yayımlama satırı asla sessizce geri koymaz. Yayına alma izni,
+  birimi yazdığı kayıt üzerinde denetler; geç kalan bir ayar kaydı artık ayarı yazamaz. Kendiliğinden
+  yeniden yazma yok, Başlat'ta ya da zamanlayıcıyla kanıt yok.
+
+**Neden.** Sahip böyle çalışma ortamlarını ilk betada tam hızda istiyor. Kısıtlama birçok
+derinlik katmanından yalnız biridir; yalnız o satırı, yalnız sahibi isteyen programda ve yalnız
+sağlayıcının planı içeriyorsa çıkarmak sınırın geri kalanını korur ve seçimi sağlayıcıya (hak)
+ve müşteriye (ayar) bırakır. Ayrı bir izin ve değişen risk özeti, değişikliğin güncellemeyle
+sessizce gelmesi yerine yöneticinin onu bir kez görmesini sağlar.
+
+**Bundan sonrası için ne değişir.** Bir programın korumasına sonradan gelecek bir istisna aynı
+biçimi izler: adı konmuş bir hak, risk özetinde bir satır, yalnız Yayına al ile uygulanan
+program başına bir ayar, kayda uyan bir kanıt ve daralan bir hak yüzünden durdurulmayan çalışan
+her şey.
+
 ## D-048 · Bir koruma var olan her siteye kendiliğinden ulaşır; bir işlem yalnız bir hatanın yanında sunulur
 
 *2026-11-28 · Sahibin 27 Kasım 2026 tarihli emri · alpha.150 için kaynakta var ve bileşen testleriyle denendi (`cmd/panel/site_auto_move.go`, [SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §8.4 ve §9.3); laboratuvar turu açık; kurulu hiçbir panel değiştirilmedi*
@@ -1193,8 +1322,8 @@ madde).
 yalnız kopyalandığı anda kanıtlar: kaynağın yazma sayaçları (kullanıcı tablolarına
 eklenen, güncellenen ve silinen satırlar ile istatistiklerinin sıfırlandığı an)
 kanıtla saklanır, geçişten ve kaynak kaldırılmadan önce yeniden okunur; kaynağa
-kopyadan sonra yazıldıysa (yeniden kopyalayın ya da önce uygulamayı kopyaya
-yöneltin) ya da bu kanıtlanamıyorsa ikisi de reddedilir; kopyalanırken yazılan bir
+kopyadan sonra yazıldıysa (yeniden kopyalayın ya da önce uygulamayı kopyaya yöneltin; alpha.158'den, 5 Aralık 2026'dan beri kopya kapalıdır ve yol,
+geçişten önce kopyayı kaldırmak, sonra sunucunun yöneticisinin veritabanını sunucuda, dökümü kendi kullanıcısı olarak yükleyerek taşımasıdır; kaynak kaldırılmadan önce (kopya zaten kullanımda olabilir) ikisi de kaldırılmaz ve yönetici yalnız kaynakta olanları sunucuda aktarır, bkz. [kiracı yalıtımı](TENANT-ISOLATION.tr.md); denetimler yazma sayaçlarını ve katalogdaki tablo listesini karşılaştırır, satırları yeniden saymaz) ya da bu kanıtlanamıyorsa ikisi de reddedilir; kopyalanırken yazılan bir
 kaynak kopyayı başarısız kılar. Bir üretici adresi için sahibin kendi kaynağına
 (sources.list, `*.list` ya da `*.sources`) CelikPanel ikinci kaynak eklemez: yol onu
 sahibinin olarak adlandırır ve yalnız sınırlamasını ve otomatik güncellemelerini

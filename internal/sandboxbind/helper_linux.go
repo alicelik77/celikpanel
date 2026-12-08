@@ -17,9 +17,12 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
-// Account is the site account the unit runs as.
+// Account is the site account the unit runs as. GID is its primary group
+// (alpha.157 seventh fix round: the PHP socket prepare step gives the
+// listening folder to the account and its group).
 type Account struct {
 	UID  uint32
+	GID  uint32
 	Home string
 }
 
@@ -120,6 +123,9 @@ func (h Helper) Start(req StartRequest) error {
 	}
 	if filepath.Clean(account.Home) != plan.Home {
 		return refused(CodeNotOwned, plan.AppDir, "is not in the home of the account %s", req.User)
+	}
+	if err := KindFits(req.Unit, plan); err != nil {
+		return err
 	}
 	appFD, _, err := Open(plan)
 	if err != nil {

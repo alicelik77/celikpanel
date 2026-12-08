@@ -2629,6 +2629,11 @@ elif [[ $APPLY_ONLY -eq 0 ]] && [ "${SKIP_DEPS:-0}" != "1" ] && [ "${SKIP_SECURI
     fi
     warn "Arch has no security-only updates and CelikPanel schedules no automatic upgrade: read archlinux.org/news and run 'sudo pacman -Syu' regularly" \
         "Arch'ta yalnız güvenlik güncellemesi yoktur ve CelikPanel otomatik yükseltme zamanlamaz: archlinux.org/news'u okuyup 'sudo pacman -Syu'yu düzenli çalıştırın"
+    # D-051: Arch Linux is experimental; release candidates are tried on Debian
+    # and Ubuntu. One line, nothing asked, nothing refused.
+    # D-051: Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir.
+    warn "Arch Linux is experimental: release candidates are not tried on it and a rolling update can change what works; use it to try CelikPanel out, not for a server you depend on (https://celikpanel.net/systems.html)" \
+        "Arch Linux deneyseldir: sürüm adayları orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir; CelikPanel'i denemek için kullanın, güvendiğiniz bir sunucu için değil (https://celikpanel.net/systems.html)"
 fi
 
 # 2. Service user & group ----------------------------------------------------

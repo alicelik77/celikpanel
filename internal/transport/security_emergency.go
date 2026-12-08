@@ -14,6 +14,14 @@ type EmergencyUnitState struct {
 	Active bool `json:"active"`
 	// Masked: the unit cannot be started (masked or masked-runtime).
 	Masked bool `json:"masked"`
+	// Disabled (R3a part 5, additive) is read for a site's own PHP service
+	// (celikphp-<id>) only: its unit file is "disabled", so it does not
+	// start at boot. systemctl mask cannot hold such a unit (its file is in
+	// /etc/systemd/system), so a lock stops and disables it instead, and an
+	// unlock enables only one the lock disabled. Always false for every
+	// other unit, and false in a before-image an earlier release stored
+	// (which never disabled one), so those compare as before.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // EmergencyUnitObservation is one unit of the component.
@@ -55,6 +63,22 @@ type SetEmergencyUnitLockRequest struct {
 type SetEmergencyUnitLockResponse struct {
 	SuspensionApplyResult
 	Units []EmergencyUnitObservation `json:"units"`
+	// OwnerLinks (R3a fifth fix round, SF-a; additive): links the server's
+	// owner made by hand to a site's own PHP service (systemctl add-wants or
+	// add-requires) that the lock could not record before it disabled the
+	// service, or that the unlock could not put back after it enabled it
+	// again: one sentence naming each with the command the owner runs. ""
+	// when there is none. An earlier Panel ignores it.
+	OwnerLinks string `json:"owner_links,omitempty"`
+	// ChangedFrom (R3a sixth fix round, SF-2; additive): on a lock, every
+	// unit the lock changed (stopped, masked or disabled), with the state the
+	// Agent read under its lock's mutex just before changing it; also when a
+	// later step failed. The Panel adds each unit its stored before-image
+	// lacks (one that came onto the version between the Panel's reading and
+	// the lock, as a site's own PHP service moved there by a switch), so the
+	// unlock puts it back as it was. Absent on an unlock and from an earlier
+	// Agent; an earlier Panel ignores it.
+	ChangedFrom map[string]EmergencyUnitState `json:"changed_from,omitempty"`
 }
 
 // SetEmergencyAppLockRequest (alpha.117, D-043) writes or removes the start

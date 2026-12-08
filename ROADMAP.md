@@ -76,34 +76,23 @@ back, it moves to the next one and is written down here.
 
 ### Where we are
 
-- **Latest release:** v0.1.0-alpha.155 (row 78), published on 2 December
-  2026: a security release (release PR #396
-  from `release/v0.1.0-alpha.155`, joining PR #392 and PR #395). On the
-  database tools' port no request a tool sends counts as use of the panel
-  session any more: use is only a navigation the person started
-  (`Sec-Fetch-User: ?1`) and the door's own activity report
-  (`POST /.celikpanel/activity`, sent by a constant same-origin script the
-  door adds before `</head>` of a tool's HTML document, after the person's
-  own event, at most once a minute), so an open phpMyAdmin window no longer
-  keeps the panel session alive past the idle setting. A closed tool window
-  names the one recorded cause (told only at the bound client address); a
-  tool being removed, a body above the tools' web server's limit and the
-  first minutes after a start (`opening` / `not_let_in` for every role) get
-  their own words. The panel and the Agent read and accept a site whose PHP
-  runs in `celikphp-<id>.service` (socket `/run/celikphp/<id>/php.sock`) and
-  refuse every write of it with `SITE_PHP_OWN_SERVICE`; nothing in this
-  release writes that form or sets such a site up. No schema change (stays 81; no new
-  settings row). A script on a tool's page, or a website on the panel's host
-  name with both cookies from the person's own network address, can still
-  keep that panel session alive: that host name should serve the panel
-  alone. One lab run (2 December 2026, about 02:10–04:10 UTC, a Debian 13
-  and an Ubuntu 24.04 lab server): both updates ended by themselves and
-  signed nobody out, an untouched phpMyAdmin window ended 14 to 15 minutes
-  after the last real act with the idle setting at 15 minutes while people
-  who clicked, typed or scrolled stayed signed in for the 20 minutes of the
-  check, the tools' pages stayed whole, and each closed window named its
-  cause; what it met is in the notes' known limits
-  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md)).
+- **Latest release:** v0.1.0-alpha.161 (row 84), published on 6 December
+  2026: a security release for Arch
+  Linux (release PR #424 from `release/v0.1.0-alpha.161`, carrying PR #420
+  and PR #423, and D-051). A PostgreSQL that CelikPanel installed on Arch Linux checks
+  local sign-ins: a cluster still on initdb's unconfigured rules is changed
+  once by itself (or by "Make the change now" where programs were seen on
+  the socket), with the earlier file kept beside it and a reload, never a
+  restart; MariaDB on Arch Linux keeps no first-run sample accounts. Debian
+  and Ubuntu are untouched. The Store checks this server's components
+  itself, Catalog management and the Programs tab say each thing once in
+  plain words and clear by themselves, and every Programs action runs in
+  the progress window with a failure said once. Arch Linux is experimental
+  (D-051): release candidates are tried on Debian and Ubuntu. No schema
+  change (stays 82).
+  Lab check: the Arch Linux lab on 6 December 2026 (before the last small
+  round); the short check of the final build ran on Debian and Ubuntu on 6 December 2026 with no hard failure
+  ([release notes](docs/RELEASE-NOTES-v0.1.0-alpha.161.md)).
 - **The owner's decisions of 23 November 2026 about the product:** the
   public site and the release notes state what the product is and does,
   never open internal questions or process, and product limits in plain
@@ -122,7 +111,8 @@ back, it moves to the next one and is written down here.
   (PR #353) are built and reviewed on their branches and go out one by one,
   each as its own release after its independent reviews and its own lab
   run, each explained to the owner in plain words (he installs every update
-  himself); R3 and R4 are designed and not built. R1 is published in
+  himself); R3 is built for PHP sites created after the update and
+  published in alpha.157; R4 is designed and not built. R1 is published in
   alpha.147; R2a is published in alpha.148; alpha.149, a fix round, is published; R2b (PR #353),
   joined in the release PR #376 with the automatic move of D-048, is
   published in alpha.150. One list of known security
@@ -753,6 +743,255 @@ alpha.153 and alpha.154 stay. That host name should serve the panel alone. Relea
 155; schema stays 81 (no migration). Lab check: finished on 2 December 2026 (one run; the release
 notes' "Checked in the lab"); what it met is in the notes' known limits. No P0 item is closed.
 
+**alpha.156 — The database tools' local web server answers only the panel (Published 3 December 2026)**
+A security release on the published alpha.155, in the release PR from `release/v0.1.0-alpha.156`
+carrying PR #393 (`security/c2-dbtools-upstream-key`) with a merge commit. It is closed after
+publication. See row 79.
+1. The key (`cmd/agent/dbtools_upstream_key.go`): 32 random bytes, hex, in
+   `/etc/celikpanel/dbtools-upstream.key` (0640 root:celikpanel); a new key whenever a form that does
+   not check it becomes the keyed form, and when the step puts an earlier form back after nginx had
+   loaded the keyed one; a keyed form only rewritten keeps it; a key file that is not exactly so is
+   never used nor replaced by itself.
+2. The keyed form: 0600 root (also over an earlier 0644 file; temporary file and read-back), a
+   server-level `if` on `$http_x_celikpanel_tools` returning 403 `celikpanel-dbtools-key-refused`
+   before any location, `fastcgi_param HTTP_X_CELIKPANEL_TOOLS ""` in every PHP block, the mark
+   `X-CelikPanel-Tools-Keyed` on every answer, `client_max_body_size 8m` and
+   `fastcgi_read_timeout 300s` only where `nginx -T` shows no inherited value
+   (`dbtools_upstream_limits.go`; anything uncertain counts as set).
+3. The step (`dbtools_upstream_step.go`): only the side doors job (three minutes after a start, when
+   quiet, never inside an update) and Try again (`ReClose` `dbtools_server`); `nginx -T`, write,
+   read-back, `nginx -t`, one graceful reload, the tools that answered before must answer; any
+   refusal puts the previous file back. "Current" means nginx refuses a keyless request, otherwise
+   one reload and the question again. A tools' file that is not exactly one of CelikPanel's own forms
+   is the owner's (`owner_config`): never written, never keyed. Problems now lines
+   `dbtools_server_owner_config`, `_key`, `_key_write`, `_nginx_owner`, `_failed`, each with Try again.
+4. The door (`cmd/panel/dbtool_upstream_key.go`, `internal/loopbackowner`): it connects to
+   `127.0.0.1:8306` only when the listener is root's, read in the dial before every new connection;
+   it sends the key only after the refusal text and while answers carry the mark; every
+   `X-CelikPanel-*` header is removed both ways; a refusal it cannot answer, another account's
+   listener and an unreadable socket table get the door's own pages.
+
+Still open (not in this release): a process of the web server's account can talk FastCGI to the
+tools' PHP-FPM sockets directly, past nginx; root and, where the kernel allows it, nginx's worker
+account can read the key; while nginx is stopped another account can take port 8306 (it receives
+nothing from the panel; nginx then cannot start); before the step has run after a start the local
+server answers every account as before; the residuals of alpha.153 to alpha.155 on the panel's host
+name stay. That host name should serve the panel alone. Release sequence 155 → 156; schema stays 81
+(no migration). Lab check: open. No P0 item is closed.
+
+**alpha.157 — Every new PHP site in a PHP service of its own; mail through an outside provider (Published 4 December 2026)**
+A security release on the published alpha.156, in the release PR from `release/v0.1.0-alpha.157`
+carrying PR #397 and, inside it, PR #398, with a merge commit (the merged tree equals PR #397's
+head). It is closed after publication. See row 80.
+1. The service: `celikphp-<id>.service` (0644) runs the version's PHP-FPM master as the site's
+   account in `celiksite_<id>.slice`, with the site sandbox (other sites' files, the PHP sockets and
+   the system bus hidden, no listening, no port 25); `WantedBy=multi-user.target
+   php<ver>-fpm.service`, `PartOf=php<ver>-fpm.service`, its own start limit (ten in ten minutes).
+   Its settings `/etc/celikpanel-php/<id>.conf` (root and the site's group, 0640, in a 0711 folder).
+   A root step after the start publishes the master's socket as `/run/celikphp/<id>/php.sock`
+   only when it is that master's own; the readers check the published path.
+2. Where it is used: a domain added with the PHP type, an import, a change of the hosting type to
+   PHP (a site that had a shared pool keeps it); a host that cannot hold a site's limits keeps the
+   shared form. Every change of such a site reloads only its own service; a version change restarts
+   it once and is put back on failure. Apply enables, starts and checks; an owner's changed unit or
+   settings file is kept and named; an owner's drop-ins are never touched, and when the limits
+   cannot be confirmed with them the answer and a Problems now warning say what failed.
+3. The security emergency disables and stops these services before it masks the shared one; they
+   stay stopped across a reboot; a switch to a version the emergency holds is refused; the owner's
+   links are recorded in `/var/lib/celikpanel-agent-private/sandbox/celikphp-<id>.owner-links.json`
+   before each disable and put back after each enable, except a link in another version's
+   `php<ver>-fpm.service.wants` folder.
+4. The installers and WordPress tools of such a site run as `celiktool-<id>` steps with the same
+   sandbox inside the slice; for every site the installer's e-mail and database user go on
+   standard input, and the dump loader starts with `--local-infile=0`.
+5. The mail rule (`inet celikpanel_egress`): port 25 refused at every address; ports 465 and 587
+   refused only at this server's own addresses unless the written exception for CelikPanel's own
+   unchanged submission service holds. The first start after the update writes the table once and
+   restarts nothing.
+
+Still open (not in this release): PHP sites that exist before the update keep their PHP in the
+version's shared service, outside their limits; a new PHP site's PHP still reaches the server's
+loopback services and outside addresses; a link in another version's own folder is removed; an
+interrupted version change can leave the page's version different from the running one. Release
+sequence 156 → 157; schema stays 81 (no migration). Lab check: finished on 4 December 2026 (three
+runs on a Debian 13 and an Ubuntu 24.04 test server, the last on the final build): every update
+brought the panel back 62 to 83 seconds after the press, nobody was signed out and no site's own
+PHP service was restarted; a defective build returned to alpha.156 by itself; what the lab met is
+in the notes' known limits. No P0 item is closed.
+
+**alpha.158 — A site's account and a PostgreSQL user never share a name; CelikPanel no longer copies a PostgreSQL database to another cluster (Published 5 December 2026)**
+A security release on the published alpha.157, in the release PR #409 from
+`release/v0.1.0-alpha.158` carrying PR #403 (`security/pg-peer-name-collision`) with a merge commit
+(joined there with `main`; its Problems kind moves to order 77) and PR #411
+(`security/pg-move-closed`) with a merge commit. It is closed after publication. See row 81.
+1. The refusals: a new site (domain add by anyone, DNS-only included, and an import) whose account
+   is a recorded PostgreSQL user of this server or a role of any cluster here
+   (`Agent.PostgreSQLRoleNamesV1`, read only: a running cluster asked as its owner, a stopped one
+   read from `global/1260`); the panel checks and the Agent checks again under
+   `accountRoleNamesMu`, before anything of the site is made. Unreadable roles refuse the site
+   ("try again"). Customers and resellers read the one name rule's ordinary answer.
+2. The kept name `celikpanel_admin` (`transport.PostgreSQLRoleNameKept`) is refused for a site
+   whether PostgreSQL is installed or not; while such a system account exists the Agent neither
+   makes nor changes CelikPanel's PostgreSQL account (`DATABASE_ADMIN_ACCOUNT_NAME_TAKEN` on the
+   account card and the press).
+3. A new database user named like any system account is refused (`DATABASE_USER_NAME_RESERVED`).
+   A site and a user of one name are never made at the same time (the panel's list of names being
+   made, the Agent's lock). (PR #403 also refused a database move that would create a missing role
+   named like one, `PG_COPY_ROLE_NAME_IS_ACCOUNT`; with item 5 that refusal is no longer reached.)
+4. Problems now, at the panel's start and hourly, read only: `postgresql_role_account` in three
+   kinds (another customer's user and CelikPanel's own account critical, with an alert; a role
+   without a record a warning, never an alert by itself).
+5. The copy of a PostgreSQL database to another cluster is closed (PR #411): the copy read and
+   loaded the database with the rights of PostgreSQL's administrator. The PostgreSQL card no longer
+   offers it (one line, `pgc.move.closed`, says why and that the server's administrator moves a
+   database on the server, loading as its own user); `POST /api/v1/service/postgresql/moves` is
+   refused with 409 `PG_COPY_CLOSED` before a service mutation and before the Agent is asked
+   (audited as `postgresql.database.copy.refused`), and the Agent answers `COPY_CLOSED` before any
+   step. A move made earlier keeps switch, switch back, remove the source and remove the copy; the
+   checks before a switch and before the source is removed read only the write counters
+   (`pg_stat_user_tables`) and a catalogue list of ordinary tables, rows are not counted again; a
+   stored write mark of zeros proves nothing (`SOURCE_UNKNOWN`); a source is recorded as removed only
+   on the Agent's Dropped. The closed function stays in the tree, called from no production code.
+
+Still open (not in this release): only `/etc/passwd` accounts are compared; a role only in the
+write-ahead log of a cluster stopped uncleanly is missed; `pg_ident.conf` maps are not read; an
+existing pair is not renamed; a customer can tell a name in use or being made; before a switch or
+the removal of a move's source the comparison does not see a change the write counters do not
+count (`TRUNCATE`, an unclean stop between writes, large objects, a table rewritten in place,
+structure-only changes, sequence values); moving a database to another cluster with its owners'
+rights is not built (security series item 6 stays open; the server's administrator moves a
+database on the server). Release sequence 157 → 158; schema stays 81 (no migration). Lab check:
+finished on 5 December 2026 (one run on a Debian 13 server with PostgreSQL 17 and an Ubuntu 24.04
+server with PostgreSQL 16): the updates brought the panel back 79 and 84 seconds after the press
+and nobody was signed out; such names were refused for new sites, Problems now listed the existing
+pairs for the administrator only, and the copy was refused with `PG_COPY_CLOSED`; a defective
+build returned to alpha.157 by itself; what the lab met is in the notes' known limits. No P0 item
+is closed.
+
+**alpha.159 — Connection details in one block; Programs says where a program's files go (Published 5 December 2026)**
+A clarity release on the published alpha.158, in the release PR #417 from
+`release/v0.1.0-alpha.159` carrying PR #412 (`ui/clear-connection-details`), PR #413
+(`ui/programs-plain-words`) and PR #416 (`ui/a159-corrections`, which holds PR #413) with merge
+commits, and four corrections on the branch. It is closed after publication. See row 82.
+1. Connection details (PR #412, web only): one block at the top of a site's FTP, SFTP and SSH part
+   (`ConnectionDetails`, screen part `connectionDetails`), also while access is closed and for a
+   reader who cannot change it: the state, the user name, the password's state (never a value; a
+   password locked while access is closed counts as set), SFTP's and FTP's server and port, the
+   start folder and the closed `/` above it, each with Copy. Where `server.ftp_installed` is false
+   no FTP way is offered. The change list is plain sentences built from the Agent's kind and
+   action; the administrator also reads the target. The same block opens a database's card.
+2. Programs and the file manager (PR #413, web and documents): SFTP (or SSH) into `app/bin`
+   (`app/src`), the SFTP folder `/<domain id>/app/bin` with Copy and a link, never `public_html`;
+   mode 755 or 750; runtimes that compile while they run (`--jitless`, or a Node.js site); setting
+   a database up with a scheduled task or Import; the file manager names `public_html` and its
+   10 MB limit; the BPF gap line names its two rules and who acts.
+3. PR #416: the Environment window (compact rows, "Paste several"); an active program that does
+   not listen yet, read within `runtimeAppStartTimeout` (2 minutes) of becoming active, is
+   `starting`, not `not_listening` (the Agent's `active_for_ms` from
+   `ActiveEnterTimestampMonotonic`; the read starts nothing); the outside-connections part says
+   why it could not be read, keeps the last answer read-only and recovers by itself; the Panel
+   logs the database's number and the failed step.
+4. Corrections: the Panel writes the clusters view's empty lists (and the port preview's
+   sessions) as `[]` because net/rpc's gob carries no empty list, and the web reads a missing or
+   null list as empty; the Agent's entry-check words say SFTP; a file over 10 MiB is refused by
+   the web before it is sent and by the Panel with 413 `FILE_TOO_LARGE` (also past the 16 MiB body
+   cap) before the Agent is asked; host paths and unit names on the Programs tab are the
+   administrator's (`runtime.independent.customer` for everyone else); the next step of
+   `app_folder_not_owned` sends no reader to a line they cannot see.
+
+Still open (not in this release): a program that compiles code while it runs needs `--jitless`
+inside the program kind's protection; the file manager takes one file of at most 10 MB and unpacks
+no archive; "starting" lasts at most the two-minute start wait; the residuals of alpha.153 to
+alpha.158 stay. Release sequence 158 → 159; schema stays 81 (no migration). Lab check: finished on
+5 December 2026 (one run, and a second look after the last corrections; the release notes'
+"Checked in the lab"). No P0 item is closed.
+
+**alpha.160 — The setting for Node.js and Java programs (Published 6 December 2026)**
+A release on the published alpha.159, in the release PR #421 from `release/v0.1.0-alpha.160` carrying
+PR #414 (`feature/program-jit`, D-049, the owner's decision of 5 December 2026) with a merge
+commit. It is closed after publication. See row 83.
+1. The setting (`runtime_apps.jit`, program kind only, off by default): saved with Save, applied
+   only by a Deploy the person presses; with it on, the render leaves out
+   `MemoryDenyWriteExecute=yes` (plus a comment and the marker `# celikpanel-program-jit: yes`),
+   and the proof accepts `no` and an owner's own `yes`; with it off it refuses `no`. The sandbox
+   generation stays 3; no existing unit is rewritten.
+2. The permission `program_jit`: migration 082 inserts it into every explicit rights set that holds
+   `program_apps`; Unlimited sets take it by themselves; plans and resellers can only narrow; an
+   administrator at the time of the check is not limited by plans. Create (`jit_create_not_granted`)
+   and Settings (`jit_settings_not_granted`) refuse turning it on without the permission; a save
+   that keeps it on is accepted. The Settings write is conditional on the old value and on no
+   running operation (`settings_changed`, `busy`).
+3. A right closed later: the request and the deploy operation refuse Deploy (`jit_not_granted`,
+   grantor named) at validate and again immediately before the render, also for a deploy resumed
+   at the render; a gate that cannot read the Panel's records ends as `gate_unread` (unknown).
+   Start, Stop, Restart, the environment, the log and removal stay open.
+4. The status read reports the loaded `MemoryDenyWriteExecute` and whether the unit file leaves the
+   line out or has it, so the card tells "Applies at the next Deploy" from the owner's own drop-in
+   in either direction (display only).
+5. The risk summary: `jit_memory` for uploaded programs; `own_port`, `inside_services` and
+   `other_listen` replace `loopback_port` and `other_ports` for both kinds, worded as enforced. The
+   digest changes for uploaded programs and Python apps with and without source builds
+   (`offer_stale`); alpha.159's source-build digest only pre-ticks the box. The card disables
+   Start and Restart only for a hold, a suspension and an unaccepted reduced level, and names the
+   closed kind and who acts.
+
+Still open (not in this release): the administrator has no list of programs with the setting on;
+the server's English start-failure line in the Turkish card; creating a program makes no `app/bin`;
+a deploy interrupted after the Agent wrote the unit and refused on resume leaves that unit for
+Start; the older deploy gate reports a Panel database read failure as `agent_unreachable`; a
+program reaches services on 127.0.0.1 and local sockets (the risk summary now says so); the
+residuals of alpha.153 to alpha.159 stay. Release sequence 159 → 160; schema 81 → 82 (migration 082,
+additive; going back is the pre-update snapshot restore). Lab check: finished on 6 December 2026
+(one run on a build before the last two correction rounds, then a short check of the final build;
+the release notes' "Checked in the lab"); what it met is in the notes' known limits. No P0 item is
+closed.
+
+**alpha.161 — On Arch Linux, PostgreSQL checks local sign-ins; Arch Linux is experimental; the Store and Catalog management say what is true (Published 6 December 2026)**
+A security release on the published alpha.160, in the release PR #424 from
+`release/v0.1.0-alpha.161` carrying PR #420 (`security/arch-pg-local-auth`) and PR #423
+(`fix/store-clarity`) with merge commits, and D-051 (the owner's decision of 6 December 2026). It is closed after publication. See row 84.
+1. A PostgreSQL cluster CelikPanel makes on Arch Linux is made with `--auth-local=peer` and
+   `--auth-host=scram-sha-256`. A cluster whose `pg_hba.conf` is still exactly initdb's unconfigured
+   rules (CelikPanel's verified remote-access block set aside) is changed once by the side doors
+   step, about 3 minutes after the Panel starts and never while the service-mutation lock is held:
+   `local all postgres peer` before `local all all`, `scram-sha-256` (or `md5`) on `local all all`
+   and the loopback lines, `peer` on local replication; the configuration editor's write (backup
+   beside the file, PostgreSQL asked, reload, never a restart); the Agent's record
+   `pg-local-auth.json` in its private state.
+2. A read-only preflight stops the change for login roles without a usable password, for programs
+   seen over the socket (named, remembered, then "Make the change now"), for a local record whose
+   password does not match the stored verifier or that signs in as the administrator over the
+   socket, and for CelikPanel's own account not yet opened (opened only when the change is about to
+   run). An owner's file, an owner's undo and an administrator role not named `postgres` are left
+   to the server's administrator with one remedy the Access rules editor accepts.
+3. MariaDB on Arch Linux is installed with `--skip-test-db`; on an existing data directory the
+   anonymous first-run accounts and the `PUBLIC` grants on `test` and `test\_%` are removed where
+   exactly as written, with `FLUSH PRIVILEGES`; no database is dropped.
+4. D-051: Arch Linux is experimental; release candidates are tried on Debian and Ubuntu. The site's
+   systems table and summary, the installer's line on Arch Linux, the panel's system description
+   and the setup wizard's PowerDNS line say so. No code path changes.
+5. PR #423: the administrator's Store sends the existing conditional component check
+   (`POST /api/v1/managed-services/scan?max_age_seconds=300`) itself, with one line above the cards;
+   an unknown state is never called "not supported". Catalog management shows the reduced-protection
+   warning once and words instead of gap codes; the distribution Python's reason is a code
+   (`RuntimePythonResponse.code`) worded in the reader's language. A Save or Deploy refused because
+   the kind is not offered on the server answers `NOT_OFFERED` with reason `server` and no action;
+   the Programs tab reads again every 20 seconds while a notice someone else clears is shown. Every
+   Programs action runs in the locked progress window; a failure is one box, worded by its code with
+   parameters parsed from the stored message on read (`published`, `vars`, `output`,
+   `output_from`; nothing new stored), and says what the site's visitors get. The risk summary and
+   its digest are untouched.
+
+Still open (not in this release): after a failed deploy again the new program keeps answering the
+site's visitors; Problems now does not carry the PostgreSQL sign-in states; the
+details row of these activity lines is English on the Turkish page; the roles seen over the socket
+are remembered across an Agent restart only in its record; the last round's corrections are proven
+by tests only; `md5` is not tightened later; the passwords CelikPanel keeps for database users are
+not compared before the change; a record written as a socket folder is not checked; the residuals of
+alpha.153 to alpha.160 stay. Release sequence 160 → 161; schema stays 82 (no migration, no new
+settings row). Lab check: the Arch Linux lab on 6 December 2026 ran on the head before the last
+small round; the short check of the final build ran on Debian and Ubuntu on 6 December 2026 with no hard failure. No P0 item is closed.
+
 **The plan after alpha.145 (owner, 22 and 23 November 2026)**
 The owner asked on 22 November that no risky change be pushed to his servers, and on 23 November
 that the product have no known security hole and that the first beta come as soon as possible.
@@ -765,16 +1004,29 @@ What follows has no promised release number or date.
   its limits (PR #353), are built and independently reviewed on their branches. They go out one by
   one, each as its own release after its independent reviews and its own lab run, each explained to
   the owner in plain words before it (he installs every update himself). R3 (one PHP service per
-  site, inside the site's sandbox) and R4 (no reach between sites over the server's inside address;
-  account names of other sites not visible) are designed and not built.
+  site, inside the site's sandbox) is built for PHP sites created after the update, published in
+  alpha.157 (PR #397, carried by the release PR #404); existing PHP sites are not moved. R4 (no reach between sites over the
+  server's inside address; account names of other sites not visible) is designed and not built.
 - **One list of known security gaps before the first beta (open).** The first beta ships with no
   known security gap; this list is closed or each item explained to the owner first. Each with
   where it is planned:
   - the customer-separation slices: R1 — published in alpha.147; R2a (PR #349) — published in
     alpha.148; R2b (PR #353) — published in alpha.150 (joined in the release PR #376); R3 — the
     panel and the Agent read and accept a site whose PHP runs in a service of its own, published in
-    alpha.155 (PR #395, joined in the release PR #396; it sets up no such service), the service per site itself not
-    built; R4 — designed, not built;
+    alpha.155 (PR #395, joined in the release PR #396; it sets up no such service); every PHP site
+    created after the update in a PHP service of its own, inside its limits, published in
+    alpha.157 (PR #397, carried by the release PR #404); PHP sites that exist before that update are not moved — open; R4 —
+    designed, not built;
+  - a site's account named like a PostgreSQL user of the server (another customer's, or
+    CelikPanel's own account), which PostgreSQL's local `peer` rule lets in without a password —
+    refused for new sites, new database users and database moves, existing pairs listed in Problems
+    now, published in alpha.158 (PR #403, carried by the release PR #409); existing pairs are
+    not renamed, and accounts outside `/etc/passwd` are not compared — open;
+  - the copy of a PostgreSQL database to another cluster, which read and loaded the database with
+    the rights of PostgreSQL's administrator — closed by closing the copy, published in
+    alpha.158 (PR #411, carried by the release PR #409): the panel and the Agent refuse it before
+    anything is read, and a move made earlier is finished without counting rows. This does not
+    close the line below: moving a database with its owners' rights is not built;
   - existing sites inside their limits only after the administrator's press (no site was, on a
     server where nobody pressed) — published in alpha.150 (D-048: every site by itself);
   - the database ports without their address filter for up to 30 seconds at boot, or the server
@@ -801,9 +1053,13 @@ What follows has no promised release number or date.
     release PR #396); they
     still share the panel's host name (the residuals in the alpha.153 and alpha.155 notes: a script
     on a tool's page, or such a service with both cookies from the person's own network address,
-    can keep that panel session alive while a tool is open) and the tools' local server on
-    `127.0.0.1:8306` is still reachable by every local account — open;
-  - the PostgreSQL server move with its owners' rights — lane open, not scheduled;
+    can keep that panel session alive while a tool is open) — open; the tools' local server on
+    `127.0.0.1:8306` answers only the panel's key once the side doors step has run after a start,
+    published in alpha.156 (PR #393, carried by the release PR #400); a process of the web server's
+    account can still talk FastCGI to the tools' PHP directly (the residuals in the alpha.156 notes) — open;
+  - the PostgreSQL server move with its owners' rights — lane open, not scheduled (since
+    alpha.158 the panel makes no copy to another cluster; the server's administrator
+    moves a database on the server);
   - mail lookup files readable by other accounts — not scheduled;
   - the backup destination test (reaching a destination on someone's behalf) — not scheduled;
   - VPN peers sharing one network — not scheduled;
@@ -989,9 +1245,12 @@ What follows has no promised release number or date.
    scheduled; R3 and R4 not built).
 6. Moving a database to another PostgreSQL cluster loads the copy with its owners' rights (open;
    lane `security/s1b-pg-leftovers`, taken out of the alpha.143 candidate on 21 November 2026 after
-   the independent review; its change is kept as a patch for the lane that takes it up). Until then
-   a move still runs customers' database code with the administrator's rights; only the administrator
-   can start one (alpha.141's known limit). Acceptance, from the review's findings, all open:
+   the independent review; its change is kept as a patch for the lane that takes it up). Up to
+   alpha.157 a move ran customers' database code with the administrator's rights; only the
+   administrator could start one (alpha.141's known limit). In alpha.158 (published) the copy is
+   closed (PR #411): the panel makes no copy to another cluster, and the server's administrator
+   moves a database on the server. The item stays open; its acceptance applies before the panel
+   copies a database to another cluster again. Acceptance, from the review's findings, all open:
    (1) no table or domain constraint, nor anything else restored after the rows, runs a customer's
    code with the administrator's rights; (2) the loading role never holds more than one owner's
    membership at once, cannot be changed, kept or reused by customer code, and a role that cannot be
@@ -3203,6 +3462,12 @@ above and below stays open.
 | 76 | Release review of `v0.1.0-alpha.153`. **Published 2026-12-01 (release commit `24ecc8b9b`, the tagged commit: the release PR was merged as `9928b2873` (#385) and the tagged commit adds a test-only fix (#389) after the first main run failed on a race between tests; pre-release at 07:14:53Z; portal at about 07:18Z, public check 27/27).** A security release on the published alpha.152, in the release PR #385 from `release/v0.1.0-alpha.153` joining PR #383 (`security/b1-dbtools-port`, security lane A2, slice B1) with a merge commit, after its independent reviews and two fix rounds. phpMyAdmin and phpPgAdmin open on their own door, port 1924 of the panel's host name (a second listener of the panel process, after the startup gate; a bind failure never stops the panel and is shown with one action); entered with a one-time pass (60 s, single use, bound to the panel session, account, tool and host name); every tool request admitted again through the shared admission `admitSessionCookie` (unchanged on the panel's port), from the redemption's client address; no cookie crosses the door (the tools' cookies in a jar per panel session and tool, in memory); a change (`POST`) or a page the person opened moves the idle clock, and phpMyAdmin's own `POST` requests count too (the notes' known limits). No tool content on the panel's origin (`/dbtool/` redirects to Databases; the tools had never rendered there). Port 1924 refused where a port is newly chosen; a Node.js site that holds it keeps it and everything it had; the panel itself, a site or another program on 1924 keeps the tools closed with a Problems now line naming who acts. A firewall step lets TCP 1924 in once per installation, at least three minutes after the start, only when nothing else differs from CelikPanel's rules (`dbtools.firewall_opened`); otherwise Open the port. Release sequence 152 → 153; schema stays 81 (no migration; one settings row). Still open: the sign-in proof is not required (a read panel cookie is the whole session and a pass), the tools' local server reachable by every local account, 1 MiB uploads, same-site navigation into a tool; that host name should serve the panel alone. Lab check: finished on 1 December 2026 (two runs; no hard failure; what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.153.md). | Published |
 | 77 | Release review of `v0.1.0-alpha.154`. **Published 2026-12-01 (release commit `4e106d35c`; pre-release at 21:10:58Z; portal at about 21:15Z, public check 27/27).** A security release on the published alpha.153, in the release PR #391 from `release/v0.1.0-alpha.154` joining PR #386 (the sign-in proof required) and PR #388 (CelikPanel's own MariaDB connection) with merge commits. The sign-in proof of alpha.152 is required (`proofRequired = true` in `cmd/panel/signin_proof.go`): every request the panel's port admits with the session cookie, the start-up recovery view included, must carry its session's proof; a request without the header counts as `absent` and is refused 401 (`SIGNIN_PROOF_MISMATCH`, `SIGNIN_FROM_BEFORE_UPDATE`, `SIGNIN_PROOF_MISSING`) before anything is written; only `POST /api/v1/auth/logout` passes without it and is not use; API tokens and the remote DNS machine requests are unchanged; the tools' door on 1924 needs a pass minted by an `/api/` request with the proof, and the panel cookie alone opens nothing there. The transition reads `auth.signin_proof_since` (no new row): from alpha.152 or alpha.153 nothing is asked; on a direct update from an earlier release only the process whose start inserted that row carries the administrator sessions that existed then, for one hour of its monotonic clock, not for "Log in as"; everyone else signs in once. The page ends a session whose proof does not get through, in either direction, and keeps the reason on every load until a sign-in works (no loop); scripts that sign in with a password must send the proof from the sign-in's answer. CelikPanel's own MariaDB account connects through the local socket (`host="localhost"`, `protocol=socket`), so it matches with MariaDB's host name lookup off, where since alpha.130 every panel action in MariaDB failed as "did not answer"; other records keep TCP; ERROR 1130 is `DATABASE_ENGINE_HOST_REFUSED` (409); nothing in MariaDB is written or restarted. The boot path's gzip ceiling goes from 111 to 112 KiB (measured 111.03). Release sequence 153 → 154; schema stays 81 (no migration, no new settings row). Still open: a service on the panel's host name can sign the person out, make the next request refused, reach an open tool from the person's own network address, and use a carried administrator cookie alone for the hour after a direct update from before alpha.152; that host name should serve the panel alone. Lab check: finished on 1 December 2026 (one run; no hard failure; what was checked and what was not: the release notes). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.154.md). | Published |
 | 78 | Release review of `v0.1.0-alpha.155`. **Published 2026-12-02 (release commit `1eddcbeeb`; pre-release at 16:29:34Z; portal at about 16:33Z, public check 27/27).** A security release on the published alpha.154, in the release PR #396 from `release/v0.1.0-alpha.155` joining PR #392 (the database tools' door: what counts as use, and its words) and PR #395 (readers of a site whose PHP runs in a PHP service of its own) with merge commits. On port 1924 no request a tool sends counts as use of the panel session: use is a navigation the person started (`Sec-Fetch-User: ?1`) or the door's activity report (`POST /.celikpanel/activity`, same admission as a tool request, `Sec-Fetch-Site: same-origin`, 10 a minute per tools session), which a constant script the door adds to a tool's HTML documents (before `</head>` within the first 256 KiB, found as the HTML tokenizer reads the bytes; at most 32 documents at once, 4 per client address) sends after the person's own event at most once a minute; use is recorded only after every check passed. An open phpMyAdmin window no longer keeps the panel session alive past the idle setting. A closed tool window names its one cause (recorded for 24 hours, at most 2000, told only to the bound client address; a tools cookie names its panel process, so a restart is told); the door checks the client address right after the host name. A tool's removal closes its windows with the door's page from right before the Agent's call (all three callers); a body above the tools' web server's limit gets the door's page for a document, with no limit of the door's own; the tools status says `opening` / `not_let_in` for every role. The panel and the Agent read and accept a site whose PHP runs in `celikphp-<id>.service` (`/etc/celikpanel-php/<id>.conf`, `/run/celikphp/<id>/php.sock`): served, shown, every write and the deletion refused (`SITE_PHP_OWN_SERVICE`) while that service is there, the deletion and this release's shared pool once it is gone; the security emergency stops and does not mask such units; a later release's move record is kept byte for byte; nothing in this release writes that form. Release sequence 154 → 155; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw). Still open: a script on a tool's page, or a service on the panel's host name with both cookies from the person's own network address, can keep that panel session alive while a tool is open; a page the door does not tag counts less; a browser without fetch metadata is signed out while it works in a tool; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.155.md). | Published |
+| 79 | Release review of `v0.1.0-alpha.156`. **Published 2026-12-03 (release commit `f8cd228ce`; pre-release at 00:26:43Z; portal at about 00:30Z, public check 27/27).** A security release on the published alpha.155, in the release PR #400 from `release/v0.1.0-alpha.156` carrying PR #393 (`security/c2-dbtools-upstream-key`, security lane A2) with a merge commit. The database tools' local nginx server (`127.0.0.1:8306`, `/etc/nginx/conf.d/celikpanel-dbtools.conf`) answers only requests that carry the panel's key (`X-CelikPanel-Tools`; 32 random bytes in `/etc/celikpanel/dbtools-upstream.key`, 0640 root:celikpanel, a new key whenever a form that does not check it becomes the keyed form): a server-level `if` refuses everything else with 403 before any location, so a site's program, a PHP site, a scheduled task or any other local account reaches no PHP of the tools. The keyed form is 0600 root, sets the header's FastCGI parameter empty, marks its answers (`X-CelikPanel-Tools-Keyed`) and adds `client_max_body_size 8m` and `fastcgi_read_timeout 300s` only where `nginx -T` shows no inherited value. Only the side doors job (three minutes after a start, when quiet, never inside an update) and the administrator's Try again turn CelikPanel's own earlier forms into it (`nginx -T`, write, read-back, `nginx -t`, one graceful reload, the tools must answer; any refusal puts the previous file back); a current file counts only when nginx refuses a keyless request. A tools' file that is not exactly one of CelikPanel's own forms is the owner's (`owner_config`): never written, never keyed. The panel's door sends the key only after the refusal text and while answers carry the mark, connects only to a root listener (checked in the dial before every new connection, `internal/loopbackowner`), and strips every `X-CelikPanel-*` header both ways. Five Problems now lines (`dbtools_server_*`) name who acts, each with Try again. Release sequence 155 → 156; schema stays 81 (no migration, no new settings row). The first-load path is unchanged (357.78 KiB raw, 111.03 KiB gzip). Still open: a process of the web server's account can talk FastCGI to the tools' PHP sockets directly; while nginx is stopped another account can take port 8306 (it receives nothing from the panel); before the step has run after a start the local server answers every account as before; the residuals of alpha.153 to alpha.155 on the panel's host name stay; that host name should serve the panel alone. Lab check: finished on 2 December 2026 (two runs; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.156.md). | Published |
+| 80 | Release review of `v0.1.0-alpha.157`. **Published 2026-12-04 (release commit `0c491324d`; pre-release at 12:02:09Z; portal at about 12:06Z, public check 27/27).** A security release on the published alpha.156, in the release PR #404 from `release/v0.1.0-alpha.157` carrying PR #397 and, inside it, PR #398, with a merge commit (the merged tree equals PR #397's head). Every PHP site created after the update (a domain added with the PHP type, an import, a change of the hosting type to PHP) runs its PHP in `celikphp-<id>.service` as the site's account inside `celiksite_<id>.slice` and the site sandbox (other sites' files, PHP sockets and the system bus hidden, no listening, no port 25), with its settings in `/etc/celikpanel-php/<id>.conf` (root and the site's group, 0640); a root step publishes the master's own socket as `/run/celikphp/<id>/php.sock` and refuses anything else; every change of such a site reloads only its own service; Apply enables, starts and checks it; an owner's changed file is kept, an owner's drop-ins are never touched and named when the limits cannot be confirmed with them; the security emergency disables and stops these services before masking the shared one, keeps them stopped across a reboot and refuses a switch to a version it holds; the owner's links are recorded and put back, except a link in another version's own `.wants` folder. Four Problems now lines (`site_php_stopped`, `site_php_socket_unsafe`, `site_php_owner_file`, `site_php_socket_earlier`) and the `site_down` cause `own_php_stopped` name who acts. For such a site the catalogue installers and the WordPress tools run as `celiktool-<id>` steps inside the same limits; for every site an installer's e-mail and database user go on standard input and the dump loader starts with `--local-infile=0`. PHP sites that exist before the update are not moved. The mail rule (`inet celikpanel_egress`): a site's programs, tasks, applications and new PHP services may reach other servers' ports 465 and 587; port 25 is refused at every address; this server's own 465 and 587 stay refused unless they are CelikPanel's own unchanged submission service. The first start after the update refreshes existing sandbox helper copies, writes the mail table once (one `daemon-reload`, one `nft -f`) and restarts nothing. Release sequence 156 → 157; schema stays 81 (no migration, no new settings row). The first-load path: 357.82 KiB raw, 111.04 KiB gzip. Still open: PHP sites that exist before the update keep their PHP outside their limits; a new PHP site's PHP still reaches the server's loopback services and outside addresses; an interrupted version change can leave the page's version different from the running one; the residuals of alpha.153 to alpha.156 stay. Lab check: finished on 4 December 2026 (three runs; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.157.md). | Published |
+| 81 | Release review of `v0.1.0-alpha.158`. **Published 2026-12-05 (release commit `6136ab5ec`; pre-release at 12:57:22Z; portal at about 13:02Z, public check 27/27).** A security release on the published alpha.157, in the release PR #409 from `release/v0.1.0-alpha.158` carrying PR #403 (`security/pg-peer-name-collision`) with a merge commit that joins it with `main` (`postgresql_role_account` moves to Problems order 77) and PR #411 (`security/pg-move-closed`) with a merge commit. PostgreSQL's local `peer` rule lets a system account sign in as the role of the same name without a password; a site's account (its domain with `.` and `-` as `_`, cut at 32 characters) could be another customer's database user or `celikpanel_admin`. A new site whose account is a recorded PostgreSQL user of this server or a role of any cluster here (`Agent.PostgreSQLRoleNamesV1`, read only) is refused before anything is made, by the panel and again by the Agent under `accountRoleNamesMu`; unreadable roles refuse it with "try again"; customers and resellers read the one name rule's ordinary answer, the administrator the reason and one action. `celikpanel_admin` is kept from every site whether PostgreSQL is installed or not, and while such a system account exists CelikPanel's PostgreSQL account is neither made nor changed. A new database user named like any system account is refused. The copy of a PostgreSQL database to another cluster, which read and loaded the database with the rights of PostgreSQL's administrator, is closed: the PostgreSQL card shows one line instead (`pgc.move.closed`), the panel answers 409 `PG_COPY_CLOSED` before a service mutation and before the Agent is asked (audited), the Agent `COPY_CLOSED` before any step; a move made earlier keeps its actions, and the checks before a switch and before its source is removed read only the write counters and a catalogue list of tables (no row count; a write mark of zeros proves nothing). Problems now (at the panel's start and hourly, read only) lists existing pairs in three kinds; the two critical ones raise an alert. Existing pairs are not renamed. Release sequence 157 → 158; schema stays 81 (no migration, no new settings row). The first-load path: 357.82 KiB raw, 111.05 KiB gzip. Still open: moving a database to another cluster with its owners' rights is not built (security series item 6; the server's administrator moves a database on the server); the comparison before a switch or a source's removal does not see a change the write counters do not count; only `/etc/passwd` accounts are compared; a role only in the write-ahead log of an uncleanly stopped cluster is missed; `pg_ident.conf` is not read; the residuals of alpha.153 to alpha.157 stay. Lab check: finished on 5 December 2026 (one run; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.158.md). | Published |
+| 82 | Release review of `v0.1.0-alpha.159`. **Published 2026-12-05 (release commit `dfa9bd5da`; pre-release at 22:27:51Z; portal at about 22:32Z, public check 27/27).** A clarity release on the published alpha.158, in the release PR #417 from `release/v0.1.0-alpha.159` carrying PR #412 (`ui/clear-connection-details`), PR #413 (`ui/programs-plain-words`) and PR #416 (`ui/a159-corrections`) with merge commits, and four corrections on the branch. A site's FTP, SFTP and SSH part begins with one Connection details block (`ConnectionDetails`), also while access is closed and for a reader who cannot change it: the state, the user name, the password's state (never a value), SFTP's and FTP's server and port, the start folder and the closed `/` above it, each with Copy; where FTP is not installed no FTP way is offered; the change list is plain sentences from the Agent's kind and action (the target for the administrator only); the same block opens a database's card. The Programs tab, the file manager, `docs/RUNTIME-APPS` and the Agent's entry-check words say SFTP (or SSH) into `app/bin` (`app/src`) next to `public_html`, show the SFTP folder `/<domain id>/app/bin` with Copy, name mode 755 or 750, the runtimes that compile while they run (`--jitless` or a Node.js site) and setting a database up; host paths and unit names are the administrator's. The file manager names `public_html` and its 10 MB limit; a larger file is refused by the web before it is sent and by the Panel with 413 `FILE_TOO_LARGE` before the Agent is asked. The Environment window has compact rows and "Paste several"; an active program that does not listen yet within `runtimeAppStartTimeout` (2 minutes) is `starting` (the Agent's `active_for_ms`; a read starts nothing); the outside-connections part says why it could not be read and recovers by itself; the PostgreSQL clusters view writes empty lists as `[]` (gob carries no empty list) and the web reads missing or null lists as empty. No protection or right changes. Release sequence 158 → 159; schema stays 81 (no migration, no new settings row). The first-load path: 357.83 KiB raw, 111.06 KiB gzip. Still open: a program that compiles code while it runs needs `--jitless` inside the program kind's protection; the file manager takes one file of at most 10 MB and unpacks no archive; the residuals of alpha.153 to alpha.158 stay. Lab check: finished on 5 December 2026 (one run, and a second look after the last corrections; the release notes' "Checked in the lab"). **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.159.md). | Published |
+| 83 | Release review of `v0.1.0-alpha.160`. **Published 2026-12-06 (release commit `db4fc5ea6`; pre-release at 08:58:45Z; portal at about 09:05Z, public check 27/27).** A release on the published alpha.159, in the release PR #421 from `release/v0.1.0-alpha.160` carrying PR #414 (`feature/program-jit`, D-049) with a merge commit. An uploaded program has the setting "This program compiles code while it runs (Node.js, Java and similar)" (`runtime_apps.jit`, program kind only, off by default, applied only by a Deploy): its unit is then rendered without `MemoryDenyWriteExecute=yes` (a comment and a marker line instead) and proved against that record (`no`, or an owner's own `yes`); everything else of the sandbox stays and its generation stays 3. The permission `program_jit` ("Uploaded programs that compile code while they run") is inserted by migration 082 into every explicit rights set that holds `program_apps` (Unlimited sets take it by themselves); plans and resellers only narrow; an administrator is not limited by plans. Create and Settings refuse turning it on without it (`jit_create_not_granted`, `jit_settings_not_granted`); a right closed later refuses only Deploy (`jit_not_granted`, grantor named) at validate and immediately before the render, also on resume; a gate read failure is `gate_unread`; the Settings write is conditional (`settings_changed`). The status read reports the loaded value and the unit file's line, so the card tells a pending Deploy from the owner's own drop-in. The risk summary gains `jit_memory`, and `own_port`, `inside_services`, `other_listen` replace `loopback_port` and `other_ports`, worded as enforced; every offer of uploaded programs and Python apps is stale once (`offer_stale`), an alpha.159 source-build offer keeps its box ticked; the card keeps Start, Stop and Restart open except for a hold, a suspension and an unaccepted reduced level, and names the closed kind and who acts. Release sequence 159 → 160; schema 81 → 82 (migration 082, additive). The first-load path: 357.97 KiB raw, 111.10 KiB gzip. Still open: no administrator's list of programs with the setting on; the server's English start-failure line in the Turkish card; creating a program makes no `app/bin`; a resume refused after the Agent wrote the unit leaves it for Start; the older deploy gate's read failure reads `agent_unreachable`; a program reaches services on 127.0.0.1 and local sockets; the residuals of alpha.153 to alpha.159 stay. Lab check: finished on 6 December 2026 (one run on a build before the last two correction rounds, then a short check of the final build; the release notes' "Checked in the lab"); what it met is in the notes' known limits. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.160.md). | Published |
+| 84 | Release review of `v0.1.0-alpha.161`. **Published 2026-12-06 (release commit `1f10dea94`; pre-release at 19:28:13Z; portal at about 19:32Z, public check 27/27).** A security release on the published alpha.160, in the release PR #424 from `release/v0.1.0-alpha.161` carrying PR #420 (`security/arch-pg-local-auth`) and PR #423 (`fix/store-clarity`) with merge commits (both joined without a conflict; both change `web/scripts/check-bundle-budget.mjs`, different parts' ceilings, and each side's figure stands), and D-051. On Arch Linux, a PostgreSQL cluster CelikPanel makes is initialised with `peer` on the socket and `scram-sha-256` on loopback; a cluster still on initdb's unconfigured `pg_hba.conf` is changed once by the side doors step (about 3 minutes after the Panel starts, never under the service-mutation lock): `local all postgres peer` first, `scram-sha-256` (`md5` while older passwords exist) on `local all all` and loopback, `peer` on local replication, through the configuration editor (backup beside the file, PostgreSQL asked, reload, never a restart), recorded in `pg-local-auth.json`. A read-only preflight waits for roles without a usable password, programs seen over the socket (named, remembered, "Make the change now"), a local record whose password does not match PostgreSQL's verifier or that signs in as the administrator over the socket, and CelikPanel's own account (opened only when the change is about to run); an owner's file, an owner's undo and an administrator role not named `postgres` are left to the server's administrator with one remedy the Access rules editor accepts. MariaDB on Arch Linux: `--skip-test-db`, and the anonymous first-run accounts and `PUBLIC` grants on `test` and `test\_%` removed where exactly as written. Other package families run nothing. D-051: Arch Linux is experimental; release candidates are tried on Debian and Ubuntu; the site's systems table, the installer on Arch Linux, the panel's system description and the setup wizard's PowerDNS line say so. PR #423: the administrator's Store asks for the existing conditional component check itself and an unknown state is never "not supported"; Catalog management names the reduced protection once, in words; the Python reason is a code worded in the reader's language; a kind not offered on the server is refused with `NOT_OFFERED` reason `server` and no action; the Programs tab clears by itself; every Programs action runs in the locked progress window and a failure is one box, worded by its code, saying what visitors get (view fields computed on read, nothing stored). The risk summary's digest does not change. Release sequence 160 → 161; schema stays 82 (no migration, no new settings row). The first-load path: 358.12 KiB raw, 111.17 KiB gzip (ceiling not raised); the `dbConfig` words' ceiling was raised in PR #420 from 25 / 6.75 to 27.75 / 7.25 KiB, and the Turkish `runtimeApps` words' ceiling in PR #423 from 55 / 14.25 to 55.75 / 14.375 KiB. Still open: after a failed deploy again the new program keeps answering visitors; Problems now does not carry the PostgreSQL sign-in states; the Turkish Activity page shows these lines' details in English; the roles seen over the socket survive an Agent restart only in its record; the last round's corrections are proven by tests only; `md5` is not tightened later; the passwords CelikPanel keeps for database users are not compared before the change; a record written as a socket folder is not checked; the residuals of alpha.153 to alpha.160 stay. Lab check: the Arch Linux lab on 6 December 2026 ran on the head before the last small round (the release notes' "Checked in the lab"); the short check of the final build ran on Debian and Ubuntu on 6 December 2026 with no hard failure. **No P0 item is closed.** [Release notes](docs/RELEASE-NOTES-v0.1.0-alpha.161.md). | Published |
 
 **Open item (alpha.95, 2026-10-17): read installed package versions for every component.** The component scan fills a version only for PHP-FPM and Node.js (from runtime instances). The Agent's per-unit binary probe is not a package version, is unreliable for several units and does not cover tools without a unit, so the Components rows say a version only where it is known. A real answer needs a new Agent RPC or extended `dpkg`/`pacman` queries; it is not part of any release yet ([D-034 amendment](docs/DECISIONS.md)). **Update 2026-10-21: implemented in source for the v0.1.0-alpha.97 candidate** ([D-036](docs/DECISIONS.md)): a read-only Agent query of the package database per component scan, shown on the Components rows and every component page; unknown stays unknown. **Still open:** measured on no installed server; the item is closed only when the owner sees real versions on Boston and Frankfurt. **Update 2026-10-22: Boston measured.** The owner's screenshot shows Boston on alpha.97 with real versions on Components (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): the first measurement of D-036 on an installed server. **Still open after that:** Frankfurt's alpha.97 state was not reported, so the item is not closed; one screenshot of one server is also not a check of every component, of a busy package manager or of a kept reading. **Update 2026-10-22 (alpha.98):** the owner reported Frankfurt on alpha.98, but not its Components versions, so the item stays open. **Update 2026-10-22 (alpha.100, recorded with the alpha.101 candidate):** the owner's Frankfurt screen showed package versions on Components; phpMyAdmin's short form read "5.2.2-really…", because a Debian "really" version was not shortened to the version actually shipped. That is corrected in source for the v0.1.0-alpha.101 candidate ([D-036 note](docs/DECISIONS.md)). The item stays open: the corrected short form is seen on no installed server yet.
 

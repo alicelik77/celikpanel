@@ -16,6 +16,15 @@ type AppSiteIdentity struct {
 	Domain         string `json:"domain"`
 	Username       string `json:"username"`
 	PHPVersion     string `json:"php_version"`
+	// PHPForm (R3a second fix round, M-3; additive) is the Panel's record of
+	// the site's PHP form (SitePHPFormPerSite: a service of its own;
+	// SitePHPFormShared or "": the shared form). When it says "per_site" and
+	// the Agent finds neither that service's files nor its own record of
+	// them, a tool step of the site is refused as not started; it never runs
+	// with the earlier, unlimited runner. An earlier Panel does not send it:
+	// the Agent then decides from the server alone, as before. An earlier
+	// Agent ignores it.
+	PHPForm string `json:"php_form,omitempty"`
 }
 
 // AppMissingExtension is one PHP extension the site's PHP lacks.
@@ -111,9 +120,20 @@ type SetupCatalogAppResponse struct {
 	Detail    string `json:"detail,omitempty"`
 	Error     string `json:"error,omitempty"`
 	ErrorKind string `json:"error_kind,omitempty"`
+	// StepLimit (R3a second part): a step of a site whose PHP runs in a
+	// service of its own did not end by its program: AppStepNotStarted,
+	// AppStepMemory or AppStepTasks. Additive.
+	StepLimit string `json:"step_limit,omitempty"`
 	// Output is the end of the installer's output with every secret removed.
 	Output string `json:"output,omitempty"`
 }
+
+// A catalogue step's StepLimit (R3a second part).
+const (
+	AppStepNotStarted = "not_started" // the server could not start the step inside the site's protection
+	AppStepMemory     = "memory"      // the site's memory limit ended the step
+	AppStepTasks      = "tasks"       // the site reached its number of processes
+)
 
 type RemoveCatalogAppRequest struct {
 	ExpectedBuildCommit string          `json:"expected_build_commit"`
@@ -137,4 +157,6 @@ type RemoveCatalogAppResponse struct {
 	Detail      string   `json:"detail,omitempty"`
 	Error       string   `json:"error,omitempty"`
 	ErrorKind   string   `json:"error_kind,omitempty"`
+	// StepLimit: as SetupCatalogAppResponse's (R3a second part).
+	StepLimit string `json:"step_limit,omitempty"`
 }

@@ -125,13 +125,19 @@ type T = (key: TranslationKey, vars?: Record<string, string | number>) => string
 // Hak retleri: sunucu hakkı ve kimin açabileceğini İngilizce adlandırır;
 // ekran bunları burada okurun diline çevirir.
 function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
-    if (e.code !== 'RIGHT_NOT_GRANTED' && e.code !== 'NOT_OFFERED') return e.vars;
+    // D-049: the Programs tab's "compiles code while it runs" refusal names its grantor the same way.
+    const jit = e.code === 'RUNTIME_APP' && (e.reason === 'jit_not_granted' || e.reason === 'jit_create_not_granted' || e.reason === 'jit_settings_not_granted');
+    if (e.code !== 'RIGHT_NOT_GRANTED' && e.code !== 'NOT_OFFERED' && !jit) return e.vars;
     const vars: Record<string, string> = { ...(e.vars ?? {}) };
     const say = (key: string, values?: Record<string, string>) => {
         const text = t(key as TranslationKey, values);
         return text === key ? null : text;
     };
     if (vars.right) vars.name = say('rights.perm.' + vars.right) ?? vars.name ?? vars.right;
+    // 6 Dec 2026 (the lab's D2): a kind of program is named by the screen's
+    // words for it, never by the server's English name.
+    const kind = vars.item === 'runtime:program' ? 'program' : vars.item?.startsWith('component:python:') ? 'python' : '';
+    if (kind) vars.name = say('runtime.admin.kind.' + kind) ?? vars.name;
     const provider = /^your provider \((.+)\)$/.exec(vars.grantor ?? '');
     const grantor = provider ? say('rights.grantor.provider', { name: provider[1] }) : say('rights.grantor.administrator');
     if (grantor) vars.grantor = grantor;

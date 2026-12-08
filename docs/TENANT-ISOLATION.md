@@ -139,14 +139,91 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
+## 3a. What a new PHP site's PHP can reach (2 December 2026)
+
+*Tested as components only, not yet proven on a real system; the check on Debian 13 and
+Ubuntu 24.04 has not been made yet.* A PHP site created from this release on runs its PHP in a
+service of its own, `celikphp-<id>`, as the site's account, in the site's slice and the site
+sandbox ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10). Existing sites keep the shared pool; this
+release does not move them.
+
+**It can no longer:**
+
+- see other sites' files: the hosting tree is an empty read-only tmpfs with only the site's own
+  home bound back in;
+- read another site's PHP configuration (`/etc/celikpanel-php/<id>.conf` is `root:<site
+  group> 0640`, readable by that site's group only; the folder is `root:root 0711`, so it can be
+  passed and not listed);
+- connect to another site's PHP socket: `/run/celikphp/<id>/php.sock` is `0660` with an access
+  rule for the web server's account only, its folder cannot be listed, and the shared
+  `/run/php` and `/run/php-fpm` are hidden;
+- replace its own socket with a link to another pool's socket (webmail's, the database tools',
+  an earlier-form site's) so that nginx, which follows the path, runs the site's file as another
+  account: the master listens in the account's folder `/run/celikphp/<id>/fpm`, which nginx
+  never uses. Before each start a root step of the unit makes that folder, empties what was left
+  there without following links and gives it to the account. Once the master listens, the unit's root step gives that folder to `root:root
+  0711` (so the site's account cannot change what is there between the check and the
+  publication; what the boundary rests on is the published name in root's folder, which the
+  account can neither rename nor replace), checks it without
+  following links (exactly one entry, `php.sock`, a socket of the site's account whose listener
+  is the service's main process) and only then publishes that same socket as a hard link
+  `/run/celikphp/<id>/php.sock` in root's folder, the path nginx uses; a refused step publishes
+  nothing, and every stop removes the published name. Root's own readers check the published
+  path before they connect ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10);
+- read the properties of the server's units (a tool step's command line among them) through
+  the system bus: `/run/dbus` is hidden from it and from its tool steps;
+- reach the panel's folders, `/root` or the mail spool;
+- gain privileges or capabilities, or use the debug, mount and raw I/O system calls;
+- listen on a port (`SocketBindDeny=any`, where the kernel enforces it);
+- send mail on port 25 (the SMTP block of SITE-SANDBOX.md §3);
+- reach the cloud metadata addresses.
+
+**It still can, as before:** connect to services on this server's loopback addresses and to
+their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
+loopback ports of other sites' programs — and to outside addresses (mail through an outside
+provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to an
+address configured on one of this server's interfaces leaves through the loopback interface,
+where those two ports are
+refused to a site's code unless the exception for CelikPanel's own mail submission services
+is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
+`/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
+(`ProtectProc=invisible`, systemd 247 and later). This release limits nothing further of what
+a site can reach inside the server.
+
+**The panel's own steps for such a site** (2 December 2026, tested as components only): an application
+catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
+file copies, database step and maintenance switch run as `celiktool-<id>` with exactly this
+sandbox, in the site's slice, plus an empty read-only view of the panel's tool folders with only
+the named files bound back ([SITE-SANDBOX.md](SITE-SANDBOX.md) §10.1). Before, they ran as the
+site's account outside any sandbox, so an installer or WordPress's own database step ran code
+the site controls with more reach than the site's PHP has. A site in the earlier form (its PHP
+in the shared pool) runs these steps with the earlier runners, as its account outside any
+sandbox.
+
+What else holds for those steps (corrected after two independent reviews, 3 December 2026):
+
+- the database user and the administrator's e-mail address of a catalogue installer travel on
+  standard input with the passwords, not on the command line every local account can read;
+- the folders of a step's fixed files are checked (root's, not writable by others, no link)
+  before a file of theirs is written or used;
+- a step keeps its account's supplementary groups (systemd offers no way to drop them): the only
+  one CelikPanel gives a site account is `celikpanel-site`, sshd's marker, which opens no file;
+  a group the owner adds to a site's account by hand carries over into the site's steps and its
+  PHP service;
+- a site's deletion stops its running step first, and no step of a site being deleted starts;
+- the MariaDB client that loads a dump (restore, copy, import) runs with `--sandbox
+  --local-infile=0`, so a `LOAD DATA LOCAL INFILE` line cannot read a file the account can
+  read.
+
 ## 4. Open (proposals, not built)
 
 - One group per site for nginx instead of the web server's group on every
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
-- Each site's PHP-FPM pool and scheduled tasks in the same systemd sandbox
-  as programs (per-site slice, hidden hosting tree, the outgoing-mail block,
-  limits).
+- Each existing site's PHP in the same systemd sandbox as programs. New PHP
+  sites have it since 2 December 2026 (section 3a); existing sites stay in
+  the shared PHP-FPM pool. Scheduled tasks have it
+  since S4 R2b.
 - Site accounts named by id rather than by domain.
 - Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:
   they list every mailbox and forwarding address. Postfix's readers and the
@@ -731,9 +808,11 @@ can connect) answers, since alpha.145, only what CelikPanel itself asks:
 sheets under `/webmail/skins/` and CelikPanel's PHP check; everything else is
 not found. With this change that PHP runs in webmail's own pool, under
 webmail's own account. The database tools'
-server on `127.0.0.1:8306` is reachable the same way by every local account
-that is not a site's (a site's account is refused there: the last section)
-and, through the tools' own door on port 1924 (since 30 November 2026, below), by
+server on `127.0.0.1:8306` was reachable the same way by every local account
+until slice C2 (below: since then it answers only the panel's key; a site's
+account is refused there by the reach table as well, "What a site may reach
+on its own server" below) and is,
+through the tools' own door on port 1924 (since slice B1, below), by
 every signed-in panel user who is not a team member: it gives
 out the packages' own files (code, documentation, SQL samples; no secret)
 and runs their `.php` files under the tools' own accounts; the tools' own
@@ -943,17 +1022,22 @@ on that port, and Try again opens the tools.
   it to the tools' local server, nor plant a tool session of its own (from
   the panel's host name or, with `Domain=`, from a sibling host name) so
   that the person types into the attacker's database sign-in.
-- The tools' local server stays reachable on `127.0.0.1:8306` by every
-  local account that is not a site's (the reach table, last section,
-  refuses a site's account there). Without a cookie of a live tool session
-  (which no longer leaves the panel) such an account has only what it had in
+- Closed by slice C2 (below) once the side doors step has run after a
+  start: the tools' local server answers only requests that carry the
+  panel's key, so a local account gets 403 there before any PHP of the
+  tools runs. Until then, and before this change, it was reachable on
+  `127.0.0.1:8306` by every local account, a program of a hosted site
+  included (the reach table, "What a site may reach on its own server"
+  below, refuses a site's account there in any case). Without a cookie of a live tool session (which
+  no longer leaves the panel) such a program has only what it had in
   alpha.152: the tools' sign-in pages, the packages' own files and their
   PHP under the tools' own accounts; it signs in only with database
   credentials it already holds. Uploads through phpMyAdmin stay limited by
-  the tools' local web server (nginx's default of 1 MiB, or a larger value
-  the server's owner set at nginx's http level; the door adds no limit of
-  its own). The card sends larger imports to the panel's own Import; since
-  1 December 2026 the door answers that server's refusal of a document with its own
+  the tools' local web server (nginx's default of 1 MiB until slice C2,
+  8 MiB since where the server's owner set no value at nginx's http level,
+  and the owner's own value where one is set; the door adds no limit of
+  its own) and by the PHP the tools run on. The card sends larger imports to the panel's own Import; since
+  slice C1 the door answers that server's refusal of a document with its own
   page.
 - A page on another origin of the same site can still send the person, as a
   top-level navigation (a link, a form's GET, a window it opens), to an
@@ -1153,7 +1237,7 @@ page sends no more reports; after a 401 or a 403 it reports again a minute
 later at the earliest, so a window whose tools session came back counts
 again by itself. The tools'
 local server, its body limit (nginx's) and its 60-second limit are
-unchanged.
+unchanged until the Agent's slice.
 
 ## What a site may reach on its own server (2 December 2026)
 
@@ -1165,7 +1249,7 @@ server is refused at once. One native nftables table does it, by the account a c
 from; it loads at boot without CelikPanel, its own guard loads it again after
 `nft flush ruleset`, and it stays when the panel is removed. How it works, its files, how the
 server's owner opens a port to a site and **what stops working at its first load and what to
-do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §10.0–§10.6.
+do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §11.0–§11.6.
 
 What this closes, each in product words:
 
@@ -1213,7 +1297,7 @@ what a site did); a customer reads only the port-25 block on their own site's ca
 start that could not be given its entry is refused with one plain sentence to whoever pressed
 Start; the administrator's line says why.
 
-What still holds (said in full in SITE-SANDBOX.md §10.6):
+What still holds (said in full in SITE-SANDBOX.md §11.6):
 
 1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
    server or of CelikPanel while that service restarts, so the service cannot start until the
@@ -1257,3 +1341,467 @@ What still holds (said in full in SITE-SANDBOX.md §10.6):
     ports through the web server (the panel's sign-in past the address list among them). This
     table cannot see it, and the panel still treats 127.0.0.1 as inside the administrator's
     address list.
+
+## The database tools' local server answers only the panel (security lane A2, slice C2, 1 December 2026)
+
+Until this slice the tools' local nginx server on `127.0.0.1:8306` answered
+every account of the server: a hosted site's program, a PHP site or a
+scheduled task reached phpMyAdmin's and phpPgAdmin's sign-in pages with no
+panel sign-in, licence, suspension or limit in front. Now:
+
+- **A key only the panel holds.** The Agent makes it (32 random bytes)
+  in `/etc/celikpanel/dbtools-upstream.key`, mode 0640, owner root, group
+  `celikpanel`: root and the panel read it, no site account does. A key
+  lives only as long as the keyed form it was written for: a new key is
+  made whenever a file that does not ask for one (an earlier form, or no
+  file) becomes the keyed form, and again when the side doors step puts an
+  earlier form back after nginx had loaded the keyed one; a keyed form that
+  is only rewritten (a tool installed, removed or moved) keeps its key. A
+  key file that is there and not exactly so (another mode, owner or group,
+  empty, not a key) is never used and never replaced by itself; Problems
+  now tells the server owner to delete it, and Try again makes a new one.
+- **The tools' server asks for it first.** Once the side doors step has
+  run after a panel start (three minutes on, when the server is quiet,
+  never inside an update), CelikPanel's own form of
+  `/etc/nginx/conf.d/celikpanel-dbtools.conf` becomes a file only root reads
+  (0600) that refuses with 403 every request whose `X-CelikPanel-Tools`
+  header is not the key. It is written 0600 and root's even where the
+  earlier file was 0644 (its temporary file too, from its first byte), and
+  read back after each write: a file that is not so is put back before
+  nginx reads it. A tool installed on a server that had no tools' file gets
+  the keyed form at once (the key is made then). The check is the server
+  block's own rewrite directive, which nginx runs before it looks for a
+  location, so no static file, no PHP check and no PHP of the tools is
+  reached without it. The tools' PHP never receives the header: each
+  location that hands a request to PHP sets that parameter empty, and nginx
+  then leaves the header out. Every answer of the keyed form, its 403 too,
+  carries the mark `X-CelikPanel-Tools-Keyed`.
+- **The panel's door sends it, and only to the server's own nginx.**
+  Immediately before every new connection to `127.0.0.1:8306` the door
+  reads the kernel's table of listening sockets, with no answer kept: the
+  listener there must be root's (nginx opens its listening sockets as
+  root). A request goes on such a new connection or on one kept open from
+  an earlier request, which was checked the same way when it was made (a
+  TCP connection cannot change the program at its other end). Another
+  account's listener, or a table that cannot be read, gets the door's own
+  page and nothing is sent: no connection, no request, no cookie, no
+  sign-in, no key; nothing listening gets the "tool down" page. The door
+  sends the key only after the tools' server refused a request with its
+  refusal text (it then reads the key from its file, keeps it in memory and
+  reads it again at the next refusal), and only while each answer to a
+  request with the key carries the mark; an answer without the mark stops
+  it, and a server that marks its answers but never refuses never receives
+  it. It removes every `X-CelikPanel-*` header a browser sends (also with
+  `_` for `-`) and nothing of it, the mark included, goes outward. A refusal
+  it cannot answer with the key gets the door's own page: the tools' server
+  and the panel do not agree yet, and the administrator reads Problems now.
+  The Agent's own check of the tools asks without the key first and sends
+  it only after the refusal text; each of its requests, with the key or
+  without, goes on a new connection checked the same way, and it never
+  follows a redirect. When the keyed form is taken back, the door's
+  requests sent before the earlier form's first answer came back (usually
+  one) still carry the key to that form's PHP: after the step's own
+  put-back that key has just been replaced and opens nothing; when the
+  server owner replaces the keyed file with one that does not check the
+  key, it is the key file's key, which nothing checks any more, until the
+  next keying makes a new one.
+- **The server owner's file stays the owner's.** A tools' file that is not
+  exactly one of CelikPanel's own forms is the server owner's, whatever it
+  holds: CelikPanel never writes it, makes no key for it, never puts its
+  key in it, and its own check of the tools asks it without a key only.
+  CelikPanel keys only the file it wrote itself. Problems now shows one
+  warning for the server's owner: the file was changed outside CelikPanel;
+  CelikPanel does not manage it and does not put its key in it, so whether
+  other accounts on the server reach the tools' local server is as that
+  file makes it; the tools keep opening through the panel while that file
+  lets the panel in: without a key, or with CelikPanel's key where the file
+  still asks for it as CelikPanel's own form does. (The door sends the key
+  after the refusal text and keeps sending it while the answers carry the
+  mark; without the mark a page load is sent again with the key, but a
+  form gets the door's own page. No new key is made while the file is the
+  owner's.) The two ways on: delete the file and choose each tool's PHP
+  version again in its Manage window (CelikPanel then writes its own form,
+  which answers only the panel) and press Try again; or keep the file as it
+  is. When nginx refuses its configuration
+  for another file's reason, nothing is changed and nginx's first line is
+  quoted.
+- **Current means loaded.** A file already in CelikPanel's current keyed
+  form is not written again, and it counts as current only when the tools'
+  server refuses a request without the key, i.e. nginx has loaded it (after
+  a crash between a write and its reload nginx would still serve the
+  earlier, open form). Otherwise nginx's configuration is checked
+  (`nginx -t`), nginx is reloaded gracefully once, and the question is
+  asked again; a server that still does not refuse is shown in Problems
+  now as not answering only the panel.
+- **Uploads and time.** The keyed form lets phpMyAdmin take files up to
+  8 MiB and wait 300 seconds for PHP, only where the server's owner set no
+  such value at nginx's http level (where one is set, it keeps applying;
+  a configuration dump CelikPanel cannot read with certainty counts as set,
+  and so does a dump in which the text of any file is not that file's
+  content on disk, which is what an owner's comment shaped like the dump's
+  own file header produces).
+  PHP's own limits, set by the PHP version's `php.ini`, are not changed.
+  The two lines are written by the side doors step only: a keyed form
+  written where there was no tools' file (a tool installed on a server that
+  then had none, or a tool's PHP version chosen after the file was deleted)
+  has neither until the step runs again at the next panel start (or by Try
+  again on one of its lines in Problems now, where one is shown); until
+  then nginx's own defaults apply (1 MiB, 60 seconds), and a larger file
+  gets the door's own page. Installs, removals and moves keep the lines a
+  keyed form has.
+
+What a local account can still do: ask `127.0.0.1:8306` and get 403 before
+any PHP of the tools runs; nginx compares the header with the key in full
+after comparing their lengths, with the C library's string comparison,
+which compares many bytes at once, so its time tells nothing usable over
+the loopback address, and guessing the key (256 bits) is not practical.
+The key is in two files only root and the panel read, never in a log, a
+Problems line, an answer of the Agent or a page; nginx's own configuration
+dump (`nginx -T`) needs root. A process of nginx's worker account could read
+it from a worker's memory where the kernel allows it, as it could read the
+TLS keys every worker holds; the side doors step turns the distribution's
+own PHP pool of that account off where nothing uses it. The panel's own
+port only redirects `/dbtool/` to the Databases page; webmail's local
+server does not serve the tools. If nginx stops, any account can still
+listen on 8306 in its place, but it receives nothing from the panel or the
+Agent: each new connection is checked immediately before it is made and
+none is made to a listener that is not root's, and a connection already
+open when nginx stops belongs to nginx and dies with it (before the first
+fix round such a listener received the door's requests with the tools'
+cookies of open windows; before the second, for up to a second after nginx
+stopped). What remains is the moment between reading the kernel's table
+and making the connection, in which nginx would have to stop and the other
+program take the port. One older residual this slice does not close: while
+nginx is stopped, another account on the server can take the tools' local
+port, and nginx then cannot start until that program is stopped (the
+panel's page for a listener that is not the server's own and the Agent's
+check name the port). Another older gap this slice does not
+close: the tools' PHP-FPM sockets belong to the web server's account (mode
+0660, `listen.owner` and `listen.group` in `cmd/agent/php_tool_pool.go`),
+so a process running as that account can talk FastCGI to the tools' PHP
+directly, past nginx and its key check. The side doors step turns the
+distribution's own PHP pool of that account off where nothing uses it;
+where it stays on because something uses it, the PHP that runs in it can
+do this. One residual of the server owner's own doing: the door answers the
+tools' server's refusal text with the key, so an owner who writes
+CelikPanel's refusal text into a tools' file of their own will be sent the
+key by the door; CelikPanel does not check what that file does with it.
+
+Going back: an update that returns before the step leaves nothing of this
+slice. If the earlier release runs again after the step, its door sends no
+key and the tools answer 403; its Agent reads the keyed file as changed
+outside CelikPanel and refuses installs, removals and moves of the tools
+with its own words; at each start it reloads nginx gracefully once per tool
+on its own account while it tries the tools, which do not answer it (this release reloads once
+per write of the file). The one action: delete
+`/etc/nginx/conf.d/celikpanel-dbtools.conf`, then choose the tool's PHP
+version again in its Manage window. Removing CelikPanel leaves a file that
+needs nothing of CelikPanel's: nginx starts and answers 403 on the loopback
+address.
+
+## A site's account and a PostgreSQL user never share a name (security slice R4a, 3 December 2026)
+
+**The gap.** On Debian and Ubuntu every PostgreSQL cluster's `pg_hba.conf`
+gives local socket connections the `peer` rule (`local all all peer`,
+`pg_createcluster`'s default; the lab read it on both systems): a system
+account named X signs in over the socket as the PostgreSQL user X without a
+password. A site's account is its domain with `.` and `-` as `_`, cut at 32
+characters, and a domain needs no known top-level name. CelikPanel names
+PostgreSQL users `<domain as a name>_<database>_user` (the user made with a
+database), `<database>_<name>` (an added user) and `s<subscription>_<name>`
+(an account-level user). So a customer could add `shop-com-main.user`, whose
+site account `shop_com_main_user` is the user of the database `main` of
+another customer's `shop.com`: the site's PHP, its scheduled tasks or its
+SFTP shell then ran `psql -U shop_com_main_user shop_com_main` and could
+read and change that database. `shop-com-main.rw` reached an added user
+`rw`, `s5.app` an account-level user of subscription 5, and a domain cut at
+32 characters any role of 32 characters that begins like it
+(`cmd/panel/pg_peer_names_test.go` builds these from the product's own
+naming functions). The one name rule did not stop them: the names use
+dashes, not subdomains. MariaDB is not concerned: its socket sign-in is for
+`root` and `mysql` only (lab, both systems); every other user needs its
+password.
+
+**What is refused, before anything is written** (the panel checks, and the
+Agent checks again; `cmd/panel/pg_peer_names.go`,
+`cmd/agent/pg_role_names.go`):
+
+- **A new site whose account is a PostgreSQL user's name** - a domain added
+  by the administrator, a reseller or a customer, or an import - when the
+  account is the name of a user CelikPanel records on a PostgreSQL of this
+  server, or of a role of any cluster on this server: a running cluster is
+  asked, a stopped one is read from its own files, a role the server's owner
+  made by hand included. A customer or reseller reads the one name rule's
+  answer, which says nothing of other accounts ("{name} cannot be added
+  here: this name, a name above it or a name under it is already in use on
+  this server or reserved by it. ..."); the administrator reads why, where
+  the user is (the cluster; for a user CelikPanel records, "PostgreSQL, port
+  N" and the domain it belongs to) and one action: "Nothing was changed.
+  Choose another name for the site." No refusal tells anyone to remove a
+  database user. When PostgreSQL is installed but its users cannot be read
+  (the Agent does not answer, or a cluster neither answers nor can be read
+  from its files), the site is refused with that reason: a customer reads
+  "{name} cannot be added just now: CelikPanel could not check its name
+  against this server's database users. Nothing was changed. Try again in a
+  few minutes; if it keeps happening, ask the server's administrator."; the
+  administrator reads which cluster and why, and both ways out: "If that was
+  a passing fault, try again in a few minutes. Otherwise the server's
+  administrator acts: start that PostgreSQL (Components), or, if it is a
+  cluster that is no longer used, remove it with Archive and remove under
+  PostgreSQL clusters; then add the site again." A server without
+  PostgreSQL has no users to meet. A domain added for DNS only is refused
+  in the same way, as the rule for account names already did.
+- **A new PostgreSQL user named like a system account** - the user made with
+  a database, an added user, an account-level user or a copy's user, on a
+  PostgreSQL of this server - when its name is any account's of the server
+  or a site's account. A customer reads "The name {name} cannot be used for
+  a database user on this server. Choose another name; nothing was
+  changed."; the administrator reads that it is a system account's name and
+  why it is refused. Where the server's accounts cannot be read, the Agent
+  refuses too and says so.
+- **A site whose account would be the name of CelikPanel's own PostgreSQL
+  account** (`celikpanel_admin`, the account of the domain
+  `celikpanel.admin`), whether PostgreSQL is installed or not. That account
+  is made when PostgreSQL is installed, which can be after the site, and it
+  can make and change every customer's database users. The panel and the
+  Agent each refuse the name before the server's accounts and PostgreSQL's
+  roles are read and before anything is made. It is the only
+  fixed role name CelikPanel makes in PostgreSQL that a site's account can
+  equal; every other role CelikPanel makes there is named by a person or
+  after a domain or a database, and is checked against the roles that
+  exist. A customer or reseller reads the one name rule's answer; the
+  administrator reads "A site of {name} would run as the system account
+  celikpanel_admin, and that name is kept for CelikPanel's own PostgreSQL
+  account: PostgreSQL would let the site sign in as that account over the
+  local socket without a password. Nothing was changed. Choose another name
+  for the site."
+- **CelikPanel's own PostgreSQL account while a system account has its
+  name.** A site of that name added before the name was kept, or a system
+  account of that name made on the server, stays as it is; while it exists,
+  CelikPanel neither makes its PostgreSQL account nor gives it a new
+  password (the Agent looks the name up, under the same lock as a new
+  site's account, before anything is sent). Hosted databases and sites keep
+  running; only the panel's own management of that PostgreSQL (adding
+  databases and users from the panel) waits. The administrator reads why on
+  that PostgreSQL's account card and when pressing "Open CelikPanel's
+  account": the site whose account it is, then "Take a backup of {domain},
+  remove it, and add it again under another name." and "Then press “Open
+  CelikPanel’s account”." For a system account that is no site's, the
+  server's owner removes it on the server or gives it another name. The
+  panel asks by itself only for a PostgreSQL record it has just made, once
+  per record, and logs the reason; no loop asks again. Where CelikPanel's
+  account and such a site both exist already, nothing is made or changed,
+  and the hourly check lists the pair. Nor does a move of a database to
+  another PostgreSQL cluster of this server spread such a pair: a move that
+  would create there a database user named like any system account of this
+  server is refused (the Agent looks the names up under the same lock,
+  before the role definitions are read), nothing is created or copied, the
+  source is unchanged, and the administrator reads which database users,
+  why, that the pair is resolved first (where Problems now lists it, its
+  line says how) and that the database is then moved again.
+- **Between a check and its write** neither name can be taken by the
+  other. In the Agent one lock covers a new site, the user made with a
+  database, an added user, CelikPanel's own account and the users a
+  database move makes on another cluster. Account-level users are made by the panel
+  through its own engine account, not by the Agent; for them the panel keeps
+  a list of the names being made at this moment: a new site (a domain added,
+  or an import) puts its account's name in before its check, once the
+  caller's right to add a domain to that subscription has been checked, and
+  takes it out when its creation has ended, whether it was made or not; a new
+  account-level user of a PostgreSQL of this server puts its name in before
+  its check and takes it out when the user has been made or refused. When
+  the other side holds the name, the answer is "try again in a moment", not
+  "the name is taken": a customer reads "{name} cannot be added just now:
+  its name could not be checked at this moment. Nothing was changed. Try
+  again in a moment; if it keeps happening, ask the server's administrator."
+  or "The name {name} could not be checked for a database user just now.
+  Nothing was changed. Try again in a moment."; the administrator reads
+  which name is being made.
+
+**What existing installations are shown.** Problems now lists, read only at
+the panel's start and every hour (five minutes after a read that could not
+be made), one line for the administrator per site whose account is the name
+of a PostgreSQL role that can sign in, on any cluster of this server, except
+where every record of that name is the site's own subscription's (nothing
+crosses a boundary there). Three kinds:
+
+- **Another subscription's PostgreSQL user** (critical): the site's
+  programs can read and change that user's databases. The server's
+  administrator decides which of the two leaves, normally the one made
+  later: the site (take a backup of it, remove it, add it again under
+  another name), or the database user (on the Databases page of the domain
+  that has it, add another user to that database, switch the application to
+  the new user, then remove the old user; a database user an application
+  still signs in with is never removed). The link opens Databases.
+- **CelikPanel's own PostgreSQL account** (critical): that account can make
+  and change database users, so the site is what must leave (backup, remove,
+  add again under another name). The link opens Domains, where the site is
+  removed.
+- **A role CelikPanel has no record of** (a warning) on this server's own
+  PostgreSQL: it was made on the server, was left behind by an earlier
+  removal, or belongs to a PostgreSQL registered in CelikPanel under another
+  address of this server; the line says to find out which before removing
+  anything, and that a database user an application still signs in with is
+  never removed first. The site leaves in the same way, or the server's
+  owner removes that role on the server when it is not needed; a role the
+  owner made on purpose for that site may stay. The link opens Domains.
+  This kind is not given to the alert check, so it never becomes an alert
+  or an alert mail by itself.
+
+The check judges a name, not a role on one cluster: a role of the name on
+any cluster counts, and a name every record of which is the site's own
+subscription's is not listed, whichever cluster its role is on. Each line
+goes away at the first hourly check after the site or the role is gone. The check changes nothing and writes no setting; roles that cannot be
+read are said in the list's "not checked" line, never as fine. A site whose
+account is not only letters, digits and underscores is left out of this
+read (no role CelikPanel makes has such a name), and a server with more
+than 20,000 sites is read in parts. A critical line is given to the alert check like any other Problems now line: once it
+lasts past the alert delay it is kept as an alert (a row of kind
+`postgresql_role_account` in the existing alerts table, whether alert mail
+is on or not) and, with alert mail on, mailed in those words.
+
+**What stays.** CelikPanel does not change `pg_hba.conf` (it is the owner's
+file, D-022, and the Agent's own access as the cluster's owner relies on
+`peer`), and it renames or removes no existing account or user. The read
+changes nothing: the Agent sends one constant `SELECT` into which no name is
+put, and opens a stopped cluster's role file read only; a test pins both on
+the code itself (`TestPGRoleNamesRunsOnlyItsOneConstantStatement`). A role
+that can sign in, made by hand later with an existing site's account name,
+is listed at the
+next hourly check as a role CelikPanel has no record of. Moving a database
+to another cluster makes its existing users there again (no new name);
+where a user it would make there has the name of a system account of this
+server, the move is refused (above); a user the other cluster already has
+is kept as it is. The move is refused in the same way for a database whose
+user has the name of a site's account of its own subscription (a pair the
+hourly check does not list).
+
+**What is not covered.**
+
+- Only the accounts in `/etc/passwd` are compared (CelikPanel's programs do
+  not use the system's account lookup). PostgreSQL's `peer` rule asks the
+  system's whole account lookup, so accounts that come from LDAP, sssd or
+  systemd's own users are not compared.
+- A role that exists only in the write-ahead log of a cluster stopped
+  without a clean shutdown (made just before a crash) is not yet in its role
+  file: a stopped cluster read from its files misses it until the cluster
+  runs again, when the hourly check lists it.
+- Maps the owner adds to `pg_ident.conf` are the owner's doing and are not
+  read.
+- A customer can tell that a guessed name is in use from a refusal against
+  an acceptance, as account names already answered, and can tell a name
+  being made at this moment (the "try again in a moment" answer) from one
+  that is taken; the answer says nothing of whose it is.
+- The panel's own calls to a PostgreSQL of this server have no time limit:
+  while such an engine hangs during an account-level user's creation, that
+  user's name stays in the list of names being made, and a new site of that
+  account name is answered "try again in a moment" for as long as it hangs.
+- A stopped cluster whose role table was rewritten (`VACUUM FULL
+  pg_authid`) no longer has its roles in the file CelikPanel reads: that
+  cluster is read as unread, and a new site is refused with "try again"
+  until the cluster runs.
+- A PostgreSQL of this server recorded by hand under the server's own
+  address or name, not as a local one, is treated as another server by the
+  panel's check of a new account-level user. A new site whose account is a
+  role there is still refused (the Agent reads every cluster of the
+  server), and the hourly check lists such an existing pair (as a role
+  CelikPanel has no record of).
+- If the panel stops waiting for the Agent while the Agent still makes a
+  site, the panel's list of names being made has already let the account's
+  name go; the Agent's own lock still holds on its paths.
+
+**Going back.** An earlier release stops refusing and shows no line; it
+again accepts a site whose account is `celikpanel_admin`, and makes
+CelikPanel's own PostgreSQL account while a system account has that name.
+Nothing else changes. The only thing kept is alert rows of kind
+`postgresql_role_account` in the alerts table. Version alpha.157 does not
+know this kind: a waiting row is deleted at its first minute, an open one
+is marked ended ten minutes later, and ended rows stay in the table until
+the 30-day clean-up removes them. alpha.157 does not show them: Monitoring's
+alert list leaves out a kind it does not know and does not count it as
+unseen. A mail of such a row not sent yet goes with the general words "A
+monitored problem lasts. Open Monitoring for details."
+
+## The copy of a PostgreSQL database to another cluster is closed (security, 5 December 2026, candidate alpha.158)
+
+**What is refused and why.** CelikPanel no longer copies a PostgreSQL
+database to another cluster of the same server: the copy read and loaded the
+database with the rights of PostgreSQL's administrator. The PostgreSQL page
+no longer offers the copy; where it could be started, one line says why and
+what is done instead. A request that still arrives (an older page left open,
+an API token) is refused by the panel with `PG_COPY_CLOSED` before any change
+begins and before the Agent is asked, and the Agent refuses it with
+`COPY_CLOSED` before it reads anything. Nothing is read from or written to
+any database; the audit trail records the refused request with the database
+and the two clusters' ports. The words, the same on the panel and the Agent:
+"CelikPanel does not copy a PostgreSQL database to another cluster: the copy
+would read and load the database with the rights of PostgreSQL's
+administrator. Nothing was changed. The server's administrator can move one
+on the server: make its user and the database on the other cluster and load
+a dump of it there signed in as that user, not as postgres. CelikPanel keeps
+managing the database on the cluster it is on; the one made by hand is
+managed on the server." The page's line says the same without "Nothing was
+changed." (nothing was asked there).
+
+That next action is the server's, not a screen's: no screen of this release
+lets an administrator or a customer choose the cluster a new database is
+made on (a new PostgreSQL database goes to the subscription's record of a
+running cluster), so the database tools' Export and Import cannot carry a
+database to the cluster of one's choice. Roles belong to a cluster, so the
+database's user is made on the other cluster first. CelikPanel's record of
+the database stays with the cluster it is on: the panel keeps managing the
+database there, and a database made by hand on another cluster is managed on
+the server.
+
+**What a move made earlier can still do.** A move an earlier release made
+keeps its card and its actions: switch CelikPanel's record to the copy,
+switch back, remove the source after the switch, remove the copy. The checks
+before a switch and before the source is removed now compare only what
+PostgreSQL's catalogue and statistics say: the source's write counters (the
+rows inserted, updated and deleted in its tables, and when its statistics
+were last reset) and its list of ordinary tables (as many tables as the copy
+had, and every table the copy's proof listed still there). The rows are not
+counted again, so no table of the database is read with the administrator's
+rights. A source written after the copy, a table gone or added, or statistics
+reset since the copy are refused as before. A proof whose stored write
+counters are all zero proves nothing (PostgreSQL discards its statistics
+after an unclean stop, so "nothing written" cannot be told from "statistics
+lost") and is refused as unprovable before anything is read. Each refusal
+names the way on of the step that asked. Before a switch (CelikPanel's
+record still uses the source): remove the copy, then the server's
+administrator can move the database on the server as above. Before the
+source is removed (the copy may already be in use, CelikPanel's record using
+it after a switch, and hold what was written since): neither is removed; the
+server's administrator compares the source with the copy on the server and
+carries over what only the source has, removes the database there when
+nothing on the source is needed any more, keeping its cluster running until
+Remove the source has recorded it, and Remove the source then records it
+(the Agent checks exactly that the copy exists and that the source is gone;
+a proof without write counters is sent to it as an empty expectation, which
+never removes a source that still exists). The removal of the copy is
+unchanged.
+
+**What that does not prove.** The write counters are statistics, not the
+data. The comparison does not see:
+
+- a change the counters do not count, such as a table emptied with
+  `TRUNCATE`, where the earlier count of rows would have seen it;
+- an unclean stop of PostgreSQL between writes, which discards the
+  statistics, so writes before it may no longer be counted;
+- large objects, which are not ordinary tables;
+- a table rewritten in place under the same name;
+- changes of structure only (a column, an index, a function), which write
+  no rows;
+- sequence values, which are not rows of a table.
+
+Before removing the source, the administrator makes sure nothing writes to
+it any more.
+
+The refusal of a move for a database user named like a system account
+(previous section) is no longer reached: no copy is made.
+
+**Going back to alpha.157.** The copy is offered again on the PostgreSQL
+page and through the API, and it reads and loads the database with the
+administrator's rights again; the checks before a switch and before the
+source is removed count every table's rows again as the administrator.
+Nothing is stored by this change: no schema step, no setting.

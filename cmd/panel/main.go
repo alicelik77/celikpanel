@@ -2199,6 +2199,9 @@ func main() {
 	// before the one name rule are read once at start (log) and shown in
 	// Problems now; nothing is changed.
 	go panel.logNamespaceProblemsAtStart(context.Background())
+	// R4a: site accounts that are another subscription's PostgreSQL user,
+	// read at start and hourly (pg_peer_audit.go); nothing is changed.
+	panel.startPGPeerAudit()
 	if err := waitPanelHTTP(runningServer); err != nil {
 		log.Fatal(err)
 	}

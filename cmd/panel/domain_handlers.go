@@ -445,11 +445,30 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	// oluşturduğu aboneliğin sahibi olmalıdır.
 	caller := currentCaller(r)
 	isAdmin := caller != nil && caller.Role == roleAdmin
+	// Review S3 (pg_peer_names.go): the site's account is in the register of
+	// names being made from before its name check until its creation has
+	// ended, so an account-level PostgreSQL user of that name cannot be
+	// checked and made in between (and the other way round). Second review
+	// m2: the hold is taken right before the name check, after the caller's
+	// access check, so a caller who may not add a domain to that
+	// subscription never holds a name. (The quota check stays after the name
+	// check: the administrator's name is checked before its subscription is
+	// made, so the check cannot move after the quota as one block.)
+	releaseAccount := func() {}
+	defer func() { releaseAccount() }()
+	holdAccount := func() bool {
+		release, held := holdNewSiteAccount(w, caller, req.Domain)
+		releaseAccount = release
+		return held
+	}
 	// One name rule (hostname_claim.go), before anything is created. The
 	// administrator's default subscription is its own, made on first use
 	// below, so its name is checked before that bootstrap.
 	claimChecked := false
 	if req.SubscriptionID == 0 && isAdmin {
+		if !holdAccount() {
+			return
+		}
 		refusal, err := p.checkHostnameClaim(r.Context(), hostnameClaim{Name: req.Domain, OwnerID: caller.ID, OwnerIsAdmin: true, SiteAccount: true})
 		if err != nil {
 			writeServerError(w, err)
@@ -512,6 +531,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !claimChecked {
+		if !holdAccount() {
+			return
+		}
 		refusal, err := p.claimForSubscription(r.Context(), req.SubscriptionID, req.Domain, true)
 		if err != nil {
 			writeServerError(w, err)
@@ -679,6 +701,8 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	createCtx, cancelCreate := context.WithTimeout(r.Context(), domainCreateTimeout)
 	result, err := p.orchestrator.CreateSite(createCtx, &req)
 	cancelCreate()
+	// The creation has ended: the account exists, or nothing was made.
+	releaseAccount()
 	// R4a fix round (review A-S1): a new site's account joins the reach
 	// table at the next sync even if the Agent's own add failed.
 	markReachChanged()
@@ -693,12 +717,22 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: req.Domain, Other: services.SiteUsername(req.Domain)})
 			return
 		}
+		// R4a: the Agent found the account's name a PostgreSQL user's, or
+		// could not read them (pg_peer_names.go).
+		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
+			writeHostnameClaimRefusal(w, caller, refusal)
+			return
+		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
 			writeHostingRootNotTraversable(w, refusal)
 			return
 		}
 		if refusal, confirmed, ok := webServerRefusedConfig(err); ok {
 			writeSiteWebServerRefused(w, caller, req.Domain, refusal, confirmed, false)
+			return
+		}
+		if failed, confirmed, ok := sitePHPServiceFailure(err); ok {
+			writeSitePHPServiceFailed(w, caller, req.Domain, req.PHPVersion, failed, confirmed)
 			return
 		}
 		writeServerError(w, err)
@@ -880,6 +914,20 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// failures ends, so the automatic backoff starts afresh
 	// (domain_deletion_finish_backoff.go).
 	p.clearDomainDeletionFinish(ctx, domainID)
+	// R3a fix round (L-S3, A-M6): not while an application of the site is
+	// being set up or removed (the catalogue holds appInstallMutex for its
+	// whole operation): the person waits for it to end, then deletes again.
+	// Held through the deletion, so none starts meanwhile. A WordPress read,
+	// update or copy has no such Panel gate; the Agent's deletion stops its
+	// step and refuses the next (site_tool_step.go closeSiteToolSteps).
+	installMu := appInstallMutex(domainID)
+	if !installMu.TryLock() {
+		writeCodedErrorVars(w, http.StatusConflict, errCodeDomainDeleteStepRunning,
+			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the site's Applications tab shows it), then delete the domain again.",
+			"", nil, map[string]string{"domain": domain.Name})
+		return
+	}
+	defer installMu.Unlock()
 	// alpha.118: an AI or automation app on the domain is removed first.
 	if p.refuseDomainDeleteWithServiceApp(w, r, domainID) {
 		return
@@ -954,13 +1002,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
-		// R3-0: a site whose PHP runs in a service of its own is not deleted
-		// by this release (it cannot remove that service); refused before
-		// anything changes, unless that service is no longer on the server
-		// (site_php_form.go).
-		if p.refuseDeleteOfSiteWithOwnPHP(w, r, domainID, siteID) {
-			return
-		}
+		// R3a: a site whose PHP runs in a service of its own is deleted as any
+		// site; the Agent's deletion removes that service first.
 	}
 	// Deletion may ask the privileged agent to converge the domain mail
 	// runtime (when the panel's records show one) and to tear down the site.

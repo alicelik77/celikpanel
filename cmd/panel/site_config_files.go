@@ -160,6 +160,32 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 		// R3-0: the site's PHP runs in a service of its own (or that service
 		// is gone); nothing written.
 		return classifySitePHPOwnService(file)
+	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHPIdentity:
+		// R3a fix round (A-S2): the site's account was not proved to be this
+		// site's; nothing written. The Agent's line is the administrator's.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "identity", Message: sitePHPOwnServiceIdentityMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
+	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonPerSitePHPVersionLocked:
+		// R3a sixth fix round (minor 2): the chosen version's shared PHP
+		// service is masked on the server and no lock of this Panel holds it
+		// (its owner's choice, as far as the Panel knows; a held lock is
+		// answered VERSION_WITHDRAWN before this); nothing changed. The
+		// Agent's line is the administrator's.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusConflict, Code: errCodeSitePHPOwnService, Reason: "version_off", Message: sitePHPOwnServiceVersionOffMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
+	case file.Outcome == transport.SiteFileOutcomeFailed && file.Reason == sitePHPServiceSocketUnsafeReason:
+		// R3a third fix round (M6): the service's root step refused to publish
+		// its socket (it found something else there); nothing in the pool text
+		// was refused, so this is not the service-refused answer. The Agent's
+		// line names what the step found and what was left.
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusBadGateway, Code: errCodeSitePHPOwnService, Reason: "socket_refused", Message: sitePHPOwnServiceSocketRefusedMessage,
+			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
+		}
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State
@@ -254,10 +280,14 @@ func (p *Panel) sitePoolRequest(ctx context.Context, site siteFileSite, operatio
 		PHPVersion:          site.PHPVersion,
 		Operation:           operation,
 		RecordedSHA256:      p.recordedSiteFileSHA256(ctx, site.SiteID, transport.SiteFileKindPHPPool),
+		// R3a fix round (A-S2): the site's immutable identity, from which the
+		// Agent proves the account of a site with its own PHP service.
+		DomainID: site.DomainID,
 	}
 	// alpha.118 (D-044): every render of the pool carries the disk state
 	// (PHP uploads off while the subscription's disk is full).
 	if subID, err := p.domainSubscriptionID(ctx, site.DomainID); err == nil {
+		request.SubscriptionID = subID
 		if blocked, err := subscriptionUploadsBlocked(ctx, p.db.GetDB(), subID); err == nil {
 			request.Uploads = transport.SitePoolUploadsFor(blocked)
 		}
@@ -349,16 +379,26 @@ func (p *Panel) applySitePool(ctx context.Context, site siteFileSite, request tr
 	// the Agent is first asked (a read) whether that service is still on the
 	// server; when it is not, the refusal says so and names the way on (the
 	// PHP version choice, giveSiteSharedPHPPlace).
+	//
+	// R3a part 4: this release writes that form. Every write of such a site
+	// goes to the Agent in that form (the site's own configuration, and its
+	// unit for a version choice; only that site's service is reloaded or
+	// restarted); the Agent answers "gone" when the service is no longer on
+	// the server, and the refusal then names the way on as before. A request
+	// whose form differs from the record (the record changed meanwhile) is
+	// refused before anything is written.
 	place, err := p.sitePHPPlace(ctx, site.SiteID)
 	if err != nil {
 		return nil, fmt.Errorf("read the form of the site's PHP: %w", err)
 	}
-	if place.PerSite() || request.PHPForm == transport.SitePHPFormPerSite {
-		gone := place.PerSite() && p.sitePHPServiceGone(ctx, site, place)
-		log.Printf("site configuration %s %s (%s): refused, the site's PHP runs in %s (no longer on the server: %v)", site.Domain, transport.SiteFileKindPHPPool, request.Operation, place.Unit, gone)
-		held := sitePHPOwnServiceHeld(site.Domain, place, gone)
+	if place.PerSite() != (request.PHPForm == transport.SitePHPFormPerSite) {
+		log.Printf("site configuration %s %s (%s): refused, the request's PHP form %q is not the record's (%s)", site.Domain, transport.SiteFileKindPHPPool, request.Operation, request.PHPForm, place.Socket)
+		held := sitePHPOwnServiceHeld(site.Domain, place, false)
 		refused := held.File
 		return &refused, held
+	}
+	if place.PerSite() && request.Slice == nil {
+		request.Slice = p.siteSliceForDomain(ctx, site.DomainID)
 	}
 	return p.sendSitePool(ctx, site, request)
 }
@@ -467,22 +507,39 @@ func (p *Panel) inspectOtherSiteFile(ctx context.Context, site siteFileSite, kin
 	}
 	file := response.File
 	view = fileView(view, file, response.Diff, response.DiffTruncated)
-	if ownPHP {
-		// R3-0: the site's own PHP service's configuration is shown as it
-		// is; this release offers no action that writes it (keep, take,
-		// merge, recreate), only reading it again.
-		actions := []string{}
-		for _, action := range view.Actions {
-			if action == siteConfigActionRecheck {
-				actions = append(actions, action)
-			}
-		}
-		view.Actions = actions
-	}
 	if observe {
 		p.observeOtherSiteFile(ctx, site, view, file)
 	}
-	return p.siteConfigViewFor(ctx, site.SiteID, view), &file, nil
+	view = p.siteConfigViewFor(ctx, site.SiteID, view)
+	if ownPHP {
+		view.Actions = sitePHPOwnConfigActions(view.Actions, response.PHPService)
+		view.ownPHP = true
+	}
+	return view, &file, nil
+}
+
+// sitePHPOwnConfigActions are the configuration page's actions on a site's
+// own PHP service's configuration (R3a part 6), each one true: keep (a
+// record), merge (the owner's own edit) and check again always; take, apply
+// and recreate (CelikPanel's text written, checked by the site's own PHP-FPM
+// program and taken by a reload of that site's service alone) only while the
+// service's unit file is there - without it the Agent refuses every write
+// but the version choice, so the way on is "Apply" on the site's PHP page,
+// which sets the whole service up again.
+func sitePHPOwnConfigActions(actions []string, service *transport.SitePHPServiceFiles) []string {
+	unitThere := service != nil && service.UnitFile
+	kept := []string{}
+	for _, action := range actions {
+		switch action {
+		case "keep", "merge", siteConfigActionRecheck:
+			kept = append(kept, action)
+		case "take", "recreate", siteConfigActionApply:
+			if unitThere {
+				kept = append(kept, action)
+			}
+		}
+	}
+	return kept
 }
 
 // observeOtherSiteFile records the page's read of a pool or unit when the row
@@ -644,6 +701,12 @@ func (p *Panel) handleOtherSiteFileAction(w http.ResponseWriter, r *http.Request
 	}
 	if err != nil {
 		writeSiteConfigNotRead(w, site.Domain, err)
+		return
+	}
+	if view.ownPHP && !containsString(view.Actions, action) {
+		// R3a part 6: a site's own PHP service's file takes only the actions
+		// offered for it (sitePHPOwnConfigActions).
+		writeCodedError(w, http.StatusConflict, errCodeSiteConfigNotApplicable, siteConfigNotApplicableMessage, "")
 		return
 	}
 	switch action {

@@ -274,6 +274,14 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		steps = append(steps, importStep{Step: step, OK: true, Detail: detail, State: state})
 	}
 
+	// Review S3 (pg_peer_names.go): the site's account is in the register of
+	// names being made from before its checks until its creation has ended.
+	releaseAccount, held := holdNewSiteAccount(w, currentCaller(r), req.Domain)
+	if !held {
+		return
+	}
+	defer releaseAccount()
+
 	// 1. Domain + site under the chosen subscription (quota enforced).
 	// 1. Seçilen abonelik altında domain + site (kota uygulanır).
 	caps, err := p.hostingCaps(ctx)
@@ -396,12 +404,18 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		ParentDomainID:        importParentID,
 	})
 	cancelCreate()
+	// The creation has ended: the account exists, or nothing was made.
+	releaseAccount()
 	// R4a fix round (review A-S1): the imported site's account joins the
 	// reach table at the next sync even if the Agent's own add failed.
 	markReachChanged()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) || errors.Is(err, services.ErrSiteAccountTaken) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))
+			return
+		}
+		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
+			writeHostnameClaimRefusal(w, currentCaller(r), refusal)
 			return
 		}
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -414,6 +428,12 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 		}
 		if refusal, confirmed, ok := webServerRefusedConfig(err); ok {
 			writeSiteWebServerRefused(w, currentCaller(r), req.Domain, refusal, confirmed, true)
+			return
+		}
+		if failed, confirmed, ok := sitePHPServiceFailure(err); ok {
+			// The site is the import's first step: nothing of the archive
+			// was imported (the words say the site was not created).
+			writeSitePHPServiceFailed(w, currentCaller(r), req.Domain, caps.PHPVersions[0], failed, confirmed)
 			return
 		}
 		if _, stable := classifyStableAgentError(err); stable {

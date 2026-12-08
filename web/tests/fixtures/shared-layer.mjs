@@ -106,6 +106,8 @@ export const domainDeletionQuestionURL = compileSource('lib/domainDeletionQuesti
       : specifier.endsWith('/apiError') ? apiErrorURL
         : unexpected('lib/domainDeletionQuestion.ts')(specifier)
 ));
+// 5 Dec 2026: the plain sentences of a site's file-access change list.
+export const fileAccessChangesURL = compileSource('lib/fileAccessChanges.ts', unexpected('lib/fileAccessChanges.ts'));
 export const downloadURL = compileSource('lib/download.ts', (specifier) => (
   specifier.endsWith('/apiError') ? apiErrorURL : unexpected('lib/download.ts')(specifier)
 ));
@@ -128,6 +130,10 @@ const visibleReadsURL = compileSource('lib/visibleReads.ts', unexpected('lib/vis
 export const packageVersionURL = compileSource('lib/packageVersion.ts', unexpected('lib/packageVersion.ts'));
 // One running rule for every screen that reads a component's status (alpha.98).
 export const serviceStatusURL = compileSource('lib/serviceStatus.ts', unexpected('lib/serviceStatus.ts'));
+// Whether this host holds the sites' mail block and whose file it is (the
+// mail rule's second fix round): the Node.js card, the apps card and the
+// runtime risk sheet read it. It has no imports of its own.
+export const mailBlockURL = compileSource('lib/mailBlock.ts', unexpected('lib/mailBlock.ts'));
 // Which PHP version each PHP tool runs on, and who uses each version (alpha.104).
 // It reads a lost answer the one way (alpha.104 review).
 export const phpToolsURL = compileSource('lib/phpTools.ts', (specifier) => (
@@ -216,7 +222,10 @@ confirmActionModule.registerConfirmHost(async (request) => {
     if (!answer(request.message ?? request.title ?? '', request)) return false;
   }
   if (request.action) {
-    const end = await request.action({ steps: (steps) => { (globalThis.operationSteps ??= []).push(steps); } });
+    // The question's answer as the real dialogue gives it (nothing ticked,
+    // nothing typed) unless the test sets globalThis.confirmAnswer.
+    const end = await request.action({ steps: (steps) => { (globalThis.operationSteps ??= []).push(steps); } },
+      globalThis.confirmAnswer ?? { option: false, typed: '' });
     (globalThis.operationEnds ??= []).push(end);
   }
   return true;
@@ -273,6 +282,9 @@ export function sharedLayer(stubURL, extra = {}) {
   ));
   // alpha.127: the command copy box is the shipped one; it needs only useI18n.
   const copyCommandURL = compileSource('components/CopyCommand.tsx', () => stubURL);
+  // 5 Dec 2026: the one block of connection details is the shipped one; it
+  // needs only useI18n. The change list's sentences have no imports.
+  const connectionDetailsURL = compileSource('components/ConnectionDetails.tsx', () => stubURL);
   const table = {
     '/lib/apiError': apiErrorURL,
     '/apiError': apiErrorURL,
@@ -289,6 +301,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/visibleReads': visibleReadsURL,
     '/lib/packageVersion': packageVersionURL,
     '/lib/serviceStatus': serviceStatusURL,
+    '/lib/mailBlock': mailBlockURL,
     '/lib/phpTools': phpToolsURL,
     '/lib/installPreview': installPreviewLibURL,
     '/lib/componentRepo': componentRepoURL,
@@ -318,6 +331,8 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/updateOrigins': updateOriginsURL,
     '/ui': uiURL,
     '/CopyCommand': copyCommandURL,
+    '/ConnectionDetails': connectionDetailsURL,
+    '/lib/fileAccessChanges': fileAccessChangesURL,
     '/i18n/siteLimitsLane': siteLimitsLaneURL,
     // alpha.149: the database limits' words are fetched with the screens that
     // show them; a mounted screen gets them as not fetched (its own test,

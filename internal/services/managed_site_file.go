@@ -67,6 +67,13 @@ type ManagedSiteFile struct {
 	ServiceActive func() string
 	RestoreCheck  func() error
 	RestoreReload func() error
+
+	// NewGroupID, when positive, is the group of a file this write creates
+	// (owner root): a site's own PHP service's configuration is root:<the
+	// site's group> 0640, so its master, which runs as the site's account,
+	// reads it and no other site's account does (R3a). A file that was there
+	// keeps its own owner and group.
+	NewGroupID int
 }
 
 // restoreService decides what happens to the service after the previous file
@@ -308,7 +315,7 @@ func ApplyManagedSiteFile(f ManagedSiteFile, validate, activate func() error) (t
 	// Whether the service ran before this write decides what follows a
 	// put-back (a service that was not running is not reloaded or started).
 	before := f.serviceActive()
-	if err := writeManagedSiteFileWithMode(f.Path, sealed, inspected, f.newFileMode()); err != nil {
+	if err := writeManagedSiteFileWithMode(f.Path, sealed, inspected, f.newFileMode(), rootGroupFileOwnership(f.NewGroupID)); err != nil {
 		result.Outcome = transport.SiteFileOutcomeRefused
 		if errors.Is(err, errSiteFileChanged) {
 			result.Reason = transport.SiteFileReasonChanged

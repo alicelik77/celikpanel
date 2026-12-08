@@ -10507,7 +10507,9 @@ yazılmaz.
   tablo başına satır sayılarını okuyun → **Kopyaya geçir…** (panelin kaydı ve sitenin
   saklı sunucusu ve portu değişir; kendi uygulamanızın portunu kendiniz değiştirin)
   → her şey çalışınca **Kaynağı kaldır…** → eski ana sürümü Bileşenler'den kaldırın
-  (hâlâ bir veritabanı tuttuğu sürece reddedilir; verisi kalır). **Portu değiştir…**
+  (hâlâ bir veritabanı tuttuğu sürece reddedilir; verisi kalır). alpha.158'den beri
+  **Bir veritabanını taşı…** artık sunulmuyor: aşağıdaki "Bir PostgreSQL veritabanının
+  başka bir kümeye kopyalanması kapatıldı" bölümüne bakın. **Portu değiştir…**
   önce kimin bağlı olduğunu ve kesintiyi gösterir ve yenisi yanıt vermezse eski portu
   geri koyar.
 - **Bir üretici deposunu kapatmak** hiçbir şeyi kaldırmaz; ondan gelenler, kaldırılana
@@ -11435,3 +11437,51 @@ Kod: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, başlangıç kurtarmasıyla
 ortak), `service_mutation_agent.go`. Testler:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### Bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı (aday alpha.158, 5 Aralık 2026)
+
+- **`PG_COPY_CLOSED`** (panel, 409) ve **`COPY_CLOSED`** (Agent):
+  doğrulanmış bir ret; hiçbir şey okunmadan ya da değiştirilmeden verilir.
+  Neden: CelikPanel bir PostgreSQL veritabanını başka bir kümeye
+  kopyalamaz: kopya, veritabanını PostgreSQL yöneticisinin yetkileriyle
+  okuyup yüklerdi. Hiçbir şey değiştirilmedi. Kim yapar: sunucunun
+  yöneticisi, sunucuda. Sonraki adım: diğer kümede veritabanının
+  kullanıcısını (roller bir kümeye aittir) ve veritabanını oluşturmak,
+  dökümünü oraya postgres olarak değil, o kullanıcı olarak oturum açıp
+  yüklemek. CelikPanel veritabanını bulunduğu kümede yönetmeye devam eder;
+  elle oluşturulan sunucuda yönetilir. Hiçbir şey kendiliğinden sürmez ve
+  hiçbir şey yeniden gönderilmez. PostgreSQL sayfası kopyayı sunmaz; oradaki
+  tek satır aynısını "Hiçbir şey değiştirilmedi." olmadan söyler.
+- **Geçişten önce kaynağın değişmediği kanıtlanamıyor** (`PG_SOURCE_CHANGED`,
+  `PG_SOURCE_UNKNOWN`): hiçbir şey geçirilmedi; CelikPanel'in kaydı hâlâ
+  kaynağı kullanır. Kim yapar: yönetici. Sonraki adım: kopyayı kaldırmak;
+  sonra sunucunun yöneticisi veritabanını yukarıdaki gibi sunucuda
+  taşıyabilir.
+- **Kaynak kaldırılmadan önce değişmediği kanıtlanamıyor**
+  (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): hiçbir şey
+  kaldırılmadı. Kopya zaten kullanımda olabilir (geçişten sonra
+  CelikPanel'in kaydı onu kullanır) ve o andan beri yazılanları içerebilir;
+  bu yüzden kaldırılacak olan kopya değildir. Kim yapar: sunucunun
+  yöneticisi, sunucuda. Sonraki adım: kaynağı kopyayla karşılaştırmak,
+  yalnız kaynakta olanları kopyaya aktarmak ve kaynakta gereken bir şey
+  kalmayınca veritabanını orada kaldırmak; kümesi, **Kaynağı kaldır…** bunu
+  kaydedene kadar çalışmaya devam eder; ardından **Kaynağı kaldır…** bunu
+  kaydeder. Bunun için Agent kopyanın var olduğunu ve kaynağın gittiğini
+  tam olarak denetler; yazma sayaçları olmayan bir kanıt Agent'a boş bir
+  beklenti olarak gönderilir ve bu, hâlâ var olan bir kaynağı asla
+  kaldırmaz. Panelin ret kodları Agent'ınkilerdir (`PG_DROP_` + kodu: kopya
+  gittiyse `COPY_MISSING`, bir küme çalışmıyorsa `CLUSTER_DOWN`).
+- İkisinde de yapılamayan bir okuma önce "Yeniden deneyin" der. Saklanan
+  yazma sayaçlarının üçü de sıfır olan bir kanıt hiçbir şey kanıtlamaz
+  (PostgreSQL temiz olmayan bir duruştan sonra istatistiklerini atar) ve
+  bilinmiyor diye reddedilir. Denetimler yazma sayaçlarını ve katalogdaki
+  tablo listesini karşılaştırır; satırlar yeniden sayılmaz. Bir `TRUNCATE`
+  işlemini, PostgreSQL'in iki yazma arasında temiz olmayan bir duruşunu,
+  büyük nesneleri, yerinde yeniden yazılan bir tabloyu, yalnız yapı
+  değişikliklerini ve dizi değerlerini görmezler: kaynak kaldırılmadan önce
+  ona hiçbir şeyin yazmadığından emin olun.
+
+Kod: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
+`cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
+Testler: `cmd/panel/postgresql_clusters_handlers_test.go`,
+`cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.

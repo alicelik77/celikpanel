@@ -41,6 +41,9 @@ export const PERMISSION_IDS = [
     // alpha.129: remote access to databases (rights_database_remote.go), an
     // opt-in permission like the nginx directives.
     'database_remote',
+    // D-049: uploaded programs that compile code while they run
+    // (runtime_apps_jit.go), open by default; Programs → Settings.
+    'program_jit',
 ] as const;
 export type PermissionId = (typeof PERMISSION_IDS)[number];
 
@@ -61,7 +64,7 @@ const PERMISSION_TOPIC: Record<string, PermissionTopic> = {
     databases: 'databases', database_remote: 'databases',
     php_settings: 'sites', php_version: 'sites', nginx_directives: 'sites', site_proxy: 'sites', cron: 'sites',
     file_manager: 'files', file_access: 'files', ssh: 'files', site_protect_redirects: 'files',
-    app_installer: 'apps', wordpress_tools: 'apps', service_apps: 'apps', program_apps: 'apps', python_apps: 'apps',
+    app_installer: 'apps', wordpress_tools: 'apps', service_apps: 'apps', program_apps: 'apps', python_apps: 'apps', program_jit: 'apps',
     ssl_acme: 'security', ssl_custom: 'security', malware_scan: 'security', vpn: 'security',
     backups: 'backups', remote_backup_destinations: 'backups',
     team_members: 'account', remote_api: 'account',

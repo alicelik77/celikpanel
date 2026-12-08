@@ -246,6 +246,9 @@ const dialogWidths = {
     md: 'max-w-md',
     lg: 'max-w-lg',
     xl: 'max-w-2xl',
+    // alpha.159: a list whose rows hold a name and a long value side by side
+    // (the Environment window). / Ad ile uzun değeri yan yana tutan liste.
+    '2xl': 'max-w-4xl',
 } as const;
 
 // A dialogue can open another one - the install dialogue asks a second time

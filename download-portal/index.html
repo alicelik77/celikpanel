@@ -47,7 +47,7 @@
 </div>
 <div class="sheet">
 <dl class="spec" aria-label="Specifications">
-<div><dt>Systems</dt><dd>Debian 13, Ubuntu 24.04 <small>(tried on every release candidate)</small><br>Debian 12, Ubuntu 22.04 <small>(supported)</small><br>Arch Linux <small>(development level, not tried on every release)</small><br>amd64</dd></div>
+<div><dt>Systems</dt><dd>Debian 13, Ubuntu 24.04 <small>(tried on every release candidate)</small><br>Debian 12, Ubuntu 22.04 <small>(supported)</small><br>Arch Linux <small>(experimental, not tried on release candidates)</small><br>amd64</dd></div>
 <div><dt>Web</dt><dd>Nginx; PHP-FPM with the PHP version chosen per site; static sites; Node.js and Python apps (optional)</dd></div>
 <div><dt>Mail</dt><dd>Postfix, Dovecot, Rspamd; Roundcube webmail</dd></div>
 <div><dt>DNS</dt><dd>BIND or PowerDNS on this server, or an outside provider; a second server with a copy of the DNS is optional</dd></div>
@@ -126,11 +126,11 @@ sh celikpanel-install.sh</code></pre>
 <tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Status"><span class="tag ok">Tested</span></td><td class="v" data-k="Patched by the distribution until">2029-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2028-06-30</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2027-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Arch Linux <span class="code-name">rolling release</span></th><td data-k="Status"><span class="tag no">Development level</span></td><td data-k="Patched by the distribution until">No end date</td><td data-k="System updates">By hand, as a full upgrade</td></tr>
+<tr><th scope="row">Arch Linux <span class="code-name">rolling release</span></th><td data-k="Status"><span class="tag no">Experimental</span></td><td data-k="Patched by the distribution until">No end date</td><td data-k="System updates">By hand, as a full upgrade</td></tr>
 </tbody>
 </table>
 </div>
-<p class="note">Tested: every release candidate is run on it before it is published. Supported: CelikPanel installs and runs on it; release candidates are not run on it. Development level (Arch Linux): CelikPanel is built for it and runs on it as it is today, but release candidates are not tried on it and a rolling update can change what works. Debian dates include Debian LTS; Ubuntu dates are standard support, without ESM. The release package is built for amd64.</p>
+<p class="note">Tested: every release candidate is run on it before it is published. Supported: CelikPanel installs and runs on it; release candidates are not run on it. Experimental (Arch Linux): CelikPanel installs and runs on it as it is today; release candidates are not tried on it, and a rolling update can change what works. It is for trying CelikPanel out, not for a server you depend on. Debian dates include Debian LTS; Ubuntu dates are standard support, without ESM. The release package is built for amd64.</p>
 <p class="more"><a href="systems.html">What each system offers, and how its updates work</a></p>
 </div>
 </section>

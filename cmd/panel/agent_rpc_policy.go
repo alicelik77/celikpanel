@@ -149,7 +149,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.OSUpdatesStatusV1 Agent.RoundcubeUpdateCheckV1 Agent.WebmailProofV1 Agent.WebmailAddressStatusV1 Agent.RestartNeedsV1
 		Agent.NodePatchesV1 Agent.OSReleaseFactsV1 Agent.RepoConfinePreviewV1 Agent.VendorLanePlanV1
 		Agent.PostgreSQLClustersV1 Agent.PostgreSQLClusterPortPreviewV1 Agent.PostgreSQLSourceCheckV1
-		Agent.PostgreSQLDatabaseEncodingsV1
+		Agent.PostgreSQLDatabaseEncodingsV1 Agent.PostgreSQLRoleNamesV1
 		Agent.SiteCertificateRenewalStateV1 Agent.PanelListenConfigV1 Agent.MailAutoresponderState
 		Agent.MailRelayStatusV1 Agent.MailServerSettingsStatusV1 Agent.PasswordlessMailReportV1 Agent.OutgoingMailLimitsStatusV1 Agent.OutgoingMailActivityV1 Agent.MailDeliveryLookupV1
 		Agent.MailPasswordFingerprintV1
@@ -173,6 +173,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
 		Agent.ReadSideDoorsV1 Agent.ReadReachV1 Agent.ReachHeldPortsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
+		Agent.SitePHPServicesV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -198,7 +199,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.DeletePHPPool Agent.TogglePHPExtension Agent.UpdateConfig
 		Agent.UpdateExtendedPHPConfig Agent.UpdateMySQLConfig Agent.UpdatePHPConfig
 		Agent.UpdatePHPConfiguration Agent.UpdatePHPPoolConfig Agent.ApplySitePool
-		Agent.SetPanelListenPortV1
+		Agent.SetPanelListenPortV1 Agent.RemoveSitePHPServiceV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityHostingSite, `
 		Agent.CreateSite Agent.DeleteSite Agent.InstallWordPress Agent.ApplyFileAccessV1
@@ -563,6 +564,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.DropPostgreSQLDatabaseV1":       agentRPCDatabaseTimeout,
 	// 20 Nov 2026: every PostgreSQL database's encoding, one read for a list.
 	"Agent.PostgreSQLDatabaseEncodingsV1": agentRPCStandardReadTimeout,
+	// R4a: which names are PostgreSQL roles on this server (read only).
+	"Agent.PostgreSQLRoleNamesV1": agentRPCStandardReadTimeout,
 	// alpha.130: leftover clusters of removed majors (archive may be large).
 	"Agent.PostgreSQLLeftoverCleanupV1":  agentRPCDatabaseTimeout,
 	"Agent.RemovePostgreSQLLeftoverV1":   agentRPCDeploymentTimeout,
@@ -570,6 +573,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.EnsureDKIMKey":                agentRPCDatabaseTimeout,
 	"Agent.ImportMailAccount":            agentRPCDatabaseTimeout,
 	"Agent.ApplySitePool":                agentRPCDatabaseTimeout,
+	"Agent.RemoveSitePHPServiceV1":       agentRPCDatabaseTimeout,
 	"Agent.ApplySiteSettingsIncludeV1":   agentRPCDatabaseTimeout,
 	"Agent.SecureDNSZoneV2":              agentRPCDatabaseTimeout,
 	"Agent.SyncDNSZoneV2":                agentRPCDatabaseTimeout,
@@ -725,6 +729,9 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.UndoSiteTasksMoveV1":     agentRPCDeploymentTimeout,
 	"Agent.SiteTasksMovedV1":        agentRPCStandardReadTimeout,
 	"Agent.RebuildSiteTaskSourceV1": agentRPCMutationTimeout,
+
+	// R3a part 5: the sites' own PHP services as systemd reports them (a read).
+	"Agent.SitePHPServicesV1": agentRPCStandardReadTimeout,
 
 	// alpha.128 ops: server maintenance (G29 reboot, G31 certificate requests;
 	// an RSA 4096 key can take a few seconds to make).

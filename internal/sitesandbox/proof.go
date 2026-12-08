@@ -46,6 +46,13 @@ func refuse(code, format string, args ...any) ProofResult {
 type Expectation struct {
 	Value    string
 	Contains bool
+	// Also are further texts the value must include (with Contains; R3a
+	// second fix round: a property two of the unit's lines fill).
+	Also []string
+	// Either, when set, are the values the property may show, exactly one of
+	// them (alpha.157 seventh fix round: how systemctl show prints a path
+	// with the "-" prefix is for the lab to confirm on systemd 255 and 257).
+	Either []string
 }
 
 // ShowProperties are the properties Prove reads (systemctl show -p ...).
@@ -57,8 +64,10 @@ func ShowProperties() []string {
 		"PrivateIPC", "PrivatePIDs", "RestrictSUIDSGID", "RestrictRealtime", "LockPersonality",
 		"RemoveIPC", "MemoryDenyWriteExecute", "CapabilityBoundingSet", "AmbientCapabilities",
 		"UMask", "MemoryMax", "MemorySwapMax", "TasksMax", "IPAddressDeny", "SocketBindDeny",
-		"ExecStartPre", "ExecStopPost", "LogRateLimitBurst",
+		"ExecStartPre", "ExecStartPost", "ExecStopPost", "ReadWritePaths", "LogRateLimitBurst",
 		"BindPaths", "BindReadOnlyPaths", "EnvironmentFiles", "Requires", "After",
+		// R3a third fix round (S1): a site's own PHP service's start limit.
+		"StartLimitIntervalUSec", "StartLimitBurst",
 	}
 }
 
@@ -87,11 +96,20 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		"RemoveIPC":             {Value: "yes"},
 		"CapabilityBoundingSet": {Value: ""},
 		"AmbientCapabilities":   {Value: ""},
-		"UMask":                 {Value: "0077"},
-		"MemoryMax":             {Value: strconv.FormatInt(int64(p.Limits.MemoryMB)<<20, 10)},
-		"MemorySwapMax":         {Value: "0"},
-		"TasksMax":              {Value: strconv.Itoa(p.Limits.Tasks)},
+		"UMask":                 {Value: kindUMask(p.Kind)},
 		"LogRateLimitBurst":     {Value: "1000"},
+	}
+	if p.Kind == KindPHP {
+		// alpha.157 ninth fix round: a site's own PHP service carries no
+		// RestrictSUIDSGID= (render says why); systemd shows "no".
+		e["RestrictSUIDSGID"] = Expectation{Value: "no"}
+	}
+	if p.Kind != KindPHP {
+		// A site's PHP service has no limits of its own; its cgroup in the
+		// site's slice (ControlGroup) is what puts it under the site's.
+		e["MemoryMax"] = Expectation{Value: strconv.FormatInt(int64(p.Limits.MemoryMB)<<20, 10)}
+		e["MemorySwapMax"] = Expectation{Value: "0"}
+		e["TasksMax"] = Expectation{Value: strconv.Itoa(p.Limits.Tasks)}
 	}
 	if c.SystemdVersion >= 247 {
 		e["ProtectProc"] = Expectation{Value: "invisible"}
@@ -102,11 +120,18 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	if c.SystemdVersion >= 248 {
 		e["PrivateIPC"] = Expectation{Value: "yes"}
 	}
-	if c.SystemdVersion >= 257 {
+	if c.SystemdVersion >= 257 && PrivatePIDs(p.Kind) {
 		e["PrivatePIDs"] = Expectation{Value: "yes"}
 	}
 	if p.Kind == KindProgram {
 		e["MemoryDenyWriteExecute"] = Expectation{Value: "yes"}
+		if p.WriteExecute {
+			// D-049: the Panel's record allows it, so the unit has no line and
+			// systemd shows "no"; an owner's own drop-in that sets it again
+			// ("yes") is their tightening and is accepted too. Without the
+			// record, "no" is still refused above.
+			e["MemoryDenyWriteExecute"] = Expectation{Either: []string{"no", "yes"}}
+		}
 	}
 	if c.bpfEnforced() {
 		e["IPAddressDeny"] = Expectation{Value: "169.254.0.0/16", Contains: true}
@@ -120,8 +145,38 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	e["Requires"] = Expectation{Value: BindUnit(p.Unit), Contains: true}
 	e["After"] = Expectation{Value: BindUnit(p.Unit), Contains: true}
 	if c.EgressEnforced() {
-		e["ExecStartPre"] = Expectation{Value: "argv[]=" + HelperCommand(EgressAddArgs(p.Unit)), Contains: true}
-		e["ExecStopPost"] = Expectation{Value: "argv[]=" + HelperCommand(EgressRemoveArgs(p.Unit)), Contains: true}
+		e["ExecStartPre"] = Expectation{Value: "argv[]=" + UnitHelperCommand(p.Unit, EgressAddArgs(p.Unit)), Contains: true}
+		e["ExecStopPost"] = Expectation{Value: "argv[]=" + UnitHelperCommand(p.Unit, EgressRemoveArgs(p.Unit)), Contains: true}
+	}
+	if p.Kind == KindPHP {
+		// R3a fix round (A-B1): the step that gives the socket folder to root
+		// once the service's own master listens in it. Second fix round
+		// (N-B1): the step that takes the published socket away at every
+		// stop. alpha.157 seventh fix round: no runtime folder; the site's
+		// socket folder is the one writable path (with "-", in either printed
+		// form, nothing else), and the root step that makes the folders runs
+		// before the start.
+		e["ExecStartPost"] = Expectation{Value: "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketLockArgs(p.SiteID), " "), Contains: true}
+		folder := PHPSocketFolder(p.SiteID)
+		e["ReadWritePaths"] = Expectation{Either: []string{"-" + folder, folder}}
+		prepare := "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketPrepareArgs(p.SiteID), " ")
+		if pre, ok := e["ExecStartPre"]; ok {
+			pre.Also = append(pre.Also, prepare)
+			e["ExecStartPre"] = pre
+		} else {
+			e["ExecStartPre"] = Expectation{Value: prepare, Contains: true}
+		}
+		unpublish := "argv[]=" + SiteHelperPath + " " + strings.Join(PHPSocketUnpublishArgs(p.SiteID), " ")
+		if stop, ok := e["ExecStopPost"]; ok {
+			stop.Also = append(stop.Also, unpublish)
+			e["ExecStopPost"] = stop
+		} else {
+			e["ExecStopPost"] = Expectation{Value: unpublish, Contains: true}
+		}
+		// R3a third fix round (S1): ten starts in ten minutes. systemctl show
+		// prints the interval as a time span (600 s is "10min").
+		e["StartLimitIntervalUSec"] = Expectation{Value: strconv.Itoa(PHPStartLimitIntervalSec/60) + "min"}
+		e["StartLimitBurst"] = Expectation{Value: strconv.Itoa(PHPStartLimitBurst)}
 	}
 	e["BindPaths"] = Expectation{Value: BindSource(p.Unit) + ":" + p.AppDir, Contains: true}
 	if p.RuntimeDir != "" {
@@ -226,9 +281,21 @@ func Prove(in ProofInput) ProofResult {
 		if !ok {
 			return refuse(ProofProperty, "%s: systemd did not show %s", in.Unit, name)
 		}
+		if len(want.Either) > 0 {
+			matched := false
+			for _, value := range want.Either {
+				matched = matched || got == value
+			}
+			if !matched {
+				return refuse(ProofProperty, "%s: %s is %q, expected one of %q", in.Unit, name, got, want.Either)
+			}
+			continue
+		}
 		if want.Contains {
-			if !strings.Contains(got, want.Value) {
-				return refuse(ProofProperty, "%s: %s does not include %s", in.Unit, name, want.Value)
+			for _, part := range append([]string{want.Value}, want.Also...) {
+				if !strings.Contains(got, part) {
+					return refuse(ProofProperty, "%s: %s does not include %s", in.Unit, name, part)
+				}
 			}
 			continue
 		}

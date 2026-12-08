@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -102,6 +103,26 @@ type siteLifecycleOps struct {
 	// file and drop-in folder of the new site's id, moved aside together
 	// before anything of the new site exists. Nil skips it.
 	setAsideSiteSlice func(int) ([]string, error)
+	// R3a (2 Dec 2026): a new PHP site's own PHP service
+	// (site_php_service.go). perSitePHPHost says whether this host can hold
+	// one for the version (code "": it can); nil keeps the shared form
+	// (component tests of other stages). writePerSitePHP is the one
+	// recoverable operation; removePerSitePHP a deletion's and a rolled-back
+	// creation's removal (nil skips it), given the site's account and home
+	// (alpha.157 thirteenth fix round: another site's unit at the number is
+	// left as it is).
+	perSitePHPHost   func(version string) (code, detail string)
+	writePerSitePHP  func(perSitePHPRequest) error
+	removePerSitePHP func(siteID int, username, home string) ([]string, error)
+	// R3a fix round (L-S3, A-M6): a deletion first closes the site for tool
+	// steps (site_tool_step.go closeSiteToolSteps); the returned function
+	// opens it again when the deletion ends. Nil skips it.
+	closeToolSteps func(siteID int) (func(), error)
+	// R4a (PostgreSQL peer names, pg_role_names.go): which of the names are
+	// roles of a PostgreSQL cluster on this server. A new site whose account
+	// is one is refused before anything is made. Nil skips it (component
+	// tests); the Agent's own operations always set it.
+	databaseRoles func([]string) transport.PostgreSQLRoleNamesResponse
 }
 
 func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
@@ -148,6 +169,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		},
 		removeSiteSlice:   removeSiteSlice,
 		setAsideSiteSlice: setAsideEarlierSiteSlice,
+		databaseRoles:     readPGRoleNames,
 		createSiteTasks:   createSiteTasks,
 		removeSiteTasks:   removeSiteTasks,
 		syncUserManagers:  syncSiteUserManagers,
@@ -191,6 +213,16 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		removeSiteLogs:      removeSiteLogs,
 		removeChallengeRoot: removeSiteChallengeRoot,
 		measureBackups:      measureKeptBackups,
+		removePerSitePHP:    removePerSitePHPService,
+		closeToolSteps:      closeSiteToolSteps,
+		perSitePHPHost: func(version string) (string, string) {
+			ctx, cancel := context.WithTimeout(context.Background(), perSitePHPCallTimeout)
+			defer cancel()
+			return perSitePHPHostRefusal(ctx, version)
+		},
+		// R3a sixth fix round (SF-1): under the security emergency lock's
+		// mutex, a version it holds refused.
+		writePerSitePHP: createPerSitePHPService,
 	}
 }
 
@@ -374,9 +406,29 @@ func rollbackCreateSite(
 	ops siteLifecycleOps,
 	req transport.CreateSiteRequest,
 	siteHome string,
-	poolMayExist, userMayExist, homeMayExist bool,
+	poolMayExist, userMayExist, homeMayExist, phpServiceMayExist, reachMayExist bool,
 ) []siteLifecycleFailure {
 	var failures []siteLifecycleFailure
+	// R3a: the site's own PHP service goes first: it runs as the account and
+	// in the home that go next.
+	if phpServiceMayExist && ops.removePerSitePHP != nil {
+		if _, err := ops.removePerSitePHP(req.SiteID, req.Username, siteHome); err != nil {
+			failures = append(failures, siteLifecycleFailure{"PHP service rollback", err})
+			// Never under a running service: the account and the files stay,
+			// and the Panel's deletion of the half-made site removes them
+			// once the service is gone.
+			return failures
+		}
+	}
+	// R4a second fix round (M-8): the account's reach entry goes by its
+	// name before the account itself (its uid may be reused); after the
+	// site's own PHP service, which runs as that account and stays inside
+	// the table until it is gone.
+	if reachMayExist && ops.reachAccount != nil {
+		if err := ops.reachAccount(req.Username, true); err != nil {
+			failures = append(failures, siteLifecycleFailure{"reach table rollback", err})
+		}
+	}
 	if poolMayExist {
 		if err := ops.deletePool(req.SiteID, req.PHPVersion); err != nil {
 			failures = append(failures, siteLifecycleFailure{"PHP-FPM pool rollback", err})
@@ -428,6 +480,16 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		reply.ErrorMessage = err.Error()
 		return nil
 	}
+	// Second review B1: a role name CelikPanel itself makes in PostgreSQL is
+	// never a site's account, PostgreSQL installed or not (the role can be
+	// made after the site). Refused before anything is read or made.
+	if transport.PostgreSQLRoleNameKept(req.Username) {
+		log.Printf("CreateSite %s: refused: the account %s is kept for CelikPanel's own PostgreSQL account", req.Domain, req.Username)
+		reply.Success = false
+		reply.ErrorCode = transport.SiteAccountNameKept
+		reply.ErrorMessage = "site provisioning refused: the site's system account would have the name of CelikPanel's own PostgreSQL account"
+		return nil
+	}
 	identityMu := siteUsernameMutex(req.Username)
 	identityMu.Lock()
 	defer identityMu.Unlock()
@@ -437,6 +499,20 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	if err != nil {
 		reply.ErrorMessage = "the immutable site identity is invalid"
 		return nil
+	}
+	// R3a: which form the new PHP site's PHP gets, decided before anything
+	// is made (a read). Its own service wherever this host can hold one; its
+	// vhost is rendered with that service's socket.
+	perSitePHP, refusal := createSitePHPForm(ops, req, vhostReq)
+	if refusal != nil {
+		refuseCreateSitePHPService(reply, req.Domain, "PHP service preflight", refusal, nil)
+		return nil
+	}
+	if perSitePHP {
+		if rendered, err = a.renderValidatedVhost(vhostReq); err != nil {
+			reply.ErrorMessage = fmt.Sprintf("invalid site vhost request: %v", err)
+			return nil
+		}
 	}
 	if exists, statErr := ops.pathExists(siteHome); statErr != nil {
 		failCreateSite(reply, req.Domain, "site identity preflight", statErr, nil)
@@ -462,6 +538,34 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	} else if !unknownSiteUser(lookupErr) {
 		failCreateSite(reply, req.Domain, "site identity preflight", lookupErr, nil)
 		return nil
+	}
+	// R4a (PostgreSQL peer names): the account must not be the name of a
+	// PostgreSQL role on this server, or the site's code would sign in as
+	// that role over the local socket without a password. Checked and kept
+	// apart from a new database user's check until the account exists
+	// (accountRoleNamesMu); refused before anything is made.
+	releaseAccountName := func() {}
+	if ops.databaseRoles != nil {
+		accountRoleNamesMu.Lock()
+		held := true
+		releaseAccountName = func() {
+			if held {
+				held = false
+				accountRoleNamesMu.Unlock()
+			}
+		}
+		defer releaseAccountName()
+		if code, detail := siteAccountRoleRefusal(ops.databaseRoles([]string{req.Username}), req.Username); code != "" {
+			log.Printf("CreateSite %s: refused: the account %s: %s (%s)", req.Domain, req.Username, code, detail)
+			reply.Success = false
+			reply.ErrorCode = code
+			reply.ErrorDetail = detail
+			reply.ErrorMessage = "site provisioning refused: a PostgreSQL role of this server has the name of the site's system account"
+			if code == transport.SiteAccountDatabaseRolesUnread {
+				reply.ErrorMessage = "site provisioning refused: the PostgreSQL roles of this server could not be read to check the site's system account name"
+			}
+			return nil
+		}
 	}
 	// S4 R2a: nothing of this site exists yet (its home and account are
 	// new), so a limits file or drop-in folder of its id that the Agent's
@@ -509,31 +613,22 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	homeMayExist := false
 	userMayExist := false
 	poolMayExist := false
+	phpServiceMayExist := false
 	reachMayExist := false
-	fail := func(stage string, cause error) {
-		// R4a second fix round (M-8): the account's reach entry goes first,
-		// by its name, before the account itself (its uid may be reused).
-		var failures []siteLifecycleFailure
-		if reachMayExist && ops.reachAccount != nil {
-			if err := ops.reachAccount(req.Username, true); err != nil {
-				failures = append(failures, siteLifecycleFailure{"reach table rollback", err})
-			}
-		}
-		failures = append(failures, rollbackCreateSite(
+	rollback := func() []siteLifecycleFailure {
+		return rollbackCreateSite(
 			ops,
 			req,
 			siteHome,
 			poolMayExist,
 			userMayExist,
 			homeMayExist,
-		)...)
-		failCreateSite(
-			reply,
-			req.Domain,
-			stage,
-			cause,
-			failures,
+			phpServiceMayExist,
+			reachMayExist,
 		)
+	}
+	fail := func(stage string, cause error) {
+		failCreateSite(reply, req.Domain, stage, cause, rollback())
 	}
 
 	// 1. Create directory structure.
@@ -546,6 +641,7 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 
 	// 2. Create Linux user
 	userMayExist, err = ops.createUser(req.Username, siteHome, req.Password)
+	releaseAccountName()
 	if err != nil {
 		fail("system user creation", err)
 		return nil
@@ -578,8 +674,10 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	// 4. PHP-FPM havuzu — yalnız php siteleri. Hata eyleme dönüktür: minimal
 	// bir sunucuda PHP hiç kurulu olmayabilir; operatör çıplak bir yol hatası
 	// değil "kur ya da başka tip seç" duymalı.
+	// R3a: a site that gets its own PHP service gets no pool here; its
+	// service is written after the file layout (step 6).
 	socket := ""
-	if req.ProjectType == "php" {
+	if req.ProjectType == "php" && !perSitePHP {
 		poolMayExist = true
 		if ops.createPoolWithin != nil && req.PHPLimits.Known {
 			socket, err = ops.createPoolWithin(req.SiteID, req.Username, req.PHPVersion, req.PHPLimits)
@@ -591,7 +689,7 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 			return nil
 		}
 	}
-	if socket != vhostReq.PHPSocket {
+	if !perSitePHP && socket != vhostReq.PHPSocket {
 		fail(
 			"PHP-FPM socket verification",
 			errors.New("generated socket did not match the immutable site identity"),
@@ -631,6 +729,31 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	if err := ops.applyLayout(req.DocumentRoot, req.Username); err != nil {
 		fail("hosting permission layout", err)
 		return nil
+	}
+
+	// 6. R3a: the site's own PHP service, once its home, account and file
+	// layout are final (the sandbox helper checks that home at every start):
+	// written, started and proven to answer on its socket before the vhost
+	// names that socket (step 7). The operation takes back what it wrote when
+	// it fails; what it could not take back is removed by the rollback,
+	// before the account and the home.
+	// 6. Sitenin kendi PHP hizmeti: yazılır, başlatılır ve soketinde yanıt
+	// verdiği kanıtlanır; sanal konak soketi ancak bundan sonra adlandırır.
+	if perSitePHP {
+		phpServiceMayExist = true
+		err := ops.writePerSitePHP(perSitePHPRequest{
+			SiteID: req.SiteID, Username: req.Username, Version: req.PHPVersion,
+			Home: siteHome, Limits: req.PHPLimits, Slice: req.Slice,
+		})
+		if err != nil {
+			var failed *perSitePHPError
+			if errors.As(err, &failed) && failed.Undone {
+				phpServiceMayExist = false
+			}
+			refuseCreateSitePHPService(reply, req.Domain, "PHP service", err, rollback())
+			return nil
+		}
+		socket = vhostReq.PHPSocket
 	}
 
 	reply.NginxConfig = rendered.Config
@@ -795,6 +918,24 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		}
 	}
 
+	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
+	// for tool steps (an application's setup, a WordPress read or update): a
+	// step that runs is killed, its unit celiktool-<id> cleared, and no new
+	// one starts until the deletion ends. While a step cannot be stopped the
+	// deletion does not go on: nothing was removed, it is reported
+	// incomplete and a repeated deletion tries again.
+	if ops.closeToolSteps != nil {
+		reopen, err := ops.closeToolSteps(req.SiteID)
+		if err != nil {
+			failures = append(failures, siteLifecycleFailure{"tool step", err})
+			logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+			resp.Success = false
+			resp.Error = "site cleanup incomplete: an application step of the site still runs; nothing was removed"
+			return nil
+		}
+		defer reopen()
+	}
+
 	// 1. Remove, validate and reload the vhost as one rollback-capable nginx
 	// transaction. If nginx cannot confirm the site is no longer served, do not
 	// destroy any tenant resource behind that still-live route.
@@ -809,12 +950,32 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// 2. Supervised app unit (node projects) — harmless when absent.
 	keepFailure("application unit", ops.removeAppUnit(req.SiteID))
 
+	// 2a. R3a: the site's own PHP service (site_php_service.go): stopped,
+	// disabled and removed before its limits, its account and its home go.
+	// A site of the shared form has none, and nothing is called for it.
+	// While it is not removed the deletion stops here, reported incomplete:
+	// the account, its home and its limits are never removed under a running
+	// service, and a repeated deletion finds the service again.
+	// 2a. Sitenin kendi PHP hizmeti, sınırlarından, hesabından ve evinden önce
+	// durdurulur ve kaldırılır; kaldırılamazsa silme burada durur.
+	if ops.removePerSitePHP != nil {
+		aside, err := ops.removePerSitePHP(req.SiteID, req.Username, cleanHome)
+		resp.SliceFilesAside = append(resp.SliceFilesAside, aside...)
+		if err != nil {
+			failures = append(failures, siteLifecycleFailure{"PHP service", err})
+			logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+			resp.Success = false
+			resp.Error = "site cleanup incomplete: PHP service (the site's account, files and limits are kept until it is removed)"
+			return nil
+		}
+	}
+
 	// 2b. S4 R2a: the site's slice goes with it (a later site with the same
 	// id never inherits it); an owner's edit is moved aside, not lost.
 	if ops.removeSiteSlice != nil {
 		aside, err := ops.removeSiteSlice(req.SiteID)
 		keepFailure("site limits file", err)
-		resp.SliceFilesAside = aside
+		resp.SliceFilesAside = append(resp.SliceFilesAside, aside...)
 	}
 	// 2c. S4 R2b: the site's timers and task files.
 	if ops.removeSiteTasks != nil {

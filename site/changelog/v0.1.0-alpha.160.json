@@ -1,0 +1,68 @@
+{
+  "version": "v0.1.0-alpha.160",
+  "published": "2026-12-06",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:7",
+    "says": "Programs that compile code while they run, such as Node.js and Java, can"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "An uploaded program has the setting “This program compiles code while it runs (Node.js, Java and similar)” in its Settings. With it on, that program alone may use memory that is both writable and executable; every other limit of the program stays. It is off by default and applies at the next Deploy.",
+        "tr": "Yüklenen bir programın Ayarlar’ında “Bu program çalışırken kod derler (Node.js, Java ve benzerleri)” ayarı vardır. Ayar açıkken yalnız o program hem yazılabilen hem çalıştırılabilen bellek kullanabilir; programın öteki bütün sınırları kalır. Varsayılan olarak kapalıdır ve bir sonraki Yayına al’da uygulanır."
+      },
+      "case": "CP-2026-59",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:40",
+        "says": "The setting for Node.js and Java programs"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The permission “Uploaded programs that compile code while they run” decides who may turn the setting on. It is open wherever uploaded programs are included; the administrator can leave it out of a plan, and a reseller can only narrow it. When it is closed later, what runs keeps running and only Deploy is refused, with the reason.",
+        "tr": "Ayarı kimin açabileceğine “Çalışırken kod derleyen yüklenmiş programlar” izni karar verir. Yüklenen programların dahil olduğu her yerde açıktır; yönetici onu bir planın dışında bırakabilir, bayi de yalnız daraltabilir. Sonradan kapatılırsa çalışan çalışmaya devam eder ve yalnız Yayına al, nedeniyle reddedilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:82",
+        "says": "The permission \"Uploaded programs that compile code while they run\""
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The risk summary of uploaded programs and Python apps has one new line for the setting, and its lines about ports say exactly what is enforced. Because it changed, the administrator offers uploaded programs and Python apps again once per server after the update; until then what runs keeps running, while creating, saving settings and Deploy wait.",
+        "tr": "Yüklenen programların ve Python uygulamalarının risk özetinde ayar için yeni bir satır vardır; portlarla ilgili satırları da neyin uygulandığını tam olarak söyler. Özet değiştiği için yönetici, güncellemeden sonra yüklenen programları ve Python uygulamalarını her sunucuda bir kez yeniden sunar; o zamana kadar çalışan çalışmaya devam eder, oluşturmak, ayarları kaydetmek ve Yayına al bekler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:213",
+        "says": "After the update, the administrator offers uploaded programs and Python"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "While an offer is closed or a subscription’s disk is full, a program’s card keeps Start, Stop and Restart open, as the server allows, and names what waits and who acts, with the kind’s own name on a Python app’s card.",
+        "tr": "Bir teklif kapalıyken ya da bir aboneliğin diski doluyken bir programın kartı, sunucunun izin verdiği gibi Başlat, Durdur ve Yeniden başlat düğmelerini açık tutar; neyin beklediğini ve kimin işlem yapacağını, bir Python uygulamasının kartında türün kendi adıyla söyler."
+      },
+      "case": "CP-2026-60",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:159",
+        "says": "Start, Stop and Restart stay open."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A Python offer made with source builds keeps that choice ticked when the administrator offers it again.",
+        "tr": "Kaynaktan derlemeyle yapılmış bir Python teklifi, yönetici onu yeniden sunarken bu seçimi işaretli tutar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.160.md:175",
+        "says": "A Python offer made with source builds"
+      }
+    }
+  ]
+}

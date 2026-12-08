@@ -122,13 +122,92 @@ dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmad
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
+## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
+
+*Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
+24.04 üzerindeki denetim henüz yapılmadı.* Bu sürümden itibaren oluşturulan bir PHP sitesi
+PHP'sini kendine ait bir hizmette, `celikphp-<kimlik>`, sitenin hesabıyla, sitenin diliminde ve
+site korumasında çalıştırır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10). Var olan siteler
+ortak havuzu korur; bu sürüm onları taşımaz.
+
+**Artık yapamadıkları:**
+
+- başka sitelerin dosyalarını görmek: barındırma ağacı boş, salt okunur bir tmpfs'tir ve içine
+  yalnız sitenin kendi ev dizini geri bağlanır;
+- başka bir sitenin PHP yapılandırmasını okumak (`/etc/celikpanel-php/<kimlik>.conf`
+  `root:<site grubu> 0640`'tır, yalnız o sitenin grubu okur; klasör `root:root 0711`'dir, içinden
+  geçilir ama listelenemez);
+- başka bir sitenin PHP soketine bağlanmak: `/run/celikphp/<kimlik>/php.sock` `0660`'tır ve
+  erişim kuralı yalnız web sunucusunun hesabına izin verir, klasörü listelenemez; ortak `/run/php`
+  ve `/run/php-fpm` gizlidir;
+- kendi soketinin yerine başka bir havuzun (web postasının, veritabanı araçlarının, önceki
+  biçimdeki bir sitenin) soketine bağlantı koyup yolu izleyen nginx'e sitenin dosyasını başka bir
+  hesapla çalıştırtmak: ana süreç hesabın `/run/celikphp/<kimlik>/fpm` klasöründe dinler; nginx
+  o klasörü hiç kullanmaz. Her başlatmadan önce birimin bir root adımı o klasörü yapar, orada
+  kalanı bağlantı izlemeden boşaltır ve hesaba verir. Ana süreç dinlemeye başlayınca birimin root adımı o klasörü `root:root
+  0711` yapar (böylece sitenin hesabı denetimle yayımlama arasında oradakini değiştiremez;
+  sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, hesap onu ne yeniden
+  adlandırabilir ne de değiştirebilir), onu
+  bağlantı izlemeden denetler (tam bir girdi, `php.sock`, dinleyeni hizmetin ana süreci olan,
+  sitenin hesabına ait bir soket) ve ancak ondan sonra aynı soketi root'un klasöründe, nginx'in
+  kullandığı yol olan `/run/celikphp/<kimlik>/php.sock` sert bağlantısı olarak yayımlar;
+  reddedilen adım hiçbir şey yayımlamaz, her durdurma yayımlanmış adı kaldırır. Root'un kendi
+  okuyucuları bağlanmadan önce yayımlanmış yolu denetler ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+  §10);
+- sistem veri yolu üzerinden sunucunun birimlerinin özelliklerini (bir araç adımının komut satırı
+  dahil) okumak: `/run/dbus` ondan ve araç adımlarından gizlidir;
+- panelin klasörlerine, `/root`'a ya da posta kuyruğuna ulaşmak;
+- yetki ya da yetenek kazanmak, hata ayıklama, bağlama (mount) ve ham G/Ç sistem çağrılarını
+  kullanmak;
+- bir portu dinlemek (`SocketBindDeny=any`, çekirdeğin uyguladığı yerde);
+- 25 numaralı porttan posta göndermek (SITE-SANDBOX.tr.md §3'teki SMTP engeli);
+- bulut üst veri adreslerine ulaşmak.
+
+**Eskisi gibi yapabildikleri:** bu sunucunun geri döngü (loopback) adreslerindeki hizmetlere ve
+gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
+sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
+dış bir sağlayıcıyla posta dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun
+arayüzlerinden birinde yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve
+orada bu iki port, CelikPanel'in
+kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
+(SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
+adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
+(`ProtectProc=invisible`, systemd 247 ve sonrası). Bu sürüm, bir sitenin sunucu içinde
+ulaşabildiklerini bundan öte sınırlamaz.
+
+**Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
+kataloğunun kurucusu, ondan sonraki adımlar ve kaldırması ile WordPress araçlarının envanteri,
+dosya kopyaları, veritabanı adımı ve bakım anahtarı, tam olarak bu korumayla, sitenin diliminde
+`celiktool-<kimlik>` olarak çalışır; buna ek olarak panelin araç klasörleri boş ve salt-okur
+görünür, yalnız adı verilen dosyalar geri bağlanır ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+§10.1). Önceden bunlar sitenin hesabıyla, hiçbir koruma olmadan çalışıyordu; bu yüzden bir kurucu
+ya da WordPress'in kendi veritabanı adımı, sitenin denetlediği kodu sitenin PHP'sinden daha geniş
+erişimle çalıştırıyordu. Önceki biçimdeki bir site (PHP'si ortak havuzda) bu adımları önceki
+çalıştırıcılarla, hesabıyla ve hiçbir koruma olmadan çalıştırır.
+
+Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra düzeltildi, 3 Aralık 2026):
+
+- bir katalog kurucusunun veritabanı kullanıcısı ve yöneticinin e-posta adresi, her yerel hesabın
+  okuyabildiği komut satırında değil, parolalarla birlikte standart girişten geçer;
+- bir adımın sabit dosyalarının klasörleri, bir dosyaları yazılmadan ya da kullanılmadan önce
+  denetlenir (root'un, başkası yazamaz, bağlantı değil);
+- bir adım hesabının ek gruplarını korur (systemd bunları bırakmanın yolunu sunmaz): CelikPanel'in
+  bir site hesabına verdiği tek ek grup sshd'nin işareti `celikpanel-site`'tır ve hiçbir dosya
+  açmaz; sahibin bir site hesabına elle eklediği grup sitenin adımlarına ve PHP hizmetine de geçer;
+- bir sitenin silinmesi önce çalışan adımını durdurur ve silinmekte olan sitenin hiçbir adımı
+  başlamaz;
+- bir dökümü yükleyen MariaDB istemcisi (geri yükleme, kopya, içe aktarma) `--sandbox
+  --local-infile=0` ile çalışır; böylece bir `LOAD DATA LOCAL INFILE` satırı hesabın okuyabildiği
+  bir dosyayı okuyamaz.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
-- Her sitenin PHP-FPM havuzunun ve zamanlanmış görevlerinin programların aldığı systemd
-  korumasında çalışması (site başına dilim, gizli barındırma ağacı, giden posta engeli, sınırlar).
+- Var olan her sitenin PHP'sinin programların aldığı systemd korumasında çalışması. Yeni PHP
+  siteleri bunu 2 Aralık 2026'dan beri alır (bölüm 3a); var olan siteler ortak PHP-FPM
+  havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
 - Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
   yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi
@@ -618,9 +697,10 @@ beri yalnız CelikPanel'in kendi sorduklarına yanıt verir: `/webmail/` (Roundc
 noktası, orada çalışan tek PHP), `/webmail/skins/` altındaki stil dosyaları ve CelikPanel'in PHP
 denetimi; geri kalan her şey bulunamaz. Bu değişiklikle o PHP web postasının kendi havuzunda,
 kendi hesabıyla çalışır. Veritabanı araçlarının `127.0.0.1:8306` üzerindeki sunucusuna
-bir siteye ait olmayan her yerel hesap aynı biçimde (bir sitenin hesabı orada reddedilir: son
-bölüm), araçların 1924 numaralı porttaki kendi kapısından da (30 Kasım 2026'dan beri, aşağıda)
-ekip üyesi olmayan, oturum açmış her panel kullanıcısı
+C2 dilimine kadar her yerel hesap aynı biçimde ulaşıyordu (aşağıda: o zamandan beri yalnız panelin
+anahtarını yanıtlar; bir sitenin hesabını orada erişim tablosu da reddeder, aşağıda "Bir sitenin
+kendi sunucusunda ulaşabildikleri"); araçların 1924 numaralı porttaki kendi kapısından ise (B1
+diliminden beri, aşağıda) ekip üyesi olmayan, oturum açmış her panel kullanıcısı
 ulaşır: paketlerin kendi dosyalarını (kod, belgeler, örnek SQL; gizli bilgi yok) verir ve `.php`
 dosyalarını araçların kendi hesaplarıyla çalıştırır; veritabanlarını araçların kendi girişleri
 korur.
@@ -784,15 +864,20 @@ dinlemelidir ve Tekrar dene araçları açar.
   site artık canlı bir araç girişini okuyup araçların yerel sunucusuna yeniden gönderemez, kişinin
   saldırganın veritabanı girişine yazması için kendi araç oturumunu da (panelin ana makine adından ya
   da `Domain=` ile kardeş bir addan) yerleştiremez.
-- Araçların yerel sunucusu, bir siteye ait olmayan her yerel hesap için `127.0.0.1:8306` üzerinde
-  ulaşılabilir kalır (erişim tablosu, son bölüm, bir sitenin hesabını orada reddeder). Canlı bir araç
-  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir hesap alpha.152'de sahip olduğundan
+- C2 dilimiyle (aşağıda), yan kapılar adımı bir başlangıçtan sonra çalışınca kapandı: araçların yerel
+  sunucusu yalnız panelin anahtarını taşıyan istekleri yanıtlar; yerel bir hesap orada araçların
+  hiçbir PHP'si çalışmadan 403 alır. O zamana dek ve bu değişiklikten önce o, barındırılan bir sitenin
+  programı dahil her yerel hesap için `127.0.0.1:8306` üzerinde ulaşılabilirdi (erişim tablosu,
+  aşağıda "Bir sitenin kendi sunucusunda ulaşabildikleri", bir sitenin hesabını orada her durumda
+  reddeder). Canlı bir araç
+  oturumunun çerezi olmadan (o artık panelden çıkmaz) böyle bir program alpha.152'de sahip olduğundan
   fazlasına sahip değildir: araçların giriş sayfaları, paketlerin kendi dosyaları ve onların araçların
   kendi hesaplarıyla çalışan PHP'si; yalnız zaten elinde olan veritabanı bilgileriyle giriş yapar.
-  phpMyAdmin'den yüklemeler araçların yerel web sunucusunun sınırıyla sınırlı kalır (nginx'in
-  varsayılanı olan 1 MiB ya da sunucunun sahibinin nginx'in http düzeyinde koyduğu daha büyük bir
-  değer; kapı kendi sınırını eklemez). Kart büyük içe aktarmaları panelin kendi İçe aktar düğmesine
-  gönderir; 1 Aralık 2026'dan beri kapı, o sunucunun bir belgeyi reddetmesine kendi sayfasıyla yanıt verir.
+  phpMyAdmin'den yüklemeler araçların yerel web sunucusunun sınırıyla (C2 dilimine kadar nginx'in
+  varsayılanı olan 1 MiB, o zamandan beri sunucunun sahibinin nginx'in http düzeyinde değer koymadığı
+  yerde 8 MiB, koyduğu yerde sahibin kendi değeri; kapı kendi sınırını eklemez) ve araçların
+  çalıştığı PHP ile sınırlı kalır. Kart büyük içe aktarmaları panelin kendi İçe aktar düğmesine
+  gönderir; dilim C1'den beri kapı, o sunucunun bir belgeyi reddetmesine kendi sayfasıyla yanıt verir.
 - Aynı sitenin başka bir kökenindeki bir sayfa kişiyi hâlâ üst düzey sayfa geçişiyle (bir bağlantı,
   bir formun GET isteği, açtığı bir pencere) açık bir aracın bir adresine gönderebilir; yanıtı
   okuyamaz ve böyle bir isteğin neyi değiştirebileceği araçların kendi belirteçlerine dayanır.
@@ -950,7 +1035,7 @@ bir `Content-Disposition`) ve yanıt kodlanmışsa ya da HTML değilse; sayfanı
 gelir. Bildirimi 409 alan (araç kaldırılıyor ya da kurulu değil) bir sayfa bir daha bildirim
 göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, böylece araç oturumu
 geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
-60 saniyelik sınırı değişmez.
+60 saniyelik sınırı Agent'ın dilimine kadar değişmez.
 
 ## Bir sitenin kendi sunucusunda ulaşabildikleri (2 Aralık 2026)
 
@@ -962,7 +1047,7 @@ diğer her şey anında reddedilir. Bunu, bağlantının geldiği hesaba göre �
 nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir, `nft flush ruleset` sonrasında kendi
 bekçisi onu yeniden yükler ve panel kaldırılınca kalır. Nasıl çalıştığı, dosyaları, sunucu sahibinin
 bir siteye nasıl port açacağı ve **ilk yüklendiğinde neyin çalışmayı bıraktığı ve ne yapılacağı**:
-[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §10.0–§10.6.
+[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §11.0–§11.6.
 
 Kapattıkları, ürün diliyle:
 
@@ -1010,7 +1095,7 @@ kurulmuş bir komut taşımaz); müşteri yalnız kendi sitesinin kartında 25 n
 okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana tek bir düz cümleyle reddedilir;
 yöneticinin satırı nedenini söyler.
 
-Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
+Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §11.6'da):
 
 1. Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı bu sunucunun ya da
    CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet program bırakana dek
@@ -1055,3 +1140,483 @@ Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §10.6'da):
 14. **Hedefi bir ana makine adı olan vekil türünde bir site**, müşterisinin web sunucusu üzerinden
     bu sunucunun kendi portlarına (aralarında adres listesini aşan panel girişi) ulaşmasını sağlar.
     Bu tablo onu göremez ve panel 127.0.0.1'i hâlâ yöneticinin adres listesinin içinde sayar.
+
+## Veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar (güvenlik kulvarı A2, dilim C2, 1 Aralık 2026)
+
+Bu dilime kadar araçların `127.0.0.1:8306` üzerindeki yerel nginx sunucusu
+sunucunun her hesabını yanıtlıyordu: barındırılan bir sitenin programı, bir
+PHP sitesi ya da zamanlanmış bir görev, önünde panel girişi, lisans, askı ya
+da sınır olmadan phpMyAdmin'in ve phpPgAdmin'in giriş sayfalarına
+ulaşıyordu. Artık:
+
+- **Yalnız panelin tuttuğu bir anahtar.** Ajan onu üretir (32 rastgele
+  bayt) ve `/etc/celikpanel/dbtools-upstream.key` dosyasına yazar; kip
+  0640, sahip root, grup `celikpanel`: root ve panel okur, hiçbir site
+  hesabı okuyamaz. Bir anahtar yalnız kendisi için yazıldığı anahtarlı
+  biçim kadar yaşar: anahtar istemeyen bir dosya (önceki bir biçim ya da
+  hiç dosya olmaması) anahtarlı biçime her geçtiğinde yeni bir anahtar
+  üretilir; yan kapılar adımı nginx anahtarlı biçimi yükledikten sonra
+  önceki bir biçimi geri koyduğunda da yeniden üretilir; yalnız yeniden
+  yazılan anahtarlı bir biçim (bir araç kurulur, kaldırılır ya da taşınır)
+  anahtarını korur. Orada olup tam böyle olmayan (başka kip, sahip ya da grup,
+  boş, anahtar değil) bir anahtar dosyası asla kullanılmaz ve kendiliğinden
+  değiştirilmez; Şu anki sorunlar sunucu sahibine onu silmesini söyler,
+  Tekrar dene yenisini üretir.
+- **Araçların sunucusu önce onu ister.** Yan kapılar adımı bir panel
+  başlangıcından sonra (üç dakika sonra, sunucu sakinken, güncelleme içinde
+  asla) çalıştıktan sonra CelikPanel'in
+  `/etc/nginx/conf.d/celikpanel-dbtools.conf` biçimi yalnız root'un okuduğu
+  (0600) ve `X-CelikPanel-Tools` başlığı anahtar olmayan her isteği 403 ile
+  geri çeviren bir dosya olur. Önceki dosya 0644 olsa da 0600 ve root'un
+  olarak yazılır (geçici dosyası da ilk baytından itibaren) ve her
+  yazmadan sonra geri okunur: öyle olmayan bir dosya nginx onu okumadan
+  geri konur. Araç dosyası olmayan bir sunucuya kurulan araç hemen
+  anahtarlı biçimi alır (anahtar o zaman üretilir). Denetim, nginx'in konum
+  aramadan önce çalıştırdığı, sunucu bloğunun kendi rewrite yönergesidir;
+  bu yüzden onsuz hiçbir durağan dosyaya, PHP denetimine ya da araçların
+  PHP'sine ulaşılmaz. Araçların PHP'si başlığı hiç almaz: isteği PHP'ye
+  veren her konum o parametreyi boş yazar, nginx de o zaman başlığı
+  göndermez. Anahtarlı biçimin her yanıtı, 403'ü de, `X-CelikPanel-Tools-Keyed`
+  işaretini taşır.
+- **Panelin kapısı onu yalnız sunucunun kendi nginx'ine gönderir.** Kapı
+  `127.0.0.1:8306` adresine her yeni bağlantıdan hemen önce çekirdeğin
+  dinleyen soketler tablosunu okur, hiçbir yanıtı saklamaz: oradaki
+  dinleyici root'un olmalıdır (nginx dinleyen soketlerini root olarak
+  açar). Bir istek ya böyle yeni bir bağlantıyla ya da önceki bir istekten
+  açık kalmış, yapıldığında aynı biçimde denetlenmiş bir bağlantıyla gider
+  (bir TCP bağlantısı öbür ucundaki programı değiştiremez). Başka bir
+  hesabın dinleyicisi ya da okunamayan bir tablo kapının kendi sayfasını
+  alır ve hiçbir şey gönderilmez: ne bağlantı, ne istek, ne çerez, ne
+  giriş, ne anahtar; hiçbir şey dinlemiyorsa "araç yanıt vermiyor" sayfası
+  gelir. Kapı anahtarı yalnız araçların sunucusu bir isteği ret metniyle
+  geri çevirdikten sonra gönderir (anahtarı o zaman dosyasından okur,
+  bellekte tutar ve bir sonraki retten sonra yeniden okur) ve yalnız
+  anahtarlı her isteğin yanıtı işareti taşıdıkça; işaretsiz bir yanıt onu
+  durdurur, yanıtlarını işaretleyip hiç geri çevirmeyen bir sunucu ise onu
+  hiç almaz. Bir tarayıcının gönderdiği her `X-CelikPanel-*` başlığını (`-`
+  yerine `_` ile olanı da) kaldırır ve dışarıya ondan, işaret de dahil,
+  hiçbir şey gitmez. Anahtarla yanıtlayamadığı bir ret kapının kendi
+  sayfasını alır: araçların sunucusu ile panel henüz anlaşmıyor, yönetici
+  Şu anki sorunlar'ı okur. Ajanın araçları kendi denetimi önce anahtarsız
+  sorar ve anahtarı yalnız ret metninden sonra gönderir; anahtarlı ya da
+  anahtarsız her isteği aynı biçimde denetlenen yeni bir bağlantıyla gider
+  ve hiçbir yönlendirmeyi izlemez. Anahtarlı biçim geri alındığında,
+  kapının önceki biçimin ilk yanıtı gelmeden gönderdiği istekler (çoğunlukla
+  bir tane) anahtarı yine o biçimin PHP'sine götürür: adımın kendi geri
+  koymasından sonra o anahtar az önce değiştirilmiştir ve hiçbir şey açmaz;
+  sunucu sahibi anahtarlı dosyayı anahtarı denetlemeyen bir dosyayla
+  değiştirdiğinde ise o anahtar, artık hiçbir şeyin denetlemediği anahtar
+  dosyasının anahtarıdır, ta ki bir sonraki anahtarlama yenisini üretene
+  kadar.
+- **Sunucu sahibinin dosyası sahibinin kalır.** CelikPanel'in kendi
+  biçimlerinden biri olmayan bir araç dosyası, içinde ne olursa olsun,
+  sunucu sahibinindir: CelikPanel onu asla yazmaz, onun için anahtar
+  üretmez, anahtarını asla ona koymaz ve araçları kendi denetimi ona yalnız
+  anahtarsız sorar. CelikPanel yalnız kendi yazdığı dosyayı anahtarlar.
+  Şu anki sorunlar sunucu sahibine tek bir uyarı gösterir: dosya CelikPanel
+  dışında değiştirildi; CelikPanel onu yönetmez ve anahtarını ona koymaz,
+  bu yüzden sunucudaki diğer hesapların araçların yerel sunucusuna ulaşıp
+  ulaşamayacağı o dosyanın belirlediği gibidir; o dosya panele izin verdiği
+  sürece araçlar panelden açılmaya devam eder: anahtarsız ya da dosya hâlâ
+  CelikPanel'in anahtarını CelikPanel'in kendi biçimi gibi istiyorsa o
+  anahtarla. (Kapı anahtarı ret metninden sonra gönderir ve yanıtlar işareti
+  taşıdıkça göndermeyi sürdürür; işaret yoksa bir sayfa yüklemesi anahtarla
+  yeniden gönderilir, ama bir form kapının kendi sayfasını alır. Dosya
+  sahibinken yeni bir anahtar üretilmez.) İki yol: dosyayı silmek ve
+  her aracın PHP sürümünü Yönet penceresinde yeniden seçmek (CelikPanel o
+  zaman yalnız paneli yanıtlayan kendi biçimini yazar), sonra Tekrar dene'ye
+  basmak; ya da dosyayı olduğu gibi bırakmak. nginx yapılandırmasını başka
+  bir dosyanın nedeniyle reddettiğinde hiçbir şey değişmez ve nginx'in ilk
+  satırı aktarılır.
+- **Güncel, yüklenmiş demektir.** CelikPanel'in güncel anahtarlı biçimindeki
+  bir dosya yeniden yazılmaz ve yalnız araçların sunucusu anahtarsız bir
+  isteği geri çeviriyorsa, yani nginx onu yüklemişse güncel sayılır (bir
+  yazma ile onun yeniden yüklenmesi arasındaki bir çökmeden sonra nginx
+  önceki, açık biçimi sunmayı sürdürürdü). Değilse nginx yapılandırması
+  denetlenir (`nginx -t`), nginx bir kez kesintisiz yeniden yüklenir ve soru
+  yeniden sorulur; yine geri çevirmeyen bir sunucu Şu anki sorunlar'da
+  yalnız paneli yanıtlamıyor olarak gösterilir.
+- **Yüklemeler ve süre.** Anahtarlı biçim phpMyAdmin'in 8 MiB'a kadar dosya
+  almasına ve PHP'yi 300 saniye beklemesine izin verir; yalnız sunucu sahibi
+  nginx'in http düzeyinde böyle bir değer koymadıysa (koyduysa o geçerli
+  kalır; CelikPanel'in kesinlikle okuyamadığı bir yapılandırma dökümü değer
+  konmuş sayılır, herhangi bir dosyasının metni o dosyanın diskteki içeriği
+  olmayan bir döküm de; dökümün kendi dosya başlığı biçimindeki bir sahip
+  yorumu tam bunu doğurur). PHP sürümünün `php.ini` dosyasıyla gelen PHP sınırları
+  değiştirilmez. Bu iki satırı yalnız yan kapılar adımı yazar: araç dosyası
+  yokken yazılan anahtarlı bir biçim (o sırada hiç aracı olmayan bir
+  sunucuya kurulan bir araç ya da dosya silindikten sonra PHP sürümü
+  seçilen bir araç) adım bir sonraki panel başlangıcında (ya da Şu anki
+  sorunlar'da bir satırı gösteriliyorsa onun Tekrar dene düğmesiyle)
+  yeniden çalışana kadar ikisini de taşımaz; o zamana kadar nginx'in kendi
+  varsayılanları (1 MiB, 60 saniye) geçerlidir ve daha büyük bir dosya
+  kapının kendi sayfasını alır. Kurma, kaldırma ve taşıma anahtarlı bir
+  biçimin taşıdığı satırları korur.
+
+Yerel bir hesabın hâlâ yapabildiği: `127.0.0.1:8306` adresine sormak ve
+araçların hiçbir PHP'si çalışmadan 403 almak; nginx başlığı anahtarla, önce
+uzunluklarını karşılaştırdıktan sonra C kütüphanesinin bir seferde çok bayt
+karşılaştıran dize karşılaştırmasıyla tümüyle karşılaştırır, bu yüzden
+süresi yerel adres üzerinden işe yarar hiçbir şey söylemez; anahtarı (256
+bit) tahmin etmek de uygulanabilir değildir. Anahtar yalnız root'un ve
+panelin okuduğu iki dosyadadır; hiçbir günlükte, Şu anki sorunlar
+satırında, Ajanın yanıtında ya da sayfada geçmez; nginx'in kendi yapılandırma
+dökümü (`nginx -T`) root ister. nginx'in işçi hesabının bir süreci, çekirdek
+izin verdiğinde onu bir işçinin belleğinden okuyabilir; her işçinin tuttuğu
+TLS anahtarlarını okuyabileceği gibi; yan kapılar adımı dağıtımın o hesapla
+çalışan kendi PHP havuzunu hiçbir şey kullanmıyorsa kapatır. Panelin kendi
+portu `/dbtool/` isteğini yalnız Veritabanları sayfasına yönlendirir; web
+postasının yerel sunucusu araçları sunmaz. nginx durursa herhangi bir hesap
+onun yerine yine 8306'yı dinleyebilir, ama panelden ya da Ajandan hiçbir şey
+almaz: her yeni bağlantı yapılmadan hemen önce denetlenir ve root'un olmayan
+bir dinleyiciye hiçbir bağlantı yapılmaz; nginx durduğunda açık olan bir
+bağlantı nginx'indir ve onunla birlikte kapanır (ilk düzeltme turundan önce
+böyle bir dinleyici kapının isteklerini açık pencerelerin araç çerezleriyle
+alırdı; ikinciden önce nginx durduktan sonraki bir saniyeye kadar). Geriye
+kalan, çekirdeğin tablosunun okunduğu an ile bağlantının yapıldığı an
+arasıdır; o arada nginx'in durması ve öbür programın portu alması
+gerekir. Bu dilimin kapatmadığı daha eski bir kalıntı: nginx durmuşken
+sunucudaki başka bir hesap araçların yerel portunu alabilir ve nginx o
+program durdurulana kadar başlayamaz (panelin, sunucunun kendisinin olmayan
+bir dinleyici için gösterdiği sayfa ve Ajanın denetimi portu adlandırır).
+Bu dilimin kapatmadığı daha eski başka
+bir açık: araçların PHP-FPM soketleri web sunucusunun hesabınındır (kip
+0660, `cmd/agent/php_tool_pool.go` içindeki `listen.owner` ve
+`listen.group`); bu yüzden o hesapla çalışan bir süreç, nginx'i ve anahtar
+denetimini aşarak araçların PHP'siyle doğrudan FastCGI konuşabilir. Yan
+kapılar adımı dağıtımın o hesapla çalışan kendi PHP havuzunu hiçbir şey
+kullanmıyorsa kapatır; bir şey kullandığı için açık kaldığı yerde orada
+çalışan PHP bunu yapabilir. Sunucu sahibinin kendi eliyle doğan bir kalıntı:
+kapı araçların sunucusunun ret metnine anahtarla karşılık verir, bu yüzden
+CelikPanel'in ret metnini kendi araç dosyasına yazan bir sahibe kapı
+anahtarı gönderir; CelikPanel o dosyanın anahtarla ne yaptığını denetlemez.
+
+Geri dönüş: alt adımdan önce geri dönen bir güncelleme bu dilimden hiçbir şey
+bırakmaz. Alt adımdan sonra önceki sürüm yeniden çalışırsa kapısı anahtar
+göndermez ve araçlar 403 verir; Ajanı anahtarlı dosyayı CelikPanel dışında
+değiştirilmiş okur ve araçların kurulmasını, kaldırılmasını ve taşınmasını
+kendi sözleriyle reddeder; her başlangıçta, kendisine yanıt vermeyen
+araçları denerken kendi hesabında çalışan her araç için nginx'i bir kez kesintisiz
+yeniden yükler (bu sürüm dosyanın her yazılışında bir kez yükler). Tek eylem:
+`/etc/nginx/conf.d/celikpanel-dbtools.conf` silinir, sonra aracın PHP sürümü
+Yönet penceresinde yeniden seçilir. CelikPanel'i kaldırmak CelikPanel'den
+hiçbir şeye ihtiyaç duymayan bir dosya bırakır: nginx başlar ve yerel adreste
+403 verir.
+
+## Bir sitenin hesabı ile bir PostgreSQL kullanıcısı aynı adı taşımaz (güvenlik dilimi R4a, 3 Aralık 2026)
+
+**Açık.** Debian ve Ubuntu'da her PostgreSQL kümesinin `pg_hba.conf`
+dosyası yerel soket bağlantılarına `peer` kuralını verir (`local all all
+peer`, `pg_createcluster`'ın varsayılanı; laboratuvar iki sistemde de
+okudu): X adlı bir sistem hesabı soket üzerinden X adlı PostgreSQL
+kullanıcısı olarak parolasız girer. Bir sitenin hesabı, alan adının `.` ve
+`-` yerine `_` konmuş ve 32 karakterde kesilmiş hâlidir; bir alan adının
+bilinen bir üst düzey adı olması gerekmez. CelikPanel PostgreSQL
+kullanıcılarını `<ad olarak alan adı>_<veritabanı>_user` (veritabanıyla
+yapılan kullanıcı), `<veritabanı>_<ad>` (eklenen kullanıcı) ve
+`s<abonelik>_<ad>` (hesap düzeyi kullanıcı) diye adlandırır. Bu yüzden bir
+müşteri `shop-com-main.user` ekleyebiliyordu; site hesabı
+`shop_com_main_user`, başka bir müşterinin `shop.com` alan adının `main`
+veritabanının kullanıcısıdır: sitenin PHP'si, zamanlanmış görevleri ya da
+SFTP kabuğu `psql -U shop_com_main_user shop_com_main` çalıştırıp o
+veritabanını okuyup değiştirebiliyordu. `shop-com-main.rw` eklenen `rw`
+kullanıcısına, `s5.app` 5 numaralı aboneliğin hesap düzeyi kullanıcısına,
+32 karakterde kesilen bir alan adı da onunla aynı biçimde başlayan 32
+karakterlik herhangi bir role ulaşıyordu (`cmd/panel/pg_peer_names_test.go`
+bunları ürünün kendi adlandırma işlevlerinden kurar). Tek ad kuralı bunları
+durdurmuyordu: adlar alt alan adı değil, tire kullanır. MariaDB etkilenmez:
+soketle girişi yalnız `root` ve `mysql` içindir (laboratuvar, iki sistem);
+diğer her kullanıcı parolasını ister.
+
+**Hiçbir şey yazılmadan reddedilenler** (panel denetler, Ajan yeniden
+denetler; `cmd/panel/pg_peer_names.go`, `cmd/agent/pg_role_names.go`):
+
+- **Hesabı bir PostgreSQL kullanıcısının adı olan yeni site** - yöneticinin,
+  bir bayinin ya da müşterinin eklediği bir alan adı ya da bir içe aktarma -
+  hesap, CelikPanel'in bu sunucudaki bir PostgreSQL'de kaydettiği bir
+  kullanıcının ya da bu sunucudaki herhangi bir kümenin bir rolünün adıysa:
+  çalışan küme sorulur, durmuş küme kendi dosyalarından okunur, sunucu
+  sahibinin elle yaptığı bir rol de buna dahildir. Müşteri ya da bayi tek ad
+  kuralının, başka hesaplar hakkında hiçbir şey söylemeyen yanıtını okur
+  ("{name} buraya eklenemez: bu ad, üstündeki ya da altındaki bir ad bu
+  sunucuda zaten kullanılıyor ya da sunucuya ayrılmış. ..."); yönetici
+  nedenini, kullanıcının nerede olduğunu (küme; CelikPanel'in kaydettiği
+  bir kullanıcı için "PostgreSQL, port N" ve ait olduğu alan adı) ve tek
+  bir eylemi okur: "Hiçbir şey değiştirilmedi. Site için başka bir ad
+  seçin." Hiçbir ret kimseye bir veritabanı kullanıcısını kaldırmasını
+  söylemez. PostgreSQL kurulu ama kullanıcıları okunamıyorsa (Ajan yanıt
+  vermez ya da bir küme ne yanıt verir ne de dosyalarından okunabilir) site
+  bu nedenle reddedilir: müşteri "{name} şu an eklenemiyor: CelikPanel bu
+  adı sunucunun veritabanı kullanıcılarıyla karşılaştıramadı. Hiçbir şey
+  değiştirilmedi. Birkaç dakika sonra yeniden deneyin; sürerse sunucunun
+  yöneticisine başvurun." okur; yönetici hangi küme olduğunu, nedenini ve
+  iki çıkış yolunu okur: "Geçici bir aksaklıksa birkaç dakika sonra yeniden
+  deneyin. Değilse bunu sunucunun yöneticisi yapar: o PostgreSQL'i başlatın
+  (Bileşenler) ya da artık kullanılmayan bir kümeyse PostgreSQL kümeleri
+  altında Arşivle ve kaldır ile kaldırın; sonra siteyi yeniden ekleyin."
+  PostgreSQL olmayan bir sunucuda çakışacak kullanıcı yoktur. Yalnız DNS
+  için eklenen bir alan adı da, hesap adları kuralının zaten yaptığı gibi,
+  aynı biçimde reddedilir.
+- **Sistem hesabı adında yeni PostgreSQL kullanıcısı** - bu sunucudaki bir
+  PostgreSQL'de veritabanıyla yapılan kullanıcı, eklenen kullanıcı, hesap
+  düzeyi kullanıcı ya da bir kopyanın kullanıcısı - adı sunucunun herhangi
+  bir hesabının ya da bir sitenin hesabının adıysa. Müşteri "{name} adı bu
+  sunucuda bir veritabanı kullanıcısına verilemez. Başka bir ad seçin;
+  hiçbir şey değiştirilmedi." okur; yönetici bunun bir sistem hesabının adı
+  olduğunu ve neden reddedildiğini okur. Sunucunun hesapları okunamıyorsa
+  Ajan da reddeder ve bunu söyler.
+- **Hesabı CelikPanel'in kendi PostgreSQL hesabının adı olacak site**
+  (`celikpanel_admin`, `celikpanel.admin` alan adının hesabı), PostgreSQL
+  kurulu olsun ya da olmasın. O hesap PostgreSQL kurulduğunda, yani siteden
+  sonra da oluşturulabilir ve her müşterinin veritabanı kullanıcılarını
+  oluşturup değiştirebilir. Panel de Ajan da bu adı, sunucunun hesapları ve
+  PostgreSQL'in rolleri okunmadan ve hiçbir şey oluşturulmadan önce
+  reddeder. Bu, CelikPanel'in PostgreSQL'de oluşturduğu ve bir
+  sitenin hesabının eşit olabileceği tek sabit rol adıdır; CelikPanel'in
+  orada oluşturduğu diğer her rolün adını bir kişi verir ya da ad bir alan
+  adından veya veritabanından gelir ve var olan rollerle karşılaştırılır.
+  Müşteri ya da bayi tek ad kuralının yanıtını okur; yönetici şunu okur:
+  "{name} sitesi celikpanel_admin sistem hesabıyla çalışırdı; bu ad
+  CelikPanel’in kendi PostgreSQL hesabına ayrılmıştır: PostgreSQL sitenin
+  yerel soket üzerinden o hesap olarak parolasız girmesine izin verirdi.
+  Hiçbir şey değiştirilmedi. Site için başka bir ad seçin."
+- **Bu adda bir sistem hesabı varken CelikPanel'in kendi PostgreSQL
+  hesabı.** Ad ayrılmadan önce eklenmiş bu adda bir site ya da sunucuda
+  oluşturulmuş bu adda bir sistem hesabı olduğu gibi kalır; o var oldukça
+  CelikPanel ne kendi PostgreSQL hesabını oluşturur ne de ona yeni bir
+  parola verir (Ajan, hiçbir şey göndermeden önce adı yeni bir sitenin
+  hesabıyla aynı kilit altında arar). Barındırılan veritabanları ve siteler
+  çalışmayı sürdürür; yalnız panelin o PostgreSQL'i yönetmesi (panelden
+  veritabanı ve kullanıcı eklemek) bekler. Yönetici nedenini o PostgreSQL'in
+  hesap kartında ve "CelikPanel’in hesabını aç"a bastığında okur: hesabın
+  hangi sitenin olduğu, sonra "{domain} sitesinin yedeğini alın, siteyi
+  kaldırın ve başka bir adla yeniden ekleyin." ve "Sonra “CelikPanel’in
+  hesabını aç”a basın." Hiçbir siteye ait olmayan bir sistem hesabını
+  sunucunun sahibi sunucuda kaldırır ya da ona başka bir ad verir.
+  Panel kendiliğinden yalnız az önce oluşturduğu bir PostgreSQL kaydı için,
+  kayıt başına bir kez sorar ve nedeni günlüğe yazar; hiçbir döngü yeniden
+  sormaz. CelikPanel'in hesabı ve böyle bir site ikisi de zaten varsa hiçbir
+  şey oluşturulmaz ya da değiştirilmez; saatlik denetim bu çifti listeler.
+  Bir veritabanının bu sunucudaki başka bir PostgreSQL kümesine taşınması
+  da böyle bir çifti yaymaz: orada bu sunucudaki herhangi bir sistem
+  hesabıyla aynı adı taşıyan bir veritabanı kullanıcısı oluşturacak taşıma
+  reddedilir (Ajan adları aynı kilit altında, rol tanımları okunmadan önce
+  arar), hiçbir şey oluşturulmaz ya da kopyalanmaz, kaynak değişmez ve
+  yönetici hangi veritabanı kullanıcıları olduğunu, nedenini, önce çiftin
+  çözüleceğini (Şu anki sorunlar onu listeliyorsa satırı nasıl yapılacağını
+  söyler) ve veritabanının sonra yeniden taşınacağını okur.
+- **Denetim ile yazma arasında** hiçbir ad öbür tarafça alınamaz. Ajanda
+  tek bir kilit yeni siteyi, veritabanıyla yapılan kullanıcıyı, eklenen
+  kullanıcıyı, CelikPanel'in kendi hesabını ve bir veritabanı taşımasının
+  başka bir kümede yaptığı kullanıcıları kapsar. Hesap düzeyi kullanıcıları Ajan değil, panel kendi
+  motor hesabıyla yapar; onlar için panel o anda oluşturulan adların bir
+  listesini tutar: yeni bir site (eklenen bir alan adı ya da bir içe
+  aktarma) hesabının adını, çağıranın o aboneliğe alan adı ekleme hakkı
+  denetlendikten sonra ve kendi denetiminden önce listeye koyar ve oluşturma
+  bittiğinde, site oluşsa da oluşmasa da çıkarır; bu sunucudaki bir
+  PostgreSQL'de yeni bir hesap düzeyi kullanıcı adını denetiminden önce
+  koyar ve kullanıcı oluşturulduğunda ya da reddedildiğinde çıkarır. Ad öbür
+  taraftaysa yanıt "ad alınmış" değil, "biraz sonra yeniden deneyin"dir:
+  müşteri "{name} şu an eklenemiyor: adı şu anda denetlenemedi. Hiçbir şey
+  değiştirilmedi. Biraz sonra yeniden deneyin; sürerse sunucunun
+  yöneticisine başvurun." ya da "{name} adı şu anda bir veritabanı
+  kullanıcısı için denetlenemedi. Hiçbir şey değiştirilmedi. Biraz sonra
+  yeniden deneyin." okur; yönetici hangi adın oluşturulduğunu okur.
+
+**Var olan kurulumlarda gösterilen.** Şu anki sorunlar, panelin
+başlangıcında ve her saat (yapılamayan bir okumadan beş dakika sonra) salt
+okunur olarak, hesabı bu sunucudaki herhangi bir kümede giriş yapabilen bir
+PostgreSQL rolünün adı olan her site için yöneticiye bir satır gösterir;
+o adın her kaydı sitenin kendi aboneliğine aitse göstermez (orada hiçbir
+sınır aşılmaz). Üç tür vardır:
+
+- **Başka bir aboneliğin PostgreSQL kullanıcısı** (kritik): sitenin
+  programları o kullanıcının veritabanlarını okuyup değiştirebilir.
+  İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir;
+  genellikle sonra oluşturulan kalkar: ya site (yedeğini alın, kaldırın,
+  başka bir adla yeniden ekleyin) ya da veritabanı kullanıcısı (onu tutan
+  alan adının Veritabanları sayfasında o veritabanına başka bir kullanıcı
+  ekleyin, uygulamayı yeni kullanıcıya geçirin, sonra eski kullanıcıyı
+  kaldırın; bir uygulamanın hâlâ girdiği veritabanı kullanıcısı asla
+  kaldırılmaz). Bağlantı Veritabanları'nı açar.
+- **CelikPanel'in kendi PostgreSQL hesabı** (kritik): bu hesap veritabanı
+  kullanıcıları oluşturup değiştirebilir; bu yüzden kalkması gereken
+  sitedir (yedek, kaldırma, başka bir adla yeniden ekleme). Bağlantı, sitenin
+  kaldırıldığı Alan adları'nı açar.
+- **CelikPanel'in bu sunucunun kendi PostgreSQL'inde kaydı olmayan bir
+  rol** (uyarı): sunucuda oluşturulmuş, daha önceki bir kaldırmadan kalmış
+  ya da CelikPanel'e bu sunucunun başka bir adresiyle kaydedilmiş bir
+  PostgreSQL'e ait olabilir; satır, bir şey kaldırmadan önce hangisi
+  olduğunun öğrenilmesini ve bir uygulamanın hâlâ girdiği veritabanı
+  kullanıcısının asla önce kaldırılmadığını söyler. Site aynı biçimde kalkar
+  ya da rol gerekmiyorsa sunucunun sahibi onu sunucuda kaldırır; sahibin o
+  site için bilerek oluşturduğu bir rol kalabilir. Bağlantı Alan adları'nı
+  açar. Bu tür uyarı denetimine verilmez; tek başına hiçbir zaman uyarıya
+  ya da uyarı e-postasına dönüşmez.
+
+Denetim bir kümedeki bir rolü değil bir adı değerlendirir: adın herhangi
+bir kümedeki rolü sayılır ve her kaydı sitenin kendi aboneliğine ait olan
+bir ad, rolü hangi kümede olursa olsun listelenmez. Her satır, site ya da
+rol kalktıktan sonraki ilk saatlik denetimde kalkar.
+Denetim hiçbir şeyi değiştirmez, hiçbir ayar yazmaz; okunamayan roller
+listenin "denetlenmedi" satırında söylenir, asla sorunsuz diye gösterilmez.
+Hesabı yalnız harf, rakam ve alt çizgiden oluşmayan bir site bu okumanın
+dışında kalır (CelikPanel'in oluşturduğu hiçbir rolün böyle bir adı
+yoktur); 20.000'den çok sitesi olan bir sunucu parça parça okunur. Kritik
+bir satır, Şu anki sorunlar'ın her satırı gibi uyarı denetimine
+verilir: uyarı gecikmesinden uzun sürerse bir uyarı olarak tutulur (var
+olan uyarılar tablosunda `postgresql_role_account` türünde bir satır;
+uyarı e-postası açık olsun ya da olmasın) ve uyarı e-postası açıksa bu
+sözlerle gönderilir.
+
+**Kalanlar.** CelikPanel `pg_hba.conf` dosyasını değiştirmez (dosya sahibin
+dosyasıdır, D-022; Ajanın kümenin sahibi olarak kendi erişimi de `peer`
+kuralına dayanır) ve var olan hiçbir hesabı ya da kullanıcıyı yeniden
+adlandırmaz, kaldırmaz. Okuma hiçbir şeyi değiştirmez: Ajan içine hiçbir
+ad konmayan tek bir sabit `SELECT` gönderir ve durmuş bir kümenin rol
+dosyasını salt okunur açar; bir test ikisini de kodun kendisi üzerinde
+sabitler (`TestPGRoleNamesRunsOnlyItsOneConstantStatement`). Var olan bir
+sitenin hesap adıyla sonradan elle yapılan, giriş yapabilen bir rol, bir
+sonraki saatlik
+denetimde CelikPanel'in kaydı olmayan bir rol olarak listelenir. Bir
+veritabanını başka bir kümeye taşımak var olan kullanıcılarını orada
+yeniden yapar (yeni ad yoktur); orada oluşturulacak kullanıcılardan biri
+bu sunucudaki bir sistem hesabıyla aynı adı taşıyorsa taşıma reddedilir
+(yukarıda); öbür kümede zaten olan bir kullanıcı olduğu gibi kalır.
+Kullanıcısı kendi aboneliğindeki bir sitenin hesabıyla aynı adı taşıyan
+bir veritabanının taşınması da (saatlik denetimin listelemediği bir çift)
+aynı biçimde reddedilir.
+
+**Kapsanmayanlar.**
+
+- Yalnız `/etc/passwd` içindeki hesaplar karşılaştırılır (CelikPanel'in
+  programları sistemin hesap aramasını kullanmaz). PostgreSQL'in `peer`
+  kuralı sistemin bütün hesap aramasına sorar; LDAP'tan, sssd'den ya da
+  systemd'nin kendi kullanıcılarından gelen hesaplar karşılaştırılmaz.
+- Temiz kapanmadan durmuş bir kümenin yalnız önceden yazma günlüğünde
+  (write-ahead log) bulunan bir rolü (çökmeden hemen önce oluşturulmuş)
+  henüz rol dosyasında değildir: dosyalarından okunan durmuş küme onu küme
+  yeniden çalışana kadar görmez; saatlik denetim onu o zaman listeler.
+- Sahibin `pg_ident.conf` dosyasına eklediği eşlemeler sahibin işidir ve
+  okunmaz.
+- Bir müşteri, tahmin ettiği bir adın kullanımda olduğunu bir reddin bir
+  kabulden farkından anlayabilir; hesap adları da zaten böyle yanıt
+  veriyordu. Şu anda oluşturulan bir adı ("biraz sonra yeniden deneyin"
+  yanıtı) alınmış bir addan da ayırt edebilir. Yanıt adın kime ait olduğunu
+  söylemez.
+- Panelin bu sunucudaki bir PostgreSQL'e yaptığı kendi çağrılarının bir süre
+  sınırı yoktur: böyle bir motor hesap düzeyi bir kullanıcının oluşturulması
+  sırasında takılırsa, o kullanıcının adı oluşturulan adlar listesinde
+  kalır ve o hesap adındaki yeni bir site, motor takılı kaldıkça "biraz
+  sonra yeniden deneyin" yanıtını alır.
+- Rol tablosu yeniden yazılmış (`VACUUM FULL pg_authid`) durmuş bir kümenin
+  rolleri artık CelikPanel'in okuduğu dosyada değildir: o küme okunamadı
+  sayılır ve yeni bir site, küme çalışana kadar "yeniden deneyin" ile
+  reddedilir.
+- Bu sunucudaki bir PostgreSQL elle yerel olarak değil, sunucunun kendi
+  adresi ya da adıyla kaydedildiyse panel, yeni bir hesap düzeyi
+  kullanıcıyı denetlerken onu başka bir sunucu sayar. Hesabı oradaki bir
+  rolün adı olan yeni bir site yine reddedilir (Ajan sunucunun her kümesini
+  okur) ve saatlik denetim bu türden var olan bir çifti (CelikPanel'in
+  kaydı olmayan bir rol olarak) listeler.
+- Ajan bir siteyi hâlâ oluştururken panel Ajanı beklemeyi bırakırsa,
+  panelin oluşturulan adlar listesi hesabın adını çoktan bırakmıştır;
+  Ajanın kendi kilidi kendi yollarında geçerli kalır.
+
+**Geri dönüş.** Önceki bir sürüm reddetmeyi bırakır ve satır göstermez;
+hesabı `celikpanel_admin` olan bir siteyi yeniden kabul eder ve bu adda
+bir sistem hesabı varken CelikPanel'in kendi PostgreSQL hesabını oluşturur.
+Başka hiçbir şey değişmez. Tutulan tek şey uyarılar tablosundaki
+`postgresql_role_account` türündeki uyarı satırlarıdır. alpha.157 sürümü
+bu türü tanımaz: bekleyen bir satır ilk dakikasında silinir, açık bir satır
+on dakika sonra bitti olarak işaretlenir ve biten satırlar 30 günlük
+temizlik onları silene kadar tabloda kalır. alpha.157 onları göstermez:
+İzleme'nin uyarı listesi tanımadığı bir türü dışarıda bırakır ve
+görülmemiş olarak saymaz. Böyle bir satırın henüz gönderilmemiş
+e-postası genel sözlerle gider: "Bir izleme sorunu sürüyor. Ayrıntı için
+İzleme'yi açın."
+
+## Bir PostgreSQL veritabanının başka bir kümeye kopyalanması kapatıldı (güvenlik, 5 Aralık 2026, aday alpha.158)
+
+**Neyin, neden reddedildiği.** CelikPanel bir PostgreSQL veritabanını aynı
+sunucunun başka bir kümesine artık kopyalamaz: kopya, veritabanını
+PostgreSQL yöneticisinin yetkileriyle okuyup yüklüyordu. PostgreSQL sayfası
+kopyayı artık sunmaz; başlatılabileceği yerde tek bir satır nedenini ve
+bunun yerine ne yapıldığını söyler. Yine de gelen bir istek (açık kalmış
+eski bir sayfa, bir API jetonu) panel tarafından hiçbir değişiklik
+başlamadan ve Agent'a sorulmadan `PG_COPY_CLOSED` ile, Agent tarafından da
+hiçbir şey okunmadan `COPY_CLOSED` ile reddedilir. Hiçbir veritabanından
+okunmaz, hiçbirine yazılmaz; denetim kaydı reddedilen isteği veritabanı ve
+iki kümenin portlarıyla yazar. Panelde ve Agent'ta aynı olan sözler
+(Türkçesi): "CelikPanel bir
+PostgreSQL veritabanını başka bir kümeye kopyalamaz: kopya, veritabanını
+PostgreSQL yöneticisinin yetkileriyle okuyup yüklerdi. Hiçbir şey
+değiştirilmedi. Sunucunun yöneticisi bir veritabanını sunucuda taşıyabilir:
+diğer kümede kullanıcısını ve veritabanını oluşturur, dökümünü oraya
+postgres olarak değil, o kullanıcı olarak oturum açıp yükler. CelikPanel
+veritabanını bulunduğu kümede yönetmeye devam eder; elle oluşturulan
+sunucuda yönetilir." Sayfadaki satır aynı şeyi "Hiçbir şey
+değiştirilmedi." olmadan söyler (orada hiçbir şey istenmedi).
+
+Bu sonraki adım bir ekranın değil, sunucunun işidir: bu sürümün hiçbir
+ekranı bir yöneticinin ya da müşterinin yeni bir veritabanının hangi
+kümede oluşturulacağını seçmesine izin vermez (yeni bir PostgreSQL
+veritabanı aboneliğin çalışan bir kümedeki kaydına gider); bu yüzden
+veritabanı araçlarının Dışa aktar ve İçe aktar işlemleri bir veritabanını
+seçilen kümeye taşıyamaz. Roller bir kümeye aittir; bu yüzden veritabanının
+kullanıcısı önce diğer kümede oluşturulur. CelikPanel'in veritabanı kaydı
+bulunduğu kümede kalır: panel veritabanını orada yönetmeye devam eder, başka
+bir kümede elle oluşturulan veritabanı sunucuda yönetilir.
+
+**Önceden yapılmış bir taşımanın hâlâ yapabildikleri.** Önceki bir sürümün
+yaptığı taşıma kartını ve işlemlerini korur: CelikPanel'in kaydını kopyaya
+geçirmek, geri geçirmek, geçişten sonra kaynağı kaldırmak, kopyayı
+kaldırmak. Geçişten ve kaynak kaldırılmadan önceki denetimler artık yalnız
+PostgreSQL'in katalogunun ve istatistiklerinin söylediğini karşılaştırır:
+kaynağın yazma sayaçları (tablolarına eklenen, güncellenen ve silinen
+satırlar ile istatistiklerinin en son ne zaman sıfırlandığı) ve sıradan
+tablolarının listesi (kopyadaki kadar tablo ve kopyanın kanıtında yazan her
+tablonun hâlâ orada olması). Satırlar yeniden sayılmaz; böylece
+veritabanının hiçbir tablosu yöneticinin yetkileriyle okunmaz. Kopyadan
+sonra yazılmış bir kaynak, giden ya da eklenen bir tablo, kopyadan beri
+sıfırlanmış istatistikler önceki gibi reddedilir. Saklanan yazma sayaçlarının
+üçü de sıfır olan bir kanıt hiçbir şey kanıtlamaz (PostgreSQL temiz olmayan
+bir duruştan sonra istatistiklerini atar; "hiç yazılmadı" ile "istatistik
+kayboldu" ayırt edilemez) ve hiçbir şey okunmadan kanıtlanamaz diye
+reddedilir. Her ret, soran adımın devam yolunu söyler. Geçişten önce
+(CelikPanel'in kaydı hâlâ kaynağı kullanır): kopyayı kaldırın, sonra
+sunucunun yöneticisi veritabanını yukarıdaki gibi sunucuda taşıyabilir.
+Kaynak kaldırılmadan önce (kopya zaten kullanımda olabilir, geçişten sonra
+CelikPanel'in kaydı onu kullanır, ve o andan beri yazılanları içerebilir):
+ikisi de kaldırılmaz; sunucunun yöneticisi kaynağı sunucuda kopyayla
+karşılaştırır, yalnız kaynakta olanları kopyaya aktarır, kaynakta gereken
+bir şey kalmayınca veritabanını orada kaldırır, kümesini Kaynağı kaldır bunu
+kaydedene kadar çalışır tutar ve Kaynağı kaldır bunu kaydeder (Agent
+kopyanın var olduğunu ve kaynağın gittiğini tam olarak denetler; yazma
+sayaçları olmayan bir kanıt ona boş bir beklenti olarak gönderilir ve bu,
+hâlâ var olan bir kaynağı asla kaldırmaz). Kopyanın kaldırılması değişmedi.
+
+**Bunun kanıtlamadığı.** Yazma sayaçları veri değil, istatistiktir.
+Karşılaştırma şunları görmez:
+
+- sayaçların saymadığı bir değişiklik, örneğin `TRUNCATE` ile boşaltılan
+  bir tablo (önceki satır sayımı onu görürdü);
+- PostgreSQL'in iki yazma arasında temiz olmayan bir duruşu: istatistikler
+  atılır, ondan önceki yazmalar artık sayılmayabilir;
+- büyük nesneler (large objects): bunlar sıradan tablo değildir;
+- aynı adla yerinde yeniden yazılan bir tablo;
+- yalnız yapı değişiklikleri (bir sütun, bir dizin, bir işlev): satır
+  yazmazlar;
+- dizi (sequence) değerleri: bir tablonun satırı değildir.
+
+Kaynağı kaldırmadan önce yönetici ona artık hiçbir şeyin yazmadığından
+emin olur.
+
+Bir sistem hesabıyla aynı adı taşıyan bir veritabanı kullanıcısı yüzünden
+bir taşımanın reddi (önceki bölüm) artık hiç yaşanmaz: kopya yapılmaz.
+
+**alpha.157'ye geri dönmek.** Kopya PostgreSQL sayfasında ve API'de yeniden
+sunulur ve veritabanını yeniden yöneticinin yetkileriyle okuyup yükler;
+geçişten ve kaynak kaldırılmadan önceki denetimler her tablonun satırlarını
+yeniden yönetici olarak sayar. Bu değişiklik hiçbir şey saklamaz: şema
+adımı yok, ayar yok.

@@ -32,7 +32,7 @@ export const trPgLeftoversScreens: Record<PgLeftoversScreenKey, string> = {
     'opstep.pgLeftover.check': '{cluster} kümesinin hiçbir şeyin kullanmadığı bir kalıntı olduğu denetleniyor',
     'opstep.pgLeftover.archive': 'Dosyalar /var/backups/celikpanel altında arşive alınıyor, sonra sunucudan siliniyor',
     'err.PG_NOT_A_LEFTOVER': 'Hiçbir şey değiştirilmedi: bu küme artık kaldırılmış bir PostgreSQL sürümünden kalan küme değil (yeniden çalışıyor ya da artık yok). Liste kümeleri şu anki halleriyle gösteriyor.',
-    'err.PG_LEFTOVER_HAS_RECORDS': 'Hiçbir şey değiştirilmedi: CelikPanel bu kümede hâlâ veritabanı kaydı tutuyor. Bu kayıtları Veritabanları sayfasından silin ya da başka bir kümeye taşıyın; sonra kümeyi arşivleyip kaldırın.',
+    'err.PG_LEFTOVER_HAS_RECORDS': 'Hiçbir şey değiştirilmedi: CelikPanel bu kümede hâlâ veritabanı kaydı tutuyor. Bu kayıtları Veritabanları sayfasından silin; sonra kümeyi arşivleyip kaldırın.',
     'err.PG_LEFTOVER_DATA_OUTSIDE_STANDARD': 'Hiçbir şey değiştirilmedi: bu küme verisini PostgreSQL’in standart yerinin dışında tutuyor ve CelikPanel kendi koymadığı veriyi silmez. O dizini saklamaya ya da silmeye siz karar verin.',
     'err.PG_CLUSTERS_UNKNOWN': 'Hiçbir şey değiştirilmedi: PostgreSQL kümeleri okunamadı. CelikPanel Agent’ın çalıştığını denetleyin (sudo systemctl status celikpanel-agent), sonra yeniden deneyin.',
     'pnow.postgresql_databases_unreadable.title': '{value} PostgreSQL veritabanı saatlerdir okunamadı',

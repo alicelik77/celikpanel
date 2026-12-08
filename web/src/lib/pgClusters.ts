@@ -105,8 +105,43 @@ export interface PGMismatch {
     records: number;
 }
 
+/**
+ * 6 Dec 2026 (Arch only): how the cluster CelikPanel made treats local
+ * sign-ins, as the running PostgreSQL says when the page asks. pending: not
+ * changed yet, CelikPanel does it by itself; failed: not changed, code says
+ * why (names: at most three role names, more: how many others); owner: the
+ * file holds other rules and line still lets local sign-ins in unchecked;
+ * owner_restored: CelikPanel changed it once and the server's owner put
+ * initdb's rules back; unknown: could not be checked, code says why;
+ * changed (fourth review): CelikPanel's file as it wrote it, since at, with
+ * admin the administrator role (no button). at on a failure: when it was
+ * first seen (programs over the socket: the day they were first seen).
+ * Arch'ta CelikPanel'in kümesinin yerel girişleri nasıl karşıladığı.
+ */
+export type PGLocalAuthState = 'pending' | 'failed' | 'owner' | 'owner_restored' | 'unknown' | 'changed';
+export interface PGLocalAuth {
+    state: PGLocalAuthState;
+    path: string;
+    line?: number;
+    code?: string;
+    names?: string[];
+    more?: number;
+    at?: string;
+    admin?: string;
+}
+
+// The codes the page has words for; failures CelikPanel tries again by
+// itself (the Panel's hourly round) are PG_LOCAL_AUTH_PASSING. Programs seen
+// signed in over the socket are not (third fix round): only the button makes
+// the change then. admin_role (fifth review): the cluster's local rules are
+// the server's administrator's; no button.
+export const PG_LOCAL_AUTH_FAILED = ['pg_down', 'pg_answer', 'socket_sessions', 'not_loaded', 'nopassword_roles', 'record_password', 'record_socket', 'panel_account', 'write_failed', 'admin_role'];
+export const PG_LOCAL_AUTH_PASSING = ['pg_down', 'pg_answer', 'not_loaded'];
+const PG_LOCAL_AUTH_UNKNOWN = ['pg_down', 'unreadable', 'record', 'refused_line'];
+
 export interface PGClusters {
     supported: boolean;
+    local_auth?: PGLocalAuth;
     clusters: PGCluster[];
     offers: PGOffer[];
     next_port: number;
@@ -133,26 +168,39 @@ function decodeLeftover(value: unknown): PGLeftover | undefined {
     return { fresh: v.fresh, data_bytes: v.data_bytes, ...(typeof v.reason === 'string' && v.reason ? { reason: v.reason } : {}) };
 }
 
+// alpha.159: an empty list may come as null or not at all. The Agent's
+// answer travels to the Panel in Go's gob encoding, which does not carry an
+// empty list, so a cluster with no database besides the system's arrived as
+// "databases":null and the whole card said the clusters could not be read.
+// The Panel now writes [] (pgClustersViewFrom); an older Panel, during an
+// update window, may still write null. Missing or null is an empty list;
+// anything else that is not a list is still refused.
+// Boş liste null ya da hiç gelmeyebilir: boş liste sayılır; başka biçim reddedilir.
+const listOrEmpty = (value: unknown): unknown[] | null => (value === undefined || value === null ? [] : isArray(value) ? value : null);
+
 function decodeCluster(raw: Record<string, unknown>): PGCluster {
     const { leftover, ...rest } = raw;
     const decoded = decodeLeftover(leftover);
-    return { ...(rest as unknown as PGCluster), ...(decoded ? { leftover: decoded } : {}) };
+    return { ...(rest as unknown as PGCluster), databases: listOrEmpty(raw.databases) as string[], ...(decoded ? { leftover: decoded } : {}) };
 }
 
 export function decodePGClusters(raw: unknown): PGClusters {
     const body = raw as Record<string, unknown> | null;
-    if (!body || body.state !== 'read' || typeof body.supported !== 'boolean' || !isArray(body.clusters) || !isArray(body.offers) || !isArray(body.moves)) {
+    const clusters = listOrEmpty(body?.clusters);
+    const offers = listOrEmpty(body?.offers);
+    const moves = listOrEmpty(body?.moves);
+    if (!body || body.state !== 'read' || typeof body.supported !== 'boolean' || !clusters || !offers || !moves) {
         throw new Error('shape');
     }
-    for (const cluster of body.clusters as Record<string, unknown>[]) {
-        if (!cluster || typeof cluster.version !== 'string' || typeof cluster.name !== 'string' || typeof cluster.port !== 'number' || !isArray(cluster.databases)) {
+    for (const cluster of clusters as Record<string, unknown>[]) {
+        if (!cluster || typeof cluster.version !== 'string' || typeof cluster.name !== 'string' || typeof cluster.port !== 'number' || !listOrEmpty(cluster.databases)) {
             throw new Error('shape');
         }
     }
     return {
         supported: body.supported,
-        clusters: (body.clusters as Record<string, unknown>[]).map(decodeCluster),
-        offers: body.offers as PGOffer[],
+        clusters: (clusters as Record<string, unknown>[]).map(decodeCluster),
+        offers: offers as PGOffer[],
         next_port: typeof body.next_port === 'number' ? body.next_port : 0,
         used_ports: isArray(body.used_ports) ? (body.used_ports as number[]) : [],
         creates_cluster: body.creates_cluster !== false,
@@ -160,7 +208,36 @@ export function decodePGClusters(raw: unknown): PGClusters {
         records: body.records && typeof body.records === 'object' ? (body.records as Record<string, PGRecord[]>) : {},
         unplaced: isArray(body.unplaced) ? (body.unplaced as PGRecord[]) : [],
         mismatches: isArray(body.mismatches) ? (body.mismatches as PGMismatch[]) : [],
-        moves: body.moves as PGMove[],
+        moves: moves as PGMove[],
+        ...(decodeLocalAuth(body.local_auth) ?? {}),
+    };
+}
+
+// Read strictly: a state this page knows and a path; a failure or an unknown
+// whose code has no words is "could not be checked" (never silence).
+function decodeLocalAuth(value: unknown): { local_auth: PGLocalAuth } | undefined {
+    const v = value as Record<string, unknown> | null | undefined;
+    const states: unknown[] = ['pending', 'failed', 'owner', 'owner_restored', 'unknown', 'changed'];
+    if (!v || typeof v.path !== 'string' || !states.includes(v.state)) return undefined;
+    // The change is said only with its time and its administrator.
+    if (v.state === 'changed' && (typeof v.at !== 'string' || typeof v.admin !== 'string' || !v.at || !v.admin)) return undefined;
+    let state = v.state as PGLocalAuthState;
+    let code = typeof v.code === 'string' ? v.code : undefined;
+    if ((state === 'failed' && !PG_LOCAL_AUTH_FAILED.includes(code ?? '')) || (state === 'unknown' && !PG_LOCAL_AUTH_UNKNOWN.includes(code ?? ''))) {
+        state = 'unknown';
+        code = 'other';
+    }
+    const names = isArray(v.names) ? v.names.filter((name): name is string => typeof name === 'string').slice(0, 3) : [];
+    return {
+        local_auth: {
+            state, path: v.path,
+            ...(typeof v.line === 'number' ? { line: v.line } : {}),
+            ...(code && (state === 'failed' || state === 'unknown') ? { code } : {}),
+            ...(names.length ? { names } : {}),
+            ...(typeof v.more === 'number' && v.more > 0 ? { more: v.more } : {}),
+            ...(typeof v.at === 'string' && v.at && (state === 'failed' || state === 'changed') ? { at: v.at } : {}),
+            ...(state === 'changed' ? { admin: (v.admin as string).slice(0, 63) } : {}),
+        },
     };
 }
 
@@ -194,8 +271,9 @@ export interface PGPortPreview {
 export function decodePGPortPreview(raw: unknown): PGPortPreview {
     const body = raw as Record<string, unknown> | null;
     const preview = body?.preview as Record<string, unknown> | undefined;
-    if (!body || body.state !== 'read' || !preview || typeof preview.from !== 'number' || !isArray(preview.sessions)) throw new Error('shape');
-    return { preview: preview as PGPortPreview['preview'], records: isArray(body.records) ? (body.records as PGRecord[]) : [] };
+    const sessions = listOrEmpty(preview?.sessions);
+    if (!body || body.state !== 'read' || !preview || typeof preview.from !== 'number' || !sessions) throw new Error('shape');
+    return { preview: { ...(preview as PGPortPreview['preview']), sessions: sessions as PGSession[] }, records: isArray(body.records) ? (body.records as PGRecord[]) : [] };
 }
 
 export function pgPortPreviewURL(cluster: Pick<PGCluster, 'version' | 'name'>, port: number): string {

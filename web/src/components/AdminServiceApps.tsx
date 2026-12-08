@@ -10,6 +10,7 @@ import { useRemote } from '../lib/remote';
 import { decodeAdminServiceApps, newOperationID, type AdminSandboxView, type AdminServiceAppEntry, type SandboxRefreshResult } from '../lib/serviceApps';
 import { ServiceAppRisk } from './ServiceAppRisk';
 import { runtimeLine } from '../lib/serviceAppRuntime';
+import { mailBlockState, sandboxGapText } from '../lib/mailBlock';
 
 // The administrator's offering of AI and automation apps (alpha.118, D-042:
 // third-party software is gated at the "offer" step). Installed is not
@@ -224,6 +225,12 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
         return <div className="rounded-xl border border-border bg-surface-2 p-4 text-sm text-fg-muted">{t('svcapps.sandbox.unknown')}</div>;
     }
     const reduced = sandbox.level === 'reduced';
+    // An owner-kept mail block file decides which mail ports apps reach; the
+    // card then says only that, not what CelikPanel's own file would allow.
+    // Where this host holds no block at all, the gap line above says so and
+    // nothing more is said of mail (lib/mailBlock.ts).
+    const mail = mailBlockState(sandbox.gaps, sandbox.egress_file);
+    const egressKept = mail === 'kept';
     return (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
             <div className="flex items-center gap-2 font-semibold text-fg">
@@ -232,14 +239,19 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
             </div>
             {reduced && (
                 <ul className="list-disc space-y-1 pl-5 text-warning">
-                    {sandbox.gaps.map((gap) => <li key={gap}>{t(('svcapps.sandbox.gap.' + gap) as TranslationKey)}</li>)}
+                    {/* The one place on Catalog management with the whole warning (6 Dec 2026). */}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
                 </ul>
             )}
-            <p className="text-fg-muted">
-                {sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
-                {' '}{t('svcapps.sandbox.smtpNotCovered')}
-            </p>
-            {(sandbox.egress_file === 'owner_edited' || sandbox.egress_file === 'foreign' || sandbox.egress_file === 'unknown_origin') && (
+            {mail !== 'missing' && (
+                <p className="text-fg-muted">
+                    {egressKept ? t('svcapps.sandbox.smtpOwnerFile')
+                        : <>{sandbox.egress_loaded ? t('svcapps.sandbox.smtp', { count: Math.max(0, sandbox.smtp_rejects) }) : t('svcapps.sandbox.smtpIdle')}
+                            {' '}{t('svcapps.sandbox.smtpNotCovered')}</>}
+                </p>
+            )}
+            {/* CelikPanel's text waits beside a kept file; beside an unreadable one it writes nothing. */}
+            {egressKept && sandbox.egress_file !== 'unreadable' && (
                 <p className="text-warning">{t('svcapps.sandbox.egressKept')}</p>
             )}
             {sandbox.edited > 0 && <p className="text-warning">{t('svcapps.sandbox.edited', { count: sandbox.edited })}</p>}

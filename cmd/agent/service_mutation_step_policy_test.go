@@ -467,7 +467,6 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"serviceMutationStepCloseSideDoors":           true,
 		"serviceMutationStepSyncReach":                true,
 		"serviceMutationStepRemovePGLeftover":         true,
-		"serviceMutationStepCopyPGDatabase":           true,
 		"serviceMutationStepDropPGDatabase":           true,
 		"serviceMutationStepSetServerHostname":        true,
 		"serviceMutationStepApplyDatabaseRemote":      true,
@@ -530,8 +529,14 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		}
 	}
 
-	if len(seenMethods) != 53 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
+	// alpha.158: the copy to another PostgreSQL cluster is closed; its RPC
+	// takes no step (the step name stays known for earlier jobs' records).
+	// R4a adds the reach table's sync step: 51 + 1.
+	if len(seenMethods) != 52 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=52", len(seenMethods))
+	}
+	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
+		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)
 	}
 	for method := range expectedMethods {
 		if seenMethods[method] == "" {

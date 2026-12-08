@@ -10536,7 +10536,7 @@ and nothing already on the server is switched off or rewritten after the update.
   read the per-table row counts → **Switch to the copy…** (the panel's record and
   the site's stored host and port change; change your own application's port
   yourself) → when everything works, **Remove the source…** → remove the old major
-  from Components (refused while it still holds a database; its data stays).
+  from Components (refused while it still holds a database; its data stays). Since alpha.158 **Move a database…** is no longer offered: see "The copy of a PostgreSQL database to another cluster is closed" below.
   **Change port…** shows who is connected and the interruption first, and puts the
   old port back if the new one does not answer.
 - **Disabling a vendor repository** removes nothing; what came from it is marked
@@ -11566,3 +11566,50 @@ Code: `cmd/panel/service_operation_settle.go`, `service_operations.go`
 (`reconcileInterruptedServiceOperationLocked`, shared with startup
 recovery), `service_mutation_agent.go`. Tests:
 `cmd/panel/d1_stuck_operation_test.go`, `web/tests/d1-stuck-operation.test.mjs`.
+
+### The copy of a PostgreSQL database to another cluster is closed (candidate alpha.158, 5 December 2026)
+
+- **`PG_COPY_CLOSED`** (panel, 409) and **`COPY_CLOSED`** (Agent): a
+  verified refusal, decided before anything is read or changed. Reason:
+  CelikPanel does not copy a PostgreSQL database to another cluster: the
+  copy would read and load the database with the rights of PostgreSQL's
+  administrator. Nothing was changed. Who acts: the server's administrator,
+  on the server. Next action: make the database's user and the database on
+  the other cluster (roles belong to a cluster) and load a dump of it there
+  signed in as that user, not as postgres. CelikPanel keeps managing the
+  database on the cluster it is on; the one made by hand is managed on the
+  server. Nothing resumes by itself and nothing is sent again. The
+  PostgreSQL page does not offer the copy; one line there says the same
+  without "Nothing was changed.".
+- **Before a switch, the source is not proved unchanged**
+  (`PG_SOURCE_CHANGED`, `PG_SOURCE_UNKNOWN`): nothing was switched;
+  CelikPanel's record still uses the source. Who acts: the administrator.
+  Next action: remove the copy; then the server's administrator can move
+  the database on the server as above.
+- **Before the source is removed, it is not proved unchanged**
+  (`PG_DROP_SOURCE_CHANGED`, `PG_DROP_SOURCE_UNKNOWN`): nothing was
+  removed. The copy may already be in use (CelikPanel's record uses it
+  after a switch) and hold what was written since, so the copy is not the
+  one to remove. Who acts: the server's administrator, on the server. Next
+  action: compare the source with the copy, carry over what only the source
+  has, and remove the database there when nothing on the source is needed
+  any more, keeping its cluster running until **Remove the source…** has
+  recorded it; **Remove the source…** then records it. For that the Agent
+  checks exactly that the copy exists and that the source is gone; a proof
+  without write counters is sent to the Agent as an empty expectation,
+  which never removes a source that still exists. The panel's refusal codes
+  are the Agent's (`PG_DROP_` + its code: `COPY_MISSING` when the copy is
+  gone, `CLUSTER_DOWN` when a cluster does not run).
+- In both, a read that could not be made says "Try again" first. A proof
+  whose stored write counters are all zero proves nothing (PostgreSQL
+  discards its statistics after an unclean stop) and is refused as
+  unknown. The checks compare the write counters and the catalogue's list
+  of tables; rows are not counted again. They do not see a `TRUNCATE`, an
+  unclean stop of PostgreSQL between writes, large objects, a table
+  rewritten in place, changes of structure only, or sequence values: make
+  sure nothing writes to the source before it is removed.
+
+Code: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
+`cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
+Tests: `cmd/panel/postgresql_clusters_handlers_test.go`,
+`cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.

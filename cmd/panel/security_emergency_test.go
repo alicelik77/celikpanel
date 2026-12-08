@@ -37,6 +37,10 @@ type fakeEmergencyNative struct {
 	// appLocks: site -> the withdrawn Node.js version its start lock refuses.
 	appLocks    map[int]string
 	editedLocks map[int]bool
+	// onLock (R3a sixth fix round, SF-2) runs before a lock is applied, as a
+	// switch that moved a site's own PHP service onto the version between the
+	// Panel's reading of the units and the lock.
+	onLock func(units map[string]transport.EmergencyUnitState)
 }
 
 func (f *fakeEmergencyNative) renderSite(ctx context.Context, domainID int) error {
@@ -75,16 +79,32 @@ func (f *fakeEmergencyNative) setUnitLock(_ context.Context, req transport.SetEm
 	if f.lockErr != nil {
 		return resp, f.lockErr
 	}
+	if req.Lock && f.onLock != nil {
+		f.onLock(f.units)
+		f.onLock = nil
+	}
 	locked := transport.EmergencyUnitState{Present: true, Masked: true}
 	for unit, current := range f.units {
 		target := locked
-		from := req.Before[unit]
+		from, known := req.Before[unit]
 		if !req.Lock {
+			if !known {
+				// As the Agent: a unit the lock's record lacks is left alone.
+				resp.Units = append(resp.Units, transport.EmergencyUnitObservation{Unit: unit, State: current})
+				continue
+			}
 			target, from = req.Before[unit], locked
 		}
 		applied, change, conflict := casDecide(current, target, from)
 		if req.Lock {
 			applied, change, conflict = true, current != locked, false
+			if change {
+				// As the Agent: what the lock changed, as read before it.
+				if resp.ChangedFrom == nil {
+					resp.ChangedFrom = map[string]transport.EmergencyUnitState{}
+				}
+				resp.ChangedFrom[unit] = current
+			}
 		}
 		if conflict {
 			resp.Conflict = true
@@ -116,7 +136,7 @@ func (f *fakeEmergencyNative) setAppUnit(ctx context.Context, req transport.SetA
 	return f.apps.setAppUnit(ctx, req)
 }
 
-func (f *fakeEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, _ bool) error {
+func (f *fakeEmergencyNative) movePHP(ctx context.Context, domainID int, from, to string, _ bool, _ transport.EmergencyUnitState) error {
 	f.mu.Lock()
 	err := f.moveFail[domainID]
 	f.mu.Unlock()

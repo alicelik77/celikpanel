@@ -478,6 +478,21 @@ export interface DatabaseAccountServer {
     is_local?: boolean;
     type_name?: string;
     port?: number;
+    /** Second review B1: a system account has the account's name (the site's domain when it is a site's), so CelikPanel will not open it. */
+    admin_account_name_taken?: boolean;
+    admin_account_name_site?: string;
+}
+
+/** CelikPanel's own account on an engine (transport.DatabaseAdminAccountName). */
+const PANEL_ACCOUNT = 'celikpanel_admin';
+
+/** The reason and the action while a system account holds the name of CelikPanel's PostgreSQL account (pgPeerNames). */
+function nameTakenWords(t: ReturnType<typeof useDbServerWords>, site: string | undefined): { why: string; next: string; then: string } {
+    const vars = { account: PANEL_ACCOUNT, domain: site ?? '' };
+    const then = t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.then');
+    return site
+        ? { why: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.site', vars), next: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.next_site', vars), then }
+        : { why: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN', vars), next: t('err.DATABASE_ADMIN_ACCOUNT_NAME_TAKEN.next', vars), then };
 }
 
 type Engine = 'mariadb' | 'postgresql';
@@ -595,6 +610,13 @@ export function DatabaseAccountStrip({
             // Yanıt kayboldu ve yeniden soruldu (D-029): sunucu, hesabın bu aynı
             // istekle zaten açıldığını ya da yeniden anahtarlandığını söylüyor.
             const problem = res.ok ? null : await readApiError(res);
+            if (problem?.code === 'DATABASE_ADMIN_ACCOUNT_NAME_TAKEN') {
+                // Second review B1: the card's own line says it too, once
+                // the list is read again.
+                const words = nameTakenWords(t, problem.vars?.domain);
+                void onChanged();
+                throw new Error(rotating ? `${words.why} ${words.next}` : `${words.why} ${words.next} ${words.then}`);
+            }
             if (problem && !(problem.code === 'REQUEST_COMPLETED_RESULT_NOT_RETAINED' && !problem.reason)) {
                 // The engine's refusal is written by the panel and is the
                 // whole point of showing it; a generic failure would send the
@@ -614,7 +636,10 @@ export function DatabaseAccountStrip({
     const rotate = async () => {
         await confirmAction({
             title: t('dbacc.rotateTitle'),
-            message: t('dbacc.rotateMessage'),
+            // Fifth review, L2: a row whose account is not CelikPanel's (such
+            // as postgres) moves to CelikPanel's own account; that account's
+            // own password is not changed.
+            message: account === PANEL_ACCOUNT ? t('dbacc.rotateMessage') : t('dbacc.rotateMessageOther', { account }),
             confirmLabel: t('dbacc.rotateConfirm'),
             progressTitle: t('dbacc.rotateProgress'),
             // The page says the result (a notice, or the lost-answer note).
@@ -680,14 +705,18 @@ export function DatabaseAccountStrip({
         // The blocking state: adding databases fails while this is true, so
         // it is said plainly, with the one action that resolves it.
         // Engelleyen durum: bu doğruyken veritabanı eklemek başarısız olur.
+        // Second review B1: while a system account has the account's name,
+        // the reason and the action are that, not the press alone.
+        const taken = server.admin_account_name_taken ? nameTakenWords(t, server.admin_account_name_site) : null;
         return (
             <>
                 <ResultUnknown answer={answer} />
-                <Guidance tone="blocked" live="off" data-engine-account-missing=""
+                <Guidance tone="blocked" live="off" data-engine-account-missing="" data-engine-account-name-taken={taken ? '' : undefined}
                     title={t('dbacc.missingTitle', { engine })}
-                    why={t('dbacc.missingWhy')}
+                    why={taken ? taken.why : t('dbacc.missingWhy')}
                     who={whoWord(t, 'you')}
-                    next={t('dbacc.missingNext')}
+                    next={taken ? taken.next : t('dbacc.missingNext')}
+                    then={taken?.then}
                     action={(
                         <Button variant="primary" icon={KeyRound} disabled={busy} onClick={() => void provision(false)}>
                             {working ? t('dbacc.opening') : t('dbacc.open')}

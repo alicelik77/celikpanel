@@ -45,7 +45,7 @@ export const enPgLeftoversScreens = {
     'opstep.pgLeftover.check': 'Checking that cluster {cluster} is a leftover nothing uses',
     'opstep.pgLeftover.archive': 'Archiving its files under /var/backups/celikpanel, then removing them',
     'err.PG_NOT_A_LEFTOVER': 'Nothing was changed: this cluster is no longer a removed PostgreSQL version’s leftover (it runs again, or it is gone). The list shows the clusters as they are now.',
-    'err.PG_LEFTOVER_HAS_RECORDS': 'Nothing was changed: CelikPanel still records databases on this cluster. Remove those database records on the Databases page, or move them to another cluster, then archive and remove it.',
+    'err.PG_LEFTOVER_HAS_RECORDS': 'Nothing was changed: CelikPanel still records databases on this cluster. Remove those database records on the Databases page, then archive and remove it.',
     'err.PG_LEFTOVER_DATA_OUTSIDE_STANDARD': 'Nothing was changed: this cluster keeps its data outside PostgreSQL’s standard place, and CelikPanel does not remove data it did not place. Keep or remove that directory yourself.',
     'err.PG_CLUSTERS_UNKNOWN': 'Nothing was changed: the PostgreSQL clusters could not be read. Check that the CelikPanel Agent runs (sudo systemctl status celikpanel-agent), then try again.',
     // 22 Nov 2026 (second review of alpha.143, B5): the Problems-now line of

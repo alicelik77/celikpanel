@@ -323,6 +323,14 @@ export const enSettingsScreens = {
     // The component record is missing, old or unreadable (component_state_*):
     // not known, which is not "unsupported".
     'addons.state.notKnownYet': 'State not known yet',
+    // The one line above the cards while that state is not known (6 Dec 2026).
+    'addons.check.running': 'Checking this server’s components… The list updates by itself; you need not do anything.',
+    'addons.check.held': 'A change is running on this server; the component check waits for it to end. The list updates by itself.',
+    'addons.check.others': 'This server’s component state is not known yet. CelikPanel checks it while the server’s administrator has the panel open; the list updates by itself.',
+    'addons.check.failed': 'The component check could not finish. {reason} Who acts: you. Check again; if it still fails, the Components page shows what stops it.',
+    'addons.check.stillUnknown': 'The check ended, but the component state still could not be read.',
+    'addons.check.noAnswer': 'The server gave no usable answer.',
+    'addons.check.retry': 'Check again',
     'addons.entitlement.owned': 'Access granted',
     'addons.entitlement.expired': 'Access expired',
     'addons.entitlement.suspended': 'Access suspended',

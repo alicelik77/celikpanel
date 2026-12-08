@@ -158,6 +158,62 @@ test('a copied move shows its proof and switches only as its own step', async ()
   } finally { await unmount(); }
 });
 
+// alpha.158: the copy to another cluster is closed. Its action is not
+// rendered and no dialogue can send it; one quiet line says why and who moves
+// the database, in English and Turkish; a move made earlier keeps its card
+// and its actions.
+test('the copy to another cluster is not offered; one line says why; an earlier move keeps its actions', async () => {
+  const move = { id: 7, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'copied', proof, created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:00:00' };
+  for (const words of [en, tr]) {
+    await mount([clusters({ moves: [move] })], { words });
+    try {
+      assert.equal(attr('data-pg-move-offer').length, 0, 'no action starts a copy');
+      assert.equal(attr('data-pg-move-confirm').length, 0, 'no copy dialogue');
+      const lines = attr('data-pg-copy-closed');
+      assert.equal(lines.length, 1, 'one line, not one per cluster');
+      assert.ok(text().includes(words['pgc.move.closed']));
+      assert.equal(attr('data-pg-move', 7).length, 1, 'the earlier move keeps its card');
+      assert.deepEqual(attr('data-pg-move-action').map((node) => node.props['data-pg-move-action']), ['switch', 'drop-copy']);
+      assert.equal(requests.filter((request) => request.method === 'POST').length, 0, 'nothing is sent');
+    } finally { await unmount(); }
+  }
+  // alpha.158 review: the quiet line asks nothing, so it does not say
+  // "Nothing was changed."; it says the user is made first and where
+  // CelikPanel keeps managing the database.
+  assert.equal(en['pgc.move.closed'], 'CelikPanel does not copy a PostgreSQL database to another cluster: the copy would read and load the database with the rights of PostgreSQL’s administrator. The server’s administrator can move one on the server: make its user and the database on the other cluster and load a dump of it there signed in as that user, not as postgres. CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server.');
+  assert.doesNotMatch(en['pgc.move.closed'], /Nothing was changed/);
+  assert.doesNotMatch(tr['pgc.move.closed'], /Hiçbir şey değiştirilmedi/);
+  assert.match(tr['pgc.move.closed'], /kullanıcısını ve veritabanını oluşturur/);
+  assert.match(tr['pgc.move.closed'], /postgres olarak değil, o kullanıcı olarak/);
+  assert.match(tr['pgc.move.closed'], /CelikPanel veritabanını bulunduğu kümede yönetmeye devam eder; elle oluşturulan sunucuda yönetilir\./);
+  // With one running cluster there is nowhere to copy to: the line is not shown.
+  await mount([clusters({ clusters: [clusters().clusters[0]] })]);
+  try {
+    assert.equal(attr('data-pg-copy-closed').length, 0);
+  } finally { await unmount(); }
+});
+
+// alpha.158 review: in the switched state the copy is in use, so a refused
+// removal of the source shows the source's own words, never "remove the
+// copy"; a refused switch keeps its words.
+test('a refused removal of the source in the switched state names its own way on, in both languages', async () => {
+  const move = { id: 7, database_id: 3, database: 'shop', source_cluster: '17/main', target_cluster: '18/main', source_port: 5432, target_port: 5433, state: 'switched', proof, created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:00:00' };
+  const vars = { database: 'shop', from: '17/main (5432)', to: '18/main (5433)', port: 5433 };
+  for (const [words, code, key] of [[en, 'PG_DROP_SOURCE_CHANGED', 'pgc.moves.dropSourceChanged'], [tr, 'PG_DROP_SOURCE_UNKNOWN', 'pgc.moves.dropSourceUnknown']]) {
+    await mount([clusters({ moves: [move] })], { words, post: (url) => (url === '/api/v1/service/postgresql/moves/7/drop-source' ? answer({ code, error: 'refused' }, 409) : answer({}, 404)) });
+    try {
+      await act(async () => { attr('data-pg-move-action', 'drop-source')[0].props.onClick(); });
+      await act(async () => { attr('data-pg-move-action-confirm', 'drop-source')[0].props.onClick(); });
+      await settle();
+      const shown = text();
+      assert.ok(shown.includes(fill(words[key], { ...vars, wayOn: words['pgc.moves.dropSourceWayOn'] })), `${code} shows ${key}`);
+      assert.ok(shown.includes(words['pgc.moves.dropSourceWayOn']) && !shown.includes('{wayOn}'), `${code} shows the way on`);
+      assert.ok(!shown.includes(fill(words['pgc.moves.sourceChanged'], vars)) && !shown.includes(fill(words['pgc.moves.sourceUnknown'], vars)), 'not the switch’s words');
+      assert.doesNotMatch(shown, /remove the copy|opyayı kaldırın/i);
+    } finally { await unmount(); }
+  }
+});
+
 test('a server without postgresql-common and a failed read say so', async () => {
   await mount([{ ...clusters(), supported: false, clusters: [], offers: [] }]);
   try {
@@ -203,13 +259,55 @@ test('the PostgreSQL page shows the card, MariaDB says plainly why it has none, 
 
 // alpha.108 review: the copy proves rows at copy time only; writes after it
 // block the switch and the removal of the source, said with the next action.
-test('a source written after the copy is said, and the move dialog says the proof is at copy time', () => {
+// alpha.158: that next action no longer copies again: remove the copy, then
+// the server's administrator moves the database on the server.
+test('a source written after the copy is said with a way on that can be done', () => {
   const card = source('components/PostgreSQLClusters.tsx');
   assert.match(card, /SOURCE_CHANGED\$\/\.test\(code\)/);
   assert.match(card, /SOURCE_UNKNOWN\$\/\.test\(code\)/);
-  for (const words of [en, tr]) {
-    assert.ok(words['pgc.moves.sourceChanged'] && words['pgc.moves.sourceUnknown']);
+  for (const key of ['pgc.moves.sourceChanged', 'pgc.moves.sourceUnknown']) {
+    assert.match(en[key], /emove the copy \(switch back first if CelikPanel’s record points at it\)\. Then the server’s administrator can move the database on the server: make its user and the database on \{to\}/);
+    assert.match(en[key], /CelikPanel keeps managing the database on the cluster it is on; the one made by hand is managed on the server\.$/);
+    assert.doesNotMatch(en[key], /copy (it )?again/i);
+    assert.match(tr[key], /opyayı kaldırın/);
+    assert.doesNotMatch(tr[key], /yeniden kopyala/i);
   }
-  assert.match(en['pgc.move.writes'], /at the time of the copy only/);
-  assert.match(tr['pgc.move.writes'], /kopyalandığı andaki/);
+  // alpha.158 review: the removal of the source (the copy may already be in
+  // use) has its own words, which never say to remove the copy, are true for
+  // a move CelikPanel has no record of, and keep the source's cluster running
+  // until the removal is recorded.
+  assert.match(card, /code === 'PG_DROP_SOURCE_CHANGED'\s*\?\s*t\('pgc\.moves\.dropSourceChanged', dropVars\)/);
+  assert.match(card, /code === 'PG_DROP_SOURCE_UNKNOWN'\s*\?\s*t\('pgc\.moves\.dropSourceUnknown', dropVars\)/);
+  assert.match(card, /const dropVars = \{ \.\.\.vars, wayOn: t\('pgc\.moves\.dropSourceWayOn'\) \};/);
+  for (const key of ['pgc.moves.dropSourceChanged', 'pgc.moves.dropSourceUnknown']) {
+    for (const words of [en, tr]) assert.match(words[key], /\{wayOn\}$/, key);
+  }
+  const wayOn = { en: en['pgc.moves.dropSourceWayOn'], tr: tr['pgc.moves.dropSourceWayOn'] };
+  assert.equal(wayOn.en, 'The copy may already be in use (CelikPanel’s record uses it after a switch) and hold what was written since, so neither is removed. The server’s administrator compares the source with the copy on the server and carries over what only the source has; when nothing on the source is needed any more, the database is removed there — its cluster keeps running until Remove the source has recorded it — and Remove the source then records it.');
+  // The screen says the Agent's and the Panel's sentence (apostrophes aside).
+  const agent = readFileSync(new URL('../../cmd/agent/pg_move.go', import.meta.url), 'utf8');
+  assert.ok(agent.includes(`const pgDropSourceWayOn = "${wayOn.en.replace(/’/g, "'")}"`), 'the Agent says the same sentence');
+  assert.doesNotMatch(wayOn.en, /remove the copy|record already uses the copy| he /i);
+  assert.match(wayOn.tr, /ikisi de kaldırılmaz/);
+  assert.match(wayOn.tr, /kümesi, Kaynağı kaldır bunu kaydedene kadar çalışmaya devam eder/);
+  assert.match(wayOn.tr, /Kaynağı kaldır bunu kaydeder\.$/);
+  assert.doesNotMatch(wayOn.tr, /opyayı kaldırın|zaten kopyayı kullanıyor/);
+  // A cluster that holds databases: the action that gives a dump of a
+  // database is named as the database tools name it (dbt.export), not "back up".
+  const tools = { en: source('i18n/dataTools/en.ts'), tr: source('i18n/dataTools/tr.ts') };
+  const exportName = { en: /'dbt\.export': 'Export'/, tr: /'dbt\.export': 'Dışa aktar'/ };
+  for (const lang of ['en', 'tr']) assert.match(tools[lang], exportName[lang]);
+  assert.match(en['pgc.removal.holds'], /saved with Export on its card in its domain’s Databases section and deleted there;/);
+  assert.match(tr['pgc.removal.holds'], /alan adının Veritabanları bölümündeki kartında Dışa aktar ile indirilip orada silinir;/);
+  const removalRule = { en: source('i18n/screens/removalRule/en.ts'), tr: source('i18n/screens/removalRule/tr.ts') };
+  assert.match(removalRule.en, /'rmrule\.kind\.databases': '\{count\} database\(s\) are stored in it\. First save each with Export on its card in its domain’s Databases section, then delete it there\.'/);
+  assert.match(removalRule.tr, /'rmrule\.kind\.databases': '\{count\} veritabanı bunun içinde duruyor\. Önce her birini alan adının Veritabanları bölümündeki kartında Dışa aktar ile indirin, sonra orada silin\.'/);
+  for (const words of [en['pgc.removal.holds'], tr['pgc.removal.holds'], removalRule.en, removalRule.tr]) {
+    assert.doesNotMatch(words, /backed up|back them up|yedeklenip|yedekleyip/i);
+  }
+  for (const words of [en, tr]) {
+    for (const [key, value] of Object.entries(words)) {
+      if (key.startsWith('pgc.')) assert.doesNotMatch(value, /copy (it )?again|yeniden kopyala|Clusters → Move|Kümeler → Taşı/i, key);
+    }
+  }
 });

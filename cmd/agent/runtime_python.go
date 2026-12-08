@@ -52,7 +52,7 @@ func (a *Agent) RuntimePythonV1(_ *transport.Empty, resp *transport.RuntimePytho
 func probeRuntimePython() transport.RuntimePythonResponse {
 	profile, err := readHostProfile() // read-only: the cached platform (alpha.125)
 	if err != nil {
-		return transport.RuntimePythonResponse{Error: err.Error()}
+		return transport.RuntimePythonResponse{Error: err.Error(), Code: siteruntime.PythonWhyUnread}
 	}
 	return pythonFromHost(profile.ID, profile.Version, string(profile.PackageManager))
 }
@@ -63,6 +63,7 @@ func pythonFromHost(osID, versionID, family string) transport.RuntimePythonRespo
 	resp := transport.RuntimePythonResponse{Family: family, Packages: siteruntime.PythonPackages(family), Reason: siteruntime.PythonRuntimeMissing}
 	expected, rolling, ok := siteruntime.ExpectedPython(osID, versionID)
 	if !ok {
+		resp.Code = siteruntime.PythonWhyOS
 		resp.Detail = "this system (" + osID + " " + versionID + ") is not one CelikPanel runs Python apps on"
 		return resp
 	}
@@ -74,6 +75,7 @@ func pythonFromHost(osID, versionID, family string) transport.RuntimePythonRespo
 		minor = expected
 	}
 	if minor == "" {
+		resp.Code = siteruntime.PythonWhyAbsent
 		resp.Detail = "Python 3 is not installed; the administrator installs Python in Components"
 		return resp
 	}
@@ -81,18 +83,22 @@ func pythonFromHost(osID, versionID, family string) transport.RuntimePythonRespo
 	if rolling {
 		resp.Expected = minor
 	} else if minor != expected {
+		resp.Code = siteruntime.PythonWhyOther
 		resp.Detail = fmt.Sprintf("/usr/bin/python3 is Python %s, but this system's own Python is %s; CelikPanel uses only the distribution's Python", minor, expected)
 		return resp
 	}
 	if !runtimePythonFileExists(siteruntime.PythonBinary(minor)) {
+		resp.Code = siteruntime.PythonWhyBinary
 		resp.Detail = siteruntime.PythonBinary(minor) + " is missing; the administrator installs Python in Components"
 		return resp
 	}
 	if !runtimePythonFileExists(siteruntime.PythonEnsurepip(minor)) {
+		resp.Code = siteruntime.PythonWhyVenv
 		resp.Detail = "Python's venv module is not installed (" + strings.Join(resp.Packages, " ") + "); the administrator installs Python in Components"
 		return resp
 	}
 	if !siteruntime.PinnedMinor(minor) {
+		resp.Code = siteruntime.PythonWhyNoPins
 		resp.Detail = "this CelikPanel release has no app-server pins for Python " + minor + "; a CelikPanel update adds them"
 		return resp
 	}
@@ -131,7 +137,7 @@ func runtimePythonSourceCheck(rc runtimeAppContext) transport.RuntimeAppEntryChe
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.PythonSrcMissing,
-			Detail: "app/src is not on the server; upload the code and its requirements.txt with the file manager or SFTP"}
+			Detail: "app/src is not on the server; upload the code and its requirements.txt over SFTP (or SSH) into app/src, next to public_html"}
 	case err != nil:
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryUnreadable, Detail: err.Error()}
 	case facts.FolderLink || facts.FolderUID != rc.account.UID:
@@ -139,7 +145,7 @@ func runtimePythonSourceCheck(rc runtimeAppContext) transport.RuntimeAppEntryChe
 	case facts.Link || !facts.Dir:
 		return transport.RuntimeAppEntryCheck{Code: siteruntime.PythonSrcMissing, Detail: "app/src must be a real folder, not a link or a file"}
 	case facts.UID != rc.account.UID:
-		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryFolderNotOwned, Detail: "app/src belongs to another account; upload it again with the site's file manager or SFTP"}
+		return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryFolderNotOwned, Detail: "app/src belongs to another account; upload it again with the site's own SFTP login"}
 	}
 	return transport.RuntimeAppEntryCheck{Code: siteruntime.EntryOK, Format: "python"}
 }

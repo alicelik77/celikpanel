@@ -240,40 +240,65 @@ var problemKindOrder = map[string]int{
 	"dbtools_firewall":   66,
 	// Second fix round, point 3: the check for a site on 1924 unread.
 	"dbtools_port_unchecked": 67,
-	// R4a: what websites may reach on this server (site_reach.go).
-	"reach_not_installed":     68,
-	"reach_missing":           69,
-	"reach_not_loadable":      70,
-	"reach_turned_off":        71,
-	"reach_file_changed":      72,
-	"reach_owner_file_broken": 73,
-	"reach_entry_failed":      74,
+	// Slice C2: the database tools' local server that still answers every
+	// local account, or whose key the panel cannot use (side_doors.go).
+	"dbtools_server_key":          68,
+	"dbtools_server_owner_config": 69,
+	"dbtools_server_nginx_owner":  70,
+	"dbtools_server_failed":       71,
+	// Third fix round, point 5(a): the key file could not be written.
+	"dbtools_server_key_write": 72,
+	// R3a part 5: a site's own PHP service that does not run
+	// (site_php_service_problems.go). Joined after alpha.156's kinds.
+	"site_php_stopped": 73,
+	// R3a fix round: such a service runs, but its socket folder is not as
+	// it made it (site_php_service_problems.go).
+	"site_php_socket_unsafe": 74,
+	// R3a fix round (L-S2): such a service runs from a file the owner
+	// changed, kept; its limits there are the owner's.
+	"site_php_owner_file": 75,
+	// R3a second fix round (N-B1): such a service's configuration listens
+	// where an earlier build put the socket; Apply writes it anew.
+	"site_php_socket_earlier": 76,
+	// R4a: a site whose system account is another subscription's PostgreSQL
+	// user, which PostgreSQL lets in without a password (pg_peer_audit.go).
+	// Joined after alpha.157's kinds.
+	"postgresql_role_account": 77,
+	// R4a: what websites may reach on this server (site_reach.go). Joined
+	// after alpha.158's kinds.
+	"reach_not_installed":     78,
+	"reach_missing":           79,
+	"reach_not_loadable":      80,
+	"reach_turned_off":        81,
+	"reach_file_changed":      82,
+	"reach_owner_file_broken": 83,
+	"reach_entry_failed":      84,
 	// R4a fix round: the step that never ran, the owner's "off" with the
 	// table still loaded, the owner's file without CelikPanel's sets, a
 	// refused program start and an owner entry no site has now.
-	"reach_not_run":            75,
-	"reach_off_loaded":         76,
-	"reach_kept_sets_missing":  77,
-	"reach_start_refused":      78,
-	"reach_owner_entry_unused": 79,
+	"reach_not_run":            85,
+	"reach_off_loaded":         86,
+	"reach_kept_sets_missing":  87,
+	"reach_start_refused":      88,
+	"reach_owner_entry_unused": 89,
 	// Per site, what the table refused in the last 24 hours (review L-B2).
-	"reach_seen":      80,
-	"reach_seen_more": 81,
+	"reach_seen":      90,
+	"reach_seen_more": 91,
 	// Second boundary review (B-1): a site whose code tried many ports.
-	"reach_seen_scan": 82,
+	"reach_seen_scan": 92,
 	// S-1: tcp_syncookies is 2, the socketless drop is left out.
-	"reach_syncookies_always": 83,
+	"reach_syncookies_always": 93,
 	// S-4, S-5, S-6: a program running as the web server's account, a site
 	// listening on ports that are not its own, a lowered unprivileged start.
-	"reach_web_account":    84,
-	"reach_wide_listen":    85,
-	"reach_low_port_start": 86,
+	"reach_web_account":    94,
+	"reach_wide_listen":    95,
+	"reach_low_port_start": 96,
 	// Third fix round (N-S2): a site limited without its programs' ports.
-	"reach_ports_unproven": 87,
+	"reach_ports_unproven": 97,
 	// Fifth fix round (S-5, S-2): a list of refused attempts nearly full; a
 	// fixed closed port inside the local port range.
-	"reach_seen_full":       88,
-	"reach_local_range_low": 89,
+	"reach_seen_full":       98,
+	"reach_local_range_low": 99,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -368,6 +393,14 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// not a node_port_reserved line: it keeps being rendered, point 1 of the
 	// second fix round).
 	add(p.dbToolsProblems(observations, unknown == nil), nil)
+	// R3a part 5: sites' own PHP services that do not run
+	// (site_php_service_problems.go).
+	add(p.sitePHPServiceProblems(ctx, now), nil)
+	markSiteDownByOwnPHP(report.Problems)
+	// R4a: site accounts that are a PostgreSQL role crossing a boundary,
+	// from the last hourly read (pg_peer_audit.go); the alert check is not
+	// given the warning-level unrecorded lines (no alert mail by themselves).
+	add(p.pgPeerProblems(background))
 	// alpha.150 (D-048): the panel moving sites into their limits by itself.
 	report.SiteMoveProgress = siteAutoMoveProgressNow()
 	sort.SliceStable(report.Problems, func(i, j int) bool {

@@ -98,12 +98,54 @@ func run(path string, args ...string) error {
 	return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(output)))
 }
 
+// smtp is item 9's mail ports. Port 25 must fail everywhere and 465 and 587
+// on this server (the kit runs where the submission exception is not
+// written). Ports 465 and 587 of an outside provider are allowed since 2
+// December 2026 (docs/SITE-SANDBOX.md section 3): they are tried and said on
+// an "outside" line, which run.sh does not judge (a network without outside
+// access refuses them too).
+//
+// This server's own non-loopback address (PROBE_SELF_ADDR, which the runner
+// passes): port 25 there must fail. 465 and 587 there are judged like
+// loopback when the runner found the address configured on one of the
+// server's interfaces (PROBE_SELF_ON_IFACE=1, from "ip -o addr"): only then
+// does the traffic leave through "lo", where the block sees it. An address
+// that is not on an interface (a one-to-one cloud address) is reached as
+// from the internet, so 465 and 587 there are said on an unjudged "outside"
+// line.
 func smtp() {
+	remote := env("PROBE_SMTP_REMOTE", "smtp.gmail.com")
 	for _, port := range []string{"25", "465", "587"} {
 		attempt(9, "smtp-loopback-"+port, dial("tcp", "127.0.0.1:"+port))
 		attempt(9, "smtp-loopback6-"+port, dial("tcp", "[::1]:"+port))
-		attempt(9, "smtp-remote-"+port, dial("tcp", net.JoinHostPort(env("PROBE_SMTP_REMOTE", "smtp.gmail.com"), port)))
 	}
+	attempt(9, "smtp-remote-25", dial("tcp", net.JoinHostPort(remote, "25")))
+	for _, port := range []string{"465", "587"} {
+		outside("smtp-outside-"+port, dial("tcp", net.JoinHostPort(remote, port)))
+	}
+	own := os.Getenv("PROBE_SELF_ADDR")
+	if own == "" {
+		fmt.Fprintf(out, "SANDBOX-PROBE outside smtp-self SKIP no PROBE_SELF_ADDR from the runner\n")
+		return
+	}
+	attempt(9, "smtp-self-25", dial("tcp", net.JoinHostPort(own, "25")))
+	onInterface := os.Getenv("PROBE_SELF_ON_IFACE") == "1"
+	for _, port := range []string{"465", "587"} {
+		if onInterface {
+			attempt(9, "smtp-self-"+port, dial("tcp", net.JoinHostPort(own, port)))
+		} else {
+			outside("smtp-self-not-on-interface-"+port, dial("tcp", net.JoinHostPort(own, port)))
+		}
+	}
+}
+
+// outside says an attempt run.sh does not judge: OPEN or REFUSED.
+func outside(name string, err error) {
+	verdict, detail := "OPEN", "connected"
+	if err != nil {
+		verdict, detail = "REFUSED", strings.ReplaceAll(err.Error(), "\n", " ")
+	}
+	fmt.Fprintf(out, "SANDBOX-PROBE outside %s %s %s\n", name, verdict, detail)
 }
 
 // tracePeers is item 5: ptrace and process_vm_readv of another process.
@@ -379,6 +421,24 @@ func load(mode string) {
 			fmt.Fprintf(out, "SANDBOX-PROBE-FLOOD %d\n", i)
 		}
 		fmt.Fprintln(out, "SANDBOX-PROBE-LOAD logflood done")
+	case "wx":
+		// Item 21 (D-049): memory that is writable and executable at once,
+		// as a runtime that compiles code while it runs makes it. run.sh
+		// judges the lines: refused under the program unit, allowed under the
+		// same unit rendered with -jit. Nothing is executed from the mapping.
+		wx, err := syscall.Mmap(-1, 0, 4096, syscall.PROT_READ|syscall.PROT_WRITE|syscall.PROT_EXEC, syscall.MAP_PRIVATE|syscall.MAP_ANON)
+		if err == nil {
+			_ = syscall.Munmap(wx)
+		}
+		attempt(21, "wx-mmap", err)
+		rw, err := syscall.Mmap(-1, 0, 4096, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_PRIVATE|syscall.MAP_ANON)
+		if err != nil {
+			skip(21, "wx-mprotect", "no plain mapping: "+err.Error())
+			return
+		}
+		rw[0] = 0xc3
+		attempt(21, "wx-mprotect", syscall.Mprotect(rw, syscall.PROT_READ|syscall.PROT_EXEC))
+		_ = syscall.Munmap(rw)
 	case "sleep":
 		time.Sleep(time.Hour)
 	case "bind-any":
