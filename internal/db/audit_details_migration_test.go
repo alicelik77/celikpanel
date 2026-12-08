@@ -16,7 +16,7 @@ const auditDetailsMigrationVersion = 45
 
 func TestMigration45AddsTwoNullColumnsAndChangesNoRow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestMigration45AddsTwoNullColumnsAndChangesNoRow(t *testing.T) {
 
 func TestOlderReleaseRefusesALedgerWithTheAuditDetailsEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

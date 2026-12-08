@@ -14,7 +14,7 @@ import (
 const usageLimitsMigrationVersion = 57
 
 func TestUsageLimitsSchema(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestUsageLimitsMigrationSetsTheNeverAppliedTrafficLimitsToUnlimited(t *test
 }
 
 func TestOlderReleaseRefusesALedgerWithTheUsageLimitsEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

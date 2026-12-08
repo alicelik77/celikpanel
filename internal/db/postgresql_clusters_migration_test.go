@@ -17,7 +17,7 @@ const postgresqlClustersMigrationVersion = 46
 
 func TestMigration46AddsTheClusterColumnAndTheMovesTableAndChangesNoRow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestMigration46AddsTheClusterColumnAndTheMovesTableAndChangesNoRow(t *testi
 
 func TestOlderReleaseRefusesALedgerWithThePostgreSQLClustersEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,7 @@ func requireMigrationsFrom(t *testing.T, embedded, older []embeddedMigration, fr
 }
 
 func TestOlderReleaseRefusesALedgerWithThePanelPortChangeEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

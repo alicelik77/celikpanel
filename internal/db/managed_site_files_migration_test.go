@@ -38,7 +38,7 @@ func seedManagedSiteFilesSite(t *testing.T, database *SQLiteDB) (siteID, domainI
 }
 
 func TestManagedSiteFilesMigrationContracts(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestManagedSiteFilesMigrationContracts(t *testing.T) {
 // the first start that renders them.
 func TestManagedSiteFilesMigrationAppliesToASchema43Database(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestManagedSiteFilesMigrationAppliesToASchema43Database(t *testing.T) {
 // notes say so).
 func TestOlderReleaseRefusesALedgerWithTheManagedSiteFilesEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

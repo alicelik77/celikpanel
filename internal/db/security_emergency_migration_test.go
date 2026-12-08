@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -14,7 +13,7 @@ import (
 const securityEmergencyMigrationVersion = 55
 
 func TestSecurityEmergencySchemaGuards(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
