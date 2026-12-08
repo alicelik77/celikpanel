@@ -1037,110 +1037,6 @@ göndermez; 401 ya da 403'ten sonra en erken bir dakika sonra yeniden bildirir, 
 geri gelen bir pencere kendiliğinden yeniden sayılır. Araçların yerel sunucusu, gövde sınırı (nginx'in) ve
 60 saniyelik sınırı Agent'ın dilimine kadar değişmez.
 
-## Bir sitenin kendi sunucusunda ulaşabildikleri (2 Aralık 2026)
-
-Bir sitenin kodu (programları, görevleri, ortak hizmetteki ya da kendi hizmetindeki PHP'si ve bir
-SSH oturumu) bu sunucuda yalnız ihtiyaç duyduğuna ulaşır: web sunucusu, `/etc/resolv.conf`
-dosyasının adlandırdığı çözümleyicilerde DNS, veritabanı motorları, posta giriş portları (aynı anda
-en çok dört bağlantı), kendi programlarının portları ve sunucu sahibinin izin verdikleri. Sunucudaki
-diğer her şey anında reddedilir. Bunu, bağlantının geldiği hesaba göre çalışan tek bir yerel
-nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir, `nft flush ruleset` sonrasında kendi
-bekçisi onu yeniden yükler ve panel kaldırılınca kalır. Nasıl çalıştığı, dosyaları, sunucu sahibinin
-bir siteye nasıl port açacağı ve **ilk yüklendiğinde neyin çalışmayı bıraktığı ve ne yapılacağı**:
-[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §11.0–§11.6.
-
-Kapattıkları, ürün diliyle:
-
-- **Redis ve Memcached**'in parolası yok; herhangi bir site her sitenin anahtarlarını (oturumlar,
-  önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
-  onlara ulaşmaz; sunucu sahibi o sitenin hesabı için tam bir girdiyle tek bir siteye izin verebilir
-  (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır). Böyle bir girdinin
-  açtığı kapalı portlar yalnız Redis, Memcached ve SSH'dir; ötekileri, FTP dahil, hiçbir şey açmaz.
-- **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
-  o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
-  portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
-  bir siteyi genel adıyla çağırır.
-- **Panelin 127.0.0.1'den girişi**: orada yöneticinin adres listesi uygulanmaz; bir site o listeyi
-  aşarak yönetici parolalarını deneyebilir ve sahibin SSH tüneliyle girişini kilitletebilirdi. Artık
-  reddedilir (1923, panelin ayarlı portu, 2083, kurtarma görünümü 2084 ve araçların kapısı 1924).
-- **Posta imzalama hizmeti (OpenDKIM, 8891)**: bir site ondan postayı başka bir müşterinin posta
-  kutusu adına imzalamasını isteyebilirdi. Artık reddedilir.
-- **Bu sunucuda 25 numaralı porttan imzasız posta**: bir sitenin kodu postayı giriş yapmadan yerel
-  posta sunucusuna verebilirdi. Artık reddedilir; bir site 587 üzerinden bir posta kutusunun adı ve
-  parolasıyla gönderir (denediğinde kartı bunu söyler).
-- **Giden posta sınırları (postfwd, 10040)**: bir site başka bir posta kutusunun sayaçlarını
-  artırıp gerçek postasının reddedilmesine yol açabilirdi. Artık reddedilir.
-- **Posta sisteminin içerik süzgeci (10024, 10025)**: bir site postayı oturum açmadan süzgece ya
-  da süzgeçten sonra posta sunucusuna geri dönüş yoluna verebilirdi. Artık reddedilir.
-- **Rspamd** (11332–11334): Debian'da denetleyici 127.0.0.1'den parola istemez (tarama geçmişi,
-  eğitim, eşikler). Artık reddedilir.
-- **DNS sunucularının denetim kanalları (953, 8953) ve PowerDNS API'si (8081)**, **veritabanı
-  araçlarının yerel sunucusu (8306)**, **kendi sunucusuna FTP (21) ve SSH (22)**: reddedilir.
-- **Sunucunun kendi adresi üzerinden barındırılan her bölgenin aktarımı**: bir site DNS'i yalnız
-  `/etc/resolv.conf` dosyasının adlandırdığı çözümleyicilere sorar; ürünün kendi DNS sunucusunun
-  tuttuğu adreste yalnız UDP üzerinden.
-- **Bulut sağlayıcısının üst veri adresleri** (sunucunun bulut hesabının kimlik bilgileri):
-  sunucu sahibi birine izin vermedikçe sitelere reddedilir.
-- **Hizmeti yeniden başlarken bir portu tutup bu sunucunun programlarının oraya gönderdiklerini
-  almak**: bir sitenin programı artık kendine ait olmayan hiçbir portta onlarla bir TCP bağlantısını
-  tamamlayamaz.
-- **Tablo yokken açılmış bir bağlantı** (bir boşaltma, sunucunun güvenlik duvarının yeniden
-  yüklenmesi) kapalı bir hizmete: tablo geri gelince kesilir.
-- **Bu sunucunun giriş portlarında posta kutusu parolası denemek**: site başına aynı anda en çok
-  dört bağlantı.
-
-Yöneticiye, site ve port başına, bir sitenin kodunun son 24 saatte neyin reddedildiği ve portun ne
-olduğu söylenir (her biri Şu anki sorunlar'da bir satır; hiçbir satır bir sitenin yaptığından
-kurulmuş bir komut taşımaz); müşteri yalnız kendi sitesinin kartında 25 numaralı port uyarısını
-okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana tek bir düz cümleyle reddedilir;
-yöneticinin satırı nedenini söyler.
-
-Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §11.6'da):
-
-1. Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı bu sunucunun ya da
-   CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet program bırakana dek
-   başlayamaz; TCP üzerinden buradaki programlardan hiçbir şey almaz. Panel o programı adlandırmaz
-   (`sudo ss -ltnp` adlandırır).
-2. Bu sunucunun dışındaki istemcilere karşı bir sitenin programı, ayrıcalıksız başlangıçta ya da
-   üstündeki boş bir portta SYN çerezleriyle hâlâ yanıt verebilir (o port sel altındayken ya da
-   `net.ipv4.tcp_syncookies=2` ile her zaman); böyle bir porta ulaşılıp ulaşılamayacağına sunucunun
-   güvenlik duvarı karar verir.
-3. Bir port bağlantı seli altındayken, o hizmete TCP üzerinden ulaşan bu sunucudaki programlar da
-   reddedilir; hizmetin yerel soket dosyası çalışmaya devam eder.
-4. `net.ipv4.tcp_syncookies=2` ile bir sitenin programı kendine ait olmayan boş bir portta, bu
-   sunucunun bir programının oraya ilk gönderdiğini (bir parola, kimlik bilgileri taşıyan bir istek)
-   alabilir. Şu anki sorunlar bunu sunucu sahibine, onu 1'e geri getiren komutla söyler.
-5. Port bekçisi yalnız TCP'dir: bir sitenin programı bir UDP portunu tutup oraya gönderileni
-   alabilir. Sunucu sahibinin sunucular için TCP Fast Open'ı açtığı yerde, bir SYN ile gönderilen
-   veri kendine ait olmayan bir porttaki programa ulaşır.
-6. Bu sunucudaki posta kutusu parolaları bir siteden hâlâ yavaşça, dörder dörder denenebilir.
-7. Tablo yokken bir sitenin kendi portlarından birinden, sunucunun yerel port aralığının içinde
-   (varsayılan 32768'den başlar) kapalı olmayan bir porta açtığı bir bağlantı tablonun dönüşünden
-   sonra da sürebilir. O aralığın altındaki her kapalı hizmet kesilir.
-8. DNS çözümleyicisi ürünün kendi DNS sunucusu olan bir sunucuda, bir sitenin TCP gerektiren DNS
-   yanıtları başarısız olur. Sahibinin `ip_local_port_range` değerini kapalı bir portun altına
-   indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler)
-   ve aralık düşürüldükten sonra CelikPanel tabloyu yeniden yazana kadar bir sitenin programı bazı
-   yerel istemcileri reddedebilir. Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular
-   sayılır.
-9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
-   her siteye açar; nerede olursa olsun asla kapalı bir portu değil. Tek bir site için tam bir
-   girdi, kapalı portlardan yalnız Redis 6379'u, Memcached 11211'i ve SSH 22'yi o siteye açar;
-   sahibin dosyasındaki hiçbir şey öteki kapalı portları (FTP 21 dahil) açmaz, bir yayın ya da
-   çoklu yayın adresine doğru da açmaz ve böyle bir porttaki bir `owner_listen` girdisi hiçbir
-   şey vermez.
-10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
-    taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
-11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
-    taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
-12. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
-    dışında asla).
-13. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin listeleyebildiği
-    adlar bu tablonun parçası değildir; unix soketlerine dosya kipleri karar verir.
-14. **Hedefi bir ana makine adı olan vekil türünde bir site**, müşterisinin web sunucusu üzerinden
-    bu sunucunun kendi portlarına (aralarında adres listesini aşan panel girişi) ulaşmasını sağlar.
-    Bu tablo onu göremez ve panel 127.0.0.1'i hâlâ yöneticinin adres listesinin içinde sayar.
-
 ## Veritabanı araçlarının yerel sunucusu yalnız paneli yanıtlar (güvenlik kulvarı A2, dilim C2, 1 Aralık 2026)
 
 Bu dilime kadar araçların `127.0.0.1:8306` üzerindeki yerel nginx sunucusu
@@ -1620,3 +1516,107 @@ sunulur ve veritabanını yeniden yöneticinin yetkileriyle okuyup yükler;
 geçişten ve kaynak kaldırılmadan önceki denetimler her tablonun satırlarını
 yeniden yönetici olarak sayar. Bu değişiklik hiçbir şey saklamaz: şema
 adımı yok, ayar yok.
+
+## Bir sitenin kendi sunucusunda ulaşabildikleri (2 Aralık 2026)
+
+Bir sitenin kodu (programları, görevleri, ortak hizmetteki ya da kendi hizmetindeki PHP'si ve bir
+SSH oturumu) bu sunucuda yalnız ihtiyaç duyduğuna ulaşır: web sunucusu, `/etc/resolv.conf`
+dosyasının adlandırdığı çözümleyicilerde DNS, veritabanı motorları, posta giriş portları (aynı anda
+en çok dört bağlantı), kendi programlarının portları ve sunucu sahibinin izin verdikleri. Sunucudaki
+diğer her şey anında reddedilir. Bunu, bağlantının geldiği hesaba göre çalışan tek bir yerel
+nftables tablosu yapar; açılışta CelikPanel olmadan yüklenir, `nft flush ruleset` sonrasında kendi
+bekçisi onu yeniden yükler ve panel kaldırılınca kalır. Nasıl çalıştığı, dosyaları, sunucu sahibinin
+bir siteye nasıl port açacağı ve **ilk yüklendiğinde neyin çalışmayı bıraktığı ve ne yapılacağı**:
+[SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §11.0–§11.6.
+
+Kapattıkları, ürün diliyle:
+
+- **Redis ve Memcached**'in parolası yok; herhangi bir site her sitenin anahtarlarını (oturumlar,
+  önbellekteki sayfalar, sepetler) okuyup değiştirebilir ya da boşaltabilirdi. Artık hiçbir site
+  onlara ulaşmaz; sunucu sahibi o sitenin hesabı için tam bir girdiyle tek bir siteye izin verebilir
+  (bir önbelleğe izin verilen bütün siteler onun anahtarlarını paylaşır). Böyle bir girdinin
+  açtığı kapalı portlar yalnız Redis, Memcached ve SSH'dir; ötekileri, FTP dahil, hiçbir şey açmaz.
+- **Başka bir sitenin programı.** Bir site başka bir sitenin Node.js programını ya da uygulamasını,
+  o sitenin parola korumalı klasörlerini, IP kurallarını ve askıya alma sayfasını aşarak doğrudan
+  portundan çağırabiliyordu. Artık bir sitenin programına yalnız web sunucusu ulaşır; bir site başka
+  bir siteyi genel adıyla çağırır.
+- **Panelin 127.0.0.1'den girişi**: orada yöneticinin adres listesi uygulanmaz; bir site o listeyi
+  aşarak yönetici parolalarını deneyebilir ve sahibin SSH tüneliyle girişini kilitletebilirdi. Artık
+  reddedilir (1923, panelin ayarlı portu, 2083, kurtarma görünümü 2084 ve araçların kapısı 1924).
+- **Posta imzalama hizmeti (OpenDKIM, 8891)**: bir site ondan postayı başka bir müşterinin posta
+  kutusu adına imzalamasını isteyebilirdi. Artık reddedilir.
+- **Bu sunucuda 25 numaralı porttan imzasız posta**: bir sitenin kodu postayı giriş yapmadan yerel
+  posta sunucusuna verebilirdi. Artık reddedilir; bir site 587 üzerinden bir posta kutusunun adı ve
+  parolasıyla gönderir (denediğinde kartı bunu söyler).
+- **Giden posta sınırları (postfwd, 10040)**: bir site başka bir posta kutusunun sayaçlarını
+  artırıp gerçek postasının reddedilmesine yol açabilirdi. Artık reddedilir.
+- **Posta sisteminin içerik süzgeci (10024, 10025)**: bir site postayı oturum açmadan süzgece ya
+  da süzgeçten sonra posta sunucusuna geri dönüş yoluna verebilirdi. Artık reddedilir.
+- **Rspamd** (11332–11334): Debian'da denetleyici 127.0.0.1'den parola istemez (tarama geçmişi,
+  eğitim, eşikler). Artık reddedilir.
+- **DNS sunucularının denetim kanalları (953, 8953) ve PowerDNS API'si (8081)**, **veritabanı
+  araçlarının yerel sunucusu (8306)**, **kendi sunucusuna FTP (21) ve SSH (22)**: reddedilir.
+- **Sunucunun kendi adresi üzerinden barındırılan her bölgenin aktarımı**: bir site DNS'i yalnız
+  `/etc/resolv.conf` dosyasının adlandırdığı çözümleyicilere sorar; ürünün kendi DNS sunucusunun
+  tuttuğu adreste yalnız UDP üzerinden.
+- **Bulut sağlayıcısının üst veri adresleri** (sunucunun bulut hesabının kimlik bilgileri):
+  sunucu sahibi birine izin vermedikçe sitelere reddedilir.
+- **Hizmeti yeniden başlarken bir portu tutup bu sunucunun programlarının oraya gönderdiklerini
+  almak**: bir sitenin programı artık kendine ait olmayan hiçbir portta onlarla bir TCP bağlantısını
+  tamamlayamaz.
+- **Tablo yokken açılmış bir bağlantı** (bir boşaltma, sunucunun güvenlik duvarının yeniden
+  yüklenmesi) kapalı bir hizmete: tablo geri gelince kesilir.
+- **Bu sunucunun giriş portlarında posta kutusu parolası denemek**: site başına aynı anda en çok
+  dört bağlantı.
+
+Yöneticiye, site ve port başına, bir sitenin kodunun son 24 saatte neyin reddedildiği ve portun ne
+olduğu söylenir (her biri Şu anki sorunlar'da bir satır; hiçbir satır bir sitenin yaptığından
+kurulmuş bir komut taşımaz); müşteri yalnız kendi sitesinin kartında 25 numaralı port uyarısını
+okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana tek bir düz cümleyle reddedilir;
+yöneticinin satırı nedenini söyler.
+
+Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §11.6'da):
+
+1. Ubuntu 24.04'te (ve systemd'nin BPF'siz olduğu her yerde) bir sitenin programı bu sunucunun ya da
+   CelikPanel'in bir portunu o hizmet yeniden başlarken tutabilir; hizmet program bırakana dek
+   başlayamaz; TCP üzerinden buradaki programlardan hiçbir şey almaz. Panel o programı adlandırmaz
+   (`sudo ss -ltnp` adlandırır).
+2. Bu sunucunun dışındaki istemcilere karşı bir sitenin programı, ayrıcalıksız başlangıçta ya da
+   üstündeki boş bir portta SYN çerezleriyle hâlâ yanıt verebilir (o port sel altındayken ya da
+   `net.ipv4.tcp_syncookies=2` ile her zaman); böyle bir porta ulaşılıp ulaşılamayacağına sunucunun
+   güvenlik duvarı karar verir.
+3. Bir port bağlantı seli altındayken, o hizmete TCP üzerinden ulaşan bu sunucudaki programlar da
+   reddedilir; hizmetin yerel soket dosyası çalışmaya devam eder.
+4. `net.ipv4.tcp_syncookies=2` ile bir sitenin programı kendine ait olmayan boş bir portta, bu
+   sunucunun bir programının oraya ilk gönderdiğini (bir parola, kimlik bilgileri taşıyan bir istek)
+   alabilir. Şu anki sorunlar bunu sunucu sahibine, onu 1'e geri getiren komutla söyler.
+5. Port bekçisi yalnız TCP'dir: bir sitenin programı bir UDP portunu tutup oraya gönderileni
+   alabilir. Sunucu sahibinin sunucular için TCP Fast Open'ı açtığı yerde, bir SYN ile gönderilen
+   veri kendine ait olmayan bir porttaki programa ulaşır.
+6. Bu sunucudaki posta kutusu parolaları bir siteden hâlâ yavaşça, dörder dörder denenebilir.
+7. Tablo yokken bir sitenin kendi portlarından birinden, sunucunun yerel port aralığının içinde
+   (varsayılan 32768'den başlar) kapalı olmayan bir porta açtığı bir bağlantı tablonun dönüşünden
+   sonra da sürebilir. O aralığın altındaki her kapalı hizmet kesilir.
+8. DNS çözümleyicisi ürünün kendi DNS sunucusu olan bir sunucuda, bir sitenin TCP gerektiren DNS
+   yanıtları başarısız olur. Sahibinin `ip_local_port_range` değerini kapalı bir portun altına
+   indirdiği bir sunucuda o port yalnız olağan durumlarda kapalıdır (Şu anki sorunlar bunu söyler)
+   ve aralık düşürüldükten sonra CelikPanel tabloyu yeniden yazana kadar bir sitenin programı bazı
+   yerel istemcileri reddedebilir. Bu sunucudaki kapsayıcılar ve sanal makineler başka sunucular
+   sayılır.
+9. Sunucu sahibinin bir `owner_any` girdisi içindeki her portu, başka sitelerin programları dahil,
+   her siteye açar; nerede olursa olsun asla kapalı bir portu değil. Tek bir site için tam bir
+   girdi, kapalı portlardan yalnız Redis 6379'u, Memcached 11211'i ve SSH 22'yi o siteye açar;
+   sahibin dosyasındaki hiçbir şey öteki kapalı portları (FTP 21 dahil) açmaz, bir yayın ya da
+   çoklu yayın adresine doğru da açmaz ve böyle bir porttaki bir `owner_listen` girdisi hiçbir
+   şey vermez.
+10. Daha önceki bir sürümün yaptığı ve hâlâ ortak web sunucusu hesabıyla çalışan bir Node.js programı,
+    taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
+11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
+    taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
+12. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
+    dışında asla).
+13. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin listeleyebildiği
+    adlar bu tablonun parçası değildir; unix soketlerine dosya kipleri karar verir.
+14. **Hedefi bir ana makine adı olan vekil türünde bir site**, müşterisinin web sunucusu üzerinden
+    bu sunucunun kendi portlarına (aralarında adres listesini aşan panel girişi) ulaşmasını sağlar.
+    Bu tablo onu göremez ve panel 127.0.0.1'i hâlâ yöneticinin adres listesinin içinde sayar.

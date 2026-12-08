@@ -1862,6 +1862,563 @@ yöneticisi yok. PHP'si (R3'e kadar) ve programları CelikPanel'in başlattığ�
 kalıcı oturum açmış bir kullanıcı yöneticisi sahip bitirene kadar, biten bir görevin geride bıraktığı
 bir süreç de yönetici bitirene kadar sitenin sınırları içinde çalışmayı sürdürür (§9.2).
 
+## 10. Sitenin kendi PHP hizmeti
+
+*2 Aralık 2026, iki bağımsız incelemeden sonra düzeltildi (3 Aralık 2026) · Yalnız bileşen
+olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı: bunun için hiçbir PHP-FPM, nginx ya
+da birim başlatılmadı (deneme konuğunda php-fpm kurulu değil). Debian 13 ve Ubuntu 24.04
+üzerindeki denetim henüz yapılmadı.*
+
+**Hangi siteler.** Bu sürümden itibaren oluşturulan bir PHP sitesi (PHP türüyle eklenen bir alan
+adı, bir içe aktarmanın oluşturduğu site, türü PHP'ye çevrilen site) PHP'sini dağıtımın ortak
+`php<sürüm>-fpm` havuzu yerine kendine ait bir hizmette çalıştırır. Var olan siteler ortak
+havuzda kalır; bu sürüm onları taşımaz. Bir sitenin sınırlarını tutamayan sunucu (bellek, pids ve
+cpu denetleyicileriyle birleşik cgroup hiyerarşisi yok) yeni sitelere ortak havuzu vermeye devam
+eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak kaydı
+(`sites.php_fpm_socket`) söyler: kendi soketi, kendi hizmeti demektir.
+
+**Dosyaları** (yerel; sahip onları panel olmadan çalıştırabilir):
+
+- birim `/etc/systemd/system/celikphp-<kimlik>.service` (`0644`), D-031 mühürlü başlık;
+  `ExecStart=/usr/sbin/php-fpm<sürüm> -F -O -y /etc/celikpanel-php/<kimlik>.conf`;
+- yapılandırma `/etc/celikpanel-php/<kimlik>.conf`, `root:<site grubu> 0640` olarak oluşturulur,
+  yalnız bir `[global]` ve bir `[site<kimlik>]` havuzu; `/etc/celikpanel-php` klasöründe durur,
+  yazıcı yazmadan önce bu klasörü açıkça `root:root 0711` yapar (ya da onarır): Ajan'ın
+  `UMask=0027` ayarı onu `0750` yapardı ve hiçbir site hesabı içinden geçemezdi; kimse onu
+  listelemez; orada gerçek klasör olmayan ya da root'un olmayan bir klasör nedeniyle reddedilir;
+- soket: ana süreç `/run/celikphp/<kimlik>/fpm/php.sock` yolunu dinler (`listen =`), `0660`,
+  yalnız web sunucusunun hesabına erişim listesiyle, site hesabına verilen tek klasörde, `fpm`
+  (kip `0711`). Birimin başlangıçtan önceki root adımı (`ExecStartPre=+… php-socket-prepare`,
+  aşağıda) o klasörü ve üstündekileri (root'un) yapar; birim systemd'den çalışma klasörü istemez
+  ve tek yazılabilir yol olarak `/run/celikphp/<kimlik>`'i adlandırır
+  (`ReadWritePaths=-/run/celikphp/<kimlik>`). Birimin başlangıçtan sonraki root adımı
+  (`ExecStartPost=+… php-socket-lock`, aşağıda) `fpm`'i `root:root 0711` yapar, denetler ve
+  ancak ondan sonra soketi root'un klasöründe `/run/celikphp/<kimlik>/php.sock` olarak yayımlar: nginx'in, panelin kaydının ve her
+  root okuyucunun kullandığı yol budur, alpha.155'ten beri değişmedi. `ExecStopPost=+…
+  php-socket-unpublish` onu her durdurmada kaldırır;
+- birimin başlangıçta çağırdığı her şey, hiçbir önceki sürümün yazmadığı, değiştirmediği ya da
+  silmediği iki addadır: yardımcı `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (bağlama,
+  SMTP engelinin `egress-add`/`egress-remove` adımları, soket adımları) ve bağlama şablonu
+  `/etc/systemd/system/celikpanel-sitebind@.service`. Bunları yalnız `celikphp-*` ve
+  `celiktool-*` kullanır; başka her birim `sandbox-helper` ve `celikpanel-sandbox@` ile kalır.
+  Ajan, sunucuda bulunan her yardımcı kopyasını kendi başlangıcında bir kez kendi derlemesine
+  getirir (3 Aralık 2026'dan beri; önceden yalnız bir sonraki koruma değişikliğinde, bu yüzden
+  bir güncellemeden sonra o zamana kadar her birim başlangıcı önceki derlemenin yardımcısını
+  çalıştırıyordu): aynı olan kopya yeniden yazılmaz, CelikPanel'in önceki kopyası değiştirilir,
+  sahibin oraya koyduğu dosya korunur, orada olmayan kopya bir sonraki koruma değişikliğine
+  bırakılır.
+
+Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği, görevleri ve işlemci
+payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
+beş farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
+`PrivatePIDs=` yok, `RestrictSUIDSGID=` yok (uygulamaları sitenin set-group-ID belge
+klasörlerinde klasör açar; nedeni ve geçerli olmaya devam edenler: §1, "Hesap"), sitenin bütün ev dizini boş barındırma ağacına bağlanır ve §1'in yollarına ek
+olarak sistem veri yolu `/run/dbus` gizlenir (onun üzerinden her yerel hesap her birimin
+özelliklerini okur; PHP-FPM'in, sitenin kodunun ya da bir adımın ihtiyaç duyduğu hiçbir şey ondan
+geçmez: hesap aramaları `/etc/passwd` ya da systemd'nin userdb'sini, ad aramaları
+`/etc/resolv.conf` ya da resolved'ın kendi soketini, hazır olma bildirimi notify soketini, posta
+sendmail programını kullanır; diğer türler bu turda veri yolunu korur). Bir ev dizininin tamamını
+yalnız `celikphp-*` birimi ve sitenin araç adımı `celiktool-*` (§10.1) bağlayabilir; yardımcı başka
+her birimi reddeder. `SocketBindDeny=any` (çekirdeğin uyguladığı yerde): PHP'si hiçbir portu
+dinlemez. SMTP engelinin listesindedir (§3).
+
+**Soketin klasörleri, ana süreç başlamadan önce.** Birim systemd'den çalışma klasörü istemez
+(Debian 13 ve Ubuntu 24.04'te ölçüldü: `RuntimeDirectory=` ile systemd o klasörü her adımın
+görünümünde ayrıca bağlar, bu yüzden aşağıdaki yayımlama "invalid cross-device link" ile
+reddedilir; ve bir yeniden yükleme `fpm`'i hesaba geri verir ve soketin erişim listesini kaldırır,
+böylece web sunucusu bir sonraki başlatmaya kadar reddedilir). Birim tek yazılabilir yol, tek
+bağlama olarak `/run/celikphp/<kimlik>`'i adlandırır (`ReadWritePaths=-/run/celikphp/<kimlik>`;
+`-` klasör henüz yokken başlatmanın sürmesini sağlar, çünkü systemd hizmetin görünümünü
+aşağıdaki adım klasörü yapmadan önce kurar). Root adımı `ExecStartPre=+… php-socket-prepare
+--site=<kimlik>`, tanımlayıcılarla ve hiçbir bağlantı izlemeden: eksiklerse `/run/celikphp`'yi
+ve `/run/celikphp/<kimlik>`'i `root:root 0755` yapar (ikisi de klasör, root'un ve başka kimsenin
+yazamadığı olmalıdır; başka her durum reddedilir ve içindeki hiçbir şeye dokunulmaz); orada
+kalmış yayımlanmış bir `php.sock`'u kaldırır; `fpm`'i yapar ya da orada olan bir `fpm`'i (bir
+klasör, bağlantı değil; root'un ya da birimin hesabının) alır ve boşaltır: önceki bir
+başlatmanın bıraktığı soketi ve klasör onlarınken sitenin programlarının oraya koyduğu her şeyi
+(dosyalar ve bağlantılar kaldırılır, asla izlenmez; içindeki her klasör yalnız en çok 4 düzey
+derinlikte ve bütün düzeyleriyle 256 girdiye kadar, yoksa adım reddeder, o klasörün adını verir ve sunucunun
+yöneticisi onu bir sonraki başlatmadan önce sunucuda kaldırır); sonra `fpm`'i birimin hesabına ve
+onun grubuna verir, `0711`. Hesabı birimden okur (`User=`) ve çalışan bir süreç gerektirmez;
+başka hiçbir sitenin klasörüne dokunmaz. Retleri ve başarısızlıkları başlatmayı, başlangıçtan
+sonraki adımla (aşağıda) aynı çıkış durumlarıyla (ret için `3`, başka durumda `1`) ve hizmetin
+günlüğünde aynı türden satırlarla düşürür; Uygula böyle bir başlatmayı "başlatılmadı" olarak
+bildirir, nedenini günlük söyler. Yeniden açılıştan sonra `/run` boştur: bu adım her şeyi yeniden
+yapar ve hizmet panel olmadan sistemle başlar. SMTP engelinin `egress-add` adımından sonra
+çalışır; ikisi farklı şeylere dokunur (engelin tablosu, soket klasörü), hiçbiri diğerinin
+yaptığını okumaz ve birinin başarısızlığı başlatmayı düşürüp iki durdurma adımını da çalıştırır,
+bu yüzden sıraları hiçbir şeyi değiştirmez.
+
+**Soketin root adımı ve nginx'in neden hesabın sahip olduğu bir klasörü hiç kullanmadığı.** Ana
+sürecin bağlanmasıyla herhangi bir root adımı arasında dinleme klasörü `fpm` sitenin kodunundur: kod
+`php.sock`'un adını değiştirip yerine başka bir havuzun soketine bağlantı koyabilir ve bir
+denetimden önce gerçeğini geri koyabilir (incelemede bulundu, 3 Aralık 2026). Bu yüzden nginx, panelin
+kaydı ve hiçbir root okuyucu o klasörü kullanmaz: onlar `/run/celikphp/<kimlik>/php.sock` adını
+kullanır; bu, root'un klasöründe yalnız adımın yaptığı bir addır. Başlangıçtan sonraki adım,
+tanımlayıcılarla ve hiçbir bağlantı izlemeden: `/run/celikphp`'yi ve `<kimlik>`'i açar; bunlar
+root'un olmalı ve başka kimse yazamamalıdır (başlangıçtan önceki adım öyle yapar; onları kim
+yapmış olursa olsun başka her durum reddedilir ve içlerindeki hiçbir şeye dokunulmaz); orada kalmış yayımlanmış bir `php.sock`'u,
+ne olursa olsun, kaldırır (onu oraya yalnız root koyabilir), böylece reddedilen bir başlatma nginx'e
+hiç yol bırakmaz; `fpm`'i açar (hesabın ya da zaten root'un `0711`'i) ve önce `root:root 0711`
+yapar (böylece hesap denetimle yayımlama arasında oradakini değiştiremez; `fpm` bundan sonra,
+bir sonraki başlatmanın başlangıçtan önceki adımı onu yeniden hesaba verene kadar root'un `0711`'i
+kalır: yeniden yükleme hiçbir adım çalıştırmaz ve hiçbir sahibi değiştirmez, soket erişim
+listesini korur; sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, yani burada denetlenen soketin ta kendisi; hesap onu ne yeniden adlandırabilir ne de
+değiştirebilir); orada tam bir girdi
+olduğunu denetler: `php.sock`, birimin hesabına ait bir soket (bağlantı değil); kilitli klasörün
+tanımlayıcısı üzerinden ona root olarak bağlanır ve dinleyenin kimliğini çekirdekten okur (birimin
+hesabıyla birimin ana süreci; hiçbir şey gönderilmez); sonra onu yayımlar: aynı soketin
+`<kimlik>/php.sock` olarak sert bağlantısı (`linkat`, hiçbir bağlantı izlenmez), geri okunup aynı
+aygıt ve düğüm olduğu doğrulanır. Başka her durum adımı, nedeni hizmetin günlüğünde yazılı olarak
+düşürür (sitenin PHP'si hatayla cevap verir, başka hiçbir sitenin PHP'sine ulaşılmaz; kim işlem
+yapar: sunucunun yöneticisi; sitenin PHP sürümünün yanındaki Uygula başarısız durumu temizleyip
+hizmeti yeniden başlatır; sunucuda önce `systemctl reset-failed celikphp-<kimlik>`, sonra
+`systemctl restart celikphp-<kimlik>`, çünkü başlatma sınırına ulaşıldıktan sonra yalın bir
+yeniden başlatma reddedilir; soket yayımlanmadan önce yeniden denetlenir ve paneldeki satır bir
+sonraki okumada kalkar; satır sitenin kendi kodunu yalnız reddedilen şey hesabın kendi `fpm`
+klasöründeki bir girdiyse anar, yoksa adını verdiği klasörü yalnız root'un değiştirdiğini söyler);
+böylece başlatma başarısız olur ve hiçbir şey yayımlanmaz. Ret kendine ait `3` durumuyla çıkar;
+denetleyemeyen adım `1` ile çıkar, yoldaki bir klasörü eksik bulan adım da öyle: yalnız bir
+klasörün yerindeki bağlantı ya da klasör olmayan bir şey rettir (3 Aralık 2026). Başarısız bir başlatma ya da
+yeniden başlatmadan sonra Uygula adımın sonucunu birimden okur (`systemctl show <birim>
+--property=ExecStartPost`, `code=exited ; status=3`) ve "başlatılmadı" değil, adımın reddettiğini
+söyler (`php_service_socket_unsafe`: panelin "reddedildi" cevabı; yönetici için adımın nedeniyle,
+müşteri için de yönetici bunu gidermeden yeniden basmanın işe yaramadığıyla).
+`ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
+başlatmada ve reddedilen başlatmada kaldırır (yoksa sorun değil; her zaman 0 ile çıkar ve ne
+yaptığını söyler); böylece nginx o zaman "böyle bir dosya yok" (`502`) alır, asla başka bir soketi
+değil; sonra, tanımlayıcıyla ve hiçbir bağlantı izlemeden, `fpm/php.sock`'u (ne olursa olsun) ve
+boşsa `fpm`'in kendisini kaldırır; `fpm` içindeki başka her şey bir sonraki başlatmanın
+başlangıçtan önceki adımına bırakılır (satırı bunu söyler). Böylece durmuş bir hizmet, durmuş ve
+devre dışı bırakılmış olan da, root'un `<kimlik>`'ini bırakır (`root:root 0755`, `fpm` başka
+girdiler tutmadıysa boş): bu beklenen durumdur, kusur değildir; sitenin silinmesi onu kaldırır,
+başarısız bir oluşturma da. Yayımlamadan önce (süren bir başlatma) ve reddedilen bir adımdan sonra ziyaretçi nginx'in `502`'sini
+alır. Her root okuyucu bağlanmadan önce yayımlanmış yolu denetler (Ajan'ın FPM yoklaması, dakikalık
+okuma): klasörü root'un ve başka kimsenin yazamadığı, girdi sitenin hesabının bir soketi; oradaki bir
+girdiyi yalnız root değiştirebilir, böylece denetlendiği gibi kalır. Reddedilen denetim kendi
+nedenidir, asla "cevap vermiyor" değildir. Yeniden yükleme (`USR2`) ana süreci yeniden çalıştırır, o
+da dinleyen soketini korur: hiçbir şey yeniden bağlanmaz ve yayımlanmış ad aynı soket kalır (kod
+yeniden yükleme çalıştıramaz; laboratuvar bunu ve bir yeniden yüklemeden sonra `fpm`'in hâlâ
+root'un `0711`'i olduğunu, soketin erişim listesini koruduğunu ve nginx'in sitenin PHP'sine hâlâ
+ulaştığını kanıtlar).
+
+**Onu ne korur, yaşamı.**
+
+- *Yeniden açılış ve ortak hizmetin başlatılması:* `[Install] WantedBy=multi-user.target
+  php<sürüm>-fpm.service`. Sistemle başlar; sürümün ortak hizmetinin başlatılması (sahibin
+  durdurup başlatması, bunu yapan bir paket adımı) da onu yerel olarak başlatır. `systemctl
+  disable celikphp-<kimlik>` (sahibin seçimi, güvenlik acil durumu) iki bağlantıyı da kaldırır.
+  Birimin başlığı onu neyin başlatıp durdurduğunu tek satırda söyler.
+- *`PartOf=php<sürüm>-fpm.service`* (asla `Requires=` ya da `BindsTo=`): ortak hizmetin sahip ya da
+  paket yükseltmesi tarafından durdurulması veya yeniden başlatılması o sürümün çalışan site
+  hizmetlerine taşınır. Durmuş ve devre dışı bir hizmeti ortak hizmet asla başlatmaz.
+- *Başlatma sınırı* (3 Aralık 2026): on dakikada on başlatma
+  (`[Unit]` içinde `StartLimitIntervalSec=600`, `StartLimitBurst=10`; diğer bütün türler beş
+  dakikada beşte kalır). Ortak hizmetin her yeniden başlatılması, o sürümün çalışan her site
+  hizmeti için bir başlatma sayılır; beş dakikada beş, ortak hizmetin beş yeniden başlatılmasından
+  sonra bir sürümün bütün sitelerini durdurabilirdi. Kendi başlatması sürekli başarısız olan
+  hizmeti sınır yine durdurur (hemen reddedilen biri yaklaşık yarım dakika sonra). CelikPanel'in
+  kendi her yeniden başlatmasından önce başarısız durum ve başlatma sayısı temizlenir
+  (`systemctl reset-failed`; sınırın kendisi kalır): Uygula, sürüm değişikliği, bir sunucu
+  değişikliğinde yeniden yüklemeyi reddedenin yeniden başlatılması ve panelin ortak hizmeti
+  yeniden başlatması (o sürümün her site hizmeti için). CelikPanel'in yapmadığı yeniden
+  başlatmalar (sahibin, bir paket yükseltmesinin) ve sürümsüz tek PHP-FPM hizmetinin bir paket
+  adımından sonraki yeniden başlatılması temizlenmez: on dakikada ondan fazlasından sonra sitenin
+  hizmeti durur, "Şu anki sorunlar"da bir satırdır ve Uygula (ya da `systemctl reset-failed`,
+  sonra `systemctl restart`) onu yeniden başlatır. Bu çalışmanın önceki bir derlemesinin yazdığı
+  birim (yalnız laboratuvarlar) Uygula ya da sürüm değişikliği CelikPanel'in kendi metnini yeniden
+  yazana kadar beş dakikada beşte kalır; ondan önce hiçbir şey bunu göstermez ve o Uygula'nın
+  korumalı alan kanıtı onu bekler.
+- *Bir eklentinin açılıp kapanması, sunucunun php.ini değişikliği:* önce ortak hizmet tam eskisi gibi
+  değiştirilir, denetlenir ve yeniden yüklenir (başarısızlık onu geri koyar ve hiçbir siteye
+  dokunmaz). Sonra sürümün çalışan site hizmetleri, aynı anda en çok sekizi, yeniden yüklenir (USR2,
+  nazik); yeniden yüklemeyi reddeden bir kez yeniden başlatılır. Birinin başarısızlığı diğerlerinin
+  kendi yüklemesini asla engellemez; sonunda çalışmayan hizmet "Şu anki sorunlar"da bir satırdır.
+  Durmuş hizmet durmuş kalır ve ayarları bir sonraki başlangıcında okur.
+- *Sitenin bir değişikliği* (havuz sayfası, PHP ayarları, plan, disk dolu, yapılandırma sayfası)
+  sitenin kendi yapılandırmasını yazar, sitenin hesabıyla `php-fpm<sürüm> -t` ile denetler ve
+  yalnız o hizmeti, yalnız çalışıyorsa ve yalnız yapılandırması değiştiyse yeniden yükler. Hiçbir
+  şey ortak hizmeti ya da başka bir siteyi yeniden yüklemez. Böyle her istek sitenin aboneliğini ve
+  alan adını taşır, Ajan hesabı bunlardan (site evinden) kanıtlar; bunlar olmadan gelen ya da hesabı
+  başka yerde yaşayan bir istek hiçbir şey çalışmadan reddedilir, asla yalnız hesabın adıyla
+  alınmaz. Site numarasının birim dosyası sunucudaysa onun `User=` satırı ve bağladığı ev de bu
+  kanıtlanmış hesap ve ev olmalıdır, yoksa aynı ret: bir istek başka bir sitenin hizmetine
+  numarasıyla ulaşamaz.
+- *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
+  durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
+  CelikPanel'in birime ait kendi eskimiş bağlantısını kaldırır (başka bir PHP sürümünün ortak
+  hizmetinin `.wants` klasöründeki `celikphp-<kimlik>.service`; yarıda kalmış bir sürüm
+  değişikliği bırakabilir; yalnız birimin kendi dosyasına giden bir bağlantıysa; orada başka bir
+  şey varsa olduğu gibi bırakılır ve Ajan'ın günlüğünde adı geçer; tek istisna: sahibin oraya
+  elle kurduğu bağlantı, `systemctl add-wants php<diğer>-fpm.service celikphp-<kimlik>.service`,
+  aynı bağlantıdır ve o da kaldırılır), sonra `daemon-reload`,
+  `systemctl enable` ve başlatma gelir ve hizmeti kanıtlar. `systemctl reenable` asla
+  kullanılmaz: onun devre dışı bırakma adımı birime giden her bağlantıyı, sahibinkileri de
+  (`systemctl add-wants`, başka bir hedefin `.wants` klasöründeki bir bağlantı) kaldırırdı. Birimin sahibe ait ek
+  dosyaları (sahibin kendi ayarları; CelikPanel onları asla okumaz, yazmaz ya da kaldırmaz),
+  systemd'nin kendisinin o birim için saydığı dosyalardır (`systemctl show -p DropInPaths`),
+  nerede olurlarsa olsunlar: birimin yanında (`celikphp-<kimlik>.service.d`), önek klasörü
+  `celikphp-.service.d` içinde, üst düzey bir `service.d` içinde, `/run/systemd/system`
+  altında ya da `systemctl set-property`'den (`system.control`); boş bir klasör ek dosya
+  değildir. Değiştirilmiş bir birim gibi sahibin dosyalarıdır: korumalı alan kanıtı sitenin
+  sınırlarını onlarla doğrulayamazsa hizmet başlatılır ve yeniden durdurulmaz; yanıt sınırların
+  doğrulanamadığını, neyin başarısız olduğunu (önce, böylece hiçbir sınır onu kesmez) ve bu
+  dosyaların var olduğunu ve neden olabileceğini söyler. Onlarla aynı biçimde karşılaşan bir sürüm
+  değişikliği ve güvenlik acil durumunun bir siteyi başka sürüme taşıması da hizmeti yeni
+  sürümde çalışır tutar ve geri taşımaz. Site
+  numarasının birim dosyası sunucuda başka bir hesap ya da ev klasörü için zaten varsa (orada
+  kalmış birimlerin yanına geri yüklenmiş bir panel veritabanı) sitenin oluşturulması hiçbir
+  şey yazılmadan reddedilir (`per_site_php_identity`); var olan bir hizmetin her değişikliği
+  gibi. Çalışan ama yayımlanmış soketi her root okuyucunun yaptığı denetimden
+  geçmeyen (yok ya da o hizmetin kendi soketi değil) bir hizmet hiçbir PHP sayfası sunmaz: Uygula
+  onu bir kez yeniden başlatır (yeniden yükleme değil: soketi, adımın denetiminden sonra, yalnız
+  yeni bir başlatma yayımlar) ve yeniden denetler; cevap yeniden başlatıldığını söyler. Soketi
+  denetimden geçen çalışan bir hizmet yeniden başlatılmaz; Uygula'ya iki kez basmak başka bir şey
+  değiştirmez. Sahibin değiştirdiği birim ya da yapılandırma korunur (sürümün `-t`
+  denetimi yapılandırmada yine çalışır): hizmet sahibin dosyasıyla başlar; cevap ve yönetici için
+  bir uyarı satırı bunu, CelikPanel'in kendi metnine giden yolla (onu alın, sonra Uygula) söyler.
+  Böyle bir hizmette sınırlar doğrulanamazsa hizmet durdurulmaz (sunucu sahibinindir); cevap bunu
+  söyler. Başarısız bir Uygula yalnız kendi yaptığını geri alır (yalnız kendi başlattığını durdurur,
+  yalnız kendi etkinleştirdiğini devre dışı bırakır, yalnız kendi oluşturduğu dosyaları siler,
+  değiştirdiği dosyayı baytları, kipi ve sahibiyle geri koyar) ve bıraktığı durumu söyler.
+- *Sitenin PHP sürümünün değişmesi*, şu sırayla: yeni sürümün programı yapılandırmayı denetler
+  (metni değişmese de); birim yeni programı adlandırır; önceki sürümün ortak hizmetinin `.wants`
+  klasöründeki kendi bağlantısı kaldırılır (Uygula'daki gibi; sahibin bağlantıları kalır);
+  `daemon-reload`; etkin bir birim etkinleştirilir (`systemctl enable`), böylece bağlantısı
+  yeni sürümün ortak hizmetinin klasöründe kurulur; devre dışı birim devre dışı kalır; bir kez `systemctl restart` (yalnız
+  çalışıyorduysa); koruma kanıtı; FPM yoklaması. Herhangi bir başarısızlık önceki sürümün
+  dosyalarını geri yazar ve onlarla yeniden başlatır. Durmuşken sürümü değiştirilen hizmet durmuş
+  kalır; ekran bunu yanında Uygula ile söyler (CelikPanel sahibin durdurduğunu başlatmaz). Site
+  başına tek birim ve tek soket iki programı yan yana çalıştıramaz; bu yüzden eski hizmet yenisi
+  yanıt verene kadar çalışır tutulmaz: durdurmadan önce yapılabilecek her denetim önce yapılır.
+  Bir çökmeyle yarıda kalan değişiklik, gösterilen sürümü çalışandan farklı bırakabilir; bu
+  aralıklar ve geri dönüş yolu değişikliğin yanında yazılıdır: sayfanın gösterdiği sürümü yeniden
+  seçin (o sürümün birimini yazar ve çalışmıyorsa hizmeti başlatır); hâlâ başka programla çalışan
+  ana süreç birimin programını bir sonraki yeniden başlatmada alır (`sudo systemctl restart
+  celikphp-<kimlik>`). Dakikalık okuma bu sürümde birimin programını kayıtla ve çalışan ana süreçle
+  karşılaştırmaz.
+- *Hizmet yok olmuşsa* (sahip dosyalarını kaldırdıysa): sürüm seçimi dışındaki her değişiklik devam
+  yoluyla birlikte reddedilir; sitenin PHP sürümünü yeniden seçmek (yanındaki Uygula, sitenin zaten
+  sahip olduğu sürüm için de) hizmeti yeniden kurar, başlatır ve yanıt verdiğini kanıtlar. Yalnız böyle
+  bir hizmeti tutamayan sunucuda bu seçim siteye ortak havuzu verir.
+- *Bir PHP sürümü için güvenlik acil durumu* sürümün site hizmetlerini her biri için tek adımda
+  başlamaktan alıkoyar ve durdurur (`systemctl disable --now`; ortak hizmetinki `mask --now`);
+  böylece acil durum sırasında ne yeniden açılış ne de ortak hizmetin başlatılması onları başlatır
+  (`/etc/systemd/system` içindeki birim dosyasının yanına maske konamaz). Maskelenmezler: sahip
+  birini yine elle başlatabilir. Kilit sürerken sürümün yanındaki Uygula acil durumun kendi
+  sözleriyle reddedilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
+  etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
+  Önce sürümün ortak hizmetini başlatır, site hizmetlerini ancak ondan sonra yeniden
+  etkinleştirir ve çalışmış olanları başlatır: ortak hizmetin başlatılması o anda etkin olan her
+  site hizmetini başlatır; bu sırayla kilitten önce etkin olup çalışmayan bir hizmet (elle
+  durdurulmuş ya da başarısız olmuş) yeniden etkinleştirilir ve durmuş kalır.
+  Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır;
+  müşterinin kilit altında olmayan başka bir sürümü kendisinin seçmesi de öyle: Uygula'ya bir kez
+  basmak, kilitten önce etkin olup çalışan hizmeti o sürümde etkinleştirir ve başlatır (acil
+  durumun taşımasıyla aynı istek); kilitten önce durmuş olan durmuş kalır. Böyle bir basış asla
+  kilitli sürümde çalışır ya da etkin bırakılmaz; taşıma başarısız olursa hizmet oraya, kilidin
+  bıraktığı gibi durmuş ve devre dışı olarak geri konur (o devre dışı bırakmanın kendisi
+  başarısız olursa yanıt önce hizmetin bir sonraki açılışta başlayabileceğini söyler ve `sudo
+  systemctl disable --now celikphp-<kimlik>.service` komutunu adlandırır). Böyle bir hizmeti
+  başlatabilecek hiçbir şey bir kilit ya da geri açışla aynı anda çalışmaz: sürümün yanındaki
+  Uygula, bir geçiş, yeni bir sitenin oluşturulması ve sürümün hizmetlerini yeniden başlatan bir
+  sunucu PHP ayarı değişikliği, sürmekte olan bir kilidi ya da geri açışı bekler; kilit de
+  onları bekler (her yerde tek sıra: önce acil durumun kilidi, sonra yönetilen yapılandırmaların
+  kilidi). Ardından her biri önce sürümün ortak hizmetini okur: o maskeliyken Uygula, o sürüme
+  geçiş ve o sürümde yeni bir site, hiçbir şey yazılmadan reddedilir (yeni site o zaman
+  oluşturulmaz; ondan hiçbir şey kalmaz). Geçişin süre sınırı bu beklemeden sonra başlar. Böyle
+  bir ret, yalnız panel o sürüm için bir güvenlik acil durumu kilidi tutarken güvenlik için geri
+  çekilmiş bir sürüm diye adlandırılır; sunucu sahibinin kendisinin maskelediği bir ortak hizmet,
+  yöneticiler için Ajan'ın satırıyla birlikte, bu sunucuda kapalı bir sürüm diye adlandırılır.
+  Panelin sürümün birimlerini okuması ile kilit arasında sürüme gelen bir hizmet (hemen önce
+  biten bir geçiş) kilidin kaydına kilitten hemen önceki haliyle girer; böylece geri açış onu
+  yeniden etkinleştirir ve başlatır. Kaydın hâlâ içermediği bir hizmet (kilidin yanıtı yolda
+  kayboldu) geri açışta durmuş bırakılır; satırı onu ayrıca durmuş bırakılmış olarak, sitenin
+  PHP sürümünün yanındaki Uygula'yı çıkış yolu olarak göstererek adlandırır; geri açış
+  başlatmadığı bir hizmeti asla başlattım demez. alpha.156'nın böyle bir hizmet için kilidi
+  (durdurulmuş, devre dışı değil) geri açışta kilitli sayılır.
+- *Sahibin hizmete kurduğu bağlantılar.* `systemctl disable` birime giden her bağlantıyı,
+  sahibin elle kurduklarını da (`systemctl add-wants|add-requires <hedef>
+  celikphp-<kimlik>.service`) kaldırır; `enable` ise yalnız birimin kendi bağlantılarını kurar.
+  Bu yüzden CelikPanel böyle bir hizmeti her devre dışı bırakmadan önce (kilit, başarısız bir
+  Uygula'nın geri alınması, başarısız bir taşımanın geri konması) sahibin bağlantılarını
+  kaydeder: gerçek bir `/etc/systemd/system/<ad>.wants` ya da `.requires` klasöründe, birimin
+  kendi kurulum klasörlerinden biri olmayan, birimin dosyasına giden her sembolik bağlantı.
+  systemd'nin kendi kaçış dizileriyle yazılmış bir birim adı da sayılır
+  (`srv-my\x2ddata.mount.wants`, `/srv/my-data`'nın bağlama birimi); adını CelikPanel'in bir
+  birim adı olarak okumadığı ama birime giden bir bağlantı tutan bir klasör kaydedilmez, sahip o
+  bağlantıyı yeniden kurabilsin diye kilidin yanıtında ve Ajan'ın günlüğünde adlandırılır.
+  Kayıt yalnız root'undur
+  (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`, `0600`,
+  bütün olarak ve bölünmeden yazılır, önceki bir kayıtla birleştirilir ve hiçbir şey bulamayan
+  bir tarama onu asla boşaltmaz). Her etkinleştirmeden sonra (geri açış, Uygula, taşıma) kayıtlı
+  her eksik bağlantı yeniden kurulur ve systemd bir kez yeniden yüklenir. `systemctl disable`
+  boşalttığı klasörü kaldırır; bu yüzden kayıtlı ama artık olmayan bir klasör, `add-wants`'ın
+  yaptığı gibi bağlantıyla birlikte yeniden kurulur (`0755`, doğrudan `/etc/systemd/system`
+  içinde); o adda gerçek klasör olmayan bir yol (bağlantı, dosya) ya da bağlantının adında başka
+  bir şey asla kullanılmaz, yerine bir şey konmaz. Geri kurulamayan bir bağlantı yanıtta ve
+  Ajan'ın günlüğünde tek satırda, sunucu sahibinin çalıştıracağı komutla (`sudo systemctl
+  add-wants|add-requires '<hedef>' celikphp-<kimlik>.service`; kabuk bir kaçış dizisini korusun
+  diye hedef tırnak içindedir) adlandırılır; kaydı korunur ve bir sonraki etkinleştirme yeniden
+  dener. Kayıt, adını verdiği her bağlantı geri gelince silinir. Bilerek devre dışı bırakılmış
+  bir hizmet kaydını korur; siteyi silmek onu kaldırır.
+- *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
+  ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
+  başka bir şeye çevrilen sitenin* hizmeti silmedeki gibi kaldırılır; bu kaldırma başarısız olursa
+  tür değişikliği geri alınır ve hizmet yeniden başlatılır.
+- *Silme* önce siteyi panelin araç adımlarına kapatır (§10.1): çalışan bir `celiktool-<kimlik>`
+  öldürülür ve temizlenir, sitenin yeni bir adımı hiçbir çalıştırıcıyla başlamaz; 30 saniye sonra
+  hâlâ çalışan varsa hiçbir şey kaldırılmaz ve silme eksik olarak bildirilir. Sitenin bir
+  uygulaması kurulurken ya da kaldırılırken panel silmeyi sözlerle reddeder (ne çalışıyor; bitmesini
+  bekleyin, sonra silin). Sonra hizmeti vhost'tan sonra, hesap ve ev dizininden önce kaldırır:
+  `disable --now`,
+  CelikPanel'in değişmemiş dosyaları silinir, sahibin değiştirdiği dosyalar ve ek dosyalar kenara
+  alınır (`.celikpanel-aside-<zaman>`), içindekilerle birlikte soket klasörü
+  `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır, hiçbir bağlantı izlenmez, `fpm` önce
+  root'a verilir ve hesaba kapatılır; kaldırma sınırlıdır: toplam 1024 girdi ve 4 düzey klasör),
+  `daemon-reload`, `reset-failed`. Sınır aşılırsa ya da sitenin hesabının bir programı klasörü
+  bu sırada değiştirirse silme devam eder: klasör root'un ve hesaba kapalı olarak bırakılır,
+  Agent'ın günlüğü adını verir ve sunucunun yeniden başlatılması onu temizler (ya da yönetici
+  `rm -r` ile kaldırır). Durmayan hizmet dosyalarını korur ve silme orada durur, eksik olarak
+  bildirilir. Başarısız bir oluşturma ya da Uygula yazdığını geri alır ve başlattığı hizmet
+  durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla kaldırır; sınır aşılırsa geri alma da
+  devam eder ve klasörü aynı biçimde bırakır. Sitenin numarasındaki bir unit dosyası başka bir
+  hesap olarak çalışıyor ve bu sitenin ev dizinini bağlamıyorsa başka bir sitenindir (örneğin
+  yedeğinden sonra yapılan sitelerin unit'lerinin yanına geri yüklenen bir panel veritabanı):
+  silme, bir oluşturmanın geri alınması ve türü PHP'den başka bir şeye çevirme ona ve hizmetine
+  dokunmaz (hiçbir `systemctl` çağrısı yok; yapılandırması, ek dosyaları ve soket klasörü
+  olduğu gibi kalır), Agent'ın günlüğü adını verir. Silmenin yalnız site
+  numarasıyla tuttuğu şeyler (sitenin sınır dosyası, zamanlanmış görevleri, çalışan bir uygulama adımı) o durumda yine kaldırılır (D-022: barındırılan bir iş yükü asla durdurulmaz; D-025: geri alma yalnız kendi
+  işleminin yaptığını geri alır).
+- *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
+
+**İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını
+söyler; yönetici ayrıca adını `sudo systemctl status celikphp-<kimlik>` ve `sudo journalctl -u
+celikphp-<kimlik>` ile okur (müşteri hiçbir zaman birim adı görmez). Hizmetler arka planda en çok
+dakikada bir, hepsi tek bir `systemctl show` çağrısıyla okunur; okumak hiçbir şeyi başlatmaz,
+değiştirmez. Bu okumadan yönetici için dört "Şu anki sorunlar" satırı gelir:
+
+- çalışmayan hizmet (`site_php_stopped`): etkin ve çalışmıyor, ya da CelikPanel'in kaydı çalışması
+  gerektiğini söylerken çalışmıyor ve devre dışı (neden `disabled`); sürümü güvenlik acil durumunun
+  kilidindeyken devre dışı olan kilidindir ve satır değildir. Eylemi sitenin PHP ayarlarını açar;
+  orada sürümün yanındaki Uygula başarısız durumu temizler, hizmeti etkinleştirip başlatır ve yanıt
+  verdiğini denetler; sitenin "çalışmıyor" satırı da bu nedeni adlandırır;
+- eksik ya da hizmetin kendisinin olmayan yayımlanmış soket (`site_php_socket_unsafe`: klasörü
+  yalnız root'un değil, ya da `php.sock` yok veya sitenin hesabının bir soketi değil): ona hiçbir
+  şey bağlanmaz, hiçbir şey değiştirilmez; sürümün yanındaki Uygula o hizmeti bir kez yeniden
+  başlatır, soket yayımlanmadan önce yeniden denetlenir ve satır bir sonraki okumada kalkar;
+- bu sürümün daha önceki bir derlemesinin yazdığı, hâlâ yayımlanmış yolu dinleyen yapılandırma
+  (`site_php_socket_earlier`, uyarı; yalnız bir laboratuvar sunucusunda olur): durana kadar sunar,
+  sonra başlamaz; sürümün yanındaki Uygula dosyaları yeniden yazar ve onu bir kez yeniden başlatır;
+- sahibin değiştirdiği ve CelikPanel'in koruduğu birim ya da yapılandırma (`site_php_owner_file`,
+  uyarı): hizmet sahibin dosyasıyla çalışır; eylemi sitenin yapılandırma dosyalarını açar, orada
+  CelikPanel'in kendi metni alınabilir, sonra Uygula. Çalışan bir hizmetin sahibe ait ek
+  dosyaları aynı türden kendi satırıdır; yalnız korumalı alan kanıtı (bir okuma: `systemctl
+  show`, `nft list`; yalnız ek dosyaları olan çalışan bir hizmet için yapılır) sitenin
+  sınırlarını onlarla doğrulamadığı sürece görünür; sınırların doğrulanamadığını, neyin
+  başarısız olduğunu (kanıtın nedeni, uyarıda da) ve adını verdiği ek dosyaların var olduğunu ve
+  neden olabileceğini söyler; sınırların onlarla doğrulandığı ek dosyalar satır açmaz. Kim
+  yapar: sunucu sahibi, sunucuda (neyin başarısız olduğuna bakar; neden onlarsa ve
+  kalmayacaklarsa onları kaldırır, sonra `systemctl daemon-reload` ve hizmetin yeniden
+  başlatılması).
+
+Yeniden başlatmalar kartı onu yeniden başlatmanın yalnız o sitenin PHP'sini kestiğini söyler. Site
+kartı değişmedi: rakamları, sitenin diliminde çalışan hizmeti zaten içerir.
+
+**Panel olmadan.** `systemctl status|reload|restart celikphp-<kimlik>`, `journalctl -u
+celikphp-<kimlik>`; `/etc/systemd/system/celikphp-<kimlik>.service.d/` içindeki ek dosyalar
+sahibindir ve site var oldukça CelikPanel onları asla yazmaz ya da silmez. Panel kaldırıldıktan sonra
+birim ve yapılandırma kalır, site PHP sunmaya devam eder.
+
+**alpha.156'ya dönüş.** Önce, kalanlar:
+
+- alpha.156 bu sitelerin hizmetlerini göstermez, yönetmez: onları kendi okuyucularıyla okur, sunar
+  (vhost denetimi sitenin kendi soketini kendi numarası için kabul eder), yapılandırmalarını
+  gösterir ve değişikliklerini ve silinmelerini hizmeti kaldıran komutlarla birlikte reddeder
+  (`SITE_PHP_OWN_SERVICE`).
+- Yalnız yerel dosyalarla başlamaya, yeniden başlamaya ve yeniden açılıştan sonra gelmeye devam
+  ederler: başlangıçta çağırdıkları her şey `sandbox-site-helper` ve
+  `celikpanel-sitebind@.service` içindedir; alpha.156 bu iki adı ne yazar, ne değiştirir, ne siler
+  (yalnız `sandbox-helper`, `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` ve
+  `celikpanel-sandbox@.service` dosyalarını yönetir; bu listeyi onun kodundan alınmış hâliyle bir
+  test sabitler). Soketin hazırlama, yayımlama ve kaldırma adımları ve kurulum bölümünün iki
+  bağlantısı bu dosyalarda ve birimdedir.
+- Soket: nginx ve kayıt `/run/celikphp/<kimlik>/php.sock` yolunu korur; alpha.156 onu sitenin kendi
+  numarası için kabul eder; hizmet onu her başlangıçta oraya yayımlamayı sürdürür. alpha.156'nın
+  böyle bir sitenin PHP ekranları (PHP ayarları, havuz sayfası, PHP sınırları, düşürülen bir
+  sınırın plan önizlemesi, bir uygulamanın kurulumdan sonraki yükleme boyutu) yapılandırmanın
+  `listen =` değerini o yolla karşılaştırır; değer artık `…/<kimlik>/fpm/php.sock` adını taşır:
+  sitenin değerlerini okuyamaz ve bunu söyler (ayarlar sayfası havuz göstermez, havuz sayfası
+  sunucu hatasıyla cevap verir, sınırlar sayfası okuma hatasını gösterir) ya da hiçbirini okumaz
+  (önizleme ve yükleme boyutu). Site sunmaya devam eder ve ona ait hiçbir şey değişmez: alpha.156'nın
+  bu ekranlardan başlatabileceği her yazma, daha önce olduğu gibi, böyle bir site için hiçbir şey
+  gönderilmeden reddedilir. Bu sürümü yeniden kurmak ekranları geri getirir. Elle işlem gerekmez ve
+  önerilmez.
+- alpha.156 kendi posta tablosunu ve bekçisini yükledikten sonra, yeni biçimdeki çalışan bir
+  sitenin PHP'sini bekçi artık posta sınırına geri eklemez (alpha.156'nın bekçisi `celikphp-*`
+  adını tanımaz); hizmetin bir sonraki başlangıcında kendi `ExecStartPre=+…sandbox-site-helper
+  egress-add` adımı onu yeniden içeri koyar. Bir birimi hemen geri koyan tek komut: `sudo systemctl
+  restart celikphp-<kimlik>`.
+- Korunan bir birim ya da yapılandırmanın yanındaki `<dosya>.celikpanel-pending`, systemd'nin
+  yüklemediği bir addır; alpha.156 onu ne okur ne siler. `/etc/celikpanel-php` `root:root 0711`
+  kalır.
+- Sahibin bağlantılarının kaydı (`celikphp-<kimlik>.owner-links.json`) kalır ve zararsızdır:
+  alpha.156'nın geri açışı bu birimleri ne etkinleştirir ne de kaydı okur (yalnız kilidinin
+  durdurduğunun maskesini kaldırır ve onu başlatır: `v0.1.0-alpha.156` etiketinde
+  `cmd/agent/security_emergency.go:234-239`). Bu yüzden bu sürümün aldığı bir kilitte kaydedilen
+  sahip bağlantıları alpha.156'nın geri açışından sonra eksik kalır; yeniden bu sürüme
+  geçildikten sonra hizmetin bir sonraki etkinleştirilmesi (sitenin PHP sürümünün yanındaki
+  Uygula) onları geri kurar, ya da sunucu sahibi `sudo systemctl add-wants|add-requires <hedef>
+  celikphp-<kimlik>.service` komutunu çalıştırır.
+
+Bilinen bir açık: bu sürümün bir kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet
+başlar ama devre dışı kalır; bir sonraki yeniden açılışta başlamaz ve sitenin PHP sayfaları hata
+verir (alpha.156'da bunun satırı yoktur). Çıkış yolu `sudo systemctl enable --now
+celikphp-<kimlik>` ya da yeniden bu sürüme geçildikten sonra sitenin PHP sürümünün yanındaki
+Uygula'dır: bu sürümün "Şu anki sorunlar" satırı böyle devre dışı bir hizmeti adlandırır (neden
+`disabled`).
+
+İkinci bir açık: geri dönüldükten sonra kilidi alpha.156'nın kendisi
+ALIRSA, sürümün paylaşılan hizmetini ve bu sitelerin kendi hizmetlerini durdurur ama onları
+etkin bırakır (alpha.156'nın kilidi onları durdurur ama devre dışı bırakmaz). Kilit
+sürerken bir yeniden açılış onları kurulum bağlantılarından, kilitli sürümde yeniden başlatır ve
+alpha.156 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
+sürerken: kilitli sürümdeki her böyle site için `sudo systemctl disable --now celikphp-<kimlik>`
+onları yeniden açılışta da durdurulmuş tutar (`grep -l "php-fpm<sürüm> "
+/etc/systemd/system/celikphp-*.service` onları listeler). Kilit açıldıktan sonra `sudo systemctl
+enable --now celikphp-<kimlik>` her birini yeniden başlatır; ya da yeniden bu sürüme geçildikten
+sonra sitenin PHP sürümünün yanındaki Uygula başlatır (bu sürümün "Şu anki sorunlar" satırı devre
+dışı hizmeti adlandırır). Bu sürümün aldığı kilit onları kendisi devre dışı bırakır.
+
+### 10.1 Böyle bir site için panelin kendi adımları
+
+*2 Aralık 2026, iki incelemeden sonra düzeltildi (3 Aralık 2026) · Yalnız bileşen olarak test
+edildi, gerçek bir sistemde henüz kanıtlanmadı (birimin özellikleri systemd 249, 252, 255, 256,
+257, 258 ve 262 için sabitlendi; `systemd-run`'ın kendisi çalıştırılmadı).*
+
+**Ne taşınır.** PHP'si kendine ait bir hizmette çalışan bir site için panelin o sitenin hesabıyla
+uygulama kataloğu (kurucu, ondan sonraki adımlar, sitenin klasörüne yazdığı dosyalar, kaldırmanın
+izin sıfırlaması ve silmesi) ve WordPress araçları (envanter, doğrulanmış çekirdek ve eklenti
+dosyalarının kopyası, WordPress'in kendi veritabanı adımı, bakım kipini açma ve kapama, bir
+kopyanın kaynak siteyi okuması) için çalıştırdığı her komut geçici `celiktool-<site kimliği>.service`
+birimi olarak çalışır:
+
+```
+systemd-run --unit=celiktool-<kimlik>.service --uid=<site hesabı> --gid=<site grubu> \
+  --working-directory=<site evindeki klasör> --wait --pipe --collect --quiet \
+  [--setenv=<çalıştırıcının ortamı>] --property=Type=exec \
+  --property=RuntimeMaxSec=<süre + 60> --property=<koruma> -- <program> <sözcükler>
+```
+
+`Type=exec`: başlatma işi ancak program çalıştırıldığında biter; böylece hazırlığı düşen bir adım,
+systemd'nin kendi satırıyla başarısız bir başlatma işidir (aşağıda).
+
+**Koruması sitenin kendi PHP hizmetininkidir.** Özellikler `celikphp-<kimlik>` ile aynı işlevle
+(§10'daki php türünün yönergeleri, hizmetin kendi profilinden) üretilir; adım sitenin dilimi
+`celiksite_<kimlik>.slice` içindedir, bu yüzden belleği, görevleri ve işlemci payı sitenin
+sınırlarına sayılır. Tam olarak iki satır farklıdır ve her birinin bir kez geçtiği denetlenir: site
+evi adımın kendi bağlama noktasından bağlanır (yardımcı onu `celikphp-<kimlik>` için olduğu gibi
+`celiktool-<kimlik>` için de bağlar; başka hiçbir birim bütün bir evi bağlayamaz) ve `UMask=`
+hizmetin `0022`'si değil, çalıştırıcının kendi `0027`'sidir. Bir ekleme: panelin araç klasörleri
+(`/var/lib/celikpanel-wordpress-tools`, `/var/lib/celikpanel-app-setup`) adımın görünümünde boş
+ve salt-okur bir klasördür; yalnız komutun adını verdiği dosyalar salt-okur olarak geri bağlanır.
+SMTP engeli (§3) ve bağlama birimi, her korumalı birimdeki aynı yardımcı satırlarından gelir;
+çıkış bekçisinin listeleri `celiktool-*` adını tanır.
+
+**Komut satırında ya da ortamda gizli bilgi yok.** systemd geçici bir birimin komutunu ve ortamını
+her yerel hesaba gösterir ve başlangıcını günlüğe yazar. Katalog kurucusunun gizli bilgileri önceden
+olduğu gibi standart girişten (`--pipe`) geçer; veritabanı kullanıcısı ve yöneticinin e-posta adresi
+de öyle (komut satırında yer tutucular, değerler standart girişte, sitenin iki biçimi için de);
+böylece e-posta adresindeki bir `$` artık adımı reddettirmez; WordPress araçları hiç gizli bilgi
+geçirmez. `$` içeren bir sözcük reddedilir (systemd-run onu desteklenen bazı sürümlerde açar,
+bazılarında açmaz); bu yüzden `sh -c <metin>` ya da `php -r <kod>` biçimindeki bir katalog adımı
+sabit bir betik olarak çalışır: `/var/lib/celikpanel-app-setup/steps/<sha256>.sh|.php`, root'un,
+`0644`, içeriğiyle adlandırılır, adıma salt-okur bağlanır. `/var/lib/celikpanel-app-setup` ya da
+onun `steps/` klasöründeki bir dosya yazılmadan ya da kullanılmadan önce iki klasör de bağlantı
+izlenmeden denetlenir: gerçek klasör, root'un, grubu ve başkaları yazamaz. Başka her durum adımı
+"başlamadı" yapar (hiçbir şey çalışmaz; klasörde hiçbir şey okunmaz, yazılmaz, silinmez; klasörle
+birlikte neden Ajan'ın günlüğündedir). Orada zaten duran bir betik ancak root'un, yalnız root'un
+yazabildiği düzenli bir dosyaysa kullanılır; değilse yerine yenisi yazılır.
+
+**Yaşamı.**
+
+- Bir sitede aynı anda bir adım çalışır; ikincisi onu bekler, en çok kendi süresi bitene kadar.
+- Bu adla kalmış bir birim, adım başlamadan önce durdurulur ve gitmiş olmalıdır.
+- *Çağıranın süresi biter* (kataloğun ya da WordPress aracının kendi sınırı): birim öldürülür
+  (`SIGKILL`) ve temizlenir; cevap çalıştırıcının kendi "zamanında bitmedi" cevabıdır. Bu sürenin
+  bir dakika üstündeki `RuntimeMaxSec=`, Ajan'ın kendisi gittiğinde systemd'nin son güvencesidir
+  (süre yoksa 7 500 saniye).
+- *Ajan yeniden başlar:* bir isteğe hizmet etmeden önce, önceki bir Ajan'ın bıraktığı her
+  `celiktool-*` birimini öldürür ve temizler; böylece böyle bir adım, alt süreçlerinin her zaman
+  yaptığı gibi Ajan'ıyla birlikte biter. İşlemi, Ajan'ı durmuş bir işlem gibi cevap verir.
+- *Çalıştırıcı bir kez seçilir:* bir işlem başladığında (bir uygulamanın kurulumu ya da
+  kaldırılması, WordPress okuması, güncellemesi ya da kopyası) seçilir ve bütün adımlarında korunur.
+  Başlangıçta yerinde olan sitenin kendi PHP hizmeti dosyalarını gitmiş bulan sonraki bir adım
+  reddedilir ("başlamadı"), asla önceki çalıştırıcıyla çalıştırılmaz. Her katalog ve WordPress
+  isteği panelin sitenin biçimine dair kaydını da taşır: kayıt "kendi hizmeti" der ve sunucuda
+  ne o hizmetin dosyaları ne de CelikPanel'in onlara dair kaydı varsa adım reddedilir
+  ("başlamadı"; yöneticinin satırı, sitenin PHP sürümünü PHP ayarları sayfasında yeniden
+  seçmesini söyler, bu hizmeti yeniden kurar); bu kayıt olmadan (önceki bir panel) önceki gibi
+  yalnız sunucu karar verir ve ortak biçimin kaydı bir sitenin kendi hizmetinin araç adımını
+  asla elinden almaz.
+- *Site silinir:* silme önce siteyi araç adımlarına kapatır (§10, Silme); silinmekte olan bir
+  sitenin hiçbir adımı, hiçbir çalıştırıcıyla başlamaz.
+- Buradaki hiçbir şey sitenin PHP hizmetini ya da ziyaretçilere hizmet eden bir şeyi yeniden
+  yüklemez, yeniden başlatmaz, durdurmaz.
+
+**İnsanların okuduğu** (D-024). Programının kendi çıkış koduyla biten bir adım önceki gibi cevap
+verir. Üç sonuç yenidir ve systemd'nin adım başladığından beri birim hakkındaki kendi günlük
+satırlarıyla (`_PID=1`; adımın bir süreci böyle bir satır yazamaz; bir sitede aynı anda tek adım
+çalışır) ve sitenin dilim sayaçlarıyla ayrılır:
+
+- *başlamadı*: yalnız systemd'nin satırları başlatma işinin düştüğünü söylediğinde (`Failed to
+  start` ya da `Dependency failed for`, ve `Started` yok): hazırlık, bağlama birimi ya da
+  yardımcının adımı düştü ve program hiç çalışmadı; ayrıca `systemd-run`'ın kendisi
+  çalıştırılamadığında ya da adım dosyalarının bir klasörü reddedildiğinde (yukarıda). Tek başına
+  çıkış durumu bir adımı asla "başlamadı" yapmaz: çalışmış bir program 200–245 dahil her durumla
+  çıkabilir. Sunucunun yöneticisi işlem yapar; yöneticinin cümlesi `sudo journalctl -u
+  celiktool-<kimlik> -n 50` komutunu anar, müşterininki hiçbir birim anmaz;
+- *sitenin bellek sınırı*: systemd bir sonuç verdiyse birimin kendi `oom-kill` sonucu; yalnız
+  hiçbir sonuç okunamadığında dilimin `oom_kill` sayacı (sitenin PHP hizmetinin öldürülmelerini de
+  sayar). Başka hiçbir şey durdurulmadı; site daha az kullandığında yeniden başlatın ya da daha
+  büyük plan;
+- *sitenin görev sınırı* (dilimin `pids` sınır sayacı arttı; systemd bunun için birim sonucu
+  vermez, bu yüzden sitenin PHP hizmeti sınıra ulaşırken düşen bir adım da burada sayılır):
+  aynısı, süreçler için.
+
+Bir sitenin kendi programları yalnız kendi adımını yanlış etiketleyebilir: dilimin sayaçlarını
+paylaşırlar ve kendi çıkış durumlarını seçerler, bu yüzden o adımın sitenin bellek ya da görev
+sınırıyla veya programının koduyla bittiğini okutabilirler; "başlamadı" için yine systemd'nin
+kendi satırı gerekir ve başka hiçbir sitenin adımına dokunulmaz.
+
+Katalog `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` ya da `APP_STEP_SITE_TASKS` ile, WordPress
+araçları `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT` ya da
+`WORDPRESS_SITE_TASK_LIMIT` ile cevap verir; aynı işlemi yeniden başlatmak kaldığı yerden sürdürür.
+Site kartı değişmez: adımın kullanımı zaten sitenin dilimine sayılır.
+
+**Olduğu gibi kalanlar.**
+
+- Önceki biçimdeki bir site (PHP'si ortak havuzda) her zaman sahip olduğu çalıştırıcıları korur:
+  ek grup olmadan ve korumasız, kendi hesabıyla; testler iki biçimi de sabitler.
+- Bir adım, sitenin kendi PHP hizmeti gibi hesabının ek gruplarıyla çalışır: systemd onları
+  hesaptan verir ve bırakmanın bir yolunu sunmaz; önceki çalıştırıcılar hiç ek grup vermezdi.
+  CelikPanel'in bir site hesabına verdiği tek ek grup `celikpanel-site`'tır (sshd'nin barındırma
+  hesapları için işareti) ve hiçbir dosya açmaz. Sahibin bir site hesabına elle eklediği grup o
+  sitenin adımlarına ve PHP hizmetine de geçer.
+- Veritabanı araçlarının istemcileri, çalışma ortamı ve hizmet uygulamalarının sabit klasör ve
+  dosya komutları, sitenin PHP yapılandırma denetimi ve SQLite sahip işçisi müşteri kodu değil,
+  sabit programlar çalıştırır ve çalıştıkları yerde kalır. Bir dosyayı yükleyen MariaDB istemcisi
+  (geri yükleme, kopya, içe aktarma) `--sandbox --local-infile=0` ile başlar: bir dökümdeki `LOAD
+  DATA LOCAL INFILE` yerel bir dosyayı okuyamaz (istemci, söylenmedikçe buna izin verir). Node.js ve
+  Python derlemeleri, Git dağıtımları, hizmet uygulamaları ve zamanlanmış görevler zaten sitenin
+  diliminde çalışıyordu.
+
+**alpha.156'ya dönüş.** Kalanlar: `steps/` betikleri ve bekçi metnindeki `celiktool` adları
+yerinde kalır, zararsızdır; klasörler `root:root 0755` kalır. alpha.156 bu adımları yeniden kendi
+çalıştırıcılarıyla çalıştırır (bu sürümden önceki gibi, sitenin sınırları ve koruması dışında).
+Sürüm düşürüldüğü anda çalışan bir adımı alpha.156'nın Ajan'ı durdurmaz; adım kendi
+`RuntimeMaxSec=` süresinde biter.
+
 ## 11. Erişim tablosu: bir sitenin kendi sunucusunda nelere ulaşabileceği
 
 *2 Aralık 2026, düzeltme 3 Aralık 2026 · Kaynakta ve bileşen testlerinde; üretilen dosya nft 1.1.3
@@ -2520,560 +3077,3 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
 - Unix soketleri (MariaDB'ninki, PostgreSQL'inki, posta hizmetlerininki): bu tabloyu değil dosya
   kipleri belirler. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin
   listeleyebildiği adlar bu tablonun konusu değildir.
-
-## 10. Sitenin kendi PHP hizmeti
-
-*2 Aralık 2026, iki bağımsız incelemeden sonra düzeltildi (3 Aralık 2026) · Yalnız bileşen
-olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı: bunun için hiçbir PHP-FPM, nginx ya
-da birim başlatılmadı (deneme konuğunda php-fpm kurulu değil). Debian 13 ve Ubuntu 24.04
-üzerindeki denetim henüz yapılmadı.*
-
-**Hangi siteler.** Bu sürümden itibaren oluşturulan bir PHP sitesi (PHP türüyle eklenen bir alan
-adı, bir içe aktarmanın oluşturduğu site, türü PHP'ye çevrilen site) PHP'sini dağıtımın ortak
-`php<sürüm>-fpm` havuzu yerine kendine ait bir hizmette çalıştırır. Var olan siteler ortak
-havuzda kalır; bu sürüm onları taşımaz. Bir sitenin sınırlarını tutamayan sunucu (bellek, pids ve
-cpu denetleyicileriyle birleşik cgroup hiyerarşisi yok) yeni sitelere ortak havuzu vermeye devam
-eder ve Ajan'ın günlüğü nedenini yazar. Sitenin biçimini tek kaynak olarak kaydı
-(`sites.php_fpm_socket`) söyler: kendi soketi, kendi hizmeti demektir.
-
-**Dosyaları** (yerel; sahip onları panel olmadan çalıştırabilir):
-
-- birim `/etc/systemd/system/celikphp-<kimlik>.service` (`0644`), D-031 mühürlü başlık;
-  `ExecStart=/usr/sbin/php-fpm<sürüm> -F -O -y /etc/celikpanel-php/<kimlik>.conf`;
-- yapılandırma `/etc/celikpanel-php/<kimlik>.conf`, `root:<site grubu> 0640` olarak oluşturulur,
-  yalnız bir `[global]` ve bir `[site<kimlik>]` havuzu; `/etc/celikpanel-php` klasöründe durur,
-  yazıcı yazmadan önce bu klasörü açıkça `root:root 0711` yapar (ya da onarır): Ajan'ın
-  `UMask=0027` ayarı onu `0750` yapardı ve hiçbir site hesabı içinden geçemezdi; kimse onu
-  listelemez; orada gerçek klasör olmayan ya da root'un olmayan bir klasör nedeniyle reddedilir;
-- soket: ana süreç `/run/celikphp/<kimlik>/fpm/php.sock` yolunu dinler (`listen =`), `0660`,
-  yalnız web sunucusunun hesabına erişim listesiyle, site hesabına verilen tek klasörde, `fpm`
-  (kip `0711`). Birimin başlangıçtan önceki root adımı (`ExecStartPre=+… php-socket-prepare`,
-  aşağıda) o klasörü ve üstündekileri (root'un) yapar; birim systemd'den çalışma klasörü istemez
-  ve tek yazılabilir yol olarak `/run/celikphp/<kimlik>`'i adlandırır
-  (`ReadWritePaths=-/run/celikphp/<kimlik>`). Birimin başlangıçtan sonraki root adımı
-  (`ExecStartPost=+… php-socket-lock`, aşağıda) `fpm`'i `root:root 0711` yapar, denetler ve
-  ancak ondan sonra soketi root'un klasöründe `/run/celikphp/<kimlik>/php.sock` olarak yayımlar: nginx'in, panelin kaydının ve her
-  root okuyucunun kullandığı yol budur, alpha.155'ten beri değişmedi. `ExecStopPost=+…
-  php-socket-unpublish` onu her durdurmada kaldırır;
-- birimin başlangıçta çağırdığı her şey, hiçbir önceki sürümün yazmadığı, değiştirmediği ya da
-  silmediği iki addadır: yardımcı `/usr/lib/celikpanel-sandbox/sandbox-site-helper` (bağlama,
-  SMTP engelinin `egress-add`/`egress-remove` adımları, soket adımları) ve bağlama şablonu
-  `/etc/systemd/system/celikpanel-sitebind@.service`. Bunları yalnız `celikphp-*` ve
-  `celiktool-*` kullanır; başka her birim `sandbox-helper` ve `celikpanel-sandbox@` ile kalır.
-  Ajan, sunucuda bulunan her yardımcı kopyasını kendi başlangıcında bir kez kendi derlemesine
-  getirir (3 Aralık 2026'dan beri; önceden yalnız bir sonraki koruma değişikliğinde, bu yüzden
-  bir güncellemeden sonra o zamana kadar her birim başlangıcı önceki derlemenin yardımcısını
-  çalıştırıyordu): aynı olan kopya yeniden yazılmaz, CelikPanel'in önceki kopyası değiştirilir,
-  sahibin oraya koyduğu dosya korunur, orada olmayan kopya bir sonraki koruma değişikliğine
-  bırakılır.
-
-Sitenin hesabıyla, sitenin dilimi `celiksite_<kimlik>.slice` içinde (belleği, görevleri ve işlemci
-payı sitenin sınırlarına sayılır; birimin kendi sınırı yoktur), §1'deki site korumasıyla ve PHP için
-beş farkla çalışır: `UMask=0022` (yüklenen dosyalar web sunucusunca okunabilir kalır),
-`PrivatePIDs=` yok, `RestrictSUIDSGID=` yok (uygulamaları sitenin set-group-ID belge
-klasörlerinde klasör açar; nedeni ve geçerli olmaya devam edenler: §1, "Hesap"), sitenin bütün ev dizini boş barındırma ağacına bağlanır ve §1'in yollarına ek
-olarak sistem veri yolu `/run/dbus` gizlenir (onun üzerinden her yerel hesap her birimin
-özelliklerini okur; PHP-FPM'in, sitenin kodunun ya da bir adımın ihtiyaç duyduğu hiçbir şey ondan
-geçmez: hesap aramaları `/etc/passwd` ya da systemd'nin userdb'sini, ad aramaları
-`/etc/resolv.conf` ya da resolved'ın kendi soketini, hazır olma bildirimi notify soketini, posta
-sendmail programını kullanır; diğer türler bu turda veri yolunu korur). Bir ev dizininin tamamını
-yalnız `celikphp-*` birimi ve sitenin araç adımı `celiktool-*` (§10.1) bağlayabilir; yardımcı başka
-her birimi reddeder. `SocketBindDeny=any` (çekirdeğin uyguladığı yerde): PHP'si hiçbir portu
-dinlemez. SMTP engelinin listesindedir (§3).
-
-**Soketin klasörleri, ana süreç başlamadan önce.** Birim systemd'den çalışma klasörü istemez
-(Debian 13 ve Ubuntu 24.04'te ölçüldü: `RuntimeDirectory=` ile systemd o klasörü her adımın
-görünümünde ayrıca bağlar, bu yüzden aşağıdaki yayımlama "invalid cross-device link" ile
-reddedilir; ve bir yeniden yükleme `fpm`'i hesaba geri verir ve soketin erişim listesini kaldırır,
-böylece web sunucusu bir sonraki başlatmaya kadar reddedilir). Birim tek yazılabilir yol, tek
-bağlama olarak `/run/celikphp/<kimlik>`'i adlandırır (`ReadWritePaths=-/run/celikphp/<kimlik>`;
-`-` klasör henüz yokken başlatmanın sürmesini sağlar, çünkü systemd hizmetin görünümünü
-aşağıdaki adım klasörü yapmadan önce kurar). Root adımı `ExecStartPre=+… php-socket-prepare
---site=<kimlik>`, tanımlayıcılarla ve hiçbir bağlantı izlemeden: eksiklerse `/run/celikphp`'yi
-ve `/run/celikphp/<kimlik>`'i `root:root 0755` yapar (ikisi de klasör, root'un ve başka kimsenin
-yazamadığı olmalıdır; başka her durum reddedilir ve içindeki hiçbir şeye dokunulmaz); orada
-kalmış yayımlanmış bir `php.sock`'u kaldırır; `fpm`'i yapar ya da orada olan bir `fpm`'i (bir
-klasör, bağlantı değil; root'un ya da birimin hesabının) alır ve boşaltır: önceki bir
-başlatmanın bıraktığı soketi ve klasör onlarınken sitenin programlarının oraya koyduğu her şeyi
-(dosyalar ve bağlantılar kaldırılır, asla izlenmez; içindeki her klasör yalnız en çok 4 düzey
-derinlikte ve bütün düzeyleriyle 256 girdiye kadar, yoksa adım reddeder, o klasörün adını verir ve sunucunun
-yöneticisi onu bir sonraki başlatmadan önce sunucuda kaldırır); sonra `fpm`'i birimin hesabına ve
-onun grubuna verir, `0711`. Hesabı birimden okur (`User=`) ve çalışan bir süreç gerektirmez;
-başka hiçbir sitenin klasörüne dokunmaz. Retleri ve başarısızlıkları başlatmayı, başlangıçtan
-sonraki adımla (aşağıda) aynı çıkış durumlarıyla (ret için `3`, başka durumda `1`) ve hizmetin
-günlüğünde aynı türden satırlarla düşürür; Uygula böyle bir başlatmayı "başlatılmadı" olarak
-bildirir, nedenini günlük söyler. Yeniden açılıştan sonra `/run` boştur: bu adım her şeyi yeniden
-yapar ve hizmet panel olmadan sistemle başlar. SMTP engelinin `egress-add` adımından sonra
-çalışır; ikisi farklı şeylere dokunur (engelin tablosu, soket klasörü), hiçbiri diğerinin
-yaptığını okumaz ve birinin başarısızlığı başlatmayı düşürüp iki durdurma adımını da çalıştırır,
-bu yüzden sıraları hiçbir şeyi değiştirmez.
-
-**Soketin root adımı ve nginx'in neden hesabın sahip olduğu bir klasörü hiç kullanmadığı.** Ana
-sürecin bağlanmasıyla herhangi bir root adımı arasında dinleme klasörü `fpm` sitenin kodunundur: kod
-`php.sock`'un adını değiştirip yerine başka bir havuzun soketine bağlantı koyabilir ve bir
-denetimden önce gerçeğini geri koyabilir (incelemede bulundu, 3 Aralık 2026). Bu yüzden nginx, panelin
-kaydı ve hiçbir root okuyucu o klasörü kullanmaz: onlar `/run/celikphp/<kimlik>/php.sock` adını
-kullanır; bu, root'un klasöründe yalnız adımın yaptığı bir addır. Başlangıçtan sonraki adım,
-tanımlayıcılarla ve hiçbir bağlantı izlemeden: `/run/celikphp`'yi ve `<kimlik>`'i açar; bunlar
-root'un olmalı ve başka kimse yazamamalıdır (başlangıçtan önceki adım öyle yapar; onları kim
-yapmış olursa olsun başka her durum reddedilir ve içlerindeki hiçbir şeye dokunulmaz); orada kalmış yayımlanmış bir `php.sock`'u,
-ne olursa olsun, kaldırır (onu oraya yalnız root koyabilir), böylece reddedilen bir başlatma nginx'e
-hiç yol bırakmaz; `fpm`'i açar (hesabın ya da zaten root'un `0711`'i) ve önce `root:root 0711`
-yapar (böylece hesap denetimle yayımlama arasında oradakini değiştiremez; `fpm` bundan sonra,
-bir sonraki başlatmanın başlangıçtan önceki adımı onu yeniden hesaba verene kadar root'un `0711`'i
-kalır: yeniden yükleme hiçbir adım çalıştırmaz ve hiçbir sahibi değiştirmez, soket erişim
-listesini korur; sınırın dayandığı şey root'un klasöründeki yayımlanmış addır, yani burada denetlenen soketin ta kendisi; hesap onu ne yeniden adlandırabilir ne de
-değiştirebilir); orada tam bir girdi
-olduğunu denetler: `php.sock`, birimin hesabına ait bir soket (bağlantı değil); kilitli klasörün
-tanımlayıcısı üzerinden ona root olarak bağlanır ve dinleyenin kimliğini çekirdekten okur (birimin
-hesabıyla birimin ana süreci; hiçbir şey gönderilmez); sonra onu yayımlar: aynı soketin
-`<kimlik>/php.sock` olarak sert bağlantısı (`linkat`, hiçbir bağlantı izlenmez), geri okunup aynı
-aygıt ve düğüm olduğu doğrulanır. Başka her durum adımı, nedeni hizmetin günlüğünde yazılı olarak
-düşürür (sitenin PHP'si hatayla cevap verir, başka hiçbir sitenin PHP'sine ulaşılmaz; kim işlem
-yapar: sunucunun yöneticisi; sitenin PHP sürümünün yanındaki Uygula başarısız durumu temizleyip
-hizmeti yeniden başlatır; sunucuda önce `systemctl reset-failed celikphp-<kimlik>`, sonra
-`systemctl restart celikphp-<kimlik>`, çünkü başlatma sınırına ulaşıldıktan sonra yalın bir
-yeniden başlatma reddedilir; soket yayımlanmadan önce yeniden denetlenir ve paneldeki satır bir
-sonraki okumada kalkar; satır sitenin kendi kodunu yalnız reddedilen şey hesabın kendi `fpm`
-klasöründeki bir girdiyse anar, yoksa adını verdiği klasörü yalnız root'un değiştirdiğini söyler);
-böylece başlatma başarısız olur ve hiçbir şey yayımlanmaz. Ret kendine ait `3` durumuyla çıkar;
-denetleyemeyen adım `1` ile çıkar, yoldaki bir klasörü eksik bulan adım da öyle: yalnız bir
-klasörün yerindeki bağlantı ya da klasör olmayan bir şey rettir (3 Aralık 2026). Başarısız bir başlatma ya da
-yeniden başlatmadan sonra Uygula adımın sonucunu birimden okur (`systemctl show <birim>
---property=ExecStartPost`, `code=exited ; status=3`) ve "başlatılmadı" değil, adımın reddettiğini
-söyler (`php_service_socket_unsafe`: panelin "reddedildi" cevabı; yönetici için adımın nedeniyle,
-müşteri için de yönetici bunu gidermeden yeniden basmanın işe yaramadığıyla).
-`ExecStopPost=+… php-socket-unpublish` yayımlanmış adı her durdurmada, yeniden
-başlatmada ve reddedilen başlatmada kaldırır (yoksa sorun değil; her zaman 0 ile çıkar ve ne
-yaptığını söyler); böylece nginx o zaman "böyle bir dosya yok" (`502`) alır, asla başka bir soketi
-değil; sonra, tanımlayıcıyla ve hiçbir bağlantı izlemeden, `fpm/php.sock`'u (ne olursa olsun) ve
-boşsa `fpm`'in kendisini kaldırır; `fpm` içindeki başka her şey bir sonraki başlatmanın
-başlangıçtan önceki adımına bırakılır (satırı bunu söyler). Böylece durmuş bir hizmet, durmuş ve
-devre dışı bırakılmış olan da, root'un `<kimlik>`'ini bırakır (`root:root 0755`, `fpm` başka
-girdiler tutmadıysa boş): bu beklenen durumdur, kusur değildir; sitenin silinmesi onu kaldırır,
-başarısız bir oluşturma da. Yayımlamadan önce (süren bir başlatma) ve reddedilen bir adımdan sonra ziyaretçi nginx'in `502`'sini
-alır. Her root okuyucu bağlanmadan önce yayımlanmış yolu denetler (Ajan'ın FPM yoklaması, dakikalık
-okuma): klasörü root'un ve başka kimsenin yazamadığı, girdi sitenin hesabının bir soketi; oradaki bir
-girdiyi yalnız root değiştirebilir, böylece denetlendiği gibi kalır. Reddedilen denetim kendi
-nedenidir, asla "cevap vermiyor" değildir. Yeniden yükleme (`USR2`) ana süreci yeniden çalıştırır, o
-da dinleyen soketini korur: hiçbir şey yeniden bağlanmaz ve yayımlanmış ad aynı soket kalır (kod
-yeniden yükleme çalıştıramaz; laboratuvar bunu ve bir yeniden yüklemeden sonra `fpm`'in hâlâ
-root'un `0711`'i olduğunu, soketin erişim listesini koruduğunu ve nginx'in sitenin PHP'sine hâlâ
-ulaştığını kanıtlar).
-
-**Onu ne korur, yaşamı.**
-
-- *Yeniden açılış ve ortak hizmetin başlatılması:* `[Install] WantedBy=multi-user.target
-  php<sürüm>-fpm.service`. Sistemle başlar; sürümün ortak hizmetinin başlatılması (sahibin
-  durdurup başlatması, bunu yapan bir paket adımı) da onu yerel olarak başlatır. `systemctl
-  disable celikphp-<kimlik>` (sahibin seçimi, güvenlik acil durumu) iki bağlantıyı da kaldırır.
-  Birimin başlığı onu neyin başlatıp durdurduğunu tek satırda söyler.
-- *`PartOf=php<sürüm>-fpm.service`* (asla `Requires=` ya da `BindsTo=`): ortak hizmetin sahip ya da
-  paket yükseltmesi tarafından durdurulması veya yeniden başlatılması o sürümün çalışan site
-  hizmetlerine taşınır. Durmuş ve devre dışı bir hizmeti ortak hizmet asla başlatmaz.
-- *Başlatma sınırı* (3 Aralık 2026): on dakikada on başlatma
-  (`[Unit]` içinde `StartLimitIntervalSec=600`, `StartLimitBurst=10`; diğer bütün türler beş
-  dakikada beşte kalır). Ortak hizmetin her yeniden başlatılması, o sürümün çalışan her site
-  hizmeti için bir başlatma sayılır; beş dakikada beş, ortak hizmetin beş yeniden başlatılmasından
-  sonra bir sürümün bütün sitelerini durdurabilirdi. Kendi başlatması sürekli başarısız olan
-  hizmeti sınır yine durdurur (hemen reddedilen biri yaklaşık yarım dakika sonra). CelikPanel'in
-  kendi her yeniden başlatmasından önce başarısız durum ve başlatma sayısı temizlenir
-  (`systemctl reset-failed`; sınırın kendisi kalır): Uygula, sürüm değişikliği, bir sunucu
-  değişikliğinde yeniden yüklemeyi reddedenin yeniden başlatılması ve panelin ortak hizmeti
-  yeniden başlatması (o sürümün her site hizmeti için). CelikPanel'in yapmadığı yeniden
-  başlatmalar (sahibin, bir paket yükseltmesinin) ve sürümsüz tek PHP-FPM hizmetinin bir paket
-  adımından sonraki yeniden başlatılması temizlenmez: on dakikada ondan fazlasından sonra sitenin
-  hizmeti durur, "Şu anki sorunlar"da bir satırdır ve Uygula (ya da `systemctl reset-failed`,
-  sonra `systemctl restart`) onu yeniden başlatır. Bu çalışmanın önceki bir derlemesinin yazdığı
-  birim (yalnız laboratuvarlar) Uygula ya da sürüm değişikliği CelikPanel'in kendi metnini yeniden
-  yazana kadar beş dakikada beşte kalır; ondan önce hiçbir şey bunu göstermez ve o Uygula'nın
-  korumalı alan kanıtı onu bekler.
-- *Bir eklentinin açılıp kapanması, sunucunun php.ini değişikliği:* önce ortak hizmet tam eskisi gibi
-  değiştirilir, denetlenir ve yeniden yüklenir (başarısızlık onu geri koyar ve hiçbir siteye
-  dokunmaz). Sonra sürümün çalışan site hizmetleri, aynı anda en çok sekizi, yeniden yüklenir (USR2,
-  nazik); yeniden yüklemeyi reddeden bir kez yeniden başlatılır. Birinin başarısızlığı diğerlerinin
-  kendi yüklemesini asla engellemez; sonunda çalışmayan hizmet "Şu anki sorunlar"da bir satırdır.
-  Durmuş hizmet durmuş kalır ve ayarları bir sonraki başlangıcında okur.
-- *Sitenin bir değişikliği* (havuz sayfası, PHP ayarları, plan, disk dolu, yapılandırma sayfası)
-  sitenin kendi yapılandırmasını yazar, sitenin hesabıyla `php-fpm<sürüm> -t` ile denetler ve
-  yalnız o hizmeti, yalnız çalışıyorsa ve yalnız yapılandırması değiştiyse yeniden yükler. Hiçbir
-  şey ortak hizmeti ya da başka bir siteyi yeniden yüklemez. Böyle her istek sitenin aboneliğini ve
-  alan adını taşır, Ajan hesabı bunlardan (site evinden) kanıtlar; bunlar olmadan gelen ya da hesabı
-  başka yerde yaşayan bir istek hiçbir şey çalışmadan reddedilir, asla yalnız hesabın adıyla
-  alınmaz. Site numarasının birim dosyası sunucudaysa onun `User=` satırı ve bağladığı ev de bu
-  kanıtlanmış hesap ve ev olmalıdır, yoksa aynı ret: bir istek başka bir sitenin hizmetine
-  numarasıyla ulaşamaz.
-- *Sitenin PHP sürümünün yanındaki Uygula* (aynı sürüm) önce birimin çalışma ve etkinlik
-  durumlarını okur; hizmeti başlatmadan önce başarısız durumunu ve başlatma sayacını temizler;
-  CelikPanel'in birime ait kendi eskimiş bağlantısını kaldırır (başka bir PHP sürümünün ortak
-  hizmetinin `.wants` klasöründeki `celikphp-<kimlik>.service`; yarıda kalmış bir sürüm
-  değişikliği bırakabilir; yalnız birimin kendi dosyasına giden bir bağlantıysa; orada başka bir
-  şey varsa olduğu gibi bırakılır ve Ajan'ın günlüğünde adı geçer; tek istisna: sahibin oraya
-  elle kurduğu bağlantı, `systemctl add-wants php<diğer>-fpm.service celikphp-<kimlik>.service`,
-  aynı bağlantıdır ve o da kaldırılır), sonra `daemon-reload`,
-  `systemctl enable` ve başlatma gelir ve hizmeti kanıtlar. `systemctl reenable` asla
-  kullanılmaz: onun devre dışı bırakma adımı birime giden her bağlantıyı, sahibinkileri de
-  (`systemctl add-wants`, başka bir hedefin `.wants` klasöründeki bir bağlantı) kaldırırdı. Birimin sahibe ait ek
-  dosyaları (sahibin kendi ayarları; CelikPanel onları asla okumaz, yazmaz ya da kaldırmaz),
-  systemd'nin kendisinin o birim için saydığı dosyalardır (`systemctl show -p DropInPaths`),
-  nerede olurlarsa olsunlar: birimin yanında (`celikphp-<kimlik>.service.d`), önek klasörü
-  `celikphp-.service.d` içinde, üst düzey bir `service.d` içinde, `/run/systemd/system`
-  altında ya da `systemctl set-property`'den (`system.control`); boş bir klasör ek dosya
-  değildir. Değiştirilmiş bir birim gibi sahibin dosyalarıdır: korumalı alan kanıtı sitenin
-  sınırlarını onlarla doğrulayamazsa hizmet başlatılır ve yeniden durdurulmaz; yanıt sınırların
-  doğrulanamadığını, neyin başarısız olduğunu (önce, böylece hiçbir sınır onu kesmez) ve bu
-  dosyaların var olduğunu ve neden olabileceğini söyler. Onlarla aynı biçimde karşılaşan bir sürüm
-  değişikliği ve güvenlik acil durumunun bir siteyi başka sürüme taşıması da hizmeti yeni
-  sürümde çalışır tutar ve geri taşımaz. Site
-  numarasının birim dosyası sunucuda başka bir hesap ya da ev klasörü için zaten varsa (orada
-  kalmış birimlerin yanına geri yüklenmiş bir panel veritabanı) sitenin oluşturulması hiçbir
-  şey yazılmadan reddedilir (`per_site_php_identity`); var olan bir hizmetin her değişikliği
-  gibi. Çalışan ama yayımlanmış soketi her root okuyucunun yaptığı denetimden
-  geçmeyen (yok ya da o hizmetin kendi soketi değil) bir hizmet hiçbir PHP sayfası sunmaz: Uygula
-  onu bir kez yeniden başlatır (yeniden yükleme değil: soketi, adımın denetiminden sonra, yalnız
-  yeni bir başlatma yayımlar) ve yeniden denetler; cevap yeniden başlatıldığını söyler. Soketi
-  denetimden geçen çalışan bir hizmet yeniden başlatılmaz; Uygula'ya iki kez basmak başka bir şey
-  değiştirmez. Sahibin değiştirdiği birim ya da yapılandırma korunur (sürümün `-t`
-  denetimi yapılandırmada yine çalışır): hizmet sahibin dosyasıyla başlar; cevap ve yönetici için
-  bir uyarı satırı bunu, CelikPanel'in kendi metnine giden yolla (onu alın, sonra Uygula) söyler.
-  Böyle bir hizmette sınırlar doğrulanamazsa hizmet durdurulmaz (sunucu sahibinindir); cevap bunu
-  söyler. Başarısız bir Uygula yalnız kendi yaptığını geri alır (yalnız kendi başlattığını durdurur,
-  yalnız kendi etkinleştirdiğini devre dışı bırakır, yalnız kendi oluşturduğu dosyaları siler,
-  değiştirdiği dosyayı baytları, kipi ve sahibiyle geri koyar) ve bıraktığı durumu söyler.
-- *Sitenin PHP sürümünün değişmesi*, şu sırayla: yeni sürümün programı yapılandırmayı denetler
-  (metni değişmese de); birim yeni programı adlandırır; önceki sürümün ortak hizmetinin `.wants`
-  klasöründeki kendi bağlantısı kaldırılır (Uygula'daki gibi; sahibin bağlantıları kalır);
-  `daemon-reload`; etkin bir birim etkinleştirilir (`systemctl enable`), böylece bağlantısı
-  yeni sürümün ortak hizmetinin klasöründe kurulur; devre dışı birim devre dışı kalır; bir kez `systemctl restart` (yalnız
-  çalışıyorduysa); koruma kanıtı; FPM yoklaması. Herhangi bir başarısızlık önceki sürümün
-  dosyalarını geri yazar ve onlarla yeniden başlatır. Durmuşken sürümü değiştirilen hizmet durmuş
-  kalır; ekran bunu yanında Uygula ile söyler (CelikPanel sahibin durdurduğunu başlatmaz). Site
-  başına tek birim ve tek soket iki programı yan yana çalıştıramaz; bu yüzden eski hizmet yenisi
-  yanıt verene kadar çalışır tutulmaz: durdurmadan önce yapılabilecek her denetim önce yapılır.
-  Bir çökmeyle yarıda kalan değişiklik, gösterilen sürümü çalışandan farklı bırakabilir; bu
-  aralıklar ve geri dönüş yolu değişikliğin yanında yazılıdır: sayfanın gösterdiği sürümü yeniden
-  seçin (o sürümün birimini yazar ve çalışmıyorsa hizmeti başlatır); hâlâ başka programla çalışan
-  ana süreç birimin programını bir sonraki yeniden başlatmada alır (`sudo systemctl restart
-  celikphp-<kimlik>`). Dakikalık okuma bu sürümde birimin programını kayıtla ve çalışan ana süreçle
-  karşılaştırmaz.
-- *Hizmet yok olmuşsa* (sahip dosyalarını kaldırdıysa): sürüm seçimi dışındaki her değişiklik devam
-  yoluyla birlikte reddedilir; sitenin PHP sürümünü yeniden seçmek (yanındaki Uygula, sitenin zaten
-  sahip olduğu sürüm için de) hizmeti yeniden kurar, başlatır ve yanıt verdiğini kanıtlar. Yalnız böyle
-  bir hizmeti tutamayan sunucuda bu seçim siteye ortak havuzu verir.
-- *Bir PHP sürümü için güvenlik acil durumu* sürümün site hizmetlerini her biri için tek adımda
-  başlamaktan alıkoyar ve durdurur (`systemctl disable --now`; ortak hizmetinki `mask --now`);
-  böylece acil durum sırasında ne yeniden açılış ne de ortak hizmetin başlatılması onları başlatır
-  (`/etc/systemd/system` içindeki birim dosyasının yanına maske konamaz). Maskelenmezler: sahip
-  birini yine elle başlatabilir. Kilit sürerken sürümün yanındaki Uygula acil durumun kendi
-  sözleriyle reddedilir. Geri açış, tam olarak kilitten önce etkin olup çalışanları yeniden
-  etkinleştirir ve başlatır; sahibin kilitten önce durdurduğu ya da devre dışı bıraktığı öyle kalır.
-  Önce sürümün ortak hizmetini başlatır, site hizmetlerini ancak ondan sonra yeniden
-  etkinleştirir ve çalışmış olanları başlatır: ortak hizmetin başlatılması o anda etkin olan her
-  site hizmetini başlatır; bu sırayla kilitten önce etkin olup çalışmayan bir hizmet (elle
-  durdurulmuş ya da başarısız olmuş) yeniden etkinleştirilir ve durmuş kalır.
-  Acil durumun bir siteyi başka sürüme taşıması hizmetini kilitten önce çalıştığı gibi çalıştırır;
-  müşterinin kilit altında olmayan başka bir sürümü kendisinin seçmesi de öyle: Uygula'ya bir kez
-  basmak, kilitten önce etkin olup çalışan hizmeti o sürümde etkinleştirir ve başlatır (acil
-  durumun taşımasıyla aynı istek); kilitten önce durmuş olan durmuş kalır. Böyle bir basış asla
-  kilitli sürümde çalışır ya da etkin bırakılmaz; taşıma başarısız olursa hizmet oraya, kilidin
-  bıraktığı gibi durmuş ve devre dışı olarak geri konur (o devre dışı bırakmanın kendisi
-  başarısız olursa yanıt önce hizmetin bir sonraki açılışta başlayabileceğini söyler ve `sudo
-  systemctl disable --now celikphp-<kimlik>.service` komutunu adlandırır). Böyle bir hizmeti
-  başlatabilecek hiçbir şey bir kilit ya da geri açışla aynı anda çalışmaz: sürümün yanındaki
-  Uygula, bir geçiş, yeni bir sitenin oluşturulması ve sürümün hizmetlerini yeniden başlatan bir
-  sunucu PHP ayarı değişikliği, sürmekte olan bir kilidi ya da geri açışı bekler; kilit de
-  onları bekler (her yerde tek sıra: önce acil durumun kilidi, sonra yönetilen yapılandırmaların
-  kilidi). Ardından her biri önce sürümün ortak hizmetini okur: o maskeliyken Uygula, o sürüme
-  geçiş ve o sürümde yeni bir site, hiçbir şey yazılmadan reddedilir (yeni site o zaman
-  oluşturulmaz; ondan hiçbir şey kalmaz). Geçişin süre sınırı bu beklemeden sonra başlar. Böyle
-  bir ret, yalnız panel o sürüm için bir güvenlik acil durumu kilidi tutarken güvenlik için geri
-  çekilmiş bir sürüm diye adlandırılır; sunucu sahibinin kendisinin maskelediği bir ortak hizmet,
-  yöneticiler için Ajan'ın satırıyla birlikte, bu sunucuda kapalı bir sürüm diye adlandırılır.
-  Panelin sürümün birimlerini okuması ile kilit arasında sürüme gelen bir hizmet (hemen önce
-  biten bir geçiş) kilidin kaydına kilitten hemen önceki haliyle girer; böylece geri açış onu
-  yeniden etkinleştirir ve başlatır. Kaydın hâlâ içermediği bir hizmet (kilidin yanıtı yolda
-  kayboldu) geri açışta durmuş bırakılır; satırı onu ayrıca durmuş bırakılmış olarak, sitenin
-  PHP sürümünün yanındaki Uygula'yı çıkış yolu olarak göstererek adlandırır; geri açış
-  başlatmadığı bir hizmeti asla başlattım demez. alpha.156'nın böyle bir hizmet için kilidi
-  (durdurulmuş, devre dışı değil) geri açışta kilitli sayılır.
-- *Sahibin hizmete kurduğu bağlantılar.* `systemctl disable` birime giden her bağlantıyı,
-  sahibin elle kurduklarını da (`systemctl add-wants|add-requires <hedef>
-  celikphp-<kimlik>.service`) kaldırır; `enable` ise yalnız birimin kendi bağlantılarını kurar.
-  Bu yüzden CelikPanel böyle bir hizmeti her devre dışı bırakmadan önce (kilit, başarısız bir
-  Uygula'nın geri alınması, başarısız bir taşımanın geri konması) sahibin bağlantılarını
-  kaydeder: gerçek bir `/etc/systemd/system/<ad>.wants` ya da `.requires` klasöründe, birimin
-  kendi kurulum klasörlerinden biri olmayan, birimin dosyasına giden her sembolik bağlantı.
-  systemd'nin kendi kaçış dizileriyle yazılmış bir birim adı da sayılır
-  (`srv-my\x2ddata.mount.wants`, `/srv/my-data`'nın bağlama birimi); adını CelikPanel'in bir
-  birim adı olarak okumadığı ama birime giden bir bağlantı tutan bir klasör kaydedilmez, sahip o
-  bağlantıyı yeniden kurabilsin diye kilidin yanıtında ve Ajan'ın günlüğünde adlandırılır.
-  Kayıt yalnız root'undur
-  (`/var/lib/celikpanel-agent-private/sandbox/celikphp-<kimlik>.owner-links.json`, `0600`,
-  bütün olarak ve bölünmeden yazılır, önceki bir kayıtla birleştirilir ve hiçbir şey bulamayan
-  bir tarama onu asla boşaltmaz). Her etkinleştirmeden sonra (geri açış, Uygula, taşıma) kayıtlı
-  her eksik bağlantı yeniden kurulur ve systemd bir kez yeniden yüklenir. `systemctl disable`
-  boşalttığı klasörü kaldırır; bu yüzden kayıtlı ama artık olmayan bir klasör, `add-wants`'ın
-  yaptığı gibi bağlantıyla birlikte yeniden kurulur (`0755`, doğrudan `/etc/systemd/system`
-  içinde); o adda gerçek klasör olmayan bir yol (bağlantı, dosya) ya da bağlantının adında başka
-  bir şey asla kullanılmaz, yerine bir şey konmaz. Geri kurulamayan bir bağlantı yanıtta ve
-  Ajan'ın günlüğünde tek satırda, sunucu sahibinin çalıştıracağı komutla (`sudo systemctl
-  add-wants|add-requires '<hedef>' celikphp-<kimlik>.service`; kabuk bir kaçış dizisini korusun
-  diye hedef tırnak içindedir) adlandırılır; kaydı korunur ve bir sonraki etkinleştirme yeniden
-  dener. Kayıt, adını verdiği her bağlantı geri gelince silinir. Bilerek devre dışı bırakılmış
-  bir hizmet kaydını korur; siteyi silmek onu kaldırır.
-- *Türü PHP'ye çevrilen site* hizmetini sürüm seçimiyle aynı yazıcıdan alır, kaydı da soketini
-  ancak hizmet yanıt verince alır; vhost sonra reddedilirse yazılan kaldırılır. *Türü PHP'den
-  başka bir şeye çevrilen sitenin* hizmeti silmedeki gibi kaldırılır; bu kaldırma başarısız olursa
-  tür değişikliği geri alınır ve hizmet yeniden başlatılır.
-- *Silme* önce siteyi panelin araç adımlarına kapatır (§10.1): çalışan bir `celiktool-<kimlik>`
-  öldürülür ve temizlenir, sitenin yeni bir adımı hiçbir çalıştırıcıyla başlamaz; 30 saniye sonra
-  hâlâ çalışan varsa hiçbir şey kaldırılmaz ve silme eksik olarak bildirilir. Sitenin bir
-  uygulaması kurulurken ya da kaldırılırken panel silmeyi sözlerle reddeder (ne çalışıyor; bitmesini
-  bekleyin, sonra silin). Sonra hizmeti vhost'tan sonra, hesap ve ev dizininden önce kaldırır:
-  `disable --now`,
-  CelikPanel'in değişmemiş dosyaları silinir, sahibin değiştirdiği dosyalar ve ek dosyalar kenara
-  alınır (`.celikpanel-aside-<zaman>`), içindekilerle birlikte soket klasörü
-  `/run/celikphp/<kimlik>` (tanımlayıcılarla kaldırılır, hiçbir bağlantı izlenmez, `fpm` önce
-  root'a verilir ve hesaba kapatılır; kaldırma sınırlıdır: toplam 1024 girdi ve 4 düzey klasör),
-  `daemon-reload`, `reset-failed`. Sınır aşılırsa ya da sitenin hesabının bir programı klasörü
-  bu sırada değiştirirse silme devam eder: klasör root'un ve hesaba kapalı olarak bırakılır,
-  Agent'ın günlüğü adını verir ve sunucunun yeniden başlatılması onu temizler (ya da yönetici
-  `rm -r` ile kaldırır). Durmayan hizmet dosyalarını korur ve silme orada durur, eksik olarak
-  bildirilir. Başarısız bir oluşturma ya da Uygula yazdığını geri alır ve başlattığı hizmet
-  durduktan sonra `/run/celikphp/<kimlik>`'i aynı yolla kaldırır; sınır aşılırsa geri alma da
-  devam eder ve klasörü aynı biçimde bırakır. Sitenin numarasındaki bir unit dosyası başka bir
-  hesap olarak çalışıyor ve bu sitenin ev dizinini bağlamıyorsa başka bir sitenindir (örneğin
-  yedeğinden sonra yapılan sitelerin unit'lerinin yanına geri yüklenen bir panel veritabanı):
-  silme, bir oluşturmanın geri alınması ve türü PHP'den başka bir şeye çevirme ona ve hizmetine
-  dokunmaz (hiçbir `systemctl` çağrısı yok; yapılandırması, ek dosyaları ve soket klasörü
-  olduğu gibi kalır), Agent'ın günlüğü adını verir. Silmenin yalnız site
-  numarasıyla tuttuğu şeyler (sitenin sınır dosyası, zamanlanmış görevleri, çalışan bir uygulama adımı) o durumda yine kaldırılır (D-022: barındırılan bir iş yükü asla durdurulmaz; D-025: geri alma yalnız kendi
-  işleminin yaptığını geri alır).
-- *Sürüm kaldırma* bu siteleri sürümlerinin kullanıcısı sayar ve onlar varken reddedilir.
-
-**İnsanların okuduğu.** Sitenin PHP sayfası sitenin PHP'sinin kendine ait bir hizmette çalıştığını
-söyler; yönetici ayrıca adını `sudo systemctl status celikphp-<kimlik>` ve `sudo journalctl -u
-celikphp-<kimlik>` ile okur (müşteri hiçbir zaman birim adı görmez). Hizmetler arka planda en çok
-dakikada bir, hepsi tek bir `systemctl show` çağrısıyla okunur; okumak hiçbir şeyi başlatmaz,
-değiştirmez. Bu okumadan yönetici için dört "Şu anki sorunlar" satırı gelir:
-
-- çalışmayan hizmet (`site_php_stopped`): etkin ve çalışmıyor, ya da CelikPanel'in kaydı çalışması
-  gerektiğini söylerken çalışmıyor ve devre dışı (neden `disabled`); sürümü güvenlik acil durumunun
-  kilidindeyken devre dışı olan kilidindir ve satır değildir. Eylemi sitenin PHP ayarlarını açar;
-  orada sürümün yanındaki Uygula başarısız durumu temizler, hizmeti etkinleştirip başlatır ve yanıt
-  verdiğini denetler; sitenin "çalışmıyor" satırı da bu nedeni adlandırır;
-- eksik ya da hizmetin kendisinin olmayan yayımlanmış soket (`site_php_socket_unsafe`: klasörü
-  yalnız root'un değil, ya da `php.sock` yok veya sitenin hesabının bir soketi değil): ona hiçbir
-  şey bağlanmaz, hiçbir şey değiştirilmez; sürümün yanındaki Uygula o hizmeti bir kez yeniden
-  başlatır, soket yayımlanmadan önce yeniden denetlenir ve satır bir sonraki okumada kalkar;
-- bu sürümün daha önceki bir derlemesinin yazdığı, hâlâ yayımlanmış yolu dinleyen yapılandırma
-  (`site_php_socket_earlier`, uyarı; yalnız bir laboratuvar sunucusunda olur): durana kadar sunar,
-  sonra başlamaz; sürümün yanındaki Uygula dosyaları yeniden yazar ve onu bir kez yeniden başlatır;
-- sahibin değiştirdiği ve CelikPanel'in koruduğu birim ya da yapılandırma (`site_php_owner_file`,
-  uyarı): hizmet sahibin dosyasıyla çalışır; eylemi sitenin yapılandırma dosyalarını açar, orada
-  CelikPanel'in kendi metni alınabilir, sonra Uygula. Çalışan bir hizmetin sahibe ait ek
-  dosyaları aynı türden kendi satırıdır; yalnız korumalı alan kanıtı (bir okuma: `systemctl
-  show`, `nft list`; yalnız ek dosyaları olan çalışan bir hizmet için yapılır) sitenin
-  sınırlarını onlarla doğrulamadığı sürece görünür; sınırların doğrulanamadığını, neyin
-  başarısız olduğunu (kanıtın nedeni, uyarıda da) ve adını verdiği ek dosyaların var olduğunu ve
-  neden olabileceğini söyler; sınırların onlarla doğrulandığı ek dosyalar satır açmaz. Kim
-  yapar: sunucu sahibi, sunucuda (neyin başarısız olduğuna bakar; neden onlarsa ve
-  kalmayacaklarsa onları kaldırır, sonra `systemctl daemon-reload` ve hizmetin yeniden
-  başlatılması).
-
-Yeniden başlatmalar kartı onu yeniden başlatmanın yalnız o sitenin PHP'sini kestiğini söyler. Site
-kartı değişmedi: rakamları, sitenin diliminde çalışan hizmeti zaten içerir.
-
-**Panel olmadan.** `systemctl status|reload|restart celikphp-<kimlik>`, `journalctl -u
-celikphp-<kimlik>`; `/etc/systemd/system/celikphp-<kimlik>.service.d/` içindeki ek dosyalar
-sahibindir ve site var oldukça CelikPanel onları asla yazmaz ya da silmez. Panel kaldırıldıktan sonra
-birim ve yapılandırma kalır, site PHP sunmaya devam eder.
-
-**alpha.156'ya dönüş.** Önce, kalanlar:
-
-- alpha.156 bu sitelerin hizmetlerini göstermez, yönetmez: onları kendi okuyucularıyla okur, sunar
-  (vhost denetimi sitenin kendi soketini kendi numarası için kabul eder), yapılandırmalarını
-  gösterir ve değişikliklerini ve silinmelerini hizmeti kaldıran komutlarla birlikte reddeder
-  (`SITE_PHP_OWN_SERVICE`).
-- Yalnız yerel dosyalarla başlamaya, yeniden başlamaya ve yeniden açılıştan sonra gelmeye devam
-  ederler: başlangıçta çağırdıkları her şey `sandbox-site-helper` ve
-  `celikpanel-sitebind@.service` içindedir; alpha.156 bu iki adı ne yazar, ne değiştirir, ne siler
-  (yalnız `sandbox-helper`, `sandbox-task-helper`, `egress.nft`, `egress-guard.sh` ve
-  `celikpanel-sandbox@.service` dosyalarını yönetir; bu listeyi onun kodundan alınmış hâliyle bir
-  test sabitler). Soketin hazırlama, yayımlama ve kaldırma adımları ve kurulum bölümünün iki
-  bağlantısı bu dosyalarda ve birimdedir.
-- Soket: nginx ve kayıt `/run/celikphp/<kimlik>/php.sock` yolunu korur; alpha.156 onu sitenin kendi
-  numarası için kabul eder; hizmet onu her başlangıçta oraya yayımlamayı sürdürür. alpha.156'nın
-  böyle bir sitenin PHP ekranları (PHP ayarları, havuz sayfası, PHP sınırları, düşürülen bir
-  sınırın plan önizlemesi, bir uygulamanın kurulumdan sonraki yükleme boyutu) yapılandırmanın
-  `listen =` değerini o yolla karşılaştırır; değer artık `…/<kimlik>/fpm/php.sock` adını taşır:
-  sitenin değerlerini okuyamaz ve bunu söyler (ayarlar sayfası havuz göstermez, havuz sayfası
-  sunucu hatasıyla cevap verir, sınırlar sayfası okuma hatasını gösterir) ya da hiçbirini okumaz
-  (önizleme ve yükleme boyutu). Site sunmaya devam eder ve ona ait hiçbir şey değişmez: alpha.156'nın
-  bu ekranlardan başlatabileceği her yazma, daha önce olduğu gibi, böyle bir site için hiçbir şey
-  gönderilmeden reddedilir. Bu sürümü yeniden kurmak ekranları geri getirir. Elle işlem gerekmez ve
-  önerilmez.
-- alpha.156 kendi posta tablosunu ve bekçisini yükledikten sonra, yeni biçimdeki çalışan bir
-  sitenin PHP'sini bekçi artık posta sınırına geri eklemez (alpha.156'nın bekçisi `celikphp-*`
-  adını tanımaz); hizmetin bir sonraki başlangıcında kendi `ExecStartPre=+…sandbox-site-helper
-  egress-add` adımı onu yeniden içeri koyar. Bir birimi hemen geri koyan tek komut: `sudo systemctl
-  restart celikphp-<kimlik>`.
-- Korunan bir birim ya da yapılandırmanın yanındaki `<dosya>.celikpanel-pending`, systemd'nin
-  yüklemediği bir addır; alpha.156 onu ne okur ne siler. `/etc/celikpanel-php` `root:root 0711`
-  kalır.
-- Sahibin bağlantılarının kaydı (`celikphp-<kimlik>.owner-links.json`) kalır ve zararsızdır:
-  alpha.156'nın geri açışı bu birimleri ne etkinleştirir ne de kaydı okur (yalnız kilidinin
-  durdurduğunun maskesini kaldırır ve onu başlatır: `v0.1.0-alpha.156` etiketinde
-  `cmd/agent/security_emergency.go:234-239`). Bu yüzden bu sürümün aldığı bir kilitte kaydedilen
-  sahip bağlantıları alpha.156'nın geri açışından sonra eksik kalır; yeniden bu sürüme
-  geçildikten sonra hizmetin bir sonraki etkinleştirilmesi (sitenin PHP sürümünün yanındaki
-  Uygula) onları geri kurar, ya da sunucu sahibi `sudo systemctl add-wants|add-requires <hedef>
-  celikphp-<kimlik>.service` komutunu çalıştırır.
-
-Bilinen bir açık: bu sürümün bir kilitte devre dışı bıraktığı hizmeti alpha.156 geri açarsa hizmet
-başlar ama devre dışı kalır; bir sonraki yeniden açılışta başlamaz ve sitenin PHP sayfaları hata
-verir (alpha.156'da bunun satırı yoktur). Çıkış yolu `sudo systemctl enable --now
-celikphp-<kimlik>` ya da yeniden bu sürüme geçildikten sonra sitenin PHP sürümünün yanındaki
-Uygula'dır: bu sürümün "Şu anki sorunlar" satırı böyle devre dışı bir hizmeti adlandırır (neden
-`disabled`).
-
-İkinci bir açık: geri dönüldükten sonra kilidi alpha.156'nın kendisi
-ALIRSA, sürümün paylaşılan hizmetini ve bu sitelerin kendi hizmetlerini durdurur ama onları
-etkin bırakır (alpha.156'nın kilidi onları durdurur ama devre dışı bırakmaz). Kilit
-sürerken bir yeniden açılış onları kurulum bağlantılarından, kilitli sürümde yeniden başlatır ve
-alpha.156 bunun için bir satır göstermez. Kim işlem yapar: sunucunun yöneticisi, sunucuda, kilit
-sürerken: kilitli sürümdeki her böyle site için `sudo systemctl disable --now celikphp-<kimlik>`
-onları yeniden açılışta da durdurulmuş tutar (`grep -l "php-fpm<sürüm> "
-/etc/systemd/system/celikphp-*.service` onları listeler). Kilit açıldıktan sonra `sudo systemctl
-enable --now celikphp-<kimlik>` her birini yeniden başlatır; ya da yeniden bu sürüme geçildikten
-sonra sitenin PHP sürümünün yanındaki Uygula başlatır (bu sürümün "Şu anki sorunlar" satırı devre
-dışı hizmeti adlandırır). Bu sürümün aldığı kilit onları kendisi devre dışı bırakır.
-
-### 10.1 Böyle bir site için panelin kendi adımları
-
-*2 Aralık 2026, iki incelemeden sonra düzeltildi (3 Aralık 2026) · Yalnız bileşen olarak test
-edildi, gerçek bir sistemde henüz kanıtlanmadı (birimin özellikleri systemd 249, 252, 255, 256,
-257, 258 ve 262 için sabitlendi; `systemd-run`'ın kendisi çalıştırılmadı).*
-
-**Ne taşınır.** PHP'si kendine ait bir hizmette çalışan bir site için panelin o sitenin hesabıyla
-uygulama kataloğu (kurucu, ondan sonraki adımlar, sitenin klasörüne yazdığı dosyalar, kaldırmanın
-izin sıfırlaması ve silmesi) ve WordPress araçları (envanter, doğrulanmış çekirdek ve eklenti
-dosyalarının kopyası, WordPress'in kendi veritabanı adımı, bakım kipini açma ve kapama, bir
-kopyanın kaynak siteyi okuması) için çalıştırdığı her komut geçici `celiktool-<site kimliği>.service`
-birimi olarak çalışır:
-
-```
-systemd-run --unit=celiktool-<kimlik>.service --uid=<site hesabı> --gid=<site grubu> \
-  --working-directory=<site evindeki klasör> --wait --pipe --collect --quiet \
-  [--setenv=<çalıştırıcının ortamı>] --property=Type=exec \
-  --property=RuntimeMaxSec=<süre + 60> --property=<koruma> -- <program> <sözcükler>
-```
-
-`Type=exec`: başlatma işi ancak program çalıştırıldığında biter; böylece hazırlığı düşen bir adım,
-systemd'nin kendi satırıyla başarısız bir başlatma işidir (aşağıda).
-
-**Koruması sitenin kendi PHP hizmetininkidir.** Özellikler `celikphp-<kimlik>` ile aynı işlevle
-(§10'daki php türünün yönergeleri, hizmetin kendi profilinden) üretilir; adım sitenin dilimi
-`celiksite_<kimlik>.slice` içindedir, bu yüzden belleği, görevleri ve işlemci payı sitenin
-sınırlarına sayılır. Tam olarak iki satır farklıdır ve her birinin bir kez geçtiği denetlenir: site
-evi adımın kendi bağlama noktasından bağlanır (yardımcı onu `celikphp-<kimlik>` için olduğu gibi
-`celiktool-<kimlik>` için de bağlar; başka hiçbir birim bütün bir evi bağlayamaz) ve `UMask=`
-hizmetin `0022`'si değil, çalıştırıcının kendi `0027`'sidir. Bir ekleme: panelin araç klasörleri
-(`/var/lib/celikpanel-wordpress-tools`, `/var/lib/celikpanel-app-setup`) adımın görünümünde boş
-ve salt-okur bir klasördür; yalnız komutun adını verdiği dosyalar salt-okur olarak geri bağlanır.
-SMTP engeli (§3) ve bağlama birimi, her korumalı birimdeki aynı yardımcı satırlarından gelir;
-çıkış bekçisinin listeleri `celiktool-*` adını tanır.
-
-**Komut satırında ya da ortamda gizli bilgi yok.** systemd geçici bir birimin komutunu ve ortamını
-her yerel hesaba gösterir ve başlangıcını günlüğe yazar. Katalog kurucusunun gizli bilgileri önceden
-olduğu gibi standart girişten (`--pipe`) geçer; veritabanı kullanıcısı ve yöneticinin e-posta adresi
-de öyle (komut satırında yer tutucular, değerler standart girişte, sitenin iki biçimi için de);
-böylece e-posta adresindeki bir `$` artık adımı reddettirmez; WordPress araçları hiç gizli bilgi
-geçirmez. `$` içeren bir sözcük reddedilir (systemd-run onu desteklenen bazı sürümlerde açar,
-bazılarında açmaz); bu yüzden `sh -c <metin>` ya da `php -r <kod>` biçimindeki bir katalog adımı
-sabit bir betik olarak çalışır: `/var/lib/celikpanel-app-setup/steps/<sha256>.sh|.php`, root'un,
-`0644`, içeriğiyle adlandırılır, adıma salt-okur bağlanır. `/var/lib/celikpanel-app-setup` ya da
-onun `steps/` klasöründeki bir dosya yazılmadan ya da kullanılmadan önce iki klasör de bağlantı
-izlenmeden denetlenir: gerçek klasör, root'un, grubu ve başkaları yazamaz. Başka her durum adımı
-"başlamadı" yapar (hiçbir şey çalışmaz; klasörde hiçbir şey okunmaz, yazılmaz, silinmez; klasörle
-birlikte neden Ajan'ın günlüğündedir). Orada zaten duran bir betik ancak root'un, yalnız root'un
-yazabildiği düzenli bir dosyaysa kullanılır; değilse yerine yenisi yazılır.
-
-**Yaşamı.**
-
-- Bir sitede aynı anda bir adım çalışır; ikincisi onu bekler, en çok kendi süresi bitene kadar.
-- Bu adla kalmış bir birim, adım başlamadan önce durdurulur ve gitmiş olmalıdır.
-- *Çağıranın süresi biter* (kataloğun ya da WordPress aracının kendi sınırı): birim öldürülür
-  (`SIGKILL`) ve temizlenir; cevap çalıştırıcının kendi "zamanında bitmedi" cevabıdır. Bu sürenin
-  bir dakika üstündeki `RuntimeMaxSec=`, Ajan'ın kendisi gittiğinde systemd'nin son güvencesidir
-  (süre yoksa 7 500 saniye).
-- *Ajan yeniden başlar:* bir isteğe hizmet etmeden önce, önceki bir Ajan'ın bıraktığı her
-  `celiktool-*` birimini öldürür ve temizler; böylece böyle bir adım, alt süreçlerinin her zaman
-  yaptığı gibi Ajan'ıyla birlikte biter. İşlemi, Ajan'ı durmuş bir işlem gibi cevap verir.
-- *Çalıştırıcı bir kez seçilir:* bir işlem başladığında (bir uygulamanın kurulumu ya da
-  kaldırılması, WordPress okuması, güncellemesi ya da kopyası) seçilir ve bütün adımlarında korunur.
-  Başlangıçta yerinde olan sitenin kendi PHP hizmeti dosyalarını gitmiş bulan sonraki bir adım
-  reddedilir ("başlamadı"), asla önceki çalıştırıcıyla çalıştırılmaz. Her katalog ve WordPress
-  isteği panelin sitenin biçimine dair kaydını da taşır: kayıt "kendi hizmeti" der ve sunucuda
-  ne o hizmetin dosyaları ne de CelikPanel'in onlara dair kaydı varsa adım reddedilir
-  ("başlamadı"; yöneticinin satırı, sitenin PHP sürümünü PHP ayarları sayfasında yeniden
-  seçmesini söyler, bu hizmeti yeniden kurar); bu kayıt olmadan (önceki bir panel) önceki gibi
-  yalnız sunucu karar verir ve ortak biçimin kaydı bir sitenin kendi hizmetinin araç adımını
-  asla elinden almaz.
-- *Site silinir:* silme önce siteyi araç adımlarına kapatır (§10, Silme); silinmekte olan bir
-  sitenin hiçbir adımı, hiçbir çalıştırıcıyla başlamaz.
-- Buradaki hiçbir şey sitenin PHP hizmetini ya da ziyaretçilere hizmet eden bir şeyi yeniden
-  yüklemez, yeniden başlatmaz, durdurmaz.
-
-**İnsanların okuduğu** (D-024). Programının kendi çıkış koduyla biten bir adım önceki gibi cevap
-verir. Üç sonuç yenidir ve systemd'nin adım başladığından beri birim hakkındaki kendi günlük
-satırlarıyla (`_PID=1`; adımın bir süreci böyle bir satır yazamaz; bir sitede aynı anda tek adım
-çalışır) ve sitenin dilim sayaçlarıyla ayrılır:
-
-- *başlamadı*: yalnız systemd'nin satırları başlatma işinin düştüğünü söylediğinde (`Failed to
-  start` ya da `Dependency failed for`, ve `Started` yok): hazırlık, bağlama birimi ya da
-  yardımcının adımı düştü ve program hiç çalışmadı; ayrıca `systemd-run`'ın kendisi
-  çalıştırılamadığında ya da adım dosyalarının bir klasörü reddedildiğinde (yukarıda). Tek başına
-  çıkış durumu bir adımı asla "başlamadı" yapmaz: çalışmış bir program 200–245 dahil her durumla
-  çıkabilir. Sunucunun yöneticisi işlem yapar; yöneticinin cümlesi `sudo journalctl -u
-  celiktool-<kimlik> -n 50` komutunu anar, müşterininki hiçbir birim anmaz;
-- *sitenin bellek sınırı*: systemd bir sonuç verdiyse birimin kendi `oom-kill` sonucu; yalnız
-  hiçbir sonuç okunamadığında dilimin `oom_kill` sayacı (sitenin PHP hizmetinin öldürülmelerini de
-  sayar). Başka hiçbir şey durdurulmadı; site daha az kullandığında yeniden başlatın ya da daha
-  büyük plan;
-- *sitenin görev sınırı* (dilimin `pids` sınır sayacı arttı; systemd bunun için birim sonucu
-  vermez, bu yüzden sitenin PHP hizmeti sınıra ulaşırken düşen bir adım da burada sayılır):
-  aynısı, süreçler için.
-
-Bir sitenin kendi programları yalnız kendi adımını yanlış etiketleyebilir: dilimin sayaçlarını
-paylaşırlar ve kendi çıkış durumlarını seçerler, bu yüzden o adımın sitenin bellek ya da görev
-sınırıyla veya programının koduyla bittiğini okutabilirler; "başlamadı" için yine systemd'nin
-kendi satırı gerekir ve başka hiçbir sitenin adımına dokunulmaz.
-
-Katalog `APP_STEP_NOT_STARTED`, `APP_STEP_SITE_MEMORY` ya da `APP_STEP_SITE_TASKS` ile, WordPress
-araçları `WORDPRESS_TOOL_NOT_STARTED`, `WORDPRESS_SITE_MEMORY_LIMIT` ya da
-`WORDPRESS_SITE_TASK_LIMIT` ile cevap verir; aynı işlemi yeniden başlatmak kaldığı yerden sürdürür.
-Site kartı değişmez: adımın kullanımı zaten sitenin dilimine sayılır.
-
-**Olduğu gibi kalanlar.**
-
-- Önceki biçimdeki bir site (PHP'si ortak havuzda) her zaman sahip olduğu çalıştırıcıları korur:
-  ek grup olmadan ve korumasız, kendi hesabıyla; testler iki biçimi de sabitler.
-- Bir adım, sitenin kendi PHP hizmeti gibi hesabının ek gruplarıyla çalışır: systemd onları
-  hesaptan verir ve bırakmanın bir yolunu sunmaz; önceki çalıştırıcılar hiç ek grup vermezdi.
-  CelikPanel'in bir site hesabına verdiği tek ek grup `celikpanel-site`'tır (sshd'nin barındırma
-  hesapları için işareti) ve hiçbir dosya açmaz. Sahibin bir site hesabına elle eklediği grup o
-  sitenin adımlarına ve PHP hizmetine de geçer.
-- Veritabanı araçlarının istemcileri, çalışma ortamı ve hizmet uygulamalarının sabit klasör ve
-  dosya komutları, sitenin PHP yapılandırma denetimi ve SQLite sahip işçisi müşteri kodu değil,
-  sabit programlar çalıştırır ve çalıştıkları yerde kalır. Bir dosyayı yükleyen MariaDB istemcisi
-  (geri yükleme, kopya, içe aktarma) `--sandbox --local-infile=0` ile başlar: bir dökümdeki `LOAD
-  DATA LOCAL INFILE` yerel bir dosyayı okuyamaz (istemci, söylenmedikçe buna izin verir). Node.js ve
-  Python derlemeleri, Git dağıtımları, hizmet uygulamaları ve zamanlanmış görevler zaten sitenin
-  diliminde çalışıyordu.
-
-**alpha.156'ya dönüş.** Kalanlar: `steps/` betikleri ve bekçi metnindeki `celiktool` adları
-yerinde kalır, zararsızdır; klasörler `root:root 0755` kalır. alpha.156 bu adımları yeniden kendi
-çalıştırıcılarıyla çalıştırır (bu sürümden önceki gibi, sitenin sınırları ve koruması dışında).
-Sürüm düşürüldüğü anda çalışan bir adımı alpha.156'nın Ajan'ı durdurmaz; adım kendi
-`RuntimeMaxSec=` süresinde biter.

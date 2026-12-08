@@ -1239,109 +1239,6 @@ again by itself. The tools'
 local server, its body limit (nginx's) and its 60-second limit are
 unchanged until the Agent's slice.
 
-## What a site may reach on its own server (2 December 2026)
-
-A site's code (its programs, its tasks, its PHP in the shared service or its own, and an SSH
-session) reaches on this server only what it needs: the web server, DNS at the resolvers
-`/etc/resolv.conf` names, the database engines, the mail sign-in ports (at most four connections
-at a time), its own programs' ports and what the server's owner allows. Everything else on the
-server is refused at once. One native nftables table does it, by the account a connection comes
-from; it loads at boot without CelikPanel, its own guard loads it again after
-`nft flush ruleset`, and it stays when the panel is removed. How it works, its files, how the
-server's owner opens a port to a site and **what stops working at its first load and what to
-do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §11.0–§11.6.
-
-What this closes, each in product words:
-
-- **Redis and Memcached** have no password; any site could read and change every site's keys
-  (sessions, cached pages, carts) or empty them. Now no site reaches them; the server's owner can
-  let one site in with an exact entry for that site's account (every site let in to one cache
-  shares its keys). Redis, Memcached and SSH are the only closed ports such an entry opens;
-  nothing opens the others, FTP included.
-- **Another site's program.** A site could call another site's Node.js program or app straight on
-  its port, around that site's password-protected folders, IP rules and suspension page. Now only
-  the web server reaches a site's program; a site calls another site by its public name.
-- **The panel's sign-in from 127.0.0.1**, where the administrator's address list does not apply:
-  a site could try administrator passwords past that list and lock the owner's SSH-tunnel sign-in
-  out. Now refused (1923, the panel's configured port, 2083, the recovery view 2084, and the
-  tools' door 1924).
-- **The mail signing service (OpenDKIM, 8891)**: a site could ask it to sign mail as another
-  customer's mailbox. Now refused.
-- **Unsigned mail through port 25 on this server**: a site's code could hand mail to the local
-  mail server without signing in. Now refused; a site sends through 587 with a mailbox's name and
-  password (its card says so when it tried).
-- **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
-  get its real mail refused. Now refused.
-- **The mail system's content filter (10024, 10025)**: a site could hand mail to the filter, or
-  to the mail server's way back in after it, without signing in. Now refused.
-- **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
-  history, training, thresholds). Now refused.
-- **The DNS servers' control channels (953, 8953) and the PowerDNS API (8081)**, **the database
-  tools' local server (8306)**, **FTP (21) and SSH (22) to its own server**: refused.
-- **A zone transfer of every hosted zone** through the server's own address: a site asks DNS only
-  at the resolvers `/etc/resolv.conf` names, and over UDP only where the product's own DNS server
-  holds that address.
-- **The cloud provider's metadata addresses** (credentials of the server's cloud account): refused
-  to sites unless the server's owner lets one in.
-- **Taking a port while its service restarts and receiving what this server's programs send
-  there**: a site's program can no longer complete a TCP connection with them on any port that is
-  not its own.
-- **A connection opened while the table was gone** (a flush, a reload of the server's firewall)
-  to a closed service: cut when the table is back.
-- **Mailbox password guessing** on this server's sign-in ports: at most four connections at a time
-  per site.
-
-The administrator is told, per site and port, what a site's code was refused in the last 24
-hours and what the port is (one line each in Problems now; no line carries a command built from
-what a site did); a customer reads only the port-25 block on their own site's card. A program's
-start that could not be given its entry is refused with one plain sentence to whoever pressed
-Start; the administrator's line says why.
-
-What still holds (said in full in SITE-SANDBOX.md §11.6):
-
-1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
-   server or of CelikPanel while that service restarts, so the service cannot start until the
-   program lets go; over TCP it receives nothing from programs here. The panel does not name that
-   program (`sudo ss -ltnp` does).
-2. Toward clients outside this server a site's program can still answer on a free port at or
-   above the unprivileged start through SYN cookies (while that port is flooded, or always with
-   `net.ipv4.tcp_syncookies=2`); the server's firewall decides whether such a port is reachable at
-   all.
-3. While a port is under a connection flood, programs on this server that reach its service over
-   TCP are refused too; the service's local socket file keeps working.
-4. With `net.ipv4.tcp_syncookies=2` a site's program on a free port that is not its own can
-   receive what a program of this server sends first there (a password, a request with
-   credentials). Problems now tells the server's owner, with the command that sets it back to 1.
-5. The port guard is TCP only: a site's program can hold a UDP port and receive what is sent
-   there. Where the server's owner turned TCP Fast Open on for servers, data sent with a SYN
-   reaches a program on a port that is not its own.
-6. Mailbox passwords on this server can still be tried slowly from a site, four at a time.
-7. A connection a site opened from one of its own ports while the table was gone, toward a port
-   inside the server's local port range (from 32768 by default) that is not closed, can survive
-   the table's return. Every closed service below that range is cut.
-8. On a server whose DNS resolver is the product's own DNS server, a site's DNS answers that need
-   TCP fail. On a server whose owner lowered `ip_local_port_range` below a closed port, that port
-   is closed in ordinary states only (Problems now says so), and until CelikPanel writes the table
-   again after the range is lowered a site's program can refuse some local clients. Containers and
-   virtual machines on this server count as other servers.
-9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
-   included, to every site — never a closed port, wherever it lies. An exact entry for one site
-   opens only Redis 6379, Memcached 11211 and SSH 22 of the closed ports to that site; nothing
-   in the owner's file opens any other closed port (FTP 21 included), not toward a broadcast or
-   multicast address either, and an `owner_listen` entry on such a port gives nothing.
-10. A Node.js program made by an earlier version that still runs as the shared web server account
-    is limited by neither the table nor the port guard until it is moved (Problems now names it).
-11. Sites still in the shared PHP service are inside the table, but their PHP still sees other
-    customers' names and processes on this server until it is moved into its own PHP service.
-12. An account given the SSH right runs uploaded programs outside the site's limits (never outside
-    its reach).
-13. A site's own PostgreSQL role over the local socket and names other customers can list are not
-    part of this table; unix sockets are decided by their file modes.
-14. **A proxy-type site whose target is a host name** lets its customer reach this server's own
-    ports through the web server (the panel's sign-in past the address list among them). This
-    table cannot see it, and the panel still treats 127.0.0.1 as inside the administrator's
-    address list.
-
 ## The database tools' local server answers only the panel (security lane A2, slice C2, 1 December 2026)
 
 Until this slice the tools' local nginx server on `127.0.0.1:8306` answered
@@ -1805,3 +1702,106 @@ page and through the API, and it reads and loads the database with the
 administrator's rights again; the checks before a switch and before the
 source is removed count every table's rows again as the administrator.
 Nothing is stored by this change: no schema step, no setting.
+
+## What a site may reach on its own server (2 December 2026)
+
+A site's code (its programs, its tasks, its PHP in the shared service or its own, and an SSH
+session) reaches on this server only what it needs: the web server, DNS at the resolvers
+`/etc/resolv.conf` names, the database engines, the mail sign-in ports (at most four connections
+at a time), its own programs' ports and what the server's owner allows. Everything else on the
+server is refused at once. One native nftables table does it, by the account a connection comes
+from; it loads at boot without CelikPanel, its own guard loads it again after
+`nft flush ruleset`, and it stays when the panel is removed. How it works, its files, how the
+server's owner opens a port to a site and **what stops working at its first load and what to
+do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §11.0–§11.6.
+
+What this closes, each in product words:
+
+- **Redis and Memcached** have no password; any site could read and change every site's keys
+  (sessions, cached pages, carts) or empty them. Now no site reaches them; the server's owner can
+  let one site in with an exact entry for that site's account (every site let in to one cache
+  shares its keys). Redis, Memcached and SSH are the only closed ports such an entry opens;
+  nothing opens the others, FTP included.
+- **Another site's program.** A site could call another site's Node.js program or app straight on
+  its port, around that site's password-protected folders, IP rules and suspension page. Now only
+  the web server reaches a site's program; a site calls another site by its public name.
+- **The panel's sign-in from 127.0.0.1**, where the administrator's address list does not apply:
+  a site could try administrator passwords past that list and lock the owner's SSH-tunnel sign-in
+  out. Now refused (1923, the panel's configured port, 2083, the recovery view 2084, and the
+  tools' door 1924).
+- **The mail signing service (OpenDKIM, 8891)**: a site could ask it to sign mail as another
+  customer's mailbox. Now refused.
+- **Unsigned mail through port 25 on this server**: a site's code could hand mail to the local
+  mail server without signing in. Now refused; a site sends through 587 with a mailbox's name and
+  password (its card says so when it tried).
+- **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
+  get its real mail refused. Now refused.
+- **The mail system's content filter (10024, 10025)**: a site could hand mail to the filter, or
+  to the mail server's way back in after it, without signing in. Now refused.
+- **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
+  history, training, thresholds). Now refused.
+- **The DNS servers' control channels (953, 8953) and the PowerDNS API (8081)**, **the database
+  tools' local server (8306)**, **FTP (21) and SSH (22) to its own server**: refused.
+- **A zone transfer of every hosted zone** through the server's own address: a site asks DNS only
+  at the resolvers `/etc/resolv.conf` names, and over UDP only where the product's own DNS server
+  holds that address.
+- **The cloud provider's metadata addresses** (credentials of the server's cloud account): refused
+  to sites unless the server's owner lets one in.
+- **Taking a port while its service restarts and receiving what this server's programs send
+  there**: a site's program can no longer complete a TCP connection with them on any port that is
+  not its own.
+- **A connection opened while the table was gone** (a flush, a reload of the server's firewall)
+  to a closed service: cut when the table is back.
+- **Mailbox password guessing** on this server's sign-in ports: at most four connections at a time
+  per site.
+
+The administrator is told, per site and port, what a site's code was refused in the last 24
+hours and what the port is (one line each in Problems now; no line carries a command built from
+what a site did); a customer reads only the port-25 block on their own site's card. A program's
+start that could not be given its entry is refused with one plain sentence to whoever pressed
+Start; the administrator's line says why.
+
+What still holds (said in full in SITE-SANDBOX.md §11.6):
+
+1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
+   server or of CelikPanel while that service restarts, so the service cannot start until the
+   program lets go; over TCP it receives nothing from programs here. The panel does not name that
+   program (`sudo ss -ltnp` does).
+2. Toward clients outside this server a site's program can still answer on a free port at or
+   above the unprivileged start through SYN cookies (while that port is flooded, or always with
+   `net.ipv4.tcp_syncookies=2`); the server's firewall decides whether such a port is reachable at
+   all.
+3. While a port is under a connection flood, programs on this server that reach its service over
+   TCP are refused too; the service's local socket file keeps working.
+4. With `net.ipv4.tcp_syncookies=2` a site's program on a free port that is not its own can
+   receive what a program of this server sends first there (a password, a request with
+   credentials). Problems now tells the server's owner, with the command that sets it back to 1.
+5. The port guard is TCP only: a site's program can hold a UDP port and receive what is sent
+   there. Where the server's owner turned TCP Fast Open on for servers, data sent with a SYN
+   reaches a program on a port that is not its own.
+6. Mailbox passwords on this server can still be tried slowly from a site, four at a time.
+7. A connection a site opened from one of its own ports while the table was gone, toward a port
+   inside the server's local port range (from 32768 by default) that is not closed, can survive
+   the table's return. Every closed service below that range is cut.
+8. On a server whose DNS resolver is the product's own DNS server, a site's DNS answers that need
+   TCP fail. On a server whose owner lowered `ip_local_port_range` below a closed port, that port
+   is closed in ordinary states only (Problems now says so), and until CelikPanel writes the table
+   again after the range is lowered a site's program can refuse some local clients. Containers and
+   virtual machines on this server count as other servers.
+9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
+   included, to every site — never a closed port, wherever it lies. An exact entry for one site
+   opens only Redis 6379, Memcached 11211 and SSH 22 of the closed ports to that site; nothing
+   in the owner's file opens any other closed port (FTP 21 included), not toward a broadcast or
+   multicast address either, and an `owner_listen` entry on such a port gives nothing.
+10. A Node.js program made by an earlier version that still runs as the shared web server account
+    is limited by neither the table nor the port guard until it is moved (Problems now names it).
+11. Sites still in the shared PHP service are inside the table, but their PHP still sees other
+    customers' names and processes on this server until it is moved into its own PHP service.
+12. An account given the SSH right runs uploaded programs outside the site's limits (never outside
+    its reach).
+13. A site's own PostgreSQL role over the local socket and names other customers can list are not
+    part of this table; unix sockets are decided by their file modes.
+14. **A proxy-type site whose target is a host name** lets its customer reach this server's own
+    ports through the web server (the panel's sign-in past the address list among them). This
+    table cannot see it, and the panel still treats 127.0.0.1 as inside the administrator's
+    address list.
