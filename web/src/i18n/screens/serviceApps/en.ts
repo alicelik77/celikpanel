@@ -95,7 +95,7 @@ export const enServiceAppsScreens = {
     'svcapps.risk.llm_providers': 'The AI providers whose keys you enter',
     'svcapps.risk.any_outbound': 'Any address a workflow calls',
     'svcapps.risk.prompt_injection': 'Text an AI reads (web pages, mail, documents) can try to steer it. Give it only the keys and data it needs.',
-    'svcapps.risk.loopback_reachable': 'Like any site’s code, it can reach this server’s web, mail, DNS and database services; its other inside services are closed to it.',
+    'svcapps.risk.loopback_reachable': 'Like any site’s code, it can reach this server’s web, mail sign-in, DNS and database services, its site’s own programs, what the server’s owner has opened and local sockets its account may open. While websites are not yet limited in what they may reach on this server (Problems now says so), also everything else that listens there.',
     'svcapps.risk.outbound_abuse': 'A workflow can send many requests to the internet; the server’s owner is responsible for that traffic.',
     'svcapps.risk.admin_can_reenable': 'The app’s own administrator (the customer) can turn the closed features back on inside the app; they still run only inside the sandbox.',
     'svcapps.risk.cross_tenant': 'Other customers’ safety on a shared server.',

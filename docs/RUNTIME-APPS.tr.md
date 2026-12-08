@@ -832,11 +832,15 @@ Yöneticinin sunmadan önce, müşterinin yayımlamadan önce okuduğu:
 - **Yapabilir:** her kodu çalıştırır, kendi klasörünü okur ve yazar,
   CelikPanel'in sitenin HTTPS adresinden yayımladığı kendi portunda dinler
   (127.0.0.1 dışında bir adreste dinlediği görülen program Yayına al'da
-  reddedilir, sonra kartında bildirilir), bu sunucunun kendisinde dinleyen her
-  şeye (127.0.0.1 ve yerel soketler) bağlantı açar; veritabanları, başka
-  sitelerin programları ve CelikPanel'in kendi portu buna dahildir, girişi
-  olan her biri kendi girişini ister; dışa bağlantı açar, PyPI'dan kendi
-  ortamına paket kurar.
+  reddedilir, sonra kartında bildirilir), dışa bağlantı açar, PyPI'dan kendi
+  ortamına paket kurar ve bu sunucunun kendisindeki hizmetlere bağlantı açar:
+  web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi
+  programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel
+  soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu
+  sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu
+  söyler) orada dinleyen her şey de buna dahildir; başka
+  sitelerin programları ve CelikPanel'in kendi portu dahil (erişim tablosu,
+  `docs/SITE-SANDBOX.tr.md` §11).
 - **Koruma engeller:** diğer siteler, CelikPanel dosyaları, yetki yükseltme,
   25 numaralı porttan ve bu sunucunun kendi 465 ve 587 numaralı portlarından
   posta (dışarıdaki posta sağlayıcılarının 465 ve 587'si açık kalır), bulut

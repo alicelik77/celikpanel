@@ -695,8 +695,10 @@ test('round 6 (2): the risk summary\'s words claim no more than the code enforce
   assert.equal(tr['runtime.risk.own_port'], 'CelikPanel’in sitenin HTTPS adresinden yayımladığı kendi portunda dinlemek; 127.0.0.1 dışında bir adreste dinlediği görülen program Yayına al’da reddedilir, sonra kartında bildirilir');
   assert.equal(en['runtime.risk.https_only'], 'CelikPanel publishes it to visitors over HTTPS at the domain’s address, through the web server');
   assert.equal(tr['runtime.risk.https_only'], 'CelikPanel onu ziyaretçilere alan adının adresinden, web sunucusu üzerinden HTTPS ile yayımlar');
-  assert.equal(en['runtime.risk.inside_services'], 'Open connections to anything that listens on this server itself (127.0.0.1 and local sockets), including databases, other sites’ programs and CelikPanel’s own port; each asks for its own sign-in where it has one');
-  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun kendisinde dinleyen her şeye (127.0.0.1 ve yerel soketler) bağlantı açmak; veritabanları, başka sitelerin programları ve CelikPanel’in kendi portu buna dahildir; girişi olan her biri kendi girişini ister');
+  // R4a: what a program reaches on its own server is what the reach table lets a site's account
+  // reach (docs/SITE-SANDBOX.md §11); everything else only where the table is not in force.
+  assert.equal(en['runtime.risk.inside_services'], 'Open connections to services on this server itself: the web server, the databases, the mail sign-in ports, DNS, the site’s own programs, what the server’s owner has opened and local sockets its account may open, each asking for its own sign-in where it has one. While websites are not yet limited in what they may reach on this server (Problems now says so), also everything else that listens there, other sites’ programs and CelikPanel’s own port included');
+  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun kendisindeki hizmetlere bağlantı açmak: web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada dinleyen her şey de buna dahildir; başka sitelerin programları ve CelikPanel’in kendi portu dahil');
   for (const key of ['runtime.risk.own_port', 'runtime.risk.https_only']) {
     assert.doesNotMatch(en[key], /\bonly\b/, key);
     assert.doesNotMatch(tr[key], /\byalnız\b/, key);

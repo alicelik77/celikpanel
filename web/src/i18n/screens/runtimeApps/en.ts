@@ -62,7 +62,7 @@ export const enRuntimeAppsScreens = {
     'runtime.risk.any_code': 'Run any code its owner uploads, as the site’s own account',
     'runtime.risk.own_folder': 'Read and write only its own site folder',
     'runtime.risk.own_port': 'Listen on its own port, which CelikPanel publishes through the site’s HTTPS address; a program found listening on an address other than 127.0.0.1 is refused at Deploy and reported on its card afterwards',
-    'runtime.risk.inside_services': 'Open connections to anything that listens on this server itself (127.0.0.1 and local sockets), including databases, other sites’ programs and CelikPanel’s own port; each asks for its own sign-in where it has one',
+    'runtime.risk.inside_services': 'Open connections to services on this server itself: the web server, the databases, the mail sign-in ports, DNS, the site’s own programs, what the server’s owner has opened and local sockets its account may open, each asking for its own sign-in where it has one. While websites are not yet limited in what they may reach on this server (Problems now says so), also everything else that listens there, other sites’ programs and CelikPanel’s own port included',
     'runtime.risk.own_outbound': 'Open connections to the internet (for example to an API)',
     'runtime.risk.other_sites': 'Other sites’ files and processes',
     'runtime.risk.panel_files': 'CelikPanel’s files, keys and database',

@@ -51,7 +51,7 @@ export const trRuntimeAppsScreens: Record<RuntimeAppsScreenKey, string> = {
     'runtime.risk.any_code': 'Sahibinin yüklediği her kodu sitenin kendi hesabıyla çalıştırmak',
     'runtime.risk.own_folder': 'Yalnız kendi site klasörünü okuyup yazmak',
     'runtime.risk.own_port': 'CelikPanel’in sitenin HTTPS adresinden yayımladığı kendi portunda dinlemek; 127.0.0.1 dışında bir adreste dinlediği görülen program Yayına al’da reddedilir, sonra kartında bildirilir',
-    'runtime.risk.inside_services': 'Bu sunucunun kendisinde dinleyen her şeye (127.0.0.1 ve yerel soketler) bağlantı açmak; veritabanları, başka sitelerin programları ve CelikPanel’in kendi portu buna dahildir; girişi olan her biri kendi girişini ister',
+    'runtime.risk.inside_services': 'Bu sunucunun kendisindeki hizmetlere bağlantı açmak: web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada dinleyen her şey de buna dahildir; başka sitelerin programları ve CelikPanel’in kendi portu dahil',
     'runtime.risk.own_outbound': 'İnternete bağlantı açmak (örneğin bir API’ye)',
     'runtime.risk.other_sites': 'Başka sitelerin dosyaları ve işlemleri',
     'runtime.risk.panel_files': 'CelikPanel’in dosyaları, anahtarları ve veritabanı',

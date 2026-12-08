@@ -86,7 +86,7 @@ export const trServiceAppsScreens: Record<ServiceAppsScreenKey, string> = {
     'svcapps.risk.llm_providers': 'Anahtarlarını girdiğiniz yapay zekâ sağlayıcıları',
     'svcapps.risk.any_outbound': 'Bir iş akışının çağırdığı her adres',
     'svcapps.risk.prompt_injection': 'Yapay zekânın okuduğu metinler (web sayfaları, e-postalar, belgeler) onu yönlendirmeye çalışabilir. Ona yalnız gereken anahtarları ve verileri verin.',
-    'svcapps.risk.loopback_reachable': 'Her sitenin kodu gibi, bu sunucunun web, posta, DNS ve veritabanı hizmetlerine ulaşabilir; içerideki diğer hizmetleri ona kapalıdır.',
+    'svcapps.risk.loopback_reachable': 'Her sitenin kodu gibi, bu sunucunun web, posta girişi, DNS ve veritabanı hizmetlerine, sitesinin kendi programlarına, sunucu sahibinin açtıklarına ve hesabının açabildiği yerel soketlere ulaşabilir. Web sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada dinleyen her şeye de.',
     'svcapps.risk.outbound_abuse': 'Bir iş akışı internete çok sayıda istek gönderebilir; bu trafikten sunucunun sahibi sorumludur.',
     'svcapps.risk.admin_can_reenable': 'Uygulamanın kendi yöneticisi (müşteri), kapatılan özellikleri uygulamanın içinden yeniden açabilir; yine de yalnız korumalı alanın içinde çalışırlar.',
     'svcapps.risk.cross_tenant': 'Paylaşımlı sunucuda diğer müşterilerin güvenliği.',
