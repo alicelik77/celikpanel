@@ -258,7 +258,7 @@ test('the customer reads only the port-25 block, in plain words (review L-B2 (c)
   const admin = card.slice(card.indexOf('function AdminPart'), card.indexOf('export async function moveSiteIntoLimits'));
   assert.doesNotMatch(admin, /reach_mail|ReachMailBlock/, 'never only in the administrator’s part');
   // Everything a customer may read: no path, no table, no command, no other port.
-  for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry', 'err.APP_REACH_ENTRY', 'err.APP_REACH_ENTRY.held']) {
+  for (const key of ['slim.reachMail.title', 'slim.reachMail.body', 'svcapps.reason.reach_entry', 'nodesandbox.why.reach_entry', 'runtime.reason.reach_entry', 'err.APP_REACH_ENTRY', 'err.APP_REACH_ENTRY.held', 'err.RUNTIME_APP.reach_entry']) {
     for (const words of [en, tr]) {
       const text = words[key];
       if (text === undefined) continue;
@@ -279,6 +279,18 @@ test('a refused new website ends with asking the server’s administrator, no jo
   assert.match(en['err.REACH_SITE_REFUSED'], /ask the server’s administrator\.$/);
   assert.match(tr['err.REACH_SITE_REFUSED'], /sunucunun yöneticisine başvurun\.$/);
   for (const words of [en, tr]) assert.doesNotMatch(words['err.REACH_SITE_REFUSED'], /journal|günlü|\/|nft|sudo/);
+});
+
+test('an uploaded program’s refused Start or Restart is worded; the Agent’s English is the administrator’s only', () => {
+  // The Start and Restart refusal (and its progress window) reads err.RUNTIME_APP.<reason>; without
+  // a sentence the Agent's English would be the text for everyone.
+  for (const words of [en, tr]) {
+    assert.equal(typeof words['err.RUNTIME_APP.reach_entry'], 'string');
+    assert.deepEqual(placeholders(words['err.RUNTIME_APP.reach_entry']), []);
+  }
+  assert.ok(!read('../src/lib/runtimeApps.ts').match(/RUNTIME_DETAIL_REASONS[^;]*'reach_entry'/), 'its server sentence is never shown beside the words');
+  // A failed deploy's reach_entry is a system reason: the output is shown to the administrator only.
+  assert.match(read('../../cmd/panel/runtime_apps_words.go'), /"app_folder_unreadable": true, "reach_entry": true,\n\}/);
 });
 
 test('a Node.js site’s refused Start is translated, held port named, holder never (fourth fix round, N-M7)', () => {

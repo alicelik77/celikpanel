@@ -117,6 +117,12 @@ func TestRuntimeOperationPartsSeparateOurSentenceFromOthers(t *testing.T) {
 		{"sandbox_proof", "the running program's sandbox differs from its profile (property_mismatch: NoNewPrivileges=no); it was stopped and not published",
 			want{nil, "property_mismatch: NoNewPrivileges=no", "system"}},
 		{"build_failed", "next environment: too many environments", want{nil, "next environment: too many environments", "system"}},
+		// R4a: a refused reach-table entry, both of the Agent's sentences
+		// (cmd/agent/site_reach.go): the administrator's only, never "server".
+		{"reach_entry", "CelikPanel could not give this program its port on this server, so it was not started; the server's administrator has been shown why in Monitoring",
+			want{nil, "CelikPanel could not give this program its port on this server, so it was not started; the server's administrator has been shown why in Monitoring", "system"}},
+		{"reach_entry", "port 30001 is in use by another website's program on this server, so it was not given to this program; the site's owner chooses another port, or the administrator frees that one",
+			want{nil, "port 30001 is in use by another website's program on this server, so it was not given to this program; the site's owner chooses another port, or the administrator frees that one", "system"}},
 		// pip's own lines.
 		{"build_failed", "pip stopped with an error (exit-code); the running app was not changed. pip: ERROR: Could not find a version | ERROR: No matching distribution",
 			want{nil, "ERROR: Could not find a version | ERROR: No matching distribution", "tool"}},
