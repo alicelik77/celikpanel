@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.161.md)
 
+> **Yayımlandı**, 6 Aralık 2026 (UTC): sürüm commit'i `1f10dea94`, GitHub ön sürümü 19:28:13Z, indirme portalı yaklaşık 19:32Z (dış denetim 27/27).
+
 **Arch Linux için bir güvenlik sürümü: CelikPanel'in orada kurduğu
 PostgreSQL artık yerel girişleri denetliyor.** Arch Linux'ta PostgreSQL'in
 kendi ilk kurulum adımı yerel girişleri denetimsiz kabul eden kurallar
