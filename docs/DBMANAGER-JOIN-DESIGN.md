@@ -994,9 +994,20 @@ same probe, and needless on a server with `AF_UNIX` only),
 `GOMAXPROCS=1` in the unit (so Go never sizes its threads for every core and stays under
 `TasksMax=64`), `TasksMax=64`, `LimitNOFILE`, `LimitCORE=0`, `MemoryDenyWriteExecute`,
 `NoExecPaths=/`, and on systemd 257 `PrivatePIDs=yes` and `ProtectControlGroups=strict`, otherwise
-`ProtectControlGroups=yes` (`:256–265`, minimums `:85–95`). If the lab shows the tool's handed-socket
+`ProtectControlGroups=yes` (`:256–265`, minimums `:85–95`). ~~If the lab shows the tool's handed-socket
 check fails under `PrivatePIDs=` (`panelway_linux.go:284–290`), the profile leaves `PrivatePIDs=`
-out on 257 too: `ProtectProc=invisible` and the per-instance uid already hide other processes.
+out on 257 too.~~
+
+> **Amendment of 8 December 2026 (resolved: `PrivatePIDs=yes` is kept).** The other project
+> proved on Debian 13 (systemd 257) that the tool's panel way takes the handed sockets under
+> `PrivatePIDs=yes` with `ProtectControlGroups=strict` (its S0 item 11), and found that
+> `systemctl stop` of a one-process unit in a process namespace of its own sends SIGTERM and
+> SIGKILL at once. Decision: the profile keeps `PrivatePIDs=yes` on 257 and the kill at a stop is
+> accepted. No `SendSIGKILL=` and no `KillMode=` that weakens the stop is rendered: a hung program
+> must not survive a stop. Reason: a unit stop is never the first way a person's work ends (C.5:
+> every end goes through the confirmed end call first). The Agent's `Stop` reads a unit that ends
+> with `Result=signal` after its own stop as a successful stop, never as a failure the screens
+> show. The render of slice S1 (`internal/sitesandbox/dbmanager.go`) carries this.
 
 `MemoryMax=` is the pin's `memory_max_mib` (E.3), the figure the pinned release proves under such a
 unit with the bound on large answers the panel sets (D.1). **Rejected:** 256 MiB with the tool's
@@ -1367,6 +1378,15 @@ CELIKBROS-owned portions of CelikPanel" (`LICENSE:6–7`); which licence governs
 and its screens is the owner's decision (§J.3), and each path names what `LICENSE` and `NOTICE`
 must then say.
 
+> **Amendment of 8 December 2026 (the licence is settled).** The tool's `LICENSE` is the
+> "CELIKBROS FREE-USE LICENSE", version 1.3, copyright CELIKBROS: free use; complete unmodified
+> copies may be passed on free of charge, also beside a paid product; no sale, no modification,
+> no use of its code elsewhere. Path B of §J.3 applies with no grant between parties: the panel
+> carries the tool unmodified, `third-party/celikdbmanager/` holds its `LICENSE` and
+> third-party notices, and the panel charges nothing for the tool by itself. E.4's "Rejected:
+> porting their `release-verify` (GPLv3 code)" keeps its result for the new reason that the
+> tool's licence forbids use of its code elsewhere.
+
 ### E.6 Update, automatic return, recovery
 
 The update's bin snapshot copies the whole directory (`update.sh:4328`); the return restores it and
@@ -1636,6 +1656,10 @@ Each slice ships alone; S1, S2a and S2b change nothing a customer sees.
 | S3 Screens and turning on | Open as the main user, the password window, states, door pages, the idle warning from the door, Components entry with the reduced-protection line, the existing-server offer, rights, team-member check, audit | S0's codes | words EN = TR; rights tables (customer, reseller, administrator, team member, suspended, expired); a refusal at enter shown on the card with its fix; lists refresh |
 | S4 PHP tools' end | not offered on new installs, bundles changed, the removal note | — | catalogue and bundle tables; an existing server keeps 1924 |
 
+> **Amendment of 8 December 2026.** The licence answers that S2a and S2b need from the tool exist
+> (§J.3, E.5): program and screens are carried under Path B. What S2a and S2b still need from the
+> tool is S0's other items.
+
 S2a can ship as soon as S0's signed release and the program's licence answer exist: it carries the
 program unused. The recovery drill is the longest part of the delivery, and it no longer waits for
 the door. **S2b starts only after the licence decision for the screens** (§J.3), because it is the
@@ -1643,6 +1667,14 @@ slice that embeds them in the panel's program.
 
 **S0: what the other program must deliver** (the complete list; §L says what its code has today).
 Every item is required for the beta unless it says "may come later".
+
+> **Amendment of 8 December 2026.** On 8 December 2026 the owner said that CelikDBManager need not
+> be complete in the first beta and is completed through its own releases; a newer release of the
+> tool reaches a server with the CelikPanel release that pins it. This relaxes features inside the
+> tool, not the join: the door's and the units' security conditions (S0 items 1 to 12) and the two
+> independent reviews and the check on real systems for every slice stay as written. The two PHP
+> database tools are no longer offered once the tool is (S4); on a server that has them nothing is
+> removed silently, the removal is offered on the screen and is the server owner's action.
 
 1. A signed linux/amd64 release, its public key published, the exact source published.
 2. The screens as a `screens/` folder inside the release archive, so the archive's checksum in the
@@ -1799,6 +1831,11 @@ and update from the published archive). It must show:
      and S2b grows by that slot, its drill and its tests, roughly a third more work in the slice
      with the most risk.
    Recommendation: Path B.
+
+   > **Amendment of 8 December 2026: settled.** The tool is no longer under the GPL; its
+   > `LICENSE` is the "CELIKBROS FREE-USE LICENSE" 1.3, copyright CELIKBROS. Both works are
+   > CELIKBROS's own, so Path B stands with no grant between parties (E.5). Path A and the GPL
+   > text above are kept only as considered; they no longer apply.
 4. **When the PHP door and its code leave.** Paths: (a) at 1.0, where the release that removes the
    door refuses to update (a preflight with the reason and the fix) while a PHP tool is installed;
    (b) only when the owner decides, release by release. Recommendation: (a), with removal offered
@@ -1901,8 +1938,11 @@ At `2a11d25` (2026-12-06 04:36 +0300; the branch moved from `2803a2e` through `e
 
 ## M. What is not established
 
-- Whether `LISTEN_PID` and the tool's handed-socket check hold under `PrivatePIDs=` on systemd 257
-  (the fallback is decided, D.2); S1's real-system step settles it.
+- ~~Whether `LISTEN_PID` and the tool's handed-socket check hold under `PrivatePIDs=` on systemd 257.~~
+  *Established 8 December 2026 by the other project on Debian 13 (systemd 257): they hold
+  (D.2's amendment); S1's real-system step repeats it under CelikPanel's own render, and shows
+  that a stop there ends with `Result=signal` and is read as stopped.*
+- *Established 8 December 2026:* the licence of the carried copy (§J.3, E.5).
 - Each browser's `Origin` and `Sec-Fetch-Site` for the form submitted from the panel's empty window
   (expected `null` and `same-site`), and that the panel's reference reads `closed` after the
   answer (C.3's browser check).
