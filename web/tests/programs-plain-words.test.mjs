@@ -68,10 +68,13 @@ test('the document says the same: SFTP into /<domain id>/app/bin, never the File
 });
 
 test('the runtimes that compile while they run, and setting a database up, are said in both languages', () => {
-  // Only the uploaded program kind has the setting (sitesandbox/directives.go).
+  // Only the uploaded program kind has the setting among the kinds a site
+  // runs (sitesandbox/directives.go); the database tool's own kind, which is
+  // not a site, has it too (docs/DBMANAGER-JOIN-DESIGN.md §D.2).
   const directives = read('../../internal/sitesandbox/directives.go');
   assert.match(directives, /if p\.Kind == KindProgram \{[\s\S]{0,700}"MemoryDenyWriteExecute=yes"/);
-  assert.equal((directives.match(/MemoryDenyWriteExecute=yes/g) ?? []).length, 1, 'another kind got the setting: the Node.js site sentence would be wrong');
+  assert.match(directives, /if p\.Kind == KindDBManager \{[\s\S]{0,400}"MemoryDenyWriteExecute=yes"/);
+  assert.equal((directives.match(/MemoryDenyWriteExecute=yes/g) ?? []).length, 2, 'another kind got the setting: the Node.js site sentence would be wrong');
   // D-049: the program's own setting first, --jitless and a Node.js site second.
   const setting = en['runtime.upload.jit'].indexOf('“This program compiles code while it runs”');
   assert.ok(setting >= 0 && setting < en['runtime.upload.jit'].indexOf('--jitless'), en['runtime.upload.jit']);
