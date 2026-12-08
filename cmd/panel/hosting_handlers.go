@@ -184,13 +184,37 @@ const errCodeAppReachEntry = "APP_REACH_ENTRY"
 // sentence stays the message an earlier screen shows.
 func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse) {
 	body := apiErrorBody{Error: firstNonEmpty(resp.Error, resp.Sandbox.Detail), Code: errCodeAppReachEntry}
-	switch resp.Sandbox.Holder {
+	reachRefusalHeld(&body, *resp.Sandbox)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// reachRefusalHeld sets the reason "held" and the port when another account
+// holds the program's port (the Agent names its kind); nothing otherwise.
+func reachRefusalHeld(body *apiErrorBody, sandbox transport.NodeSandboxResult) {
+	switch sandbox.Holder {
 	case transport.ReachHolderRoot, transport.ReachHolderService, transport.ReachHolderSite, transport.ReachHolderAccount:
-		if resp.Sandbox.Port > 0 {
+		if sandbox.Port > 0 {
 			body.Reason = "held"
-			body.Vars = map[string]string{"port": strconv.Itoa(resp.Sandbox.Port)}
+			body.Vars = map[string]string{"port": strconv.Itoa(sandbox.Port)}
 		}
 	}
+}
+
+// errCodeHostingReachEntry: a hosting save that starts the site's Node.js
+// program was refused because CelikPanel could not give that program its
+// port on this server (R4a, 9 Dec 2026), and the previous configuration was
+// restored (errHostingActivation: only then). The words are the panel's
+// texts (err.HOSTING_REACH_ENTRY, err.HOSTING_REACH_ENTRY.held), EN and TR:
+// what happened, who acts and that the person saves again.
+const errCodeHostingReachEntry = "HOSTING_REACH_ENTRY"
+
+// writeHostingReachRefusal answers 409 HOSTING_REACH_ENTRY. The message is
+// the sentence this refusal always had; the Agent's detail is only logged.
+func writeHostingReachRefusal(w http.ResponseWriter, refused *appReachRefusedError) {
+	body := apiErrorBody{Error: hostingActivationRefused, Code: errCodeHostingReachEntry}
+	reachRefusalHeld(&body, refused.sandbox)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(body)

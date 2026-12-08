@@ -438,7 +438,7 @@ func (p *Panel) applyAppUnit(ctx context.Context, site siteFileSite, request *tr
 	p.recordOtherSiteFile(ctx, site, transport.SiteFileKindAppUnit, trigger, response.File, siteConfigReasonAgentDoesNotReport)
 	if response.File == nil {
 		if response.Error != "" {
-			return nil, fmt.Errorf("apply application unit rejected: %s", response.Error)
+			return nil, appUnitRejected(response)
 		}
 		return nil, nil
 	}
@@ -446,9 +446,35 @@ func (p *Panel) applyAppUnit(ctx context.Context, site siteFileSite, request *tr
 		return response.File, err
 	}
 	if response.Error != "" {
-		return response.File, fmt.Errorf("apply application unit rejected: %s", response.Error)
+		return response.File, appUnitRejected(response)
 	}
 	return response.File, nil
+}
+
+// appReachRefusedError: the Agent refused the unit because the program's own
+// port could not be given in the reach table (R4a, cmd/agent/app_rpc.go and
+// site_reach.go); the unit was not changed. Its text is the one every caller
+// logged before; it only lets a screen word the refusal by its code (the
+// hosting save's HOSTING_REACH_ENTRY). Nothing is decided by it.
+//
+// Programın portu erişim tablosunda verilemediği için reddedilen birim: metni
+// öncekiyle aynıdır, yalnız ekranın reddi koduyla söylemesini sağlar.
+type appReachRefusedError struct {
+	sandbox transport.NodeSandboxResult
+	message string
+}
+
+func (e *appReachRefusedError) Error() string {
+	return "apply application unit rejected: " + e.message
+}
+
+// appUnitRejected is the error of a unit the Agent refused: a reach refusal
+// is typed, any other is the plain error it always was.
+func appUnitRejected(response transport.AppApplyResponse) error {
+	if response.Sandbox != nil && response.Sandbox.Reason == "reach_entry" {
+		return &appReachRefusedError{sandbox: *response.Sandbox, message: response.Error}
+	}
+	return fmt.Errorf("apply application unit rejected: %s", response.Error)
 }
 
 // fileView is the page's shape for one file the Agent read.

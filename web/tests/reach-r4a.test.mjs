@@ -303,3 +303,32 @@ test('a Node.js site’s refused Start is translated, held port named, holder ne
   assert.match(read('../../cmd/panel/hosting_handlers.go'), /body\.Reason = "held"/);
   assert.match(read('../src/components/HostingTypePanel.tsx'), /app\/\$\{action\}`, \{ method: 'POST' \}\);\n\s+if \(!res\) return;\n\s+if \(!res\.ok\) showToast\('error', apiErrorText\(await readApiError\(res\), t\)\);/);
 });
+
+test('a Node.js site’s hosting save refused by its program’s port is worded: what happened, who acts, save again (9 Dec 2026)', async () => {
+  const { apiErrorText, refusalText } = await import('../src/lib/apiError.ts');
+  // The message the panel keeps for an earlier screen (cmd/panel/hosting_transition.go).
+  const english = 'the hosting change could not be activated; the previous configuration was restored';
+  for (const [words, again] of [[en, /save again\.$/], [tr, /yeniden kaydedin\.$/]]) {
+    const say = (key, vars) => (words[key] === undefined ? key : words[key].replace(/\{(\w+)\}/g, (all, name) => (vars?.[name] ?? all)));
+    assert.deepEqual(placeholders(words['err.HOSTING_REACH_ENTRY']), []);
+    assert.deepEqual(placeholders(words['err.HOSTING_REACH_ENTRY.held']), ['port']);
+    for (const key of ['err.HOSTING_REACH_ENTRY', 'err.HOSTING_REACH_ENTRY.held']) {
+      assert.match(words[key], again, key);
+      assert.doesNotMatch(words[key], /\/|nft|sudo|systemctl|reach table|erişim tablosu/i, key);
+    }
+    const plain = { status: 409, code: 'HOSTING_REACH_ENTRY', message: english };
+    const held = { ...plain, reason: 'held', vars: { port: '3200' } };
+    // The toast and the progress window's reason: the words, never the English beside them.
+    assert.equal(apiErrorText(plain, say), words['err.HOSTING_REACH_ENTRY']);
+    assert.equal(refusalText(plain, say, 'common.error'), words['err.HOSTING_REACH_ENTRY']);
+    assert.equal(apiErrorText(held, say), words['err.HOSTING_REACH_ENTRY.held'].replace('{port}', '3200'));
+    assert.ok(!refusalText(held, say, 'common.error').includes(english));
+  }
+  assert.match(en['err.HOSTING_REACH_ENTRY'], /previous setting remains in force[\s\S]*administrator sees why in Monitoring/);
+  assert.match(tr['err.HOSTING_REACH_ENTRY'], /önceki ayar geçerli kaldı[\s\S]*yöneticisi nedenini İzleme’de görür/);
+  // The panel answers the code only when the previous configuration was restored.
+  const transition = read('../../cmd/panel/hosting_transition.go');
+  assert.match(read('../../cmd/panel/hosting_handlers.go'), /const errCodeHostingReachEntry = "HOSTING_REACH_ENTRY"/);
+  assert.match(transition, /case errors\.Is\(err, errHostingActivation\) && errors\.As\(err, &reachRefused\):/);
+  assert.match(read('../src/components/HostingTypePanel.tsx'), /ended\.outcome = 'refused';\n\s+showToast\('error', apiErrorText\(await readApiError\(res\), t\)\);/);
+});

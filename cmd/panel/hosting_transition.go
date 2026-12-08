@@ -270,6 +270,7 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 	previous, previousErr := p.loadHostingRuntimeState(ctx, domainID)
 	reportOperationStep(ctx, "switch")
 	appPort, err := p.transitionHostingWithPolicy(ctx, domainID, req, phpPolicy)
+	var reachRefused *appReachRefusedError
 	switch {
 	case err == nil:
 		if previousErr == nil {
@@ -309,17 +310,22 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		writeHostingPHPRefusal(w, errCodeNoVersionOffered, "",
 			"No installed PHP version is offered to customers on this server, so the site was not switched to PHP. Nothing was changed. "+
 				"Ask your administrator to offer one, then switch the site to PHP again.")
+	case errors.Is(err, errHostingActivation) && errors.As(err, &reachRefused):
+		// R4a: the program's port was refused by the reach table and the
+		// previous configuration is in force again: said by its code.
+		log.Printf("hosting transition domain %d: %v", domainID, err)
+		writeHostingReachRefusal(w, reachRefused)
 	case errors.Is(err, errHostingActivation):
 		log.Printf("hosting transition domain %d: %v", domainID, err)
-		writeClientError(
-			w,
-			http.StatusConflict,
-			"the hosting change could not be activated; the previous configuration was restored",
-		)
+		writeClientError(w, http.StatusConflict, hostingActivationRefused)
 	default:
 		writeServerErrorFor(w, r, err)
 	}
 }
+
+// hostingActivationRefused: the message of a hosting change whose activation
+// failed and whose previous configuration was restored.
+const hostingActivationRefused = "the hosting change could not be activated; the previous configuration was restored"
 
 func (p *Panel) transitionHosting(
 	ctx context.Context,
