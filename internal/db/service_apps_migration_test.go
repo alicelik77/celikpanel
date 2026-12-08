@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,7 +11,7 @@ import (
 const serviceAppsMigrationVersion = 61
 
 func TestOlderReleaseRefusesALedgerWithTheServiceAppsEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +34,7 @@ func TestOlderReleaseRefusesALedgerWithTheServiceAppsEntry(t *testing.T) {
 }
 
 func TestServiceAppsMigrationCreatesItsTables(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

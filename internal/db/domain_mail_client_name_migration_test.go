@@ -37,7 +37,7 @@ func TestOlderReleaseRefusesALedgerWithTheDomainMailClientNameEntry(t *testing.T
 	if version != domainMailClientNameMigrationVersion {
 		t.Fatalf("migration version = %d", version)
 	}
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

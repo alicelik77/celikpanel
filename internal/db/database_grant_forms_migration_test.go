@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -15,7 +14,7 @@ import (
 const databaseGrantFormsMigrationVersion = 79
 
 func TestOlderReleaseRefusesALedgerWithTheDatabaseGrantFormsEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +39,7 @@ func TestOlderReleaseRefusesALedgerWithTheDatabaseGrantFormsEntry(t *testing.T) 
 // The tables keep only what they are for: a known kind and state, a valid
 // JSON list of names, one row per account, host and stored name.
 func TestDatabaseGrantFormsTablesRefuseWhatTheyAreNotFor(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

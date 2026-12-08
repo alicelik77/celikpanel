@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,7 +12,7 @@ import (
 const monitoringAlertsMigrationVersion = 65
 
 func TestOlderReleaseRefusesALedgerWithTheMonitoringAlertsEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +35,7 @@ func TestOlderReleaseRefusesALedgerWithTheMonitoringAlertsEntry(t *testing.T) {
 }
 
 func TestMonitoringAlertsMigrationKeepsOldSamplesAndChecksItsRows(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

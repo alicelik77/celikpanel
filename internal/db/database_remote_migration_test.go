@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,7 +11,7 @@ import (
 const databaseRemoteMigrationVersion = 74
 
 func TestOlderReleaseRefusesALedgerWithTheDatabaseRemoteEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +34,7 @@ func TestOlderReleaseRefusesALedgerWithTheDatabaseRemoteEntry(t *testing.T) {
 }
 
 func TestDatabaseRemoteRulesFollowTheirDatabaseAndUser(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +67,7 @@ func TestDatabaseRemoteRulesFollowTheirDatabaseAndUser(t *testing.T) {
 const databaseRemoteExpiryMigrationVersion = 75
 
 func TestOlderReleaseRefusesALedgerWithTheRemoteExpiryEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +90,7 @@ func TestOlderReleaseRefusesALedgerWithTheRemoteExpiryEntry(t *testing.T) {
 }
 
 func TestDatabaseRemoteRulesKeepNoEndUnlessGivenOne(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
