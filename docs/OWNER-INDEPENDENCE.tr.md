@@ -195,6 +195,26 @@ havuzu geri koyun. Araçları elle, doğru sırayla web sunucusu hesabına geri 
 havuz, dosyalar web grubuna, web sunucusu dosyaları varsayılan soketlere, kendi havuzlar kaldırılır,
 hesaplar en son) [TENANT-ISOLATION.tr.md §7](TENANT-ISOLATION.tr.md) içindedir.
 
+## Veritabanı aracının birimleri (S1 dilimi, 9 Aralık 2026)
+
+Bileşen testleriyle kaynak aşaması; hiçbir sürüm aracı henüz sunmuyor ve gerçek
+sistem adımı bekliyor ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) §D.9).
+Araç panel otomasyonudur: hiçbir web sitesi, posta, DNS, veritabanı, zamanlanmış
+görev ya da sertifika ona bağlı değildir; sahip veritabanlarına motorların kendi
+istemcileriyle tam erişimini korur.
+
+| Ne | Ne yapar | CelikPanel olmadan |
+|---|---|---|
+| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Abonelik başına bir araç örneğinin şablonları ve hepsini sınırlayan dilim; `[Install]` bölümü yok, açılışta hiçbir şey başlamaz | Etkisizdir: onları hiçbir şey başlatmaz. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` çalışanları listeler |
+| `/opt/celikpanel/bin/celikdbmanager` (S2a diliminden itibaren) | Taşınan program | Yukarıdaki bir soket başlatılmadıkça onu hiçbir şey çalıştırmaz |
+| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (korumalı alan defterinin yanında) | Ajan'ın mühür ve yoklama kaydı: CelikPanel'in yazdığı birim metinleri ve adres kuralı yoklamasının kararı | Ajan'dan başkası okumaz |
+| Kayıtlı güvenlik duvarı kural kümesinde TCP 1925 (S3 diliminden itibaren) | Aracın kapısı | Sahip kaldırana kadar kayıtlı küme 1925'i içeri almaya devam eder; arkasında dinleyen yoktur |
+
+Elle durdurmak ve kaldırmak için:
+`systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' 'celikpanel-dbmanager-control@*.socket'`,
+sonra dört dosyayı kaldırıp `systemctl daemon-reload`; programı ve kayıt dosyasını
+kaldırın; 1925'i kayıtlı kümeden güvenlik duvarının kendi araçlarıyla çıkarın.
+
 ## Kanıt
 
 [Yerel doğrulama](validation/native-dns-independence-20260912/README.tr.md),

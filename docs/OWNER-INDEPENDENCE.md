@@ -193,6 +193,27 @@ pool first, the files back to the web group, the web server files back to the
 stock sockets, the own pools removed, the accounts last), is in
 [TENANT-ISOLATION.md §7](TENANT-ISOLATION.md).
 
+## The database tool's units (slice S1, 9 December 2026)
+
+Source state with component tests; no release offers the tool yet, and the
+real-system step is pending ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)
+§D.9). The tool is panel automation: no website, mail, DNS, database,
+scheduled job or certificate depends on it, and the owner keeps full access to
+the databases with the engines' own clients.
+
+| What | What it does | Without CelikPanel |
+|---|---|---|
+| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Templates of one tool instance per subscription and the slice that bounds them all; no `[Install]` section, so nothing starts at boot | Inert: nothing starts them. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` lists what runs |
+| `/opt/celikpanel/bin/celikdbmanager` (from slice S2a) | The carried program | Nothing runs it unless a socket above is started |
+| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (beside the sandbox ledger) | The Agent's seal and probe record: which unit texts CelikPanel wrote, and the address-rule probe's verdict | Read by nothing but the Agent |
+| TCP 1925 in the saved firewall rule set (from slice S3) | The tool's door | The saved rule set still lets 1925 in until the owner removes it; nothing listens behind it |
+
+To stop and remove them by hand:
+`systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' 'celikpanel-dbmanager-control@*.socket'`,
+then remove the four files and `systemctl daemon-reload`; remove the program
+and the record file; remove 1925 from the saved rule set with the firewall's
+own tools.
+
 ## Evidence
 
 [Local validation](validation/native-dns-independence-20260912/README.md) covers

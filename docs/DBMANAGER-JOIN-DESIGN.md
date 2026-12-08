@@ -826,6 +826,18 @@ Three template units and a slice (`celikpanel_dbmanager.slice`, below), written 
 integer naming an existing subscription before any `systemctl` call. No `[Install]`: nothing starts
 at boot. **Rejected:** files per subscription (more files and seals for nothing).
 
+> **Amendment of 9 December 2026 (`%i` is checked for its form).** The agent checks the instance
+> name's FORM only: a positive integer from 1 to 9 999 999 999 999 999 (sixteen digits keep
+> `celikpanel-dbm-<id>` within the 31 characters systemd accepts for an account name; the panel's
+> ids are SQLite row ids counted from 1), and nothing else in the name
+> (`sitesandbox.ValidDBManagerSubscription`). "Exists and is not suspended" is not checked by the
+> agent. Reason: today's agent keeps no record of subscriptions or of their suspension (a
+> subscription without a site has no folder; suspension is the panel's record), and neither a list
+> of the agent's own nor a proof handed by the panel would be more than the panel's word again.
+> Existence and suspension rest on the panel's target function (C.1: at the pass, at enter and in
+> every sweep) and on its stop at a suspension (D.7). A wrong form is refused with
+> `DBM_INVALID_SUBSCRIPTION` before any `systemctl` call.
+
 ```ini
 # /etc/systemd/system/celikpanel-dbmanager-http@.socket
 [Unit]
@@ -1115,7 +1127,9 @@ is to leave out lines that are not enforced, and changing that rule is not this 
 1. refuse at once while `Install` or `Remove` holds the agent's tool lock (D.10);
 2. the first `Prepare` after each agent start runs `Render` first (D.5): the probe, `MemTotal`,
    the templates and the slice of the running release compared with the seals (D.6);
-3. validate `sub` (positive integer, existing, not suspended);
+3. validate `sub` (positive integer, existing, not suspended); *amended 9 December 2026: the
+   agent checks the form only, see D.1's amendment; existence and suspension are the panel's
+   target function (C.1);*
 4. refuse when a static account or group named `celikpanel-dbm-<sub>` exists
    (`DBM_STATIC_ACCOUNT_CONFLICT`: with `DynamicUser=` systemd would use that account instead of a
    dynamic one, and a static group without a static user makes the start fail). The agent reads
@@ -1273,6 +1287,40 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 | A socket template changed while sockets listen | socket settings apply only when a socket starts, so after `Render` rewrites a socket template it stops every subscription's sockets and instances, and the next `Prepare` starts them with the new settings. Rendered text changes only with a new release, after an update whose panel restart already stopped every instance (C.6); a window that exists anyway ends with the "restarted" page | `Render` holds the tool lock exclusively; every other `Prepare` waits for nothing and refuses while it runs (`DBM_PREPARING`) |
 | A database engine installed or removed after the tool | the engine's catalogue operation, under the server-wide lease it already holds, ends with `Render`: the probe runs again (D.3), the service template gets the profile for the engines now present (`AF_UNIX` only, or `AF_INET`/`AF_INET6` with the address rules where proven), and running instances are stopped so their next start uses it; until then a PostgreSQL database is not offered an Open (its engine is not yet in the profile) | the server-wide service mutation lease, then the tool lock (exclusive) |
 
+> **Amendment of 9 December 2026 (slice S1 as built; nothing here changes a decision).**
+>
+> - **Where the pin's values come from before S2a.** S1 ships no program and no pin. The agent
+>   asks one seam, `internal/dbmanagerpin` (`Current()`), for the carried program's checksum, its
+>   memory figure and its bound on large answers, or "this build carries none". S2a fills it from
+>   the verified pin at release build (E.3, E.4), not with link-time variables. Every S1 build
+>   answers "none": `Install` and `Prepare` refuse with `DBM_NOT_CARRIED` (prerequisite) before
+>   they write or start anything, `Render` writes nothing, and `Stop`, `StopInstances` and
+>   `Remove` still work, for a return from a later release.
+> - **How the calls are reached.** The agent's RPC service `DBManager` offers `Prepare`, `Stop`,
+>   `StopInstances` and `State`, the calls the door makes. `Install` and `Remove` are the
+>   catalogue's carried-program kind (F): `Agent.InstallService` and `Agent.UninstallService` with
+>   the id `dbmanager`, under the catalogue's own held step. `Render` is the agent's own: at the
+>   end of an engine's catalogue operation (inside the step that operation holds) and in the first
+>   `Prepare` after an agent start, under a lease of its own (kind `dbmanager-render`) taken
+>   without waiting. `Prepare` tries the tool lock and never waits; `Stop` and `StopInstances`
+>   wait for it shared.
+> - **The seal check comes first.** `services.ApplyManagedSiteFile` takes any file whose render
+>   header matches its own body for CelikPanel's unchanged text, whoever wrote it. So before it
+>   is called for one of the four files, the whole file's SHA-256 is compared with the sealed
+>   entries for that path (one per release text); a file that matches none is the owner's and is
+>   not handed to it. The seals of the texts about to be written are recorded before the write.
+> - **The probe** runs where PostgreSQL is installed, the only case in which its verdict changes
+>   the render (D.3).
+> - **Codes added to C.7's family:** `DBM_NOT_CARRIED` (prerequisite: this build carries no
+>   program); `DBM_NO_ENGINE` (prerequisite: neither MariaDB nor PostgreSQL, G.3's "No database
+>   server installed"); `DBM_INVALID_SUBSCRIPTION` (verified: an instance name of another form);
+>   `DBM_HOST_UNREADABLE` (the agent's record, the account files, the engines or a unit could not
+>   be read; never written over); and two findings that do not close Open, as D.6's table shows
+>   them: `DBM_OWNER_SETTING` (an owner's drop-in or instance file, or a tightening) and
+>   `DBM_PROTECTION_REDUCED_BY_OWNER` ("protection reduced by your settings in {file}").
+> - **The return's stop (D.8)** is in `rollback.sh`, after the locked agent stop of every
+>   transition phase. The return's list of what stays (D.8, §N invariant 2) is not built in S1.
+
 ---
 
 ## E. Delivery
@@ -1410,6 +1458,12 @@ until S3):
 - **A carried program.** The catalogue installs from distribution packages (`Packages`); this
   component has none. S1 adds an install kind whose install and removal are the agent's
   `DBManager.Install` and `DBManager.Remove` (D.5).
+
+> **Amendment of 9 December 2026 (slice S1 as built).** The entry is `core.DBManagerComponent`
+> with the install kind `carried`. Until S3 it is kept OUT of the catalogue's list
+> (`ManagedServices`): no screen, bundle, setup step, store or firewall sync sees it, and only the
+> agent's install and removal reach it by its id. Its `FirewallPorts` (1925) take effect only when
+> S3 joins it to the list.
 
 "Requires MariaDB or PostgreSQL" needs no new catalogue field. `Requires` holds service IDs or
 conflict-group names, each of which must be satisfied (`internal/core/managed_services.go:322–334`),
