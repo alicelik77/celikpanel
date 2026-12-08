@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,7 +11,7 @@ import (
 const transferRotationMigrationVersion = 56
 
 func TestTransferRotationSchema(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func TestTransferRotationSchema(t *testing.T) {
 }
 
 func TestOlderReleaseRefusesALedgerWithTheTransferRotationEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,6 @@ package db_test
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,7 @@ type namespaceFixture struct {
 
 func newNamespaceFixture(t *testing.T) namespaceFixture {
 	t.Helper()
-	database, err := paneldb.NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := paneldb.OpenMigratedTestCopy(t)
 	if err != nil {
 		t.Fatalf("open namespace database: %v", err)
 	}

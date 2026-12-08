@@ -70,12 +70,15 @@ jobs:
       # current test was only 1 second old. Keep all tests and crypto parameters;
       # use an explicit bounded package budget (race shards keep their own limits).
       - run: go test ./... -count=1 -timeout=20m
-      # internal/db alone took 6m55s with -race on alpha.117 and 7m20s on
-      # alpha.118 (five more migrations); 8m timed out once. It grows with
-      # every migration: 13m28s on alpha.129's first run, 15m timed out on the
-      # second (still running, not stuck). With 82 migrations it took 16m to
-      # 24m on alpha.161's runs, and 25m timed out on the release head (still
-      # applying migrations, no assertion failed). Keep every test.
+      # internal/db took 16m to 24m with -race on alpha.161's runs (82
+      # migrations; 25m timed out once with no assertion failed), because
+      # most of its tests built their database by applying every migration.
+      # Those tests now take a file copy of one database the real migration
+      # code builds once per test binary; a test whose subject is the
+      # migration path still runs the migrations itself. In the WSL test
+      # guest internal/db went from 1322s to 299s under -race on
+      # 8 Dec 2026. The 40m limit stays until CI has shown the new time on
+      # several runs; then it can be lowered. Keep every test.
       - name: Race-test security and persistence boundaries
         run: >-
           go test -race -count=1 -timeout=40m
