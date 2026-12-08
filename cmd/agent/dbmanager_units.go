@@ -18,6 +18,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -790,9 +791,13 @@ var mariaDBConfiguredSocket = func(ctx context.Context) (string, error) {
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(readCtx, tool, "--mysqld").Output()
+	cmd := exec.CommandContext(readCtx, tool, "--mysqld")
+	cmd.Env = dbManagerCommandEnvironment
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("my_print_defaults: %v", err)
+		return "", hostcmd.Fail("my_print_defaults", stderr.Bytes(), err, nil)
 	}
 	return lastMariaDBSocket(string(out)), nil
 }

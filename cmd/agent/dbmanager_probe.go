@@ -8,11 +8,11 @@ import (
 	"net"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
@@ -30,19 +30,29 @@ import (
 // Adres kuralı yoklaması: kurallar bu sunucuda gerçekten uygulanıyor mu,
 // derleme bayrağına değil kuralların kendisine bakarak karar verir.
 
+// dbManagerCommandEnvironment is the whole environment of the tool's two
+// host commands (systemd-run here, my_print_defaults in dbmanager_units.go):
+// a fixed locale and search path and nothing inherited from the Agent.
+var dbManagerCommandEnvironment = []string{
+	"LC_ALL=C",
+	"LANG=C",
+	"PATH=/usr/sbin:/usr/bin:/sbin:/bin",
+}
+
 // dbManagerTransient runs one transient unit and waits for it (systemd-run
 // --wait --collect). Tests replace it; nothing in the tests starts a unit.
+// Its failure is read through hostcmd.Fail: the evidence keeps the cause,
+// never systemd-run's own words.
 var dbManagerTransient = func(ctx context.Context, unit string, props []string, argv []string) error {
 	args := []string{"--wait", "--collect", "--quiet", "--unit=" + unit}
 	for _, p := range props {
 		args = append(args, "-p", p)
 	}
 	args = append(append(args, "--"), argv...)
-	out, err := exec.CommandContext(ctx, "systemd-run", args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("systemd-run: %v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	cmd := exec.CommandContext(ctx, "systemd-run", args...)
+	cmd.Env = dbManagerCommandEnvironment
+	out, err := cmd.CombinedOutput()
+	return hostcmd.Fail("systemd-run", out, err, nil)
 }
 
 // dbManagerOwnAddresses are the server's configured addresses (the second

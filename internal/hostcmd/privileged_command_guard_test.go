@@ -221,6 +221,10 @@ var privilegedCommandAllowlist = map[string]string{
 	"internal/services/user_manager.go:chown":          "sets ownership of a user's tree - debt",
 	"internal/systemd/manager.go:systemctl":            "the systemd manager - debt",
 	"internal/systemd/state.go:systemctl":              "reads and sets unit state - debt",
+
+	// Database tool, slice S1 (docs/DBMANAGER-JOIN-DESIGN.md §D.3 and §D.4).
+	"cmd/agent/dbmanager_probe.go:systemd-run": "S1 address-rule probe: two transient units (celikpanel-dbm-probe-<random>.service, --wait --collect) of one fixed bash text built only by sitesandbox.DBManagerProbeScript and fixed properties from DBManagerProbeProperties, under the tool lock at Install and Render; fixed LC_ALL/PATH environment, 30-second deadline per run; a failure is read through hostcmd.Fail and only its cause is kept in the probe's evidence, which can only make the verdict unknown",
+	"cmd/agent/dbmanager_units.go:<computed>":  "S1 Prepare: read-only my_print_defaults --mysqld (resolved with LookPath) to find MariaDB's configured socket; fixed LC_ALL/PATH environment, 10-second deadline; only --socket= lines of stdout are read, a failure is read through hostcmd.Fail and answered as the engine being unreadable",
 }
 
 // stderrReaderAllowlist names every file allowed to touch the stderr os/exec
