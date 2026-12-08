@@ -163,17 +163,19 @@ ortak havuzu korur; bu sürüm onları taşımaz.
 - 25 numaralı porttan posta göndermek (SITE-SANDBOX.tr.md §3'teki SMTP engeli);
 - bulut üst veri adreslerine ulaşmak.
 
-**Eskisi gibi yapabildikleri:** bu sunucunun geri döngü (loopback) adreslerindeki hizmetlere ve
-gizlenmemiş soketlerine bağlanmak — veritabanları, kuruluysa Redis ya da Memcached ve başka
-sitelerin programlarının geri döngü portları — ve dış adreslere bağlanmak (587 ya da 465 üzerinden
-dış bir sağlayıcıyla posta dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun
-arayüzlerinden birinde yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve
-orada bu iki port, CelikPanel'in
-kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
+**Hâlâ yapabildikleri:** bu sunucunun kendisindeki hizmetlere ve gizlenmemiş soketlerine bağlanmak:
+web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin
+açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web
+sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada
+dinleyen her şey de buna dahildir; kuruluysa Redis ya da Memcached, başka sitelerin programları ve
+CelikPanel'in kendi portu dahil (erişim tablosu, aşağıdaki "Bir sitenin kendi sunucusunda
+ulaşabildikleri"). Dış adreslere de bağlanır (587 ya da 465 üzerinden dış bir sağlayıcıyla posta
+dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun arayüzlerinden birinde
+yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve orada bu iki port,
+CelikPanel'in kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
 (SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
 adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
-(`ProtectProc=invisible`, systemd 247 ve sonrası). Bu sürüm, bir sitenin sunucu içinde
-ulaşabildiklerini bundan öte sınırlamaz.
+(`ProtectProc=invisible`, systemd 247 ve sonrası).
 
 **Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
 kataloğunun kurucusu, ondan sonraki adımlar ve kaldırması ile WordPress araçlarının envanteri,
@@ -1572,8 +1574,9 @@ Kapattıkları, ürün diliyle:
 Yöneticiye, site ve port başına, bir sitenin kodunun son 24 saatte neyin reddedildiği ve portun ne
 olduğu söylenir (her biri Şu anki sorunlar'da bir satır; hiçbir satır bir sitenin yaptığından
 kurulmuş bir komut taşımaz); müşteri yalnız kendi sitesinin kartında 25 numaralı port uyarısını
-okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana tek bir düz cümleyle reddedilir;
-yöneticinin satırı nedenini söyler.
+okur. Girdisi verilemeyen bir program başlatma, Başlat'a basana ya da sitenin barındırma ayarlarını
+kaydedene tek bir düz cümleyle reddedilir (önceki ayar geçerli kalır); yöneticinin satırı nedenini
+söyler.
 
 Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §11.6'da):
 

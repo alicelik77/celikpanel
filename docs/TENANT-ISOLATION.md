@@ -178,17 +178,17 @@ release does not move them.
 - send mail on port 25 (the SMTP block of SITE-SANDBOX.md §3);
 - reach the cloud metadata addresses.
 
-**It still can, as before:** connect to services on this server's loopback addresses and to
-their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
-loopback ports of other sites' programs — and to outside addresses (mail through an outside
-provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to an
-address configured on one of this server's interfaces leaves through the loopback interface,
-where those two ports are
-refused to a site's code unless the exception for CelikPanel's own mail submission services
-is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
-`/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
-(`ProtectProc=invisible`, systemd 247 and later). This release limits nothing further of what
-a site can reach inside the server.
+**It still can:** connect to services on this server itself and to their sockets that are not hidden: the
+web server, the databases, the mail sign-in ports, DNS, the site's own programs, what the server's owner
+has opened and local sockets its account may open, each asking for its own sign-in where it has one;
+while websites are not yet limited in what they may reach on this server (Problems now says so), also
+everything else that listens there, Redis or Memcached if installed, other sites' programs and CelikPanel's
+own port included (the reach table, "What a site may reach on its own server" below). It reaches outside
+addresses too (mail through an outside provider on 587 or 465 included). Not this server's own ports 465
+and 587: traffic to an address configured on one of this server's interfaces leaves through the loopback
+interface, where those two ports are refused to a site's code unless the exception for CelikPanel's own
+mail submission services is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in
+`/etc/nginx` and `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
 
 **The panel's own steps for such a site** (2 December 2026, tested as components only): an application
 catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
@@ -1759,7 +1759,8 @@ The administrator is told, per site and port, what a site's code was refused in 
 hours and what the port is (one line each in Problems now; no line carries a command built from
 what a site did); a customer reads only the port-25 block on their own site's card. A program's
 start that could not be given its entry is refused with one plain sentence to whoever pressed
-Start; the administrator's line says why.
+Start or saved the site's hosting settings (the previous setting stays in force); the
+administrator's line says why.
 
 What still holds (said in full in SITE-SANDBOX.md §11.6):
 
