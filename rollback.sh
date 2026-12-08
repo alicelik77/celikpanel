@@ -1582,6 +1582,19 @@ stop_new_agent_and_hold_mutation_lock() {
         "$PREFLIGHT_AGENT" "$held_checker" \
         || die "agent/package state changed before the locked restore; rollback refused"
 }
+# Stop every database tool instance and socket and confirm none is left active.
+stop_dbmanager_units() {
+    local active
+    systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' \
+        'celikpanel-dbmanager-control@*.socket' \
+        || die "the database tool's units could not be stopped; rollback refused"
+    active=$(systemctl list-units --plain --no-legend --no-pager \
+        --state=active,activating,deactivating,reloading \
+        'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' \
+        'celikpanel-dbmanager-control@*.socket') \
+        || die "the database tool's units could not be listed; rollback refused"
+    [[ -z "$active" ]] || die "a database tool unit is still active; rollback refused"
+}
 # Normal admission already proves that this ledger equals the snapshot. Keep
 # that inode: unlink/reinstall would create an unrecoverable missing-ledger gap.
 # Shared Agent validation rechecks owner/mode/nlink, canonical bytes, idle state
@@ -2415,6 +2428,12 @@ case "$current_transition_phase" in
         ;;
     *) die "invalid current transition phase: $current_transition_phase" ;;
 esac
+# The database tool's instances and sockets stop with the agent, under the held
+# lock and before the older panel starts (docs/DBMANAGER-JOIN-DESIGN.md D.8).
+# Idempotent: where no such unit exists the patterns match nothing.
+# Veritabanı aracının örnekleri ve soketleri ajanla birlikte, eski panel
+# başlamadan önce durur; böyle bir birim yoksa hiçbir şey yapmaz.
+stop_dbmanager_units
 # Re-observe after coordinator shutdown under the common mutation lock, before
 # any payload restoration. Earlier compatibility is not continuing authority.
 "$mail_compatibility_inspector" verify-mail-application --bin "$snap/bin" \

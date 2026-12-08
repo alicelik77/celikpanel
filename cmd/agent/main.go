@@ -898,6 +898,11 @@ func main() {
 	if err := rpc.Register(agent); err != nil {
 		log.Fatalf(`failed to register agent RPC service: %v`, err)
 	}
+	// The database tool's calls (docs/DBMANAGER-JOIN-DESIGN.md §D.5). The
+	// start writes nothing: the first Prepare renders.
+	if err := rpc.RegisterName("DBManager", DBManager{}); err != nil {
+		log.Fatalf(`failed to register the database tool's RPC service: %v`, err)
+	}
 
 	token, err := transport.LoadOrCreateToken(transport.AgentTokenPath())
 	if err != nil {

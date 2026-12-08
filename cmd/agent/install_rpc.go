@@ -84,6 +84,15 @@ func (a *Agent) InstallService(req *InstallServiceRequest, resp *InstallServiceR
 	serviceID := req.ID
 	packageName := req.Package
 	svc := core.GetManagedServiceByID(serviceID)
+	// The database tool's entry is kept out of the catalogue's list until S3;
+	// only its id reaches it here (design §F).
+	if serviceID == core.DBManagerServiceID {
+		svc = &core.DBManagerComponent
+		if refusal := carriedSelectionRefusal(req); refusal != "" {
+			resp.Error = refusal
+			return nil
+		}
+	}
 	if svc == nil {
 		resp.Error = "unknown service"
 		return nil
@@ -128,6 +137,14 @@ func (a *Agent) InstallService(req *InstallServiceRequest, resp *InstallServiceR
 		return nil
 	}
 	defer finishStep()
+	if svc.Carried() {
+		r := dbManagerSys.Install(ctx)
+		resp.Installed, resp.Detail = r.OK, dbManagerOutcomeText(r)
+		if !r.OK {
+			resp.Error = resp.Detail
+		}
+		return nil
+	}
 	return a.installServiceWith(ctx, req, svc, selectedPackageMatch, phpTool, phpVersion, resp)
 }
 
@@ -624,6 +641,11 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 			resp.Detail += " — " + note
 		}
 	}
+	// The database tool's units follow the engines present: the engine's
+	// install ends with its Render, inside this held step (design §D.10).
+	if note := dbManagerSys.renderAfterEngine(ctx, svc.ID); note != "" {
+		resp.Detail += " — " + note
+	}
 	return nil
 }
 
@@ -1036,6 +1058,13 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 	serviceID := req.ID
 	packageName := req.Package
 	svc := core.GetManagedServiceByID(serviceID)
+	if serviceID == core.DBManagerServiceID {
+		svc = &core.DBManagerComponent
+		if refusal := carriedSelectionRefusal(req); refusal != "" {
+			resp.Error = refusal
+			return nil
+		}
+	}
 	if svc == nil {
 		resp.Error = "unknown service"
 		return nil
@@ -1071,6 +1100,14 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 		return nil
 	}
 	defer finishStep()
+	if svc.Carried() {
+		r := dbManagerSys.Remove(ctx)
+		resp.Removed, resp.MutationApplied, resp.Detail = r.OK, r.OK, dbManagerOutcomeText(r)
+		if !r.OK {
+			resp.Error = resp.Detail
+		}
+		return nil
+	}
 	ops, err := defaultServiceUninstallOps(ctx)
 	if err != nil {
 		resp.Error = fmt.Sprintf("detect host platform: %v", err)
@@ -1087,6 +1124,13 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 	// (its kept cluster no longer answers), never over the owner's own edit.
 	if err == nil && resp.Removed && svc.ID == "postgresql" {
 		if note := alignPHPPgAdminServers(); note != "" {
+			resp.Detail += " — " + note
+		}
+	}
+	// The database tool's units follow the engines present: the engine's
+	// removal ends with its Render, inside this held step (design §D.10).
+	if err == nil && resp.Removed {
+		if note := dbManagerSys.renderAfterEngine(ctx, svc.ID); note != "" {
 			resp.Detail += " — " + note
 		}
 	}

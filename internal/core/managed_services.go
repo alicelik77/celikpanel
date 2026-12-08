@@ -233,7 +233,11 @@ type ManagedService struct {
 	Icon        string      // Emoji or icon identifier
 	Category    string      // "web", "database", "email", "security", "dns", "cache"
 	Kind        ServiceKind // service | runtime | tool — decides how the row is drawn (D-010)
-	SystemNames []string    // Systemd service names to check
+	// Install is how the entry installs: "" from Packages, InstallKindCarried
+	// for a program the panel carries (the database tool, §F of
+	// docs/DBMANAGER-JOIN-DESIGN.md).
+	Install     InstallKind
+	SystemNames []string // Systemd service names to check
 	// SystemNamePattern additionally matches units whose name carries a version,
 	// so the set of units does not have to be enumerated in code. A runtime with
 	// a vendor repo can install versions this file has never heard of: Sury

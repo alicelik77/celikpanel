@@ -687,6 +687,11 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 				claim.packageName,
 			)
 
+	case serviceMutationStepDBManagerRender:
+		// The first Prepare after an Agent start renders the database tool's
+		// units under a lease of its own (docs/DBMANAGER-JOIN-DESIGN.md §D.5).
+		return claim.target == dbManagerRenderTarget && claim.packageName == "" && claim.action == "render" &&
+			serviceMutationJobMatches(job, dbManagerRenderKind, dbManagerRenderTarget, "")
 	case serviceMutationStepActivatePanelCertificate:
 		return serviceMutationCanonicalFQDN(claim.target) &&
 			claim.packageName == "" && claim.action == "activate" &&

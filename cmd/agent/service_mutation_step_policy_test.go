@@ -141,6 +141,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		{"firewall sync", mutationPolicyJob("firewall_sync", "nftables", firewallQualifier), mutationPolicyClaim(serviceMutationStepApplyFirewall, "nftables", firewallQualifier, serviceMutationFirewallEnableLive)},
 		{"issue panel certificate", mutationPolicyJob("panel_certificate_issue", "panel.example.com", certificateQualifier), mutationPolicyClaim(serviceMutationStepIssuePanelCertificate, "panel.example.com", certificateQualifier, "issue")},
 		{"activate panel certificate", mutationPolicyJob(panelCertificateActivationKind, "panel.example.com", ""), mutationPolicyClaim(serviceMutationStepActivatePanelCertificate, "panel.example.com", "", "activate")},
+		{"render the database tool's units", mutationPolicyJob(dbManagerRenderKind, dbManagerRenderTarget, ""), mutationPolicyClaim(serviceMutationStepDBManagerRender, dbManagerRenderTarget, "", "render")},
 	}
 
 	seenMethods := make(map[serviceMutationStepMethod]bool)
@@ -202,6 +203,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		serviceMutationStepEnableWebmailAddress,
 		serviceMutationStepRemoveWebmailAddress,
 		serviceMutationStepApplyDatabaseRemote,
+		serviceMutationStepDBManagerRender,
 	}
 	for _, method := range expectedMethods {
 		if !seenMethods[method] {
@@ -376,6 +378,10 @@ func TestServiceMutationStepPolicyRejectsMismatchesAndConfusedDeputies(t *testin
 		{"invalid certificate issue target", mutationPolicyJob("panel_certificate_issue", "not-a-domain", certificateQualifier), mutationPolicyClaim(serviceMutationStepIssuePanelCertificate, "not-a-domain", certificateQualifier, "issue")},
 		{"noncanonical certificate activation target", mutationPolicyJob(panelCertificateActivationKind, "panel.example.com.", ""), mutationPolicyClaim(serviceMutationStepActivatePanelCertificate, "panel.example.com.", "", "activate")},
 		{"invalid certificate activation target", mutationPolicyJob(panelCertificateActivationKind, "not-a-domain", ""), mutationPolicyClaim(serviceMutationStepActivatePanelCertificate, "not-a-domain", "", "activate")},
+		{"database tool render under another job", mutationPolicyJob("service_install", "mariadb", ""), mutationPolicyClaim(serviceMutationStepDBManagerRender, dbManagerRenderTarget, "", "render")},
+		{"database tool render with another action", mutationPolicyJob(dbManagerRenderKind, dbManagerRenderTarget, ""), mutationPolicyClaim(serviceMutationStepDBManagerRender, dbManagerRenderTarget, "", "install")},
+		{"database tool render with a package", mutationPolicyJob(dbManagerRenderKind, dbManagerRenderTarget, ""), mutationPolicyClaim(serviceMutationStepDBManagerRender, dbManagerRenderTarget, "x", "render")},
+		{"database tool render of another target", mutationPolicyJob(dbManagerRenderKind, "mariadb", ""), mutationPolicyClaim(serviceMutationStepDBManagerRender, "mariadb", "", "render")},
 		{"pdns install cannot sync zone", mutationPolicyJob("service_install", "pdns", ""), mutationPolicyClaim(serviceMutationStepSyncDNSZone, "example.com", dnsQualifier, "sync")},
 		{"pdns install cannot delete zone", mutationPolicyJob("service_install", "pdns", ""), mutationPolicyClaim(serviceMutationStepSyncDNSZone, "example.com", dnsQualifier, "delete")},
 		{"legacy direct DNS sync has no commitment", mutationPolicyJob("dns_zone_sync", "example.com", ""), mutationPolicyClaim(serviceMutationStepSyncDNSZone, "example.com", dnsQualifier, "sync")},
@@ -549,6 +555,9 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"panel_cert_reconcile.go":          {"reconcilePanelCertificateActivationOnce"},
 		"mail_host_certificate_renewal.go": {"deployPendingMailHostCertificateWithRetry"},
 		"service_mutation_rpc.go":          {"requiredServiceMutationStep"},
+		// The first Prepare after an Agent start renders under a lease of
+		// its own (docs/DBMANAGER-JOIN-DESIGN.md §D.5).
+		"dbmanager_units.go": {"dbManagerWithOwnLease"},
 	}
 	for file := range directAcquire {
 		sort.Strings(directAcquire[file])

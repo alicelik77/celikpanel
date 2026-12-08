@@ -53,6 +53,53 @@ type Expectation struct {
 	// them (alpha.157 seventh fix round: how systemctl show prints a path
 	// with the "-" prefix is for the lab to confirm on systemd 255 and 257).
 	Either []string
+	// Set, when set, are the space-separated words the property must show,
+	// in any order and nothing else (the database tool's
+	// RestrictAddressFamilies=; CompareShow only).
+	Set []string
+}
+
+// matches says whether a shown value meets the expectation (CompareShow).
+func (e Expectation) matches(got string) bool {
+	switch {
+	case len(e.Set) > 0:
+		fields := strings.Fields(got)
+		if len(fields) != len(e.Set) {
+			return false
+		}
+		want := append([]string{}, e.Set...)
+		sort.Strings(fields)
+		sort.Strings(want)
+		return strings.Join(fields, " ") == strings.Join(want, " ")
+	case len(e.Either) > 0:
+		for _, value := range e.Either {
+			if got == value {
+				return true
+			}
+		}
+		return false
+	case e.Contains:
+		for _, part := range append([]string{e.Value}, e.Also...) {
+			if !strings.Contains(got, part) {
+				return false
+			}
+		}
+		return true
+	}
+	return got == e.Value
+}
+
+// describe is the expectation in words for a report.
+func (e Expectation) describe() string {
+	switch {
+	case len(e.Set) > 0:
+		return strings.Join(e.Set, " ") + " (in any order)"
+	case len(e.Either) > 0:
+		return "one of " + strings.Join(e.Either, ", ")
+	case e.Contains:
+		return "including " + strings.Join(append([]string{e.Value}, e.Also...), ", ")
+	}
+	return e.Value
 }
 
 // ShowProperties are the properties Prove reads (systemctl show -p ...).

@@ -193,9 +193,9 @@ func DBManagerServiceText(caps Caps, largeAnswers, memoryMiB int, network DBMana
 	// on systemd 257, where a stop of the one-process unit sends SIGTERM and
 	// SIGKILL at once. No SendSIGKILL= and no KillMode= is written: a hung
 	// program must not survive a stop. The Agent's Stop is to read
-	// Result=signal after its own stop as a successful stop (slice S1's
-	// Agent part; it does not exist yet). TestDBManagerRenderPerSystemd
-	// holds that neither line is rendered.
+	// Result=signal after its own stop as a successful stop
+	// (cmd/agent/dbmanager_units.go, dbManagerStopped).
+	// TestDBManagerRenderPerSystemd holds that neither line is rendered.
 	b.WriteString("# --- generated: internal/sitesandbox, kind dbmanager, for this host's systemd (D.2) ---\n")
 	for _, line := range lines {
 		b.WriteString(line + "\n")
@@ -218,8 +218,13 @@ func DBManagerExecStart(largeAnswers int) string {
 }
 
 // DBManagerInstanceUnit is the instance unit of a subscription.
-func DBManagerInstanceUnit(subscription int) string {
-	return "celikpanel-dbmanager@" + strconv.Itoa(subscription) + ".service"
+func DBManagerInstanceUnit(subscription int64) string {
+	return "celikpanel-dbmanager@" + strconv.FormatInt(subscription, 10) + ".service"
+}
+
+// DBManagerInstanceSocket is a socket instance of a subscription.
+func DBManagerInstanceSocket(which string, subscription int64) string {
+	return DBManagerSocketTemplate(which, strconv.FormatInt(subscription, 10))
 }
 
 // DBManagerSocketDir holds every instance's two sockets (0711: the panel
