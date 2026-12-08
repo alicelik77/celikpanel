@@ -264,7 +264,8 @@ const screenPartBudgets = {
   // get now, in Turkish too; after shortening, the Turkish file went from
   // 55.12 / 14.15 to 55.75 / 14.32 KiB: raw raised by +0.5 KiB
   // (55.25 -> 55.75) and gzip by the smallest step (14.25 -> 14.375).
-  runtimeApps: kib(55.75, 14.375),
+  // R4a: the reach refusal's sentences and the risk summary's true reach: 56.34 / 14.49 KiB (-> 56.5 / 14.5).
+  runtimeApps: kib(56.5, 14.5),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
   // 25% headroom from its Turkish file: 2.24 / 0.90 KiB.
