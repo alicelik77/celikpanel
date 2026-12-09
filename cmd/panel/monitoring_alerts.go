@@ -859,6 +859,12 @@ func alertLine(item pendingAlertMail) (string, string) {
 		// Try again or the panel's next start.
 		return "Websites on this server are not limited in what they may reach here: nftables is not installed, so CelikPanel cannot put its reach table in place. Websites keep working. The server owner installs the distribution's nftables package (Debian and Ubuntu: sudo apt install nftables; Arch: sudo pacman -S nftables), then presses Try again in Monitoring; otherwise the table is put in place a few minutes after the panel's next start (sudo systemctl restart celikpanel-panel).",
 			"Bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlanmıyor: nftables kurulu değil, bu yüzden CelikPanel erişim tablosunu yerine koyamıyor. Siteler çalışmaya devam ediyor. Sunucu sahibi dağıtımın nftables paketini kurar (Debian ve Ubuntu: sudo apt install nftables; Arch: sudo pacman -S nftables), sonra İzleme'de Tekrar dene'ye basar; yoksa tablo panelin bir sonraki açılışından birkaç dakika sonra yerine konur (sudo systemctl restart celikpanel-panel)."
+	case "reach_not_in_place":
+		// Fix round 8: the table is not in place after the step after the start
+		// ended, and no error of an attempt is known; nothing puts it in place
+		// by itself before the panel's next start.
+		return "Websites on this server are not limited in what they may reach here: CelikPanel's reach table is not in place. Websites keep working. Nothing puts it in place by itself before the panel's next start. Press Try again in Monitoring; if it does not help, the agent's journal says why (sudo journalctl -u celikpanel-agent | grep 'site reach').",
+			"Bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlanmıyor: CelikPanel'in erişim tablosu yerinde değil. Siteler çalışmaya devam ediyor. Panelin bir sonraki açılışından önce onu kendiliğinden hiçbir şey yerine koymaz. İzleme'de Tekrar dene'ye basın; işe yaramazsa nedenini ajanın günlüğü söyler (sudo journalctl -u celikpanel-agent | grep 'site reach')."
 	case "reach_missing":
 		// Third fix round (N-M8): the guard's timer is not enabled, so nothing loads it again by itself.
 		if item.name == "guard_off" {

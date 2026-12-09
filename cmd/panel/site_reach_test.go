@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/serviceapps"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -64,11 +65,11 @@ func TestAppReachRefusalIsACode(t *testing.T) {
 func resetPanelReach(t *testing.T) {
 	t.Helper()
 	panelReach.mu.Lock()
-	panelReach.state, panelReach.changed, panelReach.stepDone, panelReach.gaveUp = nil, false, false, false
+	panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError = nil, false, false, false, ""
 	panelReach.mu.Unlock()
 	t.Cleanup(func() {
 		panelReach.mu.Lock()
-		panelReach.state, panelReach.changed, panelReach.stepDone, panelReach.gaveUp = nil, false, false, false
+		panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError = nil, false, false, false, ""
 		panelReach.mu.Unlock()
 	})
 }
@@ -173,14 +174,31 @@ func TestReachProblems(t *testing.T) {
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
 		"reach_entry_failed": "administrator", "reach_start_refused": "administrator", "reach_owner_entry_unused": "server_owner",
 		"reach_ports_unproven": "administrator", "reach_local_range_low": "server_owner",
-		"reach_unsupported": "server_owner",
+		"reach_unsupported": "server_owner", "reach_not_in_place": "administrator",
 	}
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
+	// Fix round 8: every case before and after the step after the start has
+	// ended; only "not installed" with no error known differs (no line before,
+	// reach_not_in_place after). The owner's off states and all else stay.
+	type run struct {
+		state transport.ReachState
+		step  reachStep
+		kinds []string
+	}
+	runs := []run{}
 	for _, c := range cases {
+		runs = append(runs, run{c.state, reachStepRunning, c.kinds})
+		ended := c.kinds
+		if c.state.State == transport.ReachNotInstalled && c.state.LoadError == "" {
+			ended = []string{"reach_not_in_place"}
+		}
+		runs = append(runs, run{c.state, reachStepEnded, ended})
+	}
+	for _, c := range runs {
 		state := c.state
-		got := reachProblems(&state, false, sites)
+		got := reachProblems(&state, c.step, sites)
 		if len(got) != len(c.kinds) {
-			t.Fatalf("%+v: %+v", c.state, got)
+			t.Fatalf("step %d, %+v: %+v", c.step, c.state, got)
 		}
 		keys := map[string]bool{}
 		for i, problem := range got {
@@ -262,7 +280,7 @@ func TestReachProblems(t *testing.T) {
 	// (the documents say it); the alert's words carry the line's numbers and
 	// say CelikPanel does not change kernel settings.
 	t.Setenv("CELIKPANEL_LISTEN", ":45000")
-	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 40000}, false, nil); len(got) != 0 {
+	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace, LocalPortKnown: true, LocalPortStart: 40000}, reachStepRunning, nil); len(got) != 0 {
 		t.Fatalf("the panel's chosen port: %+v", got)
 	}
 	en, tr := alertLine(pendingAlertMail{kind: "reach_local_range_low", subject: "11211, 11332, 11333, 11334", name: "11334", value: 10000})
@@ -276,7 +294,7 @@ func TestReachProblems(t *testing.T) {
 			t.Fatalf("tr lacks %q: %s", words, tr)
 		}
 	}
-	if reachProblems(nil, false, nil) != nil {
+	if reachProblems(nil, reachStepRunning, nil) != nil {
 		t.Fatal("no state, no line")
 	}
 	// Third fix round (N-M3): one line per site's note.
@@ -285,7 +303,7 @@ func TestReachProblems(t *testing.T) {
 		{Account: "shop_test", UID: 1012, Ports: []int{3005}, Cause: transport.ReachCausePortHeld},
 	}}
 	two.LastRefused = &two.Refused[1]
-	got := reachProblems(&two, false, sites)
+	got := reachProblems(&two, reachStepRunning, sites)
 	if len(got) != 2 || got[0].Key != "reach_start_refused:blog_test" || got[1].Key != "reach_start_refused:shop_test" || got[1].Subject != "shop.test" || got[1].Action.Kind != "open" {
 		t.Fatalf("%+v", got)
 	}
@@ -327,12 +345,12 @@ func TestReachWebAccountLines(t *testing.T) {
 // that gave up is a line with Try again, until an answer comes.
 func TestReachStepThatNeverRanIsALine(t *testing.T) {
 	for _, state := range []*transport.ReachState{nil, {State: transport.ReachNotInstalled}} {
-		got := reachProblems(state, true, nil)
+		got := reachProblems(state, reachStepGaveUp, nil)
 		if len(got) != 1 || got[0].Kind != "reach_not_run" || got[0].Action.Kind != "retry_reach" || got[0].Actor != "administrator" {
 			t.Fatalf("%+v: %+v", state, got)
 		}
 	}
-	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace}, true, nil); len(got) != 0 {
+	if got := reachProblems(&transport.ReachState{State: transport.ReachInPlace}, reachStepGaveUp, nil); len(got) != 0 {
 		t.Fatalf("a table in place: %+v", got)
 	}
 }
@@ -345,7 +363,7 @@ func TestReachRefusedStartLines(t *testing.T) {
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
 	refused := func(cause string, stopped bool, account string) monitoringProblem {
 		got := reachProblems(&transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{
-			Account: account, UID: 1012, Ports: []int{3001}, Cause: cause, Detail: "port 3001 is in use by a system service", Stopped: stopped}}, false, sites)
+			Account: account, UID: 1012, Ports: []int{3001}, Cause: cause, Detail: "port 3001 is in use by a system service", Stopped: stopped}}, reachStepRunning, sites)
 		if len(got) != 1 {
 			t.Fatalf("%+v", got)
 		}
@@ -444,6 +462,143 @@ func TestReachSyncKeepsTheAnswer(t *testing.T) {
 	panelReach.keep(&transport.ReachState{State: transport.ReachInPlace, CheckedAt: "2026-12-02T19:00:00Z"})
 	if panelReach.current().State != transport.ReachMissing {
 		t.Fatal("an older answer replaced the newer one")
+	}
+}
+
+// reachFix8At is a time of the fix round 8 sequences, minutes after the start.
+func reachFix8At(minutes int) time.Time {
+	return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
+}
+
+// endReachStep marks the step after this start as ended (startReachStep does
+// it after its last attempt).
+func endReachStep() {
+	panelReach.mu.Lock()
+	panelReach.stepEnded = true
+	panelReach.mu.Unlock()
+}
+
+// TestReachFailedLoadStaysSaidOverReads (fix round 8): a first load that
+// failed, then the read-only reads every five minutes, which load nothing and
+// answer "not installed" without an error: the line and its error stay, and
+// its alert opens and stays past fifteen minutes. Try again that puts the
+// table in place takes the line away and the alert closes after the clear
+// delay; the error is forgotten then.
+func TestReachFailedLoadStaysSaidOverReads(t *testing.T) {
+	resetPanelReach(t)
+	saved := syncReachThroughAgent
+	t.Cleanup(func() { syncReachThroughAgent = saved })
+	const loadErr = "/usr/lib/celikpanel-sandbox/reach.nft:3:1-20: Error: Could not process rule: No such file or directory"
+	answer := transport.ReachState{State: transport.ReachNotInstalled, LoadError: loadErr, CheckedAt: reachFix8At(0).Format(time.RFC3339)}
+	syncReachThroughAgent = func(*Panel, context.Context, bool, bool) (*transport.ReachState, error) {
+		copied := answer
+		return &copied, nil
+	}
+	p, ctx := &Panel{}, context.Background()
+	if got := p.reachProblemsNow(ctx); len(got) != 0 {
+		t.Fatalf("before the step: %+v", got)
+	}
+	done, state := p.reachSyncHeld(ctx, true, false)
+	if !done || state == nil || reachClear(reachProblems(state, reachStepEnded, nil)) {
+		t.Fatalf("the failed load: done %v, %+v", done, state)
+	}
+	endReachStep()
+	_, db := metricsTestDB(t)
+	settings := alertSettings{DelayMinutes: 10}
+	for minute := 0; minute <= 15; minute++ {
+		if minute > 0 && minute%5 == 0 {
+			keepReachRead(&transport.ReachState{State: transport.ReachNotInstalled, CheckedAt: reachFix8At(minute).Format(time.RFC3339)})
+		}
+		got := p.reachProblemsNow(ctx)
+		if len(got) != 1 || got[0].Kind != "reach_not_installed" || got[0].Subject != loadErr || got[0].Action.Kind != "retry_reach" || got[0].Actor != "administrator" {
+			t.Fatalf("minute %d: %+v", minute, got)
+		}
+		if err := applyAlertProblems(ctx, db, problemsWith(got...), settings, reachFix8At(minute), nil); err != nil {
+			t.Fatal(err)
+		}
+		if state, _ := alertState(t, db, "reach_not_installed"); state != map[bool]string{true: "open", false: "pending"}[minute >= 10] {
+			t.Fatalf("minute %d: the alert is %q", minute, state)
+		}
+	}
+	// Try again puts the table in place: the line leaves, the alert closes
+	// after the clear delay.
+	answer = transport.ReachState{State: transport.ReachInPlace, CheckedAt: reachFix8At(16).Format(time.RFC3339)}
+	done, state = p.reachSyncHeld(ctx, true, false)
+	if !done || state == nil || !reachClear(reachProblems(state, reachStepEnded, nil)) {
+		t.Fatalf("Try again: done %v, %+v", done, state)
+	}
+	for minute := 16; minute <= 27; minute++ {
+		got := p.reachProblemsNow(ctx)
+		if len(got) != 0 {
+			t.Fatalf("minute %d, after Try again: %+v", minute, got)
+		}
+		if err := applyAlertProblems(ctx, db, problemsWith(got...), settings, reachFix8At(minute), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state, _ := alertState(t, db, "reach_not_installed"); state != "resolved" {
+		t.Fatalf("after Try again: the alert is %q", state)
+	}
+	// The error is forgotten once a load succeeded.
+	keepReachRead(&transport.ReachState{State: transport.ReachNotInstalled, CheckedAt: reachFix8At(30).Format(time.RFC3339)})
+	if got := p.reachProblemsNow(ctx); len(got) != 1 || got[0].Kind != "reach_not_in_place" || got[0].Subject != "" {
+		t.Fatalf("an old error came back: %+v", got)
+	}
+}
+
+// TestReachNotInPlaceAfterTheStep (fix round 8): a server without nftables,
+// then the owner installs it and the next read answers "not installed": a
+// line with Try again (never nothing). Before the step has ended there is no
+// line; the owner's "off" keeps its own line and clears a remembered error.
+func TestReachNotInPlaceAfterTheStep(t *testing.T) {
+	resetPanelReach(t)
+	saved := syncReachThroughAgent
+	t.Cleanup(func() { syncReachThroughAgent = saved })
+	p, ctx := &Panel{}, context.Background()
+	// The step has not ended: no line for a table that is not in place yet.
+	keepReachRead(&transport.ReachState{State: transport.ReachNotInstalled, CheckedAt: reachFix8At(1).Format(time.RFC3339)})
+	if got := p.reachProblemsNow(ctx); len(got) != 0 {
+		t.Fatalf("before the step ended: %+v", got)
+	}
+	syncReachThroughAgent = func(*Panel, context.Context, bool, bool) (*transport.ReachState, error) {
+		return &transport.ReachState{State: transport.ReachUnsupported, CheckedAt: reachFix8At(4).Format(time.RFC3339)}, nil
+	}
+	if done, _ := p.reachSyncHeld(ctx, true, false); !done {
+		t.Fatal("the step's answer")
+	}
+	endReachStep()
+	if got := p.reachProblemsNow(ctx); len(got) != 1 || got[0].Kind != "reach_unsupported" || got[0].Action.Kind != "retry_reach" {
+		t.Fatalf("no nftables: %+v", got)
+	}
+	// nftables installed; each read answers "not installed", no error.
+	for _, minute := range []int{9, 14, 19} {
+		keepReachRead(&transport.ReachState{State: transport.ReachNotInstalled, CheckedAt: reachFix8At(minute).Format(time.RFC3339)})
+		got := p.reachProblemsNow(ctx)
+		if len(got) != 1 || got[0].Kind != "reach_not_in_place" || got[0].Key != "reach_not_in_place" || got[0].Actor != "administrator" ||
+			got[0].Action.Kind != "retry_reach" || got[0].Subject != "" {
+			t.Fatalf("minute %d, nftables installed: %+v", minute, got)
+		}
+		if reachClear(got) {
+			t.Fatal("the line does not keep Try again from answering done")
+		}
+	}
+	// A failed load, then the owner turns the table off: the off line alone,
+	// and the error is not carried past it.
+	panelReach.keep(&transport.ReachState{State: transport.ReachNotInstalled, LoadError: "Error: x", CheckedAt: reachFix8At(20).Format(time.RFC3339)})
+	panelReach.keep(&transport.ReachState{State: transport.ReachTurnedOff, OffReason: transport.ReachOffDisabled, CheckedAt: reachFix8At(21).Format(time.RFC3339)})
+	if got := p.reachProblemsNow(ctx); len(got) != 1 || got[0].Kind != "reach_turned_off" || got[0].Action.Kind != "turn_on_reach" {
+		t.Fatalf("turned off: %+v", got)
+	}
+	keepReachRead(&transport.ReachState{State: transport.ReachNotInstalled, CheckedAt: reachFix8At(22).Format(time.RFC3339)})
+	if got := p.reachProblemsNow(ctx); len(got) != 1 || got[0].Kind != "reach_not_in_place" {
+		t.Fatalf("an error carried past another state: %+v", got)
+	}
+	// The step that gave up keeps its own line.
+	panelReach.mu.Lock()
+	panelReach.gaveUp = true
+	panelReach.mu.Unlock()
+	if got := p.reachProblemsNow(ctx); len(got) != 1 || got[0].Kind != "reach_not_run" {
+		t.Fatalf("gave up: %+v", got)
 	}
 }
 
@@ -682,7 +837,7 @@ func TestReachSeenLines(t *testing.T) {
 	}
 	state.Seen[3].Refused, state.Seen[3].Dropped = nil, []int{4000}
 	state.Seen[3].Ports = []transport.ReachSeenPort{{Port: 4000, Way: "dropped", Kind: transport.ReachPortNothing}}
-	got := reachProblems(state, false, sites)
+	got := reachProblems(state, reachStepRunning, sites)
 	if len(got) != 21 || got[20].Kind != "reach_seen_more" || got[20].Value != 1 || got[20].Action.Kind != "none" {
 		t.Fatalf("%d lines, last %+v", len(got), got[len(got)-1])
 	}
@@ -729,7 +884,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		{Port: 9700, Way: "dropped", Kind: transport.ReachPortNothing},
 	}
 	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{1923, 21000, 9300, 9500, 9600}, Dropped: []int{11334, 9400, 9700}, Ports: ports}}
-	got := reachProblems(state, false, sites)
+	got := reachProblems(state, reachStepRunning, sites)
 	noCopy := func(lines []monitoringProblem) {
 		t.Helper()
 		raw, err := json.Marshal(lines)
@@ -764,7 +919,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	// dropped answers are that; refusals of its code and the closed list are
 	// unchanged.
 	state.Unproven = []transport.ReachUnproven{{Domain: "shop.test", Account: "shop_test"}}
-	unproven := reachProblems(state, false, sites)
+	unproven := reachProblems(state, reachStepRunning, sites)
 	noCopy(unproven)
 	for _, line := range unproven {
 		if line.Kind != "reach_seen" {
@@ -792,7 +947,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		}
 		for _, claim := range []string{transport.ReachPortNothing, transport.ReachPortClosed, transport.ReachPortClosedNever} {
 			state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{p}, Ports: []transport.ReachSeenPort{{Port: p, Way: "refused", Kind: claim}}}}
-			if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != want {
+			if lines := reachProblems(state, reachStepRunning, sites); len(lines) != 1 || lines[0].Reason != want {
 				t.Fatalf("closed port %d, the answer's %s: %+v", p, claim, lines)
 			}
 		}
@@ -801,7 +956,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	// nothing opens it (round 5c).
 	t.Setenv("CELIKPANEL_LISTEN", ":8443")
 	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{8443}, Ports: []transport.ReachSeenPort{{Port: 8443, Way: "refused", Kind: transport.ReachPortNothing}}}}
-	if lines := reachProblems(state, false, sites); len(lines) != 1 || lines[0].Reason != "closed_never" {
+	if lines := reachProblems(state, reachStepRunning, sites); len(lines) != 1 || lines[0].Reason != "closed_never" {
 		t.Fatalf("the panel's configured port: %+v", lines)
 	}
 	// The scan: more than ten different ports, one line.
@@ -811,7 +966,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 		scan.Ports = append(scan.Ports, transport.ReachSeenPort{Port: p, Way: "refused", Kind: transport.ReachPortNothing})
 	}
 	state.Seen = []transport.ReachSeen{scan}
-	got = reachProblems(state, false, sites)
+	got = reachProblems(state, reachStepRunning, sites)
 	noCopy(got)
 	if len(got) != 1 || got[0].Kind != "reach_seen_scan" || got[0].Value != 12 || len(got[0].Ports) != 10 || got[0].Ports[0] != 9000 ||
 		got[0].Subject != "app.test" || got[0].Action.Kind != "none" {
@@ -823,7 +978,7 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	// domain, with nothing to press and nothing to copy.
 	state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Unlisted: true}}
 	state.SeenFull = &transport.ReachSeenFull{Set: sitesandbox.ReachGuardSeenSet, Account: "app_test", UID: 1013, Count: 3685, Total: 3687, Size: 4096}
-	got = reachProblems(state, false, sites)
+	got = reachProblems(state, reachStepRunning, sites)
 	noCopy(got)
 	if len(got) != 2 {
 		t.Fatalf("%+v", got)
@@ -839,11 +994,11 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	// A site no longer recorded: named by its account; an empty answer: none.
 	state.Seen = nil
 	state.SeenFull = &transport.ReachSeenFull{Account: "gone_test", UID: 1099, Count: 4000, Total: 4000, Size: 4096}
-	if got := reachProblems(state, false, sites); len(got) != 1 || got[0].Subject != "gone_test" || got[0].DomainID != 0 {
+	if got := reachProblems(state, reachStepRunning, sites); len(got) != 1 || got[0].Subject != "gone_test" || got[0].DomainID != 0 {
 		t.Fatalf("%+v", got)
 	}
 	state.SeenFull = &transport.ReachSeenFull{}
-	if got := reachProblems(state, false, sites); len(got) != 0 {
+	if got := reachProblems(state, reachStepRunning, sites); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	// The alert's words name the count, the site and how it leaves.

@@ -67,13 +67,34 @@ type reachKeeper struct {
 	state *transport.ReachState
 	// changed: the records changed since the last sync.
 	changed bool
-	// stepDone: the step after this start ended with an answer.
-	stepDone bool
+	// stepEnded: the step after this start ended, with an answer or by
+	// giving up (fix round 8: from then on a table that is not in place is a
+	// line; before, in the first minutes after a start, it is none).
+	stepEnded bool
 	// gaveUp: the step after this start ended without an answer (the server
 	// stayed busy or the Agent did not answer); a later answer clears it
 	// (review L-M11, A's minor: a step that never ran is a line).
 	gaveUp bool
+	// loadError (fix round 8): the error of the last attempt that could not
+	// put the table in place. A read, or a sync that installs nothing,
+	// answers "not installed" without an error because it loaded nothing; it
+	// must not erase what the attempt found. Kept in this process only: after
+	// a restart the step runs again and answers for itself.
+	loadError string
 }
+
+// reachStep is where the step after this start is, as Problems now needs it
+// (fix round 8).
+type reachStep int
+
+const (
+	// reachStepRunning: not ended yet (the first minutes after a start).
+	reachStepRunning reachStep = iota
+	// reachStepEnded: ended with an answer (or a later Try again answered).
+	reachStepEnded
+	// reachStepGaveUp: ended without an answer.
+	reachStepGaveUp
+)
 
 var panelReach reachKeeper
 
@@ -102,6 +123,16 @@ func (k *reachKeeper) keep(state *transport.ReachState) {
 		}
 	}
 	copied := *state
+	// Fix round 8: the last attempt's error stays said while the table is
+	// still not installed, until a load succeeds or the state is another.
+	switch {
+	case copied.State != transport.ReachNotInstalled:
+		k.loadError = ""
+	case copied.LoadError != "":
+		k.loadError = copied.LoadError
+	default:
+		copied.LoadError = k.loadError
+	}
 	k.state = &copied
 }
 
@@ -323,7 +354,7 @@ func (p *Panel) startReachStep() {
 			log.Printf("site reach: the step could not run (the server stayed busy or the Agent did not answer); it runs again at the next start")
 		}
 		panelReach.mu.Lock()
-		panelReach.stepDone = done
+		panelReach.stepEnded = true
 		panelReach.gaveUp = !done
 		panelReach.mu.Unlock()
 		lastRead := time.Now()
@@ -410,13 +441,19 @@ func (p *Panel) reachSitesByAccount(ctx context.Context) map[string]reachSite {
 func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	state := panelReach.current()
 	panelReach.mu.Lock()
-	gaveUp := panelReach.gaveUp
+	step := reachStepRunning
+	switch {
+	case panelReach.gaveUp:
+		step = reachStepGaveUp
+	case panelReach.stepEnded:
+		step = reachStepEnded
+	}
 	panelReach.mu.Unlock()
 	var sites map[string]reachSite
 	if state != nil && (state.LastRefused != nil || len(state.Refused) > 0 || len(state.Seen) > 0 || len(state.Wide) > 0 || len(state.Unproven) > 0) {
 		sites = p.reachSitesByAccount(ctx)
 	}
-	return append(reachProblems(state, gaveUp, sites), reachWebAccountProblems(p.reachWebAccountSites(ctx))...)
+	return append(reachProblems(state, step, sites), reachWebAccountProblems(p.reachWebAccountSites(ctx))...)
 }
 
 // reachWebAccountSites are the Node.js sites whose program still runs as the
@@ -646,8 +683,12 @@ func reachPorts(ports []int) string {
 }
 
 // reachProblems turns the kept state into Problems now (D-024: the reason,
-// who acts, the action, how it resumes). gaveUp: the step after this start
-// ended without an answer. sites names the accounts.
+// who acts, the action, how it resumes). step: where the step after this
+// start is. sites names the accounts.
+//   - Fix round 8: once the step has ended, a table that is not installed is
+//     always a line with Try again: the last attempt's error when one is
+//     known (the keeper carries it over reads), the step that gave up, or
+//     reach_not_in_place. Before the step has ended there is none.
 //   - The owner's "off" (turned_off, off_loaded; Name says how: disabled,
 //     unit_removed, or masked with the masked units in Subject) has ONE press, Turn on again (review L-S2's decision),
 //     never Try again: the owner's choice is undone only by a press.
@@ -655,10 +696,10 @@ func reachPorts(ports []int) string {
 //     the cause (Reason: set, record, kept_file, port_held, or stopped for a
 //     program that stays stopped and gets its entry at its start); the
 //     Agent's own words are in Detail, for the administrator only.
-func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]reachSite) []monitoringProblem {
+func reachProblems(state *transport.ReachState, step reachStep, sites map[string]reachSite) []monitoringProblem {
 	retry := monitoringProblemAction{Kind: "retry_reach"}
 	if state == nil {
-		if !gaveUp {
+		if step != reachStepGaveUp {
 			return nil
 		}
 		return []monitoringProblem{{Key: "reach_not_run", Kind: "reach_not_run", Severity: "warning", Actor: "administrator", Action: retry}}
@@ -673,10 +714,16 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 	}
 	switch state.State {
 	case transport.ReachNotInstalled:
-		if state.LoadError != "" {
+		switch {
+		case state.LoadError != "":
 			add("reach_not_installed", "administrator", state.LoadError, "", retry)
-		} else if gaveUp {
+		case step == reachStepGaveUp:
 			add("reach_not_run", "administrator", "", "", retry)
+		case step == reachStepEnded:
+			// Fix round 8: no error known (nftables installed after the step
+			// answered "unsupported", or nothing loaded since): nothing puts
+			// the table in place by itself before the panel's next start.
+			add("reach_not_in_place", "administrator", "", "", retry)
 		}
 	case transport.ReachMissing:
 		// Third fix round (N-M8): the guard's reload is promised only while
@@ -697,7 +744,8 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 		// Fix round 7 (9 Dec 2026; review 8A M1): no nft program on this
 		// server, so nothing is limited. The step answered, so it does not run
 		// again by itself: the table is put in place by Try again or at the
-		// panel's next start, once the server's owner installed nftables.
+		// panel's next start, once the server's owner installed nftables
+		// (until then the next read gives reach_not_in_place: fix round 8).
 		add("reach_unsupported", "server_owner", "", "", retry)
 	}
 	if state.FileKept {
@@ -875,7 +923,7 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 	}{}
 	if state != nil {
 		answer.State = state.State
-		answer.Clear = reachClear(reachProblems(state, false, nil))
+		answer.Clear = reachClear(reachProblems(state, reachStepEnded, nil))
 	}
 	_ = json.NewEncoder(w).Encode(answer)
 }

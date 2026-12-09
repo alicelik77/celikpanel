@@ -136,7 +136,8 @@ export type ProblemKind =
     | 'reach_ports_unproven'
     | 'reach_seen_full'
     | 'reach_local_range_low'
-    | 'reach_unsupported';
+    | 'reach_unsupported'
+    | 'reach_not_in_place';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -252,6 +253,9 @@ const KINDS: readonly ProblemKind[] = [
     'reach_seen_full', 'reach_local_range_low',
     // Fix round 7: no nftables on this server, so the table cannot be put in place (with Try again).
     'reach_unsupported',
+    // Fix round 8: after the step after the start has ended, the table is not in place and no error is
+    // known (with Try again).
+    'reach_not_in_place',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to

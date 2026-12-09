@@ -302,6 +302,9 @@ var problemKindOrder = map[string]int{
 	// Fix round 7 (9 Dec 2026): this server has no nftables, so the table
 	// cannot be put in place.
 	"reach_unsupported": 100,
+	// Fix round 8: the table is not in place and no error of an attempt is
+	// known (after the step after the start has ended).
+	"reach_not_in_place": 101,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

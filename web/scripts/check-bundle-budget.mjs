@@ -554,7 +554,9 @@ const screenPartBudgets = {
   // free, out of "runtimeApps", which had no room; the line of a server without nftables; a
   // program's move to its site's own account refused for its port). A new part beside "reach",
   // "reachLines", "reachAdmin" and "reachMore", so no existing part's budget is raised; set with at
-  // least 25% headroom from its Turkish file (measured 2.00 / 0.97 KiB).
+  // least 25% headroom from its Turkish file (measured 2.00 / 0.97 KiB). Fix round 8 (9 Dec 2026)
+  // added the line of a table not in place with no error known, under the same ceiling (Turkish
+  // measured 2.70 / 1.12 KiB): the next words of the reach table go to a new part.
   reachWords: kib(2.75, 1.375),
 }
 

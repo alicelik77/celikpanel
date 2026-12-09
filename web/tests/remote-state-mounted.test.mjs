@@ -2966,6 +2966,21 @@ test('Problems now (R4a fifth fix round, S-2): the local port range line is show
   }
 });
 
+test('Problems now (R4a fix round 8): a table not in place with no error known is shown with its words and one Try again', async () => {
+  const absent = { key: 'reach_not_in_place', kind: 'reach_not_in_place', severity: 'warning', actor: 'administrator', value: 0, action: { kind: 'retry_reach' } };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [absent], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_not_in_place.title') && has('pnow.reach_not_in_place.body'));
+    const presses = buttons('pnow.reach_not_in_place.action');
+    assert.equal(presses.length, 1, 'one Try again');
+    assert.equal(presses[0].props['data-problem-retry-reach'], 'retry_reach');
+    assert.ok(!has('pnow.none'), 'the line is not "no problem"');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('Problems now: unknown is never "no problem", and the quiet copy shows only problems', async () => {
   serve({ '/api/v1/metrics/problems': json({ checked_at: '', problems: [], unknown: [{ source: 'mail_queue', reason: 'checking' }] }) });
   try {
