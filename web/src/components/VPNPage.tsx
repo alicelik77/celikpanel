@@ -600,6 +600,8 @@ function VPNPageBody() {
                                             ? t('vpn.serverStopped')
                                             : t('vpn.notInstalled')}
                                 </p>
+                                {/* 8 Dec 2026: what a device reaches through the VPN (the forward filter). */}
+                                {status?.configured && <p className="mt-1 text-sm text-fg-muted">{t('vpn.reach')}</p>}
                             </div>
                             {role === 'admin' && !status.installed && (
                                 <Button

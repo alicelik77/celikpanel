@@ -73,6 +73,8 @@ func (p *Panel) handleVPNStatus(w http.ResponseWriter, r *http.Request) {
 		writeAgentError(w, err, "VPN")
 		return
 	}
+	// A Problems now line about the forward filter leaves once it is seen.
+	p.noteVPNForwardFilterSeen(r.Context(), status.ForwardFilter)
 	peerCount, pendingCount, errorCount, err := p.vpnVisibleSyncSummary(r.Context(), caller)
 	if err != nil {
 		writeServerError(w, err)

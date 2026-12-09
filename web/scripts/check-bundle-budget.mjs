@@ -523,6 +523,12 @@ const screenPartBudgets = {
   // so the "fileAccess" part's budget does not change; set with at least 25%
   // headroom from its Turkish file: 4.30 / 1.56 KiB.
   connectionDetails: kib(6, 2.25),
+  // 8 Dec 2026: the VPN's forward filter - what a VPN device reaches (the VPN
+  // page) and the Problems now lines where the filter could not be brought by
+  // itself (vpn., pnow.vpn_forward_). A part of its own, so no part's budget
+  // is raised; set with at least 25% headroom from its Turkish file: 1.82 /
+  // 0.73 KiB.
+  vpnFilter: kib(3, 1.25),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

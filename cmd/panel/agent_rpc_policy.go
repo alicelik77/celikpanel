@@ -270,7 +270,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstallNodeVersion Agent.RemoveNodeVersion
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityVPN, `
-		Agent.GenerateVPNKeys Agent.SetupVPN Agent.SyncVPNPeersV2
+		Agent.GenerateVPNKeys Agent.SetupVPN Agent.SyncVPNPeersV2 Agent.VPNForwardFilterV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityDatabase, `
 		Agent.CreateDatabase Agent.DeleteDatabase Agent.ImportCpmoveDatabase
@@ -468,6 +468,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.ResetFailedUnitMutation":         agentRPCMutationTimeout,
 	"Agent.StartServiceMutation":            agentRPCMutationTimeout,
 	"Agent.SyncVPNPeersV2":                  agentRPCMutationTimeout,
+	"Agent.VPNForwardFilterV1":              agentRPCMutationTimeout,
 	"Agent.ValidateCertificate":             agentRPCMutationTimeout,
 	"Agent.PostfixQueueAction":              agentRPCMutationTimeout,
 	"Agent.ReconcileSiteCertLineages":       agentRPCDeploymentTimeout,

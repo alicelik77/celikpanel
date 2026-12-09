@@ -113,7 +113,9 @@ export type ProblemKind =
     | 'site_php_socket_unsafe'
     | 'site_php_socket_earlier'
     | 'site_php_owner_file'
-    | 'postgresql_role_account';
+    | 'postgresql_role_account'
+    | 'vpn_forward_owner_changed'
+    | 'vpn_forward_failed';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -208,6 +210,10 @@ const KINDS: readonly ProblemKind[] = [
     // R4a: a site whose system account is another subscription's PostgreSQL
     // user, which PostgreSQL lets in without a password.
     'postgresql_role_account',
+    // 8 Dec 2026: the VPN's forward filter on a server that already ran the
+    // VPN - an owner's configuration or table left alone, or a step that did
+    // not finish (their words: the screen part vpnFilter).
+    'vpn_forward_owner_changed', 'vpn_forward_failed',
 ];
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';

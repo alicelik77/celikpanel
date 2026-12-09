@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
 // The upstream of a "proxy" site (2026-11-02, security fix).
@@ -178,17 +179,10 @@ func checkProxyTarget(
 }
 
 // Address ranges refused besides those netip names (loopback, private,
-// link-local, multicast, unspecified).
-var proxyTargetInternalPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),      // "this network"; 0.0.0.0 reaches this host
-	netip.MustParsePrefix("100.64.0.0/10"),  // carrier-grade NAT
-	netip.MustParsePrefix("192.0.0.0/24"),   // IETF protocol assignments
-	netip.MustParsePrefix("198.18.0.0/15"),  // benchmarking
-	netip.MustParsePrefix("240.0.0.0/4"),    // reserved, incl. 255.255.255.255
-	netip.MustParsePrefix("::/96"),          // IPv4-compatible IPv6 (incl. ::1, ::)
-	netip.MustParsePrefix("fec0::/10"),      // old site-local
-	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64
-}
+// link-local, multicast, unspecified). The list lives in
+// internal/sitesandbox (8 December 2026), where the VPN's forward filter
+// reads it too (sitesandbox.NotPublicIPv4).
+var proxyTargetInternalPrefixes = sitesandbox.NotPublicPrefixes
 
 var proxyTargetNAT64 = netip.MustParsePrefix("64:ff9b::/96")
 

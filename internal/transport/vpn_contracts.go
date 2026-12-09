@@ -77,4 +77,55 @@ type VPNStatusResponse struct {
 	Endpoint        string        `json:"endpoint,omitempty"`
 	Peers           []VPNPeerStat `json:"peers,omitempty"`
 	Error           string        `json:"error,omitempty"`
+	// ForwardFilter is what a read of the VPN's nftables table says of the
+	// forward filter (8 December 2026): VPNForwardFilterSeen, VPNForwardFilterNotSeen,
+	// or empty when the table could not be read (the VPN not running). An
+	// earlier Agent leaves it empty.
+	ForwardFilter string `json:"forward_filter,omitempty"`
+}
+
+// The VPN's forward filter (8 December 2026; cmd/agent/vpn_forward_filter.go,
+// docs/VPN.md): a packet that arrives on the VPN interface is forwarded only
+// to a public address of another machine.
+const (
+	VPNForwardFilterSeen    = "on"
+	VPNForwardFilterNotSeen = "off"
+)
+
+// VPNForwardFilterRequest is Agent.VPNForwardFilterV1's request: the step
+// that brings the filter to a server that already runs the VPN, run by the
+// Panel once after its start in its own job (vpn_forward_filter).
+type VPNForwardFilterRequest struct {
+	ServiceMutationBinding
+}
+
+// The step's answers.
+const (
+	// VPNForwardFilterNone: no CelikPanel VPN configuration on this server.
+	VPNForwardFilterNone = "none"
+	// VPNForwardFilterFiltered: the configuration and the running table
+	// already hold the filter; nothing was changed.
+	VPNForwardFilterFiltered = "filtered"
+	// VPNForwardFilterApplied: the step added the filter (to the running
+	// table without taking the interface down, and to the configuration).
+	VPNForwardFilterApplied = "applied"
+	// VPNForwardFilterOwnerChanged: the configuration or the running table is
+	// not what CelikPanel wrote; nothing was changed.
+	VPNForwardFilterOwnerChanged = "owner_changed"
+	// VPNForwardFilterFailed: the step could not finish; the VPN keeps
+	// running as it was, and the next start tries again.
+	VPNForwardFilterFailed = "failed"
+)
+
+// VPNForwardFilterResponse is the step's answer. Line is the exact
+// configuration line that holds the filter (for the Problems now line), Part
+// names where an owner change or a failure was found (config, table,
+// interface, read, apply, verify, write).
+type VPNForwardFilterResponse struct {
+	State     string `json:"state,omitempty"`
+	Part      string `json:"part,omitempty"`
+	Line      string `json:"line,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+	CheckedAt string `json:"checked_at,omitempty"`
+	Error     string `json:"error,omitempty"`
 }

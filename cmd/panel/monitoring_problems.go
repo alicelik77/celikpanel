@@ -249,6 +249,11 @@ var problemKindOrder = map[string]int{
 	// user, which PostgreSQL lets in without a password (pg_peer_audit.go).
 	// Joined after alpha.157's kinds.
 	"postgresql_role_account": 77,
+	// 8 Dec 2026: the VPN's forward filter on a server that already ran the
+	// VPN: an owner's configuration or table left alone, or a step that did
+	// not finish (vpn_forward_filter.go).
+	"vpn_forward_owner_changed": 78,
+	"vpn_forward_failed":        79,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -309,6 +314,9 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(p.namespaceProblems(ctx))
 	// S4 R1: what the side doors step left for someone (side_doors.go).
 	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
+	// 8 Dec 2026: the VPN's forward filter the step could not bring
+	// (vpn_forward_filter.go).
+	add(vpnForwardFilterProblems(p.setting(ctx, settingVPNForwardFilter)), nil)
 	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
 	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other

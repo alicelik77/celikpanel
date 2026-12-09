@@ -1654,6 +1654,9 @@ func main() {
 	// S4 R1: the tools to their own accounts and the untouched stock PHP-FPM
 	// pool off, once after the start (side_doors.go).
 	panel.startSideDoorsClose()
+	// 8 Dec 2026: the VPN's forward filter brought to a server that already
+	// runs the VPN, once after the start (vpn_forward_filter.go).
+	panel.startVPNForwardFilter()
 	// alpha.150 (D-048): every site still outside its limits is moved into
 	// them by the panel itself, some minutes after the start, after the side
 	// doors step, never during the panel's update (site_auto_move.go).

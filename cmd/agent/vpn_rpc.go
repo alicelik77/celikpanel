@@ -558,21 +558,12 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 			response.Error = err.Error()
 			return nil
 		}
-		// A dedicated nftables table provides client NAT and clean teardown.
-		// Ayrı nftables tablosu istemci NAT'ını ve temiz kapanışı sağlar.
-		postUp := fmt.Sprintf(
-			`nft add table inet celikpanel_vpn '{ comment "%s"; }'; nft add chain inet celikpanel_vpn postrouting '{ type nat hook postrouting priority 100 ; }'; nft add rule inet celikpanel_vpn postrouting ip saddr %s oifname "%s" masquerade comment "%s"`,
-			wgNFTMarker, wgSubnet, wanInterface, wgNFTMarker,
-		)
-		postDown := `nft delete table inet celikpanel_vpn`
-		current = []byte(fmt.Sprintf(`[Interface]
-# CelikPanel VPN server - managed by the panel.
-Address = %s/24
-ListenPort = %d
-PrivateKey = %s
-PostUp = %s
-PostDown = %s
-`, wgServerIP, wgDefaultPt, private, postUp, postDown))
+		// A dedicated nftables table provides client NAT, the forward filter
+		// (vpn_forward_filter.go: clients reach only public addresses of
+		// other machines) and clean teardown.
+		// Ayrı nftables tablosu istemci NAT'ını, yönlendirme süzgecini ve
+		// temiz kapanışı sağlar.
+		current = renderVPNServerConfig(private, wanInterface)
 		newConfig = true
 	case configErr != nil:
 		response.Error = "VPN configuration failed security validation"
@@ -1157,6 +1148,9 @@ func (a *Agent) VPNStatus(_ *transport.Empty, response *VPNStatusResponse) error
 		}
 		return nil
 	}
+	// The forward filter, read even in a configuration the owner wrote, so
+	// the Panel's line about it leaves once the owner's own line is seen.
+	response.ForwardFilter = observeVPNForwardFilter()
 	if !managedVPNConfig(config) {
 		response.Error = "the VPN configuration is not managed by CelikPanel"
 		return nil

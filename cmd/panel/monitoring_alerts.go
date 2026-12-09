@@ -906,6 +906,12 @@ func alertLine(item pendingAlertMail) (string, string) {
 		}
 		return fmt.Sprintf("The site %s runs as the system account %s, which is also the name of another customer's PostgreSQL user: PostgreSQL lets the site sign in as that user without a password. The server's administrator decides which of the two leaves; Monitoring says how.", subject, item.name),
 			fmt.Sprintf("%s sitesi %s sistem hesabıyla çalışıyor; bu ad başka bir müşterinin PostgreSQL kullanıcısının da adı: PostgreSQL sitenin o kullanıcı olarak parolasız girmesine izin verir. İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir; nasıl yapılacağı İzleme'de.", subject, item.name)
+	case "vpn_forward_owner_changed":
+		return "The VPN on this server does not limit its clients yet: they can reach this server's private network, the provider's internal addresses and each other. Its configuration was changed on the server, so CelikPanel did not change it; Monitoring shows the line to add.",
+			"Bu sunucudaki VPN istemcilerini henüz sınırlamıyor: istemciler sunucunun özel ağına, sağlayıcının iç adreslerine ve birbirlerine ulaşabilir. Yapılandırması sunucuda değiştirildiği için CelikPanel onu değiştirmedi; eklenecek satırı İzleme gösterir."
+	case "vpn_forward_failed":
+		return "CelikPanel could not finish limiting the VPN's clients on this server; the VPN keeps running. It tries again at its next start; Monitoring shows the line to add now.",
+			"CelikPanel bu sunucuda VPN istemcilerini sınırlamayı bitiremedi; VPN çalışmaya devam ediyor. Bir sonraki başlangıçta yeniden dener; şimdi eklenecek satırı İzleme gösterir."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}
