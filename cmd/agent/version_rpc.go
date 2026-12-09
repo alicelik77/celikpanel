@@ -38,6 +38,7 @@ func (a *Agent) Version(_ *transport.Empty, resp *AgentVersionResponse) error {
 		transport.AgentCapabilitySecurityAuditV1,
 		transport.AgentCapabilityFileAccessV1,
 		transport.AgentCapabilityFTPLoginsV1,
+		transport.AgentCapabilityDBManagerV1,
 	}
 	return nil
 }

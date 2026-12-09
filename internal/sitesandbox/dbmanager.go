@@ -138,13 +138,17 @@ func dbManagerNetworkDirectives(n DBManagerNetwork) []directive {
 		return []directive{{line: "PrivateNetwork=yes"}}
 	}
 	if !n.AddressRules {
-		// §D.3: not enforced, or never proven. The rules are left out and
-		// the administrator reads DBM_REDUCED_PROTECTION or
-		// DBM_PROTECTION_UNKNOWN.
-		return nil
+		// §D.3: not enforced, or never proven. IPAddressDeny=any and
+		// IPAddressAllow=localhost are left out, and the Agent's Prepare and
+		// State answer DBM_REDUCED_PROTECTION or DBM_PROTECTION_UNKNOWN. The
+		// family's metadata deny stays on the program kind's own condition
+		// (the BPF framework), whatever the probe says: the tool never has
+		// less than the program kind on the same host (fix round 1, A2).
+		return []directive{{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true}}
 	}
 	// §D.3: proven enforced by the probe, not by the BPF-framework flag. The
-	// family's metadata deny is kept (§D.2 "keeps"), placed by the same probe.
+	// family's metadata deny is kept (§D.2 "keeps"); here the probe proved
+	// the rules enforced, so it is written without the flag's condition.
 	return []directive{
 		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " ")},
 		{line: "IPAddressDeny=any"},

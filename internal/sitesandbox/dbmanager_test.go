@@ -100,8 +100,10 @@ func TestDBManagerRenderTables(t *testing.T) {
 		{"debian13 mariadb only", debian13, dbmMariaDBOnly, joinLines(dbmHead,
 			[]string{"RestrictAddressFamilies=AF_UNIX", "UMask=0077", dbmHidden, "PrivateNetwork=yes"},
 			dbmLimits, []string{"SocketBindDeny=any"}, dbmExec, []string{"PrivatePIDs=yes", "ProtectControlGroups=strict"})},
+		// Not proven: the family's metadata deny stays on the program kind's
+		// own condition, the BPF framework (fix round 1, A2).
 		{"debian13 postgresql unproven", debian13, dbmPGUnproven, joinLines(dbmHead,
-			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden},
+			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden}, rules[:1],
 			dbmLimits, []string{"SocketBindDeny=any"}, dbmExec, []string{"PrivatePIDs=yes", "ProtectControlGroups=strict"})},
 		{"debian13 postgresql proven", debian13, dbmPGRulesEnforce, joinLines(dbmHead,
 			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden}, rules,
@@ -156,8 +158,15 @@ func TestDBManagerRenderPerSystemd(t *testing.T) {
 			if has(lines, "PrivateNetwork=yes") != !n.PostgreSQL {
 				t.Fatalf("%+v %+v: PrivateNetwork= only where PostgreSQL is not installed", c, n)
 			}
-			if has(lines, "IPAddressAllow=localhost") != (n.PostgreSQL && n.AddressRules) || has(lines, "IPAddressDeny=") != (n.PostgreSQL && n.AddressRules) {
+			if has(lines, "IPAddressAllow=localhost") != (n.PostgreSQL && n.AddressRules) || has(lines, "IPAddressDeny=any") != (n.PostgreSQL && n.AddressRules) {
 				t.Fatalf("%+v %+v: address rules only where PostgreSQL is installed and the probe proved them: %q", c, n, lines)
+			}
+			// The metadata deny: never less than the program kind on the same
+			// host (fix round 1, A2). With a network it is there wherever the
+			// program kind has it, and with the rules the probe proved.
+			metadata := has(lines, "IPAddressDeny=169.254.0.0/16")
+			if n.PostgreSQL && metadata != (n.AddressRules || c.bpfEnforced()) || !n.PostgreSQL && metadata {
+				t.Fatalf("%+v %+v: the metadata deny: %q", c, n, lines)
 			}
 			for _, line := range lines {
 				name, _, _ := strings.Cut(line, "=")
@@ -187,8 +196,8 @@ var dbmNamedDifferences = []struct {
 	{"program", "BindPaths=", true, "D.2: no folder of its own"},
 	{"program", "InaccessiblePaths=", true, "D.2: the family's hidden paths, which the kind extends"},
 	{"dbmanager", dbmHidden, false, "D.2 adds: the family's paths plus /var/backups/celikpanel, the hosting base and /run/dbus"},
-	{"program", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2: placed by the address-rule probe instead of the BPF-framework flag (D.3)"},
-	{"dbmanager", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2 keeps the metadata deny, placed by the probe (D.3)"},
+	{"program", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2/D.3: MariaDB without PostgreSQL has a private network, which no address reaches"},
+	{"dbmanager", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2 keeps the metadata deny; with the rules the probe proved, also without the BPF-framework flag (D.3)"},
 	{"dbmanager", "IPAddressDeny=any", false, "D.2 adds where PostgreSQL is installed and the probe proves it (D.3)"},
 	{"dbmanager", "IPAddressAllow=localhost", false, "D.2 adds where PostgreSQL is installed and the probe proves it (D.3)"},
 	{"dbmanager", "PrivateNetwork=yes", false, "D.2/D.3: MariaDB without PostgreSQL"},

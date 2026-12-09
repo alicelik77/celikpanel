@@ -113,8 +113,10 @@ kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
   SIGKILL'in aynı anda gönderildiğini gösterdi. Aracın birimi 257'de `PrivatePIDs=yes` ayarını
   korur ve durdurmadaki öldürme kabul edilir; `SendSIGKILL=no` kullanılmaz (takılan bir program
   durdurmadan sağ çıkmamalı), çünkü birim durdurma hiçbir zaman bir kişinin işini bitiren ilk yol
-  değildir (tasarım §C.5). Ajan, kendi durdurmasından sonra `Result=signal` ile biten birimi
-  hata olarak değil, durdurulmuş olarak okur.
+  değildir (tasarım §C.5). Ajan, kendi durdurmasından sonra `Result=signal` ile biten bir
+  hizmeti, durdurmadan önce onu çalışırken gördüyse hata olarak değil, durdurulmuş olarak okur;
+  zaten başarısız bulduğu bir birimi sonucuyla birlikte bulduğu gibi bildirir ve onu da
+  durdurulmuş sayar (tasarım §D.10, 9 Aralık 2026 eki).
 - *Araç ilk betada tamamlanmış olmak zorunda değil.* Sahip 8 Aralık 2026'da şöyle dedi:
   "celikdbmanager betada tam ve eksiksiz olarak bitmemiş olarak çalışsa da olur. celikdbmanager
   güncellemeleri ile tamamlanır." Aracın yeni bir sürümü, onu sabitleyen CelikPanel sürümüyle
@@ -122,7 +124,7 @@ kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
   birimlerin güvenlik koşulları (S0'ın 1–12. maddeleri) ve her dilim için iki bağımsız inceleme
   ile gerçek sistem denemesi yazıldığı gibi kalır. Sahip ayrıca "phpmyadmin ve phppgadmin i
   kaldıralım. gerek kalmayacak zaten" dedi: araç sunulduğunda iki PHP veritabanı aracı artık
-  sunulmaz (S4); onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz, kaldırma
+  sunulmaz; onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz, kaldırma
   ekranda önerilir ve sunucu sahibinin işlemidir.
 
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir

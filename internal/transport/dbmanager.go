@@ -1,10 +1,24 @@
 package transport
 
 // The Agent's DBManager.* calls (docs/DBMANAGER-JOIN-DESIGN.md §D.5; slice
-// S1). No Panel calls them in S1; S2b's door is their first caller. A Panel
-// that calls them on an older Agent gets net/rpc's "can't find service" and
-// reads it as "the Agent is too old" (an unknown result, D-024), never as a
-// refusal.
+// S1). No Panel calls them in this build. An Agent that has them says so by
+// code, never by text (fix round 1, B8): Agent.Version lists
+// AgentCapabilityDBManagerV1. An Agent without it has neither the DBManager
+// service nor the carried-program install kind; its answers ("unknown
+// service", net/rpc's "can't find service") are never read for a code. The
+// catalogue's Install and Remove of the tool answer their code in
+// InstallServiceResponse.ErrorCode and UninstallServiceResponse.ErrorCode
+// (DBManagerCode tells one of this family).
+
+// AgentCapabilityDBManagerV1: this Agent offers the DBManager service and
+// the carried-program install kind of the database tool.
+const AgentCapabilityDBManagerV1 = "dbmanager_v1"
+
+// DBManagerCode says whether an ErrorCode is one of the database tool's
+// codes (the DBM_ family).
+func DBManagerCode(code string) bool {
+	return len(code) > len("DBM_") && code[:len("DBM_")] == "DBM_"
+}
 
 // DBManagerRequest names a subscription (Prepare, Stop, State); the other
 // calls take none.
@@ -34,22 +48,27 @@ type DBManagerEngine struct {
 	Online        bool   `json:"online,omitempty"`
 }
 
-// DBManagerUnit is one unit's state as systemd shows it.
+// DBManagerUnit is one unit's state as systemd shows it. Restarts is
+// systemd's NRestarts (services only); Note says how a stop read it.
 type DBManagerUnit struct {
 	Unit        string `json:"unit"`
+	LoadState   string `json:"load_state,omitempty"`
 	ActiveState string `json:"active_state"`
 	SubState    string `json:"sub_state"`
 	Result      string `json:"result"`
+	Restarts    string `json:"restarts,omitempty"`
+	Note        string `json:"note,omitempty"`
 }
 
 // DBManagerFinding is one owner change or setting the reading found (§D.6).
 type DBManagerFinding struct {
-	Code    string `json:"code"`
-	Unit    string `json:"unit,omitempty"`
-	File    string `json:"file,omitempty"`
-	Setting string `json:"setting,omitempty"`
-	Got     string `json:"got,omitempty"`
-	Want    string `json:"want,omitempty"`
+	Code     string `json:"code"`
+	Unit     string `json:"unit,omitempty"`
+	File     string `json:"file,omitempty"`
+	Setting  string `json:"setting,omitempty"`
+	Got      string `json:"got,omitempty"`
+	Want     string `json:"want,omitempty"`
+	Blocking bool   `json:"blocking,omitempty"`
 }
 
 // DBManagerFileState is one of the four files and what the seal rule says.
@@ -64,11 +83,15 @@ type DBManagerFileState struct {
 // §C.7's family and its kind; OK true may still carry findings that do not
 // close Open.
 type DBManagerResponse struct {
-	OK       bool                 `json:"ok"`
-	Code     string               `json:"code,omitempty"`
-	Kind     string               `json:"kind,omitempty"`
-	Detail   string               `json:"detail,omitempty"`
-	Engines  []DBManagerEngine    `json:"engines,omitempty"`
+	OK      bool              `json:"ok"`
+	Code    string            `json:"code,omitempty"`
+	Kind    string            `json:"kind,omitempty"`
+	Detail  string            `json:"detail,omitempty"`
+	Engines []DBManagerEngine `json:"engines,omitempty"`
+	// Found are the units as this call found them, before it stopped or
+	// reset any (a failed unit's result and restarts are kept here before
+	// reset-failed erases them); Units are the units after the call.
+	Found    []DBManagerUnit      `json:"found,omitempty"`
 	Units    []DBManagerUnit      `json:"units,omitempty"`
 	Findings []DBManagerFinding   `json:"findings,omitempty"`
 	Files    []DBManagerFileState `json:"files,omitempty"`

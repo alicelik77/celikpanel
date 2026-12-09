@@ -103,6 +103,7 @@ func requireKnownAgentCapabilities(capabilities []string, required ...string) er
 		transport.AgentCapabilitySecurityAuditV1:            {},
 		transport.AgentCapabilityFileAccessV1:               {},
 		transport.AgentCapabilityFTPLoginsV1:                {},
+		transport.AgentCapabilityDBManagerV1:                {},
 	}
 	seen := make(map[string]struct{}, len(capabilities))
 	for _, raw := range capabilities {

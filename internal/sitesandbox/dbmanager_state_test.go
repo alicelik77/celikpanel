@@ -47,8 +47,13 @@ func TestDBManagerProbeUnknownKeepsTheLastVerdict(t *testing.T) {
 
 func TestDBManagerProbeTextIsFixed(t *testing.T) {
 	got := DBManagerProbeScript("/usr/bin/bash", "/usr/bin/timeout", "127.0.0.1", 40001, "10.0.0.5", 40002)
-	want := "/usr/bin/timeout 2 /usr/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/40001'; /usr/bin/timeout 2 /usr/bin/bash -c 'exec 3<>/dev/tcp/10.0.0.5/40002'; exit 0"
-	if got != want {
+	// The run's secret comes on standard input (systemd-run --pipe) and goes
+	// into the unit's private /tmp; the text holds no "$", which systemd
+	// would expand in a transient unit's command line (fix round 1, A1).
+	want := "umask 077; head -n 1 > /tmp/celikpanel-probe-secret; " +
+		"/usr/bin/timeout 2 /usr/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/40001; cat /tmp/celikpanel-probe-secret >&3'; " +
+		"/usr/bin/timeout 2 /usr/bin/bash -c 'exec 3<>/dev/tcp/10.0.0.5/40002; cat /tmp/celikpanel-probe-secret >&3'; exit 0"
+	if got != want || strings.Contains(got, "$") {
 		t.Fatalf("%q", got)
 	}
 	control, rule := strings.Join(DBManagerProbeProperties(false), "\n"), strings.Join(DBManagerProbeProperties(true), "\n")
@@ -85,6 +90,65 @@ func TestDBManagerRecordReadsANewerRecord(t *testing.T) {
 	}
 }
 
+// TestDBManagerRecordRoundTripsANewerRecord: every field a newer release
+// wrote, at the top, in a seal, in the probe and in the pending work, is
+// written back by this release, also after its own changes; the format
+// number stays (fix round 1, B7).
+func TestDBManagerRecordRoundTripsANewerRecord(t *testing.T) {
+	raw := `{"format":2,"future":{"x":1},"seals":[{"path":"/a","sha256":"aa","release":"N+1","written_at":"t","origin":"new"}],` +
+		`"probe":{"proven":"enforced","other":true},"pending":{"reload":true,"restart_door":true}}`
+	var r DBManagerRecord
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		t.Fatal(err)
+	}
+	r.SetProbe(DBMProbeUnknown, "e", "t2")
+	r.Settle()
+	r.AddSeal("/b", "bb", "N", "t2")
+	out, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	seal := back["seals"].([]any)[0].(map[string]any)
+	probe := back["probe"].(map[string]any)
+	pending := back["pending"].(map[string]any)
+	if back["format"] != float64(2) || back["future"] == nil || seal["origin"] != "new" || probe["other"] != true ||
+		pending["restart_door"] != true || pending["reload"] != nil || probe["last"] != DBMProbeUnknown {
+		t.Fatalf("%s", out)
+	}
+}
+
+// TestDBManagerPendingWorkIsOwedUntilSettled: Owe adds and keeps the first
+// time; Settle clears; KeepSeal keeps one seal per path; PruneUnmanaged
+// drops other paths' seals (fix round 1, B3 and B7).
+func TestDBManagerPendingWorkIsOwedUntilSettled(t *testing.T) {
+	var r DBManagerRecord
+	if r.Pending.Any() || r.Settle() {
+		t.Fatal("nothing is owed at first")
+	}
+	if !r.Owe(DBManagerPending{Reload: true}, "t1") || !r.Owe(DBManagerPending{StopInstances: true}, "t2") || r.Owe(DBManagerPending{Reload: true}, "t3") {
+		t.Fatal("Owe reports a change only when it adds work")
+	}
+	if !r.Pending.Reload || !r.Pending.StopInstances || r.Pending.StopSockets || r.Pending.Since != "t1" {
+		t.Fatalf("%+v", r.Pending)
+	}
+	if !r.Settle() || r.Pending.Any() || r.Pending.Since != "" {
+		t.Fatalf("%+v", r.Pending)
+	}
+	r.AddSeal("/a", "1", "N", "t")
+	r.AddSeal("/a", "2", "N", "t")
+	r.AddSeal("/gone", "3", "N", "t")
+	if r.KeepSeal("/a", "9") || !r.KeepSeal("/a", "2") || r.Sealed("/a", "1") || !r.Sealed("/a", "2") {
+		t.Fatalf("%+v", r.Seals)
+	}
+	if !r.PruneUnmanaged([]string{"/a"}) || r.HasSeals("/gone") || !r.HasAnySeal() {
+		t.Fatalf("%+v", r.Seals)
+	}
+}
+
 func TestValidDBManagerSubscriptionChecksTheFormOnly(t *testing.T) {
 	for _, ok := range []int64{1, 7, 123456, DBManagerMaxSubscription} {
 		if !ValidDBManagerSubscription(ok) {
@@ -108,6 +172,8 @@ func dbmShow(t *testing.T, c Caps, n DBManagerNetwork, sub int64) (map[string]st
 	show := map[string]string{"FragmentPath": "/etc/systemd/system/" + DBManagerServiceTemplate}
 	for name, want := range e {
 		switch {
+		case len(want.Sets) > 0:
+			show[name] = strings.Join(want.Sets[0], " ")
 		case len(want.Set) > 0:
 			show[name] = strings.Join(want.Set, " ")
 		case len(want.Either) > 0:
@@ -226,10 +292,163 @@ func TestDBManagerExpectedFollowsTheEngines(t *testing.T) {
 	}
 	proven := DBManagerExpected(Caps{SystemdVersion: 255, CgroupV2: true}, 2, dbmTestMemory, dbmPGRulesEnforce, 7)
 	if !proven["IPAddressAllow"].matches("127.0.0.0/8 ::1/128") || proven["User"].Value != "celikpanel-dbm-7" ||
-		proven["ControlGroup"].Value != "/celikpanel_dbmanager.slice/celikpanel-dbmanager@7.service" {
+		proven["Slice"].Value != DBManagerSlice {
 		t.Fatalf("%+v", proven)
 	}
 	if !proven["ExecStart"].matches("{ path=/opt/celikpanel/bin/celikdbmanager ; argv[]=/opt/celikpanel/bin/celikdbmanager -panel -panel-user celikpanel -large-answers 2 ; ignore_errors=no }") {
 		t.Fatal("ExecStart")
+	}
+}
+
+// TestDBManagerInstanceThatIsNotRunningReadsAsRendered: systemd 257 shows
+// ControlGroup= empty for an instance that does not run, which is every
+// instance at its first Open; the reading neither reads nor compares it
+// (fix round 1, B blocking 1). Slice= carries the placement check.
+func TestDBManagerInstanceThatIsNotRunningReadsAsRendered(t *testing.T) {
+	for _, n := range []DBManagerNetwork{dbmMariaDBOnly, dbmPGUnproven, dbmPGRulesEnforce} {
+		e := DBManagerExpected(fullCaps(257), 2, dbmTestMemory, n, 7)
+		if _, ok := e["ControlGroup"]; ok {
+			t.Fatal("ControlGroup is compared")
+		}
+		show, _ := dbmShow(t, fullCaps(257), n, 7)
+		show["ControlGroup"] = ""
+		if got := AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e,
+			Template: "/etc/systemd/system/" + DBManagerServiceTemplate}); len(got) != 0 {
+			t.Fatalf("%+v: %s", n, dbmCodes(got))
+		}
+	}
+	for _, p := range DBManagerShowProperties() {
+		if p == "ControlGroup" {
+			t.Fatal("ControlGroup is read")
+		}
+	}
+	if !strings.Contains(strings.Join(DBManagerShowProperties(), ","), "NeedDaemonReload") ||
+		!strings.Contains(strings.Join(DBManagerSocketShowProperties(), ","), "NeedDaemonReload") {
+		t.Fatal("NeedDaemonReload is read")
+	}
+}
+
+// TestDBManagerAddressRulesAreComparedExactly: the address rules are
+// compared as whole sets in systemd's order-free form; a widened
+// IPAddressAllow= or a narrowed IPAddressDeny= is a difference (fix round 1,
+// A4). The forms were seen on systemd 257.
+func TestDBManagerAddressRulesAreComparedExactly(t *testing.T) {
+	proven := DBManagerExpected(fullCaps(257), 2, dbmTestMemory, dbmPGRulesEnforce, 7)
+	deny, allow := proven["IPAddressDeny"], proven["IPAddressAllow"]
+	for got, want := range map[string]bool{
+		"fd00:ec2::254/128 100.100.100.200/32 fe80::/10 0.0.0.0/0 169.254.0.0/16 ::/0": true, // seen on 257
+		"::/0 0.0.0.0/0": true, // "any" alone, should a systemd fold the covered prefixes
+		"0.0.0.0/0":      false,
+		"169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32": false,
+		"0.0.0.0/0 ::/0 10.0.0.0/8":                                     false,
+		"":                                                              false,
+	} {
+		if deny.matches(got) != want {
+			t.Errorf("IPAddressDeny=%q: %v", got, !want)
+		}
+	}
+	for got, want := range map[string]bool{
+		"::1/128 127.0.0.0/8":            true, // seen on 257
+		"127.0.0.0/8":                    false,
+		"::1/128 127.0.0.0/8 10.0.0.0/8": false,
+		"::1/128 127.0.0.0/8 0.0.0.0/0":  false,
+		"":                               false,
+	} {
+		if allow.matches(got) != want {
+			t.Errorf("IPAddressAllow=%q: %v", got, !want)
+		}
+	}
+	// Not proven, with the BPF framework: the metadata deny alone, and
+	// nothing allowed (fix round 1, A2).
+	unproven := DBManagerExpected(fullCaps(257), 2, dbmTestMemory, dbmPGUnproven, 7)
+	if !unproven["IPAddressDeny"].matches("100.100.100.200/32 fe80::/10 169.254.0.0/16 fd00:ec2::254/128") ||
+		unproven["IPAddressDeny"].matches("169.254.0.0/16") || !unproven["IPAddressAllow"].matches("") ||
+		unproven["IPAddressAllow"].matches("127.0.0.0/8") {
+		t.Fatalf("%+v %+v", unproven["IPAddressDeny"], unproven["IPAddressAllow"])
+	}
+}
+
+// TestDBManagerUnreadKeysReduceProtection: an owner's file that sets a key
+// the reading does not compare but that weakens the sandbox is "protection
+// reduced", in a drop-in, an owner's own unit file or a socket's drop-in;
+// InaccessiblePaths= counts only as a reset (fix round 1, A4).
+func TestDBManagerUnreadKeysReduceProtection(t *testing.T) {
+	template := "/etc/systemd/system/" + DBManagerServiceTemplate
+	drop := "/etc/systemd/system/celikpanel-dbmanager@.service.d/x.conf"
+	read := func(text string) string {
+		show, e := dbmShow(t, fullCaps(257), dbmMariaDBOnly, 7)
+		return dbmCodes(AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e,
+			Template: template, DropIns: map[string]string{drop: text}}))
+	}
+	for _, key := range DBManagerUnreadServiceKeys {
+		value := "/var/lib/x"
+		if key == "InaccessiblePaths" {
+			value = ""
+		}
+		if got := read("[Service]\n" + key + "=" + value + "\n"); got != DBMReducedByOwner+":"+key+"@"+drop {
+			t.Errorf("%s: %s", key, got)
+		}
+	}
+	if got := read("[Service]\nInaccessiblePaths=/srv\n"); got != DBMOwnerSetting+":@"+drop {
+		t.Errorf("hiding more: %s", got)
+	}
+	// An owner's own instance file.
+	show, e := dbmShow(t, fullCaps(257), dbmMariaDBOnly, 7)
+	own := "/etc/systemd/system/" + DBManagerInstanceUnit(7)
+	show["FragmentPath"] = own
+	got := AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e, Template: template,
+		FragmentText: "[Service]\nExecStartPre=/bin/true\n"})
+	if dbmCodes(got) != DBMReducedByOwner+":ExecStartPre@"+own {
+		t.Fatalf("%s", dbmCodes(got))
+	}
+	// A socket's drop-in.
+	sock := DBManagerSocketExpected("http", 7)
+	sshow := map[string]string{"Listen": "/run/celikpanel-dbmanager/7-http.sock (Stream)", "SocketUser": "celikpanel", "SocketGroup": "celikpanel", "SocketMode": "0600"}
+	sdrop := "/etc/systemd/system/celikpanel-dbmanager-http@.socket.d/a.conf"
+	got = AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceSocket("http", 7), Show: sshow, Expected: sock, AllBreaking: true,
+		Template: "/etc/systemd/system/" + DBManagerSocketTemplate("http", ""), DropIns: map[string]string{sdrop: "[Socket]\nAccept=yes\n"}})
+	if dbmCodes(got) != DBMReducedByOwner+":Accept@"+sdrop {
+		t.Fatalf("%s", dbmCodes(got))
+	}
+}
+
+// TestDBManagerUnexplainedDifferenceIsUnitsDiffer: a difference no file of
+// the owner's explains is DBM_UNITS_DIFFER, never the owner's setting; it
+// closes Open only on a breaking property (fix round 1, B1).
+func TestDBManagerUnexplainedDifferenceIsUnitsDiffer(t *testing.T) {
+	template := "/etc/systemd/system/" + DBManagerServiceTemplate
+	read := func(prop, value string) []DBManagerFinding {
+		show, e := dbmShow(t, fullCaps(257), dbmMariaDBOnly, 7)
+		show[prop] = value
+		return AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e, Template: template})
+	}
+	got := read("ProtectHome", "no")
+	if dbmCodes(got) != DBMUnitsDiffer+":ProtectHome@" || got[0].Breaking() {
+		t.Fatalf("%s", dbmCodes(got))
+	}
+	got = read("DynamicUser", "no")
+	if dbmCodes(got) != DBMUnitsDiffer+":DynamicUser@" || !got[0].Breaking() {
+		t.Fatalf("%s", dbmCodes(got))
+	}
+	e := DBManagerSocketExpected("control", 7)
+	show := map[string]string{"Listen": "/run/celikpanel-dbmanager/7-control.sock (Stream)", "SocketUser": "celikpanel", "SocketGroup": "celikpanel", "SocketMode": "0666"}
+	got = AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceSocket("control", 7), Show: show, Expected: e, AllBreaking: true,
+		Template: "/etc/systemd/system/" + DBManagerSocketTemplate("control", "")})
+	if dbmCodes(got) != DBMUnitsDiffer+":SocketMode@" || !got[0].Breaking() {
+		t.Fatalf("%s", dbmCodes(got))
+	}
+}
+
+// TestDBManagerSMTPBlockDoesNotReachTheTool names the gap of fix round 1, A3:
+// the program kind's helper lines and the egress guard cannot place the
+// tool's instances, so the SMTP block does not apply to them. When this test
+// fails, the gap has closed and the design's note must change with it.
+func TestDBManagerSMTPBlockDoesNotReachTheTool(t *testing.T) {
+	unit := DBManagerInstanceUnit(7)
+	if ValidUnitName(unit) {
+		t.Fatal("the helper accepts the tool's instance name now")
+	}
+	if _, ok := UnitControlGroupAllowed("/"+DBManagerSlice+"/"+unit, unit); ok {
+		t.Fatal("the helper accepts the tool's cgroup now")
 	}
 }

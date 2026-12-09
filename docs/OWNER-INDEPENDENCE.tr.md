@@ -205,10 +205,10 @@ istemcileriyle tam erişimini korur.
 
 | Ne | Ne yapar | CelikPanel olmadan |
 |---|---|---|
-| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Abonelik başına bir araç örneğinin şablonları ve hepsini sınırlayan dilim; `[Install]` bölümü yok, açılışta hiçbir şey başlamaz | Etkisizdir: onları hiçbir şey başlatmaz. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` çalışanları listeler |
-| `/opt/celikpanel/bin/celikdbmanager` (S2a diliminden itibaren) | Taşınan program | Yukarıdaki bir soket başlatılmadıkça onu hiçbir şey çalıştırmaz |
-| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (korumalı alan defterinin yanında) | Ajan'ın mühür ve yoklama kaydı: CelikPanel'in yazdığı birim metinleri ve adres kuralı yoklamasının kararı | Ajan'dan başkası okumaz |
-| Kayıtlı güvenlik duvarı kural kümesinde TCP 1925 (S3 diliminden itibaren) | Aracın kapısı | Sahip kaldırana kadar kayıtlı küme 1925'i içeri almaya devam eder; arkasında dinleyen yoktur |
+| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Abonelik başına bir araç örneğinin şablonları ve hepsini sınırlayan dilim; `[Install]` bölümü yok, açılışta hiçbir şey başlamaz | Önceden başlatılmış soketler ve örnekler, panel ya da Ajan dursa da durdurulana (aşağıdaki komut) ya da sunucu yeniden başlayana kadar çalışmayı sürdürür; yeniden başlamadan sonra onları hiçbir şey başlatmaz. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` çalışanları listeler |
+| `/opt/celikpanel/bin/celikdbmanager`, bir sürüm onu taşıdığında | Taşınan program | Yalnız yukarıdaki başlatılmış bir soketin arkasında, o durdurulana ya da sunucu yeniden başlayana kadar çalışır |
+| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (korumalı alan defterinin yanında) | Ajan'ın mühür ve yoklama kaydı: CelikPanel'in yazdığı birim metinleri, bir değişikliğin henüz borçlu olduğu iş (yeniden yükleme, durdurmalar) ve adres kuralı yoklamasının kararı | Ajan'dan başkası okumaz |
+| Kayıtlı güvenlik duvarı kural kümesinde TCP 1925, bir sürüm aracın kapısını açtığında | Aracın kapısı | Sahip kaldırana kadar kayıtlı küme 1925'i içeri almaya devam eder; panel durduktan sonra arkasında dinleyen yoktur |
 
 Elle durdurmak ve kaldırmak için:
 `systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' 'celikpanel-dbmanager-control@*.socket'`,

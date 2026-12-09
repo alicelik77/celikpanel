@@ -57,20 +57,36 @@ type Expectation struct {
 	// in any order and nothing else (the database tool's
 	// RestrictAddressFamilies=; CompareShow only).
 	Set []string
+	// Sets, when set, are alternative word sets: the property must show
+	// exactly one of them, in any order (the database tool's address rules,
+	// which systemd prints as an unordered list; fix round 1, A4).
+	Sets [][]string
+}
+
+// sameWords says whether got holds exactly the words of want, in any order.
+func sameWords(got string, want []string) bool {
+	fields := strings.Fields(got)
+	if len(fields) != len(want) {
+		return false
+	}
+	w := append([]string{}, want...)
+	sort.Strings(fields)
+	sort.Strings(w)
+	return strings.Join(fields, " ") == strings.Join(w, " ")
 }
 
 // matches says whether a shown value meets the expectation (CompareShow).
 func (e Expectation) matches(got string) bool {
 	switch {
-	case len(e.Set) > 0:
-		fields := strings.Fields(got)
-		if len(fields) != len(e.Set) {
-			return false
+	case len(e.Sets) > 0:
+		for _, set := range e.Sets {
+			if sameWords(got, set) {
+				return true
+			}
 		}
-		want := append([]string{}, e.Set...)
-		sort.Strings(fields)
-		sort.Strings(want)
-		return strings.Join(fields, " ") == strings.Join(want, " ")
+		return false
+	case len(e.Set) > 0:
+		return sameWords(got, e.Set)
 	case len(e.Either) > 0:
 		for _, value := range e.Either {
 			if got == value {
@@ -92,6 +108,12 @@ func (e Expectation) matches(got string) bool {
 // describe is the expectation in words for a report.
 func (e Expectation) describe() string {
 	switch {
+	case len(e.Sets) > 0:
+		var forms []string
+		for _, set := range e.Sets {
+			forms = append(forms, strings.Join(set, " "))
+		}
+		return strings.Join(forms, ", or ") + " (in any order)"
 	case len(e.Set) > 0:
 		return strings.Join(e.Set, " ") + " (in any order)"
 	case len(e.Either) > 0:

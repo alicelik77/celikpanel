@@ -203,10 +203,10 @@ the databases with the engines' own clients.
 
 | What | What it does | Without CelikPanel |
 |---|---|---|
-| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Templates of one tool instance per subscription and the slice that bounds them all; no `[Install]` section, so nothing starts at boot | Inert: nothing starts them. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` lists what runs |
-| `/opt/celikpanel/bin/celikdbmanager` (from slice S2a) | The carried program | Nothing runs it unless a socket above is started |
-| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (beside the sandbox ledger) | The Agent's seal and probe record: which unit texts CelikPanel wrote, and the address-rule probe's verdict | Read by nothing but the Agent |
-| TCP 1925 in the saved firewall rule set (from slice S3) | The tool's door | The saved rule set still lets 1925 in until the owner removes it; nothing listens behind it |
+| `/etc/systemd/system/celikpanel-dbmanager@.service`, `celikpanel-dbmanager-http@.socket`, `celikpanel-dbmanager-control@.socket`, `celikpanel_dbmanager.slice` | Templates of one tool instance per subscription and the slice that bounds them all; no `[Install]` section, so nothing starts at boot | Sockets and instances already started keep running after the panel or the Agent stops, until they are stopped (the command below) or the server restarts; after a restart nothing starts them. `systemctl list-units 'celikpanel-dbmanager*' 'celikpanel_dbmanager.slice'` lists what runs |
+| `/opt/celikpanel/bin/celikdbmanager`, where a release carries it | The carried program | Runs only behind a started socket above, until that is stopped or the server restarts |
+| `/var/lib/celikpanel-agent-private/sandbox/dbmanager.json` (beside the sandbox ledger) | The Agent's seal and probe record: which unit texts CelikPanel wrote, the work a change still owes (a reload, stops), and the address-rule probe's verdict | Read by nothing but the Agent |
+| TCP 1925 in the saved firewall rule set, where a release opens the tool's door | The tool's door | The saved rule set still lets 1925 in until the owner removes it; nothing listens behind it once the panel is stopped |
 
 To stop and remove them by hand:
 `systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' 'celikpanel-dbmanager-control@*.socket'`,

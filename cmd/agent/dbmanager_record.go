@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -65,7 +66,9 @@ func loadDBManagerRecord(path string) (sitesandbox.DBManagerRecord, error) {
 
 // updateDBManagerRecord changes the record under its lock; change reports
 // whether it changed anything. A record that cannot be read is never
-// written over. A record written by a newer release keeps its format number.
+// written over. A record written by a newer release keeps its format number
+// and every field this release does not know (sitesandbox.DBManagerRecord
+// writes them back), so its body is never thinned.
 func updateDBManagerRecord(path string, change func(*sitesandbox.DBManagerRecord) bool) (sitesandbox.DBManagerRecord, error) {
 	dbManagerRecordMu.Lock()
 	defer dbManagerRecordMu.Unlock()
@@ -103,7 +106,8 @@ func sha256HexOf(b []byte) string {
 type dbManagerFileState struct {
 	Path string `json:"path"`
 	// State: "absent", "ours" (it matches a sealed entry, or is byte for
-	// byte this release's text), "owner" (it matches none) or "unreadable".
+	// byte the text this build renders now: the one rule State and the
+	// write path share), "owner" (it matches none) or "unreadable".
 	State  string `json:"state"`
 	SHA256 string `json:"sha256,omitempty"`
 	// Outcome of a write: "written", "unchanged", "missing", "kept",
@@ -132,7 +136,7 @@ func inspectDBManagerFile(record sitesandbox.DBManagerRecord, f dbManagerFile) d
 	}
 	st.SHA256 = sha256HexOf(raw)
 	switch {
-	case record.Sealed(f.Path, st.SHA256), st.SHA256 == sha256HexOf([]byte(f.sealedText())):
+	case record.Sealed(f.Path, st.SHA256), f.Body != "" && st.SHA256 == sha256HexOf([]byte(f.sealedText())):
 		st.State = "ours"
 	default:
 		st.State = "owner"
@@ -140,20 +144,46 @@ func inspectDBManagerFile(record sitesandbox.DBManagerRecord, f dbManagerFile) d
 	return st
 }
 
+// dbManagerOwed is what writing files owes afterwards: a reload, and the
+// stops a changed template needs (§D.10).
+func dbManagerOwed(path string) sitesandbox.DBManagerPending {
+	switch filepath.Base(path) {
+	case sitesandbox.DBManagerServiceTemplate:
+		return sitesandbox.DBManagerPending{Reload: true, StopInstances: true}
+	case sitesandbox.DBManagerSocketTemplate("http", ""), sitesandbox.DBManagerSocketTemplate("control", ""):
+		return sitesandbox.DBManagerPending{Reload: true, StopSockets: true}
+	}
+	return sitesandbox.DBManagerPending{Reload: true}
+}
+
 // applyDBManagerFiles writes the files the seal rule allows. create: an
 // absent file is written (Install); otherwise it stays "missing" (a file the
 // owner deleted is offered back, never recreated by itself, §D.7). The seals
-// of this release's texts are recorded BEFORE any file is written, so a crash
-// between the two never leaves CelikPanel's own text looking like the
-// owner's. It reports each file and whether any file changed.
-func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at string, create bool) ([]dbManagerFileState, bool, error) {
+// of this release's texts and the work the writes will owe (the reload and
+// the stops, DBManagerPending) are recorded BEFORE any file is written, so a
+// crash between the two never leaves CelikPanel's own text looking like the
+// owner's, and never loses the reload or the stops (fix round 1, B3): the
+// caller does them from the record and clears the mark only then. A crash
+// after the seals and before every file is written reads as partly
+// installed (every file present and sealed is "installed", §D.7). After the
+// writes each path keeps only the seal of the text now on disk, and seals of
+// paths that are not managed files are dropped (fix round 1, B7).
+func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at string, create bool) ([]dbManagerFileState, error) {
 	record, err := loadDBManagerRecord(recordPath)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	states := make([]dbManagerFileState, len(files))
+	var owed sitesandbox.DBManagerPending
 	for i, f := range files {
 		states[i] = inspectDBManagerFile(record, f)
+		text := sha256HexOf([]byte(f.sealedText()))
+		if states[i].State == "ours" && states[i].SHA256 != text || states[i].State == "absent" && create {
+			o := dbManagerOwed(f.Path)
+			owed.Reload = true
+			owed.StopSockets = owed.StopSockets || o.StopSockets
+			owed.StopInstances = owed.StopInstances || o.StopInstances
+		}
 	}
 	if _, err := updateDBManagerRecord(recordPath, func(r *sitesandbox.DBManagerRecord) bool {
 		changed := false
@@ -162,15 +192,17 @@ func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at s
 				changed = r.AddSeal(f.Path, sha256HexOf([]byte(f.sealedText())), release, at) || changed
 			}
 		}
+		if owed.Any() {
+			changed = r.Owe(owed, at) || changed
+		}
 		return changed
 	}); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	trigger := ""
 	if create {
 		trigger = transport.SiteFileTriggerCreate
 	}
-	changed := false
 	for i, f := range files {
 		switch states[i].State {
 		case "owner":
@@ -185,11 +217,11 @@ func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at s
 			Body: f.Body, Trigger: trigger, IncludeDir: f.Path + ".d",
 		}, nil, nil)
 		if err != nil {
-			return states, changed, fmt.Errorf("%s: %v", f.Path, err)
+			return states, fmt.Errorf("%s: %v", f.Path, err)
 		}
 		switch result.Outcome {
 		case transport.SiteFileOutcomeWritten, transport.SiteFileOutcomeRecreated:
-			states[i].Outcome, changed = "written", true
+			states[i].Outcome = "written"
 		case transport.SiteFileOutcomeUnchanged:
 			states[i].Outcome = "unchanged"
 		case transport.SiteFileOutcomeMissing:
@@ -200,40 +232,76 @@ func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at s
 			states[i].Outcome, states[i].Detail = "refused", result.Reason+" "+result.Detail
 		}
 	}
-	return states, changed, nil
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.Path
+	}
+	_, err = updateDBManagerRecord(recordPath, func(r *sitesandbox.DBManagerRecord) bool {
+		changed := r.PruneUnmanaged(paths)
+		for i, f := range files {
+			if states[i].Outcome == "written" || states[i].Outcome == "unchanged" {
+				changed = r.KeepSeal(f.Path, sha256HexOf([]byte(f.sealedText()))) || changed
+			}
+		}
+		return changed
+	})
+	return states, err
 }
 
 // removeDBManagerFiles removes the files that are CelikPanel's own and
-// forgets their seals; a file the owner changed is kept and reported.
-func removeDBManagerFiles(recordPath string, files []dbManagerFile) ([]dbManagerFileState, error) {
+// forgets the seals of every managed path, also of a file the owner changed,
+// which is kept and reported as left with the owner: after a Remove the tool
+// reads as not installed (fix round 1, B6). The reload it owes is recorded
+// before the first file is removed. On a server where the tool never was
+// (no seal, no owed work) it writes nothing: wrote is false (fix round 1).
+func removeDBManagerFiles(recordPath string, files []dbManagerFile) (states []dbManagerFileState, wrote bool, err error) {
 	record, err := loadDBManagerRecord(recordPath)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	states := make([]dbManagerFileState, len(files))
-	var removed []string
+	states = make([]dbManagerFileState, len(files))
 	for i, f := range files {
 		states[i] = inspectDBManagerFile(record, f)
+	}
+	if !record.HasAnySeal() && !record.Pending.Any() {
+		for i := range states {
+			if states[i].State == "absent" {
+				states[i].Outcome = "absent"
+			} else {
+				states[i].Outcome = "kept"
+			}
+		}
+		return states, false, nil
+	}
+	at := time.Now().UTC().Format(time.RFC3339)
+	if _, err := updateDBManagerRecord(recordPath, func(r *sitesandbox.DBManagerRecord) bool {
+		return r.Owe(sitesandbox.DBManagerPending{Reload: true}, at)
+	}); err != nil {
+		return states, true, err
+	}
+	for i, f := range files {
 		switch states[i].State {
 		case "ours":
 			if err := os.Remove(f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return states, fmt.Errorf("remove %s: %v", f.Path, err)
+				return states, true, fmt.Errorf("remove %s: %v", f.Path, err)
 			}
 			_ = os.Remove(f.Path + ".celikpanel-pending")
 			states[i].Outcome = "removed"
-			removed = append(removed, f.Path)
 		case "absent":
-			states[i].Outcome = "removed"
-			removed = append(removed, f.Path)
+			states[i].Outcome = "absent"
 		default:
 			states[i].Outcome = "kept"
 		}
 	}
 	_, err = updateDBManagerRecord(recordPath, func(r *sitesandbox.DBManagerRecord) bool {
-		for _, path := range removed {
-			r.DropSeals(path)
+		changed := false
+		for _, f := range files {
+			if r.HasSeals(f.Path) {
+				r.DropSeals(f.Path)
+				changed = true
+			}
 		}
-		return len(removed) > 0
+		return r.PruneUnmanaged(nil) || changed
 	})
-	return states, err
+	return states, true, err
 }

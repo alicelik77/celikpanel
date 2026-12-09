@@ -1582,18 +1582,29 @@ stop_new_agent_and_hold_mutation_lock() {
         "$PREFLIGHT_AGENT" "$held_checker" \
         || die "agent/package state changed before the locked restore; rollback refused"
 }
-# Stop every database tool instance and socket and confirm none is left active.
+# Stop every database tool instance and socket and confirm none is left
+# running. What runs is listed first: with nothing running there is nothing to
+# stop and systemctl stop is not run, so the return never depends on what
+# systemctl stop answers for patterns that match no unit. The verdict is the
+# listing after the stop, not the stop's exit status: a unit left failed by
+# a crash is not running and never refuses the return; a unit still running,
+# or a listing that cannot be read, refuses it.
+# Veritabanı aracının çalışan birimleri önce listelenir; hiçbiri çalışmıyorsa
+# durdurma komutu çalıştırılmaz. Karar durdurmadan sonraki listedir.
 stop_dbmanager_units() {
     local active
-    systemctl stop 'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' \
-        'celikpanel-dbmanager-control@*.socket' \
-        || die "the database tool's units could not be stopped; rollback refused"
+    local -a patterns=('celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket'
+        'celikpanel-dbmanager-control@*.socket')
     active=$(systemctl list-units --plain --no-legend --no-pager \
-        --state=active,activating,deactivating,reloading \
-        'celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket' \
-        'celikpanel-dbmanager-control@*.socket') \
+        --state=active,activating,deactivating,reloading "${patterns[@]}") \
         || die "the database tool's units could not be listed; rollback refused"
-    [[ -z "$active" ]] || die "a database tool unit is still active; rollback refused"
+    [[ -n "$active" ]] || return 0
+    systemctl stop "${patterns[@]}" \
+        || echo "!! systemctl stop of the database tool's units answered an error; the units are listed again" >&2
+    active=$(systemctl list-units --plain --no-legend --no-pager \
+        --state=active,activating,deactivating,reloading "${patterns[@]}") \
+        || die "the database tool's units could not be listed; rollback refused"
+    [[ -z "$active" ]] || die "a database tool unit is still running: ${active//$'\n'/; }; rollback refused"
 }
 # Normal admission already proves that this ledger equals the snapshot. Keep
 # that inode: unlink/reinstall would create an unrecoverable missing-ledger gap.

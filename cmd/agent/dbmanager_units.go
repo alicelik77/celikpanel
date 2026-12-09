@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,44 +26,94 @@ import (
 
 // The Agent's calls for the database tool's units
 // (docs/DBMANAGER-JOIN-DESIGN.md §D.4, §D.5, §D.7, §D.10; slice S1, parts 3
-// and 4).
+// and 4, and its fix round 1).
 //
 //   - Install, Remove and Render write /etc/systemd/system. They run under the
 //     server-wide service mutation lease as a recorded step (Install and
 //     Remove are the catalogue's carried-program kind, inside
 //     Agent.InstallService/UninstallService; Render runs at the end of an
 //     engine's catalogue operation inside the lease that operation holds, and
-//     in the first Prepare after an Agent start under a lease of its own taken
+//     in a Prepare that finds a Render owed under a lease of its own taken
 //     without waiting), then take the tool lock exclusively.
+//   - What a write owes afterwards (daemon-reload, and the stops a changed
+//     template needs) is recorded before its first file is written and
+//     cleared only when done, so a failed reload, a failed stop or a crash is
+//     made good by the next Install, Render, Remove or Open.
 //   - Prepare, Stop and StopInstances change only transient unit state, under
 //     the tool lock taken shared (Prepare never waits for it) and, where they
 //     name one, the subscription's own lock. State only reads.
 //   - The Agent's start writes nothing (dbManagerRendered starts false).
-//   - With no carried program (every S1 build, dbmanagerpin), Install and
-//     Prepare refuse with DBM_NOT_CARRIED before they write or start
-//     anything and Render writes nothing; Stop, StopInstances and Remove
-//     still work, for a return from a later release.
+//   - With no carried program (every build of this slice, dbmanagerpin),
+//     Install and Prepare refuse with DBM_NOT_CARRIED before they write or
+//     start anything and Render writes nothing; Stop, StopInstances and
+//     Remove still work, for a return from a later release.
 //
 // Ajan'ın veritabanı aracı çağrıları: yazanlar sunucu çapındaki kira ve araç
 // kilidi altında, geçici durumu değiştirenler paylaşılan kilit ve abonelik
-// kilidi altında çalışır; Ajan'ın başlangıcı hiçbir şey yazmaz.
+// kilidi altında çalışır; Ajan'ın başlangıcı hiçbir şey yazmaz. Bir yazmanın
+// borçlu kaldığı yeniden yükleme ve durdurmalar kayda yazılır ve ancak
+// yapıldıklarında silinir.
 
-// The codes this file answers besides §C.7's (amendment of 9 December 2026).
+// The codes this file answers besides §C.7's (amendments of 9 December 2026).
+// Each code always has the same kind (D-024): dbmCodeKind.
 const (
 	dbmNotCarried          = "DBM_NOT_CARRIED"
 	dbmNoEngine            = "DBM_NO_ENGINE"
 	dbmInvalidSubscription = "DBM_INVALID_SUBSCRIPTION"
+	dbmRecordUnreadable    = "DBM_RECORD_UNREADABLE"
 	dbmHostUnreadable      = "DBM_HOST_UNREADABLE"
 	dbmOff                 = "DBM_OFF"
+	dbmPartlyInstalled     = "DBM_PARTLY_INSTALLED"
 	dbmInstalling          = "DBM_INSTALLING"
 	dbmRemoving            = "DBM_REMOVING"
 	dbmPreparing           = "DBM_PREPARING"
 	dbmProgramChanged      = "DBM_PROGRAM_CHANGED"
+	dbmProgramMissing      = "DBM_PROGRAM_MISSING"
 	dbmStaticAccount       = "DBM_STATIC_ACCOUNT_CONFLICT"
 	dbmStopFailed          = "DBM_STOP_FAILED"
+	dbmStopUnknown         = "DBM_STOP_UNKNOWN"
 	dbmDidNotStart         = "DBM_DID_NOT_START"
 	dbmStartUnknown        = "DBM_START_UNKNOWN"
+	dbmWriteFailed         = "DBM_WRITE_FAILED"
+	dbmReloadFailed        = "DBM_RELOAD_FAILED"
+	dbmRenderFailed        = "DBM_RENDER_FAILED"
+	dbmLeaseUnknown        = "DBM_LEASE_UNKNOWN"
+	dbmReducedProtection   = "DBM_REDUCED_PROTECTION"
+	dbmProtectionUnknown   = "DBM_PROTECTION_UNKNOWN"
 )
+
+// dbmCodeKind is the one kind of every code the Agent answers or finds
+// (D-024: verified failure, unmet prerequisite, unknown result).
+var dbmCodeKind = map[string]string{
+	dbmNotCarried:                  transport.DBManagerKindPrerequisite,
+	dbmNoEngine:                    transport.DBManagerKindPrerequisite,
+	dbmInvalidSubscription:         transport.DBManagerKindVerified,
+	dbmRecordUnreadable:            transport.DBManagerKindVerified,
+	dbmHostUnreadable:              transport.DBManagerKindUnknown,
+	dbmOff:                         transport.DBManagerKindPrerequisite,
+	dbmPartlyInstalled:             transport.DBManagerKindPrerequisite,
+	dbmInstalling:                  transport.DBManagerKindPrerequisite,
+	dbmRemoving:                    transport.DBManagerKindPrerequisite,
+	dbmPreparing:                   transport.DBManagerKindPrerequisite,
+	dbmProgramChanged:              transport.DBManagerKindVerified,
+	dbmProgramMissing:              transport.DBManagerKindVerified,
+	dbmStaticAccount:               transport.DBManagerKindVerified,
+	dbmStopFailed:                  transport.DBManagerKindVerified,
+	dbmStopUnknown:                 transport.DBManagerKindUnknown,
+	dbmDidNotStart:                 transport.DBManagerKindVerified,
+	dbmStartUnknown:                transport.DBManagerKindUnknown,
+	dbmWriteFailed:                 transport.DBManagerKindVerified,
+	dbmReloadFailed:                transport.DBManagerKindVerified,
+	dbmRenderFailed:                transport.DBManagerKindVerified,
+	dbmLeaseUnknown:                transport.DBManagerKindUnknown,
+	dbmReducedProtection:           transport.DBManagerKindVerified,
+	dbmProtectionUnknown:           transport.DBManagerKindUnknown,
+	sitesandbox.DBMBreakingSetting: transport.DBManagerKindVerified,
+	sitesandbox.DBMUnitsDiffer:     transport.DBManagerKindUnknown,
+	sitesandbox.DBMTemplateChanged: transport.DBManagerKindVerified,
+	sitesandbox.DBMReducedByOwner:  transport.DBManagerKindVerified,
+	sitesandbox.DBMOwnerSetting:    transport.DBManagerKindVerified,
+}
 
 // dbManagerSystem is everything the calls read or run on the host; tests
 // supply their own, and no test starts a unit.
@@ -80,7 +131,8 @@ type dbManagerSystem struct {
 	probe      func(ctx context.Context) (string, string)
 	carried    func() (dbmanagerpin.Carried, bool)
 	// withLease runs fn under a fresh server-wide lease taken without
-	// waiting; busy reports a lease held by another operation.
+	// waiting; busy reports a lease held by another operation. fn's error
+	// is the step's recorded outcome.
 	withLease func(fn func(ctx context.Context) error) (busy bool, err error)
 	now       func() time.Time
 }
@@ -118,10 +170,46 @@ func productionDBManagerSystem() *dbManagerSystem {
 var (
 	dbManagerTool     sync.RWMutex
 	dbManagerHolder   atomic.Value // "install", "remove" or "render" while held exclusively
-	dbManagerRendered atomic.Bool  // a Render ran since this Agent started
+	dbManagerRendered atomic.Bool  // a Render succeeded since this Agent started
 	dbManagerSubsMu   sync.Mutex
 	dbManagerSubs     = map[int64]*sync.Mutex{}
 )
+
+// dbManagerRenderRetry bounds how often a Prepare takes the server-wide lease
+// (and runs the probe) for a Render that keeps failing: once per this period
+// (fix round 1, A minor 3); in between, a Prepare answers the last failure
+// with the time of the next attempt, without the lease.
+const dbManagerRenderRetry = time.Minute
+
+var dbManagerRenderFailure struct {
+	sync.Mutex
+	at   time.Time
+	resp transport.DBManagerResponse
+}
+
+func dbManagerRenderFailed(at time.Time, resp transport.DBManagerResponse) {
+	dbManagerRenderFailure.Lock()
+	defer dbManagerRenderFailure.Unlock()
+	dbManagerRenderFailure.at, dbManagerRenderFailure.resp = at, resp
+}
+
+func dbManagerRenderSucceeded() {
+	dbManagerRenderFailure.Lock()
+	defer dbManagerRenderFailure.Unlock()
+	dbManagerRenderFailure.at = time.Time{}
+}
+
+// dbManagerRecentRenderFailure is the last failed Prepare Render while it is
+// younger than dbManagerRenderRetry.
+func dbManagerRecentRenderFailure(now time.Time) (transport.DBManagerResponse, time.Time, bool) {
+	dbManagerRenderFailure.Lock()
+	defer dbManagerRenderFailure.Unlock()
+	at := dbManagerRenderFailure.at
+	if at.IsZero() || now.Sub(at) >= dbManagerRenderRetry || now.Before(at) {
+		return transport.DBManagerResponse{}, time.Time{}, false
+	}
+	return dbManagerRenderFailure.resp, at.Add(dbManagerRenderRetry), true
+}
 
 func dbManagerSubLock(sub int64) *sync.Mutex {
 	dbManagerSubsMu.Lock()
@@ -144,8 +232,22 @@ func dbManagerBusyCode() string {
 	return dbmPreparing
 }
 
-func dbmRefuse(code, kind, format string, args ...any) transport.DBManagerResponse {
-	return transport.DBManagerResponse{Code: code, Kind: kind, Detail: fmt.Sprintf(format, args...)}
+// dbmKind is a code's one kind; a code the table does not hold is unknown.
+func dbmKind(code string) string {
+	if kind, ok := dbmCodeKind[code]; ok {
+		return kind
+	}
+	return transport.DBManagerKindUnknown
+}
+
+func dbmRefuse(code, format string, args ...any) transport.DBManagerResponse {
+	return transport.DBManagerResponse{Code: code, Kind: dbmKind(code), Detail: fmt.Sprintf(format, args...)}
+}
+
+// fail turns a response into a refusal with code, keeping what it carries.
+func dbmFail(resp transport.DBManagerResponse, code, format string, args ...any) transport.DBManagerResponse {
+	resp.OK, resp.Code, resp.Kind, resp.Detail = false, code, dbmKind(code), fmt.Sprintf(format, args...)
+	return resp
 }
 
 func (s *dbManagerSystem) path(name string) string { return filepath.Join(s.unitDir, name) }
@@ -155,21 +257,23 @@ func (s *dbManagerSystem) socketFile(which string, sub int64) string {
 }
 
 // texts renders the four files for this host: its systemd, its memory, the
-// engines present and the last proven probe verdict.
-func (s *dbManagerSystem) texts(ctx context.Context, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, sitesandbox.DBManagerNetwork, error) {
+// engines present and the last proven probe verdict. On failure it answers
+// the code: the server's memory unreadable is DBM_HOST_UNREADABLE, a render
+// refused is DBM_RENDER_FAILED.
+func (s *dbManagerSystem) texts(ctx context.Context, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, string, error) {
 	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
 	caps := s.caps(ctx)
 	service, err := sitesandbox.DBManagerServiceText(caps, carried.LargeAnswers, carried.MemoryMaxMiB, network)
 	if err != nil {
-		return nil, network, err
+		return nil, dbmRenderFailed, err
 	}
 	mem, err := s.memTotal()
 	if err != nil {
-		return nil, network, fmt.Errorf("the server's memory could not be read: %v", err)
+		return nil, dbmHostUnreadable, fmt.Errorf("the server's memory could not be read: %v", err)
 	}
 	slice, err := sitesandbox.DBManagerSliceText(mem, carried.MemoryMaxMiB)
 	if err != nil {
-		return nil, network, err
+		return nil, dbmRenderFailed, err
 	}
 	httpSocket, _ := sitesandbox.DBManagerSocketText("http")
 	controlSocket, _ := sitesandbox.DBManagerSocketText("control")
@@ -178,7 +282,7 @@ func (s *dbManagerSystem) texts(ctx context.Context, carried dbmanagerpin.Carrie
 		{Path: s.path(sitesandbox.DBManagerSocketTemplate("http", "")), Body: httpSocket},
 		{Path: s.path(sitesandbox.DBManagerSocketTemplate("control", "")), Body: controlSocket},
 		{Path: s.path(sitesandbox.DBManagerSlice), Body: slice},
-	}, network, nil
+	}, "", nil
 }
 
 // fileNames are the four files' paths, for removal and reading.
@@ -190,14 +294,69 @@ func (s *dbManagerSystem) fileNames() []dbManagerFile {
 	return out
 }
 
-// installed says whether the tool is installed: CelikPanel sealed its files.
-func (s *dbManagerSystem) installed(record sitesandbox.DBManagerRecord) bool {
+// The installation states (§D.7; fix round 1, B6).
+const (
+	dbmStateOff       = "off"
+	dbmStateInstalled = "installed"
+	dbmStatePartly    = "partly"
+)
+
+// dbmInstallation is what the record and the disk say of the tool.
+type dbmInstallation struct {
+	State string
+	// Missing are the managed files that are absent, not regular files, or
+	// have no seal, while another file has one.
+	Missing []string
+}
+
+// installation reads §D.7's state: "installed" is every one of the four
+// files present and sealed; "off" is no seal at all; anything between is
+// "partly", which Install completes and Remove clears. Seals are recorded
+// before the files are written, so a crash between them reads "partly",
+// never "installed" with a file absent.
+func (s *dbManagerSystem) installation(record sitesandbox.DBManagerRecord) dbmInstallation {
+	out := dbmInstallation{State: dbmStateOff}
+	sealed := 0
 	for _, f := range s.fileNames() {
-		if record.HasSeals(f.Path) {
-			return true
+		has := record.HasSeals(f.Path)
+		if has {
+			sealed++
+		}
+		info, err := os.Lstat(f.Path)
+		if !has || err != nil || !info.Mode().IsRegular() {
+			out.Missing = append(out.Missing, f.Path)
 		}
 	}
-	return false
+	switch {
+	case sealed == 0:
+		out.Missing = nil
+	case len(out.Missing) == 0:
+		out.State = dbmStateInstalled
+	default:
+		out.State = dbmStatePartly
+	}
+	return out
+}
+
+// refusal answers a state that is not "installed": nil when installed.
+func (i dbmInstallation) refusal() *transport.DBManagerResponse {
+	switch i.State {
+	case dbmStateInstalled:
+		return nil
+	case dbmStatePartly:
+		r := dbmRefuse(dbmPartlyInstalled, "the database tool is partly installed: %s %s missing or not CelikPanel's; turning the tool on again completes it, turning it off clears it",
+			strings.Join(i.Missing, ", "), plural(len(i.Missing), "is", "are"))
+		return &r
+	}
+	r := dbmRefuse(dbmOff, "the database tool is not installed on this server")
+	return &r
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func fileStates(states []dbManagerFileState) []transport.DBManagerFileState {
@@ -209,26 +368,30 @@ func fileStates(states []dbManagerFileState) []transport.DBManagerFileState {
 }
 
 // write is Install (create) and Render under the tool lock held exclusively:
-// the probe where PostgreSQL is present, the render, the seal rule, and the
-// stops a changed template needs (§D.7, §D.10).
+// the probe where PostgreSQL is present, the render, the seal rule, then the
+// work the record says is owed: the reload and the stops a changed template
+// needs (§D.7, §D.10). A Render where the tool is off does only owed work.
 func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBManagerResponse {
 	carried, ok := s.carried()
 	if !ok || !carried.Valid() {
-		return dbmRefuse(dbmNotCarried, transport.DBManagerKindPrerequisite, "this build of CelikPanel carries no database tool program; nothing was written")
+		return dbmRefuse(dbmNotCarried, "this build of CelikPanel carries no database tool program; nothing was written")
 	}
 	record, err := loadDBManagerRecord(s.recordPath)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "%v", err)
+		return dbmRefuse(dbmRecordUnreadable, "%v", err)
 	}
-	if !create && !s.installed(record) {
+	if !create && s.installation(record).State == dbmStateOff {
+		if record.Pending.Any() {
+			return s.settlePending(transport.DBManagerResponse{OK: true, Detail: "the database tool is not installed; only the work an earlier change owed was done"})
+		}
 		return transport.DBManagerResponse{OK: true, Detail: "the database tool is not installed; nothing was written"}
 	}
 	engines := s.engines(ctx)
 	if engines.Unreadable != "" {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindUnknown, "the database engines could not be read: %s", engines.Unreadable)
+		return dbmRefuse(dbmHostUnreadable, "the database engines could not be read: %s; nothing was written", engines.Unreadable)
 	}
 	if create && !engines.MariaDB && !engines.PostgreSQL {
-		return dbmRefuse(dbmNoEngine, transport.DBManagerKindPrerequisite, "the database tool needs MariaDB or PostgreSQL on this server")
+		return dbmRefuse(dbmNoEngine, "the database tool needs MariaDB or PostgreSQL on this server")
 	}
 	at := s.now().UTC().Format(time.RFC3339)
 	if engines.PostgreSQL {
@@ -237,53 +400,55 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 			r.SetProbe(verdict, evidence, at)
 			return true
 		}); err != nil {
-			return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "%v", err)
+			return dbmRefuse(dbmWriteFailed, "the probe's result could not be recorded: %v; no unit file was written", err)
 		}
 	}
-	files, _, err := s.texts(ctx, carried, engines, record)
+	files, code, err := s.texts(ctx, carried, engines, record)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "%v", err)
+		return dbmRefuse(code, "%v; no unit file was written", err)
 	}
-	states, changed, err := applyDBManagerFiles(s.recordPath, files, s.release, at, create)
-	resp := transport.DBManagerResponse{OK: err == nil, Files: fileStates(states)}
+	states, err := applyDBManagerFiles(s.recordPath, files, s.release, at, create)
+	resp := transport.DBManagerResponse{OK: true, Files: fileStates(states)}
 	resp.Probe, resp.ProbeProven, resp.ProbeEvidence = record.Probe.Last, record.Probe.Proven, record.Probe.Evidence
 	if err != nil {
-		resp.Code, resp.Kind, resp.Detail = dbmHostUnreadable, transport.DBManagerKindVerified, err.Error()
+		if errors.Is(err, errDBManagerRecordUnreadable) {
+			return dbmFail(resp, dbmRecordUnreadable, "%v", err)
+		}
+		return dbmFail(resp, dbmWriteFailed, "%v; the files above say what was written, and the same operation completes it", err)
+	}
+	return s.settlePending(resp)
+}
+
+// settlePending does the work the record says is owed (DBManagerPending):
+// daemon-reload, then the stops; it clears the mark only when every part is
+// confirmed. resp is the answer so far; a failure turns it into a refusal
+// that keeps what it carries.
+func (s *dbManagerSystem) settlePending(resp transport.DBManagerResponse) transport.DBManagerResponse {
+	record, err := loadDBManagerRecord(s.recordPath)
+	if err != nil {
+		return dbmFail(resp, dbmRecordUnreadable, "%v", err)
+	}
+	owed := record.Pending
+	if !owed.Any() {
 		return resp
 	}
-	if !changed {
-		return resp
-	}
-	if out, err := s.systemctl("daemon-reload"); err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "systemctl daemon-reload: %v: %s", err, bytes.TrimSpace(out))
-	}
-	if create {
-		return resp
+	if owed.Reload {
+		if out, err := s.systemctl("daemon-reload"); err != nil {
+			return dbmFail(resp, dbmReloadFailed, "systemctl daemon-reload: %v: %s; the unit files are written and the reload stays owed: the next change of the tool or Open does it", err, bytes.TrimSpace(out))
+		}
 	}
 	// Socket settings apply only when a socket starts: a rewritten socket
 	// template stops every subscription's sockets and instances; a rewritten
 	// service template stops the instances, so their next start uses it.
-	sockets, service := false, false
-	for i, st := range states {
-		if st.Outcome != "written" {
-			continue
-		}
-		switch filepath.Base(files[i].Path) {
-		case sitesandbox.DBManagerServiceTemplate:
-			service = true
-		case sitesandbox.DBManagerSocketTemplate("http", ""), sitesandbox.DBManagerSocketTemplate("control", ""):
-			sockets = true
+	if owed.StopSockets || owed.StopInstances {
+		stopped := s.stopAll(owed.StopSockets)
+		resp.Found, resp.Units = stopped.Found, stopped.Units
+		if stopped.Code != "" {
+			return dbmFail(resp, stopped.Code, "%s; the stop stays owed: the next change of the tool or Open does it", stopped.Detail)
 		}
 	}
-	switch {
-	case sockets:
-		if err := s.stopAll(true); err != nil {
-			resp.OK, resp.Code, resp.Kind, resp.Detail = false, dbmStopFailed, transport.DBManagerKindVerified, err.Error()
-		}
-	case service:
-		if err := s.stopAll(false); err != nil {
-			resp.OK, resp.Code, resp.Kind, resp.Detail = false, dbmStopFailed, transport.DBManagerKindVerified, err.Error()
-		}
+	if _, err := updateDBManagerRecord(s.recordPath, func(r *sitesandbox.DBManagerRecord) bool { return r.Settle() }); err != nil {
+		return dbmFail(resp, dbmWriteFailed, "the owed work was done but could not be recorded as done: %v; it is done again next time", err)
 	}
 	return resp
 }
@@ -294,50 +459,173 @@ var dbManagerPatterns = struct{ services, sockets []string }{
 	sockets:  []string{"celikpanel-dbmanager-http@*.socket", "celikpanel-dbmanager-control@*.socket"},
 }
 
-// dbManagerStopped is the one place that decides whether a unit is stopped
-// after OUR stop (decision of 8 December 2026, design §D.2): inactive, or a
-// service that ended with Result=signal. Under PrivatePIDs=yes on systemd
-// 257 a stop of the one-process unit sends SIGTERM and SIGKILL at once, so
-// the kill is how our stop ends it: a successful stop, never a failure the
-// screens show.
-func dbManagerStopped(u transport.DBManagerUnit) bool {
-	if u.ActiveState == "inactive" {
-		return true
-	}
-	return u.ActiveState == "failed" && u.Result == "signal" && strings.HasSuffix(u.Unit, ".service")
+// dbmUnitProperties are what a stop and Prepare read of a unit.
+const dbmUnitProperties = "LoadState,ActiveState,SubState,Result,ControlGroup,NRestarts"
+
+// dbmUnitRead is one unit as systemd showed it.
+type dbmUnitRead struct {
+	transport.DBManagerUnit
+	ControlGroup string
 }
 
-// unitStates reads ActiveState, SubState and Result of units.
-func (s *dbManagerSystem) unitStates(units ...string) ([]transport.DBManagerUnit, error) {
-	var out []transport.DBManagerUnit
+// unitStates reads the units (one systemctl show each).
+func (s *dbManagerSystem) unitStates(units ...string) ([]dbmUnitRead, error) {
+	var out []dbmUnitRead
 	for _, unit := range units {
-		raw, err := s.systemctl("show", unit, "-p", "ActiveState,SubState,Result")
+		raw, err := s.systemctl("show", unit, "-p", dbmUnitProperties)
 		if err != nil {
-			return out, fmt.Errorf("systemctl show %s: %v", unit, err)
+			return out, fmt.Errorf("systemctl show %s: %v: %s", unit, err, bytes.TrimSpace(raw))
 		}
 		p := sitesandbox.ParseShow(string(raw))
-		out = append(out, transport.DBManagerUnit{Unit: unit, ActiveState: p["ActiveState"], SubState: p["SubState"], Result: p["Result"]})
+		if p["ActiveState"] == "" {
+			return out, fmt.Errorf("systemctl show %s: no state shown", unit)
+		}
+		out = append(out, dbmUnitRead{DBManagerUnit: transport.DBManagerUnit{Unit: unit, LoadState: p["LoadState"],
+			ActiveState: p["ActiveState"], SubState: p["SubState"], Result: p["Result"], Restarts: p["NRestarts"]}, ControlGroup: p["ControlGroup"]})
 	}
 	return out, nil
 }
 
-// settle confirms a stop: every unit stopped by dbManagerStopped; a service
-// that ended by our signal is reset so it is not left "failed".
-func (s *dbManagerSystem) settle(units []transport.DBManagerUnit) error {
-	var still []string
-	for _, u := range units {
-		if !dbManagerStopped(u) {
-			still = append(still, u.Unit+" "+u.ActiveState+"/"+u.Result)
-			continue
+func dbmUnits(reads []dbmUnitRead) []transport.DBManagerUnit {
+	out := make([]transport.DBManagerUnit, len(reads))
+	for i, r := range reads {
+		out[i] = r.DBManagerUnit
+	}
+	return out
+}
+
+// The verdicts of a stop on one unit (fix round 1, B2).
+const (
+	dbmStopped    = "stopped"
+	dbmNotStopped = "not stopped"
+	dbmStopUnread = "unknown"
+)
+
+func dbmRunning(state string) bool {
+	switch state {
+	case "active", "activating", "deactivating", "reloading", "refreshing":
+		return true
+	}
+	return false
+}
+
+// dbManagerStopVerdict is the one place that decides what a stop did to one
+// unit (decision of 8 December 2026, design §D.2; fix round 1, B2). before is
+// the unit as this call found it (nil when it could not be read), after as
+// it is now (nil when it could not be read). As a table:
+//
+//	after unreadable                                  -> unknown
+//	after not loaded                                  -> stopped: nothing to stop
+//	after inactive or failed, no process in its cgroup -> stopped
+//	  failed, Result=signal, a service this call saw running
+//	                                                  -> our stop (PrivatePIDs=yes on 257
+//	                                                     sends SIGTERM and SIGKILL at once)
+//	  failed, and already failed when this call came  -> found failed: its result is reported
+//	  failed otherwise                                -> ended with its result: reported
+//	after inactive or failed with a process left      -> not stopped
+//	after running                                     -> not stopped
+//
+// A unit that is not running is stopped whatever its last result: a crash,
+// an out-of-memory kill or a start-limit hit before the stop never makes
+// Remove refuse or StopInstances fail.
+func dbManagerStopVerdict(before, after *dbmUnitRead) (verdict, note string) {
+	switch {
+	case after == nil:
+		return dbmStopUnread, "its state could not be read"
+	case after.LoadState == "not-found":
+		return dbmStopped, "not loaded: nothing to stop"
+	case dbmRunning(after.ActiveState):
+		return dbmNotStopped, "still " + after.ActiveState
+	case after.ActiveState != "inactive" && after.ActiveState != "failed":
+		return dbmNotStopped, "in the state " + after.ActiveState
+	case after.ControlGroup != "":
+		return dbmNotStopped, "a process is left in " + after.ControlGroup
+	case after.ActiveState == "inactive":
+		return dbmStopped, ""
+	}
+	switch {
+	case before != nil && before.ActiveState == "failed":
+		return dbmStopped, "found failed before this stop (result " + before.Result + ")"
+	case before != nil && dbmRunning(before.ActiveState) && after.Result == "signal" && strings.HasSuffix(after.Unit, ".service"):
+		return dbmStopped, "ended by this stop's signal"
+	case before != nil && dbmRunning(before.ActiveState):
+		return dbmStopped, "ended during this stop with result " + after.Result
+	}
+	return dbmStopped, "failed with result " + after.Result
+}
+
+// dbmStopResult is a stop's answer: the units as found and after, and a
+// code when not every unit is stopped.
+type dbmStopResult struct {
+	Found, Units []transport.DBManagerUnit
+	Code, Detail string
+}
+
+// confirm applies the verdict to every unit, records each failed unit's
+// evidence in the answer and the log, and only then resets the failed ones,
+// so the next start is not refused.
+func (s *dbManagerSystem) confirm(units []string, before, after map[string]*dbmUnitRead, stopOut string) dbmStopResult {
+	var r dbmStopResult
+	var still, unread []string
+	for _, unit := range units {
+		if b := before[unit]; b != nil {
+			r.Found = append(r.Found, b.DBManagerUnit)
 		}
+		verdict, note := dbManagerStopVerdict(before[unit], after[unit])
+		if a := after[unit]; a != nil {
+			u := a.DBManagerUnit
+			u.Note = note
+			r.Units = append(r.Units, u)
+		}
+		switch verdict {
+		case dbmNotStopped:
+			still = append(still, unit+" ("+note+")")
+		case dbmStopUnread:
+			unread = append(unread, unit)
+		}
+	}
+	for _, u := range r.Units {
 		if u.ActiveState == "failed" {
+			log.Printf("celikpanel-dbmanager: %s stopped; it was %s/%s with result %s and %s restarts (%s)", u.Unit, u.ActiveState, u.SubState, u.Result, orDash(u.Restarts), u.Note)
 			_, _ = s.systemctl("reset-failed", u.Unit)
 		}
 	}
-	if len(still) > 0 {
-		return fmt.Errorf("not stopped: %s", strings.Join(still, ", "))
+	tail := ""
+	if stopOut != "" {
+		tail = "; systemctl stop answered: " + stopOut
 	}
-	return nil
+	switch {
+	case len(still) > 0:
+		r.Code, r.Detail = dbmStopFailed, "not stopped: "+strings.Join(still, ", ")+tail
+	case len(unread) > 0:
+		r.Code, r.Detail = dbmStopUnknown, "whether "+strings.Join(unread, ", ")+" stopped could not be read"+tail
+	}
+	return r
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// readMap reads units into a map; a unit that cannot be read is absent.
+func (s *dbManagerSystem) readMap(units []string) (map[string]*dbmUnitRead, error) {
+	out := map[string]*dbmUnitRead{}
+	var firstErr error
+	for _, unit := range units {
+		reads, err := s.unitStates(unit)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		read := reads[0]
+		out[unit] = &read
+	}
+	return out, firstErr
 }
 
 // listed are the loaded units matching the patterns (systemctl list-units).
@@ -345,7 +633,7 @@ func (s *dbManagerSystem) listed(patterns []string) ([]string, error) {
 	args := append([]string{"list-units", "--all", "--plain", "--no-legend", "--no-pager"}, patterns...)
 	raw, err := s.systemctl(args...)
 	if err != nil {
-		return nil, fmt.Errorf("systemctl list-units: %v", err)
+		return nil, fmt.Errorf("systemctl list-units: %v: %s", err, bytes.TrimSpace(raw))
 	}
 	var out []string
 	sc := bufio.NewScanner(bytes.NewReader(raw))
@@ -358,31 +646,49 @@ func (s *dbManagerSystem) listed(patterns []string) ([]string, error) {
 }
 
 // stopAll stops every instance (and, with sockets, every socket) and
-// confirms it.
-func (s *dbManagerSystem) stopAll(sockets bool) error {
+// confirms it: the loaded units are listed first, and with none loaded there
+// is nothing to stop and systemctl stop is not run at all, so the answer
+// never depends on what systemctl stop says of patterns that match nothing.
+func (s *dbManagerSystem) stopAll(sockets bool) dbmStopResult {
 	patterns := dbManagerPatterns.services
 	if sockets {
 		patterns = append(append([]string{}, patterns...), dbManagerPatterns.sockets...)
 	}
-	if out, err := s.systemctl(append([]string{"stop"}, patterns...)...); err != nil {
-		return fmt.Errorf("systemctl stop: %v: %s", err, bytes.TrimSpace(out))
-	}
 	units, err := s.listed(patterns)
 	if err != nil {
-		return err
+		return dbmStopResult{Code: dbmStopUnknown, Detail: err.Error()}
 	}
-	states, err := s.unitStates(units...)
+	if len(units) == 0 {
+		return dbmStopResult{}
+	}
+	before, _ := s.readMap(units)
+	stopOut := ""
+	if out, err := s.systemctl(append([]string{"stop"}, patterns...)...); err != nil {
+		stopOut = fmt.Sprintf("%v: %s", err, bytes.TrimSpace(out))
+	}
+	// A unit started meanwhile is listed again and must be stopped too.
+	again, err := s.listed(patterns)
 	if err != nil {
-		return err
+		return dbmStopResult{Code: dbmStopUnknown, Detail: err.Error()}
 	}
-	return s.settle(states)
+	seen := map[string]bool{}
+	var all []string
+	for _, u := range append(units, again...) {
+		if !seen[u] {
+			seen[u] = true
+			all = append(all, u)
+		}
+	}
+	after, _ := s.readMap(all)
+	return s.confirm(all, before, after, stopOut)
 }
 
 // Install is the carried-program install (§F): templates, slice, seals and
-// probe, daemon-reload. The caller holds the catalogue's install step.
+// probe, daemon-reload. The caller holds the catalogue's install step. A
+// partly installed tool is completed by the same call.
 func (s *dbManagerSystem) Install(ctx context.Context) transport.DBManagerResponse {
 	if _, ok := s.carried(); !ok {
-		return dbmRefuse(dbmNotCarried, transport.DBManagerKindPrerequisite, "this build of CelikPanel carries no database tool program; nothing was written")
+		return dbmRefuse(dbmNotCarried, "this build of CelikPanel carries no database tool program; nothing was written")
 	}
 	dbManagerTool.Lock()
 	dbManagerHolder.Store("install")
@@ -390,67 +696,101 @@ func (s *dbManagerSystem) Install(ctx context.Context) transport.DBManagerRespon
 	resp := s.write(ctx, true)
 	if resp.OK {
 		dbManagerRendered.Store(true)
+		dbManagerRenderSucceeded()
 	}
 	return resp
 }
 
 // Remove stops every instance and socket, then removes CelikPanel's own
-// files (a file the owner changed is kept and reported) and reloads. It works
-// with no carried program. The caller holds the catalogue's removal step.
+// files (a file the owner changed is kept, named and no longer counted as
+// the tool's) and reloads. It works with no carried program. On a server
+// where the tool never was it writes nothing and reloads nothing. The caller
+// holds the catalogue's removal step.
 func (s *dbManagerSystem) Remove(context.Context) transport.DBManagerResponse {
 	dbManagerTool.Lock()
 	dbManagerHolder.Store("remove")
 	defer func() { dbManagerHolder.Store(""); dbManagerTool.Unlock() }()
-	if err := s.stopAll(true); err != nil {
-		return dbmRefuse(dbmStopFailed, transport.DBManagerKindVerified, "%v; no file was removed", err)
+	stopped := s.stopAll(true)
+	if stopped.Code != "" {
+		r := dbmRefuse(stopped.Code, "%s; no file was removed", stopped.Detail)
+		r.Found, r.Units = stopped.Found, stopped.Units
+		return r
 	}
-	states, err := removeDBManagerFiles(s.recordPath, s.fileNames())
-	resp := transport.DBManagerResponse{OK: err == nil, Files: fileStates(states)}
+	states, wrote, err := removeDBManagerFiles(s.recordPath, s.fileNames())
+	resp := transport.DBManagerResponse{OK: true, Files: fileStates(states), Found: stopped.Found, Units: stopped.Units}
 	if err != nil {
-		resp.Code, resp.Kind, resp.Detail = dbmHostUnreadable, transport.DBManagerKindVerified, err.Error()
+		if errors.Is(err, errDBManagerRecordUnreadable) {
+			return dbmFail(resp, dbmRecordUnreadable, "%v", err)
+		}
+		return dbmFail(resp, dbmWriteFailed, "%v; the files above say what was removed, and turning the tool off again completes it", err)
+	}
+	var kept []string
+	for _, st := range states {
+		if st.Outcome == "kept" {
+			kept = append(kept, st.Path)
+		}
+	}
+	switch {
+	case !wrote:
+		resp.Detail = "the database tool was not installed; nothing was removed"
+	case len(kept) > 0:
+		resp.Detail = "left with the server's owner, who changed or replaced them: " + strings.Join(kept, ", ")
+	}
+	if !wrote {
 		return resp
 	}
-	if out, err := s.systemctl("daemon-reload"); err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "systemctl daemon-reload: %v: %s", err, bytes.TrimSpace(out))
-	}
-	return resp
+	return s.settlePending(resp)
 }
 
 // Render renders for the engines present (the end of an engine's catalogue
 // operation, inside the lease that operation holds). wait false: the tool
-// lock is tried, never waited for (the first Prepare's Render).
+// lock is tried, never waited for (a Prepare's Render). A Render that fails
+// leaves the next Open to render again (fix round 1, B4).
 func (s *dbManagerSystem) Render(ctx context.Context, wait bool) transport.DBManagerResponse {
 	if wait {
 		dbManagerTool.Lock()
 	} else if !dbManagerTool.TryLock() {
-		return dbmRefuse(dbManagerBusyCode(), transport.DBManagerKindPrerequisite, "the database tool's files are being changed; try again in a moment")
+		return dbmRefuse(dbManagerBusyCode(), "the database tool's files are being changed; try again in a moment")
 	}
 	dbManagerHolder.Store("render")
 	defer func() { dbManagerHolder.Store(""); dbManagerTool.Unlock() }()
 	resp := s.write(ctx, false)
-	if resp.OK || resp.Code == dbmNotCarried {
+	switch {
+	case resp.OK:
 		dbManagerRendered.Store(true)
+		dbManagerRenderSucceeded()
+	case resp.Code == dbmNotCarried:
+		// Prepare refuses first on such a build; nothing is left to render.
+		dbManagerRendered.Store(true)
+	default:
+		dbManagerRendered.Store(false)
 	}
 	return resp
 }
 
 // renderAfterEngine is the Render at the end of an engine's catalogue
-// operation (§D.7, §D.10): it runs only where the tool is installed, and its
-// result is a note for the operation's detail; the engine's own result
-// stands.
+// operation (§D.7, §D.10): it runs where the tool is installed (or partly,
+// or owes work), and its result is a note for the operation's detail; the
+// engine's own result stands. Every note says what is true.
 func (s *dbManagerSystem) renderAfterEngine(ctx context.Context, serviceID string) string {
 	if serviceID != "mariadb" && serviceID != "postgresql" {
 		return ""
 	}
 	record, err := loadDBManagerRecord(s.recordPath)
-	if err != nil || !s.installed(record) {
+	if err != nil {
+		return "the database tool's units were not rendered for the engines now present: " + err.Error()
+	}
+	if s.installation(record).State == dbmStateOff && !record.Pending.Any() {
 		return ""
 	}
 	resp := s.Render(ctx, true)
-	if !resp.OK {
-		return "the database tool's units were not rendered for the engines now present (" + resp.Code + ": " + resp.Detail + "); the next Open renders them"
+	switch {
+	case resp.OK:
+		return ""
+	case resp.Code == dbmNotCarried:
+		return "the database tool's units were left as they are: this build of CelikPanel carries no database tool program"
 	}
-	return ""
+	return "the database tool's units were not rendered for the engines now present (" + resp.Code + ": " + resp.Detail + "); the next Open of the tool renders them again"
 }
 
 // staticAccount says whether /etc/passwd or /etc/group names the instance's
@@ -472,13 +812,21 @@ func (s *dbManagerSystem) staticAccount(name string) (string, error) {
 	return "", nil
 }
 
+// dbmRead is what reading one subscription's units back found.
+type dbmRead struct {
+	Findings []transport.DBManagerFinding
+	// NeedReload: systemd says a unit's file changed since it was loaded.
+	NeedReload bool
+}
+
 // read reads one subscription's three units back and applies §D.6's rule.
-func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]transport.DBManagerFinding, error) {
+func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) (dbmRead, error) {
+	var out dbmRead
 	caps := s.caps(ctx)
 	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
 	files, _, err := s.texts(ctx, carried, engines, record)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	changed := map[string]bool{}
 	for _, f := range files {
@@ -497,13 +845,13 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 		{sitesandbox.DBManagerInstanceSocket("control", sub), s.path(sitesandbox.DBManagerSocketTemplate("control", "")), sitesandbox.DBManagerSocketShowProperties(),
 			sitesandbox.DBManagerSocketExpected("control", sub), true},
 	}
-	var out []transport.DBManagerFinding
 	for _, r := range reads {
 		raw, err := s.systemctl("show", r.unit, "-p", strings.Join(r.props, ","))
 		if err != nil {
 			return out, fmt.Errorf("systemctl show %s: %v", r.unit, err)
 		}
 		show := sitesandbox.ParseShow(string(raw))
+		out.NeedReload = out.NeedReload || show["NeedDaemonReload"] == "yes"
 		dropIns := map[string]string{}
 		for _, path := range strings.Fields(show["DropInPaths"]) {
 			text, err := os.ReadFile(path)
@@ -512,14 +860,52 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 			}
 			dropIns[path] = string(text)
 		}
+		fragmentText := ""
+		if fragment := show["FragmentPath"]; fragment != "" && (fragment != r.template || changed[r.template]) {
+			text, err := os.ReadFile(fragment)
+			if err != nil {
+				return out, fmt.Errorf("read the unit file %s: %v", fragment, err)
+			}
+			fragmentText = string(text)
+		}
 		for _, f := range sitesandbox.AssessDBManagerUnit(sitesandbox.DBManagerUnitRead{
 			Unit: r.unit, Show: show, Expected: r.expected, AllBreaking: r.socket,
-			Template: r.template, TemplateChanged: changed[r.template], DropIns: dropIns,
+			Template: r.template, TemplateChanged: changed[r.template], DropIns: dropIns, FragmentText: fragmentText,
 		}) {
-			out = append(out, transport.DBManagerFinding(f))
+			out.Findings = append(out.Findings, transport.DBManagerFinding(f))
 		}
 	}
 	return out, nil
+}
+
+// protectionFinding says, where PostgreSQL gives the instances a network and
+// the address rules are not proven enforced, that they run without
+// IPAddressDeny=any and IPAddressAllow=localhost (§D.3; fix round 1, A5):
+// DBM_REDUCED_PROTECTION when the probe proved the rules are not enforced
+// here, DBM_PROTECTION_UNKNOWN when it never gave a verdict.
+func protectionFinding(engines dbManagerEngines, record sitesandbox.DBManagerRecord) []transport.DBManagerFinding {
+	if !engines.PostgreSQL || record.AddressRules() {
+		return nil
+	}
+	f := transport.DBManagerFinding{Setting: "IPAddressDeny=any IPAddressAllow=localhost", Want: "enforced on this server"}
+	if record.Probe.Proven == sitesandbox.DBMProbeNotEnforced {
+		f.Code, f.Got = dbmReducedProtection, "not enforced on this server: the instances can open network connections beyond it"
+	} else {
+		f.Code, f.Got = dbmProtectionUnknown, "never proven on this server: left out, so the instances can open network connections beyond it"
+	}
+	return []transport.DBManagerFinding{f}
+}
+
+// unitsDifferDetail words a blocking DBM_UNITS_DIFFER for Prepare.
+func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool) string {
+	what := fmt.Sprintf("%s of %s shows %q where CelikPanel's render gives %s, and no file of the server owner's sets it", f.Setting, f.Unit, f.Got, f.Want)
+	switch {
+	case owed:
+		return what + "; CelikPanel still owes the reload of its files, which the next Open does first. Nothing was started"
+	case needReload:
+		return what + "; systemd says the unit files changed since it last read them (NeedDaemonReload=yes) and CelikPanel owes no reload, so someone changed them: systemctl daemon-reload makes systemd read them. Nothing was started"
+	}
+	return what + "; systemd shows no pending reload, so the cause is not known. Services shows the difference. Nothing was started"
 }
 
 // Prepare is §D.4's preparation of one subscription's sockets, run once per
@@ -527,30 +913,47 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBManagerResponse {
 	carried, ok := s.carried()
 	if !ok || !carried.Valid() {
-		return dbmRefuse(dbmNotCarried, transport.DBManagerKindPrerequisite, "this build of CelikPanel carries no database tool program; nothing was started")
+		return dbmRefuse(dbmNotCarried, "this build of CelikPanel carries no database tool program; nothing was started")
 	}
 	if !sitesandbox.ValidDBManagerSubscription(sub) {
-		return dbmRefuse(dbmInvalidSubscription, transport.DBManagerKindVerified, "a subscription is a positive whole number")
+		return dbmRefuse(dbmInvalidSubscription, "a subscription is a positive whole number")
 	}
-	// The first Prepare after an Agent start renders first, under a lease of
-	// its own taken without waiting (§D.5).
-	if !dbManagerRendered.Load() {
+	// A Render first, under a lease of its own taken without waiting (§D.5):
+	// after each Agent start, after a Render that failed, and while the
+	// record says work is owed. One that keeps failing takes the lease at
+	// most once per dbManagerRenderRetry.
+	peek, err := loadDBManagerRecord(s.recordPath)
+	if err != nil {
+		return dbmRefuse(dbmRecordUnreadable, "%v", err)
+	}
+	if !dbManagerRendered.Load() || peek.Pending.Any() {
+		now := s.now()
+		if last, next, recent := dbManagerRecentRenderFailure(now); recent {
+			last.Detail += fmt.Sprintf(" (the last attempt; the next Open from %s renders again)", next.UTC().Format(time.RFC3339))
+			return last
+		}
 		var rendered transport.DBManagerResponse
 		busy, err := s.withLease(func(leaseCtx context.Context) error {
 			rendered = s.Render(leaseCtx, false)
+			if !rendered.OK {
+				return fmt.Errorf("%s: %s", rendered.Code, rendered.Detail)
+			}
 			return nil
 		})
 		switch {
 		case busy:
-			return dbmRefuse(dbmPreparing, transport.DBManagerKindPrerequisite, "another operation holds the server's changes; try again in a moment")
-		case err != nil:
-			return dbmRefuse(dbmStartUnknown, transport.DBManagerKindUnknown, "the database tool's files could not be rendered: %v", err)
+			return dbmRefuse(dbmPreparing, "another operation holds the server's changes; try again in a moment")
+		case rendered.Code == "" && err != nil:
+			return dbmRefuse(dbmLeaseUnknown, "the server's change lease could not be used: %v; whether the database tool's files were rendered is not known; try again", err)
 		case !rendered.OK:
+			if rendered.Code != dbmPreparing && rendered.Code != dbmInstalling && rendered.Code != dbmRemoving {
+				dbManagerRenderFailed(now, rendered)
+			}
 			return rendered
 		}
 	}
 	if !dbManagerTool.TryRLock() {
-		return dbmRefuse(dbManagerBusyCode(), transport.DBManagerKindPrerequisite, "the database tool's files are being changed; try again in a moment")
+		return dbmRefuse(dbManagerBusyCode(), "the database tool's files are being changed; try again in a moment")
 	}
 	defer dbManagerTool.RUnlock()
 	lock := dbManagerSubLock(sub)
@@ -559,64 +962,98 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 
 	record, err := loadDBManagerRecord(s.recordPath)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "%v", err)
+		return dbmRefuse(dbmRecordUnreadable, "%v", err)
 	}
-	if !s.installed(record) {
-		return dbmRefuse(dbmOff, transport.DBManagerKindPrerequisite, "the database tool is not installed on this server")
+	if r := s.installation(record).refusal(); r != nil {
+		return *r
 	}
 	user := sitesandbox.DBManagerUser(sub)
 	file, err := s.staticAccount(user)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindUnknown, "the account files could not be read: %v", err)
+		return dbmRefuse(dbmHostUnreadable, "the account files could not be read: %v", err)
 	}
 	if file != "" {
-		return dbmRefuse(dbmStaticAccount, transport.DBManagerKindVerified, "%s names the account %s, which the tool's instance needs", file, user)
+		return dbmRefuse(dbmStaticAccount, "%s names the account %s, which the tool's instance needs", file, user)
 	}
 	raw, err := os.ReadFile(s.program)
-	if err != nil {
-		return dbmRefuse(dbmProgramChanged, transport.DBManagerKindVerified, "the program %s could not be read: %v", s.program, err)
-	}
-	if sha256HexOf(raw) != carried.ProgramSHA256 {
-		return dbmRefuse(dbmProgramChanged, transport.DBManagerKindVerified, "the program %s is not the one this panel carries", s.program)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return dbmRefuse(dbmProgramMissing, "the program %s is not on this server", s.program)
+	case err != nil:
+		return dbmRefuse(dbmHostUnreadable, "the program %s could not be read: %v", s.program, err)
+	case sha256HexOf(raw) != carried.ProgramSHA256:
+		return dbmRefuse(dbmProgramChanged, "the program %s is not the one this panel carries", s.program)
 	}
 	engines := s.engines(ctx)
 	if engines.Unreadable != "" {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindUnknown, "the database engines could not be read: %s", engines.Unreadable)
+		return dbmRefuse(dbmHostUnreadable, "the database engines could not be read: %s", engines.Unreadable)
 	}
-	findings, err := s.read(ctx, sub, carried, engines, record)
+	if !engines.MariaDB && !engines.PostgreSQL {
+		return dbmRefuse(dbmNoEngine, "neither MariaDB nor PostgreSQL is installed on this server any more; nothing was started")
+	}
+	read, err := s.read(ctx, sub, carried, engines, record)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindUnknown, "%v", err)
+		return dbmRefuse(dbmHostUnreadable, "%v", err)
 	}
+	findings := append(read.Findings, protectionFinding(engines, record)...)
 	resp := transport.DBManagerResponse{OK: true, Engines: engines.List, Findings: findings,
 		Probe: record.Probe.Last, ProbeProven: record.Probe.Proven, ProbeEvidence: record.Probe.Evidence}
 	for _, f := range findings {
-		if f.Code == sitesandbox.DBMBreakingSetting {
-			resp.OK, resp.Code, resp.Kind = false, sitesandbox.DBMBreakingSetting, transport.DBManagerKindVerified
-			resp.Detail = fmt.Sprintf("the setting %s in %s stops the database tool from working", f.Setting, f.File)
-			return resp
+		if f.Blocking && f.Code == sitesandbox.DBMBreakingSetting {
+			return dbmFail(resp, sitesandbox.DBMBreakingSetting, "the setting %s in %s stops the database tool from working", f.Setting, f.File)
+		}
+	}
+	for _, f := range findings {
+		if f.Blocking {
+			return dbmFail(resp, sitesandbox.DBMUnitsDiffer, "%s", unitsDifferDetail(f, read.NeedReload, record.Pending.Any()))
 		}
 	}
 	units := []string{sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)}
-	// A start limit hit before is cleared, so "try again" is true (§D.4 step 7).
-	if out, err := s.systemctl(append([]string{"reset-failed"}, units...)...); err != nil && !bytes.Contains(out, []byte("not loaded")) {
-		return dbmRefuse(dbmStartUnknown, transport.DBManagerKindUnknown, "systemctl reset-failed: %v: %s", err, bytes.TrimSpace(out))
+	// What a failed instance left (its result and restarts) is read and
+	// returned before reset-failed erases it (fix round 1, B9).
+	found, err := s.unitStates(units...)
+	if err != nil {
+		return dbmFail(resp, dbmHostUnreadable, "%v; nothing was started", err)
+	}
+	resp.Found = dbmUnits(found)
+	var failed []string
+	for _, u := range found {
+		if u.ActiveState == "failed" {
+			log.Printf("celikpanel-dbmanager: %s found %s/%s with result %s and %s restarts before an Open reset it", u.Unit, u.ActiveState, u.SubState, u.Result, orDash(u.Restarts))
+			failed = append(failed, u.Unit)
+		}
+	}
+	// A start limit hit before is cleared, so "try again" is true (§D.4
+	// step 7). Only failed units are reset: systemd answers "not loaded" for
+	// an instance that never ran.
+	if len(failed) > 0 {
+		if out, err := s.systemctl(append([]string{"reset-failed"}, failed...)...); err != nil {
+			return dbmFail(resp, dbmStartUnknown, "systemctl reset-failed: %v: %s; nothing was started", err, bytes.TrimSpace(out))
+		}
 	}
 	if out, err := s.systemctl("start", units[0], units[1]); err != nil {
-		states, _ := s.unitStates(units...)
-		resp = dbmRefuse(dbmDidNotStart, transport.DBManagerKindVerified, "systemctl start: %v: %s", err, bytes.TrimSpace(out))
-		resp.Units = states
-		return resp
+		after, readErr := s.unitStates(units...)
+		if readErr != nil {
+			return dbmFail(resp, dbmStartUnknown, "systemctl start: %v: %s; the units' states could not be read: %v", err, bytes.TrimSpace(out), readErr)
+		}
+		resp.Units = dbmUnits(after)
+		return dbmFail(resp, dbmDidNotStart, "systemctl start: %v: %s", err, bytes.TrimSpace(out))
 	}
-	resp.Units, _ = s.unitStates(units...)
+	after, err := s.unitStates(units...)
+	if err != nil {
+		return dbmFail(resp, dbmStartUnknown, "the sockets were started, but their states could not be read: %v", err)
+	}
+	resp.Units = dbmUnits(after)
 	return resp
 }
 
 // Stop is the real stop of one subscription (§D.4): both sockets and the
-// service; RemoveOnStop= takes the socket files away. It is confirmed by the
-// units' states and the files' absence.
+// service; RemoveOnStop= takes the socket files away. The units are read
+// before and after the stop and judged by dbManagerStopVerdict; with none
+// loaded there is nothing to stop (also where the templates are gone).
 func (s *dbManagerSystem) Stop(_ context.Context, sub int64) transport.DBManagerResponse {
 	if !sitesandbox.ValidDBManagerSubscription(sub) {
-		return dbmRefuse(dbmInvalidSubscription, transport.DBManagerKindVerified, "a subscription is a positive whole number")
+		return dbmRefuse(dbmInvalidSubscription, "a subscription is a positive whole number")
 	}
 	dbManagerTool.RLock()
 	defer dbManagerTool.RUnlock()
@@ -624,25 +1061,45 @@ func (s *dbManagerSystem) Stop(_ context.Context, sub int64) transport.DBManager
 	lock.Lock()
 	defer lock.Unlock()
 	units := []string{sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)}
-	if out, err := s.systemctl(append([]string{"stop"}, units...)...); err != nil {
-		return dbmRefuse(dbmStopFailed, transport.DBManagerKindVerified, "systemctl stop: %v: %s", err, bytes.TrimSpace(out))
-	}
-	states, err := s.unitStates(units...)
-	resp := transport.DBManagerResponse{OK: true, Units: states}
-	if err == nil {
-		err = s.settle(states)
-	}
-	if err == nil {
-		for _, which := range []string{"http", "control"} {
-			if _, statErr := os.Lstat(s.socketFile(which, sub)); statErr == nil {
-				err = errors.New(s.socketFile(which, sub) + " is still there")
-			}
+	before, beforeErr := s.readMap(units)
+	var loaded []string
+	for _, unit := range units {
+		if b := before[unit]; b == nil || b.LoadState != "not-found" {
+			loaded = append(loaded, unit)
 		}
 	}
-	if err != nil {
-		resp.OK, resp.Code, resp.Kind, resp.Detail = false, dbmStopFailed, transport.DBManagerKindVerified, err.Error()
+	if len(loaded) == 0 && beforeErr == nil {
+		return transport.DBManagerResponse{OK: true, Detail: "no unit of this subscription is loaded; nothing to stop", Found: dbmUnits(mapValues(before, units))}
+	}
+	stopOut := ""
+	if out, err := s.systemctl(append([]string{"stop"}, loaded...)...); err != nil {
+		stopOut = fmt.Sprintf("%v: %s", err, bytes.TrimSpace(out))
+	}
+	after, _ := s.readMap(units)
+	stopped := s.confirm(units, before, after, stopOut)
+	resp := transport.DBManagerResponse{OK: stopped.Code == "", Found: stopped.Found, Units: stopped.Units}
+	if stopped.Code != "" {
+		return dbmFail(resp, stopped.Code, "%s", stopped.Detail)
+	}
+	for _, which := range []string{"http", "control"} {
+		if _, statErr := os.Lstat(s.socketFile(which, sub)); statErr == nil {
+			return dbmFail(resp, dbmStopFailed, "%s is still there", s.socketFile(which, sub))
+		}
+	}
+	if stopOut != "" {
+		resp.Detail = "every unit reads stopped; systemctl stop answered: " + stopOut
 	}
 	return resp
+}
+
+func mapValues(m map[string]*dbmUnitRead, keys []string) []dbmUnitRead {
+	var out []dbmUnitRead
+	for _, k := range keys {
+		if v := m[k]; v != nil {
+			out = append(out, *v)
+		}
+	}
+	return out
 }
 
 // StopInstances stops every instance and leaves the sockets listening (the
@@ -650,48 +1107,67 @@ func (s *dbManagerSystem) Stop(_ context.Context, sub int64) transport.DBManager
 func (s *dbManagerSystem) StopInstances(context.Context) transport.DBManagerResponse {
 	dbManagerTool.RLock()
 	defer dbManagerTool.RUnlock()
-	if err := s.stopAll(false); err != nil {
-		return dbmRefuse(dbmStopFailed, transport.DBManagerKindVerified, "%v", err)
+	stopped := s.stopAll(false)
+	resp := transport.DBManagerResponse{OK: stopped.Code == "", Found: stopped.Found, Units: stopped.Units}
+	if stopped.Code != "" {
+		return dbmFail(resp, stopped.Code, "%s", stopped.Detail)
 	}
-	return transport.DBManagerResponse{OK: true}
+	return resp
 }
 
-// State only reads: the files and the seal rule, the probe, and for a
-// subscription its units and their settings read back.
+// State only reads: the files and the seal rule (the same rule as the write
+// path), the installation state, the probe, and for a subscription its
+// units and their settings read back.
 func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBManagerResponse {
 	record, err := loadDBManagerRecord(s.recordPath)
 	if err != nil {
-		return dbmRefuse(dbmHostUnreadable, transport.DBManagerKindVerified, "%v", err)
+		return dbmRefuse(dbmRecordUnreadable, "%v", err)
 	}
 	resp := transport.DBManagerResponse{OK: true, Probe: record.Probe.Last, ProbeProven: record.Probe.Proven, ProbeEvidence: record.Probe.Evidence}
-	for _, f := range s.fileNames() {
-		st := inspectDBManagerFile(record, f)
-		if st.State == "ours" && !record.Sealed(f.Path, st.SHA256) {
-			st.State = "owner"
+	carried, carries := s.carried()
+	carries = carries && carried.Valid()
+	files := s.fileNames()
+	var engines dbManagerEngines
+	if carries {
+		engines = s.engines(ctx)
+		if engines.Unreadable == "" {
+			if rendered, _, err := s.texts(ctx, carried, engines, record); err == nil {
+				files = rendered
+			}
 		}
-		resp.Files = append(resp.Files, transport.DBManagerFileState{Path: st.Path, State: st.State})
 	}
-	if !s.installed(record) {
-		resp.Code, resp.Kind = dbmOff, transport.DBManagerKindPrerequisite
+	for _, f := range files {
+		st := inspectDBManagerFile(record, f)
+		resp.Files = append(resp.Files, transport.DBManagerFileState{Path: st.Path, State: st.State, Detail: st.Detail})
+	}
+	if r := s.installation(record).refusal(); r != nil {
+		resp.Code, resp.Kind, resp.Detail = r.Code, r.Kind, r.Detail
 		return resp
 	}
-	carried, ok := s.carried()
-	if !ok || !carried.Valid() {
-		resp.Code, resp.Kind = dbmNotCarried, transport.DBManagerKindPrerequisite
+	if !carries {
+		resp.Code, resp.Kind = dbmNotCarried, dbmKind(dbmNotCarried)
 		return resp
 	}
+	if engines.Unreadable != "" {
+		resp.Code, resp.Kind, resp.Detail = dbmHostUnreadable, dbmKind(dbmHostUnreadable), "the database engines could not be read: "+engines.Unreadable
+		return resp
+	}
+	resp.Engines = engines.List
+	resp.Findings = protectionFinding(engines, record)
 	if sub == 0 {
 		return resp
 	}
 	if !sitesandbox.ValidDBManagerSubscription(sub) {
-		return dbmRefuse(dbmInvalidSubscription, transport.DBManagerKindVerified, "a subscription is a positive whole number")
+		return dbmRefuse(dbmInvalidSubscription, "a subscription is a positive whole number")
 	}
-	engines := s.engines(ctx)
-	resp.Engines = engines.List
-	if resp.Findings, err = s.read(ctx, sub, carried, engines, record); err != nil {
-		resp.Code, resp.Kind, resp.Detail = dbmHostUnreadable, transport.DBManagerKindUnknown, err.Error()
+	read, err := s.read(ctx, sub, carried, engines, record)
+	if err != nil {
+		resp.Code, resp.Kind, resp.Detail = dbmHostUnreadable, dbmKind(dbmHostUnreadable), err.Error()
 	}
-	resp.Units, _ = s.unitStates(sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub))
+	resp.Findings = append(read.Findings, resp.Findings...)
+	if units, err := s.unitStates(sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)); err == nil {
+		resp.Units = dbmUnits(units)
+	}
 	return resp
 }
 
@@ -707,7 +1183,7 @@ func carriedSelectionRefusal(req *InstallServiceRequest) string {
 }
 
 // dbManagerOutcomeText is a response in one line for the catalogue's detail:
-// the code and its detail, or the files written.
+// the code and its detail, or the files and what was done to each.
 func dbManagerOutcomeText(r transport.DBManagerResponse) string {
 	if !r.OK {
 		return strings.TrimSpace(r.Code + ": " + r.Detail)
@@ -716,8 +1192,8 @@ func dbManagerOutcomeText(r transport.DBManagerResponse) string {
 	for _, f := range r.Files {
 		parts = append(parts, filepath.Base(f.Path)+" "+f.Outcome)
 	}
-	if len(parts) == 0 {
-		return r.Detail
+	if r.Detail != "" {
+		parts = append(parts, r.Detail)
 	}
 	return strings.Join(parts, ", ")
 }
@@ -852,7 +1328,7 @@ func readDBManagerEngines(ctx context.Context) dbManagerEngines {
 	return out
 }
 
-// serviceMutationStepDBManagerRender is the first Prepare's own Render step.
+// serviceMutationStepDBManagerRender is a Prepare's own Render step.
 const (
 	serviceMutationStepDBManagerRender serviceMutationStepMethod = "DBManager.Render"
 	dbManagerRenderKind                                          = "dbmanager-render"
@@ -861,7 +1337,9 @@ const (
 
 // dbManagerWithOwnLease runs fn under a fresh server-wide lease of its own,
 // as the panel certificate's activation does (panel_cert_reconcile.go): taken
-// without waiting, held with a heartbeat, finished with its outcome.
+// without waiting, held with a heartbeat, finished with fn's outcome, so a
+// Render that refused or failed is recorded as failed, never as a success
+// (fix round 1, B5).
 func dbManagerWithOwnLease(fn func(ctx context.Context) error) (bool, error) {
 	manager, err := agentServiceMutationManager()
 	if err != nil {

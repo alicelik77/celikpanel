@@ -141,7 +141,9 @@ func (a *Agent) InstallService(req *InstallServiceRequest, resp *InstallServiceR
 		r := dbManagerSys.Install(ctx)
 		resp.Installed, resp.Detail = r.OK, dbManagerOutcomeText(r)
 		if !r.OK {
-			resp.Error = resp.Detail
+			// The code travels as a code (transport.DBManagerCode), never
+			// only inside the text (fix round 1, B8).
+			resp.Error, resp.ErrorCode = resp.Detail, r.Code
 		}
 		return nil
 	}
@@ -1104,7 +1106,7 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 		r := dbManagerSys.Remove(ctx)
 		resp.Removed, resp.MutationApplied, resp.Detail = r.OK, r.OK, dbManagerOutcomeText(r)
 		if !r.OK {
-			resp.Error = resp.Detail
+			resp.Error, resp.ErrorCode = resp.Detail, r.Code
 		}
 		return nil
 	}
