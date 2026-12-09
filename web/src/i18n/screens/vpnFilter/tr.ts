@@ -10,4 +10,5 @@ export const trVpnFilterScreens: Record<VpnFilterScreenKey, string> = {
     'pnow.vpn_forward_failed.title': 'VPN cihazlarını sınırlama işi bitmedi',
     'pnow.vpn_forward_failed.body': 'CelikPanel bu sunucunun VPN’ine sınırı eklemeyi bitiremedi: {other}. VPN çalışmaya devam ediyor ve hiçbir cihazın bağlantısı kesilmedi. Sınır yerine gelene kadar cihazlar sunucunun özel ağına, sağlayıcının iç hizmetlerine ve birbirlerine ulaşabilir. CelikPanel bir sonraki başlangıcında yeniden dener. Sınırı şimdi eklemek için yönetici bu satırı /etc/wireguard/wg0.conf dosyasında [Interface] altına, masquerade ile biten PostUp satırının arkasına koyar: {domain} Sonra sudo systemctl restart wg-quick@wg0; cihazlar kendiliğinden yeniden bağlanır. Bu satır, sınır görüldüğünde kendiliğinden kalkar.',
     'pnow.vpn_forward_failed.action': 'VPN’i aç',
+    'dashboard.audit.action.vpn.forward_filter.applied': 'VPN’e sınırı ekledi: cihazları yalnız internete ulaşır',
 };

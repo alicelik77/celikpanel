@@ -525,9 +525,10 @@ const screenPartBudgets = {
   connectionDetails: kib(6, 2.25),
   // 8 Dec 2026: the VPN's forward filter - what a VPN device reaches (the VPN
   // page) and the Problems now lines where the filter could not be brought by
-  // itself (vpn., pnow.vpn_forward_). A part of its own, so no part's budget
-  // is raised; set with at least 25% headroom from its Turkish file: 1.82 /
-  // 0.73 KiB.
+  // itself (vpn., pnow.vpn_forward_), and the Recent activity sentence of the
+  // step (dashboard.audit.action.vpn.forward_filter.). A part of its own, so
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file: 1.93 / 0.78 KiB.
   vpnFilter: kib(3, 1.25),
 }
 

@@ -285,7 +285,7 @@ func vpnForwardFilterLiveHost() vpnForwardFilterHost {
 		apply: func(ctx context.Context, script string) error {
 			output, err := serviceMutationCommand(ctx, "nft", script).CombinedOutput()
 			if err != nil {
-				return fmt.Errorf("nftables did not take the filter: %s", firstLine(string(output)))
+				return newVPNHostError("nftables did not take the filter", output, err)
 			}
 			return nil
 		},
@@ -419,15 +419,16 @@ func (a *Agent) VPNForwardFilterV1(request *transport.VPNForwardFilterRequest, r
 
 // observeVPNForwardFilter is the read Agent.VPNStatus makes: whether the
 // running table holds the filter, for any interface (so the owner's own
-// line counts too). Nothing is changed.
+// line counts too). Nothing is changed. It reads through the same launcher as
+// the step (inspectVPNNFTTable); an unreadable or missing table answers "".
 func observeVPNForwardFilter() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "nft", "list", "table", "inet", "celikpanel_vpn").Output()
-	if err != nil {
+	exists, table, err := inspectVPNNFTTable(ctx)
+	if err != nil || !exists {
 		return ""
 	}
-	if _, filter := classifyVPNTable(string(output), ""); filter == vpnTableFilterOurs {
+	if _, filter := classifyVPNTable(table, ""); filter == vpnTableFilterOurs {
 		return transport.VPNForwardFilterSeen
 	}
 	return transport.VPNForwardFilterNotSeen
