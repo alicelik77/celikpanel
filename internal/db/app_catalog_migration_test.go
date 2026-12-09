@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,7 +11,7 @@ import (
 const appCatalogMigrationVersion = 58
 
 func TestAppCatalogOperationsSchema(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +49,7 @@ func TestAppCatalogOperationsSchema(t *testing.T) {
 }
 
 func TestOlderReleaseRefusesALedgerWithTheAppCatalogEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

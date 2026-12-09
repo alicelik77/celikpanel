@@ -14,7 +14,7 @@ const mailAutorespondersMigrationVersion = 51
 
 func TestMigration51AddsTheAutoresponderTableKeyedByMailbox(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestMigration51AddsTheAutoresponderTableKeyedByMailbox(t *testing.T) {
 
 func TestOlderReleaseRefusesALedgerWithTheAutoresponderEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

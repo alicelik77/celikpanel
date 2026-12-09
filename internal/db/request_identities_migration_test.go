@@ -12,7 +12,7 @@ import (
 const requestIdentitiesMigrationVersion = 43
 
 func TestRequestIdentitiesMigrationContracts(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestRequestIdentitiesMigrationContracts(t *testing.T) {
 // Önceki defter girdisindeki veritabanı sonraki açılışta tabloyu kazanır.
 func TestRequestIdentitiesMigrationAppliesToAnExistingDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestRequestIdentitiesMigrationAppliesToAnExistingDatabase(t *testing.T) {
 // Bu sürümden önceki sürüm, 43. defter girdisini taşıyan veritabanını reddeder.
 func TestOlderReleaseRefusesALedgerWithTheRequestIdentitiesEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

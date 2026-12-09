@@ -1,7 +1,6 @@
 package db
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -14,7 +13,7 @@ import (
 const panelOperationsMigrationVersion = 72
 
 func TestOlderReleaseRefusesALedgerWithThePanelOperationsEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +35,7 @@ func TestOlderReleaseRefusesALedgerWithThePanelOperationsEntry(t *testing.T) {
 }
 
 func TestPanelOperationsMigrationKeepsOldSessionsAndChecksItsRows(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

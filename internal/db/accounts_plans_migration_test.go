@@ -94,7 +94,7 @@ func TestMigration48UpgradesASchema47DatabaseAndChangesNoRow(t *testing.T) {
 
 func TestOlderReleaseRefusesALedgerWithTheAccountsPlansEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "panel.sqlite")
-	database, err := NewSQLiteDB(path)
+	database, err := openMigratedTestCopyAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

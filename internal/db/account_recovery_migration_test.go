@@ -13,7 +13,7 @@ const accountRecoveryMigrationVersion = 49
 
 // An older release must refuse a ledger that already holds this migration.
 func TestOlderReleaseRefusesALedgerWithTheAccountRecoveryEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

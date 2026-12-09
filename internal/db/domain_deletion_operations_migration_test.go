@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -47,7 +46,7 @@ func TestDomainDeletionOperationsMigrationContracts(t *testing.T) {
 
 func newDomainDeletionOperationsMigrationDB(t *testing.T) *sql.DB {
 	t.Helper()
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}

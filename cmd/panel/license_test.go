@@ -263,12 +263,35 @@ func TestLicenseUpdateExceptionIsExactAndAdministratorOnly(t *testing.T) {
 	}
 }
 
+// assertLicenseUnchangedApartFromClock fails unless after equals before in
+// every field except the two durations Status measures on this server's wall
+// clock at the moment of the call (VerifiedSecondsAgo, OfflineForSeconds).
+// Those may only have moved on, and by no more than the whole seconds the
+// wall clock can have crossed in elapsed, the time between the two reads.
+func assertLicenseUnchangedApartFromClock(t *testing.T, before, after licensing.Status, elapsed time.Duration) {
+	t.Helper()
+	sameBefore, sameAfter := before, after
+	sameBefore.VerifiedSecondsAgo, sameAfter.VerifiedSecondsAgo = 0, 0
+	sameBefore.OfflineForSeconds, sameAfter.OfflineForSeconds = 0, 0
+	if sameAfter != sameBefore {
+		t.Fatal("update changed license", before, after)
+	}
+	limit := int64(elapsed/time.Second) + 1
+	if moved := after.VerifiedSecondsAgo - before.VerifiedSecondsAgo; moved < 0 || moved > limit {
+		t.Fatalf("verified_seconds_ago moved by %d s in %s: %+v %+v", moved, elapsed, before, after)
+	}
+	if moved := before.OfflineForSeconds - after.OfflineForSeconds; moved < 0 || moved > limit {
+		t.Fatalf("offline_for_seconds moved by %d s in %s: %+v %+v", moved, elapsed, before, after)
+	}
+}
+
 func TestLicenseLockedSignedUpdatePreservesLicenseAndTargetChecks(t *testing.T) {
 	withSystemUpdateBuild(t)
 	for _, state := range []string{"missing", "expired"} {
 		t.Run(state, func(t *testing.T) {
 			fixture := newSystemUpdateTestFixture(t)
 			fixture.panel.license = testPanelLicense(t, state)
+			start := time.Now()
 			before := fixture.panel.license.Status()
 			invoke := func(path, body string) *httptest.ResponseRecorder {
 				r := systemUpdateRequest("POST", path, body, roleAdmin)
@@ -293,9 +316,8 @@ func TestLicenseLockedSignedUpdatePreservesLicenseAndTargetChecks(t *testing.T) 
 			if fixture.agent.startCalls != 1 {
 				t.Fatal("valid target not started once")
 			}
-			if after := fixture.panel.license.Status(); after != before {
-				t.Fatal("update changed license", before, after)
-			}
+			after := fixture.panel.license.Status()
+			assertLicenseUnchangedApartFromClock(t, before, after, time.Since(start))
 			w = httptest.NewRecorder()
 			if fixture.panel.allowLicensedPanel(w, systemUpdateRequest("POST", "/api/v1/firewall", "{}", roleAdmin)) {
 				t.Fatal("update unlocked management")

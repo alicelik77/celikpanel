@@ -16,7 +16,7 @@ import (
 const hostnameNamespaceTenantsMigrationVersion = 80
 
 func TestOlderReleaseRefusesALedgerWithTheNameRuleEntry(t *testing.T) {
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatal(err)
 	}

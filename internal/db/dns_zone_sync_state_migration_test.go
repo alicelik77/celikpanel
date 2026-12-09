@@ -400,7 +400,7 @@ func TestDNSZoneSyncMigrationParticipatesInReferenceSchemaContract(t *testing.T)
 
 func newDNSZoneSyncMigrationDB(t *testing.T) *sql.DB {
 	t.Helper()
-	database, err := NewSQLiteDB(filepath.Join(t.TempDir(), "panel.sqlite"))
+	database, err := openMigratedTestCopy(t)
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}
