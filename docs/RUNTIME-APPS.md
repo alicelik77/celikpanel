@@ -939,8 +939,9 @@ deploying:
   sign-in ports, DNS, the site's own programs, what the server's owner has
   opened and local sockets its account may open, each asking for its own
   sign-in where it has one. While websites are not yet limited in what they
-  may reach on this server (Problems now says so), also everything else that
-  listens there, other sites' programs and CelikPanel's own port included
+  may reach on this server (Problems now says so to the server's
+  administrator, from the panel's first step a few minutes after the update),
+  also everything else that listens there, other sites' programs and CelikPanel's own port included
   (the reach table, `docs/SITE-SANDBOX.md` §11).
 - **The sandbox blocks:** other sites, CelikPanel's files, privileges, mail
   on port 25 and on this server's own 465 and 587 (outside mail providers on

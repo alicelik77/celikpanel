@@ -181,7 +181,7 @@ release does not move them.
 **It still can:** connect to services on this server itself and to their sockets that are not hidden: the
 web server, the databases, the mail sign-in ports, DNS, the site's own programs, what the server's owner
 has opened and local sockets its account may open, each asking for its own sign-in where it has one;
-while websites are not yet limited in what they may reach on this server (Problems now says so), also
+while websites are not yet limited in what they may reach on this server (Problems now says so to the server's administrator, from the panel's first step a few minutes after the update), also
 everything else that listens there, Redis or Memcached if installed, other sites' programs and CelikPanel's
 own port included (the reach table, "What a site may reach on its own server" below). It reaches outside
 addresses too (mail through an outside provider on 587 or 465 included). Not this server's own ports 465

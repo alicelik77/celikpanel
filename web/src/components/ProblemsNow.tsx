@@ -135,7 +135,8 @@ export type ProblemKind =
     | 'reach_low_port_start'
     | 'reach_ports_unproven'
     | 'reach_seen_full'
-    | 'reach_local_range_low';
+    | 'reach_local_range_low'
+    | 'reach_unsupported';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -249,6 +250,8 @@ const KINDS: readonly ProblemKind[] = [
     // Fifth fix round (S-5): the list of refused attempts nearly full; (S-2) the local port range
     // starting at or below a fixed closed port.
     'reach_seen_full', 'reach_local_range_low',
+    // Fix round 7: no nftables on this server, so the table cannot be put in place (with Try again).
+    'reach_unsupported',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to

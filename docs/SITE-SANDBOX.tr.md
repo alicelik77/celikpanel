@@ -2470,7 +2470,7 @@ siteyi ve portu adlandırır (§11.2), müşteri de yalnız kendisinin yapabilec
 
 | Ne durur | Neden reddedilir | Ne yapılır |
 |---|---|---|
-| Postayı `127.0.0.1:25`'e (ya da sunucunun adresinde 25'e) veren bir iletişim formu ya da posta eklentisi | Bu sunucudan posta oturum açılarak gönderilmelidir; 25'te her site herhangi bir başkası adına gönderebilirdi | **Sitenin sahibi**, siteyi bir posta kutusunun adı ve parolasıyla **587** numaralı porttan gönderecek biçimde ayarlar. Yöneticinin değiştireceği bir şey yok. |
+| Postayı `127.0.0.1:25`'e (ya da sunucunun adresinde 25'e) veren bir iletişim formu ya da posta eklentisi | Bu sunucudan posta oturum açılarak gönderilmelidir; 25'te her site herhangi bir başkası adına gönderebilirdi | **Sitenin sahibi**, siteyi bir posta kutusunun adı ve parolasıyla **587** numaralı porttan gönderecek biçimde ayarlar; bu sunucunun kendi 587'si de web sitelerini reddediyorsa (posta kuralı, §3) dışarıdaki bir sağlayıcı üzerinden 465 ya da 587'den. Yöneticinin değiştireceği bir şey yok. |
 | Bu sunucudaki Redis (6379) ya da Memcached (11211) içinde oturumlar veya önbellekler | Parola sormazlar: her site her sitenin anahtarlarını okuyup değiştirebilirdi | Site başına **sunucu sahibi** karar verir: sahibin dosyasında o sitenin hesabı ve o port için bir kayıt (§11.3). İçeri alınan bütün siteler aynı anahtarları paylaşır; bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini alın. Sitenin içinde kendine ait bir önbellek daha iyi yoldur. |
 | Bir sitenin kodundan bu sunucuya FTP ya da SSH (kendini FTP ile güncelleyecek biçimde ayarlanmış bir uygulama) | Bir sitenin kodu kendi dosyalarını doğrudan yazar; kendi sunucusuna FTP ya da SSH gerekmez | **Sitenin sahibi** uygulamayı dosyalarını doğrudan yazacak biçimde ayarlar. |
 | Sunucu sahibinin bu sunucuya kurduğu bir hizmet (başka herhangi bir port) | CelikPanel'in listesinde yok | **Sunucu sahibi**: o site için bir kayıt ya da her site için bir kayıt (§11.3). CelikPanel'in web sitelerine kapalı tuttuğu bir porttaki hizmet (Redis, Memcached ve SSH dışında) açılamaz: başka bir portta çalışmalıdır. |
@@ -3031,6 +3031,9 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   yarısını) reddedebilir: panel çalışırken yaklaşık beş buçuk dakika içinde kendiliğinden, Tekrar
   dene ile hemen; panel dururken hiç. Sahip aralığı **yükselttikten** sonra hiçbir şey kesilmez.
 - **Bu sunucudaki konteynerler ve sanal makineler** başka sunucular sayılır.
+- **Sağlayıcının bu sunucuya bire bir eşlediği** ve sunucunun arayüzlerinden birinde olmayan
+  **genel bir adres** başka bir sunucu sayılır: ona açılan bir bağlantı sağlayıcı üzerinden geri
+  gelir ve yalnız bu sunucunun dışarıya sunduklarına ulaşır.
 - **Çekirdek ayarları** sunucu sahibi değiştirince panel çalışırken yaklaşık beş buçuk dakika
   içinde izlenir; panel olmadan tablo en son yazıldığı gibi kalır.
 - **CelikPanel'in onu ilk yazmasından önce maskelenmiş bir açılış birimi** sahibin "kapalı"sı

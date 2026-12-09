@@ -2655,7 +2655,7 @@ refused (§11.2), and the customer reads the one block that is theirs to act on.
 
 | What stops | Why it is refused | What to do |
 |---|---|---|
-| A contact form or mail plugin that hands mail to `127.0.0.1:25` (or the server's address on 25) | Mail from this server must be sent signed in; on 25 any site could send as any other | The **site's owner** sets the site to send through port **587** with a mailbox's name and password. Nothing for the administrator to change. |
+| A contact form or mail plugin that hands mail to `127.0.0.1:25` (or the server's address on 25) | Mail from this server must be sent signed in; on 25 any site could send as any other | The **site's owner** sets the site to send through port **587** with a mailbox's name and password; where this server's own 587 also refuses websites (the mail rule, §3), through an outside provider on 465 or 587. Nothing for the administrator to change. |
 | Sessions or caches in Redis (6379) or Memcached (11211) on this server | They ask for no password: any site could read and change every site's keys | The **server's owner** decides per site: an entry for that site's account and that port in the owner's file (§11.3). Every site let in shares the same keys, so let in only sites of one customer you trust. A cache of its own inside the site is the better way. |
 | FTP or SSH from a site's code to this server (an application set to update itself over FTP) | A site's code writes its own files directly; it never needs FTP or SSH to its own server | The **site's owner** sets the application to write its files directly. |
 | A service the server's owner installed on this server (any other port) | Not on CelikPanel's list | The **server's owner**: an entry for that site, or one for every site (§11.3). A service on a port CelikPanel keeps closed to websites (other than Redis, Memcached and SSH) cannot be opened: it belongs on another port. |
@@ -3209,6 +3209,9 @@ off and offers Turn on again; after the press the next step brings the table up 
   itself within about five and a half minutes while the panel runs, at once with Try again, and not while the
   panel is stopped. After the owner **raises** it, nothing is cut.
 - **Containers and virtual machines on this server** count as other servers.
+- **A public address the provider maps one-to-one onto this server** and that is not on one of its
+  interfaces counts as another server: a connection to it comes back through the provider and
+  reaches only what this server offers to the outside.
 - **Kernel settings** changed by the server's owner are followed within about five and a half
   minutes while the panel runs; without the panel the table stays as it was last written.
 - **A boot unit masked before CelikPanel first wrote it** is not read as the owner's "off".

@@ -299,6 +299,9 @@ var problemKindOrder = map[string]int{
 	// fixed closed port inside the local port range.
 	"reach_seen_full":       98,
 	"reach_local_range_low": 99,
+	// Fix round 7 (9 Dec 2026): this server has no nftables, so the table
+	// cannot be put in place.
+	"reach_unsupported": 100,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

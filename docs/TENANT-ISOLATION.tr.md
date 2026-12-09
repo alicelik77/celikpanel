@@ -166,7 +166,7 @@ ortak havuzu korur; bu sürüm onları taşımaz.
 **Hâlâ yapabildikleri:** bu sunucunun kendisindeki hizmetlere ve gizlenmemiş soketlerine bağlanmak:
 web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin
 açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web
-sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada
+sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (güncellemeden birkaç dakika sonraki ilk panel adımından itibaren Şu anki sorunlar bunu sunucunun yöneticisine söyler) orada
 dinleyen her şey de buna dahildir; kuruluysa Redis ya da Memcached, başka sitelerin programları ve
 CelikPanel'in kendi portu dahil (erişim tablosu, aşağıdaki "Bir sitenin kendi sunucusunda
 ulaşabildikleri"). Dış adreslere de bağlanır (587 ya da 465 üzerinden dış bir sağlayıcıyla posta

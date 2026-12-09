@@ -693,6 +693,12 @@ func reachProblems(state *transport.ReachState, gaveUp bool, sites map[string]re
 		add("reach_turned_off", "server_owner", strings.Join(state.Masked, " "), state.OffReason, turnOn)
 	case transport.ReachOffLoaded:
 		add("reach_off_loaded", "server_owner", strings.Join(state.Masked, " "), state.OffReason, turnOn)
+	case transport.ReachUnsupported:
+		// Fix round 7 (9 Dec 2026; review 8A M1): no nft program on this
+		// server, so nothing is limited. The step answered, so it does not run
+		// again by itself: the table is put in place by Try again or at the
+		// panel's next start, once the server's owner installed nftables.
+		add("reach_unsupported", "server_owner", "", "", retry)
 	}
 	if state.FileKept {
 		add("reach_file_changed", "server_owner", state.FilePath, state.PendingPath, retry)

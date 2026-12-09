@@ -123,6 +123,7 @@ import type { ReachScreenKey } from './screens/reach/en';
 import type { ReachLinesScreenKey } from './screens/reachLines/en';
 import type { ReachAdminScreenKey } from './screens/reachAdmin/en';
 import type { ReachMoreScreenKey } from './screens/reachMore/en';
+import type { ReachWordsScreenKey } from './screens/reachWords/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -673,5 +674,6 @@ export type ScreenKey =
     | ReachScreenKey
     | ReachLinesScreenKey
     | ReachAdminScreenKey
-    | ReachMoreScreenKey;
+    | ReachMoreScreenKey
+    | ReachWordsScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

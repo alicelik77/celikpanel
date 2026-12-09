@@ -837,8 +837,9 @@ Yöneticinin sunmadan önce, müşterinin yayımlamadan önce okuduğu:
   web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi
   programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel
   soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu
-  sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu
-  söyler) orada dinleyen her şey de buna dahildir; başka
+  sunucuda erişebildikleri henüz sınırlanmamışsa (güncellemeden birkaç
+  dakika sonraki ilk panel adımından itibaren Şu anki sorunlar bunu sunucunun
+  yöneticisine söyler) orada dinleyen her şey de buna dahildir; başka
   sitelerin programları ve CelikPanel'in kendi portu dahil (erişim tablosu,
   `docs/SITE-SANDBOX.tr.md` §11).
 - **Koruma engeller:** diğer siteler, CelikPanel dosyaları, yetki yükseltme,

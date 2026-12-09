@@ -9,6 +9,8 @@ import { enReachAdminScreens } from '../src/i18n/screens/reachAdmin/en.ts';
 import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
 import { enReachMoreScreens } from '../src/i18n/screens/reachMore/en.ts';
 import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
+import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
+import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
 
 // R4a (2 Dec 2026): what websites may reach on their own server. Every line
 // the panel makes of the reach table is one this screen shows, with its
@@ -19,9 +21,10 @@ import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
 // görünür; iki dil aynı şeyi söyler.
 
 // The three parts together ("reachLines" holds the lines the fix round added, "reachAdmin" the
-// administrator lines of the second boundary review, "reachMore" the lines of the fifth fix round).
-const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens };
-const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens };
+// administrator lines of the second boundary review, "reachMore" the lines of the fifth fix round,
+// "reachWords" those the seventh fix round moved or added).
+const en = { ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens };
+const tr = { ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens };
 // Lines that only tell: no press. (A site listening on ports not its own has its Open the site when
 // the panel knows the site, so it has words for a press and may also come without one.)
 const TELL = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'];
@@ -38,6 +41,10 @@ test('the part has the same keys and the same values in both languages', () => {
   assert.deepEqual(Object.keys(trReachMoreScreens).sort(), Object.keys(enReachMoreScreens).sort());
   for (const key of Object.keys(enReachMoreScreens)) {
     assert.ok(!(key in enReachScreens) && !(key in enReachLinesScreens) && !(key in enReachAdminScreens), `${key} is in two parts`);
+  }
+  assert.deepEqual(Object.keys(trReachWordsScreens).sort(), Object.keys(enReachWordsScreens).sort());
+  for (const key of Object.keys(enReachWordsScreens)) {
+    assert.ok(!(key in enReachScreens) && !(key in enReachLinesScreens) && !(key in enReachAdminScreens) && !(key in enReachMoreScreens), `${key} is in two parts`);
   }
   for (const key of Object.keys(en)) {
     assert.deepEqual(placeholders(tr[key]), placeholders(en[key]), `${key}: the two languages use different values`);

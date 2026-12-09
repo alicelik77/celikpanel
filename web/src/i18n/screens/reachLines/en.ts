@@ -39,7 +39,7 @@ export const enReachLinesScreens = {
     // the line from these. Nothing is offered to copy (fourth fix round, N3).
     'pnow.reach_seen.title': 'The code of {domain} was refused port {port} on this server',
     'pnow.reach_seen.title_dropped': 'A program of {domain} answered on port {port}, which is not its own',
-    'pnow.reach_seen.mail': 'Port 25: it tried to hand mail to this server without signing in. Mail from this server must be sent signed in, so it is refused. The site’s owner sends through port 587 with a mailbox’s name and password; the site’s card tells them. Nothing for you to change.',
+    'pnow.reach_seen.mail': 'Port 25: it tried to hand mail to this server without signing in. Mail from this server must be sent signed in, so it is refused. The site’s owner sends through port 587 with a mailbox’s name and password, or through an outside provider on 465 or 587 where this server’s own 587 also refuses websites (the mail rule); the site’s card tells them. Nothing for you to change.',
     'pnow.reach_seen.refused': 'Its code tried to reach port {port} here and was refused.',
     'pnow.reach_seen.dropped': 'Something connected to it there (a program of this server, or a client from outside where the firewall lets it in), and its answers were dropped because the port is not recorded as its own.',
     'pnow.reach_seen.kind_closed': 'Port {port} is closed to websites on purpose: a service of this server that websites must not reach (a site’s code writes its own files directly, never through SSH to this server); only the server’s owner can open it to a site, with an entry for that site’s account in {file}.',
@@ -55,7 +55,7 @@ export const enReachLinesScreens = {
     'pnow.reach_seen_scan.body': 'In the last day this site’s code tried {value} different ports here; that is what a scan looks like. The first ten: {list}. Nothing is offered to open them. Check the site’s code and programs, and suspend the site if it goes on. This line leaves 24 hours after the last refusal.',
     // The customer's block on the site's card (review L-B2 (c)): port 25 only, plain words.
     'slim.reachMail.title': 'This site’s mail is not sent this way',
-    'slim.reachMail.body': 'The site’s code (a contact form or a mail plugin) tried to hand mail to the server without signing in, and the server refused it: mail must be sent signed in. In the site’s mail settings, send through port 587 with a mailbox’s name and password. Nothing else on the site is affected.',
+    'slim.reachMail.body': 'The site’s code (a contact form or a mail plugin) tried to hand mail to the server without signing in, and the server refused it: mail must be sent signed in. In the site’s mail settings, send through port 587 with a mailbox’s name and password; if this server refuses the site there too, send through an outside mail provider on port 465 or 587. Nothing else on the site is affected.',
 } as const;
 
 export type ReachLinesScreenKey = keyof typeof enReachLinesScreens;

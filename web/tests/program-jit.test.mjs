@@ -6,6 +6,8 @@ import Renderer, { act } from 'react-test-renderer';
 import { dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enRuntimeAppsScreens as en } from '../src/i18n/screens/runtimeApps/en.ts';
 import { trRuntimeAppsScreens as tr } from '../src/i18n/screens/runtimeApps/tr.ts';
+import { enReachWordsScreens as enReach } from '../src/i18n/screens/reachWords/en.ts';
+import { trReachWordsScreens as trReach } from '../src/i18n/screens/reachWords/tr.ts';
 import { enRightsScreens as enRights } from '../src/i18n/screens/rights/en.ts';
 import { trRightsScreens as trRights } from '../src/i18n/screens/rights/tr.ts';
 import { enTransfersScreens as enTransfers } from '../src/i18n/screens/transfers/en.ts';
@@ -697,8 +699,12 @@ test('round 6 (2): the risk summary\'s words claim no more than the code enforce
   assert.equal(tr['runtime.risk.https_only'], 'CelikPanel onu ziyaretçilere alan adının adresinden, web sunucusu üzerinden HTTPS ile yayımlar');
   // R4a: what a program reaches on its own server is what the reach table lets a site's account
   // reach (docs/SITE-SANDBOX.md §11); everything else only where the table is not in force.
-  assert.equal(en['runtime.risk.inside_services'], 'Open connections to services on this server itself: the web server, the databases, the mail sign-in ports, DNS, the site’s own programs, what the server’s owner has opened and local sockets its account may open, each asking for its own sign-in where it has one. While websites are not yet limited in what they may reach on this server (Problems now says so), also everything else that listens there, other sites’ programs and CelikPanel’s own port included');
-  assert.equal(tr['runtime.risk.inside_services'], 'Bu sunucunun kendisindeki hizmetlere bağlantı açmak: web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (Şu anki sorunlar bunu söyler) orada dinleyen her şey de buna dahildir; başka sitelerin programları ve CelikPanel’in kendi portu dahil');
+  // Fix round 7 (2b): the sentence moved to the part "reachWords" (runtimeApps had no room), and
+  // its clause says who sees Problems now: the person reading the Programs tab may not.
+  assert.equal(en['runtime.risk.inside_services'], undefined, 'the sentence lives in reachWords only');
+  assert.equal(tr['runtime.risk.inside_services'], undefined, 'the sentence lives in reachWords only');
+  assert.equal(enReach['runtime.risk.inside_services'], 'Open connections to services on this server itself: the web server, the databases, the mail sign-in ports, DNS, the site’s own programs, what the server’s owner has opened and local sockets its account may open, each asking for its own sign-in where it has one. While websites are not yet limited in what they may reach on this server (the server’s administrator sees this in Problems now), also everything else that listens there, other sites’ programs and CelikPanel’s own port included');
+  assert.equal(trReach['runtime.risk.inside_services'], 'Bu sunucunun kendisindeki hizmetlere bağlantı açmak: web sunucusu, veritabanları, posta giriş portları, DNS, sitenin kendi programları, sunucu sahibinin açtıkları ve hesabının açabildiği yerel soketler; girişi olan her biri kendi girişini ister. Web sitelerinin bu sunucuda erişebildikleri henüz sınırlanmamışsa (sunucunun yöneticisi bunu Şu anki sorunlar’da görür) orada dinleyen her şey de buna dahildir; başka sitelerin programları ve CelikPanel’in kendi portu dahil');
   for (const key of ['runtime.risk.own_port', 'runtime.risk.https_only']) {
     assert.doesNotMatch(en[key], /\bonly\b/, key);
     assert.doesNotMatch(tr[key], /\byalnız\b/, key);

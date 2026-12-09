@@ -30,7 +30,7 @@ export const trReachLinesScreens: Record<ReachLinesScreenKey, string> = {
     'pnow.reach.turnedOn': 'Erişim tablosu açık ve yüklü.',
     'pnow.reach_seen.title': '{domain} sitesinin kodu bu sunucuda {port} portundan reddedildi',
     'pnow.reach_seen.title_dropped': '{domain} sitesinin bir programı kendisinin olmayan {port} portunda yanıt verdi',
-    'pnow.reach_seen.mail': 'Port 25: sunucuya oturum açmadan posta vermeye çalıştı. Bu sunucudan posta oturum açılarak gönderilmelidir; bu yüzden reddedilir. Sitenin sahibi bir posta kutusunun adı ve parolasıyla 587 numaralı porttan gönderir; sitenin kartı bunu ona söyler. Sizin değiştireceğiniz bir şey yok.',
+    'pnow.reach_seen.mail': 'Port 25: sunucuya oturum açmadan posta vermeye çalıştı. Bu sunucudan posta oturum açılarak gönderilmelidir; bu yüzden reddedilir. Sitenin sahibi bir posta kutusunun adı ve parolasıyla 587 numaralı porttan gönderir; bu sunucunun kendi 587’si de web sitelerini reddediyorsa (posta kuralı) dışarıdaki bir sağlayıcı üzerinden 465 ya da 587’den gönderir; sitenin kartı bunu ona söyler. Sizin değiştireceğiniz bir şey yok.',
     'pnow.reach_seen.refused': 'Kodu buradaki {port} portuna ulaşmaya çalıştı ve reddedildi.',
     'pnow.reach_seen.dropped': 'Oraya bir şey bağlandı (bu sunucudaki bir program ya da güvenlik duvarının içeri aldığı yerde dışarıdan bir istemci); port onun kendi portu olarak kayıtlı olmadığından yanıtları düşürüldü.',
     'pnow.reach_seen.kind_closed': '{port} portu bilerek web sitelerine kapalıdır: bu sunucunun, sitelerin ulaşmaması gereken bir hizmeti (bir sitenin kodu kendi dosyalarını doğrudan yazar, bu sunucuya asla SSH ile bağlanmaz); onu bir siteye yalnız sunucunun sahibi, {file} dosyasına o sitenin hesabı için bir kayıt ekleyerek açabilir.',
@@ -45,5 +45,5 @@ export const trReachLinesScreens: Record<ReachLinesScreenKey, string> = {
     'pnow.reach_seen_scan.title': '{domain} sitesinin kodu bu sunucuda {value} farklı porta ulaşmaya çalıştı',
     'pnow.reach_seen_scan.body': 'Son bir günde bu sitenin kodu burada {value} farklı porta ulaşmaya çalıştı; bir tarama böyle görünür. İlk onu: {list}. Açmak için bir şey önerilmez. Sitenin kodunu ve programlarını denetleyin, sürerse siteyi askıya alın. Bu satır son reddetmeden 24 saat sonra kalkar.',
     'slim.reachMail.title': 'Bu sitenin postası bu yolla gönderilmiyor',
-    'slim.reachMail.body': 'Sitenin kodu (bir iletişim formu ya da posta eklentisi) postayı sunucuya oturum açmadan vermeye çalıştı ve sunucu bunu reddetti: posta oturum açılarak gönderilmelidir. Sitenin posta ayarlarında, bir posta kutusunun adı ve parolasıyla 587 numaralı porttan gönderin. Sitenin başka hiçbir şeyi etkilenmez.',
+    'slim.reachMail.body': 'Sitenin kodu (bir iletişim formu ya da posta eklentisi) postayı sunucuya oturum açmadan vermeye çalıştı ve sunucu bunu reddetti: posta oturum açılarak gönderilmelidir. Sitenin posta ayarlarında, bir posta kutusunun adı ve parolasıyla 587 numaralı porttan gönderin; sunucu siteyi orada da reddederse dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587 numaralı porttan gönderin. Sitenin başka hiçbir şeyi etkilenmez.',
 };

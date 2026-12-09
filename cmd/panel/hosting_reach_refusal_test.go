@@ -95,6 +95,47 @@ func TestHostingSaveRefusedByReachIsCodedAndThePreviousConfigurationIsInForce(t 
 	}
 }
 
+// Fix round 7 (review 8B, M3): a Node.js site whose PORT CHANGE is refused by
+// the reach entry. The previous unit is applied again (the restore's trigger
+// "create" puts the earlier port's entry in place again), the earlier
+// program keeps its port, and the answer is HOSTING_REACH_ENTRY.
+func TestHostingPortChangeRefusedByReachKeepsTheEarlierProgramOnItsPort(t *testing.T) {
+	panel, domainID := newDomainAliasFixture(t)
+	resetHostingTestState(t, panel, domainID, "node")
+	var ports []int
+	agent := &hostingTestAgent{}
+	agent.applyApp = func(req *transport.AppApplyRequest, resp *transport.AppApplyResponse) error {
+		ports = append(ports, req.Port)
+		if req.Port == 3200 {
+			return refuseReach(transport.NodeSandboxResult{Reason: "reach_entry", Detail: reachRefusedSentence})(req, resp)
+		}
+		return nil
+	}
+	attachHostingTestAgent(t, panel, agent)
+
+	recorder, answer := saveNodeHosting(t, panel, domainID)
+	if recorder.Code != http.StatusConflict || answer.Code != errCodeHostingReachEntry || answer.Error != hostingActivationRefused {
+		t.Fatalf("answer = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), reachRefusedSentence) {
+		t.Fatalf("the answer carries the Agent's sentence: %s", recorder.Body.String())
+	}
+	// The new port was asked for once; the earlier unit, on the earlier
+	// port, was applied again.
+	if len(ports) != 2 || ports[0] != 3200 || ports[1] != 3100 {
+		t.Fatalf("ports of the unit's applications = %v, want [3200 3100]", ports)
+	}
+	state := hostingTestState(t, panel, domainID)
+	if state.ProjectType != "node" || !state.AppPort.Valid || state.AppPort.Int64 != 3100 {
+		t.Fatalf("state after the refusal = %#v, want the earlier Node.js site on 3100", state)
+	}
+	assertHostingCalls(t, agent, []hostingAgentCall{
+		{Method: "apply-app"},
+		{Method: "apply-app"},
+		{Method: "apply-vhost", ProjectType: "node"},
+	})
+}
+
 func TestHostingTransitionCarriesTheReachRefusalTyped(t *testing.T) {
 	panel, domainID := newDomainAliasFixture(t)
 	resetHostingTestState(t, panel, domainID, "static")

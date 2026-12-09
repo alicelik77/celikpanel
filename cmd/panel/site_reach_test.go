@@ -132,7 +132,9 @@ func TestReachProblems(t *testing.T) {
 		{transport.ReachState{State: transport.ReachInPlace, Unresolved: []string{"a.test"}, Unproven: []transport.ReachUnproven{{Domain: "shop.test", Account: "shop_test", Detail: "its home is not the site's"}}}, []string{"reach_entry_failed", "reach_ports_unproven"}},
 		{transport.ReachState{State: transport.ReachInPlace, LastRefused: &transport.ReachRefusedStart{Account: "shop_test", UID: 1012, Ports: []int{3001, 3002}, Cause: transport.ReachCauseSet}}, []string{"reach_start_refused"}},
 		{transport.ReachState{State: transport.ReachInPlace, OwnerAllow: []transport.ReachOwnerEntry{{Account: "shop_test", UID: 1012, Ports: []int{6379}}, {UID: 1040, Ports: []int{6379}}}}, []string{"reach_owner_entry_unused"}},
-		{transport.ReachState{State: transport.ReachUnsupported}, nil},
+		// Fix round 7 (review 8A M1): no nft program on this server is the
+		// server owner's line, with Try again.
+		{transport.ReachState{State: transport.ReachUnsupported}, []string{"reach_unsupported"}},
 		// Second boundary review S-1: tcp_syncookies 2 is a line while a
 		// table is loaded; with none loaded the missing table says more.
 		{transport.ReachState{State: transport.ReachInPlace, SynCookiesAlways: true}, []string{"reach_syncookies_always"}},
@@ -171,6 +173,7 @@ func TestReachProblems(t *testing.T) {
 		"reach_kept_sets_missing": "server_owner", "reach_owner_file_broken": "server_owner",
 		"reach_entry_failed": "administrator", "reach_start_refused": "administrator", "reach_owner_entry_unused": "server_owner",
 		"reach_ports_unproven": "administrator", "reach_local_range_low": "server_owner",
+		"reach_unsupported": "server_owner",
 	}
 	sites := map[string]reachSite{"shop_test": {Domain: "shop.test", DomainID: 12}}
 	for _, c := range cases {

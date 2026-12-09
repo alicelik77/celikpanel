@@ -854,6 +854,11 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "reach_not_run":
 		return "CelikPanel could not put its reach table in place after its start: the server stayed busy or the agent did not answer. Websites keep working, but they are not yet limited in what they may reach on this server. Press Try again in Monitoring; if it fails again, the agent's journal says why (sudo journalctl -u celikpanel-agent | grep 'site reach').",
 			"CelikPanel açıldıktan sonra erişim tablosunu yerine koyamadı: sunucu meşgul kaldı ya da ajan yanıt vermedi. Siteler çalışmaya devam ediyor, ama bu sunucuda nelere ulaşabilecekleri henüz sınırlanmadı. İzleme'de Tekrar dene'ye basın; yine olmazsa nedenini ajanın günlüğü söyler (sudo journalctl -u celikpanel-agent | grep 'site reach')."
+	case "reach_unsupported":
+		// Fix round 7: no nftables on this server; nothing puts the table in place by itself until
+		// Try again or the panel's next start.
+		return "Websites on this server are not limited in what they may reach here: nftables is not installed, so CelikPanel cannot put its reach table in place. Websites keep working. The server owner installs the distribution's nftables package (Debian and Ubuntu: sudo apt install nftables; Arch: sudo pacman -S nftables), then presses Try again in Monitoring; otherwise the table is put in place a few minutes after the panel's next start (sudo systemctl restart celikpanel-panel).",
+			"Bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlanmıyor: nftables kurulu değil, bu yüzden CelikPanel erişim tablosunu yerine koyamıyor. Siteler çalışmaya devam ediyor. Sunucu sahibi dağıtımın nftables paketini kurar (Debian ve Ubuntu: sudo apt install nftables; Arch: sudo pacman -S nftables), sonra İzleme'de Tekrar dene'ye basar; yoksa tablo panelin bir sonraki açılışından birkaç dakika sonra yerine konur (sudo systemctl restart celikpanel-panel)."
 	case "reach_missing":
 		// Third fix round (N-M8): the guard's timer is not enabled, so nothing loads it again by itself.
 		if item.name == "guard_off" {

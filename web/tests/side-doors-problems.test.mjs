@@ -63,6 +63,9 @@ import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
 // R4a fifth fix round: that round's lines are in reachMore.
 import { enReachMoreScreens } from '../src/i18n/screens/reachMore/en.ts';
 import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
+// R4a fix round 7: the line of a server without nftables is in reachWords.
+import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
+import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
 const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit };
 
 const kinds = ['tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed'];
@@ -84,8 +87,8 @@ test('every kind the list shows has a title, body and action in English and Turk
   // own words fetched with the line (src/i18n/dbLimitsWords); S4 R2b's lines
   // (tasks, cron.allow, lingering) in the siteTasks part; alpha.150's line of a site the panel could
   // not move by itself in the site limits lane, loaded with Problems now (src/i18n/siteLimitsLane).
-  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens };
-  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens };
+  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens };
+  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens };
   for (const kind of shown) {
     // alpha.143: mail_signing and mail_autoresponder_foreign have one body
     // per state instead of one body (their own tests check them).

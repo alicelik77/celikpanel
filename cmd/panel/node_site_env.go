@@ -69,11 +69,22 @@ var (
 			return true, err
 		}
 		if resp.Error != "" {
-			return true, errors.New(resp.Error)
+			return true, nodeEnvRestartRefused(resp)
 		}
 		return true, nil
 	}
 )
+
+// nodeEnvRestartRefused is the error of a restart the Agent refused (R4a fix
+// round 7): refused because the program's port could not be given in the
+// reach table, it is typed (the Agent refused before systemd restarted
+// anything); any other is the plain error it always was.
+func nodeEnvRestartRefused(resp transport.AppApplyResponse) error {
+	if resp.Sandbox != nil && resp.Sandbox.Reason == "reach_entry" {
+		return appUnitRejected(resp)
+	}
+	return errors.New(resp.Error)
+}
 
 type nodeEnvRow struct {
 	Public     map[string]string
@@ -128,6 +139,27 @@ func writeNodeEnvRefusal(w http.ResponseWriter, status int, reason, message stri
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: "NODE_ENV_REFUSED", Reason: reason})
+}
+
+// The refusals after the values were saved have a sentence of their own on
+// the screen (err.NODE_ENV_REFUSED.<reason>, EN and TR: what is true of the
+// values and the program, who acts, how it goes on). The server's own
+// English beside it (the Agent's sentence, a system's error text) is the
+// administrator's only (R4a fix round 7, 9 Dec 2026, as on the AI apps' tab):
+// anyone else gets the fixed sentence without it.
+const (
+	nodeEnvUnitPlain    = "The values are saved on the server, but the application's unit could not be written, so the application was not restarted and does not read them yet."
+	nodeEnvRestartPlain = "The values are saved, but the application could not be restarted, so it is not known whether it runs with them."
+	nodeEnvReachPlain   = "The values are saved, but CelikPanel could not give the application its port on this server, so it was not restarted and still runs with the earlier values."
+)
+
+// writeNodeEnvWorded answers a refusal with its own sentence: message for
+// the administrator, plain for anyone else.
+func writeNodeEnvWorded(w http.ResponseWriter, r *http.Request, reason, message, plain string) {
+	if !callerIsAdministrator(r) {
+		message = plain
+	}
+	writeNodeEnvRefusal(w, http.StatusConflict, reason, message)
 }
 
 func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -224,16 +256,27 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 	p.auditDetailed(r, "domain.node.env", "domain", domainID, map[string]any{"keys": keys})
 	reportOperationStep(ctx, "unit")
 	if err := nodeSiteEnvRenderUnit(p, opCtx, domainID); err != nil {
-		writeNodeEnvRefusal(w, http.StatusConflict, "unit",
+		writeNodeEnvWorded(w, r, "unit",
 			"The values are saved on the server, but the application's unit could not be written, so the application does not read them yet ("+
-				firstLineOf(err.Error())+"). Hosting → Configuration shows the unit; save again after it is fixed.")
+				firstLineOf(err.Error())+"). Hosting → Configuration shows the unit; save again after it is fixed.", nodeEnvUnitPlain)
 		return
 	}
 	reportOperationStep(ctx, "restart")
 	restarted, err := nodeSiteEnvRestart(p, opCtx, siteID)
 	if err != nil {
-		writeNodeEnvRefusal(w, http.StatusConflict, "restart",
-			"The values are saved, but the application could not be restarted, so it still runs with the previous ones. Restart it from the application controls.")
+		// R4a fix round 7: the Agent refused the restart before it ran,
+		// because the program's port could not be given in the reach table;
+		// the program still runs with the earlier values (it was active).
+		var refused *appReachRefusedError
+		if errors.As(err, &refused) {
+			writeNodeEnvWorded(w, r, "reach_entry", nodeEnvReachPlain+" "+refused.message, nodeEnvReachPlain)
+			return
+		}
+		// Not known: the state read or the restart's answer failed, or
+		// systemd's restart did (the program may then be stopped).
+		writeNodeEnvWorded(w, r, "restart",
+			"The values are saved, but the application could not be restarted ("+firstLineOf(err.Error())+"), so it is not known whether it runs with them. Check it with the application controls and restart it there.",
+			nodeEnvRestartPlain)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

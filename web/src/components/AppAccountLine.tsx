@@ -9,6 +9,7 @@
 // istenince, kanıtla ve geri almayla taşınır.
 import { useState } from 'react';
 import { useI18n } from '../i18n';
+import { useAuth } from '../auth/AuthContext';
 import { Button, Dialog, KeepWords } from './ui';
 import { useRemote } from '../lib/remote';
 import { LifeLine, type Tone } from './LifeLine';
@@ -31,7 +32,8 @@ export function AppAccountLine({ domainId }: { domainId: number }) {
     const handle = useRemote(url, decodeAppAccount);
     const [confirming, setConfirming] = useState(false);
     const [moving, setMoving] = useState(false);
-    const [result, setResult] = useState<{ tone: Tone; text: string } | null>(null);
+    const { role } = useAuth();
+    const [result, setResult] = useState<{ tone: Tone; text: string; server?: string } | null>(null);
     if (handle.remote.state !== 'known') return null;
     const account = handle.remote.value;
     const move = async () => {
@@ -40,15 +42,20 @@ export function AppAccountLine({ domainId }: { domainId: number }) {
         try {
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             const raw = await res.text();
-            let body: { error?: string; rolled_back?: boolean };
+            let body: { error?: string; rolled_back?: boolean; reason?: string };
             try {
                 body = JSON.parse(raw);
             } catch (error) {
                 body = { error: raw.slice(0, 200) || String(error) };
             }
+            // R4a fix round 7: the refusal is said in the reader's language;
+            // the server's English is the administrator's only (the server
+            // sends it to no one else), marked as the server's answer.
+            const sentence = body.reason === 'reach_entry' && body.rolled_back ? t('life.app.reach')
+                : t(body.rolled_back ? 'life.app.rolledBack' : 'life.app.failed');
             setResult(res.ok
                 ? { tone: 'ok', text: t('life.app.moved', { user: account.site_user }) }
-                : { tone: body.rolled_back ? 'warn' : 'bad', text: t(body.rolled_back ? 'life.app.rolledBack' : 'life.app.failed', { reason: body.error ?? '' }) });
+                : { tone: body.rolled_back ? 'warn' : 'bad', text: sentence, server: role === 'admin' && body.error ? t('runtime.serverSaid', { message: body.error }) : undefined });
         } catch {
             setResult({ tone: 'info', text: t('life.app.unknown') });
         } finally {
@@ -73,6 +80,7 @@ export function AppAccountLine({ domainId }: { domainId: number }) {
             )}
             {moving && <LifeLine tone="info" attr="app-account-moving">{t('life.app.moving')}</LifeLine>}
             {result && <LifeLine tone={result.tone} attr="app-account-result"><KeepWords text={result.text} /></LifeLine>}
+            {result?.server && <p className="pl-6 text-xs text-fg-muted" data-app-account-server-said=""><KeepWords text={result.server} /></p>}
             {confirming && (
                 <Dialog
                     id="app-account-move"

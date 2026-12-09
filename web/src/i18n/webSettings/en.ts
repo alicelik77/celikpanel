@@ -204,6 +204,12 @@ export const enWebSettings = {
     'node.scripts.done': 'The script finished.',
     'node.scripts.failed': 'The script ended with an error. Its last lines are shown above.',
     'err.NODE_ENV_REFUSED': 'The environment was not saved.',
+    // R4a fix round 7 (review 8B, S1): refusals after the values were saved; the server's own words
+    // beside them are the administrator's only.
+    'err.NODE_ENV_REFUSED.unit': 'The values are saved on the server, but the application’s service file could not be written, so the application was not restarted and does not read them yet; if it runs, it runs with the values it started with. The server’s administrator checks that file; then save the values again.',
+    'err.NODE_ENV_REFUSED.restart': 'The values are saved, but the application could not be restarted, so it is not known whether it runs with them, still runs with the earlier ones, or has stopped. Check it with the application’s controls and start or restart it there; if that fails too, ask the server’s administrator.',
+    'err.NODE_ENV_REFUSED.reach_entry': 'The values are saved, but CelikPanel could not give the application its port on this server, so it was not restarted and still runs with the earlier values. The server’s administrator sees why in Problems now; once it is corrected there, save the values again.',
+    'node.env.serverSaid': 'The server said: {message}',
     'err.WEB_SETTING_INVALID': 'This value cannot be used.',
     'err.WEB_DIRECTIVES_INVALID': 'These directives cannot be used.',
     'err.WEB_DIRECTIVES_CLOSED': 'Additional nginx directives are not open to this site.',
