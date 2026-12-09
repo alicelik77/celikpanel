@@ -9,9 +9,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostname"
+	"github.com/alicelik/celikpanel/internal/netguard"
 )
 
 // The upstream of a "proxy" site (2026-11-02, security fix).
@@ -50,9 +50,11 @@ const (
 	proxyTargetReasonUnresolved = "not_resolved"
 )
 
-const proxyTargetLookupTimeout = 5 * time.Second
+const proxyTargetLookupTimeout = netguard.LookupTimeout
 
-// Test seams: tests never resolve real names or read real interfaces.
+// Test seams: tests never resolve real names or read real interfaces. The
+// interface seam also feeds this server's own addresses for the remote
+// backup destinations of accounts (serverOwnAddresses).
 var (
 	proxyTargetLookup = func(ctx context.Context, host string) ([]net.IPAddr, error) {
 		return net.DefaultResolver.LookupIPAddr(ctx, host)
@@ -163,86 +165,36 @@ func checkProxyTarget(
 			addrs = append(addrs, addr)
 		}
 	}
-	// Every address must be allowed: nginx may use any of them.
+	// Every address must be allowed: nginx may use any of them. The address
+	// rule is the one in internal/netguard, shared with the remote backup
+	// destinations of accounts.
 	for _, addr := range addrs {
-		if proxyTargetAddressInternal(addr) {
+		switch netguard.Judge(addr, own) {
+		case netguard.Internal:
 			return &proxyTargetRefusal{Reason: proxyTargetReasonInternal, Host: host}
-		}
-		for _, mine := range own {
-			if mine.Unmap() == addr.WithZone("").Unmap() {
-				return &proxyTargetRefusal{Reason: proxyTargetReasonThisServer, Host: host}
-			}
+		case netguard.ThisServer:
+			return &proxyTargetRefusal{Reason: proxyTargetReasonThisServer, Host: host}
 		}
 	}
 	return nil
 }
 
-// Address ranges refused besides those netip names (loopback, private,
-// link-local, multicast, unspecified).
-var proxyTargetInternalPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),      // "this network"; 0.0.0.0 reaches this host
-	netip.MustParsePrefix("100.64.0.0/10"),  // carrier-grade NAT
-	netip.MustParsePrefix("192.0.0.0/24"),   // IETF protocol assignments
-	netip.MustParsePrefix("198.18.0.0/15"),  // benchmarking
-	netip.MustParsePrefix("240.0.0.0/4"),    // reserved, incl. 255.255.255.255
-	netip.MustParsePrefix("::/96"),          // IPv4-compatible IPv6 (incl. ::1, ::)
-	netip.MustParsePrefix("fec0::/10"),      // old site-local
-	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64
-}
-
-var proxyTargetNAT64 = netip.MustParsePrefix("64:ff9b::/96")
-
-// proxyTargetAddressInternal reports an address that is not a public address
-// of another machine. IPv4-mapped (::ffff:a.b.c.d) and NAT64 (64:ff9b::/96)
-// forms are judged by the IPv4 address they carry.
-func proxyTargetAddressInternal(addr netip.Addr) bool {
-	addr = addr.WithZone("").Unmap()
-	if addr.Is6() && proxyTargetNAT64.Contains(addr) {
-		raw := addr.As16()
-		return proxyTargetAddressInternal(netip.AddrFrom4([4]byte{raw[12], raw[13], raw[14], raw[15]}))
-	}
-	if !addr.IsValid() || addr.IsLoopback() || addr.IsPrivate() || addr.IsUnspecified() ||
-		addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsLinkLocalMulticast() ||
-		addr.IsInterfaceLocalMulticast() {
-		return true
-	}
-	for _, prefix := range proxyTargetInternalPrefixes {
-		if prefix.Contains(addr) {
-			return true
-		}
-	}
-	return false
-}
-
-// proxyTargetOwnAddresses are this server's addresses: every interface
-// address, the detected public addresses (CELIKPANEL_SERVER_IP/_IPV6 behind
-// NAT) and the address server setup recorded.
-func (p *Panel) proxyTargetOwnAddresses(ctx context.Context) []netip.Addr {
-	var own []netip.Addr
-	add := func(value string) {
-		if addr, err := netip.ParseAddr(strings.TrimSpace(value)); err == nil {
-			own = append(own, addr.WithZone("").Unmap())
-		}
-	}
-	if list, err := proxyTargetInterfaceAddrs(); err == nil {
-		for _, item := range list {
-			if network, ok := item.(*net.IPNet); ok {
-				add(network.IP.String())
-			}
-		}
-	}
-	add(serverPrimaryIP())
-	add(serverPrimaryIPv6())
+// serverOwnAddresses are this server's addresses: every interface address,
+// the detected public addresses (CELIKPANEL_SERVER_IP/_IPV6 behind NAT) and
+// the address server setup recorded. A proxy site's upstream and an
+// account's remote backup destination may not be one of them.
+func (p *Panel) serverOwnAddresses(ctx context.Context) []netip.Addr {
+	extra := []string{serverPrimaryIP(), serverPrimaryIPv6()}
 	if state, err := p.loadServerSetup(ctx); err == nil {
-		add(state.Draft.LocalIP)
+		extra = append(extra, state.Draft.LocalIP)
 	}
-	return own
+	return netguard.OwnAddresses(proxyTargetInterfaceAddrs, extra...)
 }
 
 // refuseProxyTarget checks a proxy site's upstream and answers the refusal;
 // true means the request was answered.
 func (p *Panel) refuseProxyTarget(ctx context.Context, w http.ResponseWriter, raw string) bool {
-	refusal := checkProxyTarget(ctx, strings.TrimSpace(raw), proxyTargetLookup, p.proxyTargetOwnAddresses(ctx))
+	refusal := checkProxyTarget(ctx, strings.TrimSpace(raw), proxyTargetLookup, p.serverOwnAddresses(ctx))
 	if refusal == nil {
 		return false
 	}

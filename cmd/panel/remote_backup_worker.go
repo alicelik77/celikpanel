@@ -313,6 +313,10 @@ func classifyRemoteError(err error) *remoteFailure {
 		return remotePrerequisite("SERVER_CLOCK", safe)
 	case remotebackup.KindConfig:
 		return remotePrerequisite("REMOTE_SETTINGS", safe)
+	case remotebackup.KindAddress:
+		// An account's destination at an address inside this server or its
+		// network: refused before any connection, never retried by itself.
+		return remotePrerequisite("REMOTE_DESTINATION_NOT_ALLOWED", safe)
 	case remotebackup.KindIntegrity:
 		return &remoteFailure{class: remoteFailureVerified, code: "REMOTE_INTEGRITY", detail: safe, retry: true}
 	case remotebackup.KindDecrypt:
@@ -464,6 +468,12 @@ func (p *Panel) runRemoteUpload(ctx context.Context, op remoteOperation) (string
 		return "", err
 	}
 	if op.BackupName == "" {
+		// An account's destination whose address is refused is refused
+		// before a local copy is made for it (openDestination judges it
+		// again, with the dial).
+		if err := checkRemoteDestinationAddress(ctx, d.Kind, d.Config, p.remoteDestinationGuard(ctx, d.OwnerUserID)); err != nil {
+			return "", err
+		}
 		// A schedule's own local backup, made for this operation only.
 		p.newRemoteProgress(ctx, op.ID, "backup", 0)
 		name, err := p.createRemoteTransientBackup(ctx, site, op)

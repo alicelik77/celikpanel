@@ -35,6 +35,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/alicelik/celikpanel/internal/netguard"
 )
 
 // SFTPConfig describes one SFTP destination.
@@ -47,6 +49,11 @@ type SFTPConfig struct {
 	BasePath   string        // absolute, clean remote folder; keys are relative to it
 	HostKey    string        // confirmed host key, authorized_keys format; empty = not confirmed
 	Timeout    time.Duration // dial + handshake + session start; default 20s
+	// Guard, when set, lets the connection reach only a public address of
+	// another machine (a destination owned by an account, not the
+	// administrator): the address really dialled is judged before the
+	// connection. nil keeps the administrator's free choice.
+	Guard *netguard.Guard
 }
 
 // SFTPHostKey is what a first connection learned, for a person to confirm.
@@ -310,12 +317,13 @@ func hostKeyError(op string, pinned, presented ssh.PublicKey) *Error {
 }
 
 // sshHandshake dials and runs the SSH handshake (and authentication, if cfg
-// has auth methods) within timeout and ctx.
-func sshHandshake(ctx context.Context, host string, port int, timeout time.Duration, cfg *ssh.ClientConfig) (ssh.Conn, <-chan ssh.NewChannel, <-chan *ssh.Request, error) {
+// has auth methods) within timeout and ctx. A non-nil guard judges the
+// address really dialled before the connection.
+func sshHandshake(ctx context.Context, host string, port int, timeout time.Duration, cfg *ssh.ClientConfig, guard *netguard.Guard) (ssh.Conn, <-chan ssh.NewChannel, <-chan *ssh.Request, error) {
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var d net.Dialer
+	d := guard.Dialer(0, 0)
 	nc, err := d.DialContext(dctx, "tcp", addr)
 	if err != nil {
 		return nil, nil, nil, err
@@ -341,6 +349,9 @@ func sshHandshake(ctx context.Context, host string, port int, timeout time.Durat
 }
 
 func classifyConnectErr(ctx context.Context, op string, c SFTPConfig, err error) *Error {
+	if refused := addressError(op, c.Host, err); refused != nil {
+		return refused
+	}
 	where := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	msg := err.Error()
 	var ne net.Error
@@ -356,8 +367,9 @@ func classifyConnectErr(ctx context.Context, op string, c SFTPConfig, err error)
 }
 
 // ProbeSFTPHostKey connects only far enough to learn the server's host key
-// (no authentication is attempted with any credentials), and returns it.
-func ProbeSFTPHostKey(ctx context.Context, host string, port int, timeout time.Duration) (SFTPHostKey, error) {
+// (no authentication is attempted with any credentials), and returns it. A
+// non-nil guard lets it reach only a public address of another machine.
+func ProbeSFTPHostKey(ctx context.Context, host string, port int, timeout time.Duration, guard *netguard.Guard) (SFTPHostKey, error) {
 	const op = "probe"
 	h, ok := validSFTPHost(host)
 	if !ok {
@@ -366,6 +378,9 @@ func ProbeSFTPHostKey(ctx context.Context, host string, port int, timeout time.D
 	p, ok := validSFTPPort(port)
 	if !ok {
 		return SFTPHostKey{}, newError(KindConfig, op, "the SFTP port must be between 1 and 65535", nil)
+	}
+	if err := refuseLiteral(guard, op, h); err != nil {
+		return SFTPHostKey{}, err
 	}
 	if timeout <= 0 {
 		timeout = sftpDefaultTimeout
@@ -376,7 +391,7 @@ func ProbeSFTPHostKey(ctx context.Context, host string, port int, timeout time.D
 		HostKeyCallback:   capture.callback,
 		HostKeyAlgorithms: probeHostKeyAlgorithms,
 	}
-	c, _, _, err := sshHandshake(ctx, h, p, timeout, cfg)
+	c, _, _, err := sshHandshake(ctx, h, p, timeout, cfg, guard)
 	if err == nil { // cannot happen: the callback refuses every key
 		_ = c.Close()
 	}
@@ -404,6 +419,9 @@ func DialSFTP(ctx context.Context, cfg SFTPConfig) (Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseLiteral(c.Guard, op, c.Host); err != nil {
+		return nil, err
+	}
 	var pinned ssh.PublicKey
 	if c.HostKey != "" {
 		pinned, _, _, _, err = ssh.ParseAuthorizedKey([]byte(c.HostKey))
@@ -426,8 +444,11 @@ func DialSFTP(ctx context.Context, cfg SFTPConfig) (Store, error) {
 		HostKeyCallback:   capture.callback,
 		HostKeyAlgorithms: algos,
 	}
-	conn, chans, reqs, err := sshHandshake(ctx, c.Host, c.Port, c.Timeout, sc)
+	conn, chans, reqs, err := sshHandshake(ctx, c.Host, c.Port, c.Timeout, sc, c.Guard)
 	if err != nil {
+		if refused := addressError(op, c.Host, err); refused != nil {
+			return nil, refused
+		}
 		if presented, refused := capture.result(); refused {
 			return nil, hostKeyError(op, pinned, presented)
 		}

@@ -456,7 +456,7 @@ func wantKind(t *testing.T, err error, k Kind) {
 
 func TestSFTPProbeReturnsHostKey(t *testing.T) {
 	srv := startFakeSFTP(t, true)
-	got, err := ProbeSFTPHostKey(testCtx(t), "127.0.0.1", srv.port, 5*time.Second)
+	got, err := ProbeSFTPHostKey(testCtx(t), "127.0.0.1", srv.port, 5*time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +475,7 @@ func TestSFTPProbeReturnsHostKey(t *testing.T) {
 func TestSFTPUnpinnedHostKeyRefused(t *testing.T) {
 	srv := startFakeSFTP(t, true)
 	ctx := testCtx(t)
-	probe, err := ProbeSFTPHostKey(ctx, "127.0.0.1", srv.port, 5*time.Second)
+	probe, err := ProbeSFTPHostKey(ctx, "127.0.0.1", srv.port, 5*time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -695,7 +695,7 @@ func TestSFTPConfigValidation(t *testing.T) {
 			wantKind(t, err, KindConfig)
 		})
 	}
-	if _, err := ProbeSFTPHostKey(testCtx(t), "127.0.0.1", 0x10000, time.Second); KindOf(err) != KindConfig {
+	if _, err := ProbeSFTPHostKey(testCtx(t), "127.0.0.1", 0x10000, time.Second, nil); KindOf(err) != KindConfig {
 		t.Fatalf("probe with bad port: %v", err)
 	}
 	if n := srv.accepted.Load(); n != 0 {

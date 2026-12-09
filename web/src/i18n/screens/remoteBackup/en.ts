@@ -288,6 +288,8 @@ export const enRemoteBackupScreens = {
     'rbak.code.SERVER_CLOCK.todo': 'Correct this server’s clock (turn on time synchronisation), then send again.',
     'rbak.code.REMOTE_SETTINGS.what': 'A setting of the destination is missing or wrong.',
     'rbak.code.REMOTE_SETTINGS.todo': 'Correct the destination’s settings (see Technical details) and test it.',
+    'rbak.code.REMOTE_DESTINATION_NOT_ALLOWED.what': 'This address is on this server or on its private network, or it is a name that points there. A destination you add must be the public address of another machine. Nothing was saved and nothing was sent.',
+    'rbak.code.REMOTE_DESTINATION_NOT_ALLOWED.todo': 'Enter the storage’s public address in the destination and save again. For storage on the server’s private network, the server’s administrator can add it as a destination offered to accounts.',
     'rbak.code.REMOTE_UNREACHABLE.what': 'The storage could not be reached from this server.',
     'rbak.code.REMOTE_UNREACHABLE.todo': 'Nothing to do yet: CelikPanel tries again by itself. If it keeps failing, check that the storage is reachable from this server (address, firewall), then send again.',
     'rbak.code.REMOTE_TIMED_OUT.what': 'The operation did not finish within its time limit.',

@@ -280,6 +280,8 @@ export const trRemoteBackupScreens: Record<RemoteBackupScreenKey, string> = {
     'rbak.code.SERVER_CLOCK.todo': 'Bu sunucunun saatini düzeltin (saat eşitlemeyi açın), sonra yeniden gönderin.',
     'rbak.code.REMOTE_SETTINGS.what': 'Hedefin bir ayarı eksik ya da yanlış.',
     'rbak.code.REMOTE_SETTINGS.todo': 'Hedefin ayarlarını düzeltin (Teknik ayrıntılar’a bakın) ve deneyin.',
+    'rbak.code.REMOTE_DESTINATION_NOT_ALLOWED.what': 'Bu adres bu sunucunun ya da özel ağının bir adresi, veya oraya çıkan bir ad. Eklediğiniz hedef başka bir makinenin kamusal adresi olmalı. Hiçbir şey kaydedilmedi, hiçbir şey gönderilmedi.',
+    'rbak.code.REMOTE_DESTINATION_NOT_ALLOWED.todo': 'Hedefe depolamanın kamusal adresini yazın ve yeniden kaydedin. Depolama sunucunun özel ağındaysa sunucunun yöneticisi onu hesaplara sunulan bir hedef olarak ekleyebilir.',
     'rbak.code.REMOTE_UNREACHABLE.what': 'Depolamaya bu sunucudan ulaşılamadı.',
     'rbak.code.REMOTE_UNREACHABLE.todo': 'Şimdilik yapılacak bir şey yok: CelikPanel kendiliğinden yeniden dener. Sürerse depolamaya bu sunucudan ulaşılabildiğini (adres, güvenlik duvarı) denetleyin, sonra yeniden gönderin.',
     'rbak.code.REMOTE_TIMED_OUT.what': 'İşlem süre sınırı içinde bitmedi.',

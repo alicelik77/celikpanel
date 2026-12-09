@@ -57,6 +57,17 @@ external tool.
 - **After a subscription transfer, the previous owner's destination stops holding the site's
   backups.** The next run stops with "destination not available", so the new owner's data never
   goes to someone else's storage.
+- **A reseller's or customer's own destination must be a public address of another machine**
+  (9 December 2026). The panel refuses an address on this server, on its private network
+  (loopback, private, shared and link-local ranges, cloud metadata addresses, reserved ranges) or
+  a name that points there, with the code `REMOTE_DESTINATION_NOT_ALLOWED`. It judges the address
+  as written before anything is sent, and again the address really connected to, so a name that
+  starts pointing inside later is refused too; such a destination uses no proxy. The rule is the
+  one a proxy site's upstream follows (`internal/netguard`). Nothing is saved and nothing is
+  sent. A destination saved earlier is not changed or removed: its next run stops with the same
+  code and says what to do. The administrator's destinations, server-wide or offered to
+  accounts, may be on the private network; for storage there, the administrator adds it and
+  offers it to accounts.
 
 ## Encryption and the passphrase
 
@@ -166,7 +177,8 @@ Paths are relative to the bucket folder (prefix) or the SFTP folder:
     - storage full;
     - server clock wrong;
     - disk quota reached;
-    - destination removed or not available for this site.
+    - destination removed or not available for this site;
+    - an account's own destination at an address on this server or its private network.
   - **Verified failure.** For example:
     - the integrity check failed;
     - the passphrase does not open the file;

@@ -272,6 +272,9 @@ export const REMOTE_GUIDANCE_CODES = [
     'REMOTE_DESTINATION_BUSY', 'CONFIRM_REQUIRED',
     // alpha.127: a PostgreSQL restore refused before anything was written.
     'PG_CLUSTER_REMOVED', 'PG_CLUSTER_STOPPED', 'PG_CLUSTER_NONE', 'PG_MAJOR_MISMATCH', 'PG_CLUSTER_UNPLACED',
+    // An account's own destination at an address on this server or its
+    // private network: refused before any connection.
+    'REMOTE_DESTINATION_NOT_ALLOWED',
 ] as const;
 export type RemoteGuidanceCode = (typeof REMOTE_GUIDANCE_CODES)[number];
 

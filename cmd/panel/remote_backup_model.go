@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/netguard"
 	"github.com/alicelik/celikpanel/internal/remotebackup"
 )
 
@@ -129,26 +132,136 @@ func (p *Panel) remoteDestinationSecrets(d remoteDestination) (remoteDestination
 	return secret, passphrase, nil
 }
 
-// openRemoteBackupStore connects to a destination. Tests replace it.
-var openRemoteBackupStore = func(ctx context.Context, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret, hostKey string) (remotebackup.Store, error) {
+// openRemoteBackupStore connects to a destination. A non-nil guard lets the
+// connection reach only a public address of another machine. Tests replace
+// it; everything else calls it through Panel.openRemoteStore.
+var openRemoteBackupStore = func(ctx context.Context, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret, hostKey string, guard *netguard.Guard) (remotebackup.Store, error) {
 	switch kind {
 	case remoteDestinationKindS3:
 		return remotebackup.NewS3(remotebackup.S3Config{
 			Endpoint: cfg.Endpoint, Region: cfg.Region, Bucket: cfg.Bucket, Prefix: cfg.Prefix,
 			AccessKeyID: cfg.AccessKeyID, SecretAccessKey: secret.SecretAccessKey, VirtualHosted: cfg.VirtualHosted,
+			Guard: guard,
 		})
 	case remoteDestinationKindSFTP:
 		return remotebackup.DialSFTP(ctx, remotebackup.SFTPConfig{
 			Host: cfg.Host, Port: cfg.Port, User: cfg.User, Password: secret.Password,
-			PrivateKey: []byte(secret.PrivateKey), BasePath: cfg.Path, HostKey: hostKey,
+			PrivateKey: []byte(secret.PrivateKey), BasePath: cfg.Path, HostKey: hostKey, Guard: guard,
 		})
 	}
 	return nil, &remotebackup.Error{Kind: remotebackup.KindConfig, Op: "settings", Message: "unknown destination type"}
 }
 
-// probeRemoteHostKey learns an SFTP server's key. Tests replace it.
-var probeRemoteHostKey = func(ctx context.Context, host string, port int) (remotebackup.SFTPHostKey, error) {
-	return remotebackup.ProbeSFTPHostKey(ctx, host, port, 20*time.Second)
+// probeRemoteHostKey learns an SFTP server's key. Tests replace it;
+// everything else calls it through Panel.probeRemoteKey.
+var probeRemoteHostKey = func(ctx context.Context, host string, port int, guard *netguard.Guard) (remotebackup.SFTPHostKey, error) {
+	return remotebackup.ProbeSFTPHostKey(ctx, host, port, 20*time.Second, guard)
+}
+
+// The address of a destination owned by an account (9 December 2026,
+// security correction). A reseller or customer chooses the host of an own
+// destination, and the Panel connects there on the test, on the save and on
+// every later run. Such a destination may only be reached at a public address
+// of another machine: the rule is the proxy site's (internal/netguard). It is
+// judged on the text before any network use (a literal address, or a name
+// that resolves inside at that moment) and again on the address really
+// dialled (a name that points inside later). The administrator's
+// destinations, server-wide or offered to accounts, keep the free choice: a
+// backup host on the private network is the owner's decision. The rule
+// follows from the destination's owner, so it needs no schema step; a
+// destination saved earlier is not changed and its next run is refused with
+// REMOTE_DESTINATION_NOT_ALLOWED.
+//
+// Bir hesabın kendi hedefi yalnız başka bir makinenin kamusal adresine
+// bağlanabilir: önce yazılan adres, sonra gerçekten aranan adres
+// değerlendirilir. Yöneticinin hedefleri değişmez.
+
+// remoteDestinationLookup resolves a destination's name for the check before
+// any connection. Tests replace it; they never resolve real names.
+var remoteDestinationLookup = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+	return net.DefaultResolver.LookupIPAddr(ctx, host)
+}
+
+// destinationOwnerFor is the owner a destination has (stored) or will have
+// when c saves it: 0 for the administrator, as handleSaveRemoteDestination
+// stores it.
+func destinationOwnerFor(c *Caller, stored *remoteDestination) int64 {
+	if stored != nil {
+		return stored.OwnerUserID
+	}
+	if c.hasAccountRole(roleAdmin) {
+		return 0
+	}
+	return int64(c.ID)
+}
+
+// remoteDestinationGuard is nil for the administrator's destinations; for an
+// account's own destination it refuses every address that is not a public
+// address of another machine, this server's own addresses included.
+func (p *Panel) remoteDestinationGuard(ctx context.Context, ownerUserID int64) *netguard.Guard {
+	if ownerUserID == 0 {
+		return nil
+	}
+	return netguard.NewGuard(p.serverOwnAddresses(ctx))
+}
+
+// remoteDestinationHost is the host a destination's connections go to.
+func remoteDestinationHost(kind string, cfg remoteDestinationConfig) string {
+	switch kind {
+	case remoteDestinationKindS3:
+		endpoint, err := url.Parse(strings.TrimSpace(cfg.Endpoint))
+		if err != nil {
+			return ""
+		}
+		host := endpoint.Hostname()
+		if cfg.VirtualHosted && host != "" {
+			host = cfg.Bucket + "." + host
+		}
+		return host
+	case remoteDestinationKindSFTP:
+		return strings.TrimSpace(cfg.Host)
+	}
+	return ""
+}
+
+// checkRemoteDestinationAddress judges a guarded destination's host as
+// written, before any network use. A name that cannot be looked up now is
+// left to the dial, which judges whatever it resolves to.
+func checkRemoteDestinationAddress(ctx context.Context, kind string, cfg remoteDestinationConfig, guard *netguard.Guard) error {
+	if guard == nil {
+		return nil
+	}
+	host := remoteDestinationHost(kind, cfg)
+	if host == "" {
+		return nil // the settings check of the store refuses it
+	}
+	switch netguard.CheckHost(ctx, host, remoteDestinationLookup, guard.Own()) {
+	case netguard.Internal, netguard.ThisServer:
+		return remotebackup.AddressRefused("connect", host)
+	}
+	return nil
+}
+
+// openRemoteStore is the one place that opens a destination's store: the
+// connection test (before a save too), the list of a site's copies, and
+// every upload, retention and restore of the worker.
+func (p *Panel) openRemoteStore(ctx context.Context, ownerUserID int64, kind string, cfg remoteDestinationConfig,
+	secret remoteDestinationSecret, hostKey string) (remotebackup.Store, error) {
+	guard := p.remoteDestinationGuard(ctx, ownerUserID)
+	if err := checkRemoteDestinationAddress(ctx, kind, cfg, guard); err != nil {
+		return nil, err
+	}
+	return openRemoteBackupStore(ctx, kind, cfg, secret, hostKey, guard)
+}
+
+// probeRemoteKey is the one place that learns an SFTP server's key for a
+// destination (the connection test).
+func (p *Panel) probeRemoteKey(ctx context.Context, ownerUserID int64, cfg remoteDestinationConfig) (remotebackup.SFTPHostKey, error) {
+	guard := p.remoteDestinationGuard(ctx, ownerUserID)
+	if err := checkRemoteDestinationAddress(ctx, remoteDestinationKindSFTP, cfg, guard); err != nil {
+		return remotebackup.SFTPHostKey{}, err
+	}
+	return probeRemoteHostKey(ctx, cfg.Host, cfg.Port, guard)
 }
 
 func (p *Panel) openDestination(ctx context.Context, d remoteDestination) (remotebackup.Store, string, error) {
@@ -156,7 +269,7 @@ func (p *Panel) openDestination(ctx context.Context, d remoteDestination) (remot
 	if err != nil {
 		return nil, "", &remotebackup.Error{Kind: remotebackup.KindConfig, Op: "settings", Message: err.Error()}
 	}
-	store, err := openRemoteBackupStore(ctx, d.Kind, d.Config, secret, d.HostKey)
+	store, err := p.openRemoteStore(ctx, d.OwnerUserID, d.Kind, d.Config, secret, d.HostKey)
 	if err != nil {
 		return nil, "", err
 	}

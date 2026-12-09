@@ -56,6 +56,17 @@ Hepsi panelin içinde, Go ile yazılmıştır. CelikPanel rclone, restic ya da b
   reddedilir.
 - **Abonelik devrinden sonra önceki sahibin hedefi bu sitenin yedeklerini tutmaz.** Sonraki
   çalışma "hedef kullanılamıyor" diye durur; yeni sahibin verisi başkasının depolamasına gitmez.
+- **Bayinin ya da müşterinin kendi hedefi başka bir makinenin kamusal adresi olmalıdır**
+  (9 Aralık 2026). Panel bu sunucudaki ya da sunucunun özel ağındaki bir adresi (yerel, özel,
+  paylaşılan ve bağlantı-yerel aralıklar, bulut üst veri adresleri, ayrılmış aralıklar) ya da
+  oraya çıkan bir adı `REMOTE_DESTINATION_NOT_ALLOWED` koduyla reddeder. Adresi hiçbir şey
+  gönderilmeden önce yazıldığı gibi, sonra da gerçekten bağlanılan adres olarak değerlendirir;
+  böylece sonradan içeriye çıkmaya başlayan bir ad da reddedilir. Böyle bir hedef vekil sunucu
+  kullanmaz. Kural, vekil sitenin hedef adresinin uyduğu kuraldır (`internal/netguard`). Hiçbir
+  şey kaydedilmez, hiçbir şey gönderilmez. Daha önce kaydedilmiş bir hedef değiştirilmez ve
+  silinmez: sonraki çalışması aynı kodla durur ve ne yapılacağını söyler. Yöneticinin hedefleri
+  (sunucu geneli ya da hesaplara sunulan) özel ağda olabilir; oradaki bir depolama için yönetici
+  hedefi ekler ve hesaplara sunar.
 
 ## Şifreleme ve parola cümlesi
 
@@ -166,7 +177,8 @@ Yollar bucket klasörüne (önek) ya da SFTP klasörüne göredir:
     - depolama dolu;
     - sunucu saati yanlış;
     - disk kotası doldu;
-    - hedef kaldırıldı ya da bu site için kullanılamıyor.
+    - hedef kaldırıldı ya da bu site için kullanılamıyor;
+    - bir hesabın kendi hedefi bu sunucudaki ya da sunucunun özel ağındaki bir adreste.
   - **Doğrulanmış hata.** Örneğin:
     - bütünlük denetimi tutmadı;
     - parola cümlesi dosyayı açmıyor;

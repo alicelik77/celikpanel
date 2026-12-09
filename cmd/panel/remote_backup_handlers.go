@@ -82,7 +82,7 @@ type remoteOperationView struct {
 func remoteFailureWho(code string, serverWide bool) string {
 	switch code {
 	case "REMOTE_CREDENTIALS", "REMOTE_PERMISSION", "REMOTE_NOT_FOUND", "REMOTE_HOST_KEY", "REMOTE_FULL",
-		"REMOTE_SETTINGS", "DECRYPT_FAILED", "DESTINATION_REMOVED":
+		"REMOTE_SETTINGS", "DECRYPT_FAILED", "DESTINATION_REMOVED", "REMOTE_DESTINATION_NOT_ALLOWED":
 		if serverWide {
 			return "administrator"
 		}
@@ -115,6 +115,9 @@ func remoteNextAction(code string) string {
 		return "Correct this server's clock (time synchronisation), then send again."
 	case "REMOTE_SETTINGS":
 		return "Correct the destination's settings and run its connection test."
+	case "REMOTE_DESTINATION_NOT_ALLOWED":
+		return "Enter the storage's public address in the destination and save again. For storage on this server's private network, " +
+			"the server's administrator can add it as a destination offered to accounts."
 	case "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", "PANEL_RESTARTED", "LOCAL_READ_FAILED", "LOCAL_IMPORT_FAILED", "LOCAL_BACKUP_UNREADABLE":
 		return "Nothing to do now: CelikPanel tries again by itself. If the last attempt also fails, check that the storage is reachable from this server, then send again."
 	case "REMOTE_INTEGRITY":
@@ -337,8 +340,10 @@ func (p *Panel) handleListRemoteDestinations(w http.ResponseWriter, r *http.Requ
 }
 
 // testDestination runs the connection test: connect (SFTP: the key a person
-// confirmed), write a small object, read it back, delete it.
-func (p *Panel) testDestination(ctx context.Context, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret,
+// confirmed), write a small object, read it back, delete it. ownerUserID is
+// the destination's owner (0: the administrator's); an account's own
+// destination may only be reached at a public address of another machine.
+func (p *Panel) testDestination(ctx context.Context, ownerUserID int64, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret,
 	storedHostKey, confirmedFingerprint string) remoteTestResult {
 	result := remoteTestResult{Steps: []remoteTestStep{}}
 	fail := func(err error) remoteTestResult {
@@ -350,7 +355,7 @@ func (p *Panel) testDestination(ctx context.Context, kind string, cfg remoteDest
 	}
 	hostKey := storedHostKey
 	if kind == remoteDestinationKindSFTP {
-		presented, err := probeRemoteHostKey(ctx, cfg.Host, cfg.Port)
+		presented, err := p.probeRemoteKey(ctx, ownerUserID, cfg)
 		if err != nil {
 			result.Steps = append(result.Steps, remoteTestStep{Step: "connect"})
 			return fail(err)
@@ -380,7 +385,7 @@ func (p *Panel) testDestination(ctx context.Context, kind string, cfg remoteDest
 		}
 	}
 	result.pinned = hostKey
-	store, err := openRemoteBackupStore(ctx, kind, cfg, secret, hostKey)
+	store, err := p.openRemoteStore(ctx, ownerUserID, kind, cfg, secret, hostKey)
 	if err != nil {
 		result.Steps = append(result.Steps, remoteTestStep{Step: "connect"})
 		return fail(err)
@@ -499,7 +504,7 @@ func (p *Panel) handleTestRemoteDestination(w http.ResponseWriter, r *http.Reque
 	}
 	testCtx, cancel := context.WithTimeout(ctx, remoteBackupTestTimeout)
 	defer cancel()
-	result := p.testDestination(testCtx, body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
+	result := p.testDestination(testCtx, destinationOwnerFor(c, stored), body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
 	if stored != nil {
 		outcome := "ok"
 		if !result.OK {
@@ -607,7 +612,7 @@ func (p *Panel) handleSaveRemoteDestination(w http.ResponseWriter, r *http.Reque
 	}
 	testCtx, cancel := context.WithTimeout(ctx, remoteBackupTestTimeout)
 	defer cancel()
-	result := p.testDestination(testCtx, body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
+	result := p.testDestination(testCtx, destinationOwnerFor(c, stored), body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
 	if !result.OK {
 		// Nothing is saved until the destination works (write, read, delete).
 		w.WriteHeader(http.StatusConflict)

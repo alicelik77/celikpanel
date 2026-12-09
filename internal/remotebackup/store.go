@@ -17,7 +17,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/netguard"
 )
 
 // Object is one stored object, as a listing reports it.
@@ -90,6 +93,13 @@ const (
 	// KindDecrypt: the passphrase does not open the object, or the object is
 	// damaged.
 	KindDecrypt Kind = "decrypt"
+	// KindAddress: the destination may only be reached at a public address
+	// of another machine (its owner is an account, not the administrator),
+	// and its address is on this server, on its private network, or is a name
+	// that points there. Refused before any connection, the same whatever
+	// listens there; nothing was sent. The destination's owner enters the
+	// storage's public address.
+	KindAddress Kind = "address"
 )
 
 // Error is a classified failure. Message is safe to show and to log: it
@@ -138,6 +148,45 @@ func Transient(err error) bool {
 
 func newError(kind Kind, op, message string, err error) *Error {
 	return &Error{Kind: kind, Op: op, Message: message, Err: err}
+}
+
+// AddressRefused is the error of a destination whose address the guard
+// refuses (KindAddress). host is what the person wrote; the address it
+// resolved to is not named. The text is short enough for the operation's
+// stored detail (180 characters) with a host of 25 characters, and says
+// first that nothing was sent.
+func AddressRefused(op, host string) *Error {
+	return newError(KindAddress, op, "nothing was sent: "+safeText(host)+" is on this server or its private network, or points there; "+
+		"an account's destination must be a public address of another machine", nil)
+}
+
+// addressError returns AddressRefused when err holds the guard's refusal.
+func addressError(op, host string, err error) *Error {
+	if netguard.Refused(err) != nil {
+		return AddressRefused(op, host)
+	}
+	return nil
+}
+
+// refuseLiteral refuses, before any network use, a host written as an
+// address that the guard would refuse at the dial. Names are judged at the
+// dial (and by the Panel before it, see cmd/panel).
+func refuseLiteral(guard *netguard.Guard, op, host string) *Error {
+	if guard == nil {
+		return nil
+	}
+	plain := host
+	if len(plain) >= 2 && plain[0] == '[' && plain[len(plain)-1] == ']' {
+		plain = plain[1 : len(plain)-1]
+	}
+	addr, err := netip.ParseAddr(plain)
+	if err != nil {
+		return nil
+	}
+	if addr.Zone() != "" || guard.Allows(addr) != nil {
+		return AddressRefused(op, host)
+	}
+	return nil
 }
 
 // validKey: relative, '/'-separated, no empty, "." or ".." element, bounded.
