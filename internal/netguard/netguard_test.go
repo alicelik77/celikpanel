@@ -2,7 +2,9 @@ package netguard
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"testing"
@@ -18,6 +20,9 @@ func TestAddressRule(t *testing.T) {
 		"169.254.0.23", "0.0.0.0", "0.1.2.3", "224.0.0.1", "239.255.255.250", "240.0.0.1",
 		"255.255.255.255", "192.0.0.1", "192.0.2.10", "198.51.100.10", "203.0.113.10",
 		"198.18.0.1", "198.19.255.255", "192.88.99.1",
+		// One cloud provider's platform address, in public space, and its
+		// IPv6 forms.
+		"168.63.129.16", "::ffff:168.63.129.16", "64:ff9b::a83f:8110", "2002:a83f:8110::1",
 		// IPv6: loopback, unspecified, unique-local (AWS metadata), link-local,
 		// multicast, site-local, discard, documentation, protocol assignments.
 		"::1", "::", "fc00::1", "fd12:3456::1", "fd00:ec2::254", "fe80::1", "fe80::1%eth0",
@@ -34,6 +39,7 @@ func TestAddressRule(t *testing.T) {
 		"203.0.114.10", "198.51.101.7", "8.8.8.8", "1.1.1.1", "100.128.0.1", "172.32.0.1",
 		"192.169.0.1", "2001:db9::10", "2606:4700::1111", "2a00:1450:4001::1",
 		"::ffff:203.0.114.10", "64:ff9b::203.0.114.10", "::ffff:0:203.0.114.10", "2002:cb00:720a::1",
+		"168.63.129.15", "168.63.129.17",
 	}
 	for _, value := range internal {
 		addr := netip.MustParseAddr(value)
@@ -50,12 +56,15 @@ func TestAddressRule(t *testing.T) {
 }
 
 func TestThisServersOwnAddresses(t *testing.T) {
-	own := OwnAddresses(func() ([]net.Addr, error) {
+	own, err := OwnAddresses(func() ([]net.Addr, error) {
 		return []net.Addr{
 			&net.IPNet{IP: net.ParseIP("198.51.101.7"), Mask: net.CIDRMask(24, 32)},
 			&net.IPAddr{IP: net.ParseIP("203.0.114.99")}, // not an interface network: ignored
 		}, nil
 	}, "2001:db9::7", " ", "not-an-address", "::ffff:203.0.114.50")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := map[netip.Addr]bool{
 		netip.MustParseAddr("198.51.101.7"): true, netip.MustParseAddr("2001:db9::7"): true,
 		netip.MustParseAddr("203.0.114.50"): true,
@@ -75,11 +84,102 @@ func TestThisServersOwnAddresses(t *testing.T) {
 		"203.0.114.50":        ThisServer,
 		"203.0.114.51":        Public,
 		"127.0.0.1":           Internal,
+		// IPv6 forms that carry this server's own IPv4 address: NAT64,
+		// IPv4-translated and 6to4 (198.51.101.7 is c633:6507).
+		"64:ff9b::198.51.101.7": ThisServer,
+		"64:ff9b::c633:6507":    ThisServer,
+		"::ffff:0:198.51.101.7": ThisServer,
+		"2002:c633:6507::1":     ThisServer,
+		"2002:c633:6507:5::9":   ThisServer,
+		"64:ff9b::203.0.114.51": Public,
+		"2002:cb00:7233::1":     Public,
+		"::ffff:0:203.0.114.51": Public,
 	} {
 		if got := Judge(netip.MustParseAddr(value), own); got != verdict {
 			t.Errorf("%s: %s, want %s", value, got, verdict)
 		}
 	}
+
+	// Interfaces that cannot be read: the error is returned with the extra
+	// values, so a caller that must know every own address can stop.
+	readFailed := errors.New("netlink read failed")
+	partial, err := OwnAddresses(func() ([]net.Addr, error) { return nil, readFailed }, "198.51.101.7")
+	if !errors.Is(err, readFailed) || len(partial) != 1 || partial[0] != netip.MustParseAddr("198.51.101.7") {
+		t.Fatalf("unreadable interfaces: %v %v", partial, err)
+	}
+}
+
+// The IPv4 part of the rule as prefixes (for a rule written as data): sorted,
+// none inside another, and equal to IsInternal on the edges of every prefix
+// and on a large random sample.
+func TestInternalIPv4PrefixesAreTheRule(t *testing.T) {
+	prefixes := InternalIPv4Prefixes()
+	if len(prefixes) == 0 {
+		t.Fatal("no prefixes")
+	}
+	for i, prefix := range prefixes {
+		if !prefix.Addr().Is4() || prefix != prefix.Masked() {
+			t.Fatalf("%s: not a masked IPv4 prefix", prefix)
+		}
+		if i > 0 {
+			before := prefixes[i-1]
+			if before.Addr().Compare(prefix.Addr()) >= 0 {
+				t.Fatalf("not sorted: %s before %s", before, prefix)
+			}
+			if before.Overlaps(prefix) {
+				t.Fatalf("%s and %s overlap", before, prefix)
+			}
+		}
+	}
+	// A copy: the caller cannot change the rule.
+	prefixes[0] = netip.MustParsePrefix("8.8.8.0/24")
+	if InternalIPv4Prefixes()[0] == prefixes[0] {
+		t.Fatal("the list is shared with the caller")
+	}
+	inList := func(addr netip.Addr) bool {
+		for _, prefix := range InternalIPv4Prefixes() {
+			if prefix.Contains(addr) {
+				return true
+			}
+		}
+		return false
+	}
+	check := func(addr netip.Addr) {
+		if !addr.IsValid() || !addr.Is4() {
+			return
+		}
+		if inList(addr) != IsInternal(addr) {
+			t.Errorf("%s: in the list %v, IsInternal %v", addr, inList(addr), IsInternal(addr))
+		}
+	}
+	// The edges of the accessor's prefixes and of the rule's own IPv4
+	// prefixes, so a prefix missing on either side is found.
+	edges := InternalIPv4Prefixes()
+	for _, prefix := range internalPrefixes {
+		if prefix.Addr().Is4() {
+			edges = append(edges, prefix)
+		}
+	}
+	for _, prefix := range edges {
+		first := prefix.Addr()
+		last := lastOf(prefix)
+		for _, addr := range []netip.Addr{first, last, first.Prev(), last.Next(), first.Next(), last.Prev()} {
+			check(addr)
+		}
+	}
+	rng := rand.New(rand.NewPCG(20261209, 428))
+	for range 500000 {
+		var raw [4]byte
+		binary.BigEndian.PutUint32(raw[:], rng.Uint32())
+		check(netip.AddrFrom4(raw))
+	}
+}
+
+func lastOf(prefix netip.Prefix) netip.Addr {
+	raw := prefix.Addr().As4()
+	value := binary.BigEndian.Uint32(raw[:]) | (uint32(0xffffffff) >> prefix.Bits())
+	binary.BigEndian.PutUint32(raw[:], value)
+	return netip.AddrFrom4(raw)
 }
 
 func fakeLookup(records map[string][]string) func(context.Context, string) ([]net.IPAddr, error) {

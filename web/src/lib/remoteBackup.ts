@@ -272,9 +272,16 @@ export const REMOTE_GUIDANCE_CODES = [
     'REMOTE_DESTINATION_BUSY', 'CONFIRM_REQUIRED',
     // alpha.127: a PostgreSQL restore refused before anything was written.
     'PG_CLUSTER_REMOVED', 'PG_CLUSTER_STOPPED', 'PG_CLUSTER_NONE', 'PG_MAJOR_MISMATCH', 'PG_CLUSTER_UNPLACED',
-    // An account's own destination at an address on this server or its
-    // private network: refused before any connection.
+    // An account's own destination at an address that is not a public address
+    // of another machine: refused before any connection. Its sentence differs
+    // for the person adding it (.test), a run (.upload) and a restore
+    // (.restore); GuidanceBox picks it.
     'REMOTE_DESTINATION_NOT_ALLOWED',
+    // This server's own addresses could not be read, so an account's
+    // destination was not connected to.
+    'REMOTE_ADDRESS_UNCHECKED',
+    // An operation kind the worker does not know.
+    'UNKNOWN_OPERATION',
 ] as const;
 export type RemoteGuidanceCode = (typeof REMOTE_GUIDANCE_CODES)[number];
 
@@ -286,6 +293,18 @@ export function isRemoteGuidanceCode(code: string | undefined): code is RemoteGu
 export function guidanceCodeKeys(code: string | undefined): { what: string; todo: string } | null {
     if (!isRemoteGuidanceCode(code)) return null;
     return { what: `rbak.code.${code}.what`, todo: `rbak.code.${code}.todo` };
+}
+
+/**
+ * Where a guidance is read, for a code whose sentence differs there: 'test'
+ * for the person testing or saving a destination, 'upload' or 'restore' for
+ * an operation; '' elsewhere (a destination's last check, a refusal). The
+ * key `<key>.<where>` is used when the catalogue has it, else `<key>`.
+ */
+export function guidanceVariant(context: 'operation' | 'test' | 'refusal', kind?: string): string {
+    if (context === 'test') return 'test';
+    if (context === 'operation' && (kind === 'upload' || kind === 'restore')) return kind;
+    return '';
 }
 
 /**
@@ -322,6 +341,7 @@ export function refusalWho(code: string): WhoActs {
         case 'REMOTE_DESTINATION_BUSY': case 'RESTORE_IN_PROGRESS':
             return 'none';
         case 'REMOTE_SCHEDULE_ADMINISTRATOR': case 'SERVER_CLOCK': case 'REMOTE_UNREACHABLE': case 'REMOTE_TIMED_OUT':
+        case 'REMOTE_ADDRESS_UNCHECKED':
             return 'administrator';
         case 'DISK_QUOTA': case 'SUBSCRIPTION_SUSPENDED':
             return 'account_owner';

@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/netguard"
@@ -195,14 +197,36 @@ func destinationOwnerFor(c *Caller, stored *remoteDestination) int64 {
 	return int64(c.ID)
 }
 
+// errCodeRemoteAddressUnchecked: this server's own addresses could not be
+// read, so an account's destination is not connected to now (an unmet
+// prerequisite on the server's side; nothing was sent).
+const errCodeRemoteAddressUnchecked = "REMOTE_ADDRESS_UNCHECKED"
+
+// remoteOwnAddressesLogged holds the causes already written to the log, so
+// each cause is logged once.
+var remoteOwnAddressesLogged sync.Map
+
 // remoteDestinationGuard is nil for the administrator's destinations; for an
 // account's own destination it refuses every address that is not a public
-// address of another machine, this server's own addresses included.
-func (p *Panel) remoteDestinationGuard(ctx context.Context, ownerUserID int64) *netguard.Guard {
+// address of another machine, this server's own addresses included. When
+// this server's addresses cannot be read, an account's destination is not
+// dialled: the error (REMOTE_ADDRESS_UNCHECKED) must stop the caller, which
+// never uses the nil guard returned with it. The administrator's
+// destinations do not depend on the list.
+func (p *Panel) remoteDestinationGuard(ctx context.Context, ownerUserID int64) (*netguard.Guard, error) {
 	if ownerUserID == 0 {
-		return nil
+		return nil, nil
 	}
-	return netguard.NewGuard(p.serverOwnAddresses(ctx))
+	own, err := p.serverOwnAddresses(ctx)
+	if err != nil {
+		if _, logged := remoteOwnAddressesLogged.LoadOrStore(err.Error(), true); !logged {
+			log.Printf("remote backup: this server's network addresses could not be read, so the destinations of resellers and customers "+
+				"are not connected to until they can be (nothing is sent; their test, save, sends and restores say so): %v", err)
+		}
+		return nil, remotePrerequisite(errCodeRemoteAddressUnchecked,
+			"nothing was sent: this server's network addresses could not be read, so the destination's address could not be checked")
+	}
+	return netguard.NewGuard(own), nil
 }
 
 // remoteDestinationHost is the host a destination's connections go to.
@@ -247,7 +271,10 @@ func checkRemoteDestinationAddress(ctx context.Context, kind string, cfg remoteD
 // every upload, retention and restore of the worker.
 func (p *Panel) openRemoteStore(ctx context.Context, ownerUserID int64, kind string, cfg remoteDestinationConfig,
 	secret remoteDestinationSecret, hostKey string) (remotebackup.Store, error) {
-	guard := p.remoteDestinationGuard(ctx, ownerUserID)
+	guard, err := p.remoteDestinationGuard(ctx, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
 	if err := checkRemoteDestinationAddress(ctx, kind, cfg, guard); err != nil {
 		return nil, err
 	}
@@ -257,7 +284,10 @@ func (p *Panel) openRemoteStore(ctx context.Context, ownerUserID int64, kind str
 // probeRemoteKey is the one place that learns an SFTP server's key for a
 // destination (the connection test).
 func (p *Panel) probeRemoteKey(ctx context.Context, ownerUserID int64, cfg remoteDestinationConfig) (remotebackup.SFTPHostKey, error) {
-	guard := p.remoteDestinationGuard(ctx, ownerUserID)
+	guard, err := p.remoteDestinationGuard(ctx, ownerUserID)
+	if err != nil {
+		return remotebackup.SFTPHostKey{}, err
+	}
 	if err := checkRemoteDestinationAddress(ctx, remoteDestinationKindSFTP, cfg, guard); err != nil {
 		return remotebackup.SFTPHostKey{}, err
 	}

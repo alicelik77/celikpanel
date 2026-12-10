@@ -383,6 +383,16 @@ func (p *Panel) runRemoteOperation(parent context.Context, op remoteOperation) {
 		WHERE id = ?`, f.class, f.code, auditReason(f.detail), op.ID); werr != nil {
 		log.Printf("remote backup %s failure: %v", op.ID, werr)
 	}
+	if f.code == errCodeRemoteDestinationNotAllowed {
+		// The destination's owner reads it on their own destinations screen
+		// too, in place of an earlier passed test: only the status columns
+		// change, never the destination's settings.
+		if _, werr := db.ExecContext(writeCtx, `
+			UPDATE remote_backup_destinations SET last_test_at = datetime('now'), last_test_result = ?
+			WHERE id = ?`, f.code, op.DestinationID); werr != nil {
+			log.Printf("remote backup %s destination status: %v", op.ID, werr)
+		}
+	}
 	p.auditBackupSystem(writeCtx, "backup.remote.failed:"+op.Kind+" — "+f.code, op.DomainID)
 }
 
@@ -471,7 +481,11 @@ func (p *Panel) runRemoteUpload(ctx context.Context, op remoteOperation) (string
 		// An account's destination whose address is refused is refused
 		// before a local copy is made for it (openDestination judges it
 		// again, with the dial).
-		if err := checkRemoteDestinationAddress(ctx, d.Kind, d.Config, p.remoteDestinationGuard(ctx, d.OwnerUserID)); err != nil {
+		guard, err := p.remoteDestinationGuard(ctx, d.OwnerUserID)
+		if err != nil {
+			return "", err
+		}
+		if err := checkRemoteDestinationAddress(ctx, d.Kind, d.Config, guard); err != nil {
 			return "", err
 		}
 		// A schedule's own local backup, made for this operation only.

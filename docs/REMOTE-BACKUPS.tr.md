@@ -57,16 +57,51 @@ Hepsi panelin içinde, Go ile yazılmıştır. CelikPanel rclone, restic ya da b
 - **Abonelik devrinden sonra önceki sahibin hedefi bu sitenin yedeklerini tutmaz.** Sonraki
   çalışma "hedef kullanılamıyor" diye durur; yeni sahibin verisi başkasının depolamasına gitmez.
 - **Bayinin ya da müşterinin kendi hedefi başka bir makinenin kamusal adresi olmalıdır**
-  (9 Aralık 2026). Panel bu sunucudaki ya da sunucunun özel ağındaki bir adresi (yerel, özel,
-  paylaşılan ve bağlantı-yerel aralıklar, bulut üst veri adresleri, ayrılmış aralıklar) ya da
-  oraya çıkan bir adı `REMOTE_DESTINATION_NOT_ALLOWED` koduyla reddeder. Adresi hiçbir şey
-  gönderilmeden önce yazıldığı gibi, sonra da gerçekten bağlanılan adres olarak değerlendirir;
-  böylece sonradan içeriye çıkmaya başlayan bir ad da reddedilir. Böyle bir hedef vekil sunucu
-  kullanmaz. Kural, vekil sitenin hedef adresinin uyduğu kuraldır (`internal/netguard`). Hiçbir
+  (9 Aralık 2026). Panel şunları `REMOTE_DESTINATION_NOT_ALLOWED` koduyla reddeder:
+  - bu sunucunun panelin görebildiği adresleri: ağ kartlarındaki adresler, Panel'in ortamındaki
+    sunucu adresi ayarları (`CELIKPANEL_SERVER_IP`, `CELIKPANEL_SERVER_IPV6`) ya da bunlar yoksa
+    bulduğu ana adresler ve sunucu kurulumunun kaydettiği adres;
+  - yerel, özel, paylaşılan, bağlantı-yerel, bulut üst veri ve ayrılmış aralıklar; bir bulut
+    sağlayıcısının kamusal adres alanındaki platform adresi (`168.63.129.16`) de bunlara dahil;
+  - böyle bir IPv4 adresini taşıyan IPv6 biçimleri (IPv4 eşlemeli, IPv4 çevrilmiş, NAT64
+    `64:ff9b::/96` ve 6to4) ve `::/96` aralığının tamamı;
+  - bunlardan birine çıkan bir ad.
+
+  Adresi hiçbir şey gönderilmeden önce yazıldığı gibi, sonra da gerçekten bağlanılan adres olarak
+  değerlendirir; böylece sonradan içeriye çıkmaya başlayan bir ad da reddedilir. Kural, vekil
+  sitenin hedef adresinin uyduğu kuraldır (`internal/netguard`). Yöneticinin hedefleri (sunucu
+  geneli ya da hesaplara sunulan) özel ağda olabilir; oradaki bir depolama için yönetici hedefi
+  ekler ve hesaplara sunar.
+- **Reddi kim, nerede görür.** Denemede ve kayıtta hedefi ekleyen kişi reddi hemen görür; hiçbir
   şey kaydedilmez, hiçbir şey gönderilmez. Daha önce kaydedilmiş bir hedef değiştirilmez ve
-  silinmez: sonraki çalışması aynı kodla durur ve ne yapılacağını söyler. Yöneticinin hedefleri
-  (sunucu geneli ya da hesaplara sunulan) özel ağda olabilir; oradaki bir depolama için yönetici
-  hedefi ekler ve hesaplara sunar.
+  silinmez. Çalışmalarından biri (bir gönderim, zamanlanmış bir çalışma ya da bir geri yükleme)
+  reddedildiğinde sitenin Yedekler sekmesi bunu o işlemde gösterir; hedefin sahibi de kendi
+  hedefler ekranında (Hesabım, "Son denetim başarısız") görür, önceki başarılı denemenin yerine.
+  Reddedilen zamanlanmış çalışma hiçbir şey göndermez ve siteyi o zamanlamanın uzak kopyası
+  olmadan bırakır; o çalışma için alınan yerel kopya silinir, sitenin kendi yerel yedeklerine ve
+  onların zamanlamasına dokunulmaz. Reddedilen geri yükleme hiçbir şey indirmez ve siteyi olduğu
+  gibi bırakır. Yönetici hesapların hedeflerini görmez; etkinlik günlüğünde her reddedilen
+  çalışma için bir kayıt vardır.
+- **Teknik ayrıntılar yöneticinindir.** Herkes reddi kendi dilinde okur. Sunucunun kendi İngilizce
+  metni (yazıldığı gibi ad, neyin reddedildiği) yalnız yöneticiye giden yanıtlardadır; bayi,
+  müşteri, ekip üyesi ve "Farklı giriş yap" ile giren yönetici kodun cümlelerini alır, Teknik
+  ayrıntılar görmez.
+- **Bu sunucunun adresleri okunamadığında** bir hesabın hedefine bağlanılmaz (`REMOTE_ADDRESS_UNCHECKED`
+  kodu, yönetici için karşılanmamış önkoşul): hiçbir şey gönderilmez, daha sonra yeniden denemek
+  yoludur ve Panel'in günlüğü nedeni bir kez yazar. Yöneticinin hedefleri buna bağlı değildir.
+- **Böyle bir hedef vekil sunucu kullanmaz.** Bir hesabın S3 hedefine doğrudan bağlanılır; bu
+  yüzden internete yalnız bir vekil sunucu üzerinden çıkan bir sunucuda "ulaşılamıyor" diye
+  başarısız olur.
+- **Kuralın kapsamadıkları.** Bunlar bu sunucudan bilinemez ve reddedilmez:
+  - bu sunucuya ulaşan ama ağ kartlarının hiçbirinde olmayan bir adres; sahibi onu Panel'in
+    ortamındaki sunucu adresi ayarına (`CELIKPANEL_SERVER_IP` ya da `CELIKPANEL_SERVER_IPV6`, her
+    biri tek adres) yazarsa reddedilir;
+  - kamusal adres alanını kullanan bir sağlayıcı özel ağı;
+  - bir ağın kendi NAT64 öneki (yalnız iyi bilinen ve yerel kullanım önekleri bilinir);
+  - bu sunucuya adresi yüzünden güvenen başka makineler.
+
+  Ret ayrıca içeriye çıkan bir adı çözülemeyen bir addan ayırır; adreste bir şeyin dinleyip
+  dinlemediğini ise hiçbir zaman söylemez.
 
 ## Şifreleme ve parola cümlesi
 
@@ -178,7 +213,8 @@ Yollar bucket klasörüne (önek) ya da SFTP klasörüne göredir:
     - sunucu saati yanlış;
     - disk kotası doldu;
     - hedef kaldırıldı ya da bu site için kullanılamıyor;
-    - bir hesabın kendi hedefi bu sunucudaki ya da sunucunun özel ağındaki bir adreste.
+    - bir hesabın kendi hedefi başka bir makinenin kamusal adresi değil ya da bunu denetlemek için
+      bu sunucunun kendi adresleri okunamadı.
   - **Doğrulanmış hata.** Örneğin:
     - bütünlük denetimi tutmadı;
     - parola cümlesi dosyayı açmıyor;

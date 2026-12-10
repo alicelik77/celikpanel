@@ -76,7 +76,7 @@ func (r *proxyTargetRefusal) Error() string {
 func (r *proxyTargetRefusal) Message() string {
 	switch r.Reason {
 	case proxyTargetReasonInternal:
-		return fmt.Sprintf("%s is a local or private network address, or a name that points to one. "+
+		return fmt.Sprintf("%s is not, and does not point to, a public address of another machine. "+
 			"A site may only pass visitors to a public address, so services meant to stay inside this server or its network are not exposed. "+
 			"Nothing was changed. Enter the public address of the application; for an application on this server, use the Node.js site type.", r.Host)
 	case proxyTargetReasonThisServer:
@@ -182,8 +182,10 @@ func checkProxyTarget(
 // serverOwnAddresses are this server's addresses: every interface address,
 // the detected public addresses (CELIKPANEL_SERVER_IP/_IPV6 behind NAT) and
 // the address server setup recorded. A proxy site's upstream and an
-// account's remote backup destination may not be one of them.
-func (p *Panel) serverOwnAddresses(ctx context.Context) []netip.Addr {
+// account's remote backup destination may not be one of them. The error
+// says the interfaces could not be read (the list then holds the other
+// sources only).
+func (p *Panel) serverOwnAddresses(ctx context.Context) ([]netip.Addr, error) {
 	extra := []string{serverPrimaryIP(), serverPrimaryIPv6()}
 	if state, err := p.loadServerSetup(ctx); err == nil {
 		extra = append(extra, state.Draft.LocalIP)
@@ -192,9 +194,11 @@ func (p *Panel) serverOwnAddresses(ctx context.Context) []netip.Addr {
 }
 
 // refuseProxyTarget checks a proxy site's upstream and answers the refusal;
-// true means the request was answered.
+// true means the request was answered. Interfaces that cannot be read leave
+// the check as it was before (the ranges hold without them).
 func (p *Panel) refuseProxyTarget(ctx context.Context, w http.ResponseWriter, raw string) bool {
-	refusal := checkProxyTarget(ctx, strings.TrimSpace(raw), proxyTargetLookup, p.serverOwnAddresses(ctx))
+	own, _ := p.serverOwnAddresses(ctx)
+	refusal := checkProxyTarget(ctx, strings.TrimSpace(raw), proxyTargetLookup, own)
 	if refusal == nil {
 		return false
 	}

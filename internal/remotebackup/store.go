@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/netip"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alicelik/celikpanel/internal/netguard"
 )
@@ -95,8 +96,8 @@ const (
 	KindDecrypt Kind = "decrypt"
 	// KindAddress: the destination may only be reached at a public address
 	// of another machine (its owner is an account, not the administrator),
-	// and its address is on this server, on its private network, or is a name
-	// that points there. Refused before any connection, the same whatever
+	// and its address is this server's, in a private or reserved range, or
+	// is a name that points there. Refused before any connection, the same whatever
 	// listens there; nothing was sent. The destination's owner enters the
 	// storage's public address.
 	KindAddress Kind = "address"
@@ -152,12 +153,35 @@ func newError(kind Kind, op, message string, err error) *Error {
 
 // AddressRefused is the error of a destination whose address the guard
 // refuses (KindAddress). host is what the person wrote; the address it
-// resolved to is not named. The text is short enough for the operation's
-// stored detail (180 characters) with a host of 25 characters, and says
-// first that nothing was sent.
+// resolved to is not named. The whole text, with its operation, fits the
+// operation's stored detail (180 bytes in cmd/panel): a long host name is
+// cut, never the sentence. It says first that nothing was sent.
 func AddressRefused(op, host string) *Error {
-	return newError(KindAddress, op, "nothing was sent: "+safeText(host)+" is on this server or its private network, or points there; "+
-		"an account's destination must be a public address of another machine", nil)
+	const before, after = "nothing was sent: ", " does not lead to a public address of another machine"
+	budget := addressRefusedMax - len(op) - len(": ") - len(before) - len(after)
+	return newError(KindAddress, op, before+cutText(safeText(host), budget)+after, nil)
+}
+
+// addressRefusedMax bounds AddressRefused's whole text (operation included)
+// to the 180 bytes the Panel keeps of a failure: with "connect", a host of
+// 100 bytes stays whole.
+const addressRefusedMax = 180
+
+// cutText shortens s to at most max bytes on a character boundary, ending
+// with "…" when it was cut.
+func cutText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	const mark = "…"
+	keep := max - len(mark)
+	if keep < 0 {
+		keep = 0
+	}
+	for keep > 0 && !utf8.RuneStart(s[keep]) {
+		keep--
+	}
+	return s[:keep] + mark
 }
 
 // addressError returns AddressRefused when err holds the guard's refusal.

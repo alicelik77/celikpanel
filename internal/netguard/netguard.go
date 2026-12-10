@@ -2,10 +2,19 @@
 // than the administrator may make CelikPanel's own processes reach: a public
 // address of another machine. Loopback, private, shared, link-local (cloud
 // metadata among them), unspecified, multicast, reserved and documentation
-// ranges, IPv6 unique-local and link-local addresses, and this server's own
-// addresses are refused. IPv4-mapped, IPv4-compatible and IPv4-translated
-// forms (::ffff:a.b.c.d, ::ffff:0:a.b.c.d, 64:ff9b::/96, 2002::/16) are
-// judged by the IPv4 address they carry.
+// ranges, one cloud provider's platform address in public space
+// (168.63.129.16), IPv6 unique-local and link-local addresses, and this
+// server's own addresses that the panel can see are refused. All of ::/96
+// (IPv4-compatible, ::1, ::) is refused whatever it carries; IPv4-mapped,
+// IPv4-translated, NAT64 and 6to4 forms (::ffff:a.b.c.d, ::ffff:0:a.b.c.d,
+// 64:ff9b::/96, 2002::/16) are judged by the IPv4 address they carry, for the
+// ranges and for this server's own addresses alike.
+//
+// Not covered (no list on this server can know them): an address that
+// reaches this server but is on none of its network cards and is not named in
+// the server address settings, a provider's private network numbered from
+// public space, a network's own NAT64 prefix, and machines that trust this
+// server by its address.
 //
 // The rule is used by a proxy site's upstream (cmd/panel/proxy_target.go,
 // 2 November 2026) and by the remote backup destinations of resellers and
@@ -63,23 +72,24 @@ func (v Verdict) String() string {
 // Address ranges refused besides those netip names (loopback, private,
 // link-local, multicast, unspecified).
 var internalPrefixes = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),       // "this network"; 0.0.0.0 reaches this host
-	netip.MustParsePrefix("100.64.0.0/10"),   // carrier-grade NAT (shared); holds 100.100.100.200 metadata
-	netip.MustParsePrefix("192.0.0.0/24"),    // IETF protocol assignments
-	netip.MustParsePrefix("192.0.2.0/24"),    // documentation (TEST-NET-1)
-	netip.MustParsePrefix("192.88.99.0/24"),  // former 6to4 relay anycast
-	netip.MustParsePrefix("198.18.0.0/15"),   // benchmarking
-	netip.MustParsePrefix("198.51.100.0/24"), // documentation (TEST-NET-2)
-	netip.MustParsePrefix("203.0.113.0/24"),  // documentation (TEST-NET-3)
-	netip.MustParsePrefix("240.0.0.0/4"),     // reserved, incl. 255.255.255.255
-	netip.MustParsePrefix("::/96"),           // IPv4-compatible IPv6 (incl. ::1, ::)
-	netip.MustParsePrefix("64:ff9b:1::/48"),  // local-use NAT64
-	netip.MustParsePrefix("100::/64"),        // discard-only
-	netip.MustParsePrefix("2001::/23"),       // IETF protocol assignments (Teredo, ORCHID...)
-	netip.MustParsePrefix("2001:db8::/32"),   // documentation
-	netip.MustParsePrefix("3fff::/20"),       // documentation
-	netip.MustParsePrefix("5f00::/16"),       // segment routing identifiers
-	netip.MustParsePrefix("fec0::/10"),       // old site-local
+	netip.MustParsePrefix("0.0.0.0/8"),        // "this network"; 0.0.0.0 reaches this host
+	netip.MustParsePrefix("100.64.0.0/10"),    // carrier-grade NAT (shared); holds 100.100.100.200 metadata
+	netip.MustParsePrefix("168.63.129.16/32"), // one cloud provider's platform address inside every machine
+	netip.MustParsePrefix("192.0.0.0/24"),     // IETF protocol assignments
+	netip.MustParsePrefix("192.0.2.0/24"),     // documentation (TEST-NET-1)
+	netip.MustParsePrefix("192.88.99.0/24"),   // former 6to4 relay anycast
+	netip.MustParsePrefix("198.18.0.0/15"),    // benchmarking
+	netip.MustParsePrefix("198.51.100.0/24"),  // documentation (TEST-NET-2)
+	netip.MustParsePrefix("203.0.113.0/24"),   // documentation (TEST-NET-3)
+	netip.MustParsePrefix("240.0.0.0/4"),      // reserved, incl. 255.255.255.255
+	netip.MustParsePrefix("::/96"),            // IPv4-compatible IPv6 (incl. ::1, ::)
+	netip.MustParsePrefix("64:ff9b:1::/48"),   // local-use NAT64
+	netip.MustParsePrefix("100::/64"),         // discard-only
+	netip.MustParsePrefix("2001::/23"),        // IETF protocol assignments (Teredo, ORCHID...)
+	netip.MustParsePrefix("2001:db8::/32"),    // documentation
+	netip.MustParsePrefix("3fff::/20"),        // documentation
+	netip.MustParsePrefix("5f00::/16"),        // segment routing identifiers
+	netip.MustParsePrefix("fec0::/10"),        // old site-local
 }
 
 // IPv6 forms that carry an IPv4 address: judged by that address.
@@ -89,6 +99,22 @@ var (
 	sixToFour  = netip.MustParsePrefix("2002::/16")       // 6to4, bits 16-47
 )
 
+// carriedIPv4 is the IPv4 address an IPv4-translated, NAT64 or 6to4 form
+// carries (addr already without zone and unmapped).
+func carriedIPv4(addr netip.Addr) (netip.Addr, bool) {
+	if !addr.Is6() {
+		return netip.Addr{}, false
+	}
+	raw := addr.As16()
+	switch {
+	case nat64.Contains(addr), translated.Contains(addr):
+		return netip.AddrFrom4([4]byte{raw[12], raw[13], raw[14], raw[15]}), true
+	case sixToFour.Contains(addr):
+		return netip.AddrFrom4([4]byte{raw[2], raw[3], raw[4], raw[5]}), true
+	}
+	return netip.Addr{}, false
+}
+
 // IsInternal reports an address that is not a public address of another
 // machine (this server's own public addresses are judged by Judge).
 // IPv4-mapped (::ffff:a.b.c.d), IPv4-translated (::ffff:0:a.b.c.d), NAT64
@@ -96,14 +122,8 @@ var (
 // they carry.
 func IsInternal(addr netip.Addr) bool {
 	addr = addr.WithZone("").Unmap()
-	if addr.Is6() {
-		raw := addr.As16()
-		switch {
-		case nat64.Contains(addr), translated.Contains(addr):
-			return IsInternal(netip.AddrFrom4([4]byte{raw[12], raw[13], raw[14], raw[15]}))
-		case sixToFour.Contains(addr):
-			return IsInternal(netip.AddrFrom4([4]byte{raw[2], raw[3], raw[4], raw[5]}))
-		}
+	if carried, ok := carriedIPv4(addr); ok {
+		return IsInternal(carried)
 	}
 	if !addr.IsValid() || addr.IsLoopback() || addr.IsPrivate() || addr.IsUnspecified() ||
 		addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsLinkLocalMulticast() ||
@@ -119,32 +139,72 @@ func IsInternal(addr netip.Addr) bool {
 }
 
 // Judge says whether addr may be reached: Internal, ThisServer (one of own)
-// or Public.
+// or Public. An IPv6 form that carries one of own's IPv4 addresses is this
+// server too.
 func Judge(addr netip.Addr, own []netip.Addr) Verdict {
 	if IsInternal(addr) {
 		return Internal
 	}
 	plain := addr.WithZone("").Unmap()
+	carried, carries := carriedIPv4(plain)
 	for _, mine := range own {
-		if mine.WithZone("").Unmap() == plain {
+		mine = mine.WithZone("").Unmap()
+		if mine == plain || (carries && mine == carried) {
 			return ThisServer
 		}
 	}
 	return Public
 }
 
+// internalIPv4 is the IPv4 part of IsInternal as prefixes: sorted, none
+// inside another. TestInternalIPv4PrefixesAreTheRule holds it equal to
+// IsInternal.
+var internalIPv4 = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("168.63.129.16/32"),
+	netip.MustParsePrefix("169.254.0.0/16"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("224.0.0.0/4"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+}
+
+// InternalIPv4Prefixes returns the IPv4 addresses the rule refuses as
+// prefixes (sorted, none inside another), for a rule that must be written
+// as data, such as a packet filter. This server's own addresses are not in
+// it.
+func InternalIPv4Prefixes() []netip.Prefix {
+	return append([]netip.Prefix(nil), internalIPv4...)
+}
+
 // OwnAddresses are this server's addresses: every interface address that
 // interfaces reports, and the extra values (detected public addresses behind
-// NAT, the address server setup recorded) that parse as addresses.
-func OwnAddresses(interfaces func() ([]net.Addr, error), extra ...string) []netip.Addr {
+// NAT, the address server setup recorded) that parse as addresses. When the
+// interfaces cannot be read, the list holds only the extra values and the
+// read error is returned with it: a caller that must know every own address
+// (an account's destination) does not dial then.
+func OwnAddresses(interfaces func() ([]net.Addr, error), extra ...string) ([]netip.Addr, error) {
 	var own []netip.Addr
 	add := func(value string) {
 		if addr, err := netip.ParseAddr(strings.TrimSpace(value)); err == nil {
 			own = append(own, addr.WithZone("").Unmap())
 		}
 	}
+	var readErr error
 	if interfaces != nil {
-		if list, err := interfaces(); err == nil {
+		list, err := interfaces()
+		if err != nil {
+			readErr = err
+		} else {
 			for _, item := range list {
 				if network, ok := item.(*net.IPNet); ok {
 					add(network.IP.String())
@@ -155,7 +215,7 @@ func OwnAddresses(interfaces func() ([]net.Addr, error), extra ...string) []neti
 	for _, value := range extra {
 		add(value)
 	}
-	return own
+	return own, readErr
 }
 
 // LookupTimeout bounds one name lookup of CheckHost.

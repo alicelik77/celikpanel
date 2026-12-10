@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alicelik/celikpanel/internal/netguard"
 )
@@ -155,7 +156,7 @@ func TestSFTPGuardRefusesInsideAtTheDial(t *testing.T) {
 }
 
 // The refusal is the same whatever listens there: an open port and a closed
-// one give the same error.
+// one give the same error, for the key probe, the SFTP store and the S3 dial.
 func TestGuardRefusalIsTheSameForOpenAndClosedPorts(t *testing.T) {
 	srv := startFakeSFTP(t, true)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -165,15 +166,77 @@ func TestGuardRefusalIsTheSameForOpenAndClosedPorts(t *testing.T) {
 	closedPort := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	guard := netguard.NewGuard(nil)
+	same := func(what string, openErr, closedErr error, openPort int) {
+		t.Helper()
+		if openErr == nil || closedErr == nil || openErr.Error() != closedErr.Error() || KindOf(openErr) != KindAddress {
+			t.Fatalf("%s: open port: %v; closed port: %v", what, openErr, closedErr)
+		}
+		if strings.Contains(openErr.Error(), strconv.Itoa(openPort)) || strings.Contains(openErr.Error(), strconv.Itoa(closedPort)) {
+			t.Fatalf("%s: the refusal names the port: %v", what, openErr)
+		}
+		if Transient(openErr) {
+			t.Fatalf("%s: an address refusal is retried", what)
+		}
+	}
+
 	_, openErr := ProbeSFTPHostKey(testCtx(t), "localhost", srv.port, 5*time.Second, guard)
 	_, closedErr := ProbeSFTPHostKey(testCtx(t), "localhost", closedPort, 5*time.Second, guard)
-	if openErr == nil || closedErr == nil || openErr.Error() != closedErr.Error() || KindOf(openErr) != KindAddress {
-		t.Fatalf("open port: %v; closed port: %v", openErr, closedErr)
+	same("key probe", openErr, closedErr, srv.port)
+
+	dial := func(port int) error {
+		cfg := srv.config()
+		cfg.Host, cfg.Port, cfg.Guard = "localhost", port, guard
+		_, err := DialSFTP(testCtx(t), cfg)
+		return err
 	}
-	if strings.Contains(openErr.Error(), strconv.Itoa(srv.port)) {
-		t.Fatalf("the refusal names the port: %v", openErr)
+	same("SFTP store", dial(srv.port), dial(closedPort), srv.port)
+	if n := srv.accepted.Load(); n != 0 {
+		t.Fatalf("%d connections reached the SFTP server", n)
 	}
-	if Transient(openErr) {
-		t.Fatal("an address refusal is retried")
+
+	s3srv, conns := countingS3(t)
+	_, s3port, _ := net.SplitHostPort(strings.TrimPrefix(s3srv.URL, "http://"))
+	put := func(port string) error {
+		store, err := NewS3(guardedS3Config("http://localhost:"+port, guard))
+		if err != nil {
+			return err
+		}
+		_, err = store.Put(context.Background(), "k/test.bin", bytes.NewReader([]byte("payload")))
+		return err
+	}
+	openPort, _ := strconv.Atoi(s3port)
+	same("S3 dial", put(s3port), put(strconv.Itoa(closedPort)), openPort)
+	if n := conns.Load(); n != 0 {
+		t.Fatalf("%d connections reached the storage", n)
+	}
+}
+
+// The refusal's text keeps its whole sentence within what the Panel stores
+// of a failure (180 bytes): a long host name is cut, never the sentence.
+func TestAddressRefusedFitsTheStoredDetail(t *testing.T) {
+	const tail = ".storage-provider-example.example"
+	long := strings.Repeat("a", 100-len(tail)) + tail
+	if len(long) != 100 {
+		t.Fatalf("host length %d", len(long))
+	}
+	for _, op := range []string{"connect", "probe", "put", "delete", "settings"} {
+		for _, host := range []string{"s3.example.com", long, strings.Repeat("ş", 120)} {
+			text := AddressRefused(op, host).Error()
+			if len(text) > 180 || !utf8.ValidString(text) {
+				t.Fatalf("%s %d: %d bytes: %q", op, len(host), len(text), text)
+			}
+			if !strings.HasPrefix(text, op+": nothing was sent: ") || !strings.HasSuffix(text, " does not lead to a public address of another machine") {
+				t.Fatalf("the sentence is cut: %q", text)
+			}
+		}
+	}
+	if text := AddressRefused("connect", "s3.example.com").Error(); !strings.Contains(text, "s3.example.com") || strings.Contains(text, "…") {
+		t.Fatalf("a short host is cut: %q", text)
+	}
+	if text := AddressRefused("connect", long).Error(); !strings.Contains(text, long) || strings.Contains(text, "…") {
+		t.Fatalf("a host of 100 characters is cut: %q", text)
+	}
+	if text := AddressRefused("connect", long+"dddd").Error(); !strings.Contains(text, long[:90]) || !strings.Contains(text, "…") {
+		t.Fatalf("a longer host is not cut at its end: %q", text)
 	}
 }
