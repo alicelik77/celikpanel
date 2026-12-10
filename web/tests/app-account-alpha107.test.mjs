@@ -12,6 +12,8 @@ import { enLifecycleScreens } from '../src/i18n/screens/lifecycle/en.ts';
 import { trLifecycleScreens } from '../src/i18n/screens/lifecycle/tr.ts';
 import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
 import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
+import { enReachAnswersScreens } from '../src/i18n/screens/reachAnswers/en.ts';
+import { trReachAnswersScreens } from '../src/i18n/screens/reachAnswers/tr.ts';
 
 const en = { ...enLifecycleScreens, 'common.cancel': 'Cancel', 'common.retry': 'Try again' };
 const tr = { ...trLifecycleScreens, 'common.cancel': 'Vazgeç', 'common.retry': 'Tekrar dene' };
@@ -112,6 +114,28 @@ test('a move refused because the program could not be given its port is worded, 
       } finally { await unmount(); delete globalThis.appAccountRole; }
     }
   }
+});
+
+// R4a fix round 9 (re-check S1): the move failed and putting it back did not complete. Its own
+// sentence for every reader, never "not moved" (the move changed the files) or "put back".
+test('a move that could not be put back says so, never that nothing moved; the English only for the administrator', async () => {
+  const agent = 'the application did not work as app_example (connection refused), and putting it back did not complete';
+  for (const role of ['customer', 'reseller', 'admin']) {
+    for (const words of [{ ...en, 'life.app.notRestored': enReachAnswersScreens['life.app.notRestored'], 'runtime.serverSaid': 'The server said: {message}' }, { ...tr, 'life.app.notRestored': trReachAnswersScreens['life.app.notRestored'], 'runtime.serverSaid': 'Sunucunun yanıtı: {message}' }]) {
+      globalThis.appAccountRole = role;
+      await mount([web], { words, post: () => answer({ error: role === 'admin' ? agent : '', code: 'APP_ACCOUNT_MOVE_FAILED', reason: 'not_restored', rolled_back: false }, 409) });
+      try {
+        await act(async () => { attr('data-app-account-offer')[0].props.onClick(); });
+        await act(async () => { attr('data-app-account-confirm')[0].props.onClick(); });
+        await settle();
+        assert.ok(text().includes(words['life.app.notRestored']), role);
+        for (const other of ['life.app.failed', 'life.app.rolledBack']) assert.ok(!text().includes(words[other]), `${role}: ${other}`);
+        assert.equal(text().includes(agent), role === 'admin', role);
+      } finally { await unmount(); delete globalThis.appAccountRole; }
+    }
+  }
+  assert.match(enReachAnswersScreens['life.app.notRestored'], /may not be running now/);
+  assert.match(trReachAnswersScreens['life.app.notRestored'], /şu anda çalışmıyor olabilir/);
 });
 
 test('shared isolation is said as a fact', async () => {

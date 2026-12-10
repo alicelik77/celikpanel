@@ -27,8 +27,8 @@ test('the panel makes the line after the step has ended, keeps the last load err
   assert.match(go, /case copied\.State != transport\.ReachNotInstalled:\s*\n\s*k\.loadError = ""/);
   // Before the step has ended there is no line; the step's end is marked whether it answered or gave up.
   assert.match(go, /panelReach\.stepEnded = true\s*\n\s*panelReach\.gaveUp = !done/);
-  // Try again's "clear" counts the line too.
-  assert.match(go, /answer\.Clear = reachClear\(reachProblems\(state, reachStepEnded, nil\)\)/);
+  // Try again's "clear" counts the line too (fix round 9, lab D4: only the lines the press can clear).
+  assert.match(go, /answer\.Clear = reachClear\(reachProblems\(state, reachStepEnded, nil\), press\.Key\)/);
   assert.match(read('../../cmd/panel/monitoring_problems.go'), /"reach_not_in_place":\s*101,/);
   assert.match(read('../../cmd/panel/monitoring_alerts.go'), /case "reach_not_in_place":/);
 });

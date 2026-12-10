@@ -41,6 +41,6 @@ export const trReachScreens: Record<ReachScreenKey, string> = {
     'svcapps.reason.reach_entry': 'CelikPanel bu uygulamanın bu sunucuda kendi portunda yanıt vermesini sağlayamadı; bu yüzden uygulama başlatılmadı ve başka hiçbir şey değiştirilmedi. Sunucunun yöneticisi nedenini İzleme’de görür; orada düzeltilince yeniden deneyin.',
     'nodesandbox.why.reach_entry': 'bu sunucuda kendi portu verilemedi',
     'err.APP_REACH_ENTRY': 'CelikPanel bu programa bu sunucuda kendi portunu veremedi; bu yüzden program başlatılmadı ve başka hiçbir şey değiştirilmedi. Sunucunun yöneticisi nedenini İzleme’de görür; orada düzeltilince yeniden deneyin.',
-    'err.APP_REACH_ENTRY.held': '{port} portunu bu sunucuda başka bir program kullanıyor; bu yüzden port bu programa verilmedi ve hiçbir şey değiştirilmedi. Sitenin barındırma ayarlarında başka bir port seçin (boş bırakılırsa panel boş bir port seçer) ya da sunucunun yöneticisinden o portu boşaltmasını isteyin; sonra yeniden deneyin.',
+    'err.APP_REACH_ENTRY.held': '{port} portunu bu sunucuda başka bir program kullanıyor; bu yüzden port bu programa verilmedi ve hiçbir şey değiştirilmedi. O portu sunucunun yöneticisi boşaltmalıdır; sonra yeniden başlatın.',
     'err.RUNTIME_APP.reach_entry': 'Hiçbir şey değişmedi: CelikPanel bu programa bu sunucuda kendi portunu veremedi. Sunucunun yöneticisi nedenini İzleme’de görür; orada düzeltilince yeniden deneyin.',
 };

@@ -25,8 +25,8 @@ import (
 // Start the Agent refused for its port answers 409 with a code the panel's
 // texts translate - "held" with the port when another account holds it,
 // never that account's kind or name - and the Agent's English sentence only
-// as the message an earlier screen shows. The handler sends it for every
-// reach_entry answer.
+// as the message an earlier screen shows (fix round 9: to the administrator
+// only). The handler sends it for every reach_entry answer.
 func TestAppReachRefusalIsACode(t *testing.T) {
 	for _, c := range []struct {
 		sandbox      transport.NodeSandboxResult
@@ -37,18 +37,29 @@ func TestAppReachRefusalIsACode(t *testing.T) {
 		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "port 3010 is in use", Port: 3010, Holder: transport.ReachHolderRoot}, "held", "3010"},
 		{transport.NodeSandboxResult{Reason: "reach_entry", Detail: "x", Port: 3010, Holder: "someone"}, "", ""},
 	} {
-		sandbox := c.sandbox
-		rec := httptest.NewRecorder()
-		writeAppReachRefusal(rec, transport.AppApplyResponse{Error: sandbox.Detail, Sandbox: &sandbox})
-		var body apiErrorBody
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		if rec.Code != http.StatusConflict || body.Code != "APP_REACH_ENTRY" || body.Reason != c.reason || body.Vars["port"] != c.port || body.Error != sandbox.Detail {
-			t.Fatalf("%+v: %d %+v", c.sandbox, rec.Code, body)
-		}
-		for _, no := range []string{transport.ReachHolderSite, transport.ReachHolderRoot, "someone"} {
-			if body.Reason == no || body.Vars["holder"] != "" {
+		// Fix round 9 (lab D3): a person who is not the administrator never
+		// reads the holder; the administrator reads its kind (held_admin).
+		for _, admin := range []bool{false, true} {
+			sandbox := c.sandbox
+			rec := httptest.NewRecorder()
+			writeAppReachRefusal(rec, transport.AppApplyResponse{Error: sandbox.Detail, Sandbox: &sandbox}, admin)
+			var body apiErrorBody
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			reason, holder, english := c.reason, "", ""
+			if admin && c.reason == "held" {
+				reason, holder = "held_admin", sandbox.Holder
+			}
+			// The Agent's English (it may name the holder) is the administrator's only.
+			if admin {
+				english = sandbox.Detail
+			}
+			if rec.Code != http.StatusConflict || body.Code != "APP_REACH_ENTRY" || body.Reason != reason || body.Vars["port"] != c.port ||
+				body.Vars["holder"] != holder || body.Error != english {
+				t.Fatalf("%+v admin %v: %d %+v", c.sandbox, admin, rec.Code, body)
+			}
+			if !admin && (body.Vars["holder"] != "" || strings.HasPrefix(body.Reason, "held_")) {
 				t.Fatalf("the answer names the holder: %+v", body)
 			}
 		}
@@ -57,7 +68,7 @@ func TestAppReachRefusalIsACode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(source), "if resp.Sandbox != nil && resp.Sandbox.Reason == \"reach_entry\" {\n\t\t\twriteAppReachRefusal(w, resp)\n\t\t\treturn\n\t\t}\n\t\tif resp.Error != \"\" {") {
+	if !strings.Contains(string(source), "if resp.Sandbox != nil && resp.Sandbox.Reason == \"reach_entry\" {\n\t\t\twriteAppReachRefusal(w, resp, callerIsAdministrator(r))\n\t\t\treturn\n\t\t}\n\t\tif resp.Error != \"\" {") {
 		t.Fatal("the Start handler does not answer a refused port with its code before the Agent's words")
 	}
 }
@@ -65,11 +76,11 @@ func TestAppReachRefusalIsACode(t *testing.T) {
 func resetPanelReach(t *testing.T) {
 	t.Helper()
 	panelReach.mu.Lock()
-	panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError = nil, false, false, false, ""
+	panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError, panelReach.noStep = nil, false, false, false, "", false
 	panelReach.mu.Unlock()
 	t.Cleanup(func() {
 		panelReach.mu.Lock()
-		panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError = nil, false, false, false, ""
+		panelReach.state, panelReach.changed, panelReach.stepEnded, panelReach.gaveUp, panelReach.loadError, panelReach.noStep = nil, false, false, false, "", false
 		panelReach.mu.Unlock()
 	})
 }
@@ -336,7 +347,7 @@ func TestReachWebAccountLines(t *testing.T) {
 	if got := reachWebAccountProblems(f.panel.reachWebAccountSites(context.Background())); len(got) != 0 {
 		t.Fatalf("php: %+v", got)
 	}
-	if !reachClear(append(got, line)) {
+	if !reachClear(append(got, line), line.Key) {
 		t.Fatal("the line has no Try again: it does not keep the reach lines from clearing")
 	}
 }
@@ -378,8 +389,17 @@ func TestReachRefusedStartLines(t *testing.T) {
 	if line := refused(transport.ReachCauseRecord, false, "gone_test"); line.Subject != "gone_test" || line.DomainID != 0 {
 		t.Fatalf("unnamed: %+v", line)
 	}
-	if !reachClear([]monitoringProblem{refused(transport.ReachCausePortHeld, false, "shop_test")}) || reachClear([]monitoringProblem{refused(transport.ReachCauseSet, false, "shop_test")}) {
+	held, set := refused(transport.ReachCausePortHeld, false, "shop_test"), refused(transport.ReachCauseSet, false, "shop_test")
+	if !reachClear([]monitoringProblem{held}, held.Key) || reachClear([]monitoringProblem{set}, set.Key) {
 		t.Fatal("clear counts the wrong lines")
+	}
+	// Fix round 9 (lab D4): a site's line counts only when it is the line
+	// pressed; the table's own lines always count.
+	if !reachClear([]monitoringProblem{set}, "") || !reachClear([]monitoringProblem{set}, "reach_turned_off") {
+		t.Fatal("another site's line kept the table's press from being done")
+	}
+	if reachClear([]monitoringProblem{set, {Key: "reach_not_in_place", Kind: "reach_not_in_place", Action: monitoringProblemAction{Kind: "retry_reach"}}}, set.Key) {
+		t.Fatal("the table's own line does not keep the press from being done")
 	}
 }
 
@@ -499,7 +519,7 @@ func TestReachFailedLoadStaysSaidOverReads(t *testing.T) {
 		t.Fatalf("before the step: %+v", got)
 	}
 	done, state := p.reachSyncHeld(ctx, true, false)
-	if !done || state == nil || reachClear(reachProblems(state, reachStepEnded, nil)) {
+	if !done || state == nil || reachClear(reachProblems(state, reachStepEnded, nil), "") {
 		t.Fatalf("the failed load: done %v, %+v", done, state)
 	}
 	endReachStep()
@@ -524,7 +544,7 @@ func TestReachFailedLoadStaysSaidOverReads(t *testing.T) {
 	// after the clear delay.
 	answer = transport.ReachState{State: transport.ReachInPlace, CheckedAt: reachFix8At(16).Format(time.RFC3339)}
 	done, state = p.reachSyncHeld(ctx, true, false)
-	if !done || state == nil || !reachClear(reachProblems(state, reachStepEnded, nil)) {
+	if !done || state == nil || !reachClear(reachProblems(state, reachStepEnded, nil), "") {
 		t.Fatalf("Try again: done %v, %+v", done, state)
 	}
 	for minute := 16; minute <= 27; minute++ {
@@ -578,7 +598,7 @@ func TestReachNotInPlaceAfterTheStep(t *testing.T) {
 			got[0].Action.Kind != "retry_reach" || got[0].Subject != "" {
 			t.Fatalf("minute %d, nftables installed: %+v", minute, got)
 		}
-		if reachClear(got) {
+		if reachClear(got, "") {
 			t.Fatal("the line does not keep Try again from answering done")
 		}
 	}
@@ -846,14 +866,15 @@ func TestReachSeenLines(t *testing.T) {
 		first.Reason != "closed_never" || first.Name != state.OwnerFile || first.Action.Kind != "none" || first.Actor != "administrator" || len(first.Ports) != 0 {
 		t.Fatalf("%+v", first)
 	}
-	// Round 5c (S-A3): 25 is opened to a site by nothing, Redis by the owner's exact entry.
-	if got[1].Port != 6379 || got[1].Key == first.Key || got[1].Reason != "closed" {
+	// Round 5c (S-A3): 25 is opened to a site by nothing, Redis by the owner's exact entry
+	// (fix round 9, lab W1: named as the shared cache).
+	if got[1].Port != 6379 || got[1].Key == first.Key || got[1].Reason != "closed_cache" {
 		t.Fatalf("one line per port: %+v", got[1])
 	}
 	if got[6].Subject != "s03.test" || got[6].Port != 4000 || got[6].Way != "dropped" || got[6].Reason != "nothing" {
 		t.Fatalf("%+v", got[6])
 	}
-	if !reachClear(got) {
+	if !reachClear(got, "") {
 		t.Fatal("a line that only tells keeps a press from saying done")
 	}
 	panelReach.keep(state)
@@ -938,12 +959,16 @@ func TestReachSeenNamesWhatThePortIsAndOffersNothing(t *testing.T) {
 	// Every port of the closed list reads "closed" or "closed_never" whatever
 	// the answer says (round 5c, S-A3; round 5d, S2: only Redis, Memcached and
 	// SSH are ones the server's owner may open to a site; nothing opens the
-	// others, FTP included).
+	// others, FTP included). Fix round 9 (lab W1): Redis and Memcached read
+	// "closed_cache", SSH "closed".
 	openable := map[int]bool{22: true, 6379: true, 11211: true}
 	for _, p := range sitesandbox.ReachClosedPorts {
 		want := "closed_never"
 		if openable[p] {
 			want = "closed"
+		}
+		if p == 6379 || p == 11211 {
+			want = "closed_cache"
 		}
 		for _, claim := range []string{transport.ReachPortNothing, transport.ReachPortClosed, transport.ReachPortClosedNever} {
 			state.Seen = []transport.ReachSeen{{Account: "shop_test", UID: 1012, Refused: []int{p}, Ports: []transport.ReachSeenPort{{Port: p, Way: "refused", Kind: claim}}}}

@@ -641,15 +641,50 @@ func TestReachLoadedButNotRecorded(t *testing.T) {
 	if !h.loadedOwn["1012 . 3001"] {
 		t.Fatalf("a sync did not add the records' entries to the loaded table: %v", h.loadedOwn)
 	}
-	if state.State != transport.ReachNotInstalled || len(state.Seen) != 1 || state.Seen[0].Account != "shop_test" {
+	// Fix round 9 (lab D5): the answer says the table is loaded.
+	if state.State != transport.ReachNotInstalled || !state.Loaded || len(state.Seen) != 1 || state.Seen[0].Account != "shop_test" {
 		t.Fatalf("sync: %+v", state)
 	}
-	if read := readReachState(); read.State != transport.ReachNotInstalled || len(read.Seen) != 1 {
+	if read := readReachState(); read.State != transport.ReachNotInstalled || !read.Loaded || len(read.Seen) != 1 {
 		t.Fatalf("read: %+v", read)
 	}
 	h.loaded = false
-	if read := readReachState(); len(read.Seen) != 0 {
+	if read := readReachState(); len(read.Seen) != 0 || read.Loaded {
 		t.Fatalf("not loaded: %+v", read)
+	}
+	if state := syncReach(req); state.Loaded {
+		t.Fatalf("sync, not loaded: %+v", state)
+	}
+}
+
+// TestReachUnwritableRecordWhileLoaded (fix round 9, lab D5): with the
+// table in place and loaded, a sync whose record cannot be written loads
+// nothing and answers "not installed" with the record's error; it says that
+// the table is loaded, and the per-site lines stay.
+func TestReachUnwritableRecordWhileLoaded(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a folder without write permission")
+	}
+	h := newReachHost(t)
+	if state := syncReach(reachRecords()); state.State != transport.ReachInPlace || !h.loaded {
+		t.Fatalf("the first load: %+v", state)
+	}
+	h.lists[sitesandbox.ReachSeenSet] = "table inet celikpanel_reach {\n\tset reach_seen {\n\t\telements = { 1012 . 6379 timeout 1d expires 1h }\n\t}\n}\n"
+	dir := filepath.Dir(reachModelPath)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	req := reachRecords()
+	req.Install = false
+	state := syncReach(req)
+	if state.State != transport.ReachNotInstalled || !state.Loaded || !strings.Contains(state.LoadError, "record could not be written") ||
+		len(state.Seen) != 1 || state.Seen[0].Account != "shop_test" {
+		t.Fatalf("an unwritable record while loaded: %+v", state)
+	}
+	h.loaded = false
+	if state := syncReach(req); state.State != transport.ReachNotInstalled || state.Loaded || len(state.Seen) != 0 {
+		t.Fatalf("an unwritable record, not loaded: %+v", state)
 	}
 }
 

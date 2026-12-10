@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,31 +137,79 @@ func (row nodeEnvRow) keys() []string {
 	return keys
 }
 
-func writeNodeEnvRefusal(w http.ResponseWriter, status int, reason, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: "NODE_ENV_REFUSED", Reason: reason})
+// Every refusal of this route has a reason the screen words in the reader's
+// language (err.NODE_ENV_REFUSED.<reason>, EN and TR: what is true of the
+// values and the program, who acts, how it goes on); a reason without a
+// sentence is said by the screen's one plain generic sentence. The server's
+// own English (the Agent's sentence, a system's error text, the panel's
+// check) is the administrator's only: R4a fix round 7 did so for the
+// refusals after the save; fix round 9 (the lab's H1: a Turkish customer read
+// "Nothing was changed: GREETING is given twice.") for every refusal of the
+// route. nodeEnvRefusalReasons is the route's reasons, held equal to the
+// screen's words by TestNodeEnvReasonsAreTheScreens.
+var nodeEnvRefusalReasons = map[string]bool{
+	"not_node": true, "no_site": true, "invalid_request": true,
+	"env_too_many": true, "env_name": true, "env_reserved": true, "env_twice": true,
+	"env_secret_new": true, "env_secret_short": true, "env_value": true, "env_values": true,
+	"agent_unreachable": true, "build_mismatch": true, "env_file": true, "env_edited": true,
+	"unit": true, "restart": true, "reach_entry": true,
 }
 
-// The refusals after the values were saved have a sentence of their own on
-// the screen (err.NODE_ENV_REFUSED.<reason>, EN and TR: what is true of the
-// values and the program, who acts, how it goes on). The server's own
-// English beside it (the Agent's sentence, a system's error text) is the
-// administrator's only (R4a fix round 7, 9 Dec 2026, as on the AI apps' tab):
-// anyone else gets the fixed sentence without it.
-const (
-	nodeEnvUnitPlain    = "The values are saved on the server, but the application's unit could not be written, so the application was not restarted and does not read them yet."
-	nodeEnvRestartPlain = "The values are saved, but the application could not be restarted, so it is not known whether it runs with them."
-	nodeEnvReachPlain   = "The values are saved, but CelikPanel could not give the application its port on this server, so it was not restarted and still runs with the earlier values."
-)
-
-// writeNodeEnvWorded answers a refusal with its own sentence: message for
-// the administrator, plain for anyone else.
-func writeNodeEnvWorded(w http.ResponseWriter, r *http.Request, reason, message, plain string) {
+// writeNodeEnvRefusal answers a refusal: its reason and vars for everyone,
+// its English message for the administrator only.
+func writeNodeEnvRefusal(w http.ResponseWriter, r *http.Request, status int, reason, message string, vars map[string]string) {
 	if !callerIsAdministrator(r) {
-		message = plain
+		message = ""
 	}
-	writeNodeEnvRefusal(w, http.StatusConflict, reason, message)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: "NODE_ENV_REFUSED", Reason: reason, Vars: vars})
+}
+
+// nodeEnvNameVar is the name the person gave, for the reason's sentence
+// (none when empty: the screen then says its generic sentence).
+func nodeEnvNameVar(key string, more ...string) map[string]string {
+	if key == "" {
+		return nil
+	}
+	vars := map[string]string{"name": key}
+	for i := 0; i+1 < len(more); i += 2 {
+		vars[more[i]] = more[i+1]
+	}
+	return vars
+}
+
+var nodeEnvKeyShape = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+
+// nodeEnvValuesRefusal names why siteruntime.ValidateEnv refused the values,
+// in the order it checks them, with the name the person gave (fix round 9).
+func nodeEnvValuesRefusal(entries []siteruntime.EnvEntry) (string, map[string]string) {
+	if len(entries) > siteruntime.MaxEnv {
+		return "env_too_many", map[string]string{"max": strconv.Itoa(siteruntime.MaxEnv)}
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if siteruntime.EnvKeyRefusal(e.Key) != "" {
+			if !nodeEnvKeyShape.MatchString(e.Key) {
+				return "env_name", nodeEnvNameVar(e.Key)
+			}
+			return "env_reserved", nodeEnvNameVar(e.Key)
+		}
+		if seen[e.Key] {
+			return "env_twice", nodeEnvNameVar(e.Key)
+		}
+		seen[e.Key] = true
+		if e.Value == "" && e.Secret {
+			continue
+		}
+		if e.Secret && len(e.Value) < siteruntime.MinSecretLength {
+			return "env_secret_short", nodeEnvNameVar(e.Key, "min", strconv.Itoa(siteruntime.MinSecretLength))
+		}
+		if !siteruntime.ValidEnvValue(e.Value) {
+			return "env_value", nodeEnvNameVar(e.Key)
+		}
+	}
+	return "env_values", nil
 }
 
 func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -168,11 +218,11 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 	var projectType string
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT id, COALESCE(project_type,'php') FROM sites WHERE domain_id = ?`, domainID).
 		Scan(&siteID, &projectType); err != nil {
-		writeClientError(w, http.StatusNotFound, "site not found")
+		writeNodeEnvRefusal(w, r, http.StatusNotFound, "no_site", "site not found", nil)
 		return
 	}
 	if projectType != "node" {
-		writeNodeEnvRefusal(w, http.StatusConflict, "not_node", "This domain is not a Node.js site, so it has no application environment. Nothing was changed.")
+		writeNodeEnvRefusal(w, r, http.StatusConflict, "not_node", "This domain is not a Node.js site, so it has no application environment. Nothing was changed.", nil)
 		return
 	}
 	row, err := loadNodeEnv(ctx, p.db.GetDB(), siteID)
@@ -189,7 +239,7 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		Entries []transport.RuntimeAppEnvEntry `json:"entries"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxNodeEnvRequestBytes)).Decode(&req); err != nil {
-		writeClientError(w, http.StatusBadRequest, "invalid request body")
+		writeNodeEnvRefusal(w, r, http.StatusBadRequest, "invalid_request", "invalid request body", nil)
 		return
 	}
 	reportOperationPlan(ctx, "check", "save", "unit", "restart")
@@ -205,7 +255,7 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		req.Entries[i].Key = e.Key
 		entries[i] = siteruntime.EnvEntry{Key: e.Key, Value: e.Value, Secret: e.Secret}
 		if e.Secret && e.Value == "" && !known[e.Key] {
-			writeNodeEnvRefusal(w, http.StatusBadRequest, "env_values", "Nothing was changed: the secret "+e.Key+" needs a value the first time.")
+			writeNodeEnvRefusal(w, r, http.StatusBadRequest, "env_secret_new", "Nothing was changed: the secret "+e.Key+" needs a value the first time.", nodeEnvNameVar(e.Key))
 			return
 		}
 		if e.Secret {
@@ -215,7 +265,8 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		}
 	}
 	if err := siteruntime.ValidateEnv(entries); err != nil {
-		writeNodeEnvRefusal(w, http.StatusBadRequest, "env_values", "Nothing was changed: "+err.Error()+".")
+		reason, vars := nodeEnvValuesRefusal(entries)
+		writeNodeEnvRefusal(w, r, http.StatusBadRequest, reason, "Nothing was changed: "+err.Error()+".", vars)
 		return
 	}
 	opCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*agentRPCMutationTimeout)
@@ -225,8 +276,8 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID, Entries: req.Entries, PreviousKeys: row.keys(),
 	})
 	if err != nil {
-		writeNodeEnvRefusal(w, http.StatusBadGateway, "agent_unreachable",
-			"The server did not answer, so it is not known whether the values were saved. The values are read again; enter them again only if they are missing.")
+		writeNodeEnvRefusal(w, r, http.StatusBadGateway, "agent_unreachable",
+			"The server did not answer, so it is not known whether the values were saved. The values are read again; enter them again only if they are missing.", nil)
 		return
 	}
 	if !resp.Done {
@@ -234,7 +285,7 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		if resp.Class == transport.RuntimeAppVerifiedFailure {
 			status = http.StatusBadRequest
 		}
-		writeNodeEnvRefusal(w, status, resp.Reason, "Nothing was changed: "+resp.Error+".")
+		writeNodeEnvRefusal(w, r, status, resp.Reason, "Nothing was changed: "+resp.Error+".", nil)
 		return
 	}
 	sort.Strings(secretKeys)
@@ -256,9 +307,9 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 	p.auditDetailed(r, "domain.node.env", "domain", domainID, map[string]any{"keys": keys})
 	reportOperationStep(ctx, "unit")
 	if err := nodeSiteEnvRenderUnit(p, opCtx, domainID); err != nil {
-		writeNodeEnvWorded(w, r, "unit",
+		writeNodeEnvRefusal(w, r, http.StatusConflict, "unit",
 			"The values are saved on the server, but the application's unit could not be written, so the application does not read them yet ("+
-				firstLineOf(err.Error())+"). Hosting → Configuration shows the unit; save again after it is fixed.", nodeEnvUnitPlain)
+				firstLineOf(err.Error())+"). Hosting → Configuration shows the unit; save again after it is fixed.", nil)
 		return
 	}
 	reportOperationStep(ctx, "restart")
@@ -269,14 +320,14 @@ func (p *Panel) handleDomainNodeEnv(w http.ResponseWriter, r *http.Request, doma
 		// the program still runs with the earlier values (it was active).
 		var refused *appReachRefusedError
 		if errors.As(err, &refused) {
-			writeNodeEnvWorded(w, r, "reach_entry", nodeEnvReachPlain+" "+refused.message, nodeEnvReachPlain)
+			writeNodeEnvRefusal(w, r, http.StatusConflict, "reach_entry",
+				"The values are saved, but CelikPanel could not give the application its port on this server, so it was not restarted and still runs with the earlier values. "+refused.message, nil)
 			return
 		}
 		// Not known: the state read or the restart's answer failed, or
 		// systemd's restart did (the program may then be stopped).
-		writeNodeEnvWorded(w, r, "restart",
-			"The values are saved, but the application could not be restarted ("+firstLineOf(err.Error())+"), so it is not known whether it runs with them. Check it with the application controls and restart it there.",
-			nodeEnvRestartPlain)
+		writeNodeEnvRefusal(w, r, http.StatusConflict, "restart",
+			"The values are saved, but the application could not be restarted ("+firstLineOf(err.Error())+"), so it is not known whether it runs with them. Check it with the application controls and restart it there.", nil)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

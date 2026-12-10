@@ -53,8 +53,9 @@ func TestServiceAppWordedReasonsAreTheScreens(t *testing.T) {
 
 // A failed AI-app operation's message (the Agent's English) reaches only the
 // administrator when its reason has a sentence of its own, in the domain's
-// view and in the accepted answer; an unworded reason keeps today's
-// behaviour for every reader.
+// view and in the accepted answer; since fix round 9 (the lab's H1, the
+// sweep) an unworded reason's message is the administrator's only as well
+// (the screen then says the administrator sees why).
 func TestServiceAppFailedMessageIsTheAdministratorsWhereTheReasonIsWorded(t *testing.T) {
 	f := newServiceAppFixture(t)
 	f.exec(t, `INSERT INTO service_app_installs (id, subscription_id, domain_id, site_id, app_id, version, target_version, port, aux_port, state)
@@ -74,7 +75,9 @@ func TestServiceAppFailedMessageIsTheAdministratorsWhereTheReasonIsWorded(t *tes
 				id    int
 				admin bool
 			}{{"customer", 9703, false}, {"reseller", 9702, false}, {"administrator", 9701, true}} {
-				wantMessage := !c.worded || who.admin
+				// Fix round 9 (the lab's H1, the sweep): the administrator's only,
+				// whether or not the reason has its own sentence.
+				wantMessage := who.admin
 
 				rec := f.as(t, who.id, http.MethodGet, "/api/v1/domains/9902/service-apps", "")
 				wantStatus(t, rec, http.StatusOK, "")

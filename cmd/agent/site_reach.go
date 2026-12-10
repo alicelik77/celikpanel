@@ -1901,7 +1901,9 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 		}
 		// A table loaded although the record does not say so (a step cut
 		// between its load and its record) gets the entries (review L-S6).
+		// Fix round 9 (lab D5): the answer says it is loaded.
 		if loaded {
+			state.Loaded = true
 			if err := reachApplyLoaded(elements); err != nil {
 				state.LoadError = err.Error()
 			}
@@ -1935,6 +1937,12 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	}
 	if err := saveReachModel(model); err != nil {
 		state.State, state.LoadError = transport.ReachNotInstalled, "the reach table's record could not be written: "+err.Error()
+		// Fix round 9 (lab D5): nothing was loaded by this sync; a table that
+		// is loaded is said as loaded, and its per-site lines stay.
+		if loaded {
+			state.Loaded = true
+			readReachPerSite(&state, model, reachHostFacts())
+		}
 		return state
 	}
 	err = reachWriteFile(model, reachLoadBase)
@@ -2168,6 +2176,8 @@ func readReachState() transport.ReachState {
 		// Third fix round (N-M9): the per-site lines whenever the table is
 		// loaded, whatever the record says.
 		if loaded, err := reachLoaded(); err == nil && loaded {
+			// Fix round 9 (lab D5): the answer says it is loaded.
+			state.Loaded = true
 			readReachPerSite(&state, model, reachHostFacts())
 		}
 		return state

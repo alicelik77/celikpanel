@@ -127,6 +127,16 @@ type T = (key: TranslationKey, vars?: Record<string, string | number>) => string
 function refusalVars(e: ApiError, t: T): Record<string, string> | undefined {
     // D-049: the Programs tab's "compiles code while it runs" refusal names its grantor the same way.
     const jit = e.code === 'RUNTIME_APP' && (e.reason === 'jit_not_granted' || e.reason === 'jit_create_not_granted' || e.reason === 'jit_settings_not_granted');
+    // R4a fix round 9 (the lab's D3): the administrator's held port names its holder's kind
+    // (root, service, site, account) by the screen's words for it; no words, no sentence.
+    if ((e.code === 'APP_REACH_ENTRY' || e.code === 'HOSTING_REACH_ENTRY') && e.vars?.holder) {
+        const key = 'reach.holder.' + e.vars.holder;
+        const holder = t(key as TranslationKey);
+        const vars: Record<string, string> = { ...e.vars };
+        delete vars.holder;
+        if (holder !== key) vars.holder = holder;
+        return vars;
+    }
     if (e.code !== 'RIGHT_NOT_GRANTED' && e.code !== 'NOT_OFFERED' && !jit) return e.vars;
     const vars: Record<string, string> = { ...(e.vars ?? {}) };
     const say = (key: string, values?: Record<string, string>) => {

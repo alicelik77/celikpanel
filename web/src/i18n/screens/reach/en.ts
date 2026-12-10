@@ -54,7 +54,7 @@ export const enReachScreens = {
     'nodesandbox.why.reach_entry': 'it could not be given its port on this server',
     // A Node.js site's Start refused (fourth fix round, N-M7): the Agent's reason as a code.
     'err.APP_REACH_ENTRY': 'CelikPanel could not give this program its port on this server, so it was not started and nothing else was changed. The server’s administrator sees why in Monitoring; once it is corrected there, try again.',
-    'err.APP_REACH_ENTRY.held': 'Port {port} is in use by another program on this server, so it was not given to this program and nothing was changed. Choose another port in the site’s hosting settings (left empty, the panel picks a free one), or ask the server’s administrator to free that one; then try again.',
+    'err.APP_REACH_ENTRY.held': 'Port {port} is in use by another program on this server, so it was not given to this program and nothing was changed. The server’s administrator must free that port; then start it again.',
     // An uploaded program's Start or Restart refused (the Programs tab's refusal and its progress
     // window): the Agent's English sentence is not shown; a running program keeps running.
     'err.RUNTIME_APP.reach_entry': 'Nothing was changed: CelikPanel could not give this program its port on this server. The server’s administrator sees why in Monitoring; once it is corrected there, try again.',

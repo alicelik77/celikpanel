@@ -314,7 +314,7 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		// R4a: the program's port was refused by the reach table and the
 		// previous configuration is in force again: said by its code.
 		log.Printf("hosting transition domain %d: %v", domainID, err)
-		writeHostingReachRefusal(w, reachRefused)
+		writeHostingReachRefusal(w, reachRefused, callerIsAdministrator(r))
 	case errors.Is(err, errHostingActivation):
 		log.Printf("hosting transition domain %d: %v", domainID, err)
 		writeClientError(w, http.StatusConflict, hostingActivationRefused)
@@ -730,7 +730,7 @@ func (p *Panel) compensateHostingFailure(
 		}
 		desired = current
 	}
-	if err := p.reconcileHostingApp(ctx, desired); err != nil {
+	if err := p.reconcileHostingApp(ctx, desired); err != nil && !sameReachRefusal(cause, err) {
 		restoreErrors = append(restoreErrors, fmt.Errorf("restore application unit: %w", err))
 	}
 	if err := p.applyVhostForDomain(ctx, desired.DomainID); err != nil {
@@ -745,6 +745,21 @@ func (p *Panel) compensateHostingFailure(
 		)
 	}
 	return fmt.Errorf("%w: %w", errHostingActivation, cause)
+}
+
+// sameReachRefusal (R4a fix round 9, lab D2): the activation's unit was
+// refused by the reach entry, and the restore's unit was refused for the same
+// reason (the same port, the same holder). The Agent refuses such a unit
+// before it writes anything (cmd/agent/app_rpc.go), so neither call changed
+// the unit: the earlier one is still in place and the restore did not fail.
+// Any other restore error stays an unfinished restore.
+func sameReachRefusal(cause, restore error) bool {
+	var first, again *appReachRefusedError
+	if !errors.As(cause, &first) || !errors.As(restore, &again) {
+		return false
+	}
+	return first.sandbox.Reason == again.sandbox.Reason && first.sandbox.Port == again.sandbox.Port &&
+		first.sandbox.Holder == again.sandbox.Holder
 }
 
 // hostingReasonSwitch is the reason of a refusal of a switch to PHP: the

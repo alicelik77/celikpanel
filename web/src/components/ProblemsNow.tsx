@@ -272,7 +272,8 @@ const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen',
 // 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
 // ports wait for its account's proof. 'closed_never' (round 5c): a closed port nothing in the owner's file opens
 // (the agent and the panel class it from the one Go source; this screen keeps no list of ports).
-const REACH_PORT_KINDS: readonly string[] = ['closed', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'];
+// 'closed_cache' (fix round 9, lab W1): the panel's own kind of a closed port that is the shared cache.
+const REACH_PORT_KINDS: readonly string[] = ['closed', 'closed_cache', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'];
 const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // Slice B1: the administrator's Try again and Open the port of those lines.
@@ -389,6 +390,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
     // Third fix round (N-M8): the guard's timer is not on, so no reload is promised.
     if (problem.kind === 'reach_missing' && problem.name === 'guard_off') return 'pnow.reach_missing.body_noguard' as TranslationKey;
+    // Fix round 9 (lab D5): loaded, but the panel has no record of it (subject: why, when known).
+    if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return (problem.subject ? 'pnow.reach_not_installed.body_loaded_why' : 'pnow.reach_not_installed.body_loaded') as TranslationKey;
     // Third fix round (N-M6): a masked unit or timer (subject names them).
     if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'masked') return `pnow.${problem.kind}.body_masked` as TranslationKey;
     if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;
@@ -424,11 +427,21 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
     if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
+    if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return 'pnow.reach_not_installed.title_loaded' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;
     }
     return `pnow.${problem.kind}.title` as TranslationKey;
+}
+
+/**
+ * Fix round 9 (lab W4): an alert keeps the line's key, not its port; a reach_seen alert's port and
+ * way are read from its key ("reach_seen:<account>:<way>:<port>"), so its title names the port.
+ */
+export function alertProblem<T extends { kind: string; key?: string }>(alert: T): T & { port?: number; way?: string } {
+    const parts = alert.kind === 'reach_seen' ? /^reach_seen:[^:]+:(refused|dropped):(\d{1,5})$/.exec(alert.key ?? '') : null;
+    return parts ? { ...alert, way: parts[1], port: Number(parts[2]) } : alert;
 }
 
 /** Whether a kind is one this screen has words for. */
@@ -535,7 +548,10 @@ function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationK
     const file = problem.name || '/etc/celikpanel-reach/allow.nft';
     const dropped = problem.way === 'dropped';
     const vars = { port, holder: problem.holder ?? '', file, account };
-    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'closed_never' && problem.reason !== 'unproven';
+    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'closed_cache' && problem.reason !== 'closed_never' && problem.reason !== 'unproven';
+    // Fix round 9 (lab W1, W2): Redis and Memcached have the cache's sentence (the panel names them
+    // 'closed_cache'), not SSH's; the sentence about a program's answers leaving is said only on such a line.
+    const kindKey = `pnow.reach_seen.kind_${problem.reason}`;
     // Fifth fix round (S-5): refused while the list of refused attempts was full - no port is known.
     if (problem.reason === 'unlisted') {
         return (
@@ -549,11 +565,11 @@ function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationK
         <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-port={port}>
             {!dropped && port === 25 ? <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p> : (
                 <p data-reach-seen-kind={problem.reason}>
-                    {t(dropped ? 'pnow.reach_seen.dropped' : 'pnow.reach_seen.refused', vars)} {t(`pnow.reach_seen.kind_${problem.reason}` as TranslationKey, vars)}
+                    {t(dropped ? 'pnow.reach_seen.dropped' : 'pnow.reach_seen.refused', vars)} {t(kindKey as TranslationKey, vars)}
                 </p>
             )}
             {ownersEntry && <p data-reach-seen-owner="">{t(dropped ? 'pnow.reach_seen.owner_listen' : 'pnow.reach_seen.owner_reach', vars)}</p>}
-            <p className="text-xs text-fg-subtle">{t('pnow.reach_seen.leaves')}</p>
+            <p className="text-xs text-fg-subtle">{t(dropped ? 'pnow.reach_seen.leaves_dropped' : 'pnow.reach_seen.leaves')}</p>
         </div>
     );
 }
@@ -797,9 +813,12 @@ export function ProblemsNow({
                 report.steps([{ id: 'reach', label: t(turnOn ? 'pnow.reach.turnOnStep' : 'pnow.reach.step'), state: 'running', since: Date.now() }]);
                 const title = t(problemTitleKey(problem), problemVars(problem, t));
                 try {
-                    const response = await fetch(REACH_URL, turnOn
-                        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turn_on: true }) }
-                        : { method: 'POST' });
+                    // Fix round 9 (lab D4): the pressed line's key, so another site's line does not keep the
+                    // press from being done.
+                    const response = await fetch(REACH_URL, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(turnOn ? { turn_on: true, key: problem.key } : { key: problem.key }),
+                    });
                     if (!response.ok) return { state: 'failed', title, reason: apiErrorText(await readApiError(response), t, 'err.REACH_NOT_RUN') };
                     const answer = await response.json() as { state?: string; clear?: boolean };
                     return answer.clear === true ? { state: 'done', message: t(turnOn ? 'pnow.reach.turnedOn' : 'pnow.reach.done') } : { state: 'blocked', title, reason: t('pnow.reach.still') };

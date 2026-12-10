@@ -51,7 +51,10 @@ export function AppAccountLine({ domainId }: { domainId: number }) {
             // R4a fix round 7: the refusal is said in the reader's language;
             // the server's English is the administrator's only (the server
             // sends it to no one else), marked as the server's answer.
+            // Fix round 9: the move failed and putting it back did not complete
+            // (not_restored), so "not moved" would be untrue.
             const sentence = body.reason === 'reach_entry' && body.rolled_back ? t('life.app.reach')
+                : !body.rolled_back && body.reason === 'not_restored' ? t('life.app.notRestored')
                 : t(body.rolled_back ? 'life.app.rolledBack' : 'life.app.failed');
             setResult(res.ok
                 ? { tone: 'ok', text: t('life.app.moved', { user: account.site_user }) }

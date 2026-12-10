@@ -41,7 +41,8 @@ test('point 1: the four AI app sentences no longer send the reader to a message 
   }
   // The screen hides the message beside a worded reason from everyone but the administrator; the
   // server leaves it out of the answer too (cmd/panel/service_apps_words.go, its Go tests).
-  assert.match(read('../src/components/DomainServiceApps.tsx'), /op\.message && \(!worded \|\| role === 'admin'\)/);
+  // Fix round 9 (the lab's H1, the sweep): the message of a reason without a sentence too.
+  assert.match(read('../src/components/DomainServiceApps.tsx'), /op\.message && role === 'admin' && /);
   assert.match(read('../../cmd/panel/service_apps_words.go'), /!callerIsAdministrator\(r\)/);
 });
 
@@ -132,12 +133,18 @@ test('point 4: a Node.js refusal after the save is said by its reason; the serve
       const admin = nodeEnvRefusalText(error, t, 'admin');
       assert.ok(admin.startsWith(words[key]) && admin.includes(t('node.env.serverSaid', { message: error.message })), `${lang} ${reason} admin`);
     }
-    // A reason without a sentence keeps the server's words for everyone, marked as the server's.
-    const other = nodeEnvRefusalText({ code: 'NODE_ENV_REFUSED', reason: 'other', message: 'plain words' }, t, 'customer');
-    assert.ok(other.includes('plain words'), lang);
+    // Fix round 9 (the lab's H1): a reason without a sentence is said by the plain generic sentence,
+    // never by the server's English; the administrator also reads the server's answer, marked as such.
+    const other = { code: 'NODE_ENV_REFUSED', reason: 'other', message: 'plain words' };
+    for (const role of ['customer', 'reseller', undefined]) {
+      assert.equal(nodeEnvRefusalText(other, t, role), words['err.NODE_ENV_REFUSED'], `${lang} other ${role}`);
+    }
+    assert.equal(nodeEnvRefusalText(other, t, 'admin'), `${words['err.NODE_ENV_REFUSED']} ${t('node.env.serverSaid', { message: 'plain words' })}`);
+    // An answer without a code (a server error the screen has no words for) is never shown in English either.
+    assert.equal(nodeEnvRefusalText({ message: 'site not found' }, t, 'customer'), words['err.NODE_ENV_REFUSED'], `${lang} uncoded`);
   }
   // The reach case is a reason of its own, and only the restart step gives it.
   const go = read('../../cmd/panel/node_site_env.go');
   assert.match(go, /resp\.Sandbox\.Reason == "reach_entry"/);
-  assert.match(go, /writeNodeEnvWorded\(w, r, "reach_entry"/);
+  assert.match(go, /writeNodeEnvRefusal\(w, r, http\.StatusConflict, "reach_entry"/);
 });

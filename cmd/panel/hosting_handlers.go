@@ -177,14 +177,23 @@ func writeAppPortRefusal(w http.ResponseWriter) {
 // round, N-M7). When another account holds the port (the Agent names its
 // kind, transport.ReachHolder*), the reason is "held" with the port; the
 // words are the panel's texts (err.APP_REACH_ENTRY, err.APP_REACH_ENTRY.held),
-// EN and TR: who acts and what to do, never who holds it.
+// EN and TR: who acts and what to do. Fix round 9 (lab D3): a person who is
+// not the administrator reads that the server's administrator must free the
+// port (no screen lets a customer choose it), never who holds it; the
+// administrator reads the holder's kind the Agent named (reason "held_admin",
+// var "holder") and is not sent to himself.
 const errCodeAppReachEntry = "APP_REACH_ENTRY"
 
 // writeAppReachRefusal answers 409 APP_REACH_ENTRY. The Agent's English
 // sentence stays the message an earlier screen shows.
-func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse) {
+func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse, admin bool) {
 	body := apiErrorBody{Error: firstNonEmpty(resp.Error, resp.Sandbox.Detail), Code: errCodeAppReachEntry}
-	reachRefusalHeld(&body, *resp.Sandbox)
+	// Fix round 9 (the lab's H1, the sweep): the Agent's English (it may name
+	// the holder) is the administrator's only; the code is worded for everyone.
+	if !admin {
+		body.Error = ""
+	}
+	reachRefusalHeld(&body, *resp.Sandbox, admin)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(body)
@@ -192,12 +201,16 @@ func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse
 
 // reachRefusalHeld sets the reason "held" and the port when another account
 // holds the program's port (the Agent names its kind); nothing otherwise.
-func reachRefusalHeld(body *apiErrorBody, sandbox transport.NodeSandboxResult) {
+// For the administrator the reason is "held_admin" with the holder's kind.
+func reachRefusalHeld(body *apiErrorBody, sandbox transport.NodeSandboxResult, admin bool) {
 	switch sandbox.Holder {
 	case transport.ReachHolderRoot, transport.ReachHolderService, transport.ReachHolderSite, transport.ReachHolderAccount:
 		if sandbox.Port > 0 {
 			body.Reason = "held"
 			body.Vars = map[string]string{"port": strconv.Itoa(sandbox.Port)}
+			if admin {
+				body.Reason, body.Vars["holder"] = "held_admin", sandbox.Holder
+			}
 		}
 	}
 }
@@ -212,9 +225,9 @@ const errCodeHostingReachEntry = "HOSTING_REACH_ENTRY"
 
 // writeHostingReachRefusal answers 409 HOSTING_REACH_ENTRY. The message is
 // the sentence this refusal always had; the Agent's detail is only logged.
-func writeHostingReachRefusal(w http.ResponseWriter, refused *appReachRefusedError) {
+func writeHostingReachRefusal(w http.ResponseWriter, refused *appReachRefusedError, admin bool) {
 	body := apiErrorBody{Error: hostingActivationRefused, Code: errCodeHostingReachEntry}
-	reachRefusalHeld(&body, refused.sandbox)
+	reachRefusalHeld(&body, refused.sandbox, admin)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(body)
@@ -301,7 +314,7 @@ func (p *Panel) handleDomainApp(w http.ResponseWriter, r *http.Request, domainID
 			return
 		}
 		if resp.Sandbox != nil && resp.Sandbox.Reason == "reach_entry" {
-			writeAppReachRefusal(w, resp)
+			writeAppReachRefusal(w, resp, callerIsAdministrator(r))
 			return
 		}
 		if resp.Error != "" {

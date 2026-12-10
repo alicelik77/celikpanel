@@ -26,15 +26,15 @@ func TestNodeEnvRefusalAfterTheSaveIsWordedByReasonAndRole(t *testing.T) {
 		return transport.RuntimeAppStepResponse{Done: true}, nil
 	}
 	for _, c := range []struct {
-		name, reason, server, plain string
-		unit, restart               error
+		name, reason, server string
+		unit, restart        error
 	}{
-		{name: "the restart refused by the reach entry", reason: "reach_entry", server: agentReach, plain: nodeEnvReachPlain,
+		{name: "the restart refused by the reach entry", reason: "reach_entry", server: agentReach,
 			restart: nodeEnvRestartRefused(transport.AppApplyResponse{Error: agentReach,
 				Sandbox: &transport.NodeSandboxResult{Reason: "reach_entry", Detail: agentReach}})},
-		{name: "another restart failure", reason: "restart", server: "systemctl restart failed: exit status 1", plain: nodeEnvRestartPlain,
+		{name: "another restart failure", reason: "restart", server: "systemctl restart failed: exit status 1",
 			restart: nodeEnvRestartRefused(transport.AppApplyResponse{Error: "systemctl restart failed: exit status 1"})},
-		{name: "the unit not written", reason: "unit", server: "unit write refused by the owner's file", plain: nodeEnvUnitPlain,
+		{name: "the unit not written", reason: "unit", server: "unit write refused by the owner's file",
 			unit: errors.New("unit write refused by the owner's file")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -54,8 +54,10 @@ func TestNodeEnvRefusalAfterTheSaveIsWordedByReasonAndRole(t *testing.T) {
 				if got := strings.Contains(body.Error, c.server); got != who.admin {
 					t.Fatalf("%s: the server's English in the answer is %v, want %v: %s", who.name, got, who.admin, rec.Body.String())
 				}
-				if !who.admin && body.Error != c.plain {
-					t.Fatalf("%s: the answer's sentence %q, want the fixed %q", who.name, body.Error, c.plain)
+				// Fix round 9 (the lab's H1): no English message at all for a
+				// person who is not the administrator; the screen words the reason.
+				if !who.admin && body.Error != "" {
+					t.Fatalf("%s: the answer carries English %q", who.name, body.Error)
 				}
 			}
 		})

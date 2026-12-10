@@ -75,6 +75,10 @@ type reachKeeper struct {
 	// stayed busy or the Agent did not answer); a later answer clears it
 	// (review L-M11, A's minor: a step that never ran is a line).
 	gaveUp bool
+	// noStep (fix round 9, re-check M2a): the step ended on an Agent that does
+	// not have it ("can't find method"); said as reach_not_run until an Agent
+	// that has the step answers (any kept answer clears it).
+	noStep bool
 	// loadError (fix round 8): the error of the last attempt that could not
 	// put the table in place. A read, or a sync that installs nothing,
 	// answers "not installed" without an error because it loaded nothing; it
@@ -113,6 +117,7 @@ func (k *reachKeeper) keep(state *transport.ReachState) {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.noStep = false
 	// Compared as times, not as text (review L-M5: RFC 3339 with a varying
 	// number of fraction digits does not sort as text).
 	if k.state != nil {
@@ -318,6 +323,10 @@ func (p *Panel) reachSyncHeld(ctx context.Context, install, turnOn bool) (bool, 
 	if err != nil {
 		if strings.Contains(err.Error(), "can't find method") {
 			log.Printf("site reach: the Agent does not have the step yet: %v", err)
+			// Fix round 9 (re-check M2a): not silence for ever.
+			panelReach.mu.Lock()
+			panelReach.noStep = true
+			panelReach.mu.Unlock()
 			return true, nil
 		}
 		log.Printf("site reach: %v", err)
@@ -443,7 +452,7 @@ func (p *Panel) reachProblemsNow(ctx context.Context) []monitoringProblem {
 	panelReach.mu.Lock()
 	step := reachStepRunning
 	switch {
-	case panelReach.gaveUp:
+	case panelReach.gaveUp, panelReach.stepEnded && panelReach.noStep:
 		step = reachStepGaveUp
 	case panelReach.stepEnded:
 		step = reachStepEnded
@@ -521,6 +530,16 @@ const reachScanPorts = 10
 // proof (state.Unproven).
 const reachPortUnproven = "unproven"
 
+// reachPortClosedCache (fix round 9, lab W1) is the panel's own kind of a
+// closed port that is this server's shared cache, Redis or Memcached: its
+// line has the cache's sentence, not SSH's. reachCachePorts are those of
+// sitesandbox.ReachOwnerOpenablePorts (the other one is SSH);
+// TestReachCachePortsAreOwnerOpenable holds them to that list. The screen
+// keeps no port list: it reads the kind.
+const reachPortClosedCache = "closed_cache"
+
+var reachCachePorts = map[int]bool{6379: true, 11211: true}
+
 // reachSeenKinds are the kinds a line words; another is left out.
 var reachSeenKinds = map[string]bool{transport.ReachPortClosed: true, transport.ReachPortClosedNever: true, transport.ReachPortSite: true, transport.ReachPortService: true,
 	transport.ReachPortAccount: true, transport.ReachPortNothing: true}
@@ -589,7 +608,11 @@ func reachSeenProblems(state *transport.ReachState, sites map[string]reachSite) 
 			case sitesandbox.ReachClosed(port.Port, panelPort()):
 				kind = transport.ReachPortClosed
 			}
-			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && kind != transport.ReachPortClosed && kind != transport.ReachPortClosedNever {
+			closed := kind == transport.ReachPortClosed || kind == transport.ReachPortClosedNever
+			if kind == transport.ReachPortClosed && reachCachePorts[port.Port] {
+				kind = reachPortClosedCache
+			}
+			if port.Way == transport.ReachSeenDropped && unproven[seen.Account] && !closed {
 				kind = reachPortUnproven
 			}
 			line := monitoringProblem{
@@ -715,6 +738,12 @@ func reachProblems(state *transport.ReachState, step reachStep, sites map[string
 	switch state.State {
 	case transport.ReachNotInstalled:
 		switch {
+		case state.Loaded:
+			// Fix round 9 (lab D5): the table is loaded and limits websites,
+			// but the Agent's record does not say it is in place (Name
+			// "loaded"; Subject: why the record could not be written, when
+			// known). Try again writes the record.
+			add("reach_not_installed", "administrator", state.LoadError, "loaded", retry)
 		case state.LoadError != "":
 			add("reach_not_installed", "administrator", state.LoadError, "", retry)
 		case step == reachStepGaveUp:
@@ -871,12 +900,19 @@ func reachProblems(state *transport.ReachState, step reachStep, sites map[string
 
 // reachClear: no line CelikPanel's press could act on is left (a press
 // answers "done" only then; lines the server owner reads, such as an unused
-// entry of their own file, do not count).
-func reachClear(problems []monitoringProblem) bool {
+// entry of their own file, do not count). Fix round 9 (lab D4): a line of
+// one site (its key names the site, "kind:account") counts only when it is
+// the line pressed (pressed, its key); another site's unrelated line does not
+// keep the table's own press from being done.
+func reachClear(problems []monitoringProblem, pressed string) bool {
 	for _, problem := range problems {
-		if problem.Action.Kind == "retry_reach" || problem.Action.Kind == "turn_on_reach" {
-			return false
+		if problem.Action.Kind != "retry_reach" && problem.Action.Kind != "turn_on_reach" {
+			continue
 		}
+		if strings.Contains(problem.Key, ":") && problem.Key != pressed {
+			continue
+		}
+		return false
 	}
 	return true
 }
@@ -896,8 +932,10 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 		writeClientError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	// Key (fix round 9): the key of the line pressed (reachClear).
 	var press struct {
-		TurnOn bool `json:"turn_on"`
+		TurnOn bool   `json:"turn_on"`
+		Key    string `json:"key"`
 	}
 	if r.Body != nil {
 		// An empty body is Try again.
@@ -923,7 +961,7 @@ func (p *Panel) handleReachRetry(w http.ResponseWriter, r *http.Request) {
 	}{}
 	if state != nil {
 		answer.State = state.State
-		answer.Clear = reachClear(reachProblems(state, reachStepEnded, nil))
+		answer.Clear = reachClear(reachProblems(state, reachStepEnded, nil), press.Key)
 	}
 	_ = json.NewEncoder(w).Encode(answer)
 }

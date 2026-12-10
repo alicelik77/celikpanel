@@ -82,7 +82,10 @@ type appAccountView struct {
 // not the administrator can press the move (the domain's owner tree), so
 // Error, the server's English, goes to the administrator only; Reason
 // "reach_entry" says that the program could not be given its port on this
-// server (the screen words it).
+// server (the screen words it). Fix round 9 (re-check S1): Reason
+// "not_restored" says that the move failed and putting it back did not
+// complete, so the application may not be running (the screen words it; the
+// earlier "not moved" sentence would be untrue there).
 type appAccountFailure struct {
 	Error      string `json:"error"`
 	Code       string `json:"code"`
@@ -130,7 +133,7 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 		return
 	}
 	defer release()
-	rolledBack, reachRefused := false, false
+	rolledBack, reachRefused, notRestored := false, false, false
 	var changed int
 	err = p.withStandaloneAgentMutation(r.Context(), "app_account", fmt.Sprintf("site-%d", state.SiteID), "", func(ctx context.Context, binding agentMutationBinding) error {
 		moved, err := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{
@@ -159,6 +162,7 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 		_, filesErr := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{ServiceMutationBinding: binding, SiteID: state.SiteID, Restore: true})
 		unitErr := applyHostingAppForAccount(p, ctx, state)
 		if unitErr != nil || filesErr != nil {
+			notRestored = true
 			return fmt.Errorf("the application did not work as %s (%v), and putting it back did not complete (unit: %v; files: %v)", view.SiteUser, failure, unitErr, filesErr)
 		}
 		rolledBack = true
@@ -168,8 +172,11 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 	if err != nil {
 		p.auditDetailed(r, "site.app_account.failed:"+state.DomainName+" — "+auditReason(err.Error()), "domain", domainID, details)
 		failure := appAccountFailure{Error: err.Error(), Code: "APP_ACCOUNT_MOVE_FAILED", RolledBack: rolledBack}
-		if reachRefused && rolledBack {
+		switch {
+		case reachRefused && rolledBack:
 			failure.Reason = "reach_entry"
+		case notRestored:
+			failure.Reason = "not_restored"
 		}
 		if !callerIsAdministrator(r) {
 			failure.Error = ""

@@ -2655,7 +2655,7 @@ refused (§11.2), and the customer reads the one block that is theirs to act on.
 
 | What stops | Why it is refused | What to do |
 |---|---|---|
-| A contact form or mail plugin that hands mail to `127.0.0.1:25` (or the server's address on 25) | Mail from this server must be sent signed in; on 25 any site could send as any other | The **site's owner** sets the site to send through port **587** with a mailbox's name and password; where this server's own 587 also refuses websites (the mail rule, §3), through an outside provider on 465 or 587. Nothing for the administrator to change. |
+| A contact form or mail plugin that hands mail to `127.0.0.1:25` (or the server's address on 25) | Mail from this server must be sent signed in; on 25 any site could send as any other | The **site's owner** sets the site to send signed in with a mailbox's name and password: through this server's own port **587** where this server offers mail sending that websites may use, otherwise (no such service here, or the mail rule of §3 refuses websites there too) through an outside provider on 465 or 587. The site's card names both ways; it does not tell which of them this server offers. Nothing for the administrator to change. |
 | Sessions or caches in Redis (6379) or Memcached (11211) on this server | They ask for no password: any site could read and change every site's keys | The **server's owner** decides per site: an entry for that site's account and that port in the owner's file (§11.3). Every site let in shares the same keys, so let in only sites of one customer you trust. A cache of its own inside the site is the better way. |
 | FTP or SSH from a site's code to this server (an application set to update itself over FTP) | A site's code writes its own files directly; it never needs FTP or SSH to its own server | The **site's owner** sets the application to write its files directly. |
 | A service the server's owner installed on this server (any other port) | Not on CelikPanel's list | The **server's owner**: an entry for that site, or one for every site (§11.3). A service on a port CelikPanel keeps closed to websites (other than Redis, Memcached and SSH) cannot be opened: it belongs on another port. |
@@ -2876,6 +2876,8 @@ hold.
 | Line | Who acts | The action | How it leaves |
 |---|---|---|---|
 | Not put in place yet: a load failed (nft's words), the step after the start never got an answer, or it is not in place with no error known (for example nftables installed after the step) | administrator | Try again (the agent's journal says why) | when a load succeeds. From the end of the step after the panel's start (none in the first minutes after it) the line stays while the table is not in place and the owner has not turned it off: the panel keeps the last failed load's words over its reads, which load nothing. The guard is not in place yet, so nothing tries again by itself until Try again or the next panel start; the line and its alert stay until then |
+| nftables is not installed on this server, so the table cannot be put in place | server's owner | install the distribution's `nftables` package (Debian and Ubuntu: `sudo apt install nftables`; Arch: `sudo pacman -S nftables`), then Try again | when the table is in place. Once nftables is installed, the next read gives way to the line above for a table not in place with no error known, until Try again (or the next panel start) puts it in place |
+| Loaded and limiting websites, but the panel has no record that it put the table in place (the step was cut between the load and the record, or the record could not be written; the line names why when it is known). Sites' refused ports stay listed | administrator | Try again (it writes the record) | when the record is written |
 | Not loaded (a flush, or not loaded at boot) | server's owner | none while the guard's timer runs (it loads it within a minute); otherwise Try again, or `sudo systemctl restart celikpanel-reach.service`; the line says when the guard's timer is off | when the table is loaded |
 | nft refuses CelikPanel's file | server's owner | `sudo nft -c -f /usr/lib/celikpanel-sandbox/reach.nft` shows the line; put CelikPanel's text back, then Try again | when it loads |
 | The file was changed on this server (kept); its version lacks CelikPanel's sets | server's owner | put CelikPanel's text back (it is in the pending file) or add the missing port or sets, then Try again | at the next step that finds it in order |
@@ -2883,7 +2885,7 @@ hold.
 | Turned off; turned off but still loaded; masked | server's owner | **Turn on again** (masked: `sudo systemctl unmask` of the named units first) | when it is on and loaded |
 | A site's account could not be checked (not limited) | administrator | open the site, see what is wrong with its account, Try again | at the next step that checks it |
 | A site that is limited but whose programs' ports have no entry (its account is not proven yet) | administrator | the same | the same |
-| A program's start was refused, or a stopped program has no entry yet | administrator | Try again; for a port another program holds, the site's page (another port, or the holder stopped) | when the entry is written or the program runs with it |
+| A program's start was refused, or a stopped program has no entry yet | administrator | Try again; for a port another program holds, free that port on the server (the administrator's refusal names what holds it: root, a system service, another site's or another account's program), then start the program again | when the entry is written or the program runs with it |
 | An owner entry for an account number no site has now | server's owner | remove the line, then `sudo nft -f /etc/celikpanel-reach/allow.nft` (a site made later with that number would get it) | when the entry is gone |
 | This server answers every connection with a SYN cookie (`tcp_syncookies` 2) | server's owner | `sudo sysctl -w net.ipv4.tcp_syncookies=1`, and the line `net.ipv4.tcp_syncookies=1` in `/etc/sysctl.d/99-tcp-syncookies.conf` | within about five and a half minutes |
 | Accounts that are not root may use ports below 1024 | server's owner | `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024`, and that line in `/etc/sysctl.d/99-unprivileged-port-start.conf` | the same |
@@ -2922,8 +2924,10 @@ the list empties by itself within 24 hours).
 
 **The customer's block.** Port 25 is the site owner's to fix: on that **site's own card**, every
 reader (the customer too, also for a site without programs) sees one plain block — the site
-tried to hand mail to the server without signing in; send through 587 with a mailbox's name and
-password; nothing else is affected. No path, table name, command or other port is shown to a
+tried to hand mail to the server without signing in; send through port 587 with a mailbox's name
+and password, or, if this server refuses the site there too, through an outside mail provider on
+465 or 587 (the block does not tell which of the two this server offers); nothing else is
+affected. No path, table name, command or other port is shown to a
 customer. Whoever adds a site that could not be limited, or presses Start for a program whose
 entry could not be written, reads one plain sentence that names no path, table or command; the
 administrator's line says why.
@@ -3257,3 +3261,7 @@ off and offers Turn on again; after the press the next step brings the table up 
 - Unix sockets (MariaDB's, PostgreSQL's, the mail services'): their file modes decide, not this
   table. A site's own PostgreSQL role over the local socket and names other customers can list are
   not part of this table.
+- **The shared PHP service's capabilities** (noted 10 December 2026). The shared PHP service is
+  the distribution's own unit and keeps the set of capabilities the distribution gives it; the
+  limits CelikPanel writes into a site's own units do not change it. The one test made there (the
+  lab of 9 December 2026) was still judged by this table.

@@ -36,13 +36,15 @@ const asWords = (t: WebWords) => t as unknown as Words;
 // R4a fix round 7: a refused save whose reason has its own sentence
 // (err.NODE_ENV_REFUSED.<reason>) is said in the reader's language; the
 // server's message beside it is the administrator's only, marked as the
-// server's answer. A reason without a sentence keeps showing it to everyone.
-// Cümlesi olan reddin yanında sunucunun iletisini yalnız yönetici görür.
+// server's answer. Fix round 9 (the lab's H1): for every reason - one
+// without a sentence of its own is said by the plain generic sentence
+// (err.NODE_ENV_REFUSED), never by the server's English (the server sends it
+// to no one else either).
+// Sunucunun iletisini yalnız yönetici görür; cümlesi olmayan nedende genel cümle.
 export function nodeEnvRefusalText(error: ApiError, t: WebWords, role: string | undefined): string {
-    const said = apiErrorText(error, asWords(t));
-    const key = `err.${error.code ?? ''}.${error.reason ?? ''}`;
-    const worded = !!error.code && !!error.reason && t(key as TranslationKey) !== key;
-    return error.message && (!worded || role === 'admin') ? `${said} ${t('node.env.serverSaid', { message: error.message })}` : said;
+    const said = error.code ? apiErrorText(error, asWords(t)) : t('err.NODE_ENV_REFUSED');
+    const plain = said === error.message ? t('err.NODE_ENV_REFUSED') : said;
+    return error.message && role === 'admin' ? `${plain} ${t('node.env.serverSaid', { message: error.message })}` : plain;
 }
 
 interface EnvEntry { key: string; value?: string; secret: boolean }

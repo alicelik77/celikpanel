@@ -4,8 +4,8 @@
 // svcapps.reason.reach_entry. Now, as on the Programs tab since alpha.161, a
 // failed operation whose reason has its own sentence is said in the reader's
 // language, and the server's message beside it is the administrator's only,
-// marked as the server's answer; a reason without a sentence keeps showing
-// the message to everyone (it goes to a later release).
+// marked as the server's answer; since fix round 9 a reason without a
+// sentence shows the message to the administrator only as well.
 //
 // The real DomainServiceApps is mounted (shared layer), as a customer and as
 // the administrator, in both languages.
@@ -108,13 +108,22 @@ test('every reason with its own sentence keeps the server’s message from a per
   }
 });
 
-test('a reason without its own sentence keeps today’s behaviour: its message is shown to everyone, as the server’s answer', async () => {
+// R4a fix round 9 (the lab's H1, the sweep): a reason without its own sentence no longer shows the
+// server's English to a person who is not the administrator; they read that the administrator
+// sees why, in their language. The administrator still reads the server's answer, marked so.
+test('a reason without its own sentence: the administrator reads the server’s answer, anyone else that the administrator sees why', async () => {
   for (const reason of ['systemctl', 'unit_write', 'not_installable']) {
     assert.equal(words.en['svcapps.reason.' + reason], undefined, `${reason} has a sentence now: move it to the test above`);
     const op = { class: 'unknown', reason, message: 'the server’s own words for ' + reason };
-    for (const role of ['customer', 'admin']) {
-      const shown = await shownAs(role, 'tr', op);
-      assert.ok(shown.text.includes(fill(words.tr['svcapps.op.serverSaid'], { message: op.message })), `${reason} ${role}: ${shown.text}`);
+    for (const locale of ['en', 'tr']) {
+      for (const role of ['customer', 'reseller']) {
+        const shown = await shownAs(role, locale, op);
+        assert.ok(!shown.text.includes(op.message) && shown.said === 0, `${reason} ${locale} ${role}: ${shown.text}`);
+        assert.ok(shown.text.includes(words[locale]['svcapps.op.askAdmin']), `${reason} ${locale} ${role}: ${shown.text}`);
+      }
+      const admin = await shownAs('admin', locale, op);
+      assert.ok(admin.text.includes(fill(words[locale]['svcapps.op.serverSaid'], { message: op.message })), `${reason} ${locale} admin: ${admin.text}`);
+      assert.ok(!admin.text.includes(words[locale]['svcapps.op.askAdmin']), `${reason} ${locale}: the administrator is not sent to himself`);
     }
   }
 });

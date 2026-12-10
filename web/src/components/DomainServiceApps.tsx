@@ -149,8 +149,10 @@ function Blockers({ view }: { view: DomainServiceAppsView }) {
 // reader's language; the server's message beside it (the Agent's English,
 // a system's error text) is the administrator's only, marked as the
 // server's answer (R4a, 9 Dec 2026, as the Programs tab since alpha.161).
-// A reason without a sentence keeps showing the message to everyone.
-// Cümlesi olan başarısız işlemde sunucunun iletisini yalnız yönetici görür.
+// R4a fix round 9 (the lab's H1, the sweep): a reason without a sentence no
+// longer shows the message to everyone; a person who is not the
+// administrator reads that the administrator sees why (svcapps.op.askAdmin).
+// Başarısız işlemde sunucunun iletisini yalnız yönetici görür.
 function OperationLine({ op }: { op: ServiceAppOperation }) {
     const { t } = useI18n();
     const { role } = useAuth();
@@ -173,7 +175,8 @@ function OperationLine({ op }: { op: ServiceAppOperation }) {
             <Notice tone={op.class === 'verified_failure' ? 'danger' : 'warning'}>
                 <p className="font-medium">{t(('svcapps.op.failed.' + (op.class || 'unknown')) as TranslationKey, { kind })}</p>
                 {worded && <p className="mt-1">{guidance}</p>}
-                {op.message && (!worded || role === 'admin') && <p className="mt-1 text-xs opacity-80" data-svcapps-server-said="">{t('svcapps.op.serverSaid', { message: op.message })}</p>}
+                {!worded && role !== 'admin' && <p className="mt-1">{t('svcapps.op.askAdmin')}</p>}
+                {op.message && role === 'admin' && <p className="mt-1 text-xs opacity-80" data-svcapps-server-said="">{t('svcapps.op.serverSaid', { message: op.message })}</p>}
             </Notice>
         );
     }

@@ -226,6 +226,12 @@ type ReachState struct {
 	Refused []ReachRefusedStart `json:"refused,omitempty"`
 	// LoadError is nft's first line when it refused CelikPanel's file.
 	LoadError string `json:"load_error,omitempty"`
+	// Loaded (R4a fix round 9, lab D5): with ReachNotInstalled, the table is
+	// loaded on this server although the Agent's record does not say it is in
+	// place (a step cut between the load and the record, or a record that
+	// could not be written; LoadError then says why). An earlier panel
+	// ignores the field.
+	Loaded bool `json:"loaded,omitempty"`
 	// FileKept: the server's owner changed CelikPanel's file; it is kept and
 	// used as it is, CelikPanel's text is in PendingPath.
 	FileKept    bool   `json:"file_kept,omitempty"`

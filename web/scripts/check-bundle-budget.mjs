@@ -558,6 +558,12 @@ const screenPartBudgets = {
   // added the line of a table not in place with no error known, under the same ceiling (Turkish
   // measured 2.70 / 1.12 KiB): the next words of the reach table go to a new part.
   reachWords: kib(2.75, 1.375),
+  // R4a fix round 9 (10 Dec 2026): the answers its re-check and the lab asked for (a move to the
+  // site's own account not put back, the table loaded without the panel's record, the shared
+  // cache's refused line, the administrator's held port with its holder, and every refusal of a
+  // Node.js site's environment). A new part, since "reachWords" and "reachLines" are full; set
+  // with at least 25% headroom from its Turkish file (measured 5.18 / 1.83 KiB).
+  reachAnswers: kib(6.5, 2.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

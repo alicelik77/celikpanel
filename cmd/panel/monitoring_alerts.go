@@ -849,6 +849,15 @@ func alertLine(item pendingAlertMail) (string, string) {
 			"CelikPanel'in güvenlik duvarı 1924 numaralı portu henüz içeri almıyor; veritabanı araçlarına dışarıdan ulaşılamıyor. İzleme'de Portu aç'a basın."
 	// R4a (site_reach.go): what websites may reach on this server.
 	case "reach_not_installed":
+		// Fix round 9 (lab D5): loaded, but the panel has no record of it.
+		if item.name == "loaded" {
+			why, whyTR := ".", "."
+			if subject != "" {
+				why, whyTR = " ("+subject+").", " ("+subject+")."
+			}
+			return "CelikPanel's reach table is loaded on this server and limits websites, but the panel has no record that it put it in place" + why + " Press Try again in Monitoring: it writes the record.",
+				"CelikPanel'in erişim tablosu bu sunucuda yüklü ve web sitelerini sınırlıyor, ama panelin onu yerine koyduğuna dair kaydı yok" + whyTR + " İzleme'de Tekrar dene'ye basın: kaydı yazar."
+		}
 		return fmt.Sprintf("Websites on this server are not yet limited in what they may reach here: CelikPanel could not put its reach table in place (%s). Websites keep working. Press Try again in Monitoring; if it fails again, the agent's journal says why (sudo journalctl -u celikpanel-agent | grep 'site reach').", subject),
 			fmt.Sprintf("Bu sunucudaki web sitelerinin burada nelere ulaşabileceği henüz sınırlanmadı: CelikPanel erişim tablosunu yerine koyamadı (%s). Siteler çalışmaya devam ediyor. İzleme'de Tekrar dene'ye basın; yine olmazsa nedenini ajanın günlüğü söyler (sudo journalctl -u celikpanel-agent | grep 'site reach').", subject)
 	case "reach_not_run":

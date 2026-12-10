@@ -2470,7 +2470,7 @@ siteyi ve portu adlandırır (§11.2), müşteri de yalnız kendisinin yapabilec
 
 | Ne durur | Neden reddedilir | Ne yapılır |
 |---|---|---|
-| Postayı `127.0.0.1:25`'e (ya da sunucunun adresinde 25'e) veren bir iletişim formu ya da posta eklentisi | Bu sunucudan posta oturum açılarak gönderilmelidir; 25'te her site herhangi bir başkası adına gönderebilirdi | **Sitenin sahibi**, siteyi bir posta kutusunun adı ve parolasıyla **587** numaralı porttan gönderecek biçimde ayarlar; bu sunucunun kendi 587'si de web sitelerini reddediyorsa (posta kuralı, §3) dışarıdaki bir sağlayıcı üzerinden 465 ya da 587'den. Yöneticinin değiştireceği bir şey yok. |
+| Postayı `127.0.0.1:25`'e (ya da sunucunun adresinde 25'e) veren bir iletişim formu ya da posta eklentisi | Bu sunucudan posta oturum açılarak gönderilmelidir; 25'te her site herhangi bir başkası adına gönderebilirdi | **Sitenin sahibi**, siteyi bir posta kutusunun adı ve parolasıyla oturum açarak gönderecek biçimde ayarlar: bu sunucu web sitelerinin kullanabileceği posta gönderimi sunuyorsa bu sunucunun kendi **587** numaralı portundan, yoksa (burada böyle bir hizmet yoksa ya da §3'teki posta kuralı orada da web sitelerini reddediyorsa) dışarıdaki bir sağlayıcı üzerinden 465 ya da 587'den. Sitenin kartı iki yolu da anar; bu sunucunun hangisini sunduğunu söylemez. Yöneticinin değiştireceği bir şey yok. |
 | Bu sunucudaki Redis (6379) ya da Memcached (11211) içinde oturumlar veya önbellekler | Parola sormazlar: her site her sitenin anahtarlarını okuyup değiştirebilirdi | Site başına **sunucu sahibi** karar verir: sahibin dosyasında o sitenin hesabı ve o port için bir kayıt (§11.3). İçeri alınan bütün siteler aynı anahtarları paylaşır; bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini alın. Sitenin içinde kendine ait bir önbellek daha iyi yoldur. |
 | Bir sitenin kodundan bu sunucuya FTP ya da SSH (kendini FTP ile güncelleyecek biçimde ayarlanmış bir uygulama) | Bir sitenin kodu kendi dosyalarını doğrudan yazar; kendi sunucusuna FTP ya da SSH gerekmez | **Sitenin sahibi** uygulamayı dosyalarını doğrudan yazacak biçimde ayarlar. |
 | Sunucu sahibinin bu sunucuya kurduğu bir hizmet (başka herhangi bir port) | CelikPanel'in listesinde yok | **Sunucu sahibi**: o site için bir kayıt ya da her site için bir kayıt (§11.3). CelikPanel'in web sitelerine kapalı tuttuğu bir porttaki hizmet (Redis, Memcached ve SSH dışında) açılamaz: başka bir portta çalışmalıdır. |
@@ -2696,6 +2696,8 @@ dosyalarındaki değerleri anar.
 | Satır | Kim yapar | Eylem | Nasıl kalkar |
 |---|---|---|---|
 | Henüz yerine konmadı: bir yükleme başarısız oldu (nft'nin sözleri), açılıştan sonraki adım hiç yanıt almadı ya da bilinen bir hata olmadan yerinde değil (örneğin nftables adımdan sonra kuruldu) | yönetici | Tekrar dene (nedenini Ajan'ın günlüğü söyler) | bir yükleme başarılı olunca. Panelin açılışından sonraki adım bittiğinden itibaren (açılıştan sonraki ilk dakikalarda satır yoktur) tablo yerinde olmadıkça ve sunucu sahibi onu kapatmadıkça satır kalır: panel son başarısız yüklemenin sözlerini hiçbir şey yüklemeyen okumaları boyunca korur. Koruyucu henüz yerinde değildir; bu yüzden Tekrar dene'ye ya da panelin sonraki açılışına kadar hiçbir şey kendiliğinden yeniden denemez; satır ve uyarısı o zamana kadar kalır |
+| Bu sunucuda nftables kurulu değil, bu yüzden tablo yerine konamıyor | sunucu sahibi | dağıtımın `nftables` paketini kurar (Debian ve Ubuntu: `sudo apt install nftables`; Arch: `sudo pacman -S nftables`), sonra Tekrar dene | tablo yerine konunca. nftables kurulduktan sonraki okuma, Tekrar dene (ya da panelin sonraki açılışı) tabloyu yerine koyana kadar yerini yukarıdaki, bilinen bir hata olmadan yerinde olmayan tablonun satırına bırakır |
+| Yüklü ve web sitelerini sınırlıyor, ama panelin tabloyu yerine koyduğuna dair kaydı yok (adım yükleme ile kayıt arasında kesildi ya da kayıt yazılamadı; nedeni biliniyorsa satır söyler). Sitelerin reddedilen portları listelenmeye devam eder | yönetici | Tekrar dene (kaydı yazar) | kayıt yazılınca |
 | Yüklü değil (bir temizleme ya da açılışta yüklenmedi) | sunucu sahibi | koruyucunun zamanlayıcısı çalışırken bir şey gerekmez (bir dakika içinde yükler); yoksa Tekrar dene ya da `sudo systemctl restart celikpanel-reach.service`; satır, koruyucunun zamanlayıcısı kapalıyken bunu söyler | tablo yüklenince |
 | nft CelikPanel'in dosyasını reddediyor | sunucu sahibi | `sudo nft -c -f /usr/lib/celikpanel-sandbox/reach.nft` satırı gösterir; CelikPanel'in metnini geri koyun, sonra Tekrar dene | yüklenince |
 | Dosya bu sunucuda değiştirildi (korunuyor); o sürümde CelikPanel'in kümeleri yok | sunucu sahibi | CelikPanel'in metnini geri koyun (bekleyen dosyadadır) ya da eksik portu veya kümeleri ekleyin, sonra Tekrar dene | onu düzgün bulan sonraki adımda |
@@ -2703,7 +2705,7 @@ dosyalarındaki değerleri anar.
 | Kapatıldı; kapatıldı ama hâlâ yüklü; maskelendi | sunucu sahibi | **Yeniden aç** (maskeliyse önce adlandırılan birimler için `sudo systemctl unmask`) | açılıp yüklenince |
 | Bir sitenin hesabı denetlenemedi (sınırlı değil) | yönetici | siteyi açın, hesabında neyin yanlış olduğuna bakın, Tekrar dene | onu denetleyen sonraki adımda |
 | Sınırlı ama programlarının portlarının kaydı olmayan bir site (hesabı henüz kanıtlanmadı) | yönetici | aynı | aynı |
-| Bir programın başlatılması reddedildi ya da durmuş bir programın henüz kaydı yok | yönetici | Tekrar dene; portu başka bir programın tuttuğu durumda sitenin sayfası (başka bir port ya da tutan program durdurulur) | kayıt yazılınca ya da program onunla çalışınca |
+| Bir programın başlatılması reddedildi ya da durmuş bir programın henüz kaydı yok | yönetici | Tekrar dene; portu başka bir programın tuttuğu durumda o port sunucuda boşaltılır (yöneticinin gördüğü ret onu neyin tuttuğunu söyler: root, bir sistem hizmeti, başka bir sitenin ya da başka bir hesabın programı), sonra program yeniden başlatılır | kayıt yazılınca ya da program onunla çalışınca |
 | Artık hiçbir sitenin sahip olmadığı bir hesap numarası için sahibin kaydı | sunucu sahibi | satırı silin, sonra `sudo nft -f /etc/celikpanel-reach/allow.nft` (bu numarayla sonradan açılan bir site onu alırdı) | kayıt gidince |
 | Bu sunucu her bağlantıyı bir SYN çereziyle yanıtlıyor (`tcp_syncookies` 2) | sunucu sahibi | `sudo sysctl -w net.ipv4.tcp_syncookies=1` ve `/etc/sysctl.d/99-tcp-syncookies.conf` içinde `net.ipv4.tcp_syncookies=1` satırı | yaklaşık beş buçuk dakika içinde |
 | root olmayan hesaplar 1024'ün altındaki portları kullanabiliyor | sunucu sahibi | `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024` ve bu satır `/etc/sysctl.d/99-unprivileged-port-start.conf` içinde | aynı |
@@ -2742,8 +2744,9 @@ siteyi adlandırır ve ne yapılacağını söyler (denemeler yine reddedilir; l
 
 **Müşterinin bloğu.** Port 25'i sitenin sahibi düzeltir: o **sitenin kendi kartında** her okuyan
 (müşteri de, programı olmayan bir sitede de) tek ve sade bir blok görür — site postayı sunucuya
-oturum açmadan vermeye çalıştı; bir posta kutusunun adı ve parolasıyla 587'den gönderin; başka
-hiçbir şey etkilenmez. Müşteriye hiçbir yol, tablo adı, komut ya da başka port gösterilmez.
+oturum açmadan vermeye çalıştı; bir posta kutusunun adı ve parolasıyla 587 numaralı porttan, bu
+sunucu siteyi orada da reddediyorsa dışarıdaki bir posta sağlayıcısı üzerinden 465 ya da 587'den
+gönderin (blok bu sunucunun ikisinden hangisini sunduğunu söylemez); başka hiçbir şey etkilenmez. Müşteriye hiçbir yol, tablo adı, komut ya da başka port gösterilmez.
 Sınırların içine alınamayan bir siteyi ekleyen ya da kaydı yazılamayan bir program için Başlat'a
 basan kişi hiçbir yol, tablo ya da komut anmayan tek ve sade bir cümle okur; nedenini yöneticinin
 satırı söyler.
@@ -3080,3 +3083,7 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
 - Unix soketleri (MariaDB'ninki, PostgreSQL'inki, posta hizmetlerininki): bu tabloyu değil dosya
   kipleri belirler. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin
   listeleyebildiği adlar bu tablonun konusu değildir.
+- **Paylaşılan PHP hizmetinin yetenekleri** (10 Aralık 2026 notu). Paylaşılan PHP hizmeti
+  dağıtımın kendi birimidir ve dağıtımın ona verdiği yetenek kümesini korur; CelikPanel'in bir
+  sitenin kendi birimlerine yazdığı sınırlar onu değiştirmez. Orada yapılan tek deneme (9 Aralık
+  2026 laboratuvarı) yine bu tabloyla değerlendirildi.

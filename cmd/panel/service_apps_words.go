@@ -8,8 +8,9 @@ import "net/http"
 // Agent's English, a system's error text) is the administrator's only: the
 // server leaves it out for anyone else, in the domain's view and in the
 // accepted answer (R4a fix round 7, 9 Dec 2026; the screen hid it since round
-// 6, and keeps hiding it). A reason that is not here keeps today's
-// behaviour: its message goes to every reader.
+// 6, and keeps hiding it). Fix round 9 (the lab's H1, the sweep): a reason
+// that is not here is the administrator's only as well; anyone else reads
+// that the administrator sees why (svcapps.op.askAdmin).
 //
 // TestServiceAppWordedReasonsAreTheScreens holds this set equal to the
 // svcapps.reason.* keys of the web's word files.
@@ -27,10 +28,11 @@ var serviceAppWordedReasons = map[string]bool{
 }
 
 // serviceAppOperationFor is the operation as the caller may read it: a
-// failed operation whose reason has its own sentence carries no message for
-// a caller who is not the administrator. The record is never changed.
+// failed operation carries no message for a caller who is not the
+// administrator (fix round 9: whatever its reason). The record is never
+// changed.
 func serviceAppOperationFor(r *http.Request, op serviceAppOperation) serviceAppOperation {
-	if op.State == "failed" && serviceAppWordedReasons[op.Reason] && !callerIsAdministrator(r) {
+	if op.State == "failed" && !callerIsAdministrator(r) {
 		op.Message = ""
 	}
 	return op

@@ -53,15 +53,19 @@ func saveNodeHosting(t *testing.T, panel *Panel, domainID int) (*httptest.Respon
 }
 
 func TestHostingSaveRefusedByReachIsCodedAndThePreviousConfigurationIsInForce(t *testing.T) {
+	// The request is the administrator's (serviceStateAtomicRequest): since
+	// fix round 9 (lab D3) a held port names the holder's kind to him
+	// (held_admin); TestAppReachRefusalIsACode holds the same function for a
+	// person who is not the administrator ("held", no holder).
 	for _, c := range []struct {
-		name         string
-		sandbox      transport.NodeSandboxResult
-		reason, port string
+		name                 string
+		sandbox              transport.NodeSandboxResult
+		reason, port, holder string
 	}{
-		{"the entry could not be written", transport.NodeSandboxResult{Reason: "reach_entry", Detail: reachRefusedSentence}, "", ""},
+		{"the entry could not be written", transport.NodeSandboxResult{Reason: "reach_entry", Detail: reachRefusedSentence}, "", "", ""},
 		{"another account holds the port", transport.NodeSandboxResult{Reason: "reach_entry", Detail: "port 3200 is in use by another program on this server",
-			Port: 3200, Holder: transport.ReachHolderSite}, "held", "3200"},
-		{"a holder of no known kind", transport.NodeSandboxResult{Reason: "reach_entry", Detail: "x", Port: 3200, Holder: "someone"}, "", ""},
+			Port: 3200, Holder: transport.ReachHolderSite}, "held_admin", "3200", transport.ReachHolderSite},
+		{"a holder of no known kind", transport.NodeSandboxResult{Reason: "reach_entry", Detail: "x", Port: 3200, Holder: "someone"}, "", "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			panel, domainID := newDomainAliasFixture(t)
@@ -71,11 +75,11 @@ func TestHostingSaveRefusedByReachIsCodedAndThePreviousConfigurationIsInForce(t 
 
 			recorder, answer := saveNodeHosting(t, panel, domainID)
 			if recorder.Code != http.StatusConflict || answer.Code != errCodeHostingReachEntry || answer.Reason != c.reason ||
-				answer.Vars["port"] != c.port || answer.Error != hostingActivationRefused {
+				answer.Vars["port"] != c.port || answer.Vars["holder"] != c.holder || answer.Error != hostingActivationRefused {
 				t.Fatalf("answer = %d %s", recorder.Code, recorder.Body.String())
 			}
-			// Neither the Agent's sentence nor the holder reaches the answer.
-			for _, no := range []string{c.sandbox.Detail, transport.ReachHolderSite, "someone"} {
+			// Neither the Agent's sentence nor an unknown holder reaches the answer.
+			for _, no := range []string{c.sandbox.Detail, "someone"} {
 				if strings.Contains(recorder.Body.String(), no) {
 					t.Fatalf("the answer carries %q: %s", no, recorder.Body.String())
 				}
