@@ -1,0 +1,22 @@
+// The Turkish half of the screen catalogue part "reachAdmin"; ./en.ts defines its keys.
+// "reachAdmin" ekran parçasının Türkçe yarısı; anahtarlarını ./en.ts tanımlar.
+import type { ReachAdminScreenKey } from './en';
+
+export const trReachAdminScreens: Record<ReachAdminScreenKey, string> = {
+    'pnow.reach_syncookies_always.title': 'Erişim tablosu bir denetimi dışarıda bırakıyor: bu sunucu her bağlantıyı bir SYN çereziyle yanıtlıyor',
+    'pnow.reach_web_account.title': '{domain} sitesinin Node.js programı web sunucusunun hesabıyla, her site sınırının dışında çalışıyor',
+    'pnow.reach_web_account.body': 'Program, programların ortak web sunucusu hesabıyla ({other}) çalıştığı önceki bir sürümde yapıldı. Erişim tablosu ve port koruması her sitenin kendi hesabına bakar; bu program ikisiyle de sınırlı değildir: bu sunucunun diğer hizmetlerine ve başka sitelerin programlarına ulaşabilir, boş herhangi bir portta yanıt verebilir. Siteyi açın ve Site bölümünde “Sitenin kendi kullanıcısıyla çalıştır”a basın: dosyaları o kullanıcıya geçer, yeniden başlar ve yanıt vermezse her şey geri konur. Bu olmazsa programı kaldırıp yeniden ekleyin: yeni bir program sitenin kendi kullanıcısıyla çalışır. Öyle çalışınca bu satır kaybolur.',
+    'pnow.reach_web_account.action': 'Siteyi aç',
+    'pnow.reach_wide_listen.title': '{domain} sitesinin programları bu sunucuda kendilerine ait olmayan {value} portu dinliyor',
+    'pnow.reach_wide_listen.action': 'Siteyi aç',
+    'pnow.reach_low_port_start.title': 'Bu sunucuda root olmayan hesaplar {value} numaralı porttan itibaren portları kullanabiliyor; olağan 1024’ün altında',
+    'pnow.reach_low_port_start.body': 'net.ipv4.ip_unprivileged_port_start {value}; bu yüzden bir sitenin programı 1024’ün altındaki boş bir portu da dinleyebilir. Bu sunucuya doğru erişim tablosu bu ayarı izler; bu sunucunun dışındaki istemcilere ise böyle bir program, güvenlik duvarının içeri aldığı yerde SYN çerezleriyle (o port sele uğrarken ya da tcp_syncookies 2 iken) yanıt verebilir. Sunucu sahibi değeri geri çeker: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024; yeniden başlatmadan sonra da kalması için bu satırı /etc/sysctl.d/99-unprivileged-port-start.conf dosyasına yazar. CelikPanel bunu birkaç dakika içinde fark eder ve bu satır kaybolur.',
+    'pnow.reach_ports_unproven.title': '{domain} sınırlı, ama programlarının portlarının kaydı yok',
+    'pnow.reach_ports_unproven.body': 'Sitenin sistem hesabı erişim tablosunda, yani kodu sınırlı; ama bu sitenin hesabı olduğu kanıtlanamadı ({detail}). Kanıtlanana kadar sitenin programları bu sunucuda, web sunucusu da dahil, kimseye yanıt vermez. Hesabındaki sorunu görmek için siteyi açın, sonra Tekrar dene’ye basın.',
+    'pnow.reach_ports_unproven.action': 'Tekrar dene',
+    'pnow.reach_seen.kind_unproven': 'Bu sitenin hesabı siteye ait olduğu kanıtlanana kadar programlarının portlarının kaydı yok (hesabıyla ilgili satır nedenini söyler).',
+    'pnow.reach_turned_off.body_masked': 'Bu sunucuda maskelenmiş: {domain}. Tablo yüklü değil; bu yüzden bu sunucudaki web sitelerinin burada nelere ulaşabileceği sınırlı değil ve programları her portta yanıt verebilir. Yeniden aç bir maskeyi kaldıramaz; sunucuda sudo systemctl unmask {domain} komutunu çalıştırana kadar hiçbir şey yapmaz; sonra Yeniden aç’a basın.',
+    'pnow.reach_off_loaded.body_masked': 'Bu sunucuda maskelenmiş: {domain}. Tablo hâlâ yüklü: sınırları sunucu yeniden başlayana kadar geçerli ve CelikPanel bu arada yeni programların portlarını eklemeye devam ediyor. Yeniden aç bir maskeyi kaldıramaz; sunucuda sudo systemctl unmask {domain} komutunu çalıştırana kadar hiçbir şey yapmaz; sonra Yeniden aç’a basın.',
+    'pnow.reach_missing.body_noguard': 'Biri bu sunucuda nft flush ruleset çalıştırdı ya da tablo açılışta yüklenmedi; bu yüzden web siteleri bu sunucunun Redis ve posta imzalama hizmeti gibi diğer hizmetlerine ulaşabiliyor. Siteler çalışmaya devam ediyor. Tabloyu yeniden yükleyecek celikpanel-reach-guard.timer bu sunucuda açık değil; bu yüzden yüklenene kadar böyle kalır: Tekrar dene’ye basın ya da sunucuda sudo systemctl restart celikpanel-reach.service komutunu çalıştırın. Koruyucuyu sudo systemctl enable --now celikpanel-reach-guard.timer yeniden açar.',
+    'err.REACH_SITE_REFUSED': 'Yeni web sitesi oluşturulmadı: CelikPanel onun hesabını, bu sunucudaki her web sitesinin içinde çalıştığı sınırların içine koyamadı. Bir dakika sonra yeniden deneyin; yine reddedilirse sunucunun yöneticisine başvurun.',
+};

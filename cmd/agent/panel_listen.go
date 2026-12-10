@@ -177,7 +177,10 @@ func (a *Agent) SetPanelListenPortV1(req *transport.PanelListenSetRequest, resp 
 		resp.ErrorCode, resp.Error = "INVALID_REQUEST", "the new listen address has no valid port"
 		return nil
 	}
-	if code, reason := panellisten.ChoiceRefusal(port, nil); code != "" {
+	// R4a fifth fix round (S-3 b): a port the reach record gives to a site's
+	// program is refused too (the panel checks the sites' records first;
+	// this is the Agent's own line, where its record is at hand).
+	if code, reason := panellisten.ChoiceRefusal(port, reachRecordedPortNames()); code != "" {
 		resp.ErrorCode, resp.Error = code, reason
 		return nil
 	}

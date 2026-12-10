@@ -124,6 +124,14 @@ func classifySiteFileError(err error) (agentRPCPlatformErrorClassification, bool
 			Status: http.StatusConflict, Code: errCodeSiteConfigExists, Message: siteConfigExistsMessage,
 		}, true
 	}
+	// R4a second fix round (M-8): the new site's account could not be put in
+	// the loaded reach table (cmd/panel/site_reach.go has the words).
+	var reach *services.SiteReachRefusedError
+	if errors.As(err, &reach) {
+		return agentRPCPlatformErrorClassification{
+			Status: http.StatusServiceUnavailable, Code: errCodeReachSiteRefused, Message: reachSiteRefusedMessage,
+		}, true
+	}
 	var held *siteFileHeldError
 	if !errors.As(err, &held) {
 		// An older pool RPC answers only with an error's text; its tokens

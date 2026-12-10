@@ -1654,6 +1654,13 @@ func main() {
 	// S4 R1: the tools to their own accounts and the untouched stock PHP-FPM
 	// pool off, once after the start (side_doors.go).
 	panel.startSideDoorsClose()
+	// R4a: what websites may reach on this server, put in place and brought
+	// up to date some minutes after the start, never inside an update
+	// (site_reach.go). The allocators' read of the ports in use is set here,
+	// before the panel serves, and never changed after (a later assignment
+	// would race the handlers that read it).
+	reachHeldPorts = panel.readReachHeld
+	panel.startReachStep()
 	// alpha.150 (D-048): every site still outside its limits is moved into
 	// them by the panel itself, some minutes after the start, after the side
 	// doors step, never during the panel's update (site_auto_move.go).
@@ -1950,6 +1957,7 @@ func main() {
 	// The administrator's Try again and Open the port of the door's Problems
 	// now lines (administrator only through /api/v1/metrics/).
 	http.HandleFunc(dbToolsPortActionPath, panel.handleDBToolsPortAction)
+	http.HandleFunc(reachRetryPath, panel.handleReachRetry)
 	// alpha.110: /webmail/ only redirects to webmail's own address (or says
 	// where it is set); Roundcube is never served on the panel's origin.
 	http.HandleFunc("/webmail/", panel.handleWebmailEntry)

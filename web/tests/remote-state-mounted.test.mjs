@@ -2884,6 +2884,103 @@ test('Problems now: a stopped service is started with one request and the list r
   }
 });
 
+test('Problems now (R4a, second boundary review B-1, fourth fix round N3): one line per site and port; no line of any kind carries a Copy control or a command, whatever the answer claims; the owner\'s entry in words with the account number; no press; an "off" line offers Turn on again', async () => {
+  // An answer that still says "offer" (an earlier panel's field) changes nothing.
+  const line = (port, way, reason, offer, extra = {}) => ({
+    key: `reach_seen:shop_test:${way}:${port}`, kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test',
+    name: '/etc/celikpanel-reach/allow.nft', value: 1012, port, way, reason, offer, action: { kind: 'none' }, ...extra,
+  });
+  const lines = [
+    line(25, 'refused', 'closed', false),
+    line(6379, 'refused', 'closed', true),
+    line(21000, 'refused', 'site', false, { holder: 'other.test' }),
+    line(8891, 'dropped', 'service', false),
+    line(9200, 'refused', 'nothing', true),
+    line(4000, 'dropped', 'nothing', true),
+    line(9400, 'refused', 'account', true),
+    line(9500, 'dropped', 'unproven', true),
+    line(1923, 'refused', 'service', true),
+  ];
+  const scan = {
+    key: 'reach_seen_scan:probe_test', kind: 'reach_seen_scan', severity: 'warning', actor: 'administrator', subject: 'probe.test',
+    value: 14, ports: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], action: { kind: 'none' },
+  };
+  const off = { key: 'reach_turned_off', kind: 'reach_turned_off', severity: 'warning', actor: 'server_owner', name: 'unit_removed', value: 0, action: { kind: 'turn_on_reach' } };
+  const wrong = { ...line(7000, 'refused', 'nothing', true), key: 'reach_seen:x', port: '7000' };
+  const bundled = { ...line(7001, 'refused', 'nothing', true), key: 'reach_seen:y', port: undefined, ports: [7001, 7002] };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [...lines, scan, off, wrong, bundled], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_seen.title') && has('pnow.reach_seen.title_dropped') && has('pnow.reach_seen.mail'));
+    for (const kind of ['closed', 'site', 'service', 'account', 'nothing', 'unproven']) assert.ok(has(`pnow.reach_seen.kind_${kind}`), kind);
+    // No Copy control and no command in any line (fourth fix round, N3).
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && (node.props['data-copy-command'] !== undefined || node.props['data-reach-seen-offer'] !== undefined)).length, 0, 'a Copy control in a reach line');
+    for (const word of ['add element', 'owner_allow', 'owner_listen {', 'sudo', 'nft -f']) assert.ok(!has(word), `a reach line carries ${word}`);
+    assert.equal(hostButtons().filter((node) => labelOf(node).includes('copy') || labelOf(node).includes('Copy')).length, 0, 'a Copy button');
+    // The owner's entry in words, with the site's account number, only where the port is not closed on purpose.
+    const owners = tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-owner'] !== undefined);
+    assert.equal(owners.length, 6, 'the owner\'s entry is said for site, service (twice), nothing (twice) and account, never for closed or unproven');
+    assert.ok(has('pnow.reach_seen.owner_reach') && has('pnow.reach_seen.owner_listen'));
+    assert.ok(has('pnow.reach_seen_scan.title') && has('pnow.reach_seen_scan.body'), 'the scan line');
+    assert.ok(has('pnow.reach_turned_off.body_removed') && buttons('pnow.reach_turned_off.action').length === 1);
+    assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-port'] !== undefined).length, lines.length, 'a line of another shape is left out');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Problems now (R4a fifth fix round, S-5): a site refused while the list was full has its line without ports; the nearly full list is ONE line naming the site holding most; neither offers a press or a command', async () => {
+  const unlisted = { key: 'reach_seen:shop_test:unlisted', kind: 'reach_seen', severity: 'warning', actor: 'administrator', subject: 'shop.test', value: 1012, way: 'refused', reason: 'unlisted', action: { kind: 'none' } };
+  const full = { key: 'reach_seen_full', kind: 'reach_seen_full', severity: 'warning', actor: 'administrator', subject: 'app.test', value: 3685, name: '3687', action: { kind: 'none' } };
+  // Shapes that are not these lines are left out.
+  const unlistedWithPort = { ...unlisted, key: 'reach_seen:x', port: 6379 };
+  const unlistedDropped = { ...unlisted, key: 'reach_seen:y', way: 'dropped' };
+  const fullNoCount = { ...full, key: 'reach_seen_full:z', name: 'all of it' };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [unlisted, full, unlistedWithPort, unlistedDropped, fullNoCount], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_seen.title_unlisted') && has('pnow.reach_seen.unlisted') && has('pnow.reach_seen.leaves_unlisted'));
+    assert.ok(!has('"pnow.reach_seen.title"') && !has('pnow.reach_seen.refused') && !has('pnow.reach_seen.kind_'), 'an unlisted line names no port');
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-kind'] === 'unlisted').length, 1, 'one unlisted line');
+    assert.ok(has('pnow.reach_seen_full.title') && has('pnow.reach_seen_full.body'));
+    assert.equal(tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-reach-seen-owner'] !== undefined).length, 0);
+    assert.equal(buttons('pnow.reach_seen').length, 0, 'a line that only tells has no press');
+    for (const word of ['sudo', 'nft ', 'add element']) assert.ok(!has(word), word);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Problems now (R4a fifth fix round, S-2): the local port range line is shown with its numbers and no press; a line of another shape is left out', async () => {
+  const low = { key: 'reach_local_range_low', kind: 'reach_local_range_low', severity: 'warning', actor: 'server_owner', subject: '11211, 11332, 11333, 11334', value: 10000, ports: [11211, 11332, 11333, 11334], name: '11334', action: { kind: 'none' } };
+  for (const [problems, shown] of [[[low], true], [[{ ...low, ports: [] }], false], [[{ ...low, name: '11334; reboot' }], false], [[{ ...low, value: 0 }], false]]) {
+    serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems, unknown: [] }) });
+    try {
+      await mount(ProblemsNowList);
+      assert.equal(has('pnow.reach_local_range_low.title') && has('pnow.reach_local_range_low.body'), shown, JSON.stringify(problems[0]));
+      assert.equal(buttons('pnow.reach_local_range_low').length, 0, 'a line that only tells has no press');
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
+test('Problems now (R4a fix round 8): a table not in place with no error known is shown with its words and one Try again', async () => {
+  const absent = { key: 'reach_not_in_place', kind: 'reach_not_in_place', severity: 'warning', actor: 'administrator', value: 0, action: { kind: 'retry_reach' } };
+  serve({ '/api/v1/metrics/problems': () => Response.json({ checked_at: '', problems: [absent], unknown: [] }) });
+  try {
+    await mount(ProblemsNowList);
+    assert.ok(has('pnow.reach_not_in_place.title') && has('pnow.reach_not_in_place.body'));
+    const presses = buttons('pnow.reach_not_in_place.action');
+    assert.equal(presses.length, 1, 'one Try again');
+    assert.equal(presses[0].props['data-problem-retry-reach'], 'retry_reach');
+    assert.ok(!has('pnow.none'), 'the line is not "no problem"');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('Problems now: unknown is never "no problem", and the quiet copy shows only problems', async () => {
   serve({ '/api/v1/metrics/problems': json({ checked_at: '', problems: [], unknown: [{ source: 'mail_queue', reason: 'checking' }] }) });
   try {

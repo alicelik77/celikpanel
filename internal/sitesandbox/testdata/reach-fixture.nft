@@ -1,0 +1,157 @@
+# CelikPanel: what websites may reach on this server itself (docs/SITE-SANDBOX.md, "The reach table").
+# A site's account (its uid) may reach at this server's own addresses only DNS (53, only at
+# the resolvers /etc/resolv.conf names), the web server (80, 443), the database engines,
+# the mail sign-in ports (110, 143, 465, 587, 993, 995; at most 4 at a time), its
+# own programs' ports and what you allow in /etc/celikpanel-reach/allow.nft. A program of a site never
+# completes a TCP connection on a port that is not its own. Other servers are not affected by
+# this table, except the cloud metadata address and broadcast/multicast (refused to sites).
+# CelikPanel writes this file again when sites or their ports change; your own additions
+# belong in /etc/celikpanel-reach/allow.nft, which CelikPanel never rewrites.
+# Loaded at boot by celikpanel-reach.service and again after "nft flush ruleset" by celikpanel-reach-guard.timer.
+# It works without CelikPanel. See it: nft list table inet celikpanel_reach
+# Load it again: systemctl restart celikpanel-reach.service
+# Remove it: systemctl disable --now celikpanel-reach-guard.timer; systemctl disable celikpanel-reach.service; nft delete table inet celikpanel_reach
+#
+# CelikPanel erisim tablosu: sitelerin hesaplari bu sunucuda yalniz DNS, web sunucusu,
+# veritabanlari, posta girisi, kendi portlari ve sahibin izin verdigi yerlere ulasir.
+table inet celikpanel_reach {
+	set site_uids {
+		typeof meta skuid
+	}
+	set own_ports {
+		typeof meta skuid . th dport
+	}
+	set owner_allow {
+		typeof meta skuid . th dport
+	}
+	set owner_listen {
+		typeof meta skuid . th dport
+	}
+	set owner_any {
+		type inet_service
+		flags interval
+	}
+	set owner_metadata {
+		typeof meta skuid
+	}
+	set server_tcp {
+		type inet_service
+	}
+	set dns_v4 {
+		type ipv4_addr
+		flags interval
+	}
+	set dns_v6 {
+		type ipv6_addr
+		flags interval
+	}
+	set dns_udp_v4 {
+		type ipv4_addr
+		flags interval
+	}
+	set dns_udp_v6 {
+		type ipv6_addr
+		flags interval
+	}
+	set mail_conns {
+		typeof meta skuid
+		flags dynamic
+	}
+	set reach_seen {
+		typeof meta skuid . th dport
+		size 4096
+		flags dynamic,timeout
+		timeout 24h
+	}
+	set guard_seen {
+		typeof meta skuid . th dport
+		size 4096
+		flags dynamic,timeout
+		timeout 24h
+	}
+	set seen_uids {
+		typeof meta skuid
+		size 65536
+		flags dynamic,timeout
+		timeout 24h
+	}
+	counter port_guard_dropped {
+	}
+	counter synack_nosocket_dropped {
+	}
+	counter mail_guess_refused {
+	}
+	counter reach_refused {
+	}
+	chain output {
+		type filter hook output priority -150; policy accept;
+	}
+	chain synack_guard {
+	}
+}
+flush chain inet celikpanel_reach output
+flush chain inet celikpanel_reach synack_guard
+flush set inet celikpanel_reach site_uids
+flush set inet celikpanel_reach own_ports
+flush set inet celikpanel_reach server_tcp
+flush set inet celikpanel_reach dns_v4
+flush set inet celikpanel_reach dns_v6
+flush set inet celikpanel_reach dns_udp_v4
+flush set inet celikpanel_reach dns_udp_v6
+add element inet celikpanel_reach site_uids { 1012, 1013 }
+add element inet celikpanel_reach own_ports { 1012 . 3001, 1013 . 21000, 1013 . 21001 }
+add element inet celikpanel_reach server_tcp { 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5432, 5433 }
+add element inet celikpanel_reach dns_v4 { 127.0.0.53, 168.63.129.16, 169.254.169.253, 203.0.113.53 }
+add element inet celikpanel_reach dns_v6 { 2001:db8::53 }
+add element inet celikpanel_reach dns_udp_v4 { 192.0.2.10 }
+add element inet celikpanel_reach dns_udp_v6 { ::1 }
+table inet celikpanel_reach {
+	chain output {
+		tcp flags & (syn | ack) == syn | ack jump synack_guard
+		meta skuid != @site_uids accept
+		meta l4proto { tcp, udp } th dport 53 ip daddr @dns_v4 accept
+		meta l4proto { tcp, udp } th dport 53 ip6 daddr @dns_v6 accept
+		meta l4proto udp udp dport 53 ip daddr @dns_udp_v4 accept
+		meta l4proto udp udp dport 53 ip6 daddr @dns_udp_v6 accept
+		ip daddr { 169.254.0.0/16, 100.100.100.200, 168.63.129.16 } meta skuid != @owner_metadata reject
+		ip6 daddr fd00:ec2::254 meta skuid != @owner_metadata reject
+		fib daddr type { broadcast, multicast } meta skuid @site_uids meta l4proto != { tcp, udp } reject
+		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { 22, 6379, 11211 } meta skuid . th dport @owner_allow accept
+		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @seen_uids { meta skuid }
+		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
+		fib daddr type { broadcast, multicast } meta l4proto { tcp, udp } meta skuid . th dport != @own_ports meta skuid . th dport != @owner_allow th dport != @owner_any reject
+		fib daddr type != { local, anycast } accept
+		meta l4proto { tcp, udp } meta skuid . th dport @own_ports accept
+		meta l4proto { tcp, udp } th dport != { 21, 25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334 } meta skuid . th dport @owner_allow accept
+		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @seen_uids { meta skuid }
+		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		meta l4proto tcp tcp dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject with tcp reset
+		meta l4proto { tcp, udp } th dport { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } meta skuid @site_uids counter name "reach_refused" reject
+		ct state related accept
+		ct state new meta l4proto tcp tcp dport { 110, 143, 465, 587, 993, 995 } add @mail_conns { meta skuid ct count over 4 } counter name "mail_guess_refused" reject with tcp reset
+		meta l4proto { tcp, udp } th dport != { 21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334 } th dport @owner_any accept
+		meta l4proto tcp tcp dport @server_tcp accept
+		ct direction reply meta l4proto { tcp, udp } th dport >= 32768 meta skuid . th sport @own_ports accept
+		ct direction reply meta l4proto { tcp, udp } th dport >= 32768 th sport != { 21, 25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334 } meta skuid . th sport @owner_listen accept
+		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 meta skuid . tcp sport @own_ports accept
+		ct state { invalid, untracked } tcp flags & (syn | ack) != syn tcp dport >= 32768 th sport != { 21, 25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334 } meta skuid . tcp sport @owner_listen accept
+		ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @seen_uids { meta skuid }
+		ct direction reply meta l4proto { tcp, udp } meta skuid @site_uids update @guard_seen { meta skuid . th sport }
+		ct direction reply meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset
+		ct direction reply meta skuid @site_uids counter name "reach_refused" reject
+		meta l4proto { tcp, udp } meta skuid @site_uids update @seen_uids { meta skuid }
+		meta l4proto { tcp, udp } meta skuid @site_uids update @reach_seen { meta skuid . th dport }
+		meta l4proto tcp meta skuid @site_uids counter name "reach_refused" reject with tcp reset
+		meta skuid @site_uids counter name "reach_refused" reject
+	}
+	chain synack_guard {
+		meta skuid != @site_uids return
+		meta skuid . tcp sport @own_ports return
+		tcp sport != { 21, 25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334 } meta skuid . tcp sport @owner_listen return
+		meta skuid @site_uids update @seen_uids { meta skuid }
+		meta skuid @site_uids update @guard_seen { meta skuid . tcp sport }
+		meta skuid @site_uids counter name "port_guard_dropped" drop
+		tcp sport 1024-65535 fib daddr type { local, anycast } counter name "synack_nosocket_dropped" drop
+	}
+}

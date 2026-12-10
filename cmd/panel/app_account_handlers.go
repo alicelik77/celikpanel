@@ -78,9 +78,18 @@ type appAccountView struct {
 	WebUser  string `json:"web_user"`
 }
 
+// appAccountFailure is a move's refusal. R4a fix round 7: a person who is
+// not the administrator can press the move (the domain's owner tree), so
+// Error, the server's English, goes to the administrator only; Reason
+// "reach_entry" says that the program could not be given its port on this
+// server (the screen words it). Fix round 9 (re-check S1): Reason
+// "not_restored" says that the move failed and putting it back did not
+// complete, so the application may not be running (the screen words it; the
+// earlier "not moved" sentence would be untrue there).
 type appAccountFailure struct {
 	Error      string `json:"error"`
 	Code       string `json:"code"`
+	Reason     string `json:"reason,omitempty"`
 	RolledBack bool   `json:"rolled_back"`
 }
 
@@ -124,7 +133,7 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 		return
 	}
 	defer release()
-	rolledBack := false
+	rolledBack, reachRefused, notRestored := false, false, false
 	var changed int
 	err = p.withStandaloneAgentMutation(r.Context(), "app_account", fmt.Sprintf("site-%d", state.SiteID), "", func(ctx context.Context, binding agentMutationBinding) error {
 		moved, err := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{
@@ -146,11 +155,14 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 		if failure == nil {
 			return nil
 		}
+		var refused *appReachRefusedError
+		reachRefused = errors.As(failure, &refused)
 		// Put exactly the moved files back (the Agent stops the application
 		// first), then the unit, which starts it as before.
 		_, filesErr := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{ServiceMutationBinding: binding, SiteID: state.SiteID, Restore: true})
 		unitErr := applyHostingAppForAccount(p, ctx, state)
 		if unitErr != nil || filesErr != nil {
+			notRestored = true
 			return fmt.Errorf("the application did not work as %s (%v), and putting it back did not complete (unit: %v; files: %v)", view.SiteUser, failure, unitErr, filesErr)
 		}
 		rolledBack = true
@@ -159,8 +171,18 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 	details := map[string]any{"site": state.DomainName, "from": view.WebUser, "to": view.SiteUser, "files_changed": changed, "rolled_back": rolledBack}
 	if err != nil {
 		p.auditDetailed(r, "site.app_account.failed:"+state.DomainName+" — "+auditReason(err.Error()), "domain", domainID, details)
+		failure := appAccountFailure{Error: err.Error(), Code: "APP_ACCOUNT_MOVE_FAILED", RolledBack: rolledBack}
+		switch {
+		case reachRefused && rolledBack:
+			failure.Reason = "reach_entry"
+		case notRestored:
+			failure.Reason = "not_restored"
+		}
+		if !callerIsAdministrator(r) {
+			failure.Error = ""
+		}
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(appAccountFailure{Error: err.Error(), Code: "APP_ACCOUNT_MOVE_FAILED", RolledBack: rolledBack})
+		json.NewEncoder(w).Encode(failure)
 		return
 	}
 	p.auditDetailed(r, "site.app_account:"+state.DomainName+":"+view.WebUser+"->"+view.SiteUser, "domain", domainID, details)

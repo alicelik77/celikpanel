@@ -95,6 +95,10 @@ type siteLifecycleOps struct {
 	// masked (a new account's written, a deleted account's removed;
 	// side_doors_user_manager.go). Nil skips it.
 	syncUserManagers func() error
+	// R4a: the site's account in the reach table (site_reach.go): put in
+	// after it is made, taken out with its ports after it is deleted. Nil
+	// skips it.
+	reachAccount func(username string, remove bool) error
 	// S4 R2a second fix round (review B4): an earlier installation's slice
 	// file and drop-in folder of the new site's id, moved aside together
 	// before anything of the new site exists. Nil skips it.
@@ -169,6 +173,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		createSiteTasks:   createSiteTasks,
 		removeSiteTasks:   removeSiteTasks,
 		syncUserManagers:  syncSiteUserManagers,
+		reachAccount:      reachSiteAccount,
 		applyLayout:       applyHostingLayout,
 		applyVhost:        a.nginxGen.ApplyVhost,
 		applySiteVhost:    a.nginxGen.ApplyManagedVhost,
@@ -401,7 +406,7 @@ func rollbackCreateSite(
 	ops siteLifecycleOps,
 	req transport.CreateSiteRequest,
 	siteHome string,
-	poolMayExist, userMayExist, homeMayExist, phpServiceMayExist bool,
+	poolMayExist, userMayExist, homeMayExist, phpServiceMayExist, reachMayExist bool,
 ) []siteLifecycleFailure {
 	var failures []siteLifecycleFailure
 	// R3a: the site's own PHP service goes first: it runs as the account and
@@ -413,6 +418,15 @@ func rollbackCreateSite(
 			// and the Panel's deletion of the half-made site removes them
 			// once the service is gone.
 			return failures
+		}
+	}
+	// R4a second fix round (M-8): the account's reach entry goes by its
+	// name before the account itself (its uid may be reused); after the
+	// site's own PHP service, which runs as that account and stays inside
+	// the table until it is gone.
+	if reachMayExist && ops.reachAccount != nil {
+		if err := ops.reachAccount(req.Username, true); err != nil {
+			failures = append(failures, siteLifecycleFailure{"reach table rollback", err})
 		}
 	}
 	if poolMayExist {
@@ -600,6 +614,7 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	userMayExist := false
 	poolMayExist := false
 	phpServiceMayExist := false
+	reachMayExist := false
 	rollback := func() []siteLifecycleFailure {
 		return rollbackCreateSite(
 			ops,
@@ -609,6 +624,7 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 			userMayExist,
 			homeMayExist,
 			phpServiceMayExist,
+			reachMayExist,
 		)
 	}
 	fail := func(stage string, cause error) {
@@ -629,6 +645,21 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	if err != nil {
 		fail("system user creation", err)
 		return nil
+	}
+
+	// 2b. R4a second fix round (M-8): the new account is in the reach table
+	// right after it exists, before anything can run the site's code (its
+	// PHP-FPM pool, its files, its web server entry). While the table is
+	// loaded a failure refuses the site: the steps above are taken back
+	// (fail's rollback: the entry, the account, the files). With no table
+	// loaded the record keeps it and the next load holds it.
+	if ops.reachAccount != nil {
+		reachMayExist = true
+		if err := ops.reachAccount(req.Username, false); err != nil {
+			fail("reach table entry", err)
+			reply.ErrorCode = transport.SiteReachRefused
+			return nil
+		}
 	}
 
 	// 3. Set ownership
@@ -1021,6 +1052,13 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	if ops.syncUserManagers != nil {
 		if err := ops.syncUserManagers(); err != nil {
 			log.Printf("DeleteSite %s: %v", req.Domain, err)
+		}
+	}
+	// R4a: the deleted account and its ports leave the reach table (a port
+	// a process of it still listens on stays until the next step).
+	if ops.reachAccount != nil {
+		if err := ops.reachAccount(username, true); err != nil {
+			log.Printf("DeleteSite %s: the reach table: %v", req.Domain, err)
 		}
 	}
 

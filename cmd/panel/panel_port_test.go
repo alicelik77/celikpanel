@@ -250,6 +250,28 @@ func TestPanelPortChangeTimerRollsBack(t *testing.T) {
 	t.Fatal("no automatic rollback")
 }
 
+// TestPanelPortChangeRefusesASitesPort (R4a fifth fix round, S-3 b): a port
+// a site's record names (here a Node.js site's 3001, its program stopped:
+// nothing listens there) is refused with the reserved-port refusal, and
+// nothing is listened on or recorded; a free port still passes.
+func TestPanelPortChangeRefusesASitesPort(t *testing.T) {
+	panel, listeners, _, userID := setupPanelPortTest(t, ":2083")
+	seedNodeSite(t, panel, userID, "site")
+	_, err := panel.startPanelPortChange(context.Background(), 3001)
+	if code := panelPortRefusalCode(err); code != "PANEL_PORT_RESERVED" || !strings.Contains(err.Error(), "app.example") {
+		t.Fatalf("a site's recorded port: %q (%v)", code, err)
+	}
+	if listeners.HasListener(":3001") || activePanelPortTrialPort() != 0 {
+		t.Fatal("the refused port was listened on")
+	}
+	if latest, _ := panel.loadPanelPortChange(context.Background(), false); latest != nil {
+		t.Fatalf("a refused change was recorded: %+v", latest)
+	}
+	if _, err := panel.startPanelPortChange(context.Background(), 3002); err != nil {
+		t.Fatalf("a free port: %v", err)
+	}
+}
+
 func TestPanelPortChangeRefusals(t *testing.T) {
 	panel, listeners, agent, _ := setupPanelPortTest(t, ":2083")
 	start := func(port int) string {

@@ -406,6 +406,9 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	cancelCreate()
 	// The creation has ended: the account exists, or nothing was made.
 	releaseAccount()
+	// R4a fix round (review A-S1): the imported site's account joins the
+	// reach table at the next sync even if the Agent's own add failed.
+	markReachChanged()
 	if err != nil {
 		if hostname.IsNamespaceConflict(err) || errors.Is(err, services.ErrSiteAccountTaken) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))

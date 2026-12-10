@@ -933,11 +933,16 @@ deploying:
 - **It can:** run any code, read and write its own folder, listen on its own
   port, which CelikPanel publishes through the site's HTTPS address (a
   program found listening on an address other than 127.0.0.1 is refused at
-  Deploy and reported on its card afterwards), open connections to anything
-  that listens on this server itself (127.0.0.1 and local sockets), including
-  databases, other sites' programs and CelikPanel's own port, each asking for
-  its own sign-in where it has one, open outbound connections, install
-  packages from PyPI into its own environment.
+  Deploy and reported on its card afterwards), open outbound connections,
+  install packages from PyPI into its own environment, and open connections
+  to services on this server itself: the web server, the databases, the mail
+  sign-in ports, DNS, the site's own programs, what the server's owner has
+  opened and local sockets its account may open, each asking for its own
+  sign-in where it has one. While websites are not yet limited in what they
+  may reach on this server (Problems now says so to the server's
+  administrator, from the panel's first step a few minutes after the update),
+  also everything else that listens there, other sites' programs and CelikPanel's own port included
+  (the reach table, `docs/SITE-SANDBOX.md` §11).
 - **The sandbox blocks:** other sites, CelikPanel's files, privileges, mail
   on port 25 and on this server's own 465 and 587 (outside mail providers on
   465 and 587 stay reachable), the metadata address, listening on any port but

@@ -48,6 +48,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.162" aria-labelledby="h-v0.1.0-alpha.162">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.162">v0.1.0-alpha.162</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-alpha.162</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Bir web sitesinin kodu kendi sunucusunda yalnız bir web sitesinin ihtiyaç duyduğuna ulaşır: DNS, web sunucusu, sunucunun veritabanları, posta giriş portları (aynı anda en çok dört yeni bağlantı), kendi programlarının portları ve sunucu sahibinin izin verdikleri. Oradaki diğer her şey, başka web sitelerinin programları dahil, hemen reddedilir. Bu, bir sitenin programlarını, zamanlanmış görevlerini, PHP’sini ve SSH oturumlarını kapsar.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-67">CP-2026-67</a></td></tr>
+<tr><th scope="row">Güvenlik</th><td data-k="Değişiklik">Her sitenin programı yalnız kendi portunda yanıt verir: kendisine ait olmayan bir port açan program orada hiçbir bağlantı almaz.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir Node.js sitesinin ortam değerleri: her ret nedeni arayüzün dilinde söyler; sunucunun kendi İngilizcesi yalnız yöneticiye gösterilir.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-68">CP-2026-68</a></td></tr>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir yapay zekâ ya da otomasyon uygulamasının kurulumu veya güncellemesi başarısız olduğunda sunucunun iletisi yalnız yöneticiye gösterilir; başkaları nedeni yöneticinin gördüğünü okur.</td><td class="v" data-k="Vaka"><a href="sorunlar.html#CP-2026-69">CP-2026-69</a></td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Koruma güncellemeden birkaç dakika sonra kendiliğinden yerine konur, sunucunun her açılışında yüklenir ve bir temizlemeden sonra kendiliğinden geri gelir; sunucu sahibi kendi dosyasında bir siteye bir port açabilir ve onu kapatma kararına uyulur. Şu anki sorunlar her durumu, kimin işlem yapacağıyla adlandırır.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Güncellemeden sonra bir sitenin kendi sunucusunda yaptığı bazı şeyler reddedilir: 25 numaralı porta oturum açmadan verilen posta, bu sunucunun ortak Redis’inde ya da Memcached’inde oturumlar veya önbellekler, bir sitenin kodundan kendi sunucusuna FTP ya da SSH ve sahibin başka bir porta kurduğu bir hizmet. Sürüm notları her biri için kimin işlem yapacağını söyler.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Unix soketleri bu korumanın dışındadır: eskisi gibi dosya kipleri belirler.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.162.tr.md">Sürüm notlarının tamamı: v0.1.0-alpha.162</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
 <header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
 <div>

@@ -137,7 +137,8 @@ func TestOrchestratorCarriesTheWebServerRefusal(t *testing.T) {
 		}
 		return string(raw)
 	}(), "\r\n", "\n")
-	if !strings.Contains(source, "if agentReply.ErrorCode == transport.WebServerRefusedConfig {\n\t\t\tcause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}\n\t\t}\n\t\treturn nil, errors.Join(cause, so.rollbackCreatedSite(agentReq, domain.ID, siteID))") {
+	// R4a second fix round (M-8): the reach table's refusal is carried the same way, with the same compensation.
+	if !strings.Contains(source, "if agentReply.ErrorCode == transport.WebServerRefusedConfig {\n\t\t\tcause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}\n\t\t}\n\t\tif agentReply.ErrorCode == transport.SiteReachRefused {\n\t\t\tcause = &SiteReachRefusedError{}\n\t\t}\n\t\treturn nil, errors.Join(cause, so.rollbackCreatedSite(agentReq, domain.ID, siteID))") {
 		t.Fatal("the orchestrator does not carry the Agent's refusal with its compensation's result")
 	}
 }

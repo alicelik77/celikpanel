@@ -119,6 +119,12 @@ import type { PgPeerNamesScreenKey } from './screens/pgPeerNames/en';
 import type { PgPeerProblemsScreenKey } from './screens/pgPeerProblems/en';
 import type { PgOwnAccountScreenKey } from './screens/pgOwnAccount/en';
 import type { ConnectionDetailsScreenKey } from './screens/connectionDetails/en';
+import type { ReachScreenKey } from './screens/reach/en';
+import type { ReachLinesScreenKey } from './screens/reachLines/en';
+import type { ReachAdminScreenKey } from './screens/reachAdmin/en';
+import type { ReachMoreScreenKey } from './screens/reachMore/en';
+import type { ReachWordsScreenKey } from './screens/reachWords/en';
+import type { ReachAnswersScreenKey } from './screens/reachAnswers/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -665,5 +671,11 @@ export type ScreenKey =
     | PgPeerNamesScreenKey
     | PgPeerProblemsScreenKey
     | PgOwnAccountScreenKey
-    | ConnectionDetailsScreenKey;
+    | ConnectionDetailsScreenKey
+    | ReachScreenKey
+    | ReachLinesScreenKey
+    | ReachAdminScreenKey
+    | ReachMoreScreenKey
+    | ReachWordsScreenKey
+    | ReachAnswersScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

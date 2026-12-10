@@ -352,7 +352,7 @@ func TestADeletionAndACreationsUndoLeaveAnotherSitesUnitAtTheNumber(t *testing.T
 					t.Fatalf("the deletion did not go on with the site's account: %v", l.fake.calls)
 				}
 			default:
-				if failures := rollbackCreateSite(*l.agent.siteOps, create, l.fake.home, false, false, false, true); len(failures) != 0 {
+				if failures := rollbackCreateSite(*l.agent.siteOps, create, l.fake.home, false, false, false, true, false); len(failures) != 0 {
 					t.Fatalf("failures %+v", failures)
 				}
 			}

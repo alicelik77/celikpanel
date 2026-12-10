@@ -276,7 +276,7 @@ func (p *Panel) stopServiceAppInstalls(ctx context.Context, appID string) ([]str
 	native := p.serviceAppNativeOps()
 	for _, in := range installs {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		resp, err := native.control(callCtx, transport.ServiceAppControlRequest{Target: in.target(), Action: "stop"})
+		resp, err := native.control(callCtx, in.control("stop"))
 		cancel()
 		switch {
 		case err != nil:

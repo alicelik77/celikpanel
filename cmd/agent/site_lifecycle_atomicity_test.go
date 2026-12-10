@@ -20,6 +20,9 @@ type fakeSiteLifecycle struct {
 	failures                 map[string]error
 	expectedSocket           string
 	userCreatedOnCreateError bool
+	// reach: the operations carry the reach table's account step
+	// ("reach-add", "reach-remove").
+	reach bool
 }
 
 func (fake *fakeSiteLifecycle) call(name string) error {
@@ -28,6 +31,19 @@ func (fake *fakeSiteLifecycle) call(name string) error {
 }
 
 func (fake *fakeSiteLifecycle) operations() *siteLifecycleOps {
+	ops := fake.baseOperations()
+	if fake.reach {
+		ops.reachAccount = func(_ string, remove bool) error {
+			if remove {
+				return fake.call("reach-remove")
+			}
+			return fake.call("reach-add")
+		}
+	}
+	return ops
+}
+
+func (fake *fakeSiteLifecycle) baseOperations() *siteLifecycleOps {
 	return &siteLifecycleOps{
 		prepareChallengeRoot: func(*ApplyVhostRequest) error {
 			return fake.call("prepare-challenge")
@@ -208,6 +224,76 @@ func TestCreateSiteRollsBackEveryPossibleResourceOnVhostFailure(t *testing.T) {
 		if !strings.Contains(joined, required) {
 			t.Fatalf("missing rollback %q in %v", required, fake.calls)
 		}
+	}
+}
+
+// TestCreateSiteReachEntryRightAfterTheAccount (R4a second fix round, M-8):
+// the new account's reach entry is added right after the account exists,
+// before anything that can run the site's code (its PHP-FPM pool, its files,
+// its web server entry); a refused entry refuses the site with its code and
+// takes back what was made (the entry first, then the account and its
+// files); a later failure takes the entry back too.
+func TestCreateSiteReachEntryRightAfterTheAccount(t *testing.T) {
+	withLifecycleTestBuild(t)
+	req := validLifecycleCreateRequest(t)
+	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	index := func(calls []string, name string) int {
+		for i, c := range calls {
+			if c == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	// Made: the entry right after the account, before the pool, the files
+	// and the web server entry.
+	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}, expectedSocket: "/var/run/php/php8.3-fpm-site13.sock", reach: true}
+	reply := &transport.CreateSiteResponse{}
+	if err := lifecycleTestAgent(t, fake).CreateSite(req, reply); err != nil {
+		t.Fatal(err)
+	}
+	add := index(fake.calls, "reach-add")
+	if !reply.Success || add != index(fake.calls, "create-user")+1 {
+		t.Fatalf("reply %#v, calls %v", reply, fake.calls)
+	}
+	for _, later := range []string{"set-ownership", "create-pool", "write-placeholder", "apply-layout", "apply-vhost"} {
+		if i := index(fake.calls, later); i < add {
+			t.Fatalf("%s ran before the reach entry: %v", later, fake.calls)
+		}
+	}
+	if index(fake.calls, "reach-remove") >= 0 {
+		t.Fatalf("a made site's entry was taken back: %v", fake.calls)
+	}
+
+	// Refused: nothing that can run the site's code was made; the entry, the
+	// account and its files are taken back, the entry first.
+	fake = &fakeSiteLifecycle{home: home, failures: map[string]error{"reach-add": errors.New("nft could not change the loaded reach table: Error: x")}, reach: true}
+	reply = &transport.CreateSiteResponse{}
+	if err := lifecycleTestAgent(t, fake).CreateSite(req, reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.Success || reply.ErrorCode != transport.SiteReachRefused || strings.Contains(reply.ErrorMessage, "nft") || strings.Contains(reply.ErrorMessage, "rollback is incomplete") {
+		t.Fatalf("refused entry: reply %#v", reply)
+	}
+	for _, never := range []string{"set-ownership", "create-pool", "write-placeholder", "apply-layout", "apply-vhost"} {
+		if index(fake.calls, never) >= 0 {
+			t.Fatalf("%s ran after the refused entry: %v", never, fake.calls)
+		}
+	}
+	remove, deleteUser, removeAll := index(fake.calls, "reach-remove"), index(fake.calls, "delete-user"), index(fake.calls, "remove-all")
+	if remove < 0 || deleteUser < remove || removeAll < remove {
+		t.Fatalf("refused entry: the rollback %v", fake.calls)
+	}
+
+	// A later failure takes the entry back with the rest.
+	fake = &fakeSiteLifecycle{home: home, failures: map[string]error{"apply-vhost": errors.New("x")}, expectedSocket: "/var/run/php/php8.3-fpm-site13.sock", reach: true}
+	reply = &transport.CreateSiteResponse{}
+	if err := lifecycleTestAgent(t, fake).CreateSite(req, reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.Success || reply.ErrorCode == transport.SiteReachRefused || index(fake.calls, "reach-remove") < 0 || index(fake.calls, "reach-remove") > index(fake.calls, "delete-user") {
+		t.Fatalf("a later failure: reply %#v, calls %v", reply, fake.calls)
 	}
 }
 

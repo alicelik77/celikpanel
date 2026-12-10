@@ -38,6 +38,9 @@ var (
 	// errHostingPHPNotOffered: a customer's site becomes a PHP site and no
 	// installed PHP version is offered to customers. Nothing was changed.
 	errHostingPHPNotOffered = errors.New("no installed PHP version is offered to customers")
+	// errHostingNoFreePort: no port of the Node.js range is free (second
+	// boundary review S-5; it was a bare deadline error).
+	errHostingNoFreePort = errors.New("no free port is left for Node.js sites on this server")
 )
 
 // hostingPHPWithdrawnError: the site becomes a PHP site and every installed
@@ -267,6 +270,7 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 	previous, previousErr := p.loadHostingRuntimeState(ctx, domainID)
 	reportOperationStep(ctx, "switch")
 	appPort, err := p.transitionHostingWithPolicy(ctx, domainID, req, phpPolicy)
+	var reachRefused *appReachRefusedError
 	switch {
 	case err == nil:
 		if previousErr == nil {
@@ -284,6 +288,8 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		// One answer whatever the port is used by: the person learns no
 		// other site's or service's port.
 		writeAppPortRefusal(w)
+	case errors.Is(err, errHostingNoFreePort):
+		writeAppNoFreePort(w)
 	case errors.Is(err, errHostingPHPMissing):
 		writeHostingPHPRefusal(w, errCodePHPRequired, adminInstallAction(r, "php-fpm"),
 			"PHP-FPM is not installed on this server, so the site was not switched to PHP. Nothing was changed. "+
@@ -304,17 +310,22 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 		writeHostingPHPRefusal(w, errCodeNoVersionOffered, "",
 			"No installed PHP version is offered to customers on this server, so the site was not switched to PHP. Nothing was changed. "+
 				"Ask your administrator to offer one, then switch the site to PHP again.")
+	case errors.Is(err, errHostingActivation) && errors.As(err, &reachRefused):
+		// R4a: the program's port was refused by the reach table and the
+		// previous configuration is in force again: said by its code.
+		log.Printf("hosting transition domain %d: %v", domainID, err)
+		writeHostingReachRefusal(w, reachRefused, callerIsAdministrator(r))
 	case errors.Is(err, errHostingActivation):
 		log.Printf("hosting transition domain %d: %v", domainID, err)
-		writeClientError(
-			w,
-			http.StatusConflict,
-			"the hosting change could not be activated; the previous configuration was restored",
-		)
+		writeClientError(w, http.StatusConflict, hostingActivationRefused)
 	default:
 		writeServerErrorFor(w, r, err)
 	}
 }
+
+// hostingActivationRefused: the message of a hosting change whose activation
+// failed and whose previous configuration was restored.
+const hostingActivationRefused = "the hosting change could not be activated; the previous configuration was restored"
 
 func (p *Panel) transitionHosting(
 	ctx context.Context,
@@ -614,6 +625,12 @@ func (p *Panel) compareAndSwapHostingState(
 	if affected != 1 {
 		return errHostingConcurrentChange
 	}
+	// R4a: a Node.js site's port given, changed or freed: the reach table
+	// follows at the next sync (the Agent added the new port before the
+	// program started; site_reach.go).
+	if from.AppPort != to.AppPort || from.ProjectType != to.ProjectType {
+		markReachChanged()
+	}
 	return nil
 }
 
@@ -713,7 +730,7 @@ func (p *Panel) compensateHostingFailure(
 		}
 		desired = current
 	}
-	if err := p.reconcileHostingApp(ctx, desired); err != nil {
+	if err := p.reconcileHostingApp(ctx, desired); err != nil && !sameReachRefusal(cause, err) {
 		restoreErrors = append(restoreErrors, fmt.Errorf("restore application unit: %w", err))
 	}
 	if err := p.applyVhostForDomain(ctx, desired.DomainID); err != nil {
@@ -728,6 +745,21 @@ func (p *Panel) compensateHostingFailure(
 		)
 	}
 	return fmt.Errorf("%w: %w", errHostingActivation, cause)
+}
+
+// sameReachRefusal (R4a fix round 9, lab D2): the activation's unit was
+// refused by the reach entry, and the restore's unit was refused for the same
+// reason (the same port, the same holder). The Agent refuses such a unit
+// before it writes anything (cmd/agent/app_rpc.go), so neither call changed
+// the unit: the earlier one is still in place and the restore did not fail.
+// Any other restore error stays an unfinished restore.
+func sameReachRefusal(cause, restore error) bool {
+	var first, again *appReachRefusedError
+	if !errors.As(cause, &first) || !errors.As(restore, &again) {
+		return false
+	}
+	return first.sandbox.Reason == again.sandbox.Reason && first.sandbox.Port == again.sandbox.Port &&
+		first.sandbox.Holder == again.sandbox.Holder
 }
 
 // hostingReasonSwitch is the reason of a refusal of a switch to PHP: the

@@ -66,6 +66,11 @@ type NodeSandboxResult struct {
 	// not_running / not_listening (the application did not answer).
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Port and Holder (R4a fourth fix round, N-M7): a start refused with
+	// reason reach_entry because another account holds its port - the port
+	// and that account's kind (ReachHolder*); empty otherwise.
+	Port   int    `json:"port,omitempty"`
+	Holder string `json:"holder,omitempty"`
 	// Proof is the sandbox proof of the running unit (nil: not run, the
 	// application was not running).
 	Proof *SandboxProof `json:"proof,omitempty"`
@@ -83,6 +88,13 @@ type AppControlRequest struct {
 	// Slice (alpha.149, additive): the site's slice and its limits; a start
 	// of a unit that does not run writes it into the slice first.
 	Slice *SiteSlice `json:"slice,omitempty"`
+	// RunAsUser and Port (R4a fix round, decision D-1; additive): the
+	// program's account and port as the records hold them. A start or
+	// restart puts the port's reach entry in place first, as the unit's
+	// write does (ApplyAppUnit); an entry that cannot be written stops the
+	// start with its reason.
+	RunAsUser string `json:"run_as_user,omitempty"`
+	Port      int    `json:"port,omitempty"`
 }
 
 type AppStatusResponse struct {
