@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -31,11 +32,18 @@ import (
 //     run while a read says the VPN runs without the filter is a Problems now
 //     line for the administrator. A line leaves only when a read sees both
 //     facts: the running table holds the filter AND the configuration holds
-//     the line. While a line stands or the kept answer says the filter is in
-//     place, the VPN's state is read (only) every hour; a read that finds the
-//     running rules gone while the configuration holds the line raises the
-//     "not loaded" line. Every read writes by compare-and-set, so it never
-//     overwrites a newer answer of the step.
+//     the line.
+//   - second fix round: the VPN's state is read (only) every hour for as long
+//     as a read says CelikPanel's VPN is configured here, whatever the kept
+//     answer says; the read ends where there is no CelikPanel VPN (it takes
+//     no lease and writes no line there). A setup or install from the panel
+//     runs the step and starts the read at once, without waiting for the
+//     next start. A read (hourly or the VPN page's) that finds the
+//     configuration holding the line while the running table lacks the
+//     filter raises the "not loaded" line, also with no kept answer; one that
+//     finds the filter's running chains changed raises the owner's live
+//     change. Every read writes by compare-and-set, so it never overwrites a
+//     newer answer of the step.
 //
 // VPN'in süzgeci: VPN'i zaten çalışan sunucuya başlangıçtan sonra bir kez,
 // kendi işinde getirilir; sahibin değiştirdiği yapılandırmaya dokunulmaz,
@@ -104,9 +112,26 @@ func vpnForwardFilterInPlace(status transport.VPNStatusResponse) bool {
 	return status.ForwardFilter == transport.VPNForwardFilterSeen && status.ForwardFilterConfig == transport.VPNForwardFilterSeen
 }
 
+// vpnForwardFilterWatch is the Panel's state of the step and the hourly
+// read: armed once the Panel's start began them (so a setup in a handler
+// test starts nothing), attempts one run of the step's attempts at a time,
+// running while the hourly read loops, again when a setup asked for the read
+// while the loop was deciding to end.
+type vpnForwardFilterWatch struct {
+	mu       sync.Mutex
+	armed    bool
+	running  bool
+	again    bool
+	attempts sync.Mutex
+}
+
 // startVPNForwardFilter runs the step once after the start, in the
-// background, then reads the VPN's state every hour while it matters.
+// background, then reads the VPN's state every hour while CelikPanel's VPN is
+// configured here.
 func (p *Panel) startVPNForwardFilter() {
+	p.vpnForwardFilter.mu.Lock()
+	p.vpnForwardFilter.armed = true
+	p.vpnForwardFilter.mu.Unlock()
 	go func() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
@@ -114,24 +139,100 @@ func (p *Panel) startVPNForwardFilter() {
 			}
 		}()
 		vpnForwardFilterSleep(vpnForwardFilterFirstWait)
-		p.runVPNForwardFilterAttempts()
-		for vpnForwardFilterWatched(p.setting(context.Background(), settingVPNForwardFilter)) {
-			vpnForwardFilterSleep(vpnForwardFilterReadEvery)
-			ctx, cancel := context.WithTimeout(context.Background(), agentRPCQuickReadTimeout+10*time.Second)
-			if status, err := vpnForwardFilterStatus(p, ctx); err == nil {
-				p.noteVPNForwardFilterRead(ctx, status)
-			}
-			cancel()
+		if p.runVPNForwardFilterAttempts() {
+			p.watchVPNForwardFilter()
 		}
 	}()
 }
 
-// runVPNForwardFilterAttempts is the step's attempts after a start: each
-// first reads the VPN's status (only); then the step runs under the lease.
-// When every attempt found the server busy or the Agent silent, a read that
-// says CelikPanel's VPN runs without the filter leaves the "could not be
-// checked yet" line (a known line is kept as it is).
-func (p *Panel) runVPNForwardFilterAttempts() {
+// startVPNForwardFilterAfterSetup: a VPN set up or installed from the panel
+// gets the step's answer kept and the hourly read at once, without waiting
+// for the next start (second fix round). Only where the Panel's start armed
+// the step; nothing in handler tests.
+func (p *Panel) startVPNForwardFilterAfterSetup() {
+	p.vpnForwardFilter.mu.Lock()
+	armed := p.vpnForwardFilter.armed
+	p.vpnForwardFilter.mu.Unlock()
+	if !armed {
+		return
+	}
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("vpn forward filter: the step stopped (%v); it runs again at the next start", recovered)
+			}
+		}()
+		if p.runVPNForwardFilterAttempts() {
+			p.watchVPNForwardFilter()
+		}
+	}()
+}
+
+// watchVPNForwardFilter starts the hourly read unless it runs already; a
+// running loop that is deciding to end reads once more.
+func (p *Panel) watchVPNForwardFilter() {
+	watch := &p.vpnForwardFilter
+	watch.mu.Lock()
+	if watch.running {
+		watch.again = true
+		watch.mu.Unlock()
+		return
+	}
+	watch.running = true
+	watch.mu.Unlock()
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("vpn forward filter: the hourly read stopped (%v); it runs again at the next start", recovered)
+				watch.mu.Lock()
+				watch.running, watch.again = false, false
+				watch.mu.Unlock()
+			}
+		}()
+		for {
+			for p.readVPNForwardFilterOnce() {
+			}
+			watch.mu.Lock()
+			if !watch.again {
+				watch.running = false
+				watch.mu.Unlock()
+				return
+			}
+			watch.again = false
+			watch.mu.Unlock()
+		}
+	}()
+}
+
+// readVPNForwardFilterOnce waits an hour, then reads the VPN's state (only):
+// true while the read says CelikPanel's VPN is configured here (or the Agent
+// did not answer), false where there is none (a kept answer from before
+// leaves).
+func (p *Panel) readVPNForwardFilterOnce() bool {
+	vpnForwardFilterSleep(vpnForwardFilterReadEvery)
+	ctx, cancel := context.WithTimeout(context.Background(), agentRPCQuickReadTimeout+10*time.Second)
+	defer cancel()
+	status, err := vpnForwardFilterStatus(p, ctx)
+	if err != nil {
+		return true
+	}
+	if !vpnForwardFilterConcerns(status) {
+		p.forgetVPNForwardFilter(ctx)
+		return false
+	}
+	p.noteVPNForwardFilterRead(ctx, status)
+	return true
+}
+
+// runVPNForwardFilterAttempts is the step's attempts: each first reads the
+// VPN's status (only); then the step runs under the lease. When every
+// attempt found the server busy or the Agent silent, a read that says
+// CelikPanel's VPN runs without the filter leaves the "could not be checked
+// yet" line (a known line is kept as it is). It answers false only when a
+// read said there is no CelikPanel VPN here (no hourly read then).
+func (p *Panel) runVPNForwardFilterAttempts() bool {
+	p.vpnForwardFilter.attempts.Lock()
+	defer p.vpnForwardFilter.attempts.Unlock()
 	for attempt := 0; attempt < vpnForwardFilterAttempts; attempt++ {
 		if attempt > 0 {
 			vpnForwardFilterSleep(vpnForwardFilterRetry)
@@ -141,30 +242,35 @@ func (p *Panel) runVPNForwardFilterAttempts() {
 		if err == nil && !vpnForwardFilterConcerns(status) {
 			p.forgetVPNForwardFilter(ctx)
 			cancel()
-			return
+			return false
 		}
 		done := err == nil && p.vpnForwardFilterOnce(ctx)
 		cancel()
 		if done {
-			return
+			return true
 		}
 	}
 	log.Printf("vpn forward filter: the step could not run (the server stayed busy or the Agent did not answer); it runs again at the next start")
 	ctx, cancel := context.WithTimeout(context.Background(), agentRPCQuickReadTimeout+10*time.Second)
 	defer cancel()
 	status, err := vpnForwardFilterStatus(p, ctx)
-	if err != nil || !vpnForwardFilterConcerns(status) || vpnForwardFilterInPlace(status) {
-		return
+	if err == nil && !vpnForwardFilterConcerns(status) {
+		p.forgetVPNForwardFilter(ctx)
+		return false
+	}
+	if err != nil || vpnForwardFilterInPlace(status) {
+		return true
 	}
 	raw := p.setting(ctx, settingVPNForwardFilter)
 	if vpnForwardFilterLineStands(raw) {
-		return
+		return true
 	}
 	unknown := transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterUnknown, Line: status.ForwardFilterLine,
 		CheckedAt: time.Now().UTC().Format(time.RFC3339)}
 	if _, err := p.swapVPNForwardFilter(ctx, raw, unknown); err != nil {
 		log.Printf("vpn forward filter: the answer was not kept: %v", err)
 	}
+	return true
 }
 
 // forgetVPNForwardFilter: no CelikPanel VPN here; a kept answer from before
@@ -208,6 +314,8 @@ func (p *Panel) vpnForwardFilterOnce(ctx context.Context) bool {
 		log.Printf("vpn forward filter: the VPN's %s is not what CelikPanel set, so nothing was changed (Problems now says what to do)", answer.Part)
 	case transport.VPNForwardFilterUnloaded:
 		log.Printf("vpn forward filter: the configuration holds the line but the running VPN's rules are not loaded; restarting the VPN loads them")
+	case transport.VPNForwardFilterUnknown:
+		log.Printf("vpn forward filter: the Agent changed nothing, because %s; Problems now says what to do", answer.Detail)
 	case transport.VPNForwardFilterFailed:
 		if answer.Part == "restarting" {
 			// The VPN was restarting: the result is not known; tried again.
@@ -271,39 +379,32 @@ func vpnForwardFilterKept(raw string) transport.VPNForwardFilterResponse {
 	return answer
 }
 
-// vpnForwardFilterSaysInPlace: the kept answer says the filter was in place.
-func vpnForwardFilterSaysInPlace(answer transport.VPNForwardFilterResponse) bool {
-	return answer.State == transport.VPNForwardFilterApplied || answer.State == transport.VPNForwardFilterFiltered
-}
-
 // vpnForwardFilterLineStands: the kept answer makes a Problems now line.
 func vpnForwardFilterLineStands(raw string) bool {
 	return len(vpnForwardFilterProblems(raw)) > 0
 }
 
-// vpnForwardFilterWatched: the hourly read runs while a line stands or while
-// the kept answer says the filter is in place (so rules that a firewall
-// service cleared are named); never where CelikPanel set up no VPN.
-func vpnForwardFilterWatched(raw string) bool {
-	return vpnForwardFilterLineStands(raw) || vpnForwardFilterSaysInPlace(vpnForwardFilterKept(raw))
-}
-
 // noteVPNForwardFilterRead takes what a read (the VPN page, the hourly read)
-// saw: a standing line leaves only when both facts hold; a kept "in place"
-// whose running rules are gone while the configuration holds the line
-// becomes the "not loaded" line. Read only on the host; one compare-and-set
-// write here.
+// saw: a standing line leaves only when both facts hold; the configuration
+// holding the line while the running table lacks the filter is the "not
+// loaded" line, and the filter's running chains changed are the owner's live
+// change, whatever the kept answer says and also with none (second fix
+// round). Read only on the host; one compare-and-set write here.
 func (p *Panel) noteVPNForwardFilterRead(ctx context.Context, status transport.VPNStatusResponse) {
 	raw := p.setting(ctx, settingVPNForwardFilter)
 	kept := vpnForwardFilterKept(raw)
 	now := time.Now().UTC().Format(time.RFC3339)
+	fileHoldsLine := status.ForwardFilterConfig == transport.VPNForwardFilterSeen
 	var next transport.VPNForwardFilterResponse
 	switch {
 	case vpnForwardFilterLineStands(raw) && vpnForwardFilterInPlace(status):
 		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterFiltered, Part: "seen", CheckedAt: now}
-	case vpnForwardFilterSaysInPlace(kept) && status.ForwardFilter == transport.VPNForwardFilterNotSeen &&
-		status.ForwardFilterConfig == transport.VPNForwardFilterSeen:
+	case fileHoldsLine && status.ForwardFilter == transport.VPNForwardFilterNotSeen &&
+		kept.State != transport.VPNForwardFilterUnloaded:
 		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterUnloaded, Part: "read", CheckedAt: now}
+	case fileHoldsLine && status.ForwardFilter == transport.VPNForwardFilterChanged &&
+		!(kept.State == transport.VPNForwardFilterOwnerChanged && kept.Part == "live"):
+		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterOwnerChanged, Part: "live", CheckedAt: now}
 	default:
 		return
 	}
@@ -332,7 +433,7 @@ func vpnForwardFilterProblems(raw string) []monitoringProblem {
 		line.Kind, line.Actor = "vpn_forward_removed", "server_owner"
 	case answer.State == transport.VPNForwardFilterOwnerChanged:
 		line.Kind, line.Actor = "vpn_forward_owner_changed", "server_owner"
-		if answer.Part == "table" {
+		if answer.Part == "table" || answer.Part == "live" {
 			line.Name = "nft list table inet celikpanel_vpn"
 		}
 	case answer.State == transport.VPNForwardFilterFailed:
@@ -341,6 +442,10 @@ func vpnForwardFilterProblems(raw string) []monitoringProblem {
 		line.Kind, line.Actor, line.Subject = "vpn_forward_unloaded", "administrator", ""
 	case answer.State == transport.VPNForwardFilterUnknown:
 		line.Kind, line.Actor = "vpn_forward_unknown", "administrator"
+		if answer.Part == "record" {
+			// The Agent's words name its record's file (second fix round).
+			line.Name = answer.Detail
+		}
 	default:
 		return nil
 	}

@@ -917,6 +917,11 @@ func (p *Panel) syncWireGuardPeersAfterInstall(
 			err,
 		))
 	}
+	// The VPN runs: the filter's step keeps its answer and the hourly read
+	// starts without waiting for the panel's next start; the step waits for a
+	// quiet server, so it runs after this operation ends
+	// (vpn_forward_filter.go, second fix round).
+	p.startVPNForwardFilterAfterSetup()
 	return nil
 }
 

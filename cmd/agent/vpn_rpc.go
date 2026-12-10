@@ -492,7 +492,10 @@ func reconcileVPNNFTTable(
 	if err != nil || !exists {
 		return err
 	}
-	if !managedVPNConfig(config) || !managedVPNNFTTable(table) {
+	// A table that holds only the filter's chains is the one the filter's
+	// PreUp line leaves when wg-quick stops before its PostUp lines
+	// (vpnFilterOnlyTable): CelikPanel's own, stale like the other.
+	if !managedVPNConfig(config) || !(managedVPNNFTTable(table) || vpnFilterOnlyTable(table)) {
 		return errors.New("an unmanaged nftables policy conflicts with CelikPanel VPN")
 	}
 	if interfaceRunning {
@@ -619,6 +622,7 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 	}
 	sysctlAttempted := false
 	runtimeForwardingAttempted := false
+	recordAttempted := false
 	configAttempted := false
 	serviceAttempted := false
 
@@ -660,6 +664,12 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 				rollbackErrors = append(
 					rollbackErrors, fmt.Errorf("VPN configuration: %w", err),
 				)
+			} else if recordAttempted {
+				// CelikPanel removes the VPN it had just written: the only
+				// place the filter's record is erased.
+				if err := removeVPNForwardFilterRecord(vpnForwardFilterRecordPath); err != nil {
+					rollbackErrors = append(rollbackErrors, fmt.Errorf("VPN filter record: %w", err))
+				}
 			}
 			response.Created = false
 		}
@@ -720,6 +730,18 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 	}
 
 	if newConfig {
+		// The filter's record comes before the configuration that holds its
+		// line (vpn_forward_filter.go, D-022): a line CelikPanel writes always
+		// has its record, so an owner who removes it is never overruled. A
+		// record that cannot be written means no configuration is written.
+		recordAttempted = true
+		if err := setupVPNSaveFilterRecord(vpnForwardFilterRecordPath, vpnForwardFilterRecord{
+			Written: vpnForwardFilterVersion, At: time.Now().UTC().Format(time.RFC3339),
+		}); err != nil {
+			log.Printf("VPN setup: %v", err)
+			failSetup(vpnForwardFilterRecordSetupError)
+			return nil
+		}
 		configAttempted = true
 		if err := writeSecureRootFile(wgConfPath(), current, 0o600); err != nil {
 			failSetup("could not persist the VPN server configuration")

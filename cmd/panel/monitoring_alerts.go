@@ -909,6 +909,12 @@ func alertLine(item pendingAlertMail) (string, string) {
 	// The VPN's filter (vpn_forward_filter.go): subject is the line to add,
 	// empty when it could not be known.
 	case "vpn_forward_owner_changed":
+		if item.name != "" {
+			// Second fix round: the running rules were changed on the server
+			// (name is the command that shows them); they may limit or not.
+			return "The VPN's running rules on this server were changed on the server, so CelikPanel did not change them, and its devices may not be limited: they may reach this server's private network, the provider's internal services and other accounts' devices. Monitoring says what the server owner does.",
+				"Bu sunucuda VPN'in çalışan kuralları sunucuda değiştirildi; CelikPanel onları değiştirmedi ve cihazları sınırlanmıyor olabilir: sunucunun özel ağına, sağlayıcının iç hizmetlerine ve başka hesapların cihazlarına ulaşabilirler. Sunucunun sahibinin ne yapacağını İzleme söyler."
+		}
 		return "The VPN on this server does not limit its devices yet: they can reach this server's private network, the provider's internal services and other accounts' devices. Its configuration or rules were changed on the server, so CelikPanel did not change them; Monitoring says what the server owner does.",
 			"Bu sunucudaki VPN cihazlarını henüz sınırlamıyor: cihazlar sunucunun özel ağına, sağlayıcının iç hizmetlerine ve başka hesapların cihazlarına ulaşabilir. Yapılandırması ya da kuralları sunucuda değiştirildiği için CelikPanel onları değiştirmedi; sunucunun sahibinin ne yapacağını İzleme söyler."
 	case "vpn_forward_removed":
@@ -925,6 +931,12 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return "The VPN's rules on this server are no longer loaded, though its configuration holds them: its devices are not limited now. Restarting the VPN loads them again; Monitoring says how.",
 			"Bu sunucuda VPN'in kuralları, yapılandırmasında yazılı olduğu hâlde artık yüklü değil: cihazları şu anda sınırlanmıyor. VPN yeniden başlatılınca kurallar yeniden yüklenir; nasıl yapılacağını İzleme söyler."
 	case "vpn_forward_unknown":
+		if item.name != "" {
+			// Second fix round: the Agent cannot read its own record of the
+			// line (name is its words), so it changed nothing.
+			return "CelikPanel cannot read its own record of the VPN's limit on this server, so it changed nothing, and whether the VPN limits its devices is not known. Monitoring says what the server's administrator does.",
+				"CelikPanel bu sunucuda VPN'in sınırına dair kendi kaydını okuyamıyor; hiçbir şeyi değiştirmedi ve VPN'in cihazlarını sınırlayıp sınırlamadığı bilinmiyor. Sunucunun yöneticisinin ne yapacağını İzleme söyler."
+		}
 		if subject == "" {
 			return "CelikPanel could not check yet whether the VPN on this server limits its devices; a read shows it runs without the limit. The next panel start tries again; Monitoring says what is known.",
 				"CelikPanel bu sunucudaki VPN'in cihazlarını sınırlayıp sınırlamadığını henüz denetleyemedi; bir okuma sınırsız çalıştığını gösteriyor. Panelin bir sonraki başlangıcı yeniden dener; bilinenleri İzleme söyler."

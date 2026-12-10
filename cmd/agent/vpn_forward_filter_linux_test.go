@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,7 +105,7 @@ exit 0
 		host := vpnForwardFilterLiveHost()
 		recordPath := filepath.Join(root, "record.json")
 		_ = os.Remove(recordPath)
-		host.loadRecord = func() vpnForwardFilterRecord { return loadVPNForwardFilterRecord(recordPath) }
+		host.loadRecord = func() (vpnForwardFilterRecord, error) { return loadVPNForwardFilterRecord(recordPath) }
 		host.saveRecord = func(record vpnForwardFilterRecord) error { return saveVPNForwardFilterRecord(recordPath, record) }
 		return runVPNForwardFilter(context.Background(), host)
 	}
@@ -218,18 +219,25 @@ func namespaceShell(t *testing.T, flags []string, script string) string {
 
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'" }
 
-// TestVPNForwardFilterLoadsForReal runs the new setup's two PostUp lines as
-// wg-quick runs them (bash), in a private network namespace: nftables takes
-// them and lists exactly the committed fixture; running the line a second
-// time (a restart without CelikPanel's PostDown) lists the same; the live
-// add over the loaded table lists the same; and the live add without the
-// table fails as a whole and creates nothing.
+// TestVPNForwardFilterLoadsForReal runs the new setup's lines as wg-quick
+// runs them (bash), in a private network namespace where no VPN interface
+// exists: the PreUp line first (wg-quick runs it before it creates the
+// interface; the rules name the interface, so they load without it), which
+// leaves a table SetupVPN knows as its own; then the masquerade PostUp line
+// (its "add table" over the table the PreUp line made is taken); nftables
+// lists exactly the committed fixture. Running the PreUp line again (a
+// restart without CelikPanel's PostDown) lists the same; the live add over
+// the loaded table lists the same; and the live add without the table fails
+// as a whole and creates nothing.
 func TestVPNForwardFilterLoadsForReal(t *testing.T) {
 	masquerade := strings.TrimPrefix(earlierMasqueradeLineEth0, "PostUp = ")
-	filter := strings.TrimPrefix(vpnForwardFilterPostUp("eth0"), "PostUp = ")
+	filter := strings.TrimPrefix(vpnForwardFilterPreUp("eth0"), "PreUp = ")
 	output := namespaceShell(t, []string{"-rn"}, `
-bash -c `+shellQuote(masquerade)+`
+if ip link show wg0 >/dev/null 2>&1; then echo WG0-EXISTS; fi
 bash -c `+shellQuote(filter)+`
+nft list table inet celikpanel_vpn
+echo ===
+bash -c `+shellQuote(masquerade)+`
 nft list table inet celikpanel_vpn
 echo ===
 bash -c `+shellQuote(filter)+`
@@ -245,24 +253,30 @@ echo ===
 nft -c `+shellQuote(vpnForwardFilterScript("eth0", false))+` && echo CHECKED
 `)
 	parts := strings.Split(output, "===\n")
-	if len(parts) != 5 {
+	if len(parts) != 6 {
 		t.Fatalf("unexpected output:\n%s", output)
+	}
+	if strings.Contains(parts[0], "WG0-EXISTS") {
+		t.Fatalf("the namespace already had a VPN interface:\n%s", parts[0])
+	}
+	if !vpnFilterOnlyTable(parts[0]) {
+		t.Fatalf("the PreUp line alone did not leave the filter's own table:\n%s", parts[0])
 	}
 	fixture := readVPNFilterFixture(t)
 	version, _ := exec.Command("/usr/sbin/nft", "--version").Output()
-	for index, listing := range parts[:3] {
+	for index, listing := range parts[1:4] {
 		if earlier, filter := classifyVPNTable(listing, "eth0"); !earlier || filter != vpnTableFilterOurs {
-			t.Fatalf("listing %d is not read as the filter (%v/%d):\n%s", index, earlier, filter, listing)
+			t.Fatalf("listing %d is not read as the filter (%v/%d):\n%s", index+1, earlier, filter, listing)
 		}
 		if strings.Contains(string(version), "v1.1.3") && listing != fixture {
-			t.Fatalf("listing %d differs from the fixture printed by the same nft:\n%s", index, listing)
+			t.Fatalf("listing %d differs from the fixture printed by the same nft:\n%s", index+1, listing)
 		}
 	}
-	if strings.TrimSpace(parts[3]) != "" {
-		t.Fatalf("the live add without the table created something:\n%s", parts[3])
+	if strings.TrimSpace(parts[4]) != "" {
+		t.Fatalf("the live add without the table created something:\n%s", parts[4])
 	}
-	if !strings.Contains(parts[4], "CHECKED") {
-		t.Fatalf("nft -c refused the line's script:\n%s", parts[4])
+	if !strings.Contains(parts[5], "CHECKED") {
+		t.Fatalf("nft -c refused the line's script:\n%s", parts[5])
 	}
 	t.Logf("checked with %s", strings.TrimSpace(string(version)))
 }
@@ -284,8 +298,8 @@ func TestVPNForwardFilterOutputSparesRootOnly(t *testing.T) {
 ip link add wg0 type dummy
 ip addr add 10.8.0.1/24 dev wg0
 ip link set wg0 up
+bash -c `+shellQuote(strings.TrimPrefix(vpnForwardFilterPreUp("eth0"), "PreUp = "))+`
 bash -c `+shellQuote(strings.TrimPrefix(earlierMasqueradeLineEth0, "PostUp = "))+`
-bash -c `+shellQuote(strings.TrimPrefix(vpnForwardFilterPostUp("eth0"), "PostUp = "))+`
 bash -c 'echo root > /dev/udp/10.8.0.2/9' || echo ROOT-REFUSED
 nft list chain inet celikpanel_vpn output
 echo ===
@@ -306,5 +320,211 @@ nft list chain inet celikpanel_vpn output
 	}
 	if !strings.Contains(parts[1], "ACCOUNT-REFUSED") || after[1] != "1" {
 		t.Fatalf("an ordinary account's datagram to a device was not dropped:\n%s", parts[1])
+	}
+}
+
+// TestVPNForwardFilterCutsAFlowOpenedBeforeTheAdd opens, in a private network
+// and user namespace, a connection from an ordinary account to a stand-in
+// device (a veth pair whose far end lives in a second network namespace)
+// while only the masquerade line is loaded; then the live add loads the
+// filter; the next data the account sends on that already open connection is
+// dropped by the output chain's direction rule (second fix round): an
+// established connection is no way around the filter. Skipped where the
+// system lacks a tool or does not map further accounts.
+func TestVPNForwardFilterCutsAFlowOpenedBeforeTheAdd(t *testing.T) {
+	for _, tool := range []string{"ip", "setpriv", "nsenter", "python3"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			if _, err := os.Stat(filepath.Join("/usr/sbin", tool)); err != nil {
+				t.Skipf("%s is not available", tool)
+			}
+		}
+	}
+	server := `import socket
+listener = socket.socket()
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+listener.bind(("10.8.0.2", 7000))
+listener.listen(1)
+connection, _ = listener.accept()
+while True:
+    data = connection.recv(1)
+    if not data:
+        break
+    connection.sendall(data)
+`
+	client := `import socket, time
+connection = socket.create_connection(("10.8.0.2", 7000), timeout=3)
+connection.sendall(b"a")
+if connection.recv(1) == b"a":
+    print("BEFORE-OK", flush=True)
+time.sleep(2.5)
+connection.settimeout(2)
+try:
+    connection.sendall(b"b")
+    answer = connection.recv(1)
+    print("AFTER-PASSED" if answer == b"b" else "AFTER-CLOSED", flush=True)
+except OSError:
+    print("AFTER-CUT", flush=True)
+`
+	output := namespaceShell(t, []string{"--map-root-user", "--map-auto", "-n"}, `
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+if ! setpriv --reuid=1000 --regid=1000 --clear-groups true 2>/dev/null; then echo NO-ACCOUNT; exit 0; fi
+ip link add wg0 type veth peer name dev0
+unshare -n sleep 30 &
+device=$!
+for attempt in $(seq 50); do
+  [ "$(readlink /proc/$device/ns/net)" != "$(readlink /proc/self/ns/net)" ] && break
+  sleep 0.1
+done
+ip link set dev0 netns "$device"
+nsenter -t "$device" -n sh -c 'ip link set lo up && ip addr add 10.8.0.2/24 dev dev0 && ip link set dev0 up'
+ip addr add 10.8.0.1/24 dev wg0
+ip link set wg0 up
+bash -c `+shellQuote(strings.TrimPrefix(earlierMasqueradeLineEth0, "PostUp = "))+`
+nsenter -t "$device" -n python3 -c `+shellQuote(server)+` &
+sleep 0.5
+setpriv --reuid=1000 --regid=1000 --clear-groups python3 -c `+shellQuote(client)+` &
+client=$!
+sleep 1.5
+nft `+shellQuote(vpnForwardFilterScript("eth0", true))+`
+echo ADDED
+wait "$client"
+nft list chain inet celikpanel_vpn output
+`)
+	if strings.Contains(output, "NO-ACCOUNT") {
+		t.Skip("this system does not map an ordinary account into the namespace")
+	}
+	before, added, after := strings.Index(output, "BEFORE-OK"), strings.Index(output, "ADDED"), strings.Index(output, "AFTER-CUT")
+	if before < 0 || added < 0 || after < 0 || !(before < added && added < after) {
+		t.Fatalf("the connection opened before the add was not cut after it:\n%s", output)
+	}
+	counters := regexp.MustCompile(`counter packets ([0-9]+) bytes`).FindAllStringSubmatch(output, -1)
+	if len(counters) != 2 || counters[1][1] == "0" {
+		t.Fatalf("the output chain's direction rule did not count the cut data:\n%s", output)
+	}
+}
+
+// TestVPNSetupClearsTheTableAFailedStartLeft: a table that holds only the
+// filter's chains (the PreUp line ran, then wg-quick stopped before its
+// PostUp lines, for example on a server that cannot load the WireGuard
+// module) is CelikPanel's own: SetupVPN's check removes it like the full
+// table when the interface is down, so the setup's own rollback and a later
+// setup do not stop at "an unmanaged nftables policy". A table that also
+// holds an owner's chain is still refused and kept.
+func TestVPNSetupClearsTheTableAFailedStartLeft(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	table := filepath.Join(root, "table")
+	stand := `#!/bin/sh
+[ "$1" = "-j" ] && { if [ -s "$VPN_RT_TABLE" ]; then printf '%s\n' '{"nftables":[{"table":{"family":"inet","name":"celikpanel_vpn","handle":1}}]}'; else printf '%s\n' '{"nftables":[]}'; fi; exit 0; }
+[ "$1" = "list" ] && { /bin/cat "$VPN_RT_TABLE"; exit 0; }
+[ "$1" = "delete" ] && { : > "$VPN_RT_TABLE"; exit 0; }
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(bin, "nft"), []byte(stand), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("VPN_RT_TABLE", table)
+
+	fixture := readVPNFilterFixture(t)
+	filterOnly := regexp.MustCompile(`(?s)\n\tchain postrouting \{.*?\n\t\}`).ReplaceAllString(fixture, "")
+	withOwnerChain := strings.Replace(filterOnly, "\n}\n", "\n\tchain owner {\n\t\ttype filter hook forward priority 10; policy accept;\n\t}\n}\n", 1)
+	config := renderVPNServerConfig(testVPNKey, "eth0")
+	for _, check := range []struct {
+		name    string
+		table   string
+		refused bool
+	}{
+		{"the filter's chains alone", filterOnly, false},
+		{"the full table", fixture, false},
+		{"the filter's chains and an owner's chain", withOwnerChain, true},
+	} {
+		if err := os.WriteFile(table, []byte(check.table), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := reconcileVPNNFTTable(context.Background(), config, false)
+		left, _ := os.ReadFile(table)
+		if check.refused {
+			if err == nil || !strings.Contains(err.Error(), "unmanaged") || string(left) != check.table {
+				t.Fatalf("%s: err=%v, table left:\n%s", check.name, err, left)
+			}
+			continue
+		}
+		if err != nil || len(left) != 0 {
+			t.Fatalf("%s: err=%v, table left:\n%s", check.name, err, left)
+		}
+	}
+}
+
+// TestSetupVPNWritesTheFilterRecordBeforeTheLine: a new setup writes the
+// filter's record while no configuration exists yet, then the configuration
+// that holds the line (second fix round: a line CelikPanel writes always has
+// its record).
+func TestSetupVPNWritesTheFilterRecordBeforeTheLine(t *testing.T) {
+	host := newVPNRPCTestHost(t)
+	binding := beginVPNRPCTestMutation(t, "vpn_setup", "")
+	previous := setupVPNSaveFilterRecord
+	saves, configAtSave := 0, false
+	setupVPNSaveFilterRecord = func(path string, record vpnForwardFilterRecord) error {
+		saves++
+		if _, err := os.Lstat(host.configPath); err == nil {
+			configAtSave = true
+		}
+		return previous(path, record)
+	}
+	t.Cleanup(func() { setupVPNSaveFilterRecord = previous })
+
+	var response SetupVPNResponse
+	if err := (&Agent{}).SetupVPN(&SetupVPNRequest{ServiceMutationBinding: binding, Port: 51820}, &response); err != nil {
+		t.Fatal(err)
+	}
+	if !response.Created || response.Error != "" {
+		t.Fatalf("setup response=%+v", response)
+	}
+	if saves != 1 || configAtSave {
+		t.Fatalf("the record was written %d times, after the configuration: %v", saves, configAtSave)
+	}
+	record, err := loadVPNForwardFilterRecord(vpnForwardFilterRecordPath)
+	if err != nil || record.Written != vpnForwardFilterVersion {
+		t.Fatalf("record=%+v err=%v", record, err)
+	}
+	config, err := os.ReadFile(host.configPath)
+	if err != nil || !vpnConfigHoldsFilter(config) {
+		t.Fatalf("the new configuration does not hold the filter: %v\n%s", err, config)
+	}
+}
+
+// TestSetupVPNWithoutTheFilterRecordWritesNoConfiguration: a record that
+// cannot be written stops the setup before the configuration is written; the
+// forwarding policy and the unit are as before, and the answer names who acts.
+func TestSetupVPNWithoutTheFilterRecordWritesNoConfiguration(t *testing.T) {
+	host := newVPNRPCTestHost(t)
+	binding := beginVPNRPCTestMutation(t, "vpn_setup", "")
+	previous := setupVPNSaveFilterRecord
+	setupVPNSaveFilterRecord = func(string, vpnForwardFilterRecord) error {
+		return errors.New("the record could not be written: no space left on device")
+	}
+	t.Cleanup(func() { setupVPNSaveFilterRecord = previous })
+
+	var response SetupVPNResponse
+	if err := (&Agent{}).SetupVPN(&SetupVPNRequest{ServiceMutationBinding: binding, Port: 51820}, &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Created || response.Error != vpnForwardFilterRecordSetupError {
+		t.Fatalf("setup response=%+v", response)
+	}
+	if _, err := os.Lstat(host.configPath); !os.IsNotExist(err) {
+		t.Fatalf("a configuration was written without the record: %v", err)
+	}
+	if _, err := os.Lstat(host.sysctlPath); !os.IsNotExist(err) {
+		t.Fatalf("the forwarding policy was left: %v", err)
+	}
+	for path, want := range map[string]string{host.forwardingPath: "0", host.interfacePath: "0", host.enabledPath: "0"} {
+		if got := readVPNTestState(t, path); got != want {
+			t.Fatalf("%s=%q, want %q", filepath.Base(path), got, want)
+		}
 	}
 }

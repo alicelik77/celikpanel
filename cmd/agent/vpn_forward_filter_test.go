@@ -24,18 +24,25 @@ import (
 const earlierMasqueradeLineEth0 = `PostUp = nft add table inet celikpanel_vpn '{ comment "celikpanel-vpn-managed"; }'; nft add chain inet celikpanel_vpn postrouting '{ type nat hook postrouting priority 100 ; }'; nft add rule inet celikpanel_vpn postrouting ip saddr 10.8.0.0/24 oifname "eth0" masquerade comment "celikpanel-vpn-managed"`
 
 // filterLineV1Eth0 is the filter line of version 1 for eth0, exactly as this
-// release writes it. A change of the rendered line is a new version: raise
+// release writes it (the first published form: a PreUp line, second fix
+// round). A change of the rendered line is a new version: raise
 // vpnForwardFilterVersion, keep this literal as the earlier version the step
-// must recognise and replace, and pin the new line beside it.
-const filterLineV1Eth0 = `PostUp = nft 'add table inet celikpanel_vpn; add chain inet celikpanel_vpn forward { type filter hook forward priority 0; policy accept; }; flush chain inet celikpanel_vpn forward; add rule inet celikpanel_vpn forward iifname "wg0" oifname "wg0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" oifname != "eth0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" tcp dport 25 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward oifname "wg0" ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn output { type filter hook output priority 0; policy accept; }; flush chain inet celikpanel_vpn output; add rule inet celikpanel_vpn output oifname "wg0" meta skuid != 0 ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn input { type filter hook input priority 0; policy accept; }; flush chain inet celikpanel_vpn input; add rule inet celikpanel_vpn input iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn input iifname "wg0" ip daddr != 10.8.0.1 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"'`
+// must recognise and replace (only in exactly this rendering), and pin the
+// new line beside it.
+const filterLineV1Eth0 = `PreUp = nft 'add table inet celikpanel_vpn { comment "celikpanel-vpn-managed"; }; add chain inet celikpanel_vpn forward { type filter hook forward priority 0; policy accept; }; flush chain inet celikpanel_vpn forward; add rule inet celikpanel_vpn forward iifname "wg0" oifname "wg0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" oifname != "eth0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" tcp dport 25 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward oifname "wg0" ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward oifname "wg0" ct direction original counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn output { type filter hook output priority 0; policy accept; }; flush chain inet celikpanel_vpn output; add rule inet celikpanel_vpn output oifname "wg0" meta skuid != 0 ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn output oifname "wg0" meta skuid != 0 ct direction original counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn input { type filter hook input priority 0; policy accept; }; flush chain inet celikpanel_vpn input; add rule inet celikpanel_vpn input iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn input iifname "wg0" ip daddr != 10.8.0.1 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"'`
+
+// The first fix round's form (head 101fc9859): a PostUp line without the
+// direction rules. It was never published, so it is not recognised as ours.
+const unpublishedPostUpLineEth0 = `PostUp = nft 'add table inet celikpanel_vpn; add chain inet celikpanel_vpn forward { type filter hook forward priority 0; policy accept; }; flush chain inet celikpanel_vpn forward; add rule inet celikpanel_vpn forward iifname "wg0" oifname "wg0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" oifname != "eth0" counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward iifname "wg0" tcp dport 25 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn forward oifname "wg0" ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn output { type filter hook output priority 0; policy accept; }; flush chain inet celikpanel_vpn output; add rule inet celikpanel_vpn output oifname "wg0" meta skuid != 0 ct state != { established, related } counter drop comment "celikpanel-vpn-filter-v1"; add chain inet celikpanel_vpn input { type filter hook input priority 0; policy accept; }; flush chain inet celikpanel_vpn input; add rule inet celikpanel_vpn input iifname "wg0" meta nfproto ipv6 counter drop comment "celikpanel-vpn-filter-v1"; add rule inet celikpanel_vpn input iifname "wg0" ip daddr != 10.8.0.1 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop comment "celikpanel-vpn-filter-v1"'`
 
 // The unreleased form of 8 December 2026 (head 7dfeb1934): a marker without
 // a version. It was never published, so it is not recognised as ours.
 const unreleasedFilterLineEth0 = `PostUp = nft 'add table inet celikpanel_vpn; add chain inet celikpanel_vpn forward { type filter hook forward priority 0; policy accept; }; add rule inet celikpanel_vpn forward iifname "wg0" oifname "wg0" counter drop comment "celikpanel-vpn-filter"'`
 
 // vpnFilterFixture is `nft list table inet celikpanel_vpn` as nftables
-// v1.1.3 (Debian 13) printed it after the new setup's two PostUp lines for
-// eth0 ran in a private network namespace (10 December 2026).
+// v1.1.3 (Debian 13) printed it after the new setup's PreUp line, then its
+// masquerade PostUp line, for eth0 ran in a private network namespace
+// (regenerated in the second fix round, 10 December 2026).
 const vpnFilterFixture = "testdata/vpn-forward-filter-v1.nft-1.1.3.txt"
 
 func readVPNFilterFixture(t *testing.T) string {
@@ -83,8 +90,13 @@ const earlierVPNTableEth0 = `table inet celikpanel_vpn {
 
 func TestVPNNewSetupConfigurationHoldsTheFilter(t *testing.T) {
 	config := renderVPNServerConfig(testVPNKey, "eth0")
-	if !strings.Contains(string(config), "\n"+earlierMasqueradeLineEth0+"\n"+vpnForwardFilterPostUp("eth0")+"\nPostDown = nft delete table inet celikpanel_vpn\n") {
+	if !strings.Contains(string(config), "\n"+earlierMasqueradeLineEth0+"\n"+vpnForwardFilterPreUp("eth0")+"\nPostDown = nft delete table inet celikpanel_vpn\n") {
 		t.Fatalf("the new setup's lines are not the earlier masquerade line, then the filter, then PostDown:\n%s", config)
+	}
+	// wg-quick runs PreUp lines before it creates the interface: the filter
+	// is loaded before the interface forwards anything.
+	if !strings.HasPrefix(vpnForwardFilterPreUp("eth0"), "PreUp = nft '") {
+		t.Fatal("the filter line is not a PreUp line")
 	}
 	if form, wan, _ := classifyVPNConfig(config); form != vpnConfigFiltered || wan != "eth0" {
 		t.Fatalf("a new setup's configuration is read as %d/%q", form, wan)
@@ -92,7 +104,7 @@ func TestVPNNewSetupConfigurationHoldsTheFilter(t *testing.T) {
 	if !managedVPNConfig(config) {
 		t.Fatal("a new setup's configuration is not managed")
 	}
-	script := strings.TrimSuffix(strings.TrimPrefix(vpnForwardFilterPostUp("eth0"), "PostUp = nft '"), "'")
+	script := strings.TrimSuffix(strings.TrimPrefix(vpnForwardFilterPreUp("eth0"), "PreUp = nft '"), "'")
 	// wg-quick cuts a line at '#', replaces %i and runs it through bash.
 	for _, forbidden := range []string{"#", "'", "%"} {
 		if strings.Contains(script, forbidden) {
@@ -107,11 +119,13 @@ func TestVPNNewSetupConfigurationHoldsTheFilter(t *testing.T) {
 			t.Errorf("the %s chain is not added, flushed and filled in that order", chain)
 		}
 	}
-	if !strings.HasPrefix(script, "add table inet celikpanel_vpn; ") {
+	// The line makes the table with the comment the masquerade line gives
+	// it, so it stands alone and the masquerade line names the same table.
+	if !strings.HasPrefix(script, `add table inet celikpanel_vpn { comment "celikpanel-vpn-managed"; }; `) {
 		t.Error("the configuration's line does not stand alone")
 	}
 	live := vpnForwardFilterScript("eth0", true)
-	if strings.Contains(live, "add table") || live != strings.TrimPrefix(script, "add table inet celikpanel_vpn; ") {
+	if strings.Contains(live, "add table") || live != strings.TrimPrefix(script, vpnFilterTableCommand+"; ") {
 		t.Errorf("the live add is not the line's script without its add table:\n%s", live)
 	}
 	for _, flushed := range regexp.MustCompile(`flush chain inet celikpanel_vpn ([^;\s]+)`).FindAllStringSubmatch(script, -1) {
@@ -128,11 +142,13 @@ func TestVPNNewSetupConfigurationHoldsTheFilter(t *testing.T) {
 // change of the list or of a rule changes these bytes, and that is a new
 // version of the filter, made on purpose.
 func TestVPNForwardFilterRenderedLineIsPinned(t *testing.T) {
-	if got := vpnForwardFilterPostUp("eth0"); got != filterLineV1Eth0 {
+	if got := vpnForwardFilterPreUp("eth0"); got != filterLineV1Eth0 {
 		t.Fatalf("the filter line changed: that is a new filter version (raise vpnForwardFilterVersion, keep the earlier line as one the step replaces, pin the new one):\n%s", got)
 	}
-	if version, ok := vpnFilterLineVersion(filterLineV1Eth0); !ok || version != 1 || vpnForwardFilterVersion != 1 {
-		t.Fatalf("the published line is version %d/%v", version, ok)
+	// Version 1's rendering is how a later release recognises a server of
+	// version 1: it stays exactly as published.
+	if got := vpnFilterPreUpAt("eth0", 1); got != filterLineV1Eth0 || vpnForwardFilterVersion != 1 {
+		t.Fatalf("version 1's rendering changed (current version %d):\n%s", vpnForwardFilterVersion, got)
 	}
 }
 
@@ -198,8 +214,16 @@ func TestVPNFilterRulesTouchOnlyTheVPNInterface(t *testing.T) {
 			}
 		}
 	}
-	if len(rules["forward"]) != 6 || len(rules["output"]) != 1 || len(rules["input"]) != 2 {
+	if len(rules["forward"]) != 7 || len(rules["output"]) != 2 || len(rules["input"]) != 2 {
 		t.Fatalf("the chains hold %d/%d/%d rules", len(rules["forward"]), len(rules["output"]), len(rules["input"]))
+	}
+	// Second fix round: towards the VPN interface, the direction of a flow
+	// not opened by a device is cut also when it is established (a flow
+	// opened before the live add does not survive it); the state rules stay
+	// for what conntrack does not track.
+	if rules["forward"][6] != `oifname "wg0" ct direction original` || rules["output"][1] != `oifname "wg0" meta skuid != 0 ct direction original` ||
+		rules["forward"][5] != `oifname "wg0" ct state != { established, related }` || rules["output"][0] != `oifname "wg0" meta skuid != 0 ct state != { established, related }` {
+		t.Fatalf("the rules towards the VPN interface are %q and %q", rules["forward"][5:], rules["output"])
 	}
 }
 
@@ -231,10 +255,12 @@ func TestVPNConfigRecognisersAcceptEveryForm(t *testing.T) {
 		{"an extra line", strings.Replace(base, "ListenPort = 51820\n", "ListenPort = 51820\nDNS = 10.0.0.1\n", 1)},
 		{"another address", strings.Replace(base, "Address = 10.8.0.1/24", "Address = 10.9.0.1/24", 1)},
 		{"the owner's own PostUp", strings.Replace(base, earlierMasqueradeLineEth0, "PostUp = iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE", 1)},
-		{"a filter for another interface", withFilterLine(base, vpnForwardFilterPostUp("ens3"))},
+		{"a filter for another interface", withFilterLine(base, vpnForwardFilterPreUp("ens3"))},
 		{"a changed masquerade line", strings.Replace(base, "priority 100 ;", "priority 90 ;", 1)},
 		{"no header", strings.Replace(base, "# CelikPanel VPN server - managed by the panel.\n", "", 1)},
 		{"the unreleased line without a version", withFilterLine(base, unreleasedFilterLineEth0)},
+		{"the first fix round's PostUp line, never published", withFilterLine(base, unpublishedPostUpLineEth0)},
+		{"the current script as a PostUp line", withFilterLine(base, strings.Replace(filterLineV1Eth0, "PreUp = ", "PostUp = ", 1))},
 		{"a hand-changed version 1 line", withFilterLine(base, strings.Replace(filterLineV1Eth0, " tcp dport 25", " tcp dport 26", 1))},
 		{"a line of a later version", withFilterLine(base, strings.ReplaceAll(filterLineV1Eth0, "filter-v1", "filter-v2"))},
 		{"a line that touches another table", withFilterLine(base, strings.Replace(filterLineV1Eth0, "flush chain inet celikpanel_vpn input", "flush chain inet filter input", 1))},
@@ -242,9 +268,21 @@ func TestVPNConfigRecognisersAcceptEveryForm(t *testing.T) {
 		if form, _, _ := classifyVPNConfig([]byte(tc.config)); form != vpnConfigOther {
 			t.Errorf("%s: read as CelikPanel's form %d", tc.name, form)
 		}
+		if strings.Contains(tc.name, "PostUp") && vpnConfigHoldsFilter([]byte(tc.config)) {
+			t.Errorf("%s: read as holding the filter", tc.name)
+		}
 	}
-	if _, ok := vpnFilterLineVersion(unreleasedFilterLineEth0); ok {
-		t.Error("the unreleased line is read as a version of ours")
+	// Second fix round: a later version (2) takes a version 1 line as its own
+	// earlier version only in its exact published rendering; a version 1
+	// line the owner edited but whose markers stay is the owner's change.
+	for name, line := range map[string]string{
+		"the port 25 rule removed":        strings.Replace(filterLineV1Eth0, `add rule inet celikpanel_vpn forward iifname "wg0" tcp dport 25 counter drop comment "celikpanel-vpn-filter-v1"; `, "", 1),
+		"an address taken out of the set": strings.Replace(filterLineV1Eth0, " 169.254.0.0/16,", "", 1),
+		"an accept in place of a drop":    strings.Replace(filterLineV1Eth0, `oifname "wg0" counter drop`, `oifname "wg0" counter accept`, 1),
+	} {
+		if form, _, _ := classifyVPNConfigAt([]byte(withFilterLine(base, line)), 2); form != vpnConfigOther {
+			t.Errorf("an edited version 1 line under version 2 (%s) is read as CelikPanel's form %d", name, form)
+		}
 	}
 	if vpnConfigCarriesOurMarker([]byte("[Interface]\nAddress = 10.9.0.1/24\nPrivateKey = " + testVPNKey + "\n")) {
 		t.Error("an owner's own WireGuard configuration is read as CelikPanel's")
@@ -286,6 +324,33 @@ func TestVPNTableRecognisersReadTheRealListing(t *testing.T) {
 	// version.
 	if earlier, filter := classifyVPNTableAt(fixture, "eth0", 2); !earlier || filter != vpnTableFilterEarlier {
 		t.Fatalf("version 1 under version 2: %v/%d", earlier, filter)
+	}
+	// Second fix round: only in its exact rendering. Version 1's chains that
+	// keep their markers but were changed are the owner's change under
+	// version 2 too.
+	portRule := "\t\tiifname \"wg0\" tcp dport 25 counter packets 0 bytes 0 drop comment \"celikpanel-vpn-filter-v1\"\n"
+	if !strings.Contains(fixture, portRule) {
+		t.Fatal("the fixture does not hold the port 25 rule as expected")
+	}
+	if _, filter := classifyVPNTableAt(strings.Replace(fixture, portRule, "", 1), "eth0", 2); filter != vpnTableFilterOther {
+		t.Fatalf("version 1's chains edited by the owner, under version 2: %d", filter)
+	}
+	// What the PreUp line alone leaves (wg-quick stopped before its PostUp
+	// lines) is CelikPanel's own table; anything more or less is not.
+	filterOnly := regexp.MustCompile(`(?s)\n\tchain postrouting \{.*?\n\t\}`).ReplaceAllString(fixture, "")
+	if strings.Contains(filterOnly, "postrouting") || !vpnFilterOnlyTable(filterOnly) {
+		t.Fatalf("the filter's chains alone are not read as CelikPanel's table:\n%s", filterOnly)
+	}
+	for name, table := range map[string]string{
+		"with the masquerade chain":   fixture,
+		"the earlier release's table": earlierVPNTableEth0,
+		"a rule removed":              strings.Replace(filterOnly, portRule, "", 1),
+		"an owner's chain":            strings.Replace(filterOnly, "\tchain input {", "\tchain mine {\n\t\ttype filter hook input priority 10; policy accept;\n\t}\n\n\tchain input {", 1),
+		"another comment":             strings.Replace(filterOnly, `comment "celikpanel-vpn-managed"`, `comment "mine"`, 1),
+	} {
+		if vpnFilterOnlyTable(table) {
+			t.Errorf("%s: read as the filter's table alone", name)
+		}
 	}
 	older := strings.Replace(earlierVPNTableEth0, "priority srcnat;", "priority 100;", 1)
 	if earlier, _ := classifyVPNTable(older, "eth0"); !earlier {
@@ -332,6 +397,10 @@ type fakeVPNFilterHost struct {
 	noRoute     bool
 	record      vpnForwardFilterRecord
 	recordSaves int
+	// recordErr: the record cannot be read; saveErr: it cannot be written.
+	recordErr     error
+	saveErr       error
+	recordAtWrite int
 	// afterApply and afterWrite change the host between the step's own
 	// changes (a VPN restart that races the step).
 	afterApply func(*fakeVPNFilterHost)
@@ -378,6 +447,8 @@ func (f *fakeVPNFilterHost) host() vpnForwardFilterHost {
 			if string(before) != string(f.config) {
 				return errVPNConfigChangedMeanwhile
 			}
+			// What the record said when the configuration was written.
+			f.recordAtWrite = f.record.Written
 			if f.writeErr != nil {
 				return f.writeErr
 			}
@@ -388,9 +459,17 @@ func (f *fakeVPNFilterHost) host() vpnForwardFilterHost {
 			}
 			return nil
 		},
-		loadRecord: func() vpnForwardFilterRecord { return f.record },
+		loadRecord: func() (vpnForwardFilterRecord, error) {
+			if f.recordErr != nil {
+				return vpnForwardFilterRecord{}, f.recordErr
+			}
+			return f.record, nil
+		},
 		saveRecord: func(record vpnForwardFilterRecord) error {
 			f.recordSaves++
+			if f.saveErr != nil {
+				return f.saveErr
+			}
 			f.record = record
 			return nil
 		},
@@ -421,8 +500,9 @@ func TestVPNForwardFilterStepOnAnEarlierFormServer(t *testing.T) {
 	if string(fake.config) != withFilterLine(earlierVPNConfig(true), filterLineV1Eth0) {
 		t.Fatal("the configuration changed beyond the one added line")
 	}
-	if fake.record.Written != 1 || fake.recordSaves != 1 {
-		t.Fatalf("the Agent's record: %+v", fake.record)
+	// The record is written before the line (second fix round).
+	if fake.record.Written != 1 || fake.recordSaves != 1 || fake.recordAtWrite != 1 {
+		t.Fatalf("the Agent's record: %+v (when the line was written: %d)", fake.record, fake.recordAtWrite)
 	}
 	// The table was read before, after the live add and after the write.
 	if fake.inspected != 3 {
@@ -456,13 +536,33 @@ func TestVPNForwardFilterEarlierVersionIsReplaced(t *testing.T) {
 	if fake.applied[0] != renderVPNFilterScript("eth0", true, 2) {
 		t.Fatal("the live chains were not replaced by version 2's transaction")
 	}
-	if string(fake.config) != withFilterLine(earlierVPNConfig(true), vpnFilterPostUpAt("eth0", 2)) {
+	if string(fake.config) != withFilterLine(earlierVPNConfig(true), vpnFilterPreUpAt("eth0", 2)) {
 		t.Fatalf("the line was not replaced in place:\n%s", fake.config)
+	}
+	if fake.recordAtWrite != 2 {
+		t.Fatalf("the record said version %d when the line of version 2 was written", fake.recordAtWrite)
 	}
 	// The owner's removal is still told apart under the later version.
 	removed := &fakeVPNFilterHost{config: []byte(earlierVPNConfig(true)), up: true, table: earlierVPNTableEth0, wan: "eth0", record: vpnForwardFilterRecord{Written: 1}}
 	if answer := runVPNForwardFilterAt(context.Background(), removed.host(), 2); answer.Part != "removed" || len(removed.applied) != 0 {
 		t.Fatalf("removed under version 2: %+v", answer)
+	}
+	// Second fix round: an edited version 1 line (markers kept) or edited
+	// version 1 chains are the owner's change under version 2: nothing is
+	// replaced, the owner-changed line is said.
+	portRule := `add rule inet celikpanel_vpn forward iifname "wg0" tcp dport 25 counter drop comment "celikpanel-vpn-filter-v1"; `
+	editedLine := &fakeVPNFilterHost{config: []byte(withFilterLine(earlierVPNConfig(true), strings.Replace(filterLineV1Eth0, portRule, "", 1))),
+		up: true, table: readVPNFilterFixtureRaw(), wan: "eth0", record: vpnForwardFilterRecord{Written: 1}}
+	if answer := runVPNForwardFilterAt(context.Background(), editedLine.host(), 2); answer.State != transport.VPNForwardFilterOwnerChanged || answer.Part != "config" ||
+		len(editedLine.applied) != 0 || editedLine.writes != 0 || editedLine.recordSaves != 0 {
+		t.Fatalf("an edited version 1 line under version 2: %+v applied=%d writes=%d", answer, len(editedLine.applied), editedLine.writes)
+	}
+	printedPortRule := "\t\tiifname \"wg0\" tcp dport 25 counter packets 0 bytes 0 drop comment \"celikpanel-vpn-filter-v1\"\n"
+	editedChains := &fakeVPNFilterHost{config: config, up: true, table: strings.Replace(readVPNFilterFixtureRaw(), printedPortRule, "", 1),
+		wan: "eth0", record: vpnForwardFilterRecord{Written: 1}}
+	if answer := runVPNForwardFilterAt(context.Background(), editedChains.host(), 2); answer.State != transport.VPNForwardFilterOwnerChanged || answer.Part != "table" ||
+		len(editedChains.applied) != 0 || editedChains.writes != 0 {
+		t.Fatalf("edited version 1 chains under version 2: %+v applied=%d writes=%d", answer, len(editedChains.applied), editedChains.writes)
 	}
 }
 
@@ -479,7 +579,10 @@ func TestVPNForwardFilterStepLeavesAnOwnerChangedServerAlone(t *testing.T) {
 		{"line removed by the owner", "removed", &fakeVPNFilterHost{config: []byte(earlierVPNConfig(true)), up: true, table: earlierVPNTableEth0, wan: "eth0", record: vpnForwardFilterRecord{Written: 1}}},
 		{"line removed, interface down", "removed", &fakeVPNFilterHost{config: []byte(earlierVPNConfig(true)), wan: "eth0", record: vpnForwardFilterRecord{Written: 1}}},
 		{"permissions", "permissions", &fakeVPNFilterHost{readErr: errors.New("VPN configuration file failed security validation"), permissions: true, wan: "eth0"}},
-		{"a changed chain", "table", &fakeVPNFilterHost{config: filteredConfig, up: true, wan: "eth0",
+		// The configuration holds the line and the running chains were
+		// changed on the server: the owner's live change (second fix round),
+		// never "not loaded".
+		{"a changed chain", "live", &fakeVPNFilterHost{config: filteredConfig, up: true, wan: "eth0", record: vpnForwardFilterRecord{Written: 1},
 			table: strings.Replace(readVPNFilterFixtureRaw(), " 169.254.0.0/16,", "", 2)}},
 	} {
 		name, fake := tc.name, tc.fake
@@ -488,7 +591,7 @@ func TestVPNForwardFilterStepLeavesAnOwnerChangedServerAlone(t *testing.T) {
 		if answer.State != transport.VPNForwardFilterOwnerChanged || answer.Part != tc.part || len(fake.applied) != 0 || fake.writes != 0 || string(fake.config) != before || fake.recordSaves != 0 {
 			t.Errorf("%s: answer=%+v applied=%d writes=%d", name, answer, len(fake.applied), fake.writes)
 		}
-		if answer.Line != vpnForwardFilterPostUp("eth0") {
+		if answer.Line != vpnForwardFilterPreUp("eth0") {
 			t.Errorf("%s: the line to add is %q", name, answer.Line)
 		}
 	}
@@ -496,6 +599,82 @@ func TestVPNForwardFilterStepLeavesAnOwnerChangedServerAlone(t *testing.T) {
 	foreign := &fakeVPNFilterHost{config: []byte("[Interface]\nAddress = 10.9.0.1/24\nPrivateKey = " + testVPNKey + "\nPostUp = iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE\n"), up: true, wan: "eth0"}
 	if answer := runVPNForwardFilter(context.Background(), foreign.host()); answer.State != transport.VPNForwardFilterNone || answer.Line != "" || foreign.inspected != 0 {
 		t.Fatalf("an owner's own WireGuard: %+v", answer)
+	}
+}
+
+// TestVPNForwardFilterOwnerFileWithTheLineIsInPlace (second fix round): an
+// owner's configuration that holds the current line exactly as CelikPanel
+// renders it, whatever else it holds, is the filter in place when the
+// running table holds it (or nothing runs yet): "filtered", at every start,
+// nothing written. Rules not loaded, or changed on the server, are said as
+// such; a file with our marker but not the current line stays "owner
+// changed".
+func TestVPNForwardFilterOwnerFileWithTheLineIsInPlace(t *testing.T) {
+	ownerLines := strings.Replace(earlierVPNConfig(true), "ListenPort = 51820\n", "ListenPort = 51820\nMTU = 1380\n", 1)
+	ownFile := "[Interface]\nAddress = 10.9.0.1/24\nPrivateKey = " + testVPNKey + "\nPostUp = iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE\n" + filterLineV1Eth0 + "\n"
+	changed := strings.Replace(readVPNFilterFixtureRaw(), " 169.254.0.0/16,", "", 2)
+	for _, tc := range []struct {
+		name, config, table string
+		up                  bool
+		state, part         string
+	}{
+		{"changed by the owner, line added, running", withFilterLine(ownerLines, filterLineV1Eth0), readVPNFilterFixtureRaw(), true, transport.VPNForwardFilterFiltered, "owner"},
+		{"the owner's own file with the line, running", ownFile, readVPNFilterFixtureRaw(), true, transport.VPNForwardFilterFiltered, "owner"},
+		{"line added, VPN down", withFilterLine(ownerLines, filterLineV1Eth0), "", false, transport.VPNForwardFilterFiltered, "owner"},
+		{"line added, rules not loaded", withFilterLine(ownerLines, filterLineV1Eth0), earlierVPNTableEth0, true, transport.VPNForwardFilterUnloaded, "owner"},
+		{"line added, table gone", withFilterLine(ownerLines, filterLineV1Eth0), "", true, transport.VPNForwardFilterUnloaded, "owner"},
+		{"line added, running rules changed", withFilterLine(ownerLines, filterLineV1Eth0), changed, true, transport.VPNForwardFilterOwnerChanged, "live"},
+		{"marker kept, line edited", withFilterLine(ownerLines, strings.Replace(filterLineV1Eth0, " tcp dport 25", " tcp dport 26", 1)), readVPNFilterFixtureRaw(), true, transport.VPNForwardFilterOwnerChanged, "config"},
+		{"the first fix round's PostUp line", withFilterLine(ownerLines, unpublishedPostUpLineEth0), readVPNFilterFixtureRaw(), true, transport.VPNForwardFilterOwnerChanged, "config"},
+	} {
+		fake := &fakeVPNFilterHost{config: []byte(tc.config), up: tc.up, table: tc.table, wan: "eth0"}
+		answer := runVPNForwardFilter(context.Background(), fake.host())
+		if answer.State != tc.state || answer.Part != tc.part || fake.writes != 0 || len(fake.applied) != 0 || fake.recordSaves != 0 || string(fake.config) != tc.config {
+			t.Errorf("%s: answer=%+v writes=%d applied=%d saves=%d", tc.name, answer, fake.writes, len(fake.applied), fake.recordSaves)
+		}
+		if answer.Line != filterLineV1Eth0 {
+			t.Errorf("%s: the line is %q", tc.name, answer.Line)
+		}
+	}
+}
+
+// TestVPNForwardFilterRecordThatCannotBeReadOrWritten (second fix round): a
+// record that cannot be read is "unknown", never "no record": nothing is
+// written; a record that cannot be written means the line is not written
+// (failed, the administrator acts).
+func TestVPNForwardFilterRecordThatCannotBeReadOrWritten(t *testing.T) {
+	unreadable := errors.New("the record /var/lib/celikpanel-agent/vpn-forward-filter.json is not a record CelikPanel wrote")
+	for name, fake := range map[string]*fakeVPNFilterHost{
+		"interface up":   {config: []byte(earlierVPNConfig(true)), up: true, table: earlierVPNTableEth0, wan: "eth0", recordErr: unreadable},
+		"interface down": {config: []byte(earlierVPNConfig(true)), wan: "eth0", recordErr: unreadable},
+		"an earlier version's line": {config: []byte(withFilterLine(earlierVPNConfig(true), filterLineV1Eth0)), up: true,
+			table: readVPNFilterFixtureRaw(), wan: "eth0", recordErr: unreadable},
+	} {
+		current := 1
+		if strings.Contains(name, "earlier version") {
+			current = 2
+		}
+		answer := runVPNForwardFilterAt(context.Background(), fake.host(), current)
+		if answer.State != transport.VPNForwardFilterUnknown || answer.Part != "record" || answer.Detail != unreadable.Error() ||
+			fake.writes != 0 || len(fake.applied) != 0 || fake.recordSaves != 0 {
+			t.Errorf("%s: answer=%+v writes=%d applied=%d saves=%d", name, answer, fake.writes, len(fake.applied), fake.recordSaves)
+		}
+		if answer.Line == "" {
+			t.Errorf("%s: no line to add", name)
+		}
+	}
+	// The line already in place: the unreadable record changes nothing.
+	inPlace := &fakeVPNFilterHost{config: []byte(withFilterLine(earlierVPNConfig(true), filterLineV1Eth0)), up: true, table: readVPNFilterFixtureRaw(), wan: "eth0", recordErr: unreadable}
+	if answer := runVPNForwardFilter(context.Background(), inPlace.host()); answer.State != transport.VPNForwardFilterFiltered || inPlace.recordSaves != 0 {
+		t.Fatalf("the line in place with an unreadable record: %+v", answer)
+	}
+	for name, up := range map[string]bool{"interface up": true, "interface down": false} {
+		fake := &fakeVPNFilterHost{config: []byte(earlierVPNConfig(true)), up: up, table: earlierVPNTableEth0, wan: "eth0", saveErr: errors.New("no space left on device")}
+		answer := runVPNForwardFilter(context.Background(), fake.host())
+		if answer.State != transport.VPNForwardFilterFailed || answer.Part != "record" || !strings.Contains(answer.Detail, "no space left") ||
+			fake.writes != 0 || string(fake.config) != earlierVPNConfig(true) {
+			t.Errorf("%s: a record that cannot be written: answer=%+v writes=%d", name, answer, fake.writes)
+		}
 	}
 }
 
@@ -513,18 +692,27 @@ func TestVPNForwardFilterStepFailureTakesNothingDown(t *testing.T) {
 	fake = &fakeVPNFilterHost{config: []byte(earlierVPNConfig(true)), up: true, table: earlierVPNTableEth0, wan: "eth0",
 		writeErr: errors.New("read-only file system")}
 	answer = runVPNForwardFilter(context.Background(), fake.host())
-	if answer.State != transport.VPNForwardFilterFailed || answer.Part != "write" || len(fake.applied) != 1 || fake.record.Written != 0 {
-		t.Fatalf("write failure: answer=%+v applied=%d", answer, len(fake.applied))
+	// The record was written before the write was tried, and is put back
+	// as it was when the write fails.
+	if answer.State != transport.VPNForwardFilterFailed || answer.Part != "write" || len(fake.applied) != 1 || fake.record.Written != 0 || fake.recordAtWrite != 1 {
+		t.Fatalf("write failure: answer=%+v applied=%d record=%+v", answer, len(fake.applied), fake.record)
 	}
 	fake.writeErr = nil
 	answer = runVPNForwardFilter(context.Background(), fake.host())
 	if answer.State != transport.VPNForwardFilterApplied || len(fake.applied) != 1 || fake.writes != 1 || fake.record.Written != 1 {
 		t.Fatalf("next start: answer=%+v applied=%d writes=%d", answer, len(fake.applied), fake.writes)
 	}
-	// No configuration: nothing to do, and the record is forgotten.
+	// No configuration: nothing to do, and the record stays (second fix
+	// round: it is erased only where CelikPanel removes the VPN, never
+	// because one run found the file absent). The file back without the
+	// line is still the owner's removal.
 	gone := &fakeVPNFilterHost{absent: true, record: vpnForwardFilterRecord{Written: 1}}
-	if answer := runVPNForwardFilter(context.Background(), gone.host()); answer.State != transport.VPNForwardFilterNone || gone.record.Written != 0 {
-		t.Fatalf("no configuration: %+v", answer)
+	if answer := runVPNForwardFilter(context.Background(), gone.host()); answer.State != transport.VPNForwardFilterNone || gone.record.Written != 1 || gone.recordSaves != 0 {
+		t.Fatalf("no configuration: %+v record=%+v", answer, gone.record)
+	}
+	gone.absent, gone.config, gone.up, gone.table, gone.wan = false, []byte(earlierVPNConfig(true)), true, earlierVPNTableEth0, "eth0"
+	if answer := runVPNForwardFilter(context.Background(), gone.host()); answer.Part != "removed" || gone.writes != 0 || len(gone.applied) != 0 {
+		t.Fatalf("the file back without the line after a run found it absent: %+v", answer)
 	}
 	// An unreadable configuration is a failure; the line is given only when
 	// it can be known.

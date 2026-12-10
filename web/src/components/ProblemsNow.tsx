@@ -223,7 +223,7 @@ const KINDS: readonly ProblemKind[] = [
 // The VPN's filter: the parts an owner's change is about and the steps a
 // failure can name; anything else reads as "unknown", never as fine.
 const VPN_FORWARD_PARTS = ['config', 'table'];
-const VPN_FORWARD_REASONS = ['read', 'interface', 'table', 'apply', 'verify', 'write'];
+const VPN_FORWARD_REASONS = ['read', 'interface', 'table', 'apply', 'verify', 'write', 'record'];
 
 /** The VPN's filter lines' {other} and {detail} (fix round, 10 Dec 2026). */
 export function vpnForwardVars(problem: { kind: string; name?: string; reason?: string }, t: ReturnType<typeof useI18n>['t']): { other: string; detail: string } {
@@ -320,6 +320,9 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // permissions and a VPN that was restarting have words of their own;
     // without the line to add, the words do not offer one.
     if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'permissions') return 'pnow.vpn_forward_owner_changed.body_permissions';
+    // VPN filter, second fix round: the owner's live change and the agent's unreadable record need no line to add.
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.body_live';
+    if (problem.kind === 'vpn_forward_unknown' && problem.reason === 'record') return 'pnow.vpn_forward_unknown.body_record';
     if (problem.kind === 'vpn_forward_failed' && problem.reason === 'restarting') return 'pnow.vpn_forward_failed.body_restarting';
     if (['vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_unknown'].includes(problem.kind) && !problem.subject) return `pnow.${problem.kind}.body_noline` as TranslationKey;
     // CelikPanel's text is named only when it lies beside the owner's file.
@@ -374,6 +377,7 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.title_live' as TranslationKey;
     // alpha.149 (lab O3; fix round F9).
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;

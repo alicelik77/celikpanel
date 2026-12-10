@@ -315,7 +315,12 @@ func (p *Panel) handleVPNSetup(w http.ResponseWriter, r *http.Request) {
 	// that lease is released, while the panel-level VPN lock still serializes it.
 	// Kurulum tek bir kalıcı agent mutasyonuna sahiptir. Eşitleme bu kira
 	// bırakıldıktan sonra, panel düzeyindeki VPN kilidi sıralamayı sürdürürken başlar.
-	if err := p.syncVPNPeersLocked(r.Context()); err != nil {
+	syncErr := p.syncVPNPeersLocked(r.Context())
+	// The VPN runs now: the filter's step keeps its answer and the hourly
+	// read starts, after the peer sync's lease, without waiting for the
+	// panel's next start (vpn_forward_filter.go, second fix round).
+	p.startVPNForwardFilterAfterSetup()
+	if err := syncErr; err != nil {
 		if writeVPNRefusal(w, err) {
 			return
 		}

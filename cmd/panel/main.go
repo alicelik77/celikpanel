@@ -282,6 +282,10 @@ type Panel struct {
 	// The server setup link (alpha.114): the join rate limit and the seams a
 	// test sets on its own panel (server_setup_peer_link.go).
 	setupLink serverSetupLinkState
+	// The VPN filter's step and hourly read (vpn_forward_filter.go): whether
+	// the Panel's start armed them and whether the read is running. Zero
+	// value ready; never armed in handler tests.
+	vpnForwardFilter vpnForwardFilterWatch
 }
 
 type domainSubroute struct {

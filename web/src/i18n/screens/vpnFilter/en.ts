@@ -11,7 +11,7 @@
 // adımın Son etkinlik cümlesi.
 
 export const enVpnFilterScreens = {
-    'vpn.reach': 'The VPN carries your devices’ traffic to the internet. This server’s private network, the provider’s internal services and other accounts’ VPN devices cannot be reached through it. What this server itself offers to the internet stays reachable, as from anywhere.',
+    'vpn.reach': 'The VPN carries your devices’ traffic to the internet. Through it your devices cannot reach this server’s private network, the cloud provider’s metadata service or other accounts’ VPN devices. This server’s own websites and mail stay reachable.',
     // Recent activity: the step added the limit by itself (audit action
     // vpn.forward_filter.applied).
     'dashboard.audit.action.vpn.forward_filter.applied': 'added the limit to the VPN: its devices reach only the internet',

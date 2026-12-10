@@ -1,10 +1,5 @@
 table inet celikpanel_vpn {
 	comment "celikpanel-vpn-managed"
-	chain postrouting {
-		type nat hook postrouting priority srcnat; policy accept;
-		ip saddr 10.8.0.0/24 oifname "eth0" masquerade comment "celikpanel-vpn-managed"
-	}
-
 	chain forward {
 		type filter hook forward priority filter; policy accept;
 		iifname "wg0" oifname "wg0" counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
@@ -13,16 +8,23 @@ table inet celikpanel_vpn {
 		iifname "wg0" oifname != "eth0" counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
 		iifname "wg0" tcp dport 25 counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
 		oifname "wg0" ct state != { established, related } counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
+		oifname "wg0" ct direction original counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
 	}
 
 	chain output {
 		type filter hook output priority filter; policy accept;
 		oifname "wg0" meta skuid != 0 ct state != { established, related } counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
+		oifname "wg0" meta skuid != 0 ct direction original counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
 	}
 
 	chain input {
 		type filter hook input priority filter; policy accept;
 		iifname "wg0" meta nfproto ipv6 counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
 		iifname "wg0" ip daddr != 10.8.0.1 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 } counter packets 0 bytes 0 drop comment "celikpanel-vpn-filter-v1"
+	}
+
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 10.8.0.0/24 oifname "eth0" masquerade comment "celikpanel-vpn-managed"
 	}
 }

@@ -58,6 +58,11 @@ func newVPNRPCTestHost(t *testing.T) vpnRPCTestHost {
 	if err := os.Mkdir(stateDirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The VPN filter's record (SetupVPN writes it before a new
+	// configuration) is kept in the test's own folder.
+	previousRecordPath := vpnForwardFilterRecordPath
+	vpnForwardFilterRecordPath = filepath.Join(stateDirectory, "vpn-forward-filter.json")
+	t.Cleanup(func() { vpnForwardFilterRecordPath = previousRecordPath })
 	host := vpnRPCTestHost{
 		configPath:     filepath.Join(configDirectory, "wg0.conf"),
 		sysctlPath:     wgSysctlPath,
@@ -1572,6 +1577,11 @@ func TestSetupVPNReadyFailureRestoresConfigSysctlUnitAndForwarding(t *testing.T)
 	}
 	if _, err := os.Lstat(host.configPath); !os.IsNotExist(err) {
 		t.Fatalf("new VPN config survived rollback: %v", err)
+	}
+	// The setup wrote the filter's record before the configuration; removing
+	// the VPN it had just written erases it too.
+	if _, err := os.Lstat(vpnForwardFilterRecordPath); !os.IsNotExist(err) {
+		t.Fatalf("the VPN filter's record survived rollback: %v", err)
 	}
 	sysctl, err := os.ReadFile(host.sysctlPath)
 	if err != nil {
