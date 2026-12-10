@@ -37,16 +37,16 @@ func dbmVerifyVersions(host int) (judged, left []int) {
 
 func TestDBManagerVerifyVersionsFollowTheHost(t *testing.T) {
 	judged, left := dbmVerifyVersions(255)
-	if joinInts(judged) != "249,252,255" || joinInts(left) != "257" {
+	if dbmJoinInts(judged) != "249,252,255" || dbmJoinInts(left) != "257" {
 		t.Fatalf("255: judged %v, left %v", judged, left)
 	}
 	judged, left = dbmVerifyVersions(258)
-	if joinInts(judged) != "249,252,255,257,258" || len(left) != 0 {
+	if dbmJoinInts(judged) != "249,252,255,257,258" || len(left) != 0 {
 		t.Fatalf("258: judged %v, left %v", judged, left)
 	}
 }
 
-func joinInts(v []int) string {
+func dbmJoinInts(v []int) string {
 	out := make([]string, len(v))
 	for i, n := range v {
 		out[i] = strconv.Itoa(n)

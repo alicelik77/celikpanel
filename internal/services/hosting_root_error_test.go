@@ -37,6 +37,26 @@ func TestCreateSiteCarriesTheHostingRootRefusal(t *testing.T) {
 	assertSiteMetadataCounts(t, database, 0, 0)
 }
 
+// R4a second fix round (M-8): the Agent refused the new site because its
+// account could not be put in the loaded reach table; the Panel gets the
+// typed refusal and removes the site's records as for any other failure.
+func TestCreateSiteCarriesTheReachRefusal(t *testing.T) {
+	agent := &SiteOrchestratorTestAgent{
+		CreateResponse: transport.CreateSiteResponse{
+			ErrorMessage: "site provisioning failed during reach table entry",
+			ErrorCode:    transport.SiteReachRefused,
+		},
+		DeleteSuccess: true,
+	}
+	orchestrator, database, subscriptionID := newSiteOrchestratorFixture(t, agent)
+	response, err := orchestrator.CreateSite(context.Background(), createSiteTestRequest(subscriptionID, "m8.example.test"))
+	var refusal *SiteReachRefusedError
+	if response != nil || !errors.As(err, &refusal) {
+		t.Fatalf("CreateSite = %#v, %v", response, err)
+	}
+	assertSiteMetadataCounts(t, database, 0, 0)
+}
+
 // Without the code (an older Agent) the answer stays the ordinary failure.
 func TestCreateSiteWithoutHostingRootCodeStaysGeneric(t *testing.T) {
 	agent := &SiteOrchestratorTestAgent{

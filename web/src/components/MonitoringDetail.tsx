@@ -9,7 +9,7 @@ import { componentName } from '../lib/componentName';
 import { useRemote, type RemoteHandle } from '../lib/remote';
 import { startVisibleReads } from '../lib/visibleReads';
 import { Button, inputClass, RemoteGate } from './ui';
-import { ALERTS_URL, isProblemKind, problemTitleKey, problemVars } from './ProblemsNow';
+import { ALERTS_URL, alertProblem, isProblemKind, problemTitleKey, problemVars } from './ProblemsNow';
 import { siteLimitsLaneTranslation } from '../i18n/siteLimitsLane';
 
 // Monitoring stages 2 and 3 (alpha.127): the alerts with their one settings
@@ -51,6 +51,8 @@ const MAIL_STATES = ['none', 'pending', 'sent', 'suppressed', 'not_confirmed', '
 
 export interface AlertItem {
     id: number;
+    /** The line's key (fix round 9: a reach_seen alert's port is read from it). */
+    key?: string;
     kind: string;
     severity: 'warning' | 'critical';
     subject?: string;
@@ -180,7 +182,7 @@ export function AlertsSection() {
                                             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />
                                             <div className="min-w-0 flex-1 text-sm">
                                                 <p className={open ? 'font-medium text-fg' : 'text-fg-muted'}>
-                                                    {t(problemTitleKey(alert), problemVars(alert, t))}
+                                                    {t(problemTitleKey(alertProblem(alert)), problemVars(alertProblem(alert), t))}
                                                     {!alert.seen && <span className="ml-2 text-xs font-semibold text-warning">•</span>}
                                                 </p>
                                                 <p className="text-xs text-fg-subtle">

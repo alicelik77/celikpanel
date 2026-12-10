@@ -76,24 +76,23 @@ bu bölümde öyle yazılır.
 
 ### Neredeyiz
 
-- **Son sürüm:** v0.1.0-alpha.161 (satır 84), 6 Aralık 2026'da yayımlandı:
-  Arch Linux için bir güvenlik
-  sürümü (`release/v0.1.0-alpha.161` dalından açılan sürüm PR'ı #424, PR
-  #420 ve PR #423'ü taşır, ve D-051). CelikPanel'in Arch Linux'ta kurduğu PostgreSQL
-  yerel girişleri denetler: hâlâ initdb'nin yapılandırılmamış kurallarındaki
-  bir küme bir kez kendiliğinden değiştirilir (soketten programlar
-  görüldüyse "Değişikliği şimdi yap" ile), önceki dosya yanında saklanır,
-  PostgreSQL yeniden yüklenir, asla yeniden başlatılmaz; Arch Linux'taki
-  MariaDB ilk kurulum örnek hesaplarını tutmaz. Debian ve Ubuntu'ya
-  dokunulmaz. Mağaza bu sunucunun bileşenlerini kendisi denetler, Katalog
-  yönetimi ve Programlar sekmesi her şeyi bir kez düz sözlerle söyler ve
-  kendiliğinden temizlenir, Programlar'daki her işlem ilerleme penceresinde
-  çalışır ve bir hata bir kez söylenir. Arch Linux deneyseldir (D-051):
-  sürüm adayları Debian ve Ubuntu'da denenir. Şema değişikliği yok (82
-  kalır). Laboratuvar
-  denetimi: 6 Aralık 2026'daki Arch Linux laboratuvarı (son küçük turdan
-  önce); son derlemenin kısa denemesi 6 Aralık 2026'da Debian ve Ubuntu'da durduran bir kusur olmadan çalıştı
-  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.161.tr.md)).
+- **Son sürüm:** v0.1.0-alpha.162 (satır 85), 10 Aralık 2026'da yayımlandı:
+  bir güvenlik sürümü: web siteleri
+  kendi sunucularında nelere ulaşabilir (`release/v0.1.0-alpha.162`
+  dalından açılan sürüm PR'ı #430, PR #401'i taşır). Bir sitenin hesabına göre
+  karar veren tek bir yerel nftables tablosu, bir sitenin kodunun kendi
+  sunucusunda yalnız adlandırılmış çözümleyicilerdeki DNS'e, web sunucusuna,
+  veritabanı portlarına, posta giriş portlarına (aynı anda dört yeni
+  bağlantı), kendi programlarının portlarına ve sunucu sahibinin izin
+  verdiklerine ulaşmasına izin verir; oradaki diğer her şey hemen reddedilir
+  ve bir sitenin programı yalnız kendi portunda yanıt verir. Panelin
+  açılıştan yaklaşık dört dakika sonraki adımıyla yerine konur, panel
+  olmadan açılışta yüklenir, kendi koruyucusu vardır, sahibin dosyasına ve
+  "kapalı" kararına uyar. Şema değişikliği yok (82 kalır). Laboratuvar
+  denetimi: 9 Aralık 2026'da Debian 13 ve Ubuntu 24.04'te son turdan önceki
+  başta bir deneme; son derlemenin kısa denemesi 10 Aralık 2026'da Debian ve
+  Ubuntu'da durdurucu bir hata olmadan yapıldı
+  ([sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.162.tr.md)).
 - **Sahibin 23 Kasım 2026'da ürünle ilgili kararları:** herkese açık site ve
   sürüm notları ürünün ne olduğunu ve ne yaptığını söyler, iç soruları ya da
   süreci asla söylemez, ürünün sınırlarını sade sözlerle yazar; lisans
@@ -112,7 +111,10 @@ bu bölümde öyle yazılır.
   incelemelerinden ve kendi laboratuvar denemesinden sonra kendi sürümü
   olarak, birer birer çıkar ve her biri sahibe sade sözlerle anlatılır
   (her güncellemeyi kendisi kurar); R3 güncellemeden sonra oluşturulan PHP
-  siteleri için yapıldı ve alpha.157'de yayımlandı; R4 tasarlandı, yapılmadı. R1
+  siteleri için yapıldı ve alpha.157'de yayımlandı; R4'ün ilk kısmı (web
+  sitelerinin kendi sunucularında nelere ulaşabileceği, PR #401) yapıldı ve
+  alpha.162'de yayımlandı, öteki kısmı (diğer sitelerin hesap adları görünmez)
+  tasarlandı, yapılmadı. R1
   alpha.147'de yayımlandı; R2a alpha.148'de yayımlandı; bir düzeltme turu olan alpha.149 yayımlandı;
   D-048'in kendiliğinden taşımasıyla birlikte sürüm PR'ı #376'ya katılan R2b
   (PR #353) alpha.150'de yayımlandı. İlk betadan
@@ -1038,6 +1040,49 @@ yok, yeni ayar satırı yok). Laboratuvar denetimi: 6 Aralık 2026'daki Arch Lin
 küçük turdan önceki başta çalıştı; son derlemenin kısa denemesi 6 Aralık 2026'da Debian ve Ubuntu'da durduran bir kusur olmadan çalıştı. Hiçbir
 P0 işi kapanmadı.
 
+**alpha.162 — Web siteleri kendi sunucularında yalnız ihtiyaç duyduklarına ulaşır, bir program yalnız kendi portunda yanıt verir (10 Aralık 2026'da yayımlandı)**
+Yayımlanmış alpha.161 üzerine bir güvenlik sürümü; `release/v0.1.0-alpha.162` dalından açılan
+sürüm PR'ı #430, PR #401'i (`sandbox/r4a-reach-table`) bir birleştirme commit'iyle taşır (çakışma yok;
+birleşik ağaç PR #401'in baş ağacıdır). Yayımlandıktan sonra kapanır. Bkz. satır 85.
+1. Gönderen hesaba (`meta skuid`, site hesaplarının uid'leri) göre karar veren tek bir yerel
+   nftables tablosu, `inet celikpanel_reach`, bir site hesabının her sürecini kapsar (programlar,
+   görevler, ortak ve kendi hizmetindeki PHP, SSH). Bu sunucunun kendi adreslerinde bir site yalnız
+   `/etc/resolv.conf`'un adlandırdığı çözümleyicilerdeki DNS'e (ürünün DNS sunucusunun TCP 53'ü
+   tuttuğu yerde yalnız UDP), 80/443'e, veritabanı portlarına, posta giriş portlarına (aynı anda
+   beşinci yeni bağlantı kesilir), kendi programlarının portlarına ve sahibin kayıtlarına ulaşır;
+   sabit kapalı liste (`ReachClosedPorts`) ve diğer her şey hemen reddedilir (TCP sıfırlama); bulut
+   meta veri adresleri reddedilir. Port koruyucusu sitenin kendisine ait olmayan bir porttan gelen
+   SYN-ACK'i düşürür. `docs/SITE-SANDBOX.tr.md` §11.
+2. Dosyalar ve birimler: `/usr/lib/celikpanel-sandbox/reach.nft` (D-031 yönetimli; sahibin bir
+   değişikliği korunur), `/etc/celikpanel-reach/allow.nft` (sahibin; bir kez 0600 oluşturulur, asla
+   yeniden yazılmaz; `owner_allow` kapalı portlardan yalnız 22, 6379 ve 11211'i, tek bir hesaba
+   açar), `celikpanel-reach.service` (açılışta, `WantedBy=sysinit.target`, panel olmadan) ve
+   koruyucunun birimi ve zamanlayıcısı (her 30 sn). Sahibin "kapalı" kararına (devre dışı,
+   maskelenmiş, birim kaldırılmış) uyulur; Yeniden aç onu geri alır. Ajan'ın `reach-model.json`
+   kaydı türetilmiş durumdur (okunamazsa yeniden kurulur).
+3. İlk yükleme, panelin açılışından dört dakika sonraki adımıdır, bir güncellemenin içinde asla
+   (`tryBackgroundServiceMutation`); kayıtlar bir program başlamadan önce ve yeni bir sitenin
+   hesabı oluşur oluşmaz yazılır. Şu anki sorunlar'da her durum ve reddedilen her site ve port için
+   bir satır vardır (bir sitenin yaptığından üretilmiş komut yok). Sözler: müşterinin 25 numaralı
+   port bloğu, Başlat, barındırma ve yeni site retleri, Node.js ortamının ve yapay zekâ
+   uygulamalarının hataları (sunucunun İngilizcesi yalnız yöneticiye). Risk özetinin sözleri
+   değişir; özeti değişmez (kodlar aynı).
+
+Hâlâ açık (bu sürümde yok): Ubuntu 24.04'te bir site bir hizmetin boş portunu o hizmet yeniden
+başlarken tutabilir; hedefi bir ana makine adı olan vekil türünde bir site tablonun dışındadır;
+Unix soketleri; ortak PHP hizmeti dağıtımın yeteneklerini korur; çözümleyici ürünün DNS sunucusu
+olduğunda TCP üzerinden DNS; yavaş posta kutusu parola denemeleri; düşürülmüş yerel port aralığı
+bir sonraki yazıma kadar; başarısız bir ilk yükleme Tekrar dene'yi bekler; laboratuvarın kesin
+olmayan satırları (başarısız bir Yeniden aç'ın bir sonraki okumada "kapalı" okunması, değişmiş
+dosya satırının "yükler" demesi, tarama satırının düşürülen yanıtları sayması, ikinci port
+satırı); diğer sitelerin hesap adları (R4'ün öteki kısmı); alpha.153 ile alpha.161 arasının kalan
+riskleri sürer. Sürüm sırası 161 → 162; şema 82 kalır (geçiş yok, yeni ayar satırı yok).
+Laboratuvar denetimi: 9 Aralık 2026'da Debian 13 ve Ubuntu 24.04'te son turdan önceki başta bir
+deneme (alpha.161'e dönüş denenmedi); son derlemenin kısa denemesi 10 Aralık 2026'da Debian ve
+Ubuntu'da durdurucu bir hata olmadan yapıldı. Hiçbir P0 işi kapanmadı ya
+da ilerlemedi: laboratuvardaki yeniden başlatma panel varken yapıldı ve tablonun yönetimsiz ya da
+kaldırılmış hiçbir kipi denenmedi (P0.5).
+
 **alpha.145'ten sonraki plan (sahip, 22 ve 23 Kasım 2026)**
 Sahip 22 Kasım'da sunucularına riskli hiçbir değişikliğin gönderilmemesini, 23 Kasım'da üründe
 bilinen güvenlik açığı olmamasını ve ilk betanın bir an önce çıkmasını istedi. Aşağıdakiler için söz
@@ -1053,7 +1098,8 @@ verilen bir sürüm numarası ya da tarih yoktur.
   kendisi kurar). R3 (site başına bir PHP hizmeti, sitenin korumalı alanının içinde) güncellemeden
   sonra oluşturulan PHP siteleri için yapıldı, alpha.157'de yayımlandı (PR #397, sürüm PR'ı #404 ile taşındı); var olan PHP siteleri
   taşınmaz. R4 (siteler arasında sunucunun iç adresi üzerinden erişim yok; diğer sitelerin hesap
-  adları görünmez) tasarlandı, yapılmadı.
+  adları görünmez): ilk kısmı, web sitelerinin kendi sunucularında nelere ulaşabileceği (PR #401),
+  alpha.162'de yayımlandı (sürüm PR'ı #430 ile taşındı); diğer sitelerin hesap adları tasarlandı, yapılmadı.
 - **İlk betadan önce bilinen güvenlik açıklarının tek listesi (açık).** İlk beta bilinen güvenlik
   açığı olmadan çıkar; bu liste önce kapanır ya da her maddesi sahibe anlatılır. Her biri nerede
   planlandığıyla:
@@ -1062,7 +1108,9 @@ verilen bir sürüm numarası ya da tarih yoktur.
     kendine ait bir hizmette çalışan bir siteyi okur ve kabul eder, alpha.155'te yayımlandı (PR #395,
     sürüm PR'ı #396'ya katıldı; böyle bir hizmet kurmaz); güncellemeden sonra oluşturulan her PHP
     sitesi sınırlarının içinde kendine ait bir PHP hizmetinde, alpha.157'de yayımlandı (PR #397, sürüm PR'ı #404 ile taşındı);
-    güncellemeden önce var olan PHP siteleri taşınmaz — açık; R4 — tasarlandı, yapılmadı;
+    güncellemeden önce var olan PHP siteleri taşınmaz — açık; R4 — web sitelerinin kendi
+    sunucularında nelere ulaşabileceği (PR #401) — alpha.162'de yayımlandı (sürüm PR'ı #430 ile taşındı); diğer sitelerin hesap adları
+    görünmez — tasarlandı, yapılmadı;
   - sunucudaki bir PostgreSQL kullanıcısıyla (başka bir müşterininki ya da CelikPanel'in kendi
     hesabı) aynı adı taşıyan ve PostgreSQL'in yerel `peer` kuralının parolasız içeri aldığı bir site
     hesabı — yeni siteler, yeni veritabanı kullanıcıları ve veritabanı taşıma işlemleri için
@@ -3480,6 +3528,7 @@ kabul işi açık kalır.
 | 82 | `v0.1.0-alpha.159` sürüm incelemesi. **Yayımlandı, 5 Aralık 2026 (sürüm commit'i `dfa9bd5da`; ön sürüm 22:27:51Z; portal yaklaşık 22:32Z, dış denetim 27/27).** Yayımlanmış alpha.158 üzerinde bir açıklık sürümü; `release/v0.1.0-alpha.159` dalından açılan sürüm PR'ı #417, PR #412'yi (`ui/clear-connection-details`), PR #413'ü (`ui/programs-plain-words`) ve PR #416'yı (`ui/a159-corrections`) birleştirme commit'leriyle taşır; dalda dört düzeltme de vardır. Bir sitenin FTP, SFTP ve SSH bölümü tek bir Bağlantı bilgileri kutusuyla (`ConnectionDetails`) başlar, erişim kapalıyken de ve onu değiştiremeyen okuyan için de: durum, kullanıcı adı, parolanın durumu (asla değeri), SFTP'nin ve FTP'nin sunucusu ve portu, başlangıç klasörü ve üstündeki kapalı `/`, her biri Kopyala ile; FTP kurulu değilse hiçbir FTP yolu sunulmaz; değişiklik listesi Ajanın türünden ve eyleminden düz cümlelerdir (hedef yalnız yöneticiye); aynı kutu bir veritabanının kartını açar. Programlar sekmesi, dosya yöneticisi, `docs/RUNTIME-APPS` ve Ajanın giriş denetimi sözleri `public_html`'in yanındaki `app/bin` (`app/src`) klasörüne SFTP (ya da SSH) ile yüklemeyi söyler, SFTP klasörünü `/<alan adı numarası>/app/bin` Kopyala ile gösterir, 755 ya da 750 iznini, çalışırken derleyen ortamları (`--jitless` ya da bir Node.js sitesi) ve veritabanını kurmayı anar; sunucu yolları ve birim adları yöneticinindir. Dosya yöneticisi `public_html` adını ve 10 MB sınırını söyler; daha büyük bir dosyayı web göndermeden, Panel de Ajana sormadan 413 `FILE_TOO_LARGE` ile reddeder. Ortam değişkenleri penceresinin satırları sıkışıktır ve "Birkaç tane yapıştır" vardır; henüz dinlemeyen etkin bir program `runtimeAppStartTimeout` (2 dakika) içinde `starting` olur (Ajanın `active_for_ms` değeri; okuma hiçbir şey başlatmaz); dışarıdan bağlantılar bölümü neden okunamadığını söyler ve kendiliğinden düzelir; PostgreSQL kümeleri görünümü boş listeleri `[]` olarak yazar (gob boş liste taşımaz) ve web eksik ya da null listeleri boş okur. Hiçbir koruma ya da yetki değişmez. Sürüm sırası 158 → 159; şema 81 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 357,83 KiB ham, 111,06 KiB gzip. Hâlâ açık: çalışırken kod derleyen bir program, program türünün koruması içinde `--jitless` ister; dosya yöneticisi en çok 10 MB'lık tek dosya alır ve hiçbir arşivi açmaz; alpha.153 ile alpha.158 arasının kalan riskleri sürer. Laboratuvar denetimi: 5 Aralık 2026'da bitti (bir tur ve son düzeltmelerden sonra ikinci bir bakış; sürüm notlarının "Laboratuvarda denenenler" bölümü). **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.159.tr.md). | Yayımlandı |
 | 83 | `v0.1.0-alpha.160` sürüm incelemesi. **Yayımlandı, 6 Aralık 2026 (sürüm commit'i `db4fc5ea6`; ön sürüm 08:58:45Z; portal yaklaşık 09:05Z, dış denetim 27/27).** Yayımlanmış alpha.159 üzerinde bir sürüm; `release/v0.1.0-alpha.160` dalından açılan sürüm PR'ı #421, PR #414'ü (`feature/program-jit`, D-049) bir birleştirme commit'iyle taşır. Yüklenen bir programda "Bu program çalışırken kod derler (Node.js, Java ve benzerleri)" ayarı vardır (`runtime_apps.jit`, yalnız program türü, varsayılan kapalı, yalnız bir Yayına al ile uygulanır): birimi o zaman `MemoryDenyWriteExecute=yes` olmadan (yerine bir açıklama ve bir işaret satırı) yazılır ve o kayda göre kanıtlanır (`no` ya da sahibin kendi `yes` değeri); korumalı alanın geri kalanı kalır, kuşağı 3 kalır. `program_jit` izni ("Çalışırken kod derleyen yüklenmiş programlar") 082 geçişiyle `program_apps` tutan her açık hak takımına eklenir (Sınırsız takımlar onu kendiliğinden alır); planlar ve bayiler yalnız daraltır; yönetici planlarla sınırlanmaz. Oluşturma ve Ayarlar izin olmadan açmayı reddeder (`jit_create_not_granted`, `jit_settings_not_granted`); sonradan kapatılan bir yetki yalnız Yayına al'ı doğrulamada ve birim yazılmadan hemen önce, sürdürmede de reddeder (`jit_not_granted`, izni veren adıyla); denetimin okuma hatası `gate_unread` olur; Ayarlar yazımı koşulludur (`settings_changed`). Durum okuması yüklü değeri ve birim dosyasının satırını bildirir; kart böylece bekleyen bir Yayına al'ı sahibin kendi drop-in'inden ayırır. Risk özeti `jit_memory` satırını kazanır; `loopback_port` ve `other_ports` yerine uygulandığı gibi yazılmış `own_port`, `inside_services`, `other_listen` gelir; yüklenen programların ve Python uygulamalarının her teklifi bir kez eskir (`offer_stale`), alpha.159'un kaynaktan derlemeli teklifi kutusunu işaretli tutar; kart Başlat, Durdur ve Yeniden başlat düğmelerini bir bekleme, bir askı ve kabul edilmemiş düşük bir düzey dışında açık tutar, kapalı türü ve kimin işlem yapacağını adlandırır. Sürüm sırası 159 → 160; şema 81 → 82 (082 geçişi, yalnız ekleme). İlk yükleme yolu: 357,97 KiB ham, 111,10 KiB gzip. Hâlâ açık: ayarı açık programların yönetici listesi yok; Türkçe kartta sunucunun İngilizce başlama hatası satırı; program oluşturmak `app/bin` oluşturmaz; Ajan birimi yazdıktan sonra reddedilen bir sürdürme birimi Başlat için bırakır; eski yayına alma denetiminin okuma hatası `agent_unreachable` olarak okunur; bir program 127.0.0.1'deki ve yerel soketlerdeki hizmetlere ulaşır; alpha.153 ile alpha.159 arasının kalan riskleri sürer. Laboratuvar denetimi: 6 Aralık 2026'da bitti (son iki düzeltme turundan önceki bir derlemeyle bir tur, ardından son derlemenin kısa denemesi; sürüm notlarının "Laboratuvarda denenenler" bölümü); karşılaşılanlar notların bilinen sınırlarındadır. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.160.tr.md). | Yayımlandı |
 | 84 | `v0.1.0-alpha.161` sürüm incelemesi. **Yayımlandı, 6 Aralık 2026 (sürüm commit'i `1f10dea94`; ön sürüm 19:28:13Z; portal yaklaşık 19:32Z, dış denetim 27/27).** Yayımlanmış alpha.160 üzerine bir güvenlik sürümü; `release/v0.1.0-alpha.161` dalından açılan sürüm PR'ı #424, PR #420'yi (`security/arch-pg-local-auth`) ve PR #423'ü (`fix/store-clarity`) birleştirme commit'leriyle taşır (ikisi de çakışmasız birleşti; ikisi de `web/scripts/check-bundle-budget.mjs` dosyasında farklı parçaların tavanlarını değiştirir ve her iki tarafın rakamı durur), ve D-051. Arch Linux'ta CelikPanel'in oluşturduğu bir PostgreSQL kümesi sokette `peer`, geri döngüde `scram-sha-256` ile başlatılır; hâlâ initdb'nin yapılandırılmamış `pg_hba.conf` dosyasındaki bir küme yan kapılar adımıyla bir kez değiştirilir (Panel açıldıktan yaklaşık 3 dakika sonra, hizmet değişikliği kilidi altında asla): önce `local all postgres peer`, `local all all` ve geri döngüye `scram-sha-256` (eski parolalar varken `md5`), yerel çoğaltmaya `peer`; yapılandırma düzenleyicisi üzerinden (dosyanın yanında yedek, PostgreSQL'e sorulur, yeniden yükleme, asla yeniden başlatma yok), `pg-local-auth.json` içinde kayıtlı. Salt-okur bir ön denetim kullanılabilir parolası olmayan rolleri, soketten görülen programları (adlandırılır, hatırlanır, "Değişikliği şimdi yap"), parolası PostgreSQL'in doğrulayıcısıyla eşleşmeyen ya da soketten yönetici olarak giren yerel bir kaydı ve CelikPanel'in kendi hesabını (yalnız değişiklik yapılmak üzereyken açılır) bekler; sahibin dosyası, sahibin geri alması ve adı `postgres` olmayan bir yönetici rolü, Erişim kuralları düzenleyicisinin kabul ettiği tek bir çözümle sunucunun yöneticisine bırakılır. Arch Linux'ta MariaDB: `--skip-test-db`; adı olmayan ilk kurulum hesapları ve `test` ile `test\_%` üzerindeki `PUBLIC` yetkileri tam yazıldıkları gibiyse kaldırılır. Öteki paket aileleri hiçbir şey çalıştırmaz. D-051: Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir; sitenin sistemler tablosu, Arch Linux'taki kurulum aracı, panelin sistem açıklaması ve kurulum sihirbazının PowerDNS satırı bunu söyler. PR #423: yöneticinin Mağazası mevcut koşullu bileşen denetimini kendisi ister ve bilinmeyen bir durum asla "desteklenmiyor" olmaz; Katalog yönetimi eksik korumayı bir kez, sözlerle adlandırır; Python nedeni okurun dilinde sözlendirilen bir koddur; sunucuda sunulmayan bir tür `server` nedenli, eylemsiz `NOT_OFFERED` ile reddedilir; Programlar sekmesi kendiliğinden temizlenir; Programlar'daki her işlem kilitli ilerleme penceresinde çalışır ve bir hata, ziyaretçilerin ne aldığını söyleyen, koduna göre sözlendirilmiş tek kutudur (görünüm alanları okuma anında hesaplanır, hiçbir şey saklanmaz). Risk özetinin özeti değişmez. Sürüm sırası 160 → 161; şema 82 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 358,12 KiB ham, 111,17 KiB gzip (tavan yükseltilmedi); `dbConfig` sözlerinin tavanı PR #420'de 25 / 6,75'ten 27,75 / 7,25 KiB'ye, Türkçe `runtimeApps` sözlerinin tavanı PR #423'te 55 / 14,25'ten 55,75 / 14,375 KiB'ye yükseltildi. Hâlâ açık: başarısız bir yeniden dağıtımdan sonra yeni program ziyaretçilere yanıt vermeyi sürdürür; Şu anki sorunlar PostgreSQL giriş durumlarını taşımaz; Türkçe Etkinlik sayfası bu satırların ayrıntısını İngilizce gösterir; soketten görülen roller bir Ajan yeniden başlatmasından sonra yalnız kaydında kalır; son turun düzeltmeleri yalnız testlerle kanıtlandı; `md5` sonradan sıkılaştırılmaz; CelikPanel'in veritabanı kullanıcıları için sakladığı parolalar değişiklikten önce karşılaştırılmaz; soket klasörü olarak yazılmış bir kayıt denetlenmez; alpha.153 ile alpha.160 arasının kalan riskleri sürer. Laboratuvar denetimi: 6 Aralık 2026'daki Arch Linux laboratuvarı son küçük turdan önceki başta çalıştı (sürüm notlarının "Laboratuvarda denenenler" bölümü); son derlemenin kısa denemesi 6 Aralık 2026'da Debian ve Ubuntu'da durduran bir kusur olmadan çalıştı. **Hiçbir P0 işi kapanmadı.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.161.tr.md). | Yayımlandı |
+| 85 | `v0.1.0-alpha.162` sürüm incelemesi. **Yayımlandı, 10 Aralık 2026 (sürüm commit'i `89c6173da`; ön sürüm 20:42:22Z; portal yaklaşık 20:45Z, dış denetim 27/27).** Yayımlanmış alpha.161 üzerine bir güvenlik sürümü; `release/v0.1.0-alpha.162` dalından açılan sürüm PR'ı #430, PR #401'i (`sandbox/r4a-reach-table`) bir birleştirme commit'iyle taşır (çakışma yok; birleşik ağaç PR #401'in baş ağacıdır). Site hesaplarının uid'lerine (`meta skuid`) göre karar veren tek bir yerel nftables tablosu, `inet celikpanel_reach`, bir site hesabının her sürecini kapsar; bu sunucunun kendi adreslerinde bir site yalnız `/etc/resolv.conf`'un adlandırdığı çözümleyicilerdeki DNS'e (ürünün DNS sunucusunun TCP 53'ü tuttuğu yerde yalnız UDP), 80/443'e, veritabanı portlarına, posta giriş portlarına (aynı anda beşinci yeni bağlantı kesilir), kendi programlarının portlarına ve sahibin kayıtlarına ulaşır; sabit kapalı liste ve diğer her şey hemen reddedilir, bulut meta veri adresleri de; port koruyucusu sitenin kendisine ait olmayan bir porttan gelen SYN-ACK'i düşürür. `reach.nft` D-031 yönetimlidir; sahibin `/etc/celikpanel-reach/allow.nft` dosyası bir kez (0600) oluşturulur ve asla yeniden yazılmaz, tam kayıtları kapalı portlardan yalnız 22, 6379 ve 11211'i tek bir hesaba açar; `celikpanel-reach.service` açılışta panel olmadan yükler, koruyucusu (her 30 sn) bir temizlemeden sonra yeniden yükler; sahibin "kapalı" kararına (devre dışı, maskelenmiş, birim kaldırılmış) uyulur ve Yeniden aç onu geri alır. İlk yükleme, panelin açılışından dört dakika sonraki adımıdır, bir güncellemenin içinde asla; kayıtlar bir program başlamadan önce ve yeni bir sitenin hesabı oluşur oluşmaz yazılır. Şu anki sorunlar'da her durum ve reddedilen her site ve port için, bir sitenin yaptığından üretilmiş komut taşımayan bir satır vardır. Bir Node.js sitesinin ortam retlerinde ve yapay zekâ uygulamalarının hatalarında sunucunun İngilizcesi yalnız yöneticiye gider. Risk özetinin sözleri değişir; özeti değişmez. Sürüm sırası 161 → 162; şema 82 kalır (geçiş yok, yeni ayar satırı yok). İlk yükleme yolu: 358,30 KiB ham, 111,26 KiB gzip (tavan yükseltilmedi); var olan hiçbir ekran bölümünün tavanı yükseltilmedi (altı yeni bölüm). Hâlâ açık: Ubuntu 24.04'te bir site bir hizmetin boş portunu o hizmet yeniden başlarken tutabilir; hedefi bir ana makine adı olan vekil türünde bir site tablonun dışındadır; Unix soketleri; ortak PHP hizmeti dağıtımın yeteneklerini korur; çözümleyici ürünün DNS sunucusu olduğunda TCP üzerinden DNS; yavaş posta kutusu parola denemeleri; düşürülmüş yerel port aralığı bir sonraki yazıma kadar; başarısız bir ilk yükleme Tekrar dene'yi bekler; laboratuvarın kesin olmayan satırları; diğer sitelerin hesap adları; alpha.153 ile alpha.161 arasının kalan riskleri sürer. Laboratuvar denetimi: 9 Aralık 2026'da Debian 13 ve Ubuntu 24.04'te son turdan önceki başta bir deneme (alpha.161'e dönüş denenmedi); son derlemenin kısa denemesi 10 Aralık 2026'da Debian ve Ubuntu'da durdurucu bir hata olmadan yapıldı. **Hiçbir P0 işi kapanmadı ya da ilerlemedi.** [Sürüm notları](docs/RELEASE-NOTES-v0.1.0-alpha.162.tr.md). | Yayımlandı |
 
 **Açık iş (alpha.95, 17 Ekim 2026): her bileşen için kurulu paket sürümünü okumak.** Bileşen taraması bir sürümü yalnız PHP-FPM ve Node.js için doldurur (çalışma ortamı örneklerinden). Agent'ın birim başına ikili yoklaması bir paket sürümü değildir, birkaç birim için güvenilmezdir ve birimi olmayan araçları kapsamaz; bu yüzden Bileşenler satırları sürümü yalnız bilindiği yerde söyler. Gerçek yanıt yeni bir Agent RPC'si ya da genişletilmiş `dpkg`/`pacman` sorguları ister; henüz hiçbir sürümün parçası değildir ([D-034 değişikliği](docs/DECISIONS.tr.md)). **Güncelleme 2026-10-21: v0.1.0-alpha.97 adayı için kaynakta uygulandı** ([D-036](docs/DECISIONS.tr.md)): bileşen taraması başına paket veritabanının salt-okur bir Agent sorgusu, Bileşenler satırlarında ve her bileşen sayfasında gösterilir; bilinmeyen, bilinmeyen olarak kalır. **Hâlâ açık:** hiçbir kurulu sunucuda ölçülmedi; açık iş ancak sahip Boston ve Frankfurt'ta gerçek sürümleri gördüğünde kapanır. **Güncelleme 2026-10-22: Boston ölçüldü.** Sahibin ekran görüntüsü, Boston'un alpha.97'de olduğunu ve Bileşenler'de gerçek sürümlerin göründüğünü gösterir (PowerDNS 4.8.3, Nginx 1.24.0, PostgreSQL 16.15, certbot 2.9.0, Fail2ban 1.0.2, nftables 1.0.9, cron 3.0pl1, Node.js 24.21.0): D-036'nın kurulu bir sunucudaki ilk ölçümü. **Bundan sonra hâlâ açık:** Frankfurt'un alpha.97 durumu bildirilmedi, bu yüzden açık iş kapanmaz; tek bir sunucunun tek bir ekran görüntüsü de her bileşenin, meşgul bir paket yöneticisinin ya da korunan bir okumanın denetimi değildir. **Güncelleme 22 Ekim 2026 (alpha.98):** sahip Frankfurt'un alpha.98'de olduğunu bildirdi, ama Bileşenler'deki sürümlerini bildirmedi; bu yüzden açık iş açık kalır. **Güncelleme 22 Ekim 2026 (alpha.100; alpha.101 adayıyla kaydedildi):** sahibin Frankfurt ekranı Bileşenler'de paket sürümlerini gösterdi; phpMyAdmin'in kısa biçimi "5.2.2-really…" okunuyordu, çünkü Debian'daki bir "really" sürümü gerçekte dağıtılan sürüme kısaltılmıyordu. Bu, v0.1.0-alpha.101 adayı için kaynakta düzeltildi ([D-036 notu](docs/DECISIONS.tr.md)). Açık iş açık kalır: düzeltilmiş kısa biçim henüz hiçbir kurulu sunucuda görülmedi.
 

@@ -48,6 +48,27 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.162" aria-labelledby="h-v0.1.0-alpha.162">
+<header><span class="num">2026-12-10</span><h2 id="h-v0.1.0-alpha.162">v0.1.0-alpha.162</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.162</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A website’s code reaches on its own server only what a website needs: DNS, the web server, the server’s databases, the mail sign-in ports (at most four new connections at a time), its own programs’ ports and what the server’s owner allows. Everything else there, other websites’ programs included, is refused at once. This covers a site’s programs, scheduled tasks, PHP and SSH sessions.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-67">CP-2026-67</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">Each site’s program answers only on its own port: a program that opens a port that is not its own receives no connection there.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A Node.js site’s environment values: every refusal says the reason in the interface’s language; the server’s own English is shown to the administrator only.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-68">CP-2026-68</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">When an AI or automation app’s install or update fails, the server’s message is shown to the administrator only; anyone else reads that the administrator sees why.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-69">CP-2026-69</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The protection is put in place by itself a few minutes after the update, loads at every start of the server and comes back by itself after a flush; the server’s owner can open a port to a site in his own file, and his choice to turn it off is respected. Problems now names every state, with who acts.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After the update some things a site did on its own server are refused: mail handed to port 25 without signing in, sessions or caches in this server’s shared Redis or Memcached, FTP or SSH from a site’s code to its own server, and a service the owner installed on another port. The release notes say who acts for each.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Unix sockets are outside this protection: their file modes decide, as before.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.162.md">Full release notes of v0.1.0-alpha.162</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.161" aria-labelledby="h-v0.1.0-alpha.161">
 <header><span class="num">2026-12-06</span><h2 id="h-v0.1.0-alpha.161">v0.1.0-alpha.161</h2></header>
 <div>

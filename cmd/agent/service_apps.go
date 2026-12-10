@@ -978,6 +978,18 @@ func (a *Agent) ServiceAppActivateV1(req *transport.ServiceAppActivateRequest, r
 	if !serviceAppSandboxReady(sc, caps, resp) {
 		return nil
 	}
+	// R4a: the app's port and its second port are in the reach table before
+	// it starts (site_reach.go). An app written to stay stopped is written
+	// anyway; the failure is kept for the administrator (review L-S5).
+	if req.KeepStopped {
+		if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+			log.Printf("site reach: install %d stays stopped; its entry was not written: %v", req.Target.InstallID, err)
+			reachMarkStopped(sc.account.Name)
+		}
+	} else if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+		serviceAppStep(resp, transport.ServiceAppPrerequisite, "reach_entry", err.Error())
+		return nil
+	}
 	inSlice := serviceAppUnitInSlice(sc, req.Target.InstallID, path)
 	text, err := serviceapps.RenderUnit(serviceapps.UnitParams{
 		InstallID: req.Target.InstallID, App: sc.app, Version: req.Version, Domain: req.Target.Domain,
@@ -1118,6 +1130,17 @@ func (a *Agent) ServiceAppControlV1(req *transport.ServiceAppControlRequest, res
 	// alpha.149 (lab O2): a program that does not run starts inside its
 	// site's limits (site_slice_start.go); a running one is not moved.
 	if req.Action != "stop" {
+		// R4a fix round (decision D-1): the install's ports are in the reach
+		// table before it starts, as at the unit's write (a unit written to
+		// stay stopped may lack them, review L-S5); the same refusal otherwise.
+		sc, ok := resolveServiceApp(req.Target, resp)
+		if !ok {
+			return nil
+		}
+		if err := reachEnsurePorts(reachAccount{Name: sc.account.Name, UID: sc.account.UID}, req.Port, req.AuxPort); err != nil {
+			serviceAppStep(resp, transport.ServiceAppPrerequisite, "reach_entry", err.Error())
+			return nil
+		}
 		siteUnitIntoSliceBeforeStart(name, req.Target.Slice)
 	}
 	for _, step := range steps {

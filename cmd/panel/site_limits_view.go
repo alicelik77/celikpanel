@@ -549,6 +549,14 @@ type siteLimitsView struct {
 	// the panel moves sites into their limits by itself, and the one move
 	// action the card still offers (site_auto_move.go).
 	AutoMove *siteAutoMoveView `json:"auto_move,omitempty"`
+	// Reach (R4a, administrator only): what the server owner allows this
+	// site's account on this server beyond CelikPanel's list (site_reach.go).
+	Reach *siteReachView `json:"reach,omitempty"`
+	// ReachMail (R4a fix round, review L-B2 (c); every reader of the card,
+	// the customer too): the site's code tried to hand mail to this server
+	// on port 25 in the last 24 hours and was refused. The card says, in
+	// plain words, how to send instead; nothing else of the table is named.
+	ReachMail bool `json:"reach_mail,omitempty"`
 }
 
 func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -593,6 +601,9 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 		view.DBOwner = p.dbOwnerSettingsOf(ctx, site.SubscriptionID)
 		view.ApplyDone, view.ApplyTotal = siteLimitApplying.read()
 	}
+	// R4a third fix round (N-B1): every reader, the customer first, and also
+	// when the server does not answer the limits' read (the panel's own state).
+	view.ReachMail = siteReachMailRefused(site.Domain)
 	resp, err := readSiteSlicesCall(p, ctx, siteSliceQueries(sites))
 	if err == nil && resp.Error != "" {
 		err = errorString(resp.Error)
@@ -667,6 +678,11 @@ func (p *Panel) handleDomainSiteLimits(w http.ResponseWriter, r *http.Request, d
 			kept := status.MoveInterrupted != nil && status.MoveInterrupted.Kept
 			view.AutoMove = p.siteAutoMoveViewOf(ctx, site.SiteID, view.NeedsMove > 0 || tasksOutside, kept)
 		}
+	}
+	// R4a (administrator only): the server owner's own reach entries for this
+	// site, read-only (site_reach.go).
+	if admin {
+		view.Reach = siteReachCard(site.Domain)
 	}
 	// A reader's reading keeps the administrator's Problems now line current
 	// (written only when the list changed).

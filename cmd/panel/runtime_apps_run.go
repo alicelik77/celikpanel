@@ -127,7 +127,7 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 	// started and before the site is switched to it: a hold, a withdrawn
 	// offer or a suspension that came while the deploy ran stops it there.
 	stop := func() {
-		_, _ = native.control(ctx, transport.RuntimeAppControlRequest{Target: a.target(), Action: "stop"})
+		_, _ = native.control(ctx, a.control("stop"))
 	}
 	gate := func(started bool) bool {
 		reason, message := p.runtimeDeployGate(ctx, a)
@@ -237,7 +237,7 @@ func (p *Panel) runRuntimeAppOperation(ctx context.Context, opID string) error {
 		if !gate(false) {
 			return nil
 		}
-		resp, err := native.control(ctx, transport.RuntimeAppControlRequest{Target: a.target(), Action: "restart"})
+		resp, err := native.control(ctx, a.control("restart"))
 		if err != nil {
 			p.failRuntimeAppOperation(ctx, op, transport.RuntimeAppUnknown, "agent_unreachable", "the server did not answer: "+err.Error())
 			return nil
@@ -402,7 +402,7 @@ func (p *Panel) runtimePythonRollback(ctx context.Context, native runtimeAppNati
 		}
 		return ". Going back to the previous environment failed too: " + detail
 	}
-	restarted, err := native.control(ctx, transport.RuntimeAppControlRequest{Target: a.target(), Action: "restart"})
+	restarted, err := native.control(ctx, a.control("restart"))
 	if err != nil || !restarted.Done {
 		return fmt.Sprintf(". The unit names the previous environment (venv-%d) again, but it did not restart; start it on this page", built.Previous)
 	}
@@ -464,5 +464,8 @@ func (p *Panel) runRuntimeAppRemove(ctx context.Context, native runtimeAppNative
 	if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM runtime_apps WHERE id = ?`, a.ID); err != nil {
 		return err
 	}
+	// R4a: the program is gone; its port leaves the reach table at the next
+	// sync (site_reach.go).
+	markReachChanged()
 	return p.succeedRuntimeAppOperation(ctx, op.ID, message)
 }

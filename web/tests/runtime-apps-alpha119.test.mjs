@@ -5,8 +5,15 @@ import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import ts from 'typescript';
 import { dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
-import { enRuntimeAppsScreens as en } from '../src/i18n/screens/runtimeApps/en.ts';
-import { trRuntimeAppsScreens as tr } from '../src/i18n/screens/runtimeApps/tr.ts';
+import { enRuntimeAppsScreens } from '../src/i18n/screens/runtimeApps/en.ts';
+import { trRuntimeAppsScreens } from '../src/i18n/screens/runtimeApps/tr.ts';
+// R4a fix round 7: the risk sentence about this server's own services and the refusal when no inside
+// port is free moved to the part reachWords.
+import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
+import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
+const moved = ['runtime.risk.inside_services', 'err.RUNTIME_APP.port_taken'];
+const en = { ...enRuntimeAppsScreens, ...Object.fromEntries(moved.map((key) => [key, enReachWordsScreens[key]])) };
+const tr = { ...trRuntimeAppsScreens, ...Object.fromEntries(moved.map((key) => [key, trReachWordsScreens[key]])) };
 // The sandbox words live in the AI apps' administrator part since alpha.140.
 import { enServiceAppsAdminScreens as enServiceAppsScreens } from '../src/i18n/screens/serviceAppsAdmin/en.ts';
 import { trServiceAppsAdminScreens as trServiceAppsScreens } from '../src/i18n/screens/serviceAppsAdmin/tr.ts';

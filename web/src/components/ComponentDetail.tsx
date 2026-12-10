@@ -134,6 +134,10 @@ export function ComponentDetail({ serviceId, onBack, onSelectConfig }: { service
             {(serviceId === 'roundcube' || serviceId === 'phpmyadmin' || serviceId === 'phppgadmin') && (
                 <div className="mb-6"><IsolationFact kind="tools" /></div>
             )}
+            {/* R4a: websites cannot reach a cache server (the reach table). */}
+            {(serviceId === 'redis' || serviceId === 'valkey' || serviceId === 'memcached') && (
+                <div className="mb-6"><IsolationFact kind="cache" /></div>
+            )}
             {/* alpha.110: webmail's own address, above its updates (webmail never runs on the panel's origin). */}
             {serviceId === 'roundcube' && record?.is_installed === true && (
                 <div className="mb-6"><Suspense fallback={null}><WebmailAddressCard /></Suspense></div>

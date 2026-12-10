@@ -228,6 +228,13 @@ func (a runtimeApp) target() transport.RuntimeAppTarget {
 		DomainID: a.DomainID, Domain: a.Domain}
 }
 
+// control is the Agent's start, stop or restart request for the app. It
+// carries the app's port (R4a fix round, decision D-1): a start or restart
+// puts its reach entry in place before the app starts.
+func (a runtimeApp) control(action string) transport.RuntimeAppControlRequest {
+	return transport.RuntimeAppControlRequest{Target: a.target(), Action: action, Port: a.Port}
+}
+
 // spec is the unit's description for an offering's limits and level.
 func (a runtimeApp) spec(o runtimeOffering, ok bool) transport.RuntimeAppSpec {
 	limits := runtimeLimitsFor(a.Kind, o, ok)
@@ -367,6 +374,11 @@ func allocateRuntimeAppPort(ctx context.Context, q sqlQueryer) (int, error) {
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, err
+	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	for port := range reachHeldPorts(ctx) {
+		taken[port] = true
 	}
 	return siteruntime.AllocatePort(taken)
 }

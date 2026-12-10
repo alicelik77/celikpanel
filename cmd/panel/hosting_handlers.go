@@ -125,12 +125,17 @@ func (p *Panel) allocateAppPort(ctx context.Context) (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	held := reachHeldPorts(ctx)
 	for port := sitesandbox.NodeAssignMin; port <= sitesandbox.NodeAssignMax; port++ {
-		if !used[port] && nodeSitePortChoiceRefusal(port) == "" {
+		if !used[port] && !held[port] && nodeSitePortChoiceRefusal(port) == "" {
 			return port, nil
 		}
 	}
-	return 0, context.DeadlineExceeded
+	// Second boundary review S-5: a refusal with its reason (it was a bare
+	// deadline error); Problems now names a site holding ports not its own.
+	return 0, errHostingNoFreePort
 }
 
 // errCodeAppPortNotAllowed: a Node.js site's port that was named is not one
@@ -164,6 +169,82 @@ func writeAppPortRefusal(w http.ResponseWriter) {
 			"Nothing was changed. Leave the port empty and the panel picks a free one.", sitesandbox.NodeAssignMin, sitesandbox.NodeAssignMax),
 		Code: errCodeAppPortNotAllowed,
 		Vars: map[string]string{"min": strconv.Itoa(sitesandbox.NodeAssignMin), "max": strconv.Itoa(sitesandbox.NodeAssignMax)},
+	})
+}
+
+// errCodeAppReachEntry: a Node.js site's program was not started because
+// CelikPanel could not give it its port on this server (R4a fourth fix
+// round, N-M7). When another account holds the port (the Agent names its
+// kind, transport.ReachHolder*), the reason is "held" with the port; the
+// words are the panel's texts (err.APP_REACH_ENTRY, err.APP_REACH_ENTRY.held),
+// EN and TR: who acts and what to do. Fix round 9 (lab D3): a person who is
+// not the administrator reads that the server's administrator must free the
+// port (no screen lets a customer choose it), never who holds it; the
+// administrator reads the holder's kind the Agent named (reason "held_admin",
+// var "holder") and is not sent to himself.
+const errCodeAppReachEntry = "APP_REACH_ENTRY"
+
+// writeAppReachRefusal answers 409 APP_REACH_ENTRY. The Agent's English
+// sentence stays the message an earlier screen shows.
+func writeAppReachRefusal(w http.ResponseWriter, resp transport.AppApplyResponse, admin bool) {
+	body := apiErrorBody{Error: firstNonEmpty(resp.Error, resp.Sandbox.Detail), Code: errCodeAppReachEntry}
+	// Fix round 9 (the lab's H1, the sweep): the Agent's English (it may name
+	// the holder) is the administrator's only; the code is worded for everyone.
+	if !admin {
+		body.Error = ""
+	}
+	reachRefusalHeld(&body, *resp.Sandbox, admin)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// reachRefusalHeld sets the reason "held" and the port when another account
+// holds the program's port (the Agent names its kind); nothing otherwise.
+// For the administrator the reason is "held_admin" with the holder's kind.
+func reachRefusalHeld(body *apiErrorBody, sandbox transport.NodeSandboxResult, admin bool) {
+	switch sandbox.Holder {
+	case transport.ReachHolderRoot, transport.ReachHolderService, transport.ReachHolderSite, transport.ReachHolderAccount:
+		if sandbox.Port > 0 {
+			body.Reason = "held"
+			body.Vars = map[string]string{"port": strconv.Itoa(sandbox.Port)}
+			if admin {
+				body.Reason, body.Vars["holder"] = "held_admin", sandbox.Holder
+			}
+		}
+	}
+}
+
+// errCodeHostingReachEntry: a hosting save that starts the site's Node.js
+// program was refused because CelikPanel could not give that program its
+// port on this server (R4a, 9 Dec 2026), and the previous configuration was
+// restored (errHostingActivation: only then). The words are the panel's
+// texts (err.HOSTING_REACH_ENTRY, err.HOSTING_REACH_ENTRY.held), EN and TR:
+// what happened, who acts and that the person saves again.
+const errCodeHostingReachEntry = "HOSTING_REACH_ENTRY"
+
+// writeHostingReachRefusal answers 409 HOSTING_REACH_ENTRY. The message is
+// the sentence this refusal always had; the Agent's detail is only logged.
+func writeHostingReachRefusal(w http.ResponseWriter, refused *appReachRefusedError, admin bool) {
+	body := apiErrorBody{Error: hostingActivationRefused, Code: errCodeHostingReachEntry}
+	reachRefusalHeld(&body, refused.sandbox, admin)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// errCodeAppNoFreePort: no port of the Node.js range is free (R4a fourth
+// fix round: the hosting save's 409 gets a code, so the screen says it in
+// the reader's language; err.APP_NO_FREE_PORT).
+const errCodeAppNoFreePort = "APP_NO_FREE_PORT"
+
+// writeAppNoFreePort answers 409 APP_NO_FREE_PORT.
+func writeAppNoFreePort(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{
+		Error: "Nothing was changed: no free port is left for Node.js sites on this server. The administrator removes unused sites or programs; Problems now names a site whose programs hold ports that are not theirs.",
+		Code:  errCodeAppNoFreePort,
 	})
 }
 
@@ -224,12 +305,16 @@ func (p *Panel) handleDomainApp(w http.ResponseWriter, r *http.Request, domainID
 		var resp transport.AppApplyResponse
 		// alpha.149 (lab O2): a start of a program that does not run writes it
 		// into its site's limits first (the Agent never moves a running one).
-		control := &transport.AppControlRequest{SiteID: siteID, Action: action}
+		control := p.appControlRequest(r.Context(), siteID, action)
 		if action != "stop" {
 			control.Slice = p.siteSliceForDomain(r.Context(), domainID)
 		}
 		if err := p.callAgent("Agent.ControlAppUnit", control, &resp); err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if resp.Sandbox != nil && resp.Sandbox.Reason == "reach_entry" {
+			writeAppReachRefusal(w, resp, callerIsAdministrator(r))
 			return
 		}
 		if resp.Error != "" {

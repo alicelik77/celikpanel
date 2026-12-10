@@ -124,7 +124,7 @@ func (plan *backupProgramRestore) stop(w http.ResponseWriter, ctx context.Contex
 	if !plan.running {
 		return true
 	}
-	resp, err := p.runtimeAppNativeOps().control(ctx, transport.RuntimeAppControlRequest{Target: plan.app.target(), Action: "stop"})
+	resp, err := p.runtimeAppNativeOps().control(ctx, plan.app.control("stop"))
 	if err != nil {
 		writeCodedError(w, http.StatusBadGateway, errCodeBackupProgramUnknown,
 			"The server did not answer when the site's program was being stopped, so the restore was not started. Whether the program still runs is not known: check the Programs tab and start it there if it is stopped.", "")
@@ -161,7 +161,7 @@ func (plan *backupProgramRestore) finish(ctx context.Context, p *Panel, filesUnk
 		return &backupProgramOutcome{State: backupProgramLeftStopped, Reason: reason, Message: message}
 	}
 	native := p.runtimeAppNativeOps()
-	resp, err := native.control(ctx, transport.RuntimeAppControlRequest{Target: a.target(), Action: "start"})
+	resp, err := native.control(ctx, a.control("start"))
 	if err != nil {
 		return &backupProgramOutcome{State: backupProgramUnknown, Reason: "agent_unreachable"}
 	}

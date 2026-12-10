@@ -349,6 +349,7 @@ func (p *Panel) writeServiceAppsView(w http.ResponseWriter, r *http.Request, dom
 		}
 		view.Install = iv
 		if op, ok, err := p.latestServiceAppOperation(ctx, in.ID); err == nil && ok {
+			op = serviceAppOperationFor(r, op)
 			view.Operation = &op
 		}
 	}
@@ -471,7 +472,7 @@ func (p *Panel) handleServiceAppInstall(w http.ResponseWriter, r *http.Request, 
 	if req.OperationID != "" {
 		if op, err := p.serviceAppOperationByID(ctx, req.OperationID); err == nil {
 			if in, err := p.serviceAppInstallByID(ctx, op.InstallID); err == nil && in.DomainID == domainID {
-				writeServiceAppAccepted(w, http.StatusOK, op)
+				writeServiceAppAccepted(w, r, http.StatusOK, op)
 				return
 			}
 			writeClientError(w, http.StatusConflict, "this operation id belongs to another request")
@@ -616,7 +617,7 @@ func (p *Panel) handleServiceAppInstall(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	p.startServiceAppOperation(opID, &serviceAppSecretInput{OwnerEmail: req.OwnerEmail, OwnerSecret: ownerSecret, Secrets: secrets})
-	writeServiceAppAccepted(w, http.StatusAccepted, op)
+	writeServiceAppAccepted(w, r, http.StatusAccepted, op)
 }
 
 // serviceAppReasonProgramCreated: an install refused because a program or
@@ -655,7 +656,7 @@ func (p *Panel) createServiceAppInstall(ctx context.Context, caller *Caller, sit
 	case errors.Is(err, sql.ErrNoRows):
 		port, aux, err := allocateServiceAppPorts(ctx, tx)
 		if err != nil {
-			return 0, &serviceAppConflict{"no_port", "Nothing was changed: " + err.Error() + "."}
+			return 0, &serviceAppConflict{"no_port", "Nothing was changed: " + err.Error() + ". The administrator removes unused apps; Problems now in Monitoring names a website whose programs hold ports that are not theirs."}
 		}
 		if !app.AuxPort {
 			aux = 0
@@ -705,10 +706,10 @@ func callerID(c *Caller) int {
 	return c.ID
 }
 
-func writeServiceAppAccepted(w http.ResponseWriter, status int, op serviceAppOperation) {
+func writeServiceAppAccepted(w http.ResponseWriter, r *http.Request, status int, op serviceAppOperation) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"operation": op})
+	_ = json.NewEncoder(w).Encode(map[string]any{"operation": serviceAppOperationFor(r, op)})
 }
 
 // serviceAppInstallForAction loads the domain's install and refuses when an
@@ -745,7 +746,7 @@ func (p *Panel) handleServiceAppUpdate(w http.ResponseWriter, r *http.Request, d
 	ctx := r.Context()
 	if req.OperationID != "" {
 		if op, err := p.serviceAppOperationByID(ctx, req.OperationID); err == nil {
-			writeServiceAppAccepted(w, http.StatusOK, op)
+			writeServiceAppAccepted(w, r, http.StatusOK, op)
 			return
 		}
 	}
@@ -803,7 +804,7 @@ func (p *Panel) handleServiceAppUpdate(w http.ResponseWriter, r *http.Request, d
 	p.auditDetailed(r, "service_app.update", "domain", domainID, map[string]any{"app": app.ID, "from": in.Version, "to": app.Version, "operation": opID})
 	op, _ := p.serviceAppOperationByID(ctx, opID)
 	p.startServiceAppOperation(opID, &serviceAppSecretInput{})
-	writeServiceAppAccepted(w, http.StatusAccepted, op)
+	writeServiceAppAccepted(w, r, http.StatusAccepted, op)
 }
 
 func (p *Panel) handleServiceAppControl(w http.ResponseWriter, r *http.Request, domainID int) {
@@ -845,7 +846,7 @@ func (p *Panel) handleServiceAppControl(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	resp, err := p.serviceAppNativeOps().control(ctx, transport.ServiceAppControlRequest{Target: in.target(), Action: req.Action})
+	resp, err := p.serviceAppNativeOps().control(ctx, in.control(req.Action))
 	if err != nil {
 		writeServiceAppRefusal(w, http.StatusBadGateway, "agent_unreachable", "The server did not answer, so the result is unknown. Read the status again before you retry.", nil)
 		return
@@ -995,7 +996,7 @@ func (p *Panel) handleServiceAppUninstall(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	if req.OperationID != "" {
 		if op, err := p.serviceAppOperationByID(ctx, req.OperationID); err == nil {
-			writeServiceAppAccepted(w, http.StatusOK, op)
+			writeServiceAppAccepted(w, r, http.StatusOK, op)
 			return
 		}
 	}
@@ -1030,7 +1031,7 @@ func (p *Panel) handleServiceAppUninstall(w http.ResponseWriter, r *http.Request
 	p.auditDetailed(r, "service_app.uninstall", "domain", domainID, map[string]any{"app": in.AppID, "install": in.ID, "remove_data": req.RemoveData, "operation": opID})
 	op, _ := p.serviceAppOperationByID(ctx, opID)
 	p.startServiceAppOperation(opID, nil)
-	writeServiceAppAccepted(w, http.StatusAccepted, op)
+	writeServiceAppAccepted(w, r, http.StatusAccepted, op)
 }
 
 // refuseHostingChangeWithServiceApp: a domain that serves an app keeps its

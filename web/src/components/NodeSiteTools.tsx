@@ -8,6 +8,7 @@ import { confirmAction, followOperation, type OperationEnd, type OperationReport
 import { followRequestProgress } from '../lib/requestProgress';
 import { useLostAnswer } from '../lib/lostAnswer';
 import { useWebWords, type WebWords } from '../i18n/webSettings';
+import { useAuth } from '../auth/AuthContext';
 import type { TranslationKey } from '../i18n/en';
 import { SaveBar, changedRowClass } from './kit/save/SaveBar';
 import { useLeaveGuard } from './kit/save/leaveGuard';
@@ -31,6 +32,20 @@ import { useSaveWords } from './kit/save/words';
 
 type Words = (key: TranslationKey, values?: Record<string, string | number>) => string;
 const asWords = (t: WebWords) => t as unknown as Words;
+
+// R4a fix round 7: a refused save whose reason has its own sentence
+// (err.NODE_ENV_REFUSED.<reason>) is said in the reader's language; the
+// server's message beside it is the administrator's only, marked as the
+// server's answer. Fix round 9 (the lab's H1): for every reason - one
+// without a sentence of its own is said by the plain generic sentence
+// (err.NODE_ENV_REFUSED), never by the server's English (the server sends it
+// to no one else either).
+// Sunucunun iletisini yalnız yönetici görür; cümlesi olmayan nedende genel cümle.
+export function nodeEnvRefusalText(error: ApiError, t: WebWords, role: string | undefined): string {
+    const said = error.code ? apiErrorText(error, asWords(t)) : t('err.NODE_ENV_REFUSED');
+    const plain = said === error.message ? t('err.NODE_ENV_REFUSED') : said;
+    return error.message && role === 'admin' ? `${plain} ${t('node.env.serverSaid', { message: error.message })}` : plain;
+}
 
 interface EnvEntry { key: string; value?: string; secret: boolean }
 interface EnvView { entries: EnvEntry[]; min_secret: number }
@@ -71,6 +86,7 @@ export function NodeSiteTools({ domainId, domainName }: { domainId: number; doma
 // Değişkenler bir liste olarak düzenlenir ve yalnız Kaydet ile gönderilir.
 function NodeEnv({ domainId, domainName }: { domainId: number; domainName: string }) {
     const { t } = useWebWords();
+    const { role } = useAuth();
     const say = useSaveWords();
     const url = `/api/v1/domains/${domainId}/app/env`;
     const env = useRemote(url, decodeEnv);
@@ -115,7 +131,7 @@ function NodeEnv({ domainId, domainName }: { domainId: number; domainName: strin
                         ended.outcome = 'refused';
                         const error: ApiError = await readApiError(res);
                         await env.retry();
-                        return { state: res.status === 409 ? 'blocked' : 'failed', reason: `${apiErrorText(error, asWords(t))}${error.message ? ` (${error.message})` : ''}` };
+                        return { state: res.status === 409 ? 'blocked' : 'failed', reason: nodeEnvRefusalText(error, t, role) };
                     }
                     // The values are saved; an unreadable answer only leaves the restart unsaid.
                     let restarted = false;

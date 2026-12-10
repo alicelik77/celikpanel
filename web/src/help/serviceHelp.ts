@@ -262,11 +262,11 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
             tips: [
                 'Uygulamanızın belgeleri hangi önbelleği istiyorsa onu kurun; \'ne olur ne olmaz\' diye hem Redis hem Memcached çalıştırmak yalnızca bellek israfıdır.',
                 'Gönül rahatlığıyla yeniden başlatın — Memcached\'teki her şey tasarım gereği geçicidir ve uygulamalar önbelleği kendiliğinden yeniden doldurur.',
-                'Uygulamalar ona 127.0.0.1 adresinden, 11211 numaralı porttan ulaşır. Açık portlar ekranından bu portun internete açık OLMADIĞINI doğrulayın.',
+                'Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini içeri alın. Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi 127.0.0.1 adresinden, 11211 numaralı porttan ulaşır. Açık portlar ekranından bu portun internete açık OLMADIĞINI doğrulayın.',
                 'Başlarken sabit bir bellek miktarı ayırır; bunu yapılandırma dosyasından artırıp azaltabilir, sonra yeniden başlatabilirsiniz.',
             ],
             troubleshoot: [
-                { symptom: 'Bir uygulama Memcached\'e ulaşamadığını söylüyor.', fix: 'Çalıştığını kontrol edin, gerekirse yeniden başlatın; uygulama 127.0.0.1 adresine ve 11211 portuna yönlenmiş olmalı. Bazı uygulamaların ayrıca kendi Memcached eklentisine (örneğin bir PHP eklentisi) ihtiyacı vardır.' },
+                { symptom: 'Bir uygulama Memcached\'e ulaşamadığını söylüyor.', fix: 'Bu sunucudaki bir web sitesi ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi; sitenin kendi içindeki bir önbellek (dosya ya da veritabanı önbelleği) onun yerine çalışır. Site onu kullanmak zorundaysa sunucunun sahibi onu sahibin dosyasında (/etc/celikpanel-reach/allow.nft) yalnız o siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir. Web sitelerinin dışında çalıştırdığınız bir program içinse çalıştığını kontrol edin, gerekirse yeniden başlatın; program 127.0.0.1 adresine ve 11211 portuna yönlenmiş olmalı. Bazı programların ayrıca kendi Memcached eklentisine (örneğin bir PHP eklentisi) ihtiyacı vardır.' },
                 { symptom: 'Önbellekteki veriler çok çabuk kayboluyor gibi.', fix: 'Ayrılan bellek muhtemelen çok küçük; eski kayıtlar yenilere yer açmak için erkenden siliniyor. Yapılandırma dosyasındaki bellek ayarını artırın ve yeniden başlatın.' },
                 { symptom: '11211 numaralı port internete açık görünüyor.', fix: 'Bunu vakit kaybetmeden düzeltin — internete açık Memcached sunucuları saldırılarda kötüye kullanılır. Yalnızca 127.0.0.1\'i dinlemeli; yapılandırmayı düzeltip yeniden başlatın, emin değilseniz bir uzmana danışın.' },
             ],
@@ -276,11 +276,11 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
             tips: [
                 'Install whichever cache your application\'s documentation asks for; running both Redis and Memcached \'just in case\' only wastes memory.',
                 'Restart freely — everything in Memcached is temporary by design, and apps rebuild the cache on their own.',
-                'Apps reach it at 127.0.0.1, port 11211. Check the open-ports display to make sure that port is NOT open to the internet.',
+                'Websites on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data. The server\'s owner can open it to one site with an entry for that site\'s account in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there, so let in only sites of one customer you trust. Programs you run on this server outside websites reach it as before, at 127.0.0.1, port 11211. Check the open-ports display to make sure that port is NOT open to the internet.',
                 'It reserves a fixed amount of memory at startup; you can raise or lower that in the config file, then restart.',
             ],
             troubleshoot: [
-                { symptom: 'An app says it can\'t reach Memcached.', fix: 'Check it\'s running and restart if needed; the app should point at 127.0.0.1, port 11211. Some apps also need their own Memcached add-on (such as a PHP extension) installed.' },
+                { symptom: 'An app says it can\'t reach Memcached.', fix: 'A website on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data; a cache inside the site (a file or database cache) works instead. If the site must use it, the server\'s owner can open it to that one site in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there. For a program you run outside websites, check it\'s running and restart if needed; the program should point at 127.0.0.1, port 11211. Some programs also need their own Memcached add-on (such as a PHP extension) installed.' },
                 { symptom: 'Cached data seems to disappear too quickly.', fix: 'Its memory allowance is probably too small, so old entries get pushed out early. Increase the memory setting in the config file and restart.' },
                 { symptom: 'Port 11211 shows as open to the internet.', fix: 'Fix this promptly — publicly reachable Memcached servers get abused in attacks. It should listen only on 127.0.0.1; adjust the config and restart, or ask an expert if you\'re unsure.' },
             ],
@@ -576,29 +576,29 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
     },
     'redis': {
         tr: {
-            what: 'Redis, bellekte yaşayan yıldırım hızında bir veri deposudur. Web siteleri ve uygulamalar onu çoğunlukla önbellek olarak kullanır: aynı bilgiyi tekrar tekrar veritabanından istemek yerine Redis\'ten çok daha kısa sürede alırlar. Barındırdığınız bir uygulama destekliyor ya da istiyorsa kurun — Redis eklentili WordPress tipik bir örnektir.',
+            what: 'Redis, bellekte yaşayan yıldırım hızında bir veri deposudur. Web siteleri ve uygulamalar onu çoğunlukla önbellek olarak kullanır: aynı bilgiyi tekrar tekrar veritabanından istemek yerine Redis\'ten çok daha kısa sürede alırlar. Barındırdığınız bir uygulama destekliyor ya da istiyorsa kurun — sunucunun sahibi o siteyi içeri aldıktan sonra Redis eklentili WordPress tipik bir örnektir.',
             tips: [
                 'Redis\'i yeniden başlatmak güvenlidir: önbellek kendiliğinden yeniden dolar; tek bedeli, kısa bir süre sayfaların biraz yavaş açılmasıdır.',
-                'Bu sunucudaki uygulamalar ona 127.0.0.1 adresinden, 6379 numaralı porttan ulaşır — uygulama ayarlarına genelde tam olarak bunu yazarsınız.',
+                'Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini içeri alın. Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi 127.0.0.1 adresinden, 6379 numaralı porttan ulaşır.',
                 'Açık portlar ekranına göz atın: Redis internetten erişilebilir OLMAMALI. 6379 dışarıya açık görünüyorsa bunu acil kabul edin.',
                 'Sunucu belleği sürekli doluyorsa yapılandırma dosyasında bir bellek sınırı (\'maxmemory\' ayarı) belirleyin ve yeniden başlatın.',
             ],
             troubleshoot: [
-                { symptom: 'Bir web sitesi Redis\'e bağlanamadığını söylüyor.', fix: 'Servisin çalıştığını kontrol edin, gerekirse yeniden başlatın. Sonra uygulamanın 127.0.0.1 adresine ve 6379 portuna ayarlı olduğunu doğrulayın; siz ayarlamadıysanız parola de olmamalı.' },
+                { symptom: 'Bir web sitesi Redis\'e bağlanamadığını söylüyor.', fix: 'Beklenen budur: bu sunucudaki web siteleri Redis\'e ulaşamaz, çünkü parola sormaz ve her site her sitenin verisini okuyup değiştirebilirdi. Sitenin kendi içindeki bir önbellek (dosya ya da veritabanı önbelleği) onun yerine çalışır. Site Redis\'i kullanmak zorundaysa sunucunun sahibi onu sahibin dosyasında (/etc/celikpanel-reach/allow.nft) yalnız o siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir. Web sitelerinin dışında çalıştırdığınız programlar ona hâlâ 127.0.0.1 adresinden, 6379 portundan ulaşır: onlar için servisin çalıştığını kontrol edin, gerekirse yeniden başlatın.' },
                 { symptom: 'Sunucunun bellek kullanımı sürekli artıyor.', fix: 'Redis, aksi söylenmedikçe büyümeye devam eder. Listeden yapılandırma dosyasını açın, makul bir \'maxmemory\' sınırı belirleyin ve yeniden başlatın.' },
                 { symptom: 'Günlükte \'memory overcommit\' ile ilgili bir uyarı var.', fix: 'Bu uyarı yeni sunucularda yaygındır ve önbellek kullanımı için zararsızdır. Bir sistem ayarıyla susturulabilir — bir uzman için ufak bir iş, ama ortada bozuk bir şey yok.' },
             ],
         },
         en: {
-            what: 'Redis is a lightning-fast data store that lives in memory. Websites and apps use it mostly as a cache: instead of asking the database for the same information again and again, they grab it from Redis in a fraction of the time. Install it when an app you host supports or requires it — WordPress with a Redis plugin is a typical example.',
+            what: 'Redis is a lightning-fast data store that lives in memory. Websites and apps use it mostly as a cache: instead of asking the database for the same information again and again, they grab it from Redis in a fraction of the time. Install it when an app you host supports or requires it — WordPress with a Redis plugin is a typical example, once the server\'s owner lets that site in.',
             tips: [
                 'Restarting Redis is safe: a cache rebuilds itself automatically, and the only cost is slightly slower pages for a short while.',
-                'Apps on this server reach it at 127.0.0.1, port 6379 — that\'s usually exactly what you type into the app\'s settings.',
+                'Websites on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data. The server\'s owner can open it to one site with an entry for that site\'s account in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there, so let in only sites of one customer you trust. Programs you run on this server outside websites reach it as before, at 127.0.0.1, port 6379.',
                 'Glance at the open-ports display: Redis should NOT be reachable from the internet. If 6379 shows as publicly open, treat it as urgent.',
                 'If server memory keeps filling up, set a memory cap (the \'maxmemory\' setting) in the config file, then restart.',
             ],
             troubleshoot: [
-                { symptom: 'A website reports it can\'t connect to Redis.', fix: 'Check the service is running and restart it if needed. Then verify the app is set to 127.0.0.1, port 6379, with no password unless you configured one.' },
+                { symptom: 'A website reports it can\'t connect to Redis.', fix: 'That is expected: websites on this server cannot reach Redis, because it asks for no password and every site could read and change every site\'s data. A cache inside the site (a file or database cache) works instead. If the site must use Redis, the server\'s owner can open it to that one site in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there. Programs you run on this server outside websites still reach it at 127.0.0.1, port 6379: for them, check the service is running and restart it if needed.' },
                 { symptom: 'Server memory usage keeps climbing.', fix: 'Redis will happily grow until told otherwise. Open the config file from the list, set a sensible \'maxmemory\' limit, and restart.' },
                 { symptom: 'The log shows a warning about \'memory overcommit\'.', fix: 'That warning is common on fresh servers and harmless for cache use. It can be silenced with a system setting — a fine little job for an expert, but nothing is broken.' },
             ],
@@ -752,34 +752,34 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
     },
     'valkey': {
         tr: {
-            what: 'Valkey, sık kullanılan verileri diskten çok daha hızlı olan bellekte tutan bir önbellek sunucusudur. WordPress, Laravel gibi uygulamalar oturum ve sorgu sonuçlarını burada saklayarak belirgin biçimde hızlanır. Redis\'in topluluk çatalıdır ve onunla aynı işi yapar; bu yüzden panel ikisini aynı koltukta tutar — aynı anda yalnız biri kurulabilir.',
+            what: 'Valkey, sık kullanılan verileri diskten çok daha hızlı olan bellekte tutan bir önbellek sunucusudur. WordPress, Laravel gibi uygulamalar, sunucunun sahibi o siteyi içeri aldıktan sonra, oturum ve sorgu sonuçlarını burada saklayarak belirgin biçimde hızlanır. Redis\'in topluluk çatalıdır ve onunla aynı işi yapar; bu yüzden panel ikisini aynı koltukta tutar — aynı anda yalnız biri kurulabilir.',
             tips: [
-                'Uygulamanız ona bağlanmadıkça kurmak tek başına siteyi hızlandırmaz — uygulamanın önbellek ayarında sunucu olarak 127.0.0.1:6379 seçilmiş olmalı.',
+                'Bu sunucudaki web siteleri ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Sunucunun sahibi, sahibin dosyasına (/etc/celikpanel-reach/allow.nft) o sitenin hesabı için bir kayıt ekleyerek onu bir siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir, bu yüzden yalnız güvendiğiniz tek bir müşterinin sitelerini içeri alın. Web sitelerinin dışında bu sunucuda çalıştırdığınız programlar ona eskisi gibi 127.0.0.1:6379 adresinden ulaşır.',
                 'Redis zaten kuruluysa Valkey satırı "Redis ile çakışıyor" der; geçiş yapmak isterseniz önce Redis\'i kaldırın. Bu bir ekleme değil, bir değiştirmedir.',
                 'Yalnız sunucunun kendisinden erişilir; açık portlar ekranında 6379 görünmemesi doğrudur. Kimlik doğrulamasız bir önbelleği internete açmak, bulunup boşaltılmasının en kısa yoludur.',
                 'Önbellekteki veri kalıcı değildir: yeniden başlatmak onu boşaltabilir. Bu bir kayıp değildir — uygulama veriyi gerektiğinde yeniden üretir.',
                 'Bir şey ters gittiğinde ilk bakılacak yer bu sayfadaki günlüktür; son birkaç satır sorunu genelde adıyla söyler.',
             ],
             troubleshoot: [
-                { symptom: 'Kurdum ama sitede hiçbir hız farkı yok.', fix: 'Beklenen durum: uygulama henüz ona bağlanmıyor olabilir. Uygulamanızın önbellek ayarını kontrol edin; çoğu sistemde önbelleği ayrıca etkinleştirmek gerekir.' },
+                { symptom: 'Kurdum ama sitede hiçbir hız farkı yok.', fix: 'Beklenen durum: bu sunucudaki web siteleri ona ulaşamaz, bu yüzden onları hızlandıramaz; sitenin kendi içindeki bir önbellek (dosya ya da veritabanı önbelleği) hızlandırır.' },
                 { symptom: 'Servis çalışmıyor ya da başlar başlamaz duruyor.', fix: 'Genellikle 6379 portunu başka bir program tutuyordur — çoğu zaman Redis. Bileşenler sayfasında Redis kurulu mu bakın; aşağıdaki günlük "address already in use" diyorsa sebep budur.' },
-                { symptom: 'Uygulama "bağlanamadı" hatası veriyor.', fix: 'Servisin çalıştığını doğrulayın ve yeniden başlatın. Bağlantı adresi 127.0.0.1:6379 olmalı; uygulama başka bir makineyi işaret ediyorsa oraya erişim yoktur.' },
+                { symptom: 'Uygulama "bağlanamadı" hatası veriyor.', fix: 'Bu sunucudaki bir web sitesi ona ulaşamaz: parola sormaz, bu yüzden her site her sitenin verisini okuyup değiştirebilirdi. Bir site onu kullanmak zorundaysa sunucunun sahibi onu sahibin dosyasında (/etc/celikpanel-reach/allow.nft) yalnız o siteye açabilir; içeri alınan her site ötekilerin orada tuttuğunu okuyup değiştirebilir. Web sitelerinin dışında çalıştırdığınız bir program içinse servisin çalıştığını doğrulayın ve yeniden başlatın; bağlantı adresi 127.0.0.1:6379 olmalı, program başka bir makineyi işaret ediyorsa oraya erişim yoktur.' },
                 { symptom: 'Bellek kullanımı sürekli artıyor.', fix: 'Önbellek, sınır koyulmadıkça büyümeye devam eder. Yapılandırma dosyasından bir bellek üst sınırı belirleyip servisi yeniden başlatın; emin değilseniz bir uzmana danışın.' },
             ],
         },
         en: {
-            what: 'Valkey is a cache server: it keeps frequently used data in memory, which is far faster than reading it from disk. Applications like WordPress or Laravel get noticeably quicker by storing sessions and query results here. It is the community fork of Redis and does the same job, which is why the panel gives them one seat — only one of the two can be installed at a time.',
+            what: 'Valkey is a cache server: it keeps frequently used data in memory, which is far faster than reading it from disk. Applications like WordPress or Laravel get noticeably quicker by storing sessions and query results here, once the server\'s owner lets that site in. It is the community fork of Redis and does the same job, which is why the panel gives them one seat — only one of the two can be installed at a time.',
             tips: [
-                'Installing it does not speed up a site on its own — your application has to be pointed at it, usually as 127.0.0.1:6379 in its cache settings.',
+                'Websites on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data. The server\'s owner can open it to one site with an entry for that site\'s account in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there, so let in only sites of one customer you trust. Programs you run on this server outside websites reach it as before, at 127.0.0.1:6379.',
                 'If Redis is already installed, the Valkey row will say it conflicts with it. Switching means removing Redis first: this is a swap, not an addition.',
                 'It is reachable only from this server, so seeing no port for it in the open-ports display is correct. Exposing an unauthenticated cache to the internet is the shortest path to having it found and emptied.',
                 'Cached data is not permanent: a restart can empty it. That is not data loss — the application rebuilds what it needs.',
                 'When something looks wrong, the log on this page is the first place to look; the last few lines usually name the problem.',
             ],
             troubleshoot: [
-                { symptom: 'I installed it but the site is no faster.', fix: 'That is expected until the application actually uses it. Check your application\'s cache settings — most systems need caching switched on separately.' },
+                { symptom: 'I installed it but the site is no faster.', fix: 'That is expected: websites on this server cannot reach it, so it cannot speed them up; a cache inside the site (a file or database cache) does.' },
                 { symptom: 'The service will not run, or stops right after starting.', fix: 'Usually another program already holds port 6379 — most often Redis. Check whether Redis is installed on the Components page; if the log below says "address already in use", that is the reason.' },
-                { symptom: 'The application reports it cannot connect.', fix: 'Confirm the service is running and restart it. The address should be 127.0.0.1:6379; if the application points at another machine, it has no route to it.' },
+                { symptom: 'The application reports it cannot connect.', fix: 'A website on this server cannot reach it: it asks for no password, so every site could read and change every site\'s data. If a site must use it, the server\'s owner can open it to that one site in the owner\'s file (/etc/celikpanel-reach/allow.nft); every site let in can read and change what the others keep there. For a program you run outside websites, confirm the service is running and restart it; the address should be 127.0.0.1:6379, and if the program points at another machine, it has no route to it.' },
                 { symptom: 'Memory use keeps climbing.', fix: 'A cache grows until it is given a limit. Set a maximum memory value in the config file and restart the service; if you are unsure, ask an expert.' },
             ],
         },

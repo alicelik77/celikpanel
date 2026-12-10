@@ -156,6 +156,13 @@ func (in serviceAppInstall) target() transport.ServiceAppTarget {
 		DomainID: in.DomainID, Domain: in.Domain, AppID: in.AppID}
 }
 
+// control is the Agent's start, stop or restart request for the install. It
+// carries the install's ports (R4a fix round, decision D-1): a start or
+// restart puts their reach entries in place before the app starts.
+func (in serviceAppInstall) control(action string) transport.ServiceAppControlRequest {
+	return transport.ServiceAppControlRequest{Target: in.target(), Action: action, Port: in.Port, AuxPort: in.AuxPort}
+}
+
 // serviceAppOperation is one row of service_app_operations.
 type serviceAppOperation struct {
 	ID         string `json:"id"`
@@ -262,6 +269,11 @@ func allocateServiceAppPorts(ctx context.Context, q sqlQueryer) (int, int, error
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
+	}
+	// R4a fix round (A-B2, A-S6): never a port a program of any account
+	// listens on now or the reach record gives to a site.
+	for port := range reachHeldPorts(ctx) {
+		taken[port] = true
 	}
 	for port := serviceapps.PortMin; port <= serviceapps.PortMax; port += 2 {
 		if !taken[port] && !taken[port+1] {

@@ -1339,6 +1339,62 @@
           "says": "The notice for a kind the administrator has to"
         }
       ]
+    },
+    {
+      "id": "CP-2026-67",
+      "opened": "2026-12-04",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.162",
+      "summary": {
+        "en": "A website’s code could connect to services on its own server that were never meant for websites, and to other websites’ programs on their ports.",
+        "tr": "Bir web sitesinin kodu kendi sunucusunda web siteleri için hiç düşünülmemiş hizmetlere ve başka web sitelerinin programlarına kendi portlarından bağlanabiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:298",
+          "says": "What a new PHP site's PHP can still reach:"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:33",
+          "says": "What websites may reach on their own server"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-68",
+      "opened": "2026-12-09",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.162",
+      "summary": {
+        "en": "When a Node.js site’s environment values were refused, for example a name given twice, a person using the Turkish interface read the server’s own English sentence.",
+        "tr": "Bir Node.js sitesinin ortam değerleri reddedildiğinde, örneğin bir ad iki kez verildiğinde, Türkçe arayüzü kullanan bir kişi sunucunun kendi İngilizce cümlesini okuyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:130",
+          "says": "A Node.js site's environment values:"
+        },
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:330",
+          "says": "sentence a Turkish customer read when an environment value was refused"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-69",
+      "opened": "2026-12-09",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.162",
+      "summary": {
+        "en": "When an AI or automation app’s install or update failed, everyone who opened the site read the server’s own English message, not only the administrator.",
+        "tr": "Bir yapay zekâ ya da otomasyon uygulamasının kurulumu veya güncellemesi başarısız olduğunda siteyi açan herkes, yalnız yönetici değil, sunucunun kendi İngilizce iletisini okuyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:134",
+          "says": "AI and automation apps:"
+        }
+      ]
     }
   ]
 }

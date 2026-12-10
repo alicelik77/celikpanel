@@ -171,7 +171,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SiteVisitorStatsV1 Agent.ServerIPAddressesV1
 		Agent.DeletionHoldingInventoryV1 Agent.LeftMailFoldersV1
 		Agent.MailboxOnServerV1 Agent.WebmailAddressFormsV1
-		Agent.ReadSideDoorsV1
+		Agent.ReadSideDoorsV1 Agent.ReadReachV1 Agent.ReachHeldPortsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
 		Agent.SitePHPServicesV1
 	`),
@@ -187,7 +187,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstallRoundcube Agent.InstallService Agent.RemoveRoundcube Agent.UninstallService
 		Agent.BindPHPToolV1 Agent.ProvePHPToolV1 Agent.ConfineRepoV1 Agent.WriteVendorUpdateOriginsV1 Agent.SetOSUpdatesModeV1 Agent.EnableVendorLaneV1 Agent.InstallJailToolsV1
 		Agent.UpdateRoundcubeV1 Agent.MoveAppFilesOwnerV1 Agent.EnableWebmailAddressV1 Agent.RemoveWebmailAddressV1
-		Agent.CloseSideDoorsV1
+		Agent.CloseSideDoorsV1 Agent.SyncReachV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityServiceLifecycle, `
 		Agent.EnsureNginxReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
@@ -612,6 +612,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.UninstallService":            agentRPCDeploymentTimeout,
 	"Agent.BindPHPToolV1":               agentRPCDeploymentTimeout,
 	"Agent.CloseSideDoorsV1":            agentRPCDeploymentTimeout,
+	"Agent.SyncReachV1":                 agentRPCDeploymentTimeout,
 	"Agent.ProvePHPToolV1":              agentRPCDeploymentTimeout,
 	"Agent.ConfineRepoV1":               agentRPCDeploymentTimeout,
 	"Agent.WriteVendorUpdateOriginsV1":  agentRPCDeploymentTimeout,
@@ -621,6 +622,8 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.RoundcubeUpdateCheckV1":      agentRPCNetworkReadTimeout,
 	"Agent.WebmailProofV1":              agentRPCNetworkReadTimeout,
 	"Agent.ReadSideDoorsV1":             agentRPCNetworkReadTimeout,
+	"Agent.ReadReachV1":                 agentRPCNetworkReadTimeout,
+	"Agent.ReachHeldPortsV1":            agentRPCNetworkReadTimeout,
 	"Agent.WebmailAddressStatusV1":      agentRPCNetworkReadTimeout,
 	"Agent.EnableWebmailAddressV1":      agentRPCDeploymentTimeout,
 	"Agent.RemoveWebmailAddressV1":      agentRPCDeploymentTimeout,
