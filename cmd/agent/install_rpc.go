@@ -1042,6 +1042,17 @@ func uniquePackageNames(packages []string) []string {
 	return out
 }
 
+// carriedRemoveAnswer is the carried kind's removal answer. A Remove that
+// found nothing to stop or remove changed nothing: Removed with
+// MutationApplied false, as for a package that is not installed (fix round
+// 3).
+func carriedRemoveAnswer(r transport.DBManagerResponse, resp *UninstallServiceResponse) {
+	resp.Removed, resp.MutationApplied, resp.Detail = r.OK, r.OK && !r.NothingToRemove, dbManagerOutcomeText(r)
+	if !r.OK {
+		resp.Error, resp.ErrorCode = resp.Detail, r.Code
+	}
+}
+
 // UninstallService stops and disables a managed service, then purges its
 // packages — the mirror of InstallService, for shrinking the attack surface.
 // Every installed service is code that can be exploited; the operator must be
@@ -1103,11 +1114,7 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 	}
 	defer finishStep()
 	if svc.Carried() {
-		r := dbManagerSys.Remove(ctx)
-		resp.Removed, resp.MutationApplied, resp.Detail = r.OK, r.OK, dbManagerOutcomeText(r)
-		if !r.OK {
-			resp.Error, resp.ErrorCode = resp.Detail, r.Code
-		}
+		carriedRemoveAnswer(dbManagerSys.Remove(ctx), resp)
 		return nil
 	}
 	ops, err := defaultServiceUninstallOps(ctx)

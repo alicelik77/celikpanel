@@ -756,7 +756,11 @@ func TestDBManagerStopVerdictTable(t *testing.T) {
 		verdict, note string
 	}{
 		{"unreadable", u(svc, "active/running/success", "/x"), nil, dbmStopUnread, "could not be read"},
-		{"not loaded", nil, u(svc, "inactive/dead/success/not-found", ""), dbmStopped, "nothing to stop"},
+		{"not loaded", u(svc, "inactive/dead/success/not-found", ""), u(svc, "inactive/dead/success/not-found", ""), dbmStopped, "not loaded: nothing to stop"},
+		// Fix round 3, lab defect 1: the words follow what this call found.
+		{"not loaded, found running", u(svc, "active/running/success/not-found", "/x"), u(svc, "inactive/dead/success/not-found", ""), dbmStopped, "was running, stopped; its unit file is gone"},
+		{"not loaded, found with a process left", u(svc, "inactive/dead/success/not-found", "/x"), u(svc, "inactive/dead/success/not-found", ""), dbmStopped, "a process was left in /x, stopped"},
+		{"not loaded, found unread", nil, u(svc, "inactive/dead/success/not-found", ""), dbmStopped, "its state before the stop could not be read"},
 		{"stopped clean", u(svc, "active/running/success", "/x"), u(svc, "inactive/dead/success", ""), dbmStopped, ""},
 		{"our signal", u(svc, "active/running/success", "/x"), u(svc, "failed/failed/signal", ""), dbmStopped, "ended by this stop's signal"},
 		{"a signal before we came", u(svc, "failed/failed/signal", ""), u(svc, "failed/failed/signal", ""), dbmStopped, "found failed before this stop (result signal)"},
@@ -1561,5 +1565,213 @@ func TestDBManagerMariaDBSocketSettingLastWins(t *testing.T) {
 		if (sitesandbox.DBManagerSocketHidden(path) != "") != hidden {
 			t.Errorf("%s", path)
 		}
+	}
+}
+
+// TestDBManagerStopSaysItStoppedAnInstanceRunningWithoutItsTemplate is the
+// real-system step's order (fix round 3, lab defect 1): an instance runs, the
+// owner moves its template away and reloads (not-found and active), State
+// names it, then Stop. The verdict is stopped, and the words say that this
+// call found it running and stopped it, never "nothing to stop".
+func TestDBManagerStopSaysItStoppedAnInstanceRunningWithoutItsTemplate(t *testing.T) {
+	const svc, http, control = "celikpanel-dbmanager@4.service", "celikpanel-dbmanager-http@4.socket", "celikpanel-dbmanager-control@4.socket"
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	f.states[http], f.states[control], f.states[svc] = "active/listening/success", "active/listening/success", "active/running/success"
+	if err := os.Remove(filepath.Join(f.sys.unitDir, sitesandbox.DBManagerServiceTemplate)); err != nil {
+		t.Fatal(err)
+	}
+	f.notFound[svc] = true
+	named := false
+	for _, finding := range f.sys.State(context.Background(), 0).Findings {
+		named = named || finding.Code == dbmRunsWithoutTemplate && finding.Unit == svc
+	}
+	if !named {
+		t.Fatal("State did not name the instance that runs without its template")
+	}
+	resp := f.sys.Stop(context.Background(), 4)
+	if !resp.OK || resp.Code != "" {
+		t.Fatalf("%+v", resp)
+	}
+	note := ""
+	for _, u := range resp.Units {
+		if strings.Contains(u.Note, "nothing to stop") {
+			t.Fatalf("%s: %q", u.Unit, u.Note)
+		}
+		if u.Unit == svc {
+			note = u.Note
+			if u.LoadState != "not-found" || u.ActiveState != "inactive" {
+				t.Fatalf("after: %+v", u)
+			}
+		}
+	}
+	if note != "was running, stopped; its unit file is gone" {
+		t.Fatalf("the service's words: %q", note)
+	}
+	found := false
+	for _, u := range resp.Found {
+		found = found || u.Unit == svc && u.ActiveState == "active"
+	}
+	if !found {
+		t.Fatalf("found: %+v", resp.Found)
+	}
+}
+
+// TestDBManagerStateNamesAnOwnersFileWhereTheToolIsOff: after Remove kept a
+// file the owner changed (no seals left), State still answers "not
+// installed" and, in the same answer, names that file with Install's
+// DBM_OWNER_FILE meaning: who acts, what he does, how the tool goes on. It
+// closes nothing else (fix round 3, lab defect 2).
+func TestDBManagerStateNamesAnOwnersFileWhereTheToolIsOff(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	slice := filepath.Join(f.sys.unitDir, sitesandbox.DBManagerSlice)
+	_ = os.WriteFile(slice, []byte("[Slice]\nMemoryMax=1G\n"), 0o644)
+	if resp := f.sys.Remove(context.Background()); !resp.OK || !strings.Contains(resp.Detail, slice) {
+		t.Fatalf("%+v", resp)
+	}
+	for _, sub := range []int64{0, 7} {
+		s := f.sys.State(context.Background(), sub)
+		if s.OK || s.Code != dbmOff || s.Kind != transport.DBManagerKindPrerequisite ||
+			!strings.HasPrefix(s.Detail, "the database tool is not installed on this server; ") ||
+			!strings.Contains(s.Detail, dbmOwnerFileWords([]string{slice})) ||
+			!strings.Contains(s.Detail, "turning the tool on is refused while it is there: "+dbmOwnerFileWay) {
+			t.Fatalf("State(%d): %+v", sub, s)
+		}
+		var named []transport.DBManagerFinding
+		for _, finding := range s.Findings {
+			if finding.Code == dbmOwnerFile {
+				named = append(named, finding)
+			}
+		}
+		if len(named) != 1 || named[0].File != slice || named[0].Blocking || named[0].Want != dbmOwnerFileWay {
+			t.Fatalf("State(%d) findings: %+v", sub, s.Findings)
+		}
+	}
+	install := f.sys.Install(context.Background())
+	if install.Code != dbmOwnerFile || !strings.Contains(install.Detail, dbmOwnerFileWords([]string{slice})) || !strings.Contains(install.Detail, dbmOwnerFileWay) {
+		t.Fatalf("Install: %+v", install)
+	}
+	// The owner moves it away: plain "not installed", nothing named.
+	_ = os.Remove(slice)
+	s := f.sys.State(context.Background(), 0)
+	if s.Code != dbmOff || s.Detail != "the database tool is not installed on this server" {
+		t.Fatalf("%+v", s)
+	}
+	for _, finding := range s.Findings {
+		if finding.Code == dbmOwnerFile {
+			t.Fatalf("%+v", s.Findings)
+		}
+	}
+}
+
+// TestDBManagerRemoveNamesWhatItKeeps: Remove names what it leaves on the
+// server on purpose, one clause each, and deletes none of it; a second
+// Remove that finds nothing answers MutationApplied false, as for a package
+// that is not installed; a Remove that only stopped a unit changed the
+// server (fix round 3, lab defect 3).
+func TestDBManagerRemoveNamesWhatItKeeps(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	var first UninstallServiceResponse
+	carriedRemoveAnswer(f.sys.Remove(context.Background()), &first)
+	if !first.Removed || !first.MutationApplied || first.Error != "" || !strings.Contains(first.Detail, "kept on purpose: ") {
+		t.Fatalf("%+v", first)
+	}
+	for _, kept := range []string{f.sys.recordPath + " (the Agent's own record", f.sys.program + " (the program", f.sys.socketDir + " (the sockets' folder", sitesandbox.DBManagerSlice + " (systemd may keep"} {
+		if !strings.Contains(first.Detail, kept) {
+			t.Errorf("not named: %s in %q", kept, first.Detail)
+		}
+	}
+	for _, path := range []string{f.sys.recordPath, f.sys.program, f.sys.socketDir} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s was deleted", path)
+		}
+	}
+	f.calls = nil
+	var second UninstallServiceResponse
+	carriedRemoveAnswer(f.sys.Remove(context.Background()), &second)
+	if !second.Removed || second.MutationApplied || second.Error != "" || !strings.Contains(second.Detail, "nothing was removed") || strings.Contains(second.Detail, "kept on purpose") {
+		t.Fatalf("%+v", second)
+	}
+	if len(f.called("stop")) != 0 || len(f.called("daemon-reload")) != 0 {
+		t.Fatalf("%q", f.calls)
+	}
+	// No seal, but a unit of the tool still running: the stop changed the server.
+	g := newDBMFake(t, true, dbmMariaDB)
+	g.states["celikpanel-dbmanager@7.service"] = "active/running/success"
+	var stopped UninstallServiceResponse
+	carriedRemoveAnswer(g.sys.Remove(context.Background()), &stopped)
+	if !stopped.Removed || !stopped.MutationApplied || len(g.called("stop")) != 1 {
+		t.Fatalf("%+v %q", stopped, g.calls)
+	}
+}
+
+// TestDBManagerStateAndPrepareAgreeOnOpen: State's OK means the state could
+// be read; its Prepare answer is decided by Prepare's own function, so for a
+// breaking owner setting both refuse with the same code and words, and in
+// no case do they disagree (fix round 3, lab defect 5).
+func TestDBManagerStateAndPrepareAgreeOnOpen(t *testing.T) {
+	const svc, http = "celikpanel-dbmanager@7.service", "celikpanel-dbmanager-http@7.socket"
+	cases := []struct {
+		name, unit, dropIn string
+		edit               func(text string) string
+		needReload         bool
+		refuses            string
+	}{
+		{name: "clean"},
+		{name: "a breaking drop-in", unit: svc, dropIn: "[Service]\nPrivateUsers=yes\n",
+			edit: func(text string) string { return strings.Replace(text, "PrivateUsers=no", "PrivateUsers=yes", 1) }, refuses: sitesandbox.DBMBreakingSetting},
+		{name: "a breaking socket setting", unit: http, dropIn: "[Socket]\nFileDescriptorName=web\n", refuses: sitesandbox.DBMBreakingSetting},
+		{name: "a harmless drop-in", unit: svc, dropIn: "[Service]\nNice=5\n"},
+		{name: "protection reduced", unit: svc, dropIn: "[Service]\nBindPaths=/var/lib/celikpanel\n"},
+		{name: "a tightening", unit: svc, dropIn: "[Service]\nMemoryMax=192M\n",
+			edit: func(text string) string {
+				return strings.Replace(text, "MemoryMax=268435456", "MemoryMax=201326592", 1)
+			}},
+		{name: "an unexplained breaking difference", unit: svc, needReload: true,
+			edit: func(text string) string { return strings.Replace(text, "DynamicUser=yes", "DynamicUser=no", 1) }, refuses: sitesandbox.DBMUnitsDiffer},
+	}
+	for _, c := range cases {
+		f := newDBMFake(t, true, dbmMariaDB)
+		dbmInstalled(t, f)
+		if c.dropIn != "" {
+			drop := filepath.Join(t.TempDir(), "owner.conf")
+			_ = os.WriteFile(drop, []byte(c.dropIn), 0o644)
+			f.dropIns[c.unit] = drop
+		}
+		if c.edit != nil {
+			f.showEdit = func(unit, text string) string {
+				if unit == c.unit {
+					return c.edit(text)
+				}
+				return text
+			}
+		}
+		f.needReload = c.needReload
+		state := f.sys.State(context.Background(), 7)
+		if !state.OK || state.Code != "" || state.Prepare == nil {
+			t.Fatalf("%s: State: %+v", c.name, state)
+		}
+		prepare := f.sys.Prepare(context.Background(), 7)
+		v := state.Prepare
+		if v.Refuses != !prepare.OK || v.Refuses != (c.refuses != "") {
+			t.Fatalf("%s: State says refuses=%v, Prepare answered %+v", c.name, v.Refuses, prepare)
+		}
+		if v.Refuses && (v.Code != c.refuses || v.Code != prepare.Code || v.Kind != prepare.Kind || v.Detail != prepare.Detail || v.Finding == nil || !v.Finding.Blocking) {
+			t.Fatalf("%s: State %+v, Prepare %+v", c.name, v, prepare)
+		}
+		if !v.Refuses && (v.Code != "" || v.Finding != nil) {
+			t.Fatalf("%s: %+v", c.name, v)
+		}
+	}
+	// Without a subscription, or where State answers a code, nothing is judged.
+	f := newDBMFake(t, true, dbmMariaDB)
+	if s := f.sys.State(context.Background(), 7); s.Prepare != nil {
+		t.Fatalf("off: %+v", s)
+	}
+	dbmInstalled(t, f)
+	if s := f.sys.State(context.Background(), 0); s.Prepare != nil {
+		t.Fatalf("no subscription: %+v", s)
 	}
 }

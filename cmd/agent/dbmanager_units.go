@@ -373,6 +373,31 @@ func (i dbmInstallation) refusal() *transport.DBManagerResponse {
 	return &r
 }
 
+// dbmOwnerFiles are the paths among files that hold a file of the server
+// owner's (no seal of that path: his own file, or one he changed that Remove
+// left with him) or one that is not a regular file. Install refuses with
+// DBM_OWNER_FILE while one is there (fix round 2, SHOULD FIX 3), and State
+// names them where the tool is off (fix round 3, lab defect 2): one rule for
+// both, read from the four paths only.
+func dbmOwnerFiles(record sitesandbox.DBManagerRecord, files []dbManagerFile) []string {
+	var out []string
+	for _, f := range files {
+		if st := inspectDBManagerFile(record, f); st.State == "unreadable" || st.State == "owner" && !record.HasSeals(f.Path) {
+			out = append(out, f.Path)
+		}
+	}
+	return out
+}
+
+// dbmOwnerFileWords and dbmOwnerFileWay are DBM_OWNER_FILE's meaning: what is
+// there, and who acts and how the tool goes on.
+func dbmOwnerFileWords(paths []string) string {
+	return fmt.Sprintf("%s %s a file of the server owner's, not CelikPanel's (or not a regular file); CelikPanel writes nothing over it",
+		strings.Join(paths, ", "), plural(len(paths), "is", "are"))
+}
+
+const dbmOwnerFileWay = "the server's owner moves it away and then turns the tool on, which writes CelikPanel's text, or keeps it and leaves the tool off"
+
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
@@ -434,15 +459,8 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 	// sealed path is the owner's change of CelikPanel's template (§D.6), not
 	// this case.
 	if create {
-		var foreign []string
-		for _, f := range files {
-			if st := inspectDBManagerFile(record, f); st.State == "unreadable" || st.State == "owner" && !record.HasSeals(f.Path) {
-				foreign = append(foreign, f.Path)
-			}
-		}
-		if len(foreign) > 0 {
-			return dbmRefuse(dbmOwnerFile, "%s %s a file of the server owner's, not CelikPanel's (or not a regular file); CelikPanel writes nothing over it, so no unit file was written: the server's owner moves it away and then turns the tool on, which writes CelikPanel's text, or keeps it and leaves the tool off",
-				strings.Join(foreign, ", "), plural(len(foreign), "is", "are"))
+		if foreign := dbmOwnerFiles(record, files); len(foreign) > 0 {
+			return dbmRefuse(dbmOwnerFile, "%s, so no unit file was written: %s", dbmOwnerFileWords(foreign), dbmOwnerFileWay)
 		}
 	}
 	states, err := applyDBManagerFiles(s.recordPath, files, s.release, at, create)
@@ -556,7 +574,10 @@ func dbmRunning(state string) bool {
 //	after running (whether or not its file is found)  -> not stopped
 //	after in any other state but inactive or failed   -> not stopped
 //	after inactive or failed with a process left      -> not stopped
-//	after not loaded (its file gone), inactive        -> stopped: nothing to stop
+//	after not loaded (its file gone), inactive        -> stopped:
+//	  found running (or with a process left)          -> "was running, stopped"
+//	  found not running                               -> "nothing to stop"
+//	  found unreadable                                -> said so
 //	after inactive, no process in its cgroup          -> stopped
 //	after failed, no process in its cgroup            -> stopped:
 //	  failed, Result=signal, a service this call saw running
@@ -587,6 +608,18 @@ func dbManagerStopVerdict(before, after *dbmUnitRead) (verdict, note string) {
 	case after.ControlGroup != "":
 		return dbmNotStopped, "a process is left in " + after.ControlGroup + gone
 	case after.LoadState == "not-found" && after.ActiveState == "inactive":
+		// The words follow what this call found, not only the state after
+		// the stop (fix round 3, lab defect 1): systemd lets a unit whose
+		// file is gone go once it stops, so after the stop it reads "not
+		// loaded" also when this call stopped it.
+		switch {
+		case before == nil:
+			return dbmStopped, "not loaded and not running after the stop; its state before the stop could not be read"
+		case dbmRunning(before.ActiveState):
+			return dbmStopped, "was running, stopped; its unit file is gone"
+		case before.ControlGroup != "":
+			return dbmStopped, "a process was left in " + before.ControlGroup + ", stopped; its unit file is gone"
+		}
 		return dbmStopped, "not loaded: nothing to stop"
 	case after.ActiveState == "inactive":
 		return dbmStopped, ""
@@ -814,16 +847,39 @@ func (s *dbManagerSystem) Remove(context.Context) transport.DBManagerResponse {
 			kept = append(kept, st.Path)
 		}
 	}
-	switch {
-	case !wrote:
-		resp.Detail = "the database tool was not installed; nothing was removed"
-	case len(kept) > 0:
-		resp.Detail = "left with the server's owner, who changed or replaced them: " + strings.Join(kept, ", ")
-	}
 	if !wrote {
+		resp.Detail = "the database tool was not installed; nothing was removed"
+		// Nothing was stopped and nothing written: the catalogue answers
+		// MutationApplied false, as for a package that is not installed
+		// (fix round 3, lab defect 3).
+		resp.NothingToRemove = len(stopped.Found) == 0 && len(stopped.Units) == 0
 		return resp
 	}
+	var parts []string
+	if len(kept) > 0 {
+		parts = append(parts, "left with the server's owner, who changed or replaced them: "+strings.Join(kept, ", "))
+	}
+	resp.Detail = strings.Join(append(parts, s.keptOnPurpose()), "; ")
 	return s.settlePending(resp)
+}
+
+// keptOnPurpose names what turning the tool off leaves on the server on
+// purpose, and why, one clause each (fix round 3, lab defect 3). Remove
+// deletes only CelikPanel's unit files; it reads here only whether each of
+// these is there.
+func (s *dbManagerSystem) keptOnPurpose() string {
+	var clauses []string
+	if _, err := os.Lstat(s.recordPath); err == nil {
+		clauses = append(clauses, s.recordPath+" (the Agent's own record: it holds no seal of these files now, and it keeps the address-rule probe's verdict and what a newer release recorded)")
+	}
+	if _, err := os.Lstat(s.program); err == nil {
+		clauses = append(clauses, s.program+" (the program is one of the panel's own release files, which turning the tool off does not change)")
+	}
+	if _, err := os.Lstat(s.socketDir); err == nil {
+		clauses = append(clauses, s.socketDir+" (the sockets' folder under /run, which the server's next restart clears)")
+	}
+	clauses = append(clauses, sitesandbox.DBManagerSlice+" (systemd may keep the slice loaded without its file, with nothing in it, until it lets it go or the server restarts; it starts nothing)")
+	return "kept on purpose: " + strings.Join(clauses, "; ")
 }
 
 // Render renders for the engines present (the end of an engine's catalogue
@@ -1010,6 +1066,26 @@ func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool)
 	return what + "; systemd shows no pending reload, so the cause is not known. Services shows the difference. Nothing was started"
 }
 
+// dbmPrepareVerdict is the one place that decides whether what the reading
+// found closes Open: a blocking DBM_BREAKING_SETTING first, then any other
+// blocking finding as DBM_UNITS_DIFFER. Prepare refuses on it, and State
+// answers it (fix round 3, lab defect 5), so the two never disagree.
+func dbmPrepareVerdict(findings []transport.DBManagerFinding, needReload, owed bool) transport.DBManagerPrepareVerdict {
+	for _, f := range findings {
+		if f.Blocking && f.Code == sitesandbox.DBMBreakingSetting {
+			return transport.DBManagerPrepareVerdict{Refuses: true, Code: sitesandbox.DBMBreakingSetting, Kind: dbmKind(sitesandbox.DBMBreakingSetting),
+				Detail: fmt.Sprintf("the setting %s in %s stops the database tool from working", f.Setting, f.File), Finding: &f}
+		}
+	}
+	for _, f := range findings {
+		if f.Blocking {
+			return transport.DBManagerPrepareVerdict{Refuses: true, Code: sitesandbox.DBMUnitsDiffer, Kind: dbmKind(sitesandbox.DBMUnitsDiffer),
+				Detail: unitsDifferDetail(f, needReload, owed), Finding: &f}
+		}
+	}
+	return transport.DBManagerPrepareVerdict{}
+}
+
 // Prepare is §D.4's preparation of one subscription's sockets, run once per
 // Open: it answers a typed state with the engines read.
 func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBManagerResponse {
@@ -1114,15 +1190,8 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	findings := append(read.Findings, protectionFinding(engines, record)...)
 	resp := transport.DBManagerResponse{OK: true, Engines: engines.List, Findings: findings,
 		Probe: record.Probe.Last, ProbeProven: record.Probe.Proven, ProbeEvidence: record.Probe.Evidence}
-	for _, f := range findings {
-		if f.Blocking && f.Code == sitesandbox.DBMBreakingSetting {
-			return dbmFail(resp, sitesandbox.DBMBreakingSetting, "the setting %s in %s stops the database tool from working", f.Setting, f.File)
-		}
-	}
-	for _, f := range findings {
-		if f.Blocking {
-			return dbmFail(resp, sitesandbox.DBMUnitsDiffer, "%s", unitsDifferDetail(f, read.NeedReload, record.Pending.Any()))
-		}
+	if v := dbmPrepareVerdict(findings, read.NeedReload, record.Pending.Any()); v.Refuses {
+		return dbmFail(resp, v.Code, "%s", v.Detail)
 	}
 	units := []string{sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)}
 	// What a failed instance left (its result and restarts) is read and
@@ -1302,7 +1371,10 @@ func (s *dbManagerSystem) runningWithoutTemplate() []transport.DBManagerFinding 
 // path), the installation state, the work still owed, the probe, the units
 // that run without their file, and for a subscription its units and their
 // settings read back. OK is false whenever it answers a code (fix round 2,
-// minor 5).
+// minor 5); OK true means only that the state could be read, and for a
+// subscription the answer's Prepare says whether Prepare would refuse on what
+// was read (fix round 3). Where the tool is off, a file of the server owner's
+// at one of the four paths is named with DBM_OWNER_FILE's meaning.
 func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBManagerResponse {
 	if sub != 0 && !sitesandbox.ValidDBManagerSubscription(sub) {
 		return dbmRefuse(dbmInvalidSubscription, "a subscription is a positive whole number")
@@ -1342,7 +1414,22 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 		resp.Files = append(resp.Files, transport.DBManagerFileState{Path: st.Path, State: st.State, Detail: st.Detail})
 	}
 	resp.Findings = s.runningWithoutTemplate()
-	if r := s.installation(record).refusal(); r != nil {
+	installation := s.installation(record)
+	if r := installation.refusal(); r != nil {
+		// Where the tool is off, a file of the server owner's at one of the
+		// four paths makes turning it on refuse (DBM_OWNER_FILE): State says
+		// so in the same answer, with Install's meaning, and it closes
+		// nothing else (fix round 3, lab defect 2).
+		if installation.State == dbmStateOff {
+			if owner := dbmOwnerFiles(record, files); len(owner) > 0 {
+				for _, path := range owner {
+					resp.Findings = append(resp.Findings, transport.DBManagerFinding{Code: dbmOwnerFile, File: path,
+						Got:  "a file of the server owner's, not CelikPanel's (or not a regular file); turning the tool on writes nothing over it and is refused while it is there",
+						Want: dbmOwnerFileWay})
+				}
+				return fail(r.Code, r.Detail+"; "+dbmOwnerFileWords(owner)+", so turning the tool on is refused while it is there: "+dbmOwnerFileWay)
+			}
+		}
 		return fail(r.Code, r.Detail)
 	}
 	if !carries {
@@ -1365,6 +1452,11 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	if err != nil {
 		return fail(dbmHostUnreadable, err.Error())
 	}
+	// OK says only that the state could be read; whether Prepare would
+	// refuse on what was read is answered here, by Prepare's own function
+	// (fix round 3, lab defect 5).
+	verdict := dbmPrepareVerdict(resp.Findings, read.NeedReload, record.Pending.Any())
+	resp.Prepare = &verdict
 	return resp
 }
 

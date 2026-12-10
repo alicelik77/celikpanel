@@ -1468,7 +1468,7 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   | active, activating, deactivating, reloading, refreshing, whether or not its file is found | not stopped (`DBM_STOP_FAILED`); a unit whose file is gone says so |
 >   | any other state but inactive or failed | not stopped (`DBM_STOP_FAILED`) |
 >   | inactive or failed with a process in its cgroup, whether or not its file is found | not stopped (`DBM_STOP_FAILED`) |
->   | `LoadState=not-found`, inactive, no process | stopped: nothing to stop |
+>   | `LoadState=not-found`, inactive, no process | stopped: nothing to stop *(fix round 3: the words follow what this call found: "was running, stopped" when it found the unit running, or a process left, and stopped it)* |
 >   | inactive, no process | stopped |
 >   | failed, no process, and already failed when this call came | stopped; its result is reported as found |
 >   | failed with `Result=signal`, a service this call saw running | stopped: this stop's signal (`PrivatePIDs=yes` on 257) |
@@ -1538,6 +1538,48 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 > - **Port 25 is an open acceptance item with a gate.** The gap named in fix round 1 (the SMTP
 >   block does not reach the tool's instances) must be closed, or accepted by the owner, before
 >   the first build that carries the program (S2a). S1 carries none, so nothing can run.
+
+> **Amendment of 10 December 2026, the real-system step of slice S1 and fix round 3 (as seen
+> and as built; nothing here changes a decision).** The step ran on Debian 13 (systemd 257) and
+> Ubuntu 24.04 (systemd 255), system manager, as root, on the pull request's head `ac85ada90`.
+>
+> - **Seen, confirming fix round 2's inference:** a running instance whose template is moved
+>   away and systemd reloaded shows `LoadState=not-found` with `ActiveState=active` on 257 and
+>   on 255; the tool's Stop stops it and no process is left.
+> - **Seen, narrowing §D.4 and the stop table:** our stop of a running instance read
+>   `inactive/dead/success` on both systems, with `ControlGroup=` empty and the socket files
+>   gone. `failed/signal` after our stop (`PrivatePIDs=yes` on 257), which the table allows,
+>   was not seen; the row stays.
+> - **Seen:** a listening socket's `ControlGroup` is empty while its instance is inactive and set
+>   while the instance runs. Neither system has a distribution drop-in for the tool's service or
+>   sockets: `DropInPaths=` is empty on a clean system.
+> - **Seen, as a fact for §D.8, which stays open:** after an automatic return to a release that
+>   carries the tool, what stays is the four unit files (sealed; State reads the tool
+>   installed), the Agent's record, the program `/opt/celikpanel/bin/celikdbmanager` (restored
+>   with the release's files), the empty folder `/run/celikpanel-dbmanager`, the slice systemd
+>   keeps loaded, and copies of the program in the update's recovery folder under
+>   `/opt/celikpanel/.recovery-publications/`. The return's list of what stays is not built.
+> - **Seen, the gap fix round 1 names:** Ubuntu 24.04's systemd is built without the BPF
+>   framework, so its render has no `SocketBindDeny=`, and an instance with a network there could
+>   listen on a TCP port. The address rules were enforced there (the probe, and connections tried
+>   from inside a running instance's cgroup).
+> - **Fix round 3, what the answers say:**
+>   - Stop's words follow what the call found: a unit this call found running (also one whose
+>     file is gone) and stopped reads "was running, stopped", never "not loaded: nothing to
+>     stop"; the verdict is unchanged.
+>   - Where the tool is off, State names a file of the server owner's at one of the four paths
+>     with `DBM_OWNER_FILE`, as a finding that closes nothing, and with Install's meaning: the
+>     server's owner moves it away and then turns the tool on, which writes CelikPanel's text, or
+>     keeps it and leaves the tool off. State reads no file beyond the four paths for it.
+>   - Remove names what it keeps on purpose, one clause each: the Agent's record, the program,
+>     the sockets' folder under `/run`, and the slice systemd may keep loaded without its file;
+>     it deletes nothing more. A Remove that found nothing to stop or remove answers the
+>     catalogue `MutationApplied=false`, as for a package that is not installed.
+>   - **State's `OK` means that the state could be read, never that an Open would work (10
+>     December 2026);** for a subscription State answers `prepare`: whether Prepare would refuse
+>     now on what was read, with the code, the words and the finding, decided by the function
+>     Prepare uses (`dbmPrepareVerdict`). Prepare's other checks (the locks, owed work, the
+>     instance's account, the program's checksum, an engine present) remain Prepare's alone.
 
 ---
 

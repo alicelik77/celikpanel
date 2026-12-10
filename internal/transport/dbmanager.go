@@ -106,4 +106,27 @@ type DBManagerResponse struct {
 	// State answers it (fix round 2).
 	Owed      []string `json:"owed,omitempty"`
 	OwedSince string   `json:"owed_since,omitempty"`
+	// NothingToRemove: Remove found nothing of the tool to stop or remove
+	// and changed nothing (fix round 3); the catalogue then answers
+	// MutationApplied false.
+	NothingToRemove bool `json:"nothing_to_remove,omitempty"`
+	// Prepare is State's answer, for a subscription, to "would Prepare
+	// refuse now on what this reading found", decided by the function
+	// Prepare uses (fix round 3). nil: not judged (no subscription, or State
+	// answered a code first). OK keeps meaning only that the state could be
+	// read, never that an Open would work.
+	Prepare *DBManagerPrepareVerdict `json:"prepare,omitempty"`
+}
+
+// DBManagerPrepareVerdict: Refuses with the code and words Prepare would
+// answer and the finding that decides it, or not refused by what the reading
+// found. Prepare's own checks that State does not make (the locks, owed work,
+// the instance's account, the program's checksum, an engine present) are
+// Prepare's alone.
+type DBManagerPrepareVerdict struct {
+	Refuses bool              `json:"refuses"`
+	Code    string            `json:"code,omitempty"`
+	Kind    string            `json:"kind,omitempty"`
+	Detail  string            `json:"detail,omitempty"`
+	Finding *DBManagerFinding `json:"finding,omitempty"`
 }
