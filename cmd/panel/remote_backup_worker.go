@@ -383,7 +383,7 @@ func (p *Panel) runRemoteOperation(parent context.Context, op remoteOperation) {
 		WHERE id = ?`, f.class, f.code, auditReason(f.detail), op.ID); werr != nil {
 		log.Printf("remote backup %s failure: %v", op.ID, werr)
 	}
-	if f.code == errCodeRemoteDestinationNotAllowed {
+	if f.code == "REMOTE_DESTINATION_NOT_ALLOWED" {
 		// The destination's owner reads it on their own destinations screen
 		// too, in place of an earlier passed test: only the status columns
 		// change, never the destination's settings.
