@@ -35,11 +35,10 @@ test('every remote backup code the server gives has a sentence and a next step i
   for (const pattern of [
     /remote(?:Prerequisite|VerifiedFailure)\("([A-Z_]+)"/g,
     /code: "([A-Z_]+)"/g,
-    /writeCodedError\(w, [^,]+, "([A-Z_]+)"/g,
+    /write(?:Remote)?CodedError\(w, (?:r, )?[^,]+, "([A-Z_]+)"/g,
     /code(?: :)?= "([A-Z_]+)"/g,
     /case "([A-Z_]+)"(?:, "[A-Z_]+")*:/g,
   ]) for (const match of go.matchAll(pattern)) found.add(match[1]);
-  found.delete('UNKNOWN_OPERATION'); // an internal impossibility, never a person's to act on
   for (const code of found) assert.ok(REMOTE_GUIDANCE_CODES.includes(code), `${code} has no guidance sentence`);
 });
 

@@ -313,6 +313,10 @@ func classifyRemoteError(err error) *remoteFailure {
 		return remotePrerequisite("SERVER_CLOCK", safe)
 	case remotebackup.KindConfig:
 		return remotePrerequisite("REMOTE_SETTINGS", safe)
+	case remotebackup.KindAddress:
+		// An account's destination at an address inside this server or its
+		// network: refused before any connection, never retried by itself.
+		return remotePrerequisite("REMOTE_DESTINATION_NOT_ALLOWED", safe)
 	case remotebackup.KindIntegrity:
 		return &remoteFailure{class: remoteFailureVerified, code: "REMOTE_INTEGRITY", detail: safe, retry: true}
 	case remotebackup.KindDecrypt:
@@ -378,6 +382,16 @@ func (p *Panel) runRemoteOperation(parent context.Context, op remoteOperation) {
 		    finished_at = datetime('now'), heartbeat_at = datetime('now')
 		WHERE id = ?`, f.class, f.code, auditReason(f.detail), op.ID); werr != nil {
 		log.Printf("remote backup %s failure: %v", op.ID, werr)
+	}
+	if f.code == "REMOTE_DESTINATION_NOT_ALLOWED" {
+		// The destination's owner reads it on their own destinations screen
+		// too, in place of an earlier passed test: only the status columns
+		// change, never the destination's settings.
+		if _, werr := db.ExecContext(writeCtx, `
+			UPDATE remote_backup_destinations SET last_test_at = datetime('now'), last_test_result = ?
+			WHERE id = ?`, f.code, op.DestinationID); werr != nil {
+			log.Printf("remote backup %s destination status: %v", op.ID, werr)
+		}
 	}
 	p.auditBackupSystem(writeCtx, "backup.remote.failed:"+op.Kind+" — "+f.code, op.DomainID)
 }
@@ -464,6 +478,16 @@ func (p *Panel) runRemoteUpload(ctx context.Context, op remoteOperation) (string
 		return "", err
 	}
 	if op.BackupName == "" {
+		// An account's destination whose address is refused is refused
+		// before a local copy is made for it (openDestination judges it
+		// again, with the dial).
+		guard, err := p.remoteDestinationGuard(ctx, d.OwnerUserID)
+		if err != nil {
+			return "", err
+		}
+		if err := checkRemoteDestinationAddress(ctx, d.Kind, d.Config, guard); err != nil {
+			return "", err
+		}
 		// A schedule's own local backup, made for this operation only.
 		p.newRemoteProgress(ctx, op.ID, "backup", 0)
 		name, err := p.createRemoteTransientBackup(ctx, site, op)

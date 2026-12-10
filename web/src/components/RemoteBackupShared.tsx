@@ -5,7 +5,7 @@ import type { TranslationKey } from '../i18n/en';
 import type { ApiError } from '../lib/apiError';
 import { Button, ErrorBanner, inputClass } from './ui';
 import {
-    GPG_OPEN_COMMAND, MAX_KEEP_DAILY, MAX_KEEP_WEEKLY, guidanceCodeKeys, guidanceTone, isRemoteGuidanceCode,
+    GPG_OPEN_COMMAND, MAX_KEEP_DAILY, MAX_KEEP_WEEKLY, guidanceCodeKeys, guidanceTone, guidanceVariant, isRemoteGuidanceCode,
     keepCountProblem, refusalResult, refusalWho, serverTime,
     type GuidanceTone, type RemoteGuidance, type RemotePolicy,
 } from '../lib/remoteBackup';
@@ -72,8 +72,10 @@ export function GuidanceBox({
     const style = toneStyle[tone];
     const Icon = style.icon;
     const keys = guidanceCodeKeys(g.code);
-    const codeWhat = keys ? sayOrNull(t, keys.what) : null;
-    const codeTodo = keys ? sayOrNull(t, keys.todo) : null;
+    const variant = guidanceVariant(context, kind);
+    const say = (key: string) => (variant ? sayOrNull(t, `${key}.${variant}`) : null) ?? sayOrNull(t, key);
+    const codeWhat = keys ? say(keys.what) : null;
+    const codeTodo = keys ? say(keys.todo) : null;
     const phaseText = sayOrNull(t, `rbak.phase.${phase || 'waiting'}`) ?? phase ?? '';
 
     let what: string;
@@ -109,6 +111,8 @@ export function GuidanceBox({
                 ?? t(context === 'test' ? 'rbak.resumes.test' : context === 'refusal' ? 'rbak.resumes.refusal' : 'rbak.resumes.failure');
     }
     const who = sayOrNull(t, `rbak.who.${g.whoActs}`) ?? g.whoActs;
+    // Technical details only when the answer carries a detail: the server
+    // gives its English reason to the administrator only (a code with words).
     const detail = codeWhat && g.reason ? g.reason : '';
     const failing = tone === 'prerequisite' || tone === 'verified_failure' || tone === 'unknown';
     return (
@@ -136,10 +140,10 @@ export function GuidanceBox({
                             <dd className="break-words">{resumes}</dd>
                         </>}
                     </dl>
-                    {(detail || (failing && g.code)) && (
+                    {detail && (
                         <details className="text-xs text-fg-muted">
                             <summary className="cursor-pointer">{t('problem.details')}</summary>
-                            {detail && <p className="break-words">{detail}</p>}
+                            <p className="break-words">{detail}</p>
                             {g.code && <code className="break-words">{g.code}</code>}
                         </details>
                     )}
