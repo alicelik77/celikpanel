@@ -67,20 +67,68 @@ func DBManagerSocketShowProperties() []string {
 var DBManagerBreaking = []string{"ExecStart", "User", "DynamicUser", "PrivateUsers", "Slice"}
 
 // DBManagerUnreadServiceKeys and DBManagerUnreadSocketKeys are unit-file
-// keys the read-back does not compare but which weaken the sandbox or let
-// another account reach the sockets (fix round 1, A4): an owner's file that
-// sets one is "protection reduced by your settings in {file}", never an
-// ordinary owner setting. The list is fixed; a key with an empty value is a
-// reset (InaccessiblePaths= counts only as a reset: adding paths hides more).
+// keys the read-back does not compare but which weaken the sandbox, its
+// limits or the stop, or let another account reach the sockets, or whose
+// effect the reading cannot judge (fix round 1, A4; fix round 2, SHOULD FIX
+// 2): an owner's file that sets one is "protection reduced by your settings
+// in {file}", never an ordinary owner setting. Every key CelikPanel's own
+// templates write is either compared (DBManagerExpected,
+// DBManagerSocketExpected), on one of these lists, on the breaking lists
+// below, or on DBManagerNeutralKeys; TestDBManagerTemplateKeysAreAllJudged
+// derives that from the rendered templates, so a key added to a template
+// later cannot be forgotten. A line that is the same as a line of
+// CelikPanel's render changes nothing and is not counted; a key with an
+// empty value is a reset. InaccessiblePaths= counts only as a reset (adding
+// paths hides more), and a standard stream only when it goes to a file.
 var (
 	DBManagerUnreadServiceKeys = []string{"Group", "SupplementaryGroups", "BindPaths", "BindReadOnlyPaths",
 		"ReadWritePaths", "InaccessiblePaths", "ExecStartPre", "ExecStartPost", "ExecCondition", "ExecReload",
 		"ExecStop", "ExecStopPost", "EnvironmentFile", "PassEnvironment", "Sockets", "KillMode", "SendSIGKILL",
 		"StateDirectory", "CacheDirectory", "LogsDirectory", "RuntimeDirectory", "ConfigurationDirectory",
-		"LoadCredential", "NetworkNamespacePath", "JoinsNamespaceOf"}
-	DBManagerUnreadSocketKeys = []string{"DirectoryMode", "Service", "Accept", "Symlinks", "ExecStartPre",
+		"LoadCredential", "NetworkNamespacePath", "JoinsNamespaceOf",
+		// Rendered by CelikPanel's template but not read back (fix round 2).
+		"SystemCallFilter", "SystemCallArchitectures", "RestrictNamespaces", "LimitCORE", "LimitNOFILE",
+		"CPUQuota", "LogRateLimitIntervalSec", "Environment", "Type", "Restart", "StartLimitIntervalSec",
+		"StartLimitBurst",
+		// The families the re-check of fix round 1 named (fix round 2).
+		"SocketBindAllow", "Delegate", "DeviceAllow", "DevicePolicy", "UnsetEnvironment", "StandardInput",
+		"StandardOutput", "StandardError", "PAMName", "RootImage", "MountImages", "ExtensionImages",
+		"ExtensionDirectories", "TimeoutStopSec", "TimeoutSec", "TimeoutStopFailureMode", "KillSignal",
+		"FinalKillSignal"}
+	DBManagerUnreadSocketKeys = []string{"DirectoryMode", "Symlinks", "ExecStartPre",
 		"ExecStartPost", "ExecStopPre", "ExecStopPost"}
+	// DBManagerBreakingSocketKeys are socket keys the read-back does not
+	// compare whose setting in an owner's file breaks the tool or its
+	// isolation (fix round 2): another Service= or Accept=yes hands the
+	// panel's connections to another unit, another FileDescriptorName= keeps
+	// the tool from telling its two sockets apart, and without RemoveOnStop=
+	// no stop can be confirmed (a stop is confirmed when the socket files are
+	// gone, §D.4). Open is closed until the server's owner changes it.
+	DBManagerBreakingSocketKeys = []string{"Service", "Accept", "FileDescriptorName", "RemoveOnStop"}
+	// DBManagerNeutralKeys are template keys that change nothing of an
+	// instance's sandbox, limits, account, command, sockets or stop: its
+	// description, and the order and the other units it starts with. An
+	// owner's file that sets only these is an ordinary owner setting.
+	DBManagerNeutralKeys = []string{"Description", "Requires", "After"}
 )
+
+// dbManagerKeyCounts says whether a value an owner's file gives a key of the
+// fixed lists counts: InaccessiblePaths= only as a reset, a standard stream
+// only when it goes to a file the service manager opens outside the sandbox.
+func dbManagerKeyCounts(key, value string) bool {
+	switch key {
+	case "InaccessiblePaths":
+		return value == ""
+	case "StandardInput", "StandardOutput", "StandardError":
+		for _, prefix := range []string{"file:", "append:", "truncate:"} {
+			if strings.HasPrefix(value, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
 
 // dbManagerDeniedSet is how systemd prints IPAddressDeny= of the metadata
 // addresses, and dbManagerAny and dbManagerLocalhost how it prints "any" and
@@ -216,6 +264,11 @@ type DBManagerUnitRead struct {
 	// FragmentText is the text of an owner's own unit file (FragmentPath
 	// that is not CelikPanel's template), read by the Agent.
 	FragmentText string
+	// TemplateText is CelikPanel's render of the template for this host
+	// (fix round 2): a line of an owner's file that is also a line of it
+	// changes nothing, and a changed template or an owner's own unit file is
+	// judged by the lines it adds or leaves out.
+	TemplateText string
 }
 
 // showDirective names the unit-file key that fills a shown property.
@@ -232,35 +285,96 @@ func fileSetting(text, key string) bool {
 	return ok
 }
 
+// unitLine is one key=value line of a unit file.
+type unitLine struct{ key, value string }
+
+// unitLines are a unit file's key=value lines; comments and section headers
+// are left out.
+func unitLines(text string) []unitLine {
+	var out []unitLine
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == ';' || line[0] == '[' {
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); ok {
+			out = append(out, unitLine{key: strings.TrimSpace(k), value: strings.TrimSpace(v)})
+		}
+	}
+	return out
+}
+
 // fileValue is the last value a unit file's text gives the key.
 func fileValue(text, key string) (string, bool) {
 	value, found := "", false
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == key {
-			value, found = strings.TrimSpace(v), true
+	for _, l := range unitLines(text) {
+		if l.key == key {
+			value, found = l.value, true
 		}
 	}
 	return value, found
 }
 
-// weakeningKey is the first key of the fixed list an owner's file sets
-// ("" for none): InaccessiblePaths= only as a reset (an empty value).
-func weakeningKey(text string, socket bool) string {
-	keys := DBManagerUnreadServiceKeys
-	if socket {
-		keys = DBManagerUnreadSocketKeys
+// ownerSetKeys are the keys an owner's file changes compared with
+// CelikPanel's render (fix round 2): a line that is not a line of the render
+// counts when dbManagerKeyCounts says its value does; for a whole unit file
+// (an owner's own unit file, or the template he changed) a line of the
+// render that the file leaves out counts too. A line that is the same as a
+// line of the render changes nothing.
+func ownerSetKeys(text, render string, whole bool) map[string]bool {
+	ours := map[unitLine]bool{}
+	for _, l := range unitLines(render) {
+		ours[l] = true
 	}
-	for _, key := range keys {
-		for _, line := range strings.Split(text, "\n") {
-			k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
-			if !ok || strings.TrimSpace(k) != key || key == "InaccessiblePaths" && strings.TrimSpace(v) != "" {
-				continue
-			}
-			return key
+	theirs := map[unitLine]bool{}
+	out := map[string]bool{}
+	for _, l := range unitLines(text) {
+		theirs[l] = true
+		if !ours[l] && dbManagerKeyCounts(l.key, l.value) {
+			out[l.key] = true
 		}
 	}
-	return ""
+	if whole {
+		for l := range ours {
+			if !theirs[l] {
+				out[l.key] = true
+			}
+		}
+	}
+	return out
+}
+
+// ownerFileKey is the first key of the fixed lists an owner's file changes
+// ("" for none), and whether it breaks the tool: the breaking keys are
+// judged first.
+func ownerFileKey(text, render string, whole, socket bool) (string, bool) {
+	set := ownerSetKeys(text, render, whole)
+	breaking, reduced := []string(nil), DBManagerUnreadServiceKeys
+	if socket {
+		breaking, reduced = DBManagerBreakingSocketKeys, DBManagerUnreadSocketKeys
+	}
+	for _, key := range breaking {
+		if set[key] {
+			return key, true
+		}
+	}
+	for _, key := range reduced {
+		if set[key] {
+			return key, false
+		}
+	}
+	return "", false
+}
+
+// dbManagerInstanceOf is the instance name of a unit ("7" of
+// celikpanel-dbmanager@7.service), "" for none.
+func dbManagerInstanceOf(unit string) string {
+	_, rest, ok := strings.Cut(unit, "@")
+	if !ok {
+		return ""
+	}
+	instance, _, _ := strings.Cut(rest, ".")
+	return instance
 }
 
 // looser says whether a non-breaking difference weakens the protection: a
@@ -281,8 +395,9 @@ func looser(property, got, want string) bool {
 
 // AssessDBManagerUnit applies §D.6's one rule to one unit: a breaking value
 // names its file and closes Open; a looser value is "protection reduced by
-// your settings in {file}"; an owner's file that sets a key of the fixed
-// unread list is "protection reduced" too; every other owner drop-in is
+// your settings in {file}"; an owner's file that changes a key of the fixed
+// unread list is "protection reduced" too, and one of the breaking socket
+// keys closes Open (fix round 2); every other owner drop-in is
 // shown; a sealed template that matches no seal is "changed" and is never
 // re-sealed. A difference no file of the owner's explains is
 // DBM_UNITS_DIFFER, CelikPanel's own state, never the owner's (fix round 1).
@@ -347,8 +462,19 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 		texts[fragment] = in.FragmentText
 	}
 	for _, path := range ownerFiles {
-		if key := weakeningKey(texts[path], in.AllBreaking); key != "" {
-			out = append(out, DBManagerFinding{Code: DBMReducedByOwner, Unit: in.Unit, File: path, Setting: key})
+		// A drop-in adds to CelikPanel's render; the owner's own unit file and
+		// a changed template replace it, so what they leave out counts too.
+		whole := path == fragment
+		render := in.TemplateText
+		if whole && fragment != in.Template {
+			render = strings.ReplaceAll(render, "%i", dbManagerInstanceOf(in.Unit))
+		}
+		if key, breaks := ownerFileKey(texts[path], render, whole, in.AllBreaking); key != "" {
+			code := DBMReducedByOwner
+			if breaks {
+				code = DBMBreakingSetting
+			}
+			out = append(out, DBManagerFinding{Code: code, Unit: in.Unit, File: path, Setting: key, Blocking: breaks})
 			continue
 		}
 		if !owner[path] && !(changedTemplate && path == fragment) {
@@ -642,25 +768,6 @@ func (r *DBManagerRecord) KeepSeal(path, sha string) bool {
 	kept, changed := r.Seals[:0], false
 	for _, s := range r.Seals {
 		if s.Path == path && s.SHA256 != sha {
-			changed = true
-			continue
-		}
-		kept = append(kept, s)
-	}
-	r.Seals = kept
-	return changed
-}
-
-// PruneUnmanaged drops the seals of paths that are not one of the managed
-// files; it reports whether the record changed.
-func (r *DBManagerRecord) PruneUnmanaged(paths []string) bool {
-	managed := map[string]bool{}
-	for _, p := range paths {
-		managed[p] = true
-	}
-	kept, changed := r.Seals[:0], false
-	for _, s := range r.Seals {
-		if !managed[s.Path] {
 			changed = true
 			continue
 		}

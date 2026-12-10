@@ -2,6 +2,7 @@ package sitesandbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -122,8 +123,8 @@ func TestDBManagerRecordRoundTripsANewerRecord(t *testing.T) {
 }
 
 // TestDBManagerPendingWorkIsOwedUntilSettled: Owe adds and keeps the first
-// time; Settle clears; KeepSeal keeps one seal per path; PruneUnmanaged
-// drops other paths' seals (fix round 1, B3 and B7).
+// time; Settle clears; KeepSeal keeps one seal per path and leaves other
+// paths' seals alone (fix round 1, B3 and B7; fix round 2, minor 4).
 func TestDBManagerPendingWorkIsOwedUntilSettled(t *testing.T) {
 	var r DBManagerRecord
 	if r.Pending.Any() || r.Settle() {
@@ -144,7 +145,7 @@ func TestDBManagerPendingWorkIsOwedUntilSettled(t *testing.T) {
 	if r.KeepSeal("/a", "9") || !r.KeepSeal("/a", "2") || r.Sealed("/a", "1") || !r.Sealed("/a", "2") {
 		t.Fatalf("%+v", r.Seals)
 	}
-	if !r.PruneUnmanaged([]string{"/a"}) || r.HasSeals("/gone") || !r.HasAnySeal() {
+	if !r.Sealed("/gone", "3") {
 		t.Fatalf("%+v", r.Seals)
 	}
 }
@@ -382,15 +383,20 @@ func TestDBManagerUnreadKeysReduceProtection(t *testing.T) {
 	}
 	for _, key := range DBManagerUnreadServiceKeys {
 		value := "/var/lib/x"
-		if key == "InaccessiblePaths" {
+		switch key {
+		case "InaccessiblePaths":
 			value = ""
+		case "StandardInput", "StandardOutput", "StandardError":
+			value = "file:/var/lib/x"
 		}
 		if got := read("[Service]\n" + key + "=" + value + "\n"); got != DBMReducedByOwner+":"+key+"@"+drop {
 			t.Errorf("%s: %s", key, got)
 		}
 	}
-	if got := read("[Service]\nInaccessiblePaths=/srv\n"); got != DBMOwnerSetting+":@"+drop {
-		t.Errorf("hiding more: %s", got)
+	for _, text := range []string{"[Service]\nInaccessiblePaths=/srv\n", "[Service]\nStandardOutput=journal\n"} {
+		if got := read(text); got != DBMOwnerSetting+":@"+drop {
+			t.Errorf("%q: %s", text, got)
+		}
 	}
 	// An owner's own instance file.
 	show, e := dbmShow(t, fullCaps(257), dbmMariaDBOnly, 7)
@@ -401,14 +407,137 @@ func TestDBManagerUnreadKeysReduceProtection(t *testing.T) {
 	if dbmCodes(got) != DBMReducedByOwner+":ExecStartPre@"+own {
 		t.Fatalf("%s", dbmCodes(got))
 	}
-	// A socket's drop-in.
+	// A socket's drop-in: a key that hands the connections elsewhere or
+	// breaks the stop closes Open; one that only loosens is reduced (fix
+	// round 2).
 	sock := DBManagerSocketExpected("http", 7)
 	sshow := map[string]string{"Listen": "/run/celikpanel-dbmanager/7-http.sock (Stream)", "SocketUser": "celikpanel", "SocketGroup": "celikpanel", "SocketMode": "0600"}
 	sdrop := "/etc/systemd/system/celikpanel-dbmanager-http@.socket.d/a.conf"
-	got = AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceSocket("http", 7), Show: sshow, Expected: sock, AllBreaking: true,
-		Template: "/etc/systemd/system/" + DBManagerSocketTemplate("http", ""), DropIns: map[string]string{sdrop: "[Socket]\nAccept=yes\n"}})
-	if dbmCodes(got) != DBMReducedByOwner+":Accept@"+sdrop {
-		t.Fatalf("%s", dbmCodes(got))
+	stext, _ := DBManagerSocketText("http")
+	for text, want := range map[string]string{
+		"[Socket]\nAccept=yes\n":                  DBMBreakingSetting + ":Accept@" + sdrop,
+		"[Socket]\nService=other.service\n":       DBMBreakingSetting + ":Service@" + sdrop,
+		"[Socket]\nFileDescriptorName=control\n":  DBMBreakingSetting + ":FileDescriptorName@" + sdrop,
+		"[Socket]\nRemoveOnStop=no\n":             DBMBreakingSetting + ":RemoveOnStop@" + sdrop,
+		"[Socket]\nDirectoryMode=0755\n":          DBMReducedByOwner + ":DirectoryMode@" + sdrop,
+		"[Socket]\nAccept=no\nRemoveOnStop=yes\n": DBMOwnerSetting + ":@" + sdrop, // CelikPanel's own lines
+	} {
+		got = AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceSocket("http", 7), Show: sshow, Expected: sock, AllBreaking: true,
+			Template: "/etc/systemd/system/" + DBManagerSocketTemplate("http", ""), TemplateText: stext, DropIns: map[string]string{sdrop: text}})
+		if dbmCodes(got) != want || len(got) != 1 || got[0].Breaking() != (got[0].Code == DBMBreakingSetting) {
+			t.Errorf("%q: %s", text, dbmCodes(got))
+		}
+	}
+}
+
+// TestDBManagerTemplateKeysAreAllJudged derives from the rendered templates,
+// for every supported systemd and engine set, that every key CelikPanel
+// writes is read back and compared, or is on a fixed list that an owner's
+// file setting it makes "protection reduced" or "breaking", or is one of the
+// few neutral keys; a key added to a template later fails here until it is
+// judged (fix round 2, SHOULD FIX 2). Every compared property is read.
+func TestDBManagerTemplateKeysAreAllJudged(t *testing.T) {
+	listed := func(lists ...[]string) map[string]bool {
+		out := map[string]bool{}
+		for _, list := range lists {
+			for _, key := range list {
+				out[key] = true
+			}
+		}
+		return out
+	}
+	neutral := listed(DBManagerNeutralKeys)
+	for key := range neutral {
+		if listed(DBManagerUnreadServiceKeys, DBManagerUnreadSocketKeys, DBManagerBreakingSocketKeys)[key] {
+			t.Errorf("%s is neutral and on a list", key)
+		}
+	}
+	judge := func(form, text string, expected map[string]Expectation, read []string, lists map[string]bool) {
+		readSet := listed(read)
+		compared := map[string]bool{}
+		for name := range expected {
+			compared[showDirective(name)] = true
+			if !readSet[name] {
+				t.Errorf("%s: %s is compared but not read", form, name)
+			}
+		}
+		for _, l := range unitLines(text) {
+			if !compared[l.key] && !lists[l.key] && !neutral[l.key] {
+				t.Errorf("%s: the template writes %s, which is neither compared nor judged", form, l.key)
+			}
+		}
+	}
+	serviceLists := listed(DBManagerUnreadServiceKeys)
+	for _, caps := range []Caps{
+		{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true},
+		{SystemdVersion: 255, CgroupV2: true, NFTSocketCgroup: true},
+		{SystemdVersion: 252, BPFFramework: true, CgroupV2: true},
+		{SystemdVersion: 249, CgroupV2: true},
+	} {
+		for _, n := range []DBManagerNetwork{dbmMariaDBOnly, dbmPGUnproven, dbmPGRulesEnforce} {
+			text, err := DBManagerServiceText(caps, 2, dbmTestMemory, n)
+			if err != nil {
+				t.Fatalf("%+v %+v: %v", caps, n, err)
+			}
+			judge(fmt.Sprintf("service %d %+v", caps.SystemdVersion, n), text, DBManagerExpected(caps, 2, dbmTestMemory, n, 7), DBManagerShowProperties(), serviceLists)
+		}
+	}
+	socketLists := listed(DBManagerUnreadSocketKeys, DBManagerBreakingSocketKeys)
+	for _, which := range []string{"http", "control"} {
+		text, _ := DBManagerSocketText(which)
+		judge("socket "+which, text, DBManagerSocketExpected(which, 7), DBManagerSocketShowProperties(), socketLists)
+	}
+}
+
+// TestDBManagerOwnerFilesAreJudgedByWhatTheyChange: a line that is the same
+// as a line of CelikPanel's render changes nothing; a changed template or an
+// owner's own unit file is judged by the lines it adds and leaves out, so
+// CelikPanel's own lines in it never read as the owner's (fix round 2).
+func TestDBManagerOwnerFilesAreJudgedByWhatTheyChange(t *testing.T) {
+	template := "/etc/systemd/system/" + DBManagerServiceTemplate
+	render, err := DBManagerServiceText(fullCaps(257), 2, dbmTestMemory, dbmMariaDBOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assess := func(fragment, text string, changed bool, dropIns map[string]string) string {
+		show, e := dbmShow(t, fullCaps(257), dbmMariaDBOnly, 7)
+		show["FragmentPath"] = fragment
+		return dbmCodes(AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e, Template: template,
+			TemplateChanged: changed, FragmentText: text, TemplateText: render, DropIns: dropIns}))
+	}
+	drop := "/etc/systemd/system/celikpanel-dbmanager@.service.d/x.conf"
+	if got := assess(template, "", false, map[string]string{drop: "[Service]\nLimitCORE=0\nRestrictNamespaces=yes\n"}); got != DBMOwnerSetting+":@"+drop {
+		t.Errorf("CelikPanel's own lines in a drop-in: %s", got)
+	}
+	if got := assess(template, "", false, map[string]string{drop: "[Service]\nLimitCORE=infinity\n"}); got != DBMReducedByOwner+":LimitCORE@"+drop {
+		t.Errorf("a core limit raised: %s", got)
+	}
+	if got := assess(template, "", false, map[string]string{drop: "[Service]\nSystemCallFilter=\n"}); got != DBMReducedByOwner+":SystemCallFilter@"+drop {
+		t.Errorf("the filter reset: %s", got)
+	}
+	// A changed template: its own lines are not the owner's; what he adds or
+	// leaves out is.
+	if got := assess(template, render+"Nice=5\n", true, nil); got != DBMTemplateChanged+":@"+template {
+		t.Errorf("a changed template with a harmless line: %s", got)
+	}
+	if got := assess(template, strings.Replace(render, "LimitCORE=0\n", "", 1), true, nil); got != DBMTemplateChanged+":@"+template+" "+DBMReducedByOwner+":LimitCORE@"+template {
+		t.Errorf("a changed template without the core limit: %s", got)
+	}
+	// An owner's own instance file: CelikPanel's text for the instance is an
+	// ordinary owner setting; without the system-call filter it is reduced.
+	own := "/etc/systemd/system/" + DBManagerInstanceUnit(7)
+	instance := strings.ReplaceAll(render, "%i", "7")
+	if got := assess(own, instance, false, nil); got != DBMOwnerSetting+":@"+own {
+		t.Errorf("the owner's copy of the instance: %s", got)
+	}
+	var without []string
+	for _, line := range strings.Split(instance, "\n") {
+		if !strings.HasPrefix(line, "SystemCallFilter=") {
+			without = append(without, line)
+		}
+	}
+	if got := assess(own, strings.Join(without, "\n"), false, nil); got != DBMReducedByOwner+":SystemCallFilter@"+own {
+		t.Errorf("the owner's instance file without the filter: %s", got)
 	}
 }
 

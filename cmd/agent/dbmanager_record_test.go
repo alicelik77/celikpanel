@@ -101,8 +101,9 @@ func TestDBManagerReturnFromNewerReleaseNamesNoOwnerChange(t *testing.T) {
 }
 
 // TestDBManagerSealsArePrunedAndKeepNewerFields: after a write each path
-// keeps only the seal of the text on disk, seals of paths that are not
-// managed files are dropped, and the fields a newer release wrote (at the
+// keeps only the seal of the text on disk, the seal of a path this release
+// does not manage (a newer release's file) is kept by the write and by
+// Remove (fix round 2, minor 4), and the fields a newer release wrote (at the
 // top, in a seal, the probe and the pending work) survive the write (fix
 // round 1, B7).
 func TestDBManagerSealsArePrunedAndKeepNewerFields(t *testing.T) {
@@ -149,7 +150,8 @@ func TestDBManagerSealsArePrunedAndKeepNewerFields(t *testing.T) {
 	for _, s := range r.Seals {
 		perPath[s.Path]++
 	}
-	if len(perPath) != 2 || perPath[files[0].Path] != 1 || perPath[files[1].Path] != 1 {
+	gone := filepath.Join(dir, "gone.conf")
+	if len(perPath) != 3 || perPath[files[0].Path] != 1 || perPath[files[1].Path] != 1 || !r.Sealed(gone, "ab") {
 		t.Fatalf("seals: %+v", r.Seals)
 	}
 	if !r.Sealed(files[0].Path, sha256HexOf([]byte(files[0].sealedText()))) {
@@ -160,6 +162,13 @@ func TestDBManagerSealsArePrunedAndKeepNewerFields(t *testing.T) {
 		if !strings.Contains(string(after), field) {
 			t.Errorf("the field %s of a newer release was dropped:\n%s", field, after)
 		}
+	}
+	// Remove forgets this release's paths only.
+	if _, _, err := removeDBManagerFiles(record, files); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := loadDBManagerRecord(record); !r.Sealed(gone, "ab") || r.HasSeals(files[0].Path) || r.HasSeals(files[1].Path) {
+		t.Fatalf("after Remove: %+v", r.Seals)
 	}
 }
 

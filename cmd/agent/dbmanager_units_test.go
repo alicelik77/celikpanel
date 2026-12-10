@@ -34,6 +34,9 @@ import (
 //   - a unit whose template is gone: LoadState=not-found,
 //     inactive/dead/success; systemctl stop of it answers "Unit ... not
 //     loaded." with status 5, reset-failed of a unit not loaded with 1;
+//   - a unit that runs while its template is deleted and systemd reloaded
+//     (notFound): LoadState=not-found with its active state and cgroup, and
+//     a stop reaches it (inferred, not seen: on the real-system list);
 //   - systemctl stop with patterns that match nothing answers 0.
 type dbmFake struct {
 	t     *testing.T
@@ -45,6 +48,10 @@ type dbmFake struct {
 	restarts map[string]string
 	// leftover: a process is left in the unit's cgroup.
 	leftover map[string]bool
+	// notFound: systemd still holds the unit (it runs, or ran) but no longer
+	// finds its file: the owner deleted the template and reloaded (fix round
+	// 2; inferred from systemd's behaviour, on the real-system list).
+	notFound map[string]bool
 	// stopTo: what a stop leaves of a running unit ("" is inactive).
 	stopTo     map[string]string
 	dropIns    map[string]string // unit -> drop-in paths
@@ -64,7 +71,7 @@ type dbmFake struct {
 func newDBMFake(t *testing.T, carried bool, engines dbManagerEngines) *dbmFake {
 	t.Helper()
 	dir := t.TempDir()
-	f := &dbmFake{t: t, states: map[string]string{}, restarts: map[string]string{}, leftover: map[string]bool{},
+	f := &dbmFake{t: t, states: map[string]string{}, restarts: map[string]string{}, leftover: map[string]bool{}, notFound: map[string]bool{},
 		stopTo: map[string]string{}, dropIns: map[string]string{}, fail: map[string]error{}, program: []byte("the program")}
 	for _, d := range []string{"units", "etc", "run", "bin"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
@@ -178,7 +185,11 @@ func (f *dbmFake) systemctl(args ...string) ([]byte, error) {
 			if len(stateFilter) > 0 && !contains(stateFilter, active) {
 				continue
 			}
-			out = append(out, unit+" loaded "+active+" "+sub+" description")
+			load := "loaded"
+			if f.notFound[unit] {
+				load = "not-found"
+			}
+			out = append(out, unit+" "+load+" "+active+" "+sub+" description")
 		}
 		return []byte(strings.Join(out, "\n")), nil
 	case "stop":
@@ -259,7 +270,7 @@ func (f *dbmFake) show(unit string, props []string) string {
 			sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}, sub)
 	}
 	active, subState, result := f.state(unit)
-	loaded := f.loaded(unit)
+	loaded := f.loaded(unit) && !f.notFound[unit]
 	values := map[string]string{"LoadState": "not-found", "ActiveState": active, "SubState": subState, "Result": result,
 		"NeedDaemonReload": "no", "ControlGroup": "", "FragmentPath": "", "DropInPaths": ""}
 	if loaded {
@@ -758,6 +769,12 @@ func TestDBManagerStopVerdictTable(t *testing.T) {
 		{"still running", u(svc, "active/running/success", "/x"), u(svc, "active/running/success", "/x"), dbmNotStopped, "still active"},
 		{"deactivating", u(svc, "active/running/success", "/x"), u(svc, "deactivating/stop-sigterm/success", "/x"), dbmNotStopped, "still deactivating"},
 		{"process left", u(svc, "active/running/success", "/x"), u(svc, "inactive/dead/success", "/x"), dbmNotStopped, "a process is left"},
+		// Fix round 2, SHOULD FIX 1: a unit whose file is gone is judged by
+		// its state first.
+		{"file gone, still running", u(svc, "active/running/success/not-found", "/x"), u(svc, "active/running/success/not-found", "/x"), dbmNotStopped, "still active; its unit file is gone"},
+		{"file gone, process left", u(svc, "active/running/success/not-found", "/x"), u(svc, "failed/failed/signal/not-found", "/x"), dbmNotStopped, "a process is left"},
+		{"file gone, failed, nothing left", nil, u(svc, "failed/failed/exit-code/not-found", ""), dbmStopped, "failed with result exit-code"},
+		{"refreshing", u(svc, "active/running/success", "/x"), u(svc, "refreshing/running/success", "/x"), dbmNotStopped, "still refreshing"},
 	}
 	for _, c := range cases {
 		verdict, note := dbManagerStopVerdict(c.before, c.after)
@@ -1250,6 +1267,286 @@ func TestDBManagerStateAndTheWriteAgreeOnAnUnsealedFile(t *testing.T) {
 	}
 	if f.sys.installation(f.record()).State != dbmStateInstalled {
 		t.Fatal("not installed after the seals came back")
+	}
+}
+
+// TestDBManagerStopStopsAnInstanceWhoseTemplateIsGone: systemd keeps a
+// running unit after the owner deletes its template and reloads, and shows
+// it "not-found" and active. Stop and StopInstances stop it and confirm it,
+// a stop that leaves it running fails, and State names the case (fix round
+// 2, SHOULD FIX 1).
+func TestDBManagerStopStopsAnInstanceWhoseTemplateIsGone(t *testing.T) {
+	const svc = "celikpanel-dbmanager@7.service"
+	setup := func() *dbmFake {
+		f := newDBMFake(t, true, dbmMariaDB)
+		dbmInstalled(t, f)
+		f.states[svc] = "active/running/success"
+		if err := os.Remove(filepath.Join(f.sys.unitDir, sitesandbox.DBManagerServiceTemplate)); err != nil {
+			t.Fatal(err)
+		}
+		f.notFound[svc] = true
+		return f
+	}
+	f := setup()
+	state := f.sys.State(context.Background(), 0)
+	found := false
+	for _, finding := range state.Findings {
+		found = found || finding.Code == dbmRunsWithoutTemplate && finding.Unit == svc && strings.Contains(finding.Got, "active")
+	}
+	if !found || state.OK || state.Code != dbmPartlyInstalled {
+		t.Fatalf("State: %+v", state)
+	}
+	resp := f.sys.Stop(context.Background(), 7)
+	if !resp.OK || !strings.Contains(strings.Join(f.called("stop"), " "), svc) || f.states[svc] != "inactive/dead/success" {
+		t.Fatalf("Stop: %+v %q", resp, f.calls)
+	}
+	// A stop that leaves it running is a failure, never "nothing to stop".
+	for name, stop := range map[string]func() transport.DBManagerResponse{
+		"stop":           func() transport.DBManagerResponse { return f.sys.Stop(context.Background(), 7) },
+		"stop instances": func() transport.DBManagerResponse { return f.sys.StopInstances(context.Background()) },
+	} {
+		f = setup()
+		f.stopTo[svc] = "active/running/success"
+		if resp := stop(); resp.OK || resp.Code != dbmStopFailed || !strings.Contains(resp.Detail, "its unit file is gone") {
+			t.Fatalf("%s: %+v", name, resp)
+		}
+	}
+	// Not running and nothing left: nothing to stop.
+	f = setup()
+	f.states[svc] = "inactive/dead/success"
+	f.calls = nil
+	if resp := f.sys.Stop(context.Background(), 7); !resp.OK || strings.Contains(strings.Join(f.called("stop"), " "), svc) {
+		t.Fatalf("%+v %q", resp, f.calls)
+	}
+}
+
+// TestDBManagerRemoveThenInstall: Remove followed by Install brings an
+// unchanged set back; an owner-changed file that Remove left with the owner,
+// and an owner's own file at one of the four paths, make Install answer
+// DBM_OWNER_FILE naming it, write nothing and never answer OK; once the
+// owner moves it away Install completes (fix round 2, SHOULD FIX 3).
+func TestDBManagerRemoveThenInstall(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	if resp := f.sys.Remove(context.Background()); !resp.OK {
+		t.Fatalf("%+v", resp)
+	}
+	if resp := f.sys.Install(context.Background()); !resp.OK || f.sys.installation(f.record()).State != dbmStateInstalled {
+		t.Fatalf("an unchanged set: %+v", resp)
+	}
+	refused := func(f *dbmFake, file string) {
+		t.Helper()
+		resp := f.sys.Install(context.Background())
+		if resp.OK || resp.Code != dbmOwnerFile || resp.Kind != transport.DBManagerKindVerified || !strings.Contains(resp.Detail, file) ||
+			!strings.Contains(resp.Detail, "moves it away") {
+			t.Fatalf("%+v", resp)
+		}
+		entries, _ := os.ReadDir(f.sys.unitDir)
+		if len(entries) != 1 {
+			t.Fatalf("Install wrote beside the owner's file: %d files", len(entries))
+		}
+		if resp := f.sys.Prepare(context.Background(), 7); resp.Code != dbmOff {
+			t.Fatalf("after the refusal: %+v", resp)
+		}
+	}
+	// One file the owner changed, kept by Remove.
+	slice := filepath.Join(f.sys.unitDir, sitesandbox.DBManagerSlice)
+	owner := []byte("[Slice]\nMemoryMax=100M\n")
+	_ = os.WriteFile(slice, owner, 0o644)
+	if resp := f.sys.Remove(context.Background()); !resp.OK || !strings.Contains(resp.Detail, slice) {
+		t.Fatalf("%+v", resp)
+	}
+	refused(f, slice)
+	if raw, _ := os.ReadFile(slice); string(raw) != string(owner) {
+		t.Fatal("the owner's file was written over")
+	}
+	_ = os.Remove(slice) // the owner moves it away
+	if resp := f.sys.Install(context.Background()); !resp.OK || f.sys.installation(f.record()).State != dbmStateInstalled {
+		t.Fatalf("after the owner moved it: %+v", resp)
+	}
+	// An owner's own file on a server where the tool never was.
+	g := newDBMFake(t, true, dbmMariaDB)
+	service := filepath.Join(g.sys.unitDir, sitesandbox.DBManagerServiceTemplate)
+	_ = os.WriteFile(service, []byte("[Service]\nExecStart=/usr/local/bin/mine\n"), 0o644)
+	refused(g, service)
+}
+
+// TestDBManagerPartlyInstalledSaysWhatIsTrue: a missing file is written by
+// turning the tool on; a file that is not CelikPanel's is the owner's to
+// move; the text says only what is true in each case (fix round 2, SHOULD
+// FIX 3).
+func TestDBManagerPartlyInstalledSaysWhatIsTrue(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	slice := filepath.Join(f.sys.unitDir, sitesandbox.DBManagerSlice)
+	_ = os.Remove(slice)
+	resp := f.sys.Prepare(context.Background(), 7)
+	if resp.Code != dbmPartlyInstalled || !strings.Contains(resp.Detail, slice+" is missing, which turning the tool on again writes") || strings.Contains(resp.Detail, "moves it away") {
+		t.Fatalf("absent: %+v", resp)
+	}
+	// A path whose seal is lost while another file's seal stays: the file there is not CelikPanel's.
+	_ = os.WriteFile(slice, []byte("[Slice]\nMemoryMax=100M\n"), 0o644)
+	if _, err := updateDBManagerRecord(f.sys.recordPath, func(r *sitesandbox.DBManagerRecord) bool { r.DropSeals(slice); return true }); err != nil {
+		t.Fatal(err)
+	}
+	resp = f.sys.Prepare(context.Background(), 7)
+	if resp.Code != dbmPartlyInstalled || !strings.Contains(resp.Detail, slice+" is not CelikPanel's") || !strings.Contains(resp.Detail, "moves it away") ||
+		strings.Contains(resp.Detail, "missing") {
+		t.Fatalf("foreign: %+v", resp)
+	}
+	if resp := f.sys.Install(context.Background()); resp.OK || resp.Code != dbmOwnerFile {
+		t.Fatalf("Install into it: %+v", resp)
+	}
+}
+
+// TestDBManagerPrepareRefusesWorkOwedSinceItsFirstReading: an engine's
+// Render that takes the tool lock between a Prepare's first reading and its
+// shared lock and fails at its reload leaves work owed; the Prepare starts
+// nothing (fix round 2, minor 1).
+func TestDBManagerPrepareRefusesWorkOwedSinceItsFirstReading(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	dbManagerRendered.Store(false)
+	f.sys.withLease = func(fn func(context.Context) error) (bool, error) {
+		err := fn(context.Background())
+		if _, owe := updateDBManagerRecord(f.sys.recordPath, func(r *sitesandbox.DBManagerRecord) bool {
+			return r.Owe(sitesandbox.DBManagerPending{Reload: true, StopInstances: true}, "t")
+		}); owe != nil {
+			t.Fatal(owe)
+		}
+		return false, err
+	}
+	resp := f.sys.Prepare(context.Background(), 7)
+	if resp.OK || resp.Code != dbmPreparing || len(f.called("start")) != 0 {
+		t.Fatalf("%+v %q", resp, f.calls)
+	}
+}
+
+// TestDBManagerStateSaysOwedWorkAndWhoDoesIt: State answers the work still
+// owed and since when, and on a build without the program says that only
+// turning the tool off does it there (fix round 2, minor 2).
+func TestDBManagerStateSaysOwedWorkAndWhoDoesIt(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	f.sys.engines = func(context.Context) dbManagerEngines { return dbmBoth }
+	f.fail["daemon-reload"] = errors.New("exit status 1")
+	_ = f.sys.renderAfterEngine(context.Background(), "postgresql")
+	state := f.sys.State(context.Background(), 0)
+	if strings.Join(state.Owed, ",") != "reload,stop_instances" || state.OwedSince == "" || !strings.Contains(state.Detail, "the next turning on, Render, turning off or Open") {
+		t.Fatalf("%+v", state)
+	}
+	f.sys.carried = func() (dbmanagerpin.Carried, bool) { return dbmanagerpin.Carried{}, false }
+	state = f.sys.State(context.Background(), 0)
+	if state.OK || state.Code != dbmNotCarried || len(state.Owed) != 2 || !strings.Contains(state.Detail, "only turning the tool off does it") {
+		t.Fatalf("%+v", state)
+	}
+	delete(f.fail, "daemon-reload")
+	if resp := f.sys.Remove(context.Background()); !resp.OK {
+		t.Fatalf("%+v", resp)
+	}
+	if state := f.sys.State(context.Background(), 0); len(state.Owed) != 0 || state.OwedSince != "" {
+		t.Fatalf("%+v", state)
+	}
+}
+
+// TestDBManagerUnconfirmedVerdictIsSaid: where a verdict was proven and the
+// latest probe could not confirm it, Prepare and State say when it was
+// proven and that it could not be confirmed since, without closing Open
+// (fix round 2, minor 3).
+func TestDBManagerUnconfirmedVerdictIsSaid(t *testing.T) {
+	f := newDBMFake(t, true, dbmBoth)
+	dbmInstalled(t, f)
+	if _, err := updateDBManagerRecord(f.sys.recordPath, func(r *sitesandbox.DBManagerRecord) bool {
+		r.Probe.ProvenAt = "2026-12-01T00:00:00Z"
+		r.SetProbe(sitesandbox.DBMProbeUnknown, "a connection without the run's secret", "2026-12-09T00:00:00Z")
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, resp := range map[string]transport.DBManagerResponse{
+		"prepare": f.sys.Prepare(context.Background(), 7),
+		"state":   f.sys.State(context.Background(), 7),
+	} {
+		note := ""
+		for _, finding := range resp.Findings {
+			if finding.Code == dbmProtectionUnknown {
+				note = finding.Got
+			}
+		}
+		if !resp.OK || !strings.Contains(note, "2026-12-01T00:00:00Z") || !strings.Contains(note, "2026-12-09T00:00:00Z") ||
+			!strings.Contains(note, "has not been confirmed since") || !strings.Contains(note, "without the run's secret") {
+			t.Fatalf("%s: %+v", name, resp)
+		}
+	}
+}
+
+// TestDBManagerAnswersSayWhatIsKnown: State is OK only without a code; a
+// failed reset-failed is a verified "did not start"; a lease whose end could
+// not be recorded after a Render that succeeded says the files were
+// rendered, and one that could not be taken says they were not (fix round
+// 2, minor 5).
+func TestDBManagerAnswersSayWhatIsKnown(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	if s := f.sys.State(context.Background(), 0); s.OK || s.Code != dbmOff || s.Kind != transport.DBManagerKindPrerequisite {
+		t.Fatalf("off: %+v", s)
+	}
+	dbmInstalled(t, f)
+	if s := f.sys.State(context.Background(), 7); !s.OK || s.Code != "" {
+		t.Fatalf("installed: %+v", s)
+	}
+	f.fail["show"] = errors.New("Failed to connect to bus")
+	if s := f.sys.State(context.Background(), 7); s.OK || s.Code != dbmHostUnreadable {
+		t.Fatalf("unreadable: %+v", s)
+	}
+	delete(f.fail, "show")
+	f.states["celikpanel-dbmanager@7.service"] = "failed/failed/exit-code"
+	f.fail["reset-failed"] = errors.New("exit status 1")
+	if resp := f.sys.Prepare(context.Background(), 7); resp.OK || resp.Code != dbmDidNotStart || resp.Kind != transport.DBManagerKindVerified || len(f.called("start")) != 0 {
+		t.Fatalf("reset-failed: %+v", resp)
+	}
+	delete(f.fail, "reset-failed")
+	dbManagerRendered.Store(false)
+	f.sys.withLease = func(fn func(context.Context) error) (bool, error) {
+		if err := fn(context.Background()); err != nil {
+			return false, err
+		}
+		return false, errors.New("the lease's end could not be recorded")
+	}
+	if resp := f.sys.Prepare(context.Background(), 7); resp.Code != dbmLeaseUnknown || !strings.Contains(resp.Detail, "files were rendered") {
+		t.Fatalf("finish: %+v", resp)
+	}
+	dbManagerRendered.Store(false)
+	f.sys.withLease = func(func(context.Context) error) (bool, error) { return false, errors.New("the ledger is unreadable") }
+	if resp := f.sys.Prepare(context.Background(), 7); resp.Code != dbmLeaseUnknown || !strings.Contains(resp.Detail, "were not rendered") {
+		t.Fatalf("begin: %+v", resp)
+	}
+}
+
+// TestDBManagerRenderRetryCountsFromTheEndOfTheAttempt: the once-a-minute
+// bound on a failing Render counts from the end of the failing attempt (fix
+// round 2, minor 7).
+func TestDBManagerRenderRetryCountsFromTheEndOfTheAttempt(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	dbManagerRendered.Store(false)
+	start := time.Unix(1000, 0)
+	clock := start
+	f.sys.now = func() time.Time { return clock }
+	f.sys.memTotal = func() (int, error) {
+		clock = clock.Add(50 * time.Second) // a slow attempt
+		return 0, errors.New("no meminfo")
+	}
+	if resp := f.sys.Prepare(context.Background(), 7); resp.Code != dbmHostUnreadable || f.leases != 1 {
+		t.Fatalf("%+v leases %d", resp, f.leases)
+	}
+	clock = start.Add(65 * time.Second) // a minute after the start, 15 s after the end
+	if resp := f.sys.Prepare(context.Background(), 7); resp.Code != dbmHostUnreadable || f.leases != 1 {
+		t.Fatalf("the lease was taken again within a minute of the end: %+v leases %d", resp, f.leases)
+	}
+	clock = start.Add(50*time.Second + dbManagerRenderRetry)
+	f.sys.memTotal = func() (int, error) { return 2048, nil }
+	if resp := f.sys.Prepare(context.Background(), 7); !resp.OK || f.leases != 2 {
+		t.Fatalf("%+v leases %d", resp, f.leases)
 	}
 }
 

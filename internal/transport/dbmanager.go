@@ -80,8 +80,9 @@ type DBManagerFileState struct {
 }
 
 // DBManagerResponse is every call's typed answer. OK false carries a code of
-// §C.7's family and its kind; OK true may still carry findings that do not
-// close Open.
+// §C.7's family and its kind; OK true carries no code and may still carry
+// findings that do not close Open (State included: a tool that is not
+// installed, or a state that could not be read, is OK false).
 type DBManagerResponse struct {
 	OK      bool              `json:"ok"`
 	Code    string            `json:"code,omitempty"`
@@ -100,4 +101,9 @@ type DBManagerResponse struct {
 	Probe         string `json:"probe,omitempty"`
 	ProbeProven   string `json:"probe_proven,omitempty"`
 	ProbeEvidence string `json:"probe_evidence,omitempty"`
+	// Owed is the work an earlier change of the tool's files still owes
+	// ("reload", "stop_sockets", "stop_instances"), owed since OwedSince;
+	// State answers it (fix round 2).
+	Owed      []string `json:"owed,omitempty"`
+	OwedSince string   `json:"owed_since,omitempty"`
 }

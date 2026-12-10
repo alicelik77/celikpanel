@@ -166,8 +166,10 @@ func dbManagerOwed(path string) sitesandbox.DBManagerPending {
 // caller does them from the record and clears the mark only then. A crash
 // after the seals and before every file is written reads as partly
 // installed (every file present and sealed is "installed", §D.7). After the
-// writes each path keeps only the seal of the text now on disk, and seals of
-// paths that are not managed files are dropped (fix round 1, B7).
+// writes each path keeps only the seal of the text now on disk (fix round 1,
+// B7). Seals of paths this release does not manage are kept: a newer release
+// may manage a file this one does not know, and after a return it must still
+// find its seal (fix round 2, minor 4).
 func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at string, create bool) ([]dbManagerFileState, error) {
 	record, err := loadDBManagerRecord(recordPath)
 	if err != nil {
@@ -232,12 +234,8 @@ func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at s
 			states[i].Outcome, states[i].Detail = "refused", result.Reason+" "+result.Detail
 		}
 	}
-	paths := make([]string, len(files))
-	for i, f := range files {
-		paths[i] = f.Path
-	}
 	_, err = updateDBManagerRecord(recordPath, func(r *sitesandbox.DBManagerRecord) bool {
-		changed := r.PruneUnmanaged(paths)
+		changed := false
 		for i, f := range files {
 			if states[i].Outcome == "written" || states[i].Outcome == "unchanged" {
 				changed = r.KeepSeal(f.Path, sha256HexOf([]byte(f.sealedText()))) || changed
@@ -251,7 +249,8 @@ func applyDBManagerFiles(recordPath string, files []dbManagerFile, release, at s
 // removeDBManagerFiles removes the files that are CelikPanel's own and
 // forgets the seals of every managed path, also of a file the owner changed,
 // which is kept and reported as left with the owner: after a Remove the tool
-// reads as not installed (fix round 1, B6). The reload it owes is recorded
+// reads as not installed (fix round 1, B6). Seals of paths this release does
+// not manage are kept (fix round 2, minor 4). The reload it owes is recorded
 // before the first file is removed. On a server where the tool never was
 // (no seal, no owed work) it writes nothing: wrote is false (fix round 1).
 func removeDBManagerFiles(recordPath string, files []dbManagerFile) (states []dbManagerFileState, wrote bool, err error) {
@@ -301,7 +300,7 @@ func removeDBManagerFiles(recordPath string, files []dbManagerFile) (states []db
 				changed = true
 			}
 		}
-		return r.PruneUnmanaged(nil) || changed
+		return changed
 	})
 	return states, true, err
 }
