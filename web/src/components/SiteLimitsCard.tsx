@@ -42,7 +42,7 @@ const ORDER: { key: SiteLimitKey; label: TranslationKey }[] = [
     { key: 'site.cpu_percent', label: 'slim.cpu' },
 ];
 
-export function SiteLimitsCard({ domainId, runsPrograms = true }: { domainId: number; runsPrograms?: boolean }) {
+export function SiteLimitsCard({ domainId, runsPrograms = true, quiet = false }: { domainId: number; runsPrograms?: boolean; quiet?: boolean }) {
     const { t: screenT, locale } = useI18n();
     const t = withSiteLimitsLane(locale, screenT);
     const url = `/api/v1/domains/${domainId}/site-limits`;
@@ -54,13 +54,22 @@ export function SiteLimitsCard({ domainId, runsPrograms = true }: { domainId: nu
     const follow = followsAutoMove(shown);
     const reread = handle.retry;
     useEffect(() => (follow ? startVisibleReads(reread, 60_000, { setInterval: (callback, ms) => setInterval(callback, ms) as unknown as number, clearInterval: (id) => clearInterval(id) }) : undefined), [follow, reread]);
-    if (remote.state === 'loading') return <Checking label={t('slim.checking')} className="mb-4" />;
+    // R4a third fix round (N-B1): a customer's site without programs is read only for the port-25
+    // block; while it is read, or when it cannot be, nothing is shown there.
+    if (remote.state === 'loading') return quiet ? null : <Checking label={t('slim.checking')} className="mb-4" />;
     if (remote.state === 'unknown' && !remote.previous) {
-        return <div className="mb-4"><CouldNotCheck text={t('slim.unreadLimits')} onRetry={() => void handle.retry()} busy={handle.reading} /></div>;
+        return quiet ? null : <div className="mb-4"><CouldNotCheck text={t('slim.unreadLimits')} onRetry={() => void handle.retry()} busy={handle.reading} /></div>;
     }
     const view = remote.state === 'known' ? remote.value : (remote.previous!.value as SiteLimitsView);
-    // A site without programs: only the administrator's tasks part says anything.
-    if (!view.admin && !runsPrograms) return null;
+    // A site without programs: the administrator's tasks part, and for everyone the port-25 block
+    // when the site's code was refused there (N-B1: contact forms are usually PHP sites).
+    if (!view.admin && !runsPrograms) {
+        return view.reach_mail ? (
+            <section className="mb-4 rounded-xl border border-border bg-surface p-4" data-site-limits="" data-site-limits-mail-only="">
+                <ReachMailBlock t={t} first />
+            </section>
+        ) : null;
+    }
 
     const amountText = (key: SiteLimitKey, n: number) => {
         if (n === 0) return t('limits.plan.none');
@@ -155,8 +164,26 @@ export function SiteLimitsCard({ domainId, runsPrograms = true }: { domainId: nu
                 </ul>
             )}
 
+            {/* R4a third fix round (N-B1): every reader's part - the customer is the one who acts. */}
+            {view.reach_mail && <ReachMailBlock t={t} />}
             {view.admin && <AdminPart domainId={domainId} view={view} memory={memory?.value ?? 0} onDone={() => void handle.retry()} />}
         </section>
+    );
+}
+
+/**
+ * R4a (review L-B2 (c); third fix round N-B1): the site's code handed mail to the server without
+ * signing in and was refused. Plain words, nothing to press; every reader of the card sees it,
+ * the customer first of all (the one who changes the site's mail settings).
+ */
+function ReachMailBlock({ t, first = false }: { t: SiteLimitsLaneT; first?: boolean }) {
+    return (
+        <div className={first ? '' : 'mt-3'} data-site-limits-reach-mail="" role="status">
+            {first
+                ? <h2 className="flex items-center gap-2 text-sm font-semibold text-fg"><AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />{t('slim.reachMail.title')}</h2>
+                : <h3 className="text-xs font-semibold text-fg">{t('slim.reachMail.title')}</h3>}
+            <p className="mt-1 text-sm text-fg-muted">{t('slim.reachMail.body')}</p>
+        </div>
     );
 }
 
@@ -364,6 +391,15 @@ function AdminPart({ domainId, view, memory, onDone }: { domainId: number; view:
                     )}
                 </div>
             )}
+            {/* R4a: the server owner's own reach entries, read-only (CelikPanel never changes their file). */}
+            {view.reach && (view.reach.owner_ports.length > 0 || view.reach.owner_any.length > 0) && (
+                <div className="mt-3" data-site-limits-reach="">
+                    <h3 className="text-xs font-semibold text-fg">{t('slim.reach.title')}</h3>
+                    {view.reach.owner_ports.length > 0 && <p className="mt-1 text-sm text-fg-muted">{t('slim.reach.ownerPorts', { list: view.reach.owner_ports.join(', ') })}</p>}
+                    {view.reach.owner_any.length > 0 && <p className="mt-1 text-sm text-fg-muted">{t('slim.reach.ownerAny', { list: view.reach.owner_any.join(', ') })}</p>}
+                    {view.reach.owner_file && <p className="mt-1 text-xs text-fg-subtle">{t('slim.reach.file', { file: view.reach.owner_file })}</p>}
+                </div>
+            )}
             {view.busy && <p className="mt-2 text-sm text-fg-muted">{t('slim.move.busy')}</p>}
             {/* alpha.150 (D-048): while the panel moves sites by itself, one calm line; nothing to press. */}
             {(auto?.total ?? 0) > 0 && (
@@ -446,7 +482,9 @@ export async function moveSiteIntoLimits(domainId: number, view: SiteLimitsView,
             : p.mail_submission === 'absent' ? t('slim.tasks.mailAbsent')
                 : p.mail_submission === 'owner_file' ? t('slim.tasks.mailOwnerFile')
                     : p.mail_submission === 'ours' ? t('slim.tasks.mail') : '';
-        return [n > 0 ? t('slim.tasks.rows', { n }) : t('slim.tasks.none'), n > 0 ? t('stasks.timers') : '', mail,
+        // R4a: the reach table's cap on mail sign-in connections, beside the ports sentence.
+        const mailCap = p.mail && p.mail_submission === 'ours' ? t('reach.tasksMail') : '';
+        return [n > 0 ? t('slim.tasks.rows', { n }) : t('slim.tasks.none'), n > 0 ? t('stasks.timers') : '', mail, mailCap,
             privileged ? t('slim.tasks.privileged', { list: privileged }) : ''].filter(Boolean).join(' ');
     };
     const moving = units.filter((u) => u.placement === 'outside' && !u.blocked);

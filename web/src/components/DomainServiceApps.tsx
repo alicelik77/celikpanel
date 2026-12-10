@@ -20,6 +20,7 @@ import { hasRuntimeLine, runtimeLine } from '../lib/serviceAppRuntime';
 import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
 import { confirmAction } from '../lib/confirmAction';
+import { useAuth } from '../auth/AuthContext';
 
 // The domain's "AI & automation" tab (alpha.118, docs/AI-APPS.md): the apps
 // the administrator offers, each with its risk summary; the installed app with
@@ -144,8 +145,17 @@ function Blockers({ view }: { view: DomainServiceAppsView }) {
     return null;
 }
 
+// A failed operation whose reason has its own sentence is said in the
+// reader's language; the server's message beside it (the Agent's English,
+// a system's error text) is the administrator's only, marked as the
+// server's answer (R4a, 9 Dec 2026, as the Programs tab since alpha.161).
+// R4a fix round 9 (the lab's H1, the sweep): a reason without a sentence no
+// longer shows the message to everyone; a person who is not the
+// administrator reads that the administrator sees why (svcapps.op.askAdmin).
+// Başarısız işlemde sunucunun iletisini yalnız yönetici görür.
 function OperationLine({ op }: { op: ServiceAppOperation }) {
     const { t } = useI18n();
+    const { role } = useAuth();
     if (op.state === 'running') {
         return (
             <Notice tone="info">
@@ -160,11 +170,13 @@ function OperationLine({ op }: { op: ServiceAppOperation }) {
         const kind = t(('svcapps.op.kind.' + op.kind) as TranslationKey);
         const guidanceKey = ('svcapps.reason.' + (op.reason ?? '')) as TranslationKey;
         const guidance = t(guidanceKey);
+        const worded = guidance !== guidanceKey;
         return (
             <Notice tone={op.class === 'verified_failure' ? 'danger' : 'warning'}>
                 <p className="font-medium">{t(('svcapps.op.failed.' + (op.class || 'unknown')) as TranslationKey, { kind })}</p>
-                {guidance !== guidanceKey && <p className="mt-1">{guidance}</p>}
-                {op.message && <p className="mt-1 text-xs opacity-80">{t('svcapps.op.serverSaid', { message: op.message })}</p>}
+                {worded && <p className="mt-1">{guidance}</p>}
+                {!worded && role !== 'admin' && <p className="mt-1">{t('svcapps.op.askAdmin')}</p>}
+                {op.message && role === 'admin' && <p className="mt-1 text-xs opacity-80" data-svcapps-server-said="">{t('svcapps.op.serverSaid', { message: op.message })}</p>}
             </Notice>
         );
     }

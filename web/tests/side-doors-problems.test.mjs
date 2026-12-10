@@ -51,6 +51,21 @@ import { trSitePHPChangeScreens } from '../src/i18n/screens/sitePHPChange/tr.ts'
 // R4a: a site's account that is a PostgreSQL role crossing a boundary (its own part since the fix round).
 import { enPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/en.ts';
 import { trPgPeerProblemsScreens } from '../src/i18n/screens/pgPeerProblems/tr.ts';
+// R4a: the reach table's lines are in the reach part.
+import { enReachScreens } from '../src/i18n/screens/reach/en.ts';
+import { trReachScreens } from '../src/i18n/screens/reach/tr.ts';
+// R4a fix round: the lines the reviews added are in the reachLines part.
+import { enReachLinesScreens } from '../src/i18n/screens/reachLines/en.ts';
+import { trReachLinesScreens } from '../src/i18n/screens/reachLines/tr.ts';
+// R4a second fix round: the administrator lines of the second boundary review are in reachAdmin.
+import { enReachAdminScreens } from '../src/i18n/screens/reachAdmin/en.ts';
+import { trReachAdminScreens } from '../src/i18n/screens/reachAdmin/tr.ts';
+// R4a fifth fix round: that round's lines are in reachMore.
+import { enReachMoreScreens } from '../src/i18n/screens/reachMore/en.ts';
+import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
+// R4a fix round 7: the line of a server without nftables is in reachWords.
+import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
+import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
 const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit };
 
 const kinds = ['tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed'];
@@ -72,8 +87,8 @@ test('every kind the list shows has a title, body and action in English and Turk
   // own words fetched with the line (src/i18n/dbLimitsWords); S4 R2b's lines
   // (tasks, cron.allow, lingering) in the siteTasks part; alpha.150's line of a site the panel could
   // not move by itself in the site limits lane, loaded with Problems now (src/i18n/siteLimitsLane).
-  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens };
-  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens };
+  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens };
+  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens };
   for (const kind of shown) {
     // alpha.143: mail_signing and mail_autoresponder_foreign have one body
     // per state instead of one body (their own tests check them).
@@ -82,7 +97,8 @@ test('every kind the list shows has a title, body and action in English and Turk
       assert.ok(en[`pnow.${kind}.title`] && tr[`pnow.${kind}.title`], `pnow.${kind}.title`);
       continue;
     }
-    for (const part of ['title', 'body', 'action']) {
+    // R4a fix round: a line that only tells (the server owner's entry no site has) offers no press.
+    for (const part of ['reach_owner_entry_unused', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'].includes(kind) ? ['title', 'body'] : ['title', 'body', 'action']) {
       assert.ok(en[`pnow.${kind}.${part}`], `English pnow.${kind}.${part}`);
       assert.ok(tr[`pnow.${kind}.${part}`], `Turkish pnow.${kind}.${part}`);
     }

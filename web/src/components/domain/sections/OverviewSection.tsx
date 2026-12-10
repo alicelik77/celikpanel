@@ -29,9 +29,12 @@ export function OverviewSection({ domain, parts, part, sections, go, onCertifica
     const runsPrograms = PROGRAM_TYPES.includes(domain.project_type || 'php') || domain.holds_program === true || domain.holds_app === true;
     // S4 R2b: every site's scheduled tasks share its limits, so the
     // administrator reads the card (and moves the tasks) for every site; a
-    // customer reads it where the site runs a program.
+    // customer reads it where the site runs a program. R4a third fix round
+    // (N-B1): on a site without programs the customer's card is read too, and
+    // shows only the port-25 block when the site's code was refused there
+    // (quiet: nothing while it is read).
     const { role } = useAuth();
-    const showLimits = runsPrograms || role === 'admin';
+    const quietLimits = !runsPrograms && role !== 'admin';
     return (
         <SectionParts section="overview" parts={parts} part={part} go={go} render={() => (
             <div>
@@ -42,11 +45,9 @@ export function OverviewSection({ domain, parts, part, sections, go, onCertifica
                         onCertificateChange={onCertificateChange}
                     />
                 )}
-                {showLimits && (
-                    <Suspense fallback={null}>
-                        <SiteLimitsCard domainId={domain.id} runsPrograms={runsPrograms} />
-                    </Suspense>
-                )}
+                <Suspense fallback={null}>
+                    <SiteLimitsCard domainId={domain.id} runsPrograms={runsPrograms} quiet={quietLimits} />
+                </Suspense>
                 <p className="mb-4 text-sm text-fg-muted">{t('domain.overview.hint')}</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {tiles.map((section) => {

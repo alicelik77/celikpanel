@@ -349,6 +349,9 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		if agentReply.ErrorCode == transport.WebServerRefusedConfig {
 			cause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}
 		}
+		if agentReply.ErrorCode == transport.SiteReachRefused {
+			cause = &SiteReachRefusedError{}
+		}
 		return nil, errors.Join(cause, so.rollbackCreatedSite(agentReq, domain.ID, siteID))
 	}
 

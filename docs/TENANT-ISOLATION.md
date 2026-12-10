@@ -178,17 +178,17 @@ release does not move them.
 - send mail on port 25 (the SMTP block of SITE-SANDBOX.md §3);
 - reach the cloud metadata addresses.
 
-**It still can, as before:** connect to services on this server's loopback addresses and to
-their sockets that are not hidden — the databases, Redis or Memcached if installed, and the
-loopback ports of other sites' programs — and to outside addresses (mail through an outside
-provider on 587 or 465 included). Not this server's own ports 465 and 587: traffic to an
-address configured on one of this server's interfaces leaves through the loopback interface,
-where those two ports are
-refused to a site's code unless the exception for CelikPanel's own mail submission services
-is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in `/etc/nginx` and
-`/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it
-(`ProtectProc=invisible`, systemd 247 and later). This release limits nothing further of what
-a site can reach inside the server.
+**It still can:** connect to services on this server itself and to their sockets that are not hidden: the
+web server, the databases, the mail sign-in ports, DNS, the site's own programs, what the server's owner
+has opened and local sockets its account may open, each asking for its own sign-in where it has one;
+while websites are not yet limited in what they may reach on this server (Problems now says so to the server's administrator, from the panel's first step a few minutes after the update), also
+everything else that listens there, Redis or Memcached if installed, other sites' programs and CelikPanel's
+own port included (the reach table, "What a site may reach on its own server" below). It reaches outside
+addresses too (mail through an outside provider on 587 or 465 included). Not this server's own ports 465
+and 587: traffic to an address configured on one of this server's interfaces leaves through the loopback
+interface, where those two ports are refused to a site's code unless the exception for CelikPanel's own
+mail submission services is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in
+`/etc/nginx` and `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
 
 **The panel's own steps for such a site** (2 December 2026, tested as components only): an application
 catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
@@ -596,8 +596,7 @@ alpha.140 or earlier and watched for a day:
 
 ## 7. Side doors: the database tools, webmail, the stock PHP-FPM pool, `at` and site crontabs
 
-*23 November 2026 (sandbox slice R1, pull request #348, after four
-independent reviews) · In source and component-tested; the access-control
+*23 November 2026 · In source and component-tested; the access-control
 list on webmail's tree was checked with real files, owners and access checks
 on the test guest's ext4. The lab round on Debian 13 and Ubuntu 24.04 is
 open (steps in the pull request).*
@@ -773,7 +772,7 @@ in a row failed.
 
 **Going back to the release before (alpha.146).** The automatic rollback of a
 failed update happens only before the new panel is started (the new panel's
-start check is within that time); none of R1's changes exist then, because
+start check is within that time); none of these changes exist then, because
 the side doors step runs about three minutes after the new panel's start.
 From the new panel's start on, the update is carried to its end, not rolled
 back. A completed update is not taken back by the product: the update writes
@@ -810,17 +809,19 @@ sheets under `/webmail/skins/` and CelikPanel's PHP check; everything else is
 not found. With this change that PHP runs in webmail's own pool, under
 webmail's own account. The database tools'
 server on `127.0.0.1:8306` was reachable the same way by every local account
-until slice C2 (below: since then it answers only the panel's key) and is,
+until slice C2 (below: since then it answers only the panel's key; a site's
+account is refused there by the reach table as well, "What a site may reach
+on its own server" below) and is,
 through the tools' own door on port 1924 (since slice B1, below), by
 every signed-in panel user who is not a team member: it gives
 out the packages' own files (code, documentation, SQL samples; no secret)
 and runs their `.php` files under the tools' own accounts; the tools' own
 logins guard the databases.
 
-## The sign-in proof is required (security lane A2, slice S2, 1 December 2026)
+## The sign-in proof is required (1 December 2026)
 
 A browser sends the panel's cookies to every website or service on the
-panel's host name, whatever its port. Since this slice every request the
+panel's host name, whatever its port. Since this change every request the
 panel's port admits with the session cookie must also carry that session's
 sign-in proof (`X-CelikPanel-Session-Proof`), a value only the panel's own
 page keeps (its local storage, which belongs to the panel's exact scheme,
@@ -866,7 +867,7 @@ the panel's own update included: the page ends that sign-in and the
 sign-in page says that whoever runs that thing lets the header through in
 both directions, or the panel is opened directly, not through it.
 
-## The database tools on their own door (security lane A2, slice B1, 30 November 2026)
+## The database tools on their own door (30 November 2026)
 
 **Before.** The panel served phpMyAdmin and phpPgAdmin on its own origin
 through a proxy (`/dbtool/<tool>/`), under the panel's page policy. They
@@ -908,8 +909,8 @@ and a tool's content sat on the panel's origin.
   redemption (IPv6 by /64), and passes the full admission again: a revoked,
   idle, suspended, unlicensed or refused session, an ended "Log in as" or a
   removed tool closes the tool at the next request. Which tool request is
-  use of the panel session is said in the slice C1 section below: until
-  C1 every `POST` of a tool counted, and an open phpMyAdmin window kept a
+  use of the panel session is said in the section on the idle setting below:
+  before it every `POST` of a tool counted, and an open phpMyAdmin window kept a
   panel session alive past the idle setting (lab of alpha.153, 1 December
   2026). From
   another origin of the same site (a sibling
@@ -974,7 +975,7 @@ and a tool's content sat on the panel's origin.
 first finds it applied); the existing `monitoring_alerts` rows and alert
 mail of the door's Problems now kinds (`dbtools_port_*`,
 `dbtools_firewall`); and `sessions.last_seen_at` when a tool request is use
-of the panel session as defined in the slice C1 section below. Passes,
+of the panel session as defined in the section on the idle setting below. Passes,
 tools sessions and the tools' cookie jars live in memory only.
 
 **A Node.js site on port 1924.** The panel assigns Node.js sites ports
@@ -1006,16 +1007,17 @@ on that port, and Try again opens the tools.
   session answers them only from the person's own network address (the same
   NAT, a VPN exit, the same IPv6 /64), and there the door gives such a
   request the person's open tool sign-in; from elsewhere the tools cookie is
-  refused. Since the sign-in proof is required (slice S2, below) the panel
+  refused. Since the sign-in proof is required (the section above) the panel
   cookie alone does nothing in the panel and cannot get a pass; on port 1924
   it opens nothing either (a redemption needs a pass, a tool request the
   tools cookie). What such a service can still do with both cookies, from
   the person's own network address and only while a tool is open there (the
   tools session ends with the panel session, when it is unused for the
   panel's idle time, or after 24 hours), is reuse that tool's sign-in; and
-  by sending the door's activity report there itself (slice C1, below) it
-  can keep that panel session from going idle while it repeats it.
-- Closed by this slice's fix round: a tool's own cookies never reach the
+  by sending the door's activity report there itself (the section on the
+  idle setting, below) it can keep that panel session from going idle while
+  it repeats it.
+- Also closed: a tool's own cookies never reach the
   browser, so such a site can no longer read a live tool sign-in and replay
   it to the tools' local server, nor plant a tool session of its own (from
   the panel's host name or, with `Domain=`, from a sibling host name) so
@@ -1025,7 +1027,8 @@ on that port, and Try again opens the tools.
   panel's key, so a local account gets 403 there before any PHP of the
   tools runs. Until then, and before this change, it was reachable on
   `127.0.0.1:8306` by every local account, a program of a hosted site
-  included. Without a cookie of a live tool session (which
+  included (the reach table, "What a site may reach on its own server"
+  below, refuses a site's account there in any case). Without a cookie of a live tool session (which
   no longer leaves the panel) such a program has only what it had in
   alpha.152: the tools' sign-in pages, the packages' own files and their
   PHP under the tools' own accounts; it signs in only with database
@@ -1043,14 +1046,14 @@ on that port, and Try again opens the tools.
 - A browser that sends no `Sec-Fetch-*` headers at all (an old or unusual
   one) can still use the tools: the door admits a request without fetch
   metadata, so its same-site requests from another origin are not told
-  apart from its own, and since slice C1 nothing it sends counts as use of
+  apart from its own, and since 1 December 2026 nothing it sends counts as use of
   the panel session on the tools' door (it cannot mark a navigation as the
   person's, and the activity report needs `Sec-Fetch-Site: same-origin`): it
   is signed out after the idle setting while it works in a tool.
 - Passes and tools sessions live in memory only: a panel restart ends them,
   and the person opens the tool again.
 
-## The idle setting holds against an open tool window; the door says what happened (security lane A2, slice C1, 1 December 2026)
+## The idle setting holds against an open tool window; the door says what happened (1 December 2026)
 
 **Idle.** Using a tool counts as using the panel: a click, a key or a scroll
 in the tool's window keeps your panel sign-in, at most once a minute. A tool
@@ -1138,8 +1141,8 @@ tool. It cannot make a navigation with the user mark without a real user
 gesture. A website on the panel's host name cannot make a browser send the
 report (its requests are same-site, the report needs same-origin); with both
 cookies, from the person's own network address, it can send it from a server
-and keep those sessions alive, as it can reach the open tool there (the
-residual of slice B1, above).
+and keep those sessions alive, as it can reach the open tool there (what
+stays of the tools' door, above).
 
 **The window says the one cause** (`dbtool_ended.go`; it said "idle, the
 panel restarted, or another sign-in" at once). Every place that ends a tools
@@ -1181,7 +1184,7 @@ not end the mark while the Agent may still be removing.
 **A file above what the tools take** (`dbtool_upload.go`). The door sets no
 limit of its own: it streams a request's body to the tools' local web
 server, whose limit is nginx's (its default of 1 MiB, or a larger value the
-server's owner set at nginx's http level), as before this slice. When that
+server's owner set at nginx's http level), as before. When that
 server refuses a body as too large, a document request (an import form)
 gets the door's own page (413), which says that nothing was imported or
 changed and names the panel's own Import; a script's request gets the
@@ -1699,3 +1702,107 @@ page and through the API, and it reads and loads the database with the
 administrator's rights again; the checks before a switch and before the
 source is removed count every table's rows again as the administrator.
 Nothing is stored by this change: no schema step, no setting.
+
+## What a site may reach on its own server (2 December 2026)
+
+A site's code (its programs, its tasks, its PHP in the shared service or its own, and an SSH
+session) reaches on this server only what it needs: the web server, DNS at the resolvers
+`/etc/resolv.conf` names, the database engines, the mail sign-in ports (at most four connections
+at a time), its own programs' ports and what the server's owner allows. Everything else on the
+server is refused at once. One native nftables table does it, by the account a connection comes
+from; it loads at boot without CelikPanel, its own guard loads it again after
+`nft flush ruleset`, and it stays when the panel is removed. How it works, its files, how the
+server's owner opens a port to a site and **what stops working at its first load and what to
+do**: [SITE-SANDBOX.md](SITE-SANDBOX.md) §11.0–§11.6.
+
+What this closes, each in product words:
+
+- **Redis and Memcached** have no password; any site could read and change every site's keys
+  (sessions, cached pages, carts) or empty them. Now no site reaches them; the server's owner can
+  let one site in with an exact entry for that site's account (every site let in to one cache
+  shares its keys). Redis, Memcached and SSH are the only closed ports such an entry opens;
+  nothing opens the others, FTP included.
+- **Another site's program.** A site could call another site's Node.js program or app straight on
+  its port, around that site's password-protected folders, IP rules and suspension page. Now only
+  the web server reaches a site's program; a site calls another site by its public name.
+- **The panel's sign-in from 127.0.0.1**, where the administrator's address list does not apply:
+  a site could try administrator passwords past that list and lock the owner's SSH-tunnel sign-in
+  out. Now refused (1923, the panel's configured port, 2083, the recovery view 2084, and the
+  tools' door 1924).
+- **The mail signing service (OpenDKIM, 8891)**: a site could ask it to sign mail as another
+  customer's mailbox. Now refused.
+- **Unsigned mail through port 25 on this server**: a site's code could hand mail to the local
+  mail server without signing in. Now refused; a site sends through 587 with a mailbox's name and
+  password (its card says so when it tried).
+- **The outgoing mail limits (postfwd, 10040)**: a site could raise another mailbox's counters and
+  get its real mail refused. Now refused.
+- **The mail system's content filter (10024, 10025)**: a site could hand mail to the filter, or
+  to the mail server's way back in after it, without signing in. Now refused.
+- **Rspamd** (11332–11334): on Debian the controller needs no password from 127.0.0.1 (scan
+  history, training, thresholds). Now refused.
+- **The DNS servers' control channels (953, 8953) and the PowerDNS API (8081)**, **the database
+  tools' local server (8306)**, **FTP (21) and SSH (22) to its own server**: refused.
+- **A zone transfer of every hosted zone** through the server's own address: a site asks DNS only
+  at the resolvers `/etc/resolv.conf` names, and over UDP only where the product's own DNS server
+  holds that address.
+- **The cloud provider's metadata addresses** (credentials of the server's cloud account): refused
+  to sites unless the server's owner lets one in.
+- **Taking a port while its service restarts and receiving what this server's programs send
+  there**: a site's program can no longer complete a TCP connection with them on any port that is
+  not its own.
+- **A connection opened while the table was gone** (a flush, a reload of the server's firewall)
+  to a closed service: cut when the table is back.
+- **Mailbox password guessing** on this server's sign-in ports: at most four connections at a time
+  per site.
+
+The administrator is told, per site and port, what a site's code was refused in the last 24
+hours and what the port is (one line each in Problems now; no line carries a command built from
+what a site did); a customer reads only the port-25 block on their own site's card. A program's
+start that could not be given its entry is refused with one plain sentence to whoever pressed
+Start or saved the site's hosting settings (the previous setting stays in force); the
+administrator's line says why.
+
+What still holds (said in full in SITE-SANDBOX.md §11.6):
+
+1. On Ubuntu 24.04 (and wherever systemd lacks BPF) a site's program can hold a port of this
+   server or of CelikPanel while that service restarts, so the service cannot start until the
+   program lets go; over TCP it receives nothing from programs here. The panel does not name that
+   program (`sudo ss -ltnp` does).
+2. Toward clients outside this server a site's program can still answer on a free port at or
+   above the unprivileged start through SYN cookies (while that port is flooded, or always with
+   `net.ipv4.tcp_syncookies=2`); the server's firewall decides whether such a port is reachable at
+   all.
+3. While a port is under a connection flood, programs on this server that reach its service over
+   TCP are refused too; the service's local socket file keeps working.
+4. With `net.ipv4.tcp_syncookies=2` a site's program on a free port that is not its own can
+   receive what a program of this server sends first there (a password, a request with
+   credentials). Problems now tells the server's owner, with the command that sets it back to 1.
+5. The port guard is TCP only: a site's program can hold a UDP port and receive what is sent
+   there. Where the server's owner turned TCP Fast Open on for servers, data sent with a SYN
+   reaches a program on a port that is not its own.
+6. Mailbox passwords on this server can still be tried slowly from a site, four at a time.
+7. A connection a site opened from one of its own ports while the table was gone, toward a port
+   inside the server's local port range (from 32768 by default) that is not closed, can survive
+   the table's return. Every closed service below that range is cut.
+8. On a server whose DNS resolver is the product's own DNS server, a site's DNS answers that need
+   TCP fail. On a server whose owner lowered `ip_local_port_range` below a closed port, that port
+   is closed in ordinary states only (Problems now says so), and until CelikPanel writes the table
+   again after the range is lowered a site's program can refuse some local clients. Containers and
+   virtual machines on this server count as other servers.
+9. An `owner_any` entry of the server's owner opens every port in it, other sites' programs
+   included, to every site — never a closed port, wherever it lies. An exact entry for one site
+   opens only Redis 6379, Memcached 11211 and SSH 22 of the closed ports to that site; nothing
+   in the owner's file opens any other closed port (FTP 21 included), not toward a broadcast or
+   multicast address either, and an `owner_listen` entry on such a port gives nothing.
+10. A Node.js program made by an earlier version that still runs as the shared web server account
+    is limited by neither the table nor the port guard until it is moved (Problems now names it).
+11. Sites still in the shared PHP service are inside the table, but their PHP still sees other
+    customers' names and processes on this server until it is moved into its own PHP service.
+12. An account given the SSH right runs uploaded programs outside the site's limits (never outside
+    its reach).
+13. A site's own PostgreSQL role over the local socket and names other customers can list are not
+    part of this table; unix sockets are decided by their file modes.
+14. **A proxy-type site whose target is a host name** lets its customer reach this server's own
+    ports through the web server (the panel's sign-in past the address list among them). This
+    table cannot see it, and the panel still treats 127.0.0.1 as inside the administrator's
+    address list.

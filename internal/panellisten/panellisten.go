@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -208,6 +209,27 @@ func ServerPort(port int) (string, bool) {
 	}
 	name, ok := serverPorts[port]
 	return name, ok
+}
+
+// NamedPorts are every port this package names (the panel's own, the
+// tools' door, serverPorts and reservedChoices), sorted. The reach table's
+// test ties them to its closed list (internal/sitesandbox, R4a fifth fix
+// round M-9): a port added here fails that test until it is decided whether
+// websites may reach it.
+func NamedPorts() []int {
+	seen := map[int]bool{DefaultPort: true, LegacyPort: true, DBToolsPort: true}
+	for port := range serverPorts {
+		seen[port] = true
+	}
+	for port := range reservedChoices {
+		seen[port] = true
+	}
+	out := make([]int, 0, len(seen))
+	for port := range seen {
+		out = append(out, port)
+	}
+	sort.Ints(out)
+	return out
 }
 
 // ChoiceRefusal says why port cannot be the panel port, or "" when it can.

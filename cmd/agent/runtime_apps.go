@@ -393,6 +393,11 @@ func (a *Agent) RuntimeAppRenderV1(req *transport.RuntimeAppRenderRequest, resp 
 		runtimeStep(step, transport.RuntimeAppUnknown, "sandbox_egress", err.Error())
 		return nil
 	}
+	// R4a: the app's own port is in the reach table before it starts.
+	if err := reachEnsurePorts(reachAccount{Name: rc.account.Name, UID: rc.account.UID}, req.Spec.Port); err != nil {
+		runtimeStep(step, transport.RuntimeAppPrerequisite, "reach_entry", err.Error())
+		return nil
+	}
 	if params.InSlice {
 		ensureSiteSlice(siteSliceFor(req.Target.Slice, req.Target.SiteID))
 	}
@@ -464,6 +469,17 @@ func (a *Agent) RuntimeAppControlV1(req *transport.RuntimeAppControlRequest, res
 	// alpha.149 (lab O2): a program that does not run starts inside its
 	// site's limits (site_slice_start.go); a running one is not moved.
 	if req.Action != "stop" {
+		// R4a fix round (decision D-1): the app's port is in the reach table
+		// before it starts, as at the unit's write (a unit written to stay
+		// stopped may lack it, review L-S5); the same refusal otherwise.
+		rc, ok := resolveRuntimeApp(req.Target, resp)
+		if !ok {
+			return nil
+		}
+		if err := reachEnsurePorts(reachAccount{Name: rc.account.Name, UID: rc.account.UID}, req.Port); err != nil {
+			runtimeStep(resp, transport.RuntimeAppPrerequisite, "reach_entry", err.Error())
+			return nil
+		}
 		siteUnitIntoSliceBeforeStart(name, req.Target.Slice)
 	}
 	// A stop of a unit systemd does not know (an app that was never

@@ -264,6 +264,9 @@ const screenPartBudgets = {
   // get now, in Turkish too; after shortening, the Turkish file went from
   // 55.12 / 14.15 to 55.75 / 14.32 KiB: raw raised by +0.5 KiB
   // (55.25 -> 55.75) and gzip by the smallest step (14.25 -> 14.375).
+  // R4a fix round 7 (9 Dec 2026): back to its ceiling before R4a (it stood at 56.5 / 14.5); the risk
+  // summary's sentence about this server's own services and the refusal when no inside port is free
+  // moved to "reachWords". Measured: Turkish 55.59 / 14.26 KiB.
   runtimeApps: kib(55.75, 14.375),
   // v0.1.0-alpha.121: this server's own host name in public DNS (hostDNS.),
   // a new part because "dashboard" had no headroom left. Set with at least
@@ -523,6 +526,44 @@ const screenPartBudgets = {
   // so the "fileAccess" part's budget does not change; set with at least 25%
   // headroom from its Turkish file: 4.30 / 1.56 KiB.
   connectionDetails: kib(6, 2.25),
+  // R4a (2 Dec 2026): what websites may reach on their own server - the reach table's lines in
+  // Problems now and their Try again (pnow.reach*, err.REACH_*), the server owner's own entries
+  // on the administrator's site card (slim.reach.*), the sentences on programs' port screens and
+  // the cache servers' pages (reach.*) and a program that could not be given its entry. A new
+  // part, so no existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file when it was made (5.22 / 1.73 KiB).
+  reach: kib(7, 2.4),
+  // R4a fix round (3 Dec 2026): the reach table's lines the reviews added (the step that never ran,
+  // the owner's "off" states with Turn on again, a refused program start, an owner entry no site has,
+  // per site what the table refused) and the customer's port-25 block on the site's card. A new part
+  // beside "reach", so no existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file when it was made (6.66 / 2.12 KiB).
+  reachLines: kib(8.5, 2.75),
+  // R4a second fix round (3 Dec 2026): the reach table's administrator lines the second boundary
+  // review added (this server's own settings the table depends on). A new part beside "reach" and
+  // "reachLines", so no existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  reachAdmin: kib(6, 2.5),
+  // R4a fifth fix round (3 Dec 2026): the reach table's lines that round added (a site refused while
+  // the list of refused attempts was full, that list nearly full, a fixed closed port inside the
+  // local port range). A new part beside "reach", "reachLines" and "reachAdmin", so no existing
+  // part's budget is raised; set with at least 25% headroom from its Turkish file.
+  reachMore: kib(6, 2.5),
+  // R4a fix round 7 (9 Dec 2026): the reach table's words that round moved or added (the Programs
+  // tab's risk sentence about this server's own services and its refusal when no inside port is
+  // free, out of "runtimeApps", which had no room; the line of a server without nftables; a
+  // program's move to its site's own account refused for its port). A new part beside "reach",
+  // "reachLines", "reachAdmin" and "reachMore", so no existing part's budget is raised; set with at
+  // least 25% headroom from its Turkish file (measured 2.00 / 0.97 KiB). Fix round 8 (9 Dec 2026)
+  // added the line of a table not in place with no error known, under the same ceiling (Turkish
+  // measured 2.70 / 1.12 KiB): the next words of the reach table go to a new part.
+  reachWords: kib(2.75, 1.375),
+  // R4a fix round 9 (10 Dec 2026): the answers its re-check and the lab asked for (a move to the
+  // site's own account not put back, the table loaded without the panel's record, the shared
+  // cache's refused line, the administrator's held port with its holder, and every refusal of a
+  // Node.js site's environment). A new part, since "reachWords" and "reachLines" are full; set
+  // with at least 25% headroom from its Turkish file (measured 5.18 / 1.83 KiB).
+  reachAnswers: kib(6.5, 2.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

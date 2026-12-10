@@ -113,7 +113,31 @@ export type ProblemKind =
     | 'site_php_socket_unsafe'
     | 'site_php_socket_earlier'
     | 'site_php_owner_file'
-    | 'postgresql_role_account';
+    | 'postgresql_role_account'
+    | 'reach_not_installed'
+    | 'reach_missing'
+    | 'reach_not_loadable'
+    | 'reach_turned_off'
+    | 'reach_file_changed'
+    | 'reach_owner_file_broken'
+    | 'reach_entry_failed'
+    | 'reach_not_run'
+    | 'reach_off_loaded'
+    | 'reach_kept_sets_missing'
+    | 'reach_start_refused'
+    | 'reach_owner_entry_unused'
+    | 'reach_seen'
+    | 'reach_seen_more'
+    | 'reach_seen_scan'
+    | 'reach_syncookies_always'
+    | 'reach_web_account'
+    | 'reach_wide_listen'
+    | 'reach_low_port_start'
+    | 'reach_ports_unproven'
+    | 'reach_seen_full'
+    | 'reach_local_range_low'
+    | 'reach_unsupported'
+    | 'reach_not_in_place';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -208,7 +232,50 @@ const KINDS: readonly ProblemKind[] = [
     // R4a: a site whose system account is another subscription's PostgreSQL
     // user, which PostgreSQL lets in without a password.
     'postgresql_role_account',
+    // R4a: the reach table (what websites may reach on this server), with Try again.
+    'reach_not_installed', 'reach_missing', 'reach_not_loadable', 'reach_turned_off', 'reach_file_changed',
+    'reach_owner_file_broken', 'reach_entry_failed',
+    // R4a fix round: the step that never ran, the owner's "off" with the table still loaded (Turn on again),
+    // the owner's file without CelikPanel's sets, a refused program start, an owner entry no site has.
+    'reach_not_run', 'reach_off_loaded', 'reach_kept_sets_missing', 'reach_start_refused', 'reach_owner_entry_unused',
+    // Per site and port, what the table refused in the last 24 hours, how many more (review L-B2),
+    // and a site that tried many ports (second boundary review, B-1).
+    'reach_seen', 'reach_seen_more', 'reach_seen_scan',
+    // Second boundary review: this server's own settings the table depends on (administrator lines).
+    'reach_syncookies_always',
+    // A program running as the web server's account, a site listening on ports not its own, a lowered
+    // unprivileged start (second boundary review S-4, S-5, S-6).
+    'reach_web_account', 'reach_wide_listen', 'reach_low_port_start',
+    // Third fix round (N-S2): a site limited without its programs' ports (the second kind of "entry failed").
+    'reach_ports_unproven',
+    // Fifth fix round (S-5): the list of refused attempts nearly full; (S-2) the local port range
+    // starting at or below a fixed closed port.
+    'reach_seen_full', 'reach_local_range_low',
+    // Fix round 7: no nftables on this server, so the table cannot be put in place (with Try again).
+    'reach_unsupported',
+    // Fix round 8: after the step after the start has ended, the table is not in place and no error is
+    // known (with Try again).
+    'reach_not_in_place',
 ];
+// R4a: the administrator's Try again of the reach table's lines and the Turn
+// on again of its "off" lines; the panel answers when the step has run (up to
+// a few minutes).
+const REACH_URL = '/api/v1/metrics/reach';
+// The owner's "off": its one press is Turn on again, never Try again.
+const REACH_OFF: readonly string[] = ['reach_turned_off', 'reach_off_loaded'];
+// Why a program start was refused (reach_start_refused); another reason has no words here.
+const REACH_REFUSED: readonly string[] = ['set', 'record', 'kept_file', 'port_held', 'stopped'];
+// Lines that only tell: nothing for a press to do.
+const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen', 'reach_seen_more', 'reach_seen_scan', 'reach_syncookies_always', 'reach_wide_listen', 'reach_low_port_start', 'reach_seen_full', 'reach_local_range_low'];
+// What a refused port is (the agent names it from the panel's records, never the site; second boundary
+// review, B-1). No line carries anything to copy (fourth fix round, N3).
+// 'unproven' (third fix round, N-S2): the panel's own kind for a dropped answer of a site whose programs'
+// ports wait for its account's proof. 'closed_never' (round 5c): a closed port nothing in the owner's file opens
+// (the agent and the panel class it from the one Go source; this screen keeps no list of ports).
+// 'closed_cache' (fix round 9, lab W1): the panel's own kind of a closed port that is the shared cache.
+const REACH_PORT_KINDS: readonly string[] = ['closed', 'closed_cache', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'];
+const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
+const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -238,13 +305,17 @@ const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 's
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
-    problem: { kind: string; subject?: string; name?: string; value: number },
+    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string; port?: number; holder?: string; ports?: number[] },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
     const vars: Record<string, string | number> = {
         name: componentName({ id: problem.subject ?? '', name: problem.name }, t),
         domain: problem.subject ?? '',
         other: problem.name ?? '',
+        detail: problem.detail ?? '',
+        port: problem.port ?? '',
+        holder: problem.holder ?? '',
+        list: (problem.ports ?? []).join(', '),
         days: Math.max(problem.value, 0),
         value: problem.kind === 'disk_full' || problem.kind.endsWith('_sustained') ? t('monitoring.pct', { n: Math.round(problem.value) }) : problem.value,
     };
@@ -314,6 +385,16 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_opened') return 'pnow.dbtools_firewall.body_not_opened' as TranslationKey;
     // Second fix round (point 4b): the panel could not record an opening, so it did not open 1924 by itself.
     if (problem.kind === 'dbtools_firewall' && problem.reason === 'not_recorded') return 'pnow.dbtools_firewall.body_not_recorded' as TranslationKey;
+    // R4a fix round: the owner removed the unit's file; a refused program start by its reason.
+    // The two "off" kinds (REACH_OFF) spelled out: this function stands on its own (tests evaluate it).
+    if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'unit_removed') return `pnow.${problem.kind}.body_removed` as TranslationKey;
+    // Third fix round (N-M8): the guard's timer is not on, so no reload is promised.
+    if (problem.kind === 'reach_missing' && problem.name === 'guard_off') return 'pnow.reach_missing.body_noguard' as TranslationKey;
+    // Fix round 9 (lab D5): loaded, but the panel has no record of it (subject: why, when known).
+    if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return (problem.subject ? 'pnow.reach_not_installed.body_loaded_why' : 'pnow.reach_not_installed.body_loaded') as TranslationKey;
+    // Third fix round (N-M6): a masked unit or timer (subject names them).
+    if ((problem.kind === 'reach_turned_off' || problem.kind === 'reach_off_loaded') && problem.name === 'masked') return `pnow.${problem.kind}.body_masked` as TranslationKey;
+    if (problem.kind === 'reach_start_refused') return `pnow.reach_start_refused.body_${problem.reason}` as TranslationKey;
     // R3a third fix round (S4): the line names the owner's drop-ins of a site's own PHP service
     // (fourth fix round: the drop-in files, .conf; an earlier build's Agent named the folder, .service.d).
     if (problem.kind === 'site_php_owner_file' && /\.(service\.d|conf)$/.test(problem.name ?? '')) return 'pnow.site_php_owner_file.body_drop_in' as TranslationKey;
@@ -332,7 +413,9 @@ export function problemActionKey(problem: { kind: string; name?: string; reason?
 }
 
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
-export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
+export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string; way?: string }): TranslationKey {
+    if (problem.kind === 'reach_seen' && problem.way === 'dropped') return 'pnow.reach_seen.title_dropped' as TranslationKey;
+    if (problem.kind === 'reach_seen' && problem.reason === 'unlisted') return 'pnow.reach_seen.title_unlisted' as TranslationKey;
     // R4a review S1: the kind is the line's reason; an alert carries none, and CelikPanel's own
     // database account is known there by its name (only the critical kinds become alerts).
     if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.title_${problem.reason}` as TranslationKey;
@@ -343,11 +426,22 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // alpha.149 (lab O3; fix round F9).
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
+    if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
+    if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return 'pnow.reach_not_installed.title_loaded' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;
     }
     return `pnow.${problem.kind}.title` as TranslationKey;
+}
+
+/**
+ * Fix round 9 (lab W4): an alert keeps the line's key, not its port; a reach_seen alert's port and
+ * way are read from its key ("reach_seen:<account>:<way>:<port>"), so its title names the port.
+ */
+export function alertProblem<T extends { kind: string; key?: string }>(alert: T): T & { port?: number; way?: string } {
+    const parts = alert.kind === 'reach_seen' ? /^reach_seen:[^:]+:(refused|dropped):(\d{1,5})$/.exec(alert.key ?? '') : null;
+    return parts ? { ...alert, way: parts[1], port: Number(parts[2]) } : alert;
 }
 
 /** Whether a kind is one this screen has words for. */
@@ -367,7 +461,19 @@ export interface Problem {
     value: number;
     since?: string;
     observed_at?: string;
-    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port'; to?: string };
+    action: { kind: 'start_service' | 'open' | 'reclose' | 'apply_default' | 'apply_db_limits' | 'retry_move' | 'retry_dbtools_port' | 'open_dbtools_port' | 'retry_reach' | 'turn_on_reach' | 'none'; to?: string };
+    /** R4a fix round (reach_start_refused): the agent's own words for the refusal. */
+    detail?: string;
+    /**
+     * R4a (reach_seen, one line per site and port; second boundary review, B-1): the port, the way (refused: its code
+     * tried to reach it; dropped: its program answered on it), what the port is (reason), the site whose program it
+     * is (holder); value is the account's number. Nothing is offered to copy (fourth fix round, N3).
+     * reach_seen_scan: ports are the first ten of value different ports.
+     */
+    port?: number;
+    way?: string;
+    holder?: string;
+    ports?: number[];
     /** alpha.150 (site_auto_move_failed): the site's domain, for its Try again. */
     domain_id?: number;
     /** alpha.150 fix round G5 (site_auto_move_failed): which part ended the move, and whether it put the site back. */
@@ -401,11 +507,24 @@ export function decodeProblems(raw: unknown): ProblemsReport {
     if (!body || typeof body !== 'object' || !Array.isArray(body.problems) || !Array.isArray(body.unknown)) throw new Error('shape');
     const problems = body.problems.filter((p): p is Problem => (
         !!p && typeof p === 'object' && KINDS.includes(p.kind) && typeof p.key === 'string'
+        && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
         && (p.severity === 'warning' || p.severity === 'critical') && typeof p.value === 'number'
         && !!p.action && (p.action.kind === 'open' ? typeof p.action.to === 'string' && p.action.to.startsWith('/')
             : p.action.kind === 'retry_move' ? p.kind === 'site_auto_move_failed' && typeof p.domain_id === 'number' && p.domain_id > 0
             : p.action.kind === 'retry_dbtools_port' ? p.kind === 'dbtools_port_other' || p.kind === 'dbtools_port_unchecked'
             : p.action.kind === 'open_dbtools_port' ? p.kind === 'dbtools_firewall'
+            : p.action.kind === 'retry_reach' ? p.kind.startsWith('reach_') && !REACH_OFF.includes(p.kind)
+                && (p.kind !== 'reach_start_refused' || REACH_REFUSED.includes(p.reason ?? ''))
+            : p.action.kind === 'turn_on_reach' ? REACH_OFF.includes(p.kind)
+            : p.action.kind === 'none' ? REACH_TELL.includes(p.kind)
+                && (p.kind !== 'reach_seen' || (p.value > 0 && isPort(p.port) && (p.way === 'refused' || p.way === 'dropped') && REACH_PORT_KINDS.includes(p.reason ?? ''))
+                    // Fifth fix round (S-5): refused while the list was full - no port.
+                    || (p.value > 0 && p.reason === 'unlisted' && p.way === 'refused' && !p.port))
+                && (p.kind !== 'reach_seen_full' || (Number.isInteger(p.value) && p.value > 0 && /^[0-9]{1,6}$/.test(p.name ?? '') && !!p.subject))
+                && (p.kind !== 'reach_local_range_low' || (isPort(p.value) && isPorts(p.ports) && (p.ports ?? []).length > 0 && isPort(Number(p.name)) && /^[0-9]+$/.test(p.name ?? '')))
+                && (p.kind !== 'reach_seen_scan' || (p.value > 0 && isPorts(p.ports)))
+                && (p.kind !== 'reach_wide_listen' || (p.value > 0 && isPorts(p.ports)))
+                && (p.kind !== 'reach_low_port_start' || (Number.isInteger(p.value) && p.value >= 0 && p.value < 1024))
             : p.action.kind === 'reclose' ? RECLOSE.includes(p.action.to ?? '') : p.action.kind === 'apply_default' ? p.kind === 'site_memory_default'
                 : p.action.kind === 'apply_db_limits' ? p.kind === 'database_limits_unapplied'
                     : p.action.kind === 'start_service' && typeof p.unit === 'string')
@@ -414,6 +533,45 @@ export function decodeProblems(raw: unknown): ProblemsReport {
         !!u && SOURCES.includes(u.source) && REASONS.includes(u.reason)
     ));
     return { checked_at: typeof body.checked_at === 'string' ? body.checked_at : '', problems, unknown, site_move_progress: decodeMoveProgress(body.site_move_progress) };
+}
+
+// R4a (review L-B2 (b); second boundary review, B-1; fourth fix round, N3):
+// one port a site's code was refused, or its program answered on, in the
+// last 24 hours, with what the port is - port 25 is the site owner's (587
+// signed in). Nothing is offered to copy and no command is built from what
+// the table saw: for a port that is not closed on purpose the line says in
+// words that the server's owner adds an entry for the site's account number
+// to the owner's file. The line leaves by itself.
+function ReachSeenBody({ problem, t }: { problem: Problem; t: (key: TranslationKey, vars?: Record<string, string | number>) => string }) {
+    const account = problem.value;
+    const port = problem.port as number;
+    const file = problem.name || '/etc/celikpanel-reach/allow.nft';
+    const dropped = problem.way === 'dropped';
+    const vars = { port, holder: problem.holder ?? '', file, account };
+    const ownersEntry = problem.reason !== 'closed' && problem.reason !== 'closed_cache' && problem.reason !== 'closed_never' && problem.reason !== 'unproven';
+    // Fix round 9 (lab W1, W2): Redis and Memcached have the cache's sentence (the panel names them
+    // 'closed_cache'), not SSH's; the sentence about a program's answers leaving is said only on such a line.
+    const kindKey = `pnow.reach_seen.kind_${problem.reason}`;
+    // Fifth fix round (S-5): refused while the list of refused attempts was full - no port is known.
+    if (problem.reason === 'unlisted') {
+        return (
+            <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-kind="unlisted">
+                <p>{t('pnow.reach_seen.unlisted')}</p>
+                <p className="text-xs text-fg-subtle">{t('pnow.reach_seen.leaves_unlisted')}</p>
+            </div>
+        );
+    }
+    return (
+        <div className="mt-1 space-y-2 text-sm leading-6 text-fg-muted" data-problem-reach-seen={account} data-reach-seen-port={port}>
+            {!dropped && port === 25 ? <p data-reach-seen-mail="">{t('pnow.reach_seen.mail')}</p> : (
+                <p data-reach-seen-kind={problem.reason}>
+                    {t(dropped ? 'pnow.reach_seen.dropped' : 'pnow.reach_seen.refused', vars)} {t(kindKey as TranslationKey, vars)}
+                </p>
+            )}
+            {ownersEntry && <p data-reach-seen-owner="">{t(dropped ? 'pnow.reach_seen.owner_listen' : 'pnow.reach_seen.owner_reach', vars)}</p>}
+            <p className="text-xs text-fg-subtle">{t(dropped ? 'pnow.reach_seen.leaves_dropped' : 'pnow.reach_seen.leaves')}</p>
+        </div>
+    );
 }
 
 export function ProblemsNow({
@@ -641,6 +799,38 @@ export function ProblemsNow({
         }
     };
 
+    // R4a: Try again of the reach table's lines, and Turn on again of its
+    // "off" lines (the same step with the owner's will: the unit and its
+    // guard written and enabled again). The panel runs the step in the
+    // request when no other change holds the server (else REACH_BUSY,
+    // nothing changed) and answers the table's state after it; the list
+    // reads itself again either way. Pressed twice, the second finds it done.
+    const retryReach = async (problem: Problem) => {
+        const turnOn = problem.action.kind === 'turn_on_reach';
+        await followOperation({
+            progressTitle: t(turnOn ? 'pnow.reach.turnOnProgress' : 'pnow.reach.progress'),
+            action: async (report) => {
+                report.steps([{ id: 'reach', label: t(turnOn ? 'pnow.reach.turnOnStep' : 'pnow.reach.step'), state: 'running', since: Date.now() }]);
+                const title = t(problemTitleKey(problem), problemVars(problem, t));
+                try {
+                    // Fix round 9 (lab D4): the pressed line's key, so another site's line does not keep the
+                    // press from being done.
+                    const response = await fetch(REACH_URL, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(turnOn ? { turn_on: true, key: problem.key } : { key: problem.key }),
+                    });
+                    if (!response.ok) return { state: 'failed', title, reason: apiErrorText(await readApiError(response), t, 'err.REACH_NOT_RUN') };
+                    const answer = await response.json() as { state?: string; clear?: boolean };
+                    return answer.clear === true ? { state: 'done', message: t(turnOn ? 'pnow.reach.turnedOn' : 'pnow.reach.done') } : { state: 'blocked', title, reason: t('pnow.reach.still') };
+                } catch {
+                    return { state: 'unknown', reason: t('pnow.reach.unknown') };
+                } finally {
+                    void handle.retry();
+                }
+            },
+        });
+    };
+
     // alpha.149: Apply again for database users the limits did not reach. The
     // panel runs it apart from this page (202); this window follows it with
     // reads only, and a second press while it runs follows the same run.
@@ -760,7 +950,8 @@ export function ProblemsNow({
                                             {dbLine ? dbLine.title : t(problemTitleKey(problem), vars)}
                                             {when && <span className="ml-2 text-xs font-normal text-fg-subtle">{when}</span>}
                                         </p>
-                                        <p className="mt-1 text-sm leading-6 text-fg-muted">{dbLine ? dbLine.body : t(problemBodyKey(problem), vars)}</p>
+                                        {problem.kind === 'reach_seen' ? <ReachSeenBody problem={problem} t={t} />
+                                            : <p className="mt-1 text-sm leading-6 text-fg-muted">{dbLine ? dbLine.body : t(problemBodyKey(problem), vars)}</p>}
                                         {dbLine?.why && <p className="mt-1 text-sm leading-6 text-fg" data-problem-db-limits-why="">{dbLine.why}</p>}
                                         {problem.kind === 'site_auto_move_failed' && (
                                             <p className="mt-1 text-sm leading-6 text-fg" data-problem-auto-move-why={problem.name ?? ''}>
@@ -809,6 +1000,10 @@ export function ProblemsNow({
                                             onClick={() => void dbToolsPort(problem, problem.action.kind === 'retry_dbtools_port' ? 'listen' : 'firewall')} data-problem-dbtools-port="">
                                             {t(`pnow.${problem.kind}.action` as TranslationKey)}
                                         </Button>
+                                    ) : problem.action.kind === 'retry_reach' || problem.action.kind === 'turn_on_reach' ? (
+                                        <Button className="shrink-0 self-start" onClick={() => void retryReach(problem)} data-problem-retry-reach={problem.action.kind}>
+                                            {t(`pnow.${problem.kind}.action` as TranslationKey)}
+                                        </Button>
                                     ) : problem.action.kind === 'apply_default' ? (
                                         <Button className="shrink-0 self-start" onClick={() => void applyDefault(problem)} data-problem-apply-default="">
                                             {t('pnow.site_memory_default.action')}
@@ -823,7 +1018,8 @@ export function ProblemsNow({
                                         </Button>
                                     ) : showLink ? (
                                         <Link to={problem.action.to as string} className="shrink-0 self-start text-sm font-semibold text-primary max-sm:min-h-11" data-problem-link="">
-                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction') : t(problemActionKey(problem))}
+                                            {problem.kind === 'disk_full' && (problem.holding_bytes ?? 0) > 0 ? t('holding.diskAction')
+                                                : problem.kind === 'reach_start_refused' ? t('pnow.reach_start_refused.open') : t(problemActionKey(problem))}
                                         </Link>
                                     ) : null}
                                 </li>

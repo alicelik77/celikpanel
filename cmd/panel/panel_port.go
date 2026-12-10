@@ -314,6 +314,30 @@ func panelPortReservedByServices() map[int]string {
 	return reserved
 }
 
+// panelPortReservedBySites (R4a fifth fix round, S-3 b) adds to reserved
+// every port a site's record names (a Node.js site's, its service apps' with
+// their second port, its runtime apps': the reach table's records): the
+// panel's port moved onto a stopped site's port would give that site the
+// panel's port. A database that cannot be read refuses the change (nothing
+// is changed).
+func (p *Panel) panelPortReservedBySites(ctx context.Context, reserved map[int]string) (map[int]string, error) {
+	records, err := p.reachRecords(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the sites' ports could not be read, so the panel's port was not changed: %w", err)
+	}
+	if reserved == nil {
+		reserved = map[int]string{}
+	}
+	for _, site := range records.Sites {
+		for _, port := range site.Ports {
+			if _, taken := reserved[port]; !taken {
+				reserved[port] = "a program of the website " + site.Domain
+			}
+		}
+	}
+	return reserved, nil
+}
+
 func (p *Panel) startPanelPortChange(ctx context.Context, port int) (*panelPortChange, error) {
 	panelPortState.mu.Lock()
 	defer panelPortState.mu.Unlock()
@@ -327,7 +351,11 @@ func (p *Panel) startPanelPortChange(ctx context.Context, port int) (*panelPortC
 	if open != nil {
 		return nil, refusePanelPort(http.StatusConflict, "PANEL_PORT_CHANGE_OPEN", fmt.Sprintf("A change to port %d is already waiting for confirmation. Confirm it from the new address or cancel it first.", open.ToPort))
 	}
-	if code, reason := panellisten.ChoiceRefusal(port, panelPortReservedByServices()); code != "" {
+	reserved, err := p.panelPortReservedBySites(ctx, panelPortReservedByServices())
+	if err != nil {
+		return nil, err
+	}
+	if code, reason := panellisten.ChoiceRefusal(port, reserved); code != "" {
 		return nil, refusePanelPort(http.StatusBadRequest, code, reason)
 	}
 	from := listenAddr()

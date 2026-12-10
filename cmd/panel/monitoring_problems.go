@@ -94,6 +94,21 @@ type monitoringProblem struct {
 	// back as it was, so that the words say only what is known.
 	Part    string `json:"part,omitempty"`
 	PutBack bool   `json:"put_back,omitempty"`
+	// Detail (R4a fix round, reach_start_refused only): the Agent's own
+	// words for the refusal (nft's first line, or which kind of account
+	// holds the port), on the administrator's line only.
+	Detail string `json:"detail,omitempty"`
+	// R4a, reach_seen (one line per site and port; second boundary review,
+	// B-1): Port is the port, Way "refused" (the site's code tried to reach
+	// it) or "dropped" (its program answered on it), Reason what the port is
+	// (closed, site, service, account, nothing), Holder the site whose
+	// program it is (Reason site), Value the site account's number. Nothing
+	// is offered to copy (R4a fourth fix round, N3).
+	// reach_seen_scan: Ports are the first ten of Value different ports.
+	Port   int    `json:"port,omitempty"`
+	Way    string `json:"way,omitempty"`
+	Holder string `json:"holder,omitempty"`
+	Ports  []int  `json:"ports,omitempty"`
 }
 
 type monitoringUnknown struct {
@@ -249,6 +264,47 @@ var problemKindOrder = map[string]int{
 	// user, which PostgreSQL lets in without a password (pg_peer_audit.go).
 	// Joined after alpha.157's kinds.
 	"postgresql_role_account": 77,
+	// R4a: what websites may reach on this server (site_reach.go). Joined
+	// after alpha.158's kinds.
+	"reach_not_installed":     78,
+	"reach_missing":           79,
+	"reach_not_loadable":      80,
+	"reach_turned_off":        81,
+	"reach_file_changed":      82,
+	"reach_owner_file_broken": 83,
+	"reach_entry_failed":      84,
+	// R4a fix round: the step that never ran, the owner's "off" with the
+	// table still loaded, the owner's file without CelikPanel's sets, a
+	// refused program start and an owner entry no site has now.
+	"reach_not_run":            85,
+	"reach_off_loaded":         86,
+	"reach_kept_sets_missing":  87,
+	"reach_start_refused":      88,
+	"reach_owner_entry_unused": 89,
+	// Per site, what the table refused in the last 24 hours (review L-B2).
+	"reach_seen":      90,
+	"reach_seen_more": 91,
+	// Second boundary review (B-1): a site whose code tried many ports.
+	"reach_seen_scan": 92,
+	// S-1: tcp_syncookies is 2, the socketless drop is left out.
+	"reach_syncookies_always": 93,
+	// S-4, S-5, S-6: a program running as the web server's account, a site
+	// listening on ports that are not its own, a lowered unprivileged start.
+	"reach_web_account":    94,
+	"reach_wide_listen":    95,
+	"reach_low_port_start": 96,
+	// Third fix round (N-S2): a site limited without its programs' ports.
+	"reach_ports_unproven": 97,
+	// Fifth fix round (S-5, S-2): a list of refused attempts nearly full; a
+	// fixed closed port inside the local port range.
+	"reach_seen_full":       98,
+	"reach_local_range_low": 99,
+	// Fix round 7 (9 Dec 2026): this server has no nftables, so the table
+	// cannot be put in place.
+	"reach_unsupported": 100,
+	// Fix round 8: the table is not in place and no error of an attempt is
+	// known (after the step after the start has ended).
+	"reach_not_in_place": 101,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -309,6 +365,8 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(p.namespaceProblems(ctx))
 	// S4 R1: what the side doors step left for someone (side_doors.go).
 	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
+	// R4a: the reach table, as the step or the hourly read left it (site_reach.go).
+	add(p.reachProblemsNow(ctx), nil)
 	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
 	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other

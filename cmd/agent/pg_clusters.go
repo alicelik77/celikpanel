@@ -692,6 +692,12 @@ func (a *Agent) SetPostgreSQLClusterPortV1(req *transport.PostgreSQLSetPortReque
 		return nil
 	}
 	defer finishStep()
+	// R4a: websites reach the cluster's new port before it listens there
+	// (site_reach.go); if that cannot be written, nothing is changed.
+	if err := reachAddDatabasePorts(req.Port); err != nil {
+		resp.ErrorCode, resp.Error = "REACH_ENTRY", "the new port could not be opened to websites in the reach table, so the cluster was not moved: "+err.Error()
+		return nil
+	}
 	setPGClusterPort(ctx, pgClusterHostActive(), req, resp)
 	if resp.Proved && resp.From != resp.To {
 		// alpha.131: remote database access follows the cluster (its record
@@ -944,6 +950,10 @@ var pgCreateMainCluster = func(ctx context.Context, version string, port int) er
 	}
 	if info, err := os.Stat(pgCreateClusterPath); err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not installed", pgCreateClusterPath)
+	}
+	// R4a: websites reach the new cluster's port before it exists.
+	if err := reachAddDatabasePorts(port); err != nil {
+		return fmt.Errorf("the port %d could not be opened to websites in the reach table: %v", port, err)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()

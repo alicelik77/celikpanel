@@ -10716,3 +10716,144 @@ until the backup reports ready.
   entry above) is no longer reached. The line alpha.141's entry left open
   about moving a database to another cluster stays open. No lab run; no
   real PostgreSQL was contacted. **No P0 item is closed.**
+
+### Branch sandbox/r4a-reach-table (what a site may reach on its own server, one native nftables table by the site account's uid; no schema change; constitution 1 and 3; invariants 1, 2 and 3; D-022; D-024; D-025; D-031; 2026-12-02, corrected 2026-12-03)
+
+- **Why it is here.** It adds a native service CelikPanel owns on the
+  server (a table, its file, the owner's file, a boot unit and the table's
+  own guard service and timer) and access gates for hosted programs: a
+  site's program is not started until its own port's entry is written (at
+  the unit's write and at every start or restart through the panel), and a
+  PostgreSQL cluster is not made or moved until its port is open to sites.
+- **Contract.** `/usr/lib/celikpanel-sandbox/reach.nft` (0600) is a D-031
+  managed file: checked with `nft --check`, loaded in one atomic `nft -f`,
+  the previous file put back and loaded when nft refuses the new one, a
+  file changed on the server kept and loaded as it is (CelikPanel's text
+  beside it; the current sites' elements applied after it; a version
+  without those sets is its own Problems line). Its rules, in order:
+  CelikPanel's own and the system's accounts untouched; DNS only at the
+  resolvers `/etc/resolv.conf` names (UDP only at an address the product's
+  DNS engine holds); the cloud metadata addresses refused; other servers
+  untouched; a site's own programs' ports; the owner's exact entry (one
+  account, one port), which stands before the closed list and opens to that
+  one account only Redis, Memcached and SSH of the closed ports (an entry
+  for any other closed port, FTP's included, or a panel port opens
+  nothing, toward a broadcast or multicast address too; an `owner_listen`
+  entry on such a port gives nothing); the
+  closed list (the panel's ports, the
+  database tools' door and local server, FTP, SSH, port 25, the mail
+  signing, limit and filter services, Redis, Memcached, the DNS control
+  channels and the PowerDNS API), refused in every connection state when
+  the port is below the server's local port range; the mail sign-in ports
+  at most four at a time; the owner's `owner_any` entries, which never
+  open a closed port, wherever it lies; the server's web, mail and database ports; replies
+  from a site's own ports; everything else refused and recorded (24 hours,
+  by site account and port). A port guard drops a site's handshake answer
+  on any port that is not its own (TCP; without its socketless part when
+  `net.ipv4.tcp_syncookies` is 2).
+  `/etc/celikpanel-reach/allow.nft` is the owner's: created once (0600,
+  root alone reads it; an existing file's mode is the owner's), never
+  rewritten or recreated, loaded after CelikPanel's file; its refusal never
+  leaves the server without CelikPanel's table. `celikpanel-reach.service`
+  loads both at boot after `nftables.service` and before the network,
+  without CelikPanel. `celikpanel-reach-guard.timer` (30 s; 20 s after
+  boot) restarts it only when it is enabled, its file is there and nft
+  answers "no such table"; a failed load is tried again after a minute,
+  after five such tries every ten minutes, and at once when the file
+  changes; it always exits 0 and logs once per change. The unit's loads
+  and the Agent's writes share `flock` on `/run/celikpanel-reach.lock`.
+  "Off" is the owner's: the unit disabled, masked or its file removed (a
+  deleted `reach.nft` is not off: it is written again). Loaded or not is a
+  second fact: off but loaded keeps getting new programs' entries until the
+  next boot; off and not loaded is left off, its file kept current, never
+  loaded. One press, Turn on again, undoes either (not while a unit is
+  masked). A port is given to one account at a time; an entry is removed
+  only when the records no longer hold it, no process of that account
+  listens on it and it is older than 15 minutes. Every state has its
+  Problems line with who acts (`docs/SITE-SANDBOX.md` §11.2).
+- **What it does not do.** It does not touch any account that is not a
+  site's, connections to other servers (except the metadata addresses and
+  broadcast/multicast), the mail table's rules or its guard (`egress.go` is
+  byte for byte main's), or unix sockets. It does not see an owner's
+  redirect from an outside address, nor a proxy-type site whose host-name
+  target the web server resolves to this server. It does not change
+  PostgreSQL's same-name roles over the local socket, the names other
+  customers can list, where tasks and PHP may bind, or the panel's
+  treatment of 127.0.0.1 as inside the address list. It does not stop a
+  site's program from holding a free port of a service while that service
+  restarts (it only keeps that program from receiving TCP from this
+  server's programs there).
+- **Schema / version transition.** None; no settings row, no panel table.
+  The Agent's own record is
+  `/var/lib/celikpanel-agent-private/sandbox/reach-model.json`: `installed`,
+  `enabled_once`, `enable_pending` (written before the boot unit is first
+  written, cleared with `enabled_once`, so a step cut between the write and
+  the enable is finished, not read as the owner's off; without it a unit
+  CelikPanel wrote that systemd says is disabled or masked is the owner's
+  off), `guard_enabled_once`, `sites` (account, uid, ports, when each port
+  was added), `database_ports`, `refused` (one note per site account),
+  `unresolved`, `kept_sets_missing`, `unproven`, `dns_engine_held`,
+  `dns_engine_seen_at` (an address not seen held for 24 hours is dropped).
+  A field a build does not know is ignored; an absent one reads as empty
+  or "not yet", so a record of an earlier build of this change gets the
+  guard enabled once at the next step and its DNS times at the next sync;
+  an earlier build's one `last_refused` slot is read once into `refused`
+  and not written again. A record that cannot be read is moved aside to
+  `reach-model.json.unreadable` by the next write and rebuilt from this
+  server (the accounts, programs' ports and database ports in the file;
+  installed and enabled from the Agent's list of native files; each port
+  kept for 15 minutes from then; the last refused start is not known any
+  more); a read rebuilds it in memory only and moves nothing. Three RPCs
+  (`Agent.SyncReachV1` in its own job step, with `turn_on`;
+  `Agent.ReadReachV1` and `Agent.ReachHeldPortsV1` read only); an earlier
+  Panel never calls them, and this Panel treats an earlier Agent's "can't
+  find method" as "not yet". The state read gains fields an earlier Panel
+  ignores (`seen`, `seen_full`, `wide`, `masked`, `guard_off`,
+  `render_stale`, `syncookies_always`, the unprivileged and local port
+  starts). The program-control requests gain the program's account and
+  port (an earlier Agent ignores them).
+- **Recovery.** A reload is one transaction; a flush is repaired within 30
+  seconds by the table's own guard while the unit is enabled; a broken
+  owner's file leaves CelikPanel's table in force; a refused new file puts
+  the previous one back; a step after the start that got no answer is a
+  line with Try again; a refused program start is refused with one
+  sentence to whoever pressed Start, and the administrator's line says
+  why. Going back to an earlier release leaves the table, its unit and its
+  guard working; that release adds no entry, so a port given afterwards
+  cannot answer and a reused account number inherits a deleted site's
+  entries: the owner's action is three lines, each on its own,
+  `sudo systemctl disable --now celikpanel-reach-guard.timer`,
+  `sudo systemctl disable celikpanel-reach.service` and
+  `sudo nft delete table inet celikpanel_reach` (`docs/SITE-SANDBOX.md`
+  §11.5). After the panel is removed the table stays; the same three lines
+  remove it. The way on by hand, where the unit file is there, is
+  `sudo systemctl enable celikpanel-reach.service`,
+  `sudo systemctl restart celikpanel-reach.service` and
+  `sudo systemctl enable --now celikpanel-reach-guard.timer`; a masked unit
+  is first unmasked with
+  `sudo systemctl unmask celikpanel-reach.service celikpanel-reach-guard.timer`.
+- **Evidence.** `internal/sitesandbox/reach_test.go` (golden file and
+  fixture, every rule pinned, the five-view verdict matrix
+  `TestReachFlowMatrix`, the port guard, the closed list,
+  `TestReachOwnerAnyNeverOpensClosed`, the unit and owner template),
+  `internal/sitesandbox/reach_guard_test.go` (the guard's text pinned, its
+  "does nothing" states, its retry, exit 0), `cmd/agent/site_reach_test.go`
+  (`TestReachUnreadableRecordIsRebuilt`,
+  `TestReachUnfinishedEnableIsFinished`,
+  `TestReachLostRecordKeepsTheOwnersOff`,
+  `TestReachMaskedTurnOnChangesNothing`, `TestReachDeletedFileIsNotOff`
+  among them), `cmd/agent/site_reach_control_test.go`,
+  `cmd/agent/site_reach_source_test.go`,
+  `cmd/agent/site_reach_lock_linux_test.go`, `cmd/panel/site_reach_test.go`,
+  the configuration matrix's `nftables.sandbox-reach` and
+  `nftables.sandbox-reach-owner` cases, `web/tests/reach-r4a.test.mjs`,
+  `web/tests/reach-mail-card-r4a-mounted.test.mjs` and the mounted
+  Problems now test; `nft -c` on the rendered files.
+- **Open.** The lab round on Debian 13 and Ubuntu 24.04 (the pull
+  request's list) has not run: the port guard and the socketless drop on a
+  real loopback, the closed list in every connection state, the off and
+  masked states and Turn on again, the guard after a flush and its retry,
+  the seen sets filling and leaving, the first load on a server with a
+  Redis-session site and a contact form on 25, an unreadable record, a
+  reboot with a broken owner's file, and an update that returns by itself
+  before the step. **No P0 item is closed.**

@@ -98,13 +98,15 @@ var runtimeSystemPrefixes = []string{
 }
 
 // Reasons whose message is a system's error text (behind one of our prefixes
-// at most).
+// at most). reach_entry (R4a): the Agent's English sentence of a refused
+// reach-table entry (cmd/agent/site_reach.go) is the administrator's only;
+// the person reads runtime.reason.reach_entry in the interface's language.
 var runtimeSystemReasons = map[string]bool{
 	"unit_dir": true, "unit_render": true, "sandbox_helper": true, "sandbox_egress": true, "unit_write": true,
 	"unit_remove": true, "env_remove": true, "env_file": true, "build_mismatch": true, "build_record": true,
 	"build_files": true, "site_account": true, "site_folder": true, "unit_copy": true, "files": true,
 	"systemctl": true, "publish": true, "unpublish": true, "runtime_missing": true, "entry_invalid": true,
-	"entry_unreadable": true, "gate_unread": true, "app_folder_unreadable": true,
+	"entry_unreadable": true, "gate_unread": true, "app_folder_unreadable": true, "reach_entry": true,
 }
 
 // Reasons whose message is one of our own fixed sentences: the screen words
