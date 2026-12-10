@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.162.md)
 
+> **Yayımlandı**, 10 Aralık 2026 (UTC): sürüm commit'i `89c6173da`, GitHub ön sürümü 20:42:22Z, indirme portalı yaklaşık 20:45Z (dış denetim 27/27).
+
 **Bir güvenlik sürümü: web siteleri kendi sunucularında yalnız ihtiyaç
 duyduklarına ulaşır ve bir sitenin programı yalnız kendi portunda yanıt
 verir.** Şimdiye kadar bir web sitesinin kodu, kendi sunucusunda web
