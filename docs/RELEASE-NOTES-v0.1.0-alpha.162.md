@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.162.tr.md)
 
+> **Published** on 2026-12-10 (UTC): release commit `89c6173da`, GitHub pre-release at 20:42:22Z, download portal at about 20:45Z (public check 27/27).
+
 **A security release: websites reach only what they need on their own
 server, and a site's program answers only on its own port.** Until now a
 website's code could connect to services on its own server that were never

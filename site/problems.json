@@ -1355,7 +1355,7 @@
           "says": "What a new PHP site's PHP can still reach:"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:31",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:33",
           "says": "What websites may reach on their own server"
         }
       ]
@@ -1371,11 +1371,11 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:128",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:130",
           "says": "A Node.js site's environment values:"
         },
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:328",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:330",
           "says": "sentence a Turkish customer read when an environment value was refused"
         }
       ]
@@ -1391,7 +1391,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:132",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:134",
           "says": "AI and automation apps:"
         }
       ]

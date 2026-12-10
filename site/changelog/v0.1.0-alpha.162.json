@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.162",
-  "published": "",
+  "published": "2026-12-10",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:7",
     "says": "A security release: websites reach only what they need on their own"
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-67",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:31",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:33",
         "says": "What websites may reach on their own server"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Her sitenin programı yalnız kendi portunda yanıt verir: kendisine ait olmayan bir port açan program orada hiçbir bağlantı almaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:50",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:52",
         "says": "Each site's program answers only on its own port"
       }
     },
@@ -37,7 +37,7 @@
         "tr": "Koruma güncellemeden birkaç dakika sonra kendiliğinden yerine konur, sunucunun her açılışında yüklenir ve bir temizlemeden sonra kendiliğinden geri gelir; sunucu sahibi kendi dosyasında bir siteye bir port açabilir ve onu kapatma kararına uyulur. Şu anki sorunlar her durumu, kimin işlem yapacağıyla adlandırır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:54",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:56",
         "says": "Protection is automatic"
       }
     },
@@ -49,7 +49,7 @@
       },
       "case": "CP-2026-68",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:128",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:130",
         "says": "A Node.js site's environment values:"
       }
     },
@@ -61,7 +61,7 @@
       },
       "case": "CP-2026-69",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:132",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:134",
         "says": "AI and automation apps:"
       }
     },
@@ -72,7 +72,7 @@
         "tr": "Güncellemeden sonra bir sitenin kendi sunucusunda yaptığı bazı şeyler reddedilir: 25 numaralı porta oturum açmadan verilen posta, bu sunucunun ortak Redis’inde ya da Memcached’inde oturumlar veya önbellekler, bir sitenin kodundan kendi sunucusuna FTP ya da SSH ve sahibin başka bir porta kurduğu bir hizmet. Sürüm notları her biri için kimin işlem yapacağını söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:144",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:146",
         "says": "After this update some things a site did on its own server are refused."
       }
     },
@@ -83,7 +83,7 @@
         "tr": "Unix soketleri bu korumanın dışındadır: eskisi gibi dosya kipleri belirler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:258",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.162.md:260",
         "says": "Unix sockets are outside this table:"
       }
     }
