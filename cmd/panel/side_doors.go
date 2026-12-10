@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -841,7 +842,58 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 	if line, ok := dbToolsServerProblem(state.DBToolsServer, state.CheckedAt); ok {
 		problems = append(problems, line)
 	}
+	problems = append(problems, addressBlockProblems(state.AddressBlock, state.CheckedAt)...)
 	return problems
+}
+
+// addressBlockProblems are the Problems now lines of the address block step
+// (10 Dec 2026, the Agent's site_address_block.go): one line kind, by reason.
+// Units the server's owner changed are kept as they are and named (the owner
+// acts); units the step could not change stay as they were (the next start
+// tries again; the administrator reads why); a reload systemd refused (the
+// files take effect at its next reload). Subject names the unit files or
+// units, for the administrator; nothing asks anyone to restart a program.
+func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt string) []monitoringProblem {
+	if block == nil {
+		return nil
+	}
+	action := monitoringProblemAction{Kind: "open", To: "/monitoring"}
+	var out []monitoringProblem
+	if len(block.OwnerChanged) > 0 {
+		out = append(out, monitoringProblem{
+			Key: "site_address_block:owner_changed", Kind: "site_address_block", Severity: "warning", Actor: "server_owner",
+			Reason: "owner_changed", Subject: strings.Join(block.OwnerChanged, ", "), Name: sitesandbox.AddressBlockLine(),
+			Value: float64(len(block.OwnerChanged)), ObservedAt: checkedAt, Action: action,
+		})
+	}
+	if len(block.Failed) > 0 {
+		units := make([]string, 0, len(block.Failed))
+		details := make([]string, 0, len(block.Failed))
+		for _, f := range block.Failed {
+			if f.Unit != "*" {
+				units = append(units, f.Unit)
+			}
+			details = append(details, f.Detail)
+		}
+		// A failure of the whole step (the unit folder, a move or the
+		// panel's update that ran) names no unit: its own reason.
+		reason := "failed"
+		if len(units) == 0 {
+			reason = "not_run"
+		}
+		out = append(out, monitoringProblem{
+			Key: "site_address_block:" + reason, Kind: "site_address_block", Severity: "warning", Actor: "administrator",
+			Reason: reason, Subject: strings.Join(units, ", "), Detail: strings.Join(slices.Compact(details), "; "),
+			Value: float64(len(block.Failed)), ObservedAt: checkedAt, Action: action,
+		})
+	}
+	if block.ReloadFailed != "" {
+		out = append(out, monitoringProblem{
+			Key: "site_address_block:reload", Kind: "site_address_block", Severity: "warning", Actor: "administrator",
+			Reason: "reload", Subject: "systemctl daemon-reload", Detail: block.ReloadFailed, Value: float64(block.Added), ObservedAt: checkedAt, Action: action,
+		})
+	}
+	return out
 }
 
 // dbToolsServerProblem is the Problems now line of the database tools' local

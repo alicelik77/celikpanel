@@ -172,6 +172,14 @@ var perSitePHPStateProof = func(siteID int, user, group string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	caps := perSitePHPCaps(ctx)
+	// 10 Dec 2026: a unit file without the address block line (written before
+	// this release rendered it here, until the step after the start adds it;
+	// or kept as the owner changed it, which that step names) is proven
+	// without that line: its absence is not the drop-ins' doing and is not
+	// said to be.
+	if carries, known := siteUnitFileCarriesAddressBlock(perSitePHPUnitFile(siteID)); caps.AddressBlockEnforced() && known && !carries {
+		caps.UnitWithoutAddressBlock = true
+	}
 	service := services.PerSitePHPService{SiteID: siteID, User: user, Group: group, Home: homes[0], Caps: caps}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		return proof.Code + ": " + proof.Detail, false

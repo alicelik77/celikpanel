@@ -116,12 +116,13 @@ var (
 		return nil
 	}
 	// siteTaskCaps says whether units add themselves to the SMTP block and
-	// whether systemd enforces IPAddressDeny=.
-	siteTaskCaps = func() (egress, bpf bool) {
+	// whether systemd enforces IPAddressDeny= (the one condition,
+	// sitesandbox.Caps.AddressBlockEnforced).
+	siteTaskCaps = func() (egress, addressBlock bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		c := sandboxCaps(ctx)
-		return c.EgressEnforced(), c.BPFFramework && c.CgroupV2
+		return c.EgressEnforced(), c.AddressBlockEnforced()
 	}
 )
 
@@ -340,6 +341,20 @@ const siteTaskAppliedKind = "site_task_applied"
 
 func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strconv.Itoa(siteID) }
 
+// siteTaskRenderVersion is part of the applied record's digest: when what a
+// task's unit carries changes, every site's timers are rendered once again by
+// the reconcile at the next start, with no one pressing anything. 2: the
+// address block (IPAddressDeny=) wherever the unified hierarchy is mounted,
+// also where systemd lacks its BPF framework (Ubuntu 22.04 and 24.04, Debian
+// 12). An earlier release reads a record of this form as a changed crontab and
+// renders its own timers once again; nothing else reads it.
+const siteTaskRenderVersion = "2"
+
+// siteTaskAppliedDigest is what the applied record holds for a crontab.
+func siteTaskAppliedDigest(crontab string) string {
+	return taskDigest("celikpanel-task-render " + siteTaskRenderVersion + "\n" + crontab)
+}
+
 // reconcileSiteTimers re-renders the timers of every moved site whose task
 // file changed since its timers were made (a hand edit by the server owner,
 // an interrupted render); run by the side doors step after each Panel start.
@@ -384,7 +399,7 @@ func reconcileSiteTimers(slices map[int]*transport.SiteSlice) (rendered int, hel
 			}
 			resumeSiteTimers(id)
 		}
-		if ledger[siteTaskAppliedKey(id)].RenderSHA256 != taskDigest(crontab) {
+		if ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab) {
 			if _, err := applySiteTimers(t, crontab); err != nil {
 				log.Printf("site tasks: the timers of site %d could not all be written: %v", id, err)
 			} else {
@@ -735,7 +750,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 			return result, err
 		}
 	}
-	egress, bpf := siteTaskCaps()
+	egress, addressBlock := siteTaskCaps()
 	// A task's ExecStartPre runs the sandbox helper, which loads the SMTP
 	// block's file: both must be in place before a unit names them, or the
 	// task would never start (a server where no program ran yet).
@@ -762,7 +777,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 			files = append(files, managedTaskFile{kind: siteTaskInputKind, path: sitecron.InputPath(t.SiteID, task.N), body: task.Entry.Input, group: true})
 		}
 		u := sitecron.Unit{SiteID: t.SiteID, N: task.N, TaskID: task.Key, Domain: t.Domain, Account: t.Account, Group: t.Group, Home: t.Home,
-			Shell: c.Shell, HasEnv: hasEnv, HasInput: task.Entry.HasInput, Spec: task.Entry.Spec, Line: task.Entry.Line, Egress: egress, BPF: bpf,
+			Shell: c.Shell, HasEnv: hasEnv, HasInput: task.Entry.HasInput, Spec: task.Entry.Spec, Line: task.Entry.Line, Egress: egress, AddressBlock: addressBlock,
 			SliceFile: sliceFile}
 		service, err := sitecron.ServiceText(u)
 		if err != nil {
@@ -890,7 +905,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 	// The crontab these timers were made from, so the reconcile at each start
 	// re-renders only a site whose task file changed since; recorded only once
 	// every new timer is on (second fix round).
-	if err := setSandboxLedgerEntry(siteTaskAppliedKey(t.SiteID), siteTaskAppliedKind, taskDigest(crontab)); err != nil {
+	if err := setSandboxLedgerEntry(siteTaskAppliedKey(t.SiteID), siteTaskAppliedKind, siteTaskAppliedDigest(crontab)); err != nil {
 		log.Printf("site tasks: record what site %d's timers were made from: %v", t.SiteID, err)
 	}
 	return result, nil

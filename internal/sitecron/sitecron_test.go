@@ -275,7 +275,7 @@ func TestParseLinesLikeCron3(t *testing.T) {
 func TestUnitTexts(t *testing.T) {
 	u := Unit{SiteID: 7, N: 3, TaskID: "0123456789abcdef", Domain: "shop.example.test", Account: "shop_example_test", Group: "shop_example_test",
 		Home: "/var/www/celikpanel/subscriptions/2/sites/9", Shell: "/bin/sh", HasEnv: true, HasInput: true, Line: 4,
-		Spec: Spec{Calendars: []string{"*-*-01 12:00:00", "Mon *-*-* 12:00:00"}}, Egress: true, BPF: true,
+		Spec: Spec{Calendars: []string{"*-*-01 12:00:00", "Mon *-*-* 12:00:00"}}, Egress: true, AddressBlock: true,
 		SliceFile: "/etc/systemd/system/celiksite_7.slice"}
 	service, err := ServiceText(u)
 	if err != nil {

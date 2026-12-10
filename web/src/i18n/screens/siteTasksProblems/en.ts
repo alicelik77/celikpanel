@@ -48,6 +48,13 @@ export const enSiteTasksProblemsScreens = {
     'pnow.linger_not_closed.title': 'Lingering is not closed to site accounts',
     'pnow.linger_not_closed.body': 'CelikPanel’s polkit rule is not in place ({domain}): it was changed on the server, or could not be written ({other}). Site accounts may keep their own programs running outside their limits. The server owner checks the file.',
     'pnow.linger_not_closed.action': 'Open Monitoring',
+    // 10 Dec 2026: site units without the address block after the step after the start.
+    'pnow.site_address_block.title': 'Some site programs lack the block of cloud metadata addresses',
+    'pnow.site_address_block.body_owner_changed': 'The server owner changed these unit files, so CelikPanel did not add the line that keeps a site’s programs away from the cloud provider’s metadata addresses: {domain}. The server owner adds this line to the [Service] part of each, or to a drop-in of their own, then runs sudo systemctl daemon-reload: {other}',
+    'pnow.site_address_block.body_failed': 'CelikPanel could not add the line that keeps a site’s programs away from the cloud provider’s metadata addresses to these units now: {domain} ({detail}). Each file stays as it was; CelikPanel tries again at the panel’s next start.',
+    'pnow.site_address_block.body_not_run': 'CelikPanel did not add the line that keeps a site’s programs away from the cloud provider’s metadata addresses at this start: {detail}. It tries again at the panel’s next start.',
+    'pnow.site_address_block.body_reload': 'The unit files carry the line that keeps a site’s programs away from the cloud provider’s metadata addresses, but systemd did not read them again ({detail}). The administrator runs sudo systemctl daemon-reload, which restarts nothing; CelikPanel also tries again at the panel’s next start.',
+    'pnow.site_address_block.action': 'Open Monitoring',
     // The site card's way back into cron by hand for a kept tasks move record
     // (the record Problems now's site_move_kept line opens); moved here from
     // "siteTasks" in fix round 4, whose Turkish file had no room left.

@@ -14,7 +14,11 @@ type Caps struct {
 	// unknown).
 	SystemdVersion int `json:"systemd_version"`
 	// BPFFramework: systemd was built with +BPF_FRAMEWORK. Without it
-	// SocketBind* and IPAddress* are accepted and silently not enforced.
+	// SocketBind* is accepted and silently not enforced (its cgroup/bind
+	// programs come from that framework). IPAddressDeny= does not need it
+	// (systemd's own cgroup program, since 235; it needs the unified
+	// hierarchy only): measured on Ubuntu 24.04 (systemd 255,
+	// -BPF_FRAMEWORK) in the lab of 9 December 2026.
 	BPFFramework bool `json:"bpf_framework"`
 	// CgroupV2: the unified cgroup hierarchy is mounted.
 	CgroupV2 bool `json:"cgroup_v2"`
@@ -22,6 +26,14 @@ type Caps struct {
 	// "socket cgroupv2 level 2"); checked with nft --check, which applies
 	// nothing.
 	NFTSocketCgroup bool `json:"nft_socket_cgroupv2"`
+	// UnitWithoutAddressBlock is never probed and never sent: a reader that
+	// proves ONE running unit whose file does not carry AddressBlockLine yet
+	// (written before this release rendered it on this host, and not yet
+	// reached by the step after the start, or kept as the owner changed it)
+	// sets it, so the proof does not report the missing line as the fault of
+	// something else, such as the owner's drop-ins. The step's own record
+	// names a unit it could not give the line.
+	UnitWithoutAddressBlock bool `json:"-"`
 }
 
 // Gap names one protection this host does not enforce.
@@ -33,10 +45,11 @@ const (
 	GapSystemdOld Gap = "systemd_old"
 	// GapSystemdUnknown: the systemd version could not be read.
 	GapSystemdUnknown Gap = "systemd_unknown"
-	// GapBPF: SocketBind and IPAddressDeny are not enforced (no BPF).
+	// GapBPF: the port-bind rule (SocketBind) is not enforced (systemd
+	// without its BPF framework). The address block is not part of this gap.
 	GapBPF Gap = "bpf_missing"
-	// GapCgroupV2: no unified cgroup hierarchy; neither BPF filters nor the
-	// SMTP block can attach.
+	// GapCgroupV2: no unified cgroup hierarchy; neither the address block,
+	// the port-bind rule nor the SMTP block can attach.
 	GapCgroupV2 Gap = "cgroup_v2_missing"
 	// GapNFTCgroup: the SMTP egress block cannot be loaded.
 	GapNFTCgroup Gap = "nft_cgroup_missing"
@@ -88,9 +101,16 @@ func Assess(c Caps) Assessment {
 	return a
 }
 
-// bpfEnforced: SocketBind and IPAddressDeny take effect only with systemd's
-// BPF framework on the unified hierarchy.
-func (c Caps) bpfEnforced() bool { return c.BPFFramework && c.CgroupV2 }
+// socketBindEnforced: SocketBindAllow=/SocketBindDeny= take effect only with
+// systemd's BPF framework on the unified hierarchy.
+func (c Caps) socketBindEnforced() bool { return c.BPFFramework && c.CgroupV2 }
+
+// AddressBlockEnforced: IPAddressDeny= (the address block, DeniedAddresses)
+// takes effect wherever the unified cgroup hierarchy is mounted, with or
+// without systemd's BPF framework. It is the one place that decides where
+// the line is rendered (Directives, a scheduled task's unit) and expected
+// (Expected).
+func (c Caps) AddressBlockEnforced() bool { return c.CgroupV2 }
 
 // EgressEnforced: the SMTP block can be loaded on this host.
 func (c Caps) EgressEnforced() bool { return c.NFTSocketCgroup && c.CgroupV2 }

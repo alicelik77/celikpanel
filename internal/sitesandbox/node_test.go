@@ -66,8 +66,12 @@ func TestNodeDirectivesOnEverySystem(t *testing.T) {
 			}
 		}
 		bpf := sys.caps.BPFFramework
-		if has(lines, "SocketBindAllow=tcp:3000") != bpf || has(lines, "SocketBindDeny=any") != bpf || has(lines, "IPAddressDeny=") != bpf {
-			t.Errorf("%s: BPF lines must follow the BPF framework (%v)", sys.name, bpf)
+		if has(lines, "SocketBindAllow=tcp:3000") != bpf || has(lines, "SocketBindDeny=any") != bpf {
+			t.Errorf("%s: the port-bind lines must follow the BPF framework (%v)", sys.name, bpf)
+		}
+		// 10 Dec 2026: the address block follows the unified hierarchy alone.
+		if has(lines, "IPAddressDeny=") != sys.caps.CgroupV2 {
+			t.Errorf("%s: the address block must follow cgroup v2 (%v), not the BPF framework", sys.name, sys.caps.CgroupV2)
 		}
 		if has(lines, "PrivatePIDs=yes") != (sys.caps.SystemdVersion >= 257) {
 			t.Errorf("%s: PrivatePIDs gating", sys.name)

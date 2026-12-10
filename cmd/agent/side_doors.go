@@ -128,6 +128,11 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		state.Scope = transport.SideDoorsScopeReClose
 		resp.MariaDBFirstRun = removeArchMariaDBFirstRunDefaults(hostArchMariaDBFirstRunOps())
 	default:
+		// 10 Dec 2026 (site_address_block.go): first, so the time a unit
+		// written before the address block runs without it after the update
+		// is as short as the side doors step's wait. The line is added in
+		// place to CelikPanel's own unchanged units; nothing is restarted.
+		state.AddressBlock = addAddressBlockToSiteUnits(sandboxCaps(ctx))
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
 		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
 		// only the panel's key, after the tools' own moves above.
@@ -146,8 +151,9 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// Second fix round: a site account's own service manager does not
 		// start at an SFTP login (side_doors_user_manager.go).
 		state.UserManagers = closeSiteUserManagers()
-		// A moved site's task file edited by hand (or a render cut short) is
-		// applied to its timers here, after each start; a missing limits file
+		// A moved site's task file edited by hand (or a render cut short), or
+		// timers made by an earlier render (siteTaskRenderVersion: the address
+		// block, 10 Dec 2026), are applied here, after each start; a missing limits file
 		// is put back from the slices the Panel sent, or the site's timers
 		// are held (fix round: no task runs without the site's limits).
 		slices := map[int]*transport.SiteSlice{}

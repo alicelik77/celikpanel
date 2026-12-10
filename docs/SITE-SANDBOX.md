@@ -236,7 +236,7 @@ directive is left out.
 | ProtectProc, ProcSubset | 247 | yes | yes | yes | yes | yes |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | yes | yes | yes | yes | yes |
 | SocketBindAllow/Deny | 249 + BPF | if BPF | if BPF | if BPF | if BPF | if BPF |
-| IPAddressDeny | 235 + BPF | if BPF | if BPF | if BPF | if BPF | if BPF |
+| IPAddressDeny | 235 + cgroup v2 | yes | yes | yes | yes | yes |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | yes | yes |
 | SMTP egress block | nft `socket cgroupv2` + cgroup v2 | probe accepted the table (nft 1.0.2, alpha.123 lab) | yes (expected) | yes (expected) | yes (expected) | yes (expected) |
 
@@ -258,10 +258,11 @@ cgroup v2, and nft can load the egress table. Otherwise the level is
 
 - `systemd_old` or `systemd_unknown`: systemd is older than 249, or its
   version could not be read.
-- `bpf_missing`: the port-binding rule and the metadata block are not
-  enforced. The listen check still stops a program that opens a public
-  address.
-- `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted.
+- `bpf_missing`: the port-binding rule is not enforced. The listen check
+  still stops a program that opens a public address. The metadata block is
+  not part of this gap (§2.1).
+- `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted (neither the
+  metadata block, the port-binding rule nor the SMTP block can attach).
 - `nft_cgroup_missing`: there is no mail block. On this host, programs can
   send mail through the local mail server.
 
@@ -272,6 +273,79 @@ administrator's page shows it. Node.js sites existed before levels too and
 run the same way: at the level the host enforces, shown with its named gaps
 under Components → Node.js. Ubuntu 22.04 and 24.04 give them the same unit
 (`TestNodeUbuntu2204IsUbuntu2404`).
+
+### 2.1 The metadata block without the BPF framework (10 December 2026)
+
+`IPAddressDeny=` uses systemd's own cgroup socket program, not the BPF
+framework (`+BPF_FRAMEWORK` in `systemctl --version`), which only
+`SocketBindAllow=`/`SocketBindDeny=` need. systemd's own page names the
+kernel's support only: "Note that these settings might not be supported on
+some systems (for example if eBPF control group support is not enabled in the
+underlying kernel or container manager). These settings will have no effect in
+that case." (`systemd.resource-control(5)`, systemd 257). In the lab of
+9 December 2026, on Ubuntu 24.04 (systemd 255, `-BPF_FRAMEWORK`) and on
+Debian 13 (systemd 257), a unit with `IPAddressDeny=169.254.169.254` could not
+reach that address, and a service that was already running could not reach it
+at its next try once the line was in its file and systemd had reloaded, with
+the same process and no restart. Ubuntu 22.04 and Debian 12 were not measured.
+
+Until this release the line was left out wherever systemd lacked the BPF
+framework (every release since site sandboxes, alpha.119), so no site unit on
+Ubuntu 22.04, Ubuntu 24.04 or Debian 12 had it. Since then it is written
+wherever cgroup v2 is mounted (`Caps.AddressBlockEnforced`), for every kind,
+and the proof expects it there.
+
+**Units written before (the step after the start).** A unit made fresh for
+each run (a tool step, a Python build, a service app's install) has the line
+from its next run. A scheduled task's units are written again once by the
+reconcile after the start (`siteTaskRenderVersion` in the applied record), and
+a task carries the line from its next run; no timer or task is restarted. The
+long-running units (programs, Python apps, service apps, Node.js sites, a
+site's own PHP service) are written again only by an operation on that program
+or site, so the side doors step, once after each panel start, adds the one
+line in place:
+
+- only to CelikPanel's own unchanged unit of the current generation (its seal
+  verifies), right after its `InaccessiblePaths=` line where this release
+  renders it, sealed again as the move into the limits seals `Slice=` (§8.4);
+  the text is then the one this release renders;
+- each unit under the lock every other change of that program or site takes,
+  while the move into the limits and the panel's update are held off; a unit
+  a kept move record names waits for that record's put-back;
+- then one `systemctl daemon-reload`. Nothing is stopped, started or
+  restarted.
+
+A unit the server's owner changed is never changed: Problems now names its
+file with the line to add (the owner acts). A unit of an earlier generation
+(1 or 2) keeps today's path: the administrator's sandbox refresh (§6) writes it
+again in full, with the line. A unit that could not be changed stays as it
+was, Problems now names it with why (the administrator), and the next start
+tries again; a reload systemd refused is named too, and the next start reloads
+once systemd says a file is newer than what it read. Repeating the step
+changes nothing.
+
+**When the line takes effect.** A unit started after the reload carries it
+from that start. For a service that was already running, the lab measurement
+above (Ubuntu 24.04, Debian 13) found it in force at its next try after the
+reload; on Ubuntu 22.04 and Debian 12 this was not measured. Nothing
+asks anyone to restart a program. While the reach table (§11) is in force,
+site accounts' connections to "the cloud providers' metadata addresses — all
+of `169.254.0.0/16`, `100.100.100.200`, `168.63.129.16` and `fd00:ec2::254`"
+are refused by the table as well, unless the owner named the account in
+`owner_metadata`.
+
+**Between the update and the step.** For the few minutes before the step
+runs, the state read of a site's own PHP service proves a unit whose file
+does not carry the line without expecting it, so the owner's drop-ins are
+never named for the missing line (`Caps.UnitWithoutAddressBlock`). Every
+operation that proves a unit writes it first, with the line.
+
+**Going back to the release before.** An earlier release reads a unit that
+carries the line as its own (the seal verifies, the generation is unchanged),
+moves and starts it as before, and its proof does not look for the line where
+it did not render it; it keeps the line until that release writes the unit
+again. It reads this release's task record as a changed task file and renders
+the site's tasks once again, without the line.
 
 ## 3. The SMTP egress block
 

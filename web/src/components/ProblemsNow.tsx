@@ -137,7 +137,8 @@ export type ProblemKind =
     | 'reach_seen_full'
     | 'reach_local_range_low'
     | 'reach_unsupported'
-    | 'reach_not_in_place';
+    | 'reach_not_in_place'
+    | 'site_address_block';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -256,6 +257,9 @@ const KINDS: readonly ProblemKind[] = [
     // Fix round 8: after the step after the start has ended, the table is not in place and no error is
     // known (with Try again).
     'reach_not_in_place',
+    // 10 Dec 2026: site units without the address block after the step after the start (worded
+    // by reason: kept as the owner changed them, not changed now, the step not run, not yet read).
+    'site_address_block',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -403,6 +407,12 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // of their own; another customer's user keeps the first words. (Each key function stays
     // self-contained: tests evaluate them alone.)
     if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
+    // 10 Dec 2026: the address block's line by its reason; a reason this page does not know reads
+    // as "not changed now".
+    if (problem.kind === 'site_address_block') {
+        const reason = ['owner_changed', 'failed', 'not_run', 'reload'].includes(problem.reason ?? '') ? problem.reason : 'failed';
+        return `pnow.site_address_block.body_${reason}` as TranslationKey;
+    }
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 

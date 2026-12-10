@@ -305,6 +305,10 @@ var problemKindOrder = map[string]int{
 	// Fix round 8: the table is not in place and no error of an attempt is
 	// known (after the step after the start has ended).
 	"reach_not_in_place": 101,
+	// 10 Dec 2026: site units that do not carry the address block after the
+	// step after the start (kept as the owner changed them, not changed now,
+	// or not yet read by systemd).
+	"site_address_block": 102,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

@@ -275,10 +275,14 @@ func TestThePerSitePHPUnitLeavesOutWhatAnOlderSystemdLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, never := range []string{"SocketBindDeny", "IPAddressDeny", "ProtectControlGroups=strict", "PrivatePIDs"} {
+	for _, never := range []string{"SocketBindDeny", "ProtectControlGroups=strict", "PrivatePIDs"} {
 		if strings.Contains(text, never) {
 			t.Errorf("systemd 255 without BPF got %s", never)
 		}
+	}
+	// 10 Dec 2026: the address block holds without the BPF framework.
+	if !strings.Contains(text, "\n"+sitesandbox.AddressBlockLine()+"\n") {
+		t.Errorf("systemd 255 without BPF has no address block")
 	}
 	for _, want := range []string{"ProtectControlGroups=yes", "OOMPolicy=continue", "ProtectProc=invisible", "PrivateIPC=yes"} {
 		if !strings.Contains(text, want+"\n") {

@@ -58,6 +58,11 @@ var DeniedAddresses = []string{
 	"100.100.100.200/32",
 }
 
+// AddressBlockLine is the one IPAddressDeny= line every sandboxed unit
+// carries where AddressBlockEnforced holds (a scheduled task's unit and the
+// step that adds it to units written before it included).
+func AddressBlockLine() string { return "IPAddressDeny=" + strings.Join(DeniedAddresses, " ") }
+
 // SyscallDeny is subtracted from @system-service: the plan's groups and the
 // kernel keyring (escape matrix item 15; @system-service includes @keyring)
 // and reading or writing another process's memory (item 5).
@@ -71,6 +76,9 @@ type directive struct {
 	// bpf: enforced only with systemd's BPF framework; left out without it
 	// (it would be accepted and silently not enforced).
 	bpf bool
+	// cgroup: enforced wherever the unified hierarchy is mounted
+	// (AddressBlockEnforced), BPF framework or not.
+	cgroup bool
 	// transient: the systemd-run --property form when it differs from the
 	// unit-file line (TransientDirectives). systemd 257's systemd-run parses
 	// ProtectControlGroups= as a boolean only ("Failed to parse
@@ -195,7 +203,7 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "TemporaryFileSystem=" + hostingpath.HostingBase() + ":ro"},
 		{line: "BindPaths=" + BindSource(p.Unit) + ":" + p.AppDir},
 		{line: "InaccessiblePaths=" + withOptional(inaccessiblePathsOf(p.Kind))},
-		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true},
+		{line: AddressBlockLine(), cgroup: true},
 		{line: "LogRateLimitIntervalSec=30s"},
 		{line: "LogRateLimitBurst=1000"},
 	}...)
@@ -272,7 +280,10 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		if d.min > 0 && c.SystemdVersion < d.min {
 			continue
 		}
-		if d.bpf && !c.bpfEnforced() {
+		if d.bpf && !c.socketBindEnforced() {
+			continue
+		}
+		if d.cgroup && !c.AddressBlockEnforced() {
 			continue
 		}
 		line := d.line

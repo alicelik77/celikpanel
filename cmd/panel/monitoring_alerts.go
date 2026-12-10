@@ -737,6 +737,14 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "site_tasks_held":
 		return fmt.Sprintf("The scheduled tasks of %s sites are held: their limits file is not in place (%s), and they do not run until it is back. Monitoring says what to do.", n, subject),
 			fmt.Sprintf("%s sitenin zamanlanmış görevleri bekletiliyor: sınır dosyaları yerinde değil (%s); dosya geri gelene kadar çalışmazlar. Ne yapılacağı İzleme'de.", n, subject)
+	case "site_address_block":
+		// 10 Dec 2026 (side_doors.go addressBlockProblems).
+		if subject == "" {
+			return "Some site programs do not carry the block of the cloud provider's metadata addresses yet. Monitoring says who acts and what to do.",
+				"Bazı site programlarında bulut sağlayıcısının üst veri adreslerine giden bağlantıların engeli henüz yok. Kimin ne yapacağı İzleme'de."
+		}
+		return fmt.Sprintf("Some site programs do not carry the block of the cloud provider's metadata addresses yet (%s). Monitoring says who acts and what to do.", subject),
+			fmt.Sprintf("Bazı site programlarında bulut sağlayıcısının üst veri adreslerine giden bağlantıların engeli henüz yok (%s). Kimin ne yapacağı İzleme'de.", subject)
 	case "site_user_manager_open":
 		return fmt.Sprintf("Site accounts can still start their own service manager by signing in with SFTP, outside their limits (%s). Monitoring gives the command that closes it.", subject),
 			fmt.Sprintf("Site hesapları SFTP ile girince kendi hizmet yöneticilerini hâlâ sınırlarının dışında başlatabiliyor (%s). Bunu kapatan komut İzleme'de.", subject)

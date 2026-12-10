@@ -72,9 +72,22 @@ func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
 		"program-unit-alpha158-full-257.service":    fullCaps(257),
 		"program-unit-alpha158-reduced-249.service": {SystemdVersion: 249, BPFFramework: false, CgroupV2: true, NFTSocketCgroup: true},
 	} {
-		golden, err := os.ReadFile(filepath.Join("testdata", name))
+		raw, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			t.Fatal(err)
+		}
+		golden := raw
+		if !caps.BPFFramework {
+			// 10 Dec 2026: where systemd lacks its BPF framework this release
+			// renders the address block too; an alpha.158 unit plus that one
+			// line right after its InaccessiblePaths= line (what the step after
+			// the start adds in place) is exactly this release's unit.
+			at := strings.Index(string(raw), "\nInaccessiblePaths=")
+			end := strings.Index(string(raw)[at+1:], "\n") + at + 1
+			if at < 0 || strings.Contains(string(raw), "IPAddressDeny=") {
+				t.Fatalf("%s: the golden unit is not alpha.158's reduced form", name)
+			}
+			golden = []byte(string(raw[:end+1]) + sitesandbox.AddressBlockLine() + "\n" + string(raw[end+1:]))
 		}
 		p := params(t)
 		p.Caps = caps

@@ -108,6 +108,38 @@ type SideDoorsState struct {
 	// DBToolsServer (slice C2, 1 Dec 2026): the database tools' local server
 	// answers only the panel's key. Absent from an older Agent.
 	DBToolsServer *SideDoorsDBToolsServer `json:"dbtools_server,omitempty"`
+	// AddressBlock (10 Dec 2026): the address block (IPAddressDeny=) added in
+	// place to the site units written before this release rendered it on a
+	// host whose systemd lacks its BPF framework. Absent from an older Agent
+	// and where the host does not enforce the line.
+	AddressBlock *SideDoorsAddressBlock `json:"address_block,omitempty"`
+}
+
+// SideDoorsAddressBlock is what the address block step did at this start.
+// Nothing in it is restarted or stopped: a unit started after the line was
+// written carries it from that start.
+type SideDoorsAddressBlock struct {
+	// Added: units given the line now; Already: units that carried it;
+	// Older: units of an earlier sandbox generation, left to the sandbox
+	// refresh that writes them again in full.
+	Added   int `json:"added"`
+	Already int `json:"already"`
+	Older   int `json:"older"`
+	// OwnerChanged: CelikPanel's units the server's owner changed; they are
+	// kept as they are and named (unit file paths).
+	OwnerChanged []string `json:"owner_changed,omitempty"`
+	// Failed: units that could not be given the line now (each stays as it
+	// was; the next start tries again), with why.
+	Failed []SideDoorsAddressBlockFailed `json:"failed,omitempty"`
+	// ReloadFailed: systemd did not read the changed files again (its own
+	// words); they take effect at its next reload.
+	ReloadFailed string `json:"reload_failed,omitempty"`
+}
+
+// SideDoorsAddressBlockFailed is one unit the step could not change.
+type SideDoorsAddressBlockFailed struct {
+	Unit   string `json:"unit"`
+	Detail string `json:"detail"`
 }
 
 // The database tools' local server's states (slice C2).

@@ -199,6 +199,11 @@ var perSiteReferences = map[string]string{
 	"cmd/agent/site_php_service_state.go:readPerSitePHPServiceStates":        "reads the per-site units' states (intendedWriters: systemctl show)",
 	"cmd/panel/security_emergency_run.go:emergencySiteOwnPHPBefore":          "reads the lock's before-image of a site's own service for the move",
 	"cmd/panel/site_php_service_problems.go:sitePHPServiceProblemLines":      "compares a site's record with its own socket for the Problems line (read)",
+	// 10 Dec 2026: the address block step lists the per-site units beside the
+	// programs' and adds the one IPAddressDeny= line in place to CelikPanel's
+	// own unchanged unit (sealed again; never the configuration, never a
+	// restart; TestTheAddressBlockStepAddsTheLineInPlaceAndRestartsNothing).
+	"cmd/agent/site_address_block.go:addressBlockUnits": "lists the per-site units' files beside the programs' for the address block step (read; the line is added in place, nothing restarted)",
 	// R3a part 6: the site's PHP page names the site's own service (its unit
 	// to the administrator only) and says when it does not run.
 	"cmd/panel/domain_php_handlers.go:withOwnService": "names the site's own service on its PHP page (read; the unit to the administrator only)",

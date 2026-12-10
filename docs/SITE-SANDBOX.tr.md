@@ -178,7 +178,7 @@ uygulanmayacak bir ayar hiç yazılmaz.
 | ProtectProc, ProcSubset | 247 | var | var | var | var | var |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | var | var | var | var | var |
 | SocketBind | 249 + BPF | BPF varsa | BPF varsa | BPF varsa | BPF varsa | BPF varsa |
-| IPAddressDeny | 235 + BPF | BPF varsa | BPF varsa | BPF varsa | BPF varsa | BPF varsa |
+| IPAddressDeny | 235 + cgroup v2 | var | var | var | var | var |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | var | var |
 | SMTP çıkış engeli | nft `socket cgroupv2` + cgroup v2 | yoklama tabloyu kabul etti (nft 1.0.2, alpha.123 laboratuvarı) | var (beklenen) | var (beklenen) | var (beklenen) | var (beklenen) |
 
@@ -195,9 +195,10 @@ uygulamaz; yoklama sunucuda hiçbir şeyi değiştirmez.
 Bunların hepsi tutarsa düzey **tam**, biri tutmazsa **eksik** olur. Ekran her eksiği adıyla gösterir:
 
 - `systemd_old` ya da `systemd_unknown`: systemd 249 sürümünden eski ya da sürümü okunamadı.
-- `bpf_missing`: port bağlama kuralı ve üst veri engeli uygulanmıyor. Dinleme denetimi,
-  dışarıya açılan programı yine durdurur.
-- `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor.
+- `bpf_missing`: port bağlama kuralı uygulanmıyor. Dinleme denetimi, dışarıya açılan
+  programı yine durdurur. Üst veri engeli bu eksiğin parçası değildir (§2.1).
+- `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor (üst veri engeli, port bağlama kuralı
+  ve posta engeli bağlanamaz).
 - `nft_cgroup_missing`: posta engeli yok. Bu sunucuda programlar yerel posta sunucusu
   üzerinden e-posta gönderebilir.
 
@@ -207,6 +208,61 @@ uygulamaları düzeyler çıkmadan önce sunulmuştu. Sunucu hangi düzeyi uygul
 aynı biçimde çalışır: sunucunun uyguladığı düzeyde; düzey ve adı konmuş eksikler Bileşenler →
 Node.js altında gösterilir. Ubuntu 22.04 ve 24.04 onlara aynı birimi verir
 (`TestNodeUbuntu2204IsUbuntu2404`).
+
+### 2.1 BPF çerçevesi olmadan üst veri engeli (10 Aralık 2026)
+
+`IPAddressDeny=` systemd'nin kendi cgroup soket programını kullanır; BPF çerçevesine
+(`systemctl --version` çıktısındaki `+BPF_FRAMEWORK`) yalnız `SocketBindAllow=`/`SocketBindDeny=`
+ihtiyaç duyar. systemd'nin kendi sayfası yalnız çekirdeğin desteğini anar
+(`systemd.resource-control(5)`, systemd 257; İngilizce metin SITE-SANDBOX.md §2.1'de).
+9 Aralık 2026 laboratuvarında Ubuntu 24.04'te (systemd 255, `-BPF_FRAMEWORK`) ve Debian 13'te
+(systemd 257) `IPAddressDeny=169.254.169.254` satırlı bir birim o adrese ulaşamadı; zaten çalışan bir
+hizmet de satır dosyasına yazılıp systemd yeniden okuduktan sonraki ilk denemesinde, aynı süreçle ve
+yeniden başlatılmadan ulaşamadı. Ubuntu 22.04 ve Debian 12 ölçülmedi.
+
+Bu sürüme kadar satır, systemd'de BPF çerçevesi olmayan her yerde yazılmıyordu (site korumalı
+alanının ilk sürümü alpha.119'dan beri); bu yüzden Ubuntu 22.04, Ubuntu 24.04 ve Debian 12'deki hiçbir
+site biriminde yoktu. Artık cgroup v2 olan her yerde, her türde yazılır ve kanıt onu orada bekler.
+
+**Önceden yazılmış birimler (başlangıçtan sonraki adım).** Her çalışmada yeniden kurulan birim (araç
+adımı, Python derlemesi, hizmet uygulaması kurulumu) satırı bir sonraki çalışmasında alır. Zamanlanmış
+görevlerin birimleri başlangıçtan sonraki uzlaştırmada bir kez yeniden yazılır; görev satırı bir sonraki
+çalışmasında taşır; hiçbir zamanlayıcı ya da görev yeniden başlatılmaz. Uzun süre çalışan birimler
+(programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti)
+yalnız o program ya da site üzerindeki bir işlemle yeniden yazılır; bu yüzden yan kapılar adımı her
+panel başlangıcından sonra bir kez tek satırı yerinde ekler:
+
+- yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki birimine (mührü doğrulanır), bu sürümün
+  yazdığı yere, `InaccessiblePaths=` satırının hemen altına; metin, sınırların içine taşımanın
+  `Slice=` değişikliğinde yaptığı gibi yeniden mühürlenir (§8.4) ve bu sürümün yazdığı metnin aynısı olur;
+- her birim, o program ya da site üzerindeki her değişikliğin aldığı kilitle; bu sırada sınırların
+  içine taşıma ve panelin güncellemesi bekletilir; saklanan bir taşıma kaydının adını verdiği birim, o
+  kaydın geri koyması bitene kadar bekler;
+- ardından tek bir `systemctl daemon-reload`. Hiçbir şey durdurulmaz, başlatılmaz ya da yeniden
+  başlatılmaz.
+
+Sunucu sahibinin değiştirdiği birim asla değiştirilmez: Şu anki sorunlar dosyasını ve eklenecek satırı
+adıyla gösterir (sahip yapar). Eski kuşaktan (1 ya da 2) bir birim bugünkü yolunu izler: yöneticinin
+korumalı alan yenilemesi (§6) onu satırla birlikte baştan yazar. Değiştirilemeyen birim olduğu gibi
+kalır; Şu anki sorunlar onu nedeniyle gösterir (yönetici) ve bir sonraki başlangıç yeniden dener;
+systemd'nin reddettiği yeniden okuma da gösterilir ve bir sonraki başlangıç, systemd bir dosyanın
+okuduğundan yeni olduğunu söylerse bir kez yeniden okutur. Adımı tekrarlamak hiçbir şeyi değiştirmez.
+
+**Satır ne zaman etkili olur.** Yeniden okumadan sonra başlayan birim satırı o başlangıçtan itibaren
+taşır. Zaten çalışan bir hizmette yukarıdaki ölçüm (Ubuntu 24.04, Debian 13) satırı yeniden okumadan
+sonraki ilk denemede yürürlükte buldu; Ubuntu 22.04 ve Debian 12'de bu ölçülmedi. Hiçbir şey
+kimseden bir programı yeniden başlatmasını istemez. Ulaşım tablosu (§11) yürürlükteyken site
+hesaplarının bulut sağlayıcılarının üst veri adreslerine bağlantıları da, sahip hesabı
+`owner_metadata`'ya yazmadıkça tablo tarafından reddedilir.
+
+**Güncelleme ile adım arasında.** Adım çalışmadan önceki birkaç dakikada, sitenin kendi PHP hizmetinin
+durum okuması dosyasında satır olmayan birimi o satırı beklemeden kanıtlar; böylece eksik satır için
+sahibin ek dosyaları (drop-in) asla suçlanmaz. Bir birimi kanıtlayan her işlem onu önce satırla yazar.
+
+**Bir önceki sürüme dönüş.** Önceki sürüm satırı taşıyan birimi kendi birimi sayar (mühür doğrulanır,
+kuşak aynıdır), onu eskisi gibi taşır ve başlatır; kanıtı satırı yazmadığı yerde aramaz; satır, o sürüm
+birimi yeniden yazana kadar kalır. Bu sürümün görev kaydını değişmiş bir görev dosyası gibi okur ve
+sitenin görevlerini satırsız olarak bir kez yeniden yazar.
 
 ## 3. SMTP çıkış engeli
 

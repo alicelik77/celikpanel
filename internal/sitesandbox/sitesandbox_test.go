@@ -86,8 +86,12 @@ func TestDirectivesWithoutBPFLeaveOutUnenforcedLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if has(lines, "SocketBind") || has(lines, "IPAddressDeny") {
+	if has(lines, "SocketBind") {
 		t.Fatalf("BPF directives written where they are not enforced: %v", lines)
+	}
+	// 10 Dec 2026: the address block is not a BPF-framework directive.
+	if !has(lines, AddressBlockLine()) {
+		t.Fatalf("the address block is missing without the BPF framework: %v", lines)
 	}
 	a := Assess(c)
 	if a.Level != LevelReduced || len(a.Gaps) != 1 || a.Gaps[0] != GapBPF {

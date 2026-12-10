@@ -85,11 +85,13 @@ test('B5/B6: the kinds do not repeat the whole warning; each says in one line th
       assert.equal(count(text, words['svcapps.sandbox.gapMore.bpf_missing']), 0, `${locale}: a kind repeats the whole warning`);
       assert.equal(count(text, words['runtime.sandbox.reducedAbove']), 2, `${locale}: each kind's short line`);
       assert.equal(count(text, words['runtime.sandbox.reduced']), 0, `${locale}: a kind lists the gaps again`);
-      // The acceptance box still names the two rules (the program needs no
-      // new offer; the Python apps' stale offer shows the box).
+      // The acceptance box still names the rule (the program needs no new
+      // offer; the Python apps' stale offer shows the box). 10 Dec 2026: the
+      // port-bind rule only; the address block holds without BPF.
       const box = words['runtime.admin.acceptGap'].replace('{gap}', words['svcapps.sandbox.gap.bpf_missing']);
-      assert.ok(text.includes(box), `${locale}: the acceptance box does not name the two rules`);
-      assert.match(words['svcapps.sandbox.gap.bpf_missing'], locale === 'en' ? /own inside port.*metadata address/ : /iç portunda.*üst veri adresinin/);
+      assert.ok(text.includes(box), `${locale}: the acceptance box does not name the rule`);
+      assert.match(words['svcapps.sandbox.gap.bpf_missing'], locale === 'en' ? /own inside port\.$/ : /iç portunda dinlemesini sağlayan kural\.$/);
+      assert.doesNotMatch(words['svcapps.sandbox.gap.bpf_missing'], /metadata|üst veri/);
       // Plain words for what was accepted; no code anywhere.
       assert.ok(text.includes(words['runtime.admin.acceptedReduced']), `${locale}: the accepted level is not said`);
       assert.doesNotMatch(text, /bpf_missing|nft_cgroup_missing|venv_module|component_state_/, `${locale}: a raw code is shown`);
