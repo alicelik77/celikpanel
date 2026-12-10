@@ -906,12 +906,31 @@ func alertLine(item pendingAlertMail) (string, string) {
 		}
 		return fmt.Sprintf("The site %s runs as the system account %s, which is also the name of another customer's PostgreSQL user: PostgreSQL lets the site sign in as that user without a password. The server's administrator decides which of the two leaves; Monitoring says how.", subject, item.name),
 			fmt.Sprintf("%s sitesi %s sistem hesabıyla çalışıyor; bu ad başka bir müşterinin PostgreSQL kullanıcısının da adı: PostgreSQL sitenin o kullanıcı olarak parolasız girmesine izin verir. İkisinden hangisinin kalkacağına sunucunun yöneticisi karar verir; nasıl yapılacağı İzleme'de.", subject, item.name)
+	// The VPN's filter (vpn_forward_filter.go): subject is the line to add,
+	// empty when it could not be known.
 	case "vpn_forward_owner_changed":
-		return "The VPN on this server does not limit its clients yet: they can reach this server's private network, the provider's internal addresses and each other. Its configuration was changed on the server, so CelikPanel did not change it; Monitoring shows the line to add.",
-			"Bu sunucudaki VPN istemcilerini henüz sınırlamıyor: istemciler sunucunun özel ağına, sağlayıcının iç adreslerine ve birbirlerine ulaşabilir. Yapılandırması sunucuda değiştirildiği için CelikPanel onu değiştirmedi; eklenecek satırı İzleme gösterir."
+		return "The VPN on this server does not limit its devices yet: they can reach this server's private network, the provider's internal services and other accounts' devices. Its configuration or rules were changed on the server, so CelikPanel did not change them; Monitoring says what the server owner does.",
+			"Bu sunucudaki VPN cihazlarını henüz sınırlamıyor: cihazlar sunucunun özel ağına, sağlayıcının iç hizmetlerine ve başka hesapların cihazlarına ulaşabilir. Yapılandırması ya da kuralları sunucuda değiştirildiği için CelikPanel onları değiştirmedi; sunucunun sahibinin ne yapacağını İzleme söyler."
+	case "vpn_forward_removed":
+		return "The line that limits the VPN's devices was removed from the VPN's configuration on this server, and CelikPanel does not put it back. After the VPN's next restart its devices can reach this server's private network, the provider's internal services and other accounts' devices again. Monitoring shows the line, if the server owner wants it back.",
+			"VPN cihazlarını sınırlayan satır bu sunucuda VPN'in yapılandırmasından kaldırıldı; CelikPanel onu geri koymaz. VPN bir sonraki yeniden başlatıldığında cihazları sunucunun özel ağına, sağlayıcının iç hizmetlerine ve başka hesapların cihazlarına yeniden ulaşabilir. Sunucunun sahibi geri isterse satırı İzleme gösterir."
 	case "vpn_forward_failed":
-		return "CelikPanel could not finish limiting the VPN's clients on this server; the VPN keeps running. It tries again at its next start; Monitoring shows the line to add now.",
-			"CelikPanel bu sunucuda VPN istemcilerini sınırlamayı bitiremedi; VPN çalışmaya devam ediyor. Bir sonraki başlangıçta yeniden dener; şimdi eklenecek satırı İzleme gösterir."
+		if subject == "" {
+			return "CelikPanel could not finish limiting the VPN's devices on this server; the VPN keeps running. It tries again at its next start; Monitoring says what happened.",
+				"CelikPanel bu sunucuda VPN cihazlarını sınırlamayı bitiremedi; VPN çalışmaya devam ediyor. Bir sonraki başlangıçta yeniden dener; ne olduğunu İzleme söyler."
+		}
+		return "CelikPanel could not finish limiting the VPN's devices on this server; the VPN keeps running. It tries again at its next start; Monitoring shows the line to add now.",
+			"CelikPanel bu sunucuda VPN cihazlarını sınırlamayı bitiremedi; VPN çalışmaya devam ediyor. Bir sonraki başlangıçta yeniden dener; şimdi eklenecek satırı İzleme gösterir."
+	case "vpn_forward_unloaded":
+		return "The VPN's rules on this server are no longer loaded, though its configuration holds them: its devices are not limited now. Restarting the VPN loads them again; Monitoring says how.",
+			"Bu sunucuda VPN'in kuralları, yapılandırmasında yazılı olduğu hâlde artık yüklü değil: cihazları şu anda sınırlanmıyor. VPN yeniden başlatılınca kurallar yeniden yüklenir; nasıl yapılacağını İzleme söyler."
+	case "vpn_forward_unknown":
+		if subject == "" {
+			return "CelikPanel could not check yet whether the VPN on this server limits its devices; a read shows it runs without the limit. The next panel start tries again; Monitoring says what is known.",
+				"CelikPanel bu sunucudaki VPN'in cihazlarını sınırlayıp sınırlamadığını henüz denetleyemedi; bir okuma sınırsız çalıştığını gösteriyor. Panelin bir sonraki başlangıcı yeniden dener; bilinenleri İzleme söyler."
+		}
+		return "CelikPanel could not check yet whether the VPN on this server limits its devices; a read shows it runs without the limit. The next panel start tries again; Monitoring shows the line to add now.",
+			"CelikPanel bu sunucudaki VPN'in cihazlarını sınırlayıp sınırlamadığını henüz denetleyemedi; bir okuma sınırsız çalıştığını gösteriyor. Panelin bir sonraki başlangıcı yeniden dener; şimdi eklenecek satırı İzleme gösterir."
 	default:
 		return "A monitored problem lasts. Open Monitoring for details.", "Bir izleme sorunu sürüyor. Ayrıntı için İzleme'yi açın."
 	}

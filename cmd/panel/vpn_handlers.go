@@ -73,8 +73,10 @@ func (p *Panel) handleVPNStatus(w http.ResponseWriter, r *http.Request) {
 		writeAgentError(w, err, "VPN")
 		return
 	}
-	// A Problems now line about the forward filter leaves once it is seen.
-	p.noteVPNForwardFilterSeen(r.Context(), status.ForwardFilter)
+	// A Problems now line about the filter leaves once a read sees it in
+	// place (running and in the configuration); rules that are no longer
+	// loaded are named (vpn_forward_filter.go).
+	p.noteVPNForwardFilterRead(r.Context(), status)
 	peerCount, pendingCount, errorCount, err := p.vpnVisibleSyncSummary(r.Context(), caller)
 	if err != nil {
 		writeServerError(w, err)
@@ -84,6 +86,10 @@ func (p *Panel) handleVPNStatus(w http.ResponseWriter, r *http.Request) {
 		"installed": status.Installed, "configured": status.Configured,
 		"running": status.Running, "server_public_key": status.ServerPublicKey,
 		"port": status.Port, "endpoint": status.Endpoint, "peer_count": peerCount,
+		// The filter's state now: "on" only when the running VPN and its
+		// configuration both hold it; the page says what a device reaches
+		// only then.
+		"forward_filter": vpnForwardFilterPageState(status),
 		"sync": map[string]any{
 			"in_sync": pendingCount == 0 && errorCount == 0,
 			"pending": pendingCount,

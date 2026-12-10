@@ -528,8 +528,14 @@ const screenPartBudgets = {
   // itself (vpn., pnow.vpn_forward_), and the Recent activity sentence of the
   // step (dashboard.audit.action.vpn.forward_filter.). A part of its own, so
   // no part's budget is raised; set with at least 25% headroom from its
-  // Turkish file: 1.93 / 0.78 KiB.
+  // Turkish file: 1.93 / 0.78 KiB. (Fix round, 10 Dec 2026: its Problems now
+  // lines moved to vpnFilterLines, so this part only shrank.)
   vpnFilter: kib(3, 1.25),
+  // 10 Dec 2026, the VPN filter's fix round: the administrator's Problems
+  // now lines about the VPN's limit (pnow.vpn_forward), a part of its own so
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file: 8.22 / 1.65 KiB.
+  vpnFilterLines: kib(11, 2.25),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

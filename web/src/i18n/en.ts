@@ -120,6 +120,7 @@ import type { PgPeerProblemsScreenKey } from './screens/pgPeerProblems/en';
 import type { PgOwnAccountScreenKey } from './screens/pgOwnAccount/en';
 import type { ConnectionDetailsScreenKey } from './screens/connectionDetails/en';
 import type { VpnFilterScreenKey } from './screens/vpnFilter/en';
+import type { VpnFilterLinesScreenKey } from './screens/vpnFilterLines/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -667,5 +668,6 @@ export type ScreenKey =
     | PgPeerProblemsScreenKey
     | PgOwnAccountScreenKey
     | ConnectionDetailsScreenKey
-    | VpnFilterScreenKey;
+    | VpnFilterScreenKey
+    | VpnFilterLinesScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

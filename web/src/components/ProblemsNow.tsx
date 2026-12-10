@@ -115,7 +115,10 @@ export type ProblemKind =
     | 'site_php_owner_file'
     | 'postgresql_role_account'
     | 'vpn_forward_owner_changed'
-    | 'vpn_forward_failed';
+    | 'vpn_forward_failed'
+    | 'vpn_forward_removed'
+    | 'vpn_forward_unloaded'
+    | 'vpn_forward_unknown';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -212,9 +215,24 @@ const KINDS: readonly ProblemKind[] = [
     'postgresql_role_account',
     // 8 Dec 2026: the VPN's forward filter on a server that already ran the
     // VPN - an owner's configuration or table left alone, or a step that did
-    // not finish (their words: the screen part vpnFilter).
-    'vpn_forward_owner_changed', 'vpn_forward_failed',
+    // not finish; since its fix round also the line the owner removed, rules
+    // no longer loaded and a step that could not run (their words: the
+    // screen part vpnFilterLines).
+    'vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_removed', 'vpn_forward_unloaded', 'vpn_forward_unknown',
 ];
+// The VPN's filter: the parts an owner's change is about and the steps a
+// failure can name; anything else reads as "unknown", never as fine.
+const VPN_FORWARD_PARTS = ['config', 'table'];
+const VPN_FORWARD_REASONS = ['read', 'interface', 'table', 'apply', 'verify', 'write'];
+
+/** The VPN's filter lines' {other} and {detail} (fix round, 10 Dec 2026). */
+export function vpnForwardVars(problem: { kind: string; name?: string; reason?: string }, t: ReturnType<typeof useI18n>['t']): { other: string; detail: string } {
+    const part = problem.reason ?? '';
+    const other = problem.kind === 'vpn_forward_failed'
+        ? t(`pnow.vpn_forward.reason.${VPN_FORWARD_REASONS.includes(part) ? part : 'unknown'}` as TranslationKey)
+        : t(`pnow.vpn_forward.part.${VPN_FORWARD_PARTS.includes(part) ? part : 'unknown'}` as TranslationKey);
+    return { other, detail: problem.name ? t('pnow.vpn_forward.detail', { detail: problem.name }) : '' };
+}
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -244,7 +262,7 @@ const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 's
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
-    problem: { kind: string; subject?: string; name?: string; value: number },
+    problem: { kind: string; subject?: string; name?: string; value: number; reason?: string },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
     const vars: Record<string, string | number> = {
@@ -265,6 +283,10 @@ export function problemVars(
         vars.other = files;
         vars.why = reason ? ` ${t('php.limitsWhy', { reason })}` : '';
     }
+    // The VPN's filter (fix round, 10 Dec 2026): {other} is a plain clause in
+    // the reader's language; the command or the agent's own words follow as
+    // the administrator's technical detail, marked as such.
+    if (problem.kind.startsWith('vpn_forward_')) Object.assign(vars, vpnForwardVars(problem, t));
     return vars;
 }
 
@@ -294,6 +316,12 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'webmail_address_refused' && !problem.subject) return (problem.name ? 'pnow.webmail_local_server.refused' : 'pnow.webmail_local_server.refused_unnamed') as TranslationKey;
     if (problem.kind === 'webmail_address_kept' && !problem.subject) return ((problem.name ?? '').endsWith('.celikpanel-pending') ? 'pnow.webmail_local_server.kept' : 'pnow.webmail_local_server.kept_no_text') as TranslationKey;
     if (problem.kind === 'webmail_address_refused' && !problem.name) return 'pnow.webmail_address_refused.body_unnamed' as TranslationKey;
+    // The VPN's filter (fix round, 10 Dec 2026): the configuration's
+    // permissions and a VPN that was restarting have words of their own;
+    // without the line to add, the words do not offer one.
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'permissions') return 'pnow.vpn_forward_owner_changed.body_permissions';
+    if (problem.kind === 'vpn_forward_failed' && problem.reason === 'restarting') return 'pnow.vpn_forward_failed.body_restarting';
+    if (['vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_unknown'].includes(problem.kind) && !problem.subject) return `pnow.${problem.kind}.body_noline` as TranslationKey;
     // CelikPanel's text is named only when it lies beside the owner's file.
     if (problem.kind === 'webmail_address_kept' && !(problem.name ?? '').endsWith('.celikpanel-pending')) return 'pnow.webmail_address_kept.body_no_text' as TranslationKey;
     // alpha.145 (review of PR #357, finding 2): CelikPanel's own earlier text

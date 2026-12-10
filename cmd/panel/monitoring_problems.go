@@ -254,6 +254,11 @@ var problemKindOrder = map[string]int{
 	// not finish (vpn_forward_filter.go).
 	"vpn_forward_owner_changed": 78,
 	"vpn_forward_failed":        79,
+	// First fix round (10 Dec 2026): the line the owner removed, rules no
+	// longer loaded, and a step that could not run.
+	"vpn_forward_removed":  80,
+	"vpn_forward_unloaded": 81,
+	"vpn_forward_unknown":  82,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

@@ -1148,9 +1148,13 @@ func (a *Agent) VPNStatus(_ *transport.Empty, response *VPNStatusResponse) error
 		}
 		return nil
 	}
-	// The forward filter, read even in a configuration the owner wrote, so
-	// the Panel's line about it leaves once the owner's own line is seen.
-	response.ForwardFilter = observeVPNForwardFilter()
+	// The filter, read even in a configuration the owner wrote, so the
+	// Panel's line about it leaves once the owner's own line is seen: the
+	// running table and the configuration, as two facts.
+	response.ForwardFilterConfig, response.ForwardFilterLine = observeVPNForwardFilterConfig(config)
+	if response.ForwardFilterConfig != transport.VPNForwardFilterConfigForeign {
+		response.ForwardFilter = observeVPNForwardFilter()
+	}
 	if !managedVPNConfig(config) {
 		response.Error = "the VPN configuration is not managed by CelikPanel"
 		return nil

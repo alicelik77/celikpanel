@@ -1,50 +1,122 @@
-// 8 Dec 2026: the VPN's forward filter. The VPN page says in one plain
-// sentence what a device reaches; the Problems now lines of a server where
-// the filter could not be brought by itself say what is not limited, why
-// CelikPanel did not change it, the line to add (the panel gives it) and that
-// the line leaves by itself; both languages, in their own part.
+// 8 Dec 2026 (fix round 10 Dec 2026): the VPN's filter. The VPN page says in
+// one plain sentence what a device reaches, and only while the filter is in
+// place now; the administrator's Problems now lines say what is not limited,
+// why, who acts, the line to add when it is known (and nothing about one
+// when it is not), the technical detail marked as such, and that the line
+// leaves by itself once the limit is running and in the file; both
+// languages, in their own parts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { enVpnFilterScreens as en } from '../src/i18n/screens/vpnFilter/en.ts';
 import { trVpnFilterScreens as tr } from '../src/i18n/screens/vpnFilter/tr.ts';
+import { enVpnFilterLinesScreens as enLines } from '../src/i18n/screens/vpnFilterLines/en.ts';
+import { trVpnFilterLinesScreens as trLines } from '../src/i18n/screens/vpnFilterLines/tr.ts';
+import { vpnReachShown } from '../src/lib/vpnReach.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const placeholders = (text) => [...text.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]).sort();
+const kinds = ['vpn_forward_owner_changed', 'vpn_forward_removed', 'vpn_forward_failed', 'vpn_forward_unloaded', 'vpn_forward_unknown'];
 
-test('the two languages have the same keys', () => {
+test('the two languages have the same keys and the same placeholders', () => {
   assert.deepEqual(Object.keys(tr).sort(), Object.keys(en).sort());
+  assert.deepEqual(Object.keys(trLines).sort(), Object.keys(enLines).sort());
+  for (const key of Object.keys(enLines)) assert.deepEqual(placeholders(trLines[key]), placeholders(enLines[key]), key);
 });
 
-test('the VPN page says in plain words what a device reaches', () => {
-  assert.match(en['vpn.reach'], /internet through this server/);
+test('the VPN page shows the sentence only while the filter is in place now', () => {
+  assert.equal(vpnReachShown({ configured: true, forward_filter: 'on' }), true);
+  assert.equal(vpnReachShown({ configured: true, forward_filter: 'off' }), false, 'not in place');
+  assert.equal(vpnReachShown({ configured: true }), false, 'an earlier panel that does not say');
+  assert.equal(vpnReachShown({ configured: false, forward_filter: 'on' }), false, 'no VPN');
+  assert.equal(vpnReachShown(null), false, 'no status yet');
+  const page = read('../src/components/VPNPage.tsx');
+  assert.match(page, /\{vpnReachShown\(status\) && <p[^>]*>\{t\('vpn\.reach'\)\}<\/p>\}/, 'the page gates the sentence');
+  assert.equal((page.match(/t\('vpn\.reach'\)/g) ?? []).length, 1, 'the sentence appears once');
+});
+
+test('the sentence says in plain words what a device reaches', () => {
+  assert.match(en['vpn.reach'], /traffic to the internet/);
   assert.match(en['vpn.reach'], /private network/);
   assert.match(en['vpn.reach'], /internal services/);
-  assert.match(en['vpn.reach'], /other accounts’ VPN devices/);
+  assert.match(en['vpn.reach'], /other accounts’ VPN devices cannot be reached/);
+  assert.match(en['vpn.reach'], /What this server itself offers to the internet stays reachable/);
   // No English or technical fragment in the Turkish sentence.
   assert.ok(!/[a-z]+\.[a-z]+|\d+\.\d+|nft|wg0|WireGuard|private|internet traffic/i.test(tr['vpn.reach'].replace('VPN', '')), tr['vpn.reach']);
-  assert.match(tr['vpn.reach'], /internet trafiğini bu sunucu üzerinden/);
-  const page = read('../src/components/VPNPage.tsx');
-  assert.match(page, /t\('vpn\.reach'\)/, 'the VPN page shows the sentence');
+  assert.match(tr['vpn.reach'], /internete taşır/);
+  assert.match(tr['vpn.reach'], /her yerden olduğu gibi ulaşılır/);
 });
 
-test('the Problems now lines name the line to add, who acts and that they leave by themselves', () => {
-  for (const kind of ['vpn_forward_owner_changed', 'vpn_forward_failed']) {
-    for (const words of [en, tr]) {
-      for (const part of ['title', 'body', 'action']) assert.ok(words[`pnow.${kind}.${part}`], `${kind}.${part}`);
-      const body = words[`pnow.${kind}.body`];
-      assert.match(body, /\{domain\}/, `${kind} gives the exact line`);
-      assert.match(body, /\{other\}/, `${kind} names what was found`);
-      assert.match(body, /\/etc\/wireguard\/wg0\.conf/);
-      assert.match(body, /sudo systemctl restart wg-quick@wg0/);
+test('every line says who acts, offers the line only when it has it, and leaves by itself', () => {
+  for (const words of [enLines, trLines]) {
+    for (const kind of kinds) for (const part of ['title', 'body', 'action']) assert.ok(words[`pnow.${kind}.${part}`], `${kind}.${part}`);
+    for (const key of Object.keys(words)) {
+      const text = words[key];
+      if (key.endsWith('_noline') || key.endsWith('body_restarting') || key.endsWith('body_permissions')) {
+        assert.ok(!text.includes('{domain}'), `${key} offers no line`);
+      }
+      if (text.includes('{domain}')) {
+        assert.match(text, /\/etc\/wireguard\/wg0\.conf/, key);
+        assert.match(text, /sudo systemctl restart wg-quick@wg0/, key);
+        assert.match(text, /PostUp/, key);
+        assert.match(text, /masquerade/, key);
+      }
     }
-    assert.match(en[`pnow.${kind}.body`], /goes away by itself once the limit is seen/);
-    assert.match(tr[`pnow.${kind}.body`], /kendiliğinden kalkar/);
   }
-  assert.match(en['pnow.vpn_forward_owner_changed.body'], /was changed on the server, so CelikPanel did not change it/);
-  assert.match(en['pnow.vpn_forward_owner_changed.body'], /server owner/);
-  assert.match(en['pnow.vpn_forward_failed.body'], /keeps running and no device was disconnected/);
-  assert.match(en['pnow.vpn_forward_failed.body'], /tries again at its next start/);
+  for (const kind of ['vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_unknown']) {
+    assert.ok(enLines[`pnow.${kind}.body_noline`] && trLines[`pnow.${kind}.body_noline`], `${kind} has words without the line`);
+  }
+  // The line goes after CelikPanel's real line, which holds masquerade (and
+  // does not end in it), and a restart is said as what it does.
+  for (const key of Object.keys(enLines).filter((k) => enLines[k].includes('{domain}'))) {
+    assert.match(enLines[key], /PostUp line that holds masquerade/, key);
+    assert.match(trLines[key], /masquerade içeren PostUp satırının hemen arkasına/, key);
+    assert.match(enLines[key], /lose the tunnel for a few seconds and reconnect by themselves/, key);
+    assert.match(trLines[key], /tüneli birkaç saniye kesilir ve cihazlar kendiliğinden yeniden bağlanır/, key);
+    assert.match(enLines[key], /goes away by itself once the limit is both running and in the file/, key);
+  }
+  assert.match(enLines['pnow.vpn_forward_owner_changed.body'], /^\{other\} was changed on the server, so CelikPanel did not change it/);
+  assert.match(enLines['pnow.vpn_forward_owner_changed.body'], /server owner/);
+  assert.match(enLines['pnow.vpn_forward_owner_changed.body_permissions'], /permissions/);
+  assert.match(enLines['pnow.vpn_forward_removed.body'], /does not put it back/);
+  assert.match(enLines['pnow.vpn_forward_failed.body'], /keeps running and no device was disconnected/);
+  assert.match(enLines['pnow.vpn_forward_failed.body_restarting'], /result is not known yet/);
+  assert.match(enLines['pnow.vpn_forward_unloaded.body'], /no longer loaded/);
+  assert.ok(!/changed/.test(enLines['pnow.vpn_forward_unloaded.body']), 'rules no longer loaded are not called an owner’s change');
+  assert.match(enLines['pnow.vpn_forward_unknown.body'], /next panel start tries again/);
+  // {other} is words in the reader's language; the detail is marked as such.
+  for (const key of ['pnow.vpn_forward.part.config', 'pnow.vpn_forward.part.table', 'pnow.vpn_forward.reason.apply']) {
+    assert.ok(!/nft list/.test(enLines[key]) && !/nft list/.test(trLines[key]), key);
+  }
+  assert.match(enLines['pnow.vpn_forward.detail'], /^ Technical detail, for the administrator: \{detail\}$/);
+  assert.match(trLines['pnow.vpn_forward.detail'], /^ Yönetici için teknik ayrıntı: \{detail\}$/);
   const list = read('../src/components/ProblemsNow.tsx').match(/const KINDS: readonly ProblemKind\[\] = \[([\s\S]*?)\];/);
-  assert.ok(list && list[1].includes("'vpn_forward_owner_changed'") && list[1].includes("'vpn_forward_failed'"), 'the kinds are listed');
-  assert.match(read('../src/i18n/screenParts.ts'), /screens\/vpnFilter\/tr/, 'the part is loaded');
+  for (const kind of kinds) assert.ok(list && list[1].includes(`'${kind}'`), `${kind} is listed`);
+  assert.match(read('../src/i18n/screenParts.ts'), /screens\/vpnFilterLines\/tr/, 'the part is loaded');
+});
+
+test('the body and the words of a line follow its part', () => {
+  const source = read('../src/components/ProblemsNow.tsx');
+  const body = /export function problemBodyKey[\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
+  // eslint-disable-next-line no-new-func
+  const problemBodyKey = new Function('MAIL_SIGNING_STATES', `return ${body.replace(/^export function problemBodyKey\(problem[^)]*\): TranslationKey/, 'function (problem)').replace(/ as TranslationKey/g, '')}`)([]);
+  const line = 'PostUp = nft …';
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_owner_changed', reason: 'config', subject: line }), 'pnow.vpn_forward_owner_changed.body');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_owner_changed', reason: 'config' }), 'pnow.vpn_forward_owner_changed.body_noline');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_owner_changed', reason: 'permissions', subject: line }), 'pnow.vpn_forward_owner_changed.body_permissions');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_failed', reason: 'read' }), 'pnow.vpn_forward_failed.body_noline');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_failed', reason: 'restarting', subject: line }), 'pnow.vpn_forward_failed.body_restarting');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_unknown' }), 'pnow.vpn_forward_unknown.body_noline');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_unloaded' }), 'pnow.vpn_forward_unloaded.body');
+  assert.equal(problemBodyKey({ kind: 'vpn_forward_removed', subject: line }), 'pnow.vpn_forward_removed.body');
+  const vars = /export function vpnForwardVars[\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
+  // eslint-disable-next-line no-new-func
+  const vpnForwardVars = new Function('VPN_FORWARD_PARTS', 'VPN_FORWARD_REASONS', `return ${vars
+    .replace(/^export function vpnForwardVars\([\s\S]*?\): \{ other: string; detail: string \} \{/, 'function (problem, t) {')
+    .replace(/ as TranslationKey/g, '')}`)(['config', 'table'], ['read', 'interface', 'table', 'apply', 'verify', 'write']);
+  const t = (key, values) => (key === 'pnow.vpn_forward.detail' ? enLines[key].replace('{detail}', values.detail) : enLines[key]);
+  assert.deepEqual(vpnForwardVars({ kind: 'vpn_forward_owner_changed', reason: 'table', name: 'nft list table inet celikpanel_vpn' }, t),
+    { other: 'The VPN’s table of rules on the server', detail: ' Technical detail, for the administrator: nft list table inet celikpanel_vpn' });
+  assert.deepEqual(vpnForwardVars({ kind: 'vpn_forward_failed', reason: 'write' }, t), { other: 'the VPN’s configuration file could not be written', detail: '' });
+  assert.equal(vpnForwardVars({ kind: 'vpn_forward_failed', reason: 'from a newer agent' }, t).other, 'the reason was not recorded');
 });
