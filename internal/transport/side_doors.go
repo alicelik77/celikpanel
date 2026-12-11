@@ -140,23 +140,26 @@ type SideDoorsAddressBlock struct {
 	CheckedAt string `json:"checked_at,omitempty"`
 	// Off: a name server of this host lies inside the refused addresses, so
 	// the block is not written here and the step takes the line out of
-	// CelikPanel's units (the gap resolver_in_block names the address).
+	// CelikPanel's units (the note resolver_in_block names the address).
 	Off bool `json:"off,omitempty"`
 	// Added: units given the line now; Removed: units the line was taken out
 	// of now; Already: units in this release's form; Older: units of an
-	// earlier sandbox generation (named by Units where the block holds).
+	// earlier sandbox generation (named by Units).
 	Added   int `json:"added"`
 	Removed int `json:"removed,omitempty"`
 	Already int `json:"already"`
 	Older   int `json:"older"`
 	// OwnerChanged (where the block holds): units the server's owner changed,
 	// or replaced by a link or another kind of file, and scheduled tasks'
-	// unit files the owner changed, that do not carry the line (drop-ins
-	// counted); kept as they are and named (unit file paths).
+	// unit files the owner changed, that do not carry the line as systemd
+	// loaded them (fix round 2: systemd's view, every drop-in counted); kept
+	// as they are and named (unit file paths).
 	OwnerChanged []string `json:"owner_changed,omitempty"`
 	// Units: units not brought to this release's form now, each with its
 	// reason code (AddressBlock*); each stays as it was. The English detail
-	// is in the Agent's journal only.
+	// is in the Agent's journal only. Unit is the unit's name, except for
+	// AddressBlockStillCarries, where it is the unit file's path (the server
+	// owner edits it).
 	Units []SideDoorsAddressBlockUnit `json:"units,omitempty"`
 	// Run: why the whole step did not run or did not see every unit (a
 	// reason code); "" when it ran.
@@ -182,15 +185,24 @@ const (
 	AddressBlockMoveRunning   = "move_running"   // a move into a site's limits was running (the whole step)
 	AddressBlockUpdateRunning = "update_running" // the panel's update was running (the whole step)
 	AddressBlockUpdateUnknown = "update_unknown" // a record of the panel's update could not be read (the whole step)
+	// Fix round 2: systemd could not be asked now whether a unit the step may
+	// not write carries the line (never "changed by the owner"); both
+	// directions.
+	AddressBlockNotReadNow = "not_read_now"
 	// A verified failure the administrator looks at (the journal says why).
 	AddressBlockWriteFailed       = "write_failed"
 	AddressBlockReadFailed        = "read_failed"
 	AddressBlockUnexpectedForm    = "unexpected_form"    // CelikPanel's sealed unit, but not in a form the step changes
 	AddressBlockFolderUnreadable  = "folder_unreadable"  // the unit folder (the whole step)
 	AddressBlockJournalUnreadable = "journal_unreadable" // the record of an earlier move (the whole step)
-	// Not CelikPanel's present form (where the block holds).
-	AddressBlockOlder    = "older"     // an earlier sandbox generation
-	AddressBlockNoHeader = "no_header" // no CelikPanel header: an early release or by hand
+	// Not CelikPanel's present form.
+	AddressBlockOlder    = "older"     // an earlier sandbox generation (both directions since fix round 2)
+	AddressBlockNoHeader = "no_header" // no CelikPanel header: an early release or by hand (where the block holds)
+	// Fix round 2 (where the block is not written): a unit file the step may
+	// not write (changed by the owner, without a header, a task's service the
+	// owner changed) still carries the line as systemd loaded it, so its own
+	// name lookups stop; the server's owner acts.
+	AddressBlockStillCarries = "still_carries"
 )
 
 // The database tools' local server's states (slice C2).

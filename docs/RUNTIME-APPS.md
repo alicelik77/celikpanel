@@ -412,10 +412,17 @@ Team members (additional users) cannot use this feature.
 - **Reduced level.** On a host that enforces less than the full sandbox, the
   offer is accepted only when the administrator accepts each named gap
   (`systemd_old`, `systemd_unknown`, `bpf_missing`, `cgroup_v2_missing`,
-  `nft_cgroup_missing`, `resolver_in_block`, `container`). A reduced level never passes silently. If the host
+  `nft_cgroup_missing`). A reduced level never passes silently. If the host
   later shows a gap that was not accepted, deploy and start are refused
   (`sandbox_reduced`) until the administrator accepts it or fixes the host.
-  The Agent checks this again itself.
+  The Agent checks this again itself. Two facts are shown beside the gaps as
+  notes, not gaps (11 December 2026): `resolver_in_block` (the server asks
+  names at an address inside the refused metadata addresses, so the metadata
+  block is not written into site programs there) and `container` (systemd runs
+  inside a container). A note does not make the host reduced, is never
+  accepted and closes nothing: deploy, start, restart and a restore's start
+  work as on the same host without it, and an acceptance made before a note
+  appeared stays valid (docs/SITE-SANDBOX.md §2).
 - **The chain only narrows.** Unlimited plans take an offered `runtime:program`.
   A reseller or a plan can only leave it out. The server checks every layer on
   create, settings and deploy.

@@ -129,8 +129,11 @@ export interface AdminSandboxView {
     level?: 'full' | 'reduced';
     gaps: string[];
     systemd_version?: number;
-    /** The name server the gap resolver_in_block names (11 Dec 2026). */
+    /** The host's notes (fix round 2, 11 Dec 2026): shown beside the gaps, never accepted, closing nothing. */
+    notes?: string[];
+    /** The name server the note resolver_in_block names, and the container manager the note container names. */
     resolver_in_block?: string;
+    container?: string;
     egress_file?: string;
     egress_loaded: boolean;
     guard_timer?: string;

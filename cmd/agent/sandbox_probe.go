@@ -330,6 +330,9 @@ func (a *Agent) SandboxCapsV1(_ *transport.Empty, resp *transport.SandboxCapsRes
 	for _, e := range assessment.Extras {
 		resp.Extras = append(resp.Extras, string(e))
 	}
+	for _, n := range assessment.Notes {
+		resp.Notes = append(resp.Notes, string(n))
+	}
 	resp.Generation = sitesandbox.Generation
 	resp.SMTPRejects = -1
 	if files, err := sandboxNativeFiles(recordedMailSubmission() == transport.MailSubmissionOurs); err == nil {

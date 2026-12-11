@@ -10,7 +10,7 @@ import { useRemote } from '../lib/remote';
 import { decodeAdminServiceApps, newOperationID, type AdminSandboxView, type AdminServiceAppEntry, type SandboxRefreshResult } from '../lib/serviceApps';
 import { ServiceAppRisk } from './ServiceAppRisk';
 import { runtimeLine } from '../lib/serviceAppRuntime';
-import { mailBlockState, sandboxGapText } from '../lib/mailBlock';
+import { mailBlockState, sandboxGapText, sandboxNoteText } from '../lib/mailBlock';
 
 // The administrator's offering of AI and automation apps (alpha.118, D-042:
 // third-party software is gated at the "offer" step). Installed is not
@@ -231,6 +231,7 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
     // nothing more is said of mail (lib/mailBlock.ts).
     const mail = mailBlockState(sandbox.gaps, sandbox.egress_file);
     const egressKept = mail === 'kept';
+    const notes = (sandbox.notes ?? []).map((note) => sandboxNoteText(note, t, sandbox.resolver_in_block, sandbox.container)).filter(Boolean);
     return (
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm">
             <div className="flex items-center gap-2 font-semibold text-fg">
@@ -240,7 +241,13 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
             {reduced && (
                 <ul className="list-disc space-y-1 pl-5 text-warning">
                     {/* The one place on Catalog management with the whole warning (6 Dec 2026). */}
-                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true, sandbox.resolver_in_block)}</li>)}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
+                </ul>
+            )}
+            {/* Notes (fix round 2, 11 Dec 2026): not gaps, nothing to accept, nothing closed; shown at either level. */}
+            {notes.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5 text-fg-muted" data-sandbox-notes="">
+                    {notes.map((text) => <li key={text}>{text}</li>)}
                 </ul>
             )}
             {mail !== 'missing' && (

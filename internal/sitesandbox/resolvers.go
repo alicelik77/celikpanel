@@ -12,10 +12,11 @@ import (
 // the address block would stop that program's name lookups. The site reach
 // table already keeps DNS to a named resolver working (docs/SITE-SANDBOX.md
 // §11.1, rule 3); on such a host the block is not rendered
-// (Caps.AddressBlockEnforced) and the gap resolver_in_block names the address.
+// (Caps.AddressBlockEnforced) and the note resolver_in_block names the
+// address; it is not a gap and closes nothing.
 //
 // Sunucunun ad sunucuları ve biri engellenen adreslerin içindeyse: o sunucuda
-// adres engeli yazılmaz; eksik adres adıyla söylenir.
+// adres engeli yazılmaz; adres bir notla adıyla söylenir, hiçbir işlem kapanmaz.
 
 // ResolvConf is the file the resolver library reads.
 const ResolvConf = "/etc/resolv.conf"
@@ -51,14 +52,27 @@ func HostResolvers(read func(string) ([]byte, error)) []string {
 	return out
 }
 
-// ResolverInDenied is the first resolver that lies inside DeniedAddresses
-// ("" when none). An IPv6 address may carry its interface ("fe80::1%eth0");
-// a value that is not an address is not a resolver the library asks.
+// ResolverLibraryMax is how many name servers the resolver library asks:
+// the first three valid "nameserver" lines (glibc's MAXNS); lines after them
+// are read by nothing a program runs.
+const ResolverLibraryMax = 3
+
+// ResolverInDenied is the first of the resolvers a program asks (the first
+// ResolverLibraryMax valid addresses, fix round 2) that lies inside
+// DeniedAddresses ("" when none); any one of those inside is enough. An IPv6
+// address may carry its interface ("fe80::1%eth0"); a value that is not an
+// address is not a resolver the library asks and does not count. The list
+// itself (ParseResolvConf, which the reach table reads whole) is not cut:
+// the limit lives here, in the condition.
 func ResolverInDenied(resolvers []string) string {
+	asked := 0
 	for _, r := range resolvers {
 		addr, err := netip.ParseAddr(r)
 		if err != nil {
 			continue
+		}
+		if asked++; asked > ResolverLibraryMax {
+			break
 		}
 		plain := addr.WithZone("").Unmap()
 		for _, denied := range DeniedAddresses {

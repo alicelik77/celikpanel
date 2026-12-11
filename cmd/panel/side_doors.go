@@ -917,10 +917,15 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 // again); a verified failure is the administrator's to look at; a unit of an
 // earlier generation or without CelikPanel's header is named for what it is.
 // Where the block is not written on this host (Off: a resolver inside the
-// refused addresses; the gap says so), only the units whose line could not
-// be taken out yet are named, in two lines (waits, or a verified failure).
-// Subject names the unit files or units, for the administrator; nothing asks
-// anyone to restart a program.
+// refused addresses; the note says so), the units whose line could not be
+// taken out yet are named in two lines (waits, or a verified failure), and
+// (fix round 2) a unit the step may not write that still carries the line
+// (the server owner acts) and a unit of an earlier generation that carries it
+// (the administrator's sandbox refresh) each in a line of its own. A unit
+// systemd could not be asked about now waits, in both directions; a code
+// this Panel does not know is one plain line, never dropped and never worded
+// as a verified failure. Subject names the unit files or units, for the
+// administrator; nothing asks anyone to restart a program.
 func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt string) []monitoringProblem {
 	if block == nil {
 		return nil
@@ -946,13 +951,27 @@ func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt stri
 	byReason := map[string][]string{}
 	order := []string{}
 	add := func(reason, unit string) {
+		if !addressBlockReasonKnown(reason) {
+			// Fix round 2 (MINOR 3): a code from a newer Agent is never
+			// dropped and never worded as a verified failure: one plain line
+			// that holds in both directions.
+			reason = "unknown"
+			if unit == "" {
+				reason = "unknown_run"
+			}
+		}
 		if block.Off && unit != "" {
 			// Where the block is not written, a unit whose line could not be
 			// taken out yet: it waits, or a verified failure. A whole run's
-			// reason keeps its own words (they hold in both directions).
-			if addressBlockWaitsReason(reason) {
+			// reason keeps its own words (they hold in both directions), and
+			// so do the codes that are worded for both (fix round 2).
+			switch {
+			case reason == transport.AddressBlockOlder:
+				reason = "older_off"
+			case reason == transport.AddressBlockStillCarries, reason == transport.AddressBlockNotReadNow, reason == "unknown":
+			case addressBlockWaitsReason(reason):
 				reason = "off_waits"
-			} else {
+			default:
 				reason = "off_failed"
 			}
 		}
@@ -972,9 +991,6 @@ func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt stri
 		add(u.Reason, u.Unit)
 	}
 	for _, reason := range order {
-		if !addressBlockReasonKnown(reason) {
-			continue
-		}
 		units := byReason[reason]
 		name := ""
 		if reason == transport.AddressBlockNoHeader {
@@ -998,19 +1014,20 @@ func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt stri
 func addressBlockWaitsReason(reason string) bool {
 	switch reason {
 	case transport.AddressBlockBusy, transport.AddressBlockInMove, transport.AddressBlockMoveRunning,
-		transport.AddressBlockUpdateRunning, transport.AddressBlockUpdateUnknown:
+		transport.AddressBlockUpdateRunning, transport.AddressBlockUpdateUnknown, transport.AddressBlockNotReadNow:
 		return true
 	}
 	return false
 }
 
-// addressBlockReasonKnown: the codes this Panel words (an unknown code from
-// a newer Agent is not shown as something it is not).
+// addressBlockReasonKnown: the codes the Agent sends that this Panel words
+// (an unknown code from a newer Agent is worded as not known yet, never as
+// something it is not).
 func addressBlockReasonKnown(reason string) bool {
 	switch reason {
 	case transport.AddressBlockWriteFailed, transport.AddressBlockReadFailed, transport.AddressBlockUnexpectedForm,
 		transport.AddressBlockFolderUnreadable, transport.AddressBlockJournalUnreadable,
-		transport.AddressBlockOlder, transport.AddressBlockNoHeader, "off_waits", "off_failed":
+		transport.AddressBlockOlder, transport.AddressBlockNoHeader, transport.AddressBlockStillCarries:
 		return true
 	}
 	return addressBlockWaitsReason(reason)
@@ -1018,9 +1035,10 @@ func addressBlockReasonKnown(reason string) bool {
 
 // addressBlockActor: who acts on a line. A line that waits by itself is the
 // administrator's to read (nobody needs to act, the words say so); a unit
-// without CelikPanel's header is the server owner's.
+// without CelikPanel's header, and one that still carries the line where the
+// block is not written, are the server owner's.
 func addressBlockActor(reason string) string {
-	if reason == transport.AddressBlockNoHeader {
+	if reason == transport.AddressBlockNoHeader || reason == transport.AddressBlockStillCarries {
 		return "server_owner"
 	}
 	return "administrator"

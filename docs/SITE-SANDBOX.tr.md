@@ -199,14 +199,25 @@ Bunların hepsi tutarsa düzey **tam**, biri tutmazsa **eksik** olur. Ekran her 
   programı yine durdurur. Üst veri engeli bu eksiğin parçası değildir (§2.1).
 - `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor (üst veri engeli, port bağlama kuralı
   ve posta engeli bağlanamaz).
-- `resolver_in_block` (11 Aralık 2026): `/etc/resolv.conf` dosyasının adını verdiği bir ad
-  sunucusu engellenen üst veri adreslerinin içinde; bu yüzden üst veri engeli yazılmaz
-  (programların ad sorgularını durdururdu); ekran adresi gösterir (§2.1).
-- `container` (11 Aralık 2026): systemd sunucunun bir konteyner içinde çalıştığını söylüyor
-  (`/run/systemd/container`). Orada üst veri engeli ve port bağlama kuralı etkisiz olabilir ve
-  CelikPanel bunları doğrulayamaz.
 - `nft_cgroup_missing`: posta engeli yok. Bu sunucuda programlar yerel posta sunucusu
   üzerinden e-posta gönderebilir.
+
+İki durum eksiklerin yanında **not** olarak gösterilir (11 Aralık 2026, `sitesandbox.Note`). Not bir
+eksik değildir: sunucuyu eksik düzeye düşürmez, yöneticinin kabul ettiklerinin parçası olmaz ve hiçbir
+işlemi kapatmaz. Yayımlama, başlatma, yeniden başlatma, bir yedeğin geri yüklenmesinin sonundaki
+başlatma ve düzeyi ya da eksikleri okuyan her kapı, aynı sunucuda not yokken olduğu gibi davranır; not
+görünmeden önce yapılmış bir kabul geçerli kalır (`TestTheTwoNotesCloseNothing`,
+`TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance`). Ekranlar her notu iki düzeyde de kendi
+satırında gösterir:
+
+- `resolver_in_block`: `/etc/resolv.conf` dosyasının adını verdiği bir ad sunucusu (çözücü
+  kitaplığının sorduğu ilk üç ad sunucusundan biri) engellenen üst veri adreslerinin içinde; bu yüzden
+  üst veri engeli yazılmaz (programların ad sorgularını durdururdu); ekran adresi gösterir (§2.1). Bir
+  şey yapılması gerekmez ve hiçbir işlem kapanmaz.
+- `container`: systemd sunucunun bir konteyner içinde çalıştığını söylüyor (`/run/systemd/container`;
+  ekran systemd'nin bildirdiği yöneticinin adını gösterir). Orada üst veri engeli ve port bağlama
+  kuralı etkisiz olabilir ve CelikPanel bunları doğrulayamaz. Bu durum hiçbir işlemi kapatmaz; sunucunun
+  sahibi bunu konteyneri çalıştıran makinede öğrenebilir.
 
 Eksik düzeyde bir çalışma ortamı yalnız yönetici o eksiği kabul ederse sunulur. Hizmet
 uygulamaları düzeyler çıkmadan önce sunulmuştu. Sunucu hangi düzeyi uyguluyorsa o düzeyde
@@ -231,24 +242,27 @@ alanının ilk sürümü alpha.119'dan beri); bu yüzden Ubuntu 22.04, Ubuntu 24
 site biriminde yoktu. Artık cgroup v2 olan ve engellenen adreslerin içinde hiçbir ad sunucusunun
 bulunmadığı her yerde (`Caps.AddressBlockEnforced`, aşağıda), her türde yazılır ve kanıt onu orada
 bekler. "Yazılır", systemd'nin uygulayabileceği yerde yazılır demektir: cgroup soket programı olmayan
-bir çekirdek fark edilmez; konteyner içinde `container` eksiği engelin etkisiz olabileceğini söyler.
+bir çekirdek fark edilmez; konteyner içinde `container` notu engelin etkisiz olabileceğini söyler.
 
 **Engellenen adreslerin içinde bir ad sunucusu (11 Aralık 2026).** Satırın portu yoktur.
 `/etc/resolv.conf` engellenen adreslerin içinde bir ad sunucusunun adını veriyorsa (bir bulutun
 bağlantı-yerel çözücüsü ya da bir IPv6 bağlantı-yerel adresi), satır bir sitenin programlarının bütün ad
 sorgularını durdururdu. Orada satır yazılmaz, aşağıdaki adım onu taşıyan birimlerden çıkarır ve
-`resolver_in_block` eksiği adresi gösterir. Ulaşım tablosu (§11) yürürlükteyken üst veri adreslerini,
-adı verilen çözücülerdeki ad sorguları dışında, yine reddeder (§11.1, 3. kural). Sunucu sahibi ad
-sorgularını yerel bir çözücüye yönlendirir; engel bir sonraki denetimde kendiliğinden yazılır. Dosya
-ulaşım tablosunun okuyucusuyla okunur; dosya yoksa ya da hiçbir ad sunucusu adı vermiyorsa, ulaşım
-tablosunda olduğu gibi yerel çözücüler sayılır.
+`resolver_in_block` notu adresi gösterir; not hiçbir işlemi kapatmaz (§2). Ulaşım tablosu (§11)
+yürürlükteyken üst veri adreslerini, adı verilen çözücülerdeki ad sorguları dışında, yine reddeder
+(§11.1, 3. kural). Engeli de isteyen sunucu sahibi ad sorgularını yerel bir çözücüye yönlendirir; engel
+bir sonraki denetimde kendiliğinden yazılır. Dosya ulaşım tablosunun okuyucusuyla okunur; dosya yoksa ya
+da hiçbir ad sunucusu adı vermiyorsa, ulaşım tablosunda olduğu gibi yerel çözücüler sayılır. Koşul için
+yalnız ilk üç ad sunucusu sayılır, çünkü çözücü kitaplığı yalnız onlara sorar
+(`sitesandbox.ResolverLibraryMax`); birinin içeride olması yeter. Ulaşım tablosunun kendi okuması
+kısaltılmaz.
 
 **Önceden yazılmış birimler (başlangıçtan sonraki adım).** Her çalışmada yeniden kurulan birim (araç
 adımı, Python derlemesi, hizmet uygulaması kurulumu) koşula bir sonraki çalışmasında uyar. Zamanlanmış
 görevlerin birimleri başlangıçtan sonraki uzlaştırmada bir kez ve koşul her değiştiğinde yine bir kez
 yeniden yazılır (uygulama kaydı koşulu tutar); görev koşula bir sonraki çalışmasında uyar; hiçbir
 zamanlayıcı ya da görev yeniden başlatılmaz. Bunun bedeli, zamanlanmış görevi olan her site için en çok
-bir `daemon-reload`, bir kezdir. Uzun süre çalışan birimler (programlar, Python uygulamaları, hizmet
+bir `daemon-reload`'dur: bu sürümden sonra bir kez ve koşul her değiştiğinde bir kez. Uzun süre çalışan birimler (programlar, Python uygulamaları, hizmet
 uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti) yalnız o program ya da site üzerindeki bir
 işlemle yeniden yazılır; bu yüzden yan kapılar adımı her panel başlangıcından sonra bir kez tek satırı
 yerinde, iki yönde bu sürümün yazdığı biçime getirir (engelin geçerli olduğu yerde ekler, adı verilen bir
@@ -266,14 +280,24 @@ yerinde, iki yönde bu sürümün yazdığı biçime getirir (engelin geçerli o
   başlatılmaz.
 
 Bir güncellemeden sonraki birkaç dakika, bu adım çalışana kadar, önceden yazılmış birimler önceki
-sürümün yazdığı gibi çalışır. Engelin geçerli olduğu yerde, sunucu sahibinin değiştirdiği (ya da yerine
-bir bağlantı konmuş) ve ek dosyaları (drop-in) da sayılınca satırı taşımayan birim asla değiştirilmez:
-Şu anki sorunlar dosyasını ve eklenecek satırı adıyla gösterir (sahip yapar); sahibin değiştirdiği
-zamanlanmış görev birimi için de aynısı geçerlidir. Eski kuşaktan (1 ya da 2) bir birim ve CelikPanel
-başlığı olmayan bir dosya sahibin değişikliği olarak değil, ne iseler o olarak gösterilir: yöneticinin
-korumalı alan yenilemesi (§6) eski kuşağı satırla birlikte baştan yazar. Değiştirilemeyen birim olduğu
-gibi kalır ve Şu anki sorunlar onun kendiliğinden beklediğini mi, yoksa nedenine yöneticinin mi bakacağını
-söyler; systemd'nin reddettiği yeniden okuma da gösterilir. Panelin saatlik denetimi, yanıtı bir şey
+sürümün yazdığı gibi çalışır. Sunucu sahibinin değiştirdiği (ya da yerine bir bağlantı konmuş) birim,
+CelikPanel başlığı olmayan dosya ve sahibin değiştirdiği zamanlanmış görev birimi asla değiştirilmez.
+Böyle bir birimin satırı taşıyıp taşımadığına dosyalar okunarak değil, systemd'nin yüklediğine bakılarak
+karar verilir: bu birimler için salt-okur tek bir `systemctl show` (`IPAddressDeny`), sırasından ve
+içinde başka ne olduğundan bağımsız olarak bir küme gibi değerlendirilir; böylece systemd'nin okuduğu her
+ek ayar klasörü ve sıfırlama kuralı sayılır, sahibin değişikliği de `daemon-reload` çalıştırdıktan sonra
+sayılır. Engelin geçerli olduğu yerde satırı taşımayan birim, eklenecek satırla Şu anki sorunlar'da
+gösterilir (sahip yapar; başlığı olmayan dosya sahibin değişikliği olarak değil, ne ise o olarak
+gösterilir). Engelin geçerli olmadığı yerde satırı hâlâ taşıyan birim dosyasıyla gösterilir, çünkü kendi
+ad sorguları durur: sunucunun sahibi satırı o dosyadan ya da ek ayar dosyasından çıkarıp systemd'ye
+yeniden okutur ya da sunucunun ad sorgularını yerel bir çözücüye yönlendirir; satır bir sonraki
+denetimde kendiliğinden kalkar. systemd'ye şimdi sorulamayan birim böyle gösterilir (bekler), asla
+sahibin değişikliği olarak değil. Eski kuşaktan (1 ya da 2) bir birim iki yönde de ne ise o olarak
+gösterilir: yöneticinin korumalı alan yenilemesi (§6) onu bu sürümün biçiminde baştan yazar.
+Değiştirilemeyen birim olduğu gibi kalır ve Şu anki sorunlar onun kendiliğinden beklediğini mi, yoksa
+nedenine yöneticinin mi bakacağını söyler; systemd'nin reddettiği yeniden okuma da gösterilir; bu
+panelin tanımadığı bir neden kodu (daha yeni bir ajandan) ayrıntının günlükte olduğunu ve bir sonraki
+denetimin yeniden bakacağını söyleyen düz bir satırdır, asla doğrulanmış bir hata değildir. Panelin saatlik denetimi, yanıtı bir şey
 gösterdikçe ya da koşul değiştiğinde bu bölümü yeniden çalıştırır (yalnız bu bölümü, yalnız sunucu
 sakinken); böylece nedeni ortadan kalkan satır en geç yaklaşık bir saat içinde gider. Adımı tekrarlamak
 hiçbir şeyi değiştirmez.

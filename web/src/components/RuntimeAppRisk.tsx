@@ -2,7 +2,7 @@ import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import type { RuntimeLimits, RuntimeRisk, RuntimeSandboxLevel } from '../lib/runtimeApps';
-import { riskCodes, riskKey, riskMailState, sandboxGapText } from '../lib/mailBlock';
+import { riskCodes, riskKey, riskMailState, sandboxGapText, sandboxNoteText } from '../lib/mailBlock';
 
 // The risk summary of uploaded programs, the same for the administrator who
 // offers them and the customer who deploys one: what a program can do, what
@@ -28,6 +28,8 @@ export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: Runtim
     const { t } = useI18n();
     if (!sandbox.known) return <p className="text-sm text-fg-muted">{t('runtime.sandbox.unknown')}</p>;
     const reduced = sandbox.level === 'reduced';
+    // Above the kinds on Catalog management the page's own sandbox card says the notes once.
+    const notes = above ? [] : (sandbox.notes ?? []).map((note) => sandboxNoteText(note, t, sandbox.resolver_in_block, sandbox.container)).filter(Boolean);
     if (reduced && above) {
         return (
             <p className="flex items-center gap-2 text-sm font-medium text-fg" data-runtime-sandbox-above="">
@@ -43,7 +45,13 @@ export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: Runtim
             </p>
             {reduced && (
                 <ul className="list-disc space-y-0.5 pl-5 text-warning">
-                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true, sandbox.resolver_in_block)}</li>)}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
+                </ul>
+            )}
+            {/* Notes (fix round 2, 11 Dec 2026): not gaps, nothing to accept, nothing closed; shown at either level. */}
+            {notes.length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-5 text-fg-muted" data-sandbox-notes="">
+                    {notes.map((text) => <li key={text}>{text}</li>)}
                 </ul>
             )}
         </div>

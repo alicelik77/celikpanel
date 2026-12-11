@@ -1,14 +1,15 @@
 // SCREEN catalogue part "addressBlock" (11 Dec 2026): the block of cloud metadata addresses in
 // site programs - the Problems now lines of the step that brings that line to this release's form
 // in units written before it (pnow.site_address_block., one body per reason code, moved here from
-// "siteTasksProblems", which had no room for them), and the two sandbox gaps of that round
-// (svcapps.sandbox.gap.resolver_in_block: this server asks names at an address the block refuses;
-// svcapps.sandbox.gap.container: systemd runs inside a container), next to the other gaps' words
-// in "serviceAppsAdmin", which has no room either. A part of its own, so no existing part's budget
+// "siteTasksProblems", which had no room for them), and the two sandbox notes of that round (fix
+// round 2: notes, not gaps - nothing is accepted for them and they close nothing;
+// svcapps.sandbox.note.resolver_in_block: this server asks names at an address the block refuses;
+// svcapps.sandbox.note.container: systemd runs inside a container), beside the gaps' words in
+// "serviceAppsAdmin", which has no room either. A part of its own, so no existing part's budget
 // is raised.
 //
 // EKRAN katalogu parçası "addressBlock": site programlarındaki bulut üst veri adresleri engelinin
-// Şu anki sorunlar satırları ve bu turun iki koruma eksiği.
+// Şu anki sorunlar satırları ve bu turun iki koruma notu (eksik değil, hiçbir işlemi kapatmaz).
 
 export const enAddressBlockScreens = {
     'pnow.site_address_block.title': 'Some site programs lack the block of cloud metadata addresses',
@@ -30,12 +31,20 @@ export const enAddressBlockScreens = {
     'pnow.site_address_block.body_no_header': 'These unit files have no CelikPanel header: an early release or someone on the server wrote them, so CelikPanel does not change them: {domain}. The server owner adds this line to the [Service] part of each file: {other} Then they run sudo systemctl daemon-reload, which restarts nothing. This line leaves by itself at the next check, within about an hour.',
     'pnow.site_address_block.body_off_waits': 'This server looks up names at an address inside the refused addresses, so CelikPanel takes the block out of site programs here; for these units it waits for an operation or a move that was running: {domain}. Nobody needs to act; it tries again at its next check, within about an hour. Until then their name lookups may fail.',
     'pnow.site_address_block.body_off_failed': 'This server looks up names at an address inside the refused addresses, so CelikPanel takes the block out of site programs here, but it could not do so for these units: {domain}. Their name lookups may fail. The administrator reads why in the Agent’s journal (sudo journalctl -u celikpanel-agent) and removes the cause; CelikPanel tries again at its next check, within about an hour.',
+    // Fix round 2: a unit the step may not write that still carries the line where the block is not
+    // written (the server owner acts); systemd could not be asked now (waits); a unit of an earlier
+    // form that still carries it there; a code from a newer Agent, for units and for a whole run.
+    'pnow.site_address_block.body_still_carries': 'This server looks up names at an address inside the refused addresses, so CelikPanel does not write the block here, but these unit files still carry it as systemd loaded them, and CelikPanel does not change them (the server owner changed them, or they are not in the form CelikPanel writes): {domain}. Their programs’ name lookups may fail. The server owner takes the IPAddressDeny= line that names these addresses out of each file, or out of its drop-in (sudo systemctl cat with the unit’s name shows where it stands), then runs sudo systemctl daemon-reload, which restarts nothing; or they point the server’s name lookups at a local resolver. This line leaves by itself at the next check, within about an hour.',
+    'pnow.site_address_block.body_not_read_now': 'systemd could not be asked now whether these unit files carry the block, so CelikPanel did not judge them: {domain}. Nobody needs to act; CelikPanel asks again at its next check, within about an hour.',
+    'pnow.site_address_block.body_older_off': 'These units were written in an earlier form of the site sandbox and still carry the block, so their programs’ name lookups may fail on this server; CelikPanel does not change them by itself: {domain}. The administrator gives them the present form, which leaves the block out here: AI and automation apps with “Apply the new sandbox” under Store → Catalog management, Node.js sites with “Move … sites into the sandbox” under Components → Node.js. This line leaves by itself at the next check after that, within about an hour.',
+    'pnow.site_address_block.body_unknown': 'These site programs could not be brought to this release’s form now: {domain}. The Agent’s journal holds the detail (sudo journalctl -u celikpanel-agent); CelikPanel looks at them again at its next check, within about an hour.',
+    'pnow.site_address_block.body_unknown_run': 'The site programs could not be brought to this release’s form now. The Agent’s journal holds the detail (sudo journalctl -u celikpanel-agent); CelikPanel looks at them again at its next check, within about an hour.',
     'pnow.site_address_block.action': 'Open Monitoring',
-    // The sandbox gaps of 11 Dec 2026 (internal/sitesandbox/caps.go). The first sentence is what an
-    // acceptance box says; gapMore is shown where the whole warning stands once.
-    'svcapps.sandbox.gap.resolver_in_block': 'This server looks up names at an address that lies inside the cloud metadata addresses site programs are kept away from, so CelikPanel does not write that block into site programs here: their name lookups would stop.',
-    'svcapps.sandbox.gapMore.resolver_in_block': 'The address is {address}. Where the site reach rules are in force, they still refuse those addresses to websites on every port except name lookups (unless the server’s owner allowed a site there). Who acts: the server’s owner, if they want the block as well: they point the server’s name lookups at a local resolver, one that runs on the server itself and asks the provider’s resolver for it (systemd-resolved, for example). CelikPanel then writes the block by itself at its next check, within about an hour.',
-    'svcapps.sandbox.gap.container': 'systemd runs inside a container here, so the block of cloud metadata addresses and the port rules may be without effect: the system that runs the container decides whether they apply, and CelikPanel cannot confirm them.',
+    // The sandbox notes of 11 Dec 2026 (internal/sitesandbox/caps.go Note; fix round 2): shown beside
+    // the gaps at either level, never accepted, closing nothing. {address}: the name server;
+    // {name}: the container manager systemd reports.
+    'svcapps.sandbox.note.resolver_in_block': 'This server asks names at {address}, which lies inside the cloud metadata addresses that site programs are kept away from, so CelikPanel does not write that block into site programs here: their name lookups would stop. Where the site reach rules are in force, they still keep websites away from the metadata service on every port except name lookups (unless the server’s owner allowed a site there). Nothing has to be done, and nothing is closed by this. A server owner who wants the block as well points the server’s name lookups at a local resolver, one that runs on the server itself and asks the provider’s resolver for it (systemd-resolved, for example); CelikPanel then writes the block by itself at its next check, within about an hour.',
+    'svcapps.sandbox.note.container': 'systemd runs inside a container here ({name}), so the block of cloud metadata addresses and the port rules may be without effect, and CelikPanel cannot confirm them. Nothing is closed by this. The server’s owner can find out on the host that runs the container, in that container manager’s own settings.',
 } as const;
 
 export type AddressBlockScreenKey = keyof typeof enAddressBlockScreens;

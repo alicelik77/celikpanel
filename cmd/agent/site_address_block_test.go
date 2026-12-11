@@ -19,11 +19,17 @@ import (
 
 // addressBlockHost is a unit folder, a PHP unit folder, a ledger and a
 // systemctl that records every call (and says NeedDaemonReload=needReload).
+// For the units the step may not write it answers, as systemd does, one
+// block per unit with Id, Names and IPAddressDeny (loaded: the unit's
+// IPAddressDeny value as systemd prints it; absent: none, which systemd
+// leaves out); showErr makes that read fail.
 type addressBlockHost struct {
 	units, php string
 	calls      []string
 	needReload bool
 	reloadErr  bool
+	loaded     map[string]string
+	showErr    bool
 }
 
 func newAddressBlockHost(t *testing.T) *addressBlockHost {
@@ -51,6 +57,21 @@ func newAddressBlockHost(t *testing.T) *addressBlockHost {
 		h.calls = append(h.calls, strings.Join(args, " "))
 		if len(args) > 0 && args[0] == "daemon-reload" && h.reloadErr {
 			return []byte("Access denied"), os.ErrPermission
+		}
+		if len(args) > 0 && args[0] == "show" && args[len(args)-1] == "--property=Id,Names,IPAddressDeny" {
+			if h.showErr {
+				return []byte("Failed to connect to bus"), os.ErrPermission
+			}
+			var blocks []string
+			for _, unit := range args[1 : len(args)-1] {
+				// systemd prints the service properties before Id.
+				block := "Names=" + unit + "\n"
+				if deny := h.loaded[unit]; deny != "" {
+					block = "IPAddressDeny=" + deny + "\n" + block
+				}
+				blocks = append(blocks, block+"Id="+unit)
+			}
+			return []byte(strings.Join(blocks, "\n\n") + "\n"), nil
 		}
 		if len(args) > 0 && args[0] == "show" {
 			value := "no"
@@ -470,8 +491,12 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 	if got == nil || !got.Off || got.Removed != 4 || got.Added != 0 || got.Older != 1 || got.Run != "" || got.ReloadFailed != "" {
 		t.Fatalf("state = %+v", got)
 	}
-	if len(got.Units) != 0 || len(got.OwnerChanged) != 0 {
-		t.Fatalf("where the block is not written, nothing of the owner's or of an earlier form is named: %+v", got)
+	// Fix round 2: the unit of an earlier generation still carries the line
+	// and is named for what it is; the owner's unit and the header-less file
+	// do not carry it as systemd loaded them (this host's systemd says none)
+	// and are not named.
+	if len(got.Units) != 1 || got.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: "celikrt-8.service", Reason: transport.AddressBlockOlder}) || len(got.OwnerChanged) != 0 {
+		t.Fatalf("where the block is not written: %+v", got)
 	}
 	for _, u := range units {
 		path := paths[u.name]
@@ -492,13 +517,13 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText || readAddressBlockUnit(t, headless) != "[Service]\nUser=x\n" {
 		t.Fatal("a unit the step must not change was changed")
 	}
-	if strings.Join(h.calls, "|") != "daemon-reload" {
-		t.Fatalf("calls = %v, want one daemon-reload", h.calls)
+	if strings.Join(h.calls, "|") != "show celikrt-11.service celikrt-6.service --property=Id,Names,IPAddressDeny|daemon-reload" {
+		t.Fatalf("calls = %v, want systemd's view of the two units it may not write and one daemon-reload", h.calls)
 	}
 
 	h.calls = nil
 	again := addAddressBlockToSiteUnits(addressBlockResolverCaps())
-	if again.Removed != 0 || again.Already != 4 || len(h.calls) != 1 || !strings.HasPrefix(h.calls[0], "show ") {
+	if again.Removed != 0 || again.Already != 4 || len(h.calls) != 2 || !strings.HasPrefix(h.calls[0], "show ") || !strings.HasPrefix(h.calls[1], "show ") {
 		t.Fatalf("a repeat = %+v, calls %v", again, h.calls)
 	}
 
@@ -515,26 +540,37 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 }
 
 // TestTheOwnersOwnLineCountsAndAnythingElseIsNamed (fix round 1, decisions 4
-// and 5): a unit the owner changed that carries the line (in its main file or
-// in a drop-in) is left and counted; one whose later drop-in empties it, a
-// link in the unit's place, and a file changed between the step's read and
-// its write are named under owner_changed; a file with no header is named
-// for what it is, never as changed by the owner. Nothing is written.
+// and 5; fix round 2, decision 3): whether a unit the step may not write
+// carries the line is systemd's word, judged as a set whatever its order and
+// whatever else is in it (a wider prefix covers it): a unit the owner changed
+// that systemd loaded with the line is left and counted, wherever the owner
+// put it; one systemd loaded without it (a later drop-in emptied it, or the
+// owner wrote the line but did not reload), one with only some of the
+// addresses, a link in the unit's place, and a file changed between the
+// step's read and its write are named under owner_changed; a file with no
+// header is named for what it is, never as changed by the owner. No drop-in
+// file is read and nothing is written.
 func TestTheOwnersOwnLineCountsAndAnythingElseIsNamed(t *testing.T) {
 	h := newAddressBlockHost(t)
 	ownerBody := siteUnitSeal("celikrt-5.service", oldUnitBody("celikrt-5", 3)) + "Environment=OWNER=1\n"
 	withLine := writeAddressBlockUnit(t, h.units, "celikrt-5.service", ownerBody+sitesandbox.AddressBlockLine()+"\n")
 	dropIn := writeAddressBlockUnit(t, h.units, "celikrt-6.service", ownerBody)
+	// A drop-in folder systemd reads elsewhere: the step never looks.
 	if err := os.MkdirAll(dropIn+".d", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeAddressBlockUnit(t, dropIn+".d", "50-block.conf", "[Service]\n"+sitesandbox.AddressBlockLine()+"\n")
-	reset := writeAddressBlockUnit(t, h.units, "celikrt-7.service", ownerBody)
-	if err := os.MkdirAll(reset+".d", 0o755); err != nil {
-		t.Fatal(err)
+	writeAddressBlockUnit(t, dropIn+".d", "50-open.conf", "[Service]\nIPAddressDeny=\n")
+	reset := writeAddressBlockUnit(t, h.units, "celikrt-7.service", ownerBody+sitesandbox.AddressBlockLine()+"\n")
+	partial := writeAddressBlockUnit(t, h.units, "celikrt-12.service", ownerBody)
+	writeAddressBlockUnit(t, h.units, "celikrt-13.service", ownerBody) // counted: a wider prefix covers the line
+	h.loaded = map[string]string{
+		// systemd's own order, with an address of the owner's.
+		"celikrt-5.service": "100.100.100.200/32 fd00:ec2::254/128 169.254.0.0/16 192.0.2.7/32 fe80::/10",
+		"celikrt-6.service": "fe80::/10 169.254.0.0/16 100.100.100.200/32 fd00:ec2::254/128",
+		// celikrt-7: the file carries the line, systemd loaded it emptied.
+		"celikrt-12.service": "169.254.0.0/16 fe80::/10",
+		"celikrt-13.service": "0.0.0.0/0 ::/0",
 	}
-	writeAddressBlockUnit(t, reset+".d", "10-block.conf", "[Service]\n"+sitesandbox.AddressBlockLine()+"\n")
-	writeAddressBlockUnit(t, reset+".d", "90-open.conf", "[Service]\nIPAddressDeny=\n")
 	target := writeAddressBlockUnit(t, t.TempDir(), "elsewhere.service", siteUnitSeal("celikrt-8.service", oldUnitBody("celikrt-8", 3)))
 	link := filepath.Join(h.units, "celikrt-8.service")
 	if err := os.Symlink(target, link); err != nil {
@@ -553,12 +589,12 @@ func TestTheOwnersOwnLineCountsAndAnythingElseIsNamed(t *testing.T) {
 	targetBefore := readAddressBlockUnit(t, target)
 
 	got := addAddressBlockToSiteUnits(cgroupCaps())
-	if got.Added != 0 || got.Already != 2 {
+	if got.Added != 0 || got.Already != 3 {
 		t.Fatalf("state = %+v", got)
 	}
 	named := strings.Join(got.OwnerChanged, ",")
 	// In the order of the unit names: celikrt-10 sorts before celikrt-5.
-	if named != strings.Join([]string{raced, reset, link}, ",") {
+	if named != strings.Join([]string{raced, partial, reset, link}, ",") {
 		t.Fatalf("owner-changed = %v", got.OwnerChanged)
 	}
 	if len(got.Units) != 1 || got.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: "celikrt-9.service", Reason: transport.AddressBlockNoHeader}) {
@@ -569,10 +605,99 @@ func TestTheOwnersOwnLineCountsAndAnythingElseIsNamed(t *testing.T) {
 		readAddressBlockUnit(t, raced) != racedText+"Environment=OWNER=2\n" {
 		t.Fatal("the step wrote what it may only read")
 	}
+	shows := 0
 	for _, call := range h.calls {
 		if strings.HasPrefix(call, "daemon-reload") {
 			t.Fatalf("nothing was written, yet systemd was reloaded: %v", h.calls)
 		}
+		if strings.HasSuffix(call, "--property=Id,Names,IPAddressDeny") {
+			shows++
+		}
+	}
+	if shows != 1 {
+		t.Fatalf("systemd's view was asked %d times, want once: %v", shows, h.calls)
+	}
+
+	// systemd cannot be asked now: "could not be read now", never the owner's.
+	h.showErr = true
+	unread := addAddressBlockToSiteUnits(cgroupCaps())
+	if len(unread.OwnerChanged) != 0 || unread.Already != 0 {
+		t.Fatalf("an unread view was judged: %+v", unread)
+	}
+	for _, u := range unread.Units {
+		if u.Reason != transport.AddressBlockNotReadNow {
+			t.Fatalf("named units = %+v", unread.Units)
+		}
+	}
+	if len(unread.Units) != 8 {
+		t.Fatalf("named units = %+v, want the eight units it may not write", unread.Units)
+	}
+}
+
+// TestAddressBlockDenyIsJudgedAsASet (fix round 2, decision 3): the property
+// as systemd prints it, in any order, with more in it, or a wider prefix.
+func TestAddressBlockDenyIsJudgedAsASet(t *testing.T) {
+	for value, want := range map[string]bool{
+		"169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32":            true,
+		"fd00:ec2::254/128 100.100.100.200/32 10.0.0.0/8 fe80::/10 169.254.0.0/16": true,
+		"0.0.0.0/0 ::/0": true,
+		"169.254.0.0/16 fe80::/10 fd00:ec2::254 100.100.100.200":            true,
+		"169.254.0.0/16 fe80::/10 fd00:ec2::254/128":                        false,
+		"169.254.169.254/32 fe80::/10 fd00:ec2::254/128 100.100.100.200/32": false,
+		"":          false,
+		"0.0.0.0/0": false,
+	} {
+		if got := addressBlockDenyCarries(value); got != want {
+			t.Errorf("%q: carries %v, want %v", value, got, want)
+		}
+	}
+}
+
+// TestWhereTheBlockIsOffAUnitThatStillCarriesItIsNamed (fix round 2,
+// decision 2): on a server whose resolver lies inside the refused addresses,
+// a unit the step may not write (changed by the owner, header-less, an
+// owner-changed task service) that still carries the line as systemd loaded
+// it is named with its own reason and its file, for the server owner; one
+// systemd loaded without it is not named; none is written.
+func TestWhereTheBlockIsOffAUnitThatStillCarriesItIsNamed(t *testing.T) {
+	h := newAddressBlockHost(t)
+	carrying, _ := unitBodyWithAddressBlock(oldUnitBody("celikrt-6", 3))
+	ownerText := siteUnitSeal("celikrt-6.service", carrying) + "Environment=OWNER=1\n"
+	owner := writeAddressBlockUnit(t, h.units, "celikrt-6.service", ownerText)
+	ownerOut := writeAddressBlockUnit(t, h.units, "celikrt-7.service", siteUnitSeal("celikrt-7.service", carrying)+"Environment=OWNER=1\n")
+	headless := writeAddressBlockUnit(t, h.units, "celikrt-11.service", "[Service]\n"+sitesandbox.AddressBlockLine()+"\n")
+	task := siteUnitSeal("celikcron-7-2.service", "[Service]\nUser=site_test\n"+sitesandbox.AddressBlockLine()+"\n")
+	taskPath := writeAddressBlockUnit(t, h.units, "celikcron-7-2.service", task+"Environment=OWNER=1\n")
+	line := strings.TrimPrefix(sitesandbox.AddressBlockLine(), "IPAddressDeny=")
+	h.loaded = map[string]string{"celikrt-6.service": line, "celikrt-11.service": line, "celikcron-7-2.service": line}
+
+	got := addAddressBlockToSiteUnits(addressBlockResolverCaps())
+	want := []transport.SideDoorsAddressBlockUnit{
+		{Unit: headless, Reason: transport.AddressBlockStillCarries},
+		{Unit: owner, Reason: transport.AddressBlockStillCarries},
+		{Unit: taskPath, Reason: transport.AddressBlockStillCarries},
+	}
+	if !got.Off || len(got.OwnerChanged) != 0 || len(got.Units) != len(want) {
+		t.Fatalf("state = %+v", got)
+	}
+	for i := range want {
+		if got.Units[i] != want[i] {
+			t.Fatalf("named units = %+v", got.Units)
+		}
+	}
+	if readAddressBlockUnit(t, owner) != ownerText || !strings.Contains(readAddressBlockUnit(t, ownerOut), sitesandbox.AddressBlockLine()) ||
+		readAddressBlockUnit(t, headless) != "[Service]\n"+sitesandbox.AddressBlockLine()+"\n" {
+		t.Fatal("the step wrote a unit it may not write")
+	}
+	for _, call := range h.calls {
+		if strings.HasPrefix(call, "daemon-reload") {
+			t.Fatalf("nothing was written, yet systemd was reloaded: %v", h.calls)
+		}
+	}
+	// The owner took the line out and reloaded: the entry leaves at the next check.
+	h.loaded = map[string]string{}
+	if again := addAddressBlockToSiteUnits(addressBlockResolverCaps()); len(again.Units) != 0 {
+		t.Fatalf("the entry stayed: %+v", again.Units)
 	}
 }
 
@@ -585,14 +710,19 @@ func TestAScheduledTaskTheOwnerChangedIsNamedByTheCheck(t *testing.T) {
 	ours := siteUnitSeal("celikcron-7-1.service", "[Service]\nUser=site_test\n")
 	writeAddressBlockUnit(t, h.units, "celikcron-7-1.service", ours)
 	changed := writeAddressBlockUnit(t, h.units, "celikcron-7-2.service", ours+"Environment=OWNER=1\n")
-	writeAddressBlockUnit(t, h.units, "celikcron-7-3.service", ours+sitesandbox.AddressBlockLine()+"\n")
+	kept := writeAddressBlockUnit(t, h.units, "celikcron-7-3.service", ours+sitesandbox.AddressBlockLine()+"\n")
 	writeAddressBlockUnit(t, h.units, "celikcron-7-2.timer", "[Timer]\nOnCalendar=daily\n")
+	// Fix round 2: what systemd loaded decides (celikcron-7-3 carries it).
+	h.loaded = map[string]string{"celikcron-7-3.service": strings.TrimPrefix(sitesandbox.AddressBlockLine(), "IPAddressDeny=")}
 	got := addAddressBlockToSiteUnits(cgroupCaps())
-	if len(got.OwnerChanged) != 1 || got.OwnerChanged[0] != changed {
-		t.Fatalf("owner-changed = %v", got.OwnerChanged)
+	if len(got.OwnerChanged) != 1 || got.OwnerChanged[0] != changed || len(got.Units) != 0 {
+		t.Fatalf("owner-changed = %v, units %+v", got.OwnerChanged, got.Units)
 	}
-	if off := addAddressBlockToSiteUnits(addressBlockResolverCaps()); len(off.OwnerChanged) != 0 {
-		t.Fatalf("where the block is not written: %v", off.OwnerChanged)
+	// Where the block is not written, the owner's task that still carries the
+	// line is named for the owner (its own lookups stop); the other is not.
+	off := addAddressBlockToSiteUnits(addressBlockResolverCaps())
+	if len(off.OwnerChanged) != 0 || len(off.Units) != 1 || off.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: kept, Reason: transport.AddressBlockStillCarries}) {
+		t.Fatalf("where the block is not written: %+v", off)
 	}
 }
 
@@ -663,6 +793,34 @@ func TestTheStepRunsFirstAndOnlyWhereItShould(t *testing.T) {
 		if b, _ := os.ReadFile(f); strings.Contains(string(b), "addAddressBlockToSiteUnits(") {
 			t.Errorf("%s runs the step", f)
 		}
+	}
+}
+
+// TestTheHourlyScopeIsAllowedAndHeldByTheLease (fix round 2, re-check
+// MINOR 6): the Agent's allow list carries the hourly scope (an older list
+// would answer "unknown side door"), and the scope runs only under the
+// durable mutation lease like every other change of the side doors step.
+func TestTheHourlyScopeIsAllowedAndHeldByTheLease(t *testing.T) {
+	h := newAddressBlockHost(t)
+	text := siteUnitSeal("celikrt-5.service", oldUnitBody("celikrt-5", 3))
+	path := writeAddressBlockUnit(t, h.units, "celikrt-5.service", text)
+	var resp transport.SideDoorsResponse
+	if err := (&Agent{}).CloseSideDoorsV1(&transport.SideDoorsRequest{ReClose: transport.SideDoorsReCloseAddressBlockAuto}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(resp.Error, "unknown side door") || !strings.Contains(resp.Error, "lease") || resp.State != nil {
+		t.Fatalf("the hourly scope without a lease = %+v", resp)
+	}
+	if readAddressBlockUnit(t, path) != text || len(h.calls) != 0 {
+		t.Fatalf("the scope ran without the lease: %v", h.calls)
+	}
+	resp = transport.SideDoorsResponse{}
+	_ = (&Agent{}).CloseSideDoorsV1(&transport.SideDoorsRequest{ReClose: "address_block_made_up"}, &resp)
+	if !strings.Contains(resp.Error, "unknown side door") {
+		t.Fatalf("an unknown scope = %+v", resp)
+	}
+	if transport.SideDoorsReCloseAddressBlockAuto != "address_block_auto" || transport.SideDoorsScopeAddressBlock != "address_block" {
+		t.Fatal("the scope's names changed: the Panel and an Agent of the same release must agree")
 	}
 }
 

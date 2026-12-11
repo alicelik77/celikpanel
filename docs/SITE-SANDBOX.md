@@ -263,16 +263,29 @@ cgroup v2, and nft can load the egress table. Otherwise the level is
   not part of this gap (§2.1).
 - `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted (neither the
   metadata block, the port-binding rule nor the SMTP block can attach).
-- `resolver_in_block` (11 December 2026): a name server `/etc/resolv.conf`
-  names lies inside the refused metadata addresses, so the metadata block is
-  not written (it would stop the programs' name lookups); the screen names
-  the address (§2.1).
-- `container` (11 December 2026): systemd says the server runs inside a
-  container (`/run/systemd/container`). There the metadata block and the
-  port-binding rule may be without effect, and CelikPanel cannot confirm
-  them.
 - `nft_cgroup_missing`: there is no mail block. On this host, programs can
   send mail through the local mail server.
+
+Two facts are shown beside the gaps as **notes** (11 December 2026,
+`sitesandbox.Note`). A note is not a gap: it does not make the host reduced,
+it is never part of what the administrator accepts, and it closes no
+operation. Deploy, Start, Restart, a backup restore's start and every other
+gate that reads the level or the gaps behave exactly as on the same host
+without the note, and an acceptance recorded before a note appeared stays
+valid (`TestTheTwoNotesCloseNothing`,
+`TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance`). The screens show
+each note as its own line, at either level:
+
+- `resolver_in_block`: a name server `/etc/resolv.conf` names (one of the
+  first three, the ones the resolver library asks) lies inside the refused
+  metadata addresses, so the metadata block is not written (it would stop the
+  programs' name lookups); the screen names the address (§2.1). Nothing has
+  to be done and nothing is closed.
+- `container`: systemd says the server runs inside a container
+  (`/run/systemd/container`; the screen names the manager it reports). There
+  the metadata block and the port-binding rule may be without effect, and
+  CelikPanel cannot confirm them. Nothing is closed by this; the server's
+  owner can find out on the host that runs the container.
 
 A runtime is offered at the reduced level only when the administrator
 accepts the named gap (`sitesandbox.Permit`). The service apps were offered
@@ -304,19 +317,23 @@ wherever cgroup v2 is mounted and no name server lies inside the refused
 addresses (`Caps.AddressBlockEnforced`, below), for every kind, and the proof
 expects it there. "Written" means written where systemd can enforce it: a
 kernel without the cgroup socket program is not detected, and inside a
-container the gap `container` says the block may be without effect.
+container the note `container` says the block may be without effect.
 
 **A name server inside the refused addresses (11 December 2026).** The line
 has no port. Where `/etc/resolv.conf` names a name server inside the refused
 addresses (a cloud's link-local resolver, or an IPv6 link-local address), the
 line would stop every name lookup of a site's programs. There it is not
-written, the step below takes it out of the units that carry it, and the gap
-`resolver_in_block` names the address. While the reach table (§11) is in
-force it still refuses the metadata addresses, apart from name lookups at the
-named resolvers (§11.1, rule 3). The server's owner points name lookups at a
-local resolver; the block is then written by itself at the next check. The
-file is read with the reach table's reader; a missing file, or one that names
-no name server, counts as the loopback resolvers, as for the reach table.
+written, the step below takes it out of the units that carry it, and the note
+`resolver_in_block` names the address; it closes nothing (§2). While the reach
+table (§11) is in force it still refuses the metadata addresses, apart from
+name lookups at the named resolvers (§11.1, rule 3). A server owner who wants
+the block as well points name lookups at a local resolver; the block is then
+written by itself at the next check. The file is read with the reach table's
+reader; a missing file, or one that names no name server, counts as the
+loopback resolvers, as for the reach table. Only the first three name servers
+count for the condition, as the resolver library asks only those
+(`sitesandbox.ResolverLibraryMax`); any one of them inside is enough. The reach
+table's own reading is not cut.
 
 **Units written before (the step after the start).** A unit made fresh for
 each run (a tool step, a Python build, a service app's install) follows the
@@ -324,7 +341,8 @@ condition from its next run. A scheduled task's units are written again once
 by the reconcile after the start, and again once whenever the condition
 changes (the applied record holds it); a task follows it from its next run; no
 timer or task is restarted. That costs at most one `daemon-reload` for each
-site with scheduled tasks, once. The long-running units (programs, Python
+site with scheduled tasks, once after this release and once each time the
+condition changes. The long-running units (programs, Python
 apps, service apps, Node.js sites, a site's own PHP service) are written again
 only by an operation on that program or site, so the side doors step, once
 after each panel start, brings the one line in place to what this release
@@ -344,16 +362,28 @@ named resolver lies inside the refused addresses):
   restarted.
 
 For a few minutes after an update, until this step has run, the units written
-before run as the earlier release wrote them. Where the block holds, a unit the
-server's owner changed (or a link in its place) that does not carry the line,
-its drop-ins counted, is never changed: Problems now names its file with the
-line to add (the owner acts); the same holds for a scheduled task's unit the
-owner changed. A unit of an earlier generation (1 or 2) and a file without
-CelikPanel's header are named for what they are, not as the owner's change:
-the administrator's sandbox refresh (§6) writes an earlier generation again in
-full, with the line. A unit that could not be changed stays as it was, and
+before run as the earlier release wrote them. A unit the server's owner
+changed (or a link in its place), a file without CelikPanel's header and a
+scheduled task's unit the owner changed are never changed. Whether such a unit
+carries the line is decided from what systemd loaded, not from reading files:
+one read-only `systemctl show` of those units (`IPAddressDeny`), judged as a
+set whatever its order and whatever else is in it, so every drop-in folder
+systemd reads and its reset rule count, and an owner's change counts once they
+ran `daemon-reload`. Where the block holds, one that does not carry it is named
+in Problems now with the line to add (the owner acts; a file without a header
+is named for what it is, not as the owner's change). Where it does not hold,
+one that still carries it is named with its file, because its own name lookups
+stop: the server's owner takes the line out of that file or its drop-in and
+reloads, or points the server's name lookups at a local resolver; the entry
+leaves by itself at the next check. A unit systemd could not be asked about
+now is named as such (it waits), never as the owner's. A unit of an earlier
+generation (1 or 2) is named for what it is in both directions: the
+administrator's sandbox refresh (§6) writes it again in full, in this
+release's form. A unit that could not be changed stays as it was, and
 Problems now says whether it waits by itself or the administrator looks at
-why; a reload systemd refused is named too. The Panel's hourly check runs this
+why; a reload systemd refused is named too; a reason code this Panel does not
+know (from a newer Agent) is one plain line that the journal holds the detail
+and the next check looks again, never a verified failure. The Panel's hourly check runs this
 part again (only this part, only when the server is quiet) while its answer
 names anything, or when the condition changed, so a line whose cause is gone
 leaves within about an hour. Repeating the step changes nothing.

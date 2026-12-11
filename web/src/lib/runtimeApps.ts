@@ -28,8 +28,11 @@ export interface RuntimeSandboxLevel {
     gaps: string[];
     /** The mail block file's D-031 state (lib/mailBlock.ts): the risk sheet's mail sentence follows it. */
     egress_file?: string;
-    /** The name server the gap resolver_in_block names (11 Dec 2026). */
+    /** The host's notes (fix round 2, 11 Dec 2026): shown beside the gaps, never accepted, closing nothing. */
+    notes?: string[];
+    /** The name server the note resolver_in_block names, and the container manager the note container names. */
     resolver_in_block?: string;
+    container?: string;
 }
 
 export interface RuntimeKindView {

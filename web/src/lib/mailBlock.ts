@@ -70,16 +70,29 @@ export function riskCodes(field: string, codes: string[], mail: RiskMailState): 
  * The words of one sandbox gap (6 Dec 2026). The gap's own sentence names what is missing in
  * plain words, and is what an acceptance box says; a long gap (bpf_missing) keeps the rest of its
  * text, what still holds and who acts, under svcapps.sandbox.gapMore.<gap>, shown where the whole
- * warning stands once. address (11 Dec 2026) is the name server the gap resolver_in_block names
- * (the server's sandbox answer, resolver_in_block), said in that gap's rest.
+ * warning stands once.
  */
-export function sandboxGapText(gap: string, t: (key: never) => string, whole: boolean, address = ''): string {
-    const say = t as unknown as (key: string, vars?: Record<string, string | number>) => string;
+export function sandboxGapText(gap: string, t: (key: never) => string, whole: boolean): string {
+    const say = t as unknown as (key: string) => string;
     const first = say('svcapps.sandbox.gap.' + gap);
     if (!whole) return first;
     const moreKey = 'svcapps.sandbox.gapMore.' + gap;
-    const more = say(moreKey, { address });
+    const more = say(moreKey);
     return more === moreKey ? first : first + ' ' + more;
+}
+
+/**
+ * The words of one sandbox note (fix round 2, 11 Dec 2026; internal/sitesandbox/caps.go Note): a
+ * fact about this server shown beside the gaps that is not one - nothing is accepted for it and it
+ * closes nothing. address is the name server the note resolver_in_block names, container the
+ * container manager systemd reports (the server's sandbox answer). A note this page has no words
+ * for (a newer Agent's) gives "" and is not shown.
+ */
+export function sandboxNoteText(note: string, t: (key: never) => string, address = '', container = ''): string {
+    const say = t as unknown as (key: string, vars?: Record<string, string | number>) => string;
+    const key = 'svcapps.sandbox.note.' + note;
+    const text = say(key, { address, name: container });
+    return text === key ? '' : text;
 }
 
 /** The words of one code: the outgoing connections' sentence by the server's state. */

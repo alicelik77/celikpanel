@@ -364,9 +364,16 @@ Bir alan adında program varken sitenin türü değiştirilemez ve alan adı sil
   `risk_changed` ile reddedilir.
 - **Eksik düzey.** Tam korumayı uygulamayan sunucuda sunum, yönetici her eksiği adıyla tek tek
   kabul ederse olur (`systemd_old`, `systemd_unknown`, `bpf_missing`, `cgroup_v2_missing`,
-  `nft_cgroup_missing`, `resolver_in_block`, `container`). Eksik düzey asla sessizce geçmez. Sunucuda sonradan kabul edilmemiş bir
+  `nft_cgroup_missing`). Eksik düzey asla sessizce geçmez. Sunucuda sonradan kabul edilmemiş bir
   eksik görünürse yayımlama ve başlatma, yönetici onu kabul edene ya da sunucuyu düzeltene
-  kadar reddedilir (`sandbox_reduced`). Ajan da bunu kendisi yeniden denetler.
+  kadar reddedilir (`sandbox_reduced`). Ajan da bunu kendisi yeniden denetler. İki durum
+  eksiklerin yanında eksik olarak değil not olarak gösterilir (11 Aralık 2026):
+  `resolver_in_block` (sunucu adları engellenen üst veri adreslerinin içindeki bir adreste soruyor;
+  bu yüzden üst veri engeli oradaki site programlarına yazılmaz) ve `container` (systemd bir
+  konteynerin içinde çalışıyor). Not sunucuyu eksik düzeye düşürmez, kabul edilmez ve hiçbir işlemi
+  kapatmaz: yayımlama, başlatma, yeniden başlatma ve bir geri yüklemenin sonundaki başlatma, aynı
+  sunucuda not yokken olduğu gibi çalışır; not görünmeden önce yapılmış bir kabul geçerli kalır
+  (docs/SITE-SANDBOX.tr.md §2).
 - **Zincir yalnız daraltır.** Sınırsız planlar sunulan `runtime:program`'ı kendiliğinden alır.
   Bayi ya da plan yalnız dışarıda bırakabilir. Sunucu oluşturmada, ayarlarda ve yayımlamada her
   katmana bakar.

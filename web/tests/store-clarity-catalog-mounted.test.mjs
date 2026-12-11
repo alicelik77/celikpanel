@@ -144,7 +144,9 @@ test('B5: where the whole warning stands, its text is the first sentence and the
   assert.equal(mailBlock.sandboxGapText('bpf_missing', t, false), catalogues.en['svcapps.sandbox.gap.bpf_missing']);
   assert.equal(mailBlock.sandboxGapText('nft_cgroup_missing', t, true), catalogues.en['svcapps.sandbox.gap.nft_cgroup_missing']);
   // The sandbox panel above the kinds is the one place with the whole text.
-  // 11 Dec 2026: with the address the gap resolver_in_block names.
-  assert.match(read('components/AdminServiceApps.tsx'), /sandbox\.gaps\.map\(\(gap\) => <li key=\{gap\}>\{sandboxGapText\(gap, t, true, sandbox\.resolver_in_block\)\}<\/li>\)/);
+  assert.match(read('components/AdminServiceApps.tsx'), /sandbox\.gaps\.map\(\(gap\) => <li key=\{gap\}>\{sandboxGapText\(gap, t, true\)\}<\/li>\)/);
+  // 11 Dec 2026 (fix round 2): the notes stand beside the gaps at either level, with the address
+  // and the container manager they name.
+  assert.match(read('components/AdminServiceApps.tsx'), /sandboxNoteText\(note, t, sandbox\.resolver_in_block, sandbox\.container\)/);
   assert.match(read('components/AdminRuntimeApps.tsx'), /<RuntimeAppRisk risk=\{risk\} limits=\{kind\.limits\} sandbox=\{sandbox\} sandboxAbove \/>/);
 });

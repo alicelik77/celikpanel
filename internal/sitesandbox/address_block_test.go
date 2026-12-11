@@ -94,6 +94,11 @@ func TestAResolverInsideTheRefusedAddressesHoldsTheBlockBack(t *testing.T) {
 		"aws ipv6":       {file: ptr("nameserver fd00:ec2::254\n"), want: "fd00:ec2::254"},
 		"none named":     {file: ptr("search example.test\n"), block: true},
 		"file missing":   {block: true},
+		// Fix round 2, decision 4: only the first three name servers the
+		// resolver library asks count; any one of them inside is enough.
+		"third of three": {file: ptr("nameserver 192.0.2.1\nnameserver 192.0.2.2\nnameserver 169.254.169.253\n"), want: "169.254.169.253"},
+		"fourth line":    {file: ptr("nameserver 192.0.2.1\nnameserver 192.0.2.2\nnameserver 192.0.2.3\n# extra\nnameserver 169.254.169.253\n"), block: true},
+		"not an address": {file: ptr("nameserver 192.0.2.1\nnameserver resolver.invalid\nnameserver 192.0.2.3\nnameserver 169.254.169.253\n"), want: "169.254.169.253"},
 	} {
 		r := &fakeRunner{version: "systemd 255 (255.4-1ubuntu8)\n+PAM -BPF_FRAMEWORK\n", files: map[string]bool{CgroupControllers: true, NFT: true}, nftOK: true, contents: map[string]string{}}
 		if tc.file != nil {
@@ -103,30 +108,88 @@ func TestAResolverInsideTheRefusedAddressesHoldsTheBlockBack(t *testing.T) {
 		if c.ResolverInBlock != tc.want || c.AddressBlockEnforced() != tc.block {
 			t.Errorf("%s: resolver %q enforced %v, want %q %v", name, c.ResolverInBlock, c.AddressBlockEnforced(), tc.want, tc.block)
 		}
-		gaps := strings.Join(gapStrings(Assess(c).Gaps), ",")
-		if strings.Contains(gaps, string(GapResolverInBlock)) == tc.block {
-			t.Errorf("%s: gaps %s", name, gaps)
+		a := Assess(c)
+		if notesContain(a.Notes, NoteResolverInBlock) == tc.block || strings.Contains(strings.Join(gapStrings(a.Gaps), ","), "resolver") {
+			t.Errorf("%s: notes %v gaps %v", name, a.Notes, a.Gaps)
 		}
+	}
+	// The reach table's own reading is not cut: it still reads every line.
+	if got := ParseResolvConf("nameserver 192.0.2.1\nnameserver 192.0.2.2\nnameserver 192.0.2.3\nnameserver 169.254.169.253\n"); len(got) != 4 {
+		t.Fatalf("ParseResolvConf = %v, want all four", got)
 	}
 	// Without cgroup v2 the block is out anyway; cgroup_v2_missing says so.
 	noCgroup := Caps{SystemdVersion: 255, ResolverInBlock: "169.254.169.254"}
-	if strings.Contains(strings.Join(gapStrings(Assess(noCgroup).Gaps), ","), string(GapResolverInBlock)) {
+	if notesContain(Assess(noCgroup).Notes, NoteResolverInBlock) {
 		t.Fatal("resolver_in_block named on a host without cgroup v2")
+	}
+}
+
+func notesContain(notes []Note, n Note) bool {
+	for _, x := range notes {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}
+
+// TestTheTwoNotesCloseNothing (fix round 2, decision 1): a resolver inside
+// the refused addresses and a container are notes, not gaps. On every kind
+// of host, the same host with them has the same level, the same gaps and the
+// same extras, Permit answers the same for a profile accepted at either
+// level, and a host with only these two reads full.
+func TestTheTwoNotesCloseNothing(t *testing.T) {
+	hosts := map[string]Caps{
+		"debian 13":    {SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true},
+		"ubuntu 24.04": {SystemdVersion: 255, CgroupV2: true, NFTSocketCgroup: true},
+		"ubuntu 22.04": {SystemdVersion: 249, CgroupV2: true, NFTSocketCgroup: true},
+		"no nft":       {SystemdVersion: 257, BPFFramework: true, CgroupV2: true},
+		"no cgroup v2": {SystemdVersion: 255},
+		"old systemd":  {SystemdVersion: 245, CgroupV2: true, NFTSocketCgroup: true},
+		"unknown":      {CgroupV2: true},
+	}
+	for name, plain := range hosts {
+		for _, notes := range []struct{ resolver, container string }{{"169.254.169.254", ""}, {"", "lxc"}, {"fe80::1", "systemd-nspawn"}} {
+			with := plain
+			with.ResolverInBlock, with.Container = notes.resolver, notes.container
+			a, b := Assess(plain), Assess(with)
+			if a.Level != b.Level || strings.Join(gapStrings(a.Gaps), ",") != strings.Join(gapStrings(b.Gaps), ",") || len(a.Extras) != len(b.Extras) || len(a.Notes) != 0 {
+				t.Errorf("%s %+v: %+v, without them %+v", name, notes, b, a)
+			}
+			if notes.container != "" && !notesContain(b.Notes, NoteContainer) {
+				t.Errorf("%s: the container note is missing: %+v", name, b.Notes)
+			}
+			if plain.CgroupV2 && notes.resolver != "" && !notesContain(b.Notes, NoteResolverInBlock) {
+				t.Errorf("%s: the resolver note is missing: %+v", name, b.Notes)
+			}
+			for _, level := range []Level{LevelFull, LevelReduced} {
+				p := programProfile()
+				p.Level = level
+				if e1, e2 := Permit(p, plain), Permit(p, with); (e1 == nil) != (e2 == nil) || (e1 != nil && e1.Error() != e2.Error()) {
+					t.Errorf("%s %s: Permit %v, without the notes %v", name, level, e2, e1)
+				}
+			}
+		}
+	}
+	only := Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true, ResolverInBlock: "169.254.169.254", Container: "lxc"}
+	if a := Assess(only); a.Level != LevelFull || len(a.Gaps) != 0 || len(a.Notes) != 2 {
+		t.Fatalf("a host with only the two notes = %+v, want full", a)
 	}
 }
 
 func ptr(s string) *string { return &s }
 
-// TestInsideAContainerTheGapSaysTheRulesAreNotConfirmed (decision 7): systemd's
-// own /run/systemd/container names the gap; the rendering is unchanged.
-func TestInsideAContainerTheGapSaysTheRulesAreNotConfirmed(t *testing.T) {
+// TestInsideAContainerTheNoteSaysTheRulesAreNotConfirmed (decision 7; fix
+// round 2, decision 1): systemd's own /run/systemd/container names the note;
+// the level stays what the gaps make it and the rendering is unchanged.
+func TestInsideAContainerTheNoteSaysTheRulesAreNotConfirmed(t *testing.T) {
 	r := &fakeRunner{version: "systemd 257 (257.8-1~deb13u2)\n+PAM +BPF_FRAMEWORK\n", nftOK: true,
 		files: map[string]bool{CgroupControllers: true, NFT: true}, contents: map[string]string{ContainerFile: "lxc\n"}}
 	c := Probe(context.Background(), r)
 	if c.Container != "lxc" || !c.AddressBlockEnforced() {
 		t.Fatalf("caps = %+v", c)
 	}
-	if a := Assess(c); a.Level != LevelReduced || strings.Join(gapStrings(a.Gaps), ",") != "container" {
+	if a := Assess(c); a.Level != LevelFull || len(a.Gaps) != 0 || len(a.Notes) != 1 || a.Notes[0] != NoteContainer {
 		t.Fatalf("assessment = %+v", a)
 	}
 	if got := containerName([]byte("<b>docker</b>\n")); got != "bdockerb" {

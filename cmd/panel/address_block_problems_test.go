@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -50,9 +51,12 @@ func TestTheAddressBlockStepsLinesSayWhoActs(t *testing.T) {
 			byReason[line.Reason] = line
 		}
 	}
+	// Fix round 2 (MINOR 3): the code from a newer Agent is its own plain line
+	// ("unknown"), not dropped and not a verified failure.
 	actors := map[string]string{
 		"owner_changed": "server_owner", "no_header": "server_owner",
 		"busy": "administrator", "write_failed": "administrator", "older": "administrator", "reload": "administrator",
+		"unknown": "administrator",
 	}
 	if len(byReason) != len(actors) {
 		t.Fatalf("lines = %+v", lines)
@@ -74,6 +78,9 @@ func TestTheAddressBlockStepsLinesSayWhoActs(t *testing.T) {
 	}
 	if reload := byReason["reload"]; reload.Subject != "systemctl daemon-reload" {
 		t.Fatalf("reload line = %+v", reload)
+	}
+	if unknown := byReason["unknown"]; unknown.Subject != "celikrt-10.service" {
+		t.Fatalf("unknown line = %+v", unknown)
 	}
 	if _, ordered := problemKindOrder["site_address_block"]; !ordered {
 		t.Fatal("the kind has no place in Problems now's order")
@@ -128,6 +135,157 @@ func TestWhereTheBlockIsNotWrittenOnlyWhatIsLeftToTakeOutIsNamed(t *testing.T) {
 	whole := addressBlockProblems(&transport.SideDoorsAddressBlock{Off: true, Run: transport.AddressBlockUpdateRunning}, "")
 	if len(whole) != 1 || whole[0].Reason != transport.AddressBlockUpdateRunning {
 		t.Fatalf("a whole run = %+v", whole)
+	}
+}
+
+// TestWhereTheBlockIsNotWrittenAUnitThatStillCarriesItIsNamed (fix round 2,
+// decisions 2, 3 and 5): with the block off, a unit file the step may not
+// write that still carries the line is named for the server owner; a unit of
+// an earlier generation that carries it is named for the administrator's
+// sandbox refresh; a unit systemd could not be asked about waits; a code
+// from a newer Agent is its own plain line in both directions, for a unit
+// and for a whole run, never a verified failure.
+func TestWhereTheBlockIsNotWrittenAUnitThatStillCarriesItIsNamed(t *testing.T) {
+	for _, off := range []bool{true, false} {
+		got := addressBlockProblems(&transport.SideDoorsAddressBlock{
+			Off: off,
+			Units: []transport.SideDoorsAddressBlockUnit{
+				{Unit: "/etc/systemd/system/celikrt-6.service", Reason: transport.AddressBlockStillCarries},
+				{Unit: "/etc/systemd/system/celikcron-7-2.service", Reason: transport.AddressBlockStillCarries},
+				{Unit: "celikrt-8.service", Reason: transport.AddressBlockOlder},
+				{Unit: "celikrt-9.service", Reason: transport.AddressBlockNotReadNow},
+				{Unit: "celikrt-10.service", Reason: "from_a_newer_agent"},
+			},
+			Run: "another_newer_code",
+		}, "2026-12-11T01:00:00.000Z")
+		byReason := map[string]monitoringProblem{}
+		for _, line := range got {
+			byReason[line.Reason] = line
+		}
+		older := "older"
+		if off {
+			older = "older_off"
+		}
+		want := map[string]struct{ actor, subject string }{
+			"still_carries": {"server_owner", "/etc/systemd/system/celikrt-6.service, /etc/systemd/system/celikcron-7-2.service"},
+			older:           {"administrator", "celikrt-8.service"},
+			"not_read_now":  {"administrator", "celikrt-9.service"},
+			"unknown":       {"administrator", "celikrt-10.service"},
+			"unknown_run":   {"administrator", ""},
+		}
+		if len(byReason) != len(want) {
+			t.Fatalf("off=%v: lines = %+v", off, got)
+		}
+		for reason, w := range want {
+			line, ok := byReason[reason]
+			if !ok || line.Actor != w.actor || line.Subject != w.subject {
+				t.Errorf("off=%v %s: %+v", off, reason, line)
+			}
+		}
+		if _, failed := byReason["off_failed"]; failed {
+			t.Fatalf("off=%v: a line was worded as a verified failure: %+v", off, got)
+		}
+	}
+}
+
+// TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance (fix round 2,
+// decision 1): the Panel's gates read the level and the gaps of the Agent's
+// answer, never its notes. The refusal of create, settings, deploy, Start,
+// Restart and a restore's start (runtimeLevelRefusal) and the mail words'
+// host state (mailSubmissionForHost) answer the same with and without the
+// two notes, for an offering accepted at full and one accepted at reduced
+// with bpf_missing before this release.
+func TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance(t *testing.T) {
+	hosts := []transport.SandboxCapsResponse{
+		{Level: "full", Gaps: []string{}, EgressFile: transport.SiteFileManagedUnchanged},
+		{Level: "reduced", Gaps: []string{"bpf_missing"}},
+		{Level: "reduced", Gaps: []string{"bpf_missing", "nft_cgroup_missing"}},
+	}
+	offers := []runtimeOffering{
+		{AcceptedLevel: "full"},
+		{AcceptedLevel: "reduced", AcceptedGaps: []string{"bpf_missing"}},
+	}
+	for _, plain := range hosts {
+		with := plain
+		with.Notes = []string{string(sitesandbox.NoteResolverInBlock), string(sitesandbox.NoteContainer)}
+		with.Caps.ResolverInBlock, with.Caps.Container = "169.254.169.254", "lxc"
+		for _, o := range offers {
+			if a, b := runtimeLevelRefusal(plain, o), runtimeLevelRefusal(with, o); a != b {
+				t.Errorf("%+v %+v: %q, without the notes %q", plain.Gaps, o, b, a)
+			}
+		}
+		for _, recorded := range []string{"", transport.MailSubmissionOurs} {
+			if a, b := mailSubmissionForHost(recorded, plain, true), mailSubmissionForHost(recorded, with, true); a != b {
+				t.Errorf("%+v mail %q: %q, without the notes %q", plain.Gaps, recorded, b, a)
+			}
+		}
+	}
+	// The acceptance recorded before this release holds where both notes stand.
+	ubuntu := transport.SandboxCapsResponse{Level: "reduced", Gaps: []string{"bpf_missing"},
+		Notes: []string{"resolver_in_block", "container"}}
+	if refusal := runtimeLevelRefusal(ubuntu, offers[1]); refusal != "" {
+		t.Fatalf("an earlier acceptance was refused: %s", refusal)
+	}
+}
+
+// TestTheHourlyRetryAsksOnlyWhenDueAndKeepsTheOtherParts (fix round 2,
+// re-check MINOR 6): the Panel's hourly retry asks the Agent for the address
+// block's own scope only while the kept answer is due, and records only that
+// part: the tools and the other parts of the kept state stay as they were.
+func TestTheHourlyRetryAsksOnlyWhenDueAndKeepsTheOtherParts(t *testing.T) {
+	panel, _, _, _ := newServiceStateAtomicPanel(t)
+	saved, savedQuiet := closeSideDoorsThroughAgent, backgroundHostQuiet
+	t.Cleanup(func() { closeSideDoorsThroughAgent, backgroundHostQuiet = saved, savedQuiet })
+	backgroundHostQuiet = func(*Panel, context.Context) bool { return true }
+	var asked []string
+	closeSideDoorsThroughAgent = func(_ *Panel, _ context.Context, reclose, version string) (transport.SideDoorsResponse, error) {
+		asked = append(asked, reclose+":"+version)
+		return transport.SideDoorsResponse{State: &transport.SideDoorsState{
+			Scope: transport.SideDoorsScopeAddressBlock, CheckedAt: "2026-12-11T02:00:00.000Z",
+			AddressBlock: &transport.SideDoorsAddressBlock{CheckedAt: "2026-12-11T02:00:00.000Z", Added: 1},
+		}}, nil
+	}
+	ctx := context.Background()
+	kept := transport.SideDoorsState{
+		CheckedAt:    "2026-12-11T00:00:00.000Z",
+		Tools:        []transport.SideDoorsTool{{Tool: "phpmyadmin", State: "moved"}},
+		AddressBlock: &transport.SideDoorsAddressBlock{Added: 3},
+	}
+	if !panel.recordSideDoorsState(ctx, &kept) {
+		t.Fatal("the kept state was not recorded")
+	}
+	on := true
+	panel.retryAddressBlockIfDue(&on)
+	panel.retryAddressBlockIfDue(nil)
+	if len(asked) != 0 {
+		t.Fatalf("asked = %q while nothing was due", asked)
+	}
+	kept.AddressBlock = &transport.SideDoorsAddressBlock{Units: []transport.SideDoorsAddressBlockUnit{{Unit: "celikrt-5.service", Reason: "busy"}}}
+	if !panel.recordSideDoorsState(ctx, &kept) {
+		t.Fatal("the kept state was not recorded")
+	}
+	panel.retryAddressBlockIfDue(&on)
+	if strings.Join(asked, "|") != transport.SideDoorsReCloseAddressBlockAuto+":" {
+		t.Fatalf("asked = %q", asked)
+	}
+	var now transport.SideDoorsState
+	if err := json.Unmarshal([]byte(panel.setting(ctx, settingSideDoorsState)), &now); err != nil {
+		t.Fatal(err)
+	}
+	if now.AddressBlock == nil || now.AddressBlock.Added != 1 || len(now.AddressBlock.Units) != 0 {
+		t.Fatalf("the part was not replaced: %+v", now.AddressBlock)
+	}
+	if len(now.Tools) != 1 || now.Tools[0].Tool != "phpmyadmin" || now.CheckedAt != kept.CheckedAt {
+		t.Fatalf("the retry changed another part: %+v", now)
+	}
+	// Not quiet: nothing is asked, the next hour tries again.
+	backgroundHostQuiet = func(*Panel, context.Context) bool { return false }
+	asked = nil
+	kept.AddressBlock = &transport.SideDoorsAddressBlock{Run: transport.AddressBlockUpdateRunning}
+	panel.recordSideDoorsState(ctx, &kept)
+	panel.retryAddressBlockIfDue(&on)
+	if len(asked) != 0 {
+		t.Fatalf("asked = %q while the server was not quiet", asked)
 	}
 }
 

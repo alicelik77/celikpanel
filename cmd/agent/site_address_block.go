@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -41,11 +42,14 @@ import (
 //     current sandbox generation; the new body is sealed again the way the
 //     move into a site's limits seals its Slice= change;
 //   - a unit the server's owner changed (or a link, or another kind of file
-//     in its place) is never written; where the block holds and the unit does
-//     not carry the line (its drop-ins counted, read only) it is named;
-//   - a unit of an earlier generation, and a file with no CelikPanel header
-//     at all, are not this step's to write; where the block holds they are
-//     named for what they are;
+//     in its place), a file with no CelikPanel header and a scheduled task's
+//     service file the owner changed are never written; whether they carry
+//     the line is decided from what systemd loaded (one read-only systemctl
+//     show, fix round 2): where the block holds, one without it is named;
+//     where it does not, one that still carries it is named for the server's
+//     owner; one systemd could not be asked about now is named as such;
+//   - a unit of an earlier generation is not this step's to write; it is
+//     named for what it is in both directions;
 //   - a unit a kept move record names is left to that record's put-back
 //     (it compares the file's bytes);
 //   - each unit is changed under the lock every other change of it takes;
@@ -57,8 +61,8 @@ import (
 // A unit that could not be changed stays as it was and is named by a reason
 // code (the Panel words it; the English detail goes to this journal only);
 // the next check tries again. Scheduled tasks are rendered again once by the
-// reconcile when the condition changes (siteTaskAppliedDigest); a task unit
-// the owner changed that lacks the line is named here.
+// reconcile each time the condition changes (siteTaskAppliedDigest); a task
+// unit the owner changed is judged here like the owner's other units.
 //
 // Adres engeli: önceki sürümlerin yazdığı birimlerde tek satır, yerinde ve
 // yalnız CelikPanel'in değişmemiş birimlerinde bu sürümün yazdığı biçime
@@ -80,11 +84,8 @@ var (
 	addressBlockBeforeWrite = func(string) {}
 )
 
-// addressBlockUnitReadCap bounds one unit file's read (and each drop-in's).
+// addressBlockUnitReadCap bounds one unit file's read.
 const addressBlockUnitReadCap = 1 << 20
-
-// addressBlockDropInCap bounds how many drop-ins of one unit are read.
-const addressBlockDropInCap = 64
 
 // addAddressBlockToSiteUnits is the step. It answers nil where the host has
 // no unified hierarchy (the line never takes effect there; the gap
@@ -123,6 +124,7 @@ func addAddressBlockToSiteUnits(caps sitesandbox.Caps) *transport.SideDoorsAddre
 		out.Units = append(out.Units, transport.SideDoorsAddressBlockUnit{Unit: unit, Reason: reason})
 	}
 	var settled []string
+	var theirs []addressBlockTheirs
 	for _, u := range units {
 		if inMove[u.unit] {
 			name(u.unit, transport.AddressBlockInMove)
@@ -140,28 +142,47 @@ func addAddressBlockToSiteUnits(caps sitesandbox.Caps) *transport.SideDoorsAddre
 			out.Already++
 			settled = append(settled, u.unit)
 		case addressBlockOlder:
+			// An earlier generation is not this step's to write; it is named
+			// in both directions (fix round 2): where the block holds it lacks
+			// the line, where it does not it still carries it (its body did
+			// not match what this host wants), and its name lookups may fail.
 			out.Older++
-			if want {
-				name(u.unit, transport.AddressBlockOlder)
-			}
-		case addressBlockNoHeader:
-			if want {
-				name(u.unit, transport.AddressBlockNoHeader)
-			}
-		case addressBlockOwnerChanged:
-			if want {
-				out.OwnerChanged = append(out.OwnerChanged, u.file)
-			}
-		case addressBlockOwnerKept:
+			name(u.unit, transport.AddressBlockOlder)
+		case addressBlockNoHeader, addressBlockOwnerChanged:
+			theirs = append(theirs, addressBlockTheirs{unit: u.unit, file: u.file, noHeader: outcome == addressBlockNoHeader})
 		default:
 			name(u.unit, reason)
 		}
 	}
-	if want {
-		// A scheduled task's unit the owner changed: the reconcile keeps it
-		// (D-031) and its applied record does not say so; named here at
-		// every check.
-		out.OwnerChanged = append(out.OwnerChanged, keptTaskServicesWithoutAddressBlock()...)
+	// A scheduled task's unit the owner changed: the reconcile keeps it (D-031)
+	// and its applied record does not say so; looked at here at every check,
+	// in both directions.
+	theirs = append(theirs, keptTaskServices()...)
+	// What is not CelikPanel's to write is judged from what systemd loaded
+	// (fix round 2, decision 3): every drop-in folder systemd reads and its
+	// reset rule count, and an owner's change counts once they reloaded.
+	loaded := addressBlockLoaded(theirs)
+	for _, u := range theirs {
+		carries, known := loaded[u.unit]
+		switch {
+		case !known:
+			// Not "changed by the owner": systemd could not be asked now.
+			name(u.unit, transport.AddressBlockNotReadNow)
+		case want && carries:
+			if !u.task {
+				out.Already++
+			}
+		case want && u.noHeader:
+			name(u.unit, transport.AddressBlockNoHeader)
+		case want:
+			out.OwnerChanged = append(out.OwnerChanged, u.file)
+		case carries:
+			// Where the block is not written: a unit the step may not write
+			// that still carries the line keeps cutting its own name lookups;
+			// the server's owner takes the line out (or points the server's
+			// name lookups at a local resolver). Named by its file.
+			name(u.file, transport.AddressBlockStillCarries)
+		}
 	}
 	// One reload for every file written now, or for a file an earlier run
 	// wrote whose reload did not happen.
@@ -208,17 +229,28 @@ func claimAddressBlockStep() (release func(), refusal string) {
 
 // Outcomes of one unit.
 const (
-	addressBlockAdded        = "added"
-	addressBlockRemoved      = "removed"
-	addressBlockAlready      = "already"
-	addressBlockOlder        = "older"
-	addressBlockNoHeader     = "no_header"
+	addressBlockAdded    = "added"
+	addressBlockRemoved  = "removed"
+	addressBlockAlready  = "already"
+	addressBlockOlder    = "older"
+	addressBlockNoHeader = "no_header"
+	// addressBlockOwnerChanged: not CelikPanel's unchanged text (the owner
+	// changed it, or a link or another kind of file stands in its place);
+	// with addressBlockNoHeader it is judged from systemd's view.
 	addressBlockOwnerChanged = "owner_changed"
-	// addressBlockOwnerKept: the owner's unit where the block is not written
-	// on this host; it is the owner's and is not named.
-	addressBlockOwnerKept = "owner_kept"
-	addressBlockFailed    = "failed"
+	addressBlockFailed       = "failed"
 )
+
+// addressBlockTheirs is a unit file the step may not write: the owner's
+// changed unit (or a link in its place), one with no CelikPanel header, or a
+// scheduled task's service file the owner changed. Whether it carries the
+// line is systemd's word.
+type addressBlockTheirs struct {
+	unit     string
+	file     string
+	noHeader bool
+	task     bool
+}
 
 // addressBlockUnit is one unit file the step reads.
 type addressBlockUnit struct {
@@ -323,8 +355,9 @@ func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason strin
 	}
 	if !info.Mode().IsRegular() {
 		// A link or another kind of file in the place of CelikPanel's unit is
-		// the owner's; nothing follows it.
-		return addressBlockOwnerOrKept(want, false), ""
+		// the owner's; the step follows nothing and writes nothing. Whether
+		// it carries the line is systemd's word (addressBlockLoaded).
+		return addressBlockOwnerChanged, ""
 	}
 	if info.Size() > addressBlockUnitReadCap {
 		log.Printf("address block: %s is larger than a unit; it is left as it is", u.file)
@@ -338,14 +371,12 @@ func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason strin
 	text := string(raw)
 	body, ours := siteUnitSealedBody(u.unit, text)
 	if !ours {
-		carries := unitCarriesAddressBlockWithDropIns(u.file, text)
-		switch {
-		case want && carries:
-			return addressBlockAlready, ""
-		case !siteUnitHasHeader(u.unit, text):
+		// Not CelikPanel's unchanged text: never written; whether it carries
+		// the line is decided from what systemd loaded (addressBlockLoaded).
+		if !siteUnitHasHeader(u.unit, text) {
 			return addressBlockNoHeader, ""
 		}
-		return addressBlockOwnerOrKept(want, carries), ""
+		return addressBlockOwnerChanged, ""
 	}
 	if unitBodyCarriesAddressBlock(body) == want {
 		return addressBlockAlready, ""
@@ -367,7 +398,7 @@ func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason strin
 		return addressBlockFailed, transport.AddressBlockReadFailed
 	} else if !bytes.Equal(again, raw) {
 		log.Printf("address block: %s changed on the server while the step read it; it is left as it is", u.file)
-		return addressBlockOwnerOrKept(want, unitCarriesAddressBlockWithDropIns(u.file, string(again))), ""
+		return addressBlockOwnerChanged, ""
 	}
 	if err := writeUnitBytes(u.file, siteUnitSeal(u.unit, next), info.Mode().Perm()); err != nil {
 		log.Printf("address block: %s could not be written; it is left as it was: %v", u.file, err)
@@ -390,19 +421,6 @@ func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason strin
 		return addressBlockAdded, ""
 	}
 	return addressBlockRemoved, ""
-}
-
-// addressBlockOwnerOrKept: where the block holds, the owner's unit without
-// the line is named; otherwise (or when it carries the line) it is the
-// owner's and is left unnamed.
-func addressBlockOwnerOrKept(want, carries bool) string {
-	if want && !carries {
-		return addressBlockOwnerChanged
-	}
-	if want {
-		return addressBlockAlready
-	}
-	return addressBlockOwnerKept
 }
 
 // siteUnitHasHeader: the text's first line is the header of the unit's kind
@@ -428,58 +446,95 @@ func unitBodyCarriesAddressBlock(body string) bool {
 	return false
 }
 
-// unitCarriesAddressBlockWithDropIns decides "carries the line" for a unit
-// that is not CelikPanel's: its main file's text and its drop-ins
-// (<file>.d/*.conf, read in systemd's order, regular files only, bounded, no
-// link followed) hold the exact line, and no later empty IPAddressDeny=
-// resets it. Read only; nothing is written.
-func unitCarriesAddressBlockWithDropIns(file, text string) bool {
-	carries := false
-	follow := func(t string) {
-		for _, l := range strings.Split(t, "\n") {
-			switch strings.TrimSpace(l) {
-			case sitesandbox.AddressBlockLine():
-				carries = true
-			case "IPAddressDeny=":
-				carries = false
+// addressBlockLoaded decides "carries the line" for the units the step may
+// not write from systemd's own view, not from reading files (fix round 2,
+// decision 3): ONE read-only `systemctl show` of those units (Id, Names and
+// IPAddressDeny). That covers every drop-in folder systemd reads and its
+// reset rule, and an owner's change counts once they ran daemon-reload. The
+// property is one space-separated list in an order of systemd's choosing
+// (systemd 255 and 257, 10 Dec 2026), so it is judged as a set
+// (addressBlockDenyCarries). A unit whose block is missing or does not name
+// it is absent from the answer: "could not be read now", never "changed by
+// the owner".
+func addressBlockLoaded(units []addressBlockTheirs) map[string]bool {
+	out := map[string]bool{}
+	if len(units) == 0 {
+		return out
+	}
+	args := []string{"show"}
+	for _, u := range units {
+		args = append(args, u.unit)
+	}
+	args = append(args, "--property=Id,Names,IPAddressDeny")
+	raw, err := appUnitSystemctl(systemctlArgs(args...)...)
+	if err != nil {
+		log.Printf("address block: systemd could not be asked about %d unit files it does not write: %v: %s", len(units), err, boundedDetail(string(raw), nil))
+		return out
+	}
+	blocks := strings.Split(strings.Trim(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n"), "\n\n")
+	if len(blocks) != len(units) {
+		log.Printf("address block: systemd answered %d blocks for %d units; none is judged now", len(blocks), len(units))
+		return out
+	}
+	for i, block := range blocks {
+		names, deny := map[string]bool{}, ""
+		for _, line := range strings.Split(block, "\n") {
+			key, value, _ := strings.Cut(line, "=")
+			switch key {
+			case "Id", "Names":
+				for _, n := range strings.Fields(value) {
+					names[n] = true
+				}
+			case "IPAddressDeny":
+				deny = value
 			}
 		}
-	}
-	follow(text)
-	entries, err := os.ReadDir(file + ".d")
-	if err != nil {
-		return carries
-	}
-	names := []string{}
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".conf") && e.Type().IsRegular() {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	if len(names) > addressBlockDropInCap {
-		names = names[:addressBlockDropInCap]
-	}
-	for _, name := range names {
-		path := filepath.Join(file+".d", name)
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > addressBlockUnitReadCap {
+		if !names[units[i].unit] {
 			continue
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		follow(string(raw))
+		out[units[i].unit] = addressBlockDenyCarries(deny)
 	}
-	return carries
+	return out
 }
 
-// keptTaskServicesWithoutAddressBlock are the scheduled tasks' service files
-// (celikcron-<site>-<n>.service) that are not CelikPanel's unchanged text and
-// do not carry the line (drop-ins counted): the server's owner changed them,
-// and the reconcile keeps them as they are. Read only.
-func keptTaskServicesWithoutAddressBlock() []string {
+// addressBlockDenyCarries: every address of DeniedAddresses lies inside the
+// set systemd printed (whatever its order and whatever else is in it; a
+// wider prefix the owner wrote, such as "any", covers it).
+func addressBlockDenyCarries(value string) bool {
+	var set []netip.Prefix
+	for _, field := range strings.Fields(value) {
+		if p, err := netip.ParsePrefix(field); err == nil {
+			set = append(set, p.Masked())
+		} else if a, err := netip.ParseAddr(field); err == nil {
+			set = append(set, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	for _, denied := range sitesandbox.DeniedAddresses {
+		want, err := netip.ParsePrefix(denied)
+		if err != nil {
+			return false
+		}
+		covered := false
+		for _, p := range set {
+			if p.Addr().Is4() == want.Addr().Is4() && p.Bits() <= want.Bits() && p.Contains(want.Addr()) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
+// keptTaskServices are the scheduled tasks' service files
+// (celikcron-<site>-<n>.service) that are not CelikPanel's unchanged text (a
+// link in the place of one included): the server's owner changed them, and
+// the reconcile keeps them as they are. Read only; whether each carries the
+// line is systemd's word (addressBlockLoaded). A file that cannot be read is
+// left to the next check.
+func keptTaskServices() []addressBlockTheirs {
 	dir, err := sandboxUnitDir()
 	if err != nil {
 		return nil
@@ -488,7 +543,7 @@ func keptTaskServicesWithoutAddressBlock() []string {
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var out []addressBlockTheirs
 	for _, e := range entries {
 		if _, _, suffix, ok := sitecron.ParseUnit(e.Name()); !ok || suffix != "service" {
 			continue
@@ -498,23 +553,19 @@ func keptTaskServicesWithoutAddressBlock() []string {
 		if err != nil {
 			continue
 		}
-		if !info.Mode().IsRegular() {
-			out = append(out, path)
-			continue
+		if info.Mode().IsRegular() {
+			if info.Size() > addressBlockUnitReadCap {
+				continue
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			if _, ours := siteUnitSealedBody(e.Name(), string(raw)); ours {
+				continue
+			}
 		}
-		if info.Size() > addressBlockUnitReadCap {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		if _, ours := siteUnitSealedBody(e.Name(), string(raw)); ours {
-			continue
-		}
-		if !unitCarriesAddressBlockWithDropIns(path, string(raw)) {
-			out = append(out, path)
-		}
+		out = append(out, addressBlockTheirs{unit: e.Name(), file: path, task: true})
 	}
 	return out
 }

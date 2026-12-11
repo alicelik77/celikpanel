@@ -408,12 +408,13 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // self-contained: tests evaluate them alone.)
     if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
     // 10 Dec 2026: the address block's line by its reason code (11 Dec 2026: one code per line, each
-    // with its own actor and action); a code this page does not know reads as the general verified
-    // failure whose detail is in the Agent's journal.
+    // with its own actor and action); a code this page does not know reads as not brought to its
+    // form now, with the detail in the Agent's journal - never as a verified failure (fix round 2).
     if (problem.kind === 'site_address_block') {
         const known = ['owner_changed', 'reload', 'reload_off', 'busy', 'in_move', 'move_running', 'update_running', 'update_unknown',
-            'write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'older', 'no_header', 'off_waits', 'off_failed'];
-        const reason = known.includes(problem.reason ?? '') ? problem.reason : 'unexpected_form';
+            'write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'older', 'no_header', 'off_waits', 'off_failed',
+            'still_carries', 'not_read_now', 'older_off', 'unknown', 'unknown_run'];
+        const reason = known.includes(problem.reason ?? '') ? problem.reason : (problem.subject ? 'unknown' : 'unknown_run');
         return `pnow.site_address_block.body_${reason}` as TranslationKey;
     }
     return `pnow.${problem.kind}.body` as TranslationKey;

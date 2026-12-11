@@ -14,9 +14,10 @@ type SandboxCaps struct {
 	CgroupV2        bool `json:"cgroup_v2"`
 	NFTSocketCgroup bool `json:"nft_socket_cgroupv2"`
 	// ResolverInBlock (11 Dec 2026): the name server inside the refused
-	// addresses that keeps the address block out (gap resolver_in_block);
-	// Container: systemd's word that it runs inside a container (gap
-	// container). Absent from an older Agent.
+	// addresses that keeps the address block out (note resolver_in_block);
+	// Container: systemd's word that it runs inside a container (note
+	// container). Notes, not gaps: they close nothing. Absent from an older
+	// Agent.
 	ResolverInBlock string `json:"resolver_in_block,omitempty"`
 	Container       string `json:"container,omitempty"`
 }
@@ -44,6 +45,10 @@ type SandboxCapsResponse struct {
 	Level  string   `json:"level"`
 	Gaps   []string `json:"gaps"`
 	Extras []string `json:"extras"`
+	// Notes (fix round 2, 11 Dec 2026; sitesandbox.Note): facts shown beside
+	// the gaps that change neither the level nor the gaps, are never accepted
+	// and close no operation. Absent from an older Agent.
+	Notes []string `json:"notes,omitempty"`
 	// Generation is the sandbox generation this release renders.
 	Generation int `json:"generation"`
 	// EgressFile is the D-031 state of the egress table file (absent,

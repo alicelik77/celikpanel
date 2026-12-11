@@ -12,10 +12,13 @@ import { enAddressBlockScreens as en } from '../src/i18n/screens/addressBlock/en
 import { trAddressBlockScreens as tr } from '../src/i18n/screens/addressBlock/tr.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const waits = ['busy', 'in_move', 'move_running', 'update_running', 'update_unknown', 'off_waits'];
+const waits = ['busy', 'in_move', 'move_running', 'update_running', 'update_unknown', 'off_waits', 'not_read_now'];
 const verified = ['write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'off_failed'];
 const form = ['older', 'no_header'];
-const reasons = ['owner_changed', 'reload', 'reload_off', ...waits, ...verified, ...form];
+// Fix round 2: a unit that still carries the line where the block is off (the server owner acts),
+// an earlier form that carries it there, and a code from a newer Agent (never a verified failure).
+const roundTwo = ['still_carries', 'older_off', 'unknown', 'unknown_run'];
+const reasons = ['owner_changed', 'reload', 'reload_off', ...waits, ...verified, ...form, ...roundTwo];
 
 test('the address block line is a known kind, worded by each reason code the panel sends', () => {
     const screen = read('../src/components/ProblemsNow.tsx');
@@ -25,7 +28,7 @@ test('the address block line is a known kind, worded by each reason code the pan
         assert.ok(screen.includes(`'${reason}'`), `the screen does not know ${reason}`);
     }
     const transport = read('../../internal/transport/side_doors.go');
-    for (const reason of [...waits, ...verified, ...form].filter((r) => !r.startsWith('off_'))) {
+    for (const reason of [...waits, ...verified, ...form, 'still_carries'].filter((r) => !r.startsWith('off_'))) {
         assert.ok(transport.includes(`= "${reason}"`), `the Agent has no code ${reason}`);
     }
     for (const [lang, words] of [['en', en], ['tr', tr]]) {
@@ -44,7 +47,7 @@ test('each code says who acts and how it resumes, with no English detail and no 
         assert.match(en[`pnow.site_address_block.body_${reason}`], /The administrator reads why in the Agent’s journal \(sudo journalctl -u celikpanel-agent\)/);
         assert.match(tr[`pnow.site_address_block.body_${reason}`], /Yönetici nedenini ajanın günlüğünde okur \(sudo journalctl -u celikpanel-agent\)/);
     }
-    for (const reason of [...waits, ...verified, 'reload', 'reload_off']) {
+    for (const reason of [...waits, ...verified, 'reload', 'reload_off', 'unknown', 'unknown_run']) {
         // A unit a move's record holds is changed at the first check after the move settles.
         assert.match(en[`pnow.site_address_block.body_${reason}`], /(next check|first check after that), within about an hour/);
         assert.match(tr[`pnow.site_address_block.body_${reason}`], /(bir sonraki|ondan sonraki ilk) denetiminde, en geç yaklaşık bir saat içinde/);
@@ -73,17 +76,41 @@ test('each code says who acts and how it resumes, with no English detail and no 
     }
 });
 
-test('the new sandbox gaps name the address and say who acts, in both languages', () => {
-    assert.match(en['svcapps.sandbox.gapMore.resolver_in_block'], /^The address is \{address\}\./);
-    assert.match(tr['svcapps.sandbox.gapMore.resolver_in_block'], /^Adres: \{address\}\./);
-    assert.match(en['svcapps.sandbox.gapMore.resolver_in_block'], /Where the site reach rules are in force/);
-    assert.match(en['svcapps.sandbox.gapMore.resolver_in_block'], /writes the block by itself at its next check/);
-    assert.match(en['svcapps.sandbox.gap.container'], /CelikPanel cannot confirm them/);
-    assert.match(tr['svcapps.sandbox.gap.container'], /CelikPanel bunu doğrulayamaz/);
+test('fix round 2: the two notes are notes, name what they name, and say that nothing is closed', () => {
     const caps = read('../../internal/sitesandbox/caps.go');
-    for (const gap of ['resolver_in_block', 'container']) {
-        assert.ok(caps.includes(`= "${gap}"`), `caps.go has no gap ${gap}`);
+    for (const note of ['resolver_in_block', 'container']) {
+        assert.ok(caps.includes(`Note = "${note}"`), `caps.go has no note ${note}`);
+        assert.ok(!caps.includes(`Gap = "${note}"`), `caps.go still makes ${note} a gap`);
+        for (const [lang, words] of [['en', en], ['tr', tr]]) {
+            assert.ok(words[`svcapps.sandbox.note.${note}`], `${lang}: the note ${note} has no words`);
+            assert.equal(words[`svcapps.sandbox.gap.${note}`], undefined, `${lang}: ${note} is still worded as a gap`);
+        }
     }
+    assert.match(en['svcapps.sandbox.note.resolver_in_block'], /^This server asks names at \{address\}, which lies inside/);
+    assert.match(tr['svcapps.sandbox.note.resolver_in_block'], /^Bu sunucu adları \{address\} adresinde soruyor/);
+    assert.match(en['svcapps.sandbox.note.resolver_in_block'], /Where the site reach rules are in force/);
+    assert.match(en['svcapps.sandbox.note.resolver_in_block'], /writes the block by itself at its next check/);
+    assert.match(en['svcapps.sandbox.note.container'], /\(\{name\}\).*CelikPanel cannot confirm them/);
+    assert.match(tr['svcapps.sandbox.note.container'], /\(\{name\}\).*CelikPanel bunu doğrulayamaz/);
+    for (const note of ['resolver_in_block', 'container']) {
+        assert.match(en[`svcapps.sandbox.note.${note}`], /[Nn]othing is closed by this/);
+        assert.match(tr[`svcapps.sandbox.note.${note}`], /bu durum hiçbir işlemi kapatmaz/i);
+        // A note is not something to accept and never refuses an operation.
+        assert.doesNotMatch(en[`svcapps.sandbox.note.${note}`], /accept|refused|cannot be deployed|Catalog management/);
+    }
+    // The owner's units that still carry the line where the block is off are worded for the server owner.
+    assert.match(en['pnow.site_address_block.body_still_carries'], /The server owner takes the IPAddressDeny= line.*sudo systemctl daemon-reload, which restarts nothing; or they point the server’s name lookups at a local resolver/);
+    // A code from a newer Agent is never worded as a verified failure.
+    for (const reason of ['unknown', 'unknown_run']) {
+        assert.doesNotMatch(en[`pnow.site_address_block.body_${reason}`], /The administrator reads why/);
+    }
+    // Shown beside the gaps on the three screens that word them, at either level.
     const mail = read('../src/lib/mailBlock.ts');
-    assert.match(mail, /say\(moreKey, \{ address \}\)/);
+    assert.match(mail, /export function sandboxNoteText\(/);
+    for (const screen of ['AdminServiceApps', 'NodeSandboxCard', 'RuntimeAppRisk']) {
+        assert.match(read(`../src/components/${screen}.tsx`), /sandboxNoteText\(note, t, [a-z]+\.resolver_in_block, [a-z]+\.container\)/, screen);
+    }
+    // The page asks the panel for an unknown code's words by its own reason, never a verified failure's.
+    const screen = read('../src/components/ProblemsNow.tsx');
+    assert.match(screen, /\(problem\.subject \? 'unknown' : 'unknown_run'\)/);
 });

@@ -27,14 +27,15 @@ type Caps struct {
 	// nothing.
 	NFTSocketCgroup bool `json:"nft_socket_cgroupv2"`
 	// ResolverInBlock (11 Dec 2026): a name server /etc/resolv.conf names
-	// that lies inside DeniedAddresses (resolvers.go); "" when none. Where
-	// it is set the address block is not rendered: IPAddressDeny= has no
-	// port and would stop the programs' name lookups.
+	// that lies inside DeniedAddresses (resolvers.go; the first three the
+	// resolver library asks); "" when none. Where it is set the address block
+	// is not rendered: IPAddressDeny= has no port and would stop the
+	// programs' name lookups. A note, not a gap (NoteResolverInBlock).
 	ResolverInBlock string `json:"resolver_in_block,omitempty"`
 	// Container (11 Dec 2026): what systemd's own /run/systemd/container
 	// says ("" outside a container). Inside a container the container
 	// manager decides whether systemd's cgroup programs attach; CelikPanel
-	// cannot confirm it.
+	// cannot confirm it. A note, not a gap (NoteContainer).
 	Container string `json:"container,omitempty"`
 	// UnitWithoutAddressBlock is never probed and never sent: a reader that
 	// proves ONE running unit whose file does not carry AddressBlockLine yet
@@ -63,15 +64,27 @@ const (
 	GapCgroupV2 Gap = "cgroup_v2_missing"
 	// GapNFTCgroup: the SMTP egress block cannot be loaded.
 	GapNFTCgroup Gap = "nft_cgroup_missing"
-	// GapResolverInBlock (11 Dec 2026): this host asks names at an address
-	// inside DeniedAddresses, so the address block is not written into site
+)
+
+// Note names a fact about this host that is shown beside the gaps but is
+// not one (fix round 2, 11 Dec 2026): it does not make the host reduced, it
+// is never part of what the administrator accepts (siteruntime.GapsCovered,
+// an offering's accepted gaps) and it closes no operation. An acceptance
+// recorded before a note appeared stays valid while it stands.
+type Note string
+
+const (
+	// NoteResolverInBlock: this host asks names at an address inside
+	// DeniedAddresses, so the address block is not written into site
 	// programs here (their name lookups would stop). Only where the unified
 	// hierarchy is mounted: without it GapCgroupV2 already names the block.
-	GapResolverInBlock Gap = "resolver_in_block"
-	// GapContainer (11 Dec 2026): systemd runs inside a container, where the
-	// address block and the port rules may be without effect and CelikPanel
-	// cannot confirm them.
-	GapContainer Gap = "container"
+	// The site reach rules, where in force, still refuse the metadata
+	// service apart from name lookups; nothing is refused by the note.
+	NoteResolverInBlock Note = "resolver_in_block"
+	// NoteContainer: systemd runs inside a container, where the address
+	// block and the port rules may be without effect and CelikPanel cannot
+	// confirm them. Unknown is not a refusal (D-024): nothing is closed.
+	NoteContainer Note = "container"
 )
 
 // Extra names a protection only newer systemd adds; its absence does not
@@ -86,16 +99,18 @@ const (
 // MinSystemd is the oldest systemd of a supported system (Ubuntu 22.04).
 const MinSystemd = 249
 
-// Assessment is the level of a host and why.
+// Assessment is the level of a host and why. Notes are shown beside the
+// gaps and change neither the level nor the gaps.
 type Assessment struct {
 	Level  Level   `json:"level"`
 	Gaps   []Gap   `json:"gaps"`
 	Extras []Extra `json:"extras"`
+	Notes  []Note  `json:"notes"`
 }
 
-// Assess derives the level from the capabilities.
+// Assess derives the level from the capabilities. Only the gaps decide it.
 func Assess(c Caps) Assessment {
-	a := Assessment{Level: LevelFull, Gaps: []Gap{}, Extras: []Extra{}}
+	a := Assessment{Level: LevelFull, Gaps: []Gap{}, Extras: []Extra{}, Notes: []Note{}}
 	switch {
 	case c.SystemdVersion == 0:
 		a.Gaps = append(a.Gaps, GapSystemdUnknown)
@@ -112,10 +127,10 @@ func Assess(c Caps) Assessment {
 		a.Gaps = append(a.Gaps, GapNFTCgroup)
 	}
 	if c.CgroupV2 && c.ResolverInBlock != "" {
-		a.Gaps = append(a.Gaps, GapResolverInBlock)
+		a.Notes = append(a.Notes, NoteResolverInBlock)
 	}
 	if c.Container != "" {
-		a.Gaps = append(a.Gaps, GapContainer)
+		a.Notes = append(a.Notes, NoteContainer)
 	}
 	if c.SystemdVersion >= 257 {
 		a.Extras = append(a.Extras, ExtraPrivatePIDs, ExtraStrictControlGroups)
