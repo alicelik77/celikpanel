@@ -57,7 +57,7 @@ func TestDBManagerListenerBindsOnlyWhileTheToolIsInstalled(t *testing.T) {
 	// A build without the screens: never bound, the Agent is not asked.
 	swapDBManagerScreens(t, nil)
 	p := &Panel{}
-	p.startDBManagerDoor(config, true)
+	startDBMDoorAndWait(t, p, config, true)
 	if view := p.dbManagerListenerView(); bound != 0 || asked != 0 || view.State != dbmListenerOff || view.Code != "DBM_NO_SCREENS" {
 		t.Fatalf("without screens: bound %d asked %d %+v", bound, asked, view)
 	}
@@ -68,14 +68,14 @@ func TestDBManagerListenerBindsOnlyWhileTheToolIsInstalled(t *testing.T) {
 	swapDBManagerScreens(t, dbmStandInScreens)
 	// Without HTTPS: never bound.
 	p = &Panel{}
-	p.startDBManagerDoor(config, false)
+	startDBMDoorAndWait(t, p, config, false)
 	if view := p.dbManagerListenerView(); bound != 0 || asked != 0 || view.Code != "DBM_NOT_HTTPS" {
 		t.Fatalf("without HTTPS: %+v", view)
 	}
 	// The tool is not installed, or its state cannot be read: not bound.
 	installed = false
 	p = &Panel{}
-	p.startDBManagerDoor(config, true)
+	startDBMDoorAndWait(t, p, config, true)
 	if view := p.dbManagerListenerView(); bound != 0 || view.State != dbmListenerClosed || view.Code != "DBM_OFF" {
 		t.Fatalf("not installed: %+v", view)
 	}
@@ -100,7 +100,7 @@ func TestDBManagerListenerBindsOnlyWhileTheToolIsInstalled(t *testing.T) {
 	// A panic while binding never reaches the panel.
 	swapDBToolsListener(t, func(string) (net.Listener, error) { panic("bind exploded") }, nil)
 	q := &Panel{}
-	q.startDBManagerDoor(config, true)
+	startDBMDoorAndWait(t, q, config, true)
 	if view := q.dbManagerListenerView(); view.State == dbmListenerListening {
 		t.Fatalf("a panic while binding: %+v", view)
 	}
@@ -128,7 +128,7 @@ func TestDBManagerDoorNeverTakesASitesPort(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO sites (domain_id, document_root, project_type, app_port) VALUES (9933, '/srv/node', 'node', 1925)`); err != nil {
 		t.Fatal(err)
 	}
-	f.panel.startDBManagerDoor(doorTLSConfig(t), true)
+	startDBMDoorAndWait(t, f.panel, doorTLSConfig(t), true)
 	if view := f.panel.dbManagerListenerView(); bound != 0 || view.Code != "DBM_PORT_SITE" || view.Site != "node-1925.example.test" {
 		t.Fatalf("a site on 1925: bound %d %+v", bound, view)
 	}
@@ -161,7 +161,7 @@ func TestDBManagerDoorServesTLS(t *testing.T) {
 		return listener, err
 	}, func(server *http.Server, listener net.Listener) error { return server.ServeTLS(listener, "", "") })
 	p := &Panel{}
-	p.startDBManagerDoor(doorTLSConfig(t), true)
+	startDBMDoorAndWait(t, p, doorTLSConfig(t), true)
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
 		t.Fatalf("not listening: %+v", view)
 	}

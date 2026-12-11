@@ -324,7 +324,58 @@ var dbmEnterWords = map[dbmCode][2]string{
 	dbmCodeDidNotStart:       {"The database tool did not start.", "Veritabanı aracı başlamadı."},
 	dbmCodeControlRefused:    {"The database tool refused the panel's connection.", "Veritabanı aracı panelin bağlantısını reddetti."},
 	dbmCodeStartUnknown:      {"The panel could not tell whether the tool started.", "Panel aracın başlayıp başlamadığını anlayamadı."},
+
+	// Part C (design G.3, the customer's words; G.4 for a refusal at enter):
+	// a stop owed, the panel's start, and the Agent's states an Open can meet.
+	dbmCodeStopPending: {
+		"The database tool of this subscription is being restarted, so it did not open.",
+		"Bu aboneliğin veritabanı aracı yeniden başlatılıyor; bu yüzden açılmadı.",
+	},
+	dbmCodeStarting: {
+		"The database tool is getting ready after the panel started.",
+		"Veritabanı aracı panel başladıktan sonra hazırlanıyor.",
+	},
+	dbmCodeOff: {
+		"The database tool is turned off on this server.",
+		"Veritabanı aracı bu sunucuda kapalı.",
+	},
+	dbmCodeInstalling: dbmBeingTurned,
+	dbmCodeRemoving:   dbmBeingTurned,
+	dbmCodePreparing: {
+		"The database tool is getting ready.",
+		"Veritabanı aracı hazırlanıyor.",
+	},
+	dbmCodeNotHTTPS: {
+		"The tool opens only at the panel's secure address, which this server does not have yet.",
+		"Araç yalnız panelin güvenli adresinde açılır; bu sunucuda henüz yok.",
+	},
+	dbmCodeStopFailed:      dbmCannotOpenNow,
+	dbmCodeNoScreens:       dbmCannotOpenNow,
+	dbmCodePortInUse:       dbmCannotOpenNow,
+	dbmCodePortSite:        dbmCannotOpenNow,
+	dbmCodePortUnchecked:   dbmCannotOpenNow,
+	dbmCodeStateUnknown:    dbmCannotOpenNow,
+	dbmCodeProgramChanged:  dbmCannotOpenNow,
+	dbmCodeProgramMissing:  dbmCannotOpenNow,
+	dbmCodeNotCarried:      dbmCannotOpenNow,
+	dbmCodeNoEngine:        dbmCannotOpenNow,
+	dbmCodePartlyInstalled: dbmCannotOpenNow,
+	dbmCodeStaticAccount:   dbmCannotOpenNow,
+	dbmCodeBreaking:        dbmCannotOpenNow,
 }
+
+// dbmBeingTurned and dbmCannotOpenNow are the first sentences of design
+// G.3's words for states the customer cannot act on ("as Port in use").
+var (
+	dbmBeingTurned = [2]string{
+		"The database tool is being turned on or off on this server right now.",
+		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor.",
+	}
+	dbmCannotOpenNow = [2]string{
+		"The database tool cannot open right now.",
+		"Veritabanı aracı şu an açılamıyor.",
+	}
+)
 
 func init() {
 	for code, words := range dbmEnterWords {
@@ -367,12 +418,15 @@ func writeDBManagerPage(w http.ResponseWriter, status int, code dbmCode, minutes
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	var page strings.Builder
+	row := dbmStateFor(code)
 	page.WriteString(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database tool</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}a{color:#0969da}hr{border:0;border-top:1px solid #d0d7de;margin:1.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}a{color:#58a6ff}hr{border-top-color:#30363d}}</style>
 </head><body data-dbm-code="`)
 	page.WriteString(html.EscapeString(string(code)))
+	page.WriteString(`" data-dbm-kind="` + html.EscapeString(row.Kind) + `" data-dbm-who="` + html.EscapeString(row.Who) +
+		`" data-dbm-next="` + html.EscapeString(row.Next))
 	page.WriteString("\">\n<h1>Database tool</h1>\n<p>")
 	page.WriteString(html.EscapeString(words[0]))
 	page.WriteString("</p>\n<p><a href=\"" + dbmBackPath + "\">" + html.EscapeString(dbmBackEN) + "</a></p>\n")
@@ -389,6 +443,11 @@ type dbmErrorBody struct {
 		Code      dbmCode `json:"code"`
 		Message   string  `json:"message"`
 		MessageTR string  `json:"message_tr"`
+		// Kind, Who and Next are the code's row of design C.7
+		// (dbmanager_states.go).
+		Kind string `json:"kind"`
+		Who  string `json:"who"`
+		Next string `json:"next"`
 	} `json:"error"`
 }
 
@@ -408,5 +467,7 @@ func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, mi
 	var body dbmErrorBody
 	words := dbmWordsFor(code, minutes)
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
+	row := dbmStateFor(code)
+	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next
 	writeDBManagerJSON(w, status, body)
 }

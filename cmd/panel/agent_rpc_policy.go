@@ -194,7 +194,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.EnsureNginxReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
 		Agent.StartServiceMutation Agent.SetEmergencyUnitLockV1
 		Agent.ServerRebootV1
-		DBManager.Prepare
+		DBManager.Prepare DBManager.Stop DBManager.StopInstances
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityHostConfig, `
 		Agent.SetSSHPasswordLoginV1
@@ -747,6 +747,14 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// lease of its own, design D.5).
 	"DBManager.State":   agentRPCQuickReadTimeout,
 	"DBManager.Prepare": agentRPCMutationTimeout,
+	// Part C: the stop of one subscription's sockets and instance (after an
+	// end that was not confirmed, a hung instance, five minutes unused) and
+	// the stop of every instance at the panel's start and clean stop. Like
+	// Prepare they change transient unit state only, under the Agent's tool
+	// lock, and may wait behind an install, render or removal holding it; the
+	// door's callers bound each call more tightly themselves.
+	"DBManager.Stop":          agentRPCMutationTimeout,
+	"DBManager.StopInstances": agentRPCMutationTimeout,
 }
 
 var agentRPCPolicies = buildAgentRPCPolicies()

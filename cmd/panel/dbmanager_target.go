@@ -301,6 +301,10 @@ func (s *dbManagerState) keepPrepare(subscription int64, engines []transport.DBM
 		s.prepared = map[int64]dbmPrepared{}
 	}
 	s.prepared[subscription] = dbmPrepared{engines: append([]transport.DBManagerEngine(nil), engines...), at: now}
+	// A prepared subscription's sockets listen: an instance may run from now
+	// (part C's unused stop counts from here).
+	sub := s.subLocked(subscription)
+	sub.activity, sub.mayRun = now, true
 }
 
 // lastPrepare is what the Agent reported at the subscription's last Prepare.
@@ -492,6 +496,13 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 		p.dbmWritePassRefusal(w, r, t.DatabaseID, t, &dbmSeamRefusal{Code: kept.Code, Rights: kept.Rights})
 		return
 	}
+	if p.dbManager.stopOwed(t.Subscription) {
+		// The subscription's instance is being stopped (design C.5, C.7
+		// DBM_STOP_PENDING): no Prepare races the stop; the panel retries
+		// the stop by itself.
+		p.dbmWritePassRefusal(w, r, t.DatabaseID, t, &dbmSeamRefusal{Code: string(dbmCodeStopPending)})
+		return
+	}
 	if !p.dbManager.passLimiter().allow(sessionHash) {
 		w.Header().Set("Retry-After", "60")
 		writeCodedError(w, http.StatusTooManyRequests, errCodeDBToolsTooManyPasses,
@@ -511,7 +522,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	t = checked
 	value, err := p.dbManager.mintPass(dbmPass{
 		sessionHash: sessionHash, userID: caller.ID, host: host,
-		domainID: t.DomainID, databaseID: t.DatabaseID, databaseUserID: t.DatabaseUserID,
+		domainID: t.DomainID, databaseID: t.DatabaseID, databaseUserID: t.DatabaseUserID, subscription: t.Subscription,
 	}, now)
 	if err != nil {
 		if errors.Is(err, errDBToolsTooManyPasses) {

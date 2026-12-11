@@ -22,10 +22,11 @@ import (
 // door answers its "not available" code (DBM_NOT_AVAILABLE). None of them
 // opens anything, registers anything or counts anything as use. Part B's two
 // (the target check, dbmanager_target.go, and the registration,
-// dbmanager_control.go) are filled when the door starts (dbmFillPartB); part
-// C's four keep refusing. Tests give fakes (dbmanager_door_test.go). In a
-// build that carries no screens the door is never bound at all
-// (dbmanager_door.go), so none of them is reached.
+// dbmanager_control.go) and part C's four (the end worker, the touch, the
+// use rule and the stop, dbmanager_ends.go) are filled when the door starts
+// (dbmFillPartB, dbmFillPartC). Tests give fakes (dbmanager_door_test.go). In
+// a build that carries no screens the door is never started at all
+// (dbmanager_door.go), so the zero seams stay and none of them is reached.
 //
 // Veritabanı aracının kapısının dikiş yerleri: B ve C parçaları doldurur;
 // üretimdeki her değer reddeder, hiçbir şey açmaz.
@@ -150,8 +151,8 @@ type dbmSeams struct {
 // dbmFillPartB installs part B's target check and registration (design
 // C.1-C.3) when the door starts in a build that carries the screens, on
 // HTTPS; a seam a test set is kept. In every other build the door is never
-// bound and the zero seams refuse. End, touch, use rule and stop stay part
-// C's seams and keep refusing.
+// bound and the zero seams refuse. End, touch, use rule and stop are part
+// C's (dbmFillPartC).
 func (p *Panel) dbmFillPartB() {
 	s := &p.dbManager
 	s.mu.Lock()

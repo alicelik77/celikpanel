@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net"
 	"net/http"
@@ -46,6 +49,7 @@ type dbmProxyTarget struct {
 	subscription int64
 	binding      string
 	host         string
+	window       string
 }
 
 type dbmProxyTargetKey struct{}
@@ -124,8 +128,31 @@ func dbmCheckAnswer(answer *http.Response) error {
 	}
 	answer.Header = kept
 	answer.Trailer = nil
+	if status == http.StatusUnauthorized {
+		// The tool's 401 sign_in_required: it holds no sign-in for this
+		// window any more (design C.7, DBM_RESTARTED). The door decides what
+		// the window says; the tool's answer is not passed on.
+		body, err := io.ReadAll(io.LimitReader(answer.Body, dbmSignInAnswerMax+1))
+		_ = answer.Body.Close()
+		if err != nil || len(body) > dbmSignInAnswerMax {
+			return errDBManagerBadAnswer
+		}
+		var refusal struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(body, &refusal) == nil && refusal.Error.Code == "sign_in_required" {
+			return errDBMSignInGone
+		}
+		answer.Body = io.NopCloser(bytes.NewReader(body))
+		answer.ContentLength = int64(len(body))
+	}
 	return nil
 }
+
+// dbmSignInAnswerMax bounds the 401 body the door reads.
+const dbmSignInAnswerMax = 16 << 10
 
 // dbmProxyWriter drops every informational answer (design B.5) and writes
 // the door's policy headers at the final status unless the answer is the
@@ -202,6 +229,14 @@ func (p *Panel) dbManagerProxy() http.Handler {
 			FlushInterval:  -1,
 			ModifyResponse: dbmCheckAnswer,
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+				if errors.Is(err, errDBMSignInGone) {
+					for name := range w.Header() {
+						w.Header().Del(name)
+					}
+					target, _ := r.Context().Value(dbmProxyTargetKey{}).(dbmProxyTarget)
+					p.dbmSignInGoneFor(w, r.Context(), target.window, target.subscription)
+					return
+				}
 				code := dbmCodeNotAnswering
 				if errors.Is(err, errDBManagerBadAnswer) || strings.Contains(err.Error(), "response headers exceeded") {
 					code = dbmCodeBadAnswer
@@ -276,6 +311,7 @@ func (p *Panel) serveDBManagerAPI(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ctx = context.WithValue(ctx, dbmProxyTargetKey{}, dbmProxyTarget{
 		subscription: admitted.window.target.Subscription, binding: admitted.window.binding, host: admitted.window.host,
+		window: admitted.window.id,
 	})
 	r = admitted.request.WithContext(ctx)
 	r.Body = http.MaxBytesReader(w, r.Body, dbmBodyMax)

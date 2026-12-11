@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -87,6 +88,12 @@ func (p *Panel) beginDBToolRemoval(serviceID, pkg string) func(removed bool) {
 // is still waited for (up to its own time limit, agent_rpc_policy.go), so the
 // mark stays as long as the Agent may still be removing.
 func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
+	if serviceID == core.DBManagerServiceID && pkg == "" && p != nil {
+		// The database tool is being turned off: every window of the door on
+		// 1925 ends with its page before the Agent's removal stops every
+		// instance (design C.5, D.5).
+		p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	}
 	if _, tool := dbToolNames[serviceID]; !tool || pkg != "" || p == nil {
 		return call(ctx, resp)
 	}

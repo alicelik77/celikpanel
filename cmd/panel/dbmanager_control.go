@@ -468,6 +468,11 @@ type dbmControlRegistrar struct{ p *Panel }
 
 func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) error {
 	p := d.p
+	if p.dbManager.stopOwed(reg.Target.Subscription) {
+		// The subscription's instance is being stopped (design C.5): nothing
+		// is sent.
+		return &dbmSeamRefusal{Code: string(dbmCodeStopPending)}
+	}
 	k, err := p.dbManager.dbmK()
 	if err != nil {
 		return &dbmSeamRefusal{Code: "DBM_INTERNAL"}
@@ -480,7 +485,11 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 	if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
 		// No listener (a start limit hit, the sockets stopped): nothing was
 		// sent. Prepare once more (it resets a failed start) and try once
-		// again (design D.4), bounded by this one Open.
+		// again (design D.4), bounded by this one Open. Not while a stop of
+		// the subscription's instance is owed (part C): no Prepare races it.
+		if p.dbManager.stopOwed(reg.Target.Subscription) {
+			return &dbmSeamRefusal{Code: string(dbmCodeStopPending)}
+		}
 		if _, prepErr := p.dbmPrepare(ctx, reg.Target.Subscription); prepErr == nil {
 			status, data, err = d.send(ctx, k, reg, databases)
 		}

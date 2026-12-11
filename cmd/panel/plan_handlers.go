@@ -566,6 +566,7 @@ func (p *Panel) handlePlanByID(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, fmt.Errorf("commit service plan update: %w", err))
 			return
 		}
+		p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 		details := planAuditDetails(pl)
 		details["rights_added"], details["rights_removed"] = preview.Added, preview.Removed
 		details["subscriptions"] = preview.Subscriptions

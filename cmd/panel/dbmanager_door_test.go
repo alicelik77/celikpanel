@@ -18,6 +18,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Slice S2b, part A (11 December 2026): the database tool's door on port
@@ -26,6 +28,11 @@ import (
 // binding appears here, and none is printed.
 
 const dbmTestSubscription = 9822
+
+// dbmTouchFunc is a touch seam that runs a function (and answers nil).
+type dbmTouchFunc func()
+
+func (f dbmTouchFunc) Touch(context.Context, int64, string) error { f(); return nil }
 
 // dbmFakes stands in for parts B and C behind the door's seams.
 type dbmFakes struct {
@@ -794,7 +801,7 @@ func TestDBManagerOverRule(t *testing.T) {
 		}},
 		{"window life", dbmCodeSignedOut, 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
 			f.panel.dbManager.mu.Lock()
-			f.panel.dbManager.windows[w.id].created = time.Now().Add(-dbmWindowLife)
+			f.panel.dbManager.windows[w.id].expires = time.Now().Add(-time.Second)
 			f.panel.dbManager.mu.Unlock()
 			return page(w, f, http.MethodGet, dbmStatePath, nil)
 		}},
@@ -810,6 +817,54 @@ func TestDBManagerOverRule(t *testing.T) {
 		}},
 		{"end route method", dbmCodeMethod, 405, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
 			return page(w, f, http.MethodGet, dbmEndPath, nil)
+		}},
+		// Part C (11 December 2026).
+		{"a window the sweep could not check", dbmCodeCheckUnavailable, 503, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			f.panel.dbManager.mu.Lock()
+			f.panel.dbManager.windows[w.id].held = true
+			f.panel.dbManager.mu.Unlock()
+			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
+		}},
+		{"the tool holds no sign-in for it", dbmCodeOpenAgain, 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			installDBMFakeAgent(t)
+			f.setAnswer(func(*http.Request) string {
+				return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"sign_in_required"}}`)
+			})
+			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
+		}},
+		{"the tool was killed and restarted", dbmCodeToolRestarted, 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			agent := installDBMFakeAgent(t)
+			agent.set(func(a *dbmFakeAgent) {
+				a.state = transport.DBManagerResponse{OK: true, Units: []transport.DBManagerUnit{{Result: "signal"}}}
+			})
+			f.setAnswer(func(*http.Request) string {
+				return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"sign_in_required"}}`)
+			})
+			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
+		}},
+		{"an instance's own 401", "not_open", 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			// Not sign_in_required: the tool's answer passes as it is (it is
+			// not the door's and ends nothing; the screens do not follow it).
+			f.setAnswer(func(*http.Request) string {
+				return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"not_open"}}`)
+			})
+			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
+		}},
+		{"touch: the tool holds no sign-in", dbmCodeOpenAgain, 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			installDBMFakeAgent(t)
+			f.fakes.touchErr = errDBMSignInGone
+			return page(w, f, http.MethodPost, dbmActivityPath, nil)
+		}},
+		{"ended while its touch ran", dbmCodeIdle, 410, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			f.panel.dbManager.seams.toucher = dbmTouchFunc(func() { f.panel.dbManager.endWindow(w.id, dbmCodeIdle, 30) })
+			return page(w, f, http.MethodPost, dbmActivityPath, nil)
+		}},
+		{"enter while a stop of the instance is owed", dbmCodeStopPending, 409, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			f.panel.dbManager.mu.Lock()
+			f.panel.dbManager.subLocked(dbmTestSubscription).stop = &dbmStopMark{kind: dbmStopSafety}
+			f.panel.dbManager.mu.Unlock()
+			return f.request(dbmEnterPath, dbmCall{method: http.MethodPost, body: "t=" + url.QueryEscape(f.mintDBM(t, w.user, 58, 1)),
+				cookies: w.cookies(f), headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}})
 		}},
 		// Not the window's page: nothing ends, whatever the status.
 		{"another site", dbmCodeCrossSite, 403, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
@@ -881,6 +936,13 @@ func TestDBManagerOverRule(t *testing.T) {
 			f.manager.ServeHTTP(recorder, request)
 			if recorder.Code != x.status || dbmAnswerCode(recorder.ResponseRecorder) != string(x.code) {
 				t.Fatalf("answer %d %s, want %d %s", recorder.Code, dbmAnswerCode(recorder.ResponseRecorder), x.status, x.code)
+			}
+			if x.code == "not_open" {
+				// The instance's own answer: never marked, ends nothing.
+				if recorder.Header().Get("X-CelikPanel-Door") != "" || !f.live(w.id) {
+					t.Fatal("an instance's answer was marked as the door's, or ended its window")
+				}
+				return
 			}
 			if recorder.Header().Get("X-CelikPanel-Door") != "1" {
 				t.Fatal("the door's answer is not marked")
@@ -1051,7 +1113,9 @@ func TestDBManagerAnswerShapes(t *testing.T) {
 	}{
 		{"200 JSON", dbmRaw("200 OK", json200, `{}`), 200},
 		{"201 JSON with charset", dbmRaw("201 Created", "Content-Type: application/json; charset=utf-8\r\n", `{}`), 201},
-		{"401 JSON error", dbmRaw("401 Unauthorized", json200, `{"error":{"code":"sign_in_required"}}`), 401},
+		// (Part C: the tool's 401 sign_in_required is the door's to answer,
+		// design C.7; any other 401 of the tool passes as it is.)
+		{"401 JSON error", dbmRaw("401 Unauthorized", json200, `{"error":{"code":"not_open"}}`), 401},
 		{"429 JSON with Retry-After", dbmRaw("429 Too Many Requests", json200+"Retry-After: 3\r\n", `{}`), 429},
 		{"204 with no body", "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n", 204},
 		{"204 with Content-Length 0", "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 204},
@@ -1103,7 +1167,7 @@ func TestDBManagerAnswerShapes(t *testing.T) {
 			dbmRaw("401 Unauthorized", json200+"X-CelikPanel-Door: 1\r\nX-CelikPanel-Other: 1\r\nSet-Cookie: "+dbmCookieName+"=planted; Path=/; Secure\r\n"+
 				"Service-Worker-Allowed: /\r\nClear-Site-Data: \"cookies\"\r\nETag: \"x\"\r\nCache-Control: max-age=600\r\n"+
 				"Content-Security-Policy: script-src 'unsafe-inline'\r\nX-Frame-Options: ALLOWALL\r\nVary: Accept-Language\r\nContent-Language: tr\r\n"+
-				"Access-Control-Allow-Origin: *\r\nTrailer: X-T\r\n", `{"error":{"code":"sign_in_required"}}`)
+				"Access-Control-Allow-Origin: *\r\nTrailer: X-T\r\n", `{"error":{"code":"not_open"}}`)
 	})
 	recorder := f.fetch(w, http.MethodGet, "/api/v1/connections", nil)
 	if recorder.Code != http.StatusUnauthorized || !f.live(w.id) {
@@ -1271,9 +1335,11 @@ func TestDBManagerSeamsRefuseInProduction(t *testing.T) {
 	if got.Code != http.StatusServiceUnavailable || dbmAnswerCode(got) != string(dbmCodeNotAnswering) || f.fakes.endCount() != 1 {
 		t.Fatalf("an unknown registration: %d %s ends %d", got.Code, dbmAnswerCode(got), f.fakes.endCount())
 	}
-	// Part B (11 December 2026): the door's start installs part B's target
-	// check and registration and nothing else; part C's four keep refusing,
-	// and a seam already set (a test's) is kept.
+	// Parts B and C (11 December 2026): the door's start installs part B's
+	// target check and registration (dbmFillPartB) and part C's end worker,
+	// touch, use rule and stop (dbmFillPartC), each only where no seam is set
+	// (a test's is kept). The door starts only in a build with the screens,
+	// on HTTPS; everywhere else the zero seams above stay and refuse.
 	p := &Panel{}
 	p.dbmFillPartB()
 	if _, ok := p.dbManager.seams.target.(dbmPanelTarget); !ok {
@@ -1283,12 +1349,28 @@ func TestDBManagerSeamsRefuseInProduction(t *testing.T) {
 		t.Fatal("the door's start did not install part B's registration")
 	}
 	if p.dbManager.seams.ender != nil || p.dbManager.seams.toucher != nil || p.dbManager.seams.use != nil || p.dbManager.seams.stopper != nil {
-		t.Fatal("the door's start filled a seam of part C")
+		t.Fatal("part B's fill filled a seam of part C")
+	}
+	p.dbmFillPartC()
+	if _, ok := p.dbManager.seams.ender.(dbmPanelEnder); !ok {
+		t.Fatal("the door's start did not install part C's end worker")
+	}
+	if _, ok := p.dbManager.seams.toucher.(dbmPanelToucher); !ok {
+		t.Fatal("the door's start did not install part C's touch")
+	}
+	if _, ok := p.dbManager.seams.stopper.(dbmPanelStopper); !ok {
+		t.Fatal("the door's start did not install part C's stop")
+	}
+	if p.dbManager.seams.useRule().IsUse(httptest.NewRequest(http.MethodPost, "/api/v1/queries", nil)) {
+		t.Fatal("part C's use rule counts a proxied request as use (only the activity route is use)")
 	}
 	fakes := &dbmFakes{}
-	p.dbManager.seams = dbmSeams{target: fakes, registrar: fakes}
+	p.dbManager.seams = dbmSeams{target: fakes, registrar: fakes, ender: fakes, toucher: fakes, use: fakes, stopper: fakes}
 	p.dbmFillPartB()
-	if p.dbManager.seams.target != dbmTargetCheck(fakes) || p.dbManager.seams.registrar != dbmRegistrar(fakes) {
+	p.dbmFillPartC()
+	if p.dbManager.seams.target != dbmTargetCheck(fakes) || p.dbManager.seams.registrar != dbmRegistrar(fakes) ||
+		p.dbManager.seams.ender != dbmEnder(fakes) || p.dbManager.seams.toucher != dbmToucher(fakes) ||
+		p.dbManager.seams.use != dbmUseRule(fakes) || p.dbManager.seams.stopper != dbmStopper(fakes) {
 		t.Fatal("the door's start replaced a seam already set")
 	}
 }
