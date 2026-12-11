@@ -18,10 +18,12 @@ import (
 // 2, 4, 8, 16 and 30 seconds and then every 30 seconds; the door stays closed
 // meanwhile with DBM_STARTING, and after two minutes with DBM_STOP_FAILED and
 // the Agent's reason. Reading the state never repeats the stop (P0.2): only
-// this loop calls it. At a clean stop the panel asks StopInstances once more,
-// best effort, within a few seconds, in the background of the panel's own
-// stop: it never delays or fails the panel's stop or an update; when it does
-// not finish, the next start's stop covers it.
+// this loop calls it (and, after the tool was turned off and on again, the
+// timer's way back, dbmRebind). At a clean stop the panel asks StopInstances
+// once more within a few seconds, beside the panel's own shutdown, and waits
+// for that close before it exits (panelStopOrder, fix round 1): it never
+// delays the panel's stop or an update beyond its bound; when it does not
+// finish, the next start's stop covers it.
 //
 // Panelin başlangıcında aracın önceki örnekleri durdurulur; kapı ancak sonra
 // açılır. Durdurma kendiliğinden yeniden denenir; durumu okumak onu
@@ -87,12 +89,14 @@ func (p *Panel) dbmStartLoop(quit <-chan struct{}, begun time.Time) bool {
 // dbmStartStop is one try of the start's stop; it records the door's state.
 func (p *Panel) dbmStartStop(begun, now time.Time) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), dbmStartStopDeadline)
-	answer, err := dbmStopInstancesCall(p, ctx)
+	answer, err := dbmCalm(func() (transport.DBManagerResponse, error) { return dbmStopInstancesCall(p, ctx) })
 	cancel()
 	reason := ""
 	switch {
 	case err != nil:
-		reason = dbmAgentNotAnswering
+		// The Agent not answering, or the panel's own call policy refusing
+		// the call on this server's system (its own state, fix round 1).
+		reason = dbmStopReason(err)
 	case !answer.OK:
 		reason = dbmAgentCode(answer)
 	}
@@ -107,13 +111,19 @@ func (p *Panel) dbmStartStop(begun, now time.Time) bool {
 		return true
 	}
 	code := "DBM_STARTING"
-	if now.Sub(begun) >= dbmStartStopFailedAfter {
+	switch {
+	case reason == string(dbmCodePlatformRefused):
+		// The panel's own call policy refuses service calls on this server's
+		// system: its own state at once, never "starting" (fix round 1). The
+		// loop goes on asking; nothing is sent to the Agent meanwhile.
+		code = reason
+	case now.Sub(begun) >= dbmStartStopFailedAfter:
 		code = "DBM_STOP_FAILED"
 	}
 	if l.state != dbmListenerListening {
 		l.state, l.code, l.reason = dbmListenerClosed, code, reason
 	}
-	if code == "DBM_STOP_FAILED" && !l.failedLogged {
+	if code != "DBM_STARTING" && !l.failedLogged {
 		l.failedLogged = true
 		log.Printf("[dbmanager] the panel has not yet closed the database tool's earlier instances (%s); it keeps trying by itself", reason)
 	}
@@ -132,7 +142,7 @@ func (p *Panel) dbmCleanStop(ctx context.Context) {
 	}
 	stopCtx, cancel := context.WithTimeout(ctx, dbmCleanStopDeadline)
 	defer cancel()
-	if _, err := dbmStopInstancesCall(p, stopCtx); err != nil {
+	if _, err := dbmCalm(func() (transport.DBManagerResponse, error) { return dbmStopInstancesCall(p, stopCtx) }); err != nil {
 		log.Printf("[dbmanager] the database tool's instances were not confirmed stopped at the panel's stop; the next start stops them")
 	}
 }

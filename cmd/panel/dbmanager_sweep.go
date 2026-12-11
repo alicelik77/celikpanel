@@ -24,7 +24,18 @@ import (
 //  5. the gates every admitted request passes (admitCallerGates: team member,
 //     the suspension, the licence), decided by the admission refusals table;
 //  6. the target function (dbManagerTarget), and the sealed password value
-//     compared as stored, never decrypted.
+//     compared as stored, never decrypted (a value changed without the
+//     password's own writer ends the window with the general page; only
+//     that writer's immediate end says "the password was changed");
+//  7. the list of databases registered with the window, read again with the
+//     target's own condition (dbmDatabasesQuery): a database that left the
+//     list ends the window with the general page; a list that grew ends
+//     nothing (fix round 1).
+//
+// Its cost: one read of the session row per panel session, one account read
+// per window, one target query per window and one list query per (database
+// user, subscription, database server); with 50 windows open, at most about
+// 200 small indexed reads every 30 seconds, never under the door's lock.
 //
 // "The panel cannot check right now" (a read that failed, a licence or
 // sign-in state that cannot be read) is not a refusal: the window is held
@@ -63,62 +74,72 @@ type dbmSessionRow struct {
 }
 
 // dbmSweepMemo keeps one sweep's reads, so windows of one sign-in or one
-// account cost one read.
+// account cost one read, and windows of one database user one list.
 type dbmSweepMemo struct {
 	sessions map[string]dbmSessionRow
+	lists    map[dbmListKey]dbmListRead
+}
+
+type dbmListKey struct {
+	user, subscription, server int64
+}
+
+type dbmListRead struct {
+	names map[string]bool
+	err   error
 }
 
 // dbmSweep checks the live windows filter matches and applies the verdicts.
 func (p *Panel) dbmSweep(ctx context.Context, now time.Time, filter dbmFilter) {
 	s := &p.dbManager
-	s.mu.Lock()
-	ends := s.sweepLocked(now)
 	var windows []dbmWindow
-	for _, window := range s.windows {
-		if window.live && filter.matches(window) {
-			windows = append(windows, *window)
+	dbmSendEnds(s, s.locked(func() []dbmEnd {
+		ends := s.sweepLocked(now)
+		for _, window := range s.windows {
+			if window.live && filter.matches(window) {
+				windows = append(windows, *window)
+			}
 		}
-	}
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
+		return ends
+	}))
 	if len(windows) == 0 {
 		return
 	}
-	memo := &dbmSweepMemo{sessions: map[string]dbmSessionRow{}}
+	memo := &dbmSweepMemo{sessions: map[string]dbmSessionRow{}, lists: map[dbmListKey]dbmListRead{}}
 	verdicts := make([]dbmVerdict, 0, len(windows))
 	for _, window := range windows {
 		verdict := p.dbmCheckWindow(ctx, now, window, memo)
 		verdict.id, verdict.lastUse = window.id, window.lastUse
 		verdicts = append(verdicts, verdict)
 	}
-	ends = nil
-	s.mu.Lock()
-	for _, verdict := range verdicts {
-		window, ok := s.windows[verdict.id]
-		if !ok {
-			continue
-		}
-		if verdict.end {
-			if verdict.own && !window.lastUse.Equal(verdict.lastUse) {
-				// Used since the snapshot: not idle.
+	dbmSendEnds(s, s.locked(func() []dbmEnd {
+		var ends []dbmEnd
+		for _, verdict := range verdicts {
+			window, ok := s.windows[verdict.id]
+			if !ok {
 				continue
 			}
-			if verdict.soon {
-				s.subLocked(window.target.Subscription).soon = true
+			if verdict.end {
+				if verdict.own && !window.lastUse.Equal(verdict.lastUse) {
+					// Used since the snapshot: not idle.
+					continue
+				}
+				if verdict.soon {
+					s.subLocked(window.target.Subscription).soon = true
+				}
+				ends = append(ends, s.endWindowLocked(verdict.id, verdict.code, now, verdict.minutes)...)
+				continue
 			}
-			ends = append(ends, s.endWindowLocked(verdict.id, verdict.code, now, verdict.minutes)...)
-			continue
+			window.held = verdict.hold
 		}
-		window.held = verdict.hold
-	}
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
+		return ends
+	}))
 }
 
 // dbmCheckWindow is the sweep's check of one window (the order above).
 func (p *Panel) dbmCheckWindow(ctx context.Context, now time.Time, window dbmWindow, memo *dbmSweepMemo) dbmVerdict {
 	access := p.panelAccess(ctx)
-	idle := dbmWindowIdle(access.idle)
+	idle := window.idleOr()
 	if now.Sub(window.lastUse) > idle {
 		verdict := dbmEndVerdict(dbmCodeIdle, int(idle/time.Minute))
 		verdict.own = true
@@ -192,7 +213,7 @@ func (p *Panel) dbmCheckWindow(ctx context.Context, now time.Time, window dbmWin
 			return dbmVerdict{hold: true}
 		}
 		verdict := dbmEndVerdict(code, minutes)
-		verdict.soon = code == dbmCodeSuspended
+		verdict.soon = code == dbmCodeSuspended || code == dbmCodeSubSuspended
 		return verdict
 	}
 	target, err := p.dbManagerTarget(ctx, caller, window.target.DomainID, window.target.DatabaseID)
@@ -205,11 +226,15 @@ func (p *Panel) dbmCheckWindow(ctx context.Context, now time.Time, window dbmWin
 		case dbmRefuseNotYours:
 			return dbmEndVerdict(dbmCodeDeleted, 0)
 		case dbmRefuseSuspended:
-			verdict := dbmEndVerdict(dbmCodeSuspended, 0)
+			// The subscription (the target query reads its status), not the
+			// account: its own words (fix round 1).
+			verdict := dbmEndVerdict(dbmCodeSubSuspended, 0)
 			verdict.soon = true
 			return verdict
 		case dbmRefuseNoPassword:
-			return dbmEndVerdict(dbmCodePassword, 0)
+			// The stored value is gone: as any change the password's own
+			// writer did not make, the general page (fix round 1).
+			return dbmEndVerdict(dbmCodeOpenAgain, 0)
 		}
 		return dbmEndVerdict(dbmCodeOpenAgain, 0)
 	}
@@ -219,8 +244,11 @@ func (p *Panel) dbmCheckWindow(ctx context.Context, now time.Time, window dbmWin
 		// not the window's any more.
 		return dbmEndVerdict(dbmCodeDeleted, 0)
 	case subtle.ConstantTimeCompare([]byte(target.Sealed), []byte(window.target.Sealed)) != 1:
-		// The stored password was replaced (compared as stored).
-		return dbmEndVerdict(dbmCodePassword, 0)
+		// The stored value changed (compared as stored, never decrypted) by
+		// something other than the password's own writer, which ends the
+		// window at once with its own page (a re-seal, a raw change): the
+		// general page (fix round 1).
+		return dbmEndVerdict(dbmCodeOpenAgain, 0)
 	case target.ServerID != window.target.ServerID || target.Engine != window.target.Engine || target.Port != window.target.Port ||
 		target.Cluster != window.target.Cluster || target.Socket != window.target.Socket ||
 		target.Database != window.target.Database || target.User != window.target.User:
@@ -228,7 +256,39 @@ func (p *Panel) dbmCheckWindow(ctx context.Context, now time.Time, window dbmWin
 		// database's any more.
 		return dbmEndVerdict(dbmCodeOpenAgain, 0)
 	}
+	// The registered list (fix round 1): every database registered with the
+	// window must still be on it; one more on it ends nothing.
+	if len(window.databases) > 1 {
+		list := memo.list(ctx, p, target)
+		if list.err != nil {
+			return dbmVerdict{hold: true}
+		}
+		for _, name := range window.databases[1:] {
+			if !list.names[name] {
+				return dbmEndVerdict(dbmCodeOpenAgain, 0)
+			}
+		}
+	}
 	return dbmVerdict{}
+}
+
+// list reads dbmDatabasesQuery's names for a target, once per database user,
+// subscription and database server in one sweep.
+func (m *dbmSweepMemo) list(ctx context.Context, p *Panel, t dbmTarget) dbmListRead {
+	key := dbmListKey{user: t.DatabaseUserID, subscription: t.Subscription, server: t.ServerID}
+	if read, ok := m.lists[key]; ok {
+		return read
+	}
+	// The target's own database is not in the query's answer; the list is
+	// the same for every database of this user (only the one excluded
+	// differs), so it is read without excluding any.
+	names, err := p.dbmOtherDatabases(ctx, dbmTarget{DatabaseUserID: t.DatabaseUserID, Subscription: t.Subscription, ServerID: t.ServerID})
+	read := dbmListRead{names: map[string]bool{}, err: err}
+	for _, name := range names {
+		read.names[name] = true
+	}
+	m.lists[key] = read
+	return read
 }
 
 // session reads a panel session's row by its hash (as dbtool_jar.go does).

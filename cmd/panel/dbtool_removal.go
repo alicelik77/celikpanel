@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -89,10 +90,7 @@ func (p *Panel) beginDBToolRemoval(serviceID, pkg string) func(removed bool) {
 // mark stays as long as the Agent may still be removing.
 func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
 	if serviceID == core.DBManagerServiceID && pkg == "" && p != nil {
-		// The database tool is being turned off: every window of the door on
-		// 1925 ends with its page before the Agent's removal stops every
-		// instance (design C.5, D.5).
-		p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+		return p.dbmRemovalCall(ctx, resp, call)
 	}
 	if _, tool := dbToolNames[serviceID]; !tool || pkg != "" || p == nil {
 		return call(ctx, resp)
@@ -110,6 +108,49 @@ func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, re
 				got.err = fmt.Errorf("the removal call of %s stopped: %v", serviceID, recovered)
 			}
 			end(got.err == nil && (got.answer.Error == "" || got.answer.MutationApplied))
+			done <- got
+		}()
+		got.err = call(context.WithoutCancel(ctx), &got.answer)
+	}()
+	select {
+	case got := <-done:
+		*resp = got.answer
+		return got.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// dbmRemovalCall is the removal of the database tool of the door on 1925
+// (design C.5, D.5; fix round 1, 11 December 2026): the door's "being turned
+// off" mark first (new passes and enters are refused), then every window ends
+// with its page, then the Agent's removal, which stops every instance. A
+// removal that went through closes the door (dbmAfterRemoval); one that
+// failed clears the mark and leaves the door as it was. As for the other
+// tools, the call does not stop with ctx and the mark stays while the Agent
+// may still be removing.
+func (p *Panel) dbmRemovalCall(ctx context.Context, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
+	p.dbManager.beginRemoving()
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	type outcome struct {
+		answer transport.UninstallServiceResponse
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		var got outcome
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				got.err = fmt.Errorf("the removal call of %s stopped: %v", core.DBManagerServiceID, recovered)
+			}
+			func() {
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						log.Printf("[dbmanager] closing the database tool's door after its removal met an error and caught it")
+					}
+				}()
+				p.dbmAfterRemoval(got.err == nil && (got.answer.Error == "" || got.answer.MutationApplied))
+			}()
 			done <- got
 		}()
 		got.err = call(context.WithoutCancel(ctx), &got.answer)

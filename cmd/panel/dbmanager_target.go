@@ -34,6 +34,15 @@ import (
 // Hedef işlevi, 1925 geçiş yolu ve son giriş reddi: hedef tek sorgu, mevcut
 // hak kodu ve Ajan'ın son Prepare yanıtıyla belirlenir; parola burada açılmaz.
 
+// dbmDomainJoin and dbmDomainCondition are the one condition that a database
+// belongs to its subscription through its domain: the target query, the
+// refusal's words and the registered list of databases (dbmDatabasesOf) all
+// carry it (fix round 1).
+const (
+	dbmDomainJoin      = "JOIN domains dm                ON dm.id = d.domain_id"
+	dbmDomainCondition = "dm.subscription_id = d.subscription_id"
+)
+
 // dbmTargetQuery is design C.1's one query, written for the schema as it is
 // (internal/db/migrations/001_full_schema.sql:19-32, :51-62, :194-257;
 // 003_authz.sql for users.parent_id; 046_postgresql_clusters.sql for
@@ -42,14 +51,14 @@ const dbmTargetQuery = `
 SELECT d.id, d.name, s.id, u.id, u.username, u.password, ds.id, dst.name, ds.port, ds.cluster
   FROM databases_v2 d
   JOIN subscriptions s           ON s.id = d.subscription_id
-  JOIN domains dm                ON dm.id = d.domain_id
+  ` + dbmDomainJoin + `
   JOIN database_servers ds       ON ds.id = d.server_id
   JOIN database_server_types dst ON dst.id = ds.type_id
   JOIN database_user_grants g    ON g.database_id = d.id
   JOIN database_users u          ON u.id = g.user_id
  WHERE d.id = ?
    AND d.domain_id = ?
-   AND dm.subscription_id = d.subscription_id
+   AND ` + dbmDomainCondition + `
    AND g.id = (SELECT MIN(g2.id) FROM database_user_grants g2 WHERE g2.database_id = d.id)
    AND s.status = 'active'
    AND ds.subscription_id = d.subscription_id
@@ -68,13 +77,13 @@ const dbmTargetWhyQuery = `
 SELECT s.status, COALESCE(ds.host, '')
   FROM databases_v2 d
   JOIN subscriptions s           ON s.id = d.subscription_id
-  JOIN domains dm                ON dm.id = d.domain_id
+  ` + dbmDomainJoin + `
   JOIN database_servers ds       ON ds.id = d.server_id
   JOIN database_user_grants g    ON g.database_id = d.id
   JOIN database_users u          ON u.id = g.user_id
  WHERE d.id = ?
    AND d.domain_id = ?
-   AND dm.subscription_id = d.subscription_id
+   AND ` + dbmDomainCondition + `
    AND g.id = (SELECT MIN(g2.id) FROM database_user_grants g2 WHERE g2.database_id = d.id)
    AND ds.subscription_id = d.subscription_id
    AND u.subscription_id  = d.subscription_id
@@ -250,29 +259,110 @@ var dbManagerAgentCall = func(p *Panel, ctx context.Context, method string, subs
 // retry (a first Prepare after an Agent start renders first, design D.5).
 const dbmPrepareDeadline = 90 * time.Second
 
+// dbmPrepareWaitersMax bounds the Opens that wait for the Agent's Prepare
+// across every subscription (fix round 1); the next one is told the tool is
+// busy (passing) without an Agent call.
+const dbmPrepareWaitersMax = 8
+
+// dbmPrepareFlight is one Prepare under way for a subscription; every Open of
+// that subscription meanwhile waits for it and shares its result.
+type dbmPrepareFlight struct {
+	done    chan struct{}
+	engines []transport.DBManagerEngine
+	err     error
+}
+
 // dbmPrepare asks the Agent to prepare a subscription's sockets (design D.4;
 // no instance is started) and keeps the engines it read. A refusal answers
 // its code (a *dbmSeamRefusal); an Agent that cannot be reached, or an answer
-// of unknown kind, is a *dbmUnknownResult.
+// of unknown kind, is a *dbmUnknownResult. Fix round 1: one Prepare runs per
+// subscription at a time (a second Open waits for it and shares its result);
+// at most dbmPrepareWaitersMax Opens wait at once (the next gets DBM_BUSY,
+// passing, with no Agent call); the panel's own call policy refusing the call
+// on this server's system is its own state (DBM_PLATFORM_REFUSED).
 func (p *Panel) dbmPrepare(ctx context.Context, subscription int64) ([]transport.DBManagerEngine, error) {
-	callCtx, cancel := context.WithTimeout(ctx, dbmPrepareDeadline)
-	defer cancel()
-	answer, err := dbManagerAgentCall(p, callCtx, "DBManager.Prepare", subscription)
-	if err != nil {
+	s := &p.dbManager
+	var flight *dbmPrepareFlight
+	lead, busy := false, false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.waiting >= dbmPrepareWaitersMax {
+			busy = true
+			return
+		}
+		s.waiting++
+		if flight = s.flights[subscription]; flight == nil {
+			flight, lead = &dbmPrepareFlight{done: make(chan struct{})}, true
+			if s.flights == nil {
+				s.flights = map[int64]*dbmPrepareFlight{}
+			}
+			s.flights[subscription] = flight
+		}
+	}()
+	if busy {
+		return nil, &dbmSeamRefusal{Code: string(dbmCodeBusy), Status: http.StatusServiceUnavailable}
+	}
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.waiting--
+	}()
+	if lead {
+		// The call runs on its own, so an Open that leaves does not end the
+		// call the others wait for.
+		s.background(func() { p.dbmPrepareRun(context.WithoutCancel(ctx), subscription, flight) })
+	}
+	select {
+	case <-flight.done:
+		return append([]transport.DBManagerEngine(nil), flight.engines...), flight.err
+	case <-ctx.Done():
 		return nil, &dbmUnknownResult{Code: dbmCodeStartUnknownText}
 	}
-	if !answer.OK {
+}
+
+// dbmPrepareRun is one Prepare call for a flight; whatever happens in it the
+// flight ends and is forgotten.
+func (p *Panel) dbmPrepareRun(ctx context.Context, subscription int64, flight *dbmPrepareFlight) {
+	s := &p.dbManager
+	s.beginPrepare(subscription)
+	defer func() {
+		s.endPrepare(subscription)
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.flights[subscription] == flight {
+				delete(s.flights, subscription)
+			}
+		}()
+		close(flight.done)
+	}()
+	flight.err = &dbmUnknownResult{Code: dbmCodeStartUnknownText}
+	callCtx, cancel := context.WithTimeout(ctx, dbmPrepareDeadline)
+	defer cancel()
+	answer, err := dbmCalm(func() (transport.DBManagerResponse, error) {
+		return dbManagerAgentCall(p, callCtx, "DBManager.Prepare", subscription)
+	})
+	switch {
+	case dbmPlatformRefused(err):
+		flight.err = &dbmSeamRefusal{Code: string(dbmCodePlatformRefused)}
+		return
+	case err != nil:
+		return
+	case !answer.OK:
 		code := answer.Code
 		if !transport.DBManagerCode(code) || len(code) > 64 {
 			code = dbmCodeStartUnknownText
 		}
 		if answer.Kind == transport.DBManagerKindUnknown {
-			return nil, &dbmUnknownResult{Code: code}
+			flight.err = &dbmUnknownResult{Code: code}
+			return
 		}
-		return nil, &dbmSeamRefusal{Code: code}
+		flight.err = &dbmSeamRefusal{Code: code}
+		return
 	}
 	p.dbManager.keepPrepare(subscription, answer.Engines, time.Now())
-	return answer.Engines, nil
+	flight.engines, flight.err = answer.Engines, nil
 }
 
 // dbmStartFailed reads the subscription's units after a control call that
@@ -282,7 +372,9 @@ func (p *Panel) dbmPrepare(ctx context.Context, subscription int64) ([]transport
 func (p *Panel) dbmStartFailed(ctx context.Context, subscription int64) bool {
 	callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	answer, err := dbManagerAgentCall(p, callCtx, "DBManager.State", subscription)
+	answer, err := dbmCalm(func() (transport.DBManagerResponse, error) {
+		return dbManagerAgentCall(p, callCtx, "DBManager.State", subscription)
+	})
 	if err != nil || !answer.OK {
 		return false
 	}
@@ -471,6 +563,8 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	}
 	// Wherever the door is not bound (every build without the tool's screens)
 	// the route refuses with the tool's "not available" code; Reason says why.
+	// No page load or poll reaches this route: it is the Open button's POST,
+	// and the only other Prepare is enter's one retry (dbmControlRegistrar).
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
 		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Code: string(dbmCodeNotAvailable), Reason: view.Code,
 			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."})
@@ -487,9 +581,22 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	}
 	sessionHash := dbToolsHash(token)
 	now := time.Now()
+	// The press's limit comes before anything is read or audited (fix round
+	// 1): a press over it writes nothing.
+	if !p.dbManager.passLimiter().allow(sessionHash) {
+		w.Header().Set("Retry-After", "60")
+		writeCodedError(w, http.StatusTooManyRequests, errCodeDBToolsTooManyPasses,
+			"Open was pressed too often in a short time. Wait a minute, then press Open again.", "")
+		return
+	}
 	t, err := p.dbmTargetRead(r.Context(), caller, int64(domainID), int64(databaseID))
 	if err != nil {
 		p.dbmWritePassRefusal(w, r, int64(databaseID), dbmTarget{}, err)
+		return
+	}
+	if p.dbManager.removingNow() {
+		// The tool is being turned off (fix round 1): no Open starts.
+		p.dbmWritePassRefusal(w, r, t.DatabaseID, t, &dbmSeamRefusal{Code: string(dbmCodeRemoving)})
 		return
 	}
 	if kept, refused := p.dbManager.dbmPassRefusal(sessionHash, t, now); refused {
@@ -501,12 +608,6 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 		// DBM_STOP_PENDING): no Prepare races the stop; the panel retries
 		// the stop by itself.
 		p.dbmWritePassRefusal(w, r, t.DatabaseID, t, &dbmSeamRefusal{Code: string(dbmCodeStopPending)})
-		return
-	}
-	if !p.dbManager.passLimiter().allow(sessionHash) {
-		w.Header().Set("Retry-After", "60")
-		writeCodedError(w, http.StatusTooManyRequests, errCodeDBToolsTooManyPasses,
-			"Open was pressed too often in a short time. Wait a minute, then press Open again.", "")
 		return
 	}
 	engines, err := p.dbmPrepare(r.Context(), t.Subscription)
@@ -539,6 +640,42 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	})
 }
 
+// dbmAuditKey names a refused press for the audit's once-per-refusal rule.
+type dbmAuditKey struct {
+	sessionHash string
+	databaseID  int64
+	code        string
+}
+
+// auditDue: no record was written for this refused press within the time a
+// refusal is kept; it notes the record. The memory is bounded as the
+// refusals' (the oldest goes first).
+func (s *dbManagerState) auditDue(key dbmAuditKey, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.audited == nil {
+		s.audited = map[dbmAuditKey]time.Time{}
+	}
+	if at, ok := s.audited[key]; ok && now.Sub(at) < dbmRefusalLife {
+		return false
+	}
+	oldest, oldestAt := dbmAuditKey{}, time.Time{}
+	for other, at := range s.audited {
+		if now.Sub(at) >= dbmRefusalLife {
+			delete(s.audited, other)
+			continue
+		}
+		if oldestAt.IsZero() || at.Before(oldestAt) {
+			oldest, oldestAt = other, at
+		}
+	}
+	if len(s.audited) >= dbmRefusalsMax {
+		delete(s.audited, oldest)
+	}
+	s.audited[key] = now
+	return true
+}
+
 // passLimiter: 20 passes a panel session in five minutes, as the 1924 door.
 func (s *dbManagerState) passLimiter() *rateLimiter {
 	s.passOnce.Do(func() { s.passes20 = newRateLimiter(20, 5*time.Minute) })
@@ -562,12 +699,19 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 		}
 	case errors.As(err, &unknown):
 		code, status = unknown.Code, http.StatusServiceUnavailable
-		w.Header().Set("Retry-After", "5")
 	default:
 		writeServerError(w, err)
 		return
 	}
-	p.dbmAuditOpen(r, databaseID, t, code)
+	if status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", "5")
+	}
+	// One audit record per (panel session, database, code) within the time a
+	// refusal is kept (fix round 1): pressing Open again and again for the
+	// same refusal does not fill the audit.
+	if p.dbManager.auditDue(dbmAuditKey{sessionHash: dbToolsHash(currentSessionToken(r)), databaseID: databaseID, code: code}, time.Now()) {
+		p.dbmAuditOpen(r, databaseID, t, code)
+	}
 	words := dbmWordsFor(dbmCode(code), 0)
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)

@@ -73,7 +73,7 @@ const (
 // dbmListenerCodes are the codes the door's listener can hold.
 var dbmListenerCodes = []dbmCode{
 	dbmCodeNoScreens, dbmCodeNotHTTPS, dbmCodeOff, dbmCodeStateUnknown, dbmCodePortInUse, dbmCodePortSite,
-	dbmCodePortUnchecked, dbmCodeStarting, dbmCodeStopFailed,
+	dbmCodePortUnchecked, dbmCodeStarting, dbmCodeStopFailed, dbmCodePlatformRefused,
 }
 
 var (
@@ -103,7 +103,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodePassword:       rowOpenAgain,
 	dbmCodeSuspended:      {dbmKindVerified, dbmWhoReseller, "unsuspend"},
 	dbmCodeTurnedOff:      {dbmKindPrerequisite, dbmWhoAdmin, "turn_on"},
-	dbmCodeToolRestarted:  rowOpenAgain,
+	dbmCodeSubSuspended:   {dbmKindVerified, dbmWhoReseller, "unsuspend"},
 	dbmCodeStopped:        rowOpenAgain,
 	dbmCodeLicence:        {dbmKindPrerequisite, dbmWhoAdmin, "renew_licence"},
 	dbmCodePanelRestarted: rowOpenAgain,
@@ -146,9 +146,11 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeEndedWhileOpening:  {dbmKindVerified, dbmWhoAnyone, "try_again"},
 	dbmCodeDidNotStart:        rowServices,
 	dbmCodeControlRefused:     rowServices,
+	dbmCodePlatformRefused:    {dbmKindVerified, dbmWhoAdmin, "supported_systems"},
 	dbmCodeStopPending:        {dbmKindVerified, dbmWhoNobody, "wait"},
 
 	// Passing answers.
+	dbmCodeBusy:             rowWait,
 	dbmCodeStartUnknown:     rowTryAgain,
 	dbmCodeTooMany:          {dbmKindVerified, dbmWhoNobody, "wait"},
 	dbmCodeCheckUnavailable: rowWait,

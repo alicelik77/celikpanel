@@ -18,8 +18,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-
-	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Slice S2b, part A (11 December 2026): the database tool's door on port
@@ -542,14 +540,19 @@ func TestDBManagerStartCode(t *testing.T) {
 	if unknown := f.start(strings.Repeat("A", 43), doorAdminID, set, ""); unknown.Code != http.StatusGone {
 		t.Fatalf("an unknown start code: %d", unknown.Code)
 	}
-	// Late: the code is gone and its window, never started, ends.
+	// Late: the code is not accepted, and its window, never started, ends at
+	// the door's timer (fix round 1: no request runs the sweep).
 	code = dbmStartCodeOf(t, f.enter(f.mintDBM(t, doorAdminID, 2, 2), doorAdminID, []*http.Cookie{set}, nil))
 	id := windowOf(code)
 	s.mu.Lock()
 	s.starts[dbToolsHash(code)] = dbmStart{windowID: id, expires: time.Now().Add(-time.Second)}
 	s.mu.Unlock()
-	if late := f.start(code, doorAdminID, set, ""); late.Code != http.StatusGone || f.live(id) {
-		t.Fatalf("a late start code: %d live=%v", late.Code, f.live(id))
+	if late := f.start(code, doorAdminID, set, ""); late.Code != http.StatusGone || dbmAnswerCode(late) != string(dbmCodeOpenAgain) {
+		t.Fatalf("a late start code: %d", late.Code)
+	}
+	dbmSendEnds(s, s.locked(func() []dbmEnd { return s.sweepLocked(time.Now()) }))
+	if f.live(id) {
+		t.Fatal("the window of a late start code lives after the sweep")
 	}
 	// From another set, and from another address: refused, and the window
 	// it would have started ends.
@@ -832,15 +835,35 @@ func TestDBManagerOverRule(t *testing.T) {
 			})
 			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
 		}},
-		{"the tool was killed and restarted", dbmCodeToolRestarted, 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
-			agent := installDBMFakeAgent(t)
-			agent.set(func(a *dbmFakeAgent) {
-				a.state = transport.DBManagerResponse{OK: true, Units: []transport.DBManagerUnit{{Result: "signal"}}}
-			})
-			f.setAnswer(func(*http.Request) string {
-				return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"sign_in_required"}}`)
-			})
+		// Fix round 1 (decision 7): the second dial failure in a row ends the
+		// window; the first stays passing (the row "instance does not answer").
+		{"instance not reachable twice in a row", dbmCodeNotReachable, 410, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			_ = os.Remove(f.socket)
+			f.panel.dbManager.mu.Lock()
+			f.panel.dbManager.windows[w.id].dialFails = dbmDialFailsMax - 1
+			f.panel.dbManager.mu.Unlock()
 			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
+		}},
+		{"touch: control socket not reachable twice in a row", dbmCodeNotReachable, 410, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			f.fakes.touchErr = &dbmControlError{dbmControlNotConnected}
+			f.panel.dbManager.mu.Lock()
+			f.panel.dbManager.windows[w.id].dialFails = dbmDialFailsMax - 1
+			f.panel.dbManager.mu.Unlock()
+			return page(w, f, http.MethodPost, dbmActivityPath, nil)
+		}},
+		// Decision 5: a cross-site request for an unknown door path or an API
+		// that is not v1 ends nothing.
+		{"cross-site unknown door path", dbmCodeCrossSite, 403, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			return page(w, f, http.MethodGet, "/.celikpanel/unknown", map[string]string{"Sec-Fetch-Site": "cross-site"})
+		}},
+		{"cross-site api not v1", dbmCodeCrossSite, 403, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			return page(w, f, http.MethodGet, "/api/v2/connections", map[string]string{"Sec-Fetch-Site": "cross-site"})
+		}},
+		{"an unknown key over the address limit", dbmCodeTooMany, 429, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			_, anon, _ := f.panel.dbManager.limiters()
+			for anon.allow(dbToolsClientKey(doorClient)) {
+			}
+			return page(w, f, http.MethodGet, "/api/v1/connections", map[string]string{dbmWindowHeader: strings.Repeat("B", 43)})
 		}},
 		{"an instance's own 401", "not_open", 401, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
 			// Not sign_in_required: the tool's answer passes as it is (it is
@@ -1023,8 +1046,21 @@ func TestDBManagerEndByHeaderAndBeacon(t *testing.T) {
 	if beacon.Code != http.StatusNoContent || f.live(w.id) || !f.fakes.endedBinding(w.binding) {
 		t.Fatalf("end by beacon: %d live=%v", beacon.Code, f.live(w.id))
 	}
-	// An unknown key: the same 204, nothing ends.
+	// Fix round 1 (decision 5): the key alone, or the key with another
+	// set's cookie, ends nothing (the same 204).
+	w = f.open(t, doorAdminID, 10, 11, w.set)
 	ends := f.fakes.endCount()
+	for name, cookies := range map[string][]*http.Cookie{
+		"no door cookie":    {panelCookie(f.tokens[doorAdminID])},
+		"another set's one": {panelCookie(f.tokens[doorAdminID]), {Name: dbmCookieName, Value: "x.another"}},
+	} {
+		got := f.do(dbmEndPath, dbmCall{method: http.MethodPost, body: "k=" + url.QueryEscape(w.key), cookies: cookies,
+			headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}})
+		if got.Code != http.StatusNoContent || !f.live(w.id) || f.fakes.endCount() != ends {
+			t.Fatalf("%s: %d live=%v", name, got.Code, f.live(w.id))
+		}
+	}
+	// An unknown key: the same 204, nothing ends.
 	if unknown := f.do(dbmEndPath, dbmCall{method: http.MethodPost, headers: map[string]string{dbmWindowHeader: strings.Repeat("D", 43)}}); unknown.Code != http.StatusNoContent || f.fakes.endCount() != ends {
 		t.Fatalf("end with an unknown key: %d", unknown.Code)
 	}

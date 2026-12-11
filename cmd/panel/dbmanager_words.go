@@ -40,7 +40,7 @@ const (
 	dbmCodePassword       dbmCode = "DBM_ENDED_PASSWORD"
 	dbmCodeSuspended      dbmCode = "DBM_ENDED_SUSPENDED"
 	dbmCodeTurnedOff      dbmCode = "DBM_ENDED_TURNED_OFF"
-	dbmCodeToolRestarted  dbmCode = "DBM_ENDED_TOOL_RESTARTED"
+	dbmCodeSubSuspended   dbmCode = "DBM_ENDED_SUBSCRIPTION_SUSPENDED"
 	dbmCodeStopped        dbmCode = "DBM_ENDED_STOPPED"
 	dbmCodeLicence        dbmCode = "DBM_ENDED_LICENCE"
 	dbmCodePanelRestarted dbmCode = "DBM_ENDED_PANEL_RESTARTED"
@@ -86,7 +86,12 @@ const (
 	dbmCodeDidNotStart        dbmCode = "DBM_DID_NOT_START"
 	dbmCodeControlRefused     dbmCode = "DBM_CONTROL_REFUSED"
 
+	// dbmCodePlatformRefused: the panel's own call policy does not let it
+	// start or stop services on this server's system (fix round 1).
+	dbmCodePlatformRefused dbmCode = "DBM_PLATFORM_REFUSED"
+
 	// Passing.
+	dbmCodeBusy             dbmCode = "DBM_BUSY"
 	dbmCodeStartUnknown     dbmCode = "DBM_START_UNKNOWN"
 	dbmCodeTooMany          dbmCode = "DBM_TOO_MANY"
 	dbmCodeCheckUnavailable dbmCode = "DBM_CHECK_UNAVAILABLE"
@@ -98,6 +103,7 @@ const (
 
 // dbmCodePassing are the passing codes and their one status each.
 var dbmCodePassing = map[dbmCode]int{
+	dbmCodeBusy:             http.StatusServiceUnavailable,
 	dbmCodeStartUnknown:     http.StatusServiceUnavailable,
 	dbmCodeTooMany:          http.StatusTooManyRequests,
 	dbmCodeCheckUnavailable: http.StatusServiceUnavailable,
@@ -161,9 +167,9 @@ var dbmWords = map[dbmCode][2]string{
 		"The database tool was turned off on this server. Your administrator decides whether to turn it on again.",
 		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden açılıp açılmayacağına yöneticiniz karar verir.",
 	},
-	dbmCodeToolRestarted: {
-		"The database tool was restarted, so this window was closed. Open the database again from the panel; it works again.",
-		"Veritabanı aracı yeniden başlatıldı, bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yeniden çalışır.",
+	dbmCodeSubSuspended: {
+		"This subscription is suspended, so this window was closed. The reseller or the server administrator lifts the suspension in the panel; then open the database again from the panel.",
+		"Bu abonelik askıya alındı; bu yüzden bu pencere kapatıldı. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStopped: {
 		"The panel stopped this subscription's database tool to make sure a closed window cannot be used again, so this window was closed too. Open the database again from the panel.",
@@ -178,8 +184,8 @@ var dbmWords = map[dbmCode][2]string{
 		"Panel yeniden başlatıldı, bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeNotReachable: {
-		"The database tool stopped answering. Open the database again from the panel; if it happens again, tell your administrator.",
-		"Veritabanı aracı yanıt vermeyi bıraktı. Veritabanını panelden yeniden açın; yine olursa yöneticinize söyleyin.",
+		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server administrator, who sees the tool's state on the panel's Services page.",
+		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin, aracın durumunu panelin Hizmetler sayfasında görür.",
 	},
 	dbmCodeTeamMember: {
 		"Team members cannot open the database tool. The account's owner opens it from the panel.",
@@ -234,8 +240,12 @@ var dbmWords = map[dbmCode][2]string{
 		"Bu Aç zaten kullanılmış, bir dakikadan eski ya da başka bir girişe ait; kullanılmadı. Panelde Aç'a yeniden basın; her basış yenisini oluşturur.",
 	},
 	dbmCodeEnterRefused: {
-		"The database tool could not open this database. The panel's Databases page shows what to do.",
-		"Veritabanı aracı bu veritabanını açamadı. Ne yapılacağı panelin Veritabanları sayfasında görünür.",
+		"The database tool could not open this database. Press Open in the panel again in a moment; if it happens again, tell the server administrator.",
+		"Veritabanı aracı bu veritabanını açamadı. Birazdan panelde Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeBusy: {
+		"The panel is already getting the database tool ready for this subscription, and many Opens are waiting. Nothing to do; press Open again in a moment.",
+		"Panel bu abonelik için veritabanı aracını zaten hazırlıyor ve bekleyen çok sayıda açma var. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
 	},
 	dbmCodeTooMany: {
 		"Too many requests came from this window or address in a short time. Nothing to do; wait a moment and it works again.",
@@ -263,91 +273,131 @@ var dbmWords = map[dbmCode][2]string{
 	},
 }
 
-// dbmEnterSuffix ends every page of a refusal at enter: the card shows the
-// state with its fix (design C.3, G.4).
-var dbmEnterSuffix = [2]string{
-	" The panel's Databases page shows what to do.",
-	" Ne yapılacağı panelin Veritabanları sayfasında görünür.",
-}
-
-// dbmEnterWords are the first sentences of design G.3 for each state that
-// arises at enter (and, for the tool's answers G.3 has no state for, words of
-// the same kind); the page adds dbmEnterSuffix.
+// dbmEnterWords are the words of design G.3 for each state that arises at
+// enter (and, for the tool's answers G.3 has no state for, words of the same
+// kind). Each page says what happened, who acts and the concrete next step in
+// its own sentences (fix round 1: no shared ending that points elsewhere).
 var dbmEnterWords = map[dbmCode][2]string{
 	dbmCodeNotYours: {
-		"This database or its user was deleted, or is no longer yours to open, so the tool did not open it.",
-		"Bu veritabanı ya da kullanıcısı silindi ya da artık sizin açabileceğiniz bir veritabanı değil; araç onu açmadı.",
+		"This database or its user was deleted, or is no longer yours to open, so the tool did not open it. Nothing to do; the panel's databases list shows the databases you can open.",
+		"Bu veritabanı ya da kullanıcısı silindi ya da artık sizin açabileceğiniz bir veritabanı değil; araç onu açmadı. Bir şey yapmanız gerekmez; açabileceğiniz veritabanları panelin veritabanları listesinde görünür.",
 	},
-	dbmCodeSuspendedSub: {"This subscription is suspended, so the database tool does not open.", "Bu abonelik askıya alındı; veritabanı aracı açılmaz."},
+	dbmCodeSuspendedSub: {
+		"This subscription is suspended, so the database tool does not open. The reseller or the server administrator lifts the suspension in the panel; then press Open again.",
+		"Bu abonelik askıya alındı; veritabanı aracı açılmaz. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra Aç'a yeniden basın.",
+	},
 	dbmCodeNoPassword: {
-		"This user's password is not stored in the panel, so the tool cannot open as it.",
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor.",
+		"This user's password is not stored in the panel, so the tool cannot open as it. Set a new password for this user in the panel's databases; then press Open again.",
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Panelin veritabanları bölümünde bu kullanıcıya yeni bir parola verin; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNotLocal: {
-		"This database is not on this server's own database server, so the tool does not open it.",
-		"Bu veritabanı bu sunucunun kendi veritabanı sunucusunda değil; bu yüzden araç onu açmaz.",
+		"This database is not on this server's own database server, so the tool does not open it. Nothing to do here; this database is managed on the server that holds it.",
+		"Bu veritabanı bu sunucunun kendi veritabanı sunucusunda değil; bu yüzden araç onu açmaz. Burada yapılacak bir şey yok; bu veritabanı onu tutan sunucuda yönetilir.",
 	},
-	dbmCodeEngineDown: {"The database server is not running, so the tool does not open.", "Veritabanı sunucusu çalışmıyor; araç açılmaz."},
+	dbmCodeEngineDown: {
+		"The database server is not running, so the tool does not open. The server administrator starts it on the panel's Services page; then press Open again.",
+		"Veritabanı sunucusu çalışmıyor; araç açılmaz. Sunucu yöneticisi onu panelin Hizmetler sayfasında başlatır; sonra Aç'a yeniden basın.",
+	},
 	dbmCodeEngineSocket: {
-		"The database tool cannot reach the database server's socket on this server.",
-		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor.",
+		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Services page; then press Open again.",
+		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
 	},
-	dbmCodeLifeTooShort: {"Your panel sign-in ends in under two minutes.", "Panel oturumunuz iki dakikadan kısa sürede bitiyor."},
+	dbmCodeLifeTooShort: {
+		"Your panel sign-in ends in under two minutes, so the tool did not open. Sign in to the panel again; then press Open.",
+		"Panel oturumunuz iki dakikadan kısa sürede bitiyor; bu yüzden araç açılmadı. Panele yeniden giriş yapın; sonra Aç'a basın.",
+	},
 	dbmCodePasswordRefused: {
-		"The database did not accept this user's stored password.",
-		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi.",
+		"The database did not accept this user's stored password. Set a new password for this user in the panel's databases, so the panel stores the one the database takes; then press Open again.",
+		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi. Panelin veritabanları bölümünde bu kullanıcıya yeni bir parola verin, böylece panel veritabanının kabul ettiği parolayı saklar; sonra Aç'a yeniden basın.",
 	},
 	dbmCodePrivilegedUser: {
-		"This database's first user has rights over the whole server, and the tool does not open as such a user.",
-		"Bu veritabanının ilk kullanıcısı bütün sunucu üzerinde yetkili ve araç böyle bir kullanıcıyla açılmaz.",
+		"This database's first user has rights over the whole server, and the tool does not open as such a user. Give this database a user of its own in the panel's databases; then press Open again.",
+		"Bu veritabanının ilk kullanıcısı bütün sunucu üzerinde yetkili ve araç böyle bir kullanıcıyla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNoPasswordCheck: {
-		"The database server lets this user in without checking its password, and the tool opens only as a user whose password is checked.",
-		"Veritabanı sunucusu bu kullanıcıyı parolasını denetlemeden içeri alıyor; araç yalnız parolası denetlenen bir kullanıcıyla açılır.",
+		"The database server lets this user in without checking its password, and the tool opens only as a user whose password is checked. The server administrator makes the database server check this user's password; then press Open again.",
+		"Veritabanı sunucusu bu kullanıcıyı parolasını denetlemeden içeri alıyor; araç yalnız parolası denetlenen bir kullanıcıyla açılır. Sunucu yöneticisi veritabanı sunucusunun bu kullanıcının parolasını denetlemesini sağlar; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeDatabaseNotListed: {
-		"This database's first user can reach databases other than this subscription's own on this server, and the tool does not open as such a user.",
-		"Bu veritabanının ilk kullanıcısı bu sunucuda bu aboneliğin kendi veritabanları dışındaki veritabanlarına da ulaşabiliyor; araç böyle bir kullanıcıyla açılmaz.",
+		"This database's first user can reach databases other than this subscription's own on this server, and the tool does not open as such a user. Give this database a user of its own in the panel's databases; then press Open again.",
+		"Bu veritabanının ilk kullanıcısı bu sunucuda bu aboneliğin kendi veritabanları dışındaki veritabanlarına da ulaşabiliyor; araç böyle bir kullanıcıyla açılmaz. Panelin veritabanları bölümünde bu veritabanına kendine ait bir kullanıcı verin; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeTooManyConnections: {
-		"The database has no free connection for this user right now.",
-		"Veritabanında bu kullanıcı için şu an boş bağlantı yok.",
+		"The database has no free connection for this user right now. Close a program that keeps connections to this database open, or wait a minute; then press Open again.",
+		"Veritabanında bu kullanıcı için şu an boş bağlantı yok. Bu veritabanına bağlantıları açık tutan bir programı kapatın ya da bir dakika bekleyin; sonra Aç'a yeniden basın.",
 	},
-	dbmCodeCapOwn:            {"You have the database tool open in too many places.", "Veritabanı aracını çok fazla yerde açtınız."},
-	dbmCodeCapAll:            {"The database tool has as many sign-ins as it takes at once.", "Veritabanı aracı aynı anda alabileceği kadar oturum açmış durumda."},
-	dbmCodePanelToolDisagree: {"The database tool cannot open right now.", "Veritabanı aracı şu an açılamıyor."},
-	dbmCodeInternal:          {"The panel could not reach the database tool.", "Panel veritabanı aracına ulaşamadı."},
-	dbmCodeEngineUnreachable: {"The database tool could not connect to the database server.", "Veritabanı aracı veritabanı sunucusuna bağlanamadı."},
-	dbmCodeSignInSlow:        {"The database server did not finish the sign-in in time.", "Veritabanı sunucusu girişi zamanında tamamlamadı."},
-	dbmCodeSignInFailed:      {"The database server did not let the tool sign in.", "Veritabanı sunucusu aracın giriş yapmasına izin vermedi."},
-	dbmCodeEndedWhileOpening: {"This Open was ended while the tool was signing in.", "Bu açma, araç giriş yaparken sonlandırıldı."},
-	dbmCodeDidNotStart:       {"The database tool did not start.", "Veritabanı aracı başlamadı."},
-	dbmCodeControlRefused:    {"The database tool refused the panel's connection.", "Veritabanı aracı panelin bağlantısını reddetti."},
-	dbmCodeStartUnknown:      {"The panel could not tell whether the tool started.", "Panel aracın başlayıp başlamadığını anlayamadı."},
+	dbmCodeCapOwn: {
+		"You have the database tool open in too many places. Close a database tool window you no longer use, or wait until one closes by itself; then press Open again.",
+		"Veritabanı aracını çok fazla yerde açtınız. Artık kullanmadığınız bir veritabanı aracı penceresini kapatın ya da biri kendiliğinden kapanana kadar bekleyin; sonra Aç'a yeniden basın.",
+	},
+	dbmCodeCapAll: {
+		"The database tool has as many sign-ins as it takes at once. Nothing to do; press Open again in a few minutes.",
+		"Veritabanı aracı aynı anda alabileceği kadar oturum açmış durumda. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
+	},
+	dbmCodePanelToolDisagree: {
+		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, the server administrator checks the database tool on the panel's Services page.",
+		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler.",
+	},
+	dbmCodeInternal: {
+		"The panel could not reach the database tool. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"Panel veritabanı aracına ulaşamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeEngineUnreachable: {
+		"The database tool could not connect to the database server. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"Veritabanı aracı veritabanı sunucusuna bağlanamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeSignInSlow: {
+		"The database server did not finish the sign-in in time. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"Veritabanı sunucusu girişi zamanında tamamlamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeSignInFailed: {
+		"The database server did not let the tool sign in. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"Veritabanı sunucusu aracın giriş yapmasına izin vermedi. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeEndedWhileOpening: {
+		"This Open was ended while the tool was signing in. Press Open in the panel again.",
+		"Bu açma, araç giriş yaparken sonlandırıldı. Panelde Aç'a yeniden basın.",
+	},
+	dbmCodeDidNotStart: {
+		"The database tool did not start. The server administrator checks the database tool on the panel's Services page; then press Open again.",
+		"Veritabanı aracı başlamadı. Sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+	},
+	dbmCodeControlRefused: {
+		"The database tool refused the panel's connection. The server administrator checks the database tool on the panel's Services page; then press Open again.",
+		"Veritabanı aracı panelin bağlantısını reddetti. Sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+	},
+	dbmCodePlatformRefused: {
+		"The panel does not start or stop services on this server's operating system, so the database tool does not open here. The server administrator checks CelikPanel's list of supported systems; the tool opens on a server whose system the panel supports.",
+		"Panel bu sunucunun işletim sisteminde hizmet başlatıp durdurmaz; bu yüzden veritabanı aracı burada açılmaz. Sunucu yöneticisi CelikPanel'in desteklenen sistemler listesine bakar; araç, sistemi panelce desteklenen bir sunucuda açılır.",
+	},
+	dbmCodeStartUnknown: {
+		"The panel could not tell whether the tool started. Nothing to do; press Open again in a moment.",
+		"Panel aracın başlayıp başlamadığını anlayamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
+	},
 
 	// Part C (design G.3, the customer's words; G.4 for a refusal at enter):
 	// a stop owed, the panel's start, and the Agent's states an Open can meet.
 	dbmCodeStopPending: {
-		"The database tool of this subscription is being restarted, so it did not open.",
-		"Bu aboneliğin veritabanı aracı yeniden başlatılıyor; bu yüzden açılmadı.",
+		"The panel is stopping this subscription's database tool for safety, so it did not open. Nothing to do; open the database again from the panel in a minute.",
+		"Panel bu aboneliğin veritabanı aracını güvenlik için durduruyor; bu yüzden açılmadı. Bir şey yapmanız gerekmez; bir dakika sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready after the panel started.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor.",
+		"The database tool is getting ready after the panel started. Nothing to do; press Open again in a minute.",
+		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeOff: {
-		"The database tool is turned off on this server.",
-		"Veritabanı aracı bu sunucuda kapalı.",
+		"The database tool is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",
+		"Veritabanı aracı bu sunucuda kapalı. Açılıp açılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeInstalling: dbmBeingTurned,
 	dbmCodeRemoving:   dbmBeingTurned,
 	dbmCodePreparing: {
-		"The database tool is getting ready.",
-		"Veritabanı aracı hazırlanıyor.",
+		"The database tool is getting ready. Nothing to do; press Open again in a moment.",
+		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
 	},
 	dbmCodeNotHTTPS: {
-		"The tool opens only at the panel's secure address, which this server does not have yet.",
-		"Araç yalnız panelin güvenli adresinde açılır; bu sunucuda henüz yok.",
+		"The tool opens only at the panel's secure address, which this server does not have yet. The server administrator gives the panel a secure address; then open the database from that address.",
+		"Araç yalnız panelin güvenli adresinde açılır; bu sunucuda henüz yok. Sunucu yöneticisi panele güvenli bir adres verir; sonra veritabanını o adresten açın.",
 	},
 	dbmCodeStopFailed:      dbmCannotOpenNow,
 	dbmCodeNoScreens:       dbmCannotOpenNow,
@@ -364,22 +414,22 @@ var dbmEnterWords = map[dbmCode][2]string{
 	dbmCodeBreaking:        dbmCannotOpenNow,
 }
 
-// dbmBeingTurned and dbmCannotOpenNow are the first sentences of design
-// G.3's words for states the customer cannot act on ("as Port in use").
+// dbmBeingTurned and dbmCannotOpenNow are design G.3's words for states the
+// customer cannot act on ("as Port in use").
 var (
 	dbmBeingTurned = [2]string{
-		"The database tool is being turned on or off on this server right now.",
-		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor.",
+		"The database tool is being turned on or off on this server right now. Nothing to do; press Open again in a few minutes.",
+		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	}
 	dbmCannotOpenNow = [2]string{
-		"The database tool cannot open right now.",
-		"Veritabanı aracı şu an açılamıyor.",
+		"The database tool cannot open right now. The server administrator sees the reason and the steps on the panel's Services page; tell them if it lasts.",
+		"Veritabanı aracı şu an açılamıyor. Nedeni ve adımları sunucu yöneticisi panelin Hizmetler sayfasında görür; sürerse ona söyleyin.",
 	}
 )
 
 func init() {
 	for code, words := range dbmEnterWords {
-		dbmWords[code] = [2]string{words[0] + dbmEnterSuffix[0], words[1] + dbmEnterSuffix[1]}
+		dbmWords[code] = words
 	}
 }
 

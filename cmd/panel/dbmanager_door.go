@@ -168,7 +168,30 @@ type dbmWindow struct {
 	expires time.Time
 	held    bool
 	stopped bool
+	// Fix round 1 (11 December 2026): idle is the window's own idle, fixed at
+	// enter (a later change of the panel's idle setting applies to windows
+	// opened after it); databases is the list registered with it (the sweep
+	// recomputes it); epoch is its subscription's stop count when its
+	// registration connected (a confirmed stop since covers its end); traded
+	// is when its start code was traded and named that a key-bearing request
+	// named it since; dialFails counts the dials to its instance that failed
+	// in a row.
+	idle      time.Duration
+	databases []string
+	epoch     int64
+	traded    time.Time
+	named     bool
+	dialFails int
 }
+
+// dbmUnnamedLife: a started window that no request carrying its key named
+// within this time ends (its key went to a page that does not use it).
+const dbmUnnamedLife = 60 * time.Second
+
+// dbmDialFailsMax: dials to a window's instance that fail in a row (its HTTP
+// socket, or its control socket at a touch) before the subscription's windows
+// end as not reachable; one failure stays passing.
+const dbmDialFailsMax = 2
 
 // lifeEnd is the end of the window's life (24 hours after enter for a
 // record made without one).
@@ -221,6 +244,15 @@ type dbManagerState struct {
 	// last activity) and the door's own timer.
 	subs map[int64]*dbmSubState
 	run  dbmRun
+
+	// Fix round 1 (11 December 2026): removing counts the tool's removals
+	// under way (passes and enters are refused meanwhile); flights are the
+	// Prepares under way, one per subscription, and waiting the Opens that
+	// wait for one; audited keeps when a refused press was last audited.
+	removing int
+	flights  map[int64]*dbmPrepareFlight
+	waiting  int
+	audited  map[dbmAuditKey]time.Time
 }
 
 func (s *dbManagerState) limiters() (enter, anon, activity *rateLimiter) {
@@ -234,21 +266,27 @@ func (s *dbManagerState) limiters() (enter, anon, activity *rateLimiter) {
 }
 
 // dbmEnd is one end call owed after a window ended (sent outside the lock).
+// epoch is the subscription's stop count when the window's registration
+// connected: a stop confirmed since covers it (dbmanager_ends.go).
 type dbmEnd struct {
 	subscription int64
 	binding      string
+	epoch        int64
 }
 
 // mintPass keeps a new 1925 pass, hashed, and returns it (part B's pass route
 // calls it with the target function's values). At most
 // dbToolsPassesPerSession open passes per panel session, as the 1924 door.
+// It forgets expired passes and ends no window: the sweep is the timer's.
 func (s *dbManagerState) mintPass(pass dbmPass, now time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ends := s.sweepLocked(now)
-	defer func() { go dbmSendEnds(s, ends) }()
 	open := 0
-	for _, kept := range s.passes {
+	for key, kept := range s.passes {
+		if !now.Before(kept.expires) {
+			delete(s.passes, key)
+			continue
+		}
 		if kept.sessionHash == pass.sessionHash {
 			open++
 		}
@@ -285,10 +323,13 @@ func (s *dbManagerState) takePass(value string, now time.Time) (dbmPass, bool) {
 	return pass, true
 }
 
-// sweepLocked forgets expired passes, and ends every window whose start code
-// expired unused (it can never be reached: no page will ever hold its key).
-// A started window is never ended here; its idle and life are checked at
-// each request and, from part C, by the door's sweep.
+// sweepLocked forgets expired passes, ends every window whose start code
+// expired unused (it can never be reached: no page will ever hold its key)
+// and every started window that no request carrying its key named within
+// dbmUnnamedLife of its start (fix round 1: its key went to a page that does
+// not use it). Its other checks of a started window are the sweep's
+// (dbmanager_sweep.go). Only the door's timer and endWhere's recheck run it
+// (dbmSweep); no request does. Each loop is linear in what it walks.
 func (s *dbManagerState) sweepLocked(now time.Time) []dbmEnd {
 	for key, pass := range s.passes {
 		if !now.Before(pass.expires) {
@@ -305,21 +346,19 @@ func (s *dbManagerState) sweepLocked(now time.Time) []dbmEnd {
 			ends = append(ends, s.endWindowLocked(start.windowID, dbmCodeOpenAgain, now, 0)...)
 		}
 	}
+	used := make(map[string]bool, len(s.windows))
+	for id, window := range s.windows {
+		if window.keyHash != "" && !window.named && !window.traded.IsZero() && now.Sub(window.traded) >= dbmUnnamedLife {
+			ends = append(ends, s.endWindowLocked(id, dbmCodeOpenAgain, now, 0)...)
+			continue
+		}
+		used[window.setHash] = true
+	}
 	// A set without a window is forgotten a minute after it was made (an
 	// enter that made it and then failed); its cookie is then replaced at
 	// the next enter, with nothing to end.
 	for hash, set := range s.sets {
-		if now.Sub(set.created) < dbmStartLife {
-			continue
-		}
-		used := false
-		for _, window := range s.windows {
-			if window.setHash == hash {
-				used = true
-				break
-			}
-		}
-		if !used {
+		if now.Sub(set.created) >= dbmStartLife && !used[hash] {
 			delete(s.sets, hash)
 		}
 	}
@@ -353,27 +392,44 @@ func (s *dbManagerState) endWindowLocked(id string, code dbmCode, now time.Time,
 	if window.binding == "" {
 		return nil
 	}
-	return []dbmEnd{{subscription: window.target.Subscription, binding: window.binding}}
+	return []dbmEnd{{subscription: window.target.Subscription, binding: window.binding, epoch: window.epoch}}
 }
 
 func dbmEndedClient(client, setHash string) string {
 	return dbToolsHash("client:" + client + "\x00set:" + setHash)
 }
 
+// dbmEpochEnder is part C's end seam with the end's whole record (its epoch:
+// a stop confirmed since covers it); the door uses it when the seam has it.
+type dbmEpochEnder interface {
+	EndFrom(end dbmEnd) error
+}
+
 // dbmSendEnds hands each end to part C's end seam; it never blocks a request
 // (the seam queues; its production value refuses and nothing was registered).
 func dbmSendEnds(s *dbManagerState, ends []dbmEnd) {
+	ender := s.seams.end()
 	for _, end := range ends {
-		_ = s.seams.end().End(end.subscription, end.binding)
+		if epochs, ok := ender.(dbmEpochEnder); ok {
+			_ = epochs.EndFrom(end)
+			continue
+		}
+		_ = ender.End(end.subscription, end.binding)
 	}
 }
 
 // endWindow ends one window by id and sends its end call.
 func (s *dbManagerState) endWindow(id string, code dbmCode, minutes int) {
+	dbmSendEnds(s, s.locked(func() []dbmEnd { return s.endWindowLocked(id, code, time.Now(), minutes) }))
+}
+
+// locked runs one section under the door's lock, released by defer whatever
+// happens in it (fix round 1: a panic never leaves the lock held, so the
+// panel's writers that call endWhere never wait behind the door).
+func (s *dbManagerState) locked(section func() []dbmEnd) []dbmEnd {
 	s.mu.Lock()
-	ends := s.endWindowLocked(id, code, time.Now(), minutes)
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
+	defer s.mu.Unlock()
+	return section()
 }
 
 // endSetLocked ends every window of a set and forgets the set.
@@ -485,16 +541,27 @@ func (p *Panel) dbmRefuse(w http.ResponseWriter, status int, code dbmCode, minut
 
 // dbmNamedWindow is the live, started window the request's key names, with
 // no other check: a refusal of a request from the window's own page ends it
-// (dbmRefuse). "" when the request names none.
+// (dbmRefuse). "" when the request names none, and for a request that is not
+// same-origin and carries fetch metadata (fix round 1: another site or
+// another origin of this site never names a window, so it never ends one).
 func (p *Panel) dbmNamedWindow(r *http.Request) string {
 	key := dbmOneValue(r, dbmWindowHeader)
-	if key == "" {
+	if key == "" || !dbmFetchSameOrigin(r) {
 		return ""
 	}
 	s := &p.dbManager
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.keys[dbToolsHash(key)]
+}
+
+// dbmUnknownCounted counts a request whose key or start code names no live
+// window against the per-address limit (the screens' and the door's
+// anonymous one); false when the address is over it (the caller answers the
+// passing "too many").
+func (p *Panel) dbmUnknownCounted(r *http.Request) bool {
+	_, anon, _ := p.dbManager.limiters()
+	return anon.allow(dbToolsClientKey(r.RemoteAddr))
 }
 
 // dbManagerHandler is the door's handler: its own, never DefaultServeMux. A
@@ -519,9 +586,21 @@ func (p *Panel) dbManagerHandler() http.Handler {
 		requested := r.URL.Path
 		api := requested == "/api" || strings.HasPrefix(requested, "/api/")
 		door := requested == strings.TrimSuffix(dbmPrefix, "/") || strings.HasPrefix(requested, dbmPrefix)
+		// The three refusals of an address the door does not serve (an
+		// unclean path, /api outside /api/v1/, an unknown door path) end the
+		// window they name only for a request of its own page: the fetch
+		// check comes first (fix round 1), and another site, or another
+		// origin of this site, ends nothing.
+		notFound := func(asJSON bool) {
+			if !dbmFetchSameOrigin(r) {
+				p.dbmRefuse(w, http.StatusForbidden, dbmCodeCrossSite, 0, "", asJSON)
+				return
+			}
+			p.dbmRefuse(w, http.StatusNotFound, dbmCodeNotFound, 0, p.dbmNamedWindow(r), asJSON)
+		}
 		if !dbToolsPathClean(r) {
 			if api || door {
-				p.dbmRefuse(w, http.StatusNotFound, dbmCodeNotFound, 0, p.dbmNamedWindow(r), api)
+				notFound(api)
 				return
 			}
 			writeDBManagerPage(w, http.StatusNotFound, dbmCodeNotFound, 0)
@@ -531,7 +610,7 @@ func (p *Panel) dbManagerHandler() http.Handler {
 		case strings.HasPrefix(requested, dbmAPIPrefix):
 			p.serveDBManagerAPI(w, r)
 		case api:
-			p.dbmRefuse(w, http.StatusNotFound, dbmCodeNotFound, 0, p.dbmNamedWindow(r), true)
+			notFound(true)
 		case requested == dbmEnterPath:
 			p.serveDBManagerEnter(w, r)
 		case requested == dbmStartPath:
@@ -551,7 +630,7 @@ func (p *Panel) dbManagerHandler() http.Handler {
 		case requested == dbmEndedPath:
 			p.serveDBManagerEnded(w, r)
 		case door:
-			p.dbmRefuse(w, http.StatusNotFound, dbmCodeNotFound, 0, p.dbmNamedWindow(r), false)
+			notFound(false)
 		default:
 			p.serveDBManagerScreen(w, r)
 		}
@@ -656,6 +735,11 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		p.dbmRefuse(w, http.StatusForbidden, dbmCodePass, 0, "", false)
 		return
 	}
+	if p.dbManager.removingNow() {
+		// The tool is being turned off (fix round 1): no Open starts.
+		p.dbmEnterRefused(w, admitted, pass, dbmTarget{}, &dbmSeamRefusal{Code: string(dbmCodeRemoving)})
+		return
+	}
 	target, err := p.dbManager.seams.targetCheck().CheckAtEnter(r.Context(), caller, pass)
 	if err != nil {
 		p.dbmEnterRefused(w, admitted, pass, dbmTarget{}, err)
@@ -667,10 +751,18 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The registered limits (design C.4): nothing is sent when the panel
-	// sign-in ends in under two minutes.
-	idleSeconds, lifeSeconds, limitsErr := p.dbmRegistrationLimits(r.Context(), pass.sessionHash, now)
+	// sign-in ends in under two minutes. The window's idle is fixed here.
+	windowIdle := dbmWindowIdle(p.panelAccess(r.Context()).idle)
+	idleSeconds, lifeSeconds, limitsErr := p.dbmRegistrationLimits(r.Context(), pass.sessionHash, windowIdle, now)
 	if limitsErr != nil {
 		p.dbmEnterRefused(w, admitted, pass, target, limitsErr)
+		return
+	}
+	// The databases registered with the window (design C.2); the sweep
+	// recomputes them (fix round 1).
+	databases, err := p.dbmDatabasesOf(r.Context(), target)
+	if err != nil {
+		p.dbmEnterRefused(w, admitted, pass, target, &dbmSeamRefusal{Code: string(dbmCodeInternal)})
 		return
 	}
 	binding, err := dbToolsRandom()
@@ -693,20 +785,34 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		setHash: setHash, panelSessionHash: pass.sessionHash, userID: pass.userID, host: host,
 		client: client, target: target, binding: binding,
 		remote: r.RemoteAddr, expires: now.Add(time.Duration(lifeSeconds) * time.Second),
+		idle: windowIdle, databases: databases,
 	}, now)
 	if err != nil {
 		p.dbmRefuse(w, 0, dbmCodeDoorFault, 0, "", false)
 		return
 	}
+	// The record leaves "registering" on every way out (fix round 1): a way
+	// that did not settle it (a panic, caught by dbmRecover) ends it here
+	// with its end call, so no record holds back its subscription's unused
+	// stop.
+	settled := false
+	defer func() {
+		if !settled {
+			p.dbManager.endWindow(id, dbmCodeNotReachable, 0)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(r.Context(), dbmRegisterDeadline)
 	err = p.dbManager.seams.registration().Register(ctx, dbmRegistration{
 		Target: target, Binding: binding, Origin: dbmOriginOf(host),
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
 		Language: accountMailLang(r.Header.Get("Accept-Language")), Idle: idleSeconds, Life: lifeSeconds,
+		Databases: databases,
+		Connected: func() { p.dbManager.noteConnected(id) },
 	})
 	cancel()
 	if err != nil {
+		settled = true
 		var refusal *dbmSeamRefusal
 		if errors.Is(err, errDBManagerNotBuilt) || errors.As(err, &refusal) {
 			// Nothing was registered: the record goes without an end call.
@@ -720,6 +826,7 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start, live, ended := p.dbManager.windowLive(id, now)
+	settled = true
 	dbmSendEnds(&p.dbManager, ended)
 	if !live {
 		// The record ended while it registered (its set was replaced, the
@@ -807,9 +914,9 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error) {
 
 // dbmRegistrationLimits are the registered idle and life in whole seconds
 // (design C.4): life = min(24 h, the panel session's remaining life); idle =
-// the window's idle + 120 s, at most the life. Under two minutes of life
-// nothing is sent (DBM_LIFE_TOO_SHORT).
-func (p *Panel) dbmRegistrationLimits(ctx context.Context, sessionHash string, now time.Time) (int64, int64, error) {
+// the window's idle (windowIdle, fixed at enter) + 120 s, at most the life.
+// Under two minutes of life nothing is sent (DBM_LIFE_TOO_SHORT).
+func (p *Panel) dbmRegistrationLimits(ctx context.Context, sessionHash string, windowIdle time.Duration, now time.Time) (int64, int64, error) {
 	if p.db == nil {
 		return 0, 0, errors.New("the panel's database is not open")
 	}
@@ -828,7 +935,7 @@ func (p *Panel) dbmRegistrationLimits(ctx context.Context, sessionHash string, n
 	if life < 2*time.Minute {
 		return 0, 0, &dbmSeamRefusal{Code: dbmRefuseLifeShort}
 	}
-	idle := dbmWindowIdle(p.panelAccess(ctx).idle) + 2*time.Minute
+	idle := windowIdle + 2*time.Minute
 	if idle > life {
 		idle = life
 	}
@@ -895,7 +1002,6 @@ func (s *dbManagerState) setFor(r *http.Request, pass dbmPass, caller *Caller, p
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ends = s.sweepLocked(now)
 	if len(values) == 1 && len(values[0]) <= 128 {
 		hash := dbToolsHash(values[0])
 		if set, ok := s.sets[hash]; ok && set.panelSessionHash == pass.sessionHash && set.userID == caller.ID && set.host == pass.host {
@@ -948,8 +1054,21 @@ func (s *dbManagerState) makeWindow(window dbmWindow, now time.Time) (string, er
 		s.windows = map[string]*dbmWindow{}
 	}
 	window.id, window.created, window.lastUse = id, now, now
+	if window.target.Subscription > 0 {
+		window.epoch = s.subLocked(window.target.Subscription).epoch
+	}
 	s.windows[id] = &window
 	return id, nil
+}
+
+// noteConnected: the window's registration connected to its instance now; a
+// stop of the subscription confirmed later covers its end (fix round 1).
+func (s *dbManagerState) noteConnected(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if window, ok := s.windows[id]; ok && window.target.Subscription > 0 {
+		window.epoch = s.subLocked(window.target.Subscription).epoch
+	}
 }
 
 // forgetWindow removes a record that never registered (no end call owed).
@@ -979,8 +1098,10 @@ func (s *dbManagerState) windowLive(id string, now time.Time) (start string, liv
 	}
 	if sub := s.subs[window.target.Subscription]; window.stopped || (sub != nil && sub.stop != nil && sub.stop.kind == dbmStopSafety) {
 		// Its instance was stopped (or is being stopped) to close a window
-		// safely while it registered: it ends with that page, and its end
-		// call is owed (a registration may have reached a new instance).
+		// safely while it registered: it ends with that page. Its end is
+		// owed unless a confirmed stop covers it (its registration connected
+		// before that stop, and no Prepare ran during it): the end worker
+		// drops a covered end (fix round 1).
 		return "", false, s.endWindowLocked(id, dbmCodeStopped, now, 0)
 	}
 	window.live = true
@@ -1037,8 +1158,10 @@ func (p *Panel) dbmAdmissionCode(r *http.Request, refusal *dbToolsRefusal) (dbmC
 		return dbmCodeLicence, 0
 	case errCodeLicenseVerificationUnavailable, errCodeLicenseStatusUnavailable, errCodeAuthStatusUnavailable:
 		return dbmCodeCheckUnavailable, 0
-	case errCodeAccountSuspended, errCodeSubscriptionSuspended:
+	case errCodeAccountSuspended:
 		return dbmCodeSuspended, 0
+	case errCodeSubscriptionSuspended:
+		return dbmCodeSubSuspended, 0
 	case errCodeAdditionalUserScope:
 		return dbmCodeTeamMember, 0
 	case errCodePanelAccessNotAllowed:
@@ -1080,25 +1203,34 @@ func (p *Panel) dbmAdmitWindow(w http.ResponseWriter, r *http.Request, use bool,
 		return dbmAdmitted{}, false
 	}
 	keyHash := dbToolsHash(key)
-	s.mu.Lock()
-	ends := s.sweepLocked(now)
-	id := s.keys[keyHash]
+	// The key is looked up first; no request runs the sweep (fix round 1).
+	var id string
 	var window dbmWindow
 	var set dbmSet
 	found := false
-	if kept, ok := s.windows[id]; ok && id != "" {
-		window, found = *kept, true
-		if kept, ok := s.sets[window.setHash]; ok {
-			set = *kept
-		}
-	}
 	code, minutes := dbmCodeOpenAgain, 0
-	if !found {
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		id = s.keys[keyHash]
+		if kept, ok := s.windows[id]; ok && id != "" {
+			// A request carrying its key named it (the unnamed rule).
+			kept.named = true
+			window, found = *kept, true
+			if kept, ok := s.sets[window.setHash]; ok {
+				set = *kept
+			}
+			return
+		}
 		code, minutes = s.whyEndedLocked(keyHash, cookieValue, client, now)
-	}
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
+	}()
 	if !found {
+		// A key that names no live window counts against the address's
+		// anonymous limit first.
+		if !p.dbmUnknownCounted(r) {
+			p.dbmRefuse(w, 0, dbmCodeTooMany, 0, "", true)
+			return dbmAdmitted{}, false
+		}
 		p.dbmRefuse(w, http.StatusGone, code, minutes, "", true)
 		return dbmAdmitted{}, false
 	}
@@ -1135,8 +1267,7 @@ func (p *Panel) dbmAdmitWindow(w http.ResponseWriter, r *http.Request, use bool,
 		p.dbmRefuse(w, http.StatusForbidden, dbmCodeOtherSignin, 0, id, true)
 		return dbmAdmitted{}, false
 	}
-	access := p.panelAccess(r.Context())
-	idle := dbmWindowIdle(access.idle)
+	idle := window.idleOr()
 	if now.Sub(window.lastUse) > idle {
 		p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeIdle, int(idle/time.Minute), id, true)
 		return dbmAdmitted{}, false
@@ -1156,14 +1287,25 @@ func (p *Panel) dbmAdmitWindow(w http.ResponseWriter, r *http.Request, use bool,
 	if use {
 		// Every check passed: the panel session's use and the window's.
 		recordToolsDoorUse(admitted)
-		s.mu.Lock()
-		if kept, ok := s.windows[id]; ok {
-			kept.lastUse = now
-			window.lastUse = now
-		}
-		s.mu.Unlock()
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if kept, ok := s.windows[id]; ok {
+				kept.lastUse = now
+				window.lastUse = now
+			}
+		}()
 	}
 	return dbmAdmitted{request: admitted, window: window, set: set}, true
+}
+
+// idleOr is the window's idle, fixed at enter (fix round 1); a record made
+// without one has the tool's bound.
+func (w *dbmWindow) idleOr() time.Duration {
+	if w.idle <= 0 {
+		return dbmWindowIdleMax
+	}
+	return w.idle
 }
 
 // dbmWindowIdle is the window's idle: the panel's idle setting, at most the
@@ -1202,8 +1344,8 @@ type dbmStateAnswer struct {
 	Window          string `json:"window,omitempty"`
 }
 
-func (p *Panel) dbmState(r *http.Request, window dbmWindow, set dbmSet, now time.Time) dbmStateAnswer {
-	idle := dbmWindowIdle(p.panelAccess(r.Context()).idle)
+func (p *Panel) dbmState(window dbmWindow, set dbmSet, now time.Time) dbmStateAnswer {
+	idle := window.idleOr()
 	left := idle - now.Sub(window.lastUse)
 	life := window.lifeEnd().Sub(now)
 	if left < 0 {
@@ -1245,22 +1387,30 @@ func (p *Panel) serveDBManagerStart(w http.ResponseWriter, r *http.Request) {
 	s := &p.dbManager
 	code := dbmOneValue(r, dbmStartHeader)
 	codeHash := dbToolsHash(code)
-	s.mu.Lock()
-	ends := s.sweepLocked(now)
-	start, found := s.starts[codeHash]
+	// The code is looked up first; no request runs the sweep (fix round 1).
+	// An expired code is not accepted (the timer ends its window).
+	var start dbmStart
 	var window dbmWindow
-	if found {
-		if kept, ok := s.windows[start.windowID]; ok && kept.keyHash == "" {
-			window = *kept
-		} else {
-			found = false
+	found := false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		kept, ok := s.starts[codeHash]
+		if !ok || code == "" || !now.Before(kept.expires) {
+			return
 		}
-	}
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
-	if code == "" || !found {
+		if record, ok := s.windows[kept.windowID]; ok && record.keyHash == "" {
+			start, window, found = kept, *record, true
+		}
+	}()
+	if !found {
 		// Unknown, spent or too old: over for that page; no live window is
-		// named, so none ends.
+		// named, so none ends. It counts against the address's anonymous
+		// limit first.
+		if !p.dbmUnknownCounted(r) {
+			p.dbmRefuse(w, 0, dbmCodeTooMany, 0, "", true)
+			return
+		}
 		p.dbmRefuse(w, http.StatusGone, dbmCodeOpenAgain, 0, "", true)
 		return
 	}
@@ -1295,37 +1445,44 @@ func (p *Panel) serveDBManagerStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var set dbmSet
-	s.mu.Lock()
-	kept, ok := s.windows[start.windowID]
-	_, codeStill := s.starts[codeHash]
-	if ok && codeStill && kept.keyHash == "" {
+	ok = false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		kept, live := s.windows[start.windowID]
+		_, codeStill := s.starts[codeHash]
+		if !live || !codeStill || kept.keyHash != "" {
+			return
+		}
 		delete(s.starts, codeHash)
-		kept.keyHash, kept.lastUse = dbToolsHash(key), now
+		kept.keyHash, kept.lastUse, kept.traded = dbToolsHash(key), now, now
 		if s.keys == nil {
 			s.keys = map[string]string{}
 		}
 		s.keys[kept.keyHash] = kept.id
-		window = *kept
+		window, ok = *kept, true
 		if setKept, found := s.sets[window.setHash]; found {
 			set = *setKept
 		}
-	} else {
-		ok = false
-	}
-	s.mu.Unlock()
+	}()
 	if !ok {
 		// Another request traded the code first (accepted once).
 		p.dbmRefuse(w, http.StatusGone, dbmCodeOpenAgain, 0, "", true)
 		return
 	}
-	answer := p.dbmState(r, window, set, now)
+	answer := p.dbmState(window, set, now)
 	answer.Window = key
 	writeDBManagerJSON(w, http.StatusOK, answer)
 }
 
 // serveDBManagerEnd ends the window the key names (amendment point 2): the
-// key in X-CDM-Window, or for a beacon as the form body k=<key>. It answers
-// 204 whether or not a window was named, so it tells nothing.
+// key in X-CDM-Window, or for a beacon as the form body k=<key>. It ends the
+// window only when the request's door cookie names the window's own set too
+// (fix round 1): a page's beacon carries the cookie (sendBeacon sends a
+// same-origin request with credentials "include", so the browser adds the
+// door's SameSite=Strict cookie). It answers 204 whether or not a window was
+// ended, so it tells nothing; a key that names no live window counts against
+// the address's anonymous limit first.
 func (p *Panel) serveDBManagerEnd(w http.ResponseWriter, r *http.Request) {
 	if !p.dbmFetchRoute(w, r, http.MethodPost) {
 		return
@@ -1340,16 +1497,31 @@ func (p *Panel) serveDBManagerEnd(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	id, setHash := "", ""
 	if key != "" {
 		s := &p.dbManager
-		s.mu.Lock()
-		id := s.keys[dbToolsHash(key)]
-		s.mu.Unlock()
-		if id != "" {
-			// Only the window's own page holds its key (memory only, never in
-			// an address): ending is what it asked for.
-			s.endWindow(id, dbmCodeOpenAgain, 0)
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if found, ok := s.keys[dbToolsHash(key)]; ok {
+				if window, live := s.windows[found]; live {
+					id, setHash = found, window.setHash
+				}
+			}
+		}()
+	}
+	cookieValue := dbmCookieValue(r)
+	switch {
+	case id == "":
+		if !p.dbmUnknownCounted(r) {
+			p.dbmRefuse(w, 0, dbmCodeTooMany, 0, "", true)
+			return
 		}
+	case cookieValue != "" && subtle.ConstantTimeCompare([]byte(dbToolsHash(cookieValue)), []byte(setHash)) == 1:
+		// The window's own page holds its key (memory only, never in an
+		// address) and its browser the set's cookie: ending is what it
+		// asked for.
+		p.dbManager.endWindow(id, dbmCodeOpenAgain, 0)
 	}
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
@@ -1383,9 +1555,17 @@ func (p *Panel) serveDBManagerActivity(w http.ResponseWriter, r *http.Request) {
 		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", true)
 		return
 	case errors.Is(err, errDBMSignInGone):
-		// The tool holds no sign-in for this window any more (design C.7,
-		// DBM_RESTARTED): restarted, or the tool's own end.
-		p.dbmSignInGone(w, r.Context(), admitted.window)
+		// The tool holds no sign-in for this window any more (its own end,
+		// or a new instance): this window ends with the general page and its
+		// end call; the subscription's other windows end one by one, each at
+		// its own next request or touch (fix round 1: no restart is proven).
+		p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, admitted.window.id, true)
+		return
+	}
+	// Two dials in a row that found no instance end the subscription's
+	// windows as not reachable; one stays passing (fix round 1).
+	if p.dbManager.noteDial(admitted.window.id, dbmDialFailure(err)) {
+		p.dbmRefuse(w, http.StatusGone, dbmCodeNotReachable, 0, admitted.window.id, true)
 		return
 	}
 	// A timed-out touch is counted by the toucher (two in a row stop the
@@ -1396,7 +1576,7 @@ func (p *Panel) serveDBManagerActivity(w http.ResponseWriter, r *http.Request) {
 		p.dbmRefuse(w, http.StatusGone, code, minutes, "", true)
 		return
 	}
-	writeDBManagerJSON(w, http.StatusOK, p.dbmState(r, admitted.window, admitted.set, now))
+	writeDBManagerJSON(w, http.StatusOK, p.dbmState(admitted.window, admitted.set, now))
 }
 
 // serveDBManagerState: the door's JSON; never use.
@@ -1409,7 +1589,56 @@ func (p *Panel) serveDBManagerState(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeDBManagerJSON(w, http.StatusOK, p.dbmState(r, admitted.window, admitted.set, now))
+	writeDBManagerJSON(w, http.StatusOK, p.dbmState(admitted.window, admitted.set, now))
+}
+
+// dbmDialFailure: err says a dial to an instance found nothing to connect to
+// (no socket, no listener, or no right to it); nil is a dial that connected.
+func dbmDialFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	var dial *dbmDialError
+	if errors.As(err, &dial) {
+		return true
+	}
+	failure := dbmControlFailureOf(err)
+	return failure == dbmControlNotConnected || failure == dbmControlRefused
+}
+
+// noteDial counts a dial to the window's instance: a failed one adds to its
+// count, a connected one (failed false with no error) clears it. At
+// dbmDialFailsMax in a row every window of the subscription ends as not
+// reachable (with their end calls) and noteDial answers true; the caller
+// answers its own window's end.
+func (s *dbManagerState) noteDial(id string, failed bool) bool {
+	var ends []dbmEnd
+	over := false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		window, ok := s.windows[id]
+		if !ok {
+			return
+		}
+		if !failed {
+			window.dialFails = 0
+			return
+		}
+		window.dialFails++
+		if window.dialFails < dbmDialFailsMax {
+			return
+		}
+		over = true
+		subscription, now := window.target.Subscription, time.Now()
+		for other, kept := range s.windows {
+			if other != id && kept.live && kept.target.Subscription == subscription {
+				ends = append(ends, s.endWindowLocked(other, dbmCodeNotReachable, now, 0)...)
+			}
+		}
+	}()
+	dbmSendEnds(s, ends)
+	return over
 }
 
 // serveDBManagerBack: 303 to the panel's Databases page, at the panel port
@@ -1423,11 +1652,13 @@ func (p *Panel) serveDBManagerBack(w http.ResponseWriter, r *http.Request) {
 	port := panelPort()
 	if value := dbmCookieValue(r); value != "" {
 		s := &p.dbManager
-		s.mu.Lock()
-		if set, ok := s.sets[dbToolsHash(value)]; ok && set.panelPort > 0 {
-			port = set.panelPort
-		}
-		s.mu.Unlock()
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if set, ok := s.sets[dbToolsHash(value)]; ok && set.panelPort > 0 {
+				port = set.panelPort
+			}
+		}()
 	}
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
@@ -1476,10 +1707,12 @@ func (p *Panel) serveDBManagerScreen(w http.ResponseWriter, r *http.Request) {
 	counted := true
 	if value := dbmCookieValue(r); value != "" {
 		s := &p.dbManager
-		s.mu.Lock()
-		_, counted = s.sets[dbToolsHash(value)]
-		counted = !counted
-		s.mu.Unlock()
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			_, known := s.sets[dbToolsHash(value)]
+			counted = !known
+		}()
 	}
 	if _, anon, _ := p.dbManager.limiters(); counted && !anon.allow(dbToolsClientKey(r.RemoteAddr)) {
 		w.Header().Set("Retry-After", "60")
@@ -1571,10 +1804,14 @@ type dbmListenerState struct {
 	tried    time.Time
 	// Part C (design C.6): stopped: the panel's start stopped every earlier
 	// instance, so the door may bind; reason: the Agent's code while it has
-	// not (DBM_STOP_FAILED).
+	// not (DBM_STOP_FAILED). Fix round 1: stopped goes back to false whenever
+	// the door finds the tool not installed, so a door that binds again after
+	// the tool is turned on stops every instance first, as at the panel's
+	// start; restartBegun is when that stop was first tried.
 	stopped      bool
 	reason       string
 	failedLogged bool
+	restartBegun time.Time
 }
 
 // dbmListenerView is the listener's state for the card and Services (S3).
@@ -1596,7 +1833,12 @@ func (p *Panel) dbManagerListenerView() dbmListenerView {
 
 // dbManagerInstalledRead asks the Agent whether the tool is installed
 // (DBManager.State with no subscription answers OK only when its four files
-// are present and sealed, design F and D.5); swapped by tests.
+// are present and sealed, design F and D.5); swapped by tests. It answers
+// (true, nil) when installed and (false, nil) only for the Agent's exact
+// "not installed" (DBM_OFF); any other answer is an error: a
+// *dbmInstallStateError for another stable state (partly installed, not
+// carried; the door does not bind, and closes nothing while it listens), any
+// other error for a read that failed (fix round 1).
 var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	if p == nil || p.agentClient == nil {
 		return false, errors.New("the Agent is not connected")
@@ -1607,13 +1849,33 @@ var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	if err := p.callAgentContext(readCtx, "DBManager.State", &transport.DBManagerRequest{}, &answer); err != nil {
 		return false, err
 	}
-	if answer.OK {
+	switch {
+	case answer.OK:
 		return true, nil
-	}
-	if answer.Kind == transport.DBManagerKindUnknown {
+	case answer.Code == string(dbmCodeOff):
+		return false, nil
+	case answer.Kind == transport.DBManagerKindUnknown:
 		return false, errors.New("the Agent could not read the tool's state")
 	}
-	return false, nil
+	return false, &dbmInstallStateError{code: dbmAgentCode(answer)}
+}
+
+// dbmInstallStateError is a stable state of the tool that is not "installed"
+// and not "not installed" (DBM_PARTLY_INSTALLED, DBM_NOT_CARRIED, ...).
+type dbmInstallStateError struct{ code string }
+
+func (e *dbmInstallStateError) Error() string { return "the database tool is not ready: " + e.code }
+
+// dbmInstalled reads dbManagerInstalledRead with a panic in it caught as a
+// failed read (fix round 1).
+func (p *Panel) dbmInstalled() (installed bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[dbmanager] reading whether the database tool is installed met an error and caught it")
+			installed, err = false, errDBMCallPanicked
+		}
+	}()
+	return dbManagerInstalledRead(p, context.Background())
 }
 
 // startDBManagerDoor opens the door once, after the startup gate opened. It
@@ -1683,12 +1945,18 @@ func (p *Panel) bindDBManagerDoor() (view dbmListenerView) {
 		l.mu.Unlock()
 		return p.dbManagerListenerView()
 	}
-	installed, err := dbManagerInstalledRead(p, context.Background())
-	if err != nil {
-		return closed("DBM_STATE_UNKNOWN", "")
-	}
-	if !installed {
+	installed, err := p.dbmInstalled()
+	var notReady *dbmInstallStateError
+	switch {
+	case errors.As(err, &notReady), err == nil && !installed:
+		// Not installed: the door binds again only after the tool is turned
+		// on and every instance was stopped once more (the timer, dbmRebind).
+		l.mu.Lock()
+		l.stopped = false
+		l.mu.Unlock()
 		return closed("DBM_OFF", "")
+	case err != nil:
+		return closed("DBM_STATE_UNKNOWN", "")
 	}
 	address, err := panellisten.WithPort(listenAddr(), panellisten.DBManagerPort)
 	if err != nil {
@@ -1714,12 +1982,13 @@ func (p *Panel) bindDBManagerDoor() (view dbmListenerView) {
 	server.TLSConfig = config
 	server.ErrorLog = log.New(io.Discard, "", 0)
 	l.mu.Lock()
-	if l.stopping {
+	if l.stopping || !l.stopped {
+		// The panel stops, or the tool was turned off while the door bound.
 		l.mu.Unlock()
 		_ = listener.Close()
 		return p.dbManagerListenerView()
 	}
-	l.server, l.state, l.code, l.site = server, dbmListenerListening, "", ""
+	l.server, l.state, l.code, l.site, l.restartBegun = server, dbmListenerListening, "", "", time.Time{}
 	l.mu.Unlock()
 	log.Printf("[dbmanager] the database tool's door listens on port %d", panellisten.DBManagerPort)
 	go func() {
@@ -1750,7 +2019,7 @@ func (p *Panel) recordDBManagerEnded(server *http.Server, err error) {
 	l.state, l.code = dbmListenerClosed, "DBM_PORT_IN_USE"
 	// No window can be reached any more: every one ends, with its end call;
 	// the timer binds again.
-	go p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeOpenAgain)
+	p.dbManager.background(func() { p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeOpenAgain) })
 }
 
 // ensureDBManagerDoor binds again when the door does not listen, at most every
@@ -1765,6 +2034,89 @@ func (p *Panel) ensureDBManagerDoor() dbmListenerView {
 	}
 	return p.bindDBManagerDoor()
 }
+
+// dbmRebind is the timer's way back to a bound door (fix round 1). When the
+// door last found the tool not installed (stopped false), it reads the
+// installation first: still not installed, nothing more (DBM_OFF); a read
+// that failed, DBM_STATE_UNKNOWN; installed, the same start path as the
+// panel's start (design C.6): StopInstances must succeed, then the bind. A
+// door whose start's stop holds binds again directly (a port freed, a site
+// moved, a state read again).
+func (p *Panel) dbmRebind(now time.Time) dbmListenerView {
+	l := &p.dbManager.listener
+	l.mu.Lock()
+	if !l.started || l.stopping || l.binding || l.config == nil || l.state == dbmListenerListening {
+		l.mu.Unlock()
+		return p.dbManagerListenerView()
+	}
+	stopped := l.stopped
+	l.mu.Unlock()
+	if stopped {
+		return p.ensureDBManagerDoor()
+	}
+	installed, err := p.dbmInstalled()
+	var notReady *dbmInstallStateError
+	closed := func(code string) dbmListenerView {
+		l.mu.Lock()
+		if l.state != dbmListenerListening {
+			l.state, l.code, l.site = dbmListenerClosed, code, ""
+		}
+		l.restartBegun = time.Time{}
+		l.mu.Unlock()
+		return p.dbManagerListenerView()
+	}
+	switch {
+	case errors.As(err, &notReady), err == nil && !installed:
+		return closed("DBM_OFF")
+	case err != nil:
+		return closed("DBM_STATE_UNKNOWN")
+	}
+	l.mu.Lock()
+	if l.restartBegun.IsZero() {
+		l.restartBegun = now
+	}
+	begun := l.restartBegun
+	l.mu.Unlock()
+	if !p.dbmStartStop(begun, now) {
+		return p.dbManagerListenerView()
+	}
+	return p.bindDBManagerDoor()
+}
+
+// dbmCloseDoorOff closes the door because the tool is not installed any
+// more (its removal went through, or the timer read DBM_OFF while the door
+// listened; fix round 1): every window ends with "turned off" and its end
+// call, the listener closes (requests in flight get a bounded time), and the
+// door binds again only after the tool is turned on and every instance was
+// stopped once more (dbmRebind). It never runs at the panel's stop.
+func (p *Panel) dbmCloseDoorOff() {
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	l := &p.dbManager.listener
+	l.mu.Lock()
+	if l.config == nil || l.stopping {
+		// A door that never ran (no screens, no HTTPS) keeps its state; at
+		// the panel's stop closeDBManagerDoor closes it.
+		l.mu.Unlock()
+		return
+	}
+	server := l.server
+	l.server, l.stopped, l.restartBegun = nil, false, time.Time{}
+	l.state, l.code, l.site = dbmListenerClosed, "DBM_OFF", ""
+	l.mu.Unlock()
+	if server != nil {
+		log.Printf("[dbmanager] the database tool is not installed, so its door on port %d is closed", panellisten.DBManagerPort)
+		ctx, cancel := context.WithTimeout(context.Background(), dbmDoorCloseBound)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			_ = server.Close()
+		}
+	}
+}
+
+// dbmDoorCloseBound bounds the door's own close: at the panel's stop (its
+// listener, the requests in flight and the clean stop's StopInstances), and
+// when the tool is turned off. A variable only so tests can shorten it.
+var dbmDoorCloseBound = 5 * time.Second
 
 // closeDBManagerDoor closes the door at the panel's stop; nothing binds it
 // again in this process. The listener closes first, so no new request can
@@ -1781,6 +2133,7 @@ func (p *Panel) closeDBManagerDoor(ctx context.Context) {
 	shut := make(chan struct{})
 	go func() {
 		defer close(shut)
+		defer func() { _ = recover() }()
 		if server != nil {
 			if err := server.Shutdown(ctx); err != nil {
 				_ = server.Close()
@@ -1789,4 +2142,48 @@ func (p *Panel) closeDBManagerDoor(ctx context.Context) {
 	}()
 	p.dbmCleanStop(ctx)
 	<-shut
+}
+
+// panelStopOrder is the panel's wait and stop as main wires it (fix round 1):
+// wait serves the panel until its stop; stop closes when the stop signal
+// came. At that signal the 1924 door closes in the background within its
+// own ten seconds, as before, and the 1925 door closes with its own context
+// (dbmDoorCloseBound), beside the panel's own shutdown. After wait returned
+// for a stop, the 1925 door's close is waited for (its StopInstances is
+// sent whenever the Agent answers within the bound), never longer than the
+// bound and a second: the panel's stop, and an update's restart, are never
+// held beyond it. A wait that ended without a stop (the panel's server
+// failed) returns at once, as before.
+func (p *Panel) panelStopOrder(stop <-chan struct{}, wait func() error) error {
+	closed := make(chan struct{})
+	go func() {
+		<-stop
+		go func() {
+			defer func() { _ = recover() }()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			p.closeDBToolsDoor(ctx)
+		}()
+		defer close(closed)
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("[dbmanager] closing the database tool's door met an error and caught it; the panel stops")
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), dbmDoorCloseBound)
+		defer cancel()
+		p.closeDBManagerDoor(ctx)
+	}()
+	err := wait()
+	select {
+	case <-stop:
+		timer := time.NewTimer(dbmDoorCloseBound + time.Second)
+		defer timer.Stop()
+		select {
+		case <-closed:
+		case <-timer.C:
+		}
+	default:
+	}
+	return err
 }

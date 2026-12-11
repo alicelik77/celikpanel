@@ -105,6 +105,12 @@ type dbmRegistration struct {
 	Language string
 	Idle     int64
 	Life     int64
+	// Databases is the list registered with the window (the door reads it at
+	// enter; nil: the registration reads it). Connected, when set, is called
+	// once the control socket took the registration's connection (the
+	// window's epoch, dbmanager_ends.go). Fix round 1.
+	Databases []string
+	Connected func()
 }
 
 // dbmRegistrar sends /v1/register for a window whose record is already made

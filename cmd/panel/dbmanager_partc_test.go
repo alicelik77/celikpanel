@@ -47,10 +47,12 @@ func startDBMDoorAndWait(t *testing.T, p *Panel, config *tls.Config, tlsOn bool)
 	if !running {
 		return
 	}
+	// stopped goes back to false when the bind finds the tool not installed
+	// (fix round 1), so the first bind is known by its time alone.
 	waitFor(t, "the door's first bind", func() bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		return l.stopped && !l.binding && !l.tried.IsZero()
+		return !l.binding && !l.tried.IsZero()
 	})
 }
 
@@ -117,7 +119,8 @@ func TestDBManagerClockFigures(t *testing.T) {
 	f := newDBMFixture(t)
 	hash := dbToolsHash(f.tokens[doorAdminID])
 	now := time.Now()
-	idle := int64(dbmWindowIdle(f.panel.panelAccess(context.Background()).idle)/time.Second) + 120
+	windowIdle := dbmWindowIdle(f.panel.panelAccess(context.Background()).idle)
+	idle := int64(windowIdle/time.Second) + 120
 	for _, c := range []struct {
 		name       string
 		left       time.Duration
@@ -130,7 +133,7 @@ func TestDBManagerClockFigures(t *testing.T) {
 		{"ninety seconds left", 90 * time.Second, 0, 0, true},
 	} {
 		dbmExec(t, f.panel, `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`, now.Add(c.left).UTC().Format(time.RFC3339), hash)
-		gotIdle, gotLife, err := f.panel.dbmRegistrationLimits(context.Background(), hash, now)
+		gotIdle, gotLife, err := f.panel.dbmRegistrationLimits(context.Background(), hash, windowIdle, now)
 		var refusal *dbmSeamRefusal
 		if c.short {
 			if !errors.As(err, &refusal) || refusal.Code != dbmRefuseLifeShort {
@@ -205,7 +208,9 @@ func TestDBManagerSweepEndsOnRawChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			dbmExec(t, b.panel, `UPDATE database_users SET password = ? WHERE id = ?`, sealed, dbmTMariaUser)
-		}, dbmCodePassword},
+			// Fix round 1 (decision 10): a stored value changed by no password
+			// writer reads the general page; the sweep decrypts nothing.
+		}, dbmCodeOpenAgain},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newDBMPartB(t)
@@ -268,7 +273,7 @@ func TestDBManagerSweepAdmissionTable(t *testing.T) {
 		}, dbmCodeSignedOut},
 		{"subscription suspended", doorCustomerID, func(t *testing.T, b *dbmPartB) {
 			dbmExec(t, b.panel, `UPDATE subscriptions SET status = 'suspended' WHERE id = 9822`)
-		}, dbmCodeSuspended},
+		}, dbmCodeSubSuspended},
 		{"address not on the administrators' list", doorAdminID, func(t *testing.T, b *dbmPartB) {
 			dbmExec(t, b.panel, `INSERT INTO panel_settings (key, value) VALUES (?, ?)`, settingPanelAccessList, `["198.51.100.0/24"]`)
 			invalidatePanelAccessCache()
@@ -288,7 +293,7 @@ func TestDBManagerSweepAdmissionTable(t *testing.T) {
 				if status, code := b.endedPage(t, w); status != http.StatusGone || code != string(c.code) {
 					t.Fatalf("the next request: %d %s (want %s)", status, code, c.code)
 				}
-				if c.code == dbmCodeSuspended {
+				if c.code == dbmCodeSuspended || c.code == dbmCodeSubSuspended {
 					s := &b.panel.dbManager
 					s.mu.Lock()
 					soon := s.subLocked(dbmTestSubscription).soon
@@ -445,8 +450,8 @@ func TestDBManagerEndsOfOneSubscriptionDoNotWaitForAnother(t *testing.T) {
 		otherDone.Store(true)
 		return dbmEndAnswer{Ended: 1}, nil
 	})
-	f.panel.dbManager.queueEnd(f.panel, 1001, "binding-a")
-	f.panel.dbManager.queueEnd(f.panel, 1002, "binding-b")
+	f.panel.dbManager.queueEnd(f.panel, dbmEnd{subscription: 1001, binding: "binding-a"})
+	f.panel.dbManager.queueEnd(f.panel, dbmEnd{subscription: 1002, binding: "binding-b"})
 	waitFor(t, "the other subscription's end", otherDone.Load)
 	close(release)
 	dbmSettle(f.panel)
@@ -701,55 +706,50 @@ func TestDBManagerCleanStopIsBounded(t *testing.T) {
 	}
 }
 
-// ---- C.7: the restart page and the states ----
+// ---- C.7: the tool's own end of a sign-in, and the states ----
 
-// A 401 sign_in_required from the tool means "restarted" only with the
-// Agent's proof of a kill; otherwise it is the tool's own end of the sign-in
-// and the window gets the generic page (with its end call).
-func TestDBManagerRestartPage(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		result string
-		code   dbmCode
-		both   bool
-	}{
-		{"no proof", "success", dbmCodeOpenAgain, false},
-		{"killed", "oom-kill", dbmCodeToolRestarted, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newDBMFixture(t)
-			agent := installDBMFakeAgent(t)
-			agent.set(func(a *dbmFakeAgent) {
-				a.state = transport.DBManagerResponse{OK: true, Units: []transport.DBManagerUnit{{Unit: "celikpanel-dbmanager@9822.service", Result: c.result}}}
-			})
-			first := f.open(t, doorAdminID, 5, 6, nil)
-			second := f.open(t, doorAdminID, 7, 8, first.set)
-			f.setAnswer(func(*http.Request) string {
-				return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"sign_in_required","message":"sign in to continue"}}`)
-			})
-			recorder := &dbmOverRecorder{ResponseRecorder: httptest.NewRecorder(), alive: func() bool { return f.live(first.id) }}
-			f.manager.ServeHTTP(recorder, f.request("/api/v1/connections", dbmCall{cookies: first.cookies(f), headers: map[string]string{
-				dbmWindowHeader: first.key, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}}))
-			if recorder.Code != http.StatusUnauthorized || dbmAnswerCode(recorder.ResponseRecorder) != string(c.code) ||
-				recorder.Header().Get("X-CelikPanel-Door") != "1" || recorder.liveAt || f.live(first.id) {
-				t.Fatalf("%d %s liveAt %v", recorder.Code, dbmAnswerCode(recorder.ResponseRecorder), recorder.liveAt)
-			}
-			if c.both == f.live(second.id) {
-				t.Fatalf("the other window live: %v", f.live(second.id))
-			}
-			if !c.both && !f.fakes.endedBinding(first.binding) {
-				t.Fatal("the generic end sent no end call")
-			}
-		})
-	}
-	// A touch the tool answers {"touched":0}: the same decision.
+// Fix round 1 (decision 3): the door does not claim the tool restarted (it
+// cannot tell one instance from the next). A 401 sign_in_required from the
+// tool, or a touch it answers {"touched":0}, ends that window alone with the
+// general "open it again" page and its end call; another window of the same
+// subscription lives on. No Agent call is made to read the units.
+func TestDBManagerSignInGoneEndsThatWindow(t *testing.T) {
 	f := newDBMFixture(t)
-	installDBMFakeAgent(t)
+	agent := installDBMFakeAgent(t)
+	first := f.open(t, doorAdminID, 5, 6, nil)
+	second := f.open(t, doorAdminID, 7, 8, first.set)
+	f.setAnswer(func(*http.Request) string {
+		return dbmRaw("401 Unauthorized", "Content-Type: application/json\r\n", `{"error":{"code":"sign_in_required","message":"sign in to continue"}}`)
+	})
+	recorder := &dbmOverRecorder{ResponseRecorder: httptest.NewRecorder(), alive: func() bool { return f.live(first.id) }}
+	f.manager.ServeHTTP(recorder, f.request("/api/v1/connections", dbmCall{cookies: first.cookies(f), headers: map[string]string{
+		dbmWindowHeader: first.key, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}}))
+	if recorder.Code != http.StatusUnauthorized || dbmAnswerCode(recorder.ResponseRecorder) != string(dbmCodeOpenAgain) ||
+		recorder.Header().Get("X-CelikPanel-Door") != "1" || recorder.liveAt || f.live(first.id) {
+		t.Fatalf("%d %s liveAt %v", recorder.Code, dbmAnswerCode(recorder.ResponseRecorder), recorder.liveAt)
+	}
+	if !f.live(second.id) {
+		t.Fatal("another window of the subscription ended")
+	}
+	if !f.fakes.endedBinding(first.binding) || f.fakes.endedBinding(second.binding) {
+		t.Fatal("the window's end call was not sent, or another window's was")
+	}
+	if agent.count("DBManager.State") != 0 {
+		t.Fatal("the door asked the Agent about the tool's units")
+	}
+	// The window's own page learns the general cause on its next request.
+	if status, code := f.endedPage(t, first); status != http.StatusGone || code != string(dbmCodeOpenAgain) {
+		t.Fatalf("the next request: %d %s", status, code)
+	}
+	// A touch the tool answers {"touched":0}: the same.
 	f.panel.dbManager.seams.toucher = dbmPanelToucher{p: f.panel}
 	swapDBMVar(t, &dbmTouchCall, func(context.Context, int64, string) (dbmTouchAnswer, error) { return dbmTouchAnswer{Touched: 0}, nil })
-	w := f.open(t, doorAdminID, 5, 6, nil)
-	if got := f.fetch(w, http.MethodPost, dbmActivityPath, nil); got.Code != http.StatusUnauthorized || dbmAnswerCode(got) != string(dbmCodeOpenAgain) || f.live(w.id) {
+	third := f.open(t, doorAdminID, 9, 10, first.set)
+	if got := f.fetch(third, http.MethodPost, dbmActivityPath, nil); got.Code != http.StatusUnauthorized || dbmAnswerCode(got) != string(dbmCodeOpenAgain) || f.live(third.id) {
 		t.Fatalf("touched 0: %d %s", got.Code, dbmAnswerCode(got))
+	}
+	if !f.live(second.id) || !f.fakes.endedBinding(third.binding) {
+		t.Fatal("touched 0 ended another window, or sent no end call")
 	}
 }
 
@@ -790,7 +790,7 @@ func TestDBManagerStatesTable(t *testing.T) {
 	recorder = httptest.NewRecorder()
 	writeDBManagerPage(recorder, http.StatusConflict, dbmCodeStopPending, 0)
 	if page := recorder.Body.String(); !strings.Contains(page, `data-dbm-kind="verified"`) || !strings.Contains(page, `data-dbm-who="nobody"`) ||
-		!strings.Contains(page, `data-dbm-next="wait"`) || !strings.Contains(page, "being restarted") || !strings.Contains(page, "yeniden başlatılıyor") {
+		!strings.Contains(page, `data-dbm-next="wait"`) || !strings.Contains(page, "for safety") || !strings.Contains(page, "güvenlik için") {
 		t.Fatal("the page does not carry its state")
 	}
 	// Turkish words carry no code names.
@@ -863,7 +863,7 @@ func TestDBManagerImmediateEnds(t *testing.T) {
 	if b.live(reseller.id) {
 		t.Fatal("the suspension's recheck")
 	}
-	if _, code := b.endedPage(t, reseller); code != string(dbmCodeSuspended) {
+	if _, code := b.endedPage(t, reseller); code != string(dbmCodeSubSuspended) {
 		t.Fatalf("after the suspension: %s", code)
 	}
 	// With no window open an immediate end costs nothing and starts nothing.
@@ -904,6 +904,9 @@ func TestDBManagerImmediateEndsStayBesideTheirWriters(t *testing.T) {
 		{"database_v2_handlers.go", recheckAll, 3},
 		{"postgresql_clusters_handlers.go", recheckAll, 3},
 		{"dbtool_removal.go", "p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)", 1},
+		// Fix round 1 (decision 10).
+		{"transfer_rotation.go", "p.dbManager.endWhere(dbmFilter{DatabaseUserID: int64(e.Ref.DBUserID)}, dbmRecheck)", 1},
+		{"apps_handlers.go", "p.dbManager.endWhere(dbmFilter{DatabaseID: ledger.DatabaseID}, dbmRecheck)", 1},
 	} {
 		data, err := os.ReadFile(c.file)
 		if err != nil {

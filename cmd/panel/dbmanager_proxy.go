@@ -50,7 +50,16 @@ type dbmProxyTarget struct {
 	binding      string
 	host         string
 	window       string
+	// state counts the window's dials (fix round 1).
+	state *dbManagerState
 }
+
+// dbmDialError is a dial to an instance's HTTP socket that found nothing to
+// connect to (fix round 1: two in a row end the subscription's windows).
+type dbmDialError struct{ err error }
+
+func (e *dbmDialError) Error() string { return "the instance's socket took no connection" }
+func (e *dbmDialError) Unwrap() error { return e.err }
 
 type dbmProxyTargetKey struct{}
 
@@ -127,11 +136,20 @@ func dbmCheckAnswer(answer *http.Response) error {
 		}
 	}
 	answer.Header = kept
+	// Trailers: the transport fills answer.Trailer only when the body ends,
+	// after this check, so clearing it here is not enough; dbmProxyWriter
+	// keeps every trailer from the browser (fix round 1).
 	answer.Trailer = nil
+	// A dial that connected: the window's count of failed dials starts again.
+	if answer.Request != nil {
+		if target, ok := answer.Request.Context().Value(dbmProxyTargetKey{}).(dbmProxyTarget); ok && target.state != nil {
+			target.state.noteDial(target.window, false)
+		}
+	}
 	if status == http.StatusUnauthorized {
 		// The tool's 401 sign_in_required: it holds no sign-in for this
-		// window any more (design C.7, DBM_RESTARTED). The door decides what
-		// the window says; the tool's answer is not passed on.
+		// window any more (its own end, or a new instance). The door decides
+		// what the window says; the tool's answer is not passed on.
 		body, err := io.ReadAll(io.LimitReader(answer.Body, dbmSignInAnswerMax+1))
 		_ = answer.Body.Close()
 		if err != nil || len(body) > dbmSignInAnswerMax {
@@ -156,18 +174,38 @@ const dbmSignInAnswerMax = 16 << 10
 
 // dbmProxyWriter drops every informational answer (design B.5) and writes
 // the door's policy headers at the final status unless the answer is the
-// door's own (marked).
+// door's own (marked). No trailer reaches the browser (fix round 1): at the
+// head every announced or prefixed trailer is removed, and what is set in
+// the header after the head (the reverse proxy copies an instance's
+// trailers there when its body ends) goes to a header nobody sends.
 type dbmProxyWriter struct {
 	http.ResponseWriter
 	wrote bool
+	after http.Header
+}
+
+func (w *dbmProxyWriter) Header() http.Header {
+	if w.wrote {
+		if w.after == nil {
+			w.after = http.Header{}
+		}
+		return w.after
+	}
+	return w.ResponseWriter.Header()
 }
 
 func (w *dbmProxyWriter) WriteHeader(code int) {
 	if code < 200 || w.wrote {
 		return
 	}
-	w.wrote = true
 	header := w.ResponseWriter.Header()
+	header.Del("Trailer")
+	for name := range header {
+		if strings.HasPrefix(name, http.TrailerPrefix) {
+			delete(header, name)
+		}
+	}
+	w.wrote = true
 	if header.Get("X-CelikPanel-Door") == "" {
 		setDBManagerPolicyHeaders(header)
 	}
@@ -206,7 +244,11 @@ func (p *Panel) dbManagerProxy() http.Handler {
 				if !found || err != nil || !strings.HasSuffix(host, dbmProxyHostSuffix) || subscription <= 0 {
 					return nil, errors.New("no instance is named")
 				}
-				return dialer.DialContext(ctx, "unix", dbManagerHTTPSocket(subscription))
+				conn, err := dialer.DialContext(ctx, "unix", dbManagerHTTPSocket(subscription))
+				if err != nil && ctx.Err() == nil {
+					return nil, &dbmDialError{err: err}
+				}
+				return conn, err
 			},
 			MaxResponseHeaderBytes: dbmAnswerHeaderMax,
 			DisableCompression:     true,
@@ -229,20 +271,30 @@ func (p *Panel) dbManagerProxy() http.Handler {
 			FlushInterval:  -1,
 			ModifyResponse: dbmCheckAnswer,
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-				if errors.Is(err, errDBMSignInGone) {
-					for name := range w.Header() {
-						w.Header().Del(name)
-					}
-					target, _ := r.Context().Value(dbmProxyTargetKey{}).(dbmProxyTarget)
-					p.dbmSignInGoneFor(w, r.Context(), target.window, target.subscription)
+				for name := range w.Header() {
+					w.Header().Del(name)
+				}
+				target, _ := r.Context().Value(dbmProxyTargetKey{}).(dbmProxyTarget)
+				switch {
+				case errors.Is(err, errDBMSignInGone):
+					// The tool holds no sign-in for this window: it ends with
+					// the general page and its end call; the subscription's
+					// other windows end one by one, each at its own next
+					// request or touch (fix round 1: no restart is proven).
+					p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, target.window, true)
 					return
+				case dbmDialFailure(err):
+					// Two dials in a row that found no instance end the
+					// subscription's windows as not reachable; one stays
+					// passing (fix round 1).
+					if p.dbManager.noteDial(target.window, true) {
+						p.dbmRefuse(w, http.StatusGone, dbmCodeNotReachable, 0, target.window, true)
+						return
+					}
 				}
 				code := dbmCodeNotAnswering
 				if errors.Is(err, errDBManagerBadAnswer) || strings.Contains(err.Error(), "response headers exceeded") {
 					code = dbmCodeBadAnswer
-				}
-				for name := range w.Header() {
-					w.Header().Del(name)
 				}
 				p.dbmRefuse(w, 0, code, 0, "", true)
 			},
@@ -311,7 +363,7 @@ func (p *Panel) serveDBManagerAPI(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ctx = context.WithValue(ctx, dbmProxyTargetKey{}, dbmProxyTarget{
 		subscription: admitted.window.target.Subscription, binding: admitted.window.binding, host: admitted.window.host,
-		window: admitted.window.id,
+		window: admitted.window.id, state: &p.dbManager,
 	})
 	r = admitted.request.WithContext(ctx)
 	r.Body = http.MaxBytesReader(w, r.Body, dbmBodyMax)

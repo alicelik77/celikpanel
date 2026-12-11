@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -37,7 +38,8 @@ import (
 // /v1/register is part B's; /v1/end and /v1/touch are methods of the same
 // client for part C, which queues and retries them.
 //
-// Nothing here logs: no body, no answer, no binding, no password.
+// Nothing here logs a body, an answer, a binding or a password (a call that
+// panicked logs one fixed sentence).
 //
 // Denetim istemcisi: aboneliğin denetim soketi üzerinden HTTP, tek bağlantı,
 // tek süre sınırı, 64 KiB'lık yanıt sınırı; parola tek bir bayt diliminde
@@ -109,14 +111,21 @@ func dbmControlFailureOf(err error) dbmControlFailure {
 }
 
 // dbmControlClient is the door's client of the instances' control sockets.
-type dbmControlClient struct{}
+// connected, when set, is called once the socket took the connection (before
+// anything is written): the registration's moment for its window's epoch.
+type dbmControlClient struct {
+	connected func()
+}
 
 // call sends one POST with a JSON body to a subscription's control socket and
 // returns the answer's status and body. body is written as it is and never
 // kept; the caller clears it. The context's deadline is the call's one total
 // deadline.
-func (dbmControlClient) call(ctx context.Context, subscription int64, path string, body []byte) (int, []byte, error) {
+func (c dbmControlClient) call(ctx context.Context, subscription int64, path string, body []byte) (int, []byte, error) {
 	conn, err := dbmControlDial(ctx, dbManagerControlSocket(subscription))
+	if err == nil && c.connected != nil {
+		c.connected()
+	}
 	if err != nil {
 		if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
 			return 0, nil, &dbmControlError{dbmControlRefused}
@@ -314,27 +323,54 @@ const dbmConnections = 2
 // dbmDatabasesMax is the tool's bound on the list (panel.MaxDatabases).
 const dbmDatabasesMax = 256
 
-// dbmDatabasesOf lists the databases of the same subscription and database
-// server on which the panel records a grant for the user (design C.2), the
-// target's own first.
+// dbmDatabasesQuery lists the other databases of the same subscription and
+// database server on which the panel records a grant for the user, each
+// belonging to its subscription through its domain as the target query
+// requires (fix round 1: the same dbmDomainJoin and dbmDomainCondition).
+const dbmDatabasesQuery = `
+SELECT d.name
+  FROM databases_v2 d
+  JOIN database_user_grants g ON g.database_id = d.id
+  ` + dbmDomainJoin + `
+ WHERE g.user_id = ? AND d.subscription_id = ? AND d.server_id = ? AND d.id <> ?
+   AND ` + dbmDomainCondition + `
+ ORDER BY d.name`
+
+// dbmDatabasesOf lists the databases registered with a window (design C.2):
+// the target's own first, then dbmDatabasesQuery's, at most dbmDatabasesMax.
 func (p *Panel) dbmDatabasesOf(ctx context.Context, t dbmTarget) ([]string, error) {
-	rows, err := p.db.GetDB().QueryContext(ctx, `
-		SELECT d.name FROM databases_v2 d JOIN database_user_grants g ON g.database_id = d.id
-		 WHERE g.user_id = ? AND d.subscription_id = ? AND d.server_id = ? AND d.id <> ?
-		 ORDER BY d.name`, t.DatabaseUserID, t.Subscription, t.ServerID, t.DatabaseID)
+	others, err := p.dbmOtherDatabases(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{t.Database}
+	for _, name := range others {
+		if len(names) >= dbmDatabasesMax {
+			break
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// dbmOtherDatabases is dbmDatabasesQuery's whole answer (the sweep compares
+// a window's list with it).
+func (p *Panel) dbmOtherDatabases(ctx context.Context, t dbmTarget) ([]string, error) {
+	if p.db == nil {
+		return nil, errors.New("the panel's database is not open")
+	}
+	rows, err := p.db.GetDB().QueryContext(ctx, dbmDatabasesQuery, t.DatabaseUserID, t.Subscription, t.ServerID, t.DatabaseID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	names := []string{t.Database}
+	var names []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if len(names) < dbmDatabasesMax {
-			names = append(names, name)
-		}
+		names = append(names, name)
 	}
 	return names, rows.Err()
 }
@@ -477,20 +513,33 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 	if err != nil {
 		return &dbmSeamRefusal{Code: "DBM_INTERNAL"}
 	}
-	databases, err := p.dbmDatabasesOf(ctx, reg.Target)
-	if err != nil {
-		return &dbmSeamRefusal{Code: "DBM_INTERNAL"}
+	databases := reg.Databases
+	if databases == nil {
+		if databases, err = p.dbmDatabasesOf(ctx, reg.Target); err != nil {
+			return &dbmSeamRefusal{Code: "DBM_INTERNAL"}
+		}
 	}
 	status, data, err := d.send(ctx, k, reg, databases)
 	if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
 		// No listener (a start limit hit, the sockets stopped): nothing was
 		// sent. Prepare once more (it resets a failed start) and try once
 		// again (design D.4), bounded by this one Open. Not while a stop of
-		// the subscription's instance is owed (part C): no Prepare races it.
+		// the subscription's instance is owed (part C) or the tool is being
+		// turned off (fix round 1): no Prepare races either.
 		if p.dbManager.stopOwed(reg.Target.Subscription) {
 			return &dbmSeamRefusal{Code: string(dbmCodeStopPending)}
 		}
-		if _, prepErr := p.dbmPrepare(ctx, reg.Target.Subscription); prepErr == nil {
+		if p.dbManager.removingNow() {
+			return &dbmSeamRefusal{Code: string(dbmCodeRemoving)}
+		}
+		_, prepErr := p.dbmPrepare(ctx, reg.Target.Subscription)
+		var prepRefused *dbmSeamRefusal
+		if errors.As(prepErr, &prepRefused) {
+			// Prepare refused (busy, this server's system, the Agent's own
+			// refusal): nothing was sent, and nothing is.
+			return prepRefused
+		}
+		if prepErr == nil {
 			status, data, err = d.send(ctx, k, reg, databases)
 		}
 		if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
@@ -526,7 +575,22 @@ func (d dbmControlRegistrar) send(ctx context.Context, k []byte, reg dbmRegistra
 	if err != nil {
 		return 0, nil, &dbmControlError{dbmControlUnknown}
 	}
-	return dbmControlClient{}.callCleared(ctx, reg.Target.Subscription, "/v1/register", dbmRegistrationBody(k, reg, password, databases))
+	client := dbmControlClient{connected: reg.Connected}
+	return dbmCalm3(func() (int, []byte, error) {
+		return client.callCleared(ctx, reg.Target.Subscription, "/v1/register", dbmRegistrationBody(k, reg, password, databases))
+	})
+}
+
+// dbmCalm3 is dbmCalm for a call with three results: a panic is a call with
+// no known result.
+func dbmCalm3(call func() (int, []byte, error)) (status int, data []byte, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[dbmanager] a control call of the database tool's door met an error and caught it; the panel runs on")
+			status, data, err = 0, nil, &dbmControlError{dbmControlUnknown}
+		}
+	}()
+	return call()
 }
 
 // dbmControlErrorBody is the tool's error answer (control.go:152-170 at

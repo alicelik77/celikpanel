@@ -763,8 +763,10 @@ func TestDBManagerEnterRegistersWithTheTool(t *testing.T) {
 			// The target's database first, then every database of the same
 			// subscription and database server with a grant for this user,
 			// by name (design C.2); a database of the user's server whose
-			// grants name only other users is not listed.
-			databases := []string{"cust_shop", "cross_domain_db", "cross_grant_db", "cust_blog"}
+			// grants name only other users is not listed. Fix round 1
+			// (decision 9): nor is one recorded under a domain of another
+			// subscription (the target's own domain condition).
+			databases := []string{"cust_shop", "cross_grant_db", "cust_blog"}
 			if engine == "postgresql" {
 				want = map[string]string{"via": "network", "host": "127.0.0.1", "port": "5432", "tls": "off", "user": user, "database": "cust_pg_db"}
 				databases = []string{"cust_pg_db"}

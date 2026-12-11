@@ -13,7 +13,8 @@ import (
 )
 
 // The database tool door's ends, stops and clock (slice S2b, part C, 11
-// December 2026; design docs/DBMANAGER-JOIN-DESIGN.md C.4-C.6, D.5).
+// December 2026, with fix round 1 of the same day; design
+// docs/DBMANAGER-JOIN-DESIGN.md C.4-C.6, D.5).
 //
 //   - Every end is confirmed. Each subscription has one end worker that sends
 //     /v1/end outside the door's lock with a 25 s deadline; an end is
@@ -23,19 +24,31 @@ import (
 //     window safely". When the Agent cannot be reached the stop is owed
 //     ("stop pending"): Opens of that subscription are refused and the
 //     door's timer asks again every 30 s.
+//   - One safety stop: a confirmed stop covers every end of a binding whose
+//     registration connected before it (the instance and its memory are
+//     gone), now or later, unless a Prepare ran while the stop was owed or
+//     under way (it may have made new sockets): a covered end is dropped, so
+//     a window opened after the stop is never cut by the earlier stop's
+//     leftovers.
 //   - A hung instance: two timed-out touches in a row while it has live
 //     windows stop it at once. A long proxied request is not a hang: only
 //     the control socket's touch is timed.
 //   - The unused stop: five minutes after a subscription's last window ended
-//     (and no pass of it is open), the Agent's Stop.
+//     (and no pass of it is open), the Agent's Stop; a failed one is asked
+//     again at the next tick.
 //   - endWhere is the one function every writer of design C.5's table calls,
 //     after its commit, outside any transaction or lock: it never waits for
 //     the panel's database or the Agent.
+//   - Every section under the door's lock releases it by defer, every
+//     goroutine of the door recovers, and a panic in an Agent or control
+//     call is a failed call (dbmCalm): it never leaves a stop marked as
+//     under way, a stop unasked or the lock held.
 //
 // Nothing here logs a binding, a key, a pass or a password.
 //
 // Kapının bitişleri: her bitiş doğrulanır; doğrulanamazsa o aboneliğin aracı
-// durdurulur; kullanılmayan araç beş dakika sonra durur.
+// durdurulur; doğrulanmış bir durdurma önceki bağlamaların bitişlerini
+// karşılar; kullanılmayan araç beş dakika sonra durur.
 
 const (
 	// dbmSweepEvery: the door's timer (design C.5).
@@ -50,8 +63,6 @@ const (
 	// dbmStopDeadline: the door's own bound on one Agent Stop (the call's
 	// policy allows three minutes; a stop owed is asked again by the timer).
 	dbmStopDeadline = 2 * time.Minute
-	// dbmStateReadDeadline bounds the Agent's unit read after a 401.
-	dbmStateReadDeadline = 5 * time.Second
 )
 
 // Variables only so tests can shorten the waits; production never changes
@@ -89,6 +100,23 @@ var (
 // sign_in_required).
 var errDBMSignInGone = errors.New("the database tool holds no sign-in for this window")
 
+// errDBMCallPanicked: an Agent or control call panicked; the door takes it as
+// a call that failed with no known result.
+var errDBMCallPanicked = errors.New("the call met an error inside the panel")
+
+// dbmCalm makes one Agent or control call with a panic in it caught and
+// answered as errDBMCallPanicked (fix round 1).
+func dbmCalm[T any](call func() (T, error)) (out T, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[dbmanager] a call of the database tool's door met an error and caught it; the panel runs on")
+			var zero T
+			out, err = zero, errDBMCallPanicked
+		}
+	}()
+	return call()
+}
+
 // dbmRecheck is endWhere's cause for a change whose page depends on what
 // changed (a right, a suspension, an owner, a stored password): the matched
 // windows are checked at once, exactly as the sweep checks them, and each
@@ -114,13 +142,16 @@ type dbmStopMark struct {
 	// word, never a detail), for the card and Services.
 	reason string
 	tries  int
+	// prepared: a Prepare of the subscription ran while the stop was owed
+	// or under way (it may have made new sockets), so the stop, once
+	// confirmed, covers no end.
+	prepared bool
 }
 
 // dbmSubState is what the door knows of one subscription's instance.
 type dbmSubState struct {
-	// ends are the bindings whose end is owed, in order; working: its end
-	// worker runs.
-	ends    []string
+	// ends are the ends owed, in order; working: its end worker runs.
+	ends    []dbmEnd
 	working bool
 	stop    *dbmStopMark
 	// timeouts: touches timed out in a row.
@@ -132,6 +163,12 @@ type dbmSubState struct {
 	// soon: stop as soon as nothing of it is open (its subscription was
 	// suspended, design C.5's table).
 	soon bool
+	// epoch counts the confirmed stops of its instance; an end whose epoch
+	// is below covered is covered by one (fix round 1); prepares counts its
+	// Prepares under way.
+	epoch    int64
+	covered  int64
+	prepares int
 }
 
 // dbmRun is the door's timer and the immediate ends' rechecks.
@@ -155,6 +192,21 @@ func (s *dbManagerState) quitChan() <-chan struct{} {
 func (s *dbManagerState) closeRun() {
 	s.quitChan()
 	s.run.quitOnce.Do(func() { close(s.run.quit) })
+}
+
+// background runs work in the door's own goroutine, counted (tests wait for
+// it) and with a panic in it caught.
+func (s *dbManagerState) background(work func()) {
+	s.run.work.Add(1)
+	go func() {
+		defer s.run.work.Done()
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("[dbmanager] background work of the database tool's door met an error and caught it; the panel runs on")
+			}
+		}()
+		work()
+	}()
 }
 
 // subLocked is a subscription's record, made at first use.
@@ -215,61 +267,174 @@ func (s *dbManagerState) endedCause(window dbmWindow, now time.Time) (dbmCode, i
 	return dbmCodeOpenAgain, 0
 }
 
+// ---- the tool's removal (fix round 1) ----
+
+// removingNow: a removal of the tool is under way; passes and enters are
+// refused with DBM_REMOVING meanwhile.
+func (s *dbManagerState) removingNow() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.removing > 0
+}
+
+func (s *dbManagerState) beginRemoving() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removing++
+}
+
+// dbmAfterRemoval ends the removal's mark. A removal that went through
+// stopped every instance and socket: every stop owed is done, every end owed
+// is covered, and the door closes (dbmCloseDoorOff). One that failed leaves
+// the door as it was.
+func (p *Panel) dbmAfterRemoval(removed bool) {
+	s := &p.dbManager
+	defer func() {
+		// The mark goes whatever happens below.
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.removing > 0 {
+			s.removing--
+		}
+	}()
+	if removed {
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			for _, sub := range s.subs {
+				sub.epoch++
+				if sub.prepares == 0 {
+					sub.covered = sub.epoch
+				}
+				sub.stop, sub.mayRun, sub.timeouts, sub.soon = nil, false, 0, false
+				sub.ends = s.uncoveredLocked(sub, sub.ends)
+			}
+		}()
+		// Every window left (one that was registering when the removal
+		// began) ends with "turned off"; its end is covered.
+		p.dbmCloseDoorOff()
+	}
+}
+
 // ---- the end worker (design C.5, "every end is confirmed") ----
 
 // dbmPanelEnder is part C's end seam: it queues the end for the
 // subscription's own worker and returns at once.
 type dbmPanelEnder struct{ p *Panel }
 
+// End queues an end whose registration's epoch is not known: it is taken as
+// the subscription's present one, so no stop confirmed before covers it.
 func (e dbmPanelEnder) End(subscription int64, binding string) error {
-	e.p.dbManager.queueEnd(e.p, subscription, binding)
+	epoch := int64(0)
+	func() {
+		s := &e.p.dbManager
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if subscription > 0 {
+			epoch = s.subLocked(subscription).epoch
+		}
+	}()
+	e.p.dbManager.queueEnd(e.p, dbmEnd{subscription: subscription, binding: binding, epoch: epoch})
 	return nil
 }
 
-func (s *dbManagerState) queueEnd(p *Panel, subscription int64, binding string) {
-	if subscription <= 0 || binding == "" {
+// EndFrom queues an end with its registration's epoch.
+func (e dbmPanelEnder) EndFrom(end dbmEnd) error {
+	e.p.dbManager.queueEnd(e.p, end)
+	return nil
+}
+
+// coveredLocked: a confirmed stop of the subscription's instance covers the
+// end (its registration connected before that stop, and no Prepare ran
+// while it was owed or under way).
+func (s *dbManagerState) coveredLocked(sub *dbmSubState, end dbmEnd) bool {
+	return end.epoch < sub.covered
+}
+
+func (s *dbManagerState) uncoveredLocked(sub *dbmSubState, ends []dbmEnd) []dbmEnd {
+	kept := ends[:0]
+	for _, end := range ends {
+		if !s.coveredLocked(sub, end) {
+			kept = append(kept, end)
+		}
+	}
+	return kept
+}
+
+func (s *dbManagerState) queueEnd(p *Panel, end dbmEnd) {
+	if end.subscription <= 0 || end.binding == "" {
 		return
 	}
-	s.mu.Lock()
-	sub := s.subLocked(subscription)
-	sub.ends = append(sub.ends, binding)
-	start := !sub.working && sub.stop == nil
+	start := false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sub := s.subLocked(end.subscription)
+		if s.coveredLocked(sub, end) {
+			// A stop confirmed after its registration connected covers it.
+			return
+		}
+		sub.ends = append(sub.ends, end)
+		start = !sub.working && sub.stop == nil
+		if start {
+			sub.working = true
+		}
+	}()
 	if start {
-		sub.working = true
+		p.dbmStartEndWorker(end.subscription)
 	}
-	s.mu.Unlock()
-	if start {
-		s.run.work.Add(1)
-		go p.dbmEndWorker(subscription)
-	}
+}
+
+// dbmStartEndWorker runs a subscription's end worker (its working mark is
+// set by the caller).
+func (p *Panel) dbmStartEndWorker(subscription int64) {
+	s := &p.dbManager
+	s.run.work.Add(1)
+	go p.dbmEndWorker(subscription)
 }
 
 // dbmEndWorker sends one subscription's owed ends one after another. A stop
 // of the subscription takes over: the ends owed when it began are covered by
-// it; those queued later are sent when it ended.
+// it; those queued later are sent when it ended, unless it covers them.
 func (p *Panel) dbmEndWorker(subscription int64) {
 	s := &p.dbManager
 	defer s.run.work.Done()
+	finished := false
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			log.Printf("[dbmanager] the database tool's end worker met an error and caught it; the panel runs on")
-			s.mu.Lock()
-			s.subLocked(subscription).working = false
-			s.mu.Unlock()
 		}
-	}()
-	for {
-		s.mu.Lock()
-		sub := s.subLocked(subscription)
-		if len(sub.ends) == 0 || sub.stop != nil {
-			sub.working = false
-			s.mu.Unlock()
+		if finished {
 			return
 		}
-		binding := sub.ends[0]
-		sub.ends = sub.ends[1:]
-		s.mu.Unlock()
-		if !p.dbmEndConfirmed(subscription, binding) {
+		// A worker that did not finish its own way gives up its mark (the
+		// timer starts a new one for ends still owed).
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.subLocked(subscription).working = false
+	}()
+	for {
+		var end dbmEnd
+		more := false
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			sub := s.subLocked(subscription)
+			for len(sub.ends) > 0 && sub.stop == nil {
+				end, sub.ends = sub.ends[0], sub.ends[1:]
+				if !s.coveredLocked(sub, end) {
+					more = true
+					return
+				}
+			}
+			// Nothing more to send: the mark goes under the same lock, so an
+			// end queued after this starts a new worker.
+			sub.working, finished = false, true
+		}()
+		if !more {
+			return
+		}
+		if !p.dbmEndConfirmed(end) {
 			p.dbmStopForSafety(subscription)
 		}
 	}
@@ -277,23 +442,33 @@ func (p *Panel) dbmEndWorker(subscription int64) {
 
 // dbmEndConfirmed sends one end until it is confirmed, three times at most.
 // When the door is closing it stops trying (the panel's stop stops every
-// instance) and answers true.
-func (p *Panel) dbmEndConfirmed(subscription int64, binding string) bool {
+// instance) and answers true; so does an end a stop confirmed meanwhile
+// covers.
+func (p *Panel) dbmEndConfirmed(end dbmEnd) bool {
 	s := &p.dbManager
 	quit := s.quitChan()
 	for try := 0; try < dbmEndTries; try++ {
 		if try > 0 && !dbmWait(quit, dbmEndRetryWait) {
 			return true
 		}
+		if s.endCovered(end) {
+			return true
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), dbmEndCallDeadline)
-		answer, err := dbmEndCall(ctx, subscription, binding)
+		answer, err := dbmCalm(func() (dbmEndAnswer, error) { return dbmEndCall(ctx, end.subscription, end.binding) })
 		cancel()
-		s.noteControlCall(subscription)
+		s.noteControlCall(end.subscription)
 		if err == nil && answer.Confirmed() {
 			return true
 		}
 	}
-	return false
+	return s.endCovered(end)
+}
+
+func (s *dbManagerState) endCovered(end dbmEnd) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.coveredLocked(s.subLocked(end.subscription), end)
 }
 
 // noteControlCall: a control call was made (a connection may start the
@@ -305,89 +480,139 @@ func (s *dbManagerState) noteControlCall(subscription int64) {
 	sub.activity, sub.mayRun = time.Now(), true
 }
 
+// beginPrepare and endPrepare count a Prepare under way; one that runs while
+// a stop is owed or under way keeps that stop from covering ends.
+func (s *dbManagerState) beginPrepare(subscription int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub := s.subLocked(subscription)
+	sub.prepares++
+	if sub.stop != nil {
+		sub.stop.prepared = true
+	}
+}
+
+func (s *dbManagerState) endPrepare(subscription int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub := s.subLocked(subscription)
+	if sub.prepares > 0 {
+		sub.prepares--
+	}
+	if sub.stop != nil {
+		sub.stop.prepared = true
+	}
+}
+
 // ---- the stop of one subscription's instance ----
 
 // dbmStopForSafety stops a subscription's instance because an end was not
 // confirmed or the instance hung: every window of it ends with the page
 // "stopped to close a window safely" (a live window's binding goes with the
 // instance's memory; a registering window ends when its registration
-// returns, and its end is then owed), the owed ends are covered by the stop,
-// and the Agent is asked; when it cannot be reached the stop is owed and the
-// door's timer asks again every 30 s.
+// returns, and its end is then owed unless the confirmed stop covers it),
+// the owed ends are covered by the stop, and the Agent is asked; when it
+// cannot be reached the stop is owed and the door's timer asks again every
+// 30 s.
 func (p *Panel) dbmStopForSafety(subscription int64) {
 	s := &p.dbManager
 	now := time.Now()
-	s.mu.Lock()
-	sub := s.subLocked(subscription)
-	if sub.stop != nil {
-		// An unused stop under way becomes this one (owed until confirmed);
-		// a stop owed is asked again by the timer.
-		sub.stop.kind = dbmStopSafety
-		s.mu.Unlock()
+	marked := false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sub := s.subLocked(subscription)
+		if sub.stop != nil {
+			// An unused stop under way becomes this one (owed until
+			// confirmed); a stop owed is asked again by the timer.
+			sub.stop.kind = dbmStopSafety
+			return
+		}
+		marked = true
+		sub.stop = &dbmStopMark{kind: dbmStopSafety, since: now, prepared: sub.prepares > 0}
+		sub.ends, sub.timeouts = nil, 0
+		for id, window := range s.windows {
+			if window.target.Subscription != subscription {
+				continue
+			}
+			if !window.live {
+				window.stopped = true
+				continue
+			}
+			window.binding = ""
+			s.endWindowLocked(id, dbmCodeStopped, now, 0)
+		}
+	}()
+	if !marked {
 		return
 	}
-	sub.stop = &dbmStopMark{kind: dbmStopSafety, since: now}
-	sub.ends, sub.timeouts = nil, 0
-	for id, window := range s.windows {
-		if window.target.Subscription != subscription {
-			continue
-		}
-		if !window.live {
-			window.stopped = true
-			continue
-		}
-		window.binding = ""
-		s.endWindowLocked(id, dbmCodeStopped, now, 0)
-	}
-	s.mu.Unlock()
 	log.Printf("[dbmanager] the panel stops subscription %d's database tool to close a window safely", subscription)
 	p.dbmCallStop(subscription)
 }
 
 // dbmCallStop asks the Agent for the stop marked on a subscription, unless
-// that call is already under way.
+// that call is already under way. Its "under way" mark is cleared by defer,
+// whatever the call does.
 func (p *Panel) dbmCallStop(subscription int64) {
 	s := &p.dbManager
-	s.mu.Lock()
-	sub := s.subLocked(subscription)
-	if sub.stop == nil || sub.stop.calling {
-		s.mu.Unlock()
+	asked := false
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sub := s.subLocked(subscription)
+		if sub.stop == nil || sub.stop.calling {
+			return
+		}
+		sub.stop.calling, asked = true, true
+		sub.stop.tries++
+	}()
+	if !asked {
 		return
 	}
-	sub.stop.calling = true
-	sub.stop.tries++
-	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), dbmStopDeadline)
-	err := s.seams.stop().Stop(ctx, subscription)
-	cancel()
-	s.mu.Lock()
-	sub = s.subLocked(subscription)
+	var err error = errDBMCallPanicked
 	restart := false
-	if sub.stop != nil {
-		sub.stop.calling = false
-		if err == nil {
-			// The instance and everything in its memory are gone: the ends
-			// owed before are covered; those queued since are sent now.
-			if sub.stop.kind == dbmStopSafety {
-				log.Printf("[dbmanager] subscription %d's database tool was stopped", subscription)
+	defer func() {
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			sub := s.subLocked(subscription)
+			if sub.stop == nil {
+				return
 			}
-			sub.stop, sub.mayRun, sub.timeouts, sub.soon = nil, false, 0, false
-			restart = len(sub.ends) > 0 && !sub.working
-			if restart {
-				sub.working = true
+			sub.stop.calling = false
+			switch {
+			case err == nil:
+				// The instance and everything in its memory are gone: the
+				// ends owed before are covered (unless a Prepare ran during
+				// the stop); those queued since are sent now, unless covered.
+				if sub.stop.kind == dbmStopSafety {
+					log.Printf("[dbmanager] subscription %d's database tool was stopped", subscription)
+				}
+				sub.epoch++
+				if !sub.stop.prepared && sub.prepares == 0 {
+					sub.covered = sub.epoch
+				}
+				sub.stop, sub.mayRun, sub.timeouts, sub.soon = nil, false, 0, false
+				sub.ends = s.uncoveredLocked(sub, sub.ends)
+				restart = len(sub.ends) > 0 && !sub.working
+				if restart {
+					sub.working = true
+				}
+			case sub.stop.kind == dbmStopSafety:
+				sub.stop.reason = dbmStopReason(err)
+			default:
+				// An unused stop that failed is asked again at the next tick
+				// (its mark goes; the timer marks it again while it is due).
+				sub.stop = nil
 			}
-		} else if sub.stop.kind == dbmStopSafety {
-			sub.stop.reason = dbmStopReason(err)
-		} else {
-			// An unused stop that failed is asked again at the next tick.
-			sub.stop = nil
+		}()
+		if restart {
+			p.dbmStartEndWorker(subscription)
 		}
-	}
-	s.mu.Unlock()
-	if restart {
-		s.run.work.Add(1)
-		go p.dbmEndWorker(subscription)
-	}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), dbmStopDeadline)
+	defer cancel()
+	_, err = dbmCalm(func() (struct{}, error) { return struct{}{}, s.seams.stop().Stop(ctx, subscription) })
 }
 
 // dbmStopError is the Agent's refusal of a stop, by its stable code.
@@ -397,15 +622,28 @@ func (e *dbmStopError) Error() string { return "the Agent did not stop the datab
 
 const dbmAgentNotAnswering = "DBM_AGENT_NOT_ANSWERING"
 
+// dbmStopReason is a stop's or a start's reason: the Agent's code, the call
+// policy's refusal for this server's system (its own state, never "the Agent
+// is not answering"), or the Agent not answering.
 func dbmStopReason(err error) string {
 	var refused *dbmStopError
 	if errors.As(err, &refused) {
 		return refused.code
 	}
-	if errors.Is(err, errDBManagerNotBuilt) {
+	switch {
+	case errors.Is(err, errDBManagerNotBuilt):
 		return string(dbmCodeNotAvailable)
+	case dbmPlatformRefused(err):
+		return string(dbmCodePlatformRefused)
 	}
 	return dbmAgentNotAnswering
+}
+
+// dbmPlatformRefused: the panel's own call policy refused the Agent call on
+// this server's system (agent_rpc_policy.go); nothing was sent. The policy's
+// classes are not changed here.
+func dbmPlatformRefused(err error) bool {
+	return errors.Is(err, errAgentRPCPlatformCapabilityDenied)
 }
 
 // dbmAgentCode is the Agent's answer code when it is one of its stable codes.
@@ -441,29 +679,30 @@ type dbmPanelToucher struct{ p *Panel }
 
 func (t dbmPanelToucher) Touch(ctx context.Context, subscription int64, binding string) error {
 	s := &t.p.dbManager
-	answer, err := dbmTouchCall(ctx, subscription, binding)
+	answer, err := dbmCalm(func() (dbmTouchAnswer, error) { return dbmTouchCall(ctx, subscription, binding) })
 	s.noteControlCall(subscription)
 	if err != nil {
 		if dbmControlFailureOf(err) == dbmControlUnknown && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			s.mu.Lock()
-			sub := s.subLocked(subscription)
-			sub.timeouts++
-			hung := sub.timeouts >= dbmHungTouches && s.liveWindowsLocked(subscription) > 0
-			s.mu.Unlock()
+			hung := false
+			func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				sub := s.subLocked(subscription)
+				sub.timeouts++
+				hung = sub.timeouts >= dbmHungTouches && s.liveWindowsLocked(subscription) > 0
+			}()
 			if hung {
 				log.Printf("[dbmanager] subscription %d's database tool does not answer its control calls", subscription)
-				s.run.work.Add(1)
-				go func() {
-					defer s.run.work.Done()
-					t.p.dbmStopForSafety(subscription)
-				}()
+				s.background(func() { t.p.dbmStopForSafety(subscription) })
 			}
 		}
 		return err
 	}
-	s.mu.Lock()
-	s.subLocked(subscription).timeouts = 0
-	s.mu.Unlock()
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.subLocked(subscription).timeouts = 0
+	}()
 	if answer.Touched == 0 {
 		return errDBMSignInGone
 	}
@@ -487,58 +726,6 @@ func (s *dbManagerState) liveWindowsLocked(subscription int64) int {
 type dbmPanelUseRule struct{}
 
 func (dbmPanelUseRule) IsUse(*http.Request) bool { return false }
-
-// ---- a sign-in the tool no longer holds (design C.7, DBM_RESTARTED) ----
-
-// dbmKillResults are the units' results that prove the instance was killed.
-var dbmKillResults = map[string]bool{"signal": true, "core-dump": true, "oom-kill": true, "watchdog": true}
-
-// dbmInstanceRestarted: the Agent reads the subscription's service with a
-// result that proves a kill. The Agent's answer carries no service
-// invocation, so a restarted instance whose result systemd reset at its new
-// start reads as not proven (the generic page); see the design's part C
-// amendment.
-func (p *Panel) dbmInstanceRestarted(ctx context.Context, subscription int64) bool {
-	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbmStateReadDeadline)
-	defer cancel()
-	answer, err := dbManagerAgentCall(p, readCtx, "DBManager.State", subscription)
-	if err != nil || !answer.OK {
-		return false
-	}
-	for _, unit := range answer.Units {
-		if dbmKillResults[unit.Result] {
-			return true
-		}
-	}
-	return false
-}
-
-// dbmSignInGone answers a window whose sign-in the tool no longer holds:
-// with the Agent's proof of a kill every window of the subscription ends
-// with "the tool was restarted"; otherwise this window ends with the generic
-// page and its end call (the tool's own end of the sign-in).
-func (p *Panel) dbmSignInGone(w http.ResponseWriter, ctx context.Context, window dbmWindow) {
-	p.dbmSignInGoneFor(w, ctx, window.id, window.target.Subscription)
-}
-
-func (p *Panel) dbmSignInGoneFor(w http.ResponseWriter, ctx context.Context, windowID string, subscription int64) {
-	if subscription > 0 && p.dbmInstanceRestarted(ctx, subscription) {
-		s := &p.dbManager
-		now := time.Now()
-		s.mu.Lock()
-		for id, window := range s.windows {
-			if window.target.Subscription == subscription && window.live {
-				// The restarted instance's memory went with the old one.
-				window.binding = ""
-				s.endWindowLocked(id, dbmCodeToolRestarted, now, 0)
-			}
-		}
-		s.mu.Unlock()
-		p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeToolRestarted, 0, windowID, true)
-		return
-	}
-	p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, windowID, true)
-}
 
 // ---- endWhere: the immediate ends (design C.5) ----
 
@@ -576,39 +763,35 @@ func (s *dbManagerState) endWhere(filter dbmFilter, cause dbmCode) {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
 	if cause == dbmRecheck {
-		recheck, any := s.run.recheck, false
-		for _, window := range s.windows {
-			if window.live && filter.matches(window) {
-				any = true
-				break
+		var recheck func(dbmFilter)
+		any := false
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			recheck = s.run.recheck
+			for _, window := range s.windows {
+				if window.live && filter.matches(window) {
+					any = true
+					return
+				}
 			}
-		}
-		s.mu.Unlock()
+		}()
 		if recheck != nil && any {
-			s.run.work.Add(1)
-			go func() {
-				defer s.run.work.Done()
-				defer func() {
-					if recovered := recover(); recovered != nil {
-						log.Printf("[dbmanager] a check of the database tool's windows met an error and caught it; the next sweep checks them")
-					}
-				}()
-				recheck(filter)
-			}()
+			s.background(func() { recheck(filter) })
 		}
 		return
 	}
 	now := time.Now()
-	var ends []dbmEnd
-	for id, window := range s.windows {
-		if filter.matches(window) {
-			ends = append(ends, s.endWindowLocked(id, cause, now, 0)...)
+	dbmSendEnds(s, s.locked(func() []dbmEnd {
+		var ends []dbmEnd
+		for id, window := range s.windows {
+			if filter.matches(window) {
+				ends = append(ends, s.endWindowLocked(id, cause, now, 0)...)
+			}
 		}
-	}
-	s.mu.Unlock()
-	dbmSendEnds(s, ends)
+		return ends
+	}))
 }
 
 // ---- the door's timer ----
@@ -640,9 +823,12 @@ func (p *Panel) dbmFillPartC() {
 	}
 }
 
-// dbmTick is one beat of the door's timer: the sweep while the door listens
-// (never while it does not: it starts no instance), a bind again while the
-// door waits for a port, and the stops owed or due.
+// dbmTick is one beat of the door's timer. While the door listens: the
+// Agent's read of the installation (fix round 1: "not installed" ends every
+// window and closes the door; a read that failed closes nothing), then the
+// sweep (never while the door does not listen: it starts no instance). While
+// it does not: the way back to a bound door (dbmRebind) for a closed state
+// it leaves by itself. Then the stops owed or due.
 func (p *Panel) dbmTick(now time.Time) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -650,56 +836,68 @@ func (p *Panel) dbmTick(now time.Time) {
 		}
 	}()
 	view := p.dbManagerListenerView()
-	if view.State == dbmListenerListening {
+	switch {
+	case view.State == dbmListenerListening:
+		if installed, err := p.dbmInstalled(); err == nil && !installed {
+			p.dbmCloseDoorOff()
+			break
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), dbmSweepEvery)
 		p.dbmSweep(ctx, now, dbmFilter{All: true})
 		cancel()
-	} else if dbmRebindCodes[view.Code] {
-		p.ensureDBManagerDoor()
+	case dbmRebindCodes[view.Code]:
+		p.dbmRebind(now)
 	}
 	p.dbmStopsDue(now)
 }
 
 // dbmRebindCodes: the door's closed states it leaves by itself (design C.7:
-// "the door retries by itself").
+// "the door retries by itself"); fix round 1 adds the tool turned on later
+// (DBM_OFF) and a stop of the earlier instances that failed on the way back
+// (DBM_STARTING, DBM_STOP_FAILED, DBM_PLATFORM_REFUSED after the panel's
+// start).
 var dbmRebindCodes = map[string]bool{
 	"DBM_PORT_IN_USE": true, "DBM_PORT_SITE": true, "DBM_PORT_UNCHECKED": true, "DBM_STATE_UNKNOWN": true,
+	"DBM_OFF": true, "DBM_STARTING": true, "DBM_STOP_FAILED": true, "DBM_PLATFORM_REFUSED": true,
 }
 
-// dbmStopsDue asks again for every stop owed, and stops every instance unused
-// for five minutes (or at once after a suspension), each in its own call.
+// dbmStopsDue asks again for every stop owed, stops every instance unused
+// for five minutes (or at once after a suspension), each in its own call,
+// and starts an end worker for ends owed that have none.
 func (p *Panel) dbmStopsDue(now time.Time) {
 	s := &p.dbManager
-	var calls []int64
-	s.mu.Lock()
-	for subscription, sub := range s.subs {
-		if sub.stop != nil {
-			if sub.stop.kind == dbmStopSafety && !sub.stop.calling {
-				calls = append(calls, subscription)
-			}
-			continue
-		}
-		if !sub.mayRun || sub.working || len(sub.ends) > 0 || s.subscriptionOpenLocked(subscription, now) {
-			continue
-		}
-		if !sub.soon && now.Sub(sub.activity) < dbmUnusedAfter {
-			continue
-		}
-		sub.stop = &dbmStopMark{kind: dbmStopUnused, since: now}
-		calls = append(calls, subscription)
-	}
-	s.mu.Unlock()
-	for _, subscription := range calls {
-		s.run.work.Add(1)
-		go func(subscription int64) {
-			defer s.run.work.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					log.Printf("[dbmanager] a stop of the database tool met an error and caught it; the timer asks again")
+	var calls, workers []int64
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for subscription, sub := range s.subs {
+			if sub.stop != nil {
+				if sub.stop.kind == dbmStopSafety && !sub.stop.calling {
+					calls = append(calls, subscription)
 				}
-			}()
-			p.dbmCallStop(subscription)
-		}(subscription)
+				continue
+			}
+			if len(sub.ends) > 0 && !sub.working {
+				sub.working = true
+				workers = append(workers, subscription)
+				continue
+			}
+			if !sub.mayRun || sub.working || len(sub.ends) > 0 || s.subscriptionOpenLocked(subscription, now) {
+				continue
+			}
+			if !sub.soon && now.Sub(sub.activity) < dbmUnusedAfter {
+				continue
+			}
+			sub.stop = &dbmStopMark{kind: dbmStopUnused, since: now, prepared: sub.prepares > 0}
+			calls = append(calls, subscription)
+		}
+	}()
+	for _, subscription := range workers {
+		p.dbmStartEndWorker(subscription)
+	}
+	for _, subscription := range calls {
+		subscription := subscription
+		s.background(func() { p.dbmCallStop(subscription) })
 	}
 }
 

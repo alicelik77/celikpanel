@@ -2183,13 +2183,10 @@ func main() {
 	if tlsOn {
 		panel.startDBToolsFirewallStep(time.Now())
 	}
-	go func() {
-		<-discoveryCtx.Done()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		panel.closeDBToolsDoor(closeCtx)
-		panel.closeDBManagerDoor(closeCtx)
-		closeCancel()
-	}()
+	// At the stop signal both doors close beside the panel's own shutdown;
+	// the 1925 door's close (its StopInstances) is waited for within its own
+	// bound before the process exits (panelStopOrder, dbmanager_door.go).
+
 	// alpha.107 (D-038 §12): vendor repositories enabled before this
 	// release are confined once, in their own jobs.
 	protocol := "HTTP"
@@ -2209,7 +2206,7 @@ func main() {
 	// R4a: site accounts that are another subscription's PostgreSQL user,
 	// read at start and hourly (pg_peer_audit.go); nothing is changed.
 	panel.startPGPeerAudit()
-	if err := waitPanelHTTP(runningServer); err != nil {
+	if err := panel.panelStopOrder(discoveryCtx.Done(), func() error { return waitPanelHTTP(runningServer) }); err != nil {
 		log.Fatal(err)
 	}
 }

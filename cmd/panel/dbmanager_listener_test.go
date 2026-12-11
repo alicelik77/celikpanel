@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -79,16 +80,22 @@ func TestDBManagerListenerBindsOnlyWhileTheToolIsInstalled(t *testing.T) {
 	if view := p.dbManagerListenerView(); bound != 0 || view.State != dbmListenerClosed || view.Code != "DBM_OFF" {
 		t.Fatalf("not installed: %+v", view)
 	}
-	installed, readErr = true, errors.New("unreadable")
+	// Fix round 1: after "not installed" only the timer's rebind (which reads
+	// the installation and stops every instance first) can bind; a plain
+	// ensure does not.
+	installed = true
 	p.dbManager.listener.tried = p.dbManager.listener.tried.Add(-dbmRebindEvery)
-	if view := p.ensureDBManagerDoor(); bound != 0 || view.Code != "DBM_STATE_UNKNOWN" {
+	if view := p.ensureDBManagerDoor(); bound != 0 || view.Code != "DBM_OFF" {
+		t.Fatalf("ensure after not installed: %+v", view)
+	}
+	readErr = errors.New("unreadable")
+	if view := p.dbmRebind(time.Now()); bound != 0 || view.Code != "DBM_STATE_UNKNOWN" {
 		t.Fatalf("unreadable: %+v", view)
 	}
 	// The panel itself on 1925: not bound.
 	readErr = nil
 	t.Setenv("CELIKPANEL_LISTEN", ":1925")
-	p.dbManager.listener.tried = p.dbManager.listener.tried.Add(-dbmRebindEvery)
-	if view := p.ensureDBManagerDoor(); bound != 0 || view.Code != "DBM_PORT_IN_USE" {
+	if view := p.dbmRebind(time.Now()); bound != 0 || view.Code != "DBM_PORT_IN_USE" {
 		t.Fatalf("the panel's own port: %+v", view)
 	}
 	t.Setenv("CELIKPANEL_LISTEN", ":1923")
