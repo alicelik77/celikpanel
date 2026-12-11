@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.164",
-  "published": "",
+  "published": "2026-12-11",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:7",
     "says": "A small release with three corrections."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-74",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:32",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:34",
         "says": "A new domain's DNS change no longer holds the server"
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-75",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:64",
         "says": "Scheduled tasks: a time the screen cannot run, and a task without a command"
       }
     },
@@ -39,7 +39,7 @@
       },
       "case": "CP-2026-76",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:88",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:90",
         "says": "My account: no line a person cannot act on"
       }
     },
@@ -50,7 +50,7 @@
         "tr": "Değişiklikleri DNS denetimi yüzünden zaten bekleyen bir sunucu, bekleme kalkana kadar bu güncellemeyi başlatamaz; sürüm notları sunucu sahibine bunun için dört kısa adım verir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:103",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:105",
         "says": "Nothing has to be done before this update"
       }
     }

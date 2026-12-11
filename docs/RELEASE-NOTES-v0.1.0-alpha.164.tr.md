@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.164.md)
 
+> **Yayımlandı**, 11 Aralık 2026 (UTC): sürüm commit'i `9109f95fa`, GitHub ön sürümü 17:54:47Z, indirme portalı yaklaşık 17:58Z (dış denetim 27/27).
+
 **Üç düzeltme getiren küçük bir sürüm.** Panelin VPN'inin PowerDNS'ten sonra
 kurulduğu bir sunucuda yeni bir alan adının DNS değişikliği artık sunucudaki
 bütün değişiklikleri bekletmez: denetim, sunucunun DNS hizmetine artık

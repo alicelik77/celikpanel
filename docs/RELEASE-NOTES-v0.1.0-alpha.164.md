@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.164.tr.md)
 
+> **Published** on 2026-12-11 (UTC): release commit `9109f95fa`, GitHub pre-release at 17:54:47Z, download portal at about 17:58Z (public check 27/27).
+
 **A small release with three corrections.** A new domain's DNS change no
 longer holds every change on a server where the panel's VPN was set up
 after PowerDNS: the check now asks the server's DNS service at an address
