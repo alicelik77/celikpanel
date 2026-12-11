@@ -1471,7 +1471,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:34",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:36",
           "says": "What a person saw:** on a server where PowerDNS answers DNS"
         }
       ]
@@ -1487,7 +1487,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:64",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:66",
           "says": "What a person saw:** a task saved with a time such as"
         }
       ]
@@ -1503,7 +1503,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:90",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:92",
           "says": "What a person saw:** with the remote API turned off"
         }
       ]
